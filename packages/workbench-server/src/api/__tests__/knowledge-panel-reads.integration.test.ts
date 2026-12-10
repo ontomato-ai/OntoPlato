@@ -17,6 +17,7 @@ import { productPanelOperationsReadResponseSchema } from "@ontomato/contracts/pa
 import { productPanelInputSchema, productProjectionInputSchema } from "@ontomato/contracts/product-panels";
 import { writeBundledAppSdkFixture } from "../../__tests__/fixtures/bundled-app-sdk";
 import { mountEntryDependencyOwner } from "../../__tests__/fixtures/entry-dependency-owner";
+import { createFakeJavaProductStorage } from "../../__tests__/fixtures/java-product-storage";
 import { overrideContentPaths } from "../../content/layout";
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
 
@@ -38,6 +39,7 @@ if (!database) throw new Error("Set RUNTIME_TEST_DATABASE_URL to a disposable Po
 let server: Server | undefined;
 let contentRoot: string;
 const resourceIds = new Set<string>();
+const fakeStorage = createFakeJavaProductStorage();
 const ownerWrites: { path: string; body: unknown }[] = [];
 const panelId = "panel-knowledge-m7";
 const knowledgeType = { kind: "object", objectType: BUSINESS_KNOWLEDGE } as const;
@@ -386,6 +388,10 @@ beforeAll(async () => {
   await ensurePanelOperationsSchema(state.pool);
   const app = express();
   app.use(express.json());
+  fakeStorage.mount(app, {
+    token: "fixture-service",
+    onUpsert: (_req, { record }) => { resourceIds.add(record.id); },
+  });
   mountEntryDependencyOwner(app, { token: "fixture-service", entries: domain => domain === "knowledge-domain"
     ? [{ entryId: "app-knowledge/knowledge", roots: { panelIds: [panelId], agentIds: [] } }] : [] });
   mountCurrentProductDecisions(app, {
@@ -910,9 +916,7 @@ it("checks the operation target at registration and when preparing a button", as
   expect(batch.status, await batch.text()).toBe(200);
 
   // A published definition may predate the registration check.
-  await state.pool!.query(`UPDATE "${state.schema}".product_panels SET definition=$1 WHERE id=$2`, [
-    JSON.stringify(unboundPanel), panelId,
-  ]);
+  fakeStorage.updateRaw("knowledge-domain", "PANEL", panelId, () => ({ definition: unboundPanel }));
   const wrongTarget = await request("POST", "panel-operations/intents", intent);
   expect(wrongTarget.status).toBe(422);
   expect(await wrongTarget.json()).toMatchObject({ error: {

@@ -1,0 +1,18 @@
+export {
+  batchUpsertStoredProducts,
+  clearProductStorageCache,
+  deleteStoredProduct,
+  evictProductStorageCacheEntry,
+  getProductStorageCacheSize,
+  getStoredProduct,
+  getStoredProductRevisions,
+  getStoredProducts,
+  listStoredProducts,
+  migrateStoredProducts,
+  parseProductStorageConflict,
+  readStoredProductGraph,
+  readStoredProductUsedBy,
+  toStorageFirstPublication,
+  upsertStoredProduct,
+  type ParsedProductStorageConflict,
+} from "../../infrastructure/product-storage-client";

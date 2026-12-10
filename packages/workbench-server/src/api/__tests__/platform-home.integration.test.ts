@@ -1,3 +1,4 @@
+import { createFakeJavaProductStorage } from "../../__tests__/fixtures/java-product-storage";
 import { mountCurrentProductDecisions } from "../../__tests__/fixtures/product-grant-check";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
@@ -31,6 +32,7 @@ vi.mock("../../utils/request-identity", async original => ({
 
 const table = (name: string) => `"${state.schema}"."${name}"`;
 const oldQueryUrl = config.dataQuery.baseUrl;
+const fakeStorage = createFakeJavaProductStorage();
 let server: Server | undefined;
 let base: string;
 let canUsePanel = true;
@@ -45,6 +47,7 @@ beforeAll(async () => {
 
   const app = express();
   app.use(express.json());
+  fakeStorage.mount(app, { prefix: "/java", token: "fixture-service" });
   mountCurrentProductDecisions(app, {
     prefix: "/java", token: "fixture-service", domain: "domain-a",
     allow: ({ target, verb }, caller) => canUsePanel && caller === "home-reader" && target.id === "shared-home" && verb === "USE",
@@ -96,10 +99,8 @@ it("stores only the caller's home panel choice and checks current use when savin
     name: "Shared home", description: "", visibility: "domain", content: vuePanelContent(),
     manifest: { state: {}, members: {} },
   });
-  await state.pool!.query(
-    `INSERT INTO ${table("product_panels")} (domain_id,id,owner_id,definition)
-     VALUES ('domain-a','shared-home','panel-author',$1), ('domain-a','private-home','panel-author',$1)`, [definition],
-  );
+  fakeStorage.seed({ domainId: "domain-a", kind: "PANEL", id: "shared-home", ownerId: "panel-author", definition });
+  fakeStorage.seed({ domainId: "domain-a", kind: "PANEL", id: "private-home", ownerId: "panel-author", definition });
   const read = (owner = userId, domain = "domain-a") => request(owner, domain);
   const empty = await read();
   expect(empty.status).toBe(200);

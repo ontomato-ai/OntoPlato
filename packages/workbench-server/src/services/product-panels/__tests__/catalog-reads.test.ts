@@ -14,10 +14,15 @@ import type { CurrentProductRow } from "../../../infrastructure/product-current"
 import type { PanelReadBatchCache } from "../member-path";
 import type { RegisteredDataReadContext } from "../registered-data-read";
 import type { PanelOperationHost } from "../server-operations";
+import type { GovernedProductKind, ProductStorageDeleteRequest, ProductStorageListRequest, StoredProductRecord } from "@ontomato/contracts/java-product-storage";
 import { ready, refusalsOf } from "./availability-fixture";
 
 const mocks = vi.hoisted(() => ({
   query: vi.fn(),
+  getStored: vi.fn(),
+  getStoredBatch: vi.fn(),
+  listStored: vi.fn(),
+  deleteStored: vi.fn(),
   ranges: vi.fn(),
   decide: vi.fn(),
   retire: vi.fn(),
@@ -26,6 +31,14 @@ const mocks = vi.hoisted(() => ({
   homePanelId: vi.fn(),
   readHomePanel: vi.fn(),
   saveHomePanel: vi.fn(),
+}));
+vi.mock("../../../infrastructure/product-storage-client", async original => ({
+  ...await original<typeof import("../../../infrastructure/product-storage-client")>(),
+  getStoredProduct: mocks.getStored,
+  getStoredProducts: mocks.getStoredBatch,
+  listStoredProducts: mocks.listStored,
+  deleteStoredProduct: mocks.deleteStored,
+  readStoredProductUsedBy: async () => ({ panels: [], objectDetails: [], applications: [] }),
 }));
 vi.mock("../../../infrastructure/postgres", () => ({
   getPostgresPool: () => ({ query: mocks.query }),
@@ -99,16 +112,59 @@ beforeAll(async () => {
 });
 afterAll(() => rm(runtimeRoot, { recursive: true }));
 
+function toStoredRecord(kind: GovernedProductKind, row: CurrentProductRow): StoredProductRecord {
+  return {
+    domainId: row.domainId ?? owner.domainId,
+    kind,
+    id: row.id,
+    ownerId: row.ownerId ?? owner.userId,
+    name: typeof row.definition.name === "string" ? row.definition.name : "",
+    status: "ACTIVE",
+    revision: row.revision,
+    storageVersion: String(row.revision),
+    definition: row.definition,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function listFromMap(rowsByKind: Map<string, CurrentProductRow>, request: ProductStorageListRequest) {
+  const kindPrefix = request.kind === "PANEL" ? "panel:" : request.kind === "PROJECTION" ? "projection:" : `${request.kind.toLowerCase()}:`;
+  const matched: StoredProductRecord[] = [];
+  for (const [key, row] of rowsByKind.entries()) {
+    if (!key.startsWith(kindPrefix)) continue;
+    if (!request.allDomains && row.domainId !== request.domainId) continue;
+    if (request.ownerIds && !request.ownerIds.includes(row.ownerId ?? "")) continue;
+    if (request.ids && !request.ids.includes(row.id)) continue;
+    matched.push(toStoredRecord(request.kind, row));
+  }
+  return { items: matched, total: matched.length };
+}
+
+let rows: Map<string, CurrentProductRow>;
+
 beforeEach(() => {
-  const rows = new Map(stored.map(panel => [panel.id, panel]));
-  mocks.query.mockReset().mockImplementation(async (sql: string, args: unknown[]) => {
-    if (sql.startsWith("SELECT id,domain_id")) {
-      const row = rows.get(args[1] as string);
-      return { rows: row ? [row] : [] };
+  rows = new Map(stored.map(panel => [`panel:${panel.id}`, panel]));
+  mocks.query.mockReset().mockResolvedValue({ rows: [] });
+  mocks.getStored.mockReset().mockImplementation(async (domainId: string, kind: GovernedProductKind, id: string) => {
+    const key = `${kind === "PANEL" ? "panel" : "projection"}:${id}`;
+    const row = rows.get(key);
+    return row && row.domainId === domainId ? toStoredRecord(kind, row) : undefined;
+  });
+  mocks.getStoredBatch.mockReset().mockImplementation(async (domainId: string, kind: GovernedProductKind, ids: readonly string[]) => {
+    const map = new Map<string, StoredProductRecord>();
+    const prefix = kind === "PANEL" ? "panel" : "projection";
+    for (const id of ids) {
+      const row = rows.get(`${prefix}:${id}`);
+      if (row && row.domainId === domainId) map.set(id, toStoredRecord(kind, row));
     }
-    if (sql.startsWith("DELETE FROM product_panels")) rows.delete(args[1] as string);
-    if (sql.startsWith("SELECT COUNT(")) return { rows: [{ total: 0 }] };
-    return { rows: [] };
+    return map;
+  });
+  mocks.listStored.mockReset().mockImplementation(async (request: ProductStorageListRequest) => listFromMap(rows, request));
+  mocks.deleteStored.mockReset().mockImplementation(async (request: ProductStorageDeleteRequest) => {
+    const prefix = request.kind === "PANEL" ? "panel" : "projection";
+    rows.delete(`${prefix}:${request.id}`);
+    return { deleted: [{ kind: request.kind, id: request.id }] };
   });
   mocks.ranges.mockReset().mockResolvedValue({
     USE: { fixed: true, authorId: null, objectIds: grantedIds.use, all: false },
@@ -121,7 +177,7 @@ beforeEach(() => {
       if (!("target" in request)) throw new Error("Unexpected panel decision");
       const { target, ownerFacts, verb } = request;
       expect(target).toMatchObject({ domainId: owner.domainId, kind: "PANEL" });
-      expect(ownerFacts).toEqual({ ownerId: rows.get(target.id)?.ownerId, state: "PUBLISHED" });
+      expect(ownerFacts).toEqual({ ownerId: rows.get(`panel:${target.id}`)?.ownerId, state: "PUBLISHED" });
       const canEdit = ownerFacts.ownerId === owner.userId || grantedIds.edit.includes(target.id);
       const canUse = grantedIds.use.includes(target.id);
       const allowed = verb === "VIEW" ? canUse || canEdit : verb === "USE" ? canUse : canEdit;
@@ -137,30 +193,25 @@ beforeEach(() => {
 });
 
 it("lists visible broken panels without search or pagination and exposes a revision only when removable", async () => {
-  mocks.query.mockResolvedValueOnce({ rows: stored.filter(row => row.id !== "hidden-panel").map(row => ({
-    ...row, editable: row.ownerId === owner.userId || row.id === "editor-panel",
-  })) });
-  const rows = panelRecordListSchema.parse(await adapter.unavailable());
+  const result = panelRecordListSchema.parse(await adapter.unavailable());
   expect(mocks.ranges).toHaveBeenCalledWith("PANEL", ["VIEW", "EDIT"], credentials);
   expect(mocks.decide).not.toHaveBeenCalled();
-  expect(rows.map(row => row.primaryKey).sort()).toEqual(["author-panel", "editor-panel", "nameless-panel", "reader-panel"]);
-  expect(rows.find(row => row.primaryKey === "author-panel")).toMatchObject({
+  expect(result.map(row => row.primaryKey).sort()).toEqual(["author-panel", "editor-panel", "nameless-panel", "reader-panel"]);
+  expect(result.find(row => row.primaryKey === "author-panel")).toMatchObject({
     className: PRODUCT_PANEL,
     label: "author-panel",
     fields: { id: "author-panel", reason: expect.stringContaining("manifest.events"), revision: 4, canDelete: true },
     tones: { reason: "danger" },
   });
-  const readOnly = rows.find(row => row.primaryKey === "reader-panel");
+  const readOnly = result.find(row => row.primaryKey === "reader-panel");
   expect(readOnly?.fields.canDelete).toBe(false);
   expect(readOnly?.fields).not.toHaveProperty("revision");
 });
 
-it("continues an updated catalogue page from the raw unreadable row's exact database key", async () => {
-  const rawKey = "2026-11-24T00:00:00.123456+00:00";
-  const summary = { name: "Orders", description: "", visibility: "private" };
-  const unavailable = { ...stored[1], ...summary, sortKey: rawKey, editable: true };
-  const healthy = { ...stored[4], ...summary, sortKey: "2026-11-23T00:00:00+00:00", editable: false };
-  mocks.query.mockResolvedValueOnce({ rows: [unavailable, healthy] }).mockResolvedValueOnce({ rows: [{ total: 2 }] });
+it("continues an updated catalogue page from an unreadable row without losing total count", async () => {
+  const unavailable: CurrentProductRow = { ...stored[1], updatedAt: new Date("2026-11-24T00:00:00.123Z") };
+  const healthy: CurrentProductRow = { ...stored[4], updatedAt: new Date("2026-11-23T00:00:00.000Z") };
+  rows = new Map([["panel:" + unavailable.id, unavailable], ["panel:" + healthy.id, healthy]]);
   const input = { q: "Orders", scope: "all", sort: "updated", limit: 1 } as const;
   const page = await listCurrentProducts(owner, credentials, "panel", input);
   expect(page).toMatchObject({ items: [], total: 2, unavailableItems: [{ id: unavailable.id, revision: 4 }] });
@@ -168,63 +219,63 @@ it("continues an updated catalogue page from the raw unreadable row's exact data
   expect(mocks.ranges).toHaveBeenCalledTimes(1);
   expect(mocks.ranges).toHaveBeenCalledWith("PANEL", ["VIEW", "EDIT"], credentials);
   expect(mocks.decide).not.toHaveBeenCalled();
-  // A list requires only the page and its exact total, not a candidate read before either one.
-  expect(mocks.query).toHaveBeenCalledTimes(2);
 
-  mocks.query.mockClear().mockResolvedValueOnce({ rows: [healthy] }).mockResolvedValueOnce({ rows: [{ total: 2 }] });
   const next = await listCurrentProducts(owner, credentials, "panel", { ...input, cursor: page.nextCursor! });
   expect(next).toMatchObject({ items: [{ id: healthy.id }], total: 2, nextCursor: null });
-  const boundValues = mocks.query.mock.calls.map(([, values]) => values);
-  expect(boundValues).toEqual(expect.arrayContaining([expect.arrayContaining([rawKey, unavailable.id, input.limit + 1])]));
-  expect(boundValues.filter(values => values.includes(rawKey))).toHaveLength(1);
 });
 
-it("accepts the raw NULL name key in a continuation without counting only the remaining rows", async () => {
+it("accepts a missing name key in a continuation without counting only the remaining rows", async () => {
   const { name: _name, ...definition } = healthyDefinition;
-  const unnamed = (id: string) => ({ ...storedPanel(id, owner.userId), definition: { ...definition, description: "Orders" },
-    name: null, description: "Orders", visibility: "private", sortKey: null, editable: true });
+  const unnamed = (id: string): CurrentProductRow => ({
+    ...storedPanel(id, owner.userId),
+    definition: { ...definition, description: "Orders" },
+  });
   const first = unnamed("unnamed-orders-a");
   const second = unnamed("unnamed-orders-b");
-  mocks.query.mockResolvedValueOnce({ rows: [first, second] }).mockResolvedValueOnce({ rows: [{ total: 2 }] });
+  rows = new Map([[`panel:${first.id}`, first], [`panel:${second.id}`, second]]);
   const input = { q: "Orders", scope: "all", sort: "name", limit: 1 } as const;
   const page = await listCurrentProducts(owner, credentials, "panel", input);
   expect(page).toMatchObject({ unavailableItems: [{ id: first.id }], total: 2, nextCursor: expect.any(String) });
 
-  mocks.query.mockClear().mockResolvedValueOnce({ rows: [second] }).mockResolvedValueOnce({ rows: [{ total: 2 }] });
   const next = await listCurrentProducts(owner, credentials, "panel", { ...input, cursor: page.nextCursor! });
   expect(next).toMatchObject({ unavailableItems: [{ id: second.id }], total: 2, nextCursor: null });
-  const [[, pageValues], [, countValues]] = mocks.query.mock.calls;
-  expect(pageValues).toContain(first.id);
-  expect(countValues).not.toContain(first.id);
 });
 
-it("binds projection EDIT grants for page annotations, not for the total", async () => {
+it("applies projection EDIT grants for page annotations without expanding visible total", async () => {
   const componentId = "@ontomato/sdk:ObjectList";
-  const stored = { id: "visible-projection", ownerId: "another-user", editable: true, revision: 1,
-    name: "Orders", description: "", visibility: "private", componentId, definition: {},
-    updatedAt: new Date("2026-11-24"), sortKey: "orders" };
-  const edit = [stored.id, "edit-only-projection"];
+  const visibleRow: CurrentProductRow = {
+    id: "visible-projection", domainId: owner.domainId, ownerId: "another-user", revision: 1,
+    definition: { name: "Orders", description: "", visibility: "private", componentId, inputs: {}, outputs: {}, data: {}, config: {} },
+    createdAt: new Date("2026-11-23"), updatedAt: new Date("2026-11-24"),
+  };
+  const editOnlyRow: CurrentProductRow = { ...visibleRow, id: "edit-only-projection" };
+  rows.set(`projection:${visibleRow.id}`, visibleRow);
+  rows.set(`projection:${editOnlyRow.id}`, editOnlyRow);
+  const edit = [visibleRow.id, editOnlyRow.id];
   mocks.ranges.mockResolvedValueOnce({
-    USE: { fixed: true, authorId: null, objectIds: [stored.id], all: false },
+    USE: { fixed: true, authorId: null, objectIds: [visibleRow.id], all: false },
     EDIT: { fixed: false, authorId: null, objectIds: edit, all: false },
   });
-  mocks.query.mockResolvedValueOnce({ rows: [stored] }).mockResolvedValueOnce({ rows: [{ total: 1 }] });
   await expect(listCurrentProducts(owner, credentials, "projection", { q: "", scope: "all", sort: "name", limit: 20, componentId }))
-    .resolves.toMatchObject({ items: [{ id: stored.id, componentId, editable: true }], total: 1 });
+    .resolves.toMatchObject({ items: [{ id: visibleRow.id, componentId, editable: true }], total: 1 });
   expect(mocks.ranges).toHaveBeenCalledTimes(1);
   expect(mocks.ranges).toHaveBeenCalledWith("PROJECTION", ["USE", "EDIT"], credentials);
   expect(mocks.decide).not.toHaveBeenCalled();
-  expect(mocks.query).toHaveBeenCalledTimes(2);
-  const [, [, countValues]] = mocks.query.mock.calls;
-  expect(countValues).not.toContainEqual(edit);
 });
 
 it("requests only USE for panel picker options and projection facets", async () => {
-  mocks.query.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [{ total: 0 }] });
+  rows.clear();
   await expect(adapter.options()).resolves.toEqual({ options: [], total: 0 });
   expect(mocks.ranges).toHaveBeenCalledWith("PANEL", ["USE"], credentials);
 
-  mocks.query.mockResolvedValueOnce({ rows: [{ componentId: "@ontomato/sdk:ObjectList", definition: {} }] });
+  rows.set("projection:proj-1", {
+    id: "proj-1", domainId: owner.domainId, ownerId: owner.userId, revision: 1,
+    definition: { name: "List", description: "", visibility: "private", componentId: "@ontomato/sdk:ObjectList", inputs: {}, outputs: {}, data: {}, config: {} },
+    createdAt: new Date("2026-11-23"), updatedAt: new Date("2026-11-24"),
+  });
+  mocks.ranges.mockResolvedValueOnce({
+    USE: { fixed: true, authorId: owner.userId, objectIds: [], all: false },
+  });
   await expect(listProjectionFilterFacets(owner, credentials)).resolves.toMatchObject({ componentIds: ["@ontomato/sdk:ObjectList"] });
   expect(mocks.ranges).toHaveBeenCalledWith("PROJECTION", ["USE"], credentials);
   expect(mocks.decide).not.toHaveBeenCalled();
@@ -242,21 +293,26 @@ it("preserves picker options and uses the admitted range without another authori
     cache: { read: (_key: string, read: () => Promise<unknown>) => read() } as PanelReadBatchCache,
   };
   const options = await registration.plan(readContext);
-  const panel = {
-    ...storedPanel("reader-panel", "another-user"), ...healthyDefinition, definition: healthyDefinition,
-    sortKey: "orders", editable: false,
+  const panel: CurrentProductRow = {
+    ...storedPanel("reader-panel", "another-user"),
+    definition: healthyDefinition,
+    updatedAt: new Date("2026-11-20"),
   };
-  const seed = () => mocks.query.mockResolvedValueOnce({ rows: [panel] }).mockResolvedValueOnce({ rows: [{ total: 4 }] });
-  seed();
+  const earlierIds = ["a-panel", "b-panel", "c-panel"];
+  rows = new Map([
+    ...earlierIds.map(id => [`panel:${id}`, { ...storedPanel(id, "another-user"), definition: healthyDefinition }] as const),
+    [`panel:${panel.id}`, panel],
+  ]);
+  const allUseIds = [...earlierIds, panel.id];
+  const ranges = {
+    USE: { fixed: true, authorId: null, objectIds: allUseIds, all: false },
+    VIEW: { fixed: true, authorId: owner.userId, objectIds: [...allUseIds, ...grantedIds.edit], all: false },
+    EDIT: { fixed: false, authorId: owner.userId, objectIds: grantedIds.edit, all: false },
+  };
+  mocks.ranges.mockResolvedValue(ranges);
   const legacy = await adapter.options(keyword, page);
 
   mocks.ranges.mockClear();
-  seed();
-  const ranges = {
-    USE: { fixed: true, authorId: null, objectIds: grantedIds.use, all: false },
-    VIEW: { fixed: true, authorId: owner.userId, objectIds: [...grantedIds.use, ...grantedIds.edit], all: false },
-    EDIT: { fixed: false, authorId: owner.userId, objectIds: grantedIds.edit, all: false },
-  };
   await expect(options.present([{ status: "ready", visibility: { PANEL: ranges } }], readContext))
     .resolves.toEqual(legacy);
   expect(legacy).toEqual({ options: [{ primaryKey: panel.id, value: panel.id, label: "Orders" }], total: 4 });
@@ -317,9 +373,13 @@ it("allows the author to confirm and delete a broken panel after its Grants are 
     kind: "success", data: { success: true },
     affected: { objects: [{ objectType: PRODUCT_PANEL, primaryKey: "author-panel" }] },
   });
-  expect(mocks.retire).toHaveBeenCalledWith({
-    target: { domainId: owner.domainId, kind: "PANEL", id: "author-panel" },
-    ownerFacts: { ownerId: owner.userId, state: "PUBLISHED" },
+  expect(mocks.deleteStored).toHaveBeenCalledWith({
+    domainId: owner.domainId,
+    kind: "PANEL",
+    id: "author-panel",
+    expectedRevision: 4,
+    cascadeExclusiveProjections: true,
+    enforceUserAuthorization: true,
   }, credentials);
   await expect(adapter.record("author-panel")).rejects.toMatchObject({ status: 404 });
 });
@@ -335,7 +395,7 @@ it("uses the panel ID only for an inaccessible or missing home panel and exposes
   await expect(label("hidden-panel")).resolves.toBe("hidden-panel");
   await expect(label("missing-panel")).resolves.toBe("missing-panel");
   for (const error of [new HttpError(500, "Panel read failed"), new Error("Request timed out")]) {
-    mocks.query.mockRejectedValueOnce(error);
+    mocks.getStored.mockRejectedValueOnce(error);
     await expect(label("healthy-panel")).rejects.toBe(error);
   }
 });
@@ -449,11 +509,7 @@ it("builds local referenceGraph payloads for panels and projections (PN-03, PJ-0
       config: {},
     },
   };
-  mocks.query.mockImplementation(async (sql: string, args: unknown[]) => {
-    if (sql.startsWith("SELECT id,domain_id") && args[1] === "proj-orders") return { rows: [projRow] };
-    if (sql.startsWith("SELECT COUNT(")) return { rows: [{ total: 0 }] };
-    return { rows: [] };
-  });
+  rows.set("projection:proj-orders", projRow);
   mocks.panelsUsingProjection.mockResolvedValueOnce({
     panels: [{ id: "healthy-panel", name: "Orders" }],
     hiddenCount: 0,
@@ -548,8 +604,21 @@ it("filters standaloneOnly projections via the save-time member check, keeping u
     componentId: "@ontomato/sdk:ObjectList",
   });
 
-  mocks.query.mockResolvedValueOnce({
-    rows: [standalonePlain, unparsable, unusedDeclaredInput, operationNeedsInput, readMissingRequiredParam],
+  rows.clear();
+  for (const item of [standalonePlain, unparsable, unusedDeclaredInput, operationNeedsInput, readMissingRequiredParam]) {
+    rows.set(`projection:${item.id}`, {
+      id: item.id,
+      domainId: owner.domainId,
+      ownerId: item.ownerId,
+      revision: item.revision,
+      definition: item.definition,
+      createdAt: item.updatedAt,
+      updatedAt: item.updatedAt,
+    });
+  }
+  mocks.ranges.mockResolvedValueOnce({
+    USE: { fixed: true, authorId: owner.userId, objectIds: [], all: false },
+    EDIT: { fixed: false, authorId: owner.userId, objectIds: [], all: false },
   });
 
   const page = await listCurrentProducts(owner, credentials, "projection", {

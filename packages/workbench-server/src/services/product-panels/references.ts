@@ -13,8 +13,10 @@ import {
   type BuiltinProductPanelInput, type BuiltinProductProjectionInput, type ProductPanelInput, type ProductProjectionInput,
 } from "@ontomato/contracts/product-panels";
 import type { PoolClient } from "pg";
+import { listBuiltinProducts } from "../../infrastructure/builtin-product-registry";
 import { getPostgresPool, qualifiedTable as table } from "../../infrastructure/postgres";
-import { currentProductRows, findCurrentProduct, type CurrentProductKind } from "../../infrastructure/product-current";
+import { findCurrentProduct, listCurrentProductRows, type CurrentProductKind } from "../../infrastructure/product-current";
+import { listStoredProducts } from "../../infrastructure/product-storage-client";
 import { isBuiltinProductId, isDomainComponentId } from "@ontomato/contracts/product-record-id";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { HttpError } from "../../utils/errors";
@@ -50,6 +52,11 @@ type Wiring = {
   operationDrafts?: PanelMember["operationDrafts"];
 };
 type MemberWiring = Pick<PanelMember, "inputs" | "outputs" | "readOperationInputs" | "operationDrafts">;
+
+export interface PendingReferenceOverrides {
+  panels?: ReadonlyMap<string, ProductPanelInput>;
+  projections?: ReadonlyMap<string, ProductProjectionInput>;
+}
 
 function toMemberWiring(wiring: Wiring): MemberWiring {
   if (!wiring.inputs) {
@@ -165,11 +172,9 @@ export function storedPanelTargets(id: string, definition: unknown): Target[] {
   return parsed ? collectReferences(parsed.panel, new Map()).map(({ target }) => target) : [];
 }
 
-async function loadPanels(domainId: string, client: QueryClient, excluding?: string) {
-  const { rows } = await client.query<{ id: string; definition: unknown }>(
-    `SELECT id,definition FROM ${currentProductRows("panel")} AS definitions
-     WHERE domain_id=$1 OR domain_id IS NULL ORDER BY id`, [domainId],
-  );
+async function loadPanels(domainId: string, excluding?: string, pendingPanels?: ReadonlyMap<string, ProductPanelInput>) {
+  const rows = await listCurrentProductRows(domainId, "panel", { includeBuiltins: true });
+  rows.sort((left, right) => left.id.localeCompare(right.id));
   const panels = new Map<string, PanelDefinition>();
   const invalidIds = new Set<string>();
   for (const { id, definition } of rows) {
@@ -178,11 +183,18 @@ async function loadPanels(domainId: string, client: QueryClient, excluding?: str
     if (parsed) panels.set(id, parsed.panel);
     if (!parsed?.valid) invalidIds.add(id);
   }
+  if (pendingPanels) {
+    for (const [id, input] of pendingPanels) {
+      if (id === excluding) continue;
+      panels.set(id, input);
+      invalidIds.delete(id);
+    }
+  }
   return { panels, invalidIds };
 }
 
-async function loadDetails(domainId: string, client: QueryClient) {
-  const mappings = await listObjectDetailPanelMappings(domainId, client);
+async function loadDetails(domainId: string) {
+  const mappings = await listObjectDetailPanelMappings(domainId);
   return new Map(mappings.map(({ className, panelId }) => [className, panelId]));
 }
 
@@ -214,8 +226,55 @@ async function loadSavedPlacements(domainId: string, panels: ReadonlyMap<string,
   return placements;
 }
 
+/** Find panels referencing a target via saved personal placements in `user_preferences`. */
+export async function findPersonalPlacementPanelUsers(
+  domainId: string,
+  kind: CurrentProductKind,
+  id: string,
+  client: QueryClient = getPostgresPool(),
+  excluding?: string,
+): Promise<Array<{ id: string; name: string }>> {
+  const targetField = kind === "panel" ? "panelId" : "projectionId";
+  const scope = "substring(key FROM char_length($2::text)+1)";
+  const { rows } = await client.query<{ scope: [string, string, unknown, string, string] | null; value: unknown }>(
+    `SELECT CASE WHEN ${scope} IS JSON ARRAY THEN ${scope}::jsonb END AS scope, value
+     FROM ${table("user_preferences")}
+     WHERE starts_with(key, $1)
+       AND jsonb_typeof(value) = 'object'
+       AND value->'target'->>$3 = $4`,
+    [panelStateDomainPrefix(domainId), panelStateKeyNamespace, targetField, id],
+  );
+  if (!rows.length) return [];
+
+  const candidateFieldsByPanel = new Map<string, SavedPlacement[]>();
+  for (const { scope: entryScope, value } of rows) {
+    if (entryScope === null) continue;
+    const [, , , panelId, field] = entryScope;
+    if (!panelId || panelId === excluding) continue;
+    const parsed = panelPlacementSchema.safeParse(value);
+    if (!parsed.success) continue;
+    const list = candidateFieldsByPanel.get(panelId) ?? [];
+    list.push({ field, placement: parsed.data });
+    candidateFieldsByPanel.set(panelId, list);
+  }
+  if (!candidateFieldsByPanel.size) return [];
+
+  const matched: Array<{ id: string; name: string }> = [];
+  for (const [panelId, savedPlacements] of candidateFieldsByPanel) {
+    const row = await findCurrentProduct(domainId, "panel", panelId);
+    if (!row) continue;
+    const parsed = parseStoredPanelReferenceDefinition(panelId, row.definition);
+    if (!parsed) continue;
+    const references = collectReferences(parsed.panel, new Map(), savedPlacements);
+    if (references.some(({ target }) => target.kind === kind && target.id === id)) {
+      matched.push({ id: panelId, name: parsed.panel.name });
+    }
+  }
+  return matched.sort((left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id));
+}
+
 export async function findPanelUsers(domainId: string, kind: CurrentProductKind, id: string, client: QueryClient = getPostgresPool(), excluding?: string) {
-  const [{ panels }, details] = await Promise.all([loadPanels(domainId, client, excluding), loadDetails(domainId, client)]);
+  const [{ panels }, details] = await Promise.all([loadPanels(domainId, excluding), loadDetails(domainId)]);
   const saved = await loadSavedPlacements(domainId, panels, client, true);
   return Array.from(panels, ([parentId, panel]) => ({ id: parentId, panel }))
     .filter(parent => collectReferences(parent.panel, details, saved.get(parent.id)).some(({ target }) => target.kind === kind && target.id === id))
@@ -234,18 +293,41 @@ export async function findProjectionPanelUsers(projections: readonly ScopedProdu
   const ids = new Set(projections.map(productReferenceKey));
   const domains = new Set(projections.flatMap(({ domainId }) => domainId === null ? [] : [domainId]));
   const builtins = projections.some(({ domainId }) => domainId === null);
-  const { rows } = await client.query<ScopedProductId & { definition: unknown }>(
-    `SELECT domain_id AS "domainId",id,definition FROM ${currentProductRows("panel")} AS definitions
-     WHERE domain_id IS NULL OR domain_id=ANY($1::text[]) OR $2::boolean`, [[...domains], builtins],
-  );
+
+  const domainPanelRows: Array<ScopedProductId & { definition: unknown }> = [];
   if (builtins) {
+    const response = await listStoredProducts({
+      allDomains: true,
+      kind: "PANEL",
+      includeDefinition: true,
+    });
+    for (const item of response.items) {
+      domainPanelRows.push({ domainId: item.domainId, id: item.id, definition: item.definition ?? {} });
+    }
     const { rows: preferences } = await client.query<{ domainId: string }>(
       `SELECT DISTINCT CASE WHEN substring(key FROM char_length($1::text)+1) IS JSON ARRAY
         THEN substring(key FROM char_length($1::text)+1)::jsonb->>0 END AS "domainId"
        FROM ${table("user_preferences")} WHERE starts_with(key,$1)`, [panelStateKeyNamespace],
     );
     for (const { domainId } of preferences) if (domainId) domains.add(domainId);
+  } else {
+    const perDomain = await Promise.all([...domains].map(domainId => listStoredProducts({
+      domainId,
+      allDomains: false,
+      kind: "PANEL",
+      includeDefinition: true,
+    })));
+    for (const response of perDomain) {
+      for (const item of response.items) {
+        domainPanelRows.push({ domainId: item.domainId, id: item.id, definition: item.definition ?? {} });
+      }
+    }
   }
+
+  const rows: Array<ScopedProductId & { definition: unknown }> = [
+    ...listBuiltinProducts("panel").map(row => ({ domainId: null, id: row.id, definition: row.definition })),
+    ...domainPanelRows,
+  ];
 
   const panels = new Map<string | null, Map<string, PanelDefinition>>();
   for (const { domainId, id, definition } of rows) {
@@ -432,7 +514,14 @@ async function incompatiblePort(
   }
 }
 
-async function requireProjection(domainId: string, id: string, client: QueryClient) {
+async function requireProjection(
+  domainId: string,
+  id: string,
+  client: QueryClient,
+  pendingProjections?: ReadonlyMap<string, ProductProjectionInput>,
+) {
+  const pending = pendingProjections?.get(id);
+  if (pending) return pending;
   const row = await findCurrentProduct(domainId, "projection", id, client);
   if (!row) throw new HttpError(404, "Current projection definition not found", "PRODUCT_UNAVAILABLE");
   return projectionDefinition(id, row.definition);
@@ -492,8 +581,12 @@ export function standaloneProjectionFilter(owner: ProductOwner, credentials: Ass
 export async function validateCurrentProductReferences(
   owner: ProductOwner, credentials: AssistantCredentials, kind: CurrentProductKind, id: string,
   input: ProductPanelInput | ProductProjectionInput, client: PoolClient,
+  pendingOverrides?: PendingReferenceOverrides,
 ) {
-  const [{ panels, invalidIds }, details] = await Promise.all([loadPanels(owner.domainId, client), loadDetails(owner.domainId, client)]);
+  const [{ panels, invalidIds }, details] = await Promise.all([
+    loadPanels(owner.domainId, undefined, pendingOverrides?.panels),
+    loadDetails(owner.domainId),
+  ]);
   const { checkMember, getOperationTargetCheck } = createMemberChecker(owner, credentials, { client });
   if ("componentId" in input && input.operations) {
     const check = await getOperationTargetCheck();
@@ -528,16 +621,21 @@ export async function validateCurrentProductReferences(
     const invalid = await checkReferences(references, async (reference, uncovered) => {
       const { target } = reference;
       const known = inspected.get(target.id);
-      const stored = known ?? (target.kind === "panel" ? panels.get(target.id)
-        : (await findCurrentProduct(owner.domainId, "projection", target.id, client))?.definition);
+      const pendingPanel = target.kind === "panel" ? pendingOverrides?.panels?.get(target.id) : undefined;
+      const pendingProjection = target.kind === "projection" ? pendingOverrides?.projections?.get(target.id) : undefined;
+      const stored = known ?? (target.kind === "panel"
+        ? (pendingPanel ?? panels.get(target.id))
+        : (pendingProjection ?? (await findCurrentProduct(owner.domainId, "projection", target.id, client))?.definition));
       if (!stored) rejectUnavailable(reference);
-      if (!reference.fromObjectDetail && !authorized.has(target.id)) {
+      if (!reference.fromObjectDetail && !authorized.has(target.id) && !pendingPanel && !pendingProjection) {
         const row = await findCurrentProduct(owner.domainId, target.kind, target.id, client);
         if (!row) return rejectUnavailable(reference);
         await requireCurrentDefinitionUse(target.kind, row, owner.domainId, credentials);
         authorized.add(target.id);
       }
-      const definition = known ?? (target.kind === "panel" ? panels.get(target.id)! : projectionDefinition(target.id, stored));
+      const definition = known ?? (target.kind === "panel"
+        ? (pendingPanel ?? panels.get(target.id)!)
+        : (pendingProjection ?? projectionDefinition(target.id, stored)));
       inspected.set(target.id, definition);
       return checkMember(input.manifest, reference, definition, uncovered);
     });
@@ -557,7 +655,7 @@ export async function validateCurrentProductReferences(
     const groups = new Set(references.filter(reference => reference.projectionCandidates && matches(reference)).map(({ wiring }) => wiring));
     const connected = references.filter(reference => matches(reference) || groups.has(reference.wiring));
     const invalid = await checkReferences(connected, async (reference, uncovered) => {
-      const definition = matches(reference) ? input : await requireProjection(owner.domainId, reference.target.id, client);
+      const definition = matches(reference) ? input : await requireProjection(owner.domainId, reference.target.id, client, pendingOverrides?.projections);
       return checkMember(panel.manifest, reference, definition, uncovered);
     });
     if (invalid) {
@@ -574,7 +672,7 @@ export async function validateCurrentProductReferences(
 export async function validateObjectDetailPanelMapping(
   domainId: string, className: string, panelId: string, client: PoolClient, locale: string | undefined,
 ) {
-  const [{ panels, invalidIds }, details] = await Promise.all([loadPanels(domainId, client), loadDetails(domainId, client)]);
+  const [{ panels, invalidIds }, details] = await Promise.all([loadPanels(domainId), loadDetails(domainId)]);
   const target = panels.get(panelId);
   if (!target || invalidIds.has(panelId)) throw new HttpError(404, "Current detail panel definition not found", "PRODUCT_UNAVAILABLE");
 
@@ -603,7 +701,7 @@ export async function validatePersonalPlacement(
   field: string, placement: PanelPlacement, client: PoolClient,
 ) {
   const target = fixedTarget(placement.target);
-  const [{ panels, invalidIds }, details] = await Promise.all([loadPanels(owner.domainId, client), loadDetails(owner.domainId, client)]);
+  const [{ panels, invalidIds }, details] = await Promise.all([loadPanels(owner.domainId), loadDetails(owner.domainId)]);
   const unavailable = () => new HttpError(404, "Selected member does not exist", "PRODUCT_UNAVAILABLE");
   if (target.kind === "panel" && invalidIds.has(target.id)) throw unavailable();
   const row = await findCurrentProduct(owner.domainId, target.kind, target.id, client);

@@ -254,6 +254,15 @@ POST /internal/platform/applications/{id}/source-publication	login-or-service-to
 POST /internal/praxis/caller-registration	login-or-service-token	praxis-service-token-and-user
 POST /internal/praxis/run-credential	login-or-service-token	praxis-service-token
 POST /internal/praxis/step-credential	login-or-service-token	praxis-service-token
+POST /internal/product-storage/batch-upsert	login-or-service-token	service-token-and-conditional-user
+POST /internal/product-storage/delete	login-or-service-token	service-token-and-conditional-user
+POST /internal/product-storage/get	login-or-service-token	service-token
+POST /internal/product-storage/list	login-or-service-token	service-token
+POST /internal/product-storage/migrate	login-or-service-token	service-token
+POST /internal/product-storage/product-graph	login-or-service-token	service-token-and-user
+POST /internal/product-storage/references/used-by	login-or-service-token	service-token
+POST /internal/product-storage/revisions	login-or-service-token	service-token
+POST /internal/product-storage/upsert	login-or-service-token	service-token-and-conditional-user
 POST /internal/workbench-management/require	login-or-service-token	service-token-and-user
 POST /internal/workbench-panel-reads	login-or-service-token	service-token
 POST /knowledge/findknowledge	login-or-service-token	handler-owned

@@ -1,10 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AffectedEntryRoot } from "@ontomato/contracts/entry-dependencies";
 import { workbenchLogging } from "../../../logging/logger";
 import { HttpError } from "../../../utils/errors";
 
 const mocks = vi.hoisted(() => ({
   query: vi.fn(),
+  listStoredProducts: vi.fn(),
   readAffectedEntryRoots: vi.fn(),
   lockProducts: vi.fn(),
   compileRegisteredPanelRoots: vi.fn(),
@@ -12,6 +16,11 @@ const mocks = vi.hoisted(() => ({
   saveBoundEntryDependencies: vi.fn(),
   deleteBoundEntryDependencies: vi.fn(),
   compileBound: vi.fn(),
+}));
+
+vi.mock("../../../infrastructure/product-storage-client", async original => ({
+  ...await original<typeof import("../../../infrastructure/product-storage-client")>(),
+  listStoredProducts: mocks.listStoredProducts,
 }));
 
 vi.mock("../../../infrastructure/postgres", () => ({
@@ -37,21 +46,77 @@ vi.mock("../entry-dependency-store", async original => ({
 vi.mock("../entry-dependency-publication", () => ({
   readAffectedEntryRoots: mocks.readAffectedEntryRoots,
 }));
+vi.mock("../../app-builder/sdk", () => ({
+  readCurrentAppSdkComponents: async () => ({
+    version: "test",
+    digest: "0".repeat(64),
+    catalogue: { version: "test", components: [] },
+  }),
+}));
 
-const { installRegisteredPanelDependencies } = await import("../builtin-products");
+const { installRegisteredPanelDependencies, registerBuiltinProducts } = await import("../builtin-products");
 
 function seedStartupQueries(domains: Array<{ domain_id: string; panel_ids: string[]; detail_panel_ids: string[] }>, entries: AffectedEntryRoot[]) {
-  mocks.query.mockImplementation(async (sql: string) => {
-    if (sql.includes("builtin_product_panels")) return { rows: [{ id: "builtin-product-home" }] };
-    if (sql.includes("detail_panel_ids")) return { rows: domains };
-    return { rows: [] };
+  const now = new Date(0).toISOString();
+  mocks.listStoredProducts.mockImplementation(async ({ kind }: { kind: string }) => {
+    if (kind === "PANEL") {
+      const items = domains.flatMap(d => d.panel_ids.map(id => ({
+        domainId: d.domain_id,
+        kind: "PANEL" as const,
+        id,
+        ownerId: "owner",
+        name: id,
+        status: "ACTIVE",
+        revision: 1,
+        storageVersion: "1",
+        createdAt: now,
+        updatedAt: now,
+      })));
+      return { items, total: items.length, nextCursor: null };
+    }
+    if (kind === "OBJECT_DETAIL") {
+      const items = domains.flatMap(d => d.detail_panel_ids.map((panelId, index) => ({
+        domainId: d.domain_id,
+        kind: "OBJECT_DETAIL" as const,
+        id: `Class${index}`,
+        ownerId: "owner",
+        name: `Class${index}`,
+        status: "ACTIVE",
+        revision: 1,
+        storageVersion: "1",
+        createdAt: now,
+        updatedAt: now,
+        definition: { panelId },
+      })));
+      return { items, total: items.length, nextCursor: null };
+    }
+    return { items: [], total: 0, nextCursor: null };
   });
+  mocks.query.mockResolvedValue({ rows: [] });
   mocks.readAffectedEntryRoots.mockResolvedValue(entries);
 }
 
 describe("installRegisteredPanelDependencies", () => {
+  let builtinBundle = "";
   const warnRecords: Array<{ domainId: string | null; errorName: string | null; errorCode: string | null; message: string; line: string }> = [];
   let unsubscribe = () => {};
+
+  beforeAll(async () => {
+    builtinBundle = await mkdtemp(path.join(tmpdir(), "builtin-startup-deps-"));
+    const homeDir = path.join(builtinBundle, "home");
+    await mkdir(homeDir);
+    await writeFile(path.join(builtinBundle, "index.json"), JSON.stringify(["home"]));
+    await writeFile(path.join(homeDir, "registration.json"), JSON.stringify({
+      panels: [{ id: "builtin-product-home", input: { name: "Home", description: "" } }],
+    }));
+    await writeFile(path.join(homeDir, "panel.json"), JSON.stringify({ manifest: { state: {}, members: {} } }));
+    await writeFile(path.join(homeDir, "panel.html"), "<main></main>");
+    await registerBuiltinProducts(builtinBundle);
+  });
+
+  afterAll(async () => {
+    if (builtinBundle) await rm(builtinBundle, { recursive: true, force: true });
+  });
 
   beforeEach(() => {
     vi.resetAllMocks();

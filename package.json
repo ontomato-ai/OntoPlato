@@ -25,7 +25,9 @@
     "test:sandbox": "pnpm --filter @ontomato/agent-runtime test:sandbox",
     "test:wire": "pnpm --filter @ontomato/workbench-server test:wire",
     "build:skills": "pnpm --filter @ontomato/skill-scripts build",
-    "check:skills": "pnpm --filter @ontomato/skill-scripts check"
+    "check:skills": "pnpm --filter @ontomato/skill-scripts check",
+    "build:builtin-catalog": "node --import ./packages/contracts/node_modules/tsx/dist/loader.mjs scripts/workbench/generate-builtin-product-catalog.mjs",
+    "check:builtin-catalog": "node --import ./packages/contracts/node_modules/tsx/dist/loader.mjs scripts/workbench/generate-builtin-product-catalog.mjs --check"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

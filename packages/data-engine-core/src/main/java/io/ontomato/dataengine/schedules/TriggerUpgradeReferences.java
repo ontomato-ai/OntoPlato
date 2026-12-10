@@ -57,6 +57,7 @@ final class TriggerUpgradeReferences {
     var updates = new ArrayList<Runnable>();
     jsonRows(db, "sys_application", "id", "panel_uses", mapping, issues, updates);
     jsonRows(db, "sys_application", "id", "panel_settings", mapping, issues, updates);
+    productRows(db, mapping, issues, updates);
     return () -> updates.forEach(Runnable::run);
   }
 
@@ -66,14 +67,54 @@ final class TriggerUpgradeReferences {
     tx.executeWithoutResult(status -> {
       var issues = new ArrayList<String>();
       var updates = new ArrayList<Runnable>();
-      jsonRows(node, "product_panels", "id", "definition", mapping, issues, updates);
-      jsonRows(node, "product_projections", "id", "definition", mapping, issues, updates);
       jsonRows(node, "platform_home_preferences", "user_id", "pinned_objects", mapping, issues, updates);
-      panelColumn(node, "product_object_details", "panel_id", updates);
       panelColumn(node, "platform_home_preferences", "home_panel_id", updates);
       if (!issues.isEmpty()) throw new IllegalStateException("Trigger references blocked:\n" + String.join("\n", issues));
       if (apply) updates.forEach(Runnable::run);
     });
+  }
+
+  private static void productRows(JdbcTemplate db, Map<TaskKey, String> mapping, List<String> issues,
+      List<Runnable> updates) {
+    if (!table(db, "governed_product_object")) return;
+    var rows = db.queryForList("""
+        SELECT o.domain_id, o.kind, o.id, o.definition::text AS definition,
+               EXISTS (SELECT 1 FROM governed_product_reference r
+                   WHERE (r.domain_id, r.source_kind, r.source_id) = (o.domain_id, o.kind, o.id)
+                   AND ((target_kind = 'PANEL' AND target_id = ?) OR (target_kind = 'OBJECT_TYPE' AND target_id = ?))
+               ) AS has_legacy_edges
+        FROM governed_product_object o
+        WHERE o.kind IN ('PANEL','PROJECTION','OBJECT_DETAIL')
+        ORDER BY o.domain_id, o.kind, o.id
+        """, OLD_PANEL, OLD_TYPE);
+    for (var row : rows) {
+      var domain = (String) row.get("domain_id");
+      var kind = (String) row.get("kind");
+      var id = (String) row.get("id");
+      var definition = parse((String) row.get("definition"));
+      var before = definition.deepCopy();
+      rewrite(definition, domain, mapping, issues, "governed_product_object " + kind + "/" + id + " [domain=" + domain + "]");
+      boolean hasLegacyEdges = (boolean) row.get("has_legacy_edges");
+      if (!before.equals(definition) || hasLegacyEdges) updates.add(() -> {
+        db.update("""
+            UPDATE governed_product_object
+            SET definition = ?::jsonb, revision = revision + 1, updated_at = now()
+            WHERE domain_id = ? AND kind = ? AND id = ?
+            """, definition.toString(), domain, kind, id);
+        if (hasLegacyEdges) db.update("""
+            WITH old_edges AS (
+                DELETE FROM governed_product_reference
+                WHERE domain_id = ? AND source_kind = ? AND source_id = ?
+                AND ((target_kind = 'PANEL' AND target_id = ?) OR (target_kind = 'OBJECT_TYPE' AND target_id = ?))
+                RETURNING *
+            )
+            INSERT INTO governed_product_reference (domain_id, source_kind, source_id, target_kind, target_id, usage)
+            SELECT domain_id, source_kind, source_id, target_kind,
+                   CASE WHEN target_kind = 'PANEL' THEN ? ELSE ? END, usage
+            FROM old_edges ON CONFLICT DO NOTHING
+            """, domain, kind, id, OLD_PANEL, OLD_TYPE, PANEL, TYPE);
+      });
+    }
   }
 
   private static boolean column(JdbcTemplate db, String table, String column) {

@@ -5,16 +5,20 @@ import {
 } from "@ontomato/contracts/domain-components";
 import { checkAuthoringDirectApiCalls, componentModuleImports, readModuleFacts } from "@ontomato/contracts/panel-module";
 import { DOMAIN_COMPONENT_PREFIX } from "@ontomato/contracts/product-record-id";
-import type { PoolClient } from "pg";
+import { extractDomainComponentReferenceEdges } from "@ontomato/contracts/product-reference-edges";
 import type { z } from "zod";
-import { qualifiedTable as t } from "../../infrastructure/postgres";
-import { currentProductColumns, findCurrentProducts, type CurrentProductRow } from "../../infrastructure/product-current";
-import { lockProducts } from "../../infrastructure/product-write-lock";
-import { transaction } from "../../infrastructure/postgres-transaction";
+import { getPostgresPool } from "../../infrastructure/postgres";
+import { findCurrentProducts, storedRecordToCurrentProductRow } from "../../infrastructure/product-current";
+import {
+  deleteStoredProduct,
+  parseProductStorageConflict,
+  toStorageFirstPublication,
+  upsertStoredProduct,
+} from "../../infrastructure/product-storage-client";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { HttpError } from "../../utils/errors";
 import type { ProductOwner } from "../product-governance/service-authentication";
-import { requireAllowed, requireObject, retireObject, writeFirstPublication } from "../product-governance/authorization";
+import { requireAllowed, requireObject } from "../product-governance/authorization";
 import { currentDefinition, currentDefinitionAccess } from "../product-panels/access";
 import { declarationChanges, findComponentUsers } from "../product-panels/component-users";
 import { validateComponentResultReferences } from "../product-panels/component-catalogue";
@@ -57,31 +61,31 @@ export async function registerDomainComponent(
   const input = { ...definition, declaration: { ...definition.declaration, componentId: id } };
   if (input.declaration.data) validateComponentResultReferences(id, input.declaration.data);
   await checkDomainComponentSource(input);
-  return transaction(async client => {
-    await lockProducts(client, owner);
-    const { rows: collisions } = await client.query(
-      `SELECT id FROM ${t("domain_components")} WHERE domain_id=$1 AND id=$2
-       UNION ALL SELECT id FROM ${t("product_projections")} WHERE domain_id=$1 AND id=$2
-       UNION ALL SELECT id FROM ${t("product_panels")} WHERE domain_id=$1 AND id=$2 LIMIT 1`,
-      [owner.domainId, id],
-    );
-    if (collisions.length) throw new HttpError(409, "Component ID already belongs to a current definition", "PRODUCT_ID_CONFLICT");
-    const { rows } = await client.query<CurrentProductRow>(
-      `INSERT INTO ${t("domain_components")} (domain_id,id,owner_id,definition)
-       VALUES ($1,$2,$3,$4::jsonb) RETURNING ${currentProductColumns}`, [owner.domainId, id, owner.userId, JSON.stringify(input)],
-    );
-    const row = rows[0]!;
-    if (publicationAccess && publicationAccess.kind !== "self") {
-      const object = currentDefinition("component", row, owner.domainId);
-      await writeFirstPublication({ ...object, ownerFacts: { ...object.ownerFacts, state: "DRAFT" } }, publicationAccess, credentials);
+  try {
+    const { record } = await upsertStoredProduct({
+      domainId: owner.domainId,
+      kind: "COMPONENT",
+      id,
+      ownerId: owner.userId,
+      name: input.name ?? "",
+      status: "ACTIVE",
+      expectedRevision: 0,
+      definition: input as unknown as Record<string, unknown>,
+      references: extractDomainComponentReferenceEdges(input),
+      firstPublication: toStorageFirstPublication(publicationAccess),
+      enforceUserAuthorization: true,
+    }, credentials);
+    return domainComponentRecord(storedRecordToCurrentProductRow(record), true);
+  } catch (error) {
+    if (parseProductStorageConflict(error)?.kind === "ID_CONFLICT") {
+      throw new HttpError(409, "Component ID already belongs to a current definition", "PRODUCT_ID_CONFLICT");
     }
-    return domainComponentRecord(row, true);
-  });
+    throw error;
+  }
 }
 
-async function currentForChange(client: PoolClient, owner: ProductOwner, credentials: AssistantCredentials, id: string, revision: number) {
-  await lockProducts(client, owner);
-  const row = await findDomainComponent(owner.domainId, id, client);
+async function currentForChange(owner: ProductOwner, credentials: AssistantCredentials, id: string, revision: number) {
+  const row = await findDomainComponent(owner.domainId, id);
   if (!row) throw unavailable();
   await requireObject({ ...currentDefinition("component", row, owner.domainId), verb: "EDIT" }, credentials);
   if (row.revision !== revision) throw new HttpError(409, "Definition changed; reload before editing", "PRODUCT_CONFLICT");
@@ -90,7 +94,7 @@ async function currentForChange(client: PoolClient, owner: ProductOwner, credent
 
 async function visibleUsage(
   { rows, users, directPanels }: Awaited<ReturnType<typeof findComponentUsers>>,
-  domainId: string, credentials: AssistantCredentials, client: PoolClient,
+  domainId: string, credentials: AssistantCredentials,
 ) {
   const panels = new Map<string, { domainId: string | null; id: string }>(
     rows.flatMap(row => [...users.get(productReferenceKey(row))?.entries() ?? []]),
@@ -99,8 +103,8 @@ async function visibleUsage(
     panels.set(productReferenceKey(panel), panel);
   }
   const [projections, panelRows] = await Promise.all([
-    findCurrentProducts(domainId, "projection", rows.map(({ id }) => id), client),
-    findCurrentProducts(domainId, "panel", [...panels.values()].filter(panel => panel.domainId === null || panel.domainId === domainId).map(({ id }) => id), client),
+    findCurrentProducts(domainId, "projection", rows.map(({ id }) => id)),
+    findCurrentProducts(domainId, "panel", [...panels.values()].filter(panel => panel.domainId === null || panel.domainId === domainId).map(({ id }) => id)),
   ]);
   const projectionFacts = [...projections.values()];
   const panelFacts = [...panelRows.values()];
@@ -120,10 +124,7 @@ async function visibleUsage(
 
 export async function domainComponentUsedBy(owner: ProductOwner, credentials: AssistantCredentials, id: string) {
   await readDomainComponent(owner, credentials, id);
-  return transaction(async client => {
-    await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
-    return visibleUsage(await findComponentUsers([id], client, owner.domainId), owner.domainId, credentials, client);
-  });
+  return visibleUsage(await findComponentUsers([id], getPostgresPool(), owner.domainId), owner.domainId, credentials);
 }
 
 export async function updateDomainComponent(
@@ -133,34 +134,63 @@ export async function updateDomainComponent(
     throw new HttpError(400, "field 'declaration.componentId' must match the component being updated", "INVALID_REQUEST");
   if (input.declaration.data) validateComponentResultReferences(id, input.declaration.data);
   await checkDomainComponentSource(input);
-  return transaction(async client => {
-    const current = domainComponentRecord(await currentForChange(client, owner, credentials, id, revision), true);
-    if (!isDeepStrictEqual(current.declaration, input.declaration)) {
-      const usage = await findComponentUsers([id], client, owner.domainId);
-      const changes = usage.rows.flatMap(row => {
-        const panels = usage.users.get(productReferenceKey(row))?.values() ?? [];
-        return declarationChanges(row.definition, current.declaration, input.declaration, panels);
-      });
-      if (changes.length) throw new HttpError(409, "Component declaration changes fields that are in use", "COMPONENT_INCOMPATIBLE", {
-        ...await visibleUsage(usage, owner.domainId, credentials, client), fields: [...new Set(changes.map(change => change.field))],
-      });
+  const current = domainComponentRecord(await currentForChange(owner, credentials, id, revision), true);
+  if (!isDeepStrictEqual(current.declaration, input.declaration)) {
+    const usage = await findComponentUsers([id], getPostgresPool(), owner.domainId);
+    const changes = usage.rows.flatMap(row => {
+      const panels = usage.users.get(productReferenceKey(row))?.values() ?? [];
+      return declarationChanges(row.definition, current.declaration, input.declaration, panels);
+    });
+    if (changes.length) throw new HttpError(409, "Component declaration changes fields that are in use", "COMPONENT_INCOMPATIBLE", {
+      ...await visibleUsage(usage, owner.domainId, credentials), fields: [...new Set(changes.map(change => change.field))],
+    });
+  }
+  try {
+    const { record } = await upsertStoredProduct({
+      domainId: owner.domainId,
+      kind: "COMPONENT",
+      id,
+      ownerId: owner.userId,
+      name: input.name ?? "",
+      status: "ACTIVE",
+      expectedRevision: revision,
+      definition: input as unknown as Record<string, unknown>,
+      references: extractDomainComponentReferenceEdges(input),
+      enforceUserAuthorization: true,
+    }, credentials);
+    return domainComponentRecord(storedRecordToCurrentProductRow(record), true);
+  } catch (error) {
+    if (parseProductStorageConflict(error)?.kind === "REVISION_CONFLICT") {
+      throw new HttpError(409, "Definition changed; reload before editing", "PRODUCT_CONFLICT");
     }
-    const { rows } = await client.query<CurrentProductRow>(
-      `UPDATE ${t("domain_components")} SET definition=$3::jsonb,revision=revision+1,updated_at=now()
-       WHERE domain_id=$1 AND id=$2 RETURNING ${currentProductColumns}`,
-      [owner.domainId, id, JSON.stringify(input)],
-    );
-    return domainComponentRecord(rows[0]!, true);
-  });
+    throw error;
+  }
 }
 
 export async function deleteDomainComponent(owner: ProductOwner, credentials: AssistantCredentials, id: string, revision: number) {
-  return transaction(async client => {
-    const row = await currentForChange(client, owner, credentials, id, revision);
-    const usage = await findComponentUsers([id], client, owner.domainId);
-    if (usage.rows.length || usage.directPanels.length)
-      throw new HttpError(409, "Component is in use", "COMPONENT_IN_USE", await visibleUsage(usage, owner.domainId, credentials, client));
-    await retireObject(currentDefinition("component", row, owner.domainId), credentials);
-    await client.query(`DELETE FROM ${t("domain_components")} WHERE domain_id=$1 AND id=$2`, [owner.domainId, id]);
-  });
+  await currentForChange(owner, credentials, id, revision);
+  const usage = await findComponentUsers([id], getPostgresPool(), owner.domainId);
+  if (usage.rows.length || usage.directPanels.length) {
+    throw new HttpError(409, "Component is in use", "COMPONENT_IN_USE", await visibleUsage(usage, owner.domainId, credentials));
+  }
+  try {
+    await deleteStoredProduct({
+      domainId: owner.domainId,
+      kind: "COMPONENT",
+      id,
+      expectedRevision: revision,
+      enforceUserAuthorization: true,
+    }, credentials);
+  } catch (error) {
+    const conflict = parseProductStorageConflict(error);
+    if (conflict?.kind === "OBJECT_NOT_FOUND") throw unavailable();
+    if (conflict?.kind === "REVISION_CONFLICT") {
+      throw new HttpError(409, "Definition changed; reload before editing", "PRODUCT_CONFLICT");
+    }
+    if (conflict?.kind === "OBJECT_IN_USE") {
+      const latest = await findComponentUsers([id], getPostgresPool(), owner.domainId);
+      throw new HttpError(409, "Component is in use", "COMPONENT_IN_USE", await visibleUsage(latest, owner.domainId, credentials));
+    }
+    throw error;
+  }
 }

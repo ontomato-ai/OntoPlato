@@ -56,7 +56,7 @@ class DomainConfigControllerTest {
             null, identity, null, policyOwner, null, null, null, null, null, null);
     private final DomainConfigImportService imports = new DomainConfigImportService(
             jdbc, transactions, json, null, null, null, vectors, null, policies, policyOwner,
-            null, null, null, null, null, null, null, "http://127.0.0.1:3000");
+            null, null, null, null, null, null, null, null, "http://127.0.0.1:3000");
     private final MockMvc mvc = MockMvcBuilders
             .standaloneSetup(new DomainConfigController(identity, memberships, imports, new SSOProps()))
             .setMessageConverters(new MappingJackson2HttpMessageConverter(json)).build();

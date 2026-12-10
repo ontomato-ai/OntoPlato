@@ -10,6 +10,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.ontomato.dataengine.productstorage.GovernedProductStorageService;
+import io.ontomato.dataengine.productstorage.ProductStorageTypes;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.metricView.MetricView;
 import io.ontomato.dataengine.controller.AuthorizationPolicyGovernanceController;
@@ -79,7 +81,8 @@ public class DomainConfigImportService {
     private static final String EXTERNAL_REFERENCE =
             "Target Actions or Functions are referenced by platform schedules outside the package. Resolve those task references before replacing configuration.";
     private static final Set<Kind> JAVA_KINDS = Set.of(Kind.ENTRY, Kind.APPLICATION, Kind.WORKFLOW, Kind.TRIGGER, Kind.AGENT);
-    private static final Set<Kind> WORKBENCH_KINDS = Set.of(Kind.PANEL, Kind.PROJECTION, Kind.COMPONENT, Kind.AGENT, Kind.SKILL);
+    private static final Set<Kind> PRODUCT_STORAGE_KINDS = Set.of(Kind.PANEL, Kind.PROJECTION, Kind.COMPONENT);
+    private static final Set<Kind> WORKBENCH_KINDS = Set.of(Kind.AGENT, Kind.SKILL);
 
     private static final List<DomainDataTable> TABLES = DomainDataTable.CONFIG_PACKAGE_TABLES;
     private static final List<DomainDataTable> DELETES = DomainDataTable.CONFIG_PACKAGE_DELETES;
@@ -246,12 +249,14 @@ public class DomainConfigImportService {
     private final RoleSvc roles;
     private final PostPermissionSvc permissions;
     private final RestClient workbench;
+    private final GovernedProductStorageService products;
 
     public DomainConfigImportService(JdbcTemplate jdbc, TransactionTemplate transactions, ObjectMapper json, UserSvc users,
             FunctionService functions, MetricViewService metrics, VectorRebuildService vectors,
             OntologyScheduleReferences schedules, AuthorizationPolicyGovernanceController registrations,
             AuthorizationPolicies policies, AdminService admin, ActionService actions, KnowledgeService knowledge,
             OrganizationSvc organizations, PostSvc posts, RoleSvc roles, PostPermissionSvc permissions,
+            GovernedProductStorageService products,
             @Value("${WORKBENCH_INTERNAL_URL:${AGENT_RUNTIME_CALLBACK_URL:http://127.0.0.1:3000}}") String workbenchUrl) {
         this.jdbc = jdbc;
         this.transactions = transactions;
@@ -270,6 +275,7 @@ public class DomainConfigImportService {
         this.posts = posts;
         this.roles = roles;
         this.permissions = permissions;
+        this.products = products;
         var requests = new SimpleClientHttpRequestFactory();
         requests.setConnectTimeout(5000);
         requests.setReadTimeout(30000);
@@ -527,18 +533,23 @@ public class DomainConfigImportService {
             }
             grants.add(new GrantRow(row, grant, retained, verb == Verb.CREATE ? null : owner));
         }
-        requireExternalTargets(external, credential);
+        requireExternalTargets(domain, external, credential);
         return grants;
     }
 
-    private void requireExternalTargets(Map<RegistrationTarget, Row> external, Credential credential) {
-        var javaTargets = external.keySet().stream().filter(target -> JAVA_KINDS.contains(target.kind())).toList();
+    void requireExternalTargets(String domain, Map<RegistrationTarget, Row> external, Credential credential) {
+        var javaTargets = external.keySet().stream().filter(target -> JAVA_KINDS.contains(target.kind()))
+                .filter(target -> target.kind() != Kind.AGENT || OntologyAgentStore.RETRIEVER.equals(target.key())).toList();
         Map<RegistrationTarget, Integer> matches = new HashMap<>();
         if (!javaTargets.isEmpty()) {
             registrations.registeredTargets(new RegistrationRequest(javaTargets)).getData()
                     .forEach(target -> matches.merge(target, 1, Integer::sum));
         }
-        var workbenchTargets = external.keySet().stream().filter(target -> WORKBENCH_KINDS.contains(target.kind())).toList();
+        external.keySet().stream().filter(target -> PRODUCT_STORAGE_KINDS.contains(target.kind()))
+                .filter(target -> products.registered(domain, ProductStorageTypes.Kind.valueOf(target.kind().name()), target.key()))
+                .forEach(target -> matches.put(target, 1));
+        var workbenchTargets = external.keySet().stream().filter(target -> WORKBENCH_KINDS.contains(target.kind()))
+                .filter(target -> target.kind() != Kind.AGENT || !OntologyAgentStore.RETRIEVER.equals(target.key())).toList();
         if (!workbenchTargets.isEmpty()) {
             var result = workbench.post().uri("/api/platform/governance/registered-targets/check")
                     .header(credential.header(), credential.value()).body(Map.of("targets", workbenchTargets))

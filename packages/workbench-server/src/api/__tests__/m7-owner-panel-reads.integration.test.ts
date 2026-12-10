@@ -20,6 +20,7 @@ import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import { productPanelInputSchema, productProjectionInputSchema } from "@ontomato/contracts/product-panels";
 import { writeBundledAppSdkFixture } from "../../__tests__/fixtures/bundled-app-sdk";
 import { mountEntryDependencyOwner } from "../../__tests__/fixtures/entry-dependency-owner";
+import { createFakeJavaProductStorage } from "../../__tests__/fixtures/java-product-storage";
 import { overrideContentPaths } from "../../content/layout";
 import { en } from "../../i18n/locales/en";
 import { ensureAssistantSchema } from "../../infrastructure/postgres-migrations/20261028-assistant/schema";
@@ -296,6 +297,11 @@ beforeAll(async () => {
 
   const app = express();
   app.use(express.json());
+  const fakeStorage = createFakeJavaProductStorage();
+  fakeStorage.mount(app, {
+    token: "fixture-service",
+    onUpsert: (_req, { record }) => { resourceIds.add(record.id); },
+  });
   app.post("/internal/workbench-management/require", (req, res) => {
     if (req.header("X-Ontomato-Query-Service-Token") !== "fixture-service" ||
         req.header("tk") !== "m7-reader" || req.body.domainId !== domainId ||

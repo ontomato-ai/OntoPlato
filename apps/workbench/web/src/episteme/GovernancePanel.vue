@@ -91,7 +91,7 @@ async function review(row: any) {
     <KnowledgeRecordsPanel v-else-if="tab === 'qa' || tab === 'article' || tab === 'evaluation'" ref="editor" :space-id="spaceId" :kind="tab" :request="request" @cite="emit('cite', $event)" />
     <div v-else class="governance-table episteme-table-surface">
       <el-table v-if="tab === 'health'" :data="report?.issues ?? []" height="100%">
-        <el-table-column :label="t('issueKind')" width="150"><template #default="{row}"><el-tag size="small" effect="light" :type="row.kind === 'conflict' ? 'danger' : 'warning'">{{ t(row.kind) }}</el-tag></template></el-table-column>
+        <el-table-column :label="t('issueKind')" width="190"><template #default="{row}"><el-tag size="small" effect="light" :type="row.kind === 'conflict' ? 'danger' : 'warning'">{{ t(row.kind) }}</el-tag></template></el-table-column>
         <el-table-column :label="t('title')" min-width="220"><template #default="{row}"><el-button link type="primary" @click="emit('open', row.documentId)">{{ row.title }}</el-button></template></el-table-column>
         <template #empty><KnowledgeEmptyState :description="t('noHealthIssues')" /></template>
       </el-table>
@@ -115,9 +115,9 @@ async function review(row: any) {
 .governance > :not(.governance-table, .episteme-panel) { flex-shrink: 0; }
 .governance-table { min-height: 240px; flex-shrink: 0; }
 .metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr)); gap: 1px; overflow: hidden; border: 1px solid var(--el-border-color); border-radius: var(--radius-md); background: var(--el-border-color-lighter); }
-.metric { display: flex; flex-direction: column; gap: var(--spacing-sm); padding: var(--manager-module-padding, var(--spacing-lg)); background: var(--el-bg-color); }
+.metric { display: grid; grid-template-rows: 1fr auto; gap: var(--spacing-sm); padding: var(--spacing-lg); background: var(--el-bg-color); }
 .metric span, .metric-hint { color: var(--el-text-color-secondary); font-size: var(--text-sm); }
-.metric span { min-height: calc(2 * var(--leading-sm)); line-height: var(--leading-sm); }
+.metric span { line-height: var(--leading-sm); }
 .metric strong { font-variant-numeric: tabular-nums; font-size: var(--text-title); font-weight: var(--font-semibold); }
 .metric-hint { margin: 0; line-height: var(--leading-base); }
 .governance-toolbar { display: flex; align-items: center; gap: var(--manager-content-gap, var(--spacing-lg)); }

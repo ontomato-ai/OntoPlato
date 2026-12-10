@@ -2,10 +2,16 @@ import { describe, expect, it, vi } from "vitest";
 
 const queryMock = vi.fn();
 const channelAgentsMock = vi.fn();
+const listStoredProductsMock = vi.fn();
 
 vi.mock("../../../infrastructure/postgres", () => ({
   getPostgresPool: () => ({ query: queryMock }),
   qualifiedTable: (name: string) => `public.${name}`,
+}));
+
+vi.mock("../../../infrastructure/product-storage-client", async original => ({
+  ...(await original<typeof import("../../../infrastructure/product-storage-client")>()),
+  listStoredProducts: (...args: unknown[]) => listStoredProductsMock(...args),
 }));
 
 vi.mock("../../assistant/store", () => ({
@@ -16,37 +22,56 @@ vi.mock("../../assistant/store", () => ({
 
 import { loadPolicyWorkbenchCatalog, readPolicyWorkbenchObjects } from "../policy-catalog";
 
+function storedItem(kind: "PANEL" | "PROJECTION" | "COMPONENT", id: string, definition: Record<string, unknown>) {
+  const now = new Date(0).toISOString();
+  return {
+    domainId: "d1",
+    kind,
+    id,
+    ownerId: "",
+    name: typeof definition.name === "string" ? definition.name : "",
+    status: "ACTIVE",
+    revision: 1,
+    storageVersion: "1",
+    createdAt: now,
+    updatedAt: now,
+    definition,
+  };
+}
+
 describe("loadPolicyWorkbenchCatalog", () => {
   it("loads domain panels, projections, components, and all domain agents with localized labels", async () => {
-    queryMock
-      .mockResolvedValueOnce({
-        rows: [
-          {
-            id: "panel-b",
-            definition: { content: { messages: { "zh-CN": { "panel.name": "审批面板" }, en: { "panel.name": "Approval" } } } },
-          },
-          {
-            id: "panel-a",
-            definition: { name: "Alpha Panel", description: "First" },
-          },
-        ],
-      })
-      .mockResolvedValueOnce({
-        rows: [
-          {
-            id: "proj-1",
-            definition: { names: { "zh-CN": "订单投影", en: "Order Projection" }, description: "Orders" },
-          },
-        ],
-      })
-      .mockResolvedValueOnce({
-        rows: [
-          {
-            id: "domain-component:d1:badge",
-            definition: { name: "Status Badge", description: "Custom badge" },
-          },
-        ],
-      });
+    listStoredProductsMock.mockImplementation(async ({ kind }: { kind: string }) => {
+      if (kind === "PANEL") {
+        return {
+          items: [
+            storedItem("PANEL", "panel-b", { content: { messages: { "zh-CN": { "panel.name": "审批面板" }, en: { "panel.name": "Approval" } } } }),
+            storedItem("PANEL", "panel-a", { name: "Alpha Panel", description: "First" }),
+          ],
+          total: 2,
+          nextCursor: null,
+        };
+      }
+      if (kind === "PROJECTION") {
+        return {
+          items: [
+            storedItem("PROJECTION", "proj-1", { names: { "zh-CN": "订单投影", en: "Order Projection" }, description: "Orders" }),
+          ],
+          total: 1,
+          nextCursor: null,
+        };
+      }
+      if (kind === "COMPONENT") {
+        return {
+          items: [
+            storedItem("COMPONENT", "domain-component:d1:badge", { name: "Status Badge", description: "Custom badge" }),
+          ],
+          total: 1,
+          nextCursor: null,
+        };
+      }
+      return { items: [], total: 0, nextCursor: null };
+    });
 
     channelAgentsMock.mockResolvedValueOnce([
       { id: "agent-regular", kind: "regular", name: "Assistant", description: "Ask questions about your data" },
@@ -82,10 +107,7 @@ describe("loadPolicyWorkbenchCatalog", () => {
   });
 
   it("switches preset agent names to English when requested locale is en and localizes distribution presets", async () => {
-    queryMock
-      .mockResolvedValueOnce({ rows: [] })
-      .mockResolvedValueOnce({ rows: [] })
-      .mockResolvedValueOnce({ rows: [] });
+    listStoredProductsMock.mockResolvedValue({ items: [], total: 0, nextCursor: null });
     channelAgentsMock.mockResolvedValueOnce([
       { id: "agent-regular", kind: "regular", name: "Assistant", description: "Ask questions about your data" },
     ]);
@@ -98,10 +120,6 @@ describe("loadPolicyWorkbenchCatalog", () => {
       { id: "preset:knowledge-governance", label: "Knowledge governance" },
     ]);
 
-    queryMock
-      .mockResolvedValueOnce({ rows: [] })
-      .mockResolvedValueOnce({ rows: [] })
-      .mockResolvedValueOnce({ rows: [] });
     channelAgentsMock.mockResolvedValueOnce([]);
     const { catalog: zhCatalog } = await readPolicyWorkbenchObjects("d1", "zh-CN", true);
     expect(zhCatalog.agents).toEqual([

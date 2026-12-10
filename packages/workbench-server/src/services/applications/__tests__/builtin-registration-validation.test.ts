@@ -24,12 +24,9 @@ vi.mock("../../app-builder/sdk", () => ({
 }));
 
 
-const { readBuiltinProducts } = await import("../../product-panels/builtin-products");
+const { registerBuiltinProducts } = await import("../../product-panels/builtin-products");
 const { validateBuiltinApplicationReferences } = await import("../register");
 const { workbenchApplications } = await import("../builtins");
-
-type Row = { id: string; definition: unknown; domainId: null; ownerId: null; revision: number; createdAt: Date; updatedAt: Date };
-let rows: Map<string, Row>;
 
 async function stageShippedPanels() {
   const bundle = await mkdtemp(path.join(os.tmpdir(), "builtin-startup-validation-"));
@@ -46,26 +43,13 @@ async function stageShippedPanels() {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  rows = new Map();
-  query.mockImplementation(async (sql: string, args: unknown[] = []) => {
-    if (sql.startsWith('SELECT NULL::text AS "domainId"') && (sql.includes("builtin_product_panels") || sql.includes("builtin_product_projections"))) {
-      const kind = sql.includes("builtin_product_panels") ? "panel" : "projection";
-      const ids = sql.includes("ANY") ? args[0] as string[] : [String(args[0])];
-      return { rows: ids.map(id => rows.get(`${kind}:${id}`)).filter(Boolean) };
-    }
-    if (sql.startsWith("INSERT INTO product_panel_entry_dependencies")) return { rows: [] };
-    return { rows: [] };
-  });
+  query.mockResolvedValue({ rows: [] });
 });
 
 it("validates the shipped built-in application registration chain without an ops frame", async () => {
   const bundle = await stageShippedPanels();
   try {
-    const products = await readBuiltinProducts(bundle);
-    for (const [id, definition] of products.panels)
-      rows.set(`panel:${id}`, { id, definition, domainId: null, ownerId: null, revision: 1, createdAt: new Date(0), updatedAt: new Date(0) });
-    for (const [id, definition] of products.projections)
-      rows.set(`projection:${id}`, { id, definition, domainId: null, ownerId: null, revision: 1, createdAt: new Date(0), updatedAt: new Date(0) });
+    await registerBuiltinProducts(bundle);
 
     await expect(validateBuiltinApplicationReferences(workbenchApplications)).resolves.toBeUndefined();
   } finally {
