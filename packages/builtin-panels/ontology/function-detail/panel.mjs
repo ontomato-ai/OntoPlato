@@ -1,0 +1,278 @@
+import { computed, nextTick, onUnmounted, ref, watch } from "vue";
+import {
+  mountPanel,
+  usePanelContext,
+  usePanelFormDraft,
+  usePanelOperation,
+  usePanelOutput,
+} from "@ontomato/sdk/panel";
+
+const CATALOG_PATH = "/ontology/assets/functions";
+const EXPLANATION_POLL_MS = 3000;
+
+const TABS = [
+  { key: "definition", label: "tab.definition" },
+  { key: "code", label: "tab.code" },
+];
+
+function serializeFiles(files) {
+  if (!Array.isArray(files)) return "";
+  return JSON.stringify(
+    files
+      .filter((item) => item && typeof item === "object")
+      .map((item) => ({ path: String(item.path ?? ""), content: String(item.content ?? "") }))
+      .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
+  );
+}
+
+function hasExplainableFiles(files) {
+  if (!Array.isArray(files)) return false;
+  return files.some(
+    (item) => item
+      && typeof item === "object"
+      && typeof item.path === "string"
+      && item.path.trim().length > 0
+      && typeof item.content === "string"
+      && item.content.trim().length > 0,
+  );
+}
+
+/*
+ * Function detail panel: full-width detail and edit entry for platform:Function.
+ * Opens with ?selected=<id>; provides Definition and Code explanation tabs once header record is ready,
+ * along with a Re-explain action in the header and an on-demand Explain draft action when files are modified.
+ */
+await mountPanel({
+  setup() {
+    const { instance, navigateBack, notify, t } = usePanelContext();
+    const values = instance.state.values;
+
+    const selected = computed(() => values.value.selected ?? null);
+    const selectedKey = computed(() => selected.value?.primaryKey ?? "");
+    const activeTab = computed({
+      get: () => (typeof values.value.activeTab === "string" && values.value.activeTab ? values.value.activeTab : "definition"),
+      set: (value) => instance.state.set("activeTab", value || "definition"),
+    });
+
+    const headerStatus = usePanelOutput("header", "status");
+    const headerError = usePanelOutput("header", "errorMessage");
+    const explanationStatus = usePanelOutput("header", "explanationStatus");
+    const explanationError = usePanelOutput("header", "explanationError");
+
+    const recordStatus = computed(() => {
+      if (!selectedKey.value) return "empty";
+      return headerStatus.value ?? "loading";
+    });
+    const detailReady = computed(() => Boolean(selectedKey.value) && recordStatus.value === "ready");
+
+    const recordErrorText = computed(() => {
+      const message = typeof headerError.value === "string" ? headerError.value.trim() : "";
+      return message || t("detail.loadError");
+    });
+
+    const detailDraft = usePanelFormDraft("definition", { when: detailReady });
+    const formDraft = usePanelOutput("definition", "draft");
+    const currentOperation = computed(() => (
+      typeof formDraft.value?.operation === "string" ? formDraft.value.operation : ""
+    ));
+    const isProductOperation = computed(() => currentOperation.value === "OPERATION_PRODUCT");
+    const canShowCodeExplanation = computed(
+      () => detailReady.value && Boolean(currentOperation.value) && !isProductOperation.value,
+    );
+    const filesEditable = computed(() => {
+      if (!detailReady.value) return false;
+      const handle = instance.forms.handle("definition");
+      if (!handle) return false;
+      const filesField = handle.fields.value.find((field) => field.path === "/files");
+      return !filesField || !filesField.readOnly;
+    });
+    const canExplainDraft = computed(
+      () => detailReady.value
+        && filesEditable.value
+        && !isProductOperation.value
+        && hasExplainableFiles(formDraft.value?.files),
+    );
+    const currentFilesSignature = computed(() => serializeFiles(formDraft.value?.files));
+    const explainSnapshotSignature = computed(() => `${currentOperation.value}::${currentFilesSignature.value}`);
+
+    let formContextToken = 0;
+    let pendingExplainSnapshot = null;
+    const explainedSignature = ref("");
+    const explainDraftError = ref("");
+    const draftExplanationReady = computed(
+      () => Boolean(explainedSignature.value) && explainedSignature.value === explainSnapshotSignature.value,
+    );
+
+    function clearFormExplanationRef() {
+      const handle = instance.forms.handle("definition");
+      if (handle && handle.values.value?.explanationRef != null && handle.values.value.explanationRef !== "") {
+        handle.set("/explanationRef", null);
+      }
+    }
+
+    function invalidateExplainState() {
+      formContextToken += 1;
+      pendingExplainSnapshot = null;
+      explainedSignature.value = "";
+      explainDraftError.value = "";
+    }
+
+    watch(explainSnapshotSignature, (next, prev) => {
+      if (prev === undefined || next === prev) return;
+      if (explainedSignature.value && explainedSignature.value !== next) {
+        explainedSignature.value = "";
+      }
+      clearFormExplanationRef();
+      explainDraftError.value = "";
+    });
+
+    const explainDraftOp = usePanelOperation("explainDraft", "explainDraft", {
+      available: () => canExplainDraft.value,
+      onSettled: (result) => {
+        const snapshot = pendingExplainSnapshot;
+        pendingExplainSnapshot = null;
+        if (!snapshot || snapshot.token !== formContextToken || snapshot.signature !== explainSnapshotSignature.value) {
+          return;
+        }
+        explainDraftError.value = "";
+        const refId = result?.kind === "json" && result.value && typeof result.value === "object"
+          ? result.value.explanationRef
+          : null;
+        if (typeof refId === "string" && refId.length > 0) {
+          explainedSignature.value = snapshot.signature;
+          instance.forms.handle("definition")?.set("/explanationRef", refId);
+          notify({ kind: "success", text: t("draftExplain.done") });
+        }
+      },
+      onError: (error) => {
+        const snapshot = pendingExplainSnapshot;
+        pendingExplainSnapshot = null;
+        if (!snapshot || snapshot.token !== formContextToken || snapshot.signature !== explainSnapshotSignature.value) {
+          return;
+        }
+        explainDraftError.value = error.message;
+      },
+    });
+    const explainDraftRunning = explainDraftOp.running;
+
+    watch(
+      explainDraftRunning,
+      (running) => {
+        if (!running) return;
+        explainDraftError.value = "";
+        pendingExplainSnapshot = {
+          token: formContextToken,
+          signature: explainSnapshotSignature.value,
+        };
+      },
+      { flush: "sync" },
+    );
+
+    function runExplainDraft() {
+      if (explainDraftRunning.value || !canExplainDraft.value) return;
+      void explainDraftOp.run();
+    }
+
+    watch(
+      selectedKey,
+      (next, prev) => {
+        if (next !== prev) {
+          invalidateExplainState();
+          if (values.value.activeSegmentId != null) {
+            instance.state.set("activeSegmentId", null);
+          }
+        }
+      },
+      { immediate: true },
+    );
+
+    watch(
+      isProductOperation,
+      (isProduct) => {
+        if (isProduct && activeTab.value !== "definition") {
+          activeTab.value = "definition";
+        }
+      },
+      { immediate: true },
+    );
+
+    let explanationPollTimer = null;
+    function stopExplanationPoll() {
+      if (explanationPollTimer !== null) {
+        clearInterval(explanationPollTimer);
+        explanationPollTimer = null;
+      }
+    }
+
+    watch(
+      () => canShowCodeExplanation.value && explanationStatus.value === "running",
+      (running) => {
+        stopExplanationPoll();
+        if (running) {
+          explanationPollTimer = setInterval(() => {
+            instance.refreshObjects();
+          }, EXPLANATION_POLL_MS);
+        }
+      },
+      { immediate: true },
+    );
+    onUnmounted(stopExplanationPoll);
+
+    function goBack() {
+      void navigateBack(CATALOG_PATH);
+    }
+
+    function retry() {
+      instance.refreshObjects();
+    }
+
+    function onReExplainDone(outcome) {
+      instance.refreshObjects();
+      if (outcome?.kind !== "success") return;
+      notify({ kind: "success", text: t("reExplainDone") });
+    }
+
+    async function onSaved() {
+      invalidateExplainState();
+      notify({ kind: "success", text: t("saved") });
+      await nextTick();
+      void navigateBack(CATALOG_PATH);
+    }
+
+    function onDiscarded() {
+      invalidateExplainState();
+    }
+
+    async function onRemoveDone(outcome) {
+      if (outcome?.kind !== "success") return;
+      if (selectedKey.value) instance.state.set("selected", null);
+      await nextTick();
+      void navigateBack(CATALOG_PATH);
+    }
+
+    return {
+      t,
+      tabs: TABS,
+      activeTab,
+      selectedKey,
+      recordStatus,
+      detailReady,
+      recordErrorText,
+      detailDraft,
+      explanationStatus,
+      explanationError,
+      canShowCodeExplanation,
+      canExplainDraft,
+      draftExplanationReady,
+      explainDraftRunning,
+      explainDraftError,
+      runExplainDraft,
+      goBack,
+      retry,
+      onReExplainDone,
+      onSaved,
+      onDiscarded,
+      onRemoveDone,
+    };
+  },
+});

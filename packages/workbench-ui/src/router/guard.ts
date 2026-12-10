@@ -8,7 +8,7 @@ import {
   platformAuth,
   replaceDocument,
   setApiKey,
-} from "../features/auth";
+} from "@ontomato/platform-core/auth";
 
 /** 目标路由在工作台中的完整同源地址（含部署根与 hash），作为登录回跳。 */
 function workbenchAddress(to: Pick<RouteLocationNormalized, "fullPath">): string {

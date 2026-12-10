@@ -1,0 +1,351 @@
+{
+  "manifest": {
+    "state": {
+      "search": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true,
+        "default": ""
+      },
+      "scope": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true,
+        "default": "all"
+      },
+      "sort": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true,
+        "default": "updated"
+      },
+      "templateFilter": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        },
+        "deepLink": true,
+        "default": null
+      }
+    },
+    "members": {
+      "catalogue": {
+        "component": "ObjectList",
+        "type": "platform:ProductPanel",
+        "data": {
+          "rows": {
+            "read": "query",
+            "params": {
+              "scope": {
+                "state": "scope"
+              },
+              "sort": {
+                "state": "sort"
+              },
+              "template": {
+                "state": "templateFilter"
+              }
+            }
+          }
+        },
+        "state": {
+          "search": "search"
+        },
+        "config": {
+          "layout": "table",
+          "pagination": "pages",
+          "showChevron": true,
+          "pageSize": 20,
+          "pageSizes": [
+            20,
+            50,
+            100
+          ],
+          "fallbackToFirst": false,
+          "searchPlaceholder": "list.search",
+          "emptyText": "list.empty",
+          "columns": [
+            {
+              "key": "label",
+              "labelKey": "list.name",
+              "subtitleKey": "subtitle",
+              "minWidth": 220
+            },
+            {
+              "key": "owner",
+              "labelKey": "list.owner",
+              "width": 120
+            },
+            {
+              "key": "editable",
+              "labelKey": "list.access",
+              "kind": "tag",
+              "width": 96
+            },
+            {
+              "key": "memberCount",
+              "labelKey": "list.members",
+              "width": 84
+            },
+            {
+              "key": "visibility",
+              "labelKey": "list.visibility",
+              "kind": "tag",
+              "width": 104
+            },
+            {
+              "key": "template",
+              "labelKey": "list.template",
+              "kind": "tag",
+              "width": 92
+            },
+            {
+              "key": "updatedAt",
+              "labelKey": "field.updated",
+              "kind": "time",
+              "timeFormat": "datetime",
+              "width": 164
+            }
+          ]
+        },
+        "id": "builtin-product-3a186b09-737a-47fd-b2cc-bfecb9c0e7ae"
+      },
+      "unavailableList": {
+        "component": "ObjectList",
+        "type": "platform:ProductPanel",
+        "data": {
+          "rows": "unavailable"
+        },
+        "config": {
+          "layout": "list",
+          "searchable": false,
+          "fallbackToFirst": false,
+          "showFooter": false,
+          "showChevron": true,
+          "statusField": "reason",
+          "statusStyle": "dot",
+          "emptyText": "unavailable.none"
+        },
+        "id": "builtin-product-8c4a1d20-6f3e-4b71-9a12-3e5c7d9b0108"
+      }
+    }
+  },
+  "content": {
+    "messages": {
+      "en": {
+        "panel.name": "Panels",
+        "panel.description": "Browse, edit, copy, grant and preview panels available in this domain.",
+        "list.search": "Search name or description",
+        "list.scope": "Sharing scope",
+        "list.sort": "Order",
+        "list.template": "Template use",
+        "list.name": "Name",
+        "list.owner": "Owner",
+        "list.access": "Access",
+        "list.members": "Members",
+        "list.visibility": "Scope",
+        "list.empty": "No matching panels.",
+        "scope.all": "All available",
+        "scope.mine": "Mine",
+        "scope.shared": "Shared with me",
+        "sort.updated": "Recently updated",
+        "sort.name": "By name",
+        "template.all": "All template uses",
+        "template.only": "Templates only",
+        "template.ordinary": "Ordinary panels",
+        "action.refresh": "Refresh",
+        "field.updated": "Updated",
+        "unavailable.title": "Unavailable panels",
+        "unavailable.none": "No unavailable panels."
+      },
+      "zh-CN": {
+        "panel.name": "面板",
+        "panel.description": "浏览、编辑、复制、授权和预览域内可用面板。",
+        "list.search": "搜索名称或说明",
+        "list.scope": "共享范围",
+        "list.sort": "排序",
+        "list.template": "模板用途",
+        "list.name": "名称",
+        "list.owner": "所属人",
+        "list.access": "当前权限",
+        "list.members": "成员数",
+        "list.visibility": "共享范围",
+        "list.empty": "暂无匹配的面板。",
+        "scope.all": "全部可用",
+        "scope.mine": "我的",
+        "scope.shared": "共享给我",
+        "sort.updated": "最近更新",
+        "sort.name": "按名称",
+        "template.all": "全部模板用途",
+        "template.only": "仅模板",
+        "template.ordinary": "非模板",
+        "action.refresh": "刷新",
+        "field.updated": "更新时间",
+        "unavailable.title": "不可用面板",
+        "unavailable.none": "没有不可用面板。"
+      },
+      "zh-TW": {
+        "panel.name": "面板",
+        "panel.description": "瀏覽、編輯、複製、授權與預覽域內可用面板。",
+        "list.search": "搜尋名稱或說明",
+        "list.scope": "共享範圍",
+        "list.sort": "排序",
+        "list.template": "範本用途",
+        "list.name": "名稱",
+        "list.owner": "擁有者",
+        "list.access": "目前權限",
+        "list.members": "成員數",
+        "list.visibility": "共享範圍",
+        "list.empty": "暫無符合的面板。",
+        "scope.all": "全部可用",
+        "scope.mine": "我的",
+        "scope.shared": "共享給我",
+        "sort.updated": "最近更新",
+        "sort.name": "依名稱",
+        "template.all": "全部範本用途",
+        "template.only": "僅範本",
+        "template.ordinary": "非範本",
+        "action.refresh": "重新整理",
+        "field.updated": "更新時間",
+        "unavailable.title": "不可用面板",
+        "unavailable.none": "沒有不可用面板。"
+      },
+      "ja": {
+        "panel.name": "パネル",
+        "panel.description": "このドメインで利用可能なパネルの閲覧、編集、複製、権限設定、プレビューを行います。",
+        "list.search": "名前または説明を検索",
+        "list.scope": "共有範囲",
+        "list.sort": "並び順",
+        "list.template": "テンプレート用途",
+        "list.name": "名前",
+        "list.owner": "所有者",
+        "list.access": "権限",
+        "list.members": "メンバー数",
+        "list.visibility": "範囲",
+        "list.empty": "一致するパネルがありません。",
+        "scope.all": "利用可能なすべて",
+        "scope.mine": "自分のパネル",
+        "scope.shared": "共有されたパネル",
+        "sort.updated": "更新順",
+        "sort.name": "名前順",
+        "template.all": "すべて",
+        "template.only": "テンプレートのみ",
+        "template.ordinary": "通常パネル",
+        "action.refresh": "更新",
+        "field.updated": "更新日時",
+        "unavailable.title": "利用できないパネル",
+        "unavailable.none": "利用できないパネルはありません。"
+      },
+      "ar": {
+        "panel.name": "اللوحات",
+        "panel.description": "تصفح وتحرير ونسخ ومنح صلاحيات ومعاينة اللوحات المتاحة في هذا النطاق.",
+        "list.search": "البحث بالاسم أو الوصف",
+        "list.scope": "نطاق المشاركة",
+        "list.sort": "الترتيب",
+        "list.template": "القالب",
+        "list.name": "الاسم",
+        "list.owner": "المالك",
+        "list.access": "الصلاحية",
+        "list.members": "الأعضاء",
+        "list.visibility": "النطاق",
+        "list.empty": "لا توجد لوحات مطابقة.",
+        "scope.all": "الكل",
+        "scope.mine": "لوحاتي",
+        "scope.shared": "مشتركة معي",
+        "sort.updated": "الأحدث تحديثًا",
+        "sort.name": "حسب الاسم",
+        "template.all": "كل الأنواع",
+        "template.only": "القوالب فقط",
+        "template.ordinary": "لوحات عادية",
+        "action.refresh": "تحديث",
+        "field.updated": "آخر تحديث",
+        "unavailable.title": "لوحات غير متاحة",
+        "unavailable.none": "لا توجد لوحات غير متاحة."
+      },
+      "fr": {
+        "panel.name": "Panneaux",
+        "panel.description": "Parcourez, modifiez, copiez, partagez et prévisualisez les panneaux disponibles dans ce domaine.",
+        "list.search": "Rechercher par nom ou description",
+        "list.scope": "Portée de partage",
+        "list.sort": "Ordre",
+        "list.template": "Modèle",
+        "list.name": "Nom",
+        "list.owner": "Propriétaire",
+        "list.access": "Accès",
+        "list.members": "Membres",
+        "list.visibility": "Portée",
+        "list.empty": "Aucun panneau correspondant.",
+        "scope.all": "Tous disponibles",
+        "scope.mine": "Les miens",
+        "scope.shared": "Partagés avec moi",
+        "sort.updated": "Mis à jour récemment",
+        "sort.name": "Par nom",
+        "template.all": "Tous les types",
+        "template.only": "Modèles uniquement",
+        "template.ordinary": "Panneaux ordinaires",
+        "action.refresh": "Actualiser",
+        "field.updated": "Mis à jour",
+        "unavailable.title": "Panneaux indisponibles",
+        "unavailable.none": "Aucun panneau indisponible."
+      },
+      "de": {
+        "panel.name": "Panels",
+        "panel.description": "Verfügbare Panels dieser Domäne durchsuchen, bearbeiten, kopieren, freigeben und in der Vorschau anzeigen.",
+        "list.search": "Nach Name oder Beschreibung suchen",
+        "list.scope": "Freigabebereich",
+        "list.sort": "Sortierung",
+        "list.template": "Vorlage",
+        "list.name": "Name",
+        "list.owner": "Eigentümer",
+        "list.access": "Zugriff",
+        "list.members": "Mitglieder",
+        "list.visibility": "Bereich",
+        "list.empty": "Keine passenden Panels.",
+        "scope.all": "Alle verfügbaren",
+        "scope.mine": "Eigene",
+        "scope.shared": "Mit mir geteilt",
+        "sort.updated": "Zuletzt aktualisiert",
+        "sort.name": "Nach Name",
+        "template.all": "Alle Typen",
+        "template.only": "Nur Vorlagen",
+        "template.ordinary": "Normale Panels",
+        "action.refresh": "Aktualisieren",
+        "field.updated": "Aktualisiert",
+        "unavailable.title": "Nicht verfügbare Panels",
+        "unavailable.none": "Keine nicht verfügbaren Panels."
+      },
+      "it": {
+        "panel.name": "Pannelli",
+        "panel.description": "Esplora, modifica, copia, condividi e visualizza in anteprima i pannelli disponibili in questo dominio.",
+        "list.search": "Cerca per nome o descrizione",
+        "list.scope": "Ambito di condivisione",
+        "list.sort": "Ordine",
+        "list.template": "Modello",
+        "list.name": "Nome",
+        "list.owner": "Proprietario",
+        "list.access": "Accesso",
+        "list.members": "Membri",
+        "list.visibility": "Ambito",
+        "list.empty": "Nessun pannello corrispondente.",
+        "scope.all": "Tutti disponibili",
+        "scope.mine": "Miei",
+        "scope.shared": "Condivisi con me",
+        "sort.updated": "Aggiornati di recente",
+        "sort.name": "Per nome",
+        "template.all": "Tutti i tipi",
+        "template.only": "Solo modelli",
+        "template.ordinary": "Pannelli ordinari",
+        "action.refresh": "Aggiorna",
+        "field.updated": "Aggiornato",
+        "unavailable.title": "Pannelli non disponibili",
+        "unavailable.none": "Nessun pannello non disponibile."
+      }
+    }
+  }
+}

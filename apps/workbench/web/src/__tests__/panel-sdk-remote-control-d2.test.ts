@@ -4,7 +4,7 @@ import { createApp, h, nextTick, provide, ref } from "vue";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import { createI18n } from "vue-i18n";
 import ElementPlus from "element-plus";
-import publicEn from "@ontomato/workbench-ui/locales/en";
+import publicEn from "@ontomato/platform-core/locales/en";
 import { appsSdkComponentCatalogEntrySchema } from "@ontomato/contracts/apps-sdk";
 import { expandPanelAuthoringMember } from "@ontomato/contracts/panel-authoring-expansion";
 import { panelAuthoringManifestSchema } from "@ontomato/contracts/panel-authoring";
@@ -37,9 +37,9 @@ import { DETAIL_SELECTIONS, detailSelectionGuard } from "../../../../../packages
 import { panelEntryGuard, unknownAddressRoute } from "../../../../../packages/platform-web/src/panel-entries";
 import { catalogFixture } from "../../../../../packages/platform-web/src/__tests__/fixtures";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import feedbackSource from "../../../../../packages/platform-admin/resources/builtin-panels/feedback/panel.json";
-import feedbackHtml from "../../../../../packages/platform-admin/resources/builtin-panels/feedback/panel.html?raw";
-import feedbackModule from "../../../../../packages/platform-admin/resources/builtin-panels/feedback/panel.mjs?raw";
+import feedbackSource from "../../../../../packages/builtin-panels/ops/feedback/panel.json";
+import feedbackHtml from "../../../../../packages/builtin-panels/ops/feedback/panel.html?raw";
+import feedbackModule from "../../../../../packages/builtin-panels/ops/feedback/panel.mjs?raw";
 import {
   installPlatform,
   leaveFrame,
@@ -115,7 +115,7 @@ describe("D2 regression suite: unified usePanelOperation, ObjectForm & ObjectLis
           effect: id === "feedback.export" ? "read" : "write",
           batch: false,
           inputSchema: {},
-          target: id === "feedback.export" ? { source: "none" } : { source: "input", input: "target" },
+          target: id === "feedback.export" || id === "autotestCaseSet.create" || id === "autotestCaseSet.addCase" ? { source: "none" } : { source: "input", input: "target" },
         })),
       }),
     ]));

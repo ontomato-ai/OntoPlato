@@ -3,7 +3,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { createI18n } from "vue-i18n";
 import ElementPlus from "element-plus";
 import WorkbenchAppearanceDialog from "../components/WorkbenchAppearanceDialog.vue";
-import en from "../../../locales/en";
+import en from "@ontomato/platform-core/locales/en";
 import type { WorkbenchAppearance } from "@ontomato/contracts/workbench-appearance";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), save: vi.fn() }));

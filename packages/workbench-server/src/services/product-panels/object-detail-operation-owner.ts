@@ -10,7 +10,7 @@ import { findObjectDetailPanelId } from "./object-detail";
 import { clearObjectDetail, setObjectDetail } from "./object-detail-write";
 import type { DeclaredOperation, OperationOwner } from "./owner-operation";
 import { readyPayload } from "./registered-data-read";
-import type { PanelOperationAvailability } from "./server-operations";
+import type { PanelOperationAvailability, PanelRecordTarget } from "./server-operations";
 
 const targetSchema = panelFormTargetSchema.options[0].extend({ objectType: z.literal(OBJECT_TYPE) });
 const empty = z.object({}).strict();
@@ -66,12 +66,12 @@ export const objectDetailOperationOwner: OperationOwner = {
   inputSchemas,
   calls: {
     writes: {
-      async saveMapping({ executor }, { primaryKey }, input) {
+      async saveMapping({ executor }, { primaryKey }: PanelRecordTarget, input) {
         const { panelId } = input.values as z.infer<typeof saveObjectDetailValuesSchema>;
         if (panelId) await setObjectDetail(executor.owner, executor.credentials, primaryKey, panelId);
         else await clearObjectDetail(executor.owner, executor.credentials, primaryKey);
       },
-      clearMapping: ({ executor }, { primaryKey }) =>
+      clearMapping: ({ executor }, { primaryKey }: PanelRecordTarget) =>
         clearObjectDetail(executor.owner, executor.credentials, primaryKey),
     },
     labels: { className: async (_host, { primaryKey }) => primaryKey },

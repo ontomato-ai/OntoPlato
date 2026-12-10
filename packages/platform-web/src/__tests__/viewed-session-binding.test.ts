@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { h } from "vue";
@@ -30,7 +31,7 @@ import {
   type ApplicationPanelUse,
 } from "@ontomato/contracts/product-panels";
 import type { PresentationFrame } from "@ontomato/contracts/agent-presentation";
-import { workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 import { components } from "../../../apps-sdk/src/catalogue";
 import { noticeStreamDouble } from "../../../workbench-ui/src/features/workbench/__tests__/host-double";
 import ApplicationFrameHost from "../ApplicationFrameHost.vue";
@@ -38,7 +39,7 @@ import PanelApplicationRoute from "../pages/PanelApplicationRoute.vue";
 import { APPLICATION_ENTRY_PATH, applicationEntryPageContext, installPlatform, nothingAt, panelSnapshot } from "./panel-frame";
 
 const shared = vi.hoisted(() => ({ stream: null as unknown as ReturnType<typeof noticeStreamDouble> }));
-vi.mock("@ontomato/workbench-ui/features/workbench/assistant-host", async (original) => {
+vi.mock("@ontomato/platform-core/assistant-host", async (original) => {
   const { assistantHostDouble } = await import("../../../workbench-ui/src/features/workbench/__tests__/host-double");
   return {
     ...await original<object>(),
@@ -50,7 +51,7 @@ vi.mock("@ontomato/workbench-ui/features/workbench/assistant-host", async (origi
 
 const date = new Date(0).toISOString();
 const metadata = { domainId: null, ownerId: null, editable: false, revision: 1, createdAt: date, updatedAt: date };
-const appBuilderDir = join(__dirname, "../../../workbench-ui/resources/builtin-panels/app-builder");
+const appBuilderDir = builtinPanelDir("app-builder");
 const readBuilderFile = (file: string) => readFileSync(join(appBuilderDir, file), "utf8");
 const registeredBuilder = JSON.parse(readBuilderFile("registration.json")).panels[0];
 const authoredBuilder = JSON.parse(readBuilderFile("panel.json"));

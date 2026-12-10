@@ -3,6 +3,7 @@ import { mountWorkbenchPanelReadsOwner } from "../../__tests__/fixtures/workbenc
 import type { ObjectDecisionRequest } from "../../services/product-governance/authorization";
 import { mockApplicationEntry } from "../../__tests__/fixtures/application-entry";
 import { randomUUID } from "node:crypto";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { platformSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import type { Server } from "node:http";
@@ -368,16 +369,15 @@ it("refuses a platform panel whose entry names an opening sentence one of its la
   await expect(registerBuiltinProducts(bundle)).rejects.toThrow("prefillKey 'actions.newPrefill' is not in content.messages (zh-CN)");
 });
 
-it("registers the shipped ontology catalogues with addressable creation, previews and application forms", async () => {
+it("registers the shipped ontology catalogues, previews and application forms", async () => {
   const { registerBuiltinProducts } = await import("../../services/product-panels/builtin-products");
   const bundle = path.join(contentRoot, "ontology-catalogues");
   const catalogues = ["projections", "panels", "applications"];
   const shipped = [...catalogues, "projection-detail", "panel-detail", "application-detail", "agent-settings", "agent-detail"];
   await mkdir(bundle);
   await writeFile(path.join(bundle, "index.json"), JSON.stringify(shipped));
-  const sources = new URL("../../../../ontology-manager/resources/builtin-panels/", import.meta.url);
   for (const catalogue of shipped) {
-    await symlink(fileURLToPath(new URL(catalogue, sources)), path.join(bundle, catalogue));
+    await symlink(builtinPanelDir(catalogue), path.join(bundle, catalogue));
   }
   await registerBuiltinProducts(bundle);
   const settingsResponse = await request("GET", "product-panels/builtin-product-agent-settings");
@@ -445,7 +445,8 @@ it("registers the shipped ontology catalogues with addressable creation, preview
     expect(response.status).toBe(200);
     const { panel } = productPanelResponseSchema.parse(await response.json());
     expect(panel).toMatchObject({ visibility: "platform", ownerId: null, editable: false });
-    expect(panel.manifest.state.creating).toMatchObject({ type: { kind: "scalar", type: "boolean" }, deepLink: false });
+    expect(panel.manifest.state).not.toHaveProperty("creating");
+    expect(panel.manifest.members).not.toHaveProperty("createForm");
     definitions.set(catalogue, panel.manifest.members);
   }
   const projectionDetailResponse = await request("GET", "product-panels/builtin-product-ontology-projection-detail");
@@ -485,8 +486,9 @@ it("registers the shipped ontology catalogues with addressable creation, preview
     expect(response.status).toBe(200);
     return productProjectionResponseSchema.parse(await response.json()).projection.data;
   };
-  expect(await readForm(application, "createForm")).toMatchObject({
-    createForm: { read: "createForm" },
+  expect(application).not.toHaveProperty("createForm");
+  expect(await readForm(application, "copyForm")).toMatchObject({
+    form: { read: "form", params: { section: { literal: "entry" }, entryId: { literal: "__copy__" } } },
   });
   expect(await readForm(applicationDetail.manifest.members, "save")).toMatchObject({
     form: { read: "form", params: { section: { literal: "identity" } } },

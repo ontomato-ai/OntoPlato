@@ -10,7 +10,7 @@ import {
   type ApplicationEntryResolution, type ApplicationPanelUse, type PanelUseRef, type ProductPanel,
 } from "@ontomato/contracts/product-panels";
 import { isDomainComponentId } from "@ontomato/contracts/product-record-id";
-import type { ScheduledApplicationsStatus } from "@ontomato/platform-schedules/panel-reads";
+import type { ScheduledApplicationsStatus } from "../scheduling/trigger-panel-reads";
 import type { PoolClient } from "pg";
 import { getPostgresPool, qualifiedTable } from "../../infrastructure/postgres";
 import {

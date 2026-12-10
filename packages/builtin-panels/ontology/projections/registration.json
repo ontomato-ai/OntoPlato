@@ -1,0 +1,11 @@
+{
+  "panels": [
+    {
+      "id": "builtin-product-ontology-projections",
+      "input": {
+        "name": "投影",
+        "description": "本体管理器产品层的投影目录：检索、筛选、排序投影，点击进入整宽详情。"
+      }
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+<!--
+  Functions catalog panel: full-width unpaged ObjectList table backed by platform:Function.list.
+  Clicking a row opens /ontology/assets/functions/detail?selected=<id>.
+-->
+<style>
+  [v-cloak] { display: none; }
+  .fn-page {
+    min-width: 0;
+    background: var(--sdk-bg-color);
+    container: fn-page / inline-size;
+  }
+  .fn-catalog {
+    min-width: 0;
+    padding: var(--spacing-lg) var(--page-gutter) var(--page-content-gap);
+  }
+  .fn-count {
+    color: var(--sdk-text-color-secondary);
+    font-size: var(--text-sm);
+    white-space: nowrap;
+  }
+
+  @container fn-page (max-width: 560px) {
+    .fn-catalog {
+      padding-block: var(--spacing-md) var(--page-content-gap);
+    }
+  }
+</style>
+<div id="app" v-cloak>
+  <section class="fn-page sdk-table-page">
+    <page-header :title="t('panel.name')" :description="t('panel.description')"></page-header>
+    <div class="fn-catalog sdk-table-page-body">
+      <projection slot="list" class="fn-list-slot sdk-table-page-slot" @choose="openDetail">
+        <template #filters>
+          <span v-if="listTotal !== null" class="fn-count" role="status">{{ t("itemCount", { count: listTotal }) }}</span>
+        </template>
+      </projection>
+    </div>
+  </section>
+</div>

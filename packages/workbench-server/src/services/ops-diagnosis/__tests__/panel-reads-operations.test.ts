@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import AdmZip from "adm-zip";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import * as panelCheck from "@ontomato/contracts/panel-check";
 import { panelFormDescriptionSchema } from "@ontomato/contracts/panel-projection";
 import { panelReadOperationResultSchema } from "@ontomato/contracts/panel-operations";
@@ -27,9 +28,12 @@ import {
   UNKEEP_AUTOTEST_RUN,
   UNKEEP_TURN_EVIDENCE,
 } from "@ontomato/contracts/platform-object-types";
+import type { RuntimeRunMessages } from "@ontomato/contracts/agent-runtime";
+import { RuntimeClient } from "../../../infrastructure/agent-runtime/client";
 import { BackendResponseError, BackendUnavailableError } from "../../../utils/backend-client";
 import { HttpError } from "../../../utils/errors";
 import { buildTurnWorkspace } from "../../../platform/diagnosis/observe/workspaces/builder";
+import { assistantStore, type TurnRow } from "../../assistant/store";
 import { loadManifest, saveManifest } from "../../../platform/diagnosis/observe/workspaces/store";
 import {
   describeServerOperation, panelServerOperation, type PanelOperationAvailabilityTarget, type PanelOperationHost, type PanelReadServerOperation,
@@ -186,7 +190,7 @@ function makeHost(domainId = "domain-a", locale = "en"): PanelOperationHost {
 it("validates the registered conversation panel and its application-provided diagnosis destination", async () => {
   const root = path.resolve(__dirname, "../../../../../..");
   const { checkBuiltinPanelSource } = await import(path.resolve(root, "skills/en/ontoplato-app-builder/scripts/panel-check.mjs"));
-  await checkBuiltinPanelSource(path.join(root, "packages/workbench-ui/resources/builtin-panels/agents-conversation"),
+  await checkBuiltinPanelSource(builtinPanelDir("agents-conversation"),
     { ...panelCheck, draftReadOperationIds: [] });
   const { workbenchApplications } = await import("../../applications/builtins");
   const doctorEntry = workbenchApplications.find(app => app.id === "operations")!.declaration.panelUses!
@@ -296,8 +300,11 @@ function holdTurnCollection() {
 }
 
 let tempRoot = "";
+let conversationTurns: MockInstance<[string], Promise<TurnRow[]>>;
 
 beforeEach(() => {
+  // A Turn whose conversation is gone has no question; a test that reads one supplies the conversation.
+  conversationTurns = vi.spyOn(assistantStore, "turns").mockResolvedValue([]);
   tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "ops-panel-owner-"));
   mocks.knowledgeDir = path.join(tempRoot, "knowledge");
   mocks.workspacesDir = path.join(tempRoot, "traces");
@@ -315,6 +322,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  conversationTurns.mockRestore();
   fs.rmSync(tempRoot, { recursive: true, force: true });
 });
 
@@ -364,7 +372,6 @@ describe("Observe and Autotest panel owner reads and operations", () => {
         turnKey: turnA,
         domainId: "domain-a",
         status: "ready",
-        question: "Why did query fail?",
         createdAt: "2026-11-25T01:00:00.000Z",
         evidence: {
           version: 1,
@@ -387,7 +394,7 @@ describe("Observe and Autotest panel owner reads and operations", () => {
     expect(listed.map((r) => r.primaryKey)).toEqual([turnA]);
 
     const record = await adapter.record(turnA);
-    expect(record.outputs).toEqual({ status: "ready", kept: false, hasEvidence: true });
+    expect(record.outputs).toEqual({ status: "ready", kept: false, hasEvidence: true, question: "" });
     expect((await adapter.evidenceRuns(turnA)).map((r) => r.fields.runId)).toEqual(["r1"]);
     expect((await adapter.evidenceGaps(turnA)).map((r) => r.fields.code)).toEqual(["MISSING"]);
     expect((await adapter.files(turnA)).map((f) => f.primaryKey)).toContain("result.csv");
@@ -431,6 +438,39 @@ describe("Observe and Autotest panel owner reads and operations", () => {
     expect(await deleteOp.inspectImpact?.inspect(host, [{ target, input: {} }])).toMatchObject({ total: 1 });
     expect(await deleteOp.execute(host, target, {}, "i3")).toMatchObject({ kind: "success" });
     expect((await adapter.list()).map((row) => row.primaryKey)).toEqual(["turn.threadA.9"]);
+  });
+
+  it.each([
+    { name: "records none", question: undefined },
+    { name: "records another", question: "Stale manifest question" },
+  ])("reads the Turn's question from its run's first user message when the workspace $name", async ({ question }) => {
+    const turnKey = "turn.threadA.2";
+    const runId = "6f0b2d4e-8a1c-4e3f-9b5d-7c9e1a3b5d7f";
+    saveManifest(turnKey, {
+      workspaceId: turnKey, turnKey, domainId: "domain-a", status: "completed", createdAt: "2026-11-25T01:00:00.000Z",
+      ...(question ? { question } : {}),
+    });
+    conversationTurns.mockResolvedValue([
+      { id: "1d3f5b7c-9e1a-4c3e-8f5b-7d9f1b3d5f7a", request_seq: 1 },
+      { id: runId, request_seq: 2 },
+    ] as TurnRow[]);
+    const runMessages = vi.spyOn(RuntimeClient.prototype, "runMessages").mockResolvedValue([{ runId, messages: [
+      { message: { role: "user", content: "Which region sold the most last quarter?" } },
+      { message: { role: "user", content: "Only count closed orders." } },
+      { message: { role: "assistant", content: "East." } },
+    ] }] as RuntimeRunMessages);
+    try {
+      const record = await turnEvidenceReads({ domainId: "domain-a", userId: "user-1" }, "en").record(turnKey);
+
+      expect(conversationTurns).toHaveBeenCalledWith("threadA");
+      expect(runMessages).toHaveBeenCalledWith([runId]);
+      expect(record).toMatchObject({
+        label: "Which region sold the most last quarter?",
+        outputs: { question: "Which region sold the most last quarter?" },
+      });
+    } finally {
+      runMessages.mockRestore();
+    }
   });
 
   it.each(["first build", "rebuild"])("reads a collecting Turn during a %s and then reads the persisted result", async (mode) => {
@@ -775,7 +815,7 @@ describe("Observe and Autotest panel owner reads and operations", () => {
     );
     expect(draftReadOperationIds).toContain(EXECUTE_DSL_QUERY);
 
-    const dir = path.resolve(repoRoot, "packages/platform-admin/resources/builtin-panels/ops-dsl-console");
+    const dir = builtinPanelDir("ops-dsl-console");
     await checkBuiltinPanelSource(dir, { ...panelCheck, draftReadOperationIds });
 
     const mod = fs.readFileSync(path.resolve(dir, "panel.mjs"), "utf8");

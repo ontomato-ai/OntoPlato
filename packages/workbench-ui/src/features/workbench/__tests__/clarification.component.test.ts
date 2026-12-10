@@ -1,7 +1,7 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { expect, it, vi } from "vitest";
 import ElementPlus from "element-plus";
-import { workbenchI18n } from "../../../i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 import ClarificationRenderer from "../components/ClarificationRenderer.vue";
 
 function mountCard(card: object, proceed = vi.fn().mockResolvedValue(undefined)) {

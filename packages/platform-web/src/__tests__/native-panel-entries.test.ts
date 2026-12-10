@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { randomUUID } from "node:crypto";
 import { productPanelResponseSchema } from "@ontomato/contracts/product-panels";
-import { workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 import { installPlatform, nothingAt } from "./panel-frame";
 import NativeConversationPanel from "../pages/NativeConversationPanel.vue";
 import { expect, it, vi } from "vitest";
@@ -205,7 +206,7 @@ async function conversationFixture(wholeWorkbench = false) {
   const date = "2026-11-30T00:00:00Z";
   const metadata = { domainId: null, ownerId: null, editable: false, revision: 1, createdAt: date, updatedAt: date };
   function readContent(name: string) {
-    const directory = join(__dirname, "../../../workbench-ui/resources/builtin-panels", name);
+    const directory = builtinPanelDir(name);
     const read = (file: string) => readFileSync(join(directory, file), "utf8");
     const { id, input } = JSON.parse(read("registration.json")).panels[0];
     const panel = { ...input, ...JSON.parse(read("panel.json")), ...metadata,

@@ -1,13 +1,12 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { builtinPanelFile } from "@ontomato/builtin-panels";
 import { computed, effectScope, ref } from "vue";
 import { flushPromises } from "@vue/test-utils";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import type { ApplicationEntryMenu, ProductPanel } from "@ontomato/contracts/product-panels";
 import { ElMessageBox } from "element-plus";
-import { confirmUnsavedSwitch } from "../confirm-danger";
+import { confirmUnsavedSwitch } from "@ontomato/foundation-ui/overlay";
 import {
   usePanelInstance,
   type DirectPanelRun,
@@ -164,10 +163,7 @@ describe("usePanelInstance currentUser propagation", () => {
 
 describe("builtin platform-frame showMenu rule", () => {
   it("shows left menu for multi-entry app even when restricted reader sees only 1 entry, and hides for singleEntry apps", async () => {
-    const panelPath = join(
-      dirname(fileURLToPath(import.meta.url)),
-      "../../resources/builtin-panels/platform-frame/panel.mjs",
-    );
+    const panelPath = builtinPanelFile("platform-frame", "panel.mjs");
     const source = readFileSync(panelPath, "utf8");
     const entryMenu = ref<ApplicationEntryMenu | null>(null);
     const hostMenu = ref<readonly { key: string; items: readonly { id: string; label: string }[] }[] | null>(null);

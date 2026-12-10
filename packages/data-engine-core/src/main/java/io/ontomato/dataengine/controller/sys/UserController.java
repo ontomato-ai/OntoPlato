@@ -294,7 +294,7 @@ public class UserController {
         var domainId = user.getDomainId();
         var result = JSONObject.from(userPermissionSvc.getEffectivePermissionView(userId, domainId));
         var grants = authorizationPolicies.subjectPolicyGrants(domainId, userId);
-        result.put("managementOperations", grants.managementOperations());
+        result.put("managementGroups", grants.managementGroups());
         result.put("objectGrants", grants.objectGrants());
         return R.ok(result);
     }

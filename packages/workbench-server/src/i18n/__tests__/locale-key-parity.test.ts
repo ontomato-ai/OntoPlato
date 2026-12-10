@@ -1,3 +1,5 @@
+import mcpCatalog from "../../../../agent-runtime/src/mcp-operation-catalog.json" with { type: "json" };
+import { supportedLocales } from "../index";
 import { en } from "../locales/en";
 import { describe, expect, it } from "vitest";
 import { ar } from "../locales/ar";
@@ -13,7 +15,6 @@ const isPlatformOntologyKey = (key: string) => key.startsWith("platformOntology.
 const isObjectDetailKey = (key: string) => key.startsWith("panels.objectDetail.");
 const isOpsKey = (key: string) => key.startsWith("panels.ops.");
 const isEpistemeErrorKey = (key: string) => key.startsWith("episteme.errors.");
-const isActionTrialKey = (key: string) => key === "panels.action.operations.trial" || key.startsWith("panels.action.trial.");
 const mqlOpsKeys = ["panels.ops.dsl.mqlStatement", "panels.ops.dsl.noMql"] as const;
 const placeholders = (message: string) => (message.match(/\{\w+\}/g) ?? []).sort();
 
@@ -31,13 +32,6 @@ function expectContainsEnglish(
     expect(placeholders(String(translation)), key).toEqual(placeholders(String(value)));
   }
 }
-
-describe("动作试跑服务端词包", () => {
-  it.each(nonEnglishLocales)("%s 含全部公共动作试跑词条和占位符", (_locale, messages: Readonly<Record<string, unknown>>) => {
-    const english = Object.entries(en).filter(([key]) => isActionTrialKey(key));
-    expectContainsEnglish(messages, english);
-  });
-});
 
 describe("能力图谱服务端词包", () => {
   it.each(nonEnglishLocales)(
@@ -88,4 +82,10 @@ describe("知识库拒绝词包", () => {
       expectContainsEnglish(messages, english);
     },
   );
+});
+
+describe("External MCP operation messages", () => {
+  it.each(supportedLocales())("%s covers the owner's messages and placeholders", locale => {
+    expectContainsEnglish(mcpCatalog.locales[locale], Object.entries(mcpCatalog.locales.en));
+  });
 });

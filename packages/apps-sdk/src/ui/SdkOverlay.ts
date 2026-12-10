@@ -12,7 +12,7 @@ import {
   type Slots,
 } from "vue";
 import { useI18n } from "vue-i18n";
-import { confirmDanger } from "@ontomato/platform-shell";
+import { confirmDanger } from "@ontomato/foundation-ui/overlay";
 import { overlayFormScopeKey, panelContextKey, type OverlayFormScope } from "../panel/context";
 import type { PanelFormAdapters } from "../panel/forms";
 

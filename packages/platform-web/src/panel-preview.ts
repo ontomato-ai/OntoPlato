@@ -19,8 +19,8 @@ import type {
   PanelPreviewRequest,
 } from "@ontomato/apps-sdk/direct";
 import { PanelHost, type PanelHostLabels, type PanelHostPort } from "@ontomato/platform-shell";
-import { ApiRequestError, nodeApiGet } from "@ontomato/workbench-ui";
-import { workbenchI18n, workbenchLanguage } from "@ontomato/workbench-ui/i18n";
+import { ApiRequestError, nodeApiGet } from "@ontomato/platform-core";
+import { workbenchI18n, workbenchLanguage } from "@ontomato/platform-core/i18n";
 import { appCandidatePanelHost } from "./panel-host";
 import type { ApplicationPreviewFrameTarget } from "./panel-preview-frame";
 

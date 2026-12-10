@@ -16,12 +16,12 @@ import { useConversationDisplay } from "../../../../../packages/agent-shell-ui/s
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import catalogSource from "../../../../../packages/ontology-manager/resources/builtin-panels/projections/panel.json";
-import catalogHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/projections/panel.html?raw";
-import catalogModule from "../../../../../packages/ontology-manager/resources/builtin-panels/projections/panel.mjs?raw";
-import detailSource from "../../../../../packages/ontology-manager/resources/builtin-panels/projection-detail/panel.json";
-import detailHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/projection-detail/panel.html?raw";
-import detailModule from "../../../../../packages/ontology-manager/resources/builtin-panels/projection-detail/panel.mjs?raw";
+import catalogSource from "../../../../../packages/builtin-panels/ontology/projections/panel.json";
+import catalogHtml from "../../../../../packages/builtin-panels/ontology/projections/panel.html?raw";
+import catalogModule from "../../../../../packages/builtin-panels/ontology/projections/panel.mjs?raw";
+import detailSource from "../../../../../packages/builtin-panels/ontology/projection-detail/panel.json";
+import detailHtml from "../../../../../packages/builtin-panels/ontology/projection-detail/panel.html?raw";
+import detailModule from "../../../../../packages/builtin-panels/ontology/projection-detail/panel.mjs?raw";
 import {
   installPlatform,
   leaveFrame,
@@ -1021,8 +1021,8 @@ describe("projections two-entry catalog & detail panels", () => {
     }
     expect(catalogHtml).not.toContain("<sdk-dialog");
     expect(catalogHtml).not.toContain("<object-form-fields");
-    expect(catalogSource.manifest.members.createForm.config.actions).toBe("none");
-    expect(catalogSource.manifest.state.creating).not.toHaveProperty("deepLink", true);
+    expect(catalogSource.manifest.members).not.toHaveProperty("createForm");
+    expect(catalogSource.manifest.state).not.toHaveProperty("creating");
     expect(catalogSource.manifest.state.componentId.deepLink).toBe(true);
     expect(catalogSource.manifest.state.objectType.deepLink).toBe(true);
     expect(detailSource.manifest.state.detailMode.deepLink).toBe(true);
@@ -1120,9 +1120,9 @@ describe("projections two-entry catalog & detail panels", () => {
     const harness = await mountProjectionsApp();
     const { mounted, navigated, observed } = harness;
     try {
-      // Single primary button in catalog page-header.
+      // No manual create primary button in catalog page-header.
       const primaryButtons = mounted.element.querySelectorAll(".sdk-page-header .el-button--primary");
-      expect(primaryButtons.length).toBe(1);
+      expect(primaryButtons.length).toBe(0);
 
       // Click Projection A row -> navigates to detail entry in default view mode.
       const rowA = Array.from(mounted.element.querySelectorAll("tr")).find((tr) => tr.textContent?.includes("Projection A"));
@@ -1166,104 +1166,6 @@ describe("projections two-entry catalog & detail panels", () => {
           && Boolean(findButton(mounted.element, "Edit")),
         "reopening the same projection from catalog opens in view mode",
       );
-    } finally {
-      mounted.app.unmount();
-    }
-  });
-
-  it("switches to full-width create form with all owner fields, guards unsaved Back/Cancel via confirmLeaveUnsaved, and opens created projection in default detail view mode without sessionStorage", async () => {
-    let resolveConfirm: ((ok: boolean) => void) | null = null;
-    const harness = await mountProjectionsApp({
-      confirmLeave: () =>
-        new Promise<boolean>((resolve) => {
-          resolveConfirm = resolve;
-        }),
-    });
-    const { mounted, observed, navigated, savedRequests, dispatchedIntents, confirmLeaveUnsaved } = harness;
-    try {
-      // Open full-width create form from header primary button (no modal dialog).
-      findButton(mounted.element, "New projection")!.click();
-      await waitFor(
-        () =>
-          observed.context?.state?.creating === true
-          && Boolean(mounted.element.querySelector('.proj-create-body .proj-form-wrap [data-field="/name"] input')),
-        "full-width create form mounted",
-      );
-      expect(document.querySelector(".el-dialog")).toBeNull();
-      expect((mounted.element.querySelector<HTMLElement>(".proj-catalog")?.style.display)).toBe("none");
-
-      // Header renders Back to projections and disabled Save driven by usePanelFormDraft("createForm"), without a redundant Cancel button.
-      expect(Boolean(findButton(mounted.element, "Back to projections"))).toBe(true);
-      expect(findButton(mounted.element, "Cancel")).toBeUndefined();
-      expect(findButton(mounted.element, "Save")?.disabled).toBe(true);
-
-      // All owner-declared fields render in full without field slicing.
-      for (const path of ["/name", "/id", "/description", "/visibility", "/componentId", "/data", "/config", "/inputs", "/outputs", "/operations"]) {
-        expect(mounted.element.querySelector(`.proj-create-body [data-field="${path}"]`)).not.toBeNull();
-      }
-
-      // Edit name -> form becomes dirty and header shows Discard + enabled Save (still no duplicate Cancel).
-      setFieldInput(mounted.element, "/name", "Draft Projection");
-      await waitFor(
-        () =>
-          mounted.element.querySelector<HTMLInputElement>('.proj-create-body [data-field="/name"] input')?.value === "Draft Projection"
-          && findButton(mounted.element, "Save")?.disabled === false
-          && Boolean(findButton(mounted.element, "Discard")),
-        "create form name typed and header Discard/Save enabled",
-      );
-      expect(findButton(mounted.element, "Cancel")).toBeUndefined();
-
-      // 1. Clicking Back to projections while dirty asks confirmLeaveUnsaved; declining keeps create form & draft intact.
-      findButton(mounted.element, "Back to projections")!.click();
-      await waitFor(() => confirmLeaveUnsaved.mock.calls.length === 1 && resolveConfirm !== null, "confirmLeaveUnsaved on Back");
-      resolveConfirm!(false);
-      resolveConfirm = null;
-      await new Promise((resolve) => setTimeout(resolve, 40));
-      expect(observed.context?.state?.creating).toBe(true);
-      expect(mounted.element.querySelector<HTMLInputElement>('.proj-create-body [data-field="/name"] input')?.value).toBe("Draft Projection");
-
-      // 2. Clicking Back to projections again and confirming discards draft and returns to catalog.
-      findButton(mounted.element, "Back to projections")!.click();
-      await waitFor(() => confirmLeaveUnsaved.mock.calls.length === 2 && resolveConfirm !== null, "confirmLeaveUnsaved on Back confirm");
-      resolveConfirm!(true);
-      resolveConfirm = null;
-      await waitFor(
-        () =>
-          observed.context?.state?.creating === false
-          && !mounted.element.querySelector(".proj-create-body")
-          && mounted.element.querySelector<HTMLElement>(".proj-catalog")?.style.display !== "none",
-        "returned to catalog after confirming discard",
-      );
-
-      // 4. Assistant remote control `present({ creating: true })` opens full-width create form;
-      // filling name and clicking header Save dispatches createForm.save and navigates to detail view mode with zero sessionStorage writes.
-      await harness.present({ creating: true });
-      await waitFor(
-        () => Boolean(mounted.element.querySelector('.proj-create-body [data-field="/name"] input')),
-        "re-opened full-width create form via present",
-      );
-      setFieldInput(mounted.element, "/name", "Created Projection");
-      await waitFor(() => findButton(mounted.element, "Save")?.disabled === false, "header Save enabled for create");
-      findButton(mounted.element, "Save")!.click();
-
-      await waitFor(
-        () => savedRequests.length === 1,
-        () => `createForm.save dispatched; intents=${JSON.stringify(dispatchedIntents)}, sent=${JSON.stringify(harness.sent.filter((s) => s.path.includes("intents")))}`,
-      );
-      await waitFor(
-        () => navigated.includes(`${DETAIL_PATH}?selected=proj-created`),
-        () => `expected detail navigation, got ${JSON.stringify(navigated)}`,
-      );
-      await waitFor(
-        () =>
-          Boolean(mounted.element.querySelector(".proj-detail-page"))
-          && observed.context?.state?.detailMode === "view"
-          && Boolean(findButton(mounted.element, "Edit")),
-        "created projection opened directly in detail default view mode",
-      );
-      expect(mounted.element.querySelector(".proj-form-wrap")).toBeNull();
-      expect(window.sessionStorage.length).toBe(0);
-      expect(displayUrlOf(harness)).toBe(`${DETAIL_PATH}?selected=proj-created`);
     } finally {
       mounted.app.unmount();
     }

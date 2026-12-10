@@ -8,35 +8,10 @@ import {
   type ManagerCredential,
   type ManagerDataFallbacks,
 } from "./api";
-import { metricViewsKey } from "./clients/metric-views";
+import { metricViewsKey } from "./clients";
 import type { MessageKey, SharedKey, TextParams } from "./i18n";
 
 export type ManagerTheme = "light" | "dark";
-
-/**
- * Presentation values supplied statically by the host: each product's own display and interaction differences for the
- * Manager. There is a single component set with no edition flags; the app profile supplies these once and they do not
- * change at runtime.
- */
-export interface ManagerPresentation {
-  /**
-   * Custom properties per theme, bound by the page on the document root: the brand's colour variables plus the
-   * component-specific --manager-model-catalog-min-height (model catalog), --manager-modeling-panel-header-background (modeling right-panel
-   * header) and --manager-filter-drawer-radius (data browser filter drawer).
-   */
-  readonly themeProperties: Readonly<Record<ManagerTheme, Readonly<Record<string, string>>>>;
-  /**
-   * Node palette per theme, shared by visual modeling and the instance graph; colours are picked by
-   * class-name hash, so a class keeps its slot in both themes.
-   */
-  readonly nodePalette: Readonly<Record<ManagerTheme, readonly string[]>>;
-  /** Zoom limit after visual modeling or the instance graph fits the canvas; null means no limit. */
-  readonly maxFitZoom: number | null;
-  /** Data browser header description; the argument is the current object type's display name, absent when none is selected. */
-  readonly dataBrowserDescription: (objectLabel: string | undefined) => string;
-  /** Dialogs switch to the narrow layout when the Manager pages are at most 700px wide. */
-  readonly compactDialogs: boolean;
-}
 
 /** What the page supplies to the Manager pages for one page load. */
 export interface ManagerOptions {
@@ -50,7 +25,6 @@ export interface ManagerOptions {
   /** The page's vue-i18n translation, for the request layer's own error texts. */
   translate: (key: string, params?: TextParams) => string;
   dataFallbacks: ManagerDataFallbacks;
-  presentation: ManagerPresentation;
   /** 401 from a Manager request; the page decides what to do. */
   onAuthFailure: (status: ManagerAuthFailureStatus) => void;
 }
@@ -62,7 +36,6 @@ export interface ManagerContext {
   readonly theme: ManagerTheme;
   readonly locale: string;
   readonly dataFallbacks: ManagerDataFallbacks;
-  readonly presentation: ManagerPresentation;
 }
 
 const contextKey: InjectionKey<ManagerContext> = Symbol("ontology-manager-context");
@@ -84,7 +57,6 @@ export function createManager(options: ManagerOptions) {
       return options.locale.value;
     },
     dataFallbacks: options.dataFallbacks,
-    presentation: options.presentation,
   };
   const client = createManagerClient(
     {

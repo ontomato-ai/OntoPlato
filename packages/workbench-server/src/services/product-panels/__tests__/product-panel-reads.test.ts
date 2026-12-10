@@ -1,3 +1,4 @@
+import { applicationOperationText } from "../application-operation-text";
 import {
   APPLICATION,
   APPLICATION_PANEL_USE,
@@ -442,7 +443,7 @@ describe("createProductPanelReadAdapter", () => {
     const deleteRefusal = async () => (await refusalsOf(deleteOp!, [{ kind: "object", objectType: PRODUCT_PANEL, primaryKey: "orders-panel" }],
       () => ready(undefined, { PANEL: ranges }), { context: { ...actor, locale: "en" } })).refusals[0];
     readCataloguePanelInRangesMock.mockResolvedValueOnce({ panel: { ...samplePanel, editable: false } });
-    expect(await deleteRefusal()).toEqual({ reason: en["panels.productCatalog.application.readOnly"] });
+    expect(await deleteRefusal()).toEqual({ reason: applicationOperationText("en", "panels.productCatalog.application.readOnly") });
     expect(readCataloguePanelInRangesMock).toHaveBeenLastCalledWith(owner.domainId, "orders-panel", ranges);
 
     readCataloguePanelInRangesMock.mockResolvedValueOnce({ panel: samplePanel });
@@ -526,32 +527,5 @@ describe("createProductPanelReadAdapter", () => {
     expect(listCurrentProductsMock).toHaveBeenCalledWith(owner, viewer, "projection", expect.objectContaining({
       standaloneOnly: true,
     }));
-  });
-
-  it("offers only private and domain publicationAccess options on panel and projection create forms without policyId", async () => {
-    const panelAdapter = createProductPanelReadAdapter(owner, viewer);
-    const projectionAdapter = createProductProjectionReadAdapter(owner, viewer, {
-      record: vi.fn(),
-      facets: vi.fn(),
-      components: vi.fn(async () => new Map()),
-      usage: vi.fn(),
-      graphUsage: vi.fn(),
-    });
-
-    const panelForm = panelAdapter.presentCreateForm({});
-    const projectionForm = await projectionAdapter.presentCreateForm({});
-
-    for (const form of [panelForm, projectionForm]) {
-      expect(form.values.publicationAccess).toEqual({ kind: "private" });
-      const accessField = form.fields.find(field => field.path === "/publicationAccess/kind");
-      expect(accessField?.control).toMatchObject({
-        kind: "select",
-        options: [
-          expect.objectContaining({ value: "private", label: en["panels.agentForm.publication.private"] }),
-          expect.objectContaining({ value: "domain", label: en["panels.agentForm.publication.domain"] }),
-        ],
-      });
-      expect(form.fields.find(field => field.path === "/publicationAccess/policyId")).toBeUndefined();
-    }
   });
 });

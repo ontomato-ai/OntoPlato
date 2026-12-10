@@ -27,6 +27,8 @@ export async function refusalsOf(
 }
 
 /** An operation's input form schema, its Java reads answered by `answer`. */
-export function inputSchemaOf(form: PanelOperationInputForm, answer: (item: RegisteredDataReadItem) => JavaPanelReadResult, locale?: string) {
-  return form.schema(form.reads.map(answer), locale);
+export function inputSchemaOf(
+  form: PanelOperationInputForm, answer: (item: RegisteredDataReadItem) => JavaPanelReadResult, reader = readerContext,
+) {
+  return form.schema(form.reads.map(answer), reader);
 }

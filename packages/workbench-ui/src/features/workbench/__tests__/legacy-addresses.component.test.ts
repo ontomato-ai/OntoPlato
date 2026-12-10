@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter, type Router } from "vue-router";
 import { mount } from "@vue/test-utils";
 import ElementPlus from "element-plus";
-import { workbenchI18n } from "../../../i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 import { ontologyServiceAccessKey, openOntologyServiceAccess } from "../../../app/ontology-service";
 import { platformPageAccessKey } from "@ontomato/platform-shell";
 import BusinessWorkbench from "../components/BusinessWorkbench.vue";
@@ -48,7 +48,7 @@ vi.mock("@ontomato/agent-shell-ui", async (importOriginal) => ({
 }));
 vi.mock("../api", () => ({ getWorkbenchAppearance: async () => ({ brand: { name: "", logo: "", subtitle: "" } }) }));
 vi.mock("../../dashboard", () => ({}));
-vi.mock("../assistant-host", () => ({
+vi.mock("@ontomato/platform-core/assistant-host", () => ({
   createAssistantClient: () => ({}),
   createAssistantFeedback: () => ({}),
   createPanelOperationSettings: () => ({ read: async () => null }),

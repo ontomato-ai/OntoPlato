@@ -4,8 +4,8 @@ import { createI18n } from "vue-i18n";
 import ElementPlus from "element-plus";
 import AddDatasetDialog from "../AddDatasetDialog.vue";
 import AddChartFileDialog from "../AddChartFileDialog.vue";
-import en from "../../../../locales/en";
-import { ApiRequestError } from "../../../../utils/api";
+import en from "@ontomato/platform-core/locales/en";
+import { ApiRequestError } from "@ontomato/platform-core/utils/api";
 
 const api = vi.hoisted(() => ({
   dashboards: [{ id: "board-1", name: "各学院在职教职工人数" }],

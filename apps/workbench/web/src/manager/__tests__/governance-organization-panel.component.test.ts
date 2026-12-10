@@ -5,14 +5,14 @@ import { provideGlobalConfig } from "element-plus";
 import zhCn from "element-plus/es/locale/lang/zh-cn";
 import * as panelCheck from "@ontomato/contracts/panel-check";
 import { platformObjectTypes } from "@ontomato/contracts/platform-object-types";
-import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { installWorkbenchI18n, workbenchI18n } from "@ontomato/platform-core/i18n";
 import { panelModuleFor, type DirectPanelMount } from "@ontomato/apps-sdk/direct";
 import { codedPanelTarget } from "../../../../../../packages/platform-shell/src/panel-host";
 import { components as sdkComponents } from "../../../../../../packages/apps-sdk/src/catalogue";
 import { runPanelModule, useTemplateCompiler } from "../../../../../../packages/platform-web/src/panel-module";
-import orgPanelSource from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-organization/panel.json";
-import orgPanelHtml from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-organization/panel.html?raw";
-import orgPanelModule from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-organization/panel.mjs?raw";
+import orgPanelSource from "../../../../../../packages/builtin-panels/governance/governance-organization/panel.json";
+import orgPanelHtml from "../../../../../../packages/builtin-panels/governance/governance-organization/panel.html?raw";
+import orgPanelModule from "../../../../../../packages/builtin-panels/governance/governance-organization/panel.mjs?raw";
 
 /*
  * 治理层「组织架构」内置面板（builtin-product-governance-organization）真实渲染与交互回归测试：
