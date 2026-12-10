@@ -14,7 +14,8 @@ final class TriggerPanelOperations {
   static final String TYPE = "platform:Trigger";
   static final String PATH = "/panel-operation";
   static final String ROUTE = "/platform/triggers" + PATH;
-  static final String MAPPING = ROUTE + "/{operation}";
+  static final String WRITE_PATH = PATH + "/{operation:create|save|run-now|enabled|status|delete}";
+  static final String MAPPING = "/platform/triggers" + WRITE_PATH;
   private static final String COPY = "platformSchedules.panelManagement.";
 
   private TriggerPanelOperations() {}

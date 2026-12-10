@@ -87,7 +87,7 @@ public class PlatformTaskController {
                     org.apache.logging.log4j.ThreadContext.get("correlationId"), "schedule")));
   }
 
-  @PostMapping(TriggerPanelOperations.PATH + "/{operation}")
+  @PostMapping(TriggerPanelOperations.WRITE_PATH)
   public ResponseEntity<ObjectNode> panelWrite(@PathVariable String operation, @RequestBody JsonNode call,
       @RequestHeader(value = "Idempotency-Key", required = false) UUID intentId, Locale locale,
       HttpServletRequest request) {

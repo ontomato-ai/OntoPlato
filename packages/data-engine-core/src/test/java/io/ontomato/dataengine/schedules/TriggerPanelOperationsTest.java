@@ -36,6 +36,13 @@ class TriggerPanelOperationsTest {
   }
 
   @Test
+  void taskNamedPanelOperationStillUsesTheManualRunEndpoint() throws Exception {
+    http.perform(post("/platform/triggers/panel-operation/runs").header("Idempotency-Key", INTENT))
+        .andExpect(handler().methodName("run")).andExpect(status().isAccepted());
+    verify(tasks).manual(eq("panel-operation"), eq(INTENT), anyString(), eq(false));
+  }
+
+  @Test
   void draftCreationUsesTheOperationIntentAndKeepsPendingReview() throws Exception {
     when(tasks.create(eq(INTENT), any(), eq("en"), eq(false))).thenAnswer(invocation -> {
       JsonNode body = invocation.getArgument(1);
