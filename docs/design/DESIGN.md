@@ -345,7 +345,7 @@ columns align right with sort/filter controls to the left of the heading, and lo
 truncation with full text on hover (or wrap when configured for long-text reading).
 Do not constrain a complex editor to a small generic modal or remove functionality for visual simplicity.
 
-Manager-specific button integration lives in `ontology-manager/src/buttons.css`, scoped to `.ontology-manager`
+Shared button token integration lives in `packages/design-tokens/src/{foundation,components}.css` and `apps/workbench/web/src/edition/appearance.css`, scoped to `.ontology-manager` where manager-specific
 including instance-local overlays. Manager page actions and icon-only tools use a compact 28px minimum height with
 13px text, 16px icons and restrained horizontal padding. Dialog/drawer footer actions retain a 32px minimum height.
 Buttons may grow for wrapped text; do not shrink labels to fit. This task-specific density does not change the
