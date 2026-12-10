@@ -149,15 +149,15 @@ export const builderOperationCalls: OwnerOperationCalls = {
       const { appId } = await createDraftProject(executor.owner, executor.credentials, body);
       return { id: appId };
     }),
-    updateMeta: ({ executor, locale }, target, input) => formWrite(locale, async () => {
+    updateMeta: ({ executor, locale }, target: PanelRecordTarget, input) => formWrite(locale, async () => {
       await updateBuilderProjectMeta(executor.owner, executor.credentials, target.primaryKey, builderDraftFieldsSchema.parse(input.values));
     }),
-    async restore({ executor }, target, input, _intentId, confirmation) {
+    async restore({ executor }, target: PanelRecordTarget, input, _intentId, confirmation) {
       const discard = confirmedDiscard(confirmation?.basis, executor.credentials.locale);
       await restoreApplicationSourceCommit(executor.owner, executor.credentials, target.primaryKey,
         (input as z.infer<typeof workspaceRestoreSchema>).commit, discard);
     },
-    sync: ({ executor }, target, _input, _intentId, confirmation) => syncApplicationBuilderSource(
+    sync: ({ executor }, target: PanelRecordTarget, _input, _intentId, confirmation) => syncApplicationBuilderSource(
       executor.owner, executor.credentials, target.primaryKey, confirmedDiscard(confirmation?.basis, executor.credentials.locale),
     ),
     publish: ({ executor, locale }, _target, input) => formWrite(locale, async (): Promise<PanelOwnerReceipt> => {
@@ -166,8 +166,8 @@ export const builderOperationCalls: OwnerOperationCalls = {
       const message = release.openingAccess && formatApplicationOpeningAccess(release.openingAccess, executor.credentials.locale);
       return { kind: "success", data: release, ...(message && { message }) };
     }),
-    deleteDraft: ({ executor }, target) => deleteApplicationBuilderDraft(executor.owner, executor.credentials, target.primaryKey),
-    rollback: ({ executor }, target, input) => rollbackApplicationBuilderRelease(
+    deleteDraft: ({ executor }, target: PanelRecordTarget) => deleteApplicationBuilderDraft(executor.owner, executor.credentials, target.primaryKey),
+    rollback: ({ executor }, target: PanelRecordTarget, input) => rollbackApplicationBuilderRelease(
       executor.owner, executor.credentials, target.primaryKey, (input as z.infer<typeof releaseInput>).releaseId,
     ),
   },

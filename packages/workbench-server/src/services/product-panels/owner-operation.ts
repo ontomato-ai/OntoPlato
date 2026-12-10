@@ -1,6 +1,9 @@
 import type { panelOwnerReceiptSchema } from "@ontomato/contracts/panel-agent";
 import { getLocale, resolveLocale } from "../../i18n";
-import type { PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelRecordTarget, PanelWriteServerOperation, SinglePanelOperationOutcome } from "./server-operations";
+import type {
+  PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelReadServerOperation,
+  PanelRecordTarget, PanelWriteServerOperation, SinglePanelOperationOutcome,
+} from "./server-operations";
 import type { RuntimeJsonObject, RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelOperationDeclaration } from "@ontomato/contracts/panel-operations";
 import type { HttpError } from "../../utils/errors";
@@ -85,7 +88,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   result?: {
     value?: RuntimeJsonObject;
     fields?: string[];
-    objectTypes: string[];
+    objectTypes: string[] | "affected";
     objects: AffectedIdentity[];
     created?: AffectedIdentity | false;
     message?: { key: string; params?: Record<string, { from: string; emptyKey?: string }> };
@@ -110,14 +113,17 @@ export function operationTextFor(locales: Record<string, Record<string, string>>
 }
 
 export type PanelOwnerReceipt = z.infer<typeof panelOwnerReceiptSchema>;
-type RecordCall = (host: PanelOperationHost, target: PanelRecordTarget, input: Record<string, unknown>,
-  intentId: string, confirmation?: { basis?: RuntimeJsonValue; option?: boolean },
-) => Promise<void | RuntimeJsonObject | PanelOwnerReceipt>;
+// The declaration supplies the validated target for the named write.
+type RecordCall = {
+  call(host: PanelOperationHost, target: PanelRecordTarget | null, input: Record<string, unknown>,
+    intentId: string, confirmation?: { basis?: RuntimeJsonValue; option?: boolean },
+  ): Promise<void | RuntimeJsonObject | PanelOwnerReceipt>;
+}["call"];
 type FormHooks = Pick<Extract<PanelWriteServerOperation, { kind: "form.save" }>,
   "prepareCall" | "describeConfirmation" | "supersedesPending" | "projectResult"> &
   Partial<Pick<Extract<PanelWriteServerOperation, { kind: "form.save" }>, "draftInput">>;
 export interface OwnerOperationCalls {
-  reads?: Record<string, import("./server-operations").PanelReadServerOperation["execute"]>;
+  reads?: Record<string, PanelReadServerOperation["execute"]>;
   writes: Record<string, RecordCall>;
   labels: Record<string, (host: PanelOperationHost, target: PanelRecordTarget) => Promise<string>>;
   refusals?: Record<string, (error: HttpError, host: PanelOperationHost) => Extract<SinglePanelOperationOutcome, { kind: "refusal" }>>;
