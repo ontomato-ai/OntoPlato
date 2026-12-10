@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { runtimeJsonObjectSchema } from "@ontomato/contracts/agent-runtime-values";
 import { panelDownloadReceiptSchema } from "@ontomato/contracts/panel-download";
 import { panelFileInputSchema } from "@ontomato/contracts/panel-upload";
 import { AGENT_DEFINITION, DELETE_SKILL, EXPORT_SKILL, IMPORT_SKILL, SKILL } from "@ontomato/contracts/platform-object-types";
@@ -105,8 +106,15 @@ function writeRefusal(error: HttpError, locale: string | undefined, defaultCode:
   if (error.code === "SKILL_PROVIDER_READ_ONLY") {
     const details = error.details as { providerId: string; providerName: string };
     message = readOnlyReason({ kind: "provider", ...details }, locale);
+    return { kind: "refusal" as const, code: error.code, message };
   }
-  return { kind: "refusal" as const, code: error.code ?? defaultCode, message };
+  const parsedDetails = error.details !== undefined ? runtimeJsonObjectSchema.safeParse(error.details) : undefined;
+  return {
+    kind: "refusal" as const,
+    code: error.code ?? defaultCode,
+    message,
+    ...(parsedDetails?.success ? { details: parsedDetails.data } : {}),
+  };
 }
 
 function importRefusal(error: HttpError, { executor: { credentials: { locale } } }: PanelOperationHost) {
@@ -188,7 +196,7 @@ export const skillOperationOwner: OperationOwner = {
         const { file, overwrite } = input as ImportedSkillInput;
         const manager = await loadSkillManager();
         try {
-          const { id, title } = await manager.importSkill(owner.domainId, file.bytes, credentials, overwrite === true);
+          const { id, title } = await manager.importSkill(owner.domainId, file.bytes, credentials, overwrite === true, owner.userId);
           return { id, title };
         } catch (error) {
           if (error instanceof InvalidSkillPackageError) throw new HttpError(error.status, error.message, error.code);

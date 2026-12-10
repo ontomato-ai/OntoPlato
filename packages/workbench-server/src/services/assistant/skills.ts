@@ -17,6 +17,7 @@ import type { CurrentPageContext } from "@ontomato/contracts/page-context";
 import { assistantSkillCatalogSchema, type AssistantSkillOption } from "@ontomato/contracts/assistant-chat";
 import { skillsRoot } from "../../content/layout";
 import { SkillScanner } from "../../core/skills/discovery/scanner";
+import "../skills/storage-port";
 import { skillRegistryManager, type SkillRegistryManager } from "../../core/skills/registry/manager";
 import type { SkillEntry, SkillMeta } from "../../core/skills/types";
 import { HttpError } from "../../utils/errors";

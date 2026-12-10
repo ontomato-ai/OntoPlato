@@ -1,12 +1,13 @@
 import { qualifiedTable as t } from "../../postgres";
 import type { QueryableClient } from "../helpers";
-export async function ensureAssistantSchema(c: QueryableClient) {
-  const legacy = await c.query(`SELECT to_regclass($1) IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass($1) AND attname='retrieval_scope_id' AND NOT attisdropped) AS incompatible`, [t("assistant_turns")]);
-  if (legacy.rows[0]?.incompatible) throw new Error("Assistant retrieval ownership requires the release conversion before startup");
-  await c.query(`CREATE TABLE IF NOT EXISTS ${t("assistant_external_threads")} (
-    domain_id text NOT NULL, owner_id text NOT NULL, alias text NOT NULL, session_id uuid NOT NULL,
-    PRIMARY KEY(domain_id,owner_id,alias));
-  CREATE TABLE IF NOT EXISTS ${t("assistant_agents")} (
+
+/**
+ * Legacy `assistant_agents` DDL retained exclusively for the 4.1.9 offline upgrade tool
+ * (`offline-upgrade/agents-and-skills.ts`). Runtime startup no longer creates or alters this table.
+ */
+export async function ensureLegacyAssistantAgentsSchemaForOfflineUpgrade(c: QueryableClient) {
+  const agentsTable = t("assistant_agents");
+  await c.query(`CREATE TABLE IF NOT EXISTS ${agentsTable} (
     id uuid PRIMARY KEY, domain_id text NOT NULL, kind text NOT NULL, name text NOT NULL,
     description text NOT NULL DEFAULT '', icon text, enabled boolean NOT NULL DEFAULT true,
     system_prompt text NOT NULL, model_selection jsonb NOT NULL DEFAULT '{"modelId":null}',
@@ -14,12 +15,22 @@ export async function ensureAssistantSchema(c: QueryableClient) {
     enabled_mcp_service_ids jsonb NOT NULL DEFAULT '[]',
     application_id text NOT NULL DEFAULT 'agents',
     sort_order integer NOT NULL DEFAULT 0, UNIQUE(domain_id,kind));
-  ALTER TABLE ${t("assistant_agents")} ADD COLUMN IF NOT EXISTS owner_id text;
-  ALTER TABLE ${t("assistant_agents")} ADD COLUMN IF NOT EXISTS application_id text NOT NULL DEFAULT 'agents';
-  ALTER TABLE ${t("assistant_agents")} ADD COLUMN IF NOT EXISTS engine text NOT NULL DEFAULT 'pi';
-  ALTER TABLE ${t("assistant_agents")} DROP COLUMN IF EXISTS graph_scope;
-  ALTER TABLE ${t("assistant_agents")} ADD COLUMN IF NOT EXISTS enabled_mcp_service_ids jsonb NOT NULL DEFAULT '[]';
-  ALTER TABLE ${t("assistant_agents")} ADD COLUMN IF NOT EXISTS delegation_targets jsonb;
+  ALTER TABLE ${agentsTable} ADD COLUMN IF NOT EXISTS owner_id text;
+  ALTER TABLE ${agentsTable} ADD COLUMN IF NOT EXISTS application_id text NOT NULL DEFAULT 'agents';
+  ALTER TABLE ${agentsTable} ADD COLUMN IF NOT EXISTS engine text NOT NULL DEFAULT 'pi';
+  ALTER TABLE ${agentsTable} DROP COLUMN IF EXISTS graph_scope;
+  ALTER TABLE ${agentsTable} ADD COLUMN IF NOT EXISTS enabled_mcp_service_ids jsonb NOT NULL DEFAULT '[]';
+  ALTER TABLE ${agentsTable} ADD COLUMN IF NOT EXISTS delegation_targets jsonb;
+  ALTER TABLE ${agentsTable} ADD COLUMN IF NOT EXISTS model_reference_migrated boolean NOT NULL DEFAULT false;
+  ALTER TABLE ${agentsTable} ALTER COLUMN model_reference_migrated SET DEFAULT true`);
+}
+
+export async function ensureAssistantSchema(c: QueryableClient) {
+  const legacy = await c.query(`SELECT to_regclass($1) IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass($1) AND attname='retrieval_scope_id' AND NOT attisdropped) AS incompatible`, [t("assistant_turns")]);
+  if (legacy.rows[0]?.incompatible) throw new Error("Assistant retrieval ownership requires the release conversion before startup");
+  await c.query(`CREATE TABLE IF NOT EXISTS ${t("assistant_external_threads")} (
+    domain_id text NOT NULL, owner_id text NOT NULL, alias text NOT NULL, session_id uuid NOT NULL,
+    PRIMARY KEY(domain_id,owner_id,alias));
   CREATE TABLE IF NOT EXISTS ${t("assistant_sessions")} (
     id uuid PRIMARY KEY, domain_id text NOT NULL, owner_id text NOT NULL,
     agent_id uuid NOT NULL,
@@ -64,7 +75,4 @@ export async function ensureAssistantSchema(c: QueryableClient) {
     CREATE INDEX IF NOT EXISTS assistant_turns_unsettled_order ON ${t("assistant_turns")}(created_at,id) WHERE NOT settled;
     ALTER TABLE ${t("assistant_turns")} ADD COLUMN IF NOT EXISTS quality_pending boolean NOT NULL DEFAULT false;
     CREATE INDEX IF NOT EXISTS assistant_turns_quality_pending_order ON ${t("assistant_turns")}(created_at,id) WHERE settled AND quality_pending`);
-  await c.query(`ALTER TABLE ${t("assistant_agents")} ADD COLUMN IF NOT EXISTS model_reference_migrated boolean NOT NULL DEFAULT false;
-    ALTER TABLE ${t("assistant_agents")} ALTER COLUMN model_reference_migrated SET DEFAULT true`);
-
 }

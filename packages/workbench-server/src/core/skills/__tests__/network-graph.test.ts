@@ -1,12 +1,23 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { platformSkillRef } from "@ontomato/contracts/agent-runtime-skills";
+import type { StoredProductRecord } from "@ontomato/contracts/java-product-storage";
 import { overrideContentPaths } from "../../../content/layout";
-import { en } from "../../../i18n/locales/en";
+import type { DomainSkillStoragePort } from "../registry/manager";
 
 vi.mock("../../../logging/logger", () => ({ createLogger: () => ({ debug() {}, info() {}, warn() {}, error() {} }) }));
+
+const storagePort: {
+  listDomainSkillIds: ReturnType<typeof vi.fn>;
+  getDomainSkills: ReturnType<typeof vi.fn>;
+  getRegisteredDomainSkillIds: ReturnType<typeof vi.fn>;
+} = {
+  listDomainSkillIds: vi.fn(),
+  getDomainSkills: vi.fn(),
+  getRegisteredDomainSkillIds: vi.fn(),
+};
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), "platform-skills-registry-"));
 const skillsDir = path.join(root, "skills");
@@ -31,13 +42,49 @@ for (const [lang, heading] of [["en", "Chart Builder"], ["zh", "图表生成"]] 
 
 overrideContentPaths({ runtimeRoot: root, prompts: [], knowledgeRoot: root, runtimeResources: [], skillsRoot: skillsDir });
 const { DomainSkillRegistryManager } = await import("../registry/manager");
-const manager = new DomainSkillRegistryManager();
+const manager = new DomainSkillRegistryManager(undefined, storagePort as unknown as DomainSkillStoragePort);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  storagePort.listDomainSkillIds.mockResolvedValue([]);
+  storagePort.getDomainSkills.mockResolvedValue(new Map());
+  storagePort.getRegisteredDomainSkillIds.mockResolvedValue([]);
+});
 
 afterAll(async () => {
   await fs.rm(root, { recursive: true, force: true });
 });
 
-it("lists platform skills under provider platform with locale-aware H1 titles and ontoplato.json metadata", async () => {
+it("lists platform skills under provider platform and domain skills from the storage port with H1 titles and ontoplato.json metadata", async () => {
+  const domainSkillRecord: StoredProductRecord = {
+    domainId: "first",
+    kind: "SKILL",
+    id: "custom-domain-skill",
+    ownerId: "user-1",
+    name: "Domain Helper",
+    status: "ACTIVE",
+    revision: 3,
+    storageVersion: "v3",
+    createdAt: "2026-12-11T00:00:00.000Z",
+    updatedAt: "2026-12-11T00:00:00.000Z",
+    definition: {
+      files: [
+        {
+          path: "SKILL.md",
+          content: "---\nname: custom-domain-skill\ndescription: Custom helper\n---\n# Domain Helper\n\nInstructions.\n",
+        },
+      ],
+    },
+    references: [],
+  };
+
+  storagePort.listDomainSkillIds.mockImplementation(async (domainId: string) =>
+    domainId === "first" ? ["custom-domain-skill"] : [],
+  );
+  storagePort.getDomainSkills.mockImplementation(async (domainId: string) =>
+    domainId === "first" ? new Map([["custom-domain-skill", domainSkillRecord]]) : new Map(),
+  );
+
   for (const domain of ["first", "second"]) {
     const enRegistry = await manager.forDomain(domain, "en");
     const enChart = enRegistry.getSkillByRef(platformSkillRef("ontoplato-chart"));
@@ -50,8 +97,17 @@ it("lists platform skills under provider platform with locale-aware H1 titles an
     expect(enOps?.config).toEqual({ callbacks: ["diagnosis-evidence"], selectionScope: "system-only", shortcuts: [] });
     expect(enOps?.selectionRestricted).toBe(true);
 
+    const custom = enRegistry.getSkillById("custom-domain-skill");
+    if (domain === "first") {
+      expect(custom?.source).toEqual({ kind: "domain", revision: 3 });
+      expect(custom?.displayTitle).toBe("Domain Helper");
+      const pkg = await custom!.provide();
+      expect(pkg.files.map(f => f.path)).toEqual(["SKILL.md"]);
+    } else {
+      expect(custom).toBeNull();
+    }
+
     const zhRegistry = await manager.forDomain(domain, "zh-CN");
     expect(zhRegistry.getSkillById("ontoplato-chart")?.displayTitle).toBe("图表生成");
-    await expect(fs.stat(manager.getDomainSkillsRoot(domain))).rejects.toMatchObject({ code: "ENOENT" });
   }
 });

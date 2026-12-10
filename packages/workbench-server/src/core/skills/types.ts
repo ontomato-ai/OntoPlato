@@ -16,10 +16,10 @@ export interface SkillMeta {
   skillMdPath: string;
 }
 
-/** Where a catalogue entry comes from. Every entry is backed by a real package directory. */
+/** Where a catalogue entry comes from: platform packages live on disk; domain packages live in Java storage. */
 export type SkillSource =
   | { kind: "public"; path: string }
-  | { kind: "domain"; path: string };
+  | { kind: "domain"; revision: number };
 
 /** One manageable skill, whatever its source. */
 export interface SkillEntry {

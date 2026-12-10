@@ -1,12 +1,14 @@
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { en } from "../../../i18n/locales/en";
 
-const { query, principalDirectory, runMessages, searchRunMessages } = vi.hoisted(() => ({
-  query: vi.fn(), principalDirectory: vi.fn(), runMessages: vi.fn(), searchRunMessages: vi.fn(),
+const { query, principalDirectory, runMessages, searchRunMessages, channelAgents } = vi.hoisted(() => ({
+  query: vi.fn(), principalDirectory: vi.fn(), runMessages: vi.fn(), searchRunMessages: vi.fn(), channelAgents: vi.fn(),
 }));
 vi.mock("../../../infrastructure/postgres", () => ({
   getPostgresPool: () => ({ query }),
   qualifiedTable: (name: string) => name,
+}));
+vi.mock("../../assistant/store", () => ({
+  assistantStore: { channelAgents },
 }));
 vi.mock("../../identity/principal-directory", () => ({ readPrincipalDirectory: principalDirectory }));
 vi.mock("../../../infrastructure/agent-runtime/client", () => ({
@@ -39,6 +41,8 @@ it("is empty when the record names no turn", () => {
   expect(feedbackTurnKey({ targetId: "target", threadId: thread })).toBe("");
 });
 
+const regularAgentId = "99999999-9999-4999-8999-999999999999";
+
 beforeEach(() => {
   query.mockReset();
   principalDirectory.mockReset();
@@ -46,6 +50,8 @@ beforeEach(() => {
   runMessages.mockReset();
   runMessages.mockImplementation((ids: string[]) => ids.map(runId => ({ runId, messages: [] })));
   searchRunMessages.mockReset();
+  channelAgents.mockReset();
+  channelAgents.mockResolvedValue([{ id: regularAgentId, kind: "regular" }]);
 });
 
 function row() {
@@ -59,23 +65,25 @@ function row() {
     updated_at: "2026-11-19T08:00:00.000Z",
     owner_id: "user-1",
     domain_id: "domain-1",
-    kind: "regular",
+    agent_id: regularAgentId,
     request_seq: 9,
     total: 1,
   };
 }
 
-it("reads every record unpaged and takes turnKey from the joined turn", async () => {
+it("reads every record unpaged and takes turnKey from the joined turn without joining assistant_agents", async () => {
   query.mockResolvedValue({ rows: [row()] });
 
   const page = await listFeedback({ domainId: "domain-1", all: true, locale: "en", viewer: {} });
 
   expect(page.records[0]?.turnKey).toBe(`turn.${thread}.9`);
   const [sql, params] = query.mock.calls[0] as [string, unknown[]];
+  expect(sql).not.toContain("assistant_agents");
   expect(sql).toContain("t.request_seq");
   expect(sql).toContain("f.id=$9");
   expect(sql).not.toContain("LIMIT");
-  expect(params).toHaveLength(12);
+  expect(params).toHaveLength(13);
+  expect(params[12]).toEqual([regularAgentId]);
 });
 
 it("labels every record and offers the filter choices in the request language", async () => {
@@ -154,14 +162,15 @@ it("matches a keyword at its owners with one filter for the list, the counts and
   await countFeedback({ ...filter, by: "sourceType" });
   await listFeedback({ ...filter, all: true });
 
-  const others = ["domain-1", null, "like", null, null, null, null, null, null, null, null, null];
+  const others = ["domain-1", null, "like", null, null, null, null, null, null, null, null, null, [regularAgentId]];
   const reads = query.mock.calls.filter(([sql]) => !sql.startsWith(candidates));
   expect(query.mock.calls.filter(([sql]) => sql.startsWith(candidates)).map(([, params]) => params))
     .toEqual([others, others, others]);
   expect(reads).toHaveLength(3);
   for (const [sql, params] of reads) {
+    expect(sql).not.toContain("assistant_agents");
     expect(sql).toContain("f.text ILIKE '%'||$5||'%' OR s.owner_id=ANY($10::text[]) OR f.run_id=ANY($11::uuid[]) OR f.target_id=ANY($12::uuid[])");
-    expect(params.slice(0, 12)).toEqual(["domain-1", null, "like", null, "ann", null, null, null, null, ["user-2"], [questionRun], [answer]]);
+    expect(params.slice(0, 13)).toEqual(["domain-1", null, "like", null, "ann", null, null, null, null, ["user-2"], [questionRun], [answer], [regularAgentId]]);
   }
   expect(principalDirectory.mock.calls).toEqual(Array(3).fill([viewer, { kind: "member", keyword: "ann", limit: 100 }]));
   expect(searchRunMessages.mock.calls).toEqual(Array(3).fill([[questionRun, otherRun], "ann"]));
@@ -172,7 +181,7 @@ it("asks no owner for a blank keyword", async () => {
 
   await countFeedback({ domainId: "domain-1", by: "rating", keyword: "  ", viewer: {} });
 
-  expect(query.mock.calls.map(([, params]) => params)).toEqual([["domain-1", null, null, null, null, null, null, null, null, null, null, null]]);
+  expect(query.mock.calls.map(([, params]) => params)).toEqual([["domain-1", null, null, null, null, null, null, null, null, null, null, null, [regularAgentId]]]);
   expect(principalDirectory).not.toHaveBeenCalled();
   expect(searchRunMessages).not.toHaveBeenCalled();
 });

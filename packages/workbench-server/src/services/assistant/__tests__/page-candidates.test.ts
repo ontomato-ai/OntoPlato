@@ -3,7 +3,6 @@ import os from "node:os";
 import path from "node:path";
 import { beforeEach, expect, it, vi } from "vitest";
 import { overrideContentPaths } from "../../../content/layout";
-import { en } from "../../../i18n/locales/en";
 import { platformSkillRef, type RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 import type { AgentRow } from "../store";
@@ -22,6 +21,10 @@ vi.mock("../authorization", () => ({ allowedAgents: mocks.allowedAgents }));
 vi.mock("../../product-panels/application-use", () => ({ requirePanelEntry: mocks.requirePanelEntry }));
 vi.mock("../../product-panels/java-panel-reads", () => ({ locateViaJava: mocks.locateViaJava }));
 vi.mock("../../../infrastructure/agent-runtime/client", () => ({ RuntimeClient: class { modelOptions = mocks.modelOptions; } }));
+vi.mock("../../../infrastructure/product-storage-client", () => ({
+  listStoredProducts: vi.fn(async () => ({ items: [], total: 0, nextCursor: null })),
+  getStoredProducts: vi.fn(async () => new Map()),
+}));
 
 const skillsFixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), "page-candidates-public-"));
 const operatorDir = path.join(skillsFixtureRoot, "ontoplato-page-operator");
