@@ -441,7 +441,7 @@ onBeforeUnmount(clearHeaderActionHandlers);
         </div>
         <div class="sdk-object-header-identity">
           <div class="sdk-object-header-title-line">
-            <h2 v-if="resolvedTitle" class="sdk-object-header-title">{{ resolvedTitle }}</h2>
+            <h2 v-if="resolvedTitle" class="sdk-object-header-title" :title="resolvedTitle">{{ resolvedTitle }}</h2>
             <template v-if="resolvedStatus">
               <StatusDot v-if="statusStyle === 'dot'" :tone="resolvedStatusTone || 'default'" />
               <span
@@ -457,6 +457,7 @@ onBeforeUnmount(clearHeaderActionHandlers);
             v-if="resolvedSubtitle"
             class="sdk-object-header-subtitle"
             :class="{ 'is-identifier': subtitleStyle === 'identifier' }"
+            :title="resolvedSubtitle"
           >{{ resolvedSubtitle }}</p>
         </div>
         <div v-if="$slots.actions || inlineOperations.length > 0 || moreOperations.length > 0" class="sdk-object-header-actions">

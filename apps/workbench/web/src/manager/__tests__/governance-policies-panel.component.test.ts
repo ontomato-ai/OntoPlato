@@ -561,7 +561,15 @@ function makeEditFormDescription(
       postType: policy.postType,
       postDesc: policy.postDesc,
       ...(policy.entryIds ? { entryIds: [...policy.entryIds] } : {}),
-      dataPermissions: structuredClone(policy.dataPermissions),
+      dataPermissions: Object.fromEntries(
+        Object.entries(policy.dataPermissions)
+          .filter(
+            ([, entry]) =>
+              entry.rowPermission.trim().length > 0
+              || Object.values(entry.fieldPermissions).some((value) => value !== 0),
+          )
+          .map(([className, entry]) => [className, structuredClone(entry)]),
+      ),
       dataClassSummaries: mockDataClassSummaries(policy),
       usageRoleCount: policy.roleCount,
       usageUserCount: policy.roleCount * 2,
@@ -934,6 +942,16 @@ async function mountDetailPanel(options: {
   previewResponse?: (input: Record<string, unknown>) => Record<string, unknown>;
   pendingResponse?: () => Record<string, unknown>;
   inspectResponse?: (input: Record<string, unknown>) => Record<string, unknown>;
+  saveOutcome?: (values: Record<string, unknown>) => {
+    kind: "refusal";
+    code: string;
+    message: string;
+    errors?: Array<{
+      field: string;
+      code: "required" | "invalid_option" | "invalid_number" | "invalid_time" | "invalid_array" | "invalid_object" | "value_too_long" | "target_unavailable" | "invalid_format" | "already_exists";
+      message: string;
+    }>;
+  } | null;
   confirmLeaveUnsaved?: () => Promise<boolean>;
 }) {
   const { manifest, projections } = buildExpandedPanel(policyDetailPanelSource as never);
@@ -1030,6 +1048,17 @@ async function mountDetailPanel(options: {
 
       if (preparation.operationId.endsWith(".save")) {
         const values = call?.input?.values ?? {};
+        const customOutcome = options.saveOutcome?.(values) ?? null;
+        if (customOutcome) {
+          return {
+            decision: "confirm" as const,
+            response: {
+              kind: "dispatched" as const,
+              intentId: preparation.intentId,
+              outcome: customOutcome,
+            },
+          };
+        }
         if (typeof values.postName === "string") policy.postName = values.postName;
         if (typeof values.postDesc === "string") policy.postDesc = values.postDesc;
         if (Array.isArray(values.managementOperationIds)) {
@@ -1734,6 +1763,85 @@ describe("governance-policy-detail panel component", () => {
     expect([...rows].some((row) => row.textContent?.includes("销售订单"))).toBe(true);
     expect([...rows].some((row) => row.textContent?.includes("客户档案"))).toBe(true);
     expect(mounted.instance.state.values.value.pickedDataClasses).toEqual([]);
+  });
+
+  it("marks unconfigured added data classes, surfaces server refusal, allows inline removal, and syncs primary key visibility", async () => {
+    const initial = structuredClone(makeInitialPolicies()[1]!);
+    initial.dataPermissions = {};
+    const { element, mounted, dispatchedCalls } = await mountDetailPanel({
+      policy: initial,
+      saveOutcome: (values) => {
+        const data = (values.dataPermissions ?? {}) as Record<string, { fieldPermissions?: Record<string, number>; rowPermission?: string }>;
+        const empty = Object.entries(data)
+          .filter(([, entry]) => {
+            const hasField = Object.values(entry.fieldPermissions ?? {}).some((v) => v !== 0);
+            return !hasField && !(entry.rowPermission ?? "").trim();
+          })
+          .map(([name]) => (name === "CustomerProfile" ? "客户档案" : name));
+        if (empty.length > 0) {
+          const message = `以下类还没有配置任何字段权限：${empty.join("、")}。请先配置，或把它们移除。`;
+          return {
+            kind: "refusal",
+            code: "POLICY_INVALID_INPUT",
+            message,
+            errors: [{ field: "/dataPermissions", code: "required", message }],
+          };
+        }
+        return null;
+      },
+    });
+    await vi.waitFor(() => expect(element.querySelector('[data-section="data"]')).not.toBeNull());
+
+    // Add both SalesOrder and CustomerProfile
+    [...element.querySelectorAll<HTMLButtonElement>('[data-section="data"] button')].find((button) => button.textContent?.includes("添加类"))!.click();
+    await vi.waitFor(() => expect(document.body.querySelector('[data-picker-option="SalesOrder"]')).not.toBeNull());
+    document.body.querySelector<HTMLElement>('[data-picker-option="SalesOrder"]')!.click();
+    document.body.querySelector<HTMLElement>('[data-picker-option="CustomerProfile"]')!.click();
+    await flushPromises();
+    document.body.querySelector<HTMLButtonElement>("[data-picker-confirm]")!.click();
+    await vi.waitFor(() => expect(document.body.querySelector(".el-drawer")?.textContent).toContain("销售订单"));
+
+    // Both rows show unconfigured badge and inline Remove button
+    const rowOf = (label: string) =>
+      [...element.querySelectorAll<HTMLElement>('[data-section="data"] .policy-data-row')].find((row) =>
+        row.textContent?.includes(label),
+      );
+    expect(rowOf("销售订单")?.querySelector("[data-unconfigured-class]")?.textContent?.trim()).toBe("待配置权限");
+    expect(rowOf("客户档案")?.querySelector("[data-unconfigured-class]")?.textContent?.trim()).toBe("待配置权限");
+    expect(rowOf("客户档案")?.querySelector('[data-remove-class="CustomerProfile"]')).not.toBeNull();
+
+    // Configure one editable field on SalesOrder -> primary key id automatically syncs to visible (1)
+    const formHandle = mounted.instance.forms.handle("policyForm")!;
+    formHandle.set("/dataPermissions/SalesOrder/fieldPermissions", { id: 0, orderNo: 1, amount: 0, "amount.sum": 0 });
+    await flushPromises();
+    await Vue.nextTick();
+    const salesMatrix = (formHandle.values.value.dataPermissions as Record<string, { fieldPermissions: Record<string, number> }>).SalesOrder.fieldPermissions;
+    expect(salesMatrix.id).toBe(1);
+
+    // Save with CustomerProfile still unconfigured -> server refusal message displayed in data section
+    const saveBtn = () =>
+      [...element.querySelectorAll<HTMLButtonElement>(".sdk-page-header button")].find((b) =>
+        b.textContent?.includes("Save") || b.textContent?.includes("保存"),
+      )!;
+    saveBtn().click();
+    await vi.waitFor(() => {
+      expect(element.querySelector("[data-data-permissions-error]")?.textContent).toContain("客户档案");
+    });
+
+    // Remove CustomerProfile inline -> disappears from table, error clears, and saving succeeds with only SalesOrder
+    element.querySelector<HTMLButtonElement>('[data-remove-class="CustomerProfile"]')!.click();
+    await flushPromises();
+    await Vue.nextTick();
+    expect(rowOf("客户档案")).toBeUndefined();
+    expect(element.querySelector("[data-data-permissions-error]")).toBeNull();
+
+    saveBtn().click();
+    await vi.waitFor(() => {
+      expect(dispatchedCalls.filter((c) => c.operationId === "policyForm.save")).toHaveLength(2);
+    });
+    const secondSave = dispatchedCalls.filter((c) => c.operationId === "policyForm.save")[1]!;
+    const savedData = ((secondSave.invocation as { call?: { input?: { values?: { dataPermissions?: Record<string, unknown> } } } }).call?.input?.values?.dataPermissions ?? {});
+    expect(Object.keys(savedData)).toEqual(["SalesOrder"]);
   });
 
   it("discards unsaved draft and navigates back to catalog immediately after deleting active policy", async () => {

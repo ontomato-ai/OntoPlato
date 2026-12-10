@@ -11,6 +11,10 @@ export interface AffectedIdentity {
   optional?: boolean;
 }
 
+type MissingOwnerObject = { code: string; reasonKey: string };
+
+type ImpactFailure = { failureCode?: string; failureKey?: string; failureStatus?: number; ownerRefusalCode?: boolean };
+
 export interface DeclaredOperation extends PanelOperationDeclaration {
   objectType: string;
   labelKey: string;
@@ -30,29 +34,33 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   /** A form save that a projection binds by operation ID. */
   formBinding?: "operation";
   permission: string | readonly string[];
-  availability?: { kind: "refusal" | "refusals" | "decision"; read: string } | { kind: "owner"; plan: string };
+  availability?:
+    | { kind: "refusal" | "refusals" | "decision"; read: string }
+    | { kind: "owner"; plan: string }
+    | { kind: "conclusions"; read: string; missing: MissingOwnerObject };
   record?:
-    | { path: string; method?: "POST"; failureCode: string; failureKey: string }
+    | { path: string; method?: "POST"; labelField?: string; missing?: MissingOwnerObject; failureCode: string; failureKey: string }
     | { path: string; method: "GET"; labelField: string; errorSchema: RuntimeJsonObject };
   doneKey?: string;
   fields?: Record<string, { titleKey: string; descriptionKey?: string; format?: string }>;
-  impact?: {
-    summaryKey: string;
-    dataSchema?: RuntimeJsonObject;
-    path?: string;
-    failureCode?: string;
-    failureKey?: string;
-    totalField?: string;
-    list?: { field: string; emptyKey: string; separatorKey: string };
-    defaults?: Record<string, number>;
-    failureStatus?: number;
-    ownerRefusalCode?: boolean;
-    option?: { labelKey: string; checked: boolean };
-  };
+  impact?: ImpactFailure & (
+    | { fromOwner: true; path: string; failureCode: string; failureKey: string }
+    | {
+        fromOwner?: false;
+        summaryKey: string;
+        dataSchema?: RuntimeJsonObject;
+        path?: string;
+        totalField?: string;
+        list?: { field: string; emptyKey: string; separatorKey: string };
+        defaults?: Record<string, number>;
+        option?: { labelKey: string; checked: boolean };
+      }
+  );
   request?: {
     path: string;
     transport?: "productOwner";
     body?: "input" | "call";
+    validationErrorStatus?: 400;
     dataSchema?: RuntimeJsonObject;
     targetField?: string;
     optionField?: string;
@@ -71,6 +79,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     removeWhen?: string;
     includeTargetType?: boolean;
     includeType?: { from: string; objectType: string; addType?: string };
+    messageFromList?: { field: string; key: string; parameter: string; separator: string };
     download?: { from: string; titleKey: string; summaryKey: string };
   };
   /** The owning service supplies a composite result when it needs facts outside the Java owner. */

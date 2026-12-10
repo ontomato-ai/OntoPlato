@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service.impl;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -36,7 +37,10 @@ import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
 import io.ontomato.dataengine.service.sys.impl.MemberWorkflowGrantSink;
 import io.ontomato.dataengine.util.SystemUtils;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
@@ -229,10 +233,61 @@ class WorkflowLifecycleRunTerminationTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.activeRunCount").doesNotExist())
                     .andExpect(jsonPath("$.data.activeRunCountUnavailable").value(true));
+
+            var impacts = List.of(
+                    "Activate “Approval Flow” and grant the step roles permission to run their actions?",
+                    "Deactivate “Approval Flow” and revoke the permissions granted by this workflow?",
+                    "Delete “Approval Flow” and all its revisions?");
+            var verbs = List.of("activate", "deactivate", "delete");
+            for (int i = 0; i < verbs.size(); i++) {
+                String path = "/workflow/panel/" + verbs.get(i) + "/inspect";
+                String base = impacts.get(i);
+                when(workflowService.countActiveRuns("wf-1", DOMAIN)).thenReturn(0, 1, 3, null);
+                var request = post(path).locale(Locale.ENGLISH).contentType(MediaType.APPLICATION_JSON)
+                        .content(impactRequest("wf-1"));
+                mvc.perform(request).andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.summary").value(base))
+                        .andExpect(jsonPath("$.data.total").value(1))
+                        .andExpect(jsonPath("$.data.objects[0].label").value("Approval Flow"))
+                        .andExpect(jsonPath("$.data.objects[0].target.objectType").value("platform:Workflow"))
+                        .andExpect(jsonPath("$.data.objects[0].target.primaryKey").value("wf-1"));
+                mvc.perform(request).andExpect(jsonPath("$.data.summary")
+                        .value(base + " 1 in-progress run will be terminated."));
+                mvc.perform(request).andExpect(jsonPath("$.data.summary")
+                        .value(base + " 3 in-progress runs will be terminated."));
+                mvc.perform(request.locale(Locale.SIMPLIFIED_CHINESE))
+                        .andExpect(jsonPath("$.data.summary").value(containsString("未能获取进行中的实例数")));
+            }
+
+            Workflow restock = sampleWorkflow(Workflow.STATUS_DRAFT, 1);
+            restock.setId("wf-2");
+            restock.setName("Restock");
+            when(workflowService.queryById("wf-2", DOMAIN)).thenReturn(restock);
+            when(workflowService.countActiveRuns("wf-2", DOMAIN)).thenReturn(1);
+            mvc.perform(post("/workflow/panel/delete/inspect").locale(Locale.ENGLISH)
+                            .contentType(MediaType.APPLICATION_JSON).content(impactRequest("wf-2", "wf-1")))
+                    .andExpect(jsonPath("$.data.summary")
+                            .value("Delete “Restock” and all its revisions? 1 in-progress run will be terminated."))
+                    .andExpect(jsonPath("$.data.total").value(2))
+                    .andExpect(jsonPath("$.data.objects[0].target.primaryKey").value("wf-2"))
+                    .andExpect(jsonPath("$.data.objects[1].target.primaryKey").value("wf-1"));
+            mvc.perform(post("/workflow/panel/delete/inspect").locale(Locale.FRENCH)
+                            .contentType(MediaType.APPLICATION_JSON).content(impactRequest("wf-2", "removed")))
+                    .andExpect(jsonPath("$.success").value(false))
+                    .andExpect(jsonPath("$.code").value("WORKFLOW_NOT_FOUND"))
+                    .andExpect(jsonPath("$.message").value("Processus introuvable"));
+            verify(workflowService, never()).countActiveRuns("removed", DOMAIN);
         }
 
         when(praxisRuns.countActiveRuns(DOMAIN, "wf-1")).thenReturn(2, (Integer) null);
         assertEquals(2, service.countActiveRuns("wf-1", DOMAIN));
         assertNull(service.countActiveRuns("wf-1", DOMAIN));
+    }
+
+    private static String impactRequest(String... ids) {
+        return Arrays.stream(ids).map(id ->
+                """
+                {"target":{"kind":"object","objectType":"platform:Workflow","primaryKey":"%s"},"input":{}}
+                """.formatted(id)).collect(Collectors.joining(",", "{\"calls\":[", "]}"));
     }
 }
