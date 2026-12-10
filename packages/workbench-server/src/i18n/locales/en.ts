@@ -468,8 +468,6 @@ export const en = {
   "panels.confirmation.deleteRelationshipImpact": "This deletes the selected relationship.",
   "panels.confirmation.deleteObjectTypeImpact": "This deletes the selected object type, together with its {attributes} attributes and the relationships that touch it ({relationships} in total).",
   "panels.feedback.all": "All",
-  "panels.feedback.export": "Export CSV",
-  "panels.feedback.exportEmpty": "No feedback records match the current filters",
   "panels.modelSettings.usageTitle": "Model usage",
   "panels.modelSettings.providers.openai": "OpenAI / OpenAI Compatible (Responses)",
   "panels.modelSettings.providers.azure": "Azure OpenAI",

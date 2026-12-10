@@ -666,8 +666,6 @@ export const zhCN = {
   "panels.confirmation.setPrimaryKeyReplacedTarget": "{className} · {attribute}（将不再为主键）",
   "panels.confirmation.deleteRelationshipImpact": "此操作将删除所选关系。",
   "panels.feedback.all": "全部",
-  "panels.feedback.export": "导出 CSV",
-  "panels.feedback.exportEmpty": "当前筛选条件下没有可导出的反馈记录",
   "panels.skill.fields.description": "描述",
   "panels.skill.fields.source": "来源",
   "panels.skill.fields.writeRestriction": "编辑限制",
