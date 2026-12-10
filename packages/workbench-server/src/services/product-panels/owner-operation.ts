@@ -20,7 +20,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   objectType: string;
   labelKey: string;
   requestErrorKey?: string;
-  call?: { name: string; refusalCode?: string; refusal?: string };
+  call?: { name: string; refusalCode?: string; refusal?: string; response?: "ownerReceipt" };
   candidatePreview?: true;
   targetKey?: { format: "uuid" } | { const: string };
   targetLabelCall?: string;

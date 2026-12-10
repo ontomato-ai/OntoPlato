@@ -3,7 +3,7 @@ import { z } from "zod";
 import { runtimeIdSchema, runtimeJsonObjectSchema, type RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import { panelFormTargetSchema, panelObjectIdentitySchema, panelOperationUnavailableSchema } from "@ontomato/contracts/panel-manifest";
 import { panelOperationImpactSchema, type PanelOperationImpact, type PanelReadOperationResult } from "@ontomato/contracts/panel-operations";
-import { panelSecretDeliverySchema } from "@ontomato/contracts/panel-agent";
+import { panelSecretDeliverySchema, type panelOwnerReceiptSchema } from "@ontomato/contracts/panel-agent";
 import { operationAcceptsTargetType, panelFormDescriptionSchema } from "@ontomato/contracts/panel-projection";
 import { backendPost } from "../../utils/backend-client";
 import { config } from "../../config/application";
@@ -246,12 +246,19 @@ type DeclaredWriteOutcome = Extract<SinglePanelOperationOutcome, { kind: "succes
 export async function executeDeclaredWrite(operation: BoundOperation, host: PanelOperationHost, target: PanelOperationTarget | null,
   input: Record<string, unknown>, resultSchema: z.ZodTypeAny, option?: boolean, intentId?: string): Promise<{ outcome: DeclaredWriteOutcome; ownerStatus?: unknown }> {
   let data: RuntimeJsonObject;
+  let message: string | undefined;
   const refusalCode = operation.call?.refusalCode ?? (operation.request?.transport === "productOwner" ? operation.request.failureCode : undefined);
   const refusal = operation.call?.refusal;
   try {
     if (operation.call) {
       const receipt = await operation.calls!.writes[operation.call.name](host, target as PanelRecordTarget, input, intentId!);
-      data = operation.result!.value ?? (receipt as RuntimeJsonObject);
+      if (operation.call.response === "ownerReceipt") {
+        const response = receipt as z.infer<typeof panelOwnerReceiptSchema>;
+        if (response.kind !== "success") return { outcome: response };
+        ({ data, message } = response);
+      } else {
+        data = operation.result!.value ?? (receipt as RuntimeJsonObject);
+      }
     } else {
       const request = operation.request!;
       const body = bodyFor(operation, host.locale, target, input);
@@ -278,7 +285,7 @@ export async function executeDeclaredWrite(operation: BoundOperation, host: Pane
   }
   const outcome = success(operation, host, { target, input, data });
   resultSchema.parse(outcome.data);
-  return { outcome };
+  return { outcome: message === undefined ? outcome : { ...outcome, message } };
 }
 
 function fixedInputForm(operation: BoundOperation): PanelOperationInputForm {

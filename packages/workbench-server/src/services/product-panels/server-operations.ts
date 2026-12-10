@@ -27,7 +27,7 @@ import { agentDefinitionOperations } from "./agent-definition-operations";
 import { m7ServerOperations } from "../business-knowledge/panel-operations";
 import { m5ServerOperations } from "../metric-function/panel-operations";
 import { objectDetailOperationOwner } from "./object-detail-operation-owner";
-import { agentSessionServerOperations } from "./agent-session-panel";
+import { agentSessionOperationOwner } from "./agent-session-panel";
 import { favoriteOperationOwner } from "../platform-home/favorite-operations";
 import { ontologyModelServerOperations } from "../ontology-model/model-operations";
 import { scheduledTaskServerOperations } from "../scheduling/panel-operations";
@@ -253,6 +253,7 @@ export interface PanelReadServerOperation extends OperationInputDescription {
 export type PanelServerOperation = PanelWriteServerOperation | PanelReadServerOperation;
 
 const operationOwners: OperationOwner[] = [
+  agentSessionOperationOwner,
   { operations: ownerOperationCatalog.operations, text: operationTextFor(ownerOperationCatalog.locales) },
   favoriteOperationOwner,
   dashboardOperationOwner,
@@ -272,7 +273,6 @@ const registrations: readonly PanelServerOperation[] = [
   ...skillServerOperations,
   skillExportOperation,
   ...ontologyModelServerOperations,
-  ...agentSessionServerOperations,
   ...productCatalogServerOperations,
   ...operationOwners.flatMap(owner => owner.operations.map(operation => declaredServerOperation(operation, owner, governanceCompositeReads))),
   ...opsDiagnosisServerOperations,

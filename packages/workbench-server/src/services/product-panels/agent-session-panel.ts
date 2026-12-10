@@ -7,6 +7,7 @@ import {
 import { runtimeIdSchema } from "@ontomato/contracts/agent-runtime-values";
 import { panelDownloadReceiptSchema } from "@ontomato/contracts/panel-download";
 import { panelFileInputSchema } from "@ontomato/contracts/panel-upload";
+import type { panelOwnerReceiptSchema } from "@ontomato/contracts/panel-agent";
 import { SESSION_FILE_MAX_BYTES, stagedSessionFileSchema } from "@ontomato/contracts/session-file";
 import { PREVIEW_WRITE_FORBIDDEN, PREVIEW_WRITE_MESSAGE } from "@ontomato/contracts/execution-context";
 import type { PanelRecord, PanelRecordQuery } from "@ontomato/contracts/panel-projection";
@@ -19,6 +20,7 @@ import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
 import { runOutcome } from "../../platform/agent-runtime/projection";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { HttpError } from "../../utils/errors";
+import { cachedZodToRuntimeJsonSchema } from "../../utils/zod-json-schema";
 import { assistantName } from "../assistant/labels";
 import { reportDashboardInputSchema } from "../assistant/report-input";
 import {
@@ -37,9 +39,13 @@ import { readOwnedSessionDirectoryPage, readOwnedSessionDirectoryRecord, type Se
 import { assistantStore } from "../assistant/store";
 import { favoriteTargetKey, isFavoriteTarget, readFavoriteKeySet } from "../platform-home/service";
 import type { ProductOwner } from "../product-governance/service-authentication";
+import { agentSessionOperationText as text } from "./agent-session-operation-locales";
 import { panelOperationStore } from "./operation-store";
-import type { PanelOperationHost, PanelOperationTarget, PanelReadServerOperation, PanelRecordTarget, PanelServerOperation, SinglePanelOperationOutcome } from "./server-operations";
+import type { DeclaredOperation, OperationOwner } from "./owner-operation";
+import type { PanelImpactInspector, PanelOperationHost, PanelReadServerOperation, PanelRecordTarget } from "./server-operations";
 import type { PanelUploadedFile } from "./upload-store";
+
+type PanelOwnerReceipt = z.infer<typeof panelOwnerReceiptSchema>;
 
 const sessionTargetSchema = z.object({
   kind: z.literal("object"),
@@ -225,7 +231,7 @@ export function createAgentSessionReadAdapter(owner: ProductOwner, viewer: Assis
   };
 }
 
-async function ownedSessionLabel(host: PanelOperationHost, primaryKey: string): Promise<string> {
+async function ownedSessionLabel(host: PanelOperationHost, { primaryKey }: PanelRecordTarget): Promise<string> {
   const session = await assistantStore.session(primaryKey, host.initiator.owner);
   return cleanSessionDisplayTitle(session.title, sessionText(host.locale, "untitled"));
 }
@@ -241,21 +247,20 @@ const cancelRunReceipt = cancelRunInput.extend({ sessionId: runtimeIdSchema, acc
 export const sessionAction = {
   kind: "action", effect: "write", batch: false,
   targetType: AGENT_SESSION, targetInput: "session", targetSchema: sessionTargetSchema,
-  targetLabel: (host: PanelOperationHost, target: PanelRecordTarget) => ownedSessionLabel(host, target.primaryKey),
+  targetLabel: ownedSessionLabel,
 } as const;
 
-async function refusedSessionOperation(response: Response): Promise<SinglePanelOperationOutcome> {
+async function refusedSessionOperation(response: Response): Promise<PanelOwnerReceipt> {
   const { error } = agentHostErrorSchema.pick({ error: true }).strip().parse(await response.json());
   return { kind: response.status >= 500 ? "failure" : "refusal", ...error };
 }
 
-export async function sendSessionMessage(host: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>,
-  intentId: string): Promise<SinglePanelOperationOutcome> {
-  const { primaryKey: sessionId } = sessionTargetSchema.parse(target);
+export async function sendSessionMessage(host: PanelOperationHost, { primaryKey: sessionId }: PanelRecordTarget,
+  input: Record<string, unknown>, intentId: string): Promise<PanelOwnerReceipt> {
   // The browser dispatches automatic page intents with its own credentials; the frozen intent still identifies the agent.
   const record = await panelOperationStore.get(host.initiator.owner, intentId);
   if (record.kind === "current" && record.intent.source.kind === "agent-page" && record.intent.source.autoMode) {
-    return { kind: "refusal", code: "FORBIDDEN", message: sessionText(host.locale, "humanSendRequired") };
+    return { kind: "refusal", code: "FORBIDDEN", message: text(host.locale, "panels.agentSession.humanSendRequired") };
   }
   // Use the existing human entry so the executor's agent marker and the runtime's idempotency both stay in force.
   const response = await host.requestWorkbench(`/assistant/sessions/${sessionId}/runs`, {
@@ -264,67 +269,50 @@ export async function sendSessionMessage(host: PanelOperationHost, target: Panel
   if (!response.ok) return refusedSessionOperation(response);
   const { delivery: { messageId, runId, delivery, status }, replayed } = agentHostSendResultSchema.parse(await response.json());
   // A started run has passed the owner's prepare callback; a queued run publishes run_started when it gets there.
-  const affected = !replayed && input.replyTo === undefined && delivery === "run" && status !== "starting"
-    ? { objectTypes: [AGENT_SESSION], objects: [{ objectType: AGENT_SESSION, primaryKey: sessionId }] }
-    : undefined;
-  return { kind: "success", data: { sessionId, delivery: { messageId, runId, delivery, status }, replayed }, ...(affected && { affected }) };
+  const refreshSession = !replayed && input.replyTo === undefined && delivery === "run" && status !== "starting";
+  return { kind: "success", data: { sessionId, delivery: { messageId, runId, delivery, status }, replayed, refreshSession } };
 }
 
 const reportInputSchema = z.object({ artifactId: runtimeIdSchema }).strict();
 const createReportDashboardInputSchema = reportDashboardInputSchema.extend({ ...reportInputSchema.shape, relatedArtifactIds: z.array(runtimeIdSchema).max(50).optional() });
 
-function refusedSessionWrite(error: unknown, code: string): SinglePanelOperationOutcome {
-  if (!(error instanceof HttpError) || error.status < 400 || error.status >= 500) throw error;
-  return { kind: "refusal", code: error.code ?? code, message: error.message };
-}
-
 const downloadReportPdf: PanelReadServerOperation["execute"] = async ({ executor: { owner }, locale }, { target, input }) => {
-  const { primaryKey: sessionId } = sessionTargetSchema.parse(target);
+  const { primaryKey: sessionId } = target as PanelRecordTarget;
   const { artifactId } = input as z.infer<typeof reportInputSchema>;
   const { downloadAssistantReport } = await import("../assistant/report-actions");
   const { bytes, fileName } = await downloadAssistantReport(sessionId, artifactId, owner, locale);
   return { kind: "file", bytes: new Uint8Array(bytes), suggestedName: fileName, mime: "application/pdf" };
 };
 
-async function stageSessionFile({ executor: { owner, credentials } }: PanelOperationHost, target: PanelOperationTarget,
-  input: Record<string, unknown>): Promise<SinglePanelOperationOutcome> {
+async function stageSessionFile({ executor: { owner, credentials } }: PanelOperationHost, { primaryKey: sessionId }: PanelRecordTarget,
+  input: Record<string, unknown>) {
   if (credentials.executionKind === "preview")
-    return { kind: "refusal", code: PREVIEW_WRITE_FORBIDDEN, message: PREVIEW_WRITE_MESSAGE };
-  const { primaryKey: sessionId } = sessionTargetSchema.parse(target);
+    throw new HttpError(422, PREVIEW_WRITE_MESSAGE, PREVIEW_WRITE_FORBIDDEN);
+  // The host has replaced the validated upload reference with its staged file.
   const { file } = input as { file: PanelUploadedFile };
-  try {
-    await assistantStore.session(sessionId, owner);
-    const result = await new RuntimeClient(owner.domainId, undefined, owner.userId)
-      .request(`/v1/sessions/${sessionId}/files`, "POST", { bytes: file.bytes.toString("base64") });
-    return { kind: "success", data: stagedSessionFileSchema.parse(result) };
-  } catch (error) {
-    return refusedSessionWrite(error, "SESSION_FILE_REFUSED");
-  }
+  await assistantStore.session(sessionId, owner);
+  return await new RuntimeClient(owner.domainId, undefined, owner.userId)
+    .request(`/v1/sessions/${sessionId}/files`, "POST", { bytes: file.bytes.toString("base64") }) as z.infer<typeof stagedSessionFileSchema>;
 }
 
-async function createReportDashboard({ executor: { owner, credentials } }: PanelOperationHost, target: PanelOperationTarget,
-  input: Record<string, unknown>): Promise<SinglePanelOperationOutcome> {
-  const { primaryKey: sessionId } = sessionTargetSchema.parse(target);
-  const { artifactId, name, relatedArtifactIds = [] } = createReportDashboardInputSchema.parse(input);
+async function createReportDashboard({ executor: { owner, credentials } }: PanelOperationHost, { primaryKey: sessionId }: PanelRecordTarget,
+  input: Record<string, unknown>) {
+  const { artifactId, name, relatedArtifactIds = [] } = input as z.infer<typeof createReportDashboardInputSchema>;
   const { createDashboardFromResults } = await import("../assistant/report-actions");
   try {
-    const data = await createDashboardFromResults(sessionId, [artifactId, ...relatedArtifactIds], name, owner, credentials);
-    const created = { objectType: DASHBOARD, primaryKey: data.id };
-    return { kind: "success", data, created, affected: { objectTypes: [DASHBOARD], objects: [created] } };
+    return await createDashboardFromResults(sessionId, [artifactId, ...relatedArtifactIds], name, owner, credentials);
   } catch (error) {
-    if (error instanceof z.ZodError)
-      return { kind: "refusal", code: "DATASET_SOURCE_UNAVAILABLE",
-        message: tForLocale(credentials.locale, "dashboard.datasetSourceUnavailable") };
-    if (error instanceof HttpError && error.code === "METRIC_REFERENCE_REQUIRED")
-      return { kind: "refusal", code: error.code,
-        message: tForLocale(credentials.locale, "dashboard.datasetSourceUnavailable") };
-    return refusedSessionWrite(error, "REPORT_DASHBOARD_REFUSED");
+    if (error instanceof z.ZodError || (error instanceof HttpError && error.code === "METRIC_REFERENCE_REQUIRED")) {
+      const code = error instanceof HttpError ? error.code : "DATASET_SOURCE_UNAVAILABLE";
+      throw new HttpError(422, tForLocale(credentials.locale, "dashboard.datasetSourceUnavailable"), code);
+    }
+    throw error;
   }
 }
 
-async function cancelSessionRun(host: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>): Promise<SinglePanelOperationOutcome> {
-  const { primaryKey: sessionId } = sessionTargetSchema.parse(target);
-  const { runId } = cancelRunInput.parse(input);
+async function cancelSessionRun(host: PanelOperationHost, { primaryKey: sessionId }: PanelRecordTarget,
+  input: Record<string, unknown>): Promise<PanelOwnerReceipt> {
+  const { runId } = input as z.infer<typeof cancelRunInput>;
   const response = await host.requestWorkbench(`/assistant/sessions/${sessionId}/runs/${runId}/cancel`, {
     method: "POST", body: "{}",
   });
@@ -343,157 +331,100 @@ async function renameSessionLabel(host: PanelOperationHost, { primaryKey }: Pane
   }
 }
 
-async function renameAgentSession({ executor }: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>): Promise<SinglePanelOperationOutcome> {
-  const { primaryKey } = sessionTargetSchema.parse(target);
-  const { title } = renameInputSchema.parse(input);
-  try {
-    const updated = await assistantStore.renameSession(executor.owner, primaryKey, title);
-    return {
-      kind: "success",
-      data: { sessionId: updated.sessionId, title: updated.title },
-      affected: {
-        objectTypes: [AGENT_SESSION, FAVORITE],
-        objects: [{ objectType: AGENT_SESSION, primaryKey: updated.sessionId }],
-      },
-    };
-  } catch (error) {
-    if (!(error instanceof HttpError) || error.status < 400 || error.status >= 500) throw error;
-    return { kind: "refusal", code: error.code ?? "SESSION_RENAME_REFUSED", message: error.message };
-  }
+const inspectDelete: PanelImpactInspector["inspect"] = async (host, [call]) => {
+  const target = call.target as PanelRecordTarget;
+  const name = await ownedSessionLabel(host, target);
+  return {
+    summary: text(host.locale, "panels.agentSession.deleteImpact", { name }),
+    objects: [{ target: { objectType: AGENT_SESSION, primaryKey: target.primaryKey }, label: name }],
+    total: 1,
+  };
+};
+
+const sessionRefresh = { objectTypes: [AGENT_SESSION, FAVORITE], objects: [{ objectType: AGENT_SESSION, from: "data.sessionId" }] };
+const dashboardIdentity = { objectType: DASHBOARD, from: "data.id" };
+const sessionRecord = { source: "input", input: sessionAction.targetInput } as const;
+
+function sessionOperation(id: string, label: string,
+  input: z.ZodType<Record<string, unknown>>, output: z.ZodTypeAny,
+  declaration: Pick<DeclaredOperation, "effect" | "call" | "candidatePreview" | "targetLabelCall" | "result" | "uploads" | "doneKey" | "impact">) {
+  const operation: DeclaredOperation = {
+    id, kind: "action", batch: false, objectType: AGENT_SESSION,
+    target: sessionRecord, targetKey: { format: "uuid" },
+    labelKey: `panels.agentSession.${label}`, permission: [],
+    inputSchema: cachedZodToRuntimeJsonSchema(input, { effectStrategy: "input" }),
+    resultSchema: cachedZodToRuntimeJsonSchema(output, { effectStrategy: "input" }),
+    ...declaration,
+  };
+  return { operation, input, output };
 }
 
-async function deleteAgentSession({ executor }: PanelOperationHost, target: PanelOperationTarget): Promise<SinglePanelOperationOutcome> {
-  const { primaryKey } = sessionTargetSchema.parse(target);
-  const { assistantService } = await import("../assistant/service");
-  try {
-    await assistantService.delete(primaryKey, executor.owner);
-    return {
-      kind: "success",
-      data: { sessionId: primaryKey },
-      affected: {
-        objectTypes: [AGENT_SESSION, FAVORITE],
-        objects: [{ objectType: AGENT_SESSION, primaryKey }],
-      },
-    };
-  } catch (error) {
-    if (!(error instanceof HttpError) || error.status < 400 || error.status >= 500) throw error;
-    return { kind: "refusal", code: error.code ?? "SESSION_DELETE_REFUSED", message: error.message };
-  }
-}
+const conversationWrite = {
+  effect: "write", targetLabelCall: "ownedSession", candidatePreview: true,
+} as const;
+const messageCall = { name: "sendSessionMessage", response: "ownerReceipt" } as const;
+const messageFields = Object.keys(messageReceipt.shape);
 
-export const agentSessionServerOperations: readonly PanelServerOperation[] = [
-  {
-    handlerRef: DOWNLOAD_REPORT_PDF,
-    labelKey: "panels.agentSession.downloadReportPdf",
-    binding: { kind: "PlatformOperation", id: DOWNLOAD_REPORT_PDF },
-    kind: "action",
-    effect: "read",
-    batch: false,
-    targetType: AGENT_SESSION,
-    target: { source: "input", input: "session" },
-    targetSchema: sessionTargetSchema,
-    inputSchema: reportInputSchema,
-    resultSchema: panelDownloadReceiptSchema,
-    execute: downloadReportPdf,
-  } satisfies PanelReadServerOperation,
-  {
-    ...sessionAction,
-    handlerRef: STAGE_SESSION_FILE,
-    labelKey: "panels.agentSession.stageFile",
-    binding: { kind: "PlatformOperation", id: STAGE_SESSION_FILE },
-    inputSchema: z.object({ file: panelFileInputSchema }).strict(),
-    uploads: [{ input: "/file", accept: "any", maxBytes: SESSION_FILE_MAX_BYTES }],
-    resultSchema: stagedSessionFileSchema,
-    execute: stageSessionFile,
-  },
-  {
-    ...sessionAction,
-    handlerRef: CREATE_REPORT_DASHBOARD,
-    labelKey: "panels.agentSession.createReportDashboard",
-    binding: { kind: "PlatformOperation", id: CREATE_REPORT_DASHBOARD },
-    inputSchema: createReportDashboardInputSchema,
-    resultSchema: z.object({ id: runtimeIdSchema, name: z.string().min(1), skippedCharts: z.number().int().positive().optional() }).strict(),
-    execute: createReportDashboard,
-  },
-  {
-    ...sessionAction,
-    handlerRef: SEND_AGENT_SESSION,
-    candidatePreview: true,
-    labelKey: "panels.agentSession.send",
-    binding: { kind: "PlatformOperation", id: SEND_AGENT_SESSION },
-    inputSchema: messageInput.omit({ replyTo: true, selectedOption: true }),
-    resultSchema: messageReceipt,
-    execute: sendSessionMessage,
-  },
-  {
-    ...sessionAction,
-    handlerRef: CANCEL_AGENT_SESSION,
-    candidatePreview: true,
-    labelKey: "panels.agentSession.cancel",
-    binding: { kind: "PlatformOperation", id: CANCEL_AGENT_SESSION },
-    inputSchema: cancelRunInput,
-    resultSchema: cancelRunReceipt,
-    execute: cancelSessionRun,
-  },
-  {
-    ...sessionAction,
-    handlerRef: ANSWER_AGENT_SESSION,
-    candidatePreview: true,
-    labelKey: "panels.agentSession.answer",
-    binding: { kind: "PlatformOperation", id: ANSWER_AGENT_SESSION },
-    inputSchema: messageInput.required({ replyTo: true }),
-    resultSchema: messageReceipt,
-    execute: sendSessionMessage,
-  },
-  {
-    handlerRef: RENAME_AGENT_SESSION,
-    labelKey: "panels.agentSession.rename",
-    kind: "action",
-    binding: { kind: "PlatformOperation", id: RENAME_AGENT_SESSION },
-    effect: "write",
-    batch: false,
-    targetType: AGENT_SESSION,
-    targetInput: "session",
-    targetSchema: sessionTargetSchema,
-    inputSchema: renameInputSchema,
-    resultSchema: renameResultSchema,
-    targetLabel: renameSessionLabel,
-    done(host, name) {
-      return tForLocale(host.locale, "panels.agentSession.renamed", { name });
-    },
-    execute: renameAgentSession,
-  },
-  {
-    handlerRef: DELETE_AGENT_SESSION,
-    labelKey: "panels.agentSession.delete",
-    kind: "action",
-    binding: { kind: "PlatformOperation", id: DELETE_AGENT_SESSION },
-    effect: "write",
-    batch: false,
-    targetType: AGENT_SESSION,
-    targetInput: "session",
-    targetSchema: sessionTargetSchema,
-    inputSchema: z.object({}).strict(),
-    resultSchema: renameResultSchema.pick({ sessionId: true }),
-    targetLabel: (host, { primaryKey }) => ownedSessionLabel(host, primaryKey),
-    inspectImpact: {
-      handlerRef: `${DELETE_AGENT_SESSION}.inspect-impact`,
-      async inspect(host, calls) {
-        const { primaryKey } = sessionTargetSchema.parse(calls[0]!.target);
-        const name = await ownedSessionLabel(host, primaryKey);
-        return {
-          summary: tForLocale(host.locale, "panels.agentSession.deleteImpact", { name }),
-          objects: [{ target: { objectType: AGENT_SESSION, primaryKey }, label: name }],
-          total: 1,
-        };
-      },
-    },
-    done(host, name) {
-      return tForLocale(host.locale, "panels.agentSession.deleted", { name });
-    },
-    execute: deleteAgentSession,
-  },
+const sessionOperations = [
+  sessionOperation(DOWNLOAD_REPORT_PDF, "downloadReportPdf", reportInputSchema, panelDownloadReceiptSchema, {
+    effect: "read", call: { name: "downloadReportPdf" },
+  }),
+  sessionOperation(STAGE_SESSION_FILE, "stageFile", z.object({ file: panelFileInputSchema }).strict(), stagedSessionFileSchema, {
+    effect: "write", call: { name: "stageSessionFile", refusalCode: "SESSION_FILE_REFUSED" }, targetLabelCall: "ownedSession",
+    uploads: [{ input: "/file", accept: "any", maxBytes: SESSION_FILE_MAX_BYTES }], result: {},
+  }),
+  sessionOperation(CREATE_REPORT_DASHBOARD, "createReportDashboard", createReportDashboardInputSchema, z.object({
+    id: runtimeIdSchema, name: z.string().min(1), skippedCharts: z.number().int().positive().optional(),
+  }).strict(), {
+    effect: "write", call: { name: "createReportDashboard", refusalCode: "REPORT_DASHBOARD_REFUSED" },
+    targetLabelCall: "ownedSession",
+    result: { created: dashboardIdentity, objects: [dashboardIdentity], objectTypes: [DASHBOARD] },
+  }),
+  sessionOperation(SEND_AGENT_SESSION, "send", messageInput.omit({ replyTo: true, selectedOption: true }), messageReceipt, {
+    ...conversationWrite, call: messageCall,
+    result: { fields: messageFields, objects: [{ from: "target" }], objectTypes: [AGENT_SESSION], affectedWhen: "data.refreshSession" },
+  }),
+  sessionOperation(CANCEL_AGENT_SESSION, "cancel", cancelRunInput, cancelRunReceipt, {
+    ...conversationWrite, call: { name: "cancelSessionRun", response: "ownerReceipt" }, result: {},
+  }),
+  sessionOperation(ANSWER_AGENT_SESSION, "answer", messageInput.required({ replyTo: true }), messageReceipt, {
+    ...conversationWrite, call: messageCall, result: { fields: messageFields },
+  }),
+  sessionOperation(RENAME_AGENT_SESSION, "rename", renameInputSchema, renameResultSchema, {
+    effect: "write", call: { name: "renameSession", refusalCode: "SESSION_RENAME_REFUSED" }, targetLabelCall: "renameSession",
+    doneKey: "panels.agentSession.renamed", result: sessionRefresh,
+  }),
+  sessionOperation(DELETE_AGENT_SESSION, "delete", z.object({}).strict(), renameResultSchema.pick({ sessionId: true }), {
+    effect: "write", call: { name: "deleteSession", refusalCode: "SESSION_DELETE_REFUSED" }, targetLabelCall: "ownedSession",
+    impact: { call: "deleteSession" }, doneKey: "panels.agentSession.deleted", result: sessionRefresh,
+  }),
 ];
+
+export const agentSessionOperationOwner: OperationOwner = {
+  operations: sessionOperations.map(({ operation }) => operation),
+  text,
+  inputSchemas: Object.fromEntries(sessionOperations.filter(({ operation }) => operation.effect === "write")
+    .map(({ operation, input }) => [operation.id, input])),
+  resultSchemas: Object.fromEntries(sessionOperations.map(({ operation, output }) => [operation.id, output])),
+  calls: {
+    reads: { downloadReportPdf },
+    labels: { ownedSession: ownedSessionLabel, renameSession: renameSessionLabel },
+    impacts: { deleteSession: inspectDelete },
+    writes: {
+      stageSessionFile, createReportDashboard, sendSessionMessage, cancelSessionRun,
+      async renameSession({ executor }: PanelOperationHost, { primaryKey }: PanelRecordTarget, input: Record<string, unknown>) {
+        const { title } = input as z.infer<typeof renameInputSchema>;
+        const { sessionId, title: renamed } = await assistantStore.renameSession(executor.owner, primaryKey, title);
+        return { sessionId, title: renamed };
+      },
+      async deleteSession({ executor }: PanelOperationHost, { primaryKey }: PanelRecordTarget) {
+        const { assistantService } = await import("../assistant/service");
+        await assistantService.delete(primaryKey, executor.owner);
+        return { sessionId: primaryKey };
+      },
+    },
+  },
+};
 
 export const agentSessionDataReadRegistrations: RegisteredDataReadRegistration[] = [
   localReadRegistration(AGENT_SESSION, "runArtifacts", {

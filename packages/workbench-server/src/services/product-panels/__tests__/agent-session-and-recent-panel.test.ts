@@ -1,3 +1,4 @@
+import { panelServerOperation } from "../server-operations";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AGENT_SESSION, FAVORITE, RECENT_VISIT, RENAME_AGENT_SESSION } from "@ontomato/contracts/platform-object-types";
 import type { AgentHostRunStatus } from "@ontomato/contracts/agent-host";
@@ -80,7 +81,6 @@ vi.mock("../../personal-workspace/store", () => ({
 }));
 
 import {
-  agentSessionServerOperations,
   cleanSessionDisplayTitle,
   createAgentSessionReadAdapter,
   formatShortDateTime,
@@ -147,7 +147,7 @@ describe("platform:AgentSession and platform:RecentVisit panel reads and rename"
 
     expect((await adapter.record(rows[0]!.primaryKey)).fields.running).toBe(true);
 
-    const renameOp = agentSessionServerOperations.find(op => op.handlerRef === RENAME_AGENT_SESSION)!;
+    const renameOp = panelServerOperation(RENAME_AGENT_SESSION);
     const target: PanelRecordTarget = { kind: "object", objectType: AGENT_SESSION, primaryKey: "11111111-1111-4111-8111-111111111111" };
     const result = await renameOp.execute(host, target as never, { title: "Q4 Board Review" }, "i-1");
     expect(result).toMatchObject({
