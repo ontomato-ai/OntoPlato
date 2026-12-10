@@ -22,7 +22,7 @@ await mountPanel({
       reportConversationError(text) { panel.notify({ kind: "error", text }); },
       openDiagnosis(receipt) {
         if (receipt.kind === "success")
-          return panel.navigate(diagnosisPath.value + "?frame.sessionId=" + encodeURIComponent(receipt.data.sessionId));
+          return panel.navigate(diagnosisPath.value + "?sessionId=" + encodeURIComponent(receipt.data.sessionId));
       },
     };
   },

@@ -158,6 +158,17 @@ it("does not open chat as its own paired page when the agents catalogue exposes 
   }
 });
 
+it("does not open an application's own conversation entry as a page beside its conversation", () => {
+  try {
+    useApplicationCatalog().applications.value = catalogFixture();
+    const resolve = pilotPageResolver(vi.fn());
+    expect(resolve("/ops/diagnosis?sessionId=example&page=%2Fops%2Ffeedback")).toBeNull();
+    expect(resolve("/ops/feedback")).toMatchObject({ props: { applicationId: "operations", address: "/ops/feedback" } });
+  } finally {
+    resetApplicationCatalog();
+  }
+});
+
 it("mounts the chat panel from the navigation's admitted content without reopening the entry", async () => {
   const native = defineComponent({
     props: { conversationPanel: { type: Object as PropType<Component>, required: true } },

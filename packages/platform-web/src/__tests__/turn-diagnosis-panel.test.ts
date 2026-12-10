@@ -166,7 +166,7 @@ it("dispatches the registered diagnosis for this reply once and navigates with o
   expect((chat.intents()[0]?.body as { call: { input: unknown } }).call.input).toEqual({ runId: chat.runId });
   chat.finish();
   await vi.waitFor(() => expect(chat.router.currentRoute.value.path).toBe(chat.diagnosisPath));
-  expect(chat.router.currentRoute.value.query).toEqual({ "frame.sessionId": chat.diagnosisId });
+  expect(chat.router.currentRoute.value.query).toEqual({ sessionId: chat.diagnosisId });
   expect(chat.sent.some(request => request.method === "POST" && request.path.startsWith("/api/assistant/sessions"))).toBe(false);
 });
 
