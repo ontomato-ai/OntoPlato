@@ -25,6 +25,8 @@ import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.AuditLogDao;
 import io.ontomato.dataengine.dataAdapter.DataAdapter;
 import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Asset;
 import io.ontomato.dataengine.schedules.ScheduleJson;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
@@ -63,6 +65,9 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 
 	@Autowired
 	private LangService langService;
+
+	@Autowired
+	private CoreAssetProductReferences productReferences;
 
 	@Autowired
 	private AuditLogDao auditLogDao;
@@ -159,7 +164,8 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 	public DeletionImpact deletionImpact(String className, User user, String lang) {
 		Map<String, Object> rule = rule(user);
 		requireClass(rule, className, lang);
-		return new DeletionImpact(cascadingRelationships(rule, className));
+		return new DeletionImpact(cascadingRelationships(rule, className),
+				productReferences.find(user, Asset.OBJECT_TYPE, className));
 	}
 
 	@Override
@@ -215,6 +221,11 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		required(errors, "className", owner, langService.get(lang, "Admin.class.nameRequired"));
 		fail(errors, lang);
 		requireClass(rule, owner, lang);
+		var references = productReferences.find(user, Asset.OBJECT_TYPE, owner);
+		if (references.present()) {
+			throw OntologyModelException.conflict("OBJECT_TYPE_IN_USE",
+					productReferences.refusal(references, Asset.OBJECT_TYPE, lang, false), references.details());
+		}
 		List<RelationshipView> impact = cascadingRelationships(rule, owner);
 		List<String> names = impact.stream().map(RelationshipView::relationship).toList();
 

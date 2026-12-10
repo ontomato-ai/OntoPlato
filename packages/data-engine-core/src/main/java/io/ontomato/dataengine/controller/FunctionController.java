@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Asset;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
@@ -13,6 +15,7 @@ import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import static io.ontomato.dataengine.service.authorization.CapabilityDefinitions.access;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -81,6 +84,9 @@ public class FunctionController {
 
 	@Autowired
 	private LangService langService;
+
+	@Autowired
+	private CoreAssetProductReferences productReferences;
 
 	@Autowired
 	private ObjectMapper objectMapper;
@@ -353,6 +359,29 @@ public class FunctionController {
 		return ret;
 	}
 	
+	@PostMapping(FunctionPanelOperations.DELETE_IMPACT_PATH)
+	public JSONObject inspectPanelDelete(@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, defaultValue = "en") String lang,
+			@RequestBody CoreAssetDeleteImpact.Selection request) {
+		var ids = request.ids(FunctionPanelOperations.TYPE);
+		var subject = definitions.current();
+		var objects = new ArrayList<JSONObject>();
+		for (String id : ids) {
+			Function function = functionService.queryById(id);
+			if (function == null || !subject.identity().domainId().equals(function.getDomainId()))
+				return JSONObject.of("success", false, "code", "FUNCTION_NOT_FOUND",
+						"message", langService.get(lang, "Function.notFound"));
+			if (!Function.OPERATION_PRODUCT.equals(function.getOperation()))
+				definitions.require(subject, access(function, Verb.EDIT));
+			objects.add(CoreAssetDeleteImpact.object(FunctionPanelOperations.TYPE, id, function.getName()));
+		}
+		var references = productReferences.find(subject, Asset.FUNCTION, ids);
+		var impact = references.present()
+				? CoreAssetDeleteImpact.referenced(FunctionPanelOperations.deleteImpactText(lang, true),
+						objects, references, productReferences, lang)
+				: CoreAssetDeleteImpact.impact(FunctionPanelOperations.deleteImpactText(lang, false), objects);
+		return JSONObject.of("success", true, "data", impact);
+	}
+
 	@PostMapping("/function/delete")
     @ResponseBody
     public JSONObject delete(@RequestHeader(ControllerConst.LANG_HEADER_KEY) String lang, @RequestBody JSONObject param) {

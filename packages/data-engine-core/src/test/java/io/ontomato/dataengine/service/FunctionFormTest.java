@@ -18,6 +18,8 @@ import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.FunctionDao;
 import io.ontomato.dataengine.dao.MetricViewDao;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Asset;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
 import io.ontomato.dataengine.service.impl.FunctionServiceImpl;
 import io.ontomato.dataengine.service.scheduling.OntologyScheduleReferences;
 import java.util.ArrayList;
@@ -32,6 +34,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 /** The Function owner describes read and write forms, their controls, read-only rules and save shape. */
 class FunctionFormTest {
+  private final CoreAssetProductReferences products = mock(CoreAssetProductReferences.class);
   private final FunctionServiceImpl service = new FunctionServiceImpl();
   private final FunctionDao functionDao = mock(FunctionDao.class);
   private final MetricViewDao metricViewDao = mock(MetricViewDao.class);
@@ -48,11 +51,26 @@ class FunctionFormTest {
     ReflectionTestUtils.setField(service, "metricViewDao", metricViewDao);
     ReflectionTestUtils.setField(service, "actionDao", actionDao);
     ReflectionTestUtils.setField(service, "scheduledTasks", scheduledTasks);
+    ReflectionTestUtils.setField(service, "productReferences", products);
     ReflectionTestUtils.setField(service, "langService", langService);
     when(langService.get(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
     when(metricViewDao.referencedFunctionIds()).thenReturn(Set.of());
     when(actionDao.queryList(any(), any(), any(), any())).thenReturn(List.of());
     when(scheduledTasks.references(anyString())).thenReturn(false);
+  }
+
+  @Test
+  void productReferencesBlockDeleteWithoutMakingTheFunctionReadOnly() {
+    when(functionDao.queryById("f1")).thenReturn(readFunction());
+    when(products.refusal(any(), eq(Asset.FUNCTION), eq("f1"), eq("en"), eq(false))).thenReturn("Clear the panel");
+
+    assertNull(service.deleteRefusal("f1", "en", subject("domain-a", "user-1")));
+    assertFalse(field(form(objectTarget("f1")), "/name").getBooleanValue("readOnly"));
+    assertFalse(field(form(objectTarget("f1")), "/files").getBooleanValue("readOnly"));
+    var refusal = assertThrows(OwnerRefusal.class, () -> service.delete("f1", "domain-a", "en"));
+    assertEquals("FUNCTION_REFERENCED", refusal.code());
+    assertEquals("Clear the panel", refusal.getMessage());
+    verify(functionDao, never()).delete("f1");
   }
 
   @Test

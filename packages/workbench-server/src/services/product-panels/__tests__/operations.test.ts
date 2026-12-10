@@ -2607,6 +2607,12 @@ it.each([false, true])("confirms or cancels a Function delete through its regist
   const remove = vi.fn(() => Response.json({ success: true }));
   vi.mocked(fetch).mockImplementation(async (url, init) => {
     expect(new Headers(init?.headers).get("tk")).toBe("U-token");
+    if (url === "http://owner.test/internal/panel/function/delete/inspect") {
+      expect(JSON.parse(String(init?.body))).toEqual({ calls: [{ target, input: {} }] });
+      return Response.json({ success: true, data: {
+        summary: "Delete the selected function", objects: [{ target: object, label: "Revenue" }], total: 1,
+      } });
+    }
     expect(JSON.parse(String(init?.body))).toEqual({ id: "fn-1" });
     if (url === "http://owner.test/function/queryById") return Response.json({ success: true, data: { name: "Revenue" } });
     expect(url).toBe("http://owner.test/function/delete");
@@ -2636,6 +2642,7 @@ it.each([
   { agent: true, response: "success" },
   { agent: false, response: "network error" },
   { agent: true, response: "invalid receipt" },
+  { agent: false, response: "referenced" },
 ])("dispatches a declared ontology deletion (agent: $agent, owner response: $response)", async ({ agent, response }) => {
   mockRegisteredOperation(ontologyDeletion);
   const type = "platform:ObjectType";
@@ -2657,21 +2664,34 @@ it.each([
     expect(new Headers(init?.headers).get("tk")).toBe("U-token");
     const route = String(url).split("/").at(-1);
     if (route === "label") return Response.json({ success: true, data: { label: "Device" } });
-    if (route === "impact") return Response.json({ success: true, data: {
-      summary: "Delete two objects", total: 2, objects: [{ target: device, label: "Device" }, { target: relationship, label: "Owns" }],
-    } });
+    if (route === "impact") {
+      const impactObjects = [{ target: device, label: "Device" }, { target: relationship, label: "Owns" }];
+      if (response === "referenced") impactObjects.push({
+        target: { objectType: "platform:ProductPanel", primaryKey: "details" },
+        label: "Object detail configuration · Details (details)",
+      });
+      const summary = response === "referenced" ? "Remove the binding in Object Detail Configuration first." : "Delete two objects";
+      return Response.json({ success: true, data: { summary, total: impactObjects.length, objects: impactObjects } });
+    }
     expect(route).toBe("write");
     expect(JSON.parse(String(init?.body))).toEqual({ target, input: {} });
     if (response === "network error") throw new TypeError("fetch failed");
+    if (response === "referenced") return Response.json({
+      kind: "refusal", code: "OBJECT_TYPE_IN_USE", message: "Remove the binding in Object Detail Configuration first.",
+    }, { status: 409 });
     if (response === "invalid receipt") return Response.json({ message: "Unavailable" }, { status: 503 });
     return Response.json({ kind: "success", data: { value: { relationships: ["owns"] }, changed: objects, removed: objects } });
   });
   const request = { applicationId: "A", useId: "tasks", operationId: "remove.delete", call: { target, input: {} } };
   const prepared = agent ? await prepareLiveAction({ ...request, intentId: uuid(93) })
     : await prepareHumanPanelOperation(owner, credentials, request);
-  expect(prepared.confirmation).toMatchObject({ kind: "impact", impact: { total: 2 } });
+  expect(prepared.confirmation).toMatchObject({ kind: "impact", impact: { total: response === "referenced" ? 3 : 2 } });
   const result = await dispatchHumanPanelOperation(owner, credentials, prepared.intentId);
-  if (response === "success") {
+  if (response === "referenced") {
+    expect(result).toMatchObject({ kind: "dispatched", outcome: {
+      kind: "refusal", code: "OBJECT_TYPE_IN_USE", message: "Remove the binding in Object Detail Configuration first.",
+    } });
+  } else if (response === "success") {
     expect(result).toMatchObject({ kind: "dispatched", outcome: {
       kind: "success", data: { relationships: ["owns"] },
       affected: { objects, removed: objects, objectTypes: [type, "platform:Attribute", "platform:Relationship"] },

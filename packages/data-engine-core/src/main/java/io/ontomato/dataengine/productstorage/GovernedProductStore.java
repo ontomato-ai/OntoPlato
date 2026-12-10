@@ -190,6 +190,15 @@ class GovernedProductStore {
                 """ + domain + ") ORDER BY o.domain_id, o.kind, o.id", values, mapper(false, false));
     }
 
+    boolean hasCoreAssetReferrer(String domain, TargetKind kind, String id) {
+        return db.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM governed_product_reference
+                WHERE domain_id = ? AND target_kind = ? AND target_id = ?
+                AND (source_kind IN ('PANEL', 'PROJECTION')
+                     OR (target_kind = 'OBJECT_TYPE' AND source_kind = 'OBJECT_DETAIL')))
+                """, Boolean.class, domain, kind.name(), id);
+    }
+
     Set<String> existingDomains(List<String> domains) {
         return Set.copyOf(sql.queryForList("SELECT id FROM sys_domain WHERE id IN (:domains)",
                 Map.of("domains", domains), String.class));

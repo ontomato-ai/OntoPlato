@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.service.impl;
 
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Asset;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
@@ -56,6 +58,8 @@ public class FunctionServiceImpl implements FunctionService {
 
   @Autowired private LangService langService;
 
+  @Autowired private CoreAssetProductReferences productReferences;
+
   @Autowired private FunctionDao functionDao;
   @Autowired private CapabilityDefinitions definitions;
   @Autowired private AuthorizationPolicies firstPublication;
@@ -86,7 +90,7 @@ public class FunctionServiceImpl implements FunctionService {
 							if (!Function.ORIGIN_SYSTEM.equals(function.getOrigin())) {
 								if (!functionIds.contains(function.getId())) {
 									if (now - function.getModifyTimestamp() > timeoutTimeRange) {
-										functionDao.delete(function.getId());
+										deleteExpiredUnreferencedFunction(function);
 									}
 								}
 							}
@@ -119,7 +123,7 @@ public class FunctionServiceImpl implements FunctionService {
 							if (!Function.ORIGIN_SYSTEM.equals(function.getOrigin())) {
 								if (!functionIds.contains(function.getId())) {
 									if (now - function.getModifyTimestamp() > timeoutTimeRange) {
-										functionDao.delete(function.getId());
+										deleteExpiredUnreferencedFunction(function);
 									}
 								}
 							}
@@ -134,6 +138,15 @@ public class FunctionServiceImpl implements FunctionService {
 			}
     	}).start();
     }
+
+  void deleteExpiredUnreferencedFunction(Function function) {
+    if (productReferences.isReferenced(function.getDomainId(), Asset.FUNCTION, function.getId())) {
+      log.info("Skipping cleanup of Function {} in domain {} because products reference it",
+          function.getId(), function.getDomainId());
+      return;
+    }
+    functionDao.delete(function.getId());
+  }
 
   @Override
     public Function save(Function function, String explanationRef, String lang, Selection publication) {
@@ -367,6 +380,8 @@ public class FunctionServiceImpl implements FunctionService {
             definitions.require(definitions.current(), access(function, Verb.EDIT));
         OwnerRefusal refusal = deletionRefusal(function, lang);
 		if (refusal != null) throw refusal;
+		String productRefusal = productReferences.refusal(definitions.current(), Asset.FUNCTION, id, lang, false);
+		if (productRefusal != null) throw new OwnerRefusal("FUNCTION_REFERENCED", productRefusal);
 		functionDao.delete(id);
 	}
 

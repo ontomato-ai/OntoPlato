@@ -7,6 +7,8 @@ import io.ontomato.dataengine.bean.metricView.MetricView;
 import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.Declaration;
 import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.LabelSource;
 import io.ontomato.dataengine.paneloperations.PanelOperationSchemas;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.References;
 import java.util.List;
 import java.util.Locale;
 import java.util.ResourceBundle;
@@ -131,12 +133,17 @@ public final class MetricViewPanelOperations {
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected a metric target");
     }
 
-    static JSONObject deleteImpact(List<MetricView> metrics, String lang) {
+    static JSONObject deleteImpact(List<MetricView> metrics, String lang, References references,
+            CoreAssetProductReferences products) {
         int bindings = metrics.stream().mapToInt(metric -> metric.getBindings().size()).sum();
         var objects = metrics.stream().map(metric ->
                 of("target", of("objectType", TYPE, "primaryKey", metric.getId()), "label", metric.getName())).toList();
-        return of("summary", text(Locale.forLanguageTag(lang), IMPACT_KEY).replace("{bindings}", Integer.toString(bindings)),
-                "objects", objects, "total", objects.size());
+        var locale = Locale.forLanguageTag(lang);
+        if (references.present()) {
+            return CoreAssetDeleteImpact.referenced(text(locale, "panels.confirmation.deleteMetricViewReferencedImpact"),
+                    objects, references, products, lang);
+        }
+        return CoreAssetDeleteImpact.impact(text(locale, IMPACT_KEY).replace("{bindings}", Integer.toString(bindings)), objects);
     }
 
     static JSONObject markdownDraft(JSONObject call) {

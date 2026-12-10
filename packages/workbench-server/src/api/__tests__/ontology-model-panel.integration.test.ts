@@ -47,6 +47,7 @@ let contentRoot: string;
 /** The Java owner's model, held the way OntologyModelController answers it. */
 type Attribute = { name: string; showName: string; type: string; attrDesc: string; enable: boolean; businessKey: boolean; primaryKey: boolean };
 const model = {
+  referencedTypes: new Set<string>(),
   classes: new Map<string, { showName: string; classDesc: string; attrs: Attribute[] }>(),
   relationships: new Map<string, { fromclass: string; toclass: string; desc: string; fromField: string; toField: string }>(),
 };
@@ -56,6 +57,7 @@ const attribute = (name: string, primaryKey = false): Attribute =>
 
 function seed() {
   model.classes.clear();
+  model.referencedTypes.clear();
   model.relationships.clear();
   model.classes.set("warehouse", { showName: "Warehouse", classDesc: "", attrs: [attribute("id", true), attribute("code")] });
   model.classes.set("item", { showName: "", classDesc: "Stock item", attrs: [attribute("id", true), attribute("warehouse_code")] });
@@ -171,11 +173,22 @@ function javaOwner(app: express.Express) {
         target: identity(RELATIONSHIP, name), label: relationship.desc || name,
       })),
     ];
-    res.json({ success: true, data: { summary: "Delete object and relationships", objects, total: objects.length } });
+    const referenced = model.referencedTypes.has(primaryKey);
+    if (referenced) objects.push({
+      target: identity("platform:ProductPanel", "warehouse-detail"), label: "Object detail configuration · Warehouse (warehouse-detail)",
+    });
+    const summary = referenced ? "Remove the binding in Object Detail Configuration first." : "Delete object and relationships";
+    res.json({ success: true, data: { summary, objects, total: objects.length } });
   });
   app.post(`${panelOperations}/${DELETE_OBJECT_TYPE}/write`, (req, res) => {
     reader(req);
     const { primaryKey } = req.body.target;
+    if (model.referencedTypes.has(primaryKey)) {
+      res.status(409).json({
+        kind: "refusal", code: "OBJECT_TYPE_IN_USE", message: "Remove the binding in Object Detail Configuration first.",
+      });
+      return;
+    }
     const relationships = touching(primaryKey).map(([name]) => name);
     relationships.forEach(name => model.relationships.delete(name));
     model.classes.delete(primaryKey);
@@ -487,6 +500,20 @@ it("creates, refuses and deletes model objects through the panel coordinator aga
     kind: "refusal", code: "ATTRIBUTE_IN_USE", message: "Attribute code joins relationship contains",
   } });
   expect(model.classes.get("warehouse")!.attrs.map(attr => attr.name)).toEqual(["id", "code"]);
+
+  model.referencedTypes.add("warehouse");
+  const blocked = await operate("removeType.delete", { target: target(warehouse), input: {} });
+  expect(blocked.confirmation).toMatchObject({
+    kind: "impact", impact: { total: 3, objects: expect.arrayContaining([
+      { target: { objectType: "platform:ProductPanel", primaryKey: "warehouse-detail" }, label: expect.stringContaining("Object detail configuration") },
+    ]) },
+  });
+  expect(blocked.receipt).toMatchObject({ outcome: {
+    kind: "refusal", code: "OBJECT_TYPE_IN_USE", message: "Remove the binding in Object Detail Configuration first.",
+  } });
+  expect(model.classes.has("warehouse")).toBe(true);
+  expect(model.relationships.has("contains")).toBe(true);
+  model.referencedTypes.delete("warehouse");
 
   const removed = await operate("removeType.delete", { target: target(warehouse), input: {} });
   expect(removed.confirmation).toMatchObject({ kind: "impact", impact: {
