@@ -1380,23 +1380,6 @@ describe("panels two-entry architecture (catalog + detail)", () => {
         },
       ],
       dispatchIntent: () => ({ kind: "success", data: { success: true } }),
-      operationsFor: (member) => {
-        if (member === "shareEnable") {
-          return {
-            share: {
-              kind: "action",
-              handlerRef: "productPanels.share",
-              label: "Share with domain",
-              effect: "write",
-              batch: false,
-              target: { source: "input", input: "target" },
-              inputSchema: { type: "object", properties: { shared: { type: "boolean" } } },
-              resultSchema: {},
-            },
-          };
-        }
-        return {};
-      },
       nestedPanel: (panelId, request) => {
         nestedRequests.push(`${panelId}:${request.path}`);
         if (request.path.endsWith("/snapshot")) return panelSnapshot(nestedPreviewPanel, {}, request);
