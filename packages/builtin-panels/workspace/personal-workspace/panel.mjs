@@ -344,7 +344,7 @@ await mountPanel({
     async function runResetHome() {
       if (resettingHome.value || !isCustomHome.value) return;
       resettingHome.value = true;
-      await opResetHome.run({ target: null, input: {} });
+      await opResetHome.run();
     }
 
     function bindProjection(slotName) {
