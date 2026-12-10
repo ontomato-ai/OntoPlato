@@ -17,7 +17,8 @@ import { defaultAgentSchema } from "./default-agent";
 import { AGENT_DEFINITION } from "./platform-object-types";
 import { skillCatalogDiagnosticsSchema } from "./skills";
 export const assistantEngineSchema = z.enum(["pi", "codex"]);
-export const assistantAgentDefinitionSchema = agentHostAgentSchema.omit({ workspaceBound: true }).extend({
+// What the agent can use attachments for is derived from its model when listed, never stored with its definition.
+export const assistantAgentDefinitionSchema = agentHostAgentSchema.omit({ workspaceBound: true, attachments: true }).extend({
   executionUserId: z.string().trim().min(1).nullable(),
   engine: assistantEngineSchema.default("pi"),
   modelSelection: modelSelectionSchema,

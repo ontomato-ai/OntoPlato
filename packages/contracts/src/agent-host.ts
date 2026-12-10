@@ -178,8 +178,12 @@ export const agentHostSendRequestSchema = z
     attachments: userAttachmentsSchema.optional(),
   })
   .strict()
-  .refine(value => value.selectedOption === undefined || value.replyTo !== undefined, "A selection requires replyTo")
-  .refine(value => value.attachments === undefined || value.replyTo === undefined, "An answer to a question carries no attachments");
+  .superRefine((value, context) => {
+    if (value.selectedOption !== undefined && value.replyTo === undefined)
+      context.addIssue({ code: z.ZodIssueCode.custom, message: "A selection requires replyTo" });
+    if (value.attachments !== undefined && value.replyTo !== undefined)
+      context.addIssue({ code: z.ZodIssueCode.custom, message: "An answer to a question carries no attachments" });
+  });
 export const agentHostSendResultSchema = z
   .object({ delivery: agentInputDeliverySchema, input: agentHostMessageSchema, snapshot: agentHostRunSnapshotSchema.nullable(), pendingQuestions: z.array(agentPendingQuestionSchema), replayed: z.boolean() })
   .strict();
