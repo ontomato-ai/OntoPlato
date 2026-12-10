@@ -1,6 +1,6 @@
 <!--
   Panels catalog (product layer): full-width directory of domain-available panels powered by `ObjectList`,
-  plus an unavailable panels section and a centered `<sdk-dialog>` create form (`ObjectForm`).
+  plus an unavailable panels section.
 -->
 <style>
   [v-cloak] { display: none; }
@@ -8,11 +8,6 @@
     min-width: 0;
     background: var(--sdk-bg-color);
     container: pd-page / inline-size;
-  }
-
-  .pd-btn-icon {
-    margin-inline-end: 6px;
-    flex-shrink: 0;
   }
 
   .pd-catalog {
@@ -59,15 +54,6 @@
     color: var(--sdk-text-color-primary);
   }
 
-  .pd-create-body .sdk-owner-form,
-  .pd-create-body .sdk-owner-form-inner {
-    height: auto;
-  }
-
-  .pd-create-body .sdk-owner-form-body {
-    overflow: visible;
-  }
-
   @container pd-page (max-width: 48rem) {
     .pd-filter-select {
       width: 8.5rem;
@@ -86,13 +72,6 @@
             <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
             <path d="M8 16H3v5" />
           </svg>
-        </sdk-button>
-        <sdk-button type="primary" :disabled="creating" @click="startCreate">
-          <svg class="pd-btn-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 5v14" />
-            <path d="M5 12h14" />
-          </svg>
-          <span>{{ t('action.create') }}</span>
         </sdk-button>
       </template>
     </page-header>
@@ -120,27 +99,5 @@
         <projection slot="unavailableList" @choose="openDetail"></projection>
       </section>
     </div>
-
-    <sdk-dialog
-      v-model="createDialog"
-      :title="t('action.create')"
-      width="560px"
-      append-to-body
-      destroy-on-close
-    >
-      <div class="pd-create-body">
-        <projection
-          v-if="createDialog"
-          slot="createForm"
-          @saved="onCreated"
-          @discarded="onCreateCancelled"
-          @cancel="onCreateCancelled"
-        >
-          <template #default>
-            <object-form-fields :fields="['/name', '/id', '/description', '/publicationAccess/kind', '/visibility', '/template']"></object-form-fields>
-          </template>
-        </projection>
-      </div>
-    </sdk-dialog>
   </section>
 </div>

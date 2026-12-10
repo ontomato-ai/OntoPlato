@@ -427,7 +427,7 @@ test("accepts application catalogue ordering on its query read", async () => {
   assert.equal(query("structure").success, false);
 });
 
-test("declares application creation and editing forms from their actual sources", async () => {
+test("declares application editing forms from their actual object source without catalogue createForm", async () => {
   const { APPLICATION, platformObjectTypes } = await import("./platform-object-types");
   const { missingRequiredReadParameters } = await import("./panel-projection");
   const { productProjectionInputSchema } = await import("./product-panels");
@@ -435,13 +435,13 @@ test("declares application creation and editing forms from their actual sources"
     name: "Application forms", description: "", visibility: "private", componentId: "@ontomato/sdk:PanelData",
     inputs: { application: { kind: "object", objectType: APPLICATION } }, outputs: {}, config: {},
   };
-  const draft = { source: { type: { kind: "PlatformObjectType", id: APPLICATION } }, read: "createForm", params: {} };
   const edit = (section: string) => ({
     source: { object: { input: "application" } }, read: "form", params: { section: { literal: section } },
   });
 
+  assert.equal(platformObjectTypes[APPLICATION].reads!.createForm, undefined);
   assert.equal(productProjectionInputSchema.safeParse({
-    ...projection, data: { draft, identity: edit("identity"), entries: edit("entries") },
+    ...projection, data: { identity: edit("identity"), entries: edit("entries") },
   }).success, true);
   assert.equal(productProjectionInputSchema.safeParse({ ...projection, data: { wrong: edit("create") } }).success, false);
   assert.deepEqual(missingRequiredReadParameters(platformObjectTypes[APPLICATION].reads!.form, {}), ["section"]);

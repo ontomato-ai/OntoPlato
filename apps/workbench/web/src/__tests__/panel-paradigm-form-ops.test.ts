@@ -9,7 +9,7 @@ import type { DirectProjection } from "@ontomato/contracts/product-panels";
 import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import type { PanelFormField, PanelFormValues } from "@ontomato/contracts/panel-projection";
 import type { PanelOwnerOperationDescriptor } from "@ontomato/contracts/panel-operations";
-import { FUNCTION } from "@ontomato/contracts/platform-object-types";
+import { AGENT_DEFINITION } from "@ontomato/contracts/platform-object-types";
 import type { PanelSecretDelivery } from "@ontomato/contracts/panel-agent";
 import { randomId } from "@ontomato/contracts/random-id";
 import { operationInputFields } from "../../../../../packages/apps-sdk/src/base/operation-input-schema";
@@ -47,7 +47,7 @@ const formSaveMeta = {
 
 const saveDescriptor: PanelOwnerOperationDescriptor = {
   kind: "form.save",
-  handlerRef: `${FUNCTION}.save`,
+  handlerRef: `${AGENT_DEFINITION}.save`,
   label: "Save",
   effect: "write",
   target: { source: "input", input: "item" },
@@ -76,7 +76,7 @@ const i18n = (locale: "en" | "zh-CN" = "en") => createI18n({
   },
 });
 
-const fnType = { kind: "object", objectType: FUNCTION } as const;
+const fnType = { kind: "object", objectType: AGENT_DEFINITION } as const;
 const fnListType = { kind: "list", items: fnType } as const;
 
 afterEach(() => {
@@ -108,7 +108,7 @@ function mountFormHarness(options: {
     data: createMode
       ? {
           createForm: {
-            source: { type: { kind: "PlatformObjectType", id: FUNCTION } },
+            source: { type: { kind: "PlatformObjectType", id: AGENT_DEFINITION } },
             read: "createForm",
             params: { values: { input: "values" }, changedField: { input: "changedField" } },
           },
@@ -122,8 +122,8 @@ function mountFormHarness(options: {
         },
     operations: {
       save: {
-        operation: { kind: "PlatformOperation", id: `${FUNCTION}.save` },
-        target: createMode ? { literal: { className: FUNCTION, primaryKey: "new" } } : { input: "item" },
+        operation: { kind: "PlatformOperation", id: `${AGENT_DEFINITION}.save` },
+        target: createMode ? { literal: { className: AGENT_DEFINITION, primaryKey: "new" } } : { input: "item" },
       },
     },
   };
@@ -145,7 +145,7 @@ function mountFormHarness(options: {
       pageKey: "paradigm-form",
       url: () => "/paradigm-form",
       label: () => "Paradigm form",
-      initial: createMode ? {} : { item: { className: FUNCTION, primaryKey: "fn-1" } },
+      initial: createMode ? {} : { item: { className: AGENT_DEFINITION, primaryKey: "fn-1" } },
     }),
     messages: {},
     locale: ref(options.locale ?? "en"),
@@ -174,8 +174,8 @@ function mountFormHarness(options: {
           kind: "success",
           data: {},
           ...(options.secret && { secret: options.secret }),
-          created: { objectType: FUNCTION, primaryKey: "fn-created" },
-          affected: { objects: [{ objectType: FUNCTION, primaryKey: "fn-created" }], objectTypes: [FUNCTION] },
+          created: { objectType: AGENT_DEFINITION, primaryKey: "fn-created" },
+          affected: { objects: [{ objectType: AGENT_DEFINITION, primaryKey: "fn-created" }], objectTypes: [AGENT_DEFINITION] },
         },
       },
     }),
@@ -437,8 +437,8 @@ function mountOperationHarness(options: {
       initial: options.descriptor.target.source === "input"
         ? {
             item: batch
-              ? [{ className: FUNCTION, primaryKey: "fn-1" }, { className: FUNCTION, primaryKey: "fn-2" }]
-              : { className: FUNCTION, primaryKey: "fn-1" },
+              ? [{ className: AGENT_DEFINITION, primaryKey: "fn-1" }, { className: AGENT_DEFINITION, primaryKey: "fn-2" }]
+              : { className: AGENT_DEFINITION, primaryKey: "fn-1" },
           }
         : {},
     }),
@@ -475,8 +475,8 @@ function mountOperationHarness(options: {
           ? {
               kind: "batch",
               items: [
-                { target: { objectType: FUNCTION, primaryKey: "fn-1" }, outcome: { kind: "success", data: {} } },
-                { target: { objectType: FUNCTION, primaryKey: "fn-2" }, outcome: { kind: "success", data: {} } },
+                { target: { objectType: AGENT_DEFINITION, primaryKey: "fn-1" }, outcome: { kind: "success", data: {} } },
+                { target: { objectType: AGENT_DEFINITION, primaryKey: "fn-2" }, outcome: { kind: "success", data: {} } },
               ],
             }
           : { kind: "success", data: {}, ...(options.secret ? { secret: options.secret } : { message: "Executed" }), affected: { objects: [], objectTypes: [] } },
@@ -508,7 +508,7 @@ describe("P3 OperationButton parameter dialog", () => {
   it("renders owner-marked password inputs", async () => {
     const harness = mountOperationHarness({
       descriptor: {
-        kind: "action", handlerRef: `${FUNCTION}.run`, label: "Connect", effect: "write",
+        kind: "action", handlerRef: `${AGENT_DEFINITION}.run`, label: "Connect", effect: "write",
         target: { source: "none" }, batch: false, resultSchema: {}, secretFields: ["password"],
         inputSchema: { type: "object", properties: {
           password: { type: "string" }, token: { type: "string", format: "password" }, pin: { type: "string", "x-secret": true },
@@ -535,7 +535,7 @@ describe("P3 OperationButton parameter dialog", () => {
     };
     const harness = mountOperationHarness({
       descriptor: {
-        kind: "action", handlerRef: `${FUNCTION}.run`, label: "Generate", effect: "write",
+        kind: "action", handlerRef: `${AGENT_DEFINITION}.run`, label: "Generate", effect: "write",
         target: { source: "none" }, batch: false, resultSchema: {}, inputSchema: {},
       },
       secret,
@@ -590,7 +590,7 @@ describe("P3 OperationButton parameter dialog", () => {
     const harness = mountOperationHarness({
       descriptor: {
         kind: "action",
-        handlerRef: `${FUNCTION}.import`,
+        handlerRef: `${AGENT_DEFINITION}.import`,
         label: "Import",
         effect: "write",
         target: { source: "none" },
@@ -638,7 +638,7 @@ describe("P3 OperationButton parameter dialog", () => {
     const harness = mountOperationHarness({
       descriptor: {
         kind: "action",
-        handlerRef: `${FUNCTION}.run`,
+        handlerRef: `${AGENT_DEFINITION}.run`,
         label: "Run now",
         effect: "write",
         target: { source: "input", input: "item" },
@@ -658,7 +658,7 @@ describe("P3 OperationButton parameter dialog", () => {
       expect(document.querySelector(".sdk-operation-input-dialog")).toBeNull();
       expect(harness.intentBodies[0]).toMatchObject({
         operationId: "action.run",
-        call: { target: { kind: "object", objectType: FUNCTION, primaryKey: "fn-1" }, input: {} },
+        call: { target: { kind: "object", objectType: AGENT_DEFINITION, primaryKey: "fn-1" }, input: {} },
       });
     } finally {
       harness.dispose();
@@ -669,7 +669,7 @@ describe("P3 OperationButton parameter dialog", () => {
     const harness = mountOperationHarness({
       descriptor: {
         kind: "action",
-        handlerRef: `${FUNCTION}.import`,
+        handlerRef: `${AGENT_DEFINITION}.import`,
         label: "Import ontology",
         effect: "write",
         target: { source: "none" },
@@ -766,7 +766,7 @@ describe("P3 OperationButton parameter dialog", () => {
     const harness = mountOperationHarness({
       descriptor: {
         kind: "action",
-        handlerRef: `${FUNCTION}.preview`,
+        handlerRef: `${AGENT_DEFINITION}.preview`,
         label: "Preview export",
         effect: "read",
         target: { source: "input", input: "item" },
@@ -802,7 +802,7 @@ describe("P3 OperationButton parameter dialog", () => {
       expect(harness.readCalls[0]).toMatchObject({
         operationId: "action.run",
         call: {
-          target: { kind: "object", objectType: FUNCTION, primaryKey: "fn-1" },
+          target: { kind: "object", objectType: AGENT_DEFINITION, primaryKey: "fn-1" },
           input: { format: "yaml", includeHistory: false },
         },
       });
@@ -816,7 +816,7 @@ describe("P3 OperationButton parameter dialog", () => {
       batch: true,
       descriptor: {
         kind: "action",
-        handlerRef: `${FUNCTION}.archive`,
+        handlerRef: `${AGENT_DEFINITION}.archive`,
         label: "Archive",
         effect: "write",
         target: { source: "input", input: "item" },
@@ -851,8 +851,8 @@ describe("P3 OperationButton parameter dialog", () => {
       await vi.waitFor(() => expect(batchHarness.intentBodies).toHaveLength(1));
       expect(batchHarness.intentBodies[0]).toMatchObject({
         calls: [
-          { target: { kind: "object", objectType: FUNCTION, primaryKey: "fn-1" }, input: { reason: "Deprecated" } },
-          { target: { kind: "object", objectType: FUNCTION, primaryKey: "fn-2" }, input: { reason: "Deprecated" } },
+          { target: { kind: "object", objectType: AGENT_DEFINITION, primaryKey: "fn-1" }, input: { reason: "Deprecated" } },
+          { target: { kind: "object", objectType: AGENT_DEFINITION, primaryKey: "fn-2" }, input: { reason: "Deprecated" } },
         ],
       });
     } finally {
@@ -864,7 +864,7 @@ describe("P3 OperationButton parameter dialog", () => {
       boundParams: { entryId: { literal: "e-1" } },
       descriptor: {
         kind: "action",
-        handlerRef: `${FUNCTION}.removeEntry`,
+        handlerRef: `${AGENT_DEFINITION}.removeEntry`,
         label: "Remove entry",
         effect: "write",
         target: { source: "input", input: "item" },
