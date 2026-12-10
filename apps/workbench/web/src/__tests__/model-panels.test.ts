@@ -21,6 +21,7 @@ import {
   platformObjectTypes,
 } from "@ontomato/contracts/platform-object-types";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
+import { workbenchI18n } from "@ontomato/workbench-ui/i18n";
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
@@ -869,6 +870,103 @@ describe("built-in model panels", () => {
     const rebuildBtn = [...document.querySelectorAll<HTMLButtonElement>("button")]
       .find((button) => button.textContent?.trim() === "Rebuild vectors");
     expect(rebuildBtn).toBeDefined();
+  });
+
+  /*
+   * The vector buttons are named by their owner's formal operation label in the reader's language; the page words only
+   * the resume variant the owner has no name for, and still says what each successful press started or requested.
+   */
+  describe("vector rebuild buttons", () => {
+    const owner = {
+      en: { rebuild: "Rebuild vectors", pause: "Pause rebuild" },
+      "zh-CN": { rebuild: "重建向量", pause: "暂停重建" },
+    } as const;
+    const vectorAction = (handlerRef: string, label: string) => ({
+      kind: "action", handlerRef, label, effect: "write", target: { source: "input", input: "target" },
+      inputSchema: {}, resultSchema: {}, batch: false,
+    });
+    const statuses = {
+      pending: { state: "PENDING", alive: false, canRebuild: true, canResume: false, canPause: false },
+      paused: { state: "PAUSED", alive: false, canRebuild: true, canResume: true, canPause: false },
+      running: { state: "RUNNING", alive: true, canRebuild: false, canResume: false, canPause: true },
+      pausing: { state: "PAUSING", alive: true, canRebuild: false, canResume: false, canPause: false },
+    } as const;
+
+    afterEach(() => {
+      workbenchI18n().global.locale.value = "en";
+    });
+
+    async function openVectorSection(locale: keyof typeof owner, status: keyof typeof statuses) {
+      const dispatched: string[] = [];
+      await openBuiltPanel(usageUse, builtUsage, {
+        read(request) {
+          const slot = request.memberPath.at(-1)!.member;
+          if ("operations" in request && request.operations) {
+            if (slot === "rebuildVectors")
+              return Response.json({ status: "ready", value: { rebuildVectors: vectorAction(REBUILD_VECTORS, owner[locale].rebuild) } });
+            if (slot === "pauseVectorRebuild")
+              return Response.json({ status: "ready", value: { pauseVectorRebuild: vectorAction(PAUSE_VECTOR_REBUILD, owner[locale].pause) } });
+            return Response.json({ status: "ready", value: {} });
+          }
+          if (slot === "vectorStatus") {
+            return Response.json({
+              status: "ready",
+              value: { primaryKey: "domain", label: "", fields: { message: "", tone: "info" }, outputs: { configured: true, tone: "info", ...statuses[status] } },
+            });
+          }
+          return Response.json({ status: "empty" });
+        },
+        intents: humanIntents((operationId) => {
+          dispatched.push(operationId);
+          return { kind: "success", data: {}, affected: { objects: [{ objectType: MODEL_USAGE, primaryKey: "domain" }], objectTypes: [MODEL_USAGE] } };
+        }, { source: "input", input: "target" }),
+      });
+      workbenchI18n().global.locale.value = locale;
+      const button = () => document.querySelector<HTMLButtonElement>(".mu-vector-actions button");
+      await vi.waitFor(() => expect(button()).not.toBeNull());
+      return { button: () => button()!, dispatched };
+    }
+
+    const toasts = () => [...document.querySelectorAll<HTMLElement>(".el-message")].map((toast) => toast.textContent?.trim());
+
+    it.each([
+      ["en", "Vector rebuild started."],
+      ["zh-CN", "已开始重建向量。"],
+    ] as const)("names the rebuild by the owner's label and says it started (%s)", async (locale, started) => {
+      const { button, dispatched } = await openVectorSection(locale, "pending");
+      await vi.waitFor(() => expect(button().textContent?.trim()).toBe(owner[locale].rebuild));
+      button().click();
+      await vi.waitFor(() => expect(toasts()).toContain(started));
+      expect(dispatched).toEqual(["rebuildVectors.rebuildVectors"]);
+    });
+
+    it.each([
+      ["en", "Resume rebuild"],
+      ["zh-CN", "继续重建"],
+    ] as const)("keeps the page's own resume wording on the same rebuild operation (%s)", async (locale, resume) => {
+      const { button } = await openVectorSection(locale, "paused");
+      await vi.waitFor(() => expect(button().textContent?.trim()).toBe(resume));
+    });
+
+    it.each([
+      ["en", "Vector rebuild pause requested."],
+      ["zh-CN", "已请求暂停重建。"],
+    ] as const)("names the pause by the owner's label and says the pause was requested (%s)", async (locale, paused) => {
+      const { button, dispatched } = await openVectorSection(locale, "running");
+      await vi.waitFor(() => {
+        expect(button().textContent?.trim()).toBe(owner[locale].pause);
+        expect(button().disabled).toBe(false);
+      });
+      button().click();
+      await vi.waitFor(() => expect(toasts()).toContain(paused));
+      expect(dispatched).toEqual(["pauseVectorRebuild.pauseVectorRebuild"]);
+    });
+
+    it.each(["en", "zh-CN"] as const)("keeps the pause shown but disabled while a pause is already requested (%s)", async (locale) => {
+      const { button } = await openVectorSection(locale, "pausing");
+      await vi.waitFor(() => expect(button().textContent?.trim()).toBe(owner[locale].pause));
+      expect(button().disabled).toBe(true);
+    });
   });
 
   it("refreshes model-connections header and list after connectionForm save via owner affected without manual refreshObjects", async () => {
