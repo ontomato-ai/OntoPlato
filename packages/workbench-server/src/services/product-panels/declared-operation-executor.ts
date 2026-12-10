@@ -2,7 +2,7 @@ import Ajv from "ajv";
 import { z } from "zod";
 import { runtimeJsonObjectSchema, type RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import { panelFormTargetSchema, panelObjectIdentitySchema } from "@ontomato/contracts/panel-manifest";
-import { panelReadOperationResultSchema, type PanelOperationImpact } from "@ontomato/contracts/panel-operations";
+import type { PanelOperationImpact, PanelReadOperationResult } from "@ontomato/contracts/panel-operations";
 import { panelSecretDeliverySchema } from "@ontomato/contracts/panel-agent";
 import { operationAcceptsTargetType, panelFormDescriptionSchema } from "@ontomato/contracts/panel-projection";
 import { backendPost } from "../../utils/backend-client";
@@ -18,7 +18,7 @@ import type {
   PanelReadServerOperation, PanelRecordTarget, PanelServerOperation, SinglePanelOperationOutcome,
 } from "./server-operations";
 
-const validator = new Ajv();
+const validator = new Ajv({ allowUnionTypes: true });
 const identity = panelObjectIdentitySchema.shape.primaryKey;
 const recordLabel = z.object({ label: z.string().min(1) });
 
@@ -264,7 +264,7 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
       return {
         ...read, targetType: targetless ? undefined : read.targetType,
         targetSchema: targetless ? z.undefined() : selectedTarget,
-        resultSchema: panelReadOperationResultSchema,
+        resultSchema: objectValidator<PanelReadOperationResult>(operation.resultSchema),
         execute: operation.calls!.reads![operation.call.name],
       };
     }
