@@ -1365,7 +1365,7 @@ export const de = {
   "panels.ops.fields.size": "Größe",
   "panels.ops.fields.updatedAt": "Aktualisiert am",
   "panels.ops.fields.turnKey": "Turn-Schlüssel",
-  "panels.ops.fields.turnKeyHint": "Turn-Schlüssel (threadId/turnId) eingeben, um Nachweisreferenzen zu sammeln.",
+  "panels.ops.fields.turnKeyHint": "Turn-Schlüssel (turn.<Sitzungs-ID>.<Laufnummer>) eingeben, um Nachweisreferenzen zu sammeln.",
   "panels.ops.fields.question": "Frage",
   "panels.ops.fields.status": "Status",
   "panels.ops.fields.retention": "Aufbewahrung",
