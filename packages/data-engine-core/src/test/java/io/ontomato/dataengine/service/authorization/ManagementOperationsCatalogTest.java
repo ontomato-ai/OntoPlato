@@ -64,6 +64,12 @@ class ManagementOperationsCatalogTest {
                     Set.of("records.monitoring.read", "records.monitoring.config.read", "records.monitoring.logs.read"),
                     byGroup.get("system-monitoring"));
             assertFalse(byGroup.containsKey("records"));
+            assertEquals(
+                    Set.of("members.api-keys.issue-batch", "members.api-keys.revoke"),
+                    byGroup.get("member-api-keys"));
+            assertTrue(byGroup.get("members").contains("members.api-keys.inspect"));
+            assertFalse(byGroup.get("members").contains("members.api-keys.issue-batch"));
+            assertFalse(byGroup.get("members").contains("members.api-keys.revoke"));
             var settingsIds = operations.stream()
                     .map(ManagementOperations.Operation::id)
                     .filter(id -> id.startsWith("settings."))
@@ -78,6 +84,15 @@ class ManagementOperationsCatalogTest {
                 assertFalse(group.supportsChange(), readOnlyGroup);
                 assertThrows(IllegalArgumentException.class, () -> catalog.requireGroupGrant(readOnlyGroup, Access.CHANGE));
             }
+            var memberApiKeys = catalog.requireGroup("member-api-keys");
+            assertEquals(List.of(Access.CHANGE), memberApiKeys.levels());
+            assertFalse(memberApiKeys.supportsRead());
+            assertTrue(memberApiKeys.supportsChange());
+            assertThrows(IllegalArgumentException.class, () -> catalog.requireGroupGrant("member-api-keys", Access.READ));
+
+            var orderedGroupIds = groups.stream().map(ManagementOperations.Group::groupId).toList();
+            assertEquals(orderedGroupIds.indexOf("members") + 1, orderedGroupIds.indexOf("member-api-keys"),
+                    "member-api-keys must appear immediately after members");
             assertThrows(IllegalArgumentException.class, () -> catalog.requireGroup("records"));
 
             var authorization = catalog.requireGroup("authorization");

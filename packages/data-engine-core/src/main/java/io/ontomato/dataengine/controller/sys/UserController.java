@@ -85,8 +85,8 @@ public class UserController {
                     new ManagementOperations.Operation(RESET_PASSWORD, "Reset member passwords", Access.CHANGE),
                     new ManagementOperations.Operation(ATTRIBUTES_IMPORT, "Import member permission attributes", Access.CHANGE),
                     new ManagementOperations.Operation(ATTRIBUTES_DEFINE, "Define derived member permission attributes", Access.CHANGE),
-                    new ManagementOperations.Operation(API_KEY_REVOKE, "Revoke a member's API keys", Access.CHANGE),
-                    new ManagementOperations.Operation(API_KEYS_ISSUE_BATCH, "Issue API keys in bulk", Access.CHANGE));
+                    new ManagementOperations.Operation(API_KEY_REVOKE, "Revoke a member's API keys", Access.CHANGE, "member-api-keys"),
+                    new ManagementOperations.Operation(API_KEYS_ISSUE_BATCH, "Issue API keys in bulk", Access.CHANGE, "member-api-keys"));
         }
     }
 

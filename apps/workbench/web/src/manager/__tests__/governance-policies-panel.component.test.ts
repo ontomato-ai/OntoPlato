@@ -202,6 +202,7 @@ function mockDataClassSummaries(policy: MockPolicy) {
 interface MockManagementGroup {
   groupId: string;
   name: string;
+  description?: string;
   levels: Array<"READ" | "CHANGE">;
   operationCount: number;
   operations: Array<{ id: string; name: string; access: "READ" | "CHANGE" }>;
@@ -956,6 +957,17 @@ async function mountDetailPanel(options: {
           { id: "production-environment.publish", name: "发布至生产环境", access: "CHANGE" },
         ],
       },
+      {
+        groupId: "member-api-keys",
+        name: "成员 API Key 签发与吊销",
+        description: "可以替成员签发、吊销 API Key；拿到 Key 就能以该成员的身份调用接口，请只授给确需的人或服务账号。",
+        levels: ["CHANGE"],
+        operationCount: 2,
+        operations: [
+          { id: "members.api-keys.issue-batch", name: "批量签发 API 密钥", access: "CHANGE" },
+          { id: "members.api-keys.revoke", name: "吊销成员的全部 API 密钥", access: "CHANGE" },
+        ],
+      },
     ],
   );
 
@@ -1415,9 +1427,18 @@ describe("governance-policy-detail panel component", () => {
     expect(element.querySelector('[data-op-group-row="authorization"]')).not.toBeNull();
     expect(element.querySelector('[data-op-group-row="records"]')).not.toBeNull();
     expect(element.querySelector('[data-op-group-row="production-environment"]')).not.toBeNull();
+    expect(element.querySelector('[data-op-group-row="member-api-keys"]')).not.toBeNull();
     // Read-only group has no CHANGE checkbox; change-only group has no READ checkbox.
     expect(element.querySelector('[data-op-group-check="records:CHANGE"]')).toBeNull();
     expect(element.querySelector('[data-op-group-check="production-environment:READ"]')).toBeNull();
+    expect(element.querySelector('[data-op-group-check="member-api-keys:READ"]')).toBeNull();
+    expect(element.querySelector('[data-op-group-check="member-api-keys:CHANGE"]')).not.toBeNull();
+    // Optional group description renders only for groups that supply one.
+    expect(element.querySelector('[data-op-group-desc="member-api-keys"]')?.textContent?.trim()).toBe(
+      "可以替成员签发、吊销 API Key；拿到 Key 就能以该成员的身份调用接口，请只授给确需的人或服务账号。",
+    );
+    expect(element.querySelector('[data-op-group-desc="authorization"]')).toBeNull();
+    expect(element.querySelector('[data-op-group-desc="records"]')).toBeNull();
 
     // Expanding a group reveals its operation names inline.
     expect(element.querySelector('[data-op-group-details="authorization"]')).toBeNull();

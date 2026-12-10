@@ -35,6 +35,8 @@ class AuthorizationPoliciesTest {
     private final ManagementOperations operations = new ManagementOperations(List.of(
             new AuthorizationPolicies.Operations(),
             () -> List.of(
+                    new ManagementOperations.Operation("members.api-keys.revoke", "Revoke a member's API keys",
+                            ManagementOperations.Access.CHANGE, "member-api-keys"),
                     new ManagementOperations.Operation("mcp.services.list", "List MCP services",
                             ManagementOperations.Access.READ),
                     new ManagementOperations.Operation("production-environment.publish", "Publish production",
@@ -124,13 +126,19 @@ class AuthorizationPoliciesTest {
 
     @Test
     void listsGroupCatalogAndReplacesManagementGroupsAtomically() {
-        var catalog = policies.managementGroupCatalog(GovernancePanelCopy.of("en"));
-        assertEquals(List.of("authorization", "mcp", "production-environment"),
+        var copy = GovernancePanelCopy.of("en");
+        var catalog = policies.managementGroupCatalog(copy);
+        assertEquals(List.of("member-api-keys", "authorization", "mcp", "production-environment"),
                 catalog.stream().map(AuthorizationPolicies.ManagementGroupCatalogEntry::groupId).toList());
+        assertEquals(List.of(ManagementOperations.Access.CHANGE), catalog.get(0).levels());
+        assertEquals(copy.get("policy.opGroupDesc.member-api-keys"), catalog.get(0).description());
         assertEquals(List.of(ManagementOperations.Access.READ, ManagementOperations.Access.CHANGE),
-                catalog.get(0).levels());
-        assertEquals(List.of(ManagementOperations.Access.READ), catalog.get(1).levels());
-        assertEquals(List.of(ManagementOperations.Access.CHANGE), catalog.get(2).levels());
+                catalog.get(1).levels());
+        assertNull(catalog.get(1).description());
+        assertEquals(List.of(ManagementOperations.Access.READ), catalog.get(2).levels());
+        assertNull(catalog.get(2).description());
+        assertEquals(List.of(ManagementOperations.Access.CHANGE), catalog.get(3).levels());
+        assertNull(catalog.get(3).description());
 
         when(store.managementGroups(DOMAIN, Set.of(POLICY))).thenReturn(Map.of(
                 "authorization", ManagementOperations.Access.READ,
