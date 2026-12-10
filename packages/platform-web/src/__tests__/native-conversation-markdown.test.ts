@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { mount } from "@vue/test-utils";
 import ElementPlus from "element-plus";
 import { afterEach, expect, it, vi } from "vitest";
@@ -37,7 +38,7 @@ afterEach(() => {
 });
 
 function content(name: "agents-conversation" | "agents-picker") {
-  const directory = join(__dirname, "../../../workbench-ui/resources/builtin-panels", name);
+  const directory = builtinPanelDir(name);
   const read = (file: string) => readFileSync(join(directory, file), "utf8");
   const { id, input } = JSON.parse(read("registration.json")).panels[0];
   const metadata = { domainId: null, ownerId: null, editable: false, revision: 1, createdAt: date, updatedAt: date };

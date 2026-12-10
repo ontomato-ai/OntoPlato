@@ -1,19 +1,15 @@
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { builtinPanelFile } from "@ontomato/builtin-panels";
 import { describe, expect, it } from "vitest";
 
-const repoRoot = resolve(import.meta.dirname, "../../../../..");
-const ontologyPanels = resolve(repoRoot, "packages/ontology-manager/resources/builtin-panels");
-const schedulePanels = resolve(repoRoot, "packages/platform-schedules/resources/builtin-panels");
-
-function readMembers(filePath: string) {
-  const doc = JSON.parse(readFileSync(filePath, "utf8")) as { manifest: { members: Record<string, Record<string, unknown>> } };
+function readMembers(panelName: string) {
+  const doc = JSON.parse(readFileSync(builtinPanelFile(panelName, "panel.json"), "utf8")) as { manifest: { members: Record<string, Record<string, unknown>> } };
   return doc.manifest.members;
 }
 
 describe("Wave 2B Cat-2 B-block wiring contracts", () => {
   it("MV-08: wires minContainerWidth responsive thresholds on metric-views catalog columns", () => {
-    const members = readMembers(resolve(ontologyPanels, "metric-views/panel.json"));
+    const members = readMembers("metric-views");
     const columns = ((members.list?.config as { columns?: Array<{ key: string; minContainerWidth?: number }> })?.columns) ?? [];
     const byKey = new Map(columns.map((column) => [column.key, column.minContainerWidth]));
     expect(byKey.get("label")).toBeUndefined();
@@ -26,13 +22,13 @@ describe("Wave 2B Cat-2 B-block wiring contracts", () => {
   });
 
   it("AC-07: declares Python syntax highlighting on action-detail AnnotatedCode member", () => {
-    const members = readMembers(resolve(ontologyPanels, "action-detail/panel.json"));
+    const members = readMembers("action-detail");
     expect(members.explanation?.component).toBe("AnnotatedCode");
     expect((members.explanation?.config as Record<string, unknown>)?.language).toBe("python");
   });
 
   it("AC-14: wires minContainerWidth responsive thresholds on actions catalog columns", () => {
-    const members = readMembers(resolve(ontologyPanels, "actions/panel.json"));
+    const members = readMembers("actions");
     const columns = ((members.catalog?.config as { columns?: Array<{ key: string; minContainerWidth?: number }> })?.columns) ?? [];
     const byKey = new Map(columns.map((column) => [column.key, column.minContainerWidth]));
     expect(byKey.get("label")).toBeUndefined();
@@ -45,15 +41,15 @@ describe("Wave 2B Cat-2 B-block wiring contracts", () => {
   });
 
   it("SC-02: schedules appFilter uses SegmentedControl with maxVisible=6 overflow menu", () => {
-    const members = readMembers(resolve(schedulePanels, "schedules/panel.json"));
+    const members = readMembers("schedules");
     expect(members.appFilter?.component).toBe("SegmentedControl");
     expect((members.appFilter?.config as Record<string, unknown>)?.maxVisible).toBe(6);
   });
 
   it("SC-04, SC-12, SC-13: schedules panel wires ScheduledTaskSummaryList cards, multi-row runDetail, and declarative reread", () => {
-    const members = readMembers(resolve(schedulePanels, "schedules/panel.json"));
-    const html = readFileSync(resolve(schedulePanels, "schedules/panel.html"), "utf8");
-    const mjs = readFileSync(resolve(schedulePanels, "schedules/panel.mjs"), "utf8");
+    const members = readMembers("schedules");
+    const html = readFileSync(builtinPanelFile("schedules", "panel.html"), "utf8");
+    const mjs = readFileSync(builtinPanelFile("schedules", "panel.mjs"), "utf8");
 
     expect(members.tasks?.component).toBe("ScheduledTaskSummaryList");
     expect((members.tasks?.config as Record<string, unknown>)?.presentation).toBe("cards");
@@ -69,7 +65,7 @@ describe("Wave 2B Cat-2 B-block wiring contracts", () => {
   });
 
   it("AG-09: wires refreshable option reload on agent-detail MCP tools and execution identity pickers", () => {
-    const members = readMembers(resolve(ontologyPanels, "agent-detail/panel.json"));
+    const members = readMembers("agent-detail");
     // The model and its reasoning level are the owner form's own cascade field, not a picker.
     expect(members.model).toBeUndefined();
     for (const slot of ["tools", "executor"] as const) {
@@ -83,9 +79,9 @@ describe("Wave 2B Cat-2 B-block wiring contracts", () => {
     ["PN-03", "panel-detail"],
     ["AP-08", "application-detail"],
   ] as const)("%s: wires ProductAssetGraph referenceGraph and click navigation in %s", (_code, dir) => {
-    const members = readMembers(resolve(ontologyPanels, dir, "panel.json"));
-    const html = readFileSync(resolve(ontologyPanels, dir, "panel.html"), "utf8");
-    const mjs = readFileSync(resolve(ontologyPanels, dir, "panel.mjs"), "utf8");
+    const members = readMembers(dir);
+    const html = readFileSync(builtinPanelFile(dir, "panel.html"), "utf8");
+    const mjs = readFileSync(builtinPanelFile(dir, "panel.mjs"), "utf8");
 
     expect(members.referenceGraph?.component).toBe("ProductAssetGraph");
     expect((members.referenceGraph?.data as Record<string, unknown>)?.graph).toBe("referenceGraph");

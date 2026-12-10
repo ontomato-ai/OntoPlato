@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as panelCheck from "@ontomato/contracts/panel-check";
 import { panelFormDescriptionSchema, panelLogEntrySchema, panelRecordSchema } from "@ontomato/contracts/panel-projection";
@@ -527,7 +528,7 @@ describe("AutotestRun live panel reads, operations, and ops-test-run panel", () 
     );
     expect(draftReadOperationIds).toContain(EXECUTE_DSL_QUERY);
 
-    const dir = path.resolve(repoRoot, "packages/platform-admin/resources/builtin-panels/ops-test-run");
+    const dir = builtinPanelDir("ops-test-run");
     await checkBuiltinPanelSource(dir, { ...panelCheck, draftReadOperationIds });
 
     const mod = fs.readFileSync(path.resolve(dir, "panel.mjs"), "utf8");

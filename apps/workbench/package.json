@@ -25,6 +25,7 @@
     "@fontsource-variable/geist-mono": "5.3.0",
     "@modelcontextprotocol/sdk": "1.29.0",
     "@ontomato/apps-sdk": "workspace:*",
+    "@ontomato/builtin-panels": "workspace:*",
     "@ontomato/design-tokens": "workspace:*",
     "@ontomato/foundation-ui": "workspace:*",
     "@ontomato/markdown": "workspace:*",

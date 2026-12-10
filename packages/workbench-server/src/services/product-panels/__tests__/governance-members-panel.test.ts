@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { describe, expect, it, vi } from "vitest";
 import * as panelCheck from "@ontomato/contracts/panel-check";
 import { components } from "../../../../../apps-sdk/src/catalogue";
@@ -22,9 +23,8 @@ vi.mock("../../app-builder/sdk", () => ({
 
 const REQUIRED_LOCALES = ["en", "zh-CN", "zh-TW", "ja", "ar", "fr", "de", "it"] as const;
 const REPO_ROOT = path.resolve(__dirname, "../../../../../..");
-const PANELS_ROOT = path.join(REPO_ROOT, "packages/platform-admin/resources/builtin-panels");
-const CATALOG_DIR = path.join(PANELS_ROOT, "governance-members");
-const DETAIL_DIR = path.join(PANELS_ROOT, "governance-member-detail");
+const CATALOG_DIR = builtinPanelDir("governance-members");
+const DETAIL_DIR = builtinPanelDir("governance-member-detail");
 const PERMISSIONS_APP_FILE = path.join(
   REPO_ROOT,
   "packages/data-engine-core/src/main/resources/applications/permissions.json",

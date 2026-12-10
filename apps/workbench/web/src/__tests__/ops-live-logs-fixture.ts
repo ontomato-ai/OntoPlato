@@ -11,10 +11,10 @@ import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import registration from "../../../../../packages/platform-admin/resources/builtin-panels/ops-live-logs/registration.json";
-import source from "../../../../../packages/platform-admin/resources/builtin-panels/ops-live-logs/panel.json";
-import html from "../../../../../packages/platform-admin/resources/builtin-panels/ops-live-logs/panel.html?raw";
-import module from "../../../../../packages/platform-admin/resources/builtin-panels/ops-live-logs/panel.mjs?raw";
+import registration from "../../../../../packages/builtin-panels/ops/ops-live-logs/registration.json";
+import source from "../../../../../packages/builtin-panels/ops/ops-live-logs/panel.json";
+import html from "../../../../../packages/builtin-panels/ops/ops-live-logs/panel.html?raw";
+import module from "../../../../../packages/builtin-panels/ops/ops-live-logs/panel.mjs?raw";
 import { installPlatform, mountPlatformPage, nothingAt, panelAnswer, panelRecord, panelSnapshot, panelUse } from "./panel-frame";
 
 export const applicationId = "operations";

@@ -1,6 +1,7 @@
-import { mkdtemp, mkdir, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { listBuiltinPanels } from "@ontomato/builtin-panels";
 import { beforeEach, expect, it, vi } from "vitest";
 import { components } from "../../../../../apps-sdk/src/catalogue";
 
@@ -33,16 +34,11 @@ let rows: Map<string, Row>;
 async function stageShippedPanels() {
   const bundle = await mkdtemp(path.join(os.tmpdir(), "builtin-startup-validation-"));
   const index: string[] = [];
-  const packages = path.resolve(__dirname, "../../../../..");
-  for (const member of ["ontology-manager", "platform-admin", "platform-schedules", "platform-shell", "workbench-ui"]) {
-    const source = path.join(packages, member, "resources/builtin-panels");
-    const owner = path.join(bundle, member);
+  for (const panel of listBuiltinPanels()) {
+    const owner = path.join(bundle, panel.domain);
     await mkdir(owner, { recursive: true });
-    for (const entry of await readdir(source, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
-      await symlink(path.join(source, entry.name), path.join(owner, entry.name));
-      index.push(`${member}/${entry.name}`);
-    }
+    await symlink(panel.dir, path.join(owner, panel.name));
+    index.push(panel.relative);
   }
   await writeFile(path.join(bundle, "index.json"), JSON.stringify(index.sort()));
   return bundle;
