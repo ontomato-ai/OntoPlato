@@ -129,14 +129,17 @@ function declaredAvailability(operation: BoundOperation): PanelOperationAvailabi
 }
 
 function bodyFor(operation: BoundOperation, locale: string | undefined, target: PanelOperationTarget | null, input: Record<string, unknown>): Record<string, unknown> {
-  if (operation.request?.body === "call") return { target, input };
-  if (operation.request?.body === "input") return { ...input };
+  const body = operation.request?.body;
+  if (body === "call" && (operation.kind !== "form.save" || !operation.formErrorKeys)) return { target, input };
+  if (body === "input") return { ...input };
   if (operation.kind === "form.save") {
     const { values, submittedFields } = input;
     const keys = operation.formErrorKeys!;
-    return { ...valuesForTarget(target!, values as RuntimeJsonObject, {
+    const selectedValues = valuesForTarget(target!, values as RuntimeJsonObject, {
       draft: operation.text(locale, keys.draft), existing: operation.text(locale, keys.existing),
-    }), ...(submittedFields ? { submittedFields } : {}) };
+    });
+    if (body === "call") return { target, input };
+    return { ...selectedValues, ...(submittedFields ? { submittedFields } : {}) };
   }
   const { defaults, targetField, targetArrayField } = operation.request!;
   return { ...defaults, ...input,
@@ -281,10 +284,9 @@ function successMessage(operation: BoundOperation, host: PanelOperationHost, con
   return operation.text(locale, message.key, params);
 }
 
-function success(operation: BoundOperation, host: PanelOperationHost, context: ResultContext): Extract<SinglePanelOperationOutcome, { kind: "success" }> {
+function affectedObjects(operation: BoundOperation, context: ResultContext) {
   const result = operation.result!;
-  const data = result.valueField ? runtimeJsonObjectSchema.parse(context.data[result.valueField])
-    : result.fields ? Object.fromEntries(result.fields.map(name => [name, context.data[name]])) : context.data;
+  if (!result.objects || (result.affectedWhen && selected(context, result.affectedWhen) !== true)) return;
   const objects = selectedIdentities(result.objects, context);
   const objectTypes = result.objectTypes === "affected"
     ? [...new Set(objects.map(object => object.objectType))]
@@ -297,6 +299,14 @@ function success(operation: BoundOperation, host: PanelOperationHost, context: R
   }
   const removed = result.removed && (!result.removeWhen || selected(context, result.removeWhen) === true)
     ? selectedIdentities(result.removed, context) : undefined;
+  return { objects, objectTypes, ...(removed && { removed }) };
+}
+
+function success(operation: BoundOperation, host: PanelOperationHost, context: ResultContext): Extract<SinglePanelOperationOutcome, { kind: "success" }> {
+  const result = operation.result!;
+  const data = result.valueField ? runtimeJsonObjectSchema.parse(context.data[result.valueField])
+    : result.fields ? Object.fromEntries(result.fields.map(name => [name, context.data[name]])) : context.data;
+  const affected = affectedObjects(operation, context);
   const download = result.download;
   const note = result.messageFromList;
   const lines = note && z.array(z.string()).nullish().parse(context.data[note.field]);
@@ -312,7 +322,7 @@ function success(operation: BoundOperation, host: PanelOperationHost, context: R
     ...(note && lines?.length && {
       message: operation.text(host.locale, note.key, { [note.parameter]: lines.join(note.separator) }),
     }),
-    affected: { objects, objectTypes, ...(removed && { removed }) },
+    ...(affected && { affected }),
     ...(download && { secret: panelSecretDeliverySchema.parse({
       title: operation.text(host.locale, download.titleKey), summary: operation.text(host.locale, download.summaryKey, data),
       download: { ...runtimeJsonObjectSchema.parse(selected(context, download.from)), encoding: "utf8" },
@@ -504,8 +514,9 @@ export async function executeDeclaredWrite(operation: BoundOperation, host: Pane
         };
         data = operation.result!.value ?? runtimeJsonObjectSchema.parse(operation.kind === "form.save" ? envelope.data : envelope.data ?? {});
         if (request.job === "reExplain") {
-          const { timeout, failed, interrupted } = request.jobErrors!;
+          const { timeout, failed, interrupted, preferTargetFailure } = request.jobErrors!;
           const job = await pollReExplainJob(host, reExplainResultSchema.parse(data), {
+            ...(preferTargetFailure && { targetPrimaryKey: (target as PanelRecordTarget).primaryKey }),
             timeoutCode: timeout.code, timeoutMessage: operation.text(host.locale, timeout.messageKey),
             failedCode: failed.code, failedMessage: operation.text(host.locale, failed.messageKey),
             interruptedCode: interrupted.code, interruptedMessage: operation.text(host.locale, interrupted.messageKey),
@@ -613,9 +624,14 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
     ...(operation.fields && { describeLocalInputSchema: (locale?: string) => fieldDescription(operation, locale) }),
   };
   if (operation.effect === "read") {
-    const { readTarget } = operation;
+    const { readTarget, targetTypes } = operation;
+    const formObjectTarget = targetTypes
+      ? selectedTarget.extend({ objectType: panelFormTargetSchema.options[0].shape.objectType })
+      : selectedTarget;
     const targetSchema = readTarget === "optionalFormTarget"
-      ? z.discriminatedUnion("kind", [selectedTarget, panelFormTargetSchema.options[1]]).optional()
+      ? z.discriminatedUnion("kind", [formObjectTarget, panelFormTargetSchema.options[1]])
+        .refine(target => target.kind === "draft" || !targetTypes || operationAcceptsTargetType(target.objectType, undefined, targetTypes))
+        .optional()
       : readTarget === "optionalObject" ? selectedTarget.optional()
         : operation.target.source === "none" ? panelFormTargetSchema.optional() : selectedTarget;
     const sections = operation.resultSections;
@@ -631,7 +647,7 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
       return {
         ...read, targetType: targetless ? undefined : read.targetType,
         targetSchema: targetless ? z.undefined() : selectedTarget,
-        resultSchema: objectValidator<PanelReadOperationResult>(operation.resultSchema),
+        resultSchema: owner.resultSchemas?.[operation.id] ?? objectValidator<PanelReadOperationResult>(operation.resultSchema),
         execute: operation.calls!.reads![operation.call.name],
       };
     }
@@ -644,7 +660,10 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
           const body = bodyFor(operation, host.locale, call.target ?? null, call.input);
           let data: unknown;
           if (request.httpErrors === "ownerCode") {
-            data = await ownerCodeRead(host, request.path, body, request.authErrors);
+            const unavailable = request.unavailableOn5xx;
+            data = await ownerCodeRead(host, request.path, body, request.authErrors, unavailable && {
+              code: unavailable.code, message: operation.text(host.locale, unavailable.messageKey),
+            });
           } else {
             const response = await ownerPost(host, request.path, body, readResultEnvelopeSchema, undefined, undefined, request.authErrors);
             if (!response.success)
@@ -677,7 +696,7 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
   const nativeInput = operation.call && owner.inputSchemas?.[operation.id];
   const inputSchema = nativeInput ?? declaredInputSchema();
   const uploads = operation.kind === "action" && !operation.batch ? operation.uploads : undefined;
-  const resultSchema = objectValidator(operation.resultSchema);
+  const resultSchema = (operation.call && owner.resultSchemas?.[operation.id]) || objectValidator(operation.resultSchema);
   const execute = async (host: PanelOperationHost, target: PanelOperationTarget | null, input: Record<string, unknown>,
     intentId: string, basis?: RuntimeJsonValue, option?: boolean) => {
     if (special) {
@@ -697,6 +716,7 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
   };
   const write = {
     ...base, inputSchema, resultSchema, effect: "write" as const,
+    candidatePreview: operation.candidatePreview,
     inspectImpact: special ? { handlerRef: `${operation.id}.inspect-impact`, inspect: special.inspect } : declaredImpact(operation),
     execute,
   };

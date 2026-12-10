@@ -244,6 +244,8 @@ POST /internal/panel/business-knowledge/inspect-delete	login-or-service-token	do
 POST /internal/panel/business-knowledge/prepare-approval	login-or-service-token	domain-operation:business-knowledge.read
 POST /internal/panel/business-knowledge/record	login-or-service-token	domain-operation:business-knowledge.read
 POST /internal/panel/business-knowledge/save	login-or-service-token	domain-operation:business-knowledge.change
+POST /internal/panel/function/explain-draft	login-or-service-token	handler-owned
+POST /internal/panel/function/save	login-or-service-token	handler-owned
 POST /internal/panel/vector-rebuild/impact	login-or-service-token	handler-owned
 POST /internal/platform/applications/{id}/entry-resolution	login-or-service-token	service-token-and-user
 POST /internal/platform/applications/{id}/source-publication	login-or-service-token	service-token-and-user

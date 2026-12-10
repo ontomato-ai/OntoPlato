@@ -3,7 +3,7 @@ import { panelReadParameterSchemas, type PanelRecord } from "@ontomato/contracts
 import { RECENT_VISIT } from "@ontomato/contracts/platform-object-types";
 import { resolveLocale, tForLocale } from "../../i18n";
 import { APPLICATION_NAVIGATION_READ, applicationNavigationFactsSchema } from "../product-panels/application-catalogue";
-import { formatShortDateTime } from "../product-panels/agent-session-panel";
+import { formatShortDateTime } from "../assistant/session-display";
 import { ownerReadRegistration, type RegisteredDataReadRegistration } from "../product-panels/registered-data-read";
 import { personalWorkspaceStore } from "./store";
 
