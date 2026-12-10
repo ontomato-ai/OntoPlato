@@ -21,7 +21,7 @@ import type { OntologyElementRef } from "@ontomato/contracts/product-panels";
 import { dataAdaptersServerOperations } from "../admin/data-adapters-panel";
 import { modelSettingsServerOperations } from "../admin/model-settings-panel";
 import { externalMcpServerOperations } from "../mcp/external-mcp-panel";
-import { feedbackExportOperation } from "../admin/feedback-panel-reads";
+import { feedbackExportOwner } from "../admin/feedback-export-operation";
 import { m6ServerOperations } from "../action/panel-operations";
 import { agentDefinitionOperations } from "./agent-definition-operations";
 import { m7ServerOperations } from "../business-knowledge/panel-operations";
@@ -256,6 +256,7 @@ const operationOwners: OperationOwner[] = [
   { operations: ownerOperationCatalog.operations, text: operationTextFor(ownerOperationCatalog.locales) },
   favoriteOperationOwner,
   objectDetailOperationOwner,
+  feedbackExportOwner,
 ];
 
 const registrations: readonly PanelServerOperation[] = [
@@ -268,7 +269,6 @@ const registrations: readonly PanelServerOperation[] = [
   ...m6ServerOperations,
   ...m7ServerOperations,
   ...skillServerOperations,
-  feedbackExportOperation,
   skillExportOperation,
   ...ontologyModelServerOperations,
   ...agentSessionServerOperations,
