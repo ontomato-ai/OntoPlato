@@ -384,7 +384,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'update:modelValue', v: string): void
   (e: 'send'): void
-  (e: 'platformSend'): void
   (e: 'queue'): void
   (e: 'stop'): void
   (e: 'uploadFiles', files: File[]): void

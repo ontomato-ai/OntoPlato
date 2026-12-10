@@ -537,7 +537,6 @@
           :mention-resource-total="mentionResourceTotal"
           :mention-resource-page-size="mentionResourcePageSize"
           @send="onSend"
-          @platformSend="sendToPlatformAgent"
           @queue="onQueue"
           @stop="$emit('stop')"
           @upload-files="$emit('uploadFiles', $event)"
@@ -585,7 +584,6 @@ import HarnessApiCredentialCard from './HarnessApiCredentialCard.vue'
 import AiWorkspaceEmptyState from './AiWorkspaceEmptyState.vue'
 import AiQuickActions from './AiQuickActions.vue'
 import AiUsageStats from './AiUsageStats.vue'
-import { useProjectStore } from '@/stores/project'
 import ArtifactGroupCard from './ArtifactGroupCard.vue'
 import { formatAppTime, parseAppTimestamp } from '@/utils/time.js'
 import { resolveAiReplyDuration } from '@/utils/aiReplyDuration.js'
@@ -824,39 +822,12 @@ const chatScrollSignature = computed(() => {
 })
 
 /**
- * 普通对话留在本产品里。早先融合期把每条消息转交给平台会话，导致"发一条就弹平台层"；
- * 中栏既然是本产品对话，就不能在发送时改换界面。真正需要平台能力的入口（知识点、治理）
- * 由明确的手势触发，见面板的 datagov:knowledge-draft。
+ * 对话只在本产品内进行：发送、知识提取、访谈都不再转交平台会话。
+ * 平台入口统一放在平台自己的导航里，应用内不再二次跳转。
  */
-const handOffToPlatform = import.meta.env.VITE_DATAGOV_CHAT_HANDOFF === '1'
-
-/**
- * 明确的手势才进平台会话：普通发送留在本产品，这里由输入区的"平台智能体"按钮触发。
- */
-const projectStore = useProjectStore()
-
-function sendToPlatformAgent() {
-  const content = input.value.trim()
-  const embed = typeof window === 'undefined' ? null : window.__DATAGOV_EMBED_CONTEXT__
-  if (!content || !embed?.token || !embed?.origin || window.parent === window) return
-  // 带上去重后的项目上下文：平台侧据此知道读者在哪个项目里提问，避免答非所问。
-  const project = projectStore.currentProject
-  const projectId = Number(project?.id || props.projectId || 0)
-  const projectName = project?.name ? String(project.name) : ''
-  const prefix = projectId ? `[当前项目：${projectName || '未命名'}（id=${projectId}）]\n` : ''
-  window.parent.postMessage({ type: 'datagov:chat-open', token: embed.token, prompt: prefix + content }, embed.origin)
-  input.value = ''
-  hasAutoPrefillDraft.value = false
-}
 function onSend() {
   const content = input.value.trim()
   const embed = typeof window === 'undefined' ? null : window.__DATAGOV_EMBED_CONTEXT__
-  if (handOffToPlatform && embed?.token && embed?.origin && content && !waitingForUserInput.value && window.parent !== window) {
-    window.parent.postMessage({ type: 'datagov:chat-open', token: embed.token, prompt: content }, embed.origin)
-    input.value = ''
-    hasAutoPrefillDraft.value = false
-    return
-  }
   if (waitingForUserInput.value) {
     const payload = buildUserInputResumePayload(content, props.agentState?.interrupt)
     if (!payload) return

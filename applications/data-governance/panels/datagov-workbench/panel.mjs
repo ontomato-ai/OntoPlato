@@ -6,12 +6,6 @@ import { mountPanel, usePanelContext } from "@ontomato/sdk/panel";
 // the domain, and the application admission never reach the embedded page.
 const GOVERNANCE_AGENT_ID = "2d8d0066-b9f4-578a-8799-ef10197f931f";
 
-const KNOWLEDGE_DRAFTS = new Map([
-  ['document', '我想从资料提取知识。请先让我添加文档或粘贴原文，再提取候选条目，逐条列出原文依据与来源。先供我审阅，不要自动导入或发布。'],
-  ['datasource', '我想从当前域已授权的数据源提取知识。请先确认数据源和范围，然后给出带证据的候选条目，先供我审阅，不要自动导入或发布。'],
-  ['interview', '请逐题访谈梳理业务需求。只生成带依据的候选知识，先供我审阅，不要自动导入或发布。'],
-]);
-
 await mountPanel({
   setup() {
     const panel = usePanelContext();
@@ -101,12 +95,6 @@ await mountPanel({
           clearTimeout(timer);
           phase.value = "ready";
           break;
-        case "datagov:knowledge-draft": {
-          const prefill = KNOWLEDGE_DRAFTS.get(data.action);
-          if (!prefill) return;
-          openChat(new URLSearchParams({ agentId: GOVERNANCE_AGENT_ID, agentKind: "knowledge-governance", prefill }));
-          break;
-        }
         case "datagov:chat-open": {
           const prompt = typeof data.prompt === "string" ? data.prompt.slice(0, 4000).trim() : "";
           if (!prompt) return;

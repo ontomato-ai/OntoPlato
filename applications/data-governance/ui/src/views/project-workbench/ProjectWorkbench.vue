@@ -111,7 +111,6 @@ import WorkbenchModuleToolbar from './components/WorkbenchModuleToolbar.vue'
 import KnowledgeExtractionEntryModal from './WorkbenchKnowledgeExtractionEntryModal.vue'
 import SemanticGraph2D from '@/components/SemanticGraph2D.vue'
 import { handleKnowledgeExtractionWorkbenchStart } from '@/utils/knowledgeExtractionWorkbench'
-import { requestOntoPlatoKnowledge } from '@/utils/ontoplatoKnowledgeHandoff.js'
 import { deleteKnowledgeAssets } from './knowledgeAssetBatchDelete'
 import {
   defaultLeftPanelState,
@@ -8711,13 +8710,7 @@ function handleTreeAction(action) {
 }
 
 function handleKnowledgeAction(action, node = null) {
-  if (import.meta.env.VITE_DATAGOV_SHELL === 'ontoplato') {
-    const target = { 'upload-document': 'document', 'create-extraction': 'datasource', 'start-interview': 'interview', 'reextract-uploaded-file': 'document' }[action]
-    if (target) {
-      if (!requestOntoPlatoKnowledge(target)) message.warning(t('请从 OntoPlato 应用广场打开数据治理，再进入知识提取。'))
-      return
-    }
-  }
+  // 知识资产是本产品的模块：提取、访谈和再提取都在这里完成，不再转交平台会话。
   if (action === 'open-industry-packs') {
     openIndustryKnowledgePackModal()
     return

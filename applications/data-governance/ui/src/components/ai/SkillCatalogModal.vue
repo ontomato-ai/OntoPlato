@@ -46,13 +46,22 @@ async function openSkillDetail(skill: any) {
   }
 }
 
-function openPlatformSkillLibrary() {
+function platformOrigin() {
+  // 优先用宿主注入的来源；同源部署下再尝试读 parent（跨域会抛异常）。
+  const embed = window.__DATAGOV_EMBED_CONTEXT__
+  if (embed?.origin) return embed.origin
   try {
-    const origin = window.parent && window.parent !== window ? window.parent.location.origin : window.location.origin
-    window.open(origin + '/#/ontology/skills', '_blank', 'noopener,noreferrer')
-  } catch {
-    window.open('/#/ontology/skills', '_blank', 'noopener,noreferrer')
-  }
+    if (window.parent && window.parent !== window) return window.parent.location.origin
+  } catch { /* 跨域读不到 */ }
+  return window.parent === window ? window.location.origin : ''
+}
+
+const canOpenPlatformSkillLibrary = computed(() => Boolean(platformOrigin()))
+
+function openPlatformSkillLibrary() {
+  const origin = platformOrigin()
+  if (!origin) return
+  window.open(origin + '/#/ontology/skills', '_blank', 'noopener,noreferrer')
 }
 
 const EDIT_CLICK_COUNT = 5
@@ -251,7 +260,7 @@ watch([filteredSkills, pageSize], () => {
         />
         <div class="catalog-toolbar-right">
           <a-button
-            v-if="fusionShell"
+            v-if="fusionShell && canOpenPlatformSkillLibrary"
             type="link"
             size="small"
             class="platform-skill-link"
