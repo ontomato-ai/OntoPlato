@@ -1,12 +1,16 @@
 <template>
-  <a-modal
+  <a-drawer
     :open="open"
     :title="isEditing ? '编辑目标系统' : '添加目标系统'"
-    :width="modalWidth"
-    :confirm-loading="saving"
-    @cancel="close"
+    placement="right"
+    :width="'100%'"
+    :mask="false"
+    :closable="true"
+    :body-style="{ padding: '16px 16px 0' }"
+    root-class-name="sync-target-drawer"
+    @close="close"
   >
-    <a-form class="sync-target-install-form" layout="vertical">
+    <a-form class="sync-target-install-form sync-target-install-form--panel" layout="vertical">
       <div class="sync-target-install-layout">
         <aside class="sync-target-install-aside">
           <section class="sync-target-type-picker">
@@ -303,7 +307,7 @@
         </div>
       </div>
     </template>
-  </a-modal>
+  </a-drawer>
 </template>
 
 <script setup>
@@ -324,7 +328,6 @@ const props = defineProps({
 })
 const emit = defineEmits(['update:open', 'saved'])
 const isEditing = computed(() => Boolean(props.target?.id))
-const modalWidth = computed(() => Math.max(620, Math.min(960, (window.innerWidth || 960) - 24)))
 
 const TYPE_DEFINITIONS = [
   {
@@ -1293,5 +1296,17 @@ watch(() => props.open, (open) => {
   .add-target-index-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* 面板内抽屉：宽度跟随面板，内容限宽居中，避免与面板底色形成多层灰 */
+.sync-target-install-form--panel {
+  max-width: 960px;
+  margin: 0 auto;
+}
+:deep(.sync-target-drawer .ant-drawer-body) {
+  background: #fff;
+}
+:deep(.sync-target-drawer .ant-drawer-header) {
+  border-bottom: 1px solid #e3e3e3;
 }
 </style>

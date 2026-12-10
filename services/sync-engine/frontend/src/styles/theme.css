@@ -377,3 +377,17 @@ html:hover {
     max-width: calc(100vw - 24px);
   }
 }
+
+/* 融合面板内弹框（2026-12-10）：面板本身就是一块灰色画布，弹框再叠一层遮罩会变成
+   "面板灰 + 遮罩灰 + 白弹框" 的三层观感。这里去掉遮罩并把宽度限制在面板内，
+   让弹框直接浮在内容上；需要铺满面板的编辑流程改用抽屉（见 AddTargetModal）。 */
+.ant-modal-mask {
+  background: transparent !important;
+}
+.ant-modal {
+  max-width: calc(100vw - 24px);
+  padding-bottom: 0;
+}
+.ant-modal .ant-modal-content {
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+}
