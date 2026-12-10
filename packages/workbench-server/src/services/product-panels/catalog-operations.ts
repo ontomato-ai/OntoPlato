@@ -31,6 +31,7 @@ import { BackendResponseError } from "../../utils/backend-client";
 import { zodIssuesToFieldErrors } from "../../utils/zod-field-errors";
 import { createLogger } from "../../logging/logger";
 import { tForLocale } from "../../i18n";
+import { productCatalogOperationText } from "./catalog-operation-locales";
 import { defaultAgentSchema } from "@ontomato/contracts/default-agent";
 import { applicationCatalogueClient, applicationDraftIdSchema, formatApplicationOpeningAccess } from "./application-catalogue";
 import {
@@ -205,7 +206,7 @@ function deleteProductImpact(kind: "panel" | "projection", collection: string): 
         : (await readCurrentProjection(owner, credentials, primaryKey)).name;
       const usage = await currentProductUsedBy(owner, credentials, kind, primaryKey);
       const word = (key: string, params: Record<string, string | number>) =>
-        tForLocale(locale ?? credentials.locale, `panels.productCatalog.${key}`, params);
+        productCatalogOperationText(locale ?? credentials.locale, `panels.productCatalog.${key}`, params);
       const objects = usage.panels.map(({ id, name }) => ({ target: { objectType: PRODUCT_PANEL, primaryKey: id }, label: name }));
       if ("applicationEntries" in usage) {
         for (const entry of usage.applicationEntries) {
