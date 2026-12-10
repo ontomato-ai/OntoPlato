@@ -550,6 +550,7 @@ function formatTime(ts: string) {
 .conv-archived-restore:hover { background: #e0e7ff; }
 .conv-empty { padding: 24px 12px; text-align: center; color: #94a3b8; font-size: 13px; }
 @keyframes conv-status-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+
 </style>
 
 
@@ -640,7 +641,7 @@ function formatTime(ts: string) {
 .conv-item-title.is-unread,
 .conv-item.active .conv-item-title {
   font-weight: 400 !important;
-  color: #334155 !important;
+  color: #080808 !important;
 }
 </style>
 
@@ -789,6 +790,82 @@ function formatTime(ts: string) {
 @media (prefers-reduced-motion: reduce) {
   .conv-status-dot.conv-status-running { animation: none; }
 }
+
+/* 对齐 OntoPlato 规范与运维诊断左栏风格（14px 标题，#080808 纯正字色，#666666 / #999999 次级文字） */
+.conv-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+.conv-item:hover {
+  background: rgba(0, 0, 0, 0.04);
+}
+.conv-item.active {
+  background: rgba(0, 0, 0, 0.07);
+  border-color: transparent;
+  color: #080808;
+}
+.conv-item-title {
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 400;
+  color: #080808;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.conv-item.active .conv-item-title {
+  font-weight: 600;
+}
+.conv-item-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  color: #999999;
+}
+.conv-new-btn--wide {
+  width: 100%;
+  height: 34px;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  background: #ffffff;
+  border: 1px solid #e3e3e3;
+  color: #080808;
+  border-radius: 6px;
+  box-shadow: none;
+  cursor: pointer;
+}
+.conv-new-btn--wide:hover {
+  background: rgba(0, 0, 0, 0.04);
+  border-color: #d1d5db;
+}
+.conv-new-btn--wide svg {
+  color: #0869ed;
+}
+.conv-head-btn--ghost {
+  color: #666666;
+}
+.conv-head-btn--ghost:hover {
+  background: rgba(0, 0, 0, 0.05);
+  color: #080808;
+}
+
 </style>
+
 
 

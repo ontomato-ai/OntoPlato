@@ -3975,31 +3975,65 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
   color: #4338ca;
 }
 .shell-left--ontoplato {
-  background: #f6f6f6;
+  background: #f8f8f8;
+  border-right: 1px solid #e3e3e3;
 }
 .fusion-rail-title {
   flex: 0 0 auto;
-  padding: 16px 20px 8px;
+  padding: 14px 16px 8px;
   margin: 0;
-  color: #111827;
-  font-size: 18px;
+  color: #080808;
+  font-size: 16px;
   font-weight: 600;
   line-height: 24px;
+  letter-spacing: -0.01em;
 }
 .shell-left--ontoplato .shell-menu {
-  padding: 8px 10px;
+  padding: 6px 8px;
+  gap: 2px;
 }
 .shell-left--ontoplato .shell-menu-row {
-  min-height: 36px;
-  border-radius: 8px;
+  min-height: 34px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 6px;
+  color: #080808;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 22px;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.shell-left--ontoplato .shell-menu-item {
+  color: inherit;
+  font-size: 14px;
+  font-weight: inherit;
+  gap: 8px;
+}
+.shell-left--ontoplato .shell-menu-item-icon {
+  font-size: 16px;
+  color: #666666;
+  flex-shrink: 0;
+}
+.shell-left--ontoplato .shell-menu-row:hover {
+  background: rgba(0, 0, 0, 0.04);
+  color: #080808;
+}
+.shell-left--ontoplato .shell-menu-row:hover .shell-menu-item-icon {
+  color: #080808;
 }
 .shell-left--ontoplato .shell-menu-row.active,
 .shell-left--ontoplato .shell-menu-row.active .shell-menu-item {
-  background: #e9e9e9;
-  color: #111827;
+  background: rgba(0, 0, 0, 0.07);
+  color: #080808;
+  font-weight: 600;
 }
 .shell-left--ontoplato .shell-menu-row.active .shell-menu-item-icon {
-  color: var(--color-accent);
+  color: #080808;
+}
+.shell-left--ontoplato .shell-menu-count {
+  color: #999999;
+  font-size: 12px;
+  margin-left: 4px;
 }
 
 .project-menu {
