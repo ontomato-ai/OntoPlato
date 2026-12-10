@@ -1472,7 +1472,7 @@ it("reads AgentDefinition form and createForm from one admitted second batch", a
     { status: "ready", payload: { editable: false, canSetExecutionUser: false, modelChoices } },
     { status: "ready", payload: { retriever: {
       id: RETRIEVAL_AGENT_ID, kind: "retrieval", name: "retriever", applicationId: null, modelSelection: { modelId: null }, editable: false,
-    }, modelChoices } },
+    }, modelChoices, definition: { systemPrompt: "Retrieve", skills: [], delegationTargets: [] } } },
     { status: "ready", payload: { canSetExecutionUser: true, modelChoices } },
     { status: "forbidden", error: "View revoked" },
     { status: "forbidden", error: "Create revoked" },
@@ -1725,6 +1725,35 @@ it("uses the P1 skill editor decision for a draft and the stored agent before re
     );
     expect(agent).toHaveBeenCalledWith(agentId, viewer);
     expect(catalog).toHaveBeenCalledTimes(2);
+  } finally {
+    agent.mockRestore();
+    catalog.mockRestore();
+  }
+});
+
+it("asks the retriever's own policy facts for its skills and resolves its system skills as its own", async () => {
+  const agent = vi.spyOn(await import("../../assistant/definitions"), "readAgentDefinitionRow");
+  const reserved = { namespace: { kind: "provider" as const, provider: "platform" }, name: "ontoplato-data-retrieval" };
+  const catalog = vi.spyOn(await import("../../assistant/skills"), "assistantSkillCatalog").mockResolvedValue({ skills: [{
+    skill: reserved, title: "Data retrieval", description: "Deliver datasets", unavailable: { reason: "Reserved for system agents" },
+  }] });
+  try {
+    mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry }] });
+    mocks.resolve.mockResolvedValueOnce({ inputs: {}, projection: {} });
+    mocks.prepare.mockResolvedValueOnce({
+      declaration: { result: "panelOptionList" }, selection: { typeId: SKILL, method: "resolve" },
+      params: { agentTarget: RETRIEVAL_AGENT_ID, values: [reserved] },
+    });
+    mocks.read.mockResolvedValueOnce({ viewer, results: [{ status: "ready", payload: { allowed: true } }] });
+    const plan = await prepareRegisteredDataReads(credentials, [request]);
+    const [read] = await runPreparedDataReads(credentials, plan);
+    expect(read).toMatchObject({ status: "ready", value: { options: [{ value: reserved, label: "Data retrieval" }] } });
+    expect((read as { value: { options: object[] } }).value.options[0]).not.toHaveProperty("unavailable");
+    expect(mocks.read.mock.lastCall?.[1].map(({ call }: JavaPanelRead) => call)).toEqual([{ type: SKILL, name: "editorAccess", parameters: {
+      agentTarget: RETRIEVAL_AGENT_ID, target: { kind: "AGENT", id: RETRIEVAL_AGENT_ID, domainId: viewer.domainId },
+      ownerFacts: { ownerId: null, state: "PUBLISHED" },
+    } }]);
+    expect(agent).not.toHaveBeenCalled();
   } finally {
     agent.mockRestore();
     catalog.mockRestore();

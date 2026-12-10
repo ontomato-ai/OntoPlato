@@ -1,4 +1,5 @@
 import { panelReadParameterSchemas } from "@ontomato/contracts/panel-projection";
+import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { skillEditorAccessDecisionSchema, skillEditorAccessRequestSchema } from "@ontomato/contracts/skill-editor-access";
 import { SKILL } from "@ontomato/contracts/platform-object-types";
 import { z } from "zod";
@@ -28,10 +29,13 @@ export const skillDataReadRegistrations: RegisteredDataReadRegistration[] = [
   ...(["options", "resolve"] as const).map(method =>
     ownerReadRegistration(SKILL, method, async ({ owner, credentials, params }) => {
       const agentTarget = panelReadParameterSchemas.agentSkillTarget.parse(params.agentTarget);
-      const row = agentTarget === "draft" ? undefined : await readAgentDefinitionRow(agentTarget, owner);
-      const parameters = skillEditorAccessRequestSchema.parse({ agentTarget, ...row && agentObject(row) });
+      // The retriever is defined by the ontology service, not stored here; its policy facts are its fixed ones.
+      const retriever = agentTarget === RETRIEVAL_AGENT_ID;
+      const row = agentTarget === "draft" || retriever ? undefined : await readAgentDefinitionRow(agentTarget, owner);
+      const target = retriever ? agentObject({ id: agentTarget, domain_id: owner.domainId, owner_id: null }) : row && agentObject(row);
+      const parameters = skillEditorAccessRequestSchema.parse({ agentTarget, ...target });
       // A system agent holds skills reserved for system agents; they are its own, not unavailable to it.
-      const systemAgent = row !== undefined && (isAppBuilderKind(row.kind) || isOpsDiagnosisKind(row.kind));
+      const systemAgent = retriever || (row !== undefined && (isAppBuilderKind(row.kind) || isOpsDiagnosisKind(row.kind)));
       return {
         call: { type: SKILL, name: "editorAccess", parameters },
         present(payload: unknown) {
