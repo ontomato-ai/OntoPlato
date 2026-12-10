@@ -4,6 +4,7 @@ import { panelObjectIdentitySchema } from "./panel-manifest";
 import { panelCompletedOperationSchema, panelOperationAffectedSchema } from "./panel-operations";
 import { z } from "zod";
 import { pageSkillContextSchema } from "./page-context";
+import { agentAttachmentSupportSchema, userAttachmentsSchema } from "./user-attachments";
 import {
   runtimeMessageRecordSchema,
   runtimeRunSnapshotSchema,
@@ -40,6 +41,7 @@ export const agentHostAgentSchema = z
     applicationId: z.string().nullable(),
     kind: runtimeKeySchema.optional(),
     workspaceBound: z.boolean().optional(),
+    attachments: agentAttachmentSupportSchema,
   })
   .strict();
 export const agentHostAgentListSchema = z
@@ -172,8 +174,12 @@ export const agentHostSendRequestSchema = z
     pageSkillContext: pageSkillContextSchema.optional(),
     /** Structured variables supplied by an external workflow or integration. */
     variables: z.record(z.unknown()).optional(),
+    /** Files already uploaded to this conversation's `inputs/`, sent with the message. */
+    attachments: userAttachmentsSchema.optional(),
   })
-  .strict().refine(value => value.selectedOption === undefined || value.replyTo !== undefined, "A selection requires replyTo");
+  .strict()
+  .refine(value => value.selectedOption === undefined || value.replyTo !== undefined, "A selection requires replyTo")
+  .refine(value => value.attachments === undefined || value.replyTo === undefined, "An answer to a question carries no attachments");
 export const agentHostSendResultSchema = z
   .object({ delivery: agentInputDeliverySchema, input: agentHostMessageSchema, snapshot: agentHostRunSnapshotSchema.nullable(), pendingQuestions: z.array(agentPendingQuestionSchema), replayed: z.boolean() })
   .strict();
