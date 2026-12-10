@@ -5,6 +5,7 @@
     "hours": "{h} 時間 {m} 分"
   },
   "runStatus": {
+    "queued": "キュー待ち",
     "running": "実行中",
     "completed": "完了",
     "workflowStarted": "ワークフローを開始しました",

@@ -6,7 +6,7 @@ import runTextAr from "../resources/schedule-run-lang/ar.json";
 import runTextFr from "../resources/schedule-run-lang/fr.json";
 import runTextDe from "../resources/schedule-run-lang/de.json";
 import runTextIt from "../resources/schedule-run-lang/it.json";
-import type { PlatformSchedulePauseReason, PlatformTaskFrequency } from "@ontomato/contracts/platform-schedules";
+import type { PlatformSchedulePauseReason, PlatformTaskFrequency, PlatformTaskRun } from "@ontomato/contracts/platform-schedules";
 import type { ZodFieldRule } from "@ontomato/contracts/zod-field-rules";
 import { weekdayName } from "./frequency";
 
@@ -77,7 +77,7 @@ export interface ScheduledTaskPanelText {
     inputs: string; requester: string; requesterHelp: string; goalText: string;
   };
   panelRunStarted: string;
-  runStatus: { running: string; completed: string; workflowStarted: string; failed: string; skipped: string; cancelled: string };
+  runStatus: Record<PlatformTaskRun["status"] | "workflowStarted", string>;
 }
 
 /** Exposes the same owner messages in the Node locale pack's flat format. */

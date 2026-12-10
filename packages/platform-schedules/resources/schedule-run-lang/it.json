@@ -5,6 +5,7 @@
     "hours": "{h} h {m} min"
   },
   "runStatus": {
+    "queued": "In coda",
     "running": "In corso",
     "completed": "Completata",
     "workflowStarted": "Workflow avviato",

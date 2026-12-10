@@ -5,6 +5,7 @@
     "hours": "{h} Std. {m} Min."
   },
   "runStatus": {
+    "queued": "In der Warteschlange",
     "running": "Läuft",
     "completed": "Abgeschlossen",
     "workflowStarted": "Workflow gestartet",

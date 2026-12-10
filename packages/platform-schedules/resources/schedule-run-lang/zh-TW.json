@@ -5,6 +5,7 @@
     "hours": "{h} 小時 {m} 分"
   },
   "runStatus": {
+    "queued": "已排入佇列",
     "running": "執行中",
     "completed": "完成",
     "workflowStarted": "已啟動流程",

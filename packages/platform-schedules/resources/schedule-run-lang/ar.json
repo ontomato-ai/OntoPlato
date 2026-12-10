@@ -5,6 +5,7 @@
     "hours": "{h} س {m} د"
   },
   "runStatus": {
+    "queued": "في قائمة الانتظار",
     "running": "قيد التشغيل",
     "completed": "مكتمل",
     "workflowStarted": "تم بدء سير العمل",
