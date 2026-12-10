@@ -3,7 +3,7 @@ import type { DomainComponentRuntime } from "@ontomato/contracts/domain-componen
 import { effectScope, h, ref, type Component, type Ref, type VNode, type Slots } from "vue";
 import type { PanelManifest, PanelMemberPath } from "@ontomato/contracts/panel-manifest";
 import type { ProductPanelNestedReadRequest } from "@ontomato/contracts/panel-host";
-import type { DirectPanelMount as HostDirectPanelMount, DirectPanelRun } from "@ontomato/platform-shell";
+import type { DirectPanelMount as HostDirectPanelMount, DirectPanelRun } from "./direct-host";
 import {
   createDirectPanelInstance, type DirectPanelInstance, type DirectPanelInstanceOptions, type DirectProjectionReadOptions,
   type MemberInputs,

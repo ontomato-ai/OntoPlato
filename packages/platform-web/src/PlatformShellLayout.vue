@@ -25,7 +25,7 @@ import type { PlatformBrand } from "@ontomato/platform-shell";
 import { isPanelApplication } from "@ontomato/contracts/platform-identity";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import { builtinApplicationForPath, panelEntryApplication, resetApplicationCatalog, useApplicationCatalog } from "./catalog";
-import { ApiRequestError, nodeApiRequest } from "@ontomato/workbench-ui";
+import { ApiRequestError, nodeApiRequest } from "@ontomato/platform-core";
 import { resolveApplicationEntry } from "./panel-host";
 import { serveOpenedEntry } from "./panel-entries";
 import { appAt } from "./apps";

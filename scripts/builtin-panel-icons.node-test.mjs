@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { builtinPanelIconReport } from "./builtin-panel-icons.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const { hasAppIcon } = await import(pathToFileURL(join(ROOT, "packages/platform-shell/src/icons.ts")).href);
+const { hasAppIcon } = await import(pathToFileURL(join(ROOT, "packages/foundation-ui/src/icons/icons.ts")).href);
 
 test("every shipped builtin panel static icon is in the platform icon set", () => {
   const report = builtinPanelIconReport({

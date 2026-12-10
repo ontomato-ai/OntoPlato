@@ -28,6 +28,7 @@ import { objectDetailOperationOwner } from "./object-detail-operation-owner";
 import { agentSessionOperationOwner } from "../assistant/session-operation-owner";
 import { platformHomeOperationOwner } from "../platform-home/panel-operations";
 import { ownerOperationCatalog } from "./owner-operation-catalog";
+import { deletePublishedApplicationOperation } from "./application-delete-operation";
 import { declaredServerOperation } from "./declared-operation-executor";
 import { operationTextFor, type BoundOperation, type OperationOwner } from "./owner-operation";
 import { governanceCompositeReads } from "../governance/composite-operation-reads";
@@ -66,7 +67,7 @@ export interface PanelOperationHost {
   skillView?: AssistantSkillView;
   locale?: string;
   requestWorkbench(path: string, init: NonNullable<Parameters<typeof fetch>[1]>): Promise<Response>;
-  request(path: string, init: NonNullable<Parameters<typeof fetch>[1]>): Promise<Response>;
+  request(path: string, init: NonNullable<Parameters<typeof fetch>[1]>, as?: "initiator"): Promise<Response>;
 }
 
 /** A record an operation's availability is decided for, or null for an operation without a target. */
@@ -263,13 +264,15 @@ const operationOwners: OperationOwner[] = [
   skillOperationOwner,
 ];
 
+const specialWrites = new Map([["deletePublishedApplication", deletePublishedApplicationOperation]]);
+
 const registrations: readonly PanelServerOperation[] = [
   ...agentDefinitionOperations,
   ...dataAdaptersServerOperations,
   ...modelSettingsServerOperations,
   ...m5ServerOperations,
   ...productCatalogServerOperations,
-  ...operationOwners.flatMap(owner => owner.operations.map(operation => declaredServerOperation(operation, owner, governanceCompositeReads))),
+  ...operationOwners.flatMap(owner => owner.operations.map(operation => declaredServerOperation(operation, owner, governanceCompositeReads, specialWrites))),
   ...opsDiagnosisServerOperations,
 ];
 const jsonSchema = (schema: z.ZodTypeAny) => cachedZodToJsonSchema(schema, { effectStrategy: "input" });

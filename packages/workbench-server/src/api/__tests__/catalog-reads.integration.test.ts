@@ -21,15 +21,13 @@ import { panelManifestSchema } from "@ontomato/contracts/panel-manifest";
 import { ensurePanelOperationsSchema } from "../../infrastructure/postgres-migrations/20261118-panel-operations/schema";
 import { ensureDomainComponentsSchema } from "../../infrastructure/postgres-migrations/20261122-domain-components/schema";
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
-import { en } from "../../i18n/locales/en";
 import { overrideContentPaths } from "../../content/layout";
 import { config } from "../../config/application";
 import { createProductPanelReadAdapter, createProductProjectionReadAdapter } from "../../services/product-panels/catalog-reads";
 import { readCurrentProjection } from "../../services/product-panels/current";
 import { mountEntryDependencyOwner } from "../../__tests__/fixtures/entry-dependency-owner";
-import type { applicationCatalogueClient } from "../../services/product-panels/application-catalogue";
+import { operationHost } from "../../services/product-panels/operation-host";
 
-type OpeningAccess = Awaited<ReturnType<ReturnType<typeof applicationCatalogueClient>["create"]>>;
 
 const state = vi.hoisted(() => ({
   pool: undefined as pg.Pool | undefined,
@@ -217,23 +215,20 @@ beforeAll(async () => {
         bodySchema: {} },
     } });
   });
-  app.put(["/java/platform/applications/:id/panel-uses", "/java/platform/applications/:id/identity"], (req, res) => {
-    if (req.query.create === "true") {
-      if (createdApplications.has(req.params.id)) {
-        res.status(409).json({ success: false, message: "Application already exists" });
-        return;
-      }
-      createdApplications.add(req.params.id);
-    }
-    writes.push({ path: req.originalUrl, actor: req.header("tk"), body: req.body });
-    if (req.query.create === "true") {
-      const data: { openingAccess: OpeningAccess } = {
-        openingAccess: { granted: ["Reports"], pending: ["Borrowed metric"] },
-      };
-      res.json({ success: true, data });
+  app.post("/java/platform/applications/panel-operation/:operation", (req, res) => {
+    const { target, input } = req.body;
+    const created = target.kind === "draft";
+    const id = created ? target.id ?? input.values.id : target.primaryKey;
+    if (created && createdApplications.has(id)) {
+      res.status(409).json({ kind: "refusal", code: "PRODUCT_WRITE_REFUSED", message: "Application already exists" });
       return;
     }
-    res.json({ success: true });
+    if (created) createdApplications.add(id);
+    writes.push({ path: req.originalUrl, actor: req.header("tk"), body: req.body });
+    res.json({ kind: "success", data: req.params.operation === "save"
+      ? { id, ...(created && { createdId: id }) } : {},
+      ...(created && { message: "Shared with domain members: Reports. These items need an administrator’s approval: Borrowed metric." }),
+    });
   });
   const authenticate: express.RequestHandler = (req, _res, next) => {
     Object.assign(req, owner, { token: req.header("tk") ?? viewer.token });
@@ -443,7 +438,7 @@ it("pages rows sharing one update time by ID so each row appears exactly once an
   }
 });
 
-it("dispatches application reads from current PostgreSQL records and preserves the complete table when an executor changes it", async () => {
+it("reads only visible application entries and submits entry changes under the executor identity", async () => {
   expect(await readCatalogue("apps")).toMatchObject({
     rows: [{ primaryKey: applicationId, className: APPLICATION, fields: { canMaintain: false, entryCount: 1 } }],
   });
@@ -456,8 +451,7 @@ it("dispatches application reads from current PostgreSQL records and preserves t
 
   const actor = { owner, credentials: viewer };
   const executor = { owner, credentials: { token: "executor" } };
-  const unusedRequest = async () => { throw new Error("The application owner has its own HTTP client"); };
-  const host = { initiator: actor, executor, request: unusedRequest, requestWorkbench: unusedRequest };
+  const host = operationHost(actor, undefined, executor);
   const { panelServerOperation } = await import("../../services/product-panels/server-operations");
   const add = panelServerOperation("applications.addEntry");
   if (add.effect !== "write" || add.kind !== "action" || add.targetInput === undefined) throw new Error("Expected a targeted action");
@@ -465,8 +459,8 @@ it("dispatches application reads from current PostgreSQL records and preserves t
   await expect(add.execute(host, { kind: "object", objectType: APPLICATION, primaryKey: applicationId }, { entry: added }, "add"))
     .resolves.toMatchObject({ kind: "success" });
   expect(writes.at(-1)).toEqual({
-    path: `/java/platform/applications/${applicationId}/panel-uses`, actor: "executor",
-    body: { ...entryValues, panelUses: [publicUse, hiddenUse, added] },
+    path: "/java/platform/applications/panel-operation/addEntry", actor: "executor",
+    body: { target: { kind: "object", objectType: APPLICATION, primaryKey: applicationId }, input: { entry: added } },
   });
 });
 
@@ -503,11 +497,10 @@ it("updates only the submitted projection configuration field in PostgreSQL", as
   }));
 });
 
-it.each(["identity", "entries"] as const)("submits only the changed application %s field without losing owner values", async section => {
+it.each(["identity", "entries"] as const)("sends the submitted application %s pointers to the Java owner", async section => {
   const actor = { owner, credentials: viewer };
   const executor = { owner, credentials: { token: "executor" } };
-  const unusedRequest = async () => { throw new Error("The application owner has its own HTTP client"); };
-  const host = { initiator: actor, executor, request: unusedRequest, requestWorkbench: unusedRequest };
+  const host = operationHost(actor, undefined, executor);
   const { panelServerOperation } = await import("../../services/product-panels/server-operations");
   const save = panelServerOperation(`${APPLICATION}.save`);
   if (save.effect !== "write" || save.kind !== "form.save") throw new Error("Expected a form save");
@@ -519,10 +512,8 @@ it.each(["identity", "entries"] as const)("submits only the changed application 
 
   await expect(save.execute(host, target, input, `partial-${section}`)).resolves.toMatchObject({ kind: "success" });
   expect(writes.at(-1)).toEqual({
-    path: `/java/platform/applications/${applicationId}/${section === "identity" ? "identity" : "panel-uses"}`, actor: "executor",
-    body: section === "identity"
-      ? { ...identityValues, names: { ...identityValues.names, en: "Renamed" } }
-      : { ...entryValues, panelUses: [{ ...publicUse, path }, hiddenUse] },
+    path: "/java/platform/applications/panel-operation/save", actor: "executor",
+    body: { target, input },
   });
 });
 
@@ -559,7 +550,8 @@ it("reuses the allocated draft ID and dispatches a create-only application save 
   expect(dispatched.outcome.message).toContain("Reports");
   expect(dispatched.outcome.message).toContain("Borrowed metric");
   expect(writes.at(-1)).toEqual({
-    path: `/java/platform/applications/${draftId}/panel-uses?create=true`, actor: viewer.token, body: initialCreateValues,
+    path: "/java/platform/applications/panel-operation/save", actor: viewer.token,
+    body: { target: { kind: "draft" }, input: args },
   });
   const writesAfterCreation = writes.length;
   expect(await submitApplicationForm({ kind: "draft" }, args)).toMatchObject({ outcome: { kind: "refusal" } });
@@ -578,8 +570,8 @@ it("reads both edit forms for the selected application and accepts only the subm
     values: { names: { en: "Renamed", fr: "Stale form name" } }, submittedFields: ["/names/en"],
   }, "executor")).toMatchObject({ outcome: { kind: "success" } });
   expect(writes.at(-1)).toEqual({
-    path: `/java/platform/applications/${applicationId}/identity`, actor: "executor",
-    body: { ...identityValues, names: { ...identityValues.names, en: "Renamed" } },
+    path: "/java/platform/applications/panel-operation/save", actor: "executor",
+    body: { target, input: { values: { names: { en: "Renamed", fr: "Stale form name" } }, submittedFields: ["/names/en"] } },
   });
 
   const entries = panelReadResultSchemas.panelFormDescription.parse(
@@ -592,8 +584,8 @@ it("reads both edit forms for the selected application and accepts only the subm
     values: { panelUses: [{ path }] }, submittedFields: ["/panelUses/0/path"],
   }, "executor")).toMatchObject({ outcome: { kind: "success" } });
   expect(writes.at(-1)).toEqual({
-    path: `/java/platform/applications/${applicationId}/panel-uses`, actor: "executor",
-    body: { ...entryValues, panelUses: [{ ...publicUse, path }, hiddenUse] },
+    path: "/java/platform/applications/panel-operation/save", actor: "executor",
+    body: { target, input: { values: { panelUses: [{ path }] }, submittedFields: ["/panelUses/0/path"] } },
   });
 
   const reads = formReads.length;

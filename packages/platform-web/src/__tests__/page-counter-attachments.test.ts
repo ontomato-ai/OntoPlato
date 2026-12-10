@@ -11,7 +11,7 @@ const client = vi.hoisted(() => ({
   uploadInput: vi.fn(),
   send: vi.fn(async () => ({})),
 }));
-vi.mock("@ontomato/workbench-ui/features/workbench/assistant-host", () => ({
+vi.mock("@ontomato/platform-core/assistant-host", () => ({
   createAssistantClient: () => client,
   createPreviewAssistantClient: () => client,
 }));

@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import type { PageSkillContext } from "@ontomato/contracts/page-context";
-import { createAssistantClient } from "@ontomato/workbench-ui/features/workbench/assistant-host";
+import { createAssistantClient } from "@ontomato/platform-core/assistant-host";
 
 /*
  * The native conversation area belongs to the agents application, while a page opened beside it keeps its own entrance.

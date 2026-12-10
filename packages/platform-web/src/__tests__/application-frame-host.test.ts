@@ -7,7 +7,7 @@ import { pageCounterKey, type ConversationDisplay, type SessionRunHandlers } fro
 import { AGENT_SESSION } from "@ontomato/contracts/platform-object-types";
 import type { PanelManifest } from "@ontomato/contracts/panel-manifest";
 import { provideApplicationFrame, type DirectPanelRun } from "@ontomato/platform-shell";
-import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { installWorkbenchI18n, workbenchI18n } from "@ontomato/platform-core/i18n";
 import type { PlatformAppDeclaration } from "../apps";
 import type { PanelObjectChange } from "../panel-host";
 
@@ -47,8 +47,8 @@ const conversationUse: ApplicationOpenResponse["use"] = {
   kind: "frame-conversation", defaultAgent: { kind: "preset", agentKind: "ops-diagnosis" }, id: "chat", names: { en: "chat" }, pageKey: "chat", path: "/applications/app-b/chat",
 };
 const runFeed = vi.hoisted(() => ({ subscribe: vi.fn(), detach: vi.fn() }));
-vi.mock("@ontomato/workbench-ui/features/workbench/assistant-host", async (importOriginal) => ({
-  ...await importOriginal<typeof import("@ontomato/workbench-ui/features/workbench/assistant-host")>(),
+vi.mock("@ontomato/platform-core/assistant-host", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@ontomato/platform-core/assistant-host")>(),
   createAssistantClient: () => ({ sessionRuns: { subscribe: runFeed.subscribe } }),
 }));
 

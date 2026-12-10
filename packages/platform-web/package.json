@@ -20,7 +20,7 @@
     "@ontomato/foundation-ui": "workspace:*",
     "@ontomato/ontology-manager": "workspace:*",
     "@ontomato/platform-admin": "workspace:*",
-    "@ontomato/platform-schedules": "workspace:*",
+    "@ontomato/platform-core": "workspace:*",
     "@ontomato/platform-shell": "workspace:*",
     "@ontomato/workbench-ui": "workspace:*",
     "@vue/compiler-dom": "3.5.30",

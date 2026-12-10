@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { registeredContent } from "./builtin-panel-fixture";
 import { createI18n } from "vue-i18n";
-import en from "../../../workbench-ui/src/locales/en";
+import en from "@ontomato/platform-core/locales/en";
 import { computed, createApp, defineComponent, h, onScopeDispose, shallowRef, type App } from "vue";
 import type { AgentSessionHistoryValue, AgentSessionMessageRecord, AgentSessionReplyItem, AgentSessionRunValue } from "@ontomato/contracts/agent-session-read-values";
 import { encodeAgentSessionRunPosition } from "@ontomato/contracts/agent-session-read-values";

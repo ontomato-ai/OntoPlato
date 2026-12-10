@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, useTemplateRef, watch, type PropType } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElPopover } from "element-plus/es/components/popover/index";
-import { curatedIcon } from "@ontomato/platform-shell/icons";
+import { curatedIcon } from "@ontomato/foundation-ui/icons";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { findPanelFormOption, type PanelFormOption } from "@ontomato/contracts/form-fields";
 
