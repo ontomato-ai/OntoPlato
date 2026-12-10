@@ -12,7 +12,7 @@ import type { PanelFormDescription, PanelFormField, PanelFormValues } from "@ont
 import type { PanelOperationOutcome } from "@ontomato/contracts/panel-agent";
 import { FUNCTION } from "@ontomato/contracts/platform-object-types";
 import { randomId } from "@ontomato/contracts/random-id";
-import { mountDirectPanel } from "../../../../../packages/apps-sdk/src/panel/direct-mount";
+import { mountDirectPanel } from "@ontomato/panel-runtime/core/direct-mount";
 import { directRun, noOperations } from "./panel-frame";
 
 /*

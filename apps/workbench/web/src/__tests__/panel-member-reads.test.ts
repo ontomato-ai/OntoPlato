@@ -3,11 +3,11 @@ import { effectScope, nextTick, type ComputedRef } from "vue";
 import type { DirectPanelManifest } from "@ontomato/contracts/panel-manifest";
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
 import { ACTION, BUSINESS_KNOWLEDGE, ONTOLOGY_TYPE, USER } from "@ontomato/contracts/platform-object-types";
-import { createDirectPanelInstance, type MemberDataState, type MemberInputs } from "../../../../../packages/apps-sdk/src/panel/direct";
-import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
+import { createDirectPanelInstance, type MemberDataState, type MemberInputs } from "@ontomato/panel-runtime/core/direct";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import { noOperations } from "./panel-frame";
-import type { PanelMemberReadRequest } from "../../../../../packages/apps-sdk/src/panel/direct";
+import type { PanelMemberReadRequest } from "@ontomato/panel-runtime/core/direct";
 
 /*
  * The member data the reads A registered for the first stage's other panels give components, in the platform's document: the ontology's objects of a chosen type, its graph, a reference's choices and held values,
@@ -186,7 +186,7 @@ it("clears stale ready data and declared read outputs immediately on target swit
 
   const scope = effectScope();
   let headerRecord!: ComputedRef<MemberDataState>;
-  let headerOps!: ComputedRef<import("../../../../../packages/apps-sdk/src/panel/member-operations").MemberOperationsState>;
+  let headerOps!: ComputedRef<import("@ontomato/panel-runtime/core/member-operations").MemberOperationsState>;
   let objectsData!: ComputedRef<MemberDataState>;
   scope.run(() => {
     const headerInputs = () => ({ target: instance.state.values.value.selectedTypeRef ?? null }) as MemberInputs;

@@ -7,9 +7,6 @@ type ReExplainJobOutcome =
   | { kind: "success"; data: RuntimeJsonObject }
   | { kind: "failure"; code: string; message: string };
 
-export const reExplainInputSchema = z.object({
-  missingOnly: z.boolean().optional(),
-}).strict();
 const reExplainFailureSchema = z.object({
   id: z.string().optional(),
   name: z.string().optional(),

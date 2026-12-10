@@ -1,5 +1,6 @@
 import { createServer, type Server } from "node:http";
 import express from "express";
+import { v5 as uuidv5 } from "uuid";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi, type MockInstance } from "vitest";
 import { AGENT_EXECUTION_HEADER } from "@ontomato/contracts/agent-runtime-business-callbacks";
 import { EXECUTION_CONTEXT_HEADER, PREVIEW_CONVERSATION_WRITE_MESSAGE, PREVIEW_WRITE_FORBIDDEN, previewExecutionContextHeader } from "@ontomato/contracts/execution-context";
@@ -334,7 +335,7 @@ it("sends through the registered owner with the real page input and one admissio
   ]]);
 });
 
-it.each(["accepted", "refused"])("opens the diagnosis and its first turn under separate keys, once per intent, with a %s first send", async result => {
+it.each(["accepted", "refused", "automatic agent"])("uses separate diagnosis session and run keys for %s", async result => {
   const { assistantService } = await import("../../assistant/service");
   const send = vi.spyOn(assistantService, "send");
   if (result === "refused") send.mockRejectedValueOnce(new HttpError(403, "The doctor refused the first turn", "DOCTOR_REFUSED"));
@@ -352,14 +353,28 @@ it.each(["accepted", "refused"])("opens the diagnosis and its first turn under s
     status: "ready", payload: [{ ...ops, ...ops.declaration, releaseId: null, entryPaths: ["/ops/diagnosis"] }],
     visibility: { AGENT: { USE: { fixed: false, all: false, objectIds: [doctor.id], authorId: null } } },
   }] });
-  const { intentId } = await prepare("diagnoseTurn", { runId });
+  const automatic = result === "automatic agent";
+  if (automatic) vi.mocked(RuntimeClient.prototype.run).mockResolvedValueOnce(runningSnapshot(sessionId));
+  const { intentId, autoMode } = await prepare("diagnoseTurn", { runId },
+    automatic ? { agentRun: { sessionId, runId, toolCallId: "diagnose-turn" } } : {});
   const first = await dispatch(intentId);
   expect(await dispatch(intentId)).toEqual(first);
+  if (automatic) {
+    expect(autoMode).toBe(true);
+    expect(first).toEqual({ kind: "dispatched", intentId, outcome: {
+      kind: "refusal", code: "FORBIDDEN", message: "An automatic agent operation cannot create a conversation as the user.",
+    } });
+    expect(assistantStore.create).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    expect(runtimeRequest).not.toHaveBeenCalled();
+    return;
+  }
   const created = runtimeRequest.mock.calls.filter(([path, method]) => path === "/v1/sessions" && method === "POST");
   expect(created).toHaveLength(1);
   // The runtime admits sessions and runs under one key space: the first run keeps the intent, the session does not.
   const diagnosisId = created[0]![3]!;
   expect(diagnosisId).not.toBe(intentId);
+  expect(diagnosisId).toBe(uuidv5("turn-diagnosis-session", intentId));
   const outcome = result === "accepted"
     ? { kind: "success", data: { sessionId: diagnosisId }, created: { objectType: AGENT_SESSION, primaryKey: diagnosisId } }
     : { kind: "refusal", code: "DOCTOR_REFUSED", message: "The doctor refused the first turn" };

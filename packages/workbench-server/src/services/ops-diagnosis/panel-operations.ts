@@ -16,7 +16,7 @@ import {
   type PanelReadOperationRecordColumn,
 } from "@ontomato/contracts/panel-operations";
 import {
-  AGENT_DEFINITION,
+  AGENT_DEFINITION, AGENT_SESSION,
   DIAGNOSE_AGENT_SESSION_TURN,
   DIAGNOSE_FEEDBACK,
   AUTOTEST_CASE_ARTIFACT,
@@ -370,14 +370,15 @@ async function startTurnDiagnosis(
   await requirePanelEntry(credentials, { applicationId: "operations", useId: "ops-diagnosis" }, owner);
   const doctor = await assistantStore.opsDiagnosis(owner.domainId);
   if (!doctor) throw new HttpError(404, tForLocale(host.locale, "panels.ops.turnDiagnosisUnavailable"), "NOT_FOUND");
-  const { createPanelAgentSession } = await import("../product-panels/agent-definition-operations");
+  const { createPanelAgentSession } = await import("../assistant/definition-operation-owner");
   const created = await createPanelAgentSession(host, { kind: "object", objectType: AGENT_DEFINITION, primaryKey: doctor.id }, {},
     intentId, uuidv5("turn-diagnosis-session", intentId));
   if (created.kind !== "success") return created;
-  const diagnosis = { kind: "object" as const, ...created.created! };
+  const identity = { objectType: AGENT_SESSION, primaryKey: created.data.sessionId };
+  const diagnosis = { kind: "object" as const, ...identity };
   const message = tForLocale(host.locale, "panels.ops.diagnoseTurnPrefill", { sessionId, runId });
   const sent = await sendSessionMessage(host, diagnosis, { message }, intentId);
-  return sent.kind === "success" ? created : sent;
+  return sent.kind === "success" ? { ...created, created: identity } : sent;
 }
 
 const feedbackTargetSchema = z.object({

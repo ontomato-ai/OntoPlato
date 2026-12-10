@@ -1,10 +1,8 @@
 import type { AgentPrepareRequest } from "@ontomato/contracts/agent-channel";
 import { HttpError } from "../../../utils/errors";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { AGENT_DEFINITION } from "@ontomato/contracts/platform-object-types";
 import { en } from "../../../i18n/locales/en";
 import { tmpdir } from "node:os";
-import type { PanelOperationHost } from "../../product-panels/server-operations";
 
 const mocks = vi.hoisted(() => ({ post: vi.fn(), agent: vi.fn(), session: vi.fn(), builderAccess: vi.fn(), managementAccess: vi.fn() }));
 vi.mock("../../../config/application", () => ({ config: { dataQuery: { baseUrl: "http://query" } } }));
@@ -17,26 +15,15 @@ vi.mock("../../../identity/management", () => ({
 }));
 
 const { assistantService } = await import("../service");
-const { agentDefinitionOperations } = await import("../../product-panels/agent-definition-operations");
 
 const id = "11111111-1111-4111-8111-111111111111";
 const owner = { domainId: "domain", userId: "editor" };
 const credentials = { token: "editor", locale: "en" };
-const actor = { owner, credentials };
-const target = { kind: "object", objectType: AGENT_DEFINITION, primaryKey: id } as const;
-const host: PanelOperationHost = {
-  initiator: actor, executor: actor,
-  request: vi.fn(), requestWorkbench: vi.fn(),
-};
-const [, , grant, revoke, share] = agentDefinitionOperations;
-const policy = { policyId: "analyst-policy" };
 const definition = {
   target: { domainId: owner.domainId, kind: "AGENT", id },
   ownerFacts: { ownerId: "author", state: "PUBLISHED" },
 };
 const decideBatch = "object-authorization-decide-batch";
-const agentLevel = "object-authorization-agent-level";
-const domainUse = "object-authorization-domain-use";
 const forbidden = { status: 403, code: "OBJECT_FORBIDDEN" };
 const reply = (data: unknown) => ({ text: JSON.stringify(data) });
 
@@ -52,46 +39,11 @@ beforeEach(() => {
   });
   mocks.post.mockReset().mockImplementation(async (operation: string) => {
     if (operation === decideBatch) return reply({ decisions: [{ allowed: true, code: null, reason: null }] });
-    if (operation === agentLevel || operation === domainUse) return { text: "" };
     throw new Error(`Unexpected authorization operation: ${operation}`);
   });
 });
 
 afterEach(() => { vi.unstubAllEnvs(); });
-
-it.each([
-  ["edit", "EDIT"],
-  ["view", "VIEW"],
-  ["use", "USE"],
-])("sends the %s level as one policy replacement", async (verb, level) => {
-  await expect(grant.execute(host, target, { ...policy, verb })).resolves.toMatchObject({
-    kind: "success", affected: { objects: [{ objectType: AGENT_DEFINITION, primaryKey: id }] },
-  });
-  expect(mocks.post.mock.calls).toEqual([
-    [agentLevel, "http://query/authorization/objects/agent-level", { ...definition, ...policy, level }, expect.anything()],
-  ]);
-});
-
-it("revokes the complete policy level and writes domain sharing separately", async () => {
-  await expect(revoke.execute(host, target, policy)).resolves.toMatchObject({ kind: "success" });
-  await expect(share.execute(host, target, { shared: false })).resolves.toMatchObject({ kind: "success" });
-  expect(mocks.post.mock.calls.map(([operation, , body]) => [operation, body])).toEqual([
-    [agentLevel, { ...definition, ...policy, level: null }],
-    [domainUse, { ...definition, shared: false }],
-  ]);
-});
-
-it("propagates the policy owner's edit refusal on mutations", async () => {
-  mocks.post.mockRejectedValue(new HttpError(403, "Edit permission required", "FORBIDDEN"));
-  await expect(grant.execute(host, target, { ...policy, verb: "use" })).resolves.toMatchObject({ kind: "refusal", code: "FORBIDDEN" });
-  await expect(revoke.execute(host, target, policy)).resolves.toMatchObject({ kind: "refusal", code: "FORBIDDEN" });
-  await expect(share.execute(host, target, { shared: true })).resolves.toMatchObject({ kind: "refusal", code: "FORBIDDEN" });
-  expect(mocks.post.mock.calls.map(([operation, , body]) => [operation, body])).toEqual([
-    [agentLevel, { ...definition, ...policy, level: "USE" }],
-    [agentLevel, { ...definition, ...policy, level: null }],
-    [domainUse, { ...definition, shared: true }],
-  ]);
-});
 
 it.each(["app-builder", "ops-diagnosis"])("admits %s with an object use grant alone", async kind => {
   mocks.agent.mockResolvedValue({ id, domain_id: owner.domainId, owner_id: null, kind, enabled: true });

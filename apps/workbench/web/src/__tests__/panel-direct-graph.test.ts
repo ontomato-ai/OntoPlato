@@ -23,15 +23,15 @@ import type {
   GraphCanvasPoint,
   GraphCanvasViewport,
 } from "@ontomato/foundation-ui/graph/g6";
-import { createDirectPanelInstance, type MemberDataState } from "../../../../../packages/apps-sdk/src/panel/direct";
+import { createDirectPanelInstance, type MemberDataState } from "@ontomato/panel-runtime/core/direct";
 import { encodeGraphNodeId } from "../../../../../packages/apps-sdk/src/base/ontology-graph-layout";
-import PanelMember from "../../../../../packages/apps-sdk/src/panel/PanelMember.vue";
-import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
+import PanelMember from "@ontomato/panel-runtime/core/PanelMember.vue";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
 import { noOperations, warmPanelComponents } from "./panel-frame";
 
 beforeAll(() => warmPanelComponents("RecordGraph", "InstanceGraph", "ObjectRelations"));
-import type { PanelMemberReadRequest } from "../../../../../packages/apps-sdk/src/panel/direct";
-import { memberProjectionId } from "../../../../../packages/apps-sdk/src/panel/projection-element";
+import type { PanelMemberReadRequest } from "@ontomato/panel-runtime/core/direct";
+import { memberProjectionId } from "@ontomato/panel-runtime/core/projection-element";
 
 /*
  * Direct-read regression for RecordGraph, InstanceGraph, and ObjectRelations:
@@ -289,11 +289,11 @@ it("draws direct RecordGraph in a direct panel via PanelMember with member.formF
 });
 
 it("shows forbidden and error datum states on direct RecordGraph without pretending the graph is empty", async () => {
-  const { createPanelInstance } = await import("../../../../../packages/apps-sdk/src/panel/instance");
-  const { panelContextKey, projectionKey } = await import("../../../../../packages/apps-sdk/src/panel/context");
-  const { panelMemberKey } = await import("../../../../../packages/apps-sdk/src/panel/member");
+  const { createPanelInstance } = await import("@ontomato/panel-runtime/core/instance");
+  const { panelContextKey, projectionKey } = await import("@ontomato/panel-runtime/core/context");
+  const { panelMemberKey } = await import("@ontomato/panel-runtime/core/member");
   const { default: RecordGraph } = await import("../../../../../packages/apps-sdk/src/base/RecordGraph.vue");
-  const { formFieldSlotKey } = await import("../../../../../packages/apps-sdk/src/panel/slot-context");
+  const { formFieldSlotKey } = await import("@ontomato/panel-runtime/core/slot-context");
 
   const scopeProjection: ProductProjection = {
     ...meta,

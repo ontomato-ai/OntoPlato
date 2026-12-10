@@ -6,7 +6,6 @@ export { default as PlatformShell } from "./PlatformShell.vue";
 export { default as PlatformRail } from "./PlatformRail.vue";
 export { default as PlatformAccountMenu } from "./PlatformAccountMenu.vue";
 export { AppMenu, AppPanelPages } from "@ontomato/foundation-ui/navigation";
-export { default as PanelHost } from "./PanelHost.vue";
 export { default as PageLoadingPlaceholder } from "./PageLoadingPlaceholder.vue";
 export { default as PlatformPageHeader } from "./PlatformPageHeader.vue";
 export { default as PlatformTabs } from "./PlatformTabs.vue";
@@ -38,43 +37,7 @@ export {
   type PilotPageRegistry,
   type PilotPageResolver,
 } from "./pilot-pages";
-export {
-  codedPanelTarget,
-  createPanelOverlayRoot,
-  isPanelMountCancelledError,
-  isTransientTransportFailure,
-  newPanelInstanceName,
-  panelHostKey,
-  PanelMountCancelledError,
-  panelUnavailable,
-  PanelPersonalStateReadError,
-  panelOverlayContainerKey,
-  platformCurrentUserKey,
-  usePanelHostPort,
-  usePanelInstance,
-  type DefinitionChanged,
-  type CodedPanelTarget,
-  type DirectPanelMount,
-  type DirectPanelRun,
-  type HostedPanelSource,
-  type PanelHostState,
-  type PanelHostLabels,
-  type PanelHostPort,
-  type PanelInstanceOptions,
-  type PanelInstanceView,
-} from "./panel-host";
-export { adoptPanelStyle, scopedPanelStyle } from "./panel-content";
 export { confirmDanger, confirmUnsavedSwitch, type UnsavedSwitchDecision } from "@ontomato/foundation-ui/overlay";
-export {
-  createPanelBackController,
-  hasOpenOverlay,
-  hasPlatformPreviousPage,
-  installPanelBackPopStateListener,
-  type PanelBackController,
-  type PanelBackControllerOptions,
-  type PanelBackHandlerRegistration,
-  type PlatformBackHistoryContext,
-} from "./panel-back";
 export {
   provideUnsavedChanges,
   useLeaveConfirmation,
@@ -83,7 +46,7 @@ export {
   type LeaveConfirmation,
   type UnsavedChanges,
   type UnsavedChangesCheck,
-} from "./unsaved-changes";
+} from "@ontomato/foundation-ui/unsaved-changes";
 export type {
   AppMenuGroup,
   AppMenuIcon,

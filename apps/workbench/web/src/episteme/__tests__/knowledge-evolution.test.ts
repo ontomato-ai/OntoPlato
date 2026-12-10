@@ -4,7 +4,10 @@ import { createI18n } from "vue-i18n";
 import ElementPlus from "element-plus";
 
 const confirmDanger = vi.hoisted(() => vi.fn());
-vi.mock("@ontomato/platform-shell", () => ({ confirmDanger }));
+vi.mock("@ontomato/platform-shell", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  confirmDanger,
+}));
 import KnowledgeEvolution from "../KnowledgeEvolution.vue";
 
 let wrapper: ReturnType<typeof mount>;

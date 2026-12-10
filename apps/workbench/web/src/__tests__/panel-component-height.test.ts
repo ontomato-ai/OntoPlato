@@ -20,9 +20,9 @@ import {
 } from "@ontomato/contracts/platform-object-types";
 import { dashboardCardPrimaryKey } from "@ontomato/contracts/dashboard";
 import { panelModuleFor, type DirectPanelMount } from "../../../../../packages/apps-sdk/src/direct";
-import { createDirectPanelInstance, type PanelMemberReadRequest } from "../../../../../packages/apps-sdk/src/panel/direct";
-import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
-import PanelMember from "../../../../../packages/apps-sdk/src/panel/PanelMember.vue";
+import { createDirectPanelInstance, type PanelMemberReadRequest } from "@ontomato/panel-runtime/core/direct";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
+import PanelMember from "@ontomato/panel-runtime/core/PanelMember.vue";
 import { components as sdkCatalogue } from "../../../../../packages/apps-sdk/src/catalogue";
 import { directRun, noOperations } from "./panel-frame";
 
@@ -504,7 +504,7 @@ it("renders ObjectForm with a scrollable body and sibling pinned actions bar", a
 });
 
 it("declares the height-fill and default-height CSS contract across member wrappers, official components, and catalogue descriptions", () => {
-  const memberCss = readRepoFile("packages/apps-sdk/src/panel/panel-member.css");
+  const memberCss = readRepoFile("packages/panel-runtime/src/core/panel-member.css");
   expect(memberCss).toContain(":where(.sdk-panel-member)");
   expect(memberCss).toContain("display: flex;");
   expect(memberCss).toContain("min-height: 0;");

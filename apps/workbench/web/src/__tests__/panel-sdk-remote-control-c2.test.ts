@@ -24,16 +24,16 @@ import { applicationPanelUseSchema, type DirectProjection, type ProductProjectio
 import type { DisplayPageController } from "../../../../../packages/agent-shell-ui/src/conversation-display";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
-import { panelContextKey } from "../../../../../packages/apps-sdk/src/panel/context";
+import { panelContextKey } from "@ontomato/panel-runtime/core/context";
 import {
   createDirectPanelInstance,
   directPanelContext,
   type PanelMemberReadRequest,
-} from "../../../../../packages/apps-sdk/src/panel/direct";
-import { directMountKey } from "../../../../../packages/apps-sdk/src/panel/direct-projection";
-import PanelMember from "../../../../../packages/apps-sdk/src/panel/PanelMember.vue";
-import { usePanelOperation } from "../../../../../packages/apps-sdk/src/panel/panel-operation";
-import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
+} from "@ontomato/panel-runtime/core/direct";
+import { directMountKey } from "@ontomato/panel-runtime/core/direct-projection";
+import PanelMember from "@ontomato/panel-runtime/core/PanelMember.vue";
+import { usePanelOperation } from "@ontomato/panel-runtime/core/panel-operation";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import { DETAIL_SELECTIONS, detailSelectionGuard } from "../../../../../packages/platform-web/src/detail-selection";
 import { panelEntryGuard, unknownAddressRoute } from "../../../../../packages/platform-web/src/panel-entries";
@@ -507,7 +507,11 @@ describe("C2-1: mounted custom panel operation entries (usePanelOperation) & sch
             effect: "write",
             batch: false,
             inputSchema: {},
-            target: form ? { source: "draft" } : { source: "input", input: type === "platform:Application" ? "application" : "task" },
+            target: form
+              ? { source: "draft" }
+              : id === "permissionPolicies.changeObjectPermission"
+                ? { source: "none" }
+                : { source: "input", input: type === "platform:Application" ? "application" : "task" },
           };
         }),
       }),

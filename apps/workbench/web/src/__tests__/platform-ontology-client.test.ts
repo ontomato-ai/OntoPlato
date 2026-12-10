@@ -10,8 +10,8 @@ import {
 import {
   createPlatformOntologyClient,
   platformOntologyAdapters,
-} from "../../../../../packages/apps-sdk/src/panel/platform-ontology";
-import type { PlatformRequests } from "../../../../../packages/apps-sdk/src/panel/platform-objects";
+} from "@ontomato/panel-runtime/core/platform-ontology";
+import type { PlatformRequests } from "@ontomato/panel-runtime/core/platform-objects";
 import { platformResources } from "../../../../../packages/apps-sdk/src/resources/index";
 
 type PlatformRequestInit = Parameters<PlatformRequests["request"]>[1];

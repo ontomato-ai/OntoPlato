@@ -31,7 +31,7 @@ import {
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
-import { clearPanelDefinitionCache } from "../../../../../packages/platform-web/src/panel-definition-cache";
+import { clearPanelDefinitionCache } from "@ontomato/panel-runtime";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
 import registration from "../../../../../packages/builtin-panels/ops/ops-test-run/registration.json";
 import testRunSource from "../../../../../packages/builtin-panels/ops/ops-test-run/panel.json";

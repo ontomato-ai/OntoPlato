@@ -1,6 +1,10 @@
 import { z } from "zod";
 import type { ObjectPublicationAccess } from "@ontomato/contracts/object-publication";
-import { productObjectAccessSchema, type ChangeProductObjectGrant } from "@ontomato/contracts/object-policy-access";
+import {
+  objectPermissionSummariesResponseSchema,
+  type ObjectPermissionKind,
+  type ObjectPermissionSummary,
+} from "@ontomato/contracts/object-policy-access";
 import { config } from "../../config/application";
 import { isQueryRuntimeGrant, type AssistantCredentials } from "../../utils/assistant-credentials";
 import { backendPost } from "../../utils/backend-client";
@@ -95,30 +99,24 @@ export async function writeFirstPublication(
     .parse(await post("first-publication", { ...definition, access }, credentials));
 }
 
-export async function replaceAgentLevel(
-  definition: ObjectDefinition, policyId: string, level: ObjectVerb | null, credentials: AssistantCredentials,
-) {
-  await post("agent-level", { ...definition, policyId, level }, credentials);
-}
-
-export async function setAgentDomainUse(definition: ObjectDefinition, shared: boolean, credentials: AssistantCredentials) {
-  await post("domain-use", { ...definition, shared }, credentials);
-}
-
 export async function retireObject(definition: ObjectDefinition, credentials: AssistantCredentials) {
   await post("retire", definition, credentials);
 }
 
-export async function readProductObjectAccess(definition: ObjectDefinition, credentials: AssistantCredentials) {
-  return productObjectAccessSchema.parse(await post("product-access", definition, credentials));
+export interface ObjectPermissionSummaryTargetInput {
+  kind: ObjectPermissionKind;
+  id: string;
+  name?: string;
+  ownerFacts?: { ownerId: string | null; state: "DRAFT" | "PUBLISHED"; coauthorIds?: string[] };
+  fixedDistribution?: boolean;
 }
 
-export async function changeProductObjectAccess(
-  definition: ObjectDefinition, grant: ChangeProductObjectGrant, credentials: AssistantCredentials,
-) {
-  await post("product-grant", { ...definition, ...grant }, credentials);
-}
-
-export async function setProductDomainUse(definition: ObjectDefinition, shared: boolean, credentials: AssistantCredentials) {
-  await post("product-domain-use", { ...definition, shared }, credentials);
+export async function readObjectPermissionSummaries(
+  items: readonly ObjectPermissionSummaryTargetInput[],
+  credentials: AssistantCredentials,
+): Promise<ObjectPermissionSummary[]> {
+  if (!items.length) return [];
+  requireOrdinaryObjectCredential(credentials);
+  const response = objectPermissionSummariesResponseSchema.parse(await post("summaries", { items }, credentials));
+  return response.items;
 }

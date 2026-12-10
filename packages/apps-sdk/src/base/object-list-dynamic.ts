@@ -1,5 +1,5 @@
-import type { PlatformObjectRecord } from "../panel/platform-objects";
-import type { ObjectListColumn } from "./object-list-types";
+import type { PlatformObjectRecord } from "@ontomato/panel-runtime/core/platform-objects";
+import type { ObjectListColumn } from "@ontomato/panel-runtime/core/object-list-types";
 
 /**
  * Collect owner-supplied field display labels across loaded records.

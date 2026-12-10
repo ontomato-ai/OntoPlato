@@ -10,6 +10,7 @@ export function agentDefinitionRecord(
   domainShared?: boolean,
   applicationName?: string,
   delegationProviderId?: string,
+  canViewPermissions?: boolean,
 ): PanelRecord {
   return {
     primaryKey: id,
@@ -32,7 +33,13 @@ export function agentDefinitionRecord(
       category: tForLocale(locale, "panels.agentDefinition.category"),
       ...(applicationName !== undefined && { applicationName: tForLocale(locale, "panels.agentDefinition.application") }),
     },
-    outputs: { category, canEdit, canGrant: canEdit, applicationId, ...(domainShared !== undefined && { domainShared }) },
+    outputs: {
+      category,
+      canEdit,
+      canViewPermissions: canViewPermissions ?? canEdit,
+      applicationId,
+      ...(domainShared !== undefined && { domainShared }),
+    },
     tones: { enabled: enabled ? "success" : "default" },
   };
 }

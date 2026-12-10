@@ -9,7 +9,7 @@ import type {
   AppsSdkUiDirectiveEntry,
 } from "@ontomato/contracts/apps-sdk";
 import { customerOntologyReads, customerRelationReads, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
-import { defineComponentMeta, type ComponentMetadata } from "./components";
+import { defineComponentMeta, type ComponentMetadata } from "@ontomato/panel-runtime/core/components";
 
 export const uiPrimitiveEntries = SDK_UI_COMPONENTS.map(({ sdkTag, sdkExport }) => ({
   tag: sdkTag,
@@ -1187,6 +1187,25 @@ const components: readonly ComponentMetadata[] = [
       effectiveData: { results: ["panelRecordList"], required: false },
     },
     configProps: ["defaultDataTab"],
+  }),
+  defineComponentMeta({
+    componentId: "ObjectPermissions",
+    module: "@ontomato/sdk/base",
+    exportName: "ObjectPermissions",
+    role: "control",
+    group: "detail",
+    meaning:
+      "Unified Permissions tab shared by every governable object detail panel. Renders domain-wide access, author/built-in rows, policy grants with role/user impact and entry provenance, and an Add-to-Policy dialog backed directly by the authorization owner.",
+    effects:
+      "Reads the bound `detail` datum (`objectPermissions`) as the reader and dispatches permission changes through the bound `change` operation (`permissionPolicies.changeObjectPermission`).",
+    bindsElement: ["PlatformObjectType:*"],
+    data: {
+      detail: { results: ["platform:PermissionPolicy/ObjectPermissions"], required: true },
+    },
+    readOnlyOutputs: {
+      status: { kind: "scalar", type: "string" },
+    },
+    configProps: ["policyDetailPath", "changeOperation"],
   }),
   defineComponentMeta({
     componentId: "ProductAssetGraph",

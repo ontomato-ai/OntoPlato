@@ -138,15 +138,24 @@ beforeAll(async () => {
     shared.delete(req.body.target.id);
     res.sendStatus(204);
   });
-  app.post("/authorization/objects/product-domain-use", (req, res) => {
-    const { target, ownerFacts, shared: enabled } = req.body;
-    if (!granted(req.header("tk"), target.id, "edit", ownerFacts.ownerId)) {
-      res.status(403).json({ code: "PRODUCT_FORBIDDEN" });
+  app.post("/authorization/objects/change", (req, res) => {
+    expect(req.header("X-Ontomato-Query-Service-Token")).toBe("fixture-service");
+    const { kind, id, action, enabled, ownerFacts } = req.body as {
+      kind: string;
+      id: string;
+      action: string;
+      enabled?: boolean;
+      ownerFacts?: { ownerId?: string | null };
+    };
+    if (!granted(req.header("tk"), id, "edit", ownerFacts?.ownerId)) {
+      res.status(403).json({ code: "PRODUCT_FORBIDDEN", message: "Product edit grant required" });
       return;
     }
-    if (enabled) shared.add(target.id);
-    else shared.delete(target.id);
-    res.sendStatus(204);
+    if (action === "setDomainWide") {
+      if (enabled) shared.add(id);
+      else shared.delete(id);
+    }
+    res.json({ kind, id, policyId: "domain-default", action, changed: true });
   });
   app.post("/product-governance/register", (req, res) => {
     expect(req.header("X-Ontomato-Query-Service-Token")).toBe("fixture-service");
@@ -169,16 +178,6 @@ beforeAll(async () => {
     expect(req.header("X-Ontomato-Query-Service-Token")).toBe("fixture-service");
     grants.delete(req.body.id);
     shared.delete(req.body.id);
-    res.json({ success: true });
-  });
-  app.post("/product-governance/share", (req, res) => {
-    const { id, shared: enabled } = req.body;
-    if (!granted(req.header("tk"), id, "edit")) {
-      res.status(403).json({ code: "PRODUCT_FORBIDDEN" });
-      return;
-    }
-    if (enabled) shared.add(id);
-    else shared.delete(id);
     res.json({ success: true });
   });
   app.get("/platform/applications/panel-uses/by-panel", (req, res) => {
@@ -586,24 +585,35 @@ it("only accepts a recovered projection update while the original panel is its s
   });
 });
 
+async function setPanelDomainWide(id: string, enabled: boolean, user = "author") {
+  const { panelServerOperation } = await import("../../services/product-panels/server-operations");
+  const change = panelServerOperation("permissionPolicies.changeObjectPermission");
+  if (change.effect !== "write" || change.kind !== "action" || "targetInput" in change) throw new Error("Expected a targetless write action");
+  const actor = { owner: { domainId: "test-domain", userId: user }, credentials: { token: user, locale: "en" } };
+  const unusedRequest = async () => { throw new Error("Composite permission write uses backendPost directly"); };
+  const host = { initiator: actor, executor: actor, locale: "en", request: unusedRequest, requestWorkbench: unusedRequest };
+  return change.execute(host, null, { kind: "PANEL", id, action: "setDomainWide", enabled }, `share-${id}-${enabled}`);
+}
+
 it("shares the current panel independently of its member projections", async () => {
   const editable = "share-editable", restricted = "share-restricted", id = "share-panel";
   await saveProjection(editable);
   await saveProjection(restricted, "projection-owner");
   const saved = await savePanel(id, { state: {}, members: projectionMembers(editable, restricted, restricted) });
   expect(saved.status, await saved.text()).toBe(200);
-  const path = `product-panels/${id}/domain-grant`;
-  const enabled = await request("POST", path, "author", { shared: true });
-  expect(enabled.status).toBe(200);
-  expect(await enabled.json()).toEqual({ success: true });
+  expect(await setPanelDomainWide(id, true)).toMatchObject({
+    kind: "success",
+    data: { kind: "PANEL", id, action: "setDomainWide", changed: true },
+  });
   const read = (kind: string, productId: string) => request("GET", `product-${kind}s/${productId}`, "reader");
   expect((await read("panel", id)).status).toBe(200);
   expect((await read("projection", editable)).status).toBe(403);
   expect((await read("projection", restricted)).status).toBe(403);
 
-  const disabled = await request("POST", path, "author", { shared: false });
-  expect(disabled.status).toBe(200);
-  expect(await disabled.json()).toEqual({ success: true });
+  expect(await setPanelDomainWide(id, false)).toMatchObject({
+    kind: "success",
+    data: { kind: "PANEL", id, action: "setDomainWide", changed: true },
+  });
   expect((await read("panel", id)).status).toBe(403);
   expect((await read("projection", editable)).status).toBe(403);
 });
@@ -618,9 +628,10 @@ it("does not propagate panel sharing to default placements", async () => {
     state: { editable: field(editable), restricted: field(restricted) }, members: {},
   });
   expect(saved.status, await saved.text()).toBe(200);
-  const enabled = await request("POST", `product-panels/${id}/domain-grant`, "author", { shared: true });
-  expect(enabled.status).toBe(200);
-  expect(await enabled.json()).toEqual({ success: true });
+  expect(await setPanelDomainWide(id, true)).toMatchObject({
+    kind: "success",
+    data: { kind: "PANEL", id, action: "setDomainWide", changed: true },
+  });
   expect((await request("GET", `product-projections/${editable}`, "reader")).status).toBe(403);
   expect((await request("GET", `product-projections/${restricted}`, "reader")).status).toBe(403);
 });

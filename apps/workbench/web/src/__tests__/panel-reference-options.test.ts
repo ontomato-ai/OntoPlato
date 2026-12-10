@@ -1,9 +1,9 @@
 import { expect, it, vi } from "vitest";
 import { ATTRIBUTE, OBJECT_TYPE, RELATIONSHIP } from "@ontomato/contracts/platform-object-types";
-import { externalMcpServiceAdapters } from "../../../../../packages/apps-sdk/src/panel/external-mcp-service";
-import { ontologyMetadataAdapters } from "../../../../../packages/apps-sdk/src/panel/ontology-metadata";
-import { userAdapters } from "../../../../../packages/apps-sdk/src/panel/user";
-import type { PlatformRequests } from "../../../../../packages/apps-sdk/src/panel/platform-objects";
+import { externalMcpServiceAdapters } from "@ontomato/panel-runtime/core/external-mcp-service";
+import { ontologyMetadataAdapters } from "@ontomato/panel-runtime/core/ontology-metadata";
+import { userAdapters } from "@ontomato/panel-runtime/core/user";
+import type { PlatformRequests } from "@ontomato/panel-runtime/core/platform-objects";
 import { platformResources } from "../../../../../packages/apps-sdk/src/resources";
 
 const json = (body: unknown): PlatformRequests => ({ request: async () => Response.json(body) });

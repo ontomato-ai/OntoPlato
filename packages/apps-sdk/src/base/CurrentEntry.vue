@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { h, inject } from "vue";
-import DirectProjection, { directMountKey } from "../panel/direct-projection";
+import DirectProjection, { directMountKey } from "@ontomato/panel-runtime/core/direct-projection";
 
 /**
  * Where an application's frame shows the entry the reader opened: the frame's member whose target is the platform's

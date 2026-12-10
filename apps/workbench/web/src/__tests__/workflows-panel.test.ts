@@ -99,7 +99,24 @@ const members = Object.fromEntries(
     if (!("component" in definition)) throw new Error(`Expected authored projection for ${name}`);
     const { projection, placement } = expandPanelAuthoringMember(name, definition, {
       state: manifest.state,
-      typeTable: { objectTypes: { [WORKFLOW]: workflowTypeEntry } },
+      typeTable: {
+        objectTypes: {
+          [WORKFLOW]: workflowTypeEntry,
+          "platform:PermissionPolicy": platformTypeTableEntrySchema.parse({
+            ...platformObjectTypes["platform:PermissionPolicy"],
+            operations: [
+              {
+                id: "permissionPolicies.changeObjectPermission",
+                kind: "action",
+                effect: "write",
+                batch: false,
+                inputSchema: { type: "object" },
+                target: { source: "none" },
+              },
+            ],
+          }),
+        },
+      },
       components: catalogue,
     });
     projections.set(definition.id!, {
@@ -232,6 +249,23 @@ function mountWorkflowsRoute(onRead: (body: DataReadRequest) => Response | Promi
     if (path === "/api/product-panels/read") {
       const body = request.body as ProductPanelReadRequest;
       if ("operations" in body) {
+        if (body.memberPath[0]?.member === "permissions") {
+          return Response.json(productPanelOperationsReadResponseSchema.parse({
+            status: "ready",
+            value: {
+              change: {
+                kind: "action",
+                handlerRef: "permissionPolicies.changeObjectPermission",
+                label: "Change permission",
+                effect: "write",
+                target: { source: "none" },
+                inputSchema: {},
+                resultSchema: {},
+                batch: false,
+              },
+            },
+          }));
+        }
         const publish = {
           kind: "action",
           handlerRef: "workflows.activate",

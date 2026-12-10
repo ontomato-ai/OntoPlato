@@ -5,13 +5,13 @@ import publicEn from "@ontomato/platform-core/locales/en";
 import type { DirectPanelManifest } from "@ontomato/contracts/panel-manifest";
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
 import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
-import { createPanelOverlayRoot } from "@ontomato/platform-shell";
+import { createPanelOverlayRoot } from "@ontomato/panel-runtime";
 import { randomId } from "@ontomato/contracts/random-id";
 import { TRIGGER } from "@ontomato/contracts/panel-client-requests";
 import { isPanelMountCancelledError, PanelMountCancelledError, panelModuleFor, type DirectPanelMount, type DirectPanelModuleExports } from "../../../../../packages/apps-sdk/src/direct";
-import type { DirectPanelComponentPort } from "../../../../../packages/apps-sdk/src/panel/direct-run";
+import type { DirectPanelComponentPort } from "@ontomato/panel-runtime/core/direct-run";
 import { noOperations, directRun } from "./panel-frame";
-import type { PanelMemberReadRequest } from "../../../../../packages/apps-sdk/src/panel/direct";
+import type { PanelMemberReadRequest } from "@ontomato/panel-runtime/core/direct";
 
 /*
  * A panel written with code, run in the platform's own document (big main's ruling, 2026-11-20): its module mounts its

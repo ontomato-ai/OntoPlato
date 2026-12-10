@@ -6,6 +6,7 @@ import { AGENT_DEFINITION } from "@ontomato/contracts/platform-object-types";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelFormDescription, PanelFormRequest } from "@ontomato/contracts/panel-projection";
 import { tForLocale } from "../../i18n";
+import { agentDefinitionOperationText } from "./definition-operation-locales";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { isAppBuilderKind } from "../app-builder/definition";
 import { isOpsDiagnosisKind } from "../ops-diagnosis/definition";
@@ -53,7 +54,7 @@ function systemAgentForm(
       readOnlyField("description"),
       {
         ...modelSelectionField(modelChoices, locale), section: "model",
-        ...(!canEdit && { readOnly: true, readOnlyReason: text("editReadOnly") }),
+        ...(!canEdit && { readOnly: true, readOnlyReason: agentDefinitionOperationText(locale, "panels.agentForm.editReadOnly") }),
       },
       ...systemAgentDefinitionFields(locale),
     ],

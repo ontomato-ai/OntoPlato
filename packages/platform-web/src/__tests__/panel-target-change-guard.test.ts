@@ -9,10 +9,10 @@ import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import * as foundationOverlay from "@ontomato/foundation-ui/overlay";
 import ObjectForm from "../../../apps-sdk/src/base/ObjectForm.vue";
 import ObjectList from "../../../apps-sdk/src/base/ObjectList.vue";
-import { panelContextKey, projectionKey, type PanelContext } from "../../../apps-sdk/src/panel/context";
-import { createPanelInstance, type PanelInstance, type PanelWriteResult } from "../../../apps-sdk/src/panel/instance";
-import { panelMemberKey, type PanelMemberContext } from "../../../apps-sdk/src/panel/member";
-import type { MemberOperationsState } from "../../../apps-sdk/src/panel/member-operations";
+import { panelContextKey, projectionKey, type PanelContext } from "@ontomato/panel-runtime/core/context";
+import { createPanelInstance, type PanelInstance, type PanelWriteResult } from "@ontomato/panel-runtime/core/instance";
+import { panelMemberKey, type PanelMemberContext } from "@ontomato/panel-runtime/core/member";
+import type { MemberOperationsState } from "@ontomato/panel-runtime/core/member-operations";
 
 const objectType = "Customer";
 const refOf = (primaryKey: string) => ({ className: objectType, primaryKey });

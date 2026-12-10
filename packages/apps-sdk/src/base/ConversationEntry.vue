@@ -13,7 +13,7 @@ import {
   type PageComposerExpand,
 } from "@ontomato/agent-shell-ui";
 import type { PanelConversationEntry } from "@ontomato/contracts/panel-conversation-entry";
-import { usePanelContext, useProjectionSlot } from "../panel/context";
+import { usePanelContext, useProjectionSlot } from "@ontomato/panel-runtime/core/context";
 
 /**
  * Generic conversation entry (U18):

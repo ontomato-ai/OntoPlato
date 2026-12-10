@@ -1,6 +1,6 @@
 import { panelFormObjectActiveFields, panelFormObjectAllFields, type PanelFormField, type PanelFormValues } from "@ontomato/contracts/panel-projection";
 import { panelSecretPathsOverlap } from "@ontomato/contracts/panel-secrets";
-import { valueAt } from "../panel/form-values";
+import { valueAt } from "@ontomato/panel-runtime/core/form-values";
 
 /** Lists the declared secret pointers in the draft or in the subtree an agent is trying to replace. */
 export function formSecretPaths(

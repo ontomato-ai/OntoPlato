@@ -1,3 +1,4 @@
+import "@ontomato/apps-sdk/direct";
 import { flushPromises, mount } from "@vue/test-utils";
 import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
@@ -5,9 +6,9 @@ import publicEn from "@ontomato/platform-core/locales/en";
 import { expect, it, vi } from "vitest";
 import { h, ref, vShow, withDirectives } from "vue";
 import { createI18n } from "vue-i18n";
-import { createDirectPanelInstance } from "../../../apps-sdk/src/panel/direct";
-import PanelMember from "../../../apps-sdk/src/panel/PanelMember.vue";
-import { createPanelText } from "../../../apps-sdk/src/panel/text";
+import { createDirectPanelInstance } from "@ontomato/panel-runtime/core/direct";
+import PanelMember from "@ontomato/panel-runtime/core/PanelMember.vue";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
 
 it("keeps the dashboard card notice and its count on the same owner read", async () => {
   const member = "favoriteDashboardCardsNotice";

@@ -9,7 +9,7 @@ import { ElOption, ElSelect } from "element-plus/es/components/select/index";
 import { ElSkeleton } from "element-plus/es/components/skeleton/index";
 import { ElSwitch } from "element-plus/es/components/switch/index";
 import { DataState } from "@ontomato/foundation-ui/data-state";
-import { useDataStateLabels } from "./data-state-labels";
+import { useDataStateLabels } from "@ontomato/panel-runtime/core/data-state-labels";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { matchesObjectType, type PanelObjectRef } from "@ontomato/contracts/panel-manifest";
 import { directReadDeclaration } from "@ontomato/contracts/panel-projection";
@@ -33,10 +33,10 @@ import {
   type GraphCanvasPoint,
   type GraphCanvasViewport,
 } from "@ontomato/foundation-ui/graph/g6";
-import { usePanelContext } from "../panel/context";
-import type { MemberDataState } from "../panel/direct";
-import { useMember, useMemberOutput, useMemberParam, useMemberRead, type PanelMemberContext } from "../panel/member";
-import { savePanelFile } from "../panel/save-file";
+import { usePanelContext } from "@ontomato/panel-runtime/core/context";
+import type { MemberDataState } from "@ontomato/panel-runtime/core/direct";
+import { useMember, useMemberOutput, useMemberParam, useMemberRead, type PanelMemberContext } from "@ontomato/panel-runtime/core/member";
+import { savePanelFile } from "@ontomato/panel-runtime/core/save-file";
 import GraphRelayoutButton from "./GraphRelayoutButton.vue";
 import type {
   PlatformGraphEdge,
@@ -45,7 +45,7 @@ import type {
   PlatformGraphNode,
   PlatformGraphRelationStatus,
   PlatformObjectGraph,
-} from "../panel/platform-objects";
+} from "@ontomato/panel-runtime/core/platform-objects";
 import {
   encodeGraphNodeId,
   layoutInstanceRadial,

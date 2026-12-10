@@ -3,18 +3,19 @@ import { CHECK_EXTERNAL_MCP_SERVICE, DELETE_EXTERNAL_MCP_SERVICE, EXTERNAL_MCP_S
 import { AGENT_EXECUTION_HEADER } from "@ontomato/contracts/agent-runtime-business-callbacks";
 import { z } from "zod";
 import { HttpError } from "../../../utils/errors";
+import { AgentDefinitionFieldError } from "../../assistant/definition-form-schema";
 import * as serverOperations from "../server-operations";
-import { agentDefinitionOperations } from "../agent-definition-operations";
 import rawExamples from "../../../../../contracts/examples/platform-schedules.json";
 import {platformTaskSchema} from "@ontomato/contracts/platform-schedules";
 import triggerSchemas from "../../../../../contracts/src/trigger-operation-schemas.json";
 import triggerEnglish from "../../../../../contracts/resources/schedule-run-lang/en.json";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { type CreatePanelHumanOperationIntentRequest, type PanelOperationIntent } from "@ontomato/contracts/panel-agent";
+import { CREATE_AGENT_SESSION, AGENT_SESSION } from "@ontomato/contracts/platform-object-types";
+import { assistantAgentDefinitionSchema } from "@ontomato/contracts/assistant-chat";
 import { agentHostObjectChangedFrameSchema } from "@ontomato/contracts/agent-host";
 import type { PanelOperationCall } from "@ontomato/contracts/panel-manifest";
-import { ACTION, AGENT_DEFINITION, APPROVE_KNOWLEDGE, BUSINESS_KNOWLEDGE, EXPLAIN_FUNCTION_DRAFT, IMPORT_SKILL, SKILL, TRIAL_ACTION } from "@ontomato/contracts/panel-client-requests";
-import { m5ServerOperations } from "../../metric-function/panel-operations";
+import { ACTION, AGENT_DEFINITION, APPROVE_KNOWLEDGE, BUSINESS_KNOWLEDGE, DELETE_FUNCTION, EXPLAIN_FUNCTION_DRAFT, FUNCTION, IMPORT_SKILL, SKILL, TRIAL_ACTION } from "@ontomato/contracts/panel-client-requests";
 import { EXECUTION_CONTEXT_HEADER } from "@ontomato/contracts/execution-context";
 import { panelReadOperationInputSchema, panelReadOperationResultSchema } from "@ontomato/contracts/panel-operations";
 import { runtimeJsonObjectSchema, type RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
@@ -22,7 +23,7 @@ import type { RuntimeRun } from "@ontomato/contracts/agent-runtime";
 import { openPresentationView } from "../../agent-host/presentation";
 import { workbenchLogging } from "../../../logging/logger";
 const skillImport = vi.hoisted(() => ({ inspectImport: vi.fn(), importSkill: vi.fn() }));
-const mocks = vi.hoisted(() => ({createDefinition:vi.fn(), projectDefinition:vi.fn(), assertPermission:vi.fn(),query:vi.fn(),backend:vi.fn(),run:vi.fn(),session:vi.fn(),request:vi.fn(),resolve:vi.fn(),panel:vi.fn(),projection:vi.fn(),pages:vi.fn(),restore:vi.fn(),sessionActor:vi.fn(),mcpServices:vi.fn(),saveMcpService:vi.fn(),mcpTools:vi.fn(),deleteMcpService:vi.fn(),channelAgents:vi.fn(),allowedAgents:vi.fn()}));
+const mocks = vi.hoisted(() => ({createDefinition:vi.fn(), updateDefinition:vi.fn(), admitAgent:vi.fn(), assertPermission:vi.fn(),query:vi.fn(),backend:vi.fn(),run:vi.fn(),session:vi.fn(),request:vi.fn(),resolve:vi.fn(),panel:vi.fn(),projection:vi.fn(),pages:vi.fn(),restore:vi.fn(),sessionActor:vi.fn(),mcpServices:vi.fn(),saveMcpService:vi.fn(),mcpTools:vi.fn(),deleteMcpService:vi.fn(),channelAgents:vi.fn(),allowedAgents:vi.fn()}));
 vi.mock("../../../i18n", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../i18n")>();
   const synthetic: Record<string, Record<string, string>> = {
@@ -49,17 +50,19 @@ vi.mock("../../assistant/authorization", async original => ({
 vi.mock("../../../identity/management", async original => ({
   ...await original<typeof import("../../../identity/management")>(), assertManagement: mocks.assertPermission,
 }));
-vi.mock("../../assistant/service",()=>({assistantService:{}}));
+vi.mock("../../assistant/service",()=>({assistantService:{admitAgent:mocks.admitAgent}}));
 vi.mock("../../skills/skill-manager",()=>({skillManager:skillImport}));
 vi.mock("../../skills/view",()=>({readSkillView:vi.fn()}));
 vi.mock("../../assistant/execution-setting",()=>({resolveAgentExecution:mocks.resolve}));
-vi.mock("../../assistant/definitions", () => ({
+vi.mock("../../assistant/definitions", async original => ({
+  ...await original<typeof import("../../assistant/definitions")>(),
   agentDefinitionPermissions: ["analysis-agent"],
   createAgentDefinitionSnapshot: mocks.createDefinition,
-  projectAgentDefinitionSkills: mocks.projectDefinition,
+  saveAgentDefinitionSnapshot: mocks.updateDefinition,
 }));
 
-vi.mock("../../assistant/skills",()=>({
+vi.mock("../../assistant/skills", async original => ({
+  ...await original<typeof import("../../assistant/skills")>(),
   readAssistantSkillView: mocks.pages,
 }));
 vi.mock("../../../utils/backend-client", async importOriginal => ({
@@ -91,7 +94,7 @@ vi.mock("../current",()=>({
   },
 }));
 import {
-  dispatchHumanPanelOperation, inspectPanelOperationImpact, ownPanelSettings,
+  cancelHumanPanelOperation, dispatchHumanPanelOperation, inspectPanelOperationImpact, ownPanelSettings,
   prepareHumanPanelOperation, projectPanelOperationIntent, readPanelOperation, readPanelOperationDescriptor, stagePanelUpload,
 } from "../operations";
 
@@ -100,14 +103,15 @@ import { readRegisteredProjectionOperations } from "./registered-operations-fixt
 import { requireDirectPanelMember } from "../current";
 const uuid=(n:number)=>`00000000-0000-4000-8000-${String(n).padStart(12,"0")}`;
 const owner={domainId:"d",userId:"U"},credentials={token:"U-token",locale:"en"};
+const registeredFromCatalog = serverOperations.registeredPanelOperation;
 const ontologyDeletion = serverOperations.registeredPanelOperation("objectTypes.delete")!.handler;
 const session={providerId:"workbench",sessionId:uuid(1)},root={providerId:"ontology",sessionId:uuid(2)};
 const skill={namespace:{kind:"domain" as const,domainId:"d"},name:"derived-panel"};
 const use={id:"tasks", names: { en: "tasks" },pageKey:"tasks",path:"/applications/A/tasks",panelId:"P"};
 let intents:Map<string,PanelOperationIntent>, automatic:boolean, current:RuntimeRun;
 const action=()=>({intentId:uuid(5),applicationId:"A",useId:"tasks",operationId:"run.runNow",call:{target:{kind:"object" as const,objectType:"platform:Trigger",primaryKey:uuid(9)},input:{}}});
-function prepareLiveAction({ intentId, ...request }: CreatePanelHumanOperationIntentRequest & { intentId: string }) {
-  return prepareHumanPanelOperation(owner, credentials, {
+function prepareLiveAction({ intentId, ...request }: CreatePanelHumanOperationIntentRequest & { intentId: string }, caller = credentials) {
+  return prepareHumanPanelOperation(owner, caller, {
     ...request, agentRun: { runId: current.id, sessionId: current.sessionId, toolCallId: intentId },
   }, "Alice");
 }
@@ -149,7 +153,6 @@ beforeEach(()=>{
  });
  mocks.pages.mockResolvedValue({});
  mocks.assertPermission.mockResolvedValue(undefined);
- mocks.projectDefinition.mockImplementation(definition => definition);
  mocks.panel.mockResolvedValue({
    id: "P", manifest: {
      state: { task: { type: { kind: "object", objectType: "platform:Trigger" } } },
@@ -206,18 +209,192 @@ beforeEach(()=>{
 });
 afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks();});
 const ownerWrites=()=>vi.mocked(fetch).mock.calls.filter(([,init])=>["POST","PUT"].includes(init?.method ?? "GET"));
-it("reports the identity assigned by the agent definition owner to a new draft", async () => {
-  const actor = { owner, credentials };
-  const unexpectedRequest = async () => { throw new Error("Unexpected request"); };
-  const host = { initiator: actor, executor: actor, request: unexpectedRequest, requestWorkbench: unexpectedRequest };
+it.each([
+  [false, "rebuildVectors", true, "en"],
+  [false, "rebuildVectors", false, "en"],
+  [false, "pauseVectorRebuild", false, "en"],
+  [true, "rebuildVectors", true, "en"],
+  [true, "rebuildVectors", false, "en"],
+  [true, "pauseVectorRebuild", false, "en"],
+  [false, "rebuildVectors", false, "zh-CN"],
+  [true, "pauseVectorRebuild", false, "zh-CN"],
+] as const)("dispatches vector operations (agent %s, %s, canRebuild %s, locale %s)", async (agent, name, canRebuild, locale) => {
+  const object = { objectType: "platform:ModelUsage", primaryKey: "domain" };
+  const call = { target: { kind: "object" as const, ...object }, input: {} };
+  const request = { applicationId: "A", useId: "tasks", operationId: `run.${name}`, call };
+  const rebuild = name === "rebuildVectors";
+  const caller = { ...credentials, locale };
+  const message = {
+    en: { rebuildVectors: "Vector rebuild started.", pauseVectorRebuild: "Vector rebuild pause requested." },
+    "zh-CN": { rebuildVectors: "已开始重建向量。", pauseVectorRebuild: "已请求暂停重建。" },
+  }[locale][name];
+  const impact = {
+    summary: "Start rebuilding all domain vectors now? Vector search remains unavailable until the rebuild completes.",
+    objects: [{ target: object, label: "Model usage" }], total: 1,
+  };
+  const refusal = rebuild ? "The vectors of this domain do not need rebuilding." : "No vector rebuild of this domain is running.";
+  const panel = await mocks.panel();
+  panel.manifest.state.task.type.objectType = object.objectType;
+  panel.manifest.members.run.inputs = { usage: { state: "task" } };
+  mocks.projection.mockResolvedValue({
+    id: "run", name, componentId: "run", binding: { kind: "PlatformOperation", id: `modelUsage.${name}` },
+    inputs: { usage: { kind: "object", objectType: object.objectType } },
+  });
+  let writeRefused = false;
+  const put = vi.fn();
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+    expect(new Headers(init.headers).get("tk")).toBe("U-token");
+    if (url.endsWith("/internal/panel/vector-rebuild/impact")) {
+      expect(init.method).toBe("POST");
+      expect(JSON.parse(String(init.body))).toEqual({ calls: [call] });
+      return Response.json({ success: true, data: canRebuild ? impact : null });
+    }
+    expect(url).toBe(`http://owner.test/businessConfig/${name}`);
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(String(init.body))).toEqual({});
+    put();
+    return Response.json(writeRefused ? { success: false, message: refusal } : { success: true });
+  }));
+  const prepare = (n: number) => agent ? prepareLiveAction({ ...request, intentId: uuid(n) }, caller)
+    : prepareHumanPanelOperation(owner, caller, request);
+  const cancel = await prepare(111);
+  expect(cancel.confirmation).toEqual(rebuild && canRebuild ? { kind: "impact", impact } : { kind: "none" });
+  if (agent) expect(cancel.questionId).toEqual(expect.any(String));
+  await cancelHumanPanelOperation(owner, cancel.intentId, { code: "USER_CANCELLED", message: "Cancelled" });
+  expect(await dispatchHumanPanelOperation(owner, caller, cancel.intentId)).toMatchObject({ kind: "not-dispatched", code: "USER_CANCELLED" });
+  expect(put).not.toHaveBeenCalled();
+  const confirmed = await prepare(112);
+  expect(await dispatchHumanPanelOperation(owner, caller, confirmed.intentId)).toMatchObject({
+    kind: "dispatched", outcome: { kind: "success", data: {}, message, affected: { objects: [object], objectTypes: [object.objectType] } },
+  });
+  expect(put).toHaveBeenCalledTimes(1);
+  writeRefused = true;
+  const refused = await prepare(113);
+  expect(await dispatchHumanPanelOperation(owner, caller, refused.intentId)).toMatchObject({
+    kind: "dispatched", outcome: { kind: "failure", code: rebuild ? "VECTOR_REBUILD_FAILED" : "VECTOR_REBUILD_PAUSE_FAILED", message: refusal },
+  });
+  expect(intents.get(refused.intentId)?.outcome).not.toHaveProperty("affected");
+});
+
+it("persists the saved draft and projects its skills for each reader", async () => {
   const primaryKey = uuid(91);
   const values = {
     name: "New agent", description: "", icon: null, enabled: true, skills: [], enabledMcpServiceIds: [], systemPrompt: "",
   };
-  mocks.createDefinition.mockResolvedValueOnce({ definition: { ...values, id: primaryKey } });
+  const definition = assistantAgentDefinitionSchema.parse({
+    ...values, id: primaryKey, executionUserId: null, applicationId: "agents",
+    modelSelection: { modelId: null }, delegationTargets: null, skills: [skill],
+  });
+  mocks.createDefinition.mockResolvedValueOnce({ definition });
+  const firstView = { hasSkill: () => false };
+  const secondView = { hasSkill: () => true };
+  mocks.pages.mockResolvedValueOnce(firstView).mockResolvedValueOnce(secondView);
+  mocks.panel.mockResolvedValue({
+    id: "P", manifest: { state: {}, members: { form: { target: { projectionId: "form" } } } },
+  });
+  mocks.projection.mockResolvedValue({
+    id: "form", binding: { kind: "PlatformObjectType", id: AGENT_DEFINITION }, inputs: {},
+  });
+  const { intentId } = await prepareHumanPanelOperation(owner, credentials, {
+    applicationId: "A", useId: "tasks", operationId: "form.save", call: { target: { kind: "draft" }, input: { values } },
+  });
+  const identity = { objectType: AGENT_DEFINITION, primaryKey };
+  const affected = { objects: [identity], objectTypes: [AGENT_DEFINITION] };
+  expect(await dispatchHumanPanelOperation(owner, credentials, intentId)).toEqual({
+    kind: "dispatched", intentId, outcome: { kind: "success", data: { ...definition, skills: [] }, created: identity, affected },
+  });
+  expect(mocks.createDefinition).toHaveBeenCalledWith(intentId, expect.objectContaining({ name: values.name }),
+    owner, credentials, { credentials, view: firstView });
+  const stored = { kind: "success", data: definition, created: identity, affected };
+  expect(intents.get(intentId)?.outcome).toEqual(stored);
+  expect(await projectPanelOperationIntent(owner, intentId, undefined, { ...credentials, token: "second-view" }))
+    .toMatchObject({ outcome: stored });
+  expect(mocks.pages).toHaveBeenCalledTimes(2);
+  expect(mocks.pages).toHaveBeenLastCalledWith(owner.domainId, { ...credentials, token: "second-view" });
+  expect(mocks.createDefinition).toHaveBeenCalledTimes(1);
+});
 
-  const outcome = await agentDefinitionOperations[0].execute(host, { kind: "draft" }, { values }, uuid(92));
-  expect(outcome).toMatchObject({ kind: "success", created: { objectType: AGENT_DEFINITION, primaryKey } });
+it("keeps selections, stored values and field errors on registered definition saves", async () => {
+  const primaryKey = uuid(91);
+  const target = { kind: "object" as const, objectType: AGENT_DEFINITION, primaryKey };
+  const values = { name: "Renamed", systemPrompt: "Unsubmitted", skills: [skill] };
+  const input = { values, submittedFields: ["/name"] };
+  const saved = assistantAgentDefinitionSchema.parse({
+    id: primaryKey, name: values.name, description: "", icon: null, enabled: true,
+    applicationId: "agents", executionUserId: null, modelSelection: { modelId: null },
+    delegationTargets: null, systemPrompt: "Stored prompt", skills: [],
+  });
+  const actor = { owner, credentials };
+  const executor = { owner: { ...owner, userId: "executor" }, credentials: { token: "executor-token", locale: "en" } };
+  const skillView = {} as never;
+  const host = { initiator: actor, executor, skillView, request: vi.fn(), requestWorkbench: vi.fn() };
+  const handler = serverOperations.panelServerOperation(`${AGENT_DEFINITION}.save`);
+  if (handler.kind !== "form.save") throw new Error("Expected the agent definition form save");
+  expect(handler.draftInput(input, target)).toEqual({ name: values.name, systemPrompt: values.systemPrompt });
+  mocks.updateDefinition.mockResolvedValueOnce({ definition: saved });
+  expect(await handler.execute(host, target, input, uuid(92))).toEqual({
+    kind: "success", data: saved,
+    affected: { objects: [{ objectType: AGENT_DEFINITION, primaryKey }], objectTypes: [AGENT_DEFINITION] },
+  });
+  expect(mocks.updateDefinition).toHaveBeenCalledWith(primaryKey, input, executor.owner, executor.credentials, { credentials, view: skillView });
+  const errors = [{ field: "/name", code: "invalid_format" as const, message: "Invalid name" }];
+  mocks.updateDefinition.mockRejectedValueOnce(new AgentDefinitionFieldError(400, "Invalid name", "INVALID_REQUEST", errors));
+  expect(await handler.execute(host, target, input, uuid(92))).toEqual({
+    kind: "refusal", code: "INVALID_REQUEST", message: "Invalid name", errors,
+  });
+});
+
+it.each(["human", "agent confirmed", "agent automatic"] as const)("uses the frozen AgentDefinition creation intent for %s", async source => {
+  automatic = source === "agent automatic";
+  const handler = serverOperations.panelServerOperation(CREATE_AGENT_SESSION);
+  expect(handler).toMatchObject({ candidatePreview: true, targetType: AGENT_DEFINITION, targetInput: "agent" });
+  const panel = await mocks.panel();
+  panel.manifest.state.task.type.objectType = AGENT_DEFINITION;
+  panel.manifest.members.run.inputs = { agent: { state: "task" } };
+  mocks.projection.mockResolvedValue({
+    id: "run", componentId: "run", name: "Start a conversation", binding: handler.binding,
+    inputs: { agent: { kind: "object", objectType: AGENT_DEFINITION } },
+  });
+  mocks.admitAgent.mockResolvedValue({ agent: { name: "Inventory analyst", kind: "custom" } });
+  const agentId = uuid(9);
+  const input = { workspaceId: uuid(86), context: { appId: "inventory" } };
+  const request = { applicationId: "A", useId: "tasks", operationId: "run.createSession",
+    call: { target: { kind: "object" as const, objectType: AGENT_DEFINITION, primaryKey: agentId }, input } };
+  const prep = source === "human"
+    ? await prepareHumanPanelOperation(owner, credentials, request)
+    : await prepareLiveAction({ ...request, intentId: uuid(5) });
+  const { intentId } = prep;
+  if (automatic) {
+    expect(prep.autoMode).toBe(true);
+    expect(await dispatchHumanPanelOperation(owner, credentials, intentId)).toMatchObject({
+      kind: "dispatched", outcome: { kind: "refusal", code: "FORBIDDEN" },
+    });
+    expect(fetch).not.toHaveBeenCalled();
+    return;
+  }
+  if (source === "agent confirmed") {
+    expect(prep).toMatchObject({ autoMode: false, questionId: expect.any(String) });
+    expect(mocks.admitAgent).toHaveBeenCalledWith(agentId, owner, credentials);
+  }
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    const headers = new Headers(init.headers);
+    expect(headers.get("Idempotency-Key")).toBe(intentId);
+    expect(headers.get("tk")).toBe(credentials.token);
+    expect(headers.get("X-API-Key")).toBeNull();
+    expect(JSON.parse(String(init.body))).toEqual({ ...input, agentId });
+    return Response.json({
+      session: { id: intentId, agentId, applicationId: "agents", title: "", latestRun: null,
+        createdAt: "2026-12-01T10:00:00Z", updatedAt: "2026-12-01T10:00:00Z" },
+      replayed: false,
+    }, { status: 201 });
+  }));
+  const receipt = { kind: "dispatched", intentId, outcome: {
+    kind: "success", data: { sessionId: intentId }, created: { objectType: AGENT_SESSION, primaryKey: intentId },
+  } };
+  expect(await dispatchHumanPanelOperation(owner, credentials, intentId)).toEqual(receipt);
+  expect(await dispatchHumanPanelOperation(owner, credentials, intentId)).toEqual(receipt);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledWith("http://workbench.test/api/assistant/sessions", expect.objectContaining({ method: "POST" }));
 });
 
 it.each([false, true])("protects generated secrets at dispatch and in the receipt (agent callback: %s)", async agentCallback => {
@@ -1575,20 +1752,12 @@ it("prepares a registered Action trial with only its upload reference and sends 
 
 it("runs a registered read for a preview reader with the preview identity, without creating an intent", async () => {
   const binding = { kind: "PlatformOperation" as const, id: "metricViews.testExecute" };
+  mockRegisteredOperation(serverOperations.panelServerOperation(binding.id));
   const input = { applicationId: "A", useId: "tasks", operationId: "run.testExecute", call: {
     target: { kind: "draft" as const },
     input: { draft: { name: "Unsaved metric" }, parameters: { amount: 3 }, bindingId: "sample" },
   } };
   const preview = { ...credentials, executionKind: "preview" as const };
-  const execute = vi.fn(async (host: serverOperations.PanelOperationHost, call: typeof input.call) => {
-    await host.request("/api/data-query/metricView/testExecute", { method: "POST", body: JSON.stringify(call.input) });
-    return { kind: "json" as const, value: [{ amount: 3 }] };
-  });
-  mockRegisteredOperation({
-    handlerRef: binding.id, labelKey: "test.previewMetric", effect: "read", kind: "action", batch: false, binding,
-    target: { source: "draft" }, targetSchema: z.object({ kind: z.literal("draft") }).strict(),
-    inputSchema: panelReadOperationInputSchema, resultSchema: panelReadOperationResultSchema, execute,
-  });
   mocks.projection.mockResolvedValue({ id: "run", name: "Metric trial projection", componentId: "run", binding, inputs: {} });
   await expect(readPanelOperationDescriptor(owner, credentials, input)).rejects.toMatchObject({
     code: "PANEL_OPERATION_DRAFT_UNBOUND",
@@ -1600,19 +1769,19 @@ it("runs a registered read for a preview reader with the preview identity, witho
     testExecute: { draft: { slot: "metricEditor" }, parameters: { fields: {} } },
   };
   const ownerRead = vi.fn(async (url, init) => {
-    expect(url).toBe("http://owner.test/metricView/testExecute");
+    expect(url).toBe("http://owner.test/metricView/panel/testExecute");
     expect(new Headers(init.headers).get("tk")).toBe("U-token");
     // A read carries the caller's preview identity; its owner does not treat the identity as a write refusal.
     expect(new Headers(init.headers).get(EXECUTION_CONTEXT_HEADER)).toBe('preview');
-    expect(JSON.parse(init.body)).toEqual(input.call.input);
-    return Response.json({});
+    expect(JSON.parse(init.body)).toEqual(input.call);
+    return Response.json({ success: true, data: { kind: "json", value: [{ amount: 3 }] } });
   });
   vi.stubGlobal("fetch", ownerRead);
   expect(await readPanelOperationDescriptor(owner, credentials, input)).toMatchObject({
-    label: "Preview the metric results", effect: "read", batch: false, target: { source: "draft", slot: "metricEditor" },
+    effect: "read", batch: false, target: { source: "draft", slot: "metricEditor" },
   });
   expect(await readPanelOperationDescriptor(owner, { ...credentials, locale: "fr" }, input)).toMatchObject({
-    label: "Aperçu des résultats",
+    label: serverOperations.panelServerOperationLabel(serverOperations.panelServerOperation(binding.id), "fr"),
   });
   expect(await readPanelOperation(owner, preview, input)).toEqual({ kind: "json", value: [{ amount: 3 }] });
   await expect(prepareHumanPanelOperation(owner, credentials, input)).rejects.toMatchObject({ code: "OPERATION_WRITE_REQUIRED" });
@@ -2242,11 +2411,13 @@ it("describes mixed scoped Action buttons in one owner item and displays caller 
   expect(mocks.backend).toHaveBeenCalledTimes(1);
 });
 
-it("dispatches EXPLAIN_FUNCTION_DRAFT through readPanelOperation for function and metric drafts and rejects direct non-draft input", async () => {
-  const explainHandler = m5ServerOperations.find((entry) => entry.handlerRef === EXPLAIN_FUNCTION_DRAFT)!;
-  expect(explainHandler).toBeDefined();
-  mockRegisteredOperation(explainHandler);
-
+it.each([
+  { caller: "human", target: { kind: "object", objectType: "platform:Function", primaryKey: "fn-1" } },
+  { caller: "agent", target: { kind: "object", objectType: "platform:MetricView", primaryKey: "m-1" } },
+  { caller: "human", target: { kind: "draft" } },
+  { caller: "agent", target: undefined },
+] as const)("dispatches the registered Function draft read for a $caller and $target", async ({ caller, target }) => {
+  vi.spyOn(serverOperations, "registeredPanelOperation").mockImplementation(registeredFromCatalog);
   const binding = { kind: "PlatformOperation" as const, id: EXPLAIN_FUNCTION_DRAFT };
   mocks.projection.mockResolvedValue({ id: "explainDraft", name: "Explain draft", componentId: "explainDraft", binding, inputs: {} });
   const panel = await mocks.panel();
@@ -2258,91 +2429,77 @@ it("dispatches EXPLAIN_FUNCTION_DRAFT through readPanelOperation for function an
       explainDraft: { draft: { slot: "definition" }, parameters: { fields: {} } },
     },
   };
-
-  const sentBodies: unknown[] = [];
-  vi.stubGlobal("fetch", vi.fn(async (url, init) => {
-    expect(url).toBe("http://owner.test/function/explainDraft");
-    sentBodies.push(JSON.parse(String(init.body)));
-    return Response.json({
-      success: true,
-      data: { explanationRef: `ref-${sentBodies.length}`, codeHash: "h1", explanationVersion: 2, codeSegments: [] },
-    });
-  }));
-
-  const fnRes = await readPanelOperation(owner, credentials, {
+  const fn = {
+    operation: "OPERATION_READ",
+    files: [{ path: "main.py", content: "# ontomato-python:2\nprint(1)" }],
+    parameters: [{ name: "x", type: "TYPE_STRING" }],
+    returnDef: { columnLabels: { total: "Total" } },
+  };
+  const input = {
+    draft: target?.kind === "object" && target.objectType === "platform:Function" ? fn : { name: "Revenue", function: fn },
+    parameters: {},
+  };
+  const result = { kind: "json", value: { explanationRef: "ref-1", codeHash: "h1", explanationVersion: 2, codeSegments: [] } };
+  const upstream = vi.mocked(fetch).mockImplementation(async (url, init) => {
+    expect(url).toBe("http://owner.test/internal/panel/function/explain-draft");
+    expect(JSON.parse(String(init?.body))).toEqual({ target: target ?? null, input });
+    return Response.json({ success: true, data: result });
+  });
+  const request = {
     applicationId: "A",
     useId: "tasks",
     operationId: "explainDraft.explainDraft",
-    call: {
-      target: { kind: "object", objectType: "platform:Function", primaryKey: "fn-1" },
-      input: {
-        draft: {
-          operation: "OPERATION_WRITE",
-          files: [{ path: "main.py", content: "# ontomato-python:2\ndef run(): return 1" }],
-          parameters: [{ name: "x", type: "TYPE_STRING" }],
-        },
-        parameters: {},
-      },
-    },
-  });
-  expect(fnRes).toEqual({
-    kind: "json",
-    value: { explanationRef: "ref-1", codeHash: "h1", explanationVersion: 2, codeSegments: [] },
-  });
-
-  const mvRes = await readPanelOperation(owner, credentials, {
-    applicationId: "A",
-    useId: "tasks",
-    operationId: "explainDraft.explainDraft",
-    call: {
-      target: { kind: "draft" },
-      input: {
-        draft: {
-          name: "Revenue",
-          function: {
-            files: [{ path: "main.py", content: "# ontomato-python:2\nprint(1)" }],
-            parameters: [],
-            returnDef: { columnLabels: { total: "Total" } },
-          },
-        },
-        parameters: {},
-      },
-    },
-  });
-  expect(mvRes).toEqual({
-    kind: "json",
-    value: { explanationRef: "ref-2", codeHash: "h1", explanationVersion: 2, codeSegments: [] },
-  });
-
-  expect(sentBodies).toEqual([
-    {
-      target: { kind: "function", id: "fn-1" },
-      operation: "OPERATION_WRITE",
-      files: [{ path: "main.py", content: "# ontomato-python:2\ndef run(): return 1" }],
-      parameters: [{ name: "x", type: "TYPE_STRING" }],
-    },
-    {
-      target: { kind: "metric" },
-      operation: "OPERATION_READ",
-      files: [{ path: "main.py", content: "# ontomato-python:2\nprint(1)" }],
-      parameters: [],
-      columnLabels: { total: "Total" },
-    },
-  ]);
-
+    ...(caller === "agent" && { agentRun: { runId: current.id, sessionId: current.sessionId, toolCallId: "explain" } }),
+  };
+  await expect(readPanelOperation(owner, credentials, { ...request, call: { target, input } })).resolves.toEqual(result);
   await expect(readPanelOperation(owner, credentials, {
-    applicationId: "A",
-    useId: "tasks",
-    operationId: "explainDraft.explainDraft",
-    call: {
-      target: { kind: "object", objectType: "platform:Function", primaryKey: "fn-1" },
-      input: {
-        operation: "OPERATION_READ",
-        files: [{ path: "main.py", content: "# ontomato-python:2\nprint(1)" }],
-        parameters: [],
-      },
-    },
+    ...request,
+    call: { target, input: fn },
   })).rejects.toThrow();
+  expect(upstream).toHaveBeenCalledTimes(1);
+});
+
+it.each([false, true])("confirms or cancels a Function delete through its registered operation (agent: %s)", async agent => {
+  vi.spyOn(serverOperations, "registeredPanelOperation").mockImplementation(registeredFromCatalog);
+  const object = { objectType: FUNCTION, primaryKey: "fn-1" };
+  const target = { kind: "object" as const, ...object };
+  const type = { kind: "object", objectType: FUNCTION };
+  mocks.panel.mockResolvedValue({ id: "P", manifest: {
+    state: { function: { type } },
+    members: { remove: { target: { projectionId: "remove" }, inputs: { function: { state: "function" } } } },
+  } });
+  mocks.projection.mockResolvedValue({ id: "remove", binding: { kind: "PlatformOperation", id: DELETE_FUNCTION }, inputs: { function: type } });
+  const backend = mocks.backend.getMockImplementation()!;
+  mocks.backend.mockImplementation(async (name: string, url: string, ...args: unknown[]) => {
+    if (!url.endsWith("/internal/workbench-panel-reads")) return backend(name, url, ...args);
+    expect(args[0]).toMatchObject({ reads: [{ call: { type: FUNCTION, name: "deleteRefusal", parameters: { primaryKey: "fn-1" } } }] });
+    return { text: JSON.stringify({ viewer: owner, results: [{ status: "ready", payload: { reason: null } }] }) };
+  });
+  const remove = vi.fn(() => Response.json({ success: true }));
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+    expect(new Headers(init?.headers).get("tk")).toBe("U-token");
+    expect(JSON.parse(String(init?.body))).toEqual({ id: "fn-1" });
+    if (url === "http://owner.test/function/queryById") return Response.json({ success: true, data: { name: "Revenue" } });
+    expect(url).toBe("http://owner.test/function/delete");
+    return remove();
+  });
+  const request = { applicationId: "A", useId: "tasks", operationId: "remove.delete", call: { target, input: {} } };
+  const prepare = (n: number) => agent ? prepareLiveAction({ ...request, intentId: uuid(n) })
+    : prepareHumanPanelOperation(owner, credentials, request);
+  const cancelled = await prepare(91);
+  expect(cancelled.confirmation).toMatchObject({ kind: "impact", impact: { objects: [{ target: object, label: "Revenue" }] } });
+  await expect(cancelHumanPanelOperation(owner, cancelled.intentId, { code: "CANCELLED", message: "Cancelled" }))
+    .resolves.toMatchObject({ cancelled: true });
+  await expect(dispatchHumanPanelOperation(owner, credentials, cancelled.intentId))
+    .resolves.toMatchObject({ kind: "not-dispatched", code: "CANCELLED" });
+  expect(remove).not.toHaveBeenCalled();
+
+  const confirmed = await prepare(92);
+  await expect(dispatchHumanPanelOperation(owner, credentials, confirmed.intentId)).resolves.toMatchObject({
+    kind: "dispatched", outcome: { kind: "success", data: {}, message: "Function “Revenue” deleted",
+      affected: { objects: [object], objectTypes: [FUNCTION], removed: [object] } },
+  });
+  expect(remove).toHaveBeenCalledOnce();
 });
 
 it.each([

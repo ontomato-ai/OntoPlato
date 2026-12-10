@@ -13,16 +13,16 @@ import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import { panelModuleSpecifiers } from "@ontomato/contracts/panel-module";
 import type { PanelFormDescription } from "@ontomato/contracts/panel-projection";
-import { ACTION, CHECK_ACTION_SANDBOX_PERMISSION, DELETE_ACTION, RE_EXPLAIN_ACTION, SET_ACTION_STATUS, TRIAL_ACTION, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
+import { ACTION, CHANGE_OBJECT_PERMISSION, CHECK_ACTION_SANDBOX_PERMISSION, DELETE_ACTION, PERMISSION_POLICY, RE_EXPLAIN_ACTION, SET_ACTION_STATUS, TRIAL_ACTION, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import { randomId } from "@ontomato/contracts/random-id";
-import { codedPanelTarget } from "@ontomato/platform-shell";
+import { codedPanelTarget } from "@ontomato/panel-runtime";
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { panelModuleFor, type DirectPanelMount } from "../../../../../packages/apps-sdk/src/direct";
-import type { PanelMemberReadRequest } from "../../../../../packages/apps-sdk/src/panel/direct";
-import { applyPanelRequest } from "../../../../../packages/apps-sdk/src/panel/instance";
-import { runPanelModule, useTemplateCompiler } from "../../../../../packages/platform-web/src/panel-module";
+import type { PanelMemberReadRequest } from "@ontomato/panel-runtime/core/direct";
+import { applyPanelRequest } from "@ontomato/panel-runtime/core/instance";
+import { runPanelModule, useTemplateCompiler } from "@ontomato/panel-runtime";
 import catalogSource from "../../../../../packages/builtin-panels/ontology/actions/panel.json";
 import catalogHtml from "../../../../../packages/builtin-panels/ontology/actions/panel.html?raw";
 import catalogModuleSource from "../../../../../packages/builtin-panels/ontology/actions/panel.mjs?raw";
@@ -98,6 +98,20 @@ const actionTypeEntry = platformTypeTableEntrySchema.parse({
   ],
 });
 
+const permissionPolicyTypeEntry = platformTypeTableEntrySchema.parse({
+  ...platformObjectTypes[PERMISSION_POLICY],
+  operations: [
+    {
+      id: CHANGE_OBJECT_PERMISSION,
+      kind: "action",
+      effect: "write",
+      batch: false,
+      inputSchema: { type: "object" },
+      target: { source: "none" },
+    },
+  ],
+});
+
 const catalogue = components.map((component) =>
   appsSdkComponentCatalogEntrySchema.parse({
     ...component,
@@ -116,7 +130,7 @@ function buildPanelFixture(rawManifest: unknown) {
       if (!("component" in definition)) throw new Error(`Expected an authored projection for ${name}`);
       const { projection, placement } = expandPanelAuthoringMember(name, definition, {
         state: authoringManifest.state,
-        typeTable: { objectTypes: { [ACTION]: actionTypeEntry } },
+        typeTable: { objectTypes: { [ACTION]: actionTypeEntry, [PERMISSION_POLICY]: permissionPolicyTypeEntry } },
         components: catalogue,
       });
       projections.set(definition.id!, {

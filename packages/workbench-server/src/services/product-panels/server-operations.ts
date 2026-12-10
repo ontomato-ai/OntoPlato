@@ -21,8 +21,7 @@ import type { OntologyElementRef } from "@ontomato/contracts/product-panels";
 import { modelSettingsServerOperations } from "../admin/model-settings-panel";
 import { externalMcpOperationOwner } from "../mcp/external-mcp-panel";
 import { feedbackExportOwner } from "../admin/feedback-export-operation";
-import { agentDefinitionOperations } from "./agent-definition-operations";
-import { m5ServerOperations } from "../metric-function/panel-operations";
+import { agentDefinitionOperationOwner } from "../assistant/definition-operation-owner";
 import { objectDetailOperationOwner } from "./object-detail-operation-owner";
 import { agentSessionOperationOwner } from "../assistant/session-operation-owner";
 import { platformHomeOperationOwner } from "../platform-home/panel-operations";
@@ -31,6 +30,7 @@ import { deletePublishedApplicationOperation } from "./application-delete-operat
 import { declaredServerOperation } from "./declared-operation-executor";
 import { operationTextFor, type BoundOperation, type OperationOwner } from "./owner-operation";
 import { governanceCompositeReads } from "../governance/composite-operation-reads";
+import { governanceCompositeWrites } from "../governance/object-permission-reads";
 import { diagnosisArtifactOperationOwner, opsDiagnosisServerOperations } from "../ops-diagnosis/panel-operations";
 import { caseSetOperationOwner } from "../ops-diagnosis/case-sets-panel";
 import { builderProjectOperationOwner } from "../app-builder/project-operations";
@@ -254,7 +254,12 @@ export type PanelServerOperation = PanelWriteServerOperation | PanelReadServerOp
 
 const operationOwners: OperationOwner[] = [
   agentSessionOperationOwner,
-  { operations: ownerOperationCatalog.operations, text: operationTextFor(ownerOperationCatalog.locales) },
+  agentDefinitionOperationOwner,
+  {
+    operations: ownerOperationCatalog.operations,
+    text: operationTextFor(ownerOperationCatalog.locales),
+    calls: { labels: {}, writes: governanceCompositeWrites },
+  },
   platformHomeOperationOwner,
   builderProjectOperationOwner,
   dashboardOperationOwner,
@@ -269,9 +274,7 @@ const operationOwners: OperationOwner[] = [
 const specialWrites = new Map([["deletePublishedApplication", deletePublishedApplicationOperation]]);
 
 const registrations: readonly PanelServerOperation[] = [
-  ...agentDefinitionOperations,
   ...modelSettingsServerOperations,
-  ...m5ServerOperations,
   ...productCatalogServerOperations,
   ...operationOwners.flatMap(owner => owner.operations.map(operation => declaredServerOperation(operation, owner, governanceCompositeReads, specialWrites))),
   ...opsDiagnosisServerOperations,

@@ -9,10 +9,10 @@ import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values"
 import type { PanelFormOption } from "@ontomato/contracts/form-fields";
 import { directReadDeclaration, type PanelOptionList } from "@ontomato/contracts/panel-projection";
 import { appIcon } from "@ontomato/foundation-ui/icons";
-import { panelContextKey } from "../panel/context";
-import { panelMemberKey, useMemberParam, useMemberRead } from "../panel/member";
-import type { PlatformObjectOption, PlatformObjectRecord } from "../panel/platform-objects";
-import { memberReadKey } from "../panel/direct";
+import { panelContextKey } from "@ontomato/panel-runtime/core/context";
+import { panelMemberKey, useMemberParam, useMemberRead } from "@ontomato/panel-runtime/core/member";
+import type { PlatformObjectOption, PlatformObjectRecord } from "@ontomato/panel-runtime/core/platform-objects";
+import { memberReadKey } from "@ontomato/panel-runtime/core/direct";
 import { parseCollectionRecords } from "./collection-data";
 import { readConfigString, resolveLocalizedText } from "./localized-text";
 
@@ -472,6 +472,8 @@ function loadCandidates(keyword = "") {
 
 // ---- Selection draft and search ----
 const searchQuery = ref("");
+const searchDraft = ref("");
+const searchComposing = ref(false);
 const initialSelection = ref<string[]>([]);
 const draftSelection = ref<string[]>([]);
 let closingFromConfirm = false;
@@ -538,6 +540,8 @@ watch(
     const snapshot = [...boundSelected.value];
     initialSelection.value = snapshot;
     draftSelection.value = [...snapshot];
+    searchComposing.value = false;
+    searchDraft.value = "";
     searchQuery.value = "";
     unfilteredTruncated.value = false;
     currentTruncated.value = false;
@@ -561,11 +565,36 @@ watch(
   },
 );
 
-function onSearchInput(value: string) {
+function commitSearch(value: string) {
   searchQuery.value = value;
   if (usesOwnerSearch.value) {
     loadCandidates(value);
   }
+}
+
+function onSearchInput(value: string) {
+  searchDraft.value = value;
+  if (!searchComposing.value) {
+    commitSearch(value);
+  }
+}
+
+function onSearchCompositionStart() {
+  searchComposing.value = true;
+}
+
+function onSearchCompositionEnd(event: CompositionEvent) {
+  searchComposing.value = false;
+  const target = event.target as HTMLInputElement | null;
+  const value = target ? target.value : searchDraft.value;
+  searchDraft.value = value;
+  commitSearch(value);
+}
+
+function onSearchClear() {
+  searchComposing.value = false;
+  searchDraft.value = "";
+  commitSearch("");
 }
 
 function isOptionSelected(option: PanelFormOption): boolean {
@@ -691,7 +720,7 @@ defineExpose({ refresh });
   >
     <div class="sdk-picker-dialog-body" @keydown="onDialogKeydown">
       <el-input
-        :model-value="searchQuery"
+        :model-value="searchDraft"
         :placeholder="resolvedSearchPlaceholder"
         :aria-label="resolvedSearchPlaceholder"
         :prefix-icon="searchIcon"
@@ -699,6 +728,9 @@ defineExpose({ refresh });
         class="sdk-picker-dialog-search"
         data-picker-search
         @update:model-value="onSearchInput"
+        @clear="onSearchClear"
+        @compositionstart="onSearchCompositionStart"
+        @compositionend="onSearchCompositionEnd"
         @keydown="onSearchKeydown"
       />
 

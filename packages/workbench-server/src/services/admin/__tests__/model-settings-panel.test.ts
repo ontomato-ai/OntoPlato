@@ -25,6 +25,7 @@ import {
   modelSettingsServerOperations,
   PROVIDER_SPECS,
 } from "../model-settings-panel";
+import { registeredPanelOperation } from "../../product-panels/server-operations";
 import { platformTypeEntries } from "../../product-panels/type-table";
 import { validateBuiltinProductReferences } from "../../product-panels/references";
 import type { RegisteredDataReadContext } from "../../product-panels/registered-data-read";
@@ -79,7 +80,6 @@ const actor = {
 
 let storedSettings: ModelSettingsData;
 let storedAgents: OntologyAgentModel[];
-let storedRebuild: Record<string, unknown>;
 let savedBodies: unknown[];
 let savedAgentModels: Array<{ id: string; body: unknown }>;
 
@@ -172,7 +172,6 @@ beforeEach(() => {
     { id: "44444444-4444-4444-8444-444444444444", kind: "metric", applicationId: null, name: "Metric crystallization", modelSelection: { modelId: null } },
     { id: "dd3b91b9-9214-4aa6-9937-fb07fd37b232", kind: "retrieval", applicationId: null, name: "Data retrieval", modelSelection: { modelId: "gpt-4o" } },
   ];
-  storedRebuild = { configured: true, state: "PENDING", total: 10, done: 0, error: null, canRebuild: true };
 
   mockFetch.mockImplementation(async (path: string, init?: FetchInit) => {
     if (path === "/api/data-query/model-settings" && init?.method === "GET") {
@@ -209,17 +208,6 @@ beforeEach(() => {
       if (!target) return Response.json({ success: false, message: "Not found" }, { status: 404 });
       target.modelSelection = body.modelSelection;
       return Response.json({ success: true, data: target });
-    }
-    if (path === "/api/data-query/businessConfig/vectorRebuildStatus") {
-      return Response.json({ success: true, data: storedRebuild });
-    }
-    if (path === "/api/data-query/businessConfig/rebuildVectors") {
-      storedRebuild = { configured: true, state: "RUNNING", total: 10, done: 0, error: null, canRebuild: false };
-      return Response.json({ success: true, data: {} });
-    }
-    if (path === "/api/data-query/businessConfig/pauseVectorRebuild") {
-      storedRebuild = { configured: true, state: "PAUSING", total: 10, done: 4, error: null, canRebuild: false };
-      return Response.json({ success: true, data: {} });
     }
     throw new Error(`Unexpected request: ${init?.method ?? "GET"} ${path}`);
   });
@@ -624,7 +612,7 @@ describe("model settings owner writes, impact confirmation, and draft reads", ()
     expect(savedBodies).toEqual([expect.objectContaining({ defaultModel: "claude-sonnet", embeddingModel: "embed-3" })]);
   });
 
-  it("confirms default chat/embedding changes and vector rebuild actions", async () => {
+  it("confirms default chat/embedding changes", async () => {
     const saveUsage = writeOp(`${MODEL_USAGE}.save`);
     const impact = await saveUsage.inspectImpact!.inspect(makeHost(), [
       {
@@ -648,16 +636,6 @@ describe("model settings owner writes, impact confirmation, and draft reads", ()
     });
     expect(storedSettings.defaultModel).toBe("claude-sonnet");
     expect(storedSettings.embeddingModel).toBeNull();
-
-    const rebuild = writeOp(REBUILD_VECTORS);
-    const rebuildImpact = await rebuild.inspectImpact!.inspect(makeHost(), [
-      { target: { kind: "object", objectType: MODEL_USAGE, primaryKey: "domain" }, input: {} },
-    ]);
-    expect(rebuildImpact).not.toBeNull();
-    expect((await rebuild.execute(makeHost(), { kind: "object", objectType: MODEL_USAGE, primaryKey: "domain" }, {}, "intent-7")).kind).toBe("success");
-
-    const pause = writeOp(PAUSE_VECTOR_REBUILD);
-    expect((await pause.execute(makeHost(), { kind: "object", objectType: MODEL_USAGE, primaryKey: "domain" }, {}, "intent-8")).kind).toBe("success");
   });
 
   it.each<{ input: string; values: PanelFormValues; apiKey: string }>([
@@ -831,5 +809,57 @@ describe("built-in model panels validation", () => {
       }
     }
     expect(PROVIDER_SPECS.moonshot.apiBasePlaceholder).toBe("https://api.moonshot.cn/v1");
+  });
+});
+
+it("uses one owner title for model usage and both vector actions in every language", async () => {
+  const save = writeOp(`${MODEL_USAGE}.save`);
+  const target = { kind: "object" as const, objectType: MODEL_USAGE, primaryKey: "domain" };
+  for (const locale of ["en", "zh-CN", "zh-TW", "ja", "fr", "de", "it", "ar"]) {
+    const host = { ...makeHost(), locale };
+    const impact = await save.inspectImpact!.inspect(host, [{
+      target, input: { values: { defaultSelection: { modelId: "claude-sonnet" }, embeddingModel: null } },
+    }]);
+    for (const action of ["modelUsage.rebuildVectors", "modelUsage.pauseVectorRebuild"]) {
+      const handler = registeredPanelOperation(action)!.handler;
+      if (handler.effect !== "write" || handler.kind !== "action" || handler.batch) throw new Error(action);
+      expect(impact?.objects[0]?.label).toBe(await handler.targetLabel!(host, target));
+    }
+  }
+});
+
+describe("registered vector operation errors", () => {
+  const target = { kind: "object" as const, objectType: MODEL_USAGE, primaryKey: "domain" };
+  const ownerMessage = "Owner refused this request";
+
+  it.each([
+    [REBUILD_VECTORS, "en", "VECTOR_REBUILD_FAILED", "Unable to start vector rebuild"],
+    [REBUILD_VECTORS, "zh-CN", "VECTOR_REBUILD_FAILED", "无法启动向量重建"],
+    [PAUSE_VECTOR_REBUILD, "en", "VECTOR_REBUILD_PAUSE_FAILED", "Unable to pause vector rebuild"],
+    [PAUSE_VECTOR_REBUILD, "zh-CN", "VECTOR_REBUILD_PAUSE_FAILED", "无法暂停向量重建"],
+  ])("localizes a missing %s failure message in %s and preserves the owner's message", async (id, locale, code, fallback) => {
+    const handler = registeredPanelOperation(id)!.handler;
+    if (handler.kind !== "action" || handler.effect !== "write" || handler.batch || handler.targetInput === undefined)
+      throw new Error(id);
+    const host = { ...makeHost(), locale };
+
+    mockFetch.mockResolvedValueOnce(Response.json({ success: false }));
+    expect(await handler.execute(host, target, {}, "intent")).toEqual({ kind: "failure", code, message: fallback });
+    mockFetch.mockResolvedValueOnce(Response.json({ success: false, message: ownerMessage }));
+    expect(await handler.execute(host, target, {}, "intent")).toEqual({ kind: "failure", code, message: ownerMessage });
+  });
+
+  it.each([
+    ["en", "Owner request failed: /businessConfig/vectorRebuildStatus"],
+    ["zh-CN", "属主请求失败：/businessConfig/vectorRebuildStatus"],
+  ])("localizes a missing impact read message in %s and preserves the path and status", async (locale, fallback) => {
+    const handler = registeredPanelOperation(REBUILD_VECTORS)!.handler;
+    if (handler.effect !== "write") throw new Error("Expected a vector write");
+    const inspect = () => handler.inspectImpact!.inspect({ ...makeHost(), locale }, [{ target, input: {} }]);
+
+    mockFetch.mockResolvedValueOnce(Response.json({ success: false }));
+    await expect(inspect()).rejects.toMatchObject({ status: 422, code: "MODEL_SETTINGS_UNAVAILABLE", message: fallback });
+    mockFetch.mockResolvedValueOnce(Response.json({ success: false, message: ownerMessage }));
+    await expect(inspect()).rejects.toMatchObject({ status: 422, code: "MODEL_SETTINGS_UNAVAILABLE", message: ownerMessage });
   });
 });

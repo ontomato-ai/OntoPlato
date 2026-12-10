@@ -47,13 +47,14 @@ const objectTypes = Object.fromEntries(
       ...entry,
       operations: entry.operations?.map((id) => {
         const form = id.endsWith(".save") || id.endsWith(".create");
+        const untargeted = id === "permissionPolicies.changeObjectPermission";
         return {
           id,
           kind: form ? "form.save" : "action",
           effect: "write",
           batch: false,
           inputSchema: {},
-          target: form ? { source: "draft" } : { source: "input", input: "target" },
+          target: form ? { source: "draft" } : untargeted ? { source: "none" } : { source: "input", input: "target" },
         };
       }),
     }),
@@ -694,13 +695,13 @@ describe("application-detail panel regressions (#2 nullable totals, #4 cross-app
                   primaryKey: "agents",
                   className: APPLICATION,
                   label: "Agents Platform",
-                  fields: { id: "agents", source: "Built in", sourceKind: "builtin", canCopy: false, entryCount: 1, maintenance: "Read only", owner: "Platform" },
+                  fields: { id: "agents", source: "Built in", sourceKind: "builtin", canCopy: false, entryCount: 1, myPermission: "None", owner: "Platform" },
                 },
                 {
                   primaryKey: "app-custom",
                   className: APPLICATION,
                   label: "Custom App",
-                  fields: { id: "app-custom", source: "Domain", sourceKind: "domain", canCopy: true, entryCount: 1, maintenance: "Can maintain", owner: "Alice" },
+                  fields: { id: "app-custom", source: "Domain", sourceKind: "domain", canCopy: true, entryCount: 1, myPermission: "Edit", owner: "Alice" },
                 },
               ],
               total: 2,

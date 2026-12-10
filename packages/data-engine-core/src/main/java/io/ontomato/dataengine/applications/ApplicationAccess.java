@@ -12,6 +12,8 @@ import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.EntryContentCandidates;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.EntryOpeningResult;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import java.util.Map;
 import io.ontomato.dataengine.util.ApiKeyUtil;
 import io.ontomato.dataengine.util.SaTokenSession;
@@ -74,5 +76,13 @@ public class ApplicationAccess {
 
     public void retireEntries(String domainId, Set<String> targetKeys) {
         entryPolicies.retireEntries(domainId, targetKeys);
+    }
+
+    public Set<String> domainOpenEntryIds(String domainId) {
+        if (domainId == null || domainId.isBlank()) return Set.of();
+        var policy = authorizationStore.domainPolicy(domainId);
+        if (policy == null) return Set.of();
+        return authorizationStore.objectKeysByVerb(domainId, Kind.ENTRY, Set.of(Verb.ENTER), Set.of(policy.policyId()))
+                .getOrDefault(Verb.ENTER, Set.of());
     }
 }

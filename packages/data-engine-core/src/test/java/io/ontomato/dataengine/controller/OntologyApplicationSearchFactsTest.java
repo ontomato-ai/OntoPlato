@@ -20,21 +20,20 @@ class OntologyApplicationSearchFactsTest {
         var subject = mock(SubjectContext.class);
         when(subject.identity()).thenReturn(new VerifiedIdentity("domain-a", "reader", CredentialLimit.UNRESTRICTED));
         when(store.domainPolicy("domain-a")).thenReturn(new PolicyRef(null, "domain-policy", PolicyKind.OBJECT));
-        when(store.objectKeysByVerb("domain-a", Kind.PANEL, Set.of(Verb.USE), Set.of("domain-policy")))
+        when(store.objectKeysByVerb("domain-a", Kind.PANEL, Set.of(Verb.USE, Verb.EDIT), Set.of("domain-policy")))
             .thenReturn(Map.of(Verb.USE, Set.of("panel-a")));
-        when(store.objectKeysByVerb("domain-a", Kind.AGENT, Set.of(Verb.USE), Set.of("domain-policy")))
+        when(store.objectKeysByVerb("domain-a", Kind.AGENT, Set.of(Verb.USE, Verb.VIEW, Verb.EDIT), Set.of("domain-policy")))
             .thenReturn(Map.of());
+        when(store.objectKeysByVerb("domain-a", Kind.PROJECTION, Set.of(Verb.USE, Verb.EDIT), Set.of("domain-policy")))
+            .thenReturn(Map.of(Verb.EDIT, Set.of("projection-a")));
         var controller = new AuthorizationPolicyGovernanceController(null, null, null, null, null,
             null, store, null, null, null);
         var read = controller.ontologyDomainSharedProducts().handler();
         assertEquals(Set.of("panel-a"), read.read(subject, Map.of("kind", "PANEL")));
         assertEquals(Set.of(), read.read(subject, Map.of("kind", "AGENT")));
+        assertEquals(Set.of("projection-a"), read.read(subject, Map.of("kind", "PROJECTION")));
         assertThrows(org.springframework.web.server.ResponseStatusException.class,
-            () -> read.read(subject, Map.of("kind", "PROJECTION")));
-        verify(store, times(2)).domainPolicy("domain-a");
-        verify(store).objectKeysByVerb("domain-a", Kind.PANEL, Set.of(Verb.USE), Set.of("domain-policy"));
-        verify(store).objectKeysByVerb("domain-a", Kind.AGENT, Set.of(Verb.USE), Set.of("domain-policy"));
-        verifyNoMoreInteractions(store);
+            () -> read.read(subject, Map.of("kind", "UNKNOWN")));
     }
 
     @Test
@@ -77,11 +76,10 @@ class OntologyApplicationSearchFactsTest {
         when(catalog.visibleEntries(subject, Set.of("shared", "hidden"))).thenReturn(List.of(
                 new ApplicationCatalog.VisibleEntry("shared/entry", "shared", Map.of(), "entry")));
         var entry = new ObjectTarget(domain, Kind.ENTRY, "shared/entry");
-        var panel = new ObjectTarget(domain, Kind.PANEL, "panel-a");
         when(store.objectGrants(entry, Verb.ENTER, Set.of(policy)))
             .thenReturn(List.of(new ObjectGrant(policy, entry, Verb.ENTER, null)));
-        when(store.objectGrants(panel, Verb.USE, Set.of(policy)))
-            .thenReturn(List.of(new ObjectGrant(policy, panel, Verb.USE, null)));
+        when(store.policyUseKeys(domain, policy, Kind.PANEL, Set.of("panel-a", "panel-b")))
+            .thenReturn(Set.of("panel-a"));
 
         var controller = new AuthorizationPolicyGovernanceController(null, null, null, null, null,
             catalog, store, null, null, null);
@@ -92,8 +90,7 @@ class OntologyApplicationSearchFactsTest {
         verify(catalog).visibleEntries(subject, Set.of("shared", "hidden"));
         verify(store, times(2)).domainPolicy(domain);
         verify(store).objectGrants(entry, Verb.ENTER, Set.of(policy));
-        verify(store).objectGrants(panel, Verb.USE, Set.of(policy));
-        verify(store).objectGrants(new ObjectTarget(domain, Kind.PANEL, "panel-b"), Verb.USE, Set.of(policy));
+        verify(store).policyUseKeys(domain, policy, Kind.PANEL, Set.of("panel-a", "panel-b"));
         verifyNoMoreInteractions(store, catalog);
     }
 }

@@ -4,20 +4,20 @@ import { computed, createApp, defineComponent, h, nextTick, ref, shallowRef } fr
 import { createI18n } from "vue-i18n";
 import ElementPlus from "element-plus";
 import publicEn from "@ontomato/platform-core/locales/en";
-import { englishMessages, managerMessageTree } from "@ontomato/ontology-manager/i18n";
+import { englishMessages, managerMessageTree } from "@ontomato/platform-core/ontology-i18n";
 import { dashboardChartFileSchema } from "@ontomato/contracts/dashboard";
 import { definePanel, type DirectPanelManifest } from "@ontomato/contracts/panel-manifest";
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
 import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import { DASHBOARD, DASHBOARD_CARD, TRIGGER } from "@ontomato/contracts/platform-object-types";
 import { panelRowOperationKey } from "@ontomato/contracts/panel-projection";
-import { createDirectPanelInstance, type MemberDataState, type PanelMemberReadRequest } from "../../../../../packages/apps-sdk/src/panel/direct";
-import { projectionKey } from "../../../../../packages/apps-sdk/src/panel/context";
-import { panelMemberKey, type PanelMemberContext } from "../../../../../packages/apps-sdk/src/panel/member";
-import PanelMember from "../../../../../packages/apps-sdk/src/panel/PanelMember.vue";
+import { createDirectPanelInstance, type MemberDataState, type PanelMemberReadRequest } from "@ontomato/panel-runtime/core/direct";
+import { projectionKey } from "@ontomato/panel-runtime/core/context";
+import { panelMemberKey, type PanelMemberContext } from "@ontomato/panel-runtime/core/member";
+import PanelMember from "@ontomato/panel-runtime/core/PanelMember.vue";
 import MetricChart from "../../../../../packages/apps-sdk/src/base/MetricChart.vue";
 import MetricCard from "../../../../../packages/apps-sdk/src/base/MetricCard.vue";
-import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
 import { noOperations } from "./panel-frame";
 
 vi.mock("../../../../../packages/foundation-ui/src/chart/EChart.vue", () => ({

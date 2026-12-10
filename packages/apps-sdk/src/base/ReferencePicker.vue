@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { useFormFieldSlot } from "../panel/slot-context";
-import { useMember } from "../panel/member";
-import type { PanelObjectRef } from "../panel/state";
+import { useFormFieldSlot } from "@ontomato/panel-runtime/core/slot-context";
+import { useMember } from "@ontomato/panel-runtime/core/member";
+import type { PanelObjectRef } from "@ontomato/panel-runtime/core/state";
 import InlineReferencePicker from "./InlineReferencePicker.vue";
 import ReferenceChoice from "./ReferenceChoice.vue";
 

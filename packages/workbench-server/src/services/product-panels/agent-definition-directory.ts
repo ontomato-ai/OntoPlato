@@ -19,7 +19,7 @@ import { isPresetAgentKind } from "../assistant/preset-definitions";
 import { assistantStore, type AssistantOwner, type AgentRow } from "../assistant/store";
 import { createOpsDiagnosisDefinition } from "../ops-diagnosis/panel-model";
 import type { ObjectVisibilityRange } from "../product-governance/authorization";
-import { agentObject, allowedAgents } from "../assistant/authorization";
+import { allowedAgents } from "../assistant/authorization";
 import { ownerEnvelopeSchema } from "./data-query-operations";
 import { operationHost } from "./operation-host";
 import { localReadRegistration, ownerReadRegistration, type RegisteredDataReadRegistration } from "./registered-data-read";
@@ -39,8 +39,8 @@ const agentListFactsSchema = z.object({
   applicationNames: z.record(z.string(), z.string()),
 });
 const recordApplicationNameSchema = z.object({ applicationName: z.string().min(1) });
-const localRecordFactsSchema = z.object({ editable: z.boolean(), shared: z.boolean().optional() });
-const retrievalRecordFactsSchema = z.object({ retriever: retrieverFactsSchema, shared: z.boolean().optional() });
+const localRecordFactsSchema = z.object({ editable: z.boolean(), canViewPermissions: z.boolean().optional(), shared: z.boolean().optional() });
+const retrievalRecordFactsSchema = z.object({ retriever: retrieverFactsSchema, canViewPermissions: z.boolean().optional(), shared: z.boolean().optional() });
 
 export function retrievalDefinition({ id, applicationId, modelSelection, editable }: z.infer<typeof retrieverFactsSchema>, locale?: string) {
   return {
@@ -97,16 +97,6 @@ export function createSystemAgentOwners(owner: AssistantOwner, viewer: Assistant
   };
 }
 
-export async function agentPolicyDefinition(
-  owner: AssistantOwner, credentials: AssistantCredentials, id: string,
-) {
-  if (id === RETRIEVAL_AGENT_ID) {
-    await createSystemAgentOwners(owner, credentials).retrieval.read();
-    return agentObject({ id, domain_id: owner.domainId, owner_id: null });
-  }
-  return agentObject(await assistantStore.agent(id, owner));
-}
-
 export interface VisibleAgentMcpUsage {
   /** Whether the caller can view at least one MCP-capable agent definition in this domain. */
   readonly hasVisibleAgents: boolean;
@@ -153,7 +143,7 @@ export function createAgentDefinitionDirectory(owner: AssistantOwner, viewer: As
   const recordApplicationName = (applicationId: string | null, payload: unknown) =>
     applicationId === null ? systemLevel() : recordApplicationNameSchema.parse(payload).applicationName;
   const storedRecord = (agent: Pick<AgentRow, "id" | "kind" | "name" | "description" | "enabled" | "icon" | "application_id">,
-    canEdit: boolean, applicationName: string, domainShared?: boolean,
+    canEdit: boolean, applicationName: string, domainShared?: boolean, canViewPermissions?: boolean,
   ) => agentDefinitionRecord({
     id: agent.id,
     name: assistantName(agent, viewer.locale),
@@ -162,15 +152,15 @@ export function createAgentDefinitionDirectory(owner: AssistantOwner, viewer: As
     icon: agent.icon,
     applicationId: agent.application_id,
   }, isPresetAgentKind(agent.kind) ? "preset" : "custom", viewer.locale, canEdit, domainShared,
-    applicationName, "workbench");
-  const systemRecord = (agent: SystemAgent, canEdit: boolean, applicationName: string, domainShared?: boolean) =>
+    applicationName, "workbench", canViewPermissions);
+  const systemRecord = (agent: SystemAgent, canEdit: boolean, applicationName: string, domainShared?: boolean, canViewPermissions?: boolean) =>
     agentDefinitionRecord({ ...agent, enabled: true }, "system", viewer.locale, canEdit, domainShared,
-      applicationName, agent.delegationProviderId);
+      applicationName, agent.delegationProviderId, canViewPermissions);
 
-  async function localRecord(agent: Parameters<typeof storedRecord>[0], canEdit: boolean, applicationName: string, domainShared?: boolean) {
+  async function localRecord(agent: Parameters<typeof storedRecord>[0], canEdit: boolean, applicationName: string, domainShared?: boolean, canViewPermissions?: boolean) {
     const source = isAppBuilderKind(agent.kind) ? systems.builder : isOpsDiagnosisKind(agent.kind) ? systems.diagnosis : undefined;
-    return source ? source.read().then(definition => systemRecord(definition, canEdit, applicationName, domainShared))
-      : storedRecord(agent, canEdit, applicationName, domainShared);
+    return source ? source.read().then(definition => systemRecord(definition, canEdit, applicationName, domainShared, canViewPermissions))
+      : storedRecord(agent, canEdit, applicationName, domainShared, canViewPermissions);
   }
 
   return {
@@ -197,12 +187,12 @@ export function createAgentDefinitionDirectory(owner: AssistantOwner, viewer: As
       return rows;
     },
     localRecordFromBatch(agent: AgentRow, payload: unknown) {
-      const { editable, shared } = localRecordFactsSchema.parse(payload);
-      return localRecord(agent, editable, recordApplicationName(agent.application_id, payload), shared);
+      const { editable, canViewPermissions, shared } = localRecordFactsSchema.parse(payload);
+      return localRecord(agent, editable, recordApplicationName(agent.application_id, payload), shared, canViewPermissions ?? editable);
     },
     retrievalRecordFromBatch(payload: unknown) {
-      const { retriever, shared } = retrievalRecordFactsSchema.parse(payload);
-      return systemRecord(retrievalDefinition(retriever, viewer.locale), retriever.editable, recordApplicationName(retriever.applicationId, payload), shared);
+      const { retriever, canViewPermissions, shared } = retrievalRecordFactsSchema.parse(payload);
+      return systemRecord(retrievalDefinition(retriever, viewer.locale), retriever.editable, recordApplicationName(retriever.applicationId, payload), shared, canViewPermissions ?? retriever.editable);
     },
   };
 }

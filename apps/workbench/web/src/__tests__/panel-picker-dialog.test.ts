@@ -13,10 +13,10 @@ import { PERMISSION_POLICY } from "@ontomato/contracts/platform-object-types";
 import {
   createDirectPanelInstance,
   type PanelMemberReadRequest,
-} from "../../../../../packages/apps-sdk/src/panel/direct";
-import PanelMember from "../../../../../packages/apps-sdk/src/panel/PanelMember.vue";
+} from "@ontomato/panel-runtime/core/direct";
+import PanelMember from "@ontomato/panel-runtime/core/PanelMember.vue";
 import PickerDialog from "../../../../../packages/apps-sdk/src/base/PickerDialog.vue";
-import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
 import { noOperations } from "./panel-frame";
 
 const meta = {
@@ -694,5 +694,42 @@ describe("PickerDialog", () => {
       cleanup = null;
       document.body.innerHTML = "";
     }
+  });
+
+  it("defers search filtering during IME composition until compositionend", async () => {
+    const { reads } = mountPanel(
+      makeManifest(),
+      { "member-picker": makeOptionsProjection() },
+      () =>
+        ready({
+          options: [
+            { primaryKey: "o-1", value: "o-1", label: "销售订单面板" },
+            { primaryKey: "o-2", value: "o-2", label: "库存看板" },
+          ],
+          total: 2,
+        }),
+      { initial: { pickerOpen: true, selectedIds: [] } },
+    );
+
+    await vi.waitFor(() => {
+      expect(reads).toHaveLength(1);
+      expect(document.querySelectorAll("[data-picker-option]")).toHaveLength(2);
+    });
+
+    const input = getSearchInput();
+
+    // Start IME composition and type intermediate pinyin: list must NOT filter yet.
+    input.dispatchEvent(new Event("compositionstart", { bubbles: true }));
+    input.value = "xiaoshou";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle(2);
+    expect(document.querySelectorAll("[data-picker-option]")).toHaveLength(2);
+
+    // Commit Chinese characters on compositionend: now list filters to the matching option.
+    input.value = "销售";
+    input.dispatchEvent(new Event("compositionend", { bubbles: true }));
+    await settle(2);
+    expect(document.querySelectorAll("[data-picker-option]")).toHaveLength(1);
+    expect(getOptionRow("o-1").textContent).toContain("销售订单面板");
   });
 });
