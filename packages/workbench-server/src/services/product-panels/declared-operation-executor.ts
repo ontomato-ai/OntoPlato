@@ -42,6 +42,7 @@ function normalizeInput(input: RuntimeJsonObject, fields: readonly string[]) {
 function declaredAvailability(operation: BoundOperation): PanelOperationAvailability | undefined {
   const { availability, objectType: type, id } = operation;
   if (!availability) return;
+  if (availability.kind === "owner") return operation.calls!.availability![availability.plan];
   const name = availability.read;
   if (availability.kind === "refusal") return refusalRead(type, name);
   if (availability.kind === "decision") {
@@ -269,12 +270,12 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
     : inputValidator;
   const selectedTarget = z.object({
     kind: z.literal("object"), objectType: z.literal(operation.objectType),
-    primaryKey: operation.fixedForm ? z.literal(operation.fixedForm.primaryKey) : z.string().min(1),
+    primaryKey: operation.fixedForm ? z.literal(operation.fixedForm.primaryKey) : identity,
   }).strict();
   const base = {
     handlerRef: operation.id, labelKey: operation.labelKey, declared: operation,
     targetType: operation.objectType, secretFields: operation.secretFields, inputSchema,
-    binding: operation.kind === "form.save"
+    binding: operation.kind === "form.save" && operation.formBinding !== "operation"
       ? { kind: "PlatformObjectType" as const, id: operation.objectType }
       : { kind: "PlatformOperation" as const, id: operation.id },
     availability: declaredAvailability(operation),
@@ -301,7 +302,7 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
     };
   }
   const nativeInput = operation.call && owner.inputSchemas?.[operation.id];
-  const writeInput = nativeInput || inputSchema;
+  const writeInput = nativeInput ?? inputSchema;
   const resultSchema = objectValidator(operation.resultSchema);
   const execute = async (host: PanelOperationHost, target: PanelOperationTarget | null, input: Record<string, unknown>,
     _intentId: string, _basis?: unknown, option?: boolean) => {

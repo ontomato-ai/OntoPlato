@@ -26,7 +26,7 @@ async function writeObjectDetail(
       });
       return;
     }
-    const panel = await requireDetailPanel(owner.domainId, panelId, client);
+    const panel = await requireDetailPanel(owner.domainId, panelId, credentials.locale, client);
     await requireCurrentDefinitionUse("panel", panel, owner.domainId, credentials);
     await validateObjectDetailPanelMapping(owner.domainId, className, panelId, client, credentials.locale);
     const before = await findObjectDetailPanelId(owner.domainId, className, client);

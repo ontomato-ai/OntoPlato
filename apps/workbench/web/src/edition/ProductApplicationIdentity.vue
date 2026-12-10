@@ -62,10 +62,10 @@ onBeforeUnmount(() => {
 <template>
   <span ref="origin" hidden />
   <Teleport v-if="identity && target" :to="target">
-    <span class="product-application-identity" :class="{ bilingual: showChinese, 'inline-heading': inlineHeading }" :data-application="application.id">
+    <span class="product-application-identity" :class="{ 'inline-heading': inlineHeading }" :data-application="application.id">
       <span class="product-identity-name">
         <span v-if="showChinese" class="product-identity-chinese">{{ chineseName }}</span>
-        <span class="product-identity-english" lang="en">{{ identity.english }}</span>
+        <span v-else class="product-identity-english" lang="en">{{ identity.english }}</span>
       </span>
       <template v-if="inlineHeading">
         <span class="product-identity-divider" aria-hidden="true" />
@@ -112,15 +112,11 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.bilingual .product-identity-english,
 .product-identity-caption {
   color: var(--el-text-color-secondary);
   font-size: var(--text-xs);
   font-weight: var(--font-normal);
   line-height: var(--leading-xs);
-}
-@media (max-width: 600px) {
-  .bilingual .product-identity-english { display: none; }
 }
 </style>
 <style>

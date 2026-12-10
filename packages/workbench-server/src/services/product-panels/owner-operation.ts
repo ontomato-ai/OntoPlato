@@ -1,8 +1,9 @@
 import { getLocale, resolveLocale } from "../../i18n";
-import type { PanelImpactInspector, PanelOperationHost, PanelRecordTarget, SinglePanelOperationOutcome } from "./server-operations";
+import type { PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelRecordTarget, SinglePanelOperationOutcome } from "./server-operations";
 import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelOperationDeclaration } from "@ontomato/contracts/panel-operations";
 import type { HttpError } from "../../utils/errors";
+import type { z } from "zod";
 
 /** Select an identity (or identities) from the target, submitted input or owner receipt. */
 export interface AffectedIdentity {
@@ -24,8 +25,10 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   fixedForm?: { primaryKey: string; read: string };
   resultSchema: RuntimeJsonObject;
   create?: boolean;
+  /** A form save that a projection binds by operation ID. */
+  formBinding?: "operation";
   permission: string | readonly string[];
-  availability?: { kind: "refusal" | "refusals" | "decision"; read: string };
+  availability?: { kind: "refusal" | "refusals" | "decision"; read: string } | { kind: "owner"; plan: string };
   record?: { path: string; failureCode: string; failureKey: string };
   doneKey?: string;
   fields?: Record<string, { titleKey: string; descriptionKey?: string; format?: string }>;
@@ -85,12 +88,15 @@ export interface OwnerOperationCalls {
   labels: Record<string, (host: PanelOperationHost, target: PanelRecordTarget) => Promise<string>>;
   refusals?: Record<string, (error: HttpError, host: PanelOperationHost) => Extract<SinglePanelOperationOutcome, { kind: "refusal" }>>;
   impacts?: Record<string, PanelImpactInspector["inspect"]>;
+  availability?: Record<string, PanelOperationAvailability>;
 }
 
 export interface OperationOwner {
   operations: readonly DeclaredOperation[];
   text: OperationText;
   calls?: OwnerOperationCalls;
+  /** Native write input schemas by operation ID when the owner already validates the boundary in Zod. */
+  inputSchemas?: Readonly<Record<string, z.ZodType<Record<string, unknown>>>>;
 }
 
 export type BoundOperation = DeclaredOperation & Pick<OperationOwner, "text" | "calls">;
