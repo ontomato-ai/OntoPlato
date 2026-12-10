@@ -6,12 +6,12 @@ import { DATA_QUERY_GATEWAY } from "@ontomato/contracts/panel-client-requests";
 import { panelOperationImpactSchema, type panelReadOperationJsonResultSchema, type PanelOperationImpact, type PanelReadOperationResult } from "@ontomato/contracts/panel-operations";
 import { panelOwnerReceiptSchema, panelSecretDeliverySchema } from "@ontomato/contracts/panel-agent";
 import { operationAcceptsTargetType, panelFormDescriptionSchema } from "@ontomato/contracts/panel-projection";
-import { BackendResponseError, backendPost } from "../../utils/backend-client";
+import { backendPost } from "../../utils/backend-client";
 import { config } from "../../config/application";
 import { HttpError } from "../../utils/errors";
 import { objectDecisionSchema } from "../product-governance/authorization";
 import { productDefinitionOwnerHeaders } from "../product-governance/service-authentication";
-import { ownerCodeRead, ownerEnvelopeSchema, ownerPost, ownerReadPost, ownerRecord, ownerWriteFailure, refusalRead, valuesForTarget } from "./data-query-operations";
+import { ownerCodeRead, ownerEnvelopeSchema, ownerPost, ownerReadPost, ownerRecord, ownerWriteFailure, refusalRead, requestOwnerPost, valuesForTarget } from "./data-query-operations";
 import type { AffectedIdentity, BoundOperation, DeclaredOperation, OperationOwner } from "./owner-operation";
 import { readyPayload } from "./registered-data-read";
 import type {
@@ -301,13 +301,10 @@ export async function executeDeclaredWrite(operation: BoundOperation, host: Pane
       const body = prepared?.body ?? bodyFor(operation, host.locale, target, input);
       if (request.optionField && option !== undefined) body[request.optionField] = option;
       if (request.response === "ownerReceipt") {
-        const response = await host.request(DATA_QUERY_GATEWAY + request.path, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", ...(request.intentHeader && { [request.intentHeader]: intentId! }) },
-          body: JSON.stringify(body),
+        const response = await requestOwnerPost(host, request.path, body, {
+          authErrors: request.authErrors,
+          headers: request.intentHeader && { [request.intentHeader]: intentId! },
         });
-        if (request.forbidden === "httpError" && response.status === 403)
-          throw new BackendResponseError(response.status, await response.text());
         const receipt = panelOwnerReceiptSchema.parse(await response.json());
         if (receipt.kind !== "success") return { outcome: receipt, ownerStatus: response.status };
         if (!response.ok) throw new HttpError(response.status, "An unsuccessful owner response carried a success receipt", "OWNER_UNAVAILABLE");

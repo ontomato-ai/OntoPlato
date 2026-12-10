@@ -80,7 +80,7 @@ final class DataAdapterPanelOperations {
                 "targetKey", target, "permission", permission, "inputSchema", PanelOperationSchemas.formSaveInput(),
                 "resultSchema", schema(JSONObject.of("sandboxCapability", sandboxCapabilitySchema(),
                         "adapterMode", JSONObject.of("type", "string")), List.of("adapterMode")),
-                "request", JSONObject.of("path", path, "body", "input", "response", "ownerReceipt", "forbidden", "httpError"),
+                "request", JSONObject.of("path", path, "body", "input", "response", "ownerReceipt", "authErrors", "forbiddenHttpError"),
                 "result", JSONObject.of("objects", List.of(JSONObject.of("from", "target")), "objectTypes", AFFECTED_TYPES)));
     }
 

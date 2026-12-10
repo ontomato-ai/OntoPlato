@@ -7,6 +7,7 @@ import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values
 import type { PanelOperationDeclaration, PanelReadOperationSectionDeclaration } from "@ontomato/contracts/panel-operations";
 import type { HttpError } from "../../utils/errors";
 import type { z } from "zod";
+import type { OwnerAuthErrorPolicy } from "./data-query-operations";
 
 /** Select an identity (or identities) from the target, submitted input or owner receipt. */
 export interface AffectedIdentity {
@@ -87,7 +88,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     intentHeader?: "Idempotency-Key";
     response?: "ownerReceipt" | "readResult";
     httpErrors?: "ownerCode";
-    forbidden?: "httpError";
+    authErrors?: OwnerAuthErrorPolicy;
   };
   result?: {
     value?: RuntimeJsonObject;
