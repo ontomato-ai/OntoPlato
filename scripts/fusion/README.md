@@ -10,6 +10,7 @@
 | `verify_fusion.sh` | 验收：平台、业务后端、平台会话、预览、旅程五项 |
 | `check_175_journey.cjs` | 端到端旅程：应用画廊 → 三栏模块 → 同步页（只读）→ 知识交接 |
 | `check_host_network.sh` | 部署前网络体检：防火墙兜底 REJECT、网络 internal、容器到宿主端口与外部库可达 |
+| `check_sync_token.sh` | 部署自检：后端与同步引擎的 `DATA_SYNC_INTERNAL_TOKEN` 必须一致，否则同步接口整体 403（只比哈希，不打印明文） |
 | `post_deploy.sh` | 部署收尾：模型投影 → 网络体检 → 可选验收（区分平台引擎与业务引擎） |
 | `project_platform_model.py` | 从平台读默认模型、解封密钥、幂等写入治理侧通用/轻量配置 |
 | `release_manifest.py` | 发布清单：版本、提交、镜像 id/digest、界面产物校验和、迁移脚本 |

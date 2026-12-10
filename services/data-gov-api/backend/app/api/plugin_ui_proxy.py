@@ -12,9 +12,6 @@ from plugins.remote_url import remote_localhost_candidates
 
 router = APIRouter(prefix="/plugins/remote-ui", tags=["插件 UI 代理"])
 
-DIST_DIR = Path(__file__).resolve().parents[3] / "data-sync-service" / "frontend" / "dist"
-INDEX_FILE = DIST_DIR / "index.html"
-
 
 def _list_remote_plugins() -> list[dict]:
     try:
@@ -33,10 +30,6 @@ def _resolve_remote_ui_base(plugin_name: str) -> Optional[str]:
     if not plugin:
         return None
     return remote_ui_base(plugin) or None
-
-
-def _proxy_dist_index_html(plugin_name: str, html: str) -> str:
-    return _rewrite_remote_ui_text(plugin_name, html)
 
 
 def _rewrite_remote_ui_text(plugin_name: str, content: str) -> str:
@@ -73,10 +66,9 @@ async def remote_ui_index(plugin_name: str):
         proxied = await _proxy_remote_ui(remote_candidate, "", None, plugin_name)
         if proxied is not None:
             return proxied
-    if not INDEX_FILE.exists():
-        return Response(status_code=404)
-    html = INDEX_FILE.read_text(encoding="utf-8")
-    return Response(content=_proxy_dist_index_html(plugin_name, html), media_type="text/html")
+    # 远端 UI 不可达就是不可达：不再回退到本机旧目录 data-sync-service/frontend/dist
+    #（融合镜像里不存在该目录，留着只会在排障时误导）。
+    return Response(status_code=502)
 
 
 @router.get("/{plugin_name}/ui/{path:path}", include_in_schema=False)
@@ -89,14 +81,7 @@ async def remote_ui_assets(plugin_name: str, path: str, request: Request):
         proxied = await _proxy_remote_ui(remote_candidate, path, request, plugin_name)
         if proxied is not None:
             return proxied
-    asset_path = DIST_DIR / path
-    if asset_path.exists() and asset_path.is_file():
-        return Response(content=asset_path.read_bytes(), media_type=_guess_media_type(path))
-    if not Path(path).suffix and INDEX_FILE.exists():
-        html = INDEX_FILE.read_text(encoding="utf-8")
-        return Response(content=_proxy_dist_index_html(plugin_name, html), media_type="text/html")
-
-    return Response(status_code=404)
+    return Response(status_code=502)
 
 
 async def _proxy_remote_ui(remote_base: str, path: str, request: Request | None, plugin_name: str) -> Response | None:
@@ -220,22 +205,3 @@ if (typeof customElements !== 'undefined' && !customElements.get('vite-error-ove
 }
 export { ErrorOverlay, createHotContext, injectQuery, removeStyle, updateStyle }
 """
-
-
-def _guess_media_type(path: str) -> str | None:
-    suffix = Path(path).suffix.lower()
-    if suffix == ".js":
-        return "application/javascript"
-    if suffix == ".css":
-        return "text/css"
-    if suffix == ".svg":
-        return "image/svg+xml"
-    if suffix == ".png":
-        return "image/png"
-    if suffix == ".jpg" or suffix == ".jpeg":
-        return "image/jpeg"
-    if suffix == ".json":
-        return "application/json"
-    if suffix == ".html":
-        return "text/html"
-    return None

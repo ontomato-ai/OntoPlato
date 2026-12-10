@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
 # 部署后的收尾步骤：把该自动的事情做完，避免现场人员记步骤。
 #
-# 包含：1) 把平台模型投影到治理后端（幂等）；2) 可选网络体检；3) 可选验收脚本。
+# 包含：1) 把平台模型投影到治理后端（幂等）；2) 同步引擎内部令牌一致性；
+#       3) 可选网络体检；4) 可选验收脚本。
 #
 # 用法：
 #   ./post_deploy.sh --platform-pg <pg容器> --env-file <平台.env> --domain-id <域> \
 #     --governance-api http://127.0.0.1:18080 \
 #     [--network-check 10.203.1.175:23306 --backend-container <后端容器>] \
+#     [--sync-container datagov-fusion-sync-api] \
 #     [--verify ./verify_fusion.sh --preview http://host:15175 --token <tk>]
 set -uo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 BACKEND_CONTAINER=""
+SYNC_CONTAINER=${SYNC_CONTAINER:-datagov-fusion-sync-api}
 MODEL_DOCKER_HOST=${DOCKER_HOST:-unix:///var/run/docker.sock}
 NETWORK_DOCKER_HOST=unix:///var/run/docker.sock
 PLATFORM_PG=""
@@ -33,6 +36,7 @@ while [ $# -gt 0 ]; do
     --admin-password) ADMIN_PASSWORD=$2; shift 2 ;;
     --network-check) NETWORK_TARGETS+=("$2"); shift 2 ;;
     --backend-container) BACKEND_CONTAINER=$2; shift 2 ;;
+    --sync-container) SYNC_CONTAINER=$2; shift 2 ;;
     --model-docker-host) MODEL_DOCKER_HOST=$2; shift 2 ;;
     --network-docker-host) NETWORK_DOCKER_HOST=$2; shift 2 ;;
     --verify) shift; VERIFY_CMD=("$@"); break ;;
@@ -47,7 +51,7 @@ done
 fails=0
 step() { echo; echo "== $*"; }
 
-step "1/3 投影平台模型"
+step "1/4 投影平台模型"
 if DOCKER_HOST="$MODEL_DOCKER_HOST" python3 "$SCRIPT_DIR/project_platform_model.py" \
   --platform-pg "$PLATFORM_PG" --env-file "$ENV_FILE" --domain-id "$DOMAIN_ID" \
   --governance-api "$GOVERNANCE_API" --admin-user "$ADMIN_USER" --admin-password "$ADMIN_PASSWORD"; then
@@ -57,7 +61,18 @@ else
   fails=$((fails + 1))
 fi
 
-step "2/3 网络体检"
+step "2/4 同步引擎令牌一致性"
+if [ -z "$BACKEND_CONTAINER" ]; then
+  echo "  - 未提供 --backend-container，跳过"
+elif "$SCRIPT_DIR/check_sync_token.sh" --backend-container "$BACKEND_CONTAINER" \
+    --sync-container "$SYNC_CONTAINER" --docker-host "$NETWORK_DOCKER_HOST"; then
+  echo "  ✓ 同步接口鉴权配置正确"
+else
+  echo "  ✗ 同步接口会整体 403，先修令牌再继续" >&2
+  fails=$((fails + 1))
+fi
+
+step "3/4 网络体检"
 if [ ${#NETWORK_TARGETS[@]} -eq 0 ] || [ -z "$BACKEND_CONTAINER" ]; then
   echo "  - 未提供 --network-check/--backend-container，跳过"
 else
@@ -74,7 +89,7 @@ else
   done
 fi
 
-step "3/3 验收"
+step "4/4 验收"
 if [ ${#VERIFY_CMD[@]} -eq 0 ]; then
   echo "  - 未提供 --verify，跳过（建议部署后手动跑一次 verify_fusion.sh）"
 else

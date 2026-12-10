@@ -109,4 +109,4 @@
 
 **内部令牌必须两端一致**：后端 `DATA_SYNC_INTERNAL_TOKEN` 与同步引擎同名变量不同值时，所有同步接口都会 403「独立同步需要有效管理员访问密钥」——这是本次“数据同步打不开”的直接原因之一。部署时以同步引擎的值为准写进后端环境。
 
-**遗留清理项**：`app/api/plugin_ui_proxy.py` 的 `DIST_DIR` 仍指向旧路径 `data-sync-service/frontend/dist`，融合镜像里不存在该目录；该回退分支已无实际作用，待随旧仓退场一起删除。
+**遗留清理（已完成）**：`app/api/plugin_ui_proxy.py` 原先还会回退到本机旧目录 `data-sync-service/frontend/dist`；融合镜像里不存在该目录，只会掩盖“远端 UI 不可达”。已删除该回退与无用的媒体类型辅助函数，远端不可达时明确返回 502。
