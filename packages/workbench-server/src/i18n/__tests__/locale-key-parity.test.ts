@@ -1,3 +1,5 @@
+import mcpCatalog from "../../../../agent-runtime/src/mcp-operation-catalog.json" with { type: "json" };
+import { supportedLocales } from "../index";
 import { en } from "../locales/en";
 import { describe, expect, it } from "vitest";
 import { ar } from "../locales/ar";
@@ -88,4 +90,10 @@ describe("知识库拒绝词包", () => {
       expectContainsEnglish(messages, english);
     },
   );
+});
+
+describe("External MCP operation messages", () => {
+  it.each(supportedLocales())("%s covers the owner's messages and placeholders", locale => {
+    expectContainsEnglish(mcpCatalog.locales[locale], Object.entries(mcpCatalog.locales.en));
+  });
 });

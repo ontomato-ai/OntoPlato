@@ -11,14 +11,13 @@ export {
   installServiceMessages,
   createServiceManager,
   normalizeManagerEntry,
+  platformThemeProperties,
   reloadOnStaleBuild,
   serviceLocales,
   serviceNavigation,
   applicationPages,
   startPage,
   startShellPreferences,
-  stopPage,
-  type ManagerShellProfile,
 } from "./shell";
 export { readRuntimeConfig } from "./config";
 export { installAppHost } from "./app-host";

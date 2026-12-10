@@ -72,11 +72,16 @@ export function copyMember(from, to) {
   }
 }
 
-export function copyOwnerOperationCatalog(fromRoot, toRoot) {
-  const catalog = "packages/data-engine-core/src/main/resources/paneloperations/owner-operation-catalog.generated.json";
-  const destination = join(toRoot, catalog);
-  mkdirSync(dirname(destination), { recursive: true });
-  copyFileSync(join(fromRoot, catalog), destination);
+// Static resources owned outside Workbench's production package closure.
+export function copyOwnerOperationCatalogs(fromRoot, toRoot) {
+  for (const catalog of [
+    "packages/data-engine-core/src/main/resources/paneloperations/owner-operation-catalog.generated.json",
+    "packages/agent-runtime/src/mcp-operation-catalog.json",
+  ]) {
+    const destination = join(toRoot, catalog);
+    mkdirSync(dirname(destination), { recursive: true });
+    copyFileSync(join(fromRoot, catalog), destination);
+  }
 }
 
 // Pure assembly: bindings plus the pnpm-reported members plus the binding
@@ -127,7 +132,7 @@ export function assembleAppStage({
   const { plan, copies } = stagePlan(graph, members, index);
   for (const copy of copies) copyMember(copy.from, join(stageRoot, copy.to));
   if (record.web !== false) {
-    copyOwnerOperationCatalog(root, stageRoot);
+    copyOwnerOperationCatalogs(root, stageRoot);
     for (const output of ["dist/web", "dist/apps-sdk"])
       cpSync(join(root, output), join(stageRoot, output), { recursive: true });
     const builtinPanels = "dist/builtin-panels";

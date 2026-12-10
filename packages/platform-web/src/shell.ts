@@ -1,9 +1,9 @@
-import type { App } from "vue";
 import "element-plus/dist/index.css";
 import "element-plus/theme-chalk/dark/css-vars.css";
 // Design foundation shared with the workbench (type, spacing, shape, density, elevation, motion, component variables).
 import "@ontomato/design-tokens/foundation.css";
 import { computed } from "vue";
+import { brandProperties, ontomatoBrand } from "@ontomato/design-tokens";
 import { useTheme } from "@ontomato/workbench-ui/composables/useTheme";
 import { workbenchI18n, workbenchLanguage, type SupportedLocale } from "@ontomato/workbench-ui/i18n";
 import { managerDestination } from "@ontomato/platform-shell/legacy-manager";
@@ -13,9 +13,8 @@ import {
   type ManagerAuthFailureStatus,
   type ManagerCredential,
   type ManagerDataFallbacks,
-  type ManagerPresentation,
 } from "@ontomato/ontology-manager";
-import { managerMessageTree, type ManagerMessages } from "@ontomato/ontology-manager/i18n";
+import { managerMessages, managerMessageTree } from "@ontomato/ontology-manager/i18n";
 import {
   type PlatformPreferences,
   mergeMessages,
@@ -30,20 +29,19 @@ export { reloadOnStaleBuild } from "./stale-build";
 import { serviceHome } from "./view";
 import "./style.css";
 
-/** Every static difference between the two products' Manager pages. */
-export interface ManagerShellProfile {
-  /** Default UI locale; with a single supported locale it is fixed and no language control is shown. */
-  locale: string;
-  /** Manager messages per supported locale; its keys are the locales the page accepts. */
-  messages: Readonly<Record<string, ManagerMessages>>;
-  /** Fixed data defaults, independent of the UI locale. */
-  dataFallbacks: ManagerDataFallbacks;
-  /** This product's Manager presentation values (theme values, node palette, graph interaction, narrow dialogs, etc.). */
-  presentation: ManagerPresentation;
-}
-
 /** The page's theme and language, shared by the layout, the Manager pages and the platform pages. */
 type ManagerShellPreferences = PlatformPreferences;
+
+const MANAGER_DATA_FALLBACKS: ManagerDataFallbacks = {
+  noBusinessDescription: "No business description provided",
+  unnamedAsset: "Unnamed asset",
+};
+
+/** Brand custom properties per theme, bound by the page on the document root. */
+export const platformThemeProperties = {
+  light: brandProperties(ontomatoBrand, "light"),
+  dark: brandProperties(ontomatoBrand, "dark"),
+} as const;
 
 const LEGACY_SESSION_KEYS = ["ontology_manager_token", "ontology_manager_api_key"];
 
@@ -68,11 +66,11 @@ export function discardLegacyLaunchCredential() {
 }
 
 /** Starts the page's theme and language once; call it before mounting anything that reads them. */
-export function startShellPreferences(profile: ManagerShellProfile): ManagerShellPreferences {
+export function startShellPreferences(): ManagerShellPreferences {
   const { isDark, setTheme } = useTheme();
   const locale = workbenchI18n().global.locale;
   const language = workbenchLanguage();
-  const locales = Object.keys(profile.messages);
+  const locales = Object.keys(managerMessages);
   return {
     locales, locale,
     setLocale(value) {
@@ -91,24 +89,23 @@ export function startShellPreferences(profile: ManagerShellProfile): ManagerShel
  * messages, in one vue-i18n tree. Both sides must cover the same locales.
  */
 export function serviceLocales(
-  profile: ManagerShellProfile,
   platformLocales: Readonly<Record<string, PlatformLocale>>
 ): Record<string, PlatformLocale> {
   return Object.fromEntries(
-    Object.keys(profile.messages).map((locale) => {
+    Object.keys(managerMessages).map((locale) => {
       const platform = platformLocales[locale];
       if (!platform) throw new Error(`No platform messages for locale ${locale}`);
       return [
         locale,
-        { messages: mergeMessages(platform.messages, managerMessageTree(profile.messages[locale])), element: platform.element },
+        { messages: mergeMessages(platform.messages, managerMessageTree(managerMessages[locale])), element: platform.element },
       ];
     })
   );
 }
 
-export function installServiceMessages(profile: ManagerShellProfile, platformLocales: Readonly<Record<string, PlatformLocale>>) {
+export function installServiceMessages(platformLocales: Readonly<Record<string, PlatformLocale>>) {
   const i18n = workbenchI18n();
-  for (const [locale, { messages }] of Object.entries(serviceLocales(profile, platformLocales))) {
+  for (const [locale, { messages }] of Object.entries(serviceLocales(platformLocales))) {
     i18n.global.mergeLocaleMessage(locale, messages);
   }
   return i18n;
@@ -116,21 +113,19 @@ export function installServiceMessages(profile: ManagerShellProfile, platformLoc
 
 /** The Manager pages' state for this page load, following the page's preferences and text. */
 export function createServiceManager(options: {
-  profile: ManagerShellProfile;
   preferences: ManagerShellPreferences;
   i18n: { global: { t(key: string, params?: Record<string, unknown>): string } };
   credential: ManagerCredential;
   onAuthFailure: (status: ManagerAuthFailureStatus) => void;
 }) {
-  const { profile, preferences, i18n } = options;
+  const { preferences, i18n } = options;
   return createManager({
     apiBase: readRuntimeConfig().apiBase,
     credential: options.credential,
     theme: preferences.theme,
     locale: preferences.locale,
     translate: (key, params) => i18n.global.t(key, params ?? {}),
-    dataFallbacks: profile.dataFallbacks,
-    presentation: profile.presentation,
+    dataFallbacks: MANAGER_DATA_FALLBACKS,
     onAuthFailure: options.onAuthFailure,
   });
 }
@@ -139,7 +134,7 @@ export function createServiceManager(options: {
 export const applicationPages: readonly PlatformPage[] = [];
 
 /**
- * The Ontology Service navigation: the Manager's groups (ontology, assets, knowledge) followed by this edition's
+ * The Ontology Service navigation: the Manager's groups (ontology, assets, knowledge) followed by the
  * platform administration group, in display order, and the applications' pages beside them.
  */
 export function serviceNavigation(
@@ -168,16 +163,4 @@ export function normalizeManagerEntry() {
   const path = window.location.hash.replace(/^#/, "");
   const target = path && path !== "/" ? managerDestination(path) : startPage();
   window.history.replaceState(window.history.state, "", url.pathname + "#" + target);
-}
-
-/** Unmounts the page and shows only this status line (open source: a 401 has no sign-in to go to). */
-export function stopPage(app: App, message: string) {
-  app.unmount();
-  const root = document.querySelector("#app");
-  if (!root) return;
-  const status = document.createElement("p");
-  status.className = "manager-shell-status";
-  status.setAttribute("role", "alert");
-  status.textContent = message;
-  root.append(status);
 }

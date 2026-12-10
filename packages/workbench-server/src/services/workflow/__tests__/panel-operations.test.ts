@@ -60,6 +60,22 @@ it("rejects a draft id or a mismatched workflow id before calling the owner", as
   expect(request).not.toHaveBeenCalled();
 });
 
+it("uses the reader's language for workflow target and owner errors", async () => {
+  const { host } = fakeHost(() => ({ success: false }));
+  const reader = { ...host, locale: "zh-CN" };
+  const save = write(`${WORKFLOW}.save`);
+  const values = { id: "other" };
+  await expect(save.execute(reader, { kind: "draft" }, { values }, "intent"))
+    .rejects.toMatchObject({ code: "TARGET_ID_MISMATCH", message: "新对象不能带有 ID" });
+  await expect(save.execute(reader, target, { values }, "intent"))
+    .rejects.toMatchObject({ code: "TARGET_ID_MISMATCH", message: "提交的值指向另一个对象" });
+  const remove = lifecycle(DELETE_WORKFLOW);
+  await expect(remove.targetLabel(reader, target))
+    .rejects.toMatchObject({ code: "WORKFLOW_READ_FAILED", message: "属主无法读取目标" });
+  await expect(remove.execute(reader, target, {}, "intent"))
+    .resolves.toMatchObject({ kind: "failure", message: "属主无法删除记录" });
+});
+
 it("surfaces the Java form validation error through the existing thrown error path", async () => {
   const { host, request } = fakeHost(() => ({}));
   const message = "Enter a workflow name at /name.";

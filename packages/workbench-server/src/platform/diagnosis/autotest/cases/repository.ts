@@ -198,6 +198,29 @@ export function createEmptyCaseSet(name: string, domainId: string): CaseSet {
 }
 
 /**
+ * Appends one case after the last case of a set, or starts a new set with it when the set is named rather than
+ * chosen. The set is read and written in one synchronous step, so a case someone added in between is kept, and the
+ * case ID is made unique among the cases the set holds at that moment. Returns `null` when the chosen set does not
+ * exist in `domainId`.
+ */
+export function addCase(
+  domainId: string,
+  set: { id: string } | { name: string },
+  testCase: Omit<TestCase, "caseId">,
+): { caseSet: CaseSet; caseId: string } | null {
+  const now = new Date().toISOString();
+  const caseSet: CaseSet | null = "name" in set
+    ? { id: generateCaseSetId(), name: set.name, domainId, cases: [], createdAt: now, updatedAt: now }
+    : getCaseSet(set.id, domainId);
+  if (!caseSet) return null;
+  const { caseId } = makeUniqueCaseId(undefined, caseSet.cases.length, new Set(caseSet.cases.map(item => item.caseId)));
+  caseSet.cases = [...caseSet.cases, { caseId, ...testCase }];
+  caseSet.updatedAt = now;
+  saveCaseSet(caseSet);
+  return { caseSet, caseId };
+}
+
+/**
  * Whether a create-case-set payload represents "no cases" (a new empty set).
  *
  * Matches: omitted/null, an empty array, or an object with an empty `cases`

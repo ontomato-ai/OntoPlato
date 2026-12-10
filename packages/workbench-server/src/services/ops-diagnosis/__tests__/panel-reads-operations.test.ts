@@ -388,7 +388,7 @@ describe("Observe and Autotest panel owner reads and operations", () => {
     expect(listed.map((r) => r.primaryKey)).toEqual([turnA]);
 
     const record = await adapter.record(turnA);
-    expect(record.outputs).toEqual({ status: "ready", kept: false, hasEvidence: true });
+    expect(record.outputs).toEqual({ status: "ready", kept: false, hasEvidence: true, question: "Why did query fail?" });
     expect((await adapter.evidenceRuns(turnA)).map((r) => r.fields.runId)).toEqual(["r1"]);
     expect((await adapter.evidenceGaps(turnA)).map((r) => r.fields.code)).toEqual(["MISSING"]);
     expect((await adapter.files(turnA)).map((f) => f.primaryKey)).toContain("result.csv");

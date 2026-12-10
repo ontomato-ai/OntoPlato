@@ -143,7 +143,6 @@ export default [
     ignores: [
       "packages/ontology-manager/src/routes.ts",
       "packages/ontology-manager/src/context.ts",
-      "packages/ontology-manager/src/ManagerFrame.vue",
       "packages/ontology-manager/src/**/__tests__/**",
     ],
     rules: {

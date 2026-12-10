@@ -1,9 +1,13 @@
 package io.ontomato.dataengine.service.authorization;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.ClassPathBeanDefinitionScanner;
@@ -28,6 +32,27 @@ class ManagementOperationsCatalogTest {
                 assertFalse(operation.name().isBlank(), operation.id() + " has no name");
                 assertFalse(operation.group().isBlank(), operation.id() + " has no group");
             }
+
+            var byGroup = operations.stream().collect(Collectors.groupingBy(
+                    ManagementOperations.Operation::group,
+                    Collectors.mapping(ManagementOperations.Operation::id, Collectors.toSet())));
+            assertEquals(Set.of("mcp.published.read"), byGroup.get("published-mcp"));
+            assertEquals(
+                    Set.of("mcp.services.read", "mcp.services.create", "mcp.services.change", "mcp.services.delete"),
+                    byGroup.get("mcp"));
+            assertEquals(Set.of("ops.logs.read"), byGroup.get("live-logs"));
+            assertFalse(byGroup.get("ops").contains("ops.logs.read"));
+            assertEquals(Set.of("records.audit.read"), byGroup.get("audit-logs"));
+            assertEquals(
+                    Set.of("records.monitoring.read", "records.monitoring.config.read", "records.monitoring.logs.read"),
+                    byGroup.get("system-monitoring"));
+            assertFalse(byGroup.containsKey("records"));
+            var settingsIds = operations.stream()
+                    .map(ManagementOperations.Operation::id)
+                    .filter(id -> id.startsWith("settings."))
+                    .collect(Collectors.toSet());
+            assertTrue(settingsIds.size() > 0);
+            assertEquals(settingsIds, byGroup.get("settings"));
         }
     }
 }
