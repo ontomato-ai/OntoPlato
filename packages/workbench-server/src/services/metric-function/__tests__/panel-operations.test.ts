@@ -150,8 +150,9 @@ describe("metric and function panel server operations", () => {
     expect(JSON.parse(String(metric.sent[0]?.init.body))).toEqual({ target: metricTarget, input: { values: { description: "Weekly" }, submittedFields: ["/description"] } });
 
     const fn = hostWith(() => Response.json({ success: true, data: { id: "f1", name: "Revenue query" } }));
-    await write(`${FUNCTION}.save`).execute(fn.host, functionTarget, { values: { name: "Revenue query" } });
-    expect(JSON.parse(String(fn.sent[0]?.init.body))).toEqual({ name: "Revenue query", id: "f1" });
+    const input = { values: { name: "Revenue query" }, submittedFields: ["/name"] };
+    await write(`${FUNCTION}.save`).execute(fn.host, functionTarget, input);
+    expect(JSON.parse(String(fn.sent[0]?.init.body))).toEqual({ target: functionTarget, input });
   });
 
   it("preserves publicationAccess from form values and accepts an explicit top-level publicationAccess", async () => {
@@ -453,21 +454,22 @@ describe("metric and function panel server operations", () => {
   it("binds a function save to its target and refuses another id", async () => {
     const operation = write(`${FUNCTION}.save`);
     const rejected = hostWith(() => Response.json({ success: true, data: { id: "f1", name: "Revenue query" } }));
-    await expect(operation.execute(rejected.host, functionTarget, { values: { id: "f2", name: "Revenue query" } }))
-      .rejects.toMatchObject({ status: 400, code: "TARGET_ID_MISMATCH" });
-    await expect(operation.execute(rejected.host, { kind: "draft" }, { values: { id: "f1", name: "Revenue query" } }))
-      .rejects.toMatchObject({ status: 400, code: "TARGET_ID_MISMATCH" });
+    const chinese = { ...rejected.host, locale: "zh-CN" };
+    await expect(operation.execute(chinese, functionTarget, { values: { id: "f2", name: "Revenue query" } }))
+      .rejects.toMatchObject({ status: 400, code: "TARGET_ID_MISMATCH", message: "提交值指定了另一个对象" });
+    await expect(operation.execute(chinese, { kind: "draft" }, { values: { id: "f1", name: "Revenue query" } }))
+      .rejects.toMatchObject({ status: 400, code: "TARGET_ID_MISMATCH", message: "新建对象不能携带 ID" });
     expect(rejected.sent).toHaveLength(0);
 
     const updated = hostWith(() => Response.json({ success: true, data: { id: "f1", name: "Revenue query" } }));
     await operation.execute(updated.host, functionTarget, { values: { name: "Revenue query" } });
-    expect(JSON.parse(String(updated.sent[0]?.init.body))).toEqual({ name: "Revenue query", id: "f1" });
+    expect(JSON.parse(String(updated.sent[0]?.init.body))).toEqual({ target: functionTarget, input: { values: { name: "Revenue query" } } });
 
     const created = hostWith(() => Response.json({ success: true, data: { id: "f-new", name: "Revenue query" } }));
     await expect(operation.execute(created.host, { kind: "draft" }, { values: { name: "Revenue query" } })).resolves.toMatchObject({
       kind: "success", created: { objectType: FUNCTION, primaryKey: "f-new" },
     });
-    expect(JSON.parse(String(created.sent[0]?.init.body))).toEqual({ name: "Revenue query" });
+    expect(JSON.parse(String(created.sent[0]?.init.body))).toEqual({ target: { kind: "draft" }, input: { values: { name: "Revenue query" } } });
   });
 
   it("declares and executes the function save and delete", async () => {
@@ -480,8 +482,8 @@ describe("metric and function panel server operations", () => {
         kind: "success", data: { id: "f1", name: "Revenue query" },
         affected: { objects: [{ objectType: FUNCTION, primaryKey: "f1" }], objectTypes: [FUNCTION] },
       });
-    expect(saved.sent[0]?.path).toBe("/api/data-query/function/save");
-    expect(JSON.parse(String(saved.sent[0]?.init.body))).toEqual({ name: "Revenue query", id: "f1" });
+    expect(saved.sent[0]?.path).toBe("/api/data-query/internal/panel/function/save");
+    expect(JSON.parse(String(saved.sent[0]?.init.body))).toEqual({ target: functionTarget, input: { values: { name: "Revenue query" } } });
     const saveRefused = hostWith(() => Response.json({
       success: false, code: "FUNCTION_REFERENCED", message: "Function referenced by MetricView cannot be modified or deleted",
     }));
@@ -494,7 +496,7 @@ describe("metric and function panel server operations", () => {
       : Response.json({ success: true }));
     expect(await remove.targetLabel(labelled.host, functionTarget)).toBe("Revenue query");
     const deleted = hostWith(() => Response.json({ success: true }));
-    expect(await remove.execute(deleted.host, functionTarget)).toEqual({
+    expect(await remove.execute(deleted.host, functionTarget, {})).toEqual({
       kind: "success", data: {},
       affected: {
         objects: [{ objectType: FUNCTION, primaryKey: functionTarget.primaryKey }], objectTypes: [FUNCTION],
@@ -505,7 +507,7 @@ describe("metric and function panel server operations", () => {
     const deleteRefused = hostWith(() => Response.json({
       success: false, code: "FUNCTION_REFERENCED", message: "Function referenced by Action cannot be modified or deleted",
     }));
-    expect(await remove.execute(deleteRefused.host, functionTarget))
+    expect(await remove.execute(deleteRefused.host, functionTarget, {}))
       .toEqual({ kind: "refusal", code: "FUNCTION_REFERENCED", message: "Function referenced by Action cannot be modified or deleted" });
   });
 
@@ -609,14 +611,14 @@ describe("metric and function panel server operations", () => {
       .rejects.toMatchObject({ status: 403, code: "OBJECT_FORBIDDEN", message: "Edit denied" });
   });
 
-  it("forwards optional explanationRef when saving a function or metric view and strips null", async () => {
+  it("forwards optional explanationRef to the Function and MetricView owners", async () => {
     const fnSave = write(`${FUNCTION}.save`);
     const fnHost = hostWith(() => Response.json({ success: true, data: { id: "f1", name: "Headcount" } }));
     await fnSave.execute(fnHost.host, functionTarget, {
       values: { name: "Headcount", operation: "OPERATION_READ", files: [{ path: "main.py", content: "# ontomato-python:2" }] },
       explanationRef: "run-123",
     });
-    expect(JSON.parse(String(fnHost.sent[0]?.init.body))).toMatchObject({ id: "f1", explanationRef: "run-123" });
+    expect(JSON.parse(String(fnHost.sent[0]?.init.body))).toMatchObject({ target: functionTarget, input: { explanationRef: "run-123" } });
 
     const mvSave = write(`${METRIC_VIEW}.save`);
     const mvHost = hostWith(() => Response.json({ success: true, data: { id: "m1", name: "Revenue" } }));
@@ -625,12 +627,6 @@ describe("metric and function panel server operations", () => {
       explanationRef: "run-456",
     });
     expect(JSON.parse(String(mvHost.sent[0]?.init.body))).toMatchObject({ target: metricTarget, input: { explanationRef: "run-456" } });
-
-    const clearedHost = hostWith(() => Response.json({ success: true, data: { id: "f1", name: "Headcount" } }));
-    await fnSave.execute(clearedHost.host, functionTarget, {
-      values: { name: "Headcount", explanationRef: null },
-    });
-    expect(JSON.parse(String(clearedHost.sent[0]?.init.body))).not.toHaveProperty("explanationRef");
   });
 
   it("polls reExplain until completed and surfaces per-function failures with 422", async () => {
@@ -689,8 +685,11 @@ describe("metric and function panel server operations", () => {
             processed: 1,
             succeeded: 0,
             skipped: 0,
-            failed: 1,
-            failures: [{ id: "f1", name: "Headcount", operation: "OPERATION_READ", message: "Missing query_runtime import" }],
+            failed: 2,
+            failures: [
+              { id: "f2", message: "Another function failed" },
+              { id: "f1", name: "Headcount", operation: "OPERATION_READ", message: "Missing query_runtime import" },
+            ],
           },
         });
       });
@@ -723,112 +722,40 @@ describe("metric and function panel server operations", () => {
     }
   });
 
-  it("explains unsaved function and metric-view drafts using only the single registered { draft, parameters } schema", async () => {
-    const explainDraft = read(EXPLAIN_FUNCTION_DRAFT);
-
-    // 1. Exact SDK panel request shape for function-detail: { draft, parameters: {} }
-    const fnSdkInput = {
-      draft: {
-        operation: "OPERATION_WRITE",
-        files: [{ path: "main.py", content: "# ontomato-python:2\ndef run(x): return x" }],
-        parameters: [{ name: "x", type: "TYPE_STRING" }],
-        returnDef: { columnLabels: { total: "Total" } },
-      },
+  it("publishes the read input shape used by the function and metric draft panels", () => {
+    const operation = panelServerOperation(EXPLAIN_FUNCTION_DRAFT);
+    if (operation.effect !== "read") throw new Error("Expected a Function draft read");
+    expect(operation.targetSchema.parse(undefined)).toBeUndefined();
+    expect(operation.targetSchema.safeParse(null).success).toBe(false);
+    expect(operation.targetSchema.parse({ kind: "draft" })).toEqual({ kind: "draft" });
+    expect(operation.targetSchema.parse(functionTarget)).toEqual(functionTarget);
+    expect(operation.targetSchema.parse(metricTarget)).toEqual(metricTarget);
+    expect(operation.targetSchema.safeParse({ ...functionTarget, objectType: "platform:Action" }).success).toBe(false);
+    expect(operation.inputSchema.safeParse({
+      draft: { files: [{ path: "main.py", content: "" }] },
       parameters: {},
-    };
-    const parsedFnInput = explainDraft.inputSchema.parse(fnSdkInput);
-    const fnDraftHost = hostWith(() => Response.json({
-      success: true,
-      data: { explanationRef: "ref-fn-1", codeHash: "abc", explanationVersion: 2, codeSegments: [] },
-    }));
-    const fnDraftResult = await explainDraft.execute(fnDraftHost.host, {
-      target: functionTarget,
-      input: parsedFnInput,
-    });
-    expect(fnDraftResult).toEqual({
-      kind: "json",
-      value: { explanationRef: "ref-fn-1", codeHash: "abc", explanationVersion: 2, codeSegments: [] },
-    });
-    expect(fnDraftHost.sent[0]?.path).toBe("/api/data-query/function/explainDraft");
-    expect(JSON.parse(String(fnDraftHost.sent[0]?.init.body))).toEqual({
-      target: { kind: "function", id: "f1" },
-      operation: "OPERATION_WRITE",
-      files: [{ path: "main.py", content: "# ontomato-python:2\ndef run(x): return x" }],
-      parameters: [{ name: "x", type: "TYPE_STRING" }],
-      columnLabels: { total: "Total" },
-    });
-
-    // 2. Exact SDK panel request shape for metric-view-detail: { draft: { function: ... }, parameters: {} }
-    const mvSdkInput = {
-      draft: {
-        name: "Monthly Revenue",
-        status: "PUBLISHED",
-        function: {
-          files: [
-            { path: "main.py", content: "# ontomato-python:2\nprint(1)" },
-            { path: "query.json", content: "{\"answer\":{\"steps\":[]}}" },
-          ],
-          parameters: [{ name: "year", type: "TYPE_NUMBER", value: 2026 }],
-          returnDef: { columnLabels: { revenue: "Revenue" } },
-        },
-        bindings: [],
-      },
+    }).success).toBe(true);
+    expect(operation.inputSchema.safeParse({
+      draft: { function: { files: [{ path: "main.py", content: "" }] } },
       parameters: {},
-    };
-    const parsedMvInput = explainDraft.inputSchema.parse(mvSdkInput);
-    const mvDraftHost = hostWith(() => Response.json({
-      success: true,
-      data: { explanationRef: "ref-mv-2", codeHash: "def", explanationVersion: 2, codeSegments: [] },
-    }));
-    const mvDraftResult = await explainDraft.execute(mvDraftHost.host, {
-      target: metricTarget,
-      input: parsedMvInput,
-    });
-    expect(mvDraftResult).toEqual({
-      kind: "json",
-      value: { explanationRef: "ref-mv-2", codeHash: "def", explanationVersion: 2, codeSegments: [] },
-    });
-    expect(JSON.parse(String(mvDraftHost.sent[0]?.init.body))).toEqual({
-      target: { kind: "metric", id: "m1" },
-      operation: "OPERATION_READ",
-      files: [
-        { path: "main.py", content: "# ontomato-python:2\nprint(1)" },
-        { path: "query.json", content: "{\"answer\":{\"steps\":[]}}" },
-      ],
-      parameters: [{ name: "year", type: "TYPE_NUMBER", value: 2026 }],
-      columnLabels: { revenue: "Revenue" },
-    });
+    }).success).toBe(true);
+    expect(operation.inputSchema.safeParse({
+      operation: "OPERATION_READ", files: [{ path: "main.py", content: "" }], parameters: [],
+    }).success).toBe(false);
+  });
 
-    // 3. Explicit unknown operation is forwarded unchanged so Java validates it instead of silently coercing
-    const customOpHost = hostWith(() => Response.json({
-      success: true,
-      data: { explanationRef: "ref-custom", codeHash: "ghi", explanationVersion: 2, codeSegments: [] },
-    }));
-    await explainDraft.execute(customOpHost.host, {
+  it("reports a plain-text gateway failure without reading its body", async () => {
+    const operation = panelServerOperation(EXPLAIN_FUNCTION_DRAFT);
+    if (operation.effect !== "read") throw new Error("Expected a Function draft read");
+    const response = new Response("Bad Gateway", { status: 502 });
+    const { host } = hostWith(() => response);
+    await expect(operation.execute({ ...host, locale: "zh-CN" }, {
       target: functionTarget,
-      input: explainDraft.inputSchema.parse({
-        draft: {
-          operation: "OPERATION_PRODUCT",
-          files: [{ path: "main.py", content: "# ontomato-python:2\nprint(1)" }],
-        },
-        parameters: {},
-      }),
+      input: { draft: { files: [{ path: "main.py", content: "" }] }, parameters: {} },
+    })).rejects.toMatchObject({
+      status: 502, code: "OWNER_UNAVAILABLE", message: "属主请求失败：/function/explainDraft",
     });
-    expect(JSON.parse(String(customOpHost.sent[0]?.init.body))).toEqual({
-      target: { kind: "function", id: "f1" },
-      operation: "OPERATION_PRODUCT",
-      files: [{ path: "main.py", content: "# ontomato-python:2\nprint(1)" }],
-      parameters: [],
-    });
-
-    // 4. Rejects non-draft direct shapes at both the registered inputSchema and execute()
-    const directInput = {
-      operation: "OPERATION_READ",
-      files: [{ path: "main.py", content: "# ontomato-python:2" }],
-      parameters: [{ name: "dept", type: "TYPE_STRING" }],
-    };
-    expect(explainDraft.inputSchema.safeParse(directInput).success).toBe(false);
-    await expect(explainDraft.execute(mvDraftHost.host, { input: directInput })).rejects.toThrow();
+    expect(response.bodyUsed).toBe(false);
   });
 
   it("declares each operation with its effect, result and target", () => {

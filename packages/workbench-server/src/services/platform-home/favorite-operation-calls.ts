@@ -7,7 +7,7 @@ import { HttpError } from "../../utils/errors";
 import { assistantStore } from "../assistant/store";
 import { getOwnedDashboard } from "../dashboard/access";
 import { readCustomerRecord } from "../ontology-model/customer-reads";
-import { cleanSessionDisplayTitle } from "../product-panels/agent-session-panel";
+import { cleanSessionDisplayTitle } from "../assistant/session-display";
 import { applicationCatalogueClient } from "../product-panels/application-catalogue";
 import type { OwnerOperationCalls } from "../product-panels/owner-operation";
 import { platformHomeOperationText } from "./operation-locales";
