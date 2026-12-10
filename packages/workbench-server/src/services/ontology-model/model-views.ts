@@ -40,20 +40,8 @@ export const attributeViewSchema = z.object({
   options: z.array(attributeOptionSchema).optional(),
 }).strict();
 
-export const relationshipViewSchema = z.object({
-  relationship: z.string(),
-  fromclass: z.string(),
-  toclass: z.string(),
-  desc: z.string(),
-  fromField: z.string(),
-  toField: z.string(),
-  fromShowName: z.string().optional(),
-  toShowName: z.string().optional(),
-}).strict();
-
 export type ObjectTypeView = z.infer<typeof objectTypeViewSchema>;
 export type AttributeView = z.infer<typeof attributeViewSchema>;
-export type RelationshipView = z.infer<typeof relationshipViewSchema>;
 
 /** The owner's answer for a refused request, as the controller's error handler shapes it. */
 export const modelErrorSchema = z.object({
@@ -63,14 +51,6 @@ export const modelErrorSchema = z.object({
     fields: z.array(formFieldErrorSchema).optional(),
   }).passthrough(),
 });
-
-const attributePrimaryKeySchema = z.tuple([z.string().min(1), z.string().min(1)]);
-
-/** Splits an attribute's two-part JSON primary key into its owning class name and attribute name. */
-export function parseAttributePrimaryKey(primaryKey: string): { className: string; name: string } {
-  const [className, name] = attributePrimaryKeySchema.parse(JSON.parse(primaryKey));
-  return { className, name };
-}
 
 /** The owner's label of each field of the three model objects in the reader's language, by field key. */
 export const fieldLabelsSchema = z.object({

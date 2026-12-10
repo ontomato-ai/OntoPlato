@@ -16,12 +16,10 @@ export interface AffectedIdentity {
   optional?: boolean;
 }
 
-interface OwnerReadRequest {
-  path: string;
-  failureCode: string;
-  failureKey: string;
-  httpErrors?: "ownerRead";
-}
+export type OwnerReadRequest = { path: string } & (
+  | { httpErrors?: "ownerRead"; failureCode: string; failureKey: string }
+  | { httpErrors: "ownerCode"; failureCode?: never; failureKey?: never }
+);
 
 type MissingOwnerObject = { code: string; reasonKey: string };
 
@@ -50,7 +48,8 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   formBinding?: "operation";
   permission: string | readonly string[];
   availability?:
-    | { kind: "refusal" | "refusals" | "decision"; read: string }
+    | { kind: "refusal" | "decision"; read: string }
+    | { kind: "refusals"; read: string; parameters?: "primaryKeys"; primaryKeyParts?: number }
     | { kind: "owner"; plan: string }
     | { kind: "conclusions"; read: string; missing: MissingOwnerObject };
   record?:
@@ -59,7 +58,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   doneKey?: string;
   fields?: Record<string, { titleKey: string; descriptionKey?: string; format?: string }>;
   impact?: { call: string } | (ImpactFailure & (
-    | ({ fromOwner: true; whenInput?: { field: string; equals: string } } & OwnerReadRequest)
+    | ({ fromOwner: true; nullable?: boolean; whenInput?: { field: string; equals: string } } & OwnerReadRequest)
     | {
         fromOwner?: false;
         summaryKey: string;
@@ -104,6 +103,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   };
   result?: {
     value?: RuntimeJsonObject;
+    valueField?: string;
     fields?: string[];
     objectTypes: string[] | "affected";
     objects: AffectedIdentity[];
@@ -112,7 +112,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     removed?: AffectedIdentity[];
     removeWhen?: string;
     includeTargetType?: boolean;
-    includeType?: { from: string; objectType: string; addType?: string };
+    includeType?: AffectedIdentity & { objectType: string; addType?: string };
     messageFromList?: { field: string; key: string; parameter: string; separator: string };
     download?: { from: string; titleKey: string; summaryKey: string };
   };

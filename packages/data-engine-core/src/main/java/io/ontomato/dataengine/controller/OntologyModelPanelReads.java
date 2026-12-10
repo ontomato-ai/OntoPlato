@@ -193,9 +193,9 @@ public class OntologyModelPanelReads {
         return new ModelRelationFacts(classes, relationships, edges);
     }
 
-    private record AttributeCenterKey(String className, String name) {}
+    record AttributeCenterKey(String className, String name) {}
 
-    private static AttributeCenterKey attributeCenterKey(String primaryKey) {
+    static AttributeCenterKey attributeCenterKey(String primaryKey) {
         Object value;
         try {
             value = JSON.parse(primaryKey);

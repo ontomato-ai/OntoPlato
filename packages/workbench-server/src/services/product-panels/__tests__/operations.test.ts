@@ -100,6 +100,7 @@ import { readRegisteredProjectionOperations } from "./registered-operations-fixt
 import { requireDirectPanelMember } from "../current";
 const uuid=(n:number)=>`00000000-0000-4000-8000-${String(n).padStart(12,"0")}`;
 const owner={domainId:"d",userId:"U"},credentials={token:"U-token",locale:"en"};
+const ontologyDeletion = serverOperations.registeredPanelOperation("objectTypes.delete")!.handler;
 const session={providerId:"workbench",sessionId:uuid(1)},root={providerId:"ontology",sessionId:uuid(2)};
 const skill={namespace:{kind:"domain" as const,domainId:"d"},name:"derived-panel"};
 const use={id:"tasks", names: { en: "tasks" },pageKey:"tasks",path:"/applications/A/tasks",panelId:"P"};
@@ -2314,4 +2315,54 @@ it("dispatches EXPLAIN_FUNCTION_DRAFT through readPanelOperation for function an
       },
     },
   })).rejects.toThrow();
+});
+
+it.each([
+  { agent: false, response: "success" },
+  { agent: true, response: "success" },
+  { agent: false, response: "network error" },
+  { agent: true, response: "invalid receipt" },
+])("dispatches a declared ontology deletion (agent: $agent, owner response: $response)", async ({ agent, response }) => {
+  mockRegisteredOperation(ontologyDeletion);
+  const type = "platform:ObjectType";
+  const target = { kind: "object" as const, objectType: type, primaryKey: "Device" };
+  const device = { objectType: type, primaryKey: target.primaryKey };
+  const relationship = { objectType: "platform:Relationship", primaryKey: "owns" };
+  const objects = [device, relationship];
+  mocks.panel.mockResolvedValue({
+    id: "P", manifest: {
+      state: { device: { type: { kind: "object", objectType: type } } },
+      members: { remove: { target: { projectionId: "remove" }, inputs: { objectType: { state: "device" } } } },
+    },
+  });
+  mocks.projection.mockResolvedValue({
+    id: "remove", binding: { kind: "PlatformOperation", id: "objectTypes.delete" },
+    inputs: { objectType: { kind: "object", objectType: type } },
+  });
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+    expect(new Headers(init?.headers).get("tk")).toBe("U-token");
+    const route = String(url).split("/").at(-1);
+    if (route === "label") return Response.json({ success: true, data: { label: "Device" } });
+    if (route === "impact") return Response.json({ success: true, data: {
+      summary: "Delete two objects", total: 2, objects: [{ target: device, label: "Device" }, { target: relationship, label: "Owns" }],
+    } });
+    expect(route).toBe("write");
+    expect(JSON.parse(String(init?.body))).toEqual({ target, input: {} });
+    if (response === "network error") throw new TypeError("fetch failed");
+    if (response === "invalid receipt") return Response.json({ message: "Unavailable" }, { status: 503 });
+    return Response.json({ kind: "success", data: { value: { relationships: ["owns"] }, changed: objects, removed: objects } });
+  });
+  const request = { applicationId: "A", useId: "tasks", operationId: "remove.delete", call: { target, input: {} } };
+  const prepared = agent ? await prepareLiveAction({ ...request, intentId: uuid(93) })
+    : await prepareHumanPanelOperation(owner, credentials, request);
+  expect(prepared.confirmation).toMatchObject({ kind: "impact", impact: { total: 2 } });
+  const result = await dispatchHumanPanelOperation(owner, credentials, prepared.intentId);
+  if (response === "success") {
+    expect(result).toMatchObject({ kind: "dispatched", outcome: {
+      kind: "success", data: { relationships: ["owns"] },
+      affected: { objects, removed: objects, objectTypes: [type, "platform:Attribute", "platform:Relationship"] },
+    } });
+  } else {
+    expect(result).toMatchObject({ kind: "dispatched", outcome: { kind: "unknown" } });
+  }
 });

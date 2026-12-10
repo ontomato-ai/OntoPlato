@@ -185,16 +185,16 @@ class PermissionPolicyGovernancePanelSvcTest {
     @Test
     void editingPolicyFormsUseTheVerifiedReadersGrantWithoutResolvingRolesAgain() {
         String readPolicy = "reader-policy";
-        store.grantManagement(DOMAIN, readPolicy, AuthorizationPolicies.READ);
+        store.grantManagementGroup(DOMAIN, readPolicy, "authorization", ManagementOperations.Access.READ);
         var reader = new SubjectContext(new VerifiedIdentity(DOMAIN, "reader", CredentialLimit.UNRESTRICTED),
                 new RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), false),
                 Map.of(), Set.of(), Set.of(readPolicy));
 
         post.setPostType(PolicyTypes.MANAGEMENT);
-        store.grantManagement(DOMAIN, POST, AuthorizationPolicies.CHANGE);
+        store.grantManagementGroup(DOMAIN, POST, "authorization", ManagementOperations.Access.CHANGE);
         var management = owner.form(reader, POST, null, null, COPY);
-        assertEquals(List.of(AuthorizationPolicies.CHANGE),
-                management.getJSONObject("values").getList("managementOperationIds", String.class));
+        assertEquals(JSONObject.of("authorization", "CHANGE"),
+                management.getJSONObject("values").getJSONObject("managementGroups"));
 
         post.setPostType(PolicyTypes.OBJECT);
         setupDataCatalog();
@@ -216,7 +216,7 @@ class PermissionPolicyGovernancePanelSvcTest {
         store.objectGrants.put(POST, new LinkedHashSet<>(entryIds.stream()
                 .map(id -> new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.ENTRY, id), Verb.ENTER, null))
                 .toList()));
-        store.grantManagement(DOMAIN, POST, AuthorizationPolicies.READ);
+        store.grantManagementGroup(DOMAIN, POST, "authorization", ManagementOperations.Access.READ);
         var reader = new SubjectContext(new VerifiedIdentity(DOMAIN, "admin", CredentialLimit.UNRESTRICTED),
                 new RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), false),
                 Map.of(), Set.of(), Set.of(POST));
@@ -257,26 +257,20 @@ class PermissionPolicyGovernancePanelSvcTest {
         verifyNoInteractions(applications, grants, admin, users);
 
         post.setPostType(1);
-        store.grantManagement(DOMAIN, POST, AuthorizationPolicies.READ);
+        store.grantManagementGroup(DOMAIN, POST, "authorization", ManagementOperations.Access.READ);
         JSONObject interfaceForm = owner.form(actor, POST,
-                JSONObject.of("postName", "Draft", "managementOperationIds", List.of("authorization.policies.read")), COPY);
-        assertEquals(List.of("/postName", "/postType", "/postDesc", "/managementOperationIds"),
+                JSONObject.of("postName", "Draft", "managementGroups", JSONObject.of("authorization", "READ")), COPY);
+        assertEquals(List.of("/postName", "/postType", "/postDesc", "/managementGroups"),
                 paths(interfaceForm.getJSONArray("fields")));
         assertTrue(interfaceForm.getJSONArray("fields").getJSONObject(1).getBooleanValue("readOnly"));
 
-        JSONObject opsField = interfaceForm.getJSONArray("fields").getJSONObject(3);
-        assertEquals("共 4 项管理操作", opsField.getString("help"));
+        JSONObject groupsField = interfaceForm.getJSONArray("fields").getJSONObject(3);
+        assertEquals("共 3 个功能组、4 项操作", groupsField.getString("help"));
         assertControlsMatchFormContract(interfaceForm.getJSONArray("fields"));
-        JSONObject opsControl = opsField.getJSONObject("control");
-        assertEquals("checklist", opsControl.getString("presentation"));
-        JSONArray presets = opsControl.getJSONArray("presets");
-        assertEquals(3, presets.size());
-        assertEquals(List.of(), presets.getJSONObject(0).getList("values", String.class));
-        assertEquals(List.of(
-                "authorization.policies.change", "authorization.policies.read", "mcp.services.list", "platform.users.manage"),
-                presets.getJSONObject(1).getList("values", String.class));
-        assertEquals(List.of("authorization.policies.read", "mcp.services.list"),
-                presets.getJSONObject(2).getList("values", String.class));
+        JSONObject groupsControl = groupsField.getJSONObject("control");
+        assertEquals("choice-matrix", groupsControl.getString("kind"));
+        assertEquals("table", groupsControl.getString("presentation"));
+        assertEquals(3, groupsControl.getJSONArray("rows").size());
 
         post.setPostType(PolicyTypes.OBJECT);
         setupDataCatalog();
@@ -523,7 +517,7 @@ class PermissionPolicyGovernancePanelSvcTest {
     void objectGrantCandidatesUseTheVerifiedSubjectAndKeepTheHttpDraftAndSearchRules() {
         post.setPostType(PolicyTypes.OBJECT);
         String readPolicy = "reader-policy";
-        store.grantManagement(DOMAIN, readPolicy, AuthorizationPolicies.READ);
+        store.grantManagementGroup(DOMAIN, readPolicy, "authorization", ManagementOperations.Access.READ);
         var reader = new SubjectContext(new VerifiedIdentity(DOMAIN, "reader", CredentialLimit.UNRESTRICTED),
                 new RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), false),
                 Map.of(), Set.of(), Set.of(readPolicy));
@@ -666,44 +660,53 @@ class PermissionPolicyGovernancePanelSvcTest {
     }
 
     @Test
-    void readsAndSavesManagementOperationsGroupedByOwnerWithViewAndChangeBadges() {
+    void readsAndSavesManagementGroupsWithActualLevelsAndExpandableOperations() {
         post.setPostType(1);
-        store.grantManagement(DOMAIN, POST, "mcp.services.list");
+        store.grantManagementGroup(DOMAIN, POST, "mcp", ManagementOperations.Access.READ);
 
         JSONObject form = owner.form(actor, POST, null, COPY);
-        JSONObject opsField = fieldByPath(form.getJSONArray("fields"), "/managementOperationIds");
-        JSONArray options = opsField.getJSONObject("control").getJSONArray("options");
+        JSONArray catalog = form.getJSONObject("values").getJSONArray("managementGroupCatalog");
         Map<String, JSONObject> byId = new LinkedHashMap<>();
-        for (int i = 0; i < options.size(); i++) {
-            JSONObject opt = options.getJSONObject(i);
-            byId.put(opt.getString("value"), opt);
+        for (int i = 0; i < catalog.size(); i++) {
+            JSONObject entry = catalog.getJSONObject(i);
+            byId.put(entry.getString("groupId"), entry);
         }
 
-        assertEquals(List.of("权限与策略管理"), byId.get(AuthorizationPolicies.READ).getList("groupPath", String.class));
-        assertEquals("查看", byId.get(AuthorizationPolicies.READ).getString("badge"));
-        assertEquals("更改", byId.get(AuthorizationPolicies.CHANGE).getString("badge"));
-        assertEquals(List.of("平台管理"), byId.get("platform.users.manage").getList("groupPath", String.class));
-        assertEquals("更改", byId.get("platform.users.manage").getString("badge"));
-        assertEquals(List.of("MCP 服务"), byId.get("mcp.services.list").getList("groupPath", String.class));
-        JSONObject access = form.getJSONObject("values").getJSONObject("managementOpAccess");
-        assertEquals("read", access.getString(AuthorizationPolicies.READ));
-        assertEquals("change", access.getString(AuthorizationPolicies.CHANGE));
-        assertEquals("read", access.getString("mcp.services.list"));
-        assertEquals(List.of("mcp.services.list"), form.getJSONObject("values").getList("managementOperationIds", String.class));
+        assertEquals("权限与策略管理", byId.get("authorization").getString("name"));
+        assertEquals(List.of("READ", "CHANGE"), byId.get("authorization").getList("levels", String.class));
+        assertEquals(2, byId.get("authorization").getIntValue("operationCount"));
+        assertEquals("MCP 服务", byId.get("mcp").getString("name"));
+        assertEquals(List.of("READ"), byId.get("mcp").getList("levels", String.class));
+        assertEquals(1, byId.get("mcp").getIntValue("operationCount"));
+        assertEquals("平台管理", byId.get("platform").getString("name"));
+        assertEquals(List.of("CHANGE"), byId.get("platform").getList("levels", String.class));
+        assertEquals(1, byId.get("platform").getIntValue("operationCount"));
+        assertEquals(JSONObject.of("mcp", "READ"), form.getJSONObject("values").getJSONObject("managementGroups"));
 
         JSONObject savePayload = JSONObject.of(
                 "id", POST,
                 "postName", "Renamed Interface Policy",
-                "managementOperationIds", List.of(AuthorizationPolicies.READ, AuthorizationPolicies.CHANGE),
-                "submittedFields", List.of("/postName", "/managementOperationIds"));
+                "managementGroups", JSONObject.of("authorization", "CHANGE"),
+                "submittedFields", List.of("/postName", "/managementGroups"));
         assertEquals(POST, owner.save(actor, savePayload, COPY).getString("id"));
 
-        assertEquals(Set.of(AuthorizationPolicies.READ, AuthorizationPolicies.CHANGE),
-                store.managementOperations(DOMAIN, Set.of(POST)));
+        assertEquals(Map.of("authorization", ManagementOperations.Access.CHANGE),
+                store.managementGroups(DOMAIN, Set.of(POST)));
+
+        // Leaf pointer submission updates only the touched group while keeping existing ones.
+        JSONObject leafSave = JSONObject.of(
+                "id", POST,
+                "managementGroups", JSONObject.of("mcp", "READ"),
+                "submittedFields", List.of("/managementGroups/mcp"));
+        owner.save(actor, leafSave, COPY);
+        assertEquals(Map.of(
+                "authorization", ManagementOperations.Access.CHANGE,
+                "mcp", ManagementOperations.Access.READ),
+                store.managementGroups(DOMAIN, Set.of(POST)));
 
         JSONObject reloaded = owner.form(actor, POST, null, COPY);
-        assertEquals(List.of(AuthorizationPolicies.CHANGE, AuthorizationPolicies.READ),
-                reloaded.getJSONObject("values").getList("managementOperationIds", String.class));
+        assertEquals(JSONObject.of("authorization", "CHANGE", "mcp", "READ"),
+                reloaded.getJSONObject("values").getJSONObject("managementGroups"));
     }
 
     @Test
@@ -732,7 +735,7 @@ class PermissionPolicyGovernancePanelSvcTest {
     }
 
     @Test
-    void jdbcAuthorizationStorePersistsManagementOperationsInManagementPolicyOperationTable() {
+    void jdbcAuthorizationStorePersistsManagementGroupsInManagementPolicyGroupTable() {
         org.h2.jdbcx.JdbcDataSource dataSource = new org.h2.jdbcx.JdbcDataSource();
         dataSource.setURL("jdbc:h2:mem:mgmt-" + java.util.UUID.randomUUID()
                 + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1");
@@ -745,25 +748,51 @@ class PermissionPolicyGovernancePanelSvcTest {
                 )
                 """);
         jdbc.execute("""
-                CREATE TABLE management_policy_operation (
+                CREATE TABLE management_policy_group (
                     domain_id VARCHAR(64) NOT NULL,
                     policy_id VARCHAR(64) NOT NULL,
-                    operation_id VARCHAR(128) NOT NULL,
-                    PRIMARY KEY (domain_id, policy_id, operation_id)
+                    group_id VARCHAR(128) NOT NULL,
+                    access VARCHAR(16) NOT NULL CHECK (access IN ('READ', 'CHANGE')),
+                    PRIMARY KEY (domain_id, policy_id, group_id)
                 )
                 """);
         jdbc.update("INSERT INTO sys_post (id, domain_id, post_type) VALUES (?, ?, ?)", POST, DOMAIN, 1);
+        jdbc.update("INSERT INTO sys_post (id, domain_id, post_type) VALUES (?, ?, ?)", "p2", DOMAIN, 1);
+        jdbc.update("INSERT INTO management_policy_group (domain_id, policy_id, group_id, access) VALUES (?, ?, 'authorization', 'READ')",
+                DOMAIN, POST);
+        jdbc.update("INSERT INTO management_policy_group (domain_id, policy_id, group_id, access) VALUES (?, ?, 'mcp', 'READ')",
+                DOMAIN, POST);
+        jdbc.update("INSERT INTO management_policy_group (domain_id, policy_id, group_id, access) VALUES (?, 'p2', 'authorization', 'CHANGE')",
+                DOMAIN);
 
         JdbcAuthorizationStore jdbcStore = new JdbcAuthorizationStore(jdbc, mock(DomainMemberPolicy.class));
-        jdbcStore.grantManagement(DOMAIN, POST, AuthorizationPolicies.READ);
-        jdbcStore.grantManagement(DOMAIN, POST, AuthorizationPolicies.CHANGE);
-        assertEquals(Set.of(AuthorizationPolicies.READ, AuthorizationPolicies.CHANGE),
-                jdbcStore.managementOperations(DOMAIN, Set.of(POST)));
-        assertEquals(Map.of(POST, 2L), jdbcStore.countManagementOperationsByPolicy(DOMAIN, Set.of(POST)));
+        assertEquals(Map.of(
+                "authorization", ManagementOperations.Access.READ,
+                "mcp", ManagementOperations.Access.READ),
+                jdbcStore.managementGroups(DOMAIN, Set.of(POST)));
+        assertEquals(Map.of(POST, 2L), jdbcStore.countManagementGroupsByPolicy(DOMAIN, Set.of(POST)));
 
-        jdbcStore.revokeManagement(DOMAIN, POST, AuthorizationPolicies.CHANGE);
-        assertEquals(Set.of(AuthorizationPolicies.READ),
-                jdbcStore.managementOperations(DOMAIN, Set.of(POST)));
+        // Merging multiple policies keeps the highest level per group.
+        assertEquals(Map.of(
+                "authorization", ManagementOperations.Access.CHANGE,
+                "mcp", ManagementOperations.Access.READ),
+                jdbcStore.managementGroups(DOMAIN, Set.of(POST, "p2")));
+
+        jdbcStore.revokeManagementGroup(DOMAIN, POST, "mcp");
+        assertEquals(Map.of("authorization", ManagementOperations.Access.READ),
+                jdbcStore.managementGroups(DOMAIN, Set.of(POST)));
+
+        // Verify grantManagementGroup uses a single PostgreSQL ON CONFLICT DO UPDATE upsert.
+        JdbcTemplate spyJdbc = org.mockito.Mockito.spy(jdbc);
+        org.mockito.ArgumentCaptor<org.springframework.jdbc.core.PreparedStatementCreator> pscCaptor =
+                org.mockito.ArgumentCaptor.forClass(org.springframework.jdbc.core.PreparedStatementCreator.class);
+        org.mockito.Mockito.doReturn(1).when(spyJdbc).update(pscCaptor.capture());
+        new JdbcAuthorizationStore(spyJdbc, mock(DomainMemberPolicy.class))
+                .grantManagementGroup(DOMAIN, POST, "authorization", ManagementOperations.Access.CHANGE);
+        String upsertSql = ((org.springframework.jdbc.core.SqlProvider) pscCaptor.getValue()).getSql();
+        assertTrue(upsertSql.contains(
+                "ON CONFLICT (domain_id, policy_id, group_id) DO UPDATE SET access = EXCLUDED.access"),
+                upsertSql);
     }
 
     @Test
@@ -779,10 +808,14 @@ class PermissionPolicyGovernancePanelSvcTest {
     }
 
     @Test
-    void rejectsUnknownManagementOperationsAndEnforcesAuthorizationPermission() {
+    void rejectsUnknownManagementGroupsUnsupportedLevelsAndEnforcesAuthorizationPermission() {
         post.setPostType(1);
-        assertEquals("/managementOperationIds", field(assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor,
-                JSONObject.of("id", POST, "managementOperationIds", List.of("unknown.op")), COPY))));
+        assertEquals("/managementGroups/unknown", field(assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor,
+                JSONObject.of("id", POST, "managementGroups", JSONObject.of("unknown", "READ")), COPY))));
+        assertEquals("/managementGroups/mcp", field(assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor,
+                JSONObject.of("id", POST, "managementGroups", JSONObject.of("mcp", "CHANGE")), COPY))));
+        assertEquals("/managementGroups/platform", field(assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor,
+                JSONObject.of("id", POST, "managementGroups", JSONObject.of("platform", "READ")), COPY))));
         assertEquals("/postType", field(assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor,
                 JSONObject.of("id", POST, "postType", 2), COPY))));
         assertEquals("/entryIds", field(assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor,
@@ -794,10 +827,10 @@ class PermissionPolicyGovernancePanelSvcTest {
         when(subjects.resolveRoles(DOMAIN, "viewer")).thenReturn(
                 new RoleResolution(Set.of("viewer-role"), Set.of("viewer-role"), List.of(), Set.of(), Map.of(), false));
         store.setPolicies("viewer-role", List.of(new PolicyRef("viewer-role", "mgmt-read", PolicyKind.MANAGEMENT)));
-        store.grantManagement(DOMAIN, "mgmt-read", AuthorizationPolicies.READ);
+        store.grantManagementGroup(DOMAIN, "mgmt-read", "authorization", ManagementOperations.Access.READ);
 
         ResponseStatusException forbidden = assertThrows(ResponseStatusException.class, () -> owner.save(reader,
-                JSONObject.of("id", POST, "managementOperationIds", List.of(AuthorizationPolicies.READ)), COPY));
+                JSONObject.of("id", POST, "managementGroups", JSONObject.of("authorization", "READ")), COPY));
         assertEquals(HttpStatus.FORBIDDEN, forbidden.getStatusCode());
         verify(posts, never()).saveOrUpdate(any());
         verify(posts, never()).saveOrUpdate(any(), any());
@@ -1613,7 +1646,7 @@ class PermissionPolicyGovernancePanelSvcTest {
 
     private static final class InMemoryAuthorizationStore extends JdbcAuthorizationStore {
         private final Map<String, List<PolicyRef>> rolePolicies = new LinkedHashMap<>();
-        private final Map<String, Set<String>> managementOps = new LinkedHashMap<>();
+        private final Map<String, Map<String, ManagementOperations.Access>> managementGroups = new LinkedHashMap<>();
         private final Map<String, Set<ObjectGrant>> objectGrants = new LinkedHashMap<>();
         private final Map<String, Map<Verb, String>> restrictionsByPolicy = new LinkedHashMap<>();
         private Map<String, Long> pendingCounts = Map.of();
@@ -1721,17 +1754,20 @@ class PermissionPolicyGovernancePanelSvcTest {
         }
 
         @Override
-        public Map<String, Set<String>> domainManagementOperations(String domainId) {
-            return Map.copyOf(managementOps);
+        public Map<String, Map<String, ManagementOperations.Access>> domainManagementGroups(String domainId) {
+            Map<String, Map<String, ManagementOperations.Access>> out = new LinkedHashMap<>();
+            managementGroups.forEach((pid, groups) -> out.put(pid, Map.copyOf(groups)));
+            return out;
         }
 
         @Override
-        public Set<String> managementOperations(String domainId, Set<String> policyIds) {
-            Set<String> out = new LinkedHashSet<>();
+        public Map<String, ManagementOperations.Access> managementGroups(String domainId, Set<String> policyIds) {
+            Map<String, ManagementOperations.Access> out = new LinkedHashMap<>();
             for (String pid : policyIds) {
-                out.addAll(managementOps.getOrDefault(pid, Set.of()));
+                managementGroups.getOrDefault(pid, Map.of())
+                        .forEach((groupId, access) -> out.merge(groupId, access, ManagementOperations.Access::max));
             }
-            return Set.copyOf(out);
+            return Map.copyOf(out);
         }
 
         @Override
@@ -1763,10 +1799,10 @@ class PermissionPolicyGovernancePanelSvcTest {
         }
 
         @Override
-        public Map<String, Long> countManagementOperationsByPolicy(String domainId, Set<String> policyIds) {
+        public Map<String, Long> countManagementGroupsByPolicy(String domainId, Set<String> policyIds) {
             Map<String, Long> counts = new LinkedHashMap<>();
             for (String pid : policyIds) {
-                long cnt = managementOps.getOrDefault(pid, Set.of()).size();
+                long cnt = managementGroups.getOrDefault(pid, Map.of()).size();
                 if (cnt > 0) counts.put(pid, cnt);
             }
             return counts;
@@ -1793,13 +1829,13 @@ class PermissionPolicyGovernancePanelSvcTest {
         }
 
         @Override
-        public void grantManagement(String domainId, String policyId, String operationId) {
-            managementOps.computeIfAbsent(policyId, k -> new LinkedHashSet<>()).add(operationId);
+        public void grantManagementGroup(String domainId, String policyId, String groupId, ManagementOperations.Access access) {
+            managementGroups.computeIfAbsent(policyId, k -> new LinkedHashMap<>()).put(groupId, access);
         }
 
         @Override
-        public void revokeManagement(String domainId, String policyId, String operationId) {
-            managementOps.getOrDefault(policyId, Set.of()).remove(operationId);
+        public void revokeManagementGroup(String domainId, String policyId, String groupId) {
+            managementGroups.getOrDefault(policyId, Map.of()).remove(groupId);
         }
 
         @Override public List<PendingGrant> pendingGrants(String domainId, String policyId) { return List.of(); }

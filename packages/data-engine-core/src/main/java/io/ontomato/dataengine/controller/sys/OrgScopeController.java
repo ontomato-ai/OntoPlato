@@ -147,7 +147,7 @@ public class OrgScopeController {
             item.put("roleName", roleById.containsKey(roleId) ? roleById.get(roleId).getRoleName() : null);
             item.put("roleType", roleById.containsKey(roleId) ? roleById.get(roleId).getRoleType() : null);
             item.put("managementRole", access != null && access.managementRole());
-            item.put("managementOperations", access == null ? new JSONArray() : JSONArray.from(access.managementOperations()));
+            item.put("managementGroups", access == null ? new JSONArray() : JSONArray.from(access.managementGroups()));
             item.put("canCreateWorkflow", access != null && access.canCreateWorkflow());
             JSONArray capabilities = new JSONArray();
             for (MemberCapabilityGrantQuery.Grant grant : grantsByRole.getOrDefault(roleId, List.of())) {

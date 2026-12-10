@@ -62,15 +62,16 @@ class KnowledgeGovernanceImportTest {
     when(executions.require("domain", "executor")).thenReturn(new QueryAccessService.GrantUser("executor", "domain"));
   }
 
-  private void permit(String user, String... operations) {
+  private void permit(String user, ManagementOperations.Access access) {
     when(subjects.resolveRoles("domain", user)).thenReturn(
         new RoleResolution(Set.of(user), Set.of(user), List.of(), Set.of(), Map.of(), false));
     when(policies.policies("domain", Set.of(user))).thenReturn(List.of(new PolicyRef(user, user, PolicyKind.MANAGEMENT)));
-    when(policies.managementOperations("domain", Set.of(user))).thenReturn(Set.of(operations));
+    when(policies.managementGroups("domain", Set.of(user)))
+        .thenReturn(access == null ? Map.of() : Map.of("knowledge-governance", access));
   }
 
   @Test void importsOnlyRegisteredSourcesWithCurrentOwnerPermissionAndPendingStatus() throws Exception {
-    permit("user", IMPORT);
+    permit("user", ManagementOperations.Access.CHANGE);
     var input=JSONObject.of("items",List.of(JSONObject.of("id","record","title","Source fact","text","A sourced statement","sourceIds",List.of("missing"))));
     assertThrows(AgentHttpException.class,()->service.action(RECORD,RUN,"import_knowledge",input,owner,"en"));
     verify(knowledge,never()).addBussinessKnowledge(anyString(),anyString(),anyString(),anyInt(),anyList(),any());
@@ -94,7 +95,7 @@ class KnowledgeGovernanceImportTest {
     assertEquals(List.of("approved"), replayReceipt.getList("skipped", String.class));
     assertFalse(replayReceipt.containsKey("status"));
     verify(knowledge, never()).addBussinessKnowledge(eq("approved"), anyString(), anyString(), anyInt(), anyList(), any());
-    permit("user", READ_RECORD);
+    permit("user", ManagementOperations.Access.READ);
     var denied = assertThrows(AgentHttpException.class,
         () -> service.action(RECORD, RUN, "import_knowledge", input, owner, "en"));
     assertEquals("MANAGEMENT_FORBIDDEN", denied.code());
@@ -103,14 +104,14 @@ class KnowledgeGovernanceImportTest {
   }
 
   @Test void importedKnowledgeUsesTheExecutorWhileEvidenceRemainsWithTheInitiator() throws Exception {
-    permit("user", IMPORT, READ_RECORD);
-    permit("executor", IMPORT);
+    permit("user", ManagementOperations.Access.CHANGE);
+    permit("executor", ManagementOperations.Access.CHANGE);
     var grant = JSONObject.of("purpose", "knowledge-governance", "runId", RUN,
         "domainId", "domain", "initiatorUserId", "user", "userId", "executor", "executionUserId", "executor");
     var input=JSONObject.of("items",List.of(JSONObject.of("id","record","title","Fact","text","Text","sourceIds",List.of("source"))));
     service.delegatedAction(RECORD, RUN, "import_knowledge", input, grant, "en");
     verify(knowledge).addBussinessKnowledge(eq("record"),eq("Fact"),eq("Text"),eq(0),eq(List.of()),argThat(user->user.getId().equals("executor")));
-    permit("executor");
+    permit("executor", null);
     var denied = assertThrows(AgentHttpException.class,
         () -> service.delegatedAction(RECORD, RUN, "import_knowledge", input, grant, "en"));
     assertEquals("MANAGEMENT_FORBIDDEN", denied.code());
