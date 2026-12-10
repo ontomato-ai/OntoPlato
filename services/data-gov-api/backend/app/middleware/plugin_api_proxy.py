@@ -7,6 +7,7 @@ from typing import Optional
 from urllib.parse import urlparse, urlunparse
 
 import httpx
+from jose import JWTError, jwt
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
@@ -29,6 +30,8 @@ class PluginApiProxyMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         plugin, claim, remote_path = matched
+        if settings.DATA_SYNC_INTERNAL_TOKEN and not await self._authenticated(request):
+            return JSONResponse(status_code=401, content={"code": 401, "success": False, "message": "请先登录再访问数据同步"})
         request.scope['diagnostic_proxy_module'] = plugin.get('name')
         target_base = self._remote_api_base(plugin)
         if not target_base:
@@ -48,6 +51,29 @@ class PluginApiProxyMiddleware(BaseHTTPMiddleware):
                 "message": f"插件服务不可用：{claim.plugin_name}",
             },
         )
+
+    async def _authenticated(self, request: Request) -> bool:
+        """只允许持有效登录令牌的读者触发插件代理；密钥不下发到浏览器。"""
+        header = str(request.headers.get("authorization") or "")
+        if not header.lower().startswith("bearer "):
+            return False
+        token = header[7:].strip()
+        if not token:
+            return False
+        try:
+            payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+            user_id = int(payload.get("sub"))
+            token_version = int(payload.get("token_version", 1))
+        except (JWTError, ValueError, TypeError):
+            return False
+        from app.database import AsyncSessionLocal
+        from app.models import User
+        from sqlalchemy import select
+        async with AsyncSessionLocal() as db:
+            user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+        if user is None or not user.is_active or user.status != "active":
+            return False
+        return int(getattr(user, "token_version", 1) or 1) == token_version
 
     def _remote_plugins(self) -> list[dict]:
         try:
@@ -127,6 +153,10 @@ class PluginApiProxyMiddleware(BaseHTTPMiddleware):
             for key, value in request.headers.items()
             if key.lower() not in {"host", "content-length"}
         }
+        # 主服务已经校验过身份；同步引擎在独立形态下只接受内部令牌或独立访问密钥，
+        # 浏览器拿不到内部令牌，因此由这一跳代持，避免把密钥下发到前端。
+        if settings.DATA_SYNC_INTERNAL_TOKEN:
+            headers["x-data-sync-token"] = settings.DATA_SYNC_INTERNAL_TOKEN
         if project_id and plugin_name:
             headers["x-plugin-runtime-context-url"] = self._runtime_context_url(
                 request,

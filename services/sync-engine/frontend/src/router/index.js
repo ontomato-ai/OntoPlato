@@ -24,7 +24,15 @@ const routes = [
     path: '/',
     component: () => import('@/views/v2/SyncV2Layout.vue'),
     children: [
-      // The fused module opens on the platform-backed list: starting a release needs\n      // the platform publication object, which the legacy wizard cannot provide.\n      {\n        path: '',\n        redirect: to => ({\n          name: import.meta.env.VITE_DATAGOV_SHELL === 'ontoplato' ? 'sync-v2-runs' : 'sync-v2-start',\n          query: to.query,\n        }),\n      },
+      // 融合入口从「同步任务」开始：发起发布依赖平台发布对象，旧向导给不了。
+      {
+        path: '',
+        // 显式路径而不是路由名：旧构建里名字可能对不上，表现为只有顶部标签、内容空白。
+        redirect: to => ({
+          path: import.meta.env.VITE_DATAGOV_SHELL === 'ontoplato' ? '/runs' : '/start',
+          query: to.query,
+        }),
+      },
       {
         path: 'start',
         name: 'sync-v2-start',
@@ -79,6 +87,13 @@ const routes = [
       '/api/v1/plugins/remote-ui/remote.data_sync_service/ui/',
     ],
     redirect: to => ({ name: 'sync-v2-start', query: to.query }),
+  },
+  {
+    path: '/:pathMatch(.*)*',
+    redirect: to => ({
+      path: import.meta.env.VITE_DATAGOV_SHELL === 'ontoplato' ? '/runs' : '/start',
+      query: to.query,
+    }),
   },
 ]
 
