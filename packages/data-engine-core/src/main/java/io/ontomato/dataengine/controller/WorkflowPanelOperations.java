@@ -123,8 +123,8 @@ public final class WorkflowPanelOperations {
         return of("summary", summary, "objects", objects, "total", objects.size());
     }
 
-    static String notFound(Locale locale) {
-        return copy(locale).getString(COPY + "notFound");
+    static String text(Locale locale, String key) {
+        return copy(locale).getString(COPY + key);
     }
 
     static String formError(String reason, String path) {

@@ -562,22 +562,22 @@ public class WorkflowController {
 
     @PostMapping(WorkflowPanelOperations.IMPACT_PATH)
     public JSONObject inspectPanelImpact(@PathVariable("verb") String verb, @RequestBody JSONObject param) {
+        var locale = LocaleContextHolder.getLocale();
         var calls = param.getJSONArray("calls");
         if (calls == null || calls.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select at least one workflow");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, WorkflowPanelOperations.text(locale, "selectionRequired"));
         }
         var ids = new ArrayList<String>(calls.size());
         for (int i = 0; i < calls.size(); i++) {
             var call = calls.getJSONObject(i);
             var target = call == null ? null : call.getJSONObject("target");
             if (target == null || !(target.get("primaryKey") instanceof String id) || id.isEmpty()) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select a workflow for each call");
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, WorkflowPanelOperations.text(locale, "selectionRequired"));
             }
             ids.add(id);
         }
 
         var action = WorkflowPanelOperations.Lifecycle.valueOf(verb.toUpperCase(Locale.ROOT));
-        var locale = LocaleContextHolder.getLocale();
         return workflowQuery(() -> {
             String domain = SystemUtils.getCurUser().getDomainId();
             var workflows = new ArrayList<Workflow>(ids.size());
@@ -585,7 +585,7 @@ public class WorkflowController {
                 Workflow workflow = readWorkflow(id, null, domain);
                 if (workflow == null) {
                     return JSONObject.of("success", false, "code", WorkflowPanelOperations.NOT_FOUND,
-                            "message", WorkflowPanelOperations.notFound(locale));
+                            "message", WorkflowPanelOperations.text(locale, "notFound"));
                 }
                 workflows.add(workflow);
             }
