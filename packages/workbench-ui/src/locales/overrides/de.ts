@@ -1,22 +1,13 @@
 // 从原前端词条按已迁入页面的实际使用键生成；后续页面迁入时随之补充。
 export default {
   conversationResults: {
-    "generatePdf": "PDF-Bericht erstellen",
-    "pdfRequest": "Erstelle aus diesem Ergebnis einen Bericht für den PDF-Export. Erhalte Belege, Datenquellen und Umfang. Gib den Berichtslink zurück, damit ich unter der Antwort PDF herunterladen verwenden kann. Ergebnis: {source}",
-    "actions": "Ergebnisaktionen",
     "dashboard": "Dashboard erstellen",
-    "ppt": "PPT erstellen",
     "pdf": "PDF herunterladen",
-    "openDashboard": "Dashboard ansehen",
     "dashboardName": "Analyse-Dashboard",
-    "submitting": "Wird gesendet…",
-    "requestFailed": "Die Aktion konnte nicht gestartet werden. Bitte erneut versuchen.",
-    "pptRequest": "Lies den aktuellen Skill ontoplato-report erneut und erstelle aus diesem Bericht eine neue PowerPoint-Datei, auch wenn bereits eine PPT existiert. Behalte Belege und Umfang bei und gib den Link zur neuen .pptx-Datei zurück. Bericht: {source}",
     "dashboardSaved": "Unter Ihren Dashboards gespeichert.",
     "dashboardSavedWithoutSomeCharts": "Das Dashboard wurde gespeichert. Diagramme ohne Datenquelle wurden ausgelassen.",
-    "dashboardNeedsData": "Diese Antwort enthält keine speicherbaren Daten. Fragen Sie zuerst Daten ab.",
     "openDashboardFailed": "Gespeichert, aber nicht geöffnet. Rufen Sie die Dashboard-Seite auf.",
-},
+  },
   ops: {"diagnosis": "Diagnose-Chat", "title": "Selbstwartungs-Arbeitsbereich", "turns": "Turn-Nachweise", "logs": "Live-Protokolle", "tests": "Automatische Tests", "results": "Testergebnisse", "cases": "Testfälle", "dsl": "DSL-Ausführung", "knowledge": "Betriebswissen", "feedback": "Nutzerfeedback", "back": "Zurück zum Chat", "references": "Nachweisverweise", "referenceHint": "Der Download ist eine Verweisliste ohne Protokolltext; das Lesen bleibt durch Quellberechtigungen und Aufbewahrungsfristen begrenzt.", "legacy": "Der alte Arbeitsbereich hat noch keine Laufzeitverweise; zum Auflösen der aktuellen Nachweise aktualisieren.", "diagnose": "Diagnose", "refresh": "Verweise aktualisieren", "greeting": "Was soll diagnostiziert werden?", "placeholder": "Beschreiben Sie das Problem oder fügen Sie einen Turn-Schlüssel ein…", "context": "(Aktuelle Seite: {page})", "contextTurn": "Turn {key}", "contextRun": "Testlauf {run}", "contextCase": "Fall {case} im Testlauf {run}"},
   "common": {
     "edit": "Bearbeiten",
@@ -285,7 +276,6 @@ export default {
     "secretDeliveryCopied": "Kopiert",
     "secretDeliveryDownload": "{filename} herunterladen",
     "secretDeliveryDownloaded": "Heruntergeladen",
-    "secretDeliveryClose": "Schließen",
     "secretDeliveryConfirmCloseTitle": "Geheimnisdatei nicht heruntergeladen",
     "secretDeliveryConfirmCloseMessage": "Sie haben die erzeugte Geheimnisdatei noch nicht heruntergeladen. Nach dem Schließen können Sie sie nicht erneut abrufen. Trotzdem schließen?",
     "secretDeliveryConfirmCloseAction": "Trotzdem schließen",

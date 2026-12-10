@@ -103,7 +103,6 @@ await mountPanel({
       draftOperation,
       detailOpen,
       openDetail,
-      closeDetail,
       applyFilters,
       resultScopeLabel,
       refresh,

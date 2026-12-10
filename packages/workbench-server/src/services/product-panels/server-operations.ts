@@ -20,7 +20,7 @@ import type { AssistantCredentials } from "../../platform/agent-runtime/runtime"
 import type { OntologyElementRef } from "@ontomato/contracts/product-panels";
 import { modelSettingsServerOperations } from "../admin/model-settings-panel";
 import { externalMcpServerOperations } from "../mcp/external-mcp-panel";
-import { feedbackExportOperation } from "../admin/feedback-panel-reads";
+import { feedbackExportOwner } from "../admin/feedback-export-operation";
 import { m6ServerOperations } from "../action/panel-operations";
 import { agentDefinitionOperations } from "./agent-definition-operations";
 import { m7ServerOperations } from "../business-knowledge/panel-operations";
@@ -29,14 +29,13 @@ import { objectDetailOperationOwner } from "./object-detail-operation-owner";
 import { agentSessionServerOperations } from "./agent-session-panel";
 import { favoriteOperationOwner } from "../platform-home/favorite-operations";
 import { ontologyModelServerOperations } from "../ontology-model/model-operations";
-import { scheduledTaskServerOperations } from "../scheduling/panel-operations";
 import { ownerOperationCatalog } from "./owner-operation-catalog";
 import { declaredServerOperation } from "./declared-operation-executor";
 import { operationTextFor, type BoundOperation, type OperationOwner } from "./owner-operation";
 import { governanceCompositeReads } from "../governance/composite-operation-reads";
 import { opsDiagnosisServerOperations } from "../ops-diagnosis/panel-operations";
 import { applicationBuilderServerOperations } from "../app-builder/application-panel-operations";
-import { dashboardServerOperations } from "../dashboard/panel-operations";
+import { dashboardOperationOwner } from "../dashboard/panel-operations";
 import { skillExportOperation, skillServerOperations } from "../skills/panel-operations";
 import { productCatalogServerOperations } from "./catalog-operations";
 import { HttpError } from "../../utils/errors";
@@ -254,11 +253,12 @@ export type PanelServerOperation = PanelWriteServerOperation | PanelReadServerOp
 const operationOwners: OperationOwner[] = [
   { operations: ownerOperationCatalog.operations, text: operationTextFor(ownerOperationCatalog.locales) },
   favoriteOperationOwner,
+  dashboardOperationOwner,
   objectDetailOperationOwner,
+  feedbackExportOwner,
 ];
 
 const registrations: readonly PanelServerOperation[] = [
-  ...scheduledTaskServerOperations,
   ...agentDefinitionOperations,
   ...modelSettingsServerOperations,
   ...externalMcpServerOperations,
@@ -266,14 +266,12 @@ const registrations: readonly PanelServerOperation[] = [
   ...m6ServerOperations,
   ...m7ServerOperations,
   ...skillServerOperations,
-  feedbackExportOperation,
   skillExportOperation,
   ...ontologyModelServerOperations,
   ...agentSessionServerOperations,
   ...productCatalogServerOperations,
   ...operationOwners.flatMap(owner => owner.operations.map(operation => declaredServerOperation(operation, owner, governanceCompositeReads))),
   ...opsDiagnosisServerOperations,
-  ...dashboardServerOperations,
   ...applicationBuilderServerOperations,
 ];
 const jsonSchema = (schema: z.ZodTypeAny) => cachedZodToJsonSchema(schema, { effectStrategy: "input" });

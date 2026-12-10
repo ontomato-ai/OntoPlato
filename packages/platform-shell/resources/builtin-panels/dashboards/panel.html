@@ -611,13 +611,12 @@
       ></projection>
     </div>
     <p v-else class="db-style-hint" role="status">{{ t('dialog.styleUnavailable') }}</p>
-    <template #footer>
+    <template v-if="styleOptions" #footer>
       <div class="db-dialog-footer">
         <sdk-button :disabled="styleSaving" data-action="cancel-style" @click="closeCardDialog">
-          {{ t(styleOptions ? 'dialog.cancel' : 'dialog.close') }}
+          {{ t('dialog.cancel') }}
         </sdk-button>
         <sdk-button
-          v-if="styleOptions"
           type="primary"
           :loading="styleSaving"
           :disabled="!canSaveStyle"
@@ -642,16 +641,9 @@
       slot="cardMetricSource"
       @navigate="onNavigateMetric"
     ></projection>
-    <template #footer>
+    <template v-if="sourceDialogOpen && hasCard" #footer>
       <div class="db-dialog-footer">
-        <sdk-button data-action="close-metric-source" @click="closeCardDialog">
-          {{ t("dialog.close") }}
-        </sdk-button>
-        <projection
-          v-if="sourceDialogOpen && hasCard"
-          slot="cardMetricOpen"
-          @navigate="onNavigateMetric"
-        ></projection>
+        <projection slot="cardMetricOpen" @navigate="onNavigateMetric"></projection>
       </div>
     </template>
   </sdk-dialog>

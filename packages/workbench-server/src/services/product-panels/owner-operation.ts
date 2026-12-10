@@ -1,7 +1,8 @@
 import { getLocale, resolveLocale } from "../../i18n";
-import type { PanelOperationAvailability, PanelOperationHost, PanelRecordTarget } from "./server-operations";
+import type { PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelRecordTarget, SinglePanelOperationOutcome } from "./server-operations";
 import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelOperationDeclaration, PanelReadOperationSectionDeclaration } from "@ontomato/contracts/panel-operations";
+import type { HttpError } from "../../utils/errors";
 import type { z } from "zod";
 
 /** Select an identity (or identities) from the target, submitted input or owner receipt. */
@@ -19,7 +20,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   objectType: string;
   labelKey: string;
   requestErrorKey?: string;
-  call?: { name: string; refusalCode?: string };
+  call?: { name: string; refusalCode?: string; refusal?: string };
   targetLabelCall?: string;
   targetLabelKey?: string;
   targetErrorKey?: string;
@@ -31,6 +32,9 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   resultSections?: readonly (Pick<PanelReadOperationSectionDeclaration, "id" | "kind"> & { labelKey: string })[];
   readTarget?: "optionalObject";
   create?: boolean;
+  formTarget?: "draft";
+  /** Additional checks on a form call during intent preparation, outside its published input description. */
+  formDraftCheck?: RuntimeJsonObject;
   /** A form save that a projection binds by operation ID. */
   formBinding?: "operation";
   permission: string | readonly string[];
@@ -38,10 +42,12 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     | { kind: "refusal" | "refusals" | "decision"; read: string }
     | { kind: "owner"; plan: string }
     | { kind: "conclusions"; read: string; missing: MissingOwnerObject };
-  record?: { path: string; labelField?: string; missing?: MissingOwnerObject; failureCode: string; failureKey: string };
+  record?:
+    | { path: string; method?: "POST"; labelField?: string; missing?: MissingOwnerObject; failureCode: string; failureKey: string }
+    | { path: string; method: "GET"; labelField: string; errorSchema: RuntimeJsonObject };
   doneKey?: string;
   fields?: Record<string, { titleKey: string; descriptionKey?: string; format?: string }>;
-  impact?: ImpactFailure & (
+  impact?: { call: string } | (ImpactFailure & (
     | { fromOwner: true; path: string; failureCode: string; failureKey: string }
     | {
         fromOwner?: false;
@@ -53,26 +59,29 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
         defaults?: Record<string, number>;
         option?: { labelKey: string; checked: boolean };
       }
-  );
+  ));
   request?: {
     path: string;
     transport?: "productOwner";
-    body?: "input";
-    response?: "readResult";
-    forbidden?: "httpError";
+    body?: "input" | "call";
     validationErrorStatus?: 400;
     dataSchema?: RuntimeJsonObject;
     targetField?: string;
     optionField?: string;
     defaults?: RuntimeJsonObject;
-    failureCode: string;
-    failureKey: string;
+    failureCode?: string;
+    failureKey?: string;
+    intentHeader?: "Idempotency-Key";
+    response?: "ownerReceipt" | "readResult";
+    forbidden?: "httpError";
   };
   result?: {
     value?: RuntimeJsonObject;
     fields?: string[];
     objectTypes: string[];
     objects: AffectedIdentity[];
+    created?: AffectedIdentity;
+    message?: { key: string; params?: Record<string, { from: string; emptyKey?: string }> };
     removed?: AffectedIdentity[];
     removeWhen?: string;
     includeTargetType?: boolean;
@@ -93,10 +102,13 @@ export function operationTextFor(locales: Record<string, Record<string, string>>
   };
 }
 
-type RecordCall = (host: PanelOperationHost, target: PanelRecordTarget, input: RuntimeJsonObject) => Promise<void | RuntimeJsonObject>;
+type RecordCall = (host: PanelOperationHost, target: PanelRecordTarget, input: Record<string, unknown>) => Promise<void | RuntimeJsonObject>;
 export interface OwnerOperationCalls {
+  reads?: Record<string, import("./server-operations").PanelReadServerOperation["execute"]>;
   writes: Record<string, RecordCall>;
   labels: Record<string, (host: PanelOperationHost, target: PanelRecordTarget) => Promise<string>>;
+  refusals?: Record<string, (error: HttpError, host: PanelOperationHost) => Extract<SinglePanelOperationOutcome, { kind: "refusal" }>>;
+  impacts?: Record<string, PanelImpactInspector["inspect"]>;
   availability?: Record<string, PanelOperationAvailability>;
 }
 
@@ -104,8 +116,8 @@ export interface OperationOwner {
   operations: readonly DeclaredOperation[];
   text: OperationText;
   calls?: OwnerOperationCalls;
-  /** Native input schemas by operation ID when the owner already validates the boundary in Zod. */
-  inputSchemas?: Readonly<Record<string, z.ZodType<RuntimeJsonObject>>>;
+  /** Native write input schemas by operation ID when the owner already validates the boundary in Zod. */
+  inputSchemas?: Readonly<Record<string, z.ZodType<Record<string, unknown>>>>;
 }
 
 export type BoundOperation = DeclaredOperation & Pick<OperationOwner, "text" | "calls">;

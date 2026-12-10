@@ -21,7 +21,7 @@ A conversation workbench is normally four cooperating members plus application-s
    - `workspaceId`: a workspace UUID or the literal `"none"`.
 
    A row's `primaryKey` is the chat session ID for both user-started and scheduled-origin sessions. Bind row activation with `@choose` and write that key to the chat's `sessionId` state. Useful row fields include `title`, `agentId`, `agentName`, `agentKind`, `origin`, `workspaceId`, `createdAt`, `updatedAt`, `favorite`, `status`, `running`, `runningStatus`, and `latestRun`. The owner output `openPath` is the platform conversation shell's address; an embedded workbench normally uses the session identity itself instead of navigating there.
-3. **Conversation center** — an `AgentChat` projection. Declare its initial selection in `conversationEntry`. Bind `agentTarget` and `sessionTarget` to the selected objects, `agentId` and `sessionId` to their deep-link keys, and `artifact` to the preview selection. Set `"pageComposer": "none"` on the application entry. The chat owns platform session history; the panel must not duplicate it. Opening a cross-agent historical session makes the chat emit `update:agentId`. Enable `config.resultActions` only when the application offers the built-in PDF, dashboard, or PPT follow-up actions.
+3. **Conversation center** — an `AgentChat` projection. Declare its initial selection in `conversationEntry`. Bind `agentTarget` and `sessionTarget` to the selected objects, `agentId` and `sessionId` to their deep-link keys, and `artifact` to the preview selection. Set `"pageComposer": "none"` on the application entry. The chat owns platform session history; the panel must not duplicate it. Opening a cross-agent historical session makes the chat emit `update:agentId`. Composer shortcuts declared in `ontoplato.json` by the selected agent's bound skills appear automatically in the composer shortcut menu and prefill the input without sending.
 4. **Artifact preview beside the conversation** — an `AgentArtifactPreview` projection whose `artifact` input and output are bound to the same panel state as the chat's `artifact` port. Artifact cards in the conversation emit a serializable `{ sessionId, runId, path, title? }` target; the preview resolves content through the signed-in reader's chat host.
 5. **Scheduled-task creation** — nest the platform schedules panel `builtin-product-scheduled-tasks` and bind its public state. This reuses the owner's real create form, validation, permission checks, and result handling instead of copying them.
 
@@ -317,14 +317,18 @@ For automatic preview, consider completions for the selected session and apply t
 
 To restore historical reports, page the selected session's `history` read using `before` to enumerate its `runs`. Read `runArtifacts({ runId })` on that session for each relevant run and surface read failures. Pass the selected report target to `AgentArtifactPreview` to resolve through the host by `sessionId`, `runId`, and `path`. `latestRun` covers only one run and cannot establish the session's report history.
 
-## Conversation result actions
+<a id="conversation-result-actions"></a>
 
-`AgentChat` has a built-in reply action row for PDF, dashboard, and PPT delivery. Enable it with
-`config: { "resultActions": true }` and declare `downloadReportPdf` and `createReportDashboard` against `sessionTarget`
-on the chat projection; without them the control requests a new run through the chat's `send` operation. For an
-application-specific button, call the projection ref's `component.requestArtifactAction(message)`. Use a custom
-`AgentArtifactPreview` or `AgentChat` `#artifact-actions` slot only for extra or different presentation: it replaces the
-host's artifact action component, so do not copy the host buttons into it. Details are on
+## Report preview and follow-up actions
+
+To offer Download PDF and Create dashboard in the header bar when previewing a report (`outputs/reports/.../report.md`),
+declare a `sessionTarget` input on the `AgentArtifactPreview` projection along with the `downloadReportPdf` and
+`createReportDashboard` platform operations against `sessionTarget`; they are hidden for non-report files. Skill-level
+composer shortcuts (such as creating a PPT) are declared in each skill's `ontoplato.json` and appear automatically in
+the composer menu when the active agent includes that skill. For an application-specific button, call the chat
+projection ref's `component.requestArtifactAction(message)`. Use a custom `AgentArtifactPreview` or `AgentChat`
+`#artifact-actions` slot only for extra or different presentation: it replaces the host's artifact action component, so
+do not copy the host buttons into it. Details are on `sdk read docs/components/AgentArtifactPreview.md` and
 `sdk read docs/components/AgentChat.md`.
 
 For a custom PPT flow that stages a cover file, bind `agentSessions.stageFile` to a `FileUploadControl` projection and
