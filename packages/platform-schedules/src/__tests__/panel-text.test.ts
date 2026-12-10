@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { platformSchedulePauseReasonSchema } from "@ontomato/contracts/platform-schedules";
+import { platformSchedulePauseReasonSchema, platformTaskRunStatusSchema } from "@ontomato/contracts/platform-schedules";
 import {
   scheduledTaskFrequencyText,
   scheduledTaskPanelMessages,
@@ -22,6 +22,18 @@ it("provides non-empty pause guidance and runError copy for every pause reason i
     for (const code of platformSchedulePauseReasonSchema.options) {
       expect(messages[`platformSchedules.runError.${code}`]?.trim(), `${locale} runError.${code}`).toBeTruthy();
       expect(messages[`platformSchedules.pauseGuidance.${code}`]?.trim(), `${locale} pauseGuidance.${code}`).toBeTruthy();
+    }
+  }
+});
+
+it("publishes a translated label for every run status in each supported locale", () => {
+  const packs = { en: scheduledTaskPanelTextEn, ...scheduledTaskPanelText };
+  for (const locale of ["en", "zh-CN", "zh-TW", "ja", "fr", "de", "it", "ar"] as const) {
+    const messages = scheduledTaskPanelMessages(packs[locale]);
+    for (const status of platformTaskRunStatusSchema.options) {
+      const key = `platformSchedules.runStatus.${status}`;
+      expect(messages[key]?.trim(), `${locale} ${key}`).toBeTruthy();
+      expect(messages[key], `${locale} ${key}`).not.toBe(key);
     }
   }
 });
