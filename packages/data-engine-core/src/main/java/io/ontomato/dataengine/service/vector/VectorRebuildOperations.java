@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.ResourceBundle;
+import java.util.TreeMap;
 
 public final class VectorRebuildOperations {
     private static final String TYPE = "platform:ModelUsage";
@@ -26,20 +27,21 @@ public final class VectorRebuildOperations {
 
     public static List<Declaration> declarations(String permission) {
         var actions = new LabelSource(BUNDLE, COPY + "operations.");
-        var fallbacks = new LabelSource(locale -> Map.of(
+        var messages = new LabelSource(BUNDLE, COPY + "vector.");
+        var fallbacks = new LabelSource(locale -> new TreeMap<>(Map.of(
                 FAILED, "Unable to start vector rebuild",
                 PAUSE_FAILED, "Unable to pause vector rebuild",
-                STATUS_FAILED, "Owner request failed: /businessConfig/vectorRebuildStatus"));
-        var rebuild = operation("rebuildVectors", permission, "VECTOR_REBUILD_FAILED", FAILED)
+                STATUS_FAILED, "Owner request failed: /businessConfig/vectorRebuildStatus")));
+        var rebuild = operation("rebuildVectors", permission, "VECTOR_REBUILD_FAILED", FAILED, COPY + "vector.started")
                 .fluentPut("impact", of("fromOwner", true, "nullable", true, "path", IMPACT_PATH, "authErrors", "preserve",
                         "failureCode", "MODEL_SETTINGS_UNAVAILABLE", "failureKey", STATUS_FAILED));
-        var pause = operation("pauseVectorRebuild", permission, "VECTOR_REBUILD_PAUSE_FAILED", PAUSE_FAILED);
+        var pause = operation("pauseVectorRebuild", permission, "VECTOR_REBUILD_PAUSE_FAILED", PAUSE_FAILED, COPY + "vector.paused");
         return List.of(
-                new Declaration(rebuild, actions, new LabelSource(BUNDLE, IMPACT), fallbacks, ModelSettingsPanelCopy.USAGE_TITLE_SOURCE),
-                new Declaration(pause, actions, fallbacks, ModelSettingsPanelCopy.USAGE_TITLE_SOURCE));
+                new Declaration(rebuild, actions, new LabelSource(BUNDLE, IMPACT), messages, fallbacks, ModelSettingsPanelCopy.USAGE_TITLE_SOURCE),
+                new Declaration(pause, actions, messages, fallbacks, ModelSettingsPanelCopy.USAGE_TITLE_SOURCE));
     }
 
-    private static JSONObject operation(String name, String permission, String failureCode, String failureKey) {
+    private static JSONObject operation(String name, String permission, String failureCode, String failureKey, String messageKey) {
         var empty = of("type", "object", "properties", of(), "additionalProperties", false,
                 "$schema", "http://json-schema.org/draft-07/schema#");
         return of("id", "modelUsage." + name, "objectType", TYPE, "labelKey", COPY + "operations." + name,
@@ -49,7 +51,8 @@ public final class VectorRebuildOperations {
                 "inputSchema", empty, "resultSchema", empty,
                 "request", of("path", "/businessConfig/" + name, "body", "input", "authErrors", "preserve",
                         "failureCode", failureCode, "failureKey", failureKey),
-                "result", of("value", of(), "objectTypes", List.of(TYPE), "objects", List.of(of("from", "target"))));
+                "result", of("value", of(), "objectTypes", List.of(TYPE), "objects", List.of(of("from", "target")),
+                        "message", of("key", messageKey)));
     }
 
     public static JSONObject impact(VectorRebuildStatus status, Locale locale) {
