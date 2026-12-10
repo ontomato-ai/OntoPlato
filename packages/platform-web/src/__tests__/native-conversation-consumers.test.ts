@@ -69,7 +69,7 @@ const agents = [
   { id: agentId, name: "Council adviser", description: "Review council records", icon: JSON.stringify({ key: "Users", color: "#EEF7FF" }), enabled: true, applicationId: "agents", kind: "regular", attachments: { files: true, images: true } },
   { id: peerAgentId, name: "Budget analyst", description: "Review the budget", icon: JSON.stringify({ key: "Wallet", color: "#EFFFF8" }), enabled: true, applicationId: "agents", kind: "budget-analyst", attachments: { files: true, images: true } },
 ];
-const outsidePageAgent = { id: randomUUID(), name: "Other authorized agent", description: "", icon: null, enabled: true, applicationId: "agents" };
+const outsidePageAgent = { id: randomUUID(), name: "Other authorized agent", description: "", icon: null, enabled: true, applicationId: "agents", attachments: { files: true, images: true } };
 const pageSkill = (entryKey: string): PageSkillContext => ({
   applicationId: "dashboards", entryKey, pageKey: entryKey, useId: entryKey, panelId: "panel-dashboards", path: "/dashboards", memberPath: [],
 });

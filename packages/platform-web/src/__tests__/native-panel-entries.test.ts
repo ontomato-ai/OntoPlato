@@ -244,7 +244,7 @@ async function conversationFixture(wholeWorkbench = false) {
   const sent = installPlatform(async request => {
     if (request.path === "/api/workbench-appearance") return Response.json({ brand: { name: "Agents" } });
     if (request.path === "/api/assistant/agents") return Response.json({ agents: [
-      { id: agent.primaryKey, name: "Assistant", description: "", icon: null, enabled: true, applicationId: "agents", kind: "regular" },
+      { id: agent.primaryKey, name: "Assistant", description: "", icon: null, enabled: true, applicationId: "agents", kind: "regular", attachments: { files: true, images: true } },
     ] });
     if (request.path === "/api/assistant/sessions") return Response.json({ sessions: [], nextCursor: null });
     if (request.path === "/api/assistant/sessions/status") return Response.json({ sessions: [] });

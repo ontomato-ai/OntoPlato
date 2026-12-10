@@ -140,7 +140,7 @@ function readBuilderChat(request: Sent, options: { running?: boolean } = {}) {
       label: "App Builder",
       subtitle: "Builds applications",
       fields: { icon: "" },
-      outputs: { applicationId: APP_ID, kind: "app-builder" },
+      outputs: { applicationId: APP_ID, kind: "app-builder", attachmentFiles: true, attachmentImages: true },
     }]);
   }
   const sessionTarget = read.inputs.sessionTarget as { primaryKey?: string } | undefined;
