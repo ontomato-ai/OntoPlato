@@ -213,9 +213,9 @@ describe("the operations conversation application", () => {
 
     expect(observePageRoutes().some(route => route.path === "/ops")).toBe(false);
 
-    await router.push("/ops/diagnosis?frame.sessionId=session-123");
+    await router.push("/ops/diagnosis?sessionId=session-123");
     expect(router.currentRoute.value.path).toBe("/ops/diagnosis");
-    expect(router.currentRoute.value.query).toEqual({ "frame.sessionId": "session-123" });
+    expect(router.currentRoute.value.query).toEqual({ sessionId: "session-123" });
   });
 });
 

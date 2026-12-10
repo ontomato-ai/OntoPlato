@@ -181,7 +181,7 @@ export const operationsScheduleApplication: ScheduleApplication = {
       return {
         ...emptyExecution(),
         handle: { sessionId, agentId: diagnosis.id },
-        resultLink: { appId: "operations", path: `/ops/diagnosis?frame.sessionId=${sessionId}` },
+        resultLink: { appId: "operations", path: `/ops/diagnosis?sessionId=${sessionId}` },
       };
     });
   },
@@ -191,7 +191,7 @@ export const operationsScheduleApplication: ScheduleApplication = {
       if (input.handle?.batchId !== undefined || loadRunMeta(batchId)) return batchState(input);
     }
     const sessionId = typeof input.handle?.sessionId === "string" ? input.handle.sessionId : scheduledSessionId(input.runId);
-    const diagnosisPath = `/ops/diagnosis?frame.sessionId=${sessionId}`;
+    const diagnosisPath = `/ops/diagnosis?sessionId=${sessionId}`;
     return scheduledConversationStatus(assistantService, input.owner, sessionId, input.runId, "operations", diagnosisPath);
   },
 };

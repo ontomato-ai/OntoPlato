@@ -142,11 +142,13 @@ const agentId = ref<string | null>(props.applicationId === "agents" ? readRememb
 
 /**
  * What sits beside the conversation is this application's display (`useConversationDisplay`): the one controller its
- * pages are mounted from. The platform assembly resolves each page address, and the page's own navigation is handed
- * back to the display rather than to the browser's address.
+ * pages are mounted from. The platform assembly resolves each page address, and the page's own navigation to such a
+ * page is handed back to the display rather than to the browser's address. Any other address of the platform, such as
+ * a conversation with the page beside it, opens at its own address, as a link in an answer does.
  */
 const resolvePilot = usePilotPage()((address) => {
-  void display.navigate(address, { history: "push" });
+  if (display.resolves(address)) void display.navigate(address, { history: "push" });
+  else void router.push(address);
 });
 const pilot = (address: string) => resolvePilot(address);
 
