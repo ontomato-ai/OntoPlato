@@ -52,7 +52,7 @@ const layoutLabels = {
   more: "More",
 };
 
-const agent = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: "Analyst", description: "", icon: null, enabled: true, applicationId: "agents" };
+const agent = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: "Analyst", description: "", icon: null, enabled: true, applicationId: "agents", attachments: { files: true, images: false } };
 const pageCounter = {
   agents: async () => [agent],
   pageAgents: async () => ({ agents: [agent], defaultAgentId: agent.id }),
