@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, ref, watch } from "vue";
+import { computed, inject, ref, useAttrs, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElButton } from "element-plus/es/components/button/index";
 import { appIcon, hasAppIcon } from "@ontomato/foundation-ui/icons";
@@ -11,6 +11,7 @@ import { usePanelContext, useProjectionSlot } from "@ontomato/panel-runtime/core
 import { classifyDispatchResponseForAction } from "@ontomato/panel-runtime/core/instance";
 import { useMember, useMemberOperations } from "@ontomato/panel-runtime/core/member";
 import { missingOperationDescriptorResult } from "@ontomato/panel-runtime/core/member-operations";
+import { usePanelOperation } from "@ontomato/panel-runtime/core/panel-operation";
 import { matchesExpectedCheckedKeys, matchesExpectedTarget, sameSubmissionValue } from "@ontomato/panel-runtime/core/operation-binding";
 import { useDataStateLabels } from "@ontomato/panel-runtime/core/data-state-labels";
 import { readConfigString } from "./localized-text";
@@ -34,6 +35,8 @@ import OperationInputDialog from "./OperationInputDialog.vue";
 import OperationResult from "./OperationResult.vue";
 import UnavailableTooltip from "./UnavailableTooltip.vue";
 
+defineOptions({ inheritAttrs: false });
+
 /**
  * The button of one operation a projection names, run as the reader the way an agent's call runs: the platform's
  * coordinator holds the owner's description of it, so what the button does follows the owner, not the button.
@@ -55,9 +58,8 @@ import UnavailableTooltip from "./UnavailableTooltip.vue";
 const props = withDefaults(
   defineProps<{
     /**
-     * The operation it runs: the projection's local name for it under `operations`. The button shows the owner's label once the
-     * owner admits it, and until then that a choice is needed (an action on an object is admitted once it is chosen); its target is the input
-     * the operation names, and a target bound to the panel's checked list makes it one batch over every checked item.
+     * The operation it runs: the projection's local name for it under `operations`, or `"<member>.<operation>"`
+     * when `triggerOnly` is rendered outside a `<projection>` slot to follow another member's operation availability.
      */
     operation: string;
     /**
@@ -94,17 +96,27 @@ const props = withDefaults(
     size?: "small" | "default";
     /** Optional external disabled override (for example while a bound state input is empty). */
     disabled?: boolean;
+    /** Optional external loading indicator (for example while a `triggerOnly` row action runs asynchronously). */
+    loading?: boolean;
     /** When true, hides the button unless the owner's operation read is ready and admits this operation as available (fail-closed on loading, error, forbidden, empty, unadmitted, or unavailable). */
     hideWhenUnavailable?: boolean;
     /** Whether to render read-only operation results and read failures inline beneath the button (default `true`). Set `false` when the panel renders `<operation-result>` in a dedicated region via `@read` and `@error`. */
     showResult?: boolean;
+    /** Local trigger mode: follows the bound operation's availability, disabled state and tooltip, and emits `trigger` on click instead of dispatching the operation. */
+    triggerOnly?: boolean;
+    /** Renders a borderless link button (forwarded to `el-button`). */
+    link?: boolean;
+    /** Tooltip placement when the operation is unavailable (default `"top"`). */
+    tooltipPlacement?: "top" | "bottom" | "left" | "right";
     /** Let the panel describe a successful receipt with its own notification. */
     notifySuccess?: boolean;
   }>(),
-  { type: "default", plain: false, text: false, showBatchCount: true, icon: undefined, parameters: undefined, initialValues: undefined, label: undefined, labelKey: undefined, size: "default", disabled: false, hideWhenUnavailable: false, showResult: true, notifySuccess: true },
+  { type: "default", plain: false, text: false, showBatchCount: true, icon: undefined, parameters: undefined, initialValues: undefined, label: undefined, labelKey: undefined, size: "default", disabled: false, loading: false, hideWhenUnavailable: false, showResult: true, triggerOnly: false, link: false, tooltipPlacement: "top", notifySuccess: true },
 );
 
 const emit = defineEmits<{
+  /** Emitted in `triggerOnly` mode when the enabled button is clicked so the panel can open its local dialog or workflow. */
+  trigger: [event: MouseEvent];
   /** A write was dispatched and its owner answered: the outcome, for the page to act on. */
   done: [outcome: OperationOutcome];
   /** A read-only operation answered: the result, for the page to react to. */
@@ -113,25 +125,56 @@ const emit = defineEmits<{
   error: [error: Error];
 }>();
 
+const attrs = useAttrs();
+const triggerButtonAttrs = computed(() => {
+  const rest: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(attrs)) {
+    if (key !== "title" && key !== "aria-label") rest[key] = value;
+  }
+  return rest;
+});
+
 const { t, locale } = useI18n();
-const slot = useProjectionSlot();
 const panel = usePanelContext();
-const member = useMember();
+const isLocalTrigger = props.triggerOnly;
+function parseOperationProp(raw: string): { linkedMember: string | null; name: string } {
+  const sep = raw.indexOf(".");
+  return sep > 0 && sep < raw.length - 1
+    ? { linkedMember: raw.slice(0, sep), name: raw.slice(sep + 1) }
+    : { linkedMember: null, name: raw };
+}
+const initialBinding = parseOperationProp(props.operation);
+const linkedMember = initialBinding.linkedMember;
+const operationName = computed(() => parseOperationProp(props.operation).name);
+if (linkedMember && !isLocalTrigger) {
+  throw new Error("OperationButton qualified '<member>.<operation>' requires 'triggerOnly' when rendered outside a projection slot");
+}
+const slot = linkedMember ? null : useProjectionSlot();
+const member = linkedMember ? null : useMember();
 const labels = useDataStateLabels();
 const publishBatchReceipt = inject(listBatchReceiptKey, null);
 
 /** The member's operations, as their owners admit them now. */
-const operations = useMemberOperations();
-if (!Object.hasOwn(slot.projection.operations ?? {}, props.operation))
-  throw new Error(`The projection in member '${slot.slot}' names no operation '${props.operation}'`);
+const linkedOperation = linkedMember ? usePanelOperation(linkedMember, initialBinding.name, { entry: false }) : null;
+const operations = linkedOperation ? linkedOperation.state : useMemberOperations();
+watch(
+  operationName,
+  (nextName) => {
+    if (slot && !Object.hasOwn(slot.projection.operations ?? {}, nextName)) {
+      throw new Error(`The projection in member '${slot.slot}' names no operation '${nextName}'`);
+    }
+  },
+  { immediate: true, flush: "sync" },
+);
 
 /** The owner's description of this button's operation; absent while its owner does not admit it (nothing chosen yet). */
 const descriptor = computed<PanelOwnerOperationDescriptor | null>(() =>
-  operations.value.status === "ready" ? operations.value.value[props.operation] ?? null : null,
+  operations.value.status === "ready" ? operations.value.value[operationName.value] ?? null : null,
 );
 
 /** What the button shows instead while there is nothing to press: the read in progress, or what it was answered. */
 const pending = computed<DataStateResult | null>(() => {
+  if (isLocalTrigger) return null;
   if (operations.value.status !== "ready") return operations.value;
   return descriptor.value ? null : { status: "awaiting" };
 });
@@ -142,7 +185,7 @@ const {
   failure,
   read,
   receipt,
-  lastResponse,
+  inlineReceipt,
   outcome,
   named,
   inputDialogOpen,
@@ -162,11 +205,11 @@ const {
     if (hiddenByAvailability.value) {
       return {
         ok: false,
-        message: descriptor.value?.unavailable?.reason ?? `Operation '${props.operation}' is currently hidden or unavailable.`,
+        message: descriptor.value?.unavailable?.reason ?? `Operation '${operationName.value}' is currently hidden or unavailable.`,
       };
     }
     if (props.disabled) {
-      return { ok: false, message: `Operation '${props.operation}' is currently disabled.` };
+      return { ok: false, message: `Operation '${operationName.value}' is currently disabled.` };
     }
     return { ok: true };
   },
@@ -182,11 +225,13 @@ const {
 
 const values = computed(() => panel.instance.state.values.value);
 const targetInfo = computed(() =>
-  resolveOperationTarget(panel, slot, member, descriptor.value, values.value),
+  slot && member
+    ? resolveOperationTarget(panel, slot, member, descriptor.value, values.value)
+    : { target: null, batch: false, checkedTargets: [], checkedObjects: [], checkedState: null },
 );
 
 const rawConfig = computed<Readonly<Record<string, unknown>> | undefined>(() => {
-  const cfg = member.projection.config;
+  const cfg = member?.projection.config;
   return cfg && typeof cfg === "object" && !Array.isArray(cfg) ? (cfg as Record<string, unknown>) : undefined;
 });
 
@@ -203,7 +248,8 @@ const label = computed(() => {
   }
   const custom = (props.label ?? readConfigString(rawConfig.value, "label"))?.trim();
   if (custom) return custom;
-  return props.showBatchCount ? formatOperationLabel(descriptor.value!, targetInfo.value, t) : descriptor.value!.label;
+  if (!descriptor.value) return "";
+  return props.showBatchCount ? formatOperationLabel(descriptor.value, targetInfo.value, t) : descriptor.value.label;
 });
 
 const targetKey = computed(() => (
@@ -213,14 +259,15 @@ const targetKey = computed(() => (
 ));
 
 const inputFields = computed(() =>
-  resolveOperationInputFields(panel, slot, props.operation, descriptor.value),
+  slot && !isLocalTrigger ? resolveOperationInputFields(panel, slot, operationName.value, descriptor.value) : [],
 );
 
 const draftSlot = computed(() => {
+  if (!slot) return null;
   if (descriptor.value?.target.source === "draft") return descriptor.value.target.slot;
   return (
-    panel.manifest.members[slot.slot]?.operationDrafts?.[props.operation]?.slot
-    ?? panel.manifest.members[slot.slot]?.readOperationInputs?.[props.operation]?.draft?.slot
+    panel.manifest.members[slot.slot]?.operationDrafts?.[operationName.value]?.slot
+    ?? panel.manifest.members[slot.slot]?.readOperationInputs?.[operationName.value]?.draft?.slot
     ?? null
   );
 });
@@ -239,17 +286,22 @@ watch([targetKey, draftFormKey], () => {
   reset();
 });
 
+const unavailableReason = computed(() => {
+  const reason = descriptor.value?.unavailable?.reason;
+  return typeof reason === "string" && reason.trim() ? reason.trim() : undefined;
+});
+
 const hiddenByAvailability = computed(() => {
   if (!props.hideWhenUnavailable) return false;
+  if (isLocalTrigger) return Boolean(unavailableReason.value);
   // Fail closed: only render when operations are ready and the owner admits this operation without unavailability.
   return operations.value.status !== "ready" || !descriptor.value || Boolean(descriptor.value.unavailable);
 });
 
-const ready = computed(() =>
-  !props.disabled && isOperationReady(descriptor.value, targetInfo.value, running.value, panel.instance.forms),
-);
-
-const unavailableReason = computed(() => descriptor.value?.unavailable?.reason || undefined);
+const ready = computed(() => {
+  if (isLocalTrigger) return !props.disabled && !props.loading && !unavailableReason.value;
+  return !props.disabled && !props.loading && isOperationReady(descriptor.value, targetInfo.value, running.value, panel.instance.forms);
+});
 
 const resolvedPlatformIcon = computed(() => {
   if (!props.icon || props.icon === "trash" || props.icon === "check") return null;
@@ -269,8 +321,13 @@ const showIconOnly = computed(() => props.iconOnly && Boolean(
   resolvedPlatformIcon.value || props.icon === "trash" || props.icon === "check",
 ));
 
-function onTriggerClick() {
-  if (!descriptor.value || !ready.value) return;
+function onTriggerClick(event: MouseEvent) {
+  if (!ready.value) return;
+  if (isLocalTrigger) {
+    emit("trigger", event);
+    return;
+  }
+  if (!descriptor.value) return;
   if (targetInfo.value.batch) publishBatchReceipt?.(null);
   if (props.parameters && Object.keys(props.parameters).length > 0) {
     const provided: Record<string, RuntimeJsonValue> = { ...props.parameters };
@@ -278,19 +335,21 @@ function onTriggerClick() {
       (field) => field.required && !(field.name in provided),
     );
     if (!missingRequired) {
-      void run(props.operation, descriptor.value, provided);
+      void run(operationName.value, descriptor.value, provided);
       return;
     }
   }
-  trigger(props.operation, descriptor.value);
+  trigger(operationName.value, descriptor.value);
 }
 
 const entryInstanceId = ref(randomId());
 const entryBindingSignature = computed(() => {
+  if (!member) return "";
   const draftFormId = draftSlot.value
     ? (panel.instance.forms.snapshot(draftSlot.value)?.formInstanceId ?? null)
     : null;
   return JSON.stringify({
+    operation: operationName.value,
     target: targetInfo.value.target,
     checked: targetInfo.value.checkedTargets,
     inputs: member.inputs.value,
@@ -302,136 +361,208 @@ watch(entryBindingSignature, (next, prev) => {
   if (next !== prev) entryInstanceId.value = randomId();
 }, { flush: "sync" });
 
-const unregisterAction = panel.instance.registerActionHandler(
-  panel.instance.operationIdOf(slot.slot, props.operation),
-  async ({ input, expectedTarget, expectedFormRevisions, expectedCheckedKeys, agentContext }) => {
-    if (!descriptor.value) {
-      return missingOperationDescriptorResult(operations.value, props.operation);
-    }
-    if (draftSlot.value && descriptor.value.effect === "write" && expectedFormRevisions) {
-      const fullFormKey = panel.instance.memberPathOf(draftSlot.value).map((segment) => segment.member).join(".");
-      const expectedRev = expectedFormRevisions[fullFormKey];
-      const currentRev = panel.instance.formRevisions()[draftSlot.value];
-      if (expectedRev !== undefined && currentRev !== expectedRev) {
-        return {
-          ok: false,
-          reason: "stale",
-          message: `Form '${fullFormKey}' was modified, reset, or reloaded externally since your last observation. Call observe_display to inspect the latest form before executing '${props.operation}'.`,
-        };
-      }
-    }
-    if (expectedCheckedKeys !== undefined && targetInfo.value.checkedState !== null) {
-      if (!matchesExpectedCheckedKeys(targetInfo.value.checkedTargets, expectedCheckedKeys)) {
-        return {
-          ok: false,
-          reason: "stale",
-          message: "The checked batch selection changed since your last observation.",
-        };
-      }
-    }
-    if (expectedTarget !== undefined) {
-      const currentTarget = draftSlot.value
-        ? (panel.instance.forms.snapshot(draftSlot.value)?.target ?? null)
-        : targetInfo.value.target;
-      if (!matchesExpectedTarget(currentTarget, expectedTarget)) {
-        return {
-          ok: false,
-          reason: "stale",
-          message: "The target object or draft changed since your last observation.",
-        };
-      }
-    }
-    if (hiddenByAvailability.value) {
-      return {
-        ok: false,
-        reason: "action_unavailable",
-        message: descriptor.value.unavailable?.reason ?? `Operation '${props.operation}' is currently hidden or unavailable.`,
-      };
-    }
-    if (!ready.value) {
-      return {
-        ok: false,
-        reason: "action_unavailable",
-        message: descriptor.value.unavailable?.reason ?? `Operation '${props.operation}' is currently disabled.`,
-      };
-    }
-    if (agentContext && descriptor.value.uploads?.length) return agentOperationUploadRefusal;
-    if (agentContext && hasAgentOperationSecretInput(descriptor.value, input)) return agentOperationSecretRefusal;
-    const filteredInput = filterAllowedOperationInput(input, inputFields.value);
-    const missing = inputFields.value
-      .filter((field) => field.required && !(field.name in filteredInput))
-      .map((field) => field.name);
-    if (missing.length > 0) {
-      return {
-        ok: false,
-        reason: "input_required",
-        message: `Operation '${props.operation}' requires input fields: ${missing.join(", ")}.`,
-      };
-    }
-    if (targetInfo.value.batch) publishBatchReceipt?.(null);
-    const status = await run(props.operation, descriptor.value, filteredInput, agentContext);
-    const dispatchedResponse = lastResponse.value ?? receipt.value ?? agentContext?.completed?.response;
-    if (dispatchedResponse) {
-      return classifyDispatchResponseForAction(dispatchedResponse);
-    }
-    if (failure.value) {
-      return { ok: false, reason: "failed", message: failure.value.message };
-    }
-    if (status === "cancelled") {
-      return { ok: false, reason: "cancelled", message: `Operation '${props.operation}' was cancelled.` };
-    }
-    if (status === "skipped") {
-      return { ok: false, reason: "action_unavailable", message: `Operation '${props.operation}' is currently busy.` };
-    }
-    if (read.value) {
-      return { ok: true, outcome: read.value };
-    }
-    return { ok: true, outcome: outcome.value ?? undefined };
+watch(
+  operationName,
+  (activeOperation, _, onCleanup) => {
+    if (isLocalTrigger || !slot || !member) return;
+    const unregisterAction = panel.instance.registerActionHandler(
+      panel.instance.operationIdOf(slot.slot, activeOperation),
+      async ({ input, expectedTarget, expectedFormRevisions, expectedCheckedKeys, agentContext }) => {
+        if (!descriptor.value) {
+          return missingOperationDescriptorResult(operations.value, activeOperation);
+        }
+        if (draftSlot.value && descriptor.value.effect === "write" && expectedFormRevisions) {
+          const fullFormKey = panel.instance.memberPathOf(draftSlot.value).map((segment) => segment.member).join(".");
+          const expectedRev = expectedFormRevisions[fullFormKey];
+          const currentRev = panel.instance.formRevisions()[draftSlot.value];
+          if (expectedRev !== undefined && currentRev !== expectedRev) {
+            return {
+              ok: false,
+              reason: "stale",
+              message: `Form '${fullFormKey}' was modified, reset, or reloaded externally since your last observation. Call observe_display to inspect the latest form before executing '${activeOperation}'.`,
+            };
+          }
+        }
+        if (expectedCheckedKeys !== undefined && targetInfo.value.checkedState !== null) {
+          if (!matchesExpectedCheckedKeys(targetInfo.value.checkedTargets, expectedCheckedKeys)) {
+            return {
+              ok: false,
+              reason: "stale",
+              message: "The checked batch selection changed since your last observation.",
+            };
+          }
+        }
+        if (expectedTarget !== undefined) {
+          const currentTarget = draftSlot.value
+            ? (panel.instance.forms.snapshot(draftSlot.value)?.target ?? null)
+            : targetInfo.value.target;
+          if (!matchesExpectedTarget(currentTarget, expectedTarget)) {
+            return {
+              ok: false,
+              reason: "stale",
+              message: "The target object or draft changed since your last observation.",
+            };
+          }
+        }
+        if (hiddenByAvailability.value) {
+          return {
+            ok: false,
+            reason: "action_unavailable",
+            message: descriptor.value.unavailable?.reason ?? `Operation '${activeOperation}' is currently hidden or unavailable.`,
+          };
+        }
+        if (!ready.value) {
+          return {
+            ok: false,
+            reason: "action_unavailable",
+            message: descriptor.value.unavailable?.reason ?? `Operation '${activeOperation}' is currently disabled.`,
+          };
+        }
+        if (agentContext && descriptor.value.uploads?.length) return agentOperationUploadRefusal;
+        if (agentContext && hasAgentOperationSecretInput(descriptor.value, input)) return agentOperationSecretRefusal;
+        const filteredInput = filterAllowedOperationInput(input, inputFields.value);
+        const missing = inputFields.value
+          .filter((field) => field.required && !(field.name in filteredInput))
+          .map((field) => field.name);
+        if (missing.length > 0) {
+          return {
+            ok: false,
+            reason: "input_required",
+            message: `Operation '${activeOperation}' requires input fields: ${missing.join(", ")}.`,
+          };
+        }
+        if (targetInfo.value.batch) publishBatchReceipt?.(null);
+        const status = await run(activeOperation, descriptor.value, filteredInput, agentContext);
+        const dispatchedResponse = receipt.value ?? agentContext?.completed?.response;
+        if (dispatchedResponse) {
+          return classifyDispatchResponseForAction(dispatchedResponse);
+        }
+        if (failure.value) {
+          return { ok: false, reason: "failed", message: failure.value.message };
+        }
+        if (status === "cancelled") {
+          return { ok: false, reason: "cancelled", message: `Operation '${activeOperation}' was cancelled.` };
+        }
+        if (status === "skipped") {
+          return { ok: false, reason: "action_unavailable", message: `Operation '${activeOperation}' is currently busy.` };
+        }
+        if (read.value) {
+          return { ok: true, outcome: read.value };
+        }
+        return { ok: true, outcome: outcome.value ?? undefined };
+      },
+      {
+        entryInstanceId: () => entryInstanceId.value,
+        matches({ input, expectedTarget, expectedCheckedKeys }) {
+          const placed = targetInfo.value;
+          const target = draftSlot.value ? panel.instance.forms.snapshot(draftSlot.value)?.target : placed.target;
+          if (expectedTarget && !matchesExpectedTarget(target, expectedTarget)) return false;
+          if (expectedCheckedKeys && !matchesExpectedCheckedKeys(placed.checkedTargets, expectedCheckedKeys)) return false;
+          if (!expectedTarget && descriptor.value?.target.source === "input") {
+            const declared = resolveMemberOperationTarget(panel.manifest, slot.slot, descriptor.value, values.value);
+            if (!sameSubmissionValue(placed.target, declared.target)) return false;
+          }
+          const bound = resolveBoundOperationParams(slot, member, activeOperation);
+          if (Object.entries(bound).some(([key, value]) => input && Object.hasOwn(input, key) && !sameSubmissionValue(input[key], value)))
+            return false;
+          if (!props.parameters || !Object.keys(props.parameters).length) return true;
+          const preset = filterAllowedOperationInput(props.parameters, inputFields.value);
+          const supplied = filterAllowedOperationInput(input, inputFields.value);
+          return inputFields.value.some(field => field.required && !(field.name in preset))
+            ? Object.entries(preset).every(([key, value]) => sameSubmissionValue(supplied[key], value))
+            : sameSubmissionValue(preset, supplied);
+        },
+      },
+    );
+    onCleanup(() => unregisterAction());
   },
-  {
-    entryInstanceId: () => entryInstanceId.value,
-    matches({ input, expectedTarget, expectedCheckedKeys }) {
-      const placed = targetInfo.value;
-      const target = draftSlot.value ? panel.instance.forms.snapshot(draftSlot.value)?.target : placed.target;
-      if (expectedTarget && !matchesExpectedTarget(target, expectedTarget)) return false;
-      if (expectedCheckedKeys && !matchesExpectedCheckedKeys(placed.checkedTargets, expectedCheckedKeys)) return false;
-      if (!expectedTarget && descriptor.value?.target.source === "input") {
-        const declared = resolveMemberOperationTarget(panel.manifest, slot.slot, descriptor.value, values.value);
-        if (!sameSubmissionValue(placed.target, declared.target)) return false;
-      }
-      const bound = resolveBoundOperationParams(slot, member, props.operation);
-      if (Object.entries(bound).some(([key, value]) => input && Object.hasOwn(input, key) && !sameSubmissionValue(input[key], value)))
-        return false;
-      if (!props.parameters || !Object.keys(props.parameters).length) return true;
-      const preset = filterAllowedOperationInput(props.parameters, inputFields.value);
-      const supplied = filterAllowedOperationInput(input, inputFields.value);
-      return inputFields.value.some(field => field.required && !(field.name in preset))
-        ? Object.entries(preset).every(([key, value]) => sameSubmissionValue(supplied[key], value))
-        : sameSubmissionValue(preset, supplied);
-    },
-  },
+  { immediate: true, flush: "sync" },
 );
-onBeforeUnmount(unregisterAction);
 </script>
 
 <template>
-  <template v-if="!hiddenByAvailability"><div class="sdk-operation-button">
+  <template v-if="!hiddenByAvailability">
+    <UnavailableTooltip
+      v-if="triggerOnly"
+      :reason="unavailableReason"
+      :label="label || undefined"
+      :placement="tooltipPlacement"
+    >
+      <el-button
+        v-bind="triggerButtonAttrs"
+        :type="type"
+        :size="size"
+        :plain="plain"
+        :text="text || (type === 'danger' && !plain && !link)"
+        :link="link"
+        :title="unavailableReason || (attrs.title as string | undefined) || (showIconOnly ? label : undefined)"
+        :aria-label="(attrs['aria-label'] as string | undefined) || (showIconOnly ? label : undefined)"
+        :loading="loading || dispatching"
+        :disabled="!ready"
+        @click="onTriggerClick"
+      >
+        <svg
+          v-if="icon === 'trash' && !loading && !dispatching"
+          class="sdk-operation-icon"
+          viewBox="0 0 24 24"
+          width="14"
+          height="14"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M3 6h18" />
+          <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+          <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+          <line x1="10" x2="10" y1="11" y2="17" />
+          <line x1="14" x2="14" y1="11" y2="17" />
+        </svg>
+        <svg
+          v-else-if="icon === 'check' && !loading && !dispatching"
+          class="sdk-operation-icon"
+          viewBox="0 0 24 24"
+          width="14"
+          height="14"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M20 6 9 17l-5-5" />
+        </svg>
+        <component
+          :is="resolvedPlatformIcon"
+          v-else-if="resolvedPlatformIcon && !loading && !dispatching"
+          class="sdk-operation-icon"
+          :size="14"
+          aria-hidden="true"
+        />
+        <slot v-if="!showIconOnly"><span>{{ label }}</span></slot>
+      </el-button>
+    </UnavailableTooltip>
+    <div v-else class="sdk-operation-button" v-bind="attrs">
       <data-state v-if="pending" :result="pending" :labels="labels"></data-state>
       <!-- A removal is drawn quiet unless `plain` requests a tinted bordered button; the owner still decides and confirms it. -->
-      <UnavailableTooltip v-else :reason="unavailableReason" :label="label">
+      <UnavailableTooltip v-else :reason="unavailableReason" :label="label || undefined" :placement="tooltipPlacement">
         <el-button
           :type="type"
           :size="size"
           :plain="plain"
-          :text="text || (type === 'danger' && !plain)"
-          :title="showIconOnly ? label : undefined"
+          :text="text || (type === 'danger' && !plain && !link)"
+          :link="link"
+          :title="unavailableReason || (showIconOnly ? label : undefined)"
           :aria-label="showIconOnly ? label : undefined"
-          :loading="dispatching"
+          :loading="loading || dispatching"
           :disabled="!ready"
           @click="onTriggerClick"
         >
           <svg
-            v-if="icon === 'trash' && !dispatching"
+            v-if="icon === 'trash' && !loading && !dispatching"
             class="sdk-operation-icon"
             viewBox="0 0 24 24"
             width="14"
@@ -450,7 +581,7 @@ onBeforeUnmount(unregisterAction);
             <line x1="14" x2="14" y1="11" y2="17" />
           </svg>
           <svg
-            v-else-if="icon === 'check' && !dispatching"
+            v-else-if="icon === 'check' && !loading && !dispatching"
             class="sdk-operation-icon"
             viewBox="0 0 24 24"
             width="14"
@@ -466,12 +597,12 @@ onBeforeUnmount(unregisterAction);
           </svg>
           <component
             :is="resolvedPlatformIcon"
-            v-else-if="resolvedPlatformIcon && !dispatching"
+            v-else-if="resolvedPlatformIcon && !loading && !dispatching"
             class="sdk-operation-icon"
             :size="14"
             aria-hidden="true"
           />
-          <span v-if="!showIconOnly">{{ label }}</span>
+          <slot v-if="!showIconOnly"><span>{{ label }}</span></slot>
         </el-button>
       </UnavailableTooltip>
       <operation-input-dialog
@@ -492,15 +623,16 @@ onBeforeUnmount(unregisterAction);
         <p v-if="failure && (showResult || descriptor?.effect !== 'read')" role="alert">{{ failure.message }}</p>
         <operation-result v-if="read && showResult" :result="read"></operation-result>
       </template>
-      <template v-if="receipt">
-        <p v-if="receipt.kind === 'not-dispatched'" role="alert">{{ receipt.message }}</p>
+      <template v-if="inlineReceipt">
+        <p v-if="inlineReceipt.kind === 'not-dispatched'" role="alert">{{ inlineReceipt.message }}</p>
         <p v-else-if="outcome === null" role="alert">{{ t("platform.operationUnknown", { message: "" }) }}</p>
         <template v-else-if="outcome.kind === 'batch'">
           <OperationBatchReceipt v-if="!publishBatchReceipt" class="sdk-operation-batch" :items="outcome.items" :named="named" />
         </template>
         <p v-else role="alert" :data-outcome="outcome.kind">{{ said(outcome) }}</p>
       </template>
-  </div></template>
+    </div>
+  </template>
 </template>
 
 <style scoped>

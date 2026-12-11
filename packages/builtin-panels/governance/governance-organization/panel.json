@@ -68,12 +68,6 @@
           "objectType": "platform:OrgGrant"
         }
       },
-      "selectedOrgGrant": {
-        "type": {
-          "kind": "object",
-          "objectType": "platform:OrgGrant"
-        }
-      },
       "treeSearch": {
         "type": {
           "kind": "scalar",
@@ -250,6 +244,7 @@
                 "kind": "local",
                 "id": "editGrant",
                 "labelKey": "common.edit",
+                "availabilityOperation": "grantForm.save",
                 "when": {
                   "field": "inherited",
                   "equals": false
@@ -313,12 +308,14 @@
               {
                 "kind": "local",
                 "id": "editPosition",
-                "labelKey": "common.edit"
+                "labelKey": "common.edit",
+                "availabilityOperation": "editPositionForm.save"
               },
               {
                 "kind": "local",
                 "id": "setPermissions",
-                "labelKey": "positions.setPermissions"
+                "labelKey": "positions.setPermissions",
+                "availabilityOperation": "grantForm.save"
               },
               {
                 "kind": "operation",
@@ -463,20 +460,6 @@
         "name": "Edit grant form",
         "description": "Edit one organization grant: its roles, one relative data scope counted from where the recipient sits and fixed organizations, positions or members whose data it shares, with a preview of whose data that is",
         "id": "builtin-product-9a4e6c12-3f7b-4d28-8e15-100000000016"
-      },
-      "grantAccess": {
-        "component": "ObjectForm",
-        "target": "selectedOrgGrant",
-        "data": {
-          "form": "form"
-        },
-        "operation": "platform:OrgGrant.save",
-        "config": {
-          "actions": "none"
-        },
-        "name": "Organization grant write access",
-        "description": "Not shown; its save operation availability decides whether organization and position grant edit entries are enabled",
-        "id": "builtin-product-9a4e6c12-3f7b-4d28-8e15-100000000017"
       }
     }
   },

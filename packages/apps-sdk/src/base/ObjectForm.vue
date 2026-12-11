@@ -32,6 +32,7 @@ import {
 import type { FormSubmitOverride, InvalidFormText, PanelFormDraft } from "@ontomato/panel-runtime/core/forms";
 import type { PanelFieldValue } from "@ontomato/panel-runtime/core/state";
 import { PlatformObjectRefusal, selectedKey } from "@ontomato/panel-runtime/core/platform-objects";
+import { isTopLevelRefusal } from "@ontomato/panel-runtime/core/operation-dispatch";
 import { cloneJsonValue, jsonValuesEqual, movedPath, valueAt, withValueAt, withoutValueAt } from "@ontomato/panel-runtime/core/form-values";
 import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
 import { useMember, useMemberObjectRefresh, useMemberOutput } from "@ontomato/panel-runtime/core/member";
@@ -59,6 +60,8 @@ import {
   formSave,
   formTargetKey,
   isCustomerActionForm,
+  isFormSurfacedError,
+  markFormSurfacedError,
   memberFormSource,
   MemberDataUnavailable,
   resolveActionSaveWiring,
@@ -2357,7 +2360,7 @@ useProjectionForm({
       await write(undefined, undefined, { allowPendingSwitch: true });
       return !dirty.value && !autoPending.value;
     } catch (reason) {
-      if (!(reason instanceof PanelConfirmationDeferred)) showRefusal(reason);
+      if (!(reason instanceof PanelConfirmationDeferred) && !isFormSurfacedError(reason)) showRefusal(reason);
       return false;
     }
   },
@@ -2467,7 +2470,10 @@ async function saveFromForm() {
     await panel.instance.forms.submit(formSlotKey);
   } catch (reason) {
     if (reason instanceof PanelConfirmationDeferred) return;
-    // The operation also rejects for programmatic callers. Only show the refusal in the form if it is still on the originating target.
+    // `write()` already routes every surfaced refusal/error once to either the top toast or the form itself;
+    // re-applying `showRefusal` here would duplicate a top-level refusal at the bottom of the form.
+    if (isFormSurfacedError(reason) || reason instanceof PlatformObjectRefusal) return;
+    // The operation also rejects for programmatic callers. Only show pre-submit errors if still on the originating target.
     if (!unmounted && targetKey(target.value) === startTargetKey && ownerOpened.value === startOpened) {
       showRefusal(reason);
     }
@@ -2736,6 +2742,7 @@ async function write(
   const isStillSameForm = () =>
     !unmounted && targetKey(target.value) === capturedTargetKey && ownerOpened.value === capturedOpened;
   const handleSaveRefusal = (refusalReason: unknown) => {
+    markFormSurfacedError(refusalReason);
     if (isStillSameForm()) {
       if (refusalReason instanceof PlatformObjectRefusal) {
         if (paths && agentContext) {
@@ -2744,11 +2751,7 @@ async function write(
           if (savedEntries.length > 0) editGeneration += 1;
         }
         takeSavedFields(refusalReason);
-        if (
-          Boolean(refusalReason.code)
-          && Object.keys(refusalReason.fields).length === 0
-          && refusalReason.details.length === 0
-        ) {
+        if (isTopLevelRefusal(refusalReason)) {
           refusal.value = null;
           errors.value = {};
           panel.notify({ kind: "error", text: refusalReason.message });

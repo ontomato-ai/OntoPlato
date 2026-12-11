@@ -23,6 +23,8 @@ import {
 import type { PanelMemberContext } from "./member";
 import { stageOperationUploads } from "./operation-uploads";
 import { readOperationInput } from "./read-operation-input";
+import { isFormSurfacedError } from "./member-forms";
+import { PlatformObjectRefusal } from "./platform-objects";
 import { stateObject, stateObjects, type PanelFieldValue } from "./state";
 import {
   isActionValuesEnvelope,
@@ -200,6 +202,24 @@ export function formatOperationOutcome(outcome: BatchItemOperationOutcome, t: Op
       : outcome.message;
 }
 
+export function isTopLevelRefusal<T extends {
+  readonly kind?: string;
+  readonly code?: string | null;
+  readonly errors?: readonly unknown[] | null;
+  readonly fields?: Readonly<Record<string, unknown>> | null;
+  readonly details?: readonly unknown[] | Readonly<Record<string, unknown>> | null;
+}>(
+  refusal: T | null | undefined,
+): refusal is Exclude<T, { readonly kind: "batch" | "success" | "failure" | "unknown" | "skipped" }> {
+  if (!refusal) return false;
+  if (refusal.kind !== undefined && refusal.kind !== "refusal") return false;
+  if (!refusal.code) return false;
+  if (refusal.errors && refusal.errors.length > 0) return false;
+  if (refusal.fields && Object.keys(refusal.fields).length > 0) return false;
+  if (Array.isArray(refusal.details) && refusal.details.length > 0) return false;
+  return true;
+}
+
 export interface OperationRunner {
   readonly running: ComputedRef<boolean>;
   readonly runningOperation: Ref<string | null>;
@@ -207,9 +227,10 @@ export interface OperationRunner {
   readonly dispatching: ComputedRef<boolean>;
   readonly failure: ShallowRef<Error | null>;
   readonly read: ShallowRef<PanelReadOperationResult | null>;
+  /** Most recent dispatched write response. */
   readonly receipt: ShallowRef<PanelHumanOperationDispatchResponse | null>;
-  /** Most recent dispatched write response (including outcomes routed to top-level notifications). */
-  readonly lastResponse: ShallowRef<PanelHumanOperationDispatchResponse | null>;
+  /** Non-null only when the receipt should render inline beside the control (excludes successes and top-level refusals). */
+  readonly inlineReceipt: ComputedRef<PanelHumanOperationDispatchResponse | null>;
   readonly named: ShallowRef<PanelWriteResult["named"]>;
   readonly outcome: ComputedRef<OperationOutcome | null>;
   readonly inputDialogOpen: Ref<boolean>;
@@ -305,7 +326,6 @@ export function useOperationRunner(options: {
   const failure = shallowRef<Error | null>(null);
   const read = shallowRef<PanelReadOperationResult | null>(null);
   const receipt = shallowRef<PanelHumanOperationDispatchResponse | null>(null);
-  const lastResponse = shallowRef<PanelHumanOperationDispatchResponse | null>(null);
   const named = shallowRef<PanelWriteResult["named"]>([]);
   const inputDialogOpen = ref(false);
   const inputFieldErrors = ref<Readonly<Record<string, string>>>({});
@@ -320,6 +340,14 @@ export function useOperationRunner(options: {
   const outcome = computed<OperationOutcome | null>(() =>
     receipt.value?.kind === "dispatched" ? receipt.value.outcome ?? null : null,
   );
+  const inlineReceipt = computed<PanelHumanOperationDispatchResponse | null>(() => {
+    const current = receipt.value;
+    if (!current) return null;
+    if (current.kind !== "dispatched") return current;
+    const answered = current.outcome;
+    if (answered?.kind === "success" || isTopLevelRefusal(answered)) return null;
+    return current;
+  });
   const said = (single: SingleOperationOutcome) => formatOperationOutcome(single, options.t);
 
   function reset() {
@@ -330,7 +358,6 @@ export function useOperationRunner(options: {
     failure.value = null;
     read.value = null;
     receipt.value = null;
-    lastResponse.value = null;
   }
 
   function trigger(operationName: string, descriptor: PanelOwnerOperationDescriptor) {
@@ -387,7 +414,6 @@ export function useOperationRunner(options: {
     failure.value = null;
     read.value = null;
     receipt.value = null;
-    lastResponse.value = null;
     try {
       if (agentContext && descriptor.uploads?.length) {
         throw new Error(agentOperationUploadRefusal.message);
@@ -451,21 +477,28 @@ export function useOperationRunner(options: {
           if (entryCheck && !entryCheck.ok) return entryCheck;
           return { ok: true as const };
         };
-        if (descriptor.kind === "form.save" && declaredDraftSlot === slot.slot) {
-          await panel.instance.forms.submit(
-            slot.slot,
-            agentContext ? { operationId, descriptor, evaluateOrigin, agentContext } : undefined,
-          );
-        } else {
-          const binding = slot.projection.operations?.[operationName];
-          await panel.instance.forms.submit(declaredDraftSlot, {
-            operationId,
-            descriptor,
-            ...(binding ? { binding } : {}),
-            ...(member ? { memberInputs: member.inputs.value, readMemberInputs: () => options.member()?.inputs.value } : {}),
-            evaluateOrigin,
-            ...(agentContext ? { agentContext } : {}),
-          });
+        try {
+          if (descriptor.kind === "form.save" && declaredDraftSlot === slot.slot) {
+            await panel.instance.forms.submit(
+              slot.slot,
+              agentContext ? { operationId, descriptor, evaluateOrigin, agentContext } : undefined,
+            );
+          } else {
+            const binding = slot.projection.operations?.[operationName];
+            await panel.instance.forms.submit(declaredDraftSlot, {
+              operationId,
+              descriptor,
+              ...(binding ? { binding } : {}),
+              ...(member ? { memberInputs: member.inputs.value, readMemberInputs: () => options.member()?.inputs.value } : {}),
+              evaluateOrigin,
+              ...(agentContext ? { agentContext } : {}),
+            });
+          }
+        } catch (formReason) {
+          // `ObjectForm.write()` already surfaced this error once (top toast or form inline/footer);
+          // avoid duplicating it in the button's inline failure alert.
+          if (isFormSurfacedError(formReason) || formReason instanceof PlatformObjectRefusal) return "executed";
+          throw formReason;
         }
         return "executed";
       }
@@ -475,7 +508,7 @@ export function useOperationRunner(options: {
       ) => {
         if (answer.decision === "cancel" || !answer.response) return undefined;
         named.value = answer.named;
-        lastResponse.value = answer.response;
+        receipt.value = answer.response;
         if (
           targetInfo.checkedState !== null
           && answer.response.kind === "dispatched"
@@ -495,12 +528,8 @@ export function useOperationRunner(options: {
         const answered = answer.response.kind === "dispatched" ? answer.response.outcome : undefined;
         if (answered?.kind === "success") {
           if (options.notifySuccess?.() !== false) panel.notify({ kind: "success", text: said(answered) });
-        } else if (answered?.kind === "refusal" && Boolean(answered.code) && !answered.errors?.length) {
-          // Route non-field coded owner refusals to the top-of-page platform message
-          // instead of rendering an inline alert beside the button inside dialogs or toolbars.
+        } else if (isTopLevelRefusal(answered)) {
           panel.notify({ kind: "error", text: said(answered) });
-        } else {
-          receipt.value = answer.response;
         }
         if (answered) options.onDone?.(operationName, answered);
         return answered;
@@ -591,7 +620,6 @@ export function useOperationRunner(options: {
               dispatchingOperation.value = operationName;
               failure.value = null;
               receipt.value = null;
-              lastResponse.value = null;
               try {
                 const confirmed = await deferred.dispatchNow();
                 if (confirmed.decision !== "confirm") {
@@ -658,7 +686,7 @@ export function useOperationRunner(options: {
     failure,
     read,
     receipt,
-    lastResponse,
+    inlineReceipt,
     named,
     outcome,
     inputDialogOpen,

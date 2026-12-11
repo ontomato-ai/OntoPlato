@@ -40,6 +40,7 @@ const popperStyle = { width: "max-content" };
       :class="{ 'is-block': block }"
       tabindex="0"
       :aria-label="label ? `${label}: ${tooltipContent}` : tooltipContent"
+      @click.stop
     >
       <slot />
     </span>

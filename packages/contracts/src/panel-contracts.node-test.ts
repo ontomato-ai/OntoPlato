@@ -7,7 +7,7 @@ import {
 } from "./component-packages";
 import { panelModuleImports, readModuleFacts } from "./panel-module";
 import {
-  APPROVE_KNOWLEDGE, BUSINESS_KNOWLEDGE, DELETE_KNOWLEDGE, DELETE_SKILL, EXPORT_FEEDBACK, EXPORT_SKILL,
+  APPROVE_KNOWLEDGE, BUSINESS_KNOWLEDGE, DELETE_KNOWLEDGE, DELETE_SKILL, DOWNLOAD_SKILL_FILE, EXPORT_FEEDBACK, EXPORT_SKILL,
   FEEDBACK_RECORD, IMPORT_SKILL, SKILL,
 } from "./panel-client-requests";
 import { DIAGNOSE_FEEDBACK } from "./platform-object-identifiers";
@@ -862,7 +862,7 @@ test("feedback, governance records and the skill library read through their owne
   };
   assert.deepEqual(required(FEEDBACK_RECORD, "counts"), ["by"]);
   assert.deepEqual(required(SKILL, "file"), ["path"]);
-  assert.deepEqual(platformObjectTypes[SKILL].operations, [IMPORT_SKILL, DELETE_SKILL, EXPORT_SKILL]);
+  assert.deepEqual(platformObjectTypes[SKILL].operations, [IMPORT_SKILL, DELETE_SKILL, EXPORT_SKILL, DOWNLOAD_SKILL_FILE]);
   assert.deepEqual(platformObjectTypes[FEEDBACK_RECORD].operations, [EXPORT_FEEDBACK, DIAGNOSE_FEEDBACK]);
 });
 
@@ -2624,6 +2624,8 @@ test("knowledge, feedback and skill reads stay at their declared owners", () => 
     [DELETE_SKILL, "DELETE", "", "/skills/skill"],
     [EXPORT_SKILL, "GET", "", "/skills/skill/export"],
     [EXPORT_SKILL, "POST", "", "/panel-operations/read"],
+    [DOWNLOAD_SKILL_FILE, "GET", "", "/skills/skill/file?path=templates%2Fdemo.docx&download=true"],
+    [DOWNLOAD_SKILL_FILE, "POST", "", "/panel-operations/read"],
     [EXPORT_FEEDBACK, "GET", "", "/feedback/export?keyword=sample"],
     [EXPORT_FEEDBACK, "POST", "", "/panel-operations/read"],
   ] as const) {

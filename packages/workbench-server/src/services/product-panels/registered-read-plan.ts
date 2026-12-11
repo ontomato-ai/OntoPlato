@@ -115,7 +115,9 @@ export async function prepareRegisteredDataReads(
     if (item.kind === "error") throw new HttpError(item.status, item.error, item.code);
     return item;
   };
-  const cache = new PanelReadBatchCache(viewer, credentials, async source => personalEntry(withPanelReadRegistration(lookup(source).entry), viewer));
+  const cache = new PanelReadBatchCache(viewer, credentials, async source =>
+    personalEntry(withPanelReadRegistration(lookup(source).entry), viewer, credentials),
+  );
   const plans = await Promise.all(reads.map(async request => {
     const { source } = request;
     const direct = source.kind === "candidate" || source.kind === "app-candidate";

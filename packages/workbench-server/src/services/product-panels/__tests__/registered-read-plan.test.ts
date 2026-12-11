@@ -37,14 +37,14 @@ import { allowManagementRead } from "./registered-operations-fixture";
 import { withReadDirective } from "../read-directive";
 
 const mocks = vi.hoisted(() => ({
-  locate: vi.fn(), read: vi.fn(), resolve: vi.fn(), prepare: vi.fn(), skills: vi.fn(),
+  admit: vi.fn(), locate: vi.fn(), read: vi.fn(), resolve: vi.fn(), prepare: vi.fn(), skills: vi.fn(),
   dashboards: vi.fn(), dashboard: vi.fn(), favoriteKeys: vi.fn(), favoriteState: vi.fn(), isFavorite: vi.fn(), pinnedObjects: vi.fn(),
   sessions: vi.fn(), session: vi.fn(), agents: vi.fn(), knowledgeTree: vi.fn(), knowledgeFile: vi.fn(), getActiveRun: vi.fn(),
   detailMapping: vi.fn(), detailPanel: vi.fn(), currentProduct: vi.fn(), currentProducts: vi.fn(), policyCatalog: vi.fn(),
   policyFormEntryFacts: vi.fn(),
 }));
 vi.mock("../java-panel-reads", async original => ({
-  ...await original<typeof import("../java-panel-reads")>(), locateViaJava: mocks.locate,
+  ...await original<typeof import("../java-panel-reads")>(), admitEntryViaJava: mocks.admit, locateViaJava: mocks.locate,
   async readViaJava(viewer: unknown, reads: readonly JavaPanelRead[], ...options: unknown[]) {
     const ownerReads = reads.filter(({ call }) => !allowManagementRead(call));
     const reply = await mocks.read(viewer, ownerReads, ...options);
@@ -306,6 +306,37 @@ it("isolates the same owner fact and direct Java call across admitted preview re
   expect(sent[0]).toEqual(sent[1]);
   expect(sent[0].source).toEqual({ kind: "direct" });
   expect(sent[0]).not.toHaveProperty("previewScope");
+});
+
+it("falls back to the default home panel in registered reads when Java rejects a personal home override", async () => {
+  const { platformHomeStore } = await import("../../platform-home/store");
+  const homeSource = { kind: "registered" as const, applicationId: "home", useId: "home" };
+  const homeRequest: ProductPanelReadRequest = { ...request, source: homeSource };
+  const homeEntry = {
+    applicationId: "home",
+    framePanelId: "frame-panel",
+    use: { id: "home", pageKey: "home", path: "/home", panelId: "default-home", names: { en: "Home" } },
+  };
+  const homePanelId = vi.spyOn(platformHomeStore, "homePanelId").mockResolvedValue("revoked-home");
+  mocks.admit.mockResolvedValueOnce({ viewer, status: "forbidden", code: "OBJECT_FORBIDDEN", reason: "Panel revoked" });
+  mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry: homeEntry }] });
+  mocks.resolve.mockImplementationOnce(async (_owner, _credentials, req, cache) => {
+    const resolvedEntry = await cache.entry(req.source);
+    expect(resolvedEntry.use.panelId).toBe("default-home");
+    return { inputs: {}, projection: {} };
+  });
+  mocks.prepare.mockResolvedValueOnce({
+    declaration: { result: "panelRecordList" }, params: {}, selection: { typeId: OBJECT_TYPE, method: "list" },
+  });
+  try {
+    await prepareRegisteredDataReads(credentials, [homeRequest]);
+    expect(mocks.admit).toHaveBeenCalledWith(
+      { applicationId: "home", useId: "home", panelId: "revoked-home" },
+      credentials,
+    );
+  } finally {
+    homePanelId.mockRestore();
+  }
 });
 
 it("does not prepare a placement until the identity owner has accepted the request", async () => {
@@ -1821,7 +1852,7 @@ it("keeps four skill library reads and describes fixed and row deletion from the
     skill: { name: "local", namespace: { kind: "domain", domainId: viewer.domainId } },
     source: { kind: "domain", path: "/fixture/local" }, manifest: { name: "local", description: "Domain package" },
     config: { callbacks: [], selectionScope: "all" },
-    provide: vi.fn().mockResolvedValue({ files: [{ path: "SKILL.md", content: "Skill instructions" }] }),
+    provide: vi.fn().mockResolvedValue({ files: [{ path: "SKILL.md", content: Buffer.from("Skill instructions", "utf8").toString("base64") }] }),
   };
   const catalogue = {
     registry: {

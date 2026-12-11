@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import io.ontomato.dataengine.core.bean.R;
 import io.ontomato.dataengine.core.utils.LoginCipherDecryptException;
+import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
 
 /**
  * Translates RSA key rotation / ciphertext decryption mismatches into a machine-readable R envelope
@@ -22,7 +23,7 @@ public class AuthExceptionAdvice {
         return ResponseEntity.ok(new R<>(
                 false,
                 LoginCipherDecryptException.CODE,
-                exception.getMessage(),
+                GovernanceRefusals.currentCopy().get("auth.error.loginKeyExpired"),
                 LoginCipherDecryptException.ERROR_MARKER));
     }
 }

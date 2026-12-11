@@ -37,6 +37,7 @@ import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginException;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginRegistry;
 import io.ontomato.dataengine.service.sys.SSOSvc;
+import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 
@@ -88,7 +89,7 @@ public class IdentityPluginRedirectController {
         if (!isWebAddress(start.authorizationUri()) || start.flowParameter().isBlank()) {
             log.error("Identity plugin [{}] beginLogin returned an invalid redirect", id);
             throw new IdentityPluginException(502, "PLUGIN_CALL_FAILED",
-                    "External authentication service is unavailable",
+                    GovernanceRefusals.currentCopy().get("auth.error.externalServiceUnavailable"),
                     "Identity plugin [" + id + "] beginLogin returned an invalid redirect");
         }
         String browser = UUID.randomUUID().toString();

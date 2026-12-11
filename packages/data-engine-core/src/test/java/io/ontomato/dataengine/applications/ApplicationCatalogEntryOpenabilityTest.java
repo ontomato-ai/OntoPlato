@@ -177,6 +177,11 @@ class ApplicationCatalogEntryOpenabilityTest {
         assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class,
             () -> listOnlyCatalog.resolveEntry(detail.path(), user)).getStatusCode());
         assertFalse(listOnlyCatalog.admitOpenableEntry("app-demo", "detail", subject).allowed());
+        var listOnlyPlacements = listOnlyCatalog.panelPlacementAdmissions(subject);
+        assertTrue(listOnlyPlacements.apply("app-demo", "list").decision().allowed());
+        assertFalse(listOnlyPlacements.apply("app-demo", "detail").decision().allowed());
+        assertEquals("PANEL_ENTRY_NOT_FOUND", listOnlyPlacements.apply("app-demo", "missing").decision().code());
+        assertEquals(null, listOnlyPlacements.apply("app-demo", "missing").registration());
 
         // Granting the detail entry opens it directly while keeping it out of the menu.
         var detailGrantedCatalog = catalogWithEntries(List.of(app), panels, panelRange, Set.of("app-demo/list", "app-demo/detail"));
@@ -186,6 +191,43 @@ class ApplicationCatalogEntryOpenabilityTest {
         assertEquals(List.of(list), ((ApplicationCatalog.EntryMenu) openedDetail.get("menu")).panelUses());
         assertEquals(detail, detailGrantedCatalog.resolveEntry(detail.path(), user).getObject("use", ApplicationPanelUse.class));
         assertTrue(detailGrantedCatalog.admitOpenableEntry("app-demo", "detail", subject).allowed());
+        var grantedPlacements = detailGrantedCatalog.panelPlacementAdmissions(subject);
+        assertTrue(grantedPlacements.apply("app-demo", "detail").decision().allowed());
+        assertEquals("panel-detail", grantedPlacements.apply("app-demo", "detail").registration().use().panelId());
+    }
+
+    @Test
+    void admitOpenableEntrySupportsContentPanelOverrideThroughTheSameRule() {
+        var home = panelUse("home", "panel-default-home", "/home", null);
+        var app = JSONObject.of(
+            "id", "home",
+            "kind", "product",
+            "entry", JSONObject.of("path", "/home", "renderer", "panels"),
+            "names", Map.of("en", "Home"),
+            "groups", List.of(),
+            "panelUses", List.of(home),
+            "panelSettings", JSONObject.of("framePanelId", "frame-ok"));
+        var catalog = catalogWith(
+            List.of(app),
+            Map.of(
+                "frame-ok", new PanelFacts("frame-ok", DOMAIN, "author"),
+                "panel-default-home", new PanelFacts("panel-default-home", DOMAIN, "author"),
+                "panel-custom-ok", new PanelFacts("panel-custom-ok", DOMAIN, "author"),
+                "panel-custom-forbidden", new PanelFacts("panel-custom-forbidden", DOMAIN, "author")
+            ),
+            new ObjectVisibilityRange(true, READER, Set.of("frame-ok", "panel-default-home", "panel-custom-ok"), false)
+        );
+        var subject = subjectOf(READER);
+
+        assertTrue(catalog.admitOpenableEntry("home", "home", "panel-custom-ok", subject).allowed());
+        var forbidden = catalog.admitOpenableEntry("home", "home", "panel-custom-forbidden", subject);
+        assertFalse(forbidden.allowed());
+        assertFalse(forbidden.unavailable());
+        assertEquals("OBJECT_FORBIDDEN", forbidden.code());
+        var missing = catalog.admitOpenableEntry("home", "home", "panel-deleted", subject);
+        assertFalse(missing.allowed());
+        assertTrue(missing.unavailable());
+        assertEquals("PRODUCT_UNAVAILABLE", missing.code());
     }
 
     private static ApplicationCatalog catalogWith(

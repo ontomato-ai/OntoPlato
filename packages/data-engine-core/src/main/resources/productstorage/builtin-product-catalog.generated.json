@@ -787,11 +787,6 @@
           "targetKind": "PROJECTION",
           "targetId": "builtin-product-9a4e6c12-3f7b-4d28-8e15-100000000016",
           "usage": "member.projection"
-        },
-        {
-          "targetKind": "PROJECTION",
-          "targetId": "builtin-product-9a4e6c12-3f7b-4d28-8e15-100000000017",
-          "usage": "member.projection"
         }
       ]
     },
@@ -3045,6 +3040,11 @@
         {
           "targetKind": "PROJECTION",
           "targetId": "builtin-product-6a1d8f47-2e53-4c76-9b1e-7d4c6a9f5203",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-9c84a7b2-5e31-4f10-8d26-7a4e1c9b3018",
           "usage": "member.projection"
         },
         {
@@ -7281,23 +7281,6 @@
     },
     {
       "kind": "PROJECTION",
-      "id": "builtin-product-9a4e6c12-3f7b-4d28-8e15-100000000017",
-      "name": "Organization grant write access",
-      "references": [
-        {
-          "targetKind": "COMPONENT",
-          "targetId": "@ontomato/sdk:ObjectForm",
-          "usage": "projection.component"
-        },
-        {
-          "targetKind": "OBJECT_TYPE",
-          "targetId": "platform:OrgGrant",
-          "usage": "projection.object-type"
-        }
-      ]
-    },
-    {
-      "kind": "PROJECTION",
       "id": "builtin-product-9bcce198-a37c-45b8-8fe4-08084beaeeb6",
       "name": "opDelete",
       "references": [
@@ -7836,6 +7819,23 @@
         {
           "targetKind": "OBJECT_TYPE",
           "targetId": "platform:AutotestRun",
+          "usage": "projection.object-type"
+        }
+      ]
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-9c84a7b2-5e31-4f10-8d26-7a4e1c9b3018",
+      "name": "downloadFile",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:OperationButton",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Skill",
           "usage": "projection.object-type"
         }
       ]

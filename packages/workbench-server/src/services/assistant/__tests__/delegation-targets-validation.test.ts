@@ -13,7 +13,8 @@ vi.mock("../store", () => ({
   },
 }));
 
-vi.mock("../../product-governance/authorization", () => ({
+vi.mock("../../product-governance/authorization", async importOriginal => ({
+  ...await importOriginal<typeof import("../../product-governance/authorization")>(),
   decideObjects: mocks.decideObjects,
   readObjectRanges: vi.fn(),
   retireObject: vi.fn(),

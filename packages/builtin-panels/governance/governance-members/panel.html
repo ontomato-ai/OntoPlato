@@ -39,9 +39,6 @@
     width: 200px;
     max-width: 100%;
   }
-  .members-toolbar-action-wrap {
-    display: inline-flex;
-  }
   .members-dialog-body {
     display: flex;
     flex-direction: column;
@@ -107,46 +104,32 @@
     <page-header :title="t('panel.title')" :description="t('panel.description')">
       <template #actions>
         <div class="members-header-actions">
-          <sdk-tooltip
-            :disabled="!addMemberUnavailableReason"
-            :content="addMemberUnavailableReason"
-            placement="bottom"
+          <operation-button
+            operation="addMemberSubmit.addMember"
+            trigger-only
+            tooltip-placement="bottom"
+            data-test="add-existing-member-btn"
+            @trigger="openAddMember"
           >
-            <span class="members-toolbar-action-wrap">
-              <sdk-button
-                :disabled="Boolean(addMemberUnavailableReason)"
-                :title="addMemberUnavailableReason || undefined"
-                data-test="add-existing-member-btn"
-                @click="openAddMember"
-              >
-                <svg class="members-btn-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                  <circle cx="9" cy="7" r="4" />
-                  <line x1="19" x2="19" y1="8" y2="14" />
-                  <line x1="22" x2="16" y1="11" y2="11" />
-                </svg>
-                <span>{{ t('action.addExisting') }}</span>
-              </sdk-button>
-            </span>
-          </sdk-tooltip>
-          <sdk-tooltip
-            :disabled="!createUserUnavailableReason"
-            :content="createUserUnavailableReason"
-            placement="bottom"
+            <svg class="members-btn-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+              <circle cx="9" cy="7" r="4" />
+              <line x1="19" x2="19" y1="8" y2="14" />
+              <line x1="22" x2="16" y1="11" y2="11" />
+            </svg>
+            <span>{{ t('action.addExisting') }}</span>
+          </operation-button>
+          <operation-button
+            operation="createForm.save"
+            trigger-only
+            type="primary"
+            icon="plus"
+            tooltip-placement="bottom"
+            data-test="create-member-btn"
+            @trigger="startCreate"
           >
-            <span class="members-toolbar-action-wrap">
-              <sdk-button
-                type="primary"
-                icon="plus"
-                :disabled="Boolean(createUserUnavailableReason)"
-                :title="createUserUnavailableReason || undefined"
-                data-test="create-member-btn"
-                @click="startCreate"
-              >
-                {{ t('action.create') }}
-              </sdk-button>
-            </span>
-          </sdk-tooltip>
+            {{ t('action.create') }}
+          </operation-button>
         </div>
       </template>
     </page-header>
@@ -156,7 +139,6 @@
         <projection
           class="sdk-table-page-slot"
           slot="list"
-          :values="{ localRowActionAvailability: listRowActionAvailability }"
           @choose="openDetail"
           @row-action="onRowAction"
           @navigate="onListNavigate"
@@ -180,22 +162,15 @@
             <projection slot="batchRemove"></projection>
           </template>
           <template #toolbar-actions>
-            <sdk-tooltip
-              :disabled="!batchApiKeyUnavailableReason"
-              :content="batchApiKeyUnavailableReason"
-              placement="top"
+            <operation-button
+              operation="batchApiKeySubmit.issueApiKeyBatch"
+              trigger-only
+              size="small"
+              tooltip-placement="top"
+              @trigger="openBatchApiKey"
             >
-              <span class="members-toolbar-action-wrap">
-                <sdk-button
-                  size="small"
-                  :disabled="Boolean(batchApiKeyUnavailableReason)"
-                  :title="batchApiKeyUnavailableReason || undefined"
-                  @click="openBatchApiKey"
-                >
-                  {{ t('action.batchApiKey') }}
-                </sdk-button>
-              </span>
-            </sdk-tooltip>
+              {{ t('action.batchApiKey') }}
+            </operation-button>
           </template>
 
         </projection>
@@ -228,7 +203,7 @@
           <sdk-button :disabled="Boolean(createDraft?.saving)" @click="requestCloseCreate">{{ t('action.cancel') }}</sdk-button>
           <sdk-button
             type="primary"
-            :disabled="Boolean(createUserUnavailableReason) || !createDraft?.canSave"
+            :disabled="!createDraft?.canSave"
             :loading="Boolean(createDraft?.saving)"
             @click="saveCreate"
           >
@@ -348,7 +323,7 @@
       <template #footer>
         <div class="members-dialog-footer">
           <sdk-button :disabled="Boolean(assignRolesDraft?.saving)" @click="requestCloseAssignRoles">{{ t('action.cancel') }}</sdk-button>
-          <sdk-button type="primary" :disabled="Boolean(assignRolesUnavailableReason) || !assignRolesDraft?.canSave" :loading="Boolean(assignRolesDraft?.saving)" @click="saveAssignRoles">
+          <sdk-button type="primary" :disabled="!assignRolesDraft?.canSave" :loading="Boolean(assignRolesDraft?.saving)" @click="saveAssignRoles">
             {{ t('action.save') }}
           </sdk-button>
         </div>

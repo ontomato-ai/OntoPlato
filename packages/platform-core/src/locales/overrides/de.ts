@@ -149,6 +149,7 @@ export default {
     "readerDiffFileModified": "Geändert",
     "readerDiffFileDeleted": "Gelöscht",
     "readerDiffBinaryChanged": "Binärdatei geändert",
+    "readerBinaryFile": "Binärdatei, zum Herunterladen verfügbar",
     "logTerminalTitle": "Terminal",
     "logTerminalScrollToBottom": "Nach unten",
     "logTerminalWaiting": "Warten auf Protokolle",

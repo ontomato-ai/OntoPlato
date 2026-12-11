@@ -187,7 +187,7 @@ export function createWorkbenchApp(): Express {
           return;
         }
         res.type(path.extname(relative) || "application/octet-stream");
-        res.send(Buffer.from(file.content, "utf8"));
+        res.send(Buffer.from(file.content, "base64"));
       });
     }),
   );

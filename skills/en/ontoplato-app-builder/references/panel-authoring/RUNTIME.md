@@ -352,7 +352,7 @@ interface PanelBackHandle {
 Saves one file for the reader, under its own name, and says what was saved.
 
 ```ts
-function savePanelFile(file: { mime: "image/png" | "text/csv" | "application/zip" | "application/pdf"; bytes: ArrayBuffer | Uint8Array<ArrayBuffer> | Blob; suggestedName: string; }): { kind: "file"; name: string; mime: "image/png" | "text/csv" | "application/zip" | "application/pdf"; }
+function savePanelFile(file: { mime: "image/png" | "text/csv" | "application/zip" | "application/pdf" | "application/octet-stream"; bytes: ArrayBuffer | Uint8Array<ArrayBuffer> | Blob; suggestedName: string; }): { kind: "file"; name: string; mime: "image/png" | "text/csv" | "application/zip" | "application/pdf" | "application/octet-stream"; }
 ```
 
 ## Projection outputs and operations
@@ -473,6 +473,8 @@ interface PanelOperationHandle {
   readonly operation: ComputedRef<PanelOperationBinding | null>;
   /** Live member operations read state (`loading`, `ready`, `forbidden`, `error`, `empty`). */
   readonly state: ComputedRef<MemberOperationsState>;
+  /** Owner-supplied unavailable reason when the operation is currently disabled, else undefined. */
+  readonly unavailableReason: ComputedRef<string | undefined>;
   /** True while this operation is preparing, awaiting confirmation, or dispatching. */
   readonly running: ComputedRef<boolean>;
   /** True only while the operation is actively dispatching on the server. */

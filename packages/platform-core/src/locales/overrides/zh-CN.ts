@@ -149,6 +149,7 @@ export default {
     "readerDiffFileModified": "修改",
     "readerDiffFileDeleted": "删除",
     "readerDiffBinaryChanged": "二进制文件已变更",
+    "readerBinaryFile": "二进制文件，可以下载",
     "logTerminalTitle": "终端",
     "logTerminalScrollToBottom": "滚底",
     "logTerminalWaiting": "等待日志",

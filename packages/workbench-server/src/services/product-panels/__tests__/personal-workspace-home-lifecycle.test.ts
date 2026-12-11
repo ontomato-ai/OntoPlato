@@ -31,6 +31,12 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("../../../config/application", () => ({ config: { dataQuery: { baseUrl: "http://java.test" } } }));
+vi.mock("../../product-governance/service-authentication", () => ({
+  productGovernanceServiceHeaders: () => ({
+    "Content-Type": "application/json",
+    "X-Ontomato-Query-Service-Token": "test-service-token",
+  }),
+}));
 
 vi.mock("../../product-governance/authorization", async original => ({
   ...await original<typeof import("../../product-governance/authorization")>(),
@@ -102,19 +108,32 @@ beforeEach(() => {
   state.panels.clear();
   const homeApp = readBuiltinApplication("home");
   const homeUse = homeApp.declaration.panelUses!.find((u) => u.id === "home")!;
-  vi.stubGlobal("fetch", vi.fn(async (url: string | URL) =>
-    Response.json({
+  vi.stubGlobal("fetch", vi.fn(async (url: string | URL, init?: RequestInit) => {
+    const rawUrl = String(url);
+    if (rawUrl.includes("/internal/workbench-panel-reads")) {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { kind?: string; panelId?: string };
+      if (body.kind === "admit-entry") {
+        const panelId = body.panelId ?? ("panelId" in homeUse ? homeUse.panelId : "");
+        const allowed = state.grantedPanelIds.has(panelId);
+        return Response.json({
+          viewer: { userId: owner.userId, domainId: owner.domainId },
+          status: allowed ? "ready" : "forbidden",
+          ...(!allowed && { code: "OBJECT_FORBIDDEN", reason: "Product access denied" }),
+        });
+      }
+    }
+    return Response.json({
       success: true,
       data: {
         applicationId: "home",
         use: homeUse,
         framePanelId: homeApp.framePanelId,
-        ...(!String(url).includes("/registered-entry") && {
+        ...(!rawUrl.includes("/registered-entry") && {
           menu: { singleEntry: true, groups: [], panelUses: homeApp.declaration.panelUses },
         }),
       },
-    }),
-  ));
+    });
+  }));
 });
 
 afterEach(() => {

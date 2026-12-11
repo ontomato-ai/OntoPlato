@@ -3,6 +3,7 @@ package io.ontomato.dataengine.productstorage;
 import static io.ontomato.dataengine.productstorage.ProductStorageTypes.*;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.StreamReadConstraints;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -50,7 +51,12 @@ class GovernedProductStore {
     GovernedProductStore(JdbcTemplate db, ObjectMapper json) {
         this.db = db;
         this.sql = new NamedParameterJdbcTemplate(db);
-        this.json = json;
+        // A 20 MiB single binary file in a skill package becomes ~26.7 MiB of Base64 in JSONB.
+        this.json = json.copy();
+        this.json.getFactory().setStreamReadConstraints(StreamReadConstraints.builder()
+                .maxStringLength(32 * 1024 * 1024)
+                .maxDocumentLength(64L * 1024 * 1024)
+                .build());
     }
 
     void lockDomain(String domain) {
