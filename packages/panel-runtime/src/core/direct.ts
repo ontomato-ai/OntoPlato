@@ -15,6 +15,7 @@ import { isDomainComponentId } from "@ontomato/contracts/product-record-id";
 import { canOpenEntryAddress } from "../host-ports";
 import { getPanelSdkCatalog } from "../sdk-catalog";
 import { createPanelInstance, type PanelInstance, type PanelInstanceOptions, type PanelOperationCompletion, type PublisherPath } from "./instance";
+import { createNotifyDeduplicator } from "./notify-dedup";
 import type { ComponentPackageReader } from "./component-packages";
 import { stateChildObject, stateObject, stateObjects, type PanelFieldValue, type PanelObjectRef } from "./state";
 import type { PanelText } from "./text";
@@ -487,7 +488,7 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
       ? { member, selection: { stateValue: stateObject(stateValue as PanelFieldValue)! } }
       : segmentOf(member);
   };
-  const notify: NonNullable<PanelInstanceOptions["notify"]> =
+  const rawNotify: NonNullable<PanelInstanceOptions["notify"]> =
     options.notify ?? (({ kind, text }) => {
       // Mount toasts on the page region container (the overlay root's parent) rather than the per-panel overlay root
       // so a toast emitted right before navigating to another panel in the same area (e.g. create -> detail, delete ->
@@ -498,10 +499,10 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
       ElMessage({
         type: kind,
         message: text,
-        grouping: true,
         ...(appendTo ? { appendTo } : {}),
       });
     });
+  const notify: NonNullable<PanelInstanceOptions["notify"]> = createNotifyDeduplicator(rawNotify);
   /** The fields holding what the page is about, each with the field holding where the page leaves for once it is removed. */
   const leaving = new Map(Object.entries(direct.state).flatMap(([name, field]) =>
     field.leaveWhenRemoved === undefined ? [] : [[name, field.leaveWhenRemoved] as const]));

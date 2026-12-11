@@ -963,8 +963,9 @@ describe("built-in model panels", () => {
     }
 
     /**
-     * Every message the page shows from now on. Element Plus folds a repeat of the same words into the shown message
-     * (a count badge), so a message said twice is seen as `repeated`.
+     * Every message the page shows from now on. Element Plus `grouping` is disabled and `panel.notify` deduplicates
+     * repeated notifications in a short window without rendering a count badge, so `repeated` must always stay `false`
+     * and only one toast element should be added per operation.
      */
     function watchToasts() {
       const added: HTMLElement[] = [];
