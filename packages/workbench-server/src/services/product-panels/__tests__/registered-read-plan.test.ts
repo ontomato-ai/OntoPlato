@@ -1,4 +1,4 @@
-import { diagnosisOperationText } from "../../ops-diagnosis/operation-locales";
+import { tForLocale as diagnosisOperationText } from "../../../i18n";
 import { applicationOperationText } from "../application-operation-text";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -26,9 +26,7 @@ import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import type { RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import { z } from "zod";
 import { overrideContentPaths } from "../../../content/layout";
-import { agentDefinitionOperationLocales } from "../../assistant/definition-operation-locales";
-import { tForLocale } from "../../../i18n";
-import { builderOperationText } from "../../app-builder/project-operation-locales";
+import { tForLocale, tForLocale as builderOperationText } from "../../../i18n";
 import { en } from "../../../i18n/locales/en";
 import { HttpError } from "../../../utils/errors";
 import type { ObjectVisibilityRange } from "../../product-governance/authorization";
@@ -1509,9 +1507,9 @@ it("describes agent deletion with the admitted EDIT decision and the existing sy
     const prepared = await prepareRegisteredDataReads(credentials, ids.map(() => opRequest));
     const results = await runPreparedDataReads(credentials, prepared);
     expect(results).toMatchObject([
-      ...Array.from({ length: 3 }, () => unavailable(agentDefinitionOperationLocales.en["panels.agentDefinition.systemCannotDelete"])),
-      unavailable(agentDefinitionOperationLocales.en["panels.agentDefinition.presetCannotDelete"]),
-      unavailable(agentDefinitionOperationLocales.en["panels.agentForm.editReadOnly"]),
+      ...Array.from({ length: 3 }, () => unavailable(en["panels.agentDefinition.systemCannotDelete"])),
+      unavailable(en["panels.agentDefinition.presetCannotDelete"]),
+      unavailable(en["panels.agentForm.editReadOnly"]),
       { status: "ready", value: { remove: { handlerRef: DELETE_AGENT } } },
       { status: "error", code: "NOT_FOUND", message: "Agent not found" },
       { status: "error", code: "PANEL_READ_ERROR", message: "Owner read failed" },

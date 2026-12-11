@@ -26,12 +26,8 @@ const VERSION = "9.9.9-test";
 
 const ownerOperationCatalogPath = "packages/data-engine-core/src/main/resources/paneloperations/owner-operation-catalog.generated.json";
 const ownerOperationCatalog = { operations: [{ id: "fixture-operation" }], locales: { en: { "fixture.label": "Fixture" } } };
-
-const mcpOperationCatalogPath = "packages/agent-runtime/src/mcp-operation-catalog.json";
-const mcpOperationCatalog = { operations: [{ id: "externalMcp.check" }], locales: { en: { "fixture.mcp": "Check" } } };
 const ownerOperationCatalogs = {
   [ownerOperationCatalogPath]: ownerOperationCatalog,
-  [mcpOperationCatalogPath]: mcpOperationCatalog,
 };
 
 function writeOwnerOperationCatalogs(root) {

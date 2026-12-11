@@ -21,7 +21,7 @@ import {
 } from "../../product-panels/server-operations";
 import { ready, refusalsOf } from "../../product-panels/__tests__/availability-fixture";
 import { createRegisteredAutotestCaseSetReadAdapter } from "../case-sets-panel";
-import { diagnosisOperationText } from "../operation-locales";
+import { tForLocale as diagnosisOperationText } from "../../../i18n";
 
 
 const mocks = vi.hoisted(() => ({

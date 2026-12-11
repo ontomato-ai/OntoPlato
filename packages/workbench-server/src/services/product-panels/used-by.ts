@@ -12,7 +12,7 @@ import { findCurrentProducts, toGovernedKind, type CurrentProductKind } from "..
 import { readStoredProductUsedBy } from "../../infrastructure/product-storage-client";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { backendGet } from "../../utils/backend-client";
-import { productCatalogOperationText } from "./catalog-operation-locales";
+import { tForLocale as productCatalogOperationText } from "../../i18n";
 import { definitionVisibleInRange, usableCurrentIds, type DefinitionVisibilityRange } from "./access";
 import { classesUsingDetailPanel } from "./object-detail";
 import { findPersonalPlacementPanelUsers } from "./references";
