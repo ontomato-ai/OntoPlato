@@ -28,7 +28,7 @@ import {
   type PanelRecordReferenceFieldValue,
   type PanelRecordTagFieldValue,
 } from "@ontomato/contracts/panel-projection";
-import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
+import { DataState, ErrorDisplay, type DataStateResult } from "@ontomato/foundation-ui/data-state";
 import { ElOption, ElSelect } from "element-plus/es/components/select/index";
 import { confirmDanger } from "@ontomato/foundation-ui/overlay";
 import { appIcon, curatedIcon } from "@ontomato/foundation-ui/icons";
@@ -1598,6 +1598,7 @@ const mergedRows = computed<readonly PlatformObjectRecord[]>(() => {
       ...(fieldLabels ? { fieldLabels } : {}),
       ...(tones ? { tones } : {}),
       ...(tags ? { tags } : {}),
+      ...(row.error === undefined && sup.error !== undefined ? { error: sup.error } : {}),
     };
   });
 });
@@ -2407,6 +2408,10 @@ const dataStateLabels = useDataStateLabels(
   () => resolvedEmptyHint.value || undefined,
   () => (props.noMatchText ? panel.t(props.noMatchText) : t("platform.dataNoMatch")),
 );
+const rowErrorLabels = computed(() => ({
+  ...dataStateLabels.value.error,
+  retry: dataStateLabels.value.retry,
+}));
 const isStickyCheckBar = computed(() => !isTable.value && !isCards.value && !canSearch.value && canCheck);
 
 const ownerFieldLabels = computed<Readonly<Record<string, string>>>(() => {
@@ -2516,7 +2521,8 @@ function selectInitially(listed: readonly PlatformObjectRecord[]) {
   if (initialLoadDone) return;
   initialLoadDone = true;
   if (hasSelectedBinding && props.fallbackToFirst && chosenIdentity.value === null && listed.length > 0) {
-    void setSelected(rowSelectionValue(listed[0]!), "auto");
+    const firstValid = listed.find((row) => !row.error);
+    if (firstValid) void setSelected(rowSelectionValue(firstValid), "auto");
   }
 }
 
@@ -2536,6 +2542,7 @@ watch(
     } else {
       const byType = new Map<string, { primaryKey: string; label: string }[]>();
       for (const item of allLoaded) {
+        if (item.error) continue;
         const itemType = rowClassName(item);
         let bucket = byType.get(itemType);
         if (!bucket) {
@@ -2966,6 +2973,7 @@ function rowOpenablePath(row: PlatformObjectRecord): string | null {
 }
 
 function isRowActivatable(row: PlatformObjectRecord): boolean {
+  if (row.error) return false;
   return rowSelectable.value || Boolean(rowOpenablePath(row));
 }
 
@@ -3079,6 +3087,7 @@ function accordionBodyFields(row: PlatformObjectRecord): readonly AccordionBodyF
 }
 
 function choose(row: PlatformObjectRecord) {
+  if (row.error) return;
   const openTarget = rowOpenablePath(row);
   if (openTarget) {
     highlightedIdentity.value = rowIdentityKey(row);
@@ -5029,27 +5038,30 @@ defineExpose({
               <template v-else>
                 <tr
                   :ref="(el) => setRowElement(entry.key, el)"
-                  :tabindex="rowSelectable || isRowExpandActivation ? 0 : undefined"
+                  :tabindex="!entry.row.error && (rowSelectable || isRowExpandActivation) ? 0 : undefined"
                   data-row-item="true"
+                  :data-row-error="entry.row.error ? entry.row.error.code : undefined"
                   :data-expanded="isRowExpanded(entry.row) ? 'true' : undefined"
                   :data-highlighted="rowActivation === 'dblclick' && entry.key === highlightedIdentity ? 'true' : undefined"
-                  :aria-selected="rowSelectable ? entry.key === chosenIdentity : undefined"
-                  :aria-expanded="isRowExpandActivation ? isRowExpanded(entry.row) : undefined"
+                  :aria-selected="!entry.row.error && rowSelectable ? entry.key === chosenIdentity : undefined"
+                  :aria-expanded="!entry.row.error && isRowExpandActivation ? isRowExpanded(entry.row) : undefined"
                   :class="[
                     {
-                      chosen: entry.key === chosenIdentity,
+                      chosen: !entry.row.error && entry.key === chosenIdentity,
                       expanded: isRowExpandActivation && isRowExpanded(entry.row),
                       highlighted: rowActivation === 'dblclick' && entry.key === highlightedIdentity,
-                      'is-non-selectable': (!isRowActivatable(entry.row) && !isRowExpandActivation) || rowActivation === 'dblclick',
+                      'is-row-error': Boolean(entry.row.error),
+                      'is-non-selectable': Boolean(entry.row.error) || (!isRowActivatable(entry.row) && !isRowExpandActivation) || rowActivation === 'dblclick',
                     },
                     rowToneClass(entry.row),
                   ]"
-                  @click="onTableRowClick(entry.row, $event)"
-                  @dblclick="onTableRowDblclick(entry.row)"
-                  @keydown="(rowSelectable || isRowExpandActivation) ? onRowKeydown(entry.row, $event) : undefined"
+                  @click="!entry.row.error ? onTableRowClick(entry.row, $event) : undefined"
+                  @dblclick="!entry.row.error ? onTableRowDblclick(entry.row) : undefined"
+                  @keydown="!entry.row.error && (rowSelectable || isRowExpandActivation) ? onRowKeydown(entry.row, $event) : undefined"
                 >
                   <td v-if="showLeadingExpandColumn" class="sdk-object-list-expand-col" @click.stop>
                     <button
+                      v-if="!entry.row.error"
                       type="button"
                       class="sdk-object-list-expand-btn"
                       :aria-expanded="isRowExpanded(entry.row)"
@@ -5062,13 +5074,26 @@ defineExpose({
                   <td v-if="canCheck" class="sdk-object-list-check-col" @click.stop>
                     <input
                       type="checkbox"
-                      :aria-label="entry.row.label"
+                      :aria-label="entry.row.label || entry.row.primaryKey"
                       :checked="checkedIdentityKeys.has(rowCheckKey(entry.row))"
-                      :disabled="isRowCheckDisabled(entry.row)"
+                      :disabled="Boolean(entry.row.error) || isRowCheckDisabled(entry.row)"
                       @change="toggleChecked(entry.row, ($event.target as HTMLInputElement).checked)"
                     />
                   </td>
                   <td v-if="showRowIndexColumn" class="sdk-object-list-index-col">{{ rowDisplayIndex(entry.rowIndex) }}</td>
+                  <td
+                    v-if="entry.row.error"
+                    :colspan="visibleColumns.length"
+                    class="sdk-object-list-table-error-cell"
+                    @click.stop
+                  >
+                    <ErrorDisplay
+                      :error="entry.row.error"
+                      :labels="rowErrorLabels"
+                      :retry="retryLoad"
+                    />
+                  </td>
+                  <template v-else>
                   <td
                     v-for="(column, colIndex) in visibleColumns"
                     :key="column.key"
@@ -5361,6 +5386,7 @@ defineExpose({
                     </div>
                     </div>
                   </td>
+                  </template>
                   <td
                     v-if="hasActionColumn"
                     class="sdk-object-list-actions-col"
@@ -5778,18 +5804,43 @@ defineExpose({
           <article
             v-else
             :ref="(el) => setRowElement(entry.key, el)"
-            :role="rowSelectable ? 'option' : ((isRowActivatable(entry.row) || isRowExpandActivation) ? 'button' : undefined)"
-            :tabindex="isRowActivatable(entry.row) || isRowExpandActivation ? 0 : undefined"
+            :role="entry.row.error ? undefined : (rowSelectable ? 'option' : ((isRowActivatable(entry.row) || isRowExpandActivation) ? 'button' : undefined))"
+            :tabindex="!entry.row.error && (isRowActivatable(entry.row) || isRowExpandActivation) ? 0 : undefined"
             class="sdk-object-list-card"
+            :data-row-error="entry.row.error ? entry.row.error.code : undefined"
             :data-expanded="isRowExpanded(entry.row) ? 'true' : undefined"
-            :aria-selected="rowSelectable ? entry.key === chosenIdentity : undefined"
-            :aria-expanded="isRowExpandActivation ? isRowExpanded(entry.row) : undefined"
-            :class="{ chosen: entry.key === chosenIdentity, expanded: isRowExpandActivation && isRowExpanded(entry.row), 'is-non-selectable': !isRowActivatable(entry.row) && !isRowExpandActivation }"
-            @click="(isRowActivatable(entry.row) || isRowExpandActivation) ? onCardClick(entry.row, $event) : undefined"
-            @keydown="(isRowActivatable(entry.row) || isRowExpandActivation) ? onCardKeydown(entry.row, $event) : undefined"
+            :aria-selected="!entry.row.error && rowSelectable ? entry.key === chosenIdentity : undefined"
+            :aria-expanded="!entry.row.error && isRowExpandActivation ? isRowExpanded(entry.row) : undefined"
+            :class="{
+              chosen: !entry.row.error && entry.key === chosenIdentity,
+              expanded: isRowExpandActivation && isRowExpanded(entry.row),
+              'is-row-error': Boolean(entry.row.error),
+              'is-non-selectable': Boolean(entry.row.error) || (!isRowActivatable(entry.row) && !isRowExpandActivation),
+            }"
+            @click="!entry.row.error && (isRowActivatable(entry.row) || isRowExpandActivation) ? onCardClick(entry.row, $event) : undefined"
+            @keydown="!entry.row.error && (isRowActivatable(entry.row) || isRowExpandActivation) ? onCardKeydown(entry.row, $event) : undefined"
           >
+            <div v-if="entry.row.error" class="sdk-object-list-card-head">
+              <div class="sdk-object-list-card-error" @click.stop>
+                <ErrorDisplay
+                  :error="entry.row.error"
+                  :labels="rowErrorLabels"
+                  :retry="retryLoad"
+                />
+              </div>
+              <div v-if="hasActionColumn && cardHeaderActions" class="sdk-object-list-card-header-actions" @click.stop>
+                <ObjectListRowActions
+                  :items="resolvedRowActionsFor(entry.row)"
+                  :max-visible="rowActions?.maxVisible ?? 2"
+                  :busy="isRowBusy(entry.row)"
+                  :row-label="entry.row.label || entry.row.primaryKey"
+                  :icon-variant="effectiveRowActionIconVariant"
+                  @trigger="(item, ev) => triggerRowAction(entry.row, entry.rowIndex, item, ev)"
+                />
+              </div>
+            </div>
             <list-row-slot-host
-              v-if="slots.card"
+              v-else-if="slots.card"
               :list-slot="member.key"
               :row-ref="rowObjectRef(entry.row)"
               :item-key="rowItemKey(entry.row)"
@@ -6292,12 +6343,18 @@ defineExpose({
             v-else
             :ref="(el) => setRowElement(entry.key, el)"
             class="sdk-object-list-row"
+            :data-row-error="entry.row.error ? entry.row.error.code : undefined"
             :data-expanded="isRowExpanded(entry.row) ? 'true' : undefined"
-            :class="{ chosen: entry.key === chosenIdentity, expanded: isRowExpandActivation && isRowExpanded(entry.row), 'is-non-selectable': !isRowActivatable(entry.row) && !isRowExpandActivation }"
+            :class="{
+              chosen: !entry.row.error && entry.key === chosenIdentity,
+              expanded: isRowExpandActivation && isRowExpanded(entry.row),
+              'is-row-error': Boolean(entry.row.error),
+              'is-non-selectable': Boolean(entry.row.error) || (!isRowActivatable(entry.row) && !isRowExpandActivation),
+            }"
           >
             <div class="sdk-object-list-row-main">
               <button
-                v-if="showLeadingExpandColumn"
+                v-if="showLeadingExpandColumn && !entry.row.error"
                 type="button"
                 class="sdk-object-list-expand-btn sdk-object-list-row-expand"
                 :aria-expanded="isRowExpanded(entry.row)"
@@ -6310,13 +6367,21 @@ defineExpose({
                 v-if="canCheck"
                 type="checkbox"
                 class="sdk-object-list-row-check"
-                :aria-label="entry.row.label"
+                :aria-label="entry.row.label || entry.row.primaryKey"
                 :checked="checkedIdentityKeys.has(rowCheckKey(entry.row))"
-                :disabled="isRowCheckDisabled(entry.row)"
+                :disabled="Boolean(entry.row.error) || isRowCheckDisabled(entry.row)"
                 @change="toggleChecked(entry.row, ($event.target as HTMLInputElement).checked)"
               />
+              <div v-if="entry.row.error" class="sdk-object-list-item-error">
+                <ErrorDisplay
+                  :error="entry.row.error"
+                  :labels="rowErrorLabels"
+                  :retry="retryLoad"
+                />
+              </div>
               <component
                 :is="(isRowActivatable(entry.row) || isRowExpandActivation) ? 'button' : 'div'"
+                v-else
                 :type="(isRowActivatable(entry.row) || isRowExpandActivation) ? 'button' : undefined"
                 :role="rowSelectable ? 'option' : undefined"
                 class="sdk-object-list-item-btn"
@@ -8228,5 +8293,24 @@ mark {
   flex: none;
   margin-inline-start: auto;
   padding-inline-start: var(--spacing-xs, 4px);
+}
+.sdk-object-list-item-error,
+.sdk-object-list-card-error {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.sdk-object-list-item-error :deep(.fui-error-display),
+.sdk-object-list-card-error :deep(.fui-error-display),
+.sdk-object-list-table-error-cell :deep(.fui-error-display) {
+  padding: var(--spacing-xs, 6px) 0;
+}
+.sdk-object-list-row.is-row-error .sdk-object-list-row-main {
+  align-items: flex-start;
+}
+.sdk-object-list-row.is-row-error .sdk-object-list-row-inline-actions {
+  padding-top: var(--spacing-xs, 6px);
+}
+.sdk-object-list-card.is-row-error {
+  cursor: default;
 }
 </style>

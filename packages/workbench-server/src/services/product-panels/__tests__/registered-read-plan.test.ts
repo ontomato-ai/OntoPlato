@@ -1251,10 +1251,10 @@ it("uses only the admitted personal owner and directory facts for the workspace 
       { status: "ready", value: [
         { primaryKey: "app-visible", label: "Visible app" },
         { primaryKey: id, label: "Directory agent" },
-        { primaryKey: hiddenId, outputs: { unavailable: true, openPath: "" } },
+        { primaryKey: hiddenId, label: hiddenId, fields: { status: "Unavailable", unavailable: true }, tones: { status: "warning" }, outputs: { unavailable: true, openPath: "" } },
       ] },
-      { status: "ready", value: [{ primaryKey: "stale-board", outputs: { unavailable: true, openPath: "" } }] },
-      { status: "ready", value: [{ primaryKey: "stale-session", outputs: { unavailable: true, openPath: "" } }] },
+      { status: "ready", value: [{ primaryKey: "stale-board", label: "stale-board", fields: { status: "Unavailable", unavailable: true }, tones: { status: "warning" }, outputs: { unavailable: true, openPath: "" } }] },
+      { status: "ready", value: [{ primaryKey: "stale-session", label: "stale-session", fields: { status: "Unavailable", unavailable: true }, tones: { status: "warning" }, outputs: { unavailable: true, openPath: "" } }] },
       { status: "ready", value: [{ primaryKey: "/applications/app-visible", fields: { appName: "Visible app" } }] },
       { status: "ready", value: {
         primaryKey: panelId, fields: { unavailableReason: "You cannot use this panel." },
@@ -5862,7 +5862,11 @@ it("reads only the verified viewer's pinned objects in one batch and keeps unava
         openPath: "/home/object-detail?selected=Customer~c%2F1", canMoveUp: false, canMoveDown: true, unavailable: false,
       } },
       ...pinned.slice(1).map(({ primaryKey }, index) => ({
-        primaryKey, label: unavailable, outputs: {
+        primaryKey,
+        label: primaryKey,
+        fields: { status: unavailable, unavailable: true },
+        tones: { status: "warning" },
+        outputs: {
           unavailable: true, openPath: "", canMoveUp: true, canMoveDown: index < pinned.length - 2,
         },
       })),
@@ -5888,8 +5892,13 @@ it("reads only the verified viewer's pinned objects in one batch and keeps unava
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it("preserves denied favorite placements and real owner failures in one objects batch", async () => {
-  const pinned = [{ className: "Customer", primaryKey: "c1", title: "Saved name" }];
+it("isolates per-item favorite object failures as row errors while preserving denied placements and sibling rows", async () => {
+  const pinned = [
+    { className: "Customer", primaryKey: "c-ok", title: "Saved ok" },
+    { className: "Order", primaryKey: "o-missing", title: "Deleted order" },
+    { className: "Customer", primaryKey: "c-boom", title: "Saved boom" },
+  ];
+  const unavailable = tForLocale(credentials.locale, "panels.favorite.unavailable");
   const state = { favorites: [], dashboardIds: [], dashboardCards: {}, pinnedSessions: [], pinnedObjects: pinned };
   mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry }] });
   for (let index = 0; index < 3; index += 1) {
@@ -5902,27 +5911,77 @@ it("preserves denied favorite placements and real owner failures in one objects 
   mocks.favoriteState.mockResolvedValue(state);
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
+  const okRecord = { className: "Customer", primaryKey: "c-ok", label: "Healthy customer", fields: { name: "Healthy customer" } };
   mocks.read.mockResolvedValueOnce({ viewer, results: [
     { status: "forbidden", error: "Placement denied" },
     { status: "error", code: "PANEL_READ_ERROR", error: "Ignored under denied placement" },
+    { status: "error", code: "OBJECT_NOT_FOUND", error: "Ignored under denied placement" },
+    { status: "error", code: "CUSTOMER_OBJECT_READ_FAILED", error: "Ignored under denied placement" },
     { status: "ready" },
+    { status: "ready", payload: okRecord },
+    { status: "error", code: "OBJECT_NOT_FOUND", error: "Object missing" },
     { status: "error", code: "PANEL_READ_ERROR", error: "The owner read failed" },
     { status: "ready" },
+    { status: "ready", payload: okRecord },
+    { status: "forbidden", code: "CUSTOMER_DATA_PERMISSION", error: "Row permission revoked" },
     { status: "error", code: "CUSTOMER_OBJECT_READ_FAILED", error: "Data query failed" },
   ] });
 
   const prepared = await prepareRegisteredDataReads(credentials, [request, request, request]);
-  expect(await runPreparedDataReads(credentials, prepared)).toEqual([
-    { status: "forbidden", reason: "Placement denied" },
-    { status: "error", code: "PANEL_READ_ERROR", message: "The owner read failed" },
-    { status: "error", code: "CUSTOMER_OBJECT_READ_FAILED", message: "Data query failed" },
-  ]);
+  const answers = await runPreparedDataReads(credentials, prepared);
+  expect(answers[0]).toEqual({ status: "forbidden", reason: "Placement denied" });
+  expect(answers[1]).toMatchObject({
+    status: "ready",
+    value: [
+      {
+        className: "Customer",
+        primaryKey: "c-ok",
+        label: "Healthy customer",
+        outputs: { openPath: "/home/object-detail?selected=Customer~c-ok", unavailable: false, canMoveUp: false, canMoveDown: true },
+      },
+      {
+        className: "Order",
+        primaryKey: "o-missing",
+        label: "o-missing",
+        fields: { status: unavailable, unavailable: true },
+        tones: { status: "warning" },
+        outputs: { openPath: "", unavailable: true, canMoveUp: true, canMoveDown: true },
+      },
+      {
+        className: "Customer",
+        primaryKey: "c-boom",
+        label: "",
+        fields: { unavailable: false },
+        outputs: { openPath: "", unavailable: false, canMoveUp: true, canMoveDown: false },
+        error: { code: "PANEL_READ_ERROR", detail: "The owner read failed" },
+      },
+    ],
+  });
+  expect((answers[1] as { value: Array<{ error?: Record<string, unknown> }> }).value[2]?.error).not.toHaveProperty("message");
+  expect(answers[2]).toMatchObject({
+    status: "ready",
+    value: [
+      { primaryKey: "c-ok", label: "Healthy customer", outputs: { unavailable: false } },
+      { primaryKey: "o-missing", label: "o-missing", fields: { status: unavailable, unavailable: true }, tones: { status: "warning" }, outputs: { unavailable: true } },
+      {
+        primaryKey: "c-boom",
+        label: "",
+        fields: { unavailable: false },
+        outputs: { openPath: "", unavailable: false },
+        error: { code: "CUSTOMER_OBJECT_READ_FAILED", detail: "Data query failed" },
+      },
+    ],
+  });
   const [, batch] = mocks.read.mock.lastCall!;
-  expect(batch).toHaveLength(6);
-  for (const index of [0, 2, 4]) expect(batch[index]).not.toHaveProperty("call");
-  for (const index of [1, 3, 5]) expect(batch[index]).toMatchObject({ call: {
-    type: "customer:ObjectType", name: "record", parameters: { className: "Customer", primaryKey: "c1" },
-  } });
+  expect(batch).toHaveLength(12);
+  for (const index of [0, 4, 8]) expect(batch[index]).not.toHaveProperty("call");
+  for (const base of [1, 5, 9]) {
+    expect(batch.slice(base, base + 3).map(({ call }: { call?: unknown }) => call)).toEqual(
+      pinned.map(({ className, primaryKey }) => ({
+        type: "customer:ObjectType", name: "record", parameters: { className, primaryKey },
+      })),
+    );
+  }
   expect(mocks.read).toHaveBeenCalledTimes(1);
   expect(fetch).not.toHaveBeenCalled();
 });

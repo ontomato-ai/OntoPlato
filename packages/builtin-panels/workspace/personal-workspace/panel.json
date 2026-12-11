@@ -301,6 +301,7 @@
           "showHeader": false,
           "showFooter": false,
           "leadingIconField": "icon",
+          "statusField": "status",
           "openOutput": "openPath",
           "subtitleLines": 2,
           "emptyText": "empty.apps",
@@ -384,6 +385,7 @@
           "searchable": false,
           "showHeader": false,
           "showFooter": false,
+          "statusField": "status",
           "openOutput": "openPath",
           "emptyText": "empty.dashboards",
           "rowActions": {
@@ -597,6 +599,7 @@
           "searchable": false,
           "showHeader": false,
           "showFooter": false,
+          "statusField": "status",
           "openOutput": "openPath",
           "rowActions": {
             "maxVisible": 1,
@@ -754,6 +757,7 @@
           "searchable": false,
           "showHeader": false,
           "showFooter": false,
+          "statusField": "status",
           "emptyText": "empty.objects",
           "rowActions": {
             "maxVisible": 1,
@@ -766,7 +770,23 @@
                 },
                 "labelKey": "action.askAgent",
                 "prefillKey": "action.askObjectPrefill",
-                "icon": "sparkles"
+                "icon": "sparkles",
+                "when": [
+                  {
+                    "field": "unavailable",
+                    "equals": false
+                  },
+                  {
+                    "field": "label",
+                    "truthy": true
+                  }
+                ]
+              },
+              {
+                "kind": "operation",
+                "operation": "unfavorite",
+                "labelKey": "action.unfavorite",
+                "tone": "danger"
               },
               {
                 "kind": "operation",
@@ -785,12 +805,6 @@
                   "field": "canMoveDown",
                   "equals": false
                 }
-              },
-              {
-                "kind": "operation",
-                "operation": "unfavorite",
-                "labelKey": "action.unfavorite",
-                "tone": "danger"
               }
             ]
           }
