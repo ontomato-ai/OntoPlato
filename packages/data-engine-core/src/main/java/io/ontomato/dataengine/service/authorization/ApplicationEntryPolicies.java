@@ -47,7 +47,7 @@ public class ApplicationEntryPolicies {
         grantEntries(domainId, administratorPolicy, DomainDefaultObjectGrants.administratorRoleEntries());
     }
 
-    List<SavePermissionReconfiguration.MissingPreset> initializeDomainMemberDefaults(String domainId) {
+    List<SavePermissionReconfiguration.MissingTarget> initializeDomainMemberDefaults(String domainId) {
         String policyId = members.require(domainId).policyId();
         grantMemberManagementDefaults(domainId);
         return grantEntries(domainId, policyId, DomainDefaultObjectGrants.memberEntries());
@@ -80,25 +80,26 @@ public class ApplicationEntryPolicies {
         return policyId;
     }
 
-    private List<SavePermissionReconfiguration.MissingPreset> grantEntries(String domainId, String policyId, Set<String> targetKeys) {
+    private List<SavePermissionReconfiguration.MissingTarget> grantEntries(String domainId, String policyId, Set<String> targetKeys) {
         for (String key : targetKeys) {
             store.grantObject(new ObjectGrant(policyId, new ObjectTarget(domainId, Kind.ENTRY, key), Verb.ENTER, null));
         }
         return grantEntryDependencies(domainId, policyId, targetKeys);
     }
 
-    public List<SavePermissionReconfiguration.MissingPreset> grantEntryDependencies(String domainId, String policyId,
+    public List<SavePermissionReconfiguration.MissingTarget> grantEntryDependencies(String domainId, String policyId,
             List<GovernedEntryDependencies.Entry> entries) {
         var policy = Set.of(policyId);
-        var missing = new java.util.ArrayList<SavePermissionReconfiguration.MissingPreset>();
+        var missing = new java.util.ArrayList<SavePermissionReconfiguration.MissingTarget>();
         for (var entry : entries) {
             for (var dependency : entry.dependencies()) {
+                var kind = Kind.valueOf(dependency.objectType());
                 if (dependency.missingTarget()) {
-                    missing.add(new SavePermissionReconfiguration.MissingPreset(
-                            domainId, policyId, entry.entryKey(), dependency.presetKind()));
+                    missing.add(new SavePermissionReconfiguration.MissingTarget(
+                            domainId, policyId, entry.entryKey(), kind, dependency.objectKey(), dependency.presetKind()));
                     continue;
                 }
-                var target = new ObjectTarget(domainId, Kind.valueOf(dependency.objectType()), dependency.objectKey());
+                var target = new ObjectTarget(domainId, kind, dependency.objectKey());
                 var verb = Verb.valueOf(dependency.verb());
                 var satisfying = ObjectPermissionVocabulary.satisfyingStoredVerbs(target.kind(), verb);
                 if (!store.objectGrantsForVerbs(target, satisfying, policy).isEmpty()) continue;
@@ -109,7 +110,7 @@ public class ApplicationEntryPolicies {
         return List.copyOf(missing);
     }
 
-    public List<SavePermissionReconfiguration.MissingPreset> grantEntryDependencies(
+    public List<SavePermissionReconfiguration.MissingTarget> grantEntryDependencies(
             String domainId, String policyId, Set<String> entryIds) {
         return entryIds.isEmpty() ? List.of()
                 : grantEntryDependencies(domainId, policyId, dependencies.readRegistered(domainId, entryIds));

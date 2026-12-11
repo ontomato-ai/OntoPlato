@@ -13,6 +13,7 @@ import { resetBuiltinProductsRegistry, setBuiltinProductsRegistry } from "../../
 import { backendPost } from "../../../utils/backend-client";
 import { registeredPanelOperation, type PanelOperationHost } from "../../product-panels/server-operations";
 import { assistantStore, type AgentRow } from "../../assistant/store";
+import { presentPolicyForm } from "../panel-reads";
 import {
   computePolicyEntryCompanionChanges,
   fillPolicyEntryGaps,
@@ -195,6 +196,53 @@ afterEach(() => {
 });
 
 describe("policy access", () => {
+  it("keeps an unavailable projection as a non-grantable gap even with a stored grant", async () => {
+    const id = "builtin-product-retired-form";
+    registeredDependencies.mockResolvedValue([{
+      entryKey: entryId,
+      dependencies: [
+        { objectType: "PANEL", objectKey: "orders-panel", verb: "USE" },
+        { objectType: "PROJECTION", objectKey: id, verb: "USE", missingTarget: true },
+      ],
+    }]);
+    const entryRoots = { ...rootFacts, existingGrants: [
+      ...rootFacts.existingGrants,
+      { policyId, kind: "PROJECTION", id, verb: "USE", scope: null },
+    ] };
+    const form = await presentPolicyForm({
+      form: {
+        submitOn: "manual",
+        fields: [],
+        values: {
+          objectCatalog: [{
+            layer: "PRODUCT", kind: "PANEL", kindLabel: "Panel", id: "orders-panel",
+            label: "Orders panel", builtin: false, field: "/panelGrants", levels: [],
+          }],
+          projectionGrants: { [id]: "use" },
+        },
+        errors: [],
+        save: { method: "POST", path: "/panel/governance/policies/save", bodySchema: {} },
+      },
+      entryRoots,
+    }, domainId, "en");
+    expect(form.values).toMatchObject({ entryTree: { applications: [{ entries: [{
+      id: entryId,
+      objects: [
+        { id: "orders-panel", gap: false, grantable: true },
+        {
+          layer: "PRODUCT", kind: "PROJECTION", id, gap: true, grantedTier: null, grantable: false,
+          field: "", restriction: "Object not found or unavailable",
+        },
+      ],
+    }] }] } });
+
+    post.mockResolvedValueOnce(json(entryRoots));
+    await expect(fillPolicyEntryGaps(viewer, domainId, policyId, {
+      entryId, objects: [{ kind: "PROJECTION", id, verb: "USE" }],
+    })).rejects.toMatchObject({ code: "ENTRY_GAP_OBJECT_INVALID" });
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
   it("computes live entry usage and shows missing grants on built-in and domain objects", async () => {
     const reason = "The default domain policy cannot grant EDIT.";
     const { entryUsage, entryAccess } = await policyFormEntryFacts(

@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.applications.ApplicationCatalog.ApplicationEntries;
@@ -14,9 +15,47 @@ import io.ontomato.dataengine.service.BuiltinProductIds;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class GovernedEntryDependenciesTest {
+    @Test
+    void registeredEntryStillReturnsDependenciesWhenItsPanelReferencesARetiredProjection() throws Exception {
+        var json = new ObjectMapper();
+        var store = mock(GovernedProductStore.class);
+        var applications = mock(ApplicationCatalog.class);
+        var panel = json.readTree("""
+                {"manifest":{"state":{},"members":{
+                  "retired":{"target":{"projectionId":"builtin-product-retired-form"}},
+                  "summary":{"target":{"projectionId":"summary"}}
+                }}}
+                """);
+        var summary = json.readTree("""
+                {"componentId":"@ontomato/sdk:ObjectSummary"}
+                """);
+        when(store.find(new Key("d", Kind.PANEL, "panel"), true, false)).thenReturn(
+                new StoredRecord("d", Kind.PANEL, "panel", "owner", "Panel", "ACTIVE", 1,
+                        null, null, null, panel, List.of()));
+        when(store.find(new Key("d", Kind.PROJECTION, "summary"), true, false)).thenReturn(
+                new StoredRecord("d", Kind.PROJECTION, "summary", "owner", "Summary", "ACTIVE", 1,
+                        null, null, null, summary, List.of()));
+        var app = JSONObject.of("id", "custom", "entry", JSONObject.of("renderer", "panels"),
+                "panelSettings", JSONObject.of("framePanelId", "panel"));
+        var use = new ApplicationPanelUse("home", "custom-home", "panel", "/applications/custom/home", null, null);
+        when(applications.entriesInDomain("d")).thenReturn(List.of(new ApplicationEntries(app, List.of(use))));
+        var service = new GovernedEntryDependencies(applications, store,
+                new BuiltinProductCatalog(new BuiltinProductCatalog.Catalog(2, List.of())), json);
+
+        var entry = service.readRegistered("d", Set.of("custom/home")).getFirst();
+
+        assertEquals("custom/home", entry.entryKey());
+        assertEquals(List.of(
+                new GovernedEntryDependencies.Dependency("COMPONENT", "@ontomato/sdk:ObjectSummary", "USE"),
+                new GovernedEntryDependencies.Dependency("PANEL", "panel", "USE"),
+                new GovernedEntryDependencies.Dependency("PROJECTION", "builtin-product-retired-form", "USE", null, true),
+                new GovernedEntryDependencies.Dependency("PROJECTION", "summary", "USE")), entry.dependencies());
+    }
+
     @Test
     void readsDependenciesAndResolvesPresetAgentsToStoredIds() throws Exception {
         var json = new ObjectMapper();

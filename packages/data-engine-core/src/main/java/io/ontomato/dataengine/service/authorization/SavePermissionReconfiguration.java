@@ -1,16 +1,22 @@
 package io.ontomato.dataengine.service.authorization;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
-/** Reports roles whose existing object EDIT does not carry the corresponding save operation. */
+/** Reports missing save operations and unresolved targets found while restoring entry grants. */
 @Component
 public record SavePermissionReconfiguration(JdbcTemplate jdbc, JdbcAuthorizationStore store) {
-    public sealed interface Item permits Impact, MissingPreset {}
+    public sealed interface Item permits Impact, MissingTarget {}
     public record Impact(String domainId, String roleId, String roleName, Kind objectKind, String requiredOperation) implements Item {}
-    public record MissingPreset(String domainId, String policyId, String entryId, String presetKind) implements Item {}
+    public record MissingTarget(String domainId, String policyId, String entryId, Kind objectKind, String objectKey,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String presetKind) implements Item {
+        String label() {
+            return presetKind == null ? objectKind + "/" + objectKey : presetKind;
+        }
+    }
 
     public List<Impact> read() {
         return read(jdbc.queryForList("SELECT id FROM sys_domain ORDER BY id", String.class));

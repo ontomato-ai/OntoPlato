@@ -5,6 +5,7 @@ import static org.mockito.Mockito.*;
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.ontomato.dataengine.productstorage.GovernedEntryDependencies;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.*;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore;
@@ -65,14 +66,24 @@ class LegacyAuthorizationUpgradeTest {
     }
 
     @Test
-    void reportKeepsSaveAndMissingPresetItemsInTheSameSection() {
-        var report = new LegacyAuthorizationUpgrade.ManagementGroupReport(List.of(
-                new SavePermissionReconfiguration.Impact("d", "r", "Editors", Kind.METRIC, ObjectSave.METRIC),
-                new SavePermissionReconfiguration.MissingPreset("d", "p", "ops/diagnosis", "diagnosis")));
-        assertTrue(report.toMarkdown().contains("需要重新配置的组"));
-        assertTrue(report.toMarkdown().contains("metrics.save"));
-        assertTrue(report.toMarkdown().contains("ops/diagnosis"));
-        assertFalse(report.toMarkdown().contains("更改连带查看"));
+    void reportKeepsSaveAndBothMissingEntryTargetsInTheSameSection() {
+        var store = mock(JdbcAuthorizationStore.class);
+        var policies = new ApplicationEntryPolicies(null, store, null, null, null, null);
+        var missing = policies.grantEntryDependencies("d", "p", List.of(
+                new GovernedEntryDependencies.Entry("ops/diagnosis", null, List.of(
+                        new GovernedEntryDependencies.Dependency("AGENT", "preset:diagnosis", "USE", "diagnosis", true),
+                        new GovernedEntryDependencies.Dependency("PROJECTION", "retired-form", "USE", null, true),
+                        new GovernedEntryDependencies.Dependency("PANEL", "current-panel", "USE", null, false)))));
+        verify(store).grantObject(new ObjectGrant("p", new ObjectTarget("d", Kind.PANEL, "current-panel"), Verb.USE, null));
+        verify(store, times(1)).grantObject(any());
+
+        var items = new java.util.ArrayList<SavePermissionReconfiguration.Item>(missing);
+        items.add(new SavePermissionReconfiguration.Impact("d", "r", "Editors", Kind.METRIC, ObjectSave.METRIC));
+        var markdown = new LegacyAuthorizationUpgrade.ManagementGroupReport(items).toMarkdown();
+        assertTrue(markdown.contains("需要重新配置的组"));
+        assertTrue(markdown.contains("| d | r | METRIC | metrics.save |"));
+        assertTrue(markdown.contains("| d | p | ops/diagnosis | diagnosis |"));
+        assertTrue(markdown.contains("| d | p | ops/diagnosis | PROJECTION/retired-form |"));
     }
 
     @Test

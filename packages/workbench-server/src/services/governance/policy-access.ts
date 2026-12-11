@@ -291,10 +291,10 @@ function computePolicyEntryAccess(
   const entries: PolicyEntryAccessItem[] = context.entries.map(entry => {
     const direct = context.entryObjects.get(entry.entryId) ?? new Map<string, ItemKey>();
     const entryObjects: PolicyEntryAccessObject[] = [...direct.values()].map(item => {
-      const existing = matchingExistingGrants(existingGrants, item);
+      const existing = item.missingTarget ? [] : matchingExistingGrants(existingGrants, item);
       const alreadyGranted = existing.length > 0;
       const tiers = ["EDIT", "VIEW", "USE", "EXECUTE"] as const;
-      const grantedTier = tiers.find(verb => existingGrants.some(grant =>
+      const grantedTier = item.missingTarget ? null : tiers.find(verb => existingGrants.some(grant =>
         grant.kind === item.kind && grant.id === item.id && grant.verb === verb
           && (item.kind !== "ACTION" || verb === "EXECUTE"),
       )) ?? null;

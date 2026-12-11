@@ -1,4 +1,5 @@
 import { policyConfigurationValuesSchema, policyEntryTreeSchema, type PolicyEntryTree } from "@ontomato/contracts/policy-configuration";
+import { isBuiltinProductId } from "@ontomato/contracts/product-record-id";
 import { z } from "zod";
 import { panelFormDescriptionSchema, panelOptionListSchema, panelRecordQuerySchema, type PanelOptionList } from "@ontomato/contracts/panel-projection";
 import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
@@ -63,23 +64,23 @@ export async function presentPolicyForm(payload: unknown, domainId: string, loca
       objects: entry.objects.map(object => {
         const row = catalog.get(JSON.stringify([object.kind, object.id]));
         const missing = object.missingTarget && {
-          layer: "CAPABILITY",
-          kind: "AGENT",
+          layer: ["PANEL", "PROJECTION", "COMPONENT"].includes(object.kind) ? "PRODUCT" : "CAPABILITY",
+          kind: object.kind,
           kindLabel: object.kind,
           id: object.id,
           label: object.label,
-          builtin: true,
-          field: "/agentGrants",
+          builtin: isBuiltinProductId(object.id) || object.id.startsWith("preset:"),
+          field: "",
           levels: [],
         };
         return {
-          ...(row ?? missing),
+          ...(missing || row),
           requiredVerb: object.verb,
           grantedTier: object.grantedTier,
           grantable: object.grantable,
           gap: !object.alreadyGranted,
-          restriction: object.restriction ?? (object.missingTarget
-            ? tForLocale(locale, "panels.favorite.objectUnavailable") : undefined),
+          restriction: object.missingTarget
+            ? tForLocale(locale, "panels.favorite.objectUnavailable") : object.restriction,
           existingScopes: object.existingScopes,
           targetClass: object.targetClass,
           targetKeyField: object.targetKeyField,

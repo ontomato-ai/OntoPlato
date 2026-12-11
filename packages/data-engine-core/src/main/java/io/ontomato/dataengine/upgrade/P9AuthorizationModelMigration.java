@@ -192,8 +192,8 @@ public class P9AuthorizationModelMigration implements DataEngineMigration {
         jdbc.execute("DROP TABLE management_policy_group");
     }
 
-    private List<SavePermissionReconfiguration.MissingPreset> grantEntryDependencies() {
-        var missing = new java.util.ArrayList<SavePermissionReconfiguration.MissingPreset>();
+    private List<SavePermissionReconfiguration.MissingTarget> grantEntryDependencies() {
+        var missing = new java.util.ArrayList<SavePermissionReconfiguration.MissingTarget>();
         var grants = new LinkedHashMap<PolicyKey, Set<String>>();
         jdbc.query("""
                 SELECT domain_id, policy_id, target_key FROM object_policy_grant
@@ -207,8 +207,9 @@ public class P9AuthorizationModelMigration implements DataEngineMigration {
             var key = grant.getKey();
             var required = dependencies.readRegistered(key.domain(), grant.getValue()).stream()
                     .map(entry -> new GovernedEntryDependencies.Entry(entry.entryKey(), entry.roots(),
-                            entry.dependencies().stream().filter(dependency -> dependency.presetKind() != null || AuthorizationPolicies.builtinProduct(
-                                    Kind.valueOf(dependency.objectType()), dependency.objectKey())).toList()))
+                            entry.dependencies().stream().filter(dependency -> dependency.missingTarget()
+                                    || dependency.presetKind() != null || AuthorizationPolicies.builtinProduct(
+                                            Kind.valueOf(dependency.objectType()), dependency.objectKey())).toList()))
                     .toList();
             missing.addAll(entries.grantEntryDependencies(key.domain(), key.policy(), required));
         }

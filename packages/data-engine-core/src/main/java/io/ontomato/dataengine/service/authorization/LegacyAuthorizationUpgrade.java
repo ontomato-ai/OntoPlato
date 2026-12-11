@@ -87,9 +87,9 @@ public final class LegacyAuthorizationUpgrade {
                     case SavePermissionReconfiguration.Impact impact -> report.append("| ").append(impact.domainId())
                             .append(" | ").append(impact.roleId()).append(" | ").append(impact.objectKind())
                             .append(" | ").append(impact.requiredOperation()).append(" |\n");
-                    case SavePermissionReconfiguration.MissingPreset preset -> report.append("| ").append(preset.domainId())
-                            .append(" | ").append(preset.policyId()).append(" | ").append(preset.entryId())
-                            .append(" | ").append(preset.presetKind()).append(" |\n");
+                    case SavePermissionReconfiguration.MissingTarget missing -> report.append("| ").append(missing.domainId())
+                            .append(" | ").append(missing.policyId()).append(" | ").append(missing.entryId())
+                            .append(" | ").append(missing.label()).append(" |\n");
                 }
             }
             return report.toString();

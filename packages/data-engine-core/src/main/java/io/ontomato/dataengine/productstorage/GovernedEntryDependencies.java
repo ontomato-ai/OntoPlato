@@ -33,6 +33,10 @@ public class GovernedEntryDependencies {
         Dependency(String objectType, String objectKey, String verb) {
             this(objectType, objectKey, verb, null, false);
         }
+
+        Dependency unresolved() {
+            return new Dependency(objectType, objectKey, verb, presetKind, true);
+        }
     }
     public record Entry(String entryKey, Roots roots,
                         List<Dependency> dependencies) {}
@@ -118,8 +122,8 @@ public class GovernedEntryDependencies {
                 var resolved = dependency;
                 if (kind != null) {
                     var id = presets.get(kind);
-                    resolved = new Dependency(dependency.objectType(), id == null ? dependency.objectKey() : id,
-                            dependency.verb(), kind, id == null);
+                    resolved = id == null ? dependency.unresolved()
+                            : new Dependency(dependency.objectType(), id, dependency.verb(), kind, false);
                 }
                 var key = List.of(resolved.objectType(), resolved.objectKey(), resolved.verb());
                 dependencies.merge(key, resolved, (left, right) -> left.presetKind() == null ? right : left);
@@ -170,12 +174,15 @@ public class GovernedEntryDependencies {
         }
 
         void include(Kind kind, String id, Map<String, JsonNode> inputs) {
+            var dependency = new Dependency(kind.name(), id, "USE");
+            var definition = definitions.apply(new Target(kind, id));
+            if (definition == null) {
+                dependencies.add(dependency.unresolved());
+                return;
+            }
             if (kind == Kind.PANEL && !activePanels.add(id))
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Panel reference cycle: " + id);
-            var definition = definitions.apply(new Target(kind, id));
-            if (definition == null)
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unavailable " + kind + ": " + id);
-            use(kind.name(), id);
+            dependencies.add(dependency);
             if (kind == Kind.PANEL) {
                 panel(definition.required("manifest"), inputs);
                 activePanels.remove(id);
