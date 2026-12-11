@@ -1323,12 +1323,12 @@ public class RoleGovernancePanelSvc {
         JSONArray fields = new JSONArray();
         fields.add(field(
                 "/roleName", copy.get("role.field.roleName"), textControl(false, 50),
-                PanelFormFields.schema("string"), true, isAdminRole || isDomainMemberRole,
+                PanelFormFields.stringSchema(50), true, isAdminRole || isDomainMemberRole,
                 isDomainMemberRole ? memberReadonlyReason : (isAdminRole ? copy.get("role.readonly.builtinName") : null),
                 null, null, null, null, false));
         fields.add(field(
                 "/roleDesc", copy.get("role.field.roleDesc"), textControl(true, 200, 3),
-                PanelFormFields.schema("string"), false, isDomainMemberRole, memberReadonlyReason,
+                PanelFormFields.stringSchema(200), false, isDomainMemberRole, memberReadonlyReason,
                 null, null, null, null, false));
         fields.add(field(
                 "/userIds", copy.get("role.field.userIds"), selectControl(userOptions, true),
@@ -1341,8 +1341,8 @@ public class RoleGovernancePanelSvc {
                 null, null, null, null, false));
 
         JSONObject bodyProperties = JSONObject.of(
-                "roleName", PanelFormFields.schema("string"),
-                "roleDesc", PanelFormFields.schema("string"),
+                "roleName", PanelFormFields.stringSchema(50),
+                "roleDesc", PanelFormFields.stringSchema(200),
                 "userIds", PanelFormFields.arraySchema(PanelFormFields.schema("string")),
                 "postIds", PanelFormFields.arraySchema(PanelFormFields.schema("string")));
 

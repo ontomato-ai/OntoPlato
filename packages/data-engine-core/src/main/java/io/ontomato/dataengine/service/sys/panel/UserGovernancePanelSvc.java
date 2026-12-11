@@ -273,12 +273,12 @@ public class UserGovernancePanelSvc {
         JSONArray fields = new JSONArray();
         fields.add(field(
                 "/loginCode", copy.get("user.field.loginCode"), textControl(false, 100),
-                PanelFormFields.schema("string"), true, builtInAdmin,
+                PanelFormFields.stringSchema(100), true, builtInAdmin,
                 builtInAdmin ? copy.get("user.readonly.builtinLoginCode") : null,
                 null, null, null, "account", false));
         fields.add(field(
                 "/userName", copy.get("user.field.userName"), textControl(false, 100),
-                PanelFormFields.schema("string"), true, false, null,
+                PanelFormFields.stringSchema(100), true, false, null,
                 null, null, null, "account", false));
         if (creating) {
             fields.add(field(
@@ -288,19 +288,19 @@ public class UserGovernancePanelSvc {
         }
         fields.add(field(
                 "/mobileNumber", copy.get("user.field.mobileNumber"), textControl(false, 50),
-                PanelFormFields.schema("string"), false, false, null,
+                PanelFormFields.stringSchema(50), false, false, null,
                 null, null, null, "account", false));
         fields.add(field(
                 "/email", copy.get("user.field.email"), textControl(false, 120),
-                PanelFormFields.schema("string"), false, false, null,
+                PanelFormFields.stringSchema(120), false, false, null,
                 null, null, null, "account", false));
         fields.add(field(
                 "/imsAdress", copy.get("user.field.imsAdress"), textControl(false, 120),
-                PanelFormFields.schema("string"), false, false, null,
+                PanelFormFields.stringSchema(120), false, false, null,
                 null, null, null, "account", false));
         fields.add(field(
                 "/notes", copy.get("user.field.notes"), textControl(true, 500),
-                PanelFormFields.schema("string"), false, false, null,
+                PanelFormFields.stringSchema(500), false, false, null,
                 null, null, null, "account", false));
         fields.add(field(
                 "/roleIds", copy.get("user.field.roleIds"), selectControl(roleOptions, true),
@@ -309,13 +309,13 @@ public class UserGovernancePanelSvc {
 
         JSONArray attrItemFields = JSONArray.of(
                 field("/name", copy.get("user.field.permissionAttributes.name"), textControl(false, 100),
-                        PanelFormFields.schema("string"), true, false, null, null, null, null, null, false),
+                        PanelFormFields.stringSchema(100), true, false, null, null, null, null, null, false),
                 field("/values", copy.get("user.field.permissionAttributes.values"), selectControl(new JSONArray(), true, true),
                         PanelFormFields.arraySchema(PanelFormFields.schema("string")), false, false, null, null, null, null, null, false));
         JSONObject attrItemSchema = JSONObject.of(
                 "type", "object",
                 "properties", JSONObject.of(
-                        "name", PanelFormFields.schema("string"),
+                        "name", PanelFormFields.stringSchema(100),
                         "values", PanelFormFields.arraySchema(PanelFormFields.schema("string"))),
                 "required", JSONArray.of("name"));
         JSONObject attrControl = inlineObjectArrayControl(
@@ -1055,6 +1055,8 @@ public class UserGovernancePanelSvc {
         String loginCode = nonBlank(values.getString("loginCode"));
         if (loginCode == null) {
             errors.add(fieldError("/loginCode", "required", copy.get("user.error.loginCodeRequired")));
+        } else if (loginCode.length() > 100) {
+            errors.add(fieldError("/loginCode", "value_too_long", copy.format("common.error.valueTooLong", Map.of("max", 100))));
         } else {
             List<SysUser> matches = userDao.queryList(CSysUser.builder().loginCodeEqual(loginCode).active(1).build());
             boolean conflict = matches.stream().anyMatch(u -> existing == null || !Objects.equals(u.getId(), existing.getId()));
@@ -1062,12 +1064,29 @@ public class UserGovernancePanelSvc {
                 errors.add(fieldError("/loginCode", "already_exists", copy.get("user.error.loginCodeExists")));
             }
         }
-        if (nonBlank(values.getString("userName")) == null) {
+        String userName = nonBlank(values.getString("userName"));
+        if (userName == null) {
             errors.add(fieldError("/userName", "required", copy.get("user.error.userNameRequired")));
+        } else if (userName.length() > 100) {
+            errors.add(fieldError("/userName", "value_too_long", copy.format("common.error.valueTooLong", Map.of("max", 100))));
+        }
+        String mobileNumber = optionalText(values, "mobileNumber");
+        if (mobileNumber.length() > 50) {
+            errors.add(fieldError("/mobileNumber", "value_too_long", copy.format("common.error.valueTooLong", Map.of("max", 50))));
         }
         String email = optionalText(values, "email");
-        if (!email.isEmpty() && !EmailAddress.isValid(email)) {
+        if (email.length() > 120) {
+            errors.add(fieldError("/email", "value_too_long", copy.format("common.error.valueTooLong", Map.of("max", 120))));
+        } else if (!email.isEmpty() && !EmailAddress.isValid(email)) {
             errors.add(fieldError("/email", "invalid_format", copy.get("user.error.emailInvalid")));
+        }
+        String imsAdress = optionalText(values, "imsAdress");
+        if (imsAdress.length() > 120) {
+            errors.add(fieldError("/imsAdress", "value_too_long", copy.format("common.error.valueTooLong", Map.of("max", 120))));
+        }
+        String notes = optionalText(values, "notes");
+        if (notes.length() > 500) {
+            errors.add(fieldError("/notes", "value_too_long", copy.format("common.error.valueTooLong", Map.of("max", 500))));
         }
         if (creating) {
             String pwd = values.getString("loginPasswd");
@@ -1095,6 +1114,8 @@ public class UserGovernancePanelSvc {
                 String name = map.get("name") instanceof String s ? s.trim() : "";
                 if (name.isEmpty()) {
                     errors.add(fieldError(pointer, "required", copy.get("user.error.attrNameRequired")));
+                } else if (name.length() > 100) {
+                    errors.add(fieldError(pointer, "value_too_long", copy.format("common.error.valueTooLong", Map.of("max", 100))));
                 } else if (ParameterizedRowPermissionSvc.reservedCustomName(name)) {
                     errors.add(fieldError(pointer, "invalid_option", copy.get("user.error.attrNameReserved")));
                 } else if (!seenNames.add(name)) {
@@ -1115,18 +1136,18 @@ public class UserGovernancePanelSvc {
 
     private JSONObject buildBodySchema(boolean creating) {
         JSONObject props = new JSONObject();
-        props.put("loginCode", PanelFormFields.schema("string"));
-        props.put("userName", PanelFormFields.schema("string"));
+        props.put("loginCode", PanelFormFields.stringSchema(100));
+        props.put("userName", PanelFormFields.stringSchema(100));
         if (creating) props.put("loginPasswd", passwordSchema());
-        props.put("mobileNumber", PanelFormFields.schema("string"));
-        props.put("email", PanelFormFields.schema("string"));
-        props.put("imsAdress", PanelFormFields.schema("string"));
-        props.put("notes", PanelFormFields.schema("string"));
+        props.put("mobileNumber", PanelFormFields.stringSchema(50));
+        props.put("email", PanelFormFields.stringSchema(120));
+        props.put("imsAdress", PanelFormFields.stringSchema(120));
+        props.put("notes", PanelFormFields.stringSchema(500));
         props.put("roleIds", PanelFormFields.arraySchema(PanelFormFields.schema("string")));
         props.put("permissionAttributes", PanelFormFields.arraySchema(JSONObject.of(
                 "type", "object",
                 "properties", JSONObject.of(
-                        "name", PanelFormFields.schema("string"),
+                        "name", PanelFormFields.stringSchema(100),
                         "values", PanelFormFields.arraySchema(PanelFormFields.schema("string"))))));
         JSONArray required = creating
                 ? JSONArray.of("loginCode", "userName", "loginPasswd")

@@ -27,6 +27,7 @@ public class KnowledgeDao extends BaseDao {
     private VectorRetrievalGate retrievalGate;
 
     private static final String TABLE_NAME = "knowledgeindex";
+    public static final int TITLE_MAX_LENGTH = 500;
 
     private static final String COLUMNS = "knowledge_id, knowledge_title, knowledge_text, knowledge_tags, creator_type, status, modify_time, domain_id";
 

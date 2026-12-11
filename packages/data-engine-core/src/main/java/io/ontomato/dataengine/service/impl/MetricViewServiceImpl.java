@@ -274,6 +274,7 @@ public class MetricViewServiceImpl implements MetricViewService {
 
   @Override
   public MetricView save(MetricView metric, String explanationRef, String lang, Selection publication) {
+    MetricViewForm.requireValidLengths(metric, lang, langService);
     SubjectContext actor = definitions.current();
     explainBeforePublishing(metric, explanationRef, actor, lang);
     return new TransactionTemplate(transactionManager).execute(status ->
@@ -287,6 +288,7 @@ public class MetricViewServiceImpl implements MetricViewService {
 
   @Override
   public MetricView saveAdoptedCandidate(MetricView metric, User user, String explanationRef, String lang) {
+    MetricViewForm.requireValidLengths(metric, lang, langService);
     metric.setDomainId(user.getDomainId());
     metric.setCreatedBy(user.getId());
     metric.setStatus(MetricView.STATUS_PENDING_REVIEW);

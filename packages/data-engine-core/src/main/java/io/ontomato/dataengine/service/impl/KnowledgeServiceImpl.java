@@ -11,6 +11,7 @@ import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.KnowledgeService;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OwnerRefusal;
+import io.ontomato.dataengine.service.PanelFormFields;
 import java.sql.Timestamp;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -61,6 +62,7 @@ public class KnowledgeServiceImpl implements KnowledgeService {
         knowledgeEntity.setKnowledgeText(bk);
         knowledgeEntity.setStatus(status);
         knowledgeEntity.setKnowledgeTags(listknowledgeTags);
+        validateStoredTitle(knowledgeEntity.getKnowledgeTitle(), user);
         validateStoredEnums(knowledgeEntity);
 
         knowledgeDao.insertKnowledge(knowledgeEntity.getKnowledgeID(),
@@ -120,6 +122,7 @@ public class KnowledgeServiceImpl implements KnowledgeService {
             knowledgeEntity.setCreatorType(1); //User edit
             knowledgeEntity.setModifyTime(new Date());
             knowledgeEntity.setKnowledgeTags(listknowledgeTags);
+            validateStoredTitle(knowledgeEntity.getKnowledgeTitle(), user);
             validateStoredEnums(knowledgeEntity);
 
             knowledgeDao.insertKnowledge(knowledgeEntity.getKnowledgeID(),
@@ -165,6 +168,13 @@ public class KnowledgeServiceImpl implements KnowledgeService {
                 modifyTime,
                 vector);
         return knowledge;
+    }
+
+    private void validateStoredTitle(String title, User user) {
+        BusinessConfig config = businessConfigService == null || user == null ? null : businessConfigService.get(user.getDomainId());
+        String lang = config == null || config.getLang() == null ? "en" : config.getLang();
+        PanelFormFields.requireMaxLength(
+                title, KnowledgeDao.TITLE_MAX_LENGTH, "KNOWLEDGE_TITLE_TOO_LONG", "/knowledgeTitle", langService, lang);
     }
 
     private static void validateStoredEnums(KnowledgeEntity entry) {

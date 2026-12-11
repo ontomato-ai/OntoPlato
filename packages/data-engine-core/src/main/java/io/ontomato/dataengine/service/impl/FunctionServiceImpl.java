@@ -151,6 +151,7 @@ public class FunctionServiceImpl implements FunctionService {
   @Override
     public Function save(Function function, String explanationRef, String lang, Selection publication) {
         requireEditableOperation(function);
+        FunctionForm.requireValidLengths(function, "", lang, langService);
         // Normal saves never trust explanation or lineage fields submitted in the request body.
         FunctionDefinitionWriter.clearExplanation(function);
         if (explanationRef == null || explanationRef.isBlank()) explainBeforePublishing(function, publication, lang);
@@ -487,7 +488,7 @@ public class FunctionServiceImpl implements FunctionService {
     } else {
       // Submitted values are laid over the current definition: a field a draft leaves out keeps its value.
       values = PanelFormFields.withDraft(current, values);
-      if (request.get("changedField") == null) errors = FunctionForm.fieldErrors(values);
+      if (request.get("changedField") == null) errors = FunctionForm.fieldErrors(values, lang, langService);
     }
     String readOnlyReason = null;
     if (Function.ORIGIN_SYSTEM.equals(function.getOrigin()))

@@ -651,7 +651,7 @@ public class OrganizationGovernancePanelSvc {
                 "/name",
                 copy.get("org.unit.field.name"),
                 textControl(false, 100),
-                PanelFormFields.schema("string"),
+                PanelFormFields.stringSchema(100),
                 true,
                 false,
                 null,
@@ -665,7 +665,7 @@ public class OrganizationGovernancePanelSvc {
                     "/code",
                     copy.get("org.unit.field.code"),
                     textControl(false, 255),
-                    PanelFormFields.schema("string"),
+                    PanelFormFields.stringSchema(255),
                     true,
                     false,
                     null,
@@ -692,7 +692,7 @@ public class OrganizationGovernancePanelSvc {
                 "/description",
                 copy.get("org.unit.field.description"),
                 textControl(true, 1000, 3),
-                PanelFormFields.schema("string"),
+                PanelFormFields.stringSchema(1000),
                 false,
                 false,
                 null,
@@ -716,12 +716,12 @@ public class OrganizationGovernancePanelSvc {
                 false));
 
         JSONObject bodyProperties = JSONObject.of(
-                "name", PanelFormFields.schema("string"),
+                "name", PanelFormFields.stringSchema(100),
                 "parentId", PanelFormFields.schema("string"),
-                "description", PanelFormFields.schema("string"),
+                "description", PanelFormFields.stringSchema(1000),
                 "sort", PanelFormFields.schema("integer"));
         if (!creating) {
-            bodyProperties.put("code", PanelFormFields.schema("string"));
+            bodyProperties.put("code", PanelFormFields.stringSchema(255));
         }
         JSONObject bodySchema = JSONObject.of(
                 "type", "object",
@@ -736,11 +736,23 @@ public class OrganizationGovernancePanelSvc {
     private List<ObjectNode> validateUnitForm(
             DomainOrgContext ctx, SysOrgUnit existing, JSONObject values, GovernancePanelCopy copy) {
         List<ObjectNode> errors = new ArrayList<>();
-        if (nonBlank(values.getString("name")) == null) {
+        String name = nonBlank(values.getString("name"));
+        if (name == null) {
             errors.add(fieldError("/name", "required", copy.get("org.unit.error.nameRequired")));
+        } else if (name.length() > 100) {
+            errors.add(fieldError("/name", "value_too_long", copy.format("common.error.valueTooLong", Map.of("max", 100))));
         }
-        if (existing != null && values.containsKey("code") && nonBlank(values.getString("code")) == null) {
-            errors.add(fieldError("/code", "required", copy.get("org.unit.error.codeBlank")));
+        if (existing != null && values.containsKey("code")) {
+            String code = nonBlank(values.getString("code"));
+            if (code == null) {
+                errors.add(fieldError("/code", "required", copy.get("org.unit.error.codeBlank")));
+            } else if (code.length() > 255) {
+                errors.add(fieldError("/code", "value_too_long", copy.format("common.error.valueTooLong", Map.of("max", 255))));
+            }
+        }
+        String description = values.getString("description");
+        if (description != null && description.trim().length() > 1000) {
+            errors.add(fieldError("/description", "value_too_long", copy.format("common.error.valueTooLong", Map.of("max", 1000))));
         }
         String parentId = normalizeParentId(values.getString("parentId"));
         boolean editingRoot = existing != null
@@ -805,7 +817,7 @@ public class OrganizationGovernancePanelSvc {
                 "/name",
                 copy.get("org.position.field.name"),
                 textControl(false, 100),
-                PanelFormFields.schema("string"),
+                PanelFormFields.stringSchema(100),
                 true,
                 false,
                 null,
@@ -818,7 +830,7 @@ public class OrganizationGovernancePanelSvc {
                 "/description",
                 copy.get("org.position.field.description"),
                 textControl(true, 1000),
-                PanelFormFields.schema("string"),
+                PanelFormFields.stringSchema(1000),
                 false,
                 false,
                 null,
@@ -845,8 +857,8 @@ public class OrganizationGovernancePanelSvc {
                 "type", "object",
                 "properties", JSONObject.of(
                         "orgId", PanelFormFields.schema("string"),
-                        "name", PanelFormFields.schema("string"),
-                        "description", PanelFormFields.schema("string"),
+                        "name", PanelFormFields.stringSchema(100),
+                        "description", PanelFormFields.stringSchema(1000),
                         "assigneeIds", PanelFormFields.arraySchema(PanelFormFields.schema("string"))),
                 "required", JSONArray.of("orgId", "name"));
         return describe(
@@ -858,8 +870,15 @@ public class OrganizationGovernancePanelSvc {
     private List<ObjectNode> validatePositionForm(
             DomainOrgContext ctx, String orgId, JSONObject values, GovernancePanelCopy copy) {
         List<ObjectNode> errors = new ArrayList<>();
-        if (nonBlank(values.getString("name")) == null) {
+        String name = nonBlank(values.getString("name"));
+        if (name == null) {
             errors.add(fieldError("/name", "required", copy.get("org.position.error.nameRequired")));
+        } else if (name.length() > 100) {
+            errors.add(fieldError("/name", "value_too_long", copy.format("common.error.valueTooLong", Map.of("max", 100))));
+        }
+        String description = values.getString("description");
+        if (description != null && description.trim().length() > 1000) {
+            errors.add(fieldError("/description", "value_too_long", copy.format("common.error.valueTooLong", Map.of("max", 1000))));
         }
         Set<String> directMemberIds = ctx.membershipsByOrg.getOrDefault(orgId, List.of()).stream()
                 .map(SysOrgMembership::getUserId)
