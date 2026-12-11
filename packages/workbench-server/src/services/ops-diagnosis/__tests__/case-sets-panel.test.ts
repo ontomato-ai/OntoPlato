@@ -192,6 +192,7 @@ describe("AutotestCaseSet panel reads and operations", () => {
 
     const formInvalid = await adapter.form(id, { editMode: "form", values: duplicateDraft, changedField: null });
     expect(formInvalid.errors).toEqual([
+      expect.objectContaining({ field: "/cases/0/caseId", code: "already_exists" }),
       expect.objectContaining({ field: "/cases/1/caseId", code: "already_exists" }),
     ]);
   });
@@ -322,6 +323,7 @@ describe("AutotestCaseSet panel reads and operations", () => {
       expect(invalidCases.errors).toEqual([
         expect.objectContaining({ field: "/cases/0/caseId", code: "required" }),
         expect.objectContaining({ field: "/cases/1/question", code: "required" }),
+        expect.objectContaining({ field: "/cases/1/caseId", code: "already_exists" }),
         expect.objectContaining({ field: "/cases/2/caseId", code: "already_exists" }),
         expect.objectContaining({ field: "/cases/3/caseId", code: "invalid_format" }),
       ]);
@@ -624,5 +626,59 @@ describe("AutotestCaseSet panel reads and operations", () => {
     for (const locale of locales) {
       expect(Object.keys(messages[locale]!).sort()).toEqual(enKeys);
     }
+  });
+
+  it("enforces server-owned max case set name length with localized field-level refusals (L15)", async () => {
+    const overlong = "x".repeat(201);
+    const zhHost = makeHost("domain-a", "zh-CN");
+    const createOp = globalWrite(CREATE_AUTOTEST_CASE_SET);
+    const created = await createOp.execute(zhHost, null, { name: overlong }, "intent-overlong-create");
+    expect(created).toMatchObject({
+      kind: "refusal",
+      code: "INVALID_AUTOTEST_CASE_SET",
+      errors: [expect.objectContaining({ field: "/name", code: "value_too_long", message: expect.stringContaining("200") })],
+    });
+
+    const importOp = globalWrite(IMPORT_AUTOTEST_CASE_SET);
+    const imported = await importOp.execute(
+      zhHost,
+      null,
+      { name: overlong, format: "json", content: JSON.stringify([{ caseId: "c1", question: "Q1" }]) },
+      "intent-overlong-import",
+    );
+    expect(imported).toMatchObject({
+      kind: "refusal",
+      code: "INVALID_AUTOTEST_CASE_SET",
+      errors: [expect.objectContaining({ field: "/name", code: "value_too_long", message: expect.stringContaining("200") })],
+    });
+
+    const validCreate = await createOp.execute(zhHost, null, { name: "Valid Set" }, "intent-valid-create");
+    expect(validCreate.kind).toBe("success");
+    const id = ((validCreate as Extract<typeof validCreate, { kind: "success" }>).data as { id: string }).id;
+    const saveOp = objectWrite(`${AUTOTEST_CASE_SET}.save`);
+    const saved = await saveOp.execute(
+      zhHost,
+      { kind: "object", objectType: AUTOTEST_CASE_SET, primaryKey: id },
+      { values: { name: overlong, cases: [] } },
+      "intent-overlong-save",
+    );
+    expect(saved).toMatchObject({
+      kind: "refusal",
+      code: "INVALID_AUTOTEST_CASE_SET",
+      errors: [expect.objectContaining({ field: "/name", code: "value_too_long", message: expect.stringContaining("200") })],
+    });
+
+    const addOp = globalWrite(ADD_AUTOTEST_CASE);
+    const added = await addOp.execute(
+      zhHost,
+      null,
+      { newCaseSetName: overlong, question: "Q1", judgment: "Must answer" },
+      "intent-overlong-add",
+    );
+    expect(added).toMatchObject({
+      kind: "refusal",
+      code: "INVALID_AUTOTEST_CASE",
+      errors: [expect.objectContaining({ field: "/newCaseSetName", code: "value_too_long", message: expect.stringContaining("200") })],
+    });
   });
 });

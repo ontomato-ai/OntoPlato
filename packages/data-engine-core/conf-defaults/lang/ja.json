@@ -505,7 +505,7 @@
   },
   {
     "key": "panels.objectDetail.classTableNotFound",
-    "value": "このオブジェクトタイプに対応するテーブルまたはビューがデータソースに存在しません。"
+    "value": "データソースにこのオブジェクトタイプに対応する物理テーブルまたはビューがまだ存在しません。データソースに物理テーブルを作成するか、このオブジェクトタイプを既存のテーブルまたはビューにバインドしてください。"
   },
   {
     "key": "panels.objectDetail.classColumnNotFound",
@@ -525,7 +525,7 @@
   },
   {
     "key": "panels.objectDetail.classForbidden",
-    "value": "このオブジェクトタイプを読み取る権限がありません。"
+    "value": "このオブジェクトタイプの業務データ権限がありません。管理者に連絡して、業務データポリシーで権限を付与してもらってください。"
   },
   {
     "key": "panels.objectDetail.classReadFailed",
@@ -713,7 +713,7 @@
   },
   {
     "key": "Data.dataPermission.noPermission",
-    "value": "データ権限がありません"
+    "value": "このオブジェクトタイプの業務データ権限がありません。管理者に連絡して、業務データポリシーで権限を付与してもらってください。"
   },
   {
     "key": "Data.object.notExist",

@@ -69,6 +69,59 @@
     font-size: var(--text-xs, 12px);
     line-height: var(--leading-xs, 16px);
   }
+  .ops-turn-session-picker {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    max-height: 240px;
+    border: 1px solid var(--sdk-color-primary-light-5, var(--ui-divider));
+    border-radius: var(--radius-sm, 6px);
+    background: var(--sdk-fill-color-extra-light, var(--sdk-bg-color));
+    overflow: hidden;
+  }
+  .ops-turn-session-picker-head {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--ui-divider);
+    background: var(--sdk-fill-color-light);
+  }
+  .ops-turn-session-picker-title {
+    font-size: var(--text-xs, 12px);
+    font-weight: var(--font-medium, 500);
+    color: var(--sdk-text-color-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ops-turn-session-picker-close {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm, 4px);
+    background: transparent;
+    color: var(--sdk-text-color-secondary);
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .ops-turn-session-picker-close:hover {
+    background: var(--sdk-fill-color-darker, var(--ui-divider));
+    color: var(--sdk-text-color-primary);
+  }
+  .ops-turn-session-picker-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+  }
   .ops-turn-main {
     display: flex;
     flex: 1 1 auto;
@@ -228,10 +281,21 @@
         />
       </div>
       <p v-if="searchError" class="ops-turn-search-error" role="alert">{{ searchError }}</p>
+      <div v-if="activeSessionId" class="ops-turn-session-picker" data-session-turns-picker>
+        <div class="ops-turn-session-picker-head">
+          <span class="ops-turn-session-picker-title">{{ t("panel.sessionTurnsTitle") }}</span>
+          <button
+            type="button"
+            class="ops-turn-session-picker-close"
+            :aria-label="t('panel.closeSessionTurns')"
+            @click="clearSessionTurns"
+          >×</button>
+        </div>
+        <projection slot="sessionTurns" class="ops-turn-session-picker-list"></projection>
+      </div>
       <projection
         slot="turns"
         class="ops-turn-fill"
-        @operation-done="onTurnRowOperationDone"
       ></projection>
     </aside>
 

@@ -16,10 +16,28 @@ type WorkbenchReader = {
 const workbenchReaders = new Set<WorkbenchReader>();
 let unsubscribeWorkbench: (() => void) | undefined;
 let workbenchStopTimer: ReturnType<typeof setTimeout> | undefined;
+function matchesKeyword(record: ParsedLogRecord, keyword: string): boolean {
+  const needle = keyword.trim().toLowerCase();
+  if (!needle) return true;
+  const fields = [
+    record.message,
+    record.error,
+    record.context,
+    record.correlationId,
+    record.runId,
+    record.turnKey,
+    record.taskId,
+    record.source,
+    record.logId,
+  ];
+  return fields.some((field) => typeof field === "string" && field.toLowerCase().includes(needle));
+}
+
 function matches(record: ParsedLogRecord, filter: LiveLogFilter) {
+  const recordLevel = record.level?.toLowerCase();
   return (!filter.source?.length || filter.source.includes(record.source))
-    && (!filter.level?.length || (record.level && filter.level.includes(record.level)))
-    && (!filter.keyword || record.message.toLowerCase().includes(filter.keyword.toLowerCase()));
+    && (!filter.level?.length || Boolean(recordLevel && filter.level.some((level) => level.toLowerCase() === recordLevel)))
+    && (!filter.keyword || matchesKeyword(record, filter.keyword));
 }
 function storeRecord(record: ParsedLogRecord) {
   const entry = { seq: ++sequence, record };

@@ -56,6 +56,9 @@ export const diagnosisTypes: Readonly<Record<string, OwnerObjectDeclaration>> = 
     childCollections: ["files", "evidenceRuns", "evidenceGaps"],
     reads: {
       list: { source: "type", parameterMode: "fixed", params: { search: "keyword" }, result: sdkResults.panelRecordList },
+      sessionTurns: {
+        source: "type", parameterMode: "fixed", params: { sessionId: "keyword" }, requiredParams: ["sessionId"], result: sdkResults.panelRecordList,
+      },
       record: {
         source: "object", parameterMode: "fixed", params: {}, result: sdkResults.panelRecord,
         outputs: {

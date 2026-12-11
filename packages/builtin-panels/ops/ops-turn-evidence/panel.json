@@ -28,6 +28,18 @@
           "type": "string"
         },
         "deepLink": true
+      },
+      "sessionId": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
+      "pickedSessionTurn": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:TurnEvidence"
+        }
       }
     },
     "members": {
@@ -44,18 +56,6 @@
         "operations": {
           "build": {
             "operation": "turnEvidence.build"
-          },
-          "keep": {
-            "operation": "turnEvidence.keep",
-            "target": "row"
-          },
-          "unkeep": {
-            "operation": "turnEvidence.unkeep",
-            "target": "row"
-          },
-          "delete": {
-            "operation": "turnEvidence.delete",
-            "target": "row"
           }
         },
         "config": {
@@ -68,47 +68,42 @@
           "showFooter": false,
           "emptyText": "panel.emptyList",
           "emptyHint": "panel.emptyListHint",
-          "noMatchText": "panel.noMatch",
-          "rowActions": {
-            "maxVisible": 2,
-            "items": [
-              {
-                "kind": "operation",
-                "operation": "keep",
-                "labelKey": "panel.keep",
-                "icon": "star",
-                "iconOnly": true,
-                "when": {
-                  "field": "kept",
-                  "equals": false
-                }
-              },
-              {
-                "kind": "operation",
-                "operation": "unkeep",
-                "labelKey": "panel.unkeep",
-                "icon": "star-filled",
-                "iconOnly": true,
-                "active": true,
-                "when": {
-                  "field": "kept",
-                  "equals": true
-                }
-              },
-              {
-                "kind": "operation",
-                "operation": "delete",
-                "labelKey": "panel.delete",
-                "icon": "x",
-                "iconOnly": true,
-                "tone": "danger"
-              }
-            ]
-          }
+          "noMatchText": "panel.noMatch"
         },
         "name": "Turn evidence list",
-        "description": "Compact list of collected turn evidence workspaces with inline keep/unkeep and delete row actions.",
+        "description": "Compact list of collected turn evidence workspaces for selecting a turn to inspect in the detail pane.",
         "id": "builtin-product-9d3e5b21-4c7a-4e8f-b120-7a9c3e5f1002"
+      },
+      "sessionTurns": {
+        "component": "ObjectList",
+        "type": "platform:TurnEvidence",
+        "data": {
+          "rows": {
+            "read": "sessionTurns",
+            "params": {
+              "sessionId": {
+                "state": "sessionId"
+              }
+            }
+          }
+        },
+        "state": {
+          "selected": "pickedSessionTurn"
+        },
+        "config": {
+          "layout": "list",
+          "statusField": "statusLabel",
+          "subtitleField": "turnKey",
+          "subtitleStyle": "identifier",
+          "subtitleLines": 1,
+          "searchable": false,
+          "showFooter": false,
+          "fallbackToFirst": false,
+          "emptyText": "panel.sessionTurnsEmpty"
+        },
+        "name": "Session turns",
+        "description": "Lists turns belonging to an entered session ID so the operator can pick one to collect or inspect.",
+        "id": "builtin-product-9d3e5b21-4c7a-4e8f-b120-7a9c3e5f1018"
       },
       "detailHeader": {
         "component": "ObjectHeader",
@@ -363,12 +358,15 @@
         "panel.keep": "Keep",
         "panel.unkeep": "Unkeep",
         "panel.delete": "Delete",
-        "panel.searchPlaceholder": "Enter a Turn Key (turn.[session ID].[sequence number]) to search; press Enter to collect",
+        "panel.searchPlaceholder": "Enter a Turn Key (turn.[session ID].[sequence]) or session ID; press Enter",
         "panel.emptyList": "No turn evidence workspaces",
-        "panel.emptyListHint": "Enter a Turn Key (turn.[session ID].[sequence number]) in the search box above and press Enter to collect evidence.",
+        "panel.emptyListHint": "Enter a Turn Key (turn.[session ID].[sequence]) or a session ID above and press Enter to collect evidence.",
         "panel.noMatch": "No matching turn evidence",
         "panel.selectHint": "Select a turn evidence workspace to inspect",
-        "panel.selectSubhint": "Choose an existing workspace on the left, or enter a Turn Key in the search box and press Enter to collect evidence.",
+        "panel.selectSubhint": "Choose an existing workspace on the left, or enter a Turn Key or session ID in the search box and press Enter.",
+        "panel.sessionTurnsTitle": "Session turns — click one to collect",
+        "panel.sessionTurnsEmpty": "No turns recorded in this session",
+        "panel.closeSessionTurns": "Close session turns",
         "panel.collectingHint": "Collecting turn evidence in the background. Click Refresh to check for completion.",
         "panel.diagnose": "Diagnose",
         "panel.diagnosePrefill": "Diagnose this turn evidence",
@@ -391,12 +389,15 @@
         "panel.keep": "保留",
         "panel.unkeep": "取消保留",
         "panel.delete": "删除",
-        "panel.searchPlaceholder": "输入 Turn Key（turn.[会话号].[序号]）搜索，回车采集",
+        "panel.searchPlaceholder": "输入 Turn Key（turn.[会话号].[序号]）或会话 ID，回车采集/选轮",
         "panel.emptyList": "暂无 Turn 取证",
-        "panel.emptyListHint": "在上方搜索框输入 Turn Key（turn.[会话号].[序号]）并按回车即可采集取证。",
+        "panel.emptyListHint": "在上方搜索框输入 Turn Key（turn.[会话号].[序号]）或会话 ID 并按回车即可采集取证。",
         "panel.noMatch": "没有匹配的 Turn 取证",
         "panel.selectHint": "选择一条 Turn 取证查看详情",
-        "panel.selectSubhint": "从左侧选择已有取证，或在搜索框输入 Turn Key 按回车采集新的 Turn 取证。",
+        "panel.selectSubhint": "从左侧选择已有取证，或在搜索框输入 Turn Key 或会话 ID 按回车采集新的 Turn 取证。",
+        "panel.sessionTurnsTitle": "该会话各轮（点选采集）",
+        "panel.sessionTurnsEmpty": "该会话暂无可采集的对话轮次",
+        "panel.closeSessionTurns": "关闭会话轮次列表",
         "panel.collectingHint": "正在后台采集该 Turn 的运行证据，可点击刷新查看完成状态。",
         "panel.diagnose": "诊断",
         "panel.diagnosePrefill": "诊断当前 Turn 取证",
@@ -419,12 +420,15 @@
         "panel.keep": "保留",
         "panel.unkeep": "取消保留",
         "panel.delete": "刪除",
-        "panel.searchPlaceholder": "輸入 Turn Key（turn.[會話號].[序號]）搜尋，按 Enter 採集",
+        "panel.searchPlaceholder": "輸入 Turn Key（turn.[會話號].[序號]）或會話 ID，按 Enter 採集/選輪",
         "panel.emptyList": "尚無 Turn 取證",
-        "panel.emptyListHint": "在上方搜尋框輸入 Turn Key（turn.[會話號].[序號]）並按 Enter 即可採集取證。",
+        "panel.emptyListHint": "在上方搜尋框輸入 Turn Key（turn.[會話號].[序號]）或會話 ID 並按 Enter 即可採集取證。",
         "panel.noMatch": "沒有符合的 Turn 取證",
         "panel.selectHint": "選擇一筆 Turn 取證檢視詳情",
-        "panel.selectSubhint": "從左側選擇既有取證，或在搜尋框輸入 Turn Key 按 Enter 採集新的 Turn 取證。",
+        "panel.selectSubhint": "從左側選擇既有取證，或在搜尋框輸入 Turn Key 或會話 ID 按 Enter 採集新的 Turn 取證。",
+        "panel.sessionTurnsTitle": "該會話各輪（點選採集）",
+        "panel.sessionTurnsEmpty": "該會話尚無可採集的對話輪次",
+        "panel.closeSessionTurns": "關閉會話輪次清單",
         "panel.collectingHint": "正在背景採集該 Turn 的執行證據，可點擊重新整理查看完成狀態。",
         "panel.diagnose": "診斷",
         "panel.diagnosePrefill": "診斷目前 Turn 取證",
@@ -447,12 +451,15 @@
         "panel.keep": "保持",
         "panel.unkeep": "保持を解除",
         "panel.delete": "削除",
-        "panel.searchPlaceholder": "Turn キー（turn.[セッションID].[連番]）を入力して検索、Enter で収集",
+        "panel.searchPlaceholder": "Turn キー（turn.[セッションID].[連番]）またはセッション ID を入力し Enter",
         "panel.emptyList": "Turn エビデンスがありません",
-        "panel.emptyListHint": "上の検索欄に Turn キー（turn.[セッションID].[連番]）を入力して Enter を押すとエビデンスを収集できます。",
+        "panel.emptyListHint": "上の検索欄に Turn キー（turn.[セッションID].[連番]）またはセッション ID を入力して Enter を押してください。",
         "panel.noMatch": "一致する Turn エビデンスがありません",
         "panel.selectHint": "詳細を表示する Turn エビデンスを選択してください",
-        "panel.selectSubhint": "左側から既存のワークスペースを選択するか、検索欄に Turn キーを入力して Enter で新しく収集します。",
+        "panel.selectSubhint": "左側から既存のワークスペースを選択するか、検索欄に Turn キーまたはセッション ID を入力して Enter を押します。",
+        "panel.sessionTurnsTitle": "セッションのターン（クリックして収集）",
+        "panel.sessionTurnsEmpty": "このセッションに記録されたターンはありません",
+        "panel.closeSessionTurns": "セッションターン一覧を閉じる",
         "panel.collectingHint": "この Turn のエビデンスをバックグラウンドで収集中です。更新をクリックして完了状況を確認してください。",
         "panel.diagnose": "診断",
         "panel.diagnosePrefill": "現在の Turn エビデンスを診断してください",
@@ -475,12 +482,15 @@
         "panel.keep": "Behalten",
         "panel.unkeep": "Nicht mehr behalten",
         "panel.delete": "Löschen",
-        "panel.searchPlaceholder": "Turn-Key (turn.[Sitzungs-ID].[Laufnummer]) zum Suchen eingeben, Enter zum Erfassen",
+        "panel.searchPlaceholder": "Turn-Key (turn.[Sitzungs-ID].[Laufnummer]) oder Sitzungs-ID eingeben, Enter",
         "panel.emptyList": "Keine Turn-Nachweise",
-        "panel.emptyListHint": "Geben Sie oben im Suchfeld einen Turn-Key (turn.[Sitzungs-ID].[Laufnummer]) ein und drücken Sie Enter, um Nachweise zu sammeln.",
+        "panel.emptyListHint": "Geben Sie oben einen Turn-Key (turn.[Sitzungs-ID].[Laufnummer]) oder eine Sitzungs-ID ein und drücken Sie Enter.",
         "panel.noMatch": "Keine passenden Turn-Nachweise",
         "panel.selectHint": "Wählen Sie einen Turn-Nachweis zur Prüfung aus",
-        "panel.selectSubhint": "Wählen Sie links einen vorhandenen Arbeitsbereich oder geben Sie im Suchfeld einen Turn-Key ein und drücken Sie Enter.",
+        "panel.selectSubhint": "Wählen Sie links einen Arbeitsbereich oder geben Sie im Suchfeld einen Turn-Key oder eine Sitzungs-ID ein und drücken Sie Enter.",
+        "panel.sessionTurnsTitle": "Turns der Sitzung (zum Erfassen anklicken)",
+        "panel.sessionTurnsEmpty": "Keine Turns in dieser Sitzung aufgezeichnet",
+        "panel.closeSessionTurns": "Sitzungs-Turns schließen",
         "panel.collectingHint": "Evidenz für diesen Turn wird im Hintergrund erfasst. Klicken Sie auf Aktualisieren, um den Status zu prüfen.",
         "panel.diagnose": "Diagnostizieren",
         "panel.diagnosePrefill": "Diesen Turn-Nachweis diagnostizieren",
@@ -503,12 +513,15 @@
         "panel.keep": "Conserver",
         "panel.unkeep": "Ne plus conserver",
         "panel.delete": "Supprimer",
-        "panel.searchPlaceholder": "Saisir une clé de Turn (turn.[ID de session].[numéro de séquence]) pour rechercher, Entrée pour collecter",
+        "panel.searchPlaceholder": "Clé de Turn (turn.[ID de session].[séquence]) ou ID de session, puis Entrée",
         "panel.emptyList": "Aucun espace de preuves de Turn",
-        "panel.emptyListHint": "Saisissez une clé de Turn (turn.[ID de session].[numéro de séquence]) dans la barre de recherche ci-dessus et appuyez sur Entrée pour collecter les preuves.",
+        "panel.emptyListHint": "Saisissez une clé de Turn (turn.[ID de session].[séquence]) ou un ID de session ci-dessus et appuyez sur Entrée.",
         "panel.noMatch": "Aucune preuve de Turn correspondante",
         "panel.selectHint": "Sélectionnez une preuve de Turn à examiner",
-        "panel.selectSubhint": "Choisissez un espace existant à gauche ou saisissez une clé de Turn dans la recherche et appuyez sur Entrée.",
+        "panel.selectSubhint": "Choisissez un espace à gauche ou saisissez une clé de Turn ou un ID de session et appuyez sur Entrée.",
+        "panel.sessionTurnsTitle": "Tours de la session (cliquer pour collecter)",
+        "panel.sessionTurnsEmpty": "Aucun tour enregistré dans cette session",
+        "panel.closeSessionTurns": "Fermer la liste des tours",
         "panel.collectingHint": "Collecte des preuves du Turn en cours en arrière-plan. Cliquez sur Actualiser pour vérifier l'état.",
         "panel.diagnose": "Diagnostiquer",
         "panel.diagnosePrefill": "Diagnostiquer cette preuve de Turn",
@@ -531,12 +544,15 @@
         "panel.keep": "Conserva",
         "panel.unkeep": "Rimuovi conservazione",
         "panel.delete": "Elimina",
-        "panel.searchPlaceholder": "Inserisci una chiave Turn (turn.[ID sessione].[numero progressivo]) per cercare, Invio per raccogliere",
+        "panel.searchPlaceholder": "Chiave Turn (turn.[ID sessione].[progressivo]) o ID sessione, poi Invio",
         "panel.emptyList": "Nessun workspace di evidenze Turn",
-        "panel.emptyListHint": "Inserisci una chiave Turn (turn.[ID sessione].[numero progressivo]) nella casella di ricerca in alto e premi Invio per raccogliere le evidenze.",
+        "panel.emptyListHint": "Inserisci una chiave Turn (turn.[ID sessione].[progressivo]) o un ID sessione sopra e premi Invio.",
         "panel.noMatch": "Nessuna evidenza Turn corrispondente",
         "panel.selectHint": "Seleziona un workspace di evidenze Turn da ispezionare",
-        "panel.selectSubhint": "Scegli un workspace esistente a sinistra oppure inserisci una chiave Turn nella ricerca e premi Invio.",
+        "panel.selectSubhint": "Scegli un workspace a sinistra oppure inserisci una chiave Turn o un ID sessione nella ricerca e premi Invio.",
+        "panel.sessionTurnsTitle": "Turni della sessione (clicca per raccogliere)",
+        "panel.sessionTurnsEmpty": "Nessun turno registrato in questa sessione",
+        "panel.closeSessionTurns": "Chiudi elenco turni",
         "panel.collectingHint": "Raccolta delle evidenze del Turn in corso in background. Fai clic su Aggiorna per verificare lo stato.",
         "panel.diagnose": "Diagnostica",
         "panel.diagnosePrefill": "Diagnostica le evidenze di questo Turn",
@@ -559,12 +575,15 @@
         "panel.keep": "الاحتفاظ",
         "panel.unkeep": "إلغاء الاحتفاظ",
         "panel.delete": "حذف",
-        "panel.searchPlaceholder": "أدخل مفتاح Turn‏ (turn.[معرّف الجلسة].[الرقم التسلسلي]) للبحث، واضغط Enter للجمع",
+        "panel.searchPlaceholder": "أدخل مفتاح Turn‏ (turn.[معرّف الجلسة].[الرقم التسلسلي]) أو معرّف الجلسة واضغط Enter",
         "panel.emptyList": "لا توجد مساحات عمل لأدلة Turn",
-        "panel.emptyListHint": "أدخل مفتاح Turn‏ (turn.[معرّف الجلسة].[الرقم التسلسلي]) في مربع البحث أعلاه واضغط Enter لجمع الأدلة.",
+        "panel.emptyListHint": "أدخل مفتاح Turn‏ (turn.[معرّف الجلسة].[الرقم التسلسلي]) أو معرّف الجلسة أعلاه واضغط Enter.",
         "panel.noMatch": "لا توجد أدلة Turn مطابقة",
         "panel.selectHint": "اختر مساحة عمل أدلة Turn لفحصها",
-        "panel.selectSubhint": "اختر مساحة عمل موجودة من القائمة أو أدخل مفتاح Turn في البحث واضغط Enter لجمع أدلة لمفتاح جديد.",
+        "panel.selectSubhint": "اختر مساحة عمل موجودة من القائمة أو أدخل مفتاح Turn أو معرّف جلسة في البحث واضغط Enter.",
+        "panel.sessionTurnsTitle": "جولات الجلسة (انقر للجمع)",
+        "panel.sessionTurnsEmpty": "لا توجد جولات مسجلة في هذه الجلسة",
+        "panel.closeSessionTurns": "إغلاق قائمة جولات الجلسة",
         "panel.collectingHint": "جارٍ جمع أدلة هذا الـ Turn في الخلفية. انقر على تحديث للتحقق من اكتمال الجمع.",
         "panel.diagnose": "تشخيص",
         "panel.diagnosePrefill": "شخّص أدلة Turn الحالية",

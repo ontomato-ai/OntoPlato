@@ -505,7 +505,7 @@
   },
   {
     "key": "panels.objectDetail.classTableNotFound",
-    "value": "Die zugehörige Tabelle oder Sicht für diesen Objekttyp existiert in der Datenquelle nicht."
+    "value": "Die physische Tabelle oder Sicht für diesen Objekttyp existiert in der Datenquelle noch nicht. Erstellen Sie die physische Tabelle in der Datenquelle oder binden Sie diesen Objekttyp an eine vorhandene Tabelle oder Sicht."
   },
   {
     "key": "panels.objectDetail.classColumnNotFound",
@@ -525,7 +525,7 @@
   },
   {
     "key": "panels.objectDetail.classForbidden",
-    "value": "Sie haben keine Berechtigung, diesen Objekttyp zu lesen."
+    "value": "Sie haben keine Geschäftsdatenberechtigung für diesen Objekttyp. Wenden Sie sich an einen Administrator, um den Zugriff in einer Geschäftsdatenrichtlinie zu gewähren."
   },
   {
     "key": "panels.objectDetail.classReadFailed",
@@ -713,7 +713,7 @@
   },
   {
     "key": "Data.dataPermission.noPermission",
-    "value": "Sie haben keine Datenberechtigung"
+    "value": "Sie haben keine Geschäftsdatenberechtigung für diesen Objekttyp. Wenden Sie sich an einen Administrator, um den Zugriff in einer Geschäftsdatenrichtlinie zu gewähren."
   },
   {
     "key": "Data.object.notExist",

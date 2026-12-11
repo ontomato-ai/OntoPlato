@@ -16,6 +16,8 @@ import { autotestConfig } from "../config";
 
 export class InvalidCaseSetImport extends Error {}
 
+export const CASE_SET_NAME_MAX_LENGTH = 200;
+
 const logger = createLogger("autotest:cases");
 
 function caseSetsDir(): string {

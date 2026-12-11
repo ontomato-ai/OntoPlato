@@ -950,4 +950,134 @@ describe("Observe and Autotest panel owner reads and operations", () => {
       expect(Object.keys(messages[locale]!).sort()).toEqual(enKeys);
     }
   });
+
+  it("localizes TurnEvidence read errors (L6) and lists session turns for session ID lookup (L7)", async () => {
+    const zhAdapter = turnEvidenceReads({ domainId: "domain-a", userId: "user-1" }, "zh-CN");
+    const enAdapter = turnEvidenceReads({ domainId: "domain-a", userId: "user-1" }, "en");
+
+    await expect(zhAdapter.record("not-a-turn-key")).rejects.toMatchObject({
+      status: 400,
+      message: expect.stringContaining("Turn 键无效"),
+    });
+    await expect(enAdapter.record("not-a-turn-key")).rejects.toMatchObject({
+      status: 400,
+      message: expect.stringContaining("Invalid Turn key"),
+    });
+
+    const missingKey = "turn.missing-session.1";
+    await expect(zhAdapter.record(missingKey)).rejects.toMatchObject({
+      status: 404,
+      message: expect.stringContaining("未找到对应的 Turn 证据工作区"),
+    });
+
+    const sessionId = "11111111-1111-4111-8111-111111111111";
+    const collectedKey = `turn.${sessionId}.1`;
+    saveManifest(collectedKey, {
+      workspaceId: collectedKey,
+      turnKey: collectedKey,
+      domainId: "domain-a",
+      question: "Cached first question",
+      status: "completed",
+      createdAt: "2026-12-11T00:00:00.000Z",
+    });
+    await expect(zhAdapter.file(collectedKey, "missing.txt")).rejects.toMatchObject({
+      status: 404,
+      message: expect.stringContaining("未找到对应的证据文件"),
+    });
+
+    const domainSessionSpy = vi.spyOn(assistantStore, "domainSession").mockImplementation(async (id, domainId) => {
+      if (id === sessionId && domainId === "domain-a") {
+        return {
+          id: sessionId,
+          domain_id: "domain-a",
+          owner_id: "user-1",
+          agent_id: "agent-1",
+          workspace_id: null,
+          title: "Session",
+          origin: "user",
+          latest_run_id: "run-2",
+          application_id: null,
+          created_at: new Date("2026-12-11T00:00:00.000Z"),
+          updated_at: new Date("2026-12-11T00:01:00.000Z"),
+        };
+      }
+      throw new HttpError(404, "Conversation not found", "NOT_FOUND");
+    });
+    const turnsSpy = vi.spyOn(assistantStore, "turns").mockResolvedValue([
+      {
+        id: "run-1",
+        session_id: sessionId,
+        request_seq: 1,
+        retrieval_scope_id: null,
+        governance_record_id: null,
+        input_hash: "h1",
+        class_names: [],
+        admitted: true,
+        settled: true,
+        quality_pending: false,
+        created_at: new Date("2026-12-11T00:00:10.000Z"),
+      } as TurnRow,
+      {
+        id: "run-2",
+        session_id: sessionId,
+        request_seq: 2,
+        retrieval_scope_id: null,
+        governance_record_id: null,
+        input_hash: "h2",
+        class_names: [],
+        admitted: true,
+        settled: true,
+        quality_pending: false,
+        created_at: new Date("2026-12-11T00:01:10.000Z"),
+      } as TurnRow,
+    ]);
+    const runMessagesSpy = vi.spyOn(RuntimeClient.prototype, "runMessages").mockResolvedValue([
+      { runId: "run-1", messages: [{ message: { role: "user", content: "First question" } }] },
+      { runId: "run-2", messages: [{ message: { role: "user", content: "Second question" } }] },
+    ] as unknown as RuntimeRunMessages);
+
+    const rows = await zhAdapter.sessionTurns(sessionId);
+    expect(rows.map((row) => ({
+      key: row.primaryKey,
+      label: row.label,
+      collected: row.fields.collected,
+      statusLabel: row.fields.statusLabel,
+    }))).toEqual([
+      { key: `turn.${sessionId}.2`, label: "Second question", collected: false, statusLabel: "未采集" },
+      { key: `turn.${sessionId}.1`, label: "First question", collected: true, statusLabel: "已完成" },
+    ]);
+
+    // Missing session or invalid UUID yields localized 404.
+    await expect(zhAdapter.sessionTurns("22222222-2222-4222-8222-222222222222")).rejects.toMatchObject({
+      status: 404,
+      message: expect.stringContaining("未找到对应的会话"),
+    });
+
+    // Runtime history failure degrades gracefully to cached question / turnKey.
+    runMessagesSpy.mockRejectedValueOnce(new Error("runtime pruned"));
+    const fallbackRows = await enAdapter.sessionTurns(sessionId);
+    expect(fallbackRows.map((row) => row.label)).toEqual([
+      `turn.${sessionId}.2`,
+      "Cached first question",
+    ]);
+
+    domainSessionSpy.mockRestore();
+    turnsSpy.mockRestore();
+    runMessagesSpy.mockRestore();
+  });
+
+  it("removes duplicated row actions from ops-turn-evidence and ops-autotest-results left lists and keeps sessionTurns wired", () => {
+    const turnDesc = JSON.parse(fs.readFileSync(path.resolve(builtinPanelDir("ops-turn-evidence"), "panel.json"), "utf8"));
+    expect(Object.keys(turnDesc.manifest.members.turns.operations)).toEqual(["build"]);
+    expect(turnDesc.manifest.members.turns.config.rowActions).toBeUndefined();
+    expect(turnDesc.manifest.members.sessionTurns).toMatchObject({
+      component: "ObjectList",
+      type: TURN_EVIDENCE,
+      data: { rows: { read: "sessionTurns", params: { sessionId: { state: "sessionId" } } } },
+    });
+
+    const resultsDesc = JSON.parse(fs.readFileSync(path.resolve(builtinPanelDir("ops-autotest-results"), "panel.json"), "utf8"));
+    expect(resultsDesc.manifest.members.runs.operations).toBeUndefined();
+    expect(resultsDesc.manifest.members.runs.config.rowActions).toBeUndefined();
+  });
 });

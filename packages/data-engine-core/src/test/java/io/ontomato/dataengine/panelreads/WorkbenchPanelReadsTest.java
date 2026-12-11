@@ -1335,4 +1335,48 @@ class WorkbenchPanelReadsTest {
         verify(identity).verifyWorkbenchPanelViewer();
         verifyNoInteractions(authorization, applications, handler);
     }
+
+    @Test
+    void backendLogsKeywordFilterMatchesMessageStackModuleAndIdentifiers() throws Exception {
+        var store = mock(ServiceLogStore.class);
+        Map<String, Object> rowRecord = new LinkedHashMap<>();
+        rowRecord.put("id", "00000000-0000-4000-8000-000000000010");
+        rowRecord.put("time", "2026-12-11T01:00:00.000Z");
+        rowRecord.put("level", "ERROR");
+        rowRecord.put("module", "ontology.query.Planner");
+        rowRecord.put("instanceId", "ontology-node-7");
+        rowRecord.put("correlationId", "corr-alpha-77");
+        rowRecord.put("runId", "run-beta-88");
+        rowRecord.put("sessionId", "sess-gamma-99");
+        rowRecord.put("line", ServiceLogFormat.line(ServiceLogFormat.normalize(new LinkedHashMap<>(Map.ofEntries(
+            Map.entry("time", "2026-12-11T01:00:00.000Z"),
+            Map.entry("level", "ERROR"),
+            Map.entry("id", "00000000-0000-4000-8000-000000000010"),
+            Map.entry("service", "ontology"),
+            Map.entry("module", "ontology.query.Planner"),
+            Map.entry("instanceId", "ontology-node-7"),
+            Map.entry("correlationId", "corr-alpha-77"),
+            Map.entry("domainId", "d"),
+            Map.entry("userId", "u"),
+            Map.entry("runId", "run-beta-88"),
+            Map.entry("sessionId", "sess-gamma-99"),
+            Map.entry("kind", "app"),
+            Map.entry("message", "Execution aborted"),
+            Map.entry("stack", "IllegalStateException: MissingIndexException at Planner.java:19")
+        )))));
+        var batch = new ServiceLogStore.ResumeBatch(
+            List.of(new ServiceLogStore.ResumeRow(rowRecord)),
+            null, "pos-1", "pos-1", false);
+        when(store.readResumeBatch(any(), anyInt(), anyMap())).thenReturn(batch);
+
+        WorkbenchPanelRead read = backendLogRead(store);
+        for (String keyword : List.of("aborted", "missingindexexception", "planner", "corr-alpha-77", "run-beta-88", "sess-gamma-99")) {
+            var matched = read.appendHandler().append(subject, Map.of("source", "backend", "level", "error", "keyword", keyword), null);
+            assertEquals(1, matched.items().size());
+        }
+        var unmatchedKeyword = read.appendHandler().append(subject, Map.of("source", "backend", "keyword", "does-not-exist"), null);
+        assertEquals(0, unmatchedKeyword.items().size());
+        var unmatchedLevel = read.appendHandler().append(subject, Map.of("source", "backend", "level", "info"), null);
+        assertEquals(0, unmatchedLevel.items().size());
+    }
 }

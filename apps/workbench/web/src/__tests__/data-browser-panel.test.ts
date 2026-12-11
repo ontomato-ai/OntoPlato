@@ -148,6 +148,8 @@ interface HarnessOptions {
   overviewFailures?: readonly string[];
   overviewGroups?: readonly Record<string, unknown>[];
   overviewNodes?: readonly Record<string, unknown>[];
+  overviewResponse?: Record<string, unknown>;
+  instanceTableResponse?: Record<string, unknown>;
   graphSearchClasses?: readonly Record<string, unknown>[];
 }
 
@@ -242,6 +244,7 @@ function mountBrowserRoute(options: HarnessOptions = {}) {
     });
 
     if (member === "instanceGraph" && request.dataName === "overview") {
+      if (options.overviewResponse) return options.overviewResponse;
       return {
         status: "ready",
         value: {
@@ -417,6 +420,7 @@ function mountBrowserRoute(options: HarnessOptions = {}) {
       };
     }
     if (member === "instanceTable") {
+      if (options.instanceTableResponse) return options.instanceTableResponse;
       return {
         status: "ready",
         value: {
@@ -1093,7 +1097,7 @@ describe("builtin-product-data-browser panel", () => {
   });
 
   it("isolates failed object types, labels them as Read failed with reasons instead of 0, and states totals exclude failed types", async () => {
-    const missingTableReason = "The backing table or view for this object type does not exist in the data source.";
+    const missingTableReason = "The physical table or view for this object type does not exist in the data source yet. Create the physical table in the data source, or bind this object type to an existing table or view.";
     const route = mountBrowserRoute({
       overviewNodeCount: 17,
       overviewComplete: false,
@@ -1187,7 +1191,7 @@ describe("builtin-product-data-browser panel", () => {
   });
 
   it("never renders 0 instances or empty state when every object type fails to read", async () => {
-    const missingTableReason = "The backing table or view for this object type does not exist in the data source.";
+    const missingTableReason = "The physical table or view for this object type does not exist in the data source yet. Create the physical table in the data source, or bind this object type to an existing table or view.";
     const route = mountBrowserRoute({
       overviewNodeCount: 0,
       overviewComplete: false,
@@ -1211,6 +1215,62 @@ describe("builtin-product-data-browser panel", () => {
       });
     } finally {
       app.unmount();
+    }
+  });
+
+  it("displays the owner's missing-table guidance verbatim in table mode without overwriting by error code", async () => {
+    const missingTableHint = "The physical table or view for this object type does not exist in the data source yet. Create the physical table in the data source, or bind this object type to an existing table or view.";
+    const route = mountBrowserRoute({
+      instanceTableResponse: {
+        status: "error",
+        code: "CLASS_TABLE_NOT_FOUND",
+        message: missingTableHint,
+      },
+    });
+    const { app, element } = await route.open(`${dataBrowserUse.path}?viewMode=table&selectedClass=${OBJECT_TYPE}~Order`);
+    try {
+      await vi.waitFor(() => {
+        const alert = element.querySelector('[role="alert"]');
+        expect(alert?.textContent?.trim()).toBe(missingTableHint);
+        expect(alert?.textContent).not.toContain("CLASS_TABLE_NOT_FOUND");
+      });
+    } finally {
+      app.unmount();
+    }
+  });
+
+  it("displays the owner's business-data-permission guidance verbatim in table mode and graph mode", async () => {
+    const permissionHint = "You do not have business data permission for this object type. Please contact an administrator to grant access in a business data policy.";
+    const tableRoute = mountBrowserRoute({
+      instanceTableResponse: {
+        status: "forbidden",
+        reason: permissionHint,
+      },
+    });
+    const tableMounted = await tableRoute.open(`${dataBrowserUse.path}?viewMode=table&selectedClass=${OBJECT_TYPE}~Order`);
+    try {
+      await vi.waitFor(() => {
+        const forbiddenState = tableMounted.element.querySelector('[data-state="forbidden"]');
+        expect(forbiddenState?.textContent?.trim()).toBe(permissionHint);
+      });
+    } finally {
+      tableMounted.app.unmount();
+    }
+
+    const graphRoute = mountBrowserRoute({
+      overviewResponse: {
+        status: "forbidden",
+        reason: permissionHint,
+      },
+    });
+    const graphMounted = await graphRoute.open(dataBrowserUse.path);
+    try {
+      await vi.waitFor(() => {
+        const forbiddenGraph = graphMounted.element.querySelector('[data-graph-state="forbidden"]');
+        expect(forbiddenGraph?.textContent?.trim()).toBe(permissionHint);
+      });
+    } finally {
+      graphMounted.app.unmount();
     }
   });
 });
