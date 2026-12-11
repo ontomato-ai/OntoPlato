@@ -193,13 +193,13 @@
         <projection slot="headerTitle" :values="{ fallbackTitle: selectedKey || t('panel.name') }"></projection>
       </template>
       <template v-if="recordReady" #actions>
-        <sdk-button v-if="openPath" @click="openApplication">
+        <entry-link v-if="openPath" appearance="button" :to="openPath" hide-when-unavailable @navigate="openApplication">
           <span>{{ t('action.openApp') }}</span>
           <svg class="apps-inline-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M5 11 11 5" />
             <path d="M6 5h5v5" />
           </svg>
-        </sdk-button>
+        </entry-link>
         <sdk-button v-if="canCopy" @click="openCopyDialog">{{ t('action.copy') }}</sdk-button>
         <projection slot="deleteApp" @done="onDeleteDone"></projection>
       </template>
@@ -270,9 +270,17 @@
         <div v-if="entryTotal !== null || canEditEntries || canReadPolicies" class="apps-table-bar">
           <span class="apps-muted">{{ entryTotal !== null ? t('entries.count', { count: entryTotal }) : '' }}</span>
           <div class="apps-table-bar-actions">
-            <sdk-button v-if="canReadPolicies" size="small" data-action="manage-entry-grants" @click="openEntryPolicyGrants">
+            <entry-link
+              v-if="canReadPolicies"
+              appearance="button"
+              button-size="small"
+              :to="entryPolicyGrantsPath"
+              hide-when-unavailable
+              data-action="manage-entry-grants"
+              @navigate="openEntryPolicyGrants"
+            >
               {{ t('permissions.manageEntries') }}
-            </sdk-button>
+            </entry-link>
             <template v-if="canEditEntries">
               <sdk-button v-if="!entriesBulkMode" size="small" type="primary" @click="openAddEntry">
                 {{ t('entries.add') }}
@@ -365,12 +373,28 @@
               <p class="apps-muted">{{ t('permissions.entryAccessHint') }}</p>
             </div>
             <div class="apps-table-bar-actions">
-              <sdk-button size="small" type="primary" plain data-action="open-entry-policy-grants" @click="openEntryPolicyGrants">
+              <entry-link
+                appearance="button"
+                button-size="small"
+                button-type="primary"
+                :to="entryPolicyGrantsPath"
+                hide-when-unavailable
+                data-action="open-entry-policy-grants"
+                @navigate="openEntryPolicyGrants"
+              >
                 {{ t('permissions.manageEntries') }}
-              </sdk-button>
-              <sdk-button v-if="domainPolicyId" size="small" data-action="open-all-policies" @click="openAllPolicies">
+              </entry-link>
+              <entry-link
+                v-if="domainPolicyId"
+                appearance="button"
+                button-size="small"
+                to="/permissions/policies"
+                hide-when-unavailable
+                data-action="open-all-policies"
+                @navigate="openAllPolicies"
+              >
                 {{ t('permissions.allPolicies') }}
-              </sdk-button>
+              </entry-link>
             </div>
           </div>
         </section>

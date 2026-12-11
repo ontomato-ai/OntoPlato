@@ -387,6 +387,7 @@
             </div>
             <projection
               slot="membersList"
+              :values="{ rowActions: memberRowActions }"
               @navigate="onMemberNavigate"
               @row-action="onMemberRowAction"
             >

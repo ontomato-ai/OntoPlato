@@ -2,6 +2,7 @@ import { computed, nextTick, ref, shallowRef, watch } from "vue";
 import {
   mountPanel,
   panelAddress,
+  useCanOpenEntry,
   usePanelBack,
   usePanelContext,
   usePanelNarrow,
@@ -573,6 +574,11 @@ await mountPanel({
     }
 
     /** Asks for this type's instances: the outer panel takes the request when it bound the output, else this panel goes. */
+    const canOpenEntry = useCanOpenEntry();
+    const canExploreInstances = computed(() =>
+      Boolean(objectReady.value && (instance.isOutputBound("exploreTypeRequest") || canOpenEntry("/browser/data"))),
+    );
+
     function exploreInstances() {
       const target = requestedObject.value;
       if (!target) return;
@@ -642,6 +648,7 @@ await mountPanel({
       directoryPath,
       openModeling: () => followAddress(modelingPath.value),
       openDirectory: () => followAddress(directoryPath.value),
+      canExploreInstances,
       exploreInstances,
       navigationError,
       productGraphOpen,

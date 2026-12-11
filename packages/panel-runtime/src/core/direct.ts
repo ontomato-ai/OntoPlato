@@ -12,6 +12,7 @@ import { directOwnerRead, type DirectProjectionData } from "@ontomato/contracts/
 import type { ApplicationEntryMenu, CurrentApplicationEntry, DirectProjection } from "@ontomato/contracts/product-panels";
 import type { PanelCurrentUser, ProductPanelLiveReadItem, ProductPanelNestedReadRequest, ProductPanelReadRequest, ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import { isDomainComponentId } from "@ontomato/contracts/product-record-id";
+import { canOpenEntryAddress } from "../host-ports";
 import { getPanelSdkCatalog } from "../sdk-catalog";
 import { createPanelInstance, type PanelInstance, type PanelInstanceOptions, type PanelOperationCompletion, type PublisherPath } from "./instance";
 import type { ComponentPackageReader } from "./component-packages";
@@ -103,6 +104,8 @@ export interface DirectPanelInstanceOptions extends Omit<PanelInstanceOptions, "
    * comes as `PanelNavigationRefused`, which nobody need say again.
    */
   navigate(address: string): Promise<void>;
+  /** Optional synchronous, reactive check of whether a platform entry address can be opened by the current reader. */
+  canOpenEntry?(address: string): boolean;
   /**
    * Leaves the current detail panel by stepping back one browser history entry when an in-platform previous page
    * exists, otherwise navigating to `fallback`. Defaults to `navigate(fallback)` when omitted.
@@ -249,6 +252,8 @@ export interface DirectPanelInstance extends PanelInstance {
   expandPageComposer(entry: PageComposerRequest, click?: MouseEvent): void | Promise<void>;
   /** Opens one of the platform's addresses, or says on the page why it cannot (see the options). */
   navigate(address: string): Promise<void>;
+  /** Synchronous, reactive check of whether a platform entry address can be opened by the current reader. */
+  canOpenEntry(address: string): boolean;
   /** Leaves the current detail panel using browser history when an in-platform previous page exists, else `fallback`. */
   navigateBack(fallback: string): Promise<void>;
   /** The member's projection, read once for this instance: its fixed one, or the one the panel's state chose. */
@@ -771,6 +776,7 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
       await options.expandPageComposer(entry);
     },
     navigate: options.navigate,
+    canOpenEntry: (address: string) => (options.canOpenEntry ? options.canOpenEntry(address) : canOpenEntryAddress(address)),
     navigateBack: (fallback: string) => (options.navigateBack ? options.navigateBack(fallback) : options.navigate(fallback)),
     projectionOf(member: string) {
       let found = projections.get(member);
@@ -1394,6 +1400,7 @@ export function directPanelContext(instance: DirectPanelInstance): PanelContext 
     // The member's projection is the platform's own record here: its declared entry goes to the page's composer as it is.
     expandPageComposer: async (entry, click) => instance.expandPageComposer(entry, click),
     navigate: (address) => instance.navigate(address),
+    canOpenEntry: (address) => instance.canOpenEntry(address),
     navigateBack: (fallback) => instance.navigateBack(fallback),
     notify: (message) => instance.notify(message),
     // A member here reads through the instance's own port; nothing asks the context for it.

@@ -123,15 +123,18 @@ final class WorkbenchPanelReads {
         return new LocateResult(viewer, locations);
     }
 
-    /** Admits an entry using the same registration and entry-decision function as panel member reads. */
+    /** Admits an entry using the application catalog owner's single entry-openability decision. */
     AdmitEntryResult admitEntry(AdmitEntry request, SubjectContext subject, Viewer viewer) {
         if (blank(request.applicationId()) || blank(request.useId()))
             throw badRequest("An applicationId and useId are required");
-        var placements = new PlacementAdmissions(applications.panelReadRegistrations(subject.identity().domainId()),
-            new ConcurrentHashMap<>());
-        var admission = admitEntryPlacement(subject, request.applicationId(), request.useId(), placements, false);
-        if (admission.refusal() != null)
-            return new AdmitEntryResult(viewer, admission.refusal().status(), admission.refusal().code(), admission.refusal().error());
+        var decision = applications.admitOpenableEntry(request.applicationId(), request.useId(), subject);
+        if (!decision.allowed()) {
+            return new AdmitEntryResult(
+                viewer,
+                decision.unavailable() ? Status.EMPTY : Status.FORBIDDEN,
+                decision.code(),
+                decision.reason());
+        }
         return new AdmitEntryResult(viewer, Status.READY, null, null);
     }
 

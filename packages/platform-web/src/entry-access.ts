@@ -48,13 +48,83 @@ export function installCatalogueEntryGuard(router: Router, access = catalogueEnt
   });
 }
 
+/**
+ * Normalize a platform address to its bare entry path (without query, fragment, or trailing slash).
+ * Returns `null` for blank or non-local addresses.
+ */
+export function normalizeEntryAddress(address: string): string | null {
+  const trimmed = address.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//")) return null;
+  const withoutHash = trimmed.split("#", 1)[0] ?? "";
+  const bare = withoutHash.split("?", 1)[0] ?? "";
+  if (!bare.startsWith("/")) return null;
+  const normalized = bare.length > 1 && bare.endsWith("/") ? bare.slice(0, -1) : bare;
+  return panelUsePath(normalized);
+}
+
+function collectOpenableEntryPaths(): Set<string> {
+  const catalogue = useApplicationCatalog();
+  const paths = new Set<string>();
+  for (const app of catalogue.applications.value) {
+    for (const entryPath of app.entryPaths ?? []) {
+      const normalized = normalizeEntryAddress(entryPath);
+      if (normalized) paths.add(normalized);
+    }
+    const rootPath = normalizeEntryAddress(app.entry.path);
+    if (rootPath) paths.add(rootPath);
+    if (app.entry.home) {
+      const homePath = normalizeEntryAddress(app.entry.home);
+      if (homePath) paths.add(homePath);
+    }
+  }
+  return paths;
+}
+
+const openableEntryPaths = computed<ReadonlySet<string>>(collectOpenableEntryPaths);
+
+/**
+ * Synchronous, reactive check of whether the current reader can open a platform entry address,
+ * backed directly by the loaded navigation catalogue (`entryPaths`). When a router is supplied,
+ * legacy redirect routes (such as `/browser/data/:className`) are resolved to their target entry path first.
+ */
+export function canOpenEntry(address: string, router?: Router): boolean {
+  const normalized = normalizeEntryAddress(address);
+  if (!normalized) return false;
+  const catalogue = useApplicationCatalog();
+  // Before the navigation catalogue has loaded (or in isolated tests that only seed a partial app without entryPaths),
+  // leave links interactive. Once navigation finishes (even empty) or any app supplies entryPaths, enforce strictly.
+  const hasNavigationEntries = catalogue.applications.value.some((app) => Array.isArray(app.entryPaths));
+  if (catalogue.loading.value && !hasNavigationEntries) return true;
+  const paths = openableEntryPaths.value;
+  if (paths.has(normalized)) return true;
+  if (router) {
+    const resolved = router.resolve(address);
+    const redirected = resolved.path ? normalizeEntryAddress(resolved.path) : null;
+    if (redirected && redirected !== normalized && paths.has(redirected)) return true;
+    const leaf = resolved.matched[resolved.matched.length - 1];
+    if (leaf?.redirect) {
+      const target = typeof leaf.redirect === "function" ? leaf.redirect(resolved, router.currentRoute.value) : leaf.redirect;
+      const targetPath = typeof target === "string"
+        ? target
+        : target && typeof target === "object" && "path" in target && typeof target.path === "string"
+          ? target.path
+          : null;
+      const targetNormalized = targetPath ? normalizeEntryAddress(targetPath) : null;
+      if (targetNormalized && paths.has(targetNormalized)) return true;
+    }
+  }
+  return false;
+}
+
 export function catalogueEntryAccess(): PlatformAccess {
   const catalogue = useApplicationCatalog();
-  const paths = computed(() => new Set(catalogue.applications.value.flatMap(app => app.entryPaths!.map(panelUsePath))));
   return {
     get ready() { return !catalogue.loading.value; },
     get error() { return catalogue.error.value; },
-    canEnter: path => paths.value.has(panelUsePath(path)),
+    canEnter: path => {
+      const normalized = normalizeEntryAddress(path);
+      return normalized !== null && openableEntryPaths.value.has(normalized);
+    },
     async verifyEntry(path) {
       verifiedForNavigation = null;
       const normalized = panelUsePath(path);

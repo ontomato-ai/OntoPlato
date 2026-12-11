@@ -10,6 +10,7 @@ import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.*;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import java.util.Map;
 import java.util.Objects;
@@ -36,6 +37,8 @@ final class EntryAuthorizationFixture {
             return new Decision(admitted, admitted ? null : "ENTRY_FORBIDDEN", admitted ? null : "Entry denied");
         });
         when(authorization.decide(any(), any(ObjectAccess.class))).thenReturn(new Decision(false, "OBJECT_FORBIDDEN", "Edit denied"));
+        when(authorization.readObjectRanges(any(), org.mockito.ArgumentMatchers.eq(Kind.PANEL), any()))
+            .thenReturn(Map.of(Verb.USE, new ObjectVisibilityRange(true, null, Set.of(), true)));
         return authorization;
     }
 

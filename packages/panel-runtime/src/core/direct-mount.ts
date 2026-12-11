@@ -27,7 +27,7 @@ import PanelMember from "./PanelMember.vue";
  * member's data through the host's one read port.
  */
 
-export interface DirectPanelMountOptions extends Pick<DirectPanelInstanceOptions, "read" | "observe" | "confirmOperation" | "translate" | "expandPageComposer" | "navigate" | "currentUser" | "localDrafts"> {
+export interface DirectPanelMountOptions extends Pick<DirectPanelInstanceOptions, "read" | "observe" | "confirmOperation" | "translate" | "expandPageComposer" | "navigate" | "canOpenEntry" | "currentUser" | "localDrafts"> {
   manifest: PanelManifest;
   run: DirectPanelRun;
   /** The platform's request path, as the reader: projection records and the coordinator's operations. */
@@ -102,6 +102,7 @@ export function mountDirectPanel(options: DirectPanelMountOptions): DirectPanelM
       confirmOperation: options.confirmOperation,
       expandPageComposer: options.expandPageComposer,
       navigate: options.navigate,
+      ...(options.canOpenEntry ? { canOpenEntry: options.canOpenEntry } : {}),
       ...(run.navigateBack ? { navigateBack: (fallback: string) => run.navigateBack!(fallback, options.navigate) } : {}),
       nested: options.nested,
       ...(run.currentEntry ? { currentEntry: run.currentEntry } : {}),
