@@ -79,6 +79,7 @@ it("uses a stable file-backed batch identity and never restarts it while reading
   });
   const result=await application.start(request,context);
   expect(result.handle).toEqual({batchId:`run-${request.runId}`});
+  expect(result.resultLink).toEqual({appId:"operations",path:`/ops/results?selected=run-${request.runId}`});
   expect(mocks.start.mock.calls[0][0]).toMatchObject({apiKey:"internal",rounds:1,domainId:"sales",userId:"alice",schedule:{platformRunId:request.runId,creatorId:"alice"}});
   await application.start(request,context);
   await application.status({taskId:request.taskId,runId:request.runId,owner,handle:result.handle});

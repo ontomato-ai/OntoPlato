@@ -14,12 +14,14 @@ vi.mock("../knowledge", async importOriginal => ({ ...await importOriginal<Recor
 const doc = { id: "doc-1", title: "Inspection guide", space_id: "space-1", document_type: "manual", state: "active", owner_id: "reader", revision: 1, current_version_id: "v1" };
 const requests: { path: string; options?: RequestInit }[] = [];
 let mockDocumentPayload: Record<string, unknown> | undefined;
+let mockIngestions: Record<string, unknown>[] = [];
 let mockErrorResponse: { path: string; status: number; body: Record<string, unknown> } | undefined;
 let wrapper: VueWrapper | undefined;
 
 beforeEach(() => {
   requests.length = 0;
   mockDocumentPayload = undefined;
+  mockIngestions = [];
   mockErrorResponse = undefined;
   vi.stubGlobal("fetch", vi.fn(async (input: string, options?: RequestInit) => {
     const path = String(input); requests.push({ path, options });
@@ -27,6 +29,7 @@ beforeEach(() => {
       return { ok: false, status: mockErrorResponse.status, json: async () => mockErrorResponse!.body };
     }
     const value = path.endsWith("/spaces") ? [{ id: "space-1", title: "Knowledge space" }]
+      : path.includes("/ingestions?") ? mockIngestions
       : path.includes("/documents?") ? [doc]
       : path.endsWith("/documents/doc-1") ? (mockDocumentPayload ?? { document: doc, versions: [{ id: "v1", version_no: 1, filename: "guide.md", parse_revision: 1, processing_state: "indexed" }], passages: [{ id: "p1", document_id: "doc-1", version_id: "v1", parse_revision: 1, ordinal: 1, text: "Inspect the pump weekly.", location: '{"startLine":1,"endLine":2}', heading_path: '["Inspection"]' }], mentions: [{ id: "m1", passage_id: "p1", target_class: "Pump", target_id: "P-1", state: "proposed" }], assertions: [] })
       : path.endsWith("/object-options") ? { items: [] }
@@ -48,6 +51,26 @@ async function render(path = "/episteme?view=documents", locale = "en") {
 function button(label: string) { return wrapper!.findAll("button").find(item => item.text().trim() === label)!; }
 
 describe("Episteme user workflows", () => {
+  it("opens processing history from the document workspace instead of the navigation", async () => {
+    await render();
+    expect(wrapper!.getComponent(KnowledgeWorkspaceNav).text()).not.toContain("Document processing");
+    await button("Processing progress").trigger("click"); await flushPromises();
+    expect(document.querySelector(".episteme-tasks")?.textContent).toContain("No processing history");
+  });
+
+  it("shows running and failed progress beside documents and opens the existing task details", async () => {
+    mockIngestions = [
+      { id: "run-failed", documentId: doc.id, state: "failed", title: doc.title, error: "Cannot parse document", completedSteps: 0, totalSteps: 4 },
+      { id: "run-active", documentId: "doc-2", state: "running", stage: "s2", title: "New inspection", completedSteps: 1, totalSteps: 4 },
+    ];
+    const router = await render();
+    expect(button("Processing 1 · Processing failed 1")).toBeDefined();
+    await wrapper!.get(".document-processing").trigger("click"); await flushPromises();
+    expect(router.currentRoute.value.query.documentId).toBeUndefined();
+    expect(document.querySelector(".episteme-tasks")?.textContent).toContain("Cannot parse document");
+    expect(document.querySelector(".episteme-tasks")?.textContent).toContain("New inspection");
+  });
+
   it("keeps the inquiry draft while opening a workspace and returning home", async () => {
     const router = await render("/episteme");
     const chat = wrapper!.getComponent(KnowledgeConversation);
@@ -98,6 +121,7 @@ describe("Episteme user workflows", () => {
     expect(metadata).toMatchObject({ title: "inspection.md", space_id: "space-1", document_type: "manual", activate: true });
     expect(metadata.document_id).toBeUndefined();
     expect(form.getAll("files")).toHaveLength(1);
+    expect(document.querySelector(".episteme-tasks")).not.toBeNull();
   });
 
   it("uploads a new version only from the document page More menu with document_id attached", async () => {
