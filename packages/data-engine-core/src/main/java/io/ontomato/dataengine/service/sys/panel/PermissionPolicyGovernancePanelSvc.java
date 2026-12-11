@@ -252,9 +252,13 @@ public class PermissionPolicyGovernancePanelSvc {
 
     private PermissionCounts permissionCounts(String domainId, Set<String> ids) {
         if (ids.isEmpty()) return new PermissionCounts(Map.of(), Map.of(), Map.of());
+        Set<String> detailEntries = objectForm.detailEntryIds(domainId);
+        Map<String, Long> objectCounts = detailEntries.isEmpty()
+                ? authorizationStore.countObjectGrantsByPolicy(domainId, ids)
+                : authorizationStore.countObjectGrantsByPolicy(domainId, ids, detailEntries);
         return new PermissionCounts(
                 authorizationStore.countManagementGroupsByPolicy(domainId, ids),
-                authorizationStore.countObjectGrantsByPolicy(domainId, ids),
+                objectCounts,
                 dataPermissionDao.queryList(CSysDataPermission.builder().postIds(ids).build()).stream()
                         .collect(Collectors.groupingBy(SysDataPermission::getPostId, Collectors.counting())));
     }

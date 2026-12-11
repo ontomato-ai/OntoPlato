@@ -341,6 +341,18 @@ public class JdbcAuthorizationStore {
     }
 
     public void retireEntries(String domainId, Set<String> targetKeys) {
+        if (targetKeys == null || targetKeys.isEmpty()) return;
+        if (domainId == null) {
+            Integer count = jdbc.getJdbcOperations().queryForObject(
+                    "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = current_schema() AND lower(table_name) = 'object_policy_grant'",
+                    Integer.class);
+            if (count == null || count == 0) return;
+            jdbc.update("""
+                    DELETE FROM object_policy_grant
+                    WHERE target_kind = 'ENTRY' AND target_key IN (:entries) AND verb = 'ENTER'
+                    """, Map.of("entries", targetKeys));
+            return;
+        }
         var params = Map.of("domain", domainId, "entries", targetKeys);
         jdbc.update("""
                 DELETE FROM object_policy_grant
@@ -450,6 +462,23 @@ public class JdbcAuthorizationStore {
                 WHERE domain_id = :domain AND policy_id IN (:policies)
                 GROUP BY policy_id
                 """, domainId, policyIds);
+    }
+
+    public Map<String, Long> countObjectGrantsByPolicy(String domainId, Set<String> policyIds, Set<String> excludedEntryIds) {
+        if (excludedEntryIds == null || excludedEntryIds.isEmpty()) {
+            return countObjectGrantsByPolicy(domainId, policyIds);
+        }
+        if (policyIds == null || policyIds.isEmpty()) return Map.of();
+        Map<String, Long> counts = new HashMap<>();
+        jdbc.query("""
+                SELECT policy_id, COUNT(*) AS cnt FROM object_policy_grant
+                WHERE domain_id = :domain AND policy_id IN (:policies)
+                  AND NOT (target_kind = 'ENTRY' AND target_key IN (:excludedEntries))
+                GROUP BY policy_id
+                """, Map.of("domain", domainId, "policies", policyIds, "excludedEntries", excludedEntryIds), rs -> {
+            counts.put(rs.getString("policy_id"), rs.getLong("cnt"));
+        });
+        return Map.copyOf(counts);
     }
 
     public Map<String, Long> countManagementGroupsByPolicy(String domainId, Set<String> policyIds) {

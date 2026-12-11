@@ -200,7 +200,7 @@ it("lists real object identities, checks status, and adds/removes/reorders acros
       label: "Order #ord-1",
       outputs: {
         favorited: true,
-        openPath: "/browser/views/Order?key=ord-1&from=workspace",
+        openPath: "/home/object-detail?selected=Order~ord-1",
         canMoveUp: false,
         canMoveDown: false,
         unavailable: false,

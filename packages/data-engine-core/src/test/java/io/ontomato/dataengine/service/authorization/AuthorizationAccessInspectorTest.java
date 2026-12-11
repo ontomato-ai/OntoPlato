@@ -6,6 +6,7 @@ import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.workflow.GrantScope;
 import io.ontomato.dataengine.bean.workflow.Workflow;
@@ -186,6 +187,30 @@ class AuthorizationAccessInspectorTest {
         assertFalse(foreign.allowed());
         assertTrue(foreign.sources().isEmpty());
         verifyNoInteractions(workflowGrants);
+    }
+
+    @Test
+    void detailEntryInspectionChecksOwningListGrantInsteadOfDetailGrant() {
+        var catalog = mock(ApplicationCatalog.class);
+        var listTarget = new ObjectTarget("domain", Kind.ENTRY, "app/list");
+        var detailTarget = new ObjectTarget("domain", Kind.ENTRY, "app/detail");
+        when(catalog.resolveEntryAuthorizationTarget("domain", "app/detail")).thenReturn(listTarget);
+        var detailInspector = new AuthorizationAccessInspector(
+                authorization, store, policies, workflows, workflowGrants, actions, catalog);
+
+        when(store.objectGrants(listTarget, Verb.ENTER, Set.of("shared"))).thenReturn(List.of(grant(listTarget, Verb.ENTER, null)));
+        var allowed = detailInspector.inspectAccess(caller(true),
+                new InspectRequest("subject", "app/detail", "selected", List.of(), null), GovernancePanelCopy.of("en"));
+        assertTrue(allowed.entry().allowed());
+        assertEquals(1, allowed.entry().sources().size());
+
+        when(store.objectGrants(listTarget, Verb.ENTER, Set.of("shared"))).thenReturn(List.of());
+        when(store.objectGrants(detailTarget, Verb.ENTER, Set.of("shared"))).thenReturn(List.of(grant(detailTarget, Verb.ENTER, null)));
+        var denied = detailInspector.inspectAccess(caller(true),
+                new InspectRequest("subject", "app/detail", "selected", List.of(), null), GovernancePanelCopy.of("en"));
+        assertFalse(denied.entry().allowed());
+        assertTrue(denied.entry().sources().isEmpty());
+        verify(store, never()).objectGrants(detailTarget, Verb.ENTER, Set.of("shared"));
     }
 
     private ItemResult inspectAction(List<ActionTargetInput> targets) {

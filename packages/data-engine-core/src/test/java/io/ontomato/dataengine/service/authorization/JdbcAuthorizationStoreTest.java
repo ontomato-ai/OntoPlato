@@ -166,6 +166,35 @@ class JdbcAuthorizationStoreTest {
         assertEquals(List.of(), candidateStore.objectPolicyCandidates("empty-domain"));
     }
 
+    @Test
+    void retireEntriesDeletesOnlyMatchingEntryEnterRowsAcrossDomainsForBuiltinsAndIsIdempotent() {
+        var listDomainA = new ObjectGrant("editors", new ObjectTarget("domain", Kind.ENTRY, "permissions/permissions-members"), Verb.ENTER, null);
+        var detailDomainA = new ObjectGrant("editors", new ObjectTarget("domain", Kind.ENTRY, "permissions/permissions-member-detail"), Verb.ENTER, null);
+        var detailDomainB = new ObjectGrant("foreign", new ObjectTarget("another-domain", Kind.ENTRY, "permissions/permissions-member-detail"), Verb.ENTER, null);
+        var turnEvidence = new ObjectGrant("editors", new ObjectTarget("domain", Kind.ENTRY, "operations/ops-turn-evidence"), Verb.ENTER, null);
+        var nonEntry = new ObjectGrant("editors", new ObjectTarget("domain", Kind.PANEL, "permissions/permissions-member-detail"), Verb.USE, null);
+        for (var grant : List.of(listDomainA, detailDomainA, detailDomainB, turnEvidence, nonEntry)) {
+            store.grantObject(grant);
+        }
+
+        // Built-in cleanup (domainId == null) removes detail ENTRY:ENTER grants across all domains, idempotently.
+        store.retireEntries(null, Set.of("permissions/permissions-member-detail"));
+        store.retireEntries(null, Set.of("permissions/permissions-member-detail"));
+
+        assertEquals(List.of(turnEvidence, listDomainA), store.policyEntryGrants("domain", "editors"));
+        assertTrue(store.policyEntryGrants("another-domain", "foreign").isEmpty());
+        assertEquals(List.of(nonEntry), store.policyObjectGrants("domain", "editors", Set.of(Kind.PANEL)));
+
+        // Domain-scoped cleanup removes only grants in that domain.
+        var customDetailA = new ObjectGrant("editors", new ObjectTarget("domain", Kind.ENTRY, "app-demo/detail"), Verb.ENTER, null);
+        var customDetailB = new ObjectGrant("foreign", new ObjectTarget("another-domain", Kind.ENTRY, "app-demo/detail"), Verb.ENTER, null);
+        store.grantObject(customDetailA);
+        store.grantObject(customDetailB);
+        store.retireEntries("domain", Set.of("app-demo/detail"));
+        assertFalse(store.policyEntryGrants("domain", "editors").contains(customDetailA));
+        assertTrue(store.policyEntryGrants("another-domain", "foreign").contains(customDetailB));
+    }
+
     private void replace(String policy, Verb level) {
         transactions.executeWithoutResult(ignored -> store.replaceObjectLevel(policy, agent, level));
     }
