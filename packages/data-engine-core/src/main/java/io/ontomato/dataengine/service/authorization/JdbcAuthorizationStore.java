@@ -341,6 +341,18 @@ public class JdbcAuthorizationStore {
     }
 
     public void retireEntries(String domainId, Set<String> targetKeys) {
+        if (targetKeys == null || targetKeys.isEmpty()) return;
+        if (domainId == null) {
+            Integer count = jdbc.getJdbcOperations().queryForObject(
+                    "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = current_schema() AND lower(table_name) = 'object_policy_grant'",
+                    Integer.class);
+            if (count == null || count == 0) return;
+            jdbc.update("""
+                    DELETE FROM object_policy_grant
+                    WHERE target_kind = 'ENTRY' AND target_key IN (:entries) AND verb = 'ENTER'
+                    """, Map.of("entries", targetKeys));
+            return;
+        }
         var params = Map.of("domain", domainId, "entries", targetKeys);
         jdbc.update("""
                 DELETE FROM object_policy_grant

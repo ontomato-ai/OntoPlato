@@ -755,4 +755,88 @@ class PanelApplicationsTest {
         assertEquals(400, assertThrows(ResponseStatusException.class,
             () -> publish("app-panel-a", registration, user)).getStatusCode().value());
     }
+
+    @Test void registrationUpdateAndBuiltinReconciliationIdempotentlyRetireDetailEntryGrantsOnly() {
+        var list = new ApplicationPanelUse("list", "list", "panel-list", "/applications/app-panel-a/list",
+            null, Map.of("en", "List"));
+        var detail = new ApplicationPanelUse("detail", "detail", "panel-detail", "/applications/app-panel-a/detail",
+            null, Map.of("en", "Detail"), null, null, null, null, null, null, false, "list");
+
+        // 1. Domain app creation with detailOf cleans up only the detail entry's ENTRY:ENTER grants.
+        doReturn(app("app-panel-a", "panels", List.of(list, detail))).when(catalog).require("app-panel-a");
+        var createReg = new ApplicationController.PanelRegistration(
+            new ApplicationController.PanelEntry("/applications/app-panel-a", "panels"),
+            List.of(list, detail),
+            metadata(),
+            List.of("list"),
+            null,
+            null,
+            null,
+            null);
+        publish("app-panel-a", createReg, user);
+        verify(access).retireEntries("domain", Set.of("app-panel-a/detail"));
+
+        // 2. Updating an existing app where an entry declares detailOf retires it again idempotently;
+        // apps without detailOf do not retire existing entries.
+        clearInvocations(access);
+        var existingDetailApp = app("app-panel-a", "panels", List.of(list, detail));
+        doReturn(List.of(existingDetailApp)).when(catalog).all();
+        EntryAuthorizationFixture.allowEdit(authorization, user, existingDetailApp);
+        var updateReg = new ApplicationController.PanelRegistration(
+            new ApplicationController.PanelEntry("/applications/app-panel-a", "panels"),
+            List.of(list, detail),
+            null,
+            null,
+            null,
+            null,
+            null,
+            null);
+        publish("app-panel-a", updateReg, user);
+        verify(access).retireEntries("domain", Set.of("app-panel-a/detail"));
+
+        clearInvocations(access);
+        var plainA = new ApplicationPanelUse("plain-a", "plain-a", "panel-a", "/applications/app-plain/a",
+            null, Map.of("en", "A"));
+        var existingPlainApp = app("app-plain", "panels", List.of(plainA));
+        doReturn(List.of(existingPlainApp)).when(catalog).all();
+        doReturn(existingPlainApp).when(catalog).require("app-plain");
+        EntryAuthorizationFixture.allowEdit(authorization, user, existingPlainApp);
+        var plainUpdate = new ApplicationController.PanelRegistration(
+            new ApplicationController.PanelEntry("/applications/app-plain", "panels"),
+            List.of(plainA),
+            null,
+            null,
+            null,
+            null,
+            null,
+            null);
+        publish("app-plain", plainUpdate, user);
+        verify(access, never()).retireEntries(any(), any());
+
+        // 3. Built-in reconciliation (Java & Workbench HTTP path) retires declared detail entries across domains (domainId == null),
+        // without touching list entries or standalone entries such as operations/ops-turn-evidence.
+        clearInvocations(access);
+        doAnswer(call -> {
+            call.<java.util.function.Consumer<org.springframework.transaction.TransactionStatus>>getArgument(0).accept(null);
+            return null;
+        }).when(tx).executeWithoutResult(any());
+        var opsList = new ApplicationPanelUse("ops-autotest-results", "ops-autotest-results", "builtin-product-ops-autotest-results",
+            "/ops/results", null, Map.of("en", "Results"));
+        var opsDetail = new ApplicationPanelUse("ops-autotest-case-artifact", "ops-autotest-case-artifact", "builtin-product-ops-case-artifact",
+            "/ops/results/case", null, Map.of("en", "Artifact"), null, null, null, null, null, null, false, "ops-autotest-results");
+        var opsTurn = new ApplicationPanelUse("ops-turn-evidence", "ops-turn-evidence", "builtin-product-ops-turn",
+            "/ops/turn", null, Map.of("en", "Turn"));
+        var builtinDecl = new ApplicationCatalog.Declaration(Map.of("en", "Operations"), Map.of(), "activity",
+            List.of(), null, List.of(opsList, opsDetail, opsTurn));
+        var opsBuiltin = new ApplicationCatalog.Builtin("operations", "native", "bottom", "admin", 50,
+            JSONObject.of("path", "/ops", "renderer", "panels"), null, builtinDecl, false, null);
+        doReturn(List.of()).when(catalog).all();
+        doReturn(JSONObject.of("id", "operations", "kind", "native", "entry", JSONObject.of("path", "/ops", "renderer", "panels"),
+            "panelUses", List.of(opsList, opsDetail, opsTurn))).when(catalog).require("operations");
+        when(access.builtinEntries("operations")).thenReturn(List.of());
+
+        catalog.reconcileBuiltins("workbench", List.of(opsBuiltin));
+        verify(access).retireEntries(null, Set.of("operations/ops-autotest-case-artifact"));
+        verify(access, never()).retireEntries(eq(null), argThat(keys -> keys.contains("operations/ops-turn-evidence") || keys.contains("operations/ops-autotest-results")));
+    }
 }

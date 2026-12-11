@@ -4,7 +4,6 @@ import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.ontomato.dataengine.applications.BuiltinDetailEntries;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.workflow.GrantScope;
 import io.ontomato.dataengine.dao.ActionDao;
@@ -285,7 +284,6 @@ public final class LegacyAuthorizationUpgrade {
                     "rules", mapper.readTree(rules),
                     "administratorEntries", new TreeSet<>(DomainDefaultObjectGrants.allBuiltinEntries()),
                     "memberEntries", new TreeSet<>(DomainDefaultObjectGrants.memberEntries()),
-                    "detailEntries", new TreeSet<>(BuiltinDetailEntries.all()),
                     "administratorCreateKinds", administratorCreateKinds,
                     "memberCreateKinds", memberCreateKinds));
         }

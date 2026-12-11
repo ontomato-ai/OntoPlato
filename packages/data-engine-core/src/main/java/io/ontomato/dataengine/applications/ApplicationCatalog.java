@@ -1465,6 +1465,7 @@ public class ApplicationCatalog {
                 var panelSettings = d.framePanelId() != null ? JSONObject.of("framePanelId", d.framePanelId()) : new JSONObject();
                 save(d.id(), null, service, null, d.kind(), d.rail(), d.category(), d.sort(), d.entry(), d.scheduleAdapter(), null, declaration, panelSettings, d.allowsStandalone());
                 access.declare(require(d.id()), declaration, old.isEmpty());
+                retireDetailEntryGrants(null, d.id(), declaration.panelUses());
             }
             var apps = all();
             new BuiltinPageKeys(apps).reportConflicts(apps,
@@ -1967,15 +1968,28 @@ public class ApplicationCatalog {
             }
             if (old != null) {
                 var retired = old.getList("panelUses", ApplicationPanelUse.class).stream().map(ApplicationPanelUse::id)
-                    .filter(key -> !grantableUseIds.contains(key)).toList();
+                    .filter(key -> !useIds.contains(key)).toList();
                 if (!retired.isEmpty()) access.retireEntries(user.getDomainId(), entryTargets(id, retired));
             }
+            retireDetailEntryGrants(user.getDomainId(), id, uses);
             ApplicationEntryEvents.append(db, user.getDomainId(), user.getId(),
                 old == null ? Map.of() : ApplicationEntryEvents.roots(old), ApplicationEntryEvents.roots(stored));
             var openingAccess = openingIds.isEmpty() ? EntryOpeningResult.empty()
                 : access.initialOpenEntries(subject.context(), openingIds, validation.candidates());
             return JSONObject.of("applicationId", id, "entry", entry, "panelUses", uses, "openingAccess", openingAccess);
         });
+    }
+
+    /** Idempotently deletes standalone ENTRY:ENTER grants for entries that declare {@code detailOf}. */
+    void retireDetailEntryGrants(String domainId, String applicationId, List<ApplicationPanelUse> uses) {
+        if (uses == null || uses.isEmpty()) return;
+        var detailKeys = uses.stream()
+            .filter(ApplicationPanelUse::isDetailEntry)
+            .map(use -> ApplicationEntryEvents.entryId(applicationId, use.id()))
+            .collect(java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new));
+        if (!detailKeys.isEmpty()) {
+            access.retireEntries(domainId, detailKeys);
+        }
     }
     private static Set<String> entryTargets(String id, Collection<String> keys) {
         return keys.stream().map(key -> ApplicationEntryEvents.entryId(id, key))
