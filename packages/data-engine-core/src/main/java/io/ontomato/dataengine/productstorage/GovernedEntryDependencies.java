@@ -1,0 +1,213 @@
+package io.ontomato.dataengine.productstorage;
+
+import static io.ontomato.dataengine.productstorage.ProductStorageTypes.*;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.TextNode;
+import io.ontomato.dataengine.applications.ApplicationCatalog;
+import io.ontomato.dataengine.applications.ApplicationEntryEvents;
+import io.ontomato.dataengine.applications.ApplicationEntryEvents.Roots;
+import io.ontomato.dataengine.service.BuiltinProductIds;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+/** Computes the permission dependencies of an entry from its declared roots and expanded product definitions. */
+@Service
+public class GovernedEntryDependencies {
+    public record Dependency(String objectType, String objectKey, String verb) {}
+    public record Entry(String entryKey, Roots roots,
+                        @JsonInclude(JsonInclude.Include.NON_NULL) List<Dependency> dependencies) {}
+
+    private static final String METRIC_VIEW = "platform:MetricView";
+    private static final Set<String> ROW_CONVERSATION_COMPONENTS =
+            Set.of("@ontomato/sdk:ObjectList", "@ontomato/sdk:GroupedGrid");
+    // Workbench orders the serialized dependency keys in UTF-16 code-unit order.
+    private static final Comparator<Dependency> ORDER = Comparator.comparing(Dependency::objectType)
+            .thenComparing(dep -> TextNode.valueOf(dep.objectKey()).toString())
+            .thenComparing(Dependency::verb);
+
+    private final ApplicationCatalog applications;
+    private final GovernedProductStore store;
+    private final BuiltinProductCatalog builtins;
+    private final ObjectMapper json;
+
+    GovernedEntryDependencies(ApplicationCatalog applications, GovernedProductStore store,
+                              @Lazy BuiltinProductCatalog builtins, ObjectMapper json) {
+        this.applications = applications;
+        this.store = store;
+        this.builtins = builtins;
+        this.json = json;
+    }
+
+    @Transactional(readOnly = true)
+    public List<Entry> read(String domainId, String entryKey) {
+        var entries = ApplicationEntryEvents.rootsInDomain(applications, domainId, entryKey);
+        if (entryKey != null && entries.isEmpty())
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Entry not found");
+        return entries.entrySet().stream()
+                .map(entry -> new Entry(entry.getKey(), entry.getValue(), entryKey == null ? null
+                        : compile(entry.getValue(), target -> definition(domainId, target))))
+                .toList();
+    }
+
+    private JsonNode definition(String domainId, Target target) {
+        if (BuiltinProductIds.isReserved(target.id())) {
+            var item = builtins.get(target.kind(), target.id());
+            return item == null ? null : item.definition();
+        }
+        var row = store.find(new Key(domainId, target.kind(), target.id()), true, false);
+        return row == null ? null : row.definition();
+    }
+
+    private List<Dependency> compile(Roots roots, Function<Target, JsonNode> definitions) {
+        var compilation = new Compilation(definitions);
+        roots.agentIds().forEach(id -> compilation.use("AGENT", id));
+        var bound = roots.boundPanelRoot();
+        for (var id : roots.panelIds()) {
+            if (bound == null || bound.alsoUnbound() || !bound.panelId().equals(id))
+                compilation.include(Kind.PANEL, id, Map.of());
+        }
+        if (bound != null) {
+            // Each bound field overrides the panel default, including fields with a runtime-only value.
+            var inputs = inputValues(json.valueToTree(bound.inputs()), Map.of());
+            compilation.include(Kind.PANEL, bound.panelId(), inputs);
+        }
+        return compilation.dependencies.stream().sorted(ORDER).toList();
+    }
+
+    private static final class Compilation {
+        private final Function<Target, JsonNode> definitions;
+        private final Set<Dependency> dependencies = new HashSet<>();
+        private final Set<String> activePanels = new HashSet<>();
+
+        Compilation(Function<Target, JsonNode> definitions) {
+            this.definitions = definitions;
+        }
+
+        void use(String type, String id) {
+            dependencies.add(new Dependency(type, id, "USE"));
+        }
+
+        void include(Kind kind, String id, Map<String, JsonNode> inputs) {
+            if (kind == Kind.PANEL && !activePanels.add(id))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Panel reference cycle: " + id);
+            var definition = definitions.apply(new Target(kind, id));
+            if (definition == null)
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unavailable " + kind + ": " + id);
+            use(kind.name(), id);
+            if (kind == Kind.PANEL) {
+                panel(definition.required("manifest"), inputs);
+                activePanels.remove(id);
+            } else {
+                projection(definition, inputs);
+            }
+        }
+
+        private void panel(JsonNode manifest, Map<String, JsonNode> inputs) {
+            var fields = manifest.required("state");
+            var state = new HashMap<String, JsonNode>();
+            for (var field : fields.properties()) {
+                var spec = field.getValue();
+                var value = spec.path("default");
+                if (!spec.path("personal").asBoolean() && !value.isMissingNode() && !value.isNull())
+                    state.put(field.getKey(), value);
+            }
+            state.putAll(inputs);
+            manifest.path("components").forEach(component -> use("COMPONENT", component.asText()));
+            manifest.required("members").forEach(member -> {
+                var target = member.required("target");
+                var wired = inputValues(member.path("inputs"), state);
+                if (target.has("fromState")) {
+                    candidates(target.required("candidates"), wired);
+                } else if (target.has("panelId") || target.has("projectionId")) {
+                    fixedTarget(target, wired);
+                }
+            });
+            for (var field : fields.properties()) {
+                var spec = field.getValue();
+                var name = field.getKey();
+                if (!"placement".equals(spec.required("type").required("kind").asText())) continue;
+                if (!inputs.containsKey(name)) candidates(spec.required("type").required("candidates"), Map.of());
+                var placement = inputs.containsKey(name) ? inputs.get(name) : spec.get("default");
+                if (placement != null && !placement.isNull())
+                    fixedTarget(placement.required("target"), inputValues(placement.path("inputs"), state));
+            }
+        }
+
+        private void candidates(JsonNode candidates, Map<String, JsonNode> inputs) {
+            candidates.path("panelIds").forEach(id -> include(Kind.PANEL, id.asText(), inputs));
+            candidates.path("projectionIds").forEach(id -> include(Kind.PROJECTION, id.asText(), inputs));
+        }
+
+        private void fixedTarget(JsonNode target, Map<String, JsonNode> inputs) {
+            if (target.has("panelId")) include(Kind.PANEL, target.required("panelId").asText(), inputs);
+            else include(Kind.PROJECTION, target.required("projectionId").asText(), inputs);
+        }
+
+        private void projection(JsonNode projection, Map<String, JsonNode> inputs) {
+            var component = projection.required("componentId").asText();
+            use("COMPONENT", component);
+            if (projection.has("metricId")) use("METRIC", projection.required("metricId").asText());
+            agent(projection.path("conversationEntry").path("target"));
+            if (ROW_CONVERSATION_COMPONENTS.contains(component)) {
+                var actions = projection.path("config").path("rowActions").path("items");
+                if (actions.isArray()) actions.forEach(item -> {
+                    if ("conversation".equals(item.path("kind").asText())) agent(item.path("target"));
+                });
+            }
+            projection.path("data").forEach(datum -> {
+                var source = datum.required("source").path("object");
+                if (source.isMissingNode()) return;
+                var object = source.has("literal") ? source.get("literal") : inputs.get(source.required("input").asText());
+                if (object != null && !object.isNull()) {
+                    var className = object.required("className").asText();
+                    var primaryKey = object.required("primaryKey").asText();
+                    if (METRIC_VIEW.equals(className) && "result".equals(datum.required("read").asText()))
+                        use("METRIC", primaryKey);
+                }
+            });
+            projection.path("operations").forEach(binding -> {
+                var operation = binding.required("operation");
+                if ("Action".equals(operation.required("kind").asText()))
+                    dependencies.add(new Dependency("ACTION", operation.required("id").asText(), "EXECUTE"));
+            });
+        }
+
+        private void agent(JsonNode target) {
+            switch (target.path("kind").asText()) {
+                case "id" -> use("AGENT", target.required("id").asText());
+                case "preset" -> use("AGENT", "preset:" + target.required("agentKind").asText());
+                default -> { } // The entry root supplies the page-default agent.
+            }
+        }
+    }
+
+    private static Map<String, JsonNode> inputValues(JsonNode wiring, Map<String, JsonNode> state) {
+        var inputs = new HashMap<String, JsonNode>();
+        for (var entry : wiring.properties()) {
+            var binding = entry.getValue();
+            JsonNode value = binding.get("literal");
+            if (binding.has("state")) {
+                value = state.get(binding.required("state").asText());
+                if (value != null && !value.isNull() && binding.has("field")) {
+                    if ("primaryKey".equals(binding.required("field").asText())) value = value.get("primaryKey");
+                    else value = value.has("parent") ? value.required("parent").get("objectType") : value.get("className");
+                }
+            }
+            inputs.put(entry.getKey(), value);
+        }
+        return inputs;
+    }
+}
