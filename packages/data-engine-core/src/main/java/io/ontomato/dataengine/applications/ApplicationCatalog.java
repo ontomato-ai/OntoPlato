@@ -1004,6 +1004,7 @@ public class ApplicationCatalog {
             lockCatalog();
             var current = require(id);
             requireDomainMaintainer(current, user);
+            new ApplicationSubject(user).requireSave();
             var candidate = JSONObject.of("names", update.names(), "descriptions", update.descriptions(), "icon", update.icon());
             if (update.allowStandalone() != null) candidate.put("allowStandalone", update.allowStandalone());
             var errors = ApplicationCatalogueForm.identityErrors(candidate);
@@ -1117,6 +1118,11 @@ public class ApplicationCatalog {
             var facts = new OwnerFacts(app.getString("ownerUserId"), DefinitionState.PUBLISHED,
                 app.getList("coauthorIds", String.class));
             return authorization.decide(context(), new ObjectAccess(applicationTarget(app), Verb.EDIT, facts)).allowed();
+        }
+
+        private void requireSave() {
+            var save = authorization.decide(context(), ObjectSave.request(Kind.APPLICATION));
+            if (!save.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, save.reason());
         }
 
         private void requireEdit(JSONObject app) {
@@ -1328,6 +1334,7 @@ public class ApplicationCatalog {
             lockCatalog();
             var app = require(id);
             requireDomainMaintainer(app, user);
+            new ApplicationSubject(user).requireSave();
             if (icon == null) throw bad("An application icon is required");
             requireIconChange(app, icon);
             db.update("UPDATE sys_application SET icon=?,updated_at=now() WHERE id=?", icon, id);
@@ -1919,8 +1926,7 @@ public class ApplicationCatalog {
         var settings = new PanelSettings(body.framePanelId(), body.theme(), body.delivery());
         validatePanelSettings(settings);
         var subject = new ApplicationSubject(user);
-        var save = authorization.decide(subject.context(), ObjectSave.request(Kind.APPLICATION));
-        if (!save.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, save.reason());
+        subject.requireSave();
         existing.ifPresent(subject::requireEdit);
         return transactions.execute(tx -> {
             lockCatalog();

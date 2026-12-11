@@ -280,6 +280,7 @@ public class ApplicationController {
         return R.of(Map.of("legacyWritable", catalog.legacyMaintenance(id, current())));
     }
 
+    @ManagementEndpoint(value = ObjectSave.APPLICATION, enforced = false)
     @PutMapping("/platform/applications/{id}/identity")
     public R<IdentityUpdate> updateIdentity(@PathVariable String id, @RequestBody IdentityUpdate body) {
         return R.of(catalog.updateIdentity(id, body, current()));
@@ -387,5 +388,6 @@ public class ApplicationController {
         return R.of(catalog.view(id, current()));
     }
     public record IconUpdate(String icon) {}
+    @ManagementEndpoint(value = ObjectSave.APPLICATION, enforced = false)
     @PutMapping("/platform/applications/{id}/icon") public R<?> updateIcon(@PathVariable String id,@RequestBody IconUpdate body){catalog.updateIcon(id,body.icon(),current());return R.of(Map.of("icon",body.icon()));}
 }
