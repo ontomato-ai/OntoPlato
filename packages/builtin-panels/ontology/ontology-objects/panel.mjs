@@ -309,7 +309,6 @@ await mountPanel({
     function onDetailPanelCleared(outcome) {
       if (outcome?.kind !== "success") return;
       configureViewDialog.value = false;
-      notify({ kind: "success", text: t("ot.detailPanelCleared") });
     }
 
     const openPanelsDirectory = () => {

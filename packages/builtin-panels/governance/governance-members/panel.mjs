@@ -251,7 +251,6 @@ await mountPanel({
     function onAddMemberDone(outcome) {
       if (outcome?.kind !== "success") return;
       closeAddMember();
-      notify({ kind: "success", text: t("addMember.added") });
     }
 
     function openBatchApiKey() {

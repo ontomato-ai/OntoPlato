@@ -107,7 +107,6 @@ await mountPanel({
       if (deletedId && editingKey.value === deletedId) {
         instance.state.set("editingService", null);
       }
-      notify({ kind: "success", text: t("services.deleted") });
     }
 
     return {

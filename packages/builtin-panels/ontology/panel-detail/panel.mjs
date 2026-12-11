@@ -758,7 +758,6 @@ ${gridItems}
         memberProjection: null,
       });
       if (createdId) {
-        notify({ kind: "success", text: t("notify.copied", { id: createdId }) });
         void openAddress(panelAddress(PANEL_DETAIL_PATH, { selected: createdId }));
       }
     }
