@@ -35,10 +35,6 @@ const validator = new Ajv({
 });
 const identity = panelObjectIdentitySchema.shape.primaryKey;
 const readResultEnvelopeSchema = ownerEnvelopeSchema.extend({ code: z.string().nullish() });
-const preparedWriteSchema = z.union([
-  z.object({ body: runtimeJsonObjectSchema }).strict(),
-  z.object({ refusal: z.object({ code: z.string().min(1), message: z.string() }).strict() }).strict(),
-]);
 
 /** The published JSON schema is also the validator at the call boundary. */
 function objectValidator<T = RuntimeJsonObject>(schema: RuntimeJsonObject) {
@@ -471,20 +467,10 @@ function declaredGroupedWrite(operation: BoundOperation, resultSchema: z.ZodType
   };
 }
 
-async function prepareWrites(operation: BoundOperation, host: PanelOperationHost,
-  calls: readonly { target: PanelOperationTarget | null; input: Record<string, unknown> }[],
-) {
-  const prepare = operation.request?.prepare;
-  if (!prepare) return;
-  const data = await readDeclaredOwner(operation, host, prepare, { calls });
-  return z.array(preparedWriteSchema).length(calls.length).parse(data);
-}
-
 /** The direct settings route also projects the owner's transport status onto its public HTTP response. */
 export async function executeDeclaredWrite(operation: BoundOperation, host: PanelOperationHost, target: PanelOperationTarget | null,
   input: Record<string, unknown>, resultSchema: z.ZodTypeAny, option?: boolean, intentId?: string,
-  prepared?: z.infer<typeof preparedWriteSchema>, basis?: RuntimeJsonValue): Promise<{ outcome: DeclaredWriteOutcome; ownerStatus?: unknown }> {
-  if (prepared && "refusal" in prepared) return { outcome: { kind: "refusal", ...prepared.refusal } };
+  basis?: RuntimeJsonValue): Promise<{ outcome: DeclaredWriteOutcome; ownerStatus?: unknown }> {
   let data: RuntimeJsonObject;
   let message: string | undefined;
   const refusalCode = operation.call?.refusalCode ?? (operation.request?.transport === "productOwner" ? operation.request.failureCode : undefined);
@@ -501,7 +487,7 @@ export async function executeDeclaredWrite(operation: BoundOperation, host: Pane
       }
     } else {
       const request = operation.request!;
-      const body = prepared?.body ?? bodyFor(operation, host.locale, target, { ...request.inputDefaults, ...input });
+      const body = bodyFor(operation, host.locale, target, { ...request.inputDefaults, ...input });
       if (request.optionField && option !== undefined) body[request.optionField] = option;
       if (request.response === "ownerReceipt") {
         const response = await requestOwnerPost(host, request.path, body, {
@@ -535,9 +521,7 @@ export async function executeDeclaredWrite(operation: BoundOperation, host: Pane
         }
         const envelope = await postDeclaredEnvelope(operation, host, transport, intentId);
         if (!envelope.success) return {
-          outcome: request.refusalCode
-            ? { kind: "refusal", code: request.refusalCode, message: envelope.message ?? operation.text(host.locale, request.failureKey!) }
-            : ownerWriteFailure(envelope, request.failureCode!, operation.text(host.locale, request.failureKey!)),
+          outcome: ownerWriteFailure(envelope, request.failureCode!, operation.text(host.locale, request.failureKey!)),
           ownerStatus: envelope.status,
         };
         data = operation.result!.value ?? runtimeJsonObjectSchema.parse(operation.kind === "form.save" ? envelope.data : envelope.data ?? {});
@@ -742,13 +726,12 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
       if (outcome.kind === "success") resultSchema.parse(outcome.data);
       return outcome;
     }
-    const prepared = await prepareWrites(operation, host, [{ target, input }]);
-    return runWrite(host, target, input, intentId, option, prepared?.[0], basis);
+    return runWrite(host, target, input, intentId, option, basis);
   };
   const runWrite = async (host: PanelOperationHost, target: PanelOperationTarget | null, input: Record<string, unknown>,
-    intentId: string, option?: boolean, prepared?: z.infer<typeof preparedWriteSchema>, basis?: RuntimeJsonValue) => {
+    intentId: string, option?: boolean, basis?: RuntimeJsonValue) => {
     const normalized = operation.trimInput ? normalizeInput(input as RuntimeJsonObject, operation.trimInput) : input;
-    return (await executeDeclaredWrite(operation, host, target, normalized, resultSchema, option, intentId, prepared, basis)).outcome;
+    return (await executeDeclaredWrite(operation, host, target, normalized, resultSchema, option, intentId, basis)).outcome;
   };
   const write = {
     ...base, inputSchema, resultSchema, effect: "write" as const,
@@ -781,10 +764,9 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
   return {
     ...action, batch: true,
     async executeBatch(host, calls, intentId) {
-      const prepared = await prepareWrites(operation, host, calls);
-      const [first, ...rest] = await Promise.all(calls.map(async ({ target, input }, index) => ({
+      const [first, ...rest] = await Promise.all(calls.map(async ({ target, input }) => ({
         target: { objectType: target.objectType, primaryKey: target.primaryKey },
-        outcome: await runWrite(host, target, input, intentId, undefined, prepared?.[index]).catch((error: unknown) => ({
+        outcome: await runWrite(host, target, input, intentId).catch((error: unknown) => ({
           kind: "unknown" as const, message: error instanceof Error ? error.message : String(error),
         })),
       })));

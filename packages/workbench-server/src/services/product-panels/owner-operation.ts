@@ -71,7 +71,6 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     path: string;
     transport?: "productOwner";
     body?: "input" | "call";
-    prepare?: OwnerReadRequest;
     validationErrorStatus?: 400;
     dataSchema?: RuntimeJsonObject;
     targetField?: string;
@@ -94,7 +93,6 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     };
     failureCode?: string;
     failureKey?: string;
-    refusalCode?: string;
     response?: "ownerReceipt" | "readResult";
     httpErrors?: "ownerCode";
     unavailableOn5xx?: { code: string; messageKey: string };
