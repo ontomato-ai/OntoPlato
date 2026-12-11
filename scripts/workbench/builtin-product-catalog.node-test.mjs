@@ -49,7 +49,7 @@ test("builtin-product-catalog.generated.json matches live scan byte-for-byte (dr
 
 test("builtin catalog covers all shipped panels and projections with unique builtin-product-* IDs and deterministic ordering", () => {
   const catalog = JSON.parse(readFileSync(BUILTIN_CATALOG_PATH, "utf8"));
-  assert.equal(catalog.schemaVersion, 1);
+  assert.equal(catalog.schemaVersion, 2);
   assert.ok(Array.isArray(catalog.items));
 
   const shippedPanels = listBuiltinPanels();

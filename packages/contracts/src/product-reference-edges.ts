@@ -8,6 +8,7 @@ import {
 } from "./platform-object-identifiers";
 import { platformObjectTypes, platformOperationOwners } from "./platform-object-types";
 import { builtinProductIdSchema } from "./product-record-id";
+import { builtinProductPanelInputSchema, builtinProductProjectionInputSchema } from "./product-panels";
 
 /** Unified kinds stored in Java `governed_product_object.kind` (Phase 1 active + Phase 2 reserved). */
 export const GOVERNED_PRODUCT_KINDS = [
@@ -76,19 +77,21 @@ export const builtinProductCatalogItemSchema = z.discriminatedUnion("kind", [
     name: z.string(),
     template: z.boolean(),
     references: z.array(productReferenceEdgeSchema),
+    definition: builtinProductPanelInputSchema,
   }).strict(),
   z.object({
     kind: z.literal("PROJECTION"),
     id: builtinProductIdSchema,
     name: z.string(),
     references: z.array(productReferenceEdgeSchema),
+    definition: builtinProductProjectionInputSchema,
   }).strict(),
 ]);
 
 export type BuiltinProductCatalogItem = z.infer<typeof builtinProductCatalogItemSchema>;
 
 export const builtinProductCatalogSchema = z.object({
-  schemaVersion: z.literal(1),
+  schemaVersion: z.literal(2),
   items: z.array(builtinProductCatalogItemSchema),
 }).strict();
 

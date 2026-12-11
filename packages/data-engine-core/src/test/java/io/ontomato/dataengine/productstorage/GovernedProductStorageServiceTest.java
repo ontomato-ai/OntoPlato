@@ -38,9 +38,9 @@ class GovernedProductStorageServiceTest {
     private final AuthorizationPolicies policies = mock(AuthorizationPolicies.class);
     private final ApplicationCatalog apps = mock(ApplicationCatalog.class);
     private final AuditLogDao audit = mock(AuditLogDao.class);
-    private final BuiltinProductCatalog builtins = new BuiltinProductCatalog(new BuiltinProductCatalog.Catalog(1, List.of(
+    private final BuiltinProductCatalog builtins = new BuiltinProductCatalog(new BuiltinProductCatalog.Catalog(2, List.of(
             new BuiltinProductCatalog.Item(Kind.PANEL, "builtin-product-example", "Fixed", true,
-                    List.of(new Reference(TargetKind.OBJECT_TYPE, "Example", "panel.object-detail-class"))))));
+                    List.of(new Reference(TargetKind.OBJECT_TYPE, "Example", "panel.object-detail-class")), null))));
     private final GovernedProductStorageService storage = new GovernedProductStorageService(store,
             new TransactionTemplate(manager), builtins, authorization, policies, apps, audit);
     private final SubjectContext subject = new SubjectContext(new VerifiedIdentity(DOMAIN, "editor",

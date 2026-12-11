@@ -41,8 +41,8 @@ class GovernedProductGraphTest {
         var queryAccess = mock(QueryAccessService.class);
         var subject = new SubjectContext(new VerifiedIdentity("domain", "viewer", CredentialLimit.UNRESTRICTED),
                 null, Map.of(), Set.of(), Set.of());
-        var fixed = new BuiltinProductCatalog.Item(Kind.PANEL, "builtin-product-panel", "Builtin", true, List.of());
-        var catalog = new BuiltinProductCatalog(new BuiltinProductCatalog.Catalog(1, List.of(fixed)));
+        var fixed = new BuiltinProductCatalog.Item(Kind.PANEL, "builtin-product-panel", "Builtin", true, List.of(), null);
+        var catalog = new BuiltinProductCatalog(new BuiltinProductCatalog.Catalog(2, List.of(fixed)));
         var graph = new GovernedProductGraph(store, catalog, apps, authorization, policies, model, actions, metrics, queryAccess);
         var use = AuthorizationTypes.Verb.USE;
         when(authorization.readObjectRanges(subject, AuthorizationTypes.Kind.PANEL, Set.of(use)))

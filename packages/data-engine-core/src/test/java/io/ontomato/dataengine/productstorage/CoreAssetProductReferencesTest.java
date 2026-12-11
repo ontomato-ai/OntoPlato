@@ -98,7 +98,7 @@ class CoreAssetProductReferencesTest {
     }
 
     private CoreAssetProductReferences references(BuiltinProductCatalog.Item... entries) {
-        return new CoreAssetProductReferences(store, new BuiltinProductCatalog(new BuiltinProductCatalog.Catalog(1, List.of(entries))),
+        return new CoreAssetProductReferences(store, new BuiltinProductCatalog(new BuiltinProductCatalog.Catalog(2, List.of(entries))),
                 authorization, mock(CapabilityDefinitions.class), (lang, key) -> switch (key) {
                     case "CoreAssetReferences.functionDelete" -> "Cannot delete function.";
                     case "CoreAssetReferences.hidden" -> "{count} hidden.";
@@ -118,6 +118,6 @@ class CoreAssetProductReferencesTest {
     }
 
     private static BuiltinProductCatalog.Item item(Kind kind, String id, String name, TargetKind target, String targetId) {
-        return new BuiltinProductCatalog.Item(kind, id, name, false, List.of(new Reference(target, targetId, "test")));
+        return new BuiltinProductCatalog.Item(kind, id, name, false, List.of(new Reference(target, targetId, "test")), null);
     }
 }

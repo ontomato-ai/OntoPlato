@@ -1,0 +1,342 @@
+{
+  "domainId": "fixture-domain",
+  "application": {
+    "id": "fixture-app",
+    "entry": {
+      "renderer": "panels"
+    },
+    "panelSettings": {
+      "framePanelId": "builtin-product-fixture-frame"
+    }
+  },
+  "definitions": [
+    {
+      "kind": "PANEL",
+      "id": "task-board",
+      "definition": {
+        "name": "Fixture panel",
+        "description": "",
+        "visibility": "domain",
+        "manifest": {
+          "state": {
+            "metric": {
+              "type": {
+                "kind": "object",
+                "objectType": "platform:MetricView"
+              },
+              "external": true,
+              "default": {
+                "className": "platform:MetricView",
+                "primaryKey": "default-metric"
+              }
+            }
+          },
+          "members": {
+            "summary": {
+              "target": {
+                "projectionId": "task-metric"
+              },
+              "inputs": {
+                "metric": {
+                  "state": "metric"
+                }
+              }
+            },
+            "tasks": {
+              "target": {
+                "projectionId": "task-actions"
+              }
+            }
+          }
+        },
+        "content": {
+          "html": "<div></div>"
+        }
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "task-metric",
+      "definition": {
+        "name": "Fixture projection",
+        "description": "",
+        "visibility": "domain",
+        "componentId": "@ontomato/sdk:MetricCard",
+        "inputs": {
+          "metric": {
+            "kind": "object",
+            "objectType": "platform:MetricView"
+          }
+        },
+        "outputs": {},
+        "data": {
+          "result": {
+            "source": {
+              "object": {
+                "input": "metric"
+              }
+            },
+            "read": "result",
+            "params": {}
+          }
+        },
+        "config": {}
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "task-actions",
+      "definition": {
+        "name": "Fixture projection",
+        "description": "",
+        "visibility": "domain",
+        "componentId": "@ontomato/sdk:ObjectList",
+        "inputs": {},
+        "outputs": {},
+        "data": {
+          "fn": {
+            "source": {
+              "object": {
+                "literal": {
+                  "className": "platform:Function",
+                  "primaryKey": "fn-def"
+                }
+              }
+            },
+            "read": "record",
+            "params": {}
+          }
+        },
+        "config": {
+          "rowActions": {
+            "items": [
+              {
+                "kind": "conversation",
+                "id": "row",
+                "target": {
+                  "kind": "id",
+                  "id": "row-agent"
+                }
+              },
+              {
+                "kind": "conversation",
+                "id": "preset",
+                "target": {
+                  "kind": "preset",
+                  "agentKind": "regular"
+                }
+              },
+              {
+                "kind": "conversation",
+                "id": "default",
+                "target": {
+                  "kind": "page-default"
+                }
+              }
+            ]
+          }
+        },
+        "operations": {
+          "run": {
+            "operation": {
+              "kind": "Action",
+              "id": "run-task"
+            },
+            "target": {
+              "row": true
+            }
+          }
+        },
+        "conversationEntry": {
+          "target": {
+            "kind": "id",
+            "id": "composer-agent"
+          }
+        }
+      }
+    },
+    {
+      "kind": "PANEL",
+      "id": "builtin-product-fixture-frame",
+      "definition": {
+        "name": "Fixture panel",
+        "description": "",
+        "visibility": "platform",
+        "manifest": {
+          "state": {
+            "metric": {
+              "type": {
+                "kind": "object",
+                "objectType": "platform:MetricView"
+              },
+              "external": true
+            }
+          },
+          "members": {
+            "summary": {
+              "target": {
+                "projectionId": "builtin-product-fixture-metric"
+              },
+              "inputs": {
+                "metric": {
+                  "state": "metric"
+                }
+              }
+            }
+          }
+        },
+        "content": {
+          "html": "<div></div>"
+        }
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-fixture-metric",
+      "definition": {
+        "name": "Fixture projection",
+        "description": "",
+        "visibility": "platform",
+        "componentId": "@ontomato/sdk:MetricCard",
+        "inputs": {
+          "metric": {
+            "kind": "object",
+            "objectType": "platform:MetricView"
+          }
+        },
+        "outputs": {},
+        "data": {
+          "result": {
+            "source": {
+              "object": {
+                "input": "metric"
+              }
+            },
+            "read": "result",
+            "params": {}
+          }
+        },
+        "config": {}
+      }
+    }
+  ],
+  "entries": [
+    {
+      "use": {
+        "id": "default",
+        "pageKey": "default",
+        "panelId": "task-board",
+        "path": "/default",
+        "names": {
+          "en": "default"
+        },
+        "defaultAgent": {
+          "kind": "id",
+          "id": "page-agent"
+        }
+      },
+      "expected": [
+        { "objectType": "ACTION", "objectKey": "run-task", "verb": "EXECUTE" },
+        { "objectType": "AGENT", "objectKey": "composer-agent", "verb": "USE" },
+        { "objectType": "AGENT", "objectKey": "page-agent", "verb": "USE" },
+        { "objectType": "AGENT", "objectKey": "preset:regular", "verb": "USE" },
+        { "objectType": "AGENT", "objectKey": "row-agent", "verb": "USE" },
+        { "objectType": "COMPONENT", "objectKey": "@ontomato/sdk:MetricCard", "verb": "USE" },
+        { "objectType": "COMPONENT", "objectKey": "@ontomato/sdk:ObjectList", "verb": "USE" },
+        { "objectType": "METRIC", "objectKey": "default-metric", "verb": "USE" },
+        { "objectType": "PANEL", "objectKey": "builtin-product-fixture-frame", "verb": "USE" },
+        { "objectType": "PANEL", "objectKey": "task-board", "verb": "USE" },
+        { "objectType": "PROJECTION", "objectKey": "builtin-product-fixture-metric", "verb": "USE" },
+        { "objectType": "PROJECTION", "objectKey": "task-actions", "verb": "USE" },
+        { "objectType": "PROJECTION", "objectKey": "task-metric", "verb": "USE" }
+      ]
+    },
+    {
+      "use": {
+        "id": "bound",
+        "pageKey": "bound",
+        "panelId": "task-board",
+        "path": "/bound",
+        "names": {
+          "en": "bound"
+        },
+        "inputs": {
+          "metric": {
+            "literal": {
+              "className": "platform:MetricView",
+              "primaryKey": "entry-metric"
+            }
+          }
+        }
+      },
+      "expected": [
+        { "objectType": "ACTION", "objectKey": "run-task", "verb": "EXECUTE" },
+        { "objectType": "AGENT", "objectKey": "composer-agent", "verb": "USE" },
+        { "objectType": "AGENT", "objectKey": "preset:regular", "verb": "USE" },
+        { "objectType": "AGENT", "objectKey": "row-agent", "verb": "USE" },
+        { "objectType": "COMPONENT", "objectKey": "@ontomato/sdk:MetricCard", "verb": "USE" },
+        { "objectType": "COMPONENT", "objectKey": "@ontomato/sdk:ObjectList", "verb": "USE" },
+        { "objectType": "METRIC", "objectKey": "entry-metric", "verb": "USE" },
+        { "objectType": "PANEL", "objectKey": "builtin-product-fixture-frame", "verb": "USE" },
+        { "objectType": "PANEL", "objectKey": "task-board", "verb": "USE" },
+        { "objectType": "PROJECTION", "objectKey": "builtin-product-fixture-metric", "verb": "USE" },
+        { "objectType": "PROJECTION", "objectKey": "task-actions", "verb": "USE" },
+        { "objectType": "PROJECTION", "objectKey": "task-metric", "verb": "USE" }
+      ]
+    },
+    {
+      "use": {
+        "id": "runtime-input",
+        "pageKey": "runtime-input",
+        "panelId": "task-board",
+        "path": "/runtime-input",
+        "names": {
+          "en": "runtime-input"
+        },
+        "inputs": {
+          "metric": {
+            "frameState": "selectedMetric"
+          }
+        }
+      },
+      "expected": [
+        { "objectType": "ACTION", "objectKey": "run-task", "verb": "EXECUTE" },
+        { "objectType": "AGENT", "objectKey": "composer-agent", "verb": "USE" },
+        { "objectType": "AGENT", "objectKey": "preset:regular", "verb": "USE" },
+        { "objectType": "AGENT", "objectKey": "row-agent", "verb": "USE" },
+        { "objectType": "COMPONENT", "objectKey": "@ontomato/sdk:MetricCard", "verb": "USE" },
+        { "objectType": "COMPONENT", "objectKey": "@ontomato/sdk:ObjectList", "verb": "USE" },
+        { "objectType": "PANEL", "objectKey": "builtin-product-fixture-frame", "verb": "USE" },
+        { "objectType": "PANEL", "objectKey": "task-board", "verb": "USE" },
+        { "objectType": "PROJECTION", "objectKey": "builtin-product-fixture-metric", "verb": "USE" },
+        { "objectType": "PROJECTION", "objectKey": "task-actions", "verb": "USE" },
+        { "objectType": "PROJECTION", "objectKey": "task-metric", "verb": "USE" }
+      ]
+    },
+    {
+      "use": {
+        "id": "bound-frame",
+        "pageKey": "bound-frame",
+        "panelId": "builtin-product-fixture-frame",
+        "path": "/bound-frame",
+        "names": {
+          "en": "bound-frame"
+        },
+        "inputs": {
+          "metric": {
+            "literal": {
+              "className": "platform:MetricView",
+              "primaryKey": "frame-metric"
+            }
+          }
+        }
+      },
+      "expected": [
+        { "objectType": "COMPONENT", "objectKey": "@ontomato/sdk:MetricCard", "verb": "USE" },
+        { "objectType": "METRIC", "objectKey": "frame-metric", "verb": "USE" },
+        { "objectType": "PANEL", "objectKey": "builtin-product-fixture-frame", "verb": "USE" },
+        { "objectType": "PROJECTION", "objectKey": "builtin-product-fixture-metric", "verb": "USE" }
+      ]
+    }
+  ]
+}
