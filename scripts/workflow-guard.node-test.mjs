@@ -57,5 +57,84 @@ test("images workflow keeps BuildKit cache in a dedicated package and read-only 
 
 test("pr-checks workflow covers develop, release/*, and main pull requests", () => {
   const workflow = readFileSync(join(github, "workflows", "pr-checks.yml"), "utf8");
-  assert.match(workflow, /branches:\s*\["develop",\s*"release\/\*",\s*"main"\]/);
+  assert.match(workflow, /pull_request:\s*\n\s*branches:\s*\["develop",\s*"release\/\*",\s*"main"\]/);
+  assert.match(workflow, /push:\s*\n\s*branches:\s*\["develop"\]/);
+});
+
+function parseWorkflowJobs(text) {
+  const jobsSection = text.split(/^jobs:\s*$/m)[1] ?? "";
+  const jobs = new Map();
+  let currentName = null;
+  let currentLines = [];
+  for (const line of jobsSection.split(/\r?\n/)) {
+    const match = line.match(/^  ([a-zA-Z0-9_-]+):\s*$/);
+    if (match) {
+      if (currentName) jobs.set(currentName, currentLines.join("\n"));
+      currentName = match[1];
+      currentLines = [];
+    } else if (currentName) {
+      currentLines.push(line);
+    }
+  }
+  if (currentName) jobs.set(currentName, currentLines.join("\n"));
+  return jobs;
+}
+
+test("images workflow publishes develop without waiting on checks while gating tags on tag-guard and dual-arch builds", () => {
+  const workflow = readFileSync(join(github, "workflows", "images.yml"), "utf8");
+  const jobs = parseWorkflowJobs(workflow);
+
+  assert.ok(!jobs.has("checks"), "images.yml must not run checks; post-merge checks belong in pr-checks.yml");
+  assert.match(
+    workflow,
+    /concurrency:\s*\n\s*group:[^\n]+\n\s*cancel-in-progress:\s*\$\{\{\s*startsWith\(github\.ref,\s*'refs\/heads\/ci\/'\)\s*\}\}/,
+    "images.yml must keep non-interrupting queue concurrency for develop and tags",
+  );
+
+  const buildJob = jobs.get("build") ?? "";
+  assert.match(buildJob, /^\s*needs:\s*\[tag-guard\]/m);
+  assert.match(buildJob, /arch:\s*amd64/);
+  assert.match(buildJob, /arch:\s*arm64/);
+  assert.match(buildJob, /bash scripts\/registry\.sh build "\$ARCH"/);
+  assert.match(buildJob, /bash scripts\/registry\.sh license "\$ARCH"/);
+  assert.match(buildJob, /bash scripts\/registry\.sh smoke "\$ARCH"/);
+  assert.match(buildJob, /bash scripts\/registry\.sh push "\$ARCH"/);
+
+  const indexJob = jobs.get("index") ?? "";
+  assert.match(indexJob, /^\s*needs:\s*\[tag-guard,\s*build\]/m);
+  assert.doesNotMatch(indexJob, /\bchecks\b/, "index must not wait on checks");
+  assert.match(indexJob, /needs\.build\.result == 'success'/);
+  assert.match(indexJob, /github\.ref == 'refs\/heads\/develop'/);
+  assert.match(indexJob, /github\.ref_type == 'tag' && needs\.tag-guard\.result == 'success' && needs\.tag-guard\.outputs\.publish == 'true'/);
+});
+
+test("pr-checks workflow parallelizes checks into independent jobs behind a checks gate", () => {
+  const workflow = readFileSync(join(github, "workflows", "pr-checks.yml"), "utf8");
+  const ciTest = readFileSync(join(root, "scripts", "ci-test.sh"), "utf8");
+  const jobs = parseWorkflowJobs(workflow);
+
+  const parallelJobs = ["lint", "typecheck", "node-tests", "script-tests", "java-tests"];
+  for (const name of parallelJobs) {
+    const body = jobs.get(name);
+    assert.ok(body, `pr-checks.yml must define parallel job '${name}'`);
+    assert.doesNotMatch(body, /^\s*needs:/m, `parallel job '${name}' must not serialize behind another job`);
+  }
+
+  const nodeTestsJob = jobs.get("node-tests") ?? "";
+  for (const phase of ["node-tests-packages", "node-tests-workbench-server", "node-tests-platform-web", "node-tests-web"]) {
+    assert.match(nodeTestsJob, new RegExp(`phase:\\s*${phase}\\b`));
+    assert.match(ciTest, new RegExp(`\\b${phase}\\b`));
+  }
+  assert.match(nodeTestsJob, /shard:\s*1\/2/);
+  assert.match(nodeTestsJob, /shard:\s*2\/2/);
+
+  const checksGate = jobs.get("checks") ?? "";
+  assert.match(checksGate, /^\s*needs:\s*\[lint,\s*typecheck,\s*node-tests,\s*script-tests,\s*java-tests\]/m);
+  assert.match(checksGate, /^\s*if:\s*always\(\)/m);
+
+  // Verify node-tests-packages only excludes packages explicitly covered elsewhere.
+  assert.match(ciTest, /--filter "!@ontomato\/contracts"/);
+  assert.match(ciTest, /--filter "!@ontomato\/apps-sdk"/);
+  assert.match(ciTest, /--filter "!@ontomato\/workbench-server"/);
+  assert.match(ciTest, /--filter "!@ontomato\/platform-web"/);
 });
