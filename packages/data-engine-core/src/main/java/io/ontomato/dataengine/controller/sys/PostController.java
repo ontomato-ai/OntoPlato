@@ -5,6 +5,8 @@ import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 
 
+import com.alibaba.fastjson2.JSONObject;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -17,6 +19,7 @@ import io.ontomato.dataengine.core.bean.PageCdt;
 import io.ontomato.dataengine.core.bean.R;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.sys.SysPost;
+import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.sys.PostSvc;
 import io.ontomato.dataengine.service.sys.bean.SysPostInfo;
 import io.ontomato.dataengine.util.SystemUtils;
@@ -77,5 +80,12 @@ public class PostController {
     	User user = SystemUtils.getCurUser();
         postSvc.deleteById(postId.getId(), user.getDomainId());
         return R.ok(true);
+    }
+
+    @ExceptionHandler(OwnerRefusal.class)
+    public JSONObject handleOwnerRefusal(OwnerRefusal refusal) {
+        JSONObject ret = new JSONObject();
+        refusal.writeTo(ret);
+        return ret;
     }
 }

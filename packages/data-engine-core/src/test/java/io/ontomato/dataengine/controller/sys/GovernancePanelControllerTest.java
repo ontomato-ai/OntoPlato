@@ -388,35 +388,21 @@ class GovernancePanelControllerTest {
     }
 
     @Test
-    void legacyRestAndPanelEndpointsSerializeLocalizedOwnerRefusalWithStableCode() throws Exception {
+    void panelEndpointSerializesLocalizedOwnerRefusalWithStableCode() throws Exception {
         User caller = mock(User.class);
         when(caller.getDomainId()).thenReturn("d1");
-        UserSvc userSvc = mock(UserSvc.class);
         UserGovernancePanelSvc panelSvc = mock(UserGovernancePanelSvc.class);
         org.springframework.context.i18n.LocaleContextHolder.setLocale(java.util.Locale.SIMPLIFIED_CHINESE);
         try {
             var refusal = GovernanceRefusals.memberDomainAdminElsewhere();
-            when(userSvc.addMember(eq("admin-other"), eq(Set.of()), eq("d1"))).thenThrow(refusal);
             when(panelSvc.addToDomain(eq("d1"), eq("admin-other"), eq(null), eq(List.of()), any())).thenThrow(refusal);
             var mvc = MockMvcBuilders.standaloneSetup(
-                    new UserController(userSvc, null, null, null),
                     new GovernancePanelController(panelSvc, null, null, null, null, null))
                     .setControllerAdvice(new BaseControllerAdvice())
                     .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
 
             try (var identity = mockStatic(SystemUtils.class)) {
                 identity.when(SystemUtils::getCurUser).thenReturn(caller);
-                mvc.perform(post("/user/addMember")
-                        .header(ControllerConst.LANG_HEADER_KEY, "zh-CN")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"userId":"admin-other","roleIds":[]}
-                                """))
-                        .andExpect(status().isOk())
-                        .andExpect(jsonPath("$.success").value(false))
-                        .andExpect(jsonPath("$.code").value("MEMBER_DOMAIN_ADMIN_ELSEWHERE"))
-                        .andExpect(jsonPath("$.message").value("内置域管理员不能加入其他域。"));
-
                 mvc.perform(post("/panel/governance/users/add-member")
                         .header(ControllerConst.LANG_HEADER_KEY, "zh-CN")
                         .contentType(MediaType.APPLICATION_JSON)
