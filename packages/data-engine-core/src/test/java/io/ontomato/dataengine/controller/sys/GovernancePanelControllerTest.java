@@ -112,6 +112,7 @@ class GovernancePanelControllerTest {
         when(policies.save(eq(caller), any(), any()))
                 .thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Management permission denied"));
         var mvc = MockMvcBuilders.standaloneSetup(new GovernancePanelController(null, null, policies, null, null, null))
+                .setControllerAdvice(new BaseControllerAdvice())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
 
         try (var identity = mockStatic(SystemUtils.class)) {
@@ -140,6 +141,7 @@ class GovernancePanelControllerTest {
         when(policies.save(eq(caller), any(), any()))
                 .thenThrow(new OwnerFieldRefusal(PostSvc.POLICY_NAME_EXISTS, "/postName", "already_exists", "该类型下已有同名策略"));
         var mvc = MockMvcBuilders.standaloneSetup(new GovernancePanelController(null, null, policies, null, null, null))
+                .setControllerAdvice(new BaseControllerAdvice())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
 
         try (var identity = mockStatic(SystemUtils.class)) {
@@ -430,6 +432,30 @@ class GovernancePanelControllerTest {
             }
         } finally {
             org.springframework.context.i18n.LocaleContextHolder.resetLocaleContext();
+        }
+    }
+
+    @Test
+    void delegatesDatabaseExceptionsToBaseControllerAdviceInsteadOfSwallowingSql() throws Exception {
+        User caller = mock(User.class);
+        when(caller.getDomainId()).thenReturn("d1");
+        PermissionPolicyGovernancePanelSvc policies = mock(PermissionPolicyGovernancePanelSvc.class);
+        when(policies.save(eq(caller), any(), any()))
+                .thenThrow(new org.springframework.dao.DataIntegrityViolationException("ERROR: duplicate key value violates unique constraint \"sys_post_pkey\""));
+        var mvc = MockMvcBuilders.standaloneSetup(new GovernancePanelController(null, null, policies, null, null, null))
+                .setControllerAdvice(new BaseControllerAdvice())
+                .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
+
+        try (var identity = mockStatic(SystemUtils.class)) {
+            identity.when(SystemUtils::getCurUser).thenReturn(caller);
+            mvc.perform(post("/panel/governance/policies/save")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                            {"values": {"postName": "dup", "postType": 3}}
+                            """))
+                    .andExpect(status().isInternalServerError())
+                    .andExpect(jsonPath("$.code").value(BaseControllerAdvice.DATABASE_ERROR_CODE))
+                    .andExpect(jsonPath("$.message").doesNotExist());
         }
     }
 
