@@ -147,31 +147,40 @@ beforeAll(async () => {
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   });
-  const computeUsedBy = (kind: "PANEL" | "PROJECTION", id: string, excludePanelId?: string) => {
+  const computeUsedBy = (kind: "PANEL" | "PROJECTION", id: string, caller: string | undefined, excludePanelId?: string) => {
     const targetKind = kind === "PANEL" ? "panel" : "projection";
-    const panels = [...records.panels.values()]
+    const matchingPanels = [...records.panels.values()]
       .filter(row => row.id !== excludePanelId
-        && storedPanelTargets(row.id, row.definition).some(t => t.kind === targetKind && t.id === id))
-      .map(row => ({ domainId: row.domainId ?? "domain", id: row.id, name: String(row.definition.name ?? row.id), builtin: false }));
-    const appMap = new Map<string, { id: string; names: Record<string, string>; entryIds: string[] }>();
+        && storedPanelTargets(row.id, row.definition).some(t => t.kind === targetKind && t.id === id));
+    const panels: Array<{ domainId: string; id: string; name: string; builtin: boolean }> = [];
+    let hiddenPanels = 0;
+    for (const row of matchingPanels) {
+      const visible = caller === undefined || caller === row.ownerId || allowed(row.id, "use", caller);
+      if (visible) {
+        panels.push({ domainId: row.domainId ?? "domain", id: row.id, name: String(row.definition.name ?? row.id), builtin: false });
+      } else {
+        hiddenPanels++;
+      }
+    }
+    const applications: Array<{ applicationId: string; names: Record<string, string>; entryId: string; path: string }> = [];
     const appFrames: Array<{ id: string; names: Record<string, string> }> = [];
     if (kind === "PANEL") {
       for (const entry of locations.get(id) ?? []) {
-        const existing = appMap.get(entry.applicationId) ?? { id: entry.applicationId, names: entry.names, entryIds: [] };
-        existing.entryIds.push(entry.useId);
-        appMap.set(entry.applicationId, existing);
+        applications.push({ applicationId: entry.applicationId, names: entry.names, entryId: entry.useId, path: entry.path });
       }
       for (const frame of frames.get(id) ?? []) {
         appFrames.push({ id: frame.applicationId, names: frame.names });
       }
     }
     return {
-      applications: [...appMap.values()],
+      applications,
       frames: appFrames,
       panels,
       projections: [],
       objectDetails: [],
       components: [],
+      agents: [],
+      hiddenCounts: { panels: hiddenPanels, projections: 0, components: 0, agents: 0 },
     };
   };
   app.post("/java/internal/product-storage/get", (req, res) => {
@@ -199,7 +208,7 @@ beforeAll(async () => {
       domainId?: string; kind: "PANEL" | "PROJECTION" | "OBJECT_DETAIL" | "COMPONENT"; ownerIds?: string[]; ids?: string[];
     };
     if (kind !== "PANEL" && kind !== "PROJECTION") {
-      res.json({ items: [], total: 0, nextCursor: null });
+      res.json({ items: [], total: 0 });
       return;
     }
     const table: Table = kind === "PANEL" ? "panels" : "projections";
@@ -208,11 +217,13 @@ beforeAll(async () => {
         && (!ownerIds || ownerIds.includes(row.ownerId ?? ""))
         && (!ids || ids.includes(row.id)))
       .map(row => toStorageRecord(kind, row));
-    res.json({ items, total: items.length, nextCursor: null });
+    res.json({ items, total: items.length });
   });
   app.post("/java/internal/product-storage/references/used-by", (req, res) => {
-    const { targetKind, targetId } = req.body as { targetKind: "PANEL" | "PROJECTION"; targetId: string };
-    res.json(computeUsedBy(targetKind, targetId, targetKind === "PANEL" ? targetId : undefined));
+    const { targetKind, targetId, filterByViewer } = req.body as {
+      targetKind: "PANEL" | "PROJECTION"; targetId: string; filterByViewer?: boolean;
+    };
+    res.json(computeUsedBy(targetKind, targetId, filterByViewer ? req.get("tk") : undefined, targetKind === "PANEL" ? targetId : undefined));
   });
   app.post("/java/internal/product-storage/upsert", (req, res) => {
     const { domainId, kind, id, ownerId, definition, expectedRevision } = req.body as {
@@ -250,15 +261,15 @@ beforeAll(async () => {
       res.status(409).json({ code: "REVISION_CONFLICT", message: "Revision mismatch" });
       return;
     }
-    const usedBy = computeUsedBy(kind, id, kind === "PANEL" ? id : undefined);
-    if (usedBy.panels.length > 0 || usedBy.objectDetails.length > 0 || usedBy.applications.length > 0 || usedBy.frames.length > 0) {
+    const usedBy = computeUsedBy(kind, id, req.get("tk"), kind === "PANEL" ? id : undefined);
+    if (usedBy.panels.length > 0 || usedBy.hiddenCounts.panels > 0 || usedBy.objectDetails.length > 0 || usedBy.applications.length > 0 || usedBy.frames.length > 0) {
       res.status(409).json({ code: "OBJECT_IN_USE", message: "Object in use", usedBy });
       return;
     }
     records[table].delete(id);
     deregistered.push(id);
     grants.delete(id);
-    res.json({ deleted: [{ kind, id, revision: existing.revision }] });
+    res.json({ deleted: [{ kind, id, revision: existing.revision }], retainedProjectionIdsWithoutEdit: [] });
   });
   app.use("/api", (req, _res, next) => {
     const caller = req.get("tk");

@@ -135,11 +135,12 @@ beforeEach(() => {
       }])) });
     }
     if (path === "/internal/product-storage/list") {
-      return Response.json({ items: [], total: 0, nextCursor: null });
+      return Response.json({ items: [], total: 0 });
     }
     if (path === "/internal/product-storage/references/used-by") {
       return Response.json({
         applications: [], frames: [], panels: [], projections: [], objectDetails: [], components: [], agents: [],
+        hiddenCounts: { panels: 0, projections: 0, components: 0, agents: 0 },
       });
     }
     throw new Error(`Unexpected owner request: ${init?.method} ${path}`);

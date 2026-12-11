@@ -168,6 +168,7 @@ export const panelObjectListRowActionItemSchema = z.discriminatedUnion("kind", [
     to: z.string().min(1).optional(),
     /** Optional platform operation reference (`"<member>.<operation>"`) whose owner availability disables and explains this local action. */
     availabilityOperation: z.string().regex(/^[^.\s]+\.[^.\s]+$/u).optional(),
+    openEntryPath: z.string().min(1).optional(),
     ...rowActionBaseFields,
   }).strict(),
   z.object({

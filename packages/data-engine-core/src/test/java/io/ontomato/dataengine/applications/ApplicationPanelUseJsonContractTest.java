@@ -1,6 +1,5 @@
 package io.ontomato.dataengine.applications;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.alibaba.fastjson2.JSON;
@@ -20,7 +19,7 @@ import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
  */
 class ApplicationPanelUseJsonContractTest {
     private static final Set<String> PANEL_ENTRY_KEYS = Set.of("id", "pageKey", "panelId", "path", "defaultAgent",
-            "names", "inMenu", "descriptions", "icon", "inputs", "groupKey", "pageComposer", "detailOf");
+            "names", "inMenu", "descriptions", "icon", "inputs", "groupKey", "pageComposer");
     private static final Set<String> NATIVE_ENTRY_KEYS = Set.of("id", "pageKey", "kind", "path", "names", "inMenu",
             "descriptions", "icon", "groupKey");
     private static final Set<String> FRAME_CONVERSATION_ENTRY_KEYS = union(NATIVE_ENTRY_KEYS, Set.of("defaultAgent"));
@@ -31,19 +30,18 @@ class ApplicationPanelUseJsonContractTest {
         var names = Map.of("en", "Members");
         var list = new ApplicationPanelUse("members", "members", "governance-members", "/permissions/members",
                 null, names, Map.of("en", "Who is in this domain"), Map.of("panel", Map.of("value", "x")), "people",
-                "users", null, "none", true, null);
+                "users", null, "none", true);
         var detail = new ApplicationPanelUse("member-detail", "member-detail", "governance-member-detail",
-                "/permissions/members/detail", null, names, null, null, null, null, null, null, false, "members");
+                "/permissions/members/detail", null, names, null, null, null, null, null, null, false);
         var nativePage = new ApplicationPanelUse("settings", "settings", null, "/settings", null, names, null, null,
-                "system", null, ApplicationPanelUse.NATIVE_KIND, null, null, null);
+                "system", null, ApplicationPanelUse.NATIVE_KIND, null, null);
         var conversation = new ApplicationPanelUse("chat", "chat", null, "/chat",
                 new DefaultAgentTarget("preset", null, "data-agent"), names, null, null, null, null,
-                ApplicationPanelUse.FRAME_CONVERSATION_KIND, null, null, null);
+                ApplicationPanelUse.FRAME_CONVERSATION_KIND, null, null);
 
         for (var entry : List.of(list, detail)) assertKeys(entry, PANEL_ENTRY_KEYS);
         assertKeys(nativePage, NATIVE_ENTRY_KEYS);
         assertKeys(conversation, FRAME_CONVERSATION_ENTRY_KEYS);
-        assertEquals("members", JACKSON.readTree(JACKSON.writeValueAsString(detail)).get("detailOf").asText());
     }
 
     private static void assertKeys(ApplicationPanelUse entry, Set<String> allowed) throws Exception {

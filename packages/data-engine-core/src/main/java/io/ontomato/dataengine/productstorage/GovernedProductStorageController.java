@@ -11,8 +11,6 @@ import io.ontomato.dataengine.service.authorization.AuthorizationService.Verifie
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import jakarta.servlet.http.HttpServletRequest;
-import java.time.Instant;
-import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -71,29 +69,12 @@ public class GovernedProductStorageController {
     public ListResult list(HttpServletRequest request, @RequestBody ListInput input) {
         workbench.authenticate(request);
         if (!input.allDomains()) requireDomain(input.domainId());
-        if (input.kind() == null || (input.limit() != null && input.limit() < 1)
-                || (input.offset() != null && input.offset() < 0))
-            throw badRequest("A kind and valid pagination values are required.");
+        if (input.kind() == null || (input.limit() != null && input.limit() < 1))
+            throw badRequest("A kind and valid limit are required.");
         var target = input.targetFilter();
         if (target != null && (target.targetKind() == null || target.targetIds() == null
                 || target.targetIds().stream().anyMatch(GovernedProductStorageController::blank)))
             throw badRequest("A target kind and IDs are required.");
-        if (input.cursor() != null) {
-            String key = input.cursor().key();
-            if (key == null || blank(input.cursor().id())) throw badRequest("Invalid cursor.");
-            if (input.allDomains()) {
-                int split = key.indexOf('\n');
-                if (split <= 0) throw badRequest("Invalid cross-domain cursor.");
-                key = key.substring(split + 1);
-            }
-            if (input.sort() != Sort.name) {
-                try {
-                    Instant.parse(key);
-                } catch (DateTimeParseException e) {
-                    throw badRequest("Invalid updated cursor.");
-                }
-            }
-        }
         return storage.list(input);
     }
 
@@ -127,6 +108,12 @@ public class GovernedProductStorageController {
         requireTarget(input.kind(), input.id());
         if (input.expectedRevision() != null && input.expectedRevision() < 1)
             throw badRequest("A positive expected revision is required.");
+        if (input.cascadeAllowedProjectionIds() != null
+                && input.cascadeAllowedProjectionIds().stream().anyMatch(GovernedProductStorageController::blank))
+            throw badRequest("Cascade allowed projection IDs cannot be blank.");
+        if (input.cascadeExcludedProjectionIds() != null
+                && input.cascadeExcludedProjectionIds().stream().anyMatch(GovernedProductStorageController::blank))
+            throw badRequest("Cascade excluded projection IDs cannot be blank.");
         if (input.ignoreReferrers() != null) requireTargets(input.ignoreReferrers());
         return storage.delete(input, input.enforceUserAuthorization() ? actor(request, input.domainId()) : null);
     }
@@ -134,9 +121,11 @@ public class GovernedProductStorageController {
     @PostMapping("/references/used-by")
     public UsedBy usedBy(HttpServletRequest request, @RequestBody UsedByInput input) {
         workbench.authenticate(request);
+        if (input.filterByViewer() && input.allDomains())
+            throw badRequest("Viewer filtering requires a single domain.");
         if (!input.allDomains()) requireDomain(input.domainId());
         if (input.targetKind() == null || blank(input.targetId())) throw badRequest("A reference target is required.");
-        return storage.usedBy(input);
+        return storage.usedBy(input, input.filterByViewer() ? actor(request, input.domainId()) : null);
     }
 
     @PostMapping("/initialize-preset-agents")

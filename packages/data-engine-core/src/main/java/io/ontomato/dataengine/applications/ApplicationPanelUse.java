@@ -22,7 +22,7 @@ public record ApplicationPanelUse(String id, String pageKey, String panelId, Str
                                   DefaultAgentTarget defaultAgent, Map<String, String> names,
                                   @JsonDeserialize(using = DescriptionsDeserializer.class) Map<String, String> descriptions,
                                   Map<String, Map<String, Object>> inputs, String groupKey, String icon, String kind,
-                                  String pageComposer, Boolean inMenu, String detailOf) {
+                                  String pageComposer, Boolean inMenu) {
     public static final String NATIVE_KIND = "native";
     public static final String FRAME_CONVERSATION_KIND = "frame-conversation";
     public static final String PAGE_COMPOSER_BOTTOM = "bottom";
@@ -69,24 +69,7 @@ public record ApplicationPanelUse(String id, String pageKey, String panelId, Str
                                Map<String, String> descriptions,
                                Map<String, Map<String, Object>> inputs, String groupKey, String icon, String kind,
                                String pageComposer) {
-        this(id, pageKey, panelId, path, defaultAgent, names, descriptions, inputs, groupKey, icon, kind, pageComposer, null, null);
-    }
-
-    public ApplicationPanelUse(String id, String pageKey, String panelId, String path,
-                               DefaultAgentTarget defaultAgent, Map<String, String> names,
-                               Map<String, String> descriptions,
-                               Map<String, Map<String, Object>> inputs, String groupKey, String icon, String kind,
-                               String pageComposer, Boolean inMenu) {
-        this(id, pageKey, panelId, path, defaultAgent, names, descriptions, inputs, groupKey, icon, kind, pageComposer, inMenu, null);
-    }
-
-    public boolean hasDetailOf() {
-        return detailOf != null && !detailOf.isBlank();
-    }
-
-    /** The use ID within this application whose ENTRY:ENTER grant governs access to this entry. */
-    public String authorizationUseId() {
-        return hasDetailOf() ? detailOf : id;
+        this(id, pageKey, panelId, path, defaultAgent, names, descriptions, inputs, groupKey, icon, kind, pageComposer, null);
     }
 
     public boolean appearsInMenu() {
@@ -139,7 +122,7 @@ public record ApplicationPanelUse(String id, String pageKey, String panelId, Str
     static List<ApplicationPanelUse> canonical(List<ApplicationPanelUse> uses, boolean allowNative) {
         var normalized = uses.stream().map(use -> new ApplicationPanelUse(use.id, use.pageKey, use.panelId,
             canonicalPath(use.path), use.defaultAgent, use.names, use.descriptions, use.inputs,
-            use.groupKey, use.icon, use.kind, use.pageComposer, use.inMenu, use.detailOf)).toList();
+            use.groupKey, use.icon, use.kind, use.pageComposer, use.inMenu)).toList();
         validate(normalized, allowNative);
         return normalized;
     }
@@ -219,22 +202,6 @@ public record ApplicationPanelUse(String id, String pageKey, String panelId, Str
                         throw ApplicationCatalog.bad("Invalid input " + input.getKey() + " on panel entry " + use.pageKey());
                 }
             }
-        }
-        var byId = new LinkedHashMap<String, ApplicationPanelUse>(uses.size());
-        for (var use : uses) {
-            byId.put(use.id(), use);
-        }
-        for (var use : uses) {
-            if (use.detailOf() == null) continue;
-            if (!ApplicationCatalog.validEntryKey(use.detailOf()))
-                throw ApplicationCatalog.bad("Panel entry " + use.id() + " detailOf must reference an entry in the same application: " + use.detailOf());
-            if (use.id().equals(use.detailOf()))
-                throw ApplicationCatalog.bad("Panel entry " + use.id() + " detailOf cannot reference itself");
-            var owner = byId.get(use.detailOf());
-            if (owner == null)
-                throw ApplicationCatalog.bad("Panel entry " + use.id() + " detailOf references unknown entry: " + use.detailOf());
-            if (owner.detailOf() != null)
-                throw ApplicationCatalog.bad("Panel entry " + use.id() + " detailOf cannot chain to detail entry: " + use.detailOf());
         }
     }
 }

@@ -336,7 +336,7 @@
             <h2 class="apps-card-title">
               {{ usedPanelsTotal !== null ? t('assets.usedPanels', { count: usedPanelsTotal }) : t('assets.usedPanelsTitle') }}
             </h2>
-            <projection slot="usedPanelsList" :values="{ rowActions: usedPanelRowActions }" @row-action="onUsedPanelRowAction"></projection>
+            <projection slot="usedPanelsList" @row-action="onUsedPanelRowAction"></projection>
           </section>
 
           <section class="apps-card">

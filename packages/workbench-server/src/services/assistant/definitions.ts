@@ -12,6 +12,7 @@ import {
   type AssistantAgentValidation,
 } from "@ontomato/contracts/assistant-chat";
 import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
+import type { ProductStorageUsedBy } from "@ontomato/contracts/java-product-storage";
 import { extractAgentReferenceEdges } from "@ontomato/contracts/product-reference-edges";
 import {
   deleteStoredProduct,
@@ -514,6 +515,24 @@ export async function agentDefinitionDeletionRestriction(id: string, owner: Assi
   if (agent) return presetDeletionRestriction(agent.kind, locale);
 }
 
+export function presentAgentInUseProjections(usedBy: ProductStorageUsedBy, locale = "en") {
+  const projections = usedBy.projections.map(projection => ({
+    id: projection.id,
+    name: projection.name || projection.id,
+  }));
+  const hiddenCount = usedBy.hiddenCounts.projections;
+  const labels = [
+    ...projections.map(projection => projection.name),
+    ...(hiddenCount > 0 ? [tForLocale(locale, "panels.productCatalog.usedBy.hidden", { count: hiddenCount })] : []),
+  ];
+  const message = projections.length > 0
+    ? agentDefinitionOperationText(locale, "panels.agentDefinition.inUseByProjections", {
+        projections: new Intl.ListFormat(locale, { type: "conjunction" }).format(labels),
+      })
+    : agentDefinitionOperationText(locale, "panels.agentDefinition.inUse");
+  return { projections, hiddenCount, message };
+}
+
 export async function deleteAgentDefinition(id: string, owner: AssistantOwner, credentials: AssistantCredentials) {
   const agent = await readAgentDefinitionRow(id, owner);
   const restriction = presetDeletionRestriction(agent.kind, credentials.locale);
@@ -531,17 +550,12 @@ export async function deleteAgentDefinition(id: string, owner: AssistantOwner, c
       throw new HttpError(404, "Agent definition not found", "NOT_FOUND");
     }
     if (conflict?.kind === "OBJECT_IN_USE") {
-      const projections = conflict.error.usedBy.projections.map(projection => ({
-        id: projection.id,
-        name: projection.name || projection.id,
-      }));
       const locale = credentials.locale ?? "en";
-      const message = projections.length > 0
-        ? agentDefinitionOperationText(locale, "panels.agentDefinition.inUseByProjections", {
-            projections: new Intl.ListFormat(locale, { type: "conjunction" }).format(projections.map(p => p.name)),
-          })
-        : agentDefinitionOperationText(locale, "panels.agentDefinition.inUse");
-      throw new HttpError(409, message, "OBJECT_IN_USE", { projections });
+      const { projections, hiddenCount, message } = presentAgentInUseProjections(conflict.error.usedBy, locale);
+      throw new HttpError(409, message, "OBJECT_IN_USE", {
+        projections,
+        ...(hiddenCount > 0 && { hiddenCount }),
+      });
     }
     throw error;
   }

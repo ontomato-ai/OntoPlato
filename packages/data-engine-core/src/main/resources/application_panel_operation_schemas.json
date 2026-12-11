@@ -217,9 +217,6 @@
               "bottom",
               "none"
             ]
-          },
-          "detailOf": {
-            "$ref": "#/properties/entry/properties/id"
           }
         },
         "required": [

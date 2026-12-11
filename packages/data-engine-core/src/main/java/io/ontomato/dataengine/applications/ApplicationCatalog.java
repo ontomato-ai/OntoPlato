@@ -279,8 +279,7 @@ public class ApplicationCatalog {
             var appId = app.getString("id");
             var entries = actualEntries(app, pageKeys);
             boolean maintain = subject.canEdit(app);
-            return entries.stream().filter(entry -> !entry.hasDetailOf())
-                    .filter(entry -> maintain || subject.decision(appId, entry.authorizationUseId()).allowed())
+            return entries.stream().filter(entry -> maintain || subject.decision(appId, entry.id()).allowed())
                     .map(entry -> visibleEntry(appId, entry));
         }).toList();
     }
@@ -316,8 +315,7 @@ public class ApplicationCatalog {
             references.put("panelIds", panelIds);
             references.put("defaultAgentIds", uses.stream().map(ApplicationPanelUse::defaultAgent)
                 .filter(agent -> agent != null && "id".equals(agent.kind())).map(DefaultAgentTarget::id).distinct().toList());
-            var entries = maintain ? actualEntries(app, pageKeys).stream()
-                .filter(entry -> !entry.hasDetailOf()).map(entry -> visibleEntry(id, entry)).toList()
+            var entries = maintain ? actualEntries(app, pageKeys).stream().map(entry -> visibleEntry(id, entry)).toList()
                 : List.<VisibleEntry>of();
             candidates.add(new ProductGraphCandidate(id, maintain, references, entries));
         }
@@ -784,13 +782,13 @@ public class ApplicationCatalog {
     private JSONObject domainWideEntriesSummary(JSONObject app, ApplicationSubject subject, boolean maintain,
             BuiltinPageKeys pageKeys, Set<String> domainOpenEntries, Locale locale) {
         var appId = app.getString("id");
-        var all = actualEntries(app, pageKeys).stream().filter(entry -> !entry.hasDetailOf()).toList();
+        var all = actualEntries(app, pageKeys);
         int openCount = 0;
         var visibleEntries = new ArrayList<JSONObject>();
         for (var entry : all) {
             boolean open = domainOpenEntries.contains(ApplicationEntryEvents.entryId(appId, entry.id()));
             if (open) openCount++;
-            if (maintain || subject.decision(appId, entry.authorizationUseId()).allowed()) {
+            if (maintain || subject.decision(appId, entry.id()).allowed()) {
                 String label = localizedText(entry.names(), locale);
                 visibleEntries.add(JSONObject.of("id", entry.id(), "label", label != null ? label : entry.id(), "open", open));
             }
@@ -938,7 +936,6 @@ public class ApplicationCatalog {
                 "path", candidatePath);
             entry.put("names", new JSONObject(use.names()));
             if (use.inMenu() != null) entry.put("inMenu", use.inMenu());
-            if (use.detailOf() != null && !use.detailOf().isBlank()) entry.put("detailOf", use.detailOf());
             if (use.descriptions() != null && !use.descriptions().isEmpty()) entry.put("descriptions", new JSONObject(use.descriptions()));
             if (use.icon() != null && !use.icon().isBlank()) entry.put("icon", use.icon());
             if (use.groupKey() != null && !use.groupKey().isBlank()) {
@@ -1142,46 +1139,6 @@ public class ApplicationCatalog {
         return new ObjectTarget(domainId, Kind.ENTRY, ApplicationEntryEvents.entryId(applicationId, useId));
     }
 
-    /** Single owner resolution of the ENTRY target whose ENTER grant governs access to {@code use}. */
-    public static ObjectTarget entryAuthorizationTarget(String domainId, String applicationId, ApplicationPanelUse use) {
-        return entryTarget(domainId, applicationId, use.authorizationUseId());
-    }
-
-    /** Resolves an entry ID ({@code appId/useId}) to its governing ENTRY authorization target in {@code domainId}. */
-    public ObjectTarget resolveEntryAuthorizationTarget(String domainId, String entryId) {
-        if (entryId == null || entryId.isBlank()) {
-            return new ObjectTarget(domainId, Kind.ENTRY, entryId == null ? "" : entryId);
-        }
-        int slash = entryId.indexOf('/');
-        if (slash > 0 && slash < entryId.length() - 1) {
-            var applicationId = entryId.substring(0, slash);
-            var useId = entryId.substring(slash + 1);
-            for (var application : entriesInDomain(domainId)) {
-                if (!applicationId.equals(application.application().getString("id"))) continue;
-                for (var use : application.entries()) {
-                    if (useId.equals(use.id())) {
-                        return entryAuthorizationTarget(domainId, applicationId, use);
-                    }
-                }
-            }
-        }
-        return new ObjectTarget(domainId, Kind.ENTRY, entryId);
-    }
-
-    /** Every entry ID ({@code appId/useId}) in {@code domainId} that declares {@code detailOf} and cannot be granted independently. */
-    public Set<String> detailEntryIds(String domainId) {
-        return entriesInDomain(domainId).stream().flatMap(application -> {
-            var appId = application.application().getString("id");
-            return application.entries().stream()
-                .filter(ApplicationPanelUse::hasDetailOf)
-                .map(entry -> ApplicationEntryEvents.entryId(appId, entry.id()));
-        }).collect(java.util.stream.Collectors.toUnmodifiableSet());
-    }
-
-    public boolean isDetailEntry(String domainId, String entryId) {
-        return entryId != null && !entryId.isBlank() && detailEntryIds(domainId).contains(entryId);
-    }
-
     static boolean validEntryKey(String key) {
         return key != null && !key.isBlank() && key.indexOf('/') == -1;
     }
@@ -1224,7 +1181,7 @@ public class ApplicationCatalog {
         if (subject.actor.domainId() == null || !inDomainId(app, subject.actor.domainId())) {
             return EntryOpenDecision.forbidden("ENTRY_FORBIDDEN", "Application access denied");
         }
-        var enter = subject.decision(app.getString("id"), use.authorizationUseId());
+        var enter = subject.decision(app.getString("id"), use.id());
         if (!enter.allowed()) {
             return EntryOpenDecision.forbidden(enter.code(), enter.reason());
         }
@@ -1386,7 +1343,7 @@ public class ApplicationCatalog {
         }
         return uses.stream().map(use -> use.icon() != null && Objects.equals(priorIcons.get(use.id()), use.icon())
             ? new ApplicationPanelUse(use.id(), use.pageKey(), use.panelId(), use.path(),
-                use.defaultAgent(), use.names(), use.descriptions(), use.inputs(), use.groupKey(), null, use.kind(), use.pageComposer(), use.inMenu(), use.detailOf())
+                use.defaultAgent(), use.names(), use.descriptions(), use.inputs(), use.groupKey(), null, use.kind(), use.pageComposer(), use.inMenu())
             : use).toList();
     }
 
@@ -1509,7 +1466,6 @@ public class ApplicationCatalog {
                 var panelSettings = d.framePanelId() != null ? JSONObject.of("framePanelId", d.framePanelId()) : new JSONObject();
                 save(d.id(), null, service, null, d.kind(), d.rail(), d.category(), d.sort(), d.entry(), d.scheduleAdapter(), null, declaration, panelSettings, d.allowsStandalone());
                 access.declare(require(d.id()), declaration, old.isEmpty());
-                retireDetailEntryGrants(null, d.id(), declaration.panelUses());
             }
             var apps = all();
             new BuiltinPageKeys(apps).reportConflicts(apps,
@@ -1686,9 +1642,7 @@ public class ApplicationCatalog {
     public Set<String> registeredEntryIds(String domainId, Set<String> entryIds) {
         return entriesInDomain(domainId).stream().flatMap(application -> {
             var appId = application.application().getString("id");
-            return application.entries().stream()
-                .filter(entry -> !entry.hasDetailOf())
-                .map(entry -> ApplicationEntryEvents.entryId(appId, entry.id()));
+            return application.entries().stream().map(entry -> ApplicationEntryEvents.entryId(appId, entry.id()));
         }).filter(entryIds::contains).collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
 
@@ -1976,15 +1930,14 @@ public class ApplicationCatalog {
             var old = current.orElse(null);
             if (old == null && (supplied == null || body.initialOpenEntryIds() == null)) throw bad("New applications require metadata and initialOpenEntryIds");
             var useIds = new HashSet<>(uses.stream().map(ApplicationPanelUse::id).toList());
-            var grantableUseIds = new HashSet<>(uses.stream().filter(use -> !use.hasDetailOf()).map(ApplicationPanelUse::id).toList());
-            if (old == null && !grantableUseIds.containsAll(body.initialOpenEntryIds()))
-                throw bad("initialOpenEntryIds must identify grantable (non-detail) entries");
+            if (old == null && !useIds.containsAll(body.initialOpenEntryIds()))
+                throw bad("initialOpenEntryIds must identify declared entries");
             if (uses.stream().anyMatch(use -> use.groupKey() != null))
                 validateUseGroups(uses, supplied == null ? old.getList("groups", Group.class) : supplied.groups());
             var entry = JSONObject.of("path", entryPath, "renderer", "panels");
             validateMappings(id, user.getDomainId(), entry, uses);
             var openingIds = old == null ? entryTargets(id, body.initialOpenEntryIds()) : Set.<String>of();
-            var roots = ApplicationEntryEvents.grantableRoots(id, uses, entryFramePanelId(true, settings.framePanelId()));
+            var roots = ApplicationEntryEvents.roots(id, uses, entryFramePanelId(true, settings.framePanelId()));
             var openingRoots = openingIds.stream().sorted()
                 .map(key -> new InitialEntryRoot(key, roots.getOrDefault(key, ApplicationEntryEvents.Roots.EMPTY)))
                 .toList();
@@ -2012,29 +1965,16 @@ public class ApplicationCatalog {
                 access.declare(stored, declaration, old == null);
             }
             if (old != null) {
-                var retired = old.getList("panelUses", ApplicationPanelUse.class).stream().map(ApplicationPanelUse::id)
+                var removed = old.getList("panelUses", ApplicationPanelUse.class).stream().map(ApplicationPanelUse::id)
                     .filter(key -> !useIds.contains(key)).toList();
-                if (!retired.isEmpty()) access.retireEntries(user.getDomainId(), entryTargets(id, retired));
+                if (!removed.isEmpty()) access.retireEntries(user.getDomainId(), entryTargets(id, removed));
             }
-            retireDetailEntryGrants(user.getDomainId(), id, uses);
             ApplicationEntryEvents.append(db, user.getDomainId(), user.getId(),
                 old == null ? Map.of() : ApplicationEntryEvents.roots(old), ApplicationEntryEvents.roots(stored));
             var openingAccess = openingIds.isEmpty() ? EntryOpeningResult.empty()
                 : access.initialOpenEntries(subject.context(), openingIds, validation.candidates());
             return JSONObject.of("applicationId", id, "entry", entry, "panelUses", uses, "openingAccess", openingAccess);
         });
-    }
-
-    /** Idempotently deletes standalone ENTRY:ENTER grants for entries that declare {@code detailOf}. */
-    void retireDetailEntryGrants(String domainId, String applicationId, List<ApplicationPanelUse> uses) {
-        if (uses == null || uses.isEmpty()) return;
-        var detailKeys = uses.stream()
-            .filter(ApplicationPanelUse::hasDetailOf)
-            .map(use -> ApplicationEntryEvents.entryId(applicationId, use.id()))
-            .collect(java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new));
-        if (!detailKeys.isEmpty()) {
-            access.retireEntries(domainId, detailKeys);
-        }
     }
     private static Set<String> entryTargets(String id, Collection<String> keys) {
         return keys.stream().map(key -> ApplicationEntryEvents.entryId(id, key))

@@ -1386,7 +1386,7 @@ class WorkbenchPanelReadsTest {
         var detailRegistration = new PanelReadRegistration("app-a",
             new ApplicationPanelUse("detail", "detail", "panel", "/applications/app-a/detail", null, Map.of("en", "Detail"),
                 null, Map.of("selected", Map.of("literal", Map.of("key", "registered", "number", new BigDecimal("1.00")))),
-                null, null, null, null, false, "list"),
+                null, null, null, null, false),
             "frame", false);
         when(applications.panelPlacementAdmissions(same(subject)))
             .thenReturn((appId, useId) -> new PanelPlacementAdmission(detailRegistration, EntryOpenDecision.ALLOWED))

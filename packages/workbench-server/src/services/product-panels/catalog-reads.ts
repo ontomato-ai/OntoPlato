@@ -55,7 +55,7 @@ import { currentDefinition, currentProductVisibility, type DefinitionVisibilityR
 import { panelDefinition, projectionDefinition } from "./render-definitions";
 import { readAuthorComponentCatalogue, readAuthorComponentCatalogueInRange } from "./component-catalogue";
 import { loadCurrentProduct, readCurrentContentInRange, readCurrentPanel, readCurrentProjection } from "./current";
-import { panelUsersInRange, panelsUsingPanelInRange, panelsUsingProjection, panelsUsingProjectionInRange } from "./used-by";
+import { panelsUsingPanel, panelsUsingProjection, panelUsers } from "./used-by";
 import type { JavaPanelRead, JavaPanelReadResult, PanelReadRanges, PanelReadVisibility, PreparedOwnerReadFacts } from "./java-panel-reads";
 import { localReadRegistration, ownerFactsRegistration, ownerReadRegistration, type RegisteredDataReadRegistration, type RegisteredLocalDataRead, type RegisteredOwnerReadPlan } from "./registered-data-read";
 import {
@@ -345,7 +345,7 @@ export function createScopedProductPanelReads(
   projectionUse?: DefinitionVisibilityRange, applicationEntries?: unknown,
 ) {
   const management = { VIEW: range.VIEW!, EDIT: range.EDIT! };
-  const graphUsage = (id: string) => panelUsersInRange(owner.domainId, id, range.USE, applicationEntries, viewer.locale);
+  const graphUsage = (id: string) => panelUsers(owner.domainId, id, viewer, undefined, id, applicationEntries);
   return createProductPanelReadAdapter(owner, viewer, {
     async record(id) {
       const { row, editable } = await readCurrentContentInRange(owner.domainId, "panel", id, range, viewer.locale);
@@ -1105,9 +1105,9 @@ function projectionCatalogueContent(owner: ProductOwner, viewer: AssistantCreden
 
 export function createScopedProductProjectionReads(
   owner: ProductOwner, viewer: AssistantCredentials, range: ProductUseRanges,
-  componentUse?: DefinitionVisibilityRange, panelUse?: DefinitionVisibilityRange,
+  componentUse?: DefinitionVisibilityRange,
 ) {
-  const graphUsage = (id: string) => panelsUsingProjectionInRange(owner.domainId, id, panelUse!);
+  const graphUsage = (id: string) => panelsUsingProjection(owner.domainId, id, viewer);
   return createProductProjectionReadAdapter(owner, viewer, {
     async record(id) {
       const { row, editable } = await readCurrentContentInRange(owner.domainId, "projection", id, range, viewer.locale);
@@ -1445,7 +1445,7 @@ async function prepareProductPanelRecord(
           }
         : productRecordFactsSchema.parse(payload);
       const result = cataloguePanel(row, facts.editable);
-      const hiddenCount = details ? (await panelsUsingPanelInRange(owner.domainId, row.id, ranges!.PANEL.USE)).hiddenCount : 0;
+      const hiddenCount = details ? (await panelsUsingPanel(owner.domainId, row.id, viewer)).hiddenCount : 0;
       return createProductPanelReadAdapter(owner, viewer).presentRecord(
         result,
         facts.ownerLabel,
@@ -1547,7 +1547,7 @@ async function prepareProductProjectionRecordRead(
       const projection = projectionDefinition(row, facts.editable);
       const [components, usage] = await Promise.all([
         readAuthorComponentCatalogueInRange(owner.domainId, ranges!.COMPONENT.USE),
-        panelsUsingProjectionInRange(owner.domainId, row.id, ranges!.PANEL.USE),
+        panelsUsingProjection(owner.domainId, row.id, viewer),
       ]);
       return toProductProjectionPanelRecord(projection, viewer.locale, {
         ownerLabel: facts.ownerLabel ?? projection.ownerId ?? undefined,
@@ -1623,7 +1623,7 @@ function projectionCatalogueRegisteredRead(
     visibility,
     read(owner, ranges, _facts, credentials, primaryKey, params) {
       const { USE, EDIT } = ranges!.PROJECTION;
-      const reads = createScopedProductProjectionReads(owner, credentials, { USE, EDIT }, ranges!.COMPONENT?.USE, ranges!.PANEL?.USE);
+      const reads = createScopedProductProjectionReads(owner, credentials, { USE, EDIT }, ranges!.COMPONENT?.USE);
       return read(reads, primaryKey!, params);
     },
   };

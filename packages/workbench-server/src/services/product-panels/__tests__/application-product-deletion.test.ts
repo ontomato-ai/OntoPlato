@@ -47,6 +47,8 @@ vi.mock("../../../infrastructure/product-storage-client", async importOriginal =
             projections: [],
             objectDetails: [],
             components: [],
+            agents: [],
+            hiddenCounts: { panels: 0, projections: 0, components: 0, agents: 0 },
           },
         }));
       }
@@ -54,22 +56,29 @@ vi.mock("../../../infrastructure/product-storage-client", async importOriginal =
       const deleted: Array<{ kind: "PANEL" | "PROJECTION"; id: string; revision: number }> = [
         { kind: request.kind as "PANEL" | "PROJECTION", id: request.id, revision: existing.revision },
       ];
+      const retainedProjectionIdsWithoutEdit: string[] = [];
       if (kind === "panel" && request.cascadeExclusiveProjections) {
+        const allowed = request.cascadeAllowedProjectionIds ? new Set(request.cascadeAllowedProjectionIds) : null;
+        const excluded = new Set(request.cascadeExcludedProjectionIds ?? []);
         const referencedProjections = new Set(
           extractPanelReferenceEdges(existing.definition)
             .filter(edge => edge.targetKind === "PROJECTION")
             .map(edge => edge.targetId),
         );
         for (const projectionId of referencedProjections) {
+          if ((allowed && !allowed.has(projectionId)) || excluded.has(projectionId)) continue;
           const proj = store.rows.get(`projection:${projectionId}`);
           if (!proj) continue;
-          if (store.notEditable.has(projectionId)) continue;
           if (referencingPanels("projection", projectionId).length > 0) continue;
+          if (store.notEditable.has(projectionId)) {
+            retainedProjectionIdsWithoutEdit.push(projectionId);
+            continue;
+          }
           store.rows.delete(`projection:${projectionId}`);
           deleted.push({ kind: "PROJECTION", id: projectionId, revision: proj.revision });
         }
       }
-      return { deleted };
+      return { deleted, retainedProjectionIdsWithoutEdit };
     },
     readStoredProductUsedBy: async (request: ProductStorageUsedByRequest) => {
       const kind: CurrentProductKind = request.targetKind === "PANEL" ? "panel" : "projection";
@@ -80,6 +89,8 @@ vi.mock("../../../infrastructure/product-storage-client", async importOriginal =
         projections: [],
         objectDetails: [],
         components: [],
+        agents: [],
+        hiddenCounts: { panels: 0, projections: 0, components: 0, agents: 0 },
       };
     },
   };

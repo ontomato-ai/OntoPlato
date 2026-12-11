@@ -6,7 +6,7 @@ import { OntologyRetrievalClient } from "../ontology-retrieval";
 import { getPostgresPool } from "../../../infrastructure/postgres";
 import { HttpError } from "../../../utils/errors";
 
-vi.mock("../../../core/skills/registry/manager", () => ({ skillRegistryManager: {} }));
+vi.mock("../../skills/registry-manager", () => ({ skillRegistryManager: {} }));
 vi.mock("../../../infrastructure/postgres", () => ({
   getPostgresPool: vi.fn(),
   qualifiedTable: (name: string) => name,

@@ -1,4 +1,9 @@
 export const zhCN = {
+  "panels.appBuilder.packageNoDependencies": "无",
+  "panels.appBuilder.exportPackage": "导出应用包",
+  "panels.appBuilder.importPackage": "导入应用包",
+  "panels.appBuilder.packageImported": "已导入为独立草稿，请核对依赖并预览后发布。",
+  "panels.appBuilder.packageImportImpact": "将「{name}」导入为新的私有草稿，不修改已有应用、业务数据或授权。发布前请核对目标环境中的 {count} 项外部依赖：{dependencies}",
   "auth.error.required": "未授权访问，缺少有效令牌",
   "auth.error.invalid": "登录凭据无效或已过期",
   "auth.error.upstreamUnavailable": "身份验证服务暂不可用",

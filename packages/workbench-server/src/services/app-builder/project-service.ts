@@ -3,7 +3,6 @@ import type { initialEntryOpeningResultSchema } from "@ontomato/contracts/entry-
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { z } from "zod";
-import type { PoolClient } from "pg";
 import { domainApplicationIconSchema, recommendApplicationIcon } from "@ontomato/contracts/application-icons";
 import { applicationCatalogueQueryResultSchema } from "@ontomato/contracts/application-catalogue";
 import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
@@ -837,7 +836,6 @@ async function validateCommitPanelAssetReferences(
   manifest: ApplicationSourceManifest,
   ownedPanels: readonly { id: string; input: ProductPanelInput }[],
   assets: readonly ApplicationAssetRecord[],
-  client: PoolClient,
 ): Promise<void> {
   const ownedMap = new Map(ownedPanels.map(panel => [panel.id, panel.input]));
   const visited = new Set<string>();
@@ -850,7 +848,7 @@ async function validateCommitPanelAssetReferences(
     for (const id of batch) visited.add(id);
 
     const externalIds = batch.filter(id => !ownedMap.has(id));
-    const externalRows = externalIds.length ? await findCurrentProducts(domainId, "panel", externalIds, client) : new Map();
+    const externalRows = externalIds.length ? await findCurrentProducts(domainId, "panel", externalIds) : new Map();
     const next: string[] = [];
 
     for (const panelId of batch) {
@@ -931,7 +929,7 @@ async function applyPanelSourceToPlatform(
   const changes: { kind: CurrentProductKind; id: string }[] = [];
   const publication = await transaction(async client => {
     await lockProducts(client, owner);
-    await validateCommitPanelAssetReferences(domainId, manifest, panels, assets, client);
+    await validateCommitPanelAssetReferences(domainId, manifest, panels, assets);
     if (claimed.length) {
       const owners = await appBuilderProjectStore.claimUnclaimedResources(domainId, appId, claimed, client);
       assertNoForeignResourceOwnership(appId, owners.panels, owners.projections);
@@ -941,8 +939,8 @@ async function applyPanelSourceToPlatform(
     const domainProjectionIds = projections.filter(p => !isBuiltinProductId(p.id)).map(p => p.id);
     const domainPanelIds = panels.filter(p => !isBuiltinProductId(p.id)).map(p => p.id);
     const [existingProjections, existingPanels] = await Promise.all([
-      findCurrentProducts(domainId, "projection", domainProjectionIds, client),
-      findCurrentProducts(domainId, "panel", domainPanelIds, client),
+      findCurrentProducts(domainId, "projection", domainProjectionIds),
+      findCurrentProducts(domainId, "panel", domainPanelIds),
     ]);
 
     const pendingProjections = new Map<string, ProductProjectionInput>();

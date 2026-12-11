@@ -316,6 +316,7 @@ function mountOntologyGraph(options: {
           entry: { path: "/ontology", renderer: "panels" },
           scheduleAdapter: null,
           releaseId: null,
+          entryPaths: [use.path, "/browser/data"],
           panelUses: [use],
         },
       ];
