@@ -8,7 +8,7 @@ import { PlatformPageHeader, PlatformTabs, confirmDanger, useUnsavedChanges, typ
 import { randomId } from "@ontomato/contracts/random-id";
 import { readRuntimeConfig } from "@ontomato/platform-web";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { Search, Upload, RefreshCw, Download, Pencil, Plus, X, FileText, ArrowUpRight, ChevronRight, PanelLeft } from "lucide-vue-next";
+import { Search, Upload, RefreshCw, Download, Pencil, Plus, X, FileText, ArrowUpRight, ChevronRight, PanelLeft, ListChecks } from "lucide-vue-next";
 import { ObjectKnowledge, ObjectBacklinks, KnowledgeEvidence } from "./knowledge";
 import type { BusinessDefinition } from "@ontomato/contracts/business-definitions";
 import { knowledgeAnswerSchema, type KnowledgeCitation, type KnowledgeBacklink } from "@ontomato/contracts/episteme";
@@ -185,14 +185,17 @@ watch(selectedDefinition, item => {
   definitionParameters.value = Object.fromEntries((item?.parameters ?? []).map(parameter => [parameter.name, parameter.defaultValue]));
 });
 
-const ingestionTasks = ref<Row[]>([]), taskPanelOpen = ref(false);
+const ingestionTasks = ref<Row[]>([]), taskPanelOpen = ref(false), taskError = ref("");
 const knownTaskStates = new Map<string, string>();
 let taskTimer: ReturnType<typeof setTimeout> | undefined;
 let stopped = false;
 async function pollTasks(initial = false) {
   if (stopped || !space.value) return;
+  const requestedSpace = space.value;
   try {
-    const rows: Row[] = await request(`/ingestions?space_id=${encodeURIComponent(space.value)}`);
+    const rows: Row[] = await request(`/ingestions?space_id=${encodeURIComponent(requestedSpace)}`);
+    if (stopped || requestedSpace !== space.value) return;
+    taskError.value = "";
     let changed = false;
     for (const row of rows) {
       const previous = knownTaskStates.get(row.id);
@@ -208,11 +211,29 @@ async function pollTasks(initial = false) {
         await loadDocument(selected.value.document.id, undefined, version.value);
       }
     }
-  } catch { /* The page still supports manual refresh when the status service is temporarily unavailable. */ }
-  if (!stopped) taskTimer = setTimeout(() => void pollTasks(), 3000);
+  } catch { if (requestedSpace === space.value) taskError.value = t("processingLoadFailed"); }
+  if (!stopped && requestedSpace === space.value) taskTimer = setTimeout(() => void pollTasks(), 3000);
 }
 function taskStage(task: Row) { return task.state === "cancelled" ? t("processingCancelled") : task.state === "completed" ? t("processingDone") : task.state === "failed" ? t("processingFailed") : task.state === "pending" ? t("processingPending") : t(({ s1: "parseStage", s2: "extractStage", s3: "indexStage", s4: "publishStage" } as const)[task.stage as "s1"] ?? "processing"); }
 const activeTaskCount = computed(() => ingestionTasks.value.filter(task => !["completed", "failed", "cancelled"].includes(task.state)).length);
+const latestDocumentTasks = computed(() => {
+  const tasks = new Map<string, Row>();
+  for (const task of ingestionTasks.value) if (!tasks.has(task.documentId)) tasks.set(task.documentId, task);
+  return tasks;
+});
+const failedTaskCount = computed(() => [...latestDocumentTasks.value.values()].filter(task => task.state === "failed").length);
+const processingSummary = computed(() => [
+  activeTaskCount.value ? `${t("processing")} ${activeTaskCount.value}` : "",
+  failedTaskCount.value ? `${t("processingFailed")} ${failedTaskCount.value}` : "",
+].filter(Boolean).join(" · ") || t("processingProgress"));
+function documentTask(id: string) { return latestDocumentTasks.value.get(id); }
+function openTaskPanel() { taskPanelOpen.value = true; }
+watch(space, () => {
+  if (props.embedded) return;
+  ingestionTasks.value = []; knownTaskStates.clear(); taskError.value = "";
+  if (taskTimer) clearTimeout(taskTimer);
+  if (ready.value) void pollTasks(true);
+});
 const objectClass = ref(""), objectId = ref(""), objectTarget = ref<{ className: string; objectId: string } | null>(null);
 const selectedObject = computed(() => {
   const className = objectClass.value?.trim();
@@ -364,7 +385,7 @@ async function saveDialog() {
   if (imported && !isReader.value) page.value = 1;
   if (isReader.value) await loadDocument(selected.value!.document.id, undefined, uploadedVersionId);
   ElMessage.success(t(imported ? "submitted" : "saved"));
-  if (imported) { if (taskTimer) clearTimeout(taskTimer); await pollTasks(); }
+  if (imported) { openTaskPanel(); if (taskTimer) clearTimeout(taskTimer); await pollTasks(); }
 }
 function dates(data: DocumentFieldsValue) { return Object.fromEntries(["effective_from", "effective_to", "review_at"].filter(key => data[key as keyof DocumentFieldsValue]).map(key => [key, new Date(String(data[key as keyof DocumentFieldsValue])).toISOString()])); }
 async function search() {
@@ -437,7 +458,7 @@ const actions = computed<PlatformPageAction[]>(() => isReader.value ? [
   { id: "publish", label: t("publish"), primary: true, disabled: busy.value || !canPublishCurrentVersion.value, onClick: () => run(() => lifecycle("publish")) },
 ] : [
   { id: "refresh", label: t("refresh"), icon: RefreshCw, iconOnly: true, disabled: busy.value, onClick: () => view.value === "governance" ? governancePanel.value?.refresh() : run(refresh) },
-  ...(space.value && view.value === "documents" ? [{ id: "upload", label: t("upload"), icon: Upload, primary: true, onClick: () => openUpload() }] : []),
+  ...(space.value && view.value === "documents" ? [{ id: "processing", label: processingSummary.value, icon: ListChecks, onClick: openTaskPanel }, { id: "upload", label: t("upload"), icon: Upload, primary: true, onClick: () => openUpload() }] : []),
   ...(space.value && view.value === "terms" ? [{ id: "term", label: t("addTerm"), icon: Plus, primary: true, onClick: () => openTerm() }] : []),
 ]);
 const more = computed<PlatformPageAction[]>(() => isReader.value ? [
@@ -480,7 +501,7 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
 <template>
   <main class="episteme-frame" :class="{ 'citation-reader': embedded }"><div class="episteme">
     <button v-if="!embedded && navOpen" class="knowledge-nav-scrim" :aria-label="text('收起导航', 'Close navigation')" @click="navOpen = false" />
-    <KnowledgeWorkspaceNav v-if="!embedded" :class="{ 'nav-open': navOpen }" :spaces="spaces" :space-id="space" :active="inlineCitation ? '' : isReader && view !== 'graph' ? 'documents' : view" :history="inquiryHistory" :history-error="historyError" :selected-record="selectedInquiry" :busy="busy" :task-count="activeTaskCount" @tasks="taskPanelOpen = true" @new="newInquiry" @navigate="navigate" @space="changeSpace" @history="selectInquiry" @retry="loadInquiryHistory" @close="navOpen = false" />
+    <KnowledgeWorkspaceNav v-if="!embedded" :class="{ 'nav-open': navOpen }" :spaces="spaces" :space-id="space" :active="inlineCitation ? '' : isReader && view !== 'graph' ? 'documents' : view" :history="inquiryHistory" :history-error="historyError" :selected-record="selectedInquiry" :busy="busy" @new="newInquiry" @navigate="navigate" @space="changeSpace" @history="selectInquiry" @retry="loadInquiryHistory" @close="navOpen = false" />
     <div class="knowledge-stage" :class="{ 'has-workspace': !embedded && panelVisible, 'is-embedded': embedded }">
     <button v-if="!embedded" class="knowledge-nav-toggle" :aria-label="text('展开导航', 'Open navigation')" @click="navOpen = !navOpen"><PanelLeft :size="18" /></button>
     <el-alert v-if="!embedded && error && !panelVisible && space" class="knowledge-home-error" :title="error" type="error" show-icon @close="error = ''" />
@@ -499,7 +520,7 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
             <el-table :data="pagedDocuments" height="100%" row-class-name="document-row" @row-click="(row: Row) => openDocument(row.id)">
               <el-table-column :label="t('title')" min-width="200"><template #default="{ row }"><div class="document-cell"><FileText :size="18" /><button class="text-link document-title" :title="row.title" @click.stop="openDocument(row.id)">{{ row.title }}</button></div></template></el-table-column>
               <el-table-column :label="t('type')" min-width="100"><template #default="{ row }">{{ typeLabel(row.document_type) }}</template></el-table-column>
-              <el-table-column :label="t('state')" min-width="110"><template #default="{ row }"><el-tag :type="row.state === 'active' ? 'success' : 'info'" effect="light" size="small">{{ stateLabel(row.state) }}</el-tag></template></el-table-column>
+              <el-table-column :label="t('state')" min-width="150"><template #default="{ row }"><div class="document-state"><el-tag :type="row.state === 'active' ? 'success' : 'info'" effect="light" size="small">{{ stateLabel(row.state) }}</el-tag><button v-if="documentTask(row.id) && documentTask(row.id)!.state !== 'completed'" type="button" class="document-processing" :class="{ failed: documentTask(row.id)!.state === 'failed' }" :aria-label="`${row.title} · ${t('processingProgress')}`" @click.stop="openTaskPanel"><span>{{ taskStage(documentTask(row.id)!) }}</span><ChevronRight :size="12" /></button></div></template></el-table-column>
               <el-table-column :label="t('owner')" min-width="90" show-overflow-tooltip><template #default="{ row }">{{ owner(row) }}</template></el-table-column>
               <el-table-column :label="t('reviewAt')" min-width="120"><template #default="{ row }"><el-tag v-if="row.review_due" type="warning" size="small" effect="light">{{ t('due') }}</el-tag><span v-else class="muted">{{ date(row.review_at) }}</span></template></el-table-column>
               <template #empty><KnowledgeEmptyState :description="documents.length ? t('noMatches') : t('emptyDocuments')" :hint="documents.length ? t('emptyResultHint') : t('emptyDocumentsHint')"><el-button v-if="documents.length" @click="clearDocumentFilters">{{ t('clearFilters') }}</el-button><el-button v-else type="primary" @click="openUpload()">{{ t('upload') }}</el-button></KnowledgeEmptyState></template>
@@ -559,14 +580,16 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
     </section>
     </div>
     <el-drawer v-if="!embedded" v-model="taskPanelOpen" :title="t('processingTasks')" size="min(440px, 100vw)" class="episteme-tasks" append-to-body>
-      <p class="task-intro">{{ t('processingHint') }}</p>
+      <p class="task-intro">{{ spaceTitle }} · {{ t('processingHint') }}</p>
+      <el-alert v-if="taskError" :title="taskError" type="warning" :closable="false" show-icon />
+      <KnowledgeEmptyState v-else-if="!ingestionTasks.length" :description="t('noProcessingTasks')" :hint="t('noProcessingTasksHint')" />
       <div class="task-list">
         <article v-for="task in ingestionTasks" :key="task.id" class="task-item">
           <div class="task-heading"><FileText :size="16" /><strong>{{ task.title || task.filename }}</strong></div>
           <div class="task-status"><el-tag :type="task.state === 'completed' ? 'success' : ['failed', 'cancelled'].includes(task.state) ? 'danger' : 'info'" effect="light" size="small">{{ taskStage(task) }}</el-tag><span v-if="!['completed', 'failed', 'cancelled'].includes(task.state)">{{ task.completedSteps }} / {{ task.totalSteps }}</span></div>
           <el-progress v-if="!['completed', 'failed', 'cancelled'].includes(task.state)" :percentage="Math.round(task.completedSteps / Math.max(1, task.totalSteps) * 100)" :stroke-width="4" :show-text="false" />
           <p v-if="task.error" class="task-error">{{ task.error }}</p>
-          <el-button v-if="task.state === 'completed'" text type="primary" @click="taskPanelOpen = false; openDocument(task.documentId)">{{ t('open') }}<ChevronRight :size="14" /></el-button>
+          <el-button v-if="task.documentId" text type="primary" @click="taskPanelOpen = false; openDocument(task.documentId)">{{ t('open') }}<ChevronRight :size="14" /></el-button>
         </article>
       </div>
     </el-drawer>
@@ -660,6 +683,11 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
 .clickable-rows :deep(.el-table__row) { cursor: pointer; }
 .catalog-count { color: var(--el-text-color-secondary); font-size: var(--text-sm); white-space: nowrap; }
 .table-footer { display: flex; justify-content: space-between; align-items: center; min-height: 28px; color: var(--el-text-color-secondary); font-size: var(--text-sm); }
+.document-state { display: flex; align-items: flex-start; flex-direction: column; gap: var(--spacing-xs); }
+.document-processing { display: inline-flex; align-items: center; gap: 2px; border: 0; padding: 0; background: transparent; color: var(--el-text-color-secondary); font: inherit; font-size: var(--text-xs); cursor: pointer; }
+.document-processing.failed { color: var(--el-color-danger); }
+.document-processing:hover { color: var(--el-color-primary); }
+.document-processing:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; }
 .document-cell { display: flex; gap: var(--manager-control-gap, var(--spacing-sm)); align-items: center; }
 .document-cell > svg { color: var(--el-text-color-secondary); flex-shrink: 0; }
 .text-link { border: 0; padding: 0; background: none; color: var(--el-color-primary); cursor: pointer; font: inherit; text-align: left; }
