@@ -277,6 +277,10 @@ function choose(keys: string | string[] | undefined) {
 </template>
 
 <style scoped>
+.sdk-reference-picker {
+  align-self: stretch;
+  width: 100%;
+}
 .sdk-reference-picker-controls {
   display: flex;
   align-items: stretch;
