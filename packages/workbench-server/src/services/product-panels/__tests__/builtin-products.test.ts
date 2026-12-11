@@ -36,8 +36,6 @@ vi.mock("../../app-builder/sdk", () => ({
 const {
   getBuiltinProduct,
   getBuiltinProducts,
-  hasBuiltinProduct,
-  isBuiltinProductRegistered,
   listBuiltinProducts,
   loadBuiltinProductsRegistry,
   readBuiltinProducts,
@@ -131,9 +129,9 @@ describe("readBuiltinProducts", () => {
       expect(query).not.toHaveBeenCalled();
       expect(registry.loaded).toBe(true);
       expect(readBuiltinProductsRegistry()).toBe(registry);
-      expect(hasBuiltinProduct("panel", "builtin-product-reader")).toBe(true);
-      expect(isBuiltinProductRegistered("panel", "builtin-product-owner")).toBe(true);
-      expect(hasBuiltinProduct("panel", "builtin-product-missing")).toBe(false);
+      expect(getBuiltinProduct("panel", "builtin-product-reader")).toBeDefined();
+      expect(getBuiltinProduct("panel", "builtin-product-owner")).toBeDefined();
+      expect(getBuiltinProduct("panel", "builtin-product-missing")).toBeUndefined();
       expect(listBuiltinProducts("panel").map(row => row.id)).toEqual([
         "builtin-product-owner",
         "builtin-product-reader",

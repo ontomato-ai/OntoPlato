@@ -1,5 +1,4 @@
 import type {
-  ProductStorageListSort,
   ProductStorageTargetFilter,
   StoredProductRecord,
 } from "@ontomato/contracts/java-product-storage";
@@ -50,7 +49,6 @@ export async function findCurrentProduct(
   domain: string | null,
   kind: CurrentProductKind,
   id: string,
-  _client?: unknown,
 ): Promise<CurrentProductRow | undefined> {
   if (isBuiltinProductId(id)) {
     return getBuiltinProduct(kind, id);
@@ -64,7 +62,6 @@ export async function findCurrentProducts(
   domain: string | null,
   kind: CurrentProductKind,
   ids: readonly string[],
-  _client?: unknown,
 ): Promise<Map<string, CurrentProductRow>> {
   const builtinIds: string[] = [];
   const domainIds: string[] = [];
@@ -93,7 +90,6 @@ export interface ListCurrentProductRowsOptions {
   targetFilter?: ProductStorageTargetFilter;
   includeDefinition?: boolean;
   includeReferences?: boolean;
-  sort?: ProductStorageListSort;
 }
 
 export async function listCurrentProductRows(
@@ -108,7 +104,6 @@ export async function listCurrentProductRows(
     targetFilter,
     includeDefinition = true,
     includeReferences = false,
-    sort = "name",
   } = options;
 
   const idSet = ids ? new Set(ids) : null;
@@ -124,7 +119,6 @@ export async function listCurrentProductRows(
         ...(targetFilter !== undefined && { targetFilter }),
         includeDefinition,
         includeReferences,
-        sort,
       })).items.map(storedRecordToCurrentProductRow)
     : [];
 

@@ -146,7 +146,7 @@ it("returns every class mapped to the panel in the requested domain", async () =
   await mapClass("Supplier", "detail", "another-domain");
   const client = await state.pool!.connect();
   try {
-    await expect(classesUsingDetailPanel(owner.domainId, "detail", client)).resolves.toEqual(["Customer", "Invoice"]);
+    await expect(classesUsingDetailPanel(owner.domainId, "detail")).resolves.toEqual(["Customer", "Invoice"]);
   } finally {
     client.release();
   }

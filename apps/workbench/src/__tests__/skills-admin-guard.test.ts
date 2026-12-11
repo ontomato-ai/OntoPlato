@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import type { StoredProductRecord } from "@ontomato/contracts/java-product-storage";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import skillsRouter from "@ontomato/workbench-server/api/routes/skills";
-import { DomainSkillRegistryManager, skillRegistryManager } from "@ontomato/workbench-server/core/skills/registry/manager";
+import { DomainSkillRegistryManager, skillRegistryManager } from "@ontomato/workbench-server/services/skills/registry-manager";
 
 const realFetch = globalThis.fetch;
 let server: http.Server;

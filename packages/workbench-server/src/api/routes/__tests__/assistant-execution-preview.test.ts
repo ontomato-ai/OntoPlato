@@ -23,7 +23,7 @@ vi.mock("../../../services/assistant/execution", () => ({
 }));
 vi.mock("../../../services/assistant/store", () => ({ assistantStore: {} }));
 vi.mock("../../../services/assistant/authoring", () => ({ executeAuthoring: vi.fn(), adoptAppBuilderDefinition: vi.fn() }));
-vi.mock("../../../core/skills/registry/manager", () => ({ skillRegistryManager: {} }));
+vi.mock("../../../services/skills/registry-manager", () => ({ skillRegistryManager: {} }));
 vi.mock("../../../config/environment", () => ({ environment: {
   agentRuntime: () => ({ token: "test-callback-secret", callbackUrl: state.workbench, queryServiceToken: "host-service" }),
   queryBase: () => state.java, queryTimeout: () => 30000, queryKey: () => "",
