@@ -3,19 +3,21 @@ package io.ontomato.dataengine.productstorage;
 import static io.ontomato.dataengine.productstorage.ProductStorageTypes.*;
 
 import io.ontomato.dataengine.applications.ApplicationCatalog;
-import io.ontomato.dataengine.applications.ApplicationCatalog.PanelUseLocation;
 import io.ontomato.dataengine.bean.AuditLog;
 import io.ontomato.dataengine.dao.AuditLogDao;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
+import io.ontomato.dataengine.service.authorization.AuthorizationService.ObjectVisibilityRange;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -161,30 +163,41 @@ public class GovernedProductStorageService {
                 var inbound = store.referring(target).stream().filter(source -> !source.key().equals(key)
                         && !ignored.contains(new Target(source.kind(), source.id()))).toList();
                 var fixed = builtins.findReferencing(target.targetKind(), target.targetId());
-                var uses = usedBy(target, inbound, fixed);
+                var uses = usedBy(target, inbound, fixed, editor);
                 if (!inbound.isEmpty() || !fixed.isEmpty() || !uses.applications().isEmpty() || !uses.frames().isEmpty())
                     throw new Conflict(HttpStatus.CONFLICT, "OBJECT_IN_USE", "Product is in use: " + key.id(), uses);
             }
 
             var deleted = new ArrayList<Deleted>();
+            var retainedWithoutEdit = new ArrayList<String>();
             if (key.kind() == Kind.PANEL && input.cascadeExclusiveProjections()) {
+                var allowed = input.cascadeAllowedProjectionIds() == null ? null : Set.copyOf(input.cascadeAllowedProjectionIds());
+                var excluded = input.cascadeExcludedProjectionIds() == null ? Set.<String>of() : Set.copyOf(input.cascadeExcludedProjectionIds());
                 row.references().stream().filter(edge -> edge.targetKind() == TargetKind.PROJECTION)
-                        .map(Reference::targetId).distinct()
-                        .forEach(id -> cascadeProjection(row.key(), id, editor, deleted));
+                        .map(Reference::targetId).distinct().sorted()
+                        .filter(id -> !id.startsWith(BUILTIN_PREFIX)
+                                && (allowed == null || allowed.contains(id))
+                                && !excluded.contains(id))
+                        .forEach(id -> cascadeProjection(row.key(), id, editor, deleted, retainedWithoutEdit));
             }
             remove(row, editor, deleted);
-            return new DeleteResult(deleted);
+            return new DeleteResult(deleted, retainedWithoutEdit);
         });
     }
 
-    private void cascadeProjection(Key panel, String id, SubjectContext subject, List<Deleted> deleted) {
+    private void cascadeProjection(Key panel, String id, SubjectContext subject,
+            List<Deleted> deleted, List<String> retainedWithoutEdit) {
         var projection = store.find(new Key(panel.domainId(), Kind.PROJECTION, id), false, false);
-        if (projection == null || (subject != null && !edit(subject, projection).allowed())) return;
+        if (projection == null) return;
 
         var target = new UsedByInput(panel.domainId(), TargetKind.PROJECTION, id, false);
         boolean exclusive = store.referring(target).stream().allMatch(source -> source.key().equals(panel));
-        if (exclusive && builtins.findReferencing(TargetKind.PROJECTION, id).isEmpty())
-            remove(projection, subject, deleted);
+        if (!exclusive || !builtins.findReferencing(TargetKind.PROJECTION, id).isEmpty()) return;
+        if (subject != null && !edit(subject, projection).allowed()) {
+            retainedWithoutEdit.add(id);
+            return;
+        }
+        remove(projection, subject, deleted);
     }
 
     private void remove(StoredRecord row, SubjectContext subject, List<Deleted> deleted) {
@@ -195,42 +208,148 @@ public class GovernedProductStorageService {
     }
 
     public UsedBy usedBy(UsedByInput input) {
-        return usedBy(input, store.referring(input), builtins.findReferencing(input.targetKind(), input.targetId()));
+        return usedBy(input, null);
     }
 
-    private UsedBy usedBy(UsedByInput input, List<StoredRecord> rows, List<BuiltinProductCatalog.Item> fixed) {
+    public UsedBy usedBy(UsedByInput input, SubjectContext subject) {
+        var lookup = input.filterByViewer()
+                ? new UsedByInput(input.domainId(), input.targetKind(), input.targetId(), input.allDomains())
+                : input;
+        var inbound = store.referring(lookup).stream()
+                .filter(source -> !isSelfReference(lookup, source))
+                .toList();
+        return usedBy(lookup, inbound, builtins.findReferencing(lookup.targetKind(), lookup.targetId()), subject);
+    }
+
+    static ObjectVisibilityRange useRange(AuthorizationService authorization, SubjectContext subject,
+            AuthorizationTypes.Kind kind) {
+        return authorization.readObjectRanges(subject, kind, Set.of(AuthorizationTypes.Verb.USE))
+                .get(AuthorizationTypes.Verb.USE);
+    }
+
+    private record VisibilityKey(String domainId, String id, boolean builtin) {}
+
+    private UsedBy usedBy(UsedByInput input, List<StoredRecord> rows, List<BuiltinProductCatalog.Item> fixed,
+            SubjectContext subject) {
         var apps = new ArrayList<ApplicationUse>();
         var frames = new ArrayList<FrameUse>();
         if (input.targetKind() == TargetKind.PANEL) {
             var uses = input.allDomains()
                     ? applications.panelUsesByPanel(null, input.targetId(), true)
                     : applications.panelUsesByPanel(input.domainId(), input.targetId());
-            uses.entries().stream().collect(Collectors.groupingBy(PanelUseLocation::applicationId,
-                    LinkedHashMap::new, Collectors.toList())).values()
-                    .forEach(entries -> apps.add(new ApplicationUse(entries.getFirst().applicationId(),
-                            entries.getFirst().names(), entries.stream().map(PanelUseLocation::useId).distinct().toList())));
+            uses.entries().forEach(entry -> apps.add(new ApplicationUse(
+                    entry.applicationId(), entry.names(), entry.useId(), entry.path())));
             uses.frames().forEach(frame -> frames.add(new FrameUse(frame.applicationId(), frame.names())));
         }
-        var panels = new ArrayList<ProductUse>();
-        var projections = new ArrayList<ProductUse>();
+
+        var panelEntries = new LinkedHashMap<VisibilityKey, Map.Entry<ProductUse, String>>();
+        var projectionEntries = new LinkedHashMap<VisibilityKey, Map.Entry<ProductUse, String>>();
         var details = new ArrayList<ObjectDetailUse>();
-        var components = new ArrayList<ComponentUse>();
-        var agents = new ArrayList<AgentUse>();
+        var componentEntries = new LinkedHashMap<VisibilityKey, Map.Entry<ComponentUse, String>>();
+        var agentEntries = new LinkedHashMap<VisibilityKey, Map.Entry<AgentUse, String>>();
+
         for (var row : rows) {
             switch (row.kind()) {
-                case PANEL -> panels.add(new ProductUse(row.domainId(), row.id(), row.name(), false));
-                case PROJECTION -> projections.add(new ProductUse(row.domainId(), row.id(), row.name(), false));
+                case PANEL -> panelEntries.putIfAbsent(new VisibilityKey(row.domainId(), row.id(), false),
+                        Map.entry(new ProductUse(row.domainId(), row.id(), row.name(), false), row.ownerId() == null ? "" : row.ownerId()));
+                case PROJECTION -> projectionEntries.putIfAbsent(new VisibilityKey(row.domainId(), row.id(), false),
+                        Map.entry(new ProductUse(row.domainId(), row.id(), row.name(), false), row.ownerId() == null ? "" : row.ownerId()));
                 case OBJECT_DETAIL -> details.add(new ObjectDetailUse(row.domainId(), row.id()));
-                case COMPONENT -> components.add(new ComponentUse(row.domainId(), row.id(), row.name()));
-                case AGENT -> agents.add(new AgentUse(row.domainId(), row.id(), row.name()));
+                case COMPONENT -> componentEntries.putIfAbsent(new VisibilityKey(row.domainId(), row.id(), false),
+                        Map.entry(new ComponentUse(row.domainId(), row.id(), row.name()), row.ownerId() == null ? "" : row.ownerId()));
+                case AGENT -> agentEntries.putIfAbsent(new VisibilityKey(row.domainId(), row.id(), false),
+                        Map.entry(new AgentUse(row.domainId(), row.id(), row.name()), row.ownerId() == null ? "" : row.ownerId()));
                 case SKILL -> { }
             }
         }
         for (var item : fixed) {
-            if (item.kind() == Kind.PANEL) panels.add(new ProductUse(null, item.id(), item.name(), true));
-            if (item.kind() == Kind.PROJECTION) projections.add(new ProductUse(null, item.id(), item.name(), true));
+            if (item.kind() == Kind.PANEL) {
+                panelEntries.putIfAbsent(new VisibilityKey(null, item.id(), true),
+                        Map.entry(new ProductUse(null, item.id(), item.name(), true), ""));
+            } else if (item.kind() == Kind.PROJECTION) {
+                projectionEntries.putIfAbsent(new VisibilityKey(null, item.id(), true),
+                        Map.entry(new ProductUse(null, item.id(), item.name(), true), ""));
+            }
         }
-        return new UsedBy(apps, frames, panels, projections, details, components, agents);
+        if (input.targetKind() == TargetKind.COMPONENT) {
+            for (var entry : projectionEntries.values()) {
+                var projectionId = entry.getKey().id();
+                var projectionDomain = entry.getKey().domainId() != null ? entry.getKey().domainId() : input.domainId();
+                if (projectionDomain != null || input.allDomains()) {
+                    for (var panelRow : store.referring(new UsedByInput(projectionDomain, TargetKind.PROJECTION,
+                            projectionId, input.allDomains()))) {
+                        if (panelRow.kind() == Kind.PANEL) {
+                            panelEntries.putIfAbsent(new VisibilityKey(panelRow.domainId(), panelRow.id(), false),
+                                    Map.entry(new ProductUse(panelRow.domainId(), panelRow.id(), panelRow.name(), false),
+                                            panelRow.ownerId() == null ? "" : panelRow.ownerId()));
+                        }
+                    }
+                }
+                for (var item : builtins.findReferencing(TargetKind.PROJECTION, projectionId)) {
+                    if (item.kind() == Kind.PANEL) {
+                        panelEntries.putIfAbsent(new VisibilityKey(null, item.id(), true),
+                                Map.entry(new ProductUse(null, item.id(), item.name(), true), ""));
+                    }
+                }
+            }
+        }
+
+        var ranges = new EnumMap<AuthorizationTypes.Kind, ObjectVisibilityRange>(AuthorizationTypes.Kind.class);
+        var panels = new ArrayList<ProductUse>();
+        int hiddenPanels = 0;
+        for (var entry : panelEntries.values()) {
+            var item = entry.getKey();
+            if (visibleTo(subject, ranges, AuthorizationTypes.Kind.PANEL, item.builtin(), item.id(), entry.getValue())) {
+                panels.add(item);
+            } else {
+                hiddenPanels++;
+            }
+        }
+        var projections = new ArrayList<ProductUse>();
+        int hiddenProjections = 0;
+        for (var entry : projectionEntries.values()) {
+            var item = entry.getKey();
+            if (visibleTo(subject, ranges, AuthorizationTypes.Kind.PROJECTION, item.builtin(), item.id(), entry.getValue())) {
+                projections.add(item);
+            } else {
+                hiddenProjections++;
+            }
+        }
+        var components = new ArrayList<ComponentUse>();
+        int hiddenComponents = 0;
+        for (var entry : componentEntries.values()) {
+            var item = entry.getKey();
+            if (visibleTo(subject, ranges, AuthorizationTypes.Kind.COMPONENT, false, item.id(), entry.getValue())) {
+                components.add(item);
+            } else {
+                hiddenComponents++;
+            }
+        }
+        var agents = new ArrayList<AgentUse>();
+        int hiddenAgents = 0;
+        for (var entry : agentEntries.values()) {
+            var item = entry.getKey();
+            if (visibleTo(subject, ranges, AuthorizationTypes.Kind.AGENT, false, item.id(), entry.getValue())) {
+                agents.add(item);
+            } else {
+                hiddenAgents++;
+            }
+        }
+        return new UsedBy(apps, frames, panels, projections, details, components, agents,
+                new HiddenCounts(hiddenPanels, hiddenProjections, hiddenComponents, hiddenAgents));
+    }
+
+    private boolean visibleTo(SubjectContext subject, Map<AuthorizationTypes.Kind, ObjectVisibilityRange> ranges,
+            AuthorizationTypes.Kind kind, boolean builtin, String id, String ownerId) {
+        if (subject == null) return true;
+        var range = ranges.computeIfAbsent(kind, k -> useRange(authorization, subject, k));
+        return range != null && range.admits(builtin, id, ownerId.isEmpty() ? null : ownerId);
+    }
+
+    private static boolean isSelfReference(UsedByInput input, StoredRecord source) {
+        return source.kind().name().equals(input.targetKind().name())
+                && source.id().equals(input.targetId())
+                && (!input.allDomains() || Objects.equals(source.domainId(), input.domainId()));
     }
 
     static boolean sharedPublication(FirstPublication publication) {

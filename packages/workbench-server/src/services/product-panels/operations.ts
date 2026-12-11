@@ -48,7 +48,7 @@ import {
   panelResultProjection, type PanelBatchCalls, type PanelOperationInvocation, type SinglePanelOperationOutcome,
   type PanelWriteServerOperation, type PanelOperationHost, type PanelOperationTarget, type PanelRecordTarget, type PanelImpactInspector,
 } from "./server-operations";
-import { builderOperationText } from "../app-builder/project-operation-locales";
+import { tForLocale as builderOperationText } from "../../i18n";
 import { panelConfirmation } from "./confirmation";
 import { operationHost } from "./operation-host";
 import { panelOperationStore as store } from "./operation-store";
@@ -1137,12 +1137,10 @@ export async function dispatchHumanPanelOperation(
         try {
           await postSessionNotice(owner, targetSessionId, superseded.source.questionId, rule.message);
         } catch (error) {
-          logger.warn("Failed to post display-only session notice for superseded confirmation", {
-            intentId: superseded.intentId,
-            questionId: superseded.source.questionId,
-            sessionId: targetSessionId,
-            error: error instanceof Error ? error.message : String(error),
-          });
+          logger.warn(
+            `Failed to post display-only session notice for superseded confirmation intentId=${superseded.intentId} questionId=${superseded.source.questionId} sessionId=${targetSessionId}`,
+            error instanceof Error ? error : new Error(String(error)),
+          );
         }
       }
     }

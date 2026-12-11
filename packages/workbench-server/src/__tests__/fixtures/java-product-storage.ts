@@ -5,7 +5,6 @@ import {
   productStorageDeleteRequestSchema,
   productStorageGetRequestSchema,
   productStorageListRequestSchema,
-  productStorageProductGraphRequestSchema,
   productStorageRevisionsRequestSchema,
   productStorageUpsertRequestSchema,
   productStorageUsedByRequestSchema,
@@ -19,8 +18,6 @@ import {
 } from "@ontomato/contracts/java-product-storage";
 import {
   extractAgentReferenceEdges,
-  extractDomainComponentReferenceEdges,
-  extractDomainSkillReferenceEdges,
   extractObjectDetailReferenceEdges,
   extractPanelReferenceEdges,
   extractProjectionReferenceEdges,
@@ -59,6 +56,7 @@ export interface FakeJavaProductStorageOptions {
   ) => void;
   onDelete?: (req: Request, deleted: ProductStorageDeletedItem[], domainId: string) => void;
   canEdit?: (req: Request, record: StoredProductRecord) => boolean;
+  canUse?: (req: Request, record: StoredProductRecord) => boolean;
   getApplicationUses?: (
     domainId: string,
     panelId: string,
@@ -76,15 +74,13 @@ function deriveName(definition: Record<string, unknown>): string {
   return typeof definition.name === "string" ? definition.name : "";
 }
 
-/** Extract reference edges using the shared contract extractors (tolerant of damaged test fixtures). */
 function extractStoredReferences(
   kind: GovernedProductKind,
   id: string,
   definition: Record<string, unknown>,
 ): ProductReferenceEdge[] {
-  if (kind === "COMPONENT") return extractDomainComponentReferenceEdges(definition);
+  if (kind === "COMPONENT" || kind === "SKILL") return [];
   if (kind === "AGENT") return extractAgentReferenceEdges(definition);
-  if (kind === "SKILL") return extractDomainSkillReferenceEdges(definition);
   if (kind === "OBJECT_DETAIL") {
     const panelId = typeof definition.panelId === "string" ? definition.panelId : "";
     return extractObjectDetailReferenceEdges(id, panelId);
@@ -119,19 +115,21 @@ function projectRecord(
   return result;
 }
 
-function isUsedByNonEmpty(usedBy: ProductStorageUsedBy): boolean {
+function hasAnyUse(usedBy: ProductStorageUsedBy): boolean {
+  const h = usedBy.hiddenCounts;
   return usedBy.applications.length > 0
     || usedBy.frames.length > 0
     || usedBy.panels.length > 0
     || usedBy.projections.length > 0
     || usedBy.objectDetails.length > 0
     || usedBy.components.length > 0
-    || usedBy.agents.length > 0;
+    || usedBy.agents.length > 0
+    || h.panels > 0 || h.projections > 0 || h.components > 0 || h.agents > 0;
 }
 
 /**
- * In-memory fake implementation of Java's `/internal/product-storage/**` HTTP surface
- * for `workbench-server` integration tests.
+ * Minimal HTTP stub of Java's `/internal/product-storage/**` endpoints for `workbench-server`
+ * HTTP integration tests. Unit tests should stub `product-storage-client` directly instead.
  */
 export function createFakeJavaProductStorage(initialOptions: FakeJavaProductStorageOptions = {}) {
   const records = new Map<string, StoredProductRecord>();
@@ -150,20 +148,20 @@ export function createFakeJavaProductStorage(initialOptions: FakeJavaProductStor
       ignoreReferrers?: readonly { kind: GovernedProductKind; id: string }[];
       excludeSelf?: { domainId: string; kind: GovernedProductKind; id: string };
       getApplicationUses?: FakeJavaProductStorageOptions["getApplicationUses"];
+      viewerReq?: Request;
+      canUse?: FakeJavaProductStorageOptions["canUse"];
     } = {},
   ): ProductStorageUsedBy {
-    const ignored = new Set(
-      (options.ignoreReferrers ?? []).map(ref => `${ref.kind}\0${ref.id}`),
-    );
+    const ignored = new Set((options.ignoreReferrers ?? []).map(ref => `${ref.kind}\0${ref.id}`));
     const appUses = targetKind === "PANEL" && domainId && options.getApplicationUses
       ? options.getApplicationUses(domainId, targetId)
       : { applications: [], frames: [] };
 
-    const panels: ProductStorageUsedBy["panels"] = [];
-    const projections: ProductStorageUsedBy["projections"] = [];
+    const panelMap = new Map<string, StoredProductRecord>();
+    const projectionMap = new Map<string, StoredProductRecord>();
     const objectDetails: ProductStorageUsedBy["objectDetails"] = [];
-    const components: ProductStorageUsedBy["components"] = [];
-    const agents: ProductStorageUsedBy["agents"] = [];
+    const componentMap = new Map<string, StoredProductRecord>();
+    const agentMap = new Map<string, StoredProductRecord>();
 
     for (const record of records.values()) {
       if (!allDomains && domainId !== null && record.domainId !== domainId) continue;
@@ -172,24 +170,54 @@ export function createFakeJavaProductStorage(initialOptions: FakeJavaProductStor
         && record.domainId === options.excludeSelf.domainId
         && record.kind === options.excludeSelf.kind
         && record.id === options.excludeSelf.id
-      ) {
-        continue;
-      }
+      ) continue;
       if (ignored.has(`${record.kind}\0${record.id}`)) continue;
-      const refs = record.references ?? [];
-      if (!refs.some(edge => edge.targetKind === targetKind && edge.targetId === targetId)) continue;
+      if (!(record.references ?? []).some(edge => edge.targetKind === targetKind && edge.targetId === targetId)) continue;
 
-      if (record.kind === "PANEL") {
-        panels.push({ domainId: record.domainId, id: record.id, name: record.name, builtin: false });
-      } else if (record.kind === "PROJECTION") {
-        projections.push({ domainId: record.domainId, id: record.id, name: record.name, builtin: false });
-      } else if (record.kind === "OBJECT_DETAIL") {
-        objectDetails.push({ domainId: record.domainId, className: record.id });
-      } else if (record.kind === "COMPONENT") {
-        components.push({ domainId: record.domainId, id: record.id, name: record.name });
-      } else if (record.kind === "AGENT") {
-        agents.push({ domainId: record.domainId, id: record.id, name: record.name });
+      if (record.kind === "PANEL") panelMap.set(recordKey(record.domainId, record.kind, record.id), record);
+      else if (record.kind === "PROJECTION") projectionMap.set(recordKey(record.domainId, record.kind, record.id), record);
+      else if (record.kind === "OBJECT_DETAIL") objectDetails.push({ domainId: record.domainId, className: record.id });
+      else if (record.kind === "COMPONENT") componentMap.set(recordKey(record.domainId, record.kind, record.id), record);
+      else if (record.kind === "AGENT") agentMap.set(recordKey(record.domainId, record.kind, record.id), record);
+    }
+
+    if (targetKind === "COMPONENT") {
+      const projectionIds = new Set([...projectionMap.values()].map(p => p.id));
+      for (const record of records.values()) {
+        if (record.kind !== "PANEL") continue;
+        if (!allDomains && domainId !== null && record.domainId !== domainId) continue;
+        if ((record.references ?? []).some(edge => edge.targetKind === "PROJECTION" && projectionIds.has(edge.targetId))) {
+          panelMap.set(recordKey(record.domainId, record.kind, record.id), record);
+        }
       }
+    }
+
+    const visible = (record: StoredProductRecord) =>
+      !options.viewerReq || !options.canUse || options.canUse(options.viewerReq, structuredClone(record));
+
+    const panels: ProductStorageUsedBy["panels"] = [];
+    let hiddenPanels = 0;
+    for (const record of panelMap.values()) {
+      if (visible(record)) panels.push({ domainId: record.domainId, id: record.id, name: record.name, builtin: false });
+      else hiddenPanels++;
+    }
+    const projections: ProductStorageUsedBy["projections"] = [];
+    let hiddenProjections = 0;
+    for (const record of projectionMap.values()) {
+      if (visible(record)) projections.push({ domainId: record.domainId, id: record.id, name: record.name, builtin: false });
+      else hiddenProjections++;
+    }
+    const components: ProductStorageUsedBy["components"] = [];
+    let hiddenComponents = 0;
+    for (const record of componentMap.values()) {
+      if (visible(record)) components.push({ domainId: record.domainId, id: record.id, name: record.name });
+      else hiddenComponents++;
+    }
+    const agents: ProductStorageUsedBy["agents"] = [];
+    let hiddenAgents = 0;
+    for (const record of agentMap.values()) {
+      if (visible(record)) agents.push({ domainId: record.domainId, id: record.id, name: record.name });
+      else hiddenAgents++;
     }
 
     return {
@@ -200,14 +228,14 @@ export function createFakeJavaProductStorage(initialOptions: FakeJavaProductStor
       objectDetails: objectDetails.sort((a, b) => a.domainId.localeCompare(b.domainId) || a.className.localeCompare(b.className)),
       components: components.sort((a, b) => a.domainId.localeCompare(b.domainId) || a.id.localeCompare(b.id)),
       agents: agents.sort((a, b) => a.domainId.localeCompare(b.domainId) || a.id.localeCompare(b.id)),
+      hiddenCounts: { panels: hiddenPanels, projections: hiddenProjections, components: hiddenComponents, agents: hiddenAgents },
     };
   }
 
   function hasSharedIdConflict(domainId: string, kind: GovernedProductKind, id: string): boolean {
     if (!SHARED_ID_KINDS.has(kind)) return false;
     for (const otherKind of SHARED_ID_KINDS) {
-      if (otherKind === kind) continue;
-      if (records.has(recordKey(domainId, otherKind, id))) return true;
+      if (otherKind !== kind && records.has(recordKey(domainId, otherKind, id))) return true;
     }
     return false;
   }
@@ -257,9 +285,7 @@ export function createFakeJavaProductStorage(initialOptions: FakeJavaProductStor
     const existing = records.get(key);
     if (!existing) return undefined;
     const patch = updater(structuredClone(existing));
-    const nextDefinition = patch.definition !== undefined
-      ? structuredClone(patch.definition)
-      : existing.definition;
+    const nextDefinition = patch.definition !== undefined ? structuredClone(patch.definition) : existing.definition;
     const nextReferences = patch.references !== undefined
       ? structuredClone(patch.references)
       : patch.definition !== undefined && nextDefinition
@@ -303,13 +329,9 @@ export function createFakeJavaProductStorage(initialOptions: FakeJavaProductStor
       next();
     };
 
-    // 1. POST /internal/product-storage/get
     app.post(prefix + JAVA_PRODUCT_STORAGE_PATHS.get, checkToken, (req, res) => {
       const parsed = productStorageGetRequestSchema.safeParse(req.body);
-      if (!parsed.success) {
-        res.status(400).json({ code: "INVALID_REQUEST", message: parsed.error.message });
-        return;
-      }
+      if (!parsed.success) { res.status(400).json({ code: "INVALID_REQUEST", message: parsed.error.message }); return; }
       const { domainId, kind, ids, knownRevisions, includeReferences = false } = parsed.data;
       const items: StoredProductRecord[] = [];
       const unchangedIds: string[] = [];
@@ -317,10 +339,8 @@ export function createFakeJavaProductStorage(initialOptions: FakeJavaProductStor
         const record = records.get(recordKey(domainId, kind, id));
         if (!record) continue;
         const known = knownRevisions?.[id];
-        const versionMatches = known != null
-          && known.revision === record.revision
-          && (known.storageVersion == null || known.storageVersion === record.storageVersion);
-        if (versionMatches) {
+        if (known != null && known.revision === record.revision
+          && (known.storageVersion == null || known.storageVersion === record.storageVersion)) {
           unchangedIds.push(id);
         } else {
           items.push(projectRecord(record, { includeDefinition: true, includeReferences }));
@@ -329,122 +349,75 @@ export function createFakeJavaProductStorage(initialOptions: FakeJavaProductStor
       res.json({ items, unchangedIds });
     });
 
-    // 2. POST /internal/product-storage/revisions
     app.post(prefix + JAVA_PRODUCT_STORAGE_PATHS.revisions, checkToken, (req, res) => {
       const parsed = productStorageRevisionsRequestSchema.safeParse(req.body);
-      if (!parsed.success) {
-        res.status(400).json({ code: "INVALID_REQUEST", message: parsed.error.message });
-        return;
-      }
-      const { domainId, targets } = parsed.data;
-      const items: StoredProductRevision[] = [];
-      for (const target of targets) {
-        const record = records.get(recordKey(domainId, target.kind, target.id));
-        if (record) items.push(toRevisionOnly(record));
-      }
+      if (!parsed.success) { res.status(400).json({ code: "INVALID_REQUEST", message: parsed.error.message }); return; }
+      const items = parsed.data.targets.flatMap(target => {
+        const record = records.get(recordKey(parsed.data.domainId, target.kind, target.id));
+        return record ? [toRevisionOnly(record)] : [];
+      });
       res.json({ items });
     });
 
-    // 3. POST /internal/product-storage/list
     app.post(prefix + JAVA_PRODUCT_STORAGE_PATHS.list, checkToken, (req, res) => {
       const parsed = productStorageListRequestSchema.safeParse(req.body);
-      if (!parsed.success) {
-        res.status(400).json({ code: "INVALID_REQUEST", message: parsed.error.message });
-        return;
-      }
-      const {
-        domainId,
-        allDomains = false,
-        kind,
-        ids,
-        ownerIds,
-        status,
-        query,
-        targetFilter,
-        includeDefinition = false,
-        includeReferences = false,
-        sort = "updated",
-        offset,
-        limit,
-      } = parsed.data;
-
+      if (!parsed.success) { res.status(400).json({ code: "INVALID_REQUEST", message: parsed.error.message }); return; }
+      const { domainId, allDomains = false, kind, ids, ownerIds, targetFilter, includeDefinition = false, includeReferences = false, limit } = parsed.data;
       const idSet = ids ? new Set(ids) : undefined;
       const ownerSet = ownerIds ? new Set(ownerIds) : undefined;
       const targetIdSet = targetFilter ? new Set(targetFilter.targetIds) : undefined;
-      const loweredQuery = query?.trim().toLowerCase() ?? "";
 
-      let matched = [...records.values()].filter(record => {
-        if (record.kind !== kind) return false;
-        if (!allDomains && domainId && record.domainId !== domainId) return false;
-        if (idSet && !idSet.has(record.id)) return false;
-        if (ownerSet && (record.ownerId === null || !ownerSet.has(record.ownerId))) return false;
-        if (status && record.status !== status) return false;
-        if (targetFilter && targetIdSet) {
-          const refs = record.references ?? [];
-          const hasMatch = refs.some(edge =>
-            edge.targetKind === targetFilter.targetKind
-            && targetIdSet.has(edge.targetId)
-            && (!targetFilter.usage || edge.usage === targetFilter.usage),
-          );
-          if (!hasMatch) return false;
-        }
-        if (loweredQuery) {
-          const description = typeof record.definition?.description === "string" ? record.definition.description : "";
-          const haystack = `${record.id}\n${record.name}\n${description}`.toLowerCase();
-          if (!haystack.includes(loweredQuery)) return false;
-        }
-        return true;
-      });
+      const matched = [...records.values()]
+        .filter(record => {
+          if (record.kind !== kind) return false;
+          if (!allDomains && domainId && record.domainId !== domainId) return false;
+          if (idSet && !idSet.has(record.id)) return false;
+          if (ownerSet && (record.ownerId === null || !ownerSet.has(record.ownerId))) return false;
+          if (targetFilter && targetIdSet) {
+            const hasMatch = (record.references ?? []).some(edge =>
+              edge.targetKind === targetFilter.targetKind
+              && targetIdSet.has(edge.targetId)
+              && (!targetFilter.usage || edge.usage === targetFilter.usage));
+            if (!hasMatch) return false;
+          }
+          return true;
+        })
+        .sort((left, right) => (allDomains ? left.domainId.localeCompare(right.domainId) : 0) || left.id.localeCompare(right.id));
 
-      matched = matched.sort((left, right) => {
-        if (sort === "name") {
-          return left.name.toLowerCase().localeCompare(right.name.toLowerCase()) || left.id.localeCompare(right.id);
-        }
-        return right.updatedAt.localeCompare(left.updatedAt) || right.id.localeCompare(left.id);
-      });
-
-      const total = matched.length;
-      const start = offset ?? 0;
-      const sliced = limit != null ? matched.slice(start, start + limit) : matched.slice(start);
+      const sliced = limit != null ? matched.slice(0, limit) : matched;
       res.json({
         items: sliced.map(record => projectRecord(record, { includeDefinition, includeReferences })),
-        total,
-        nextCursor: null,
+        total: matched.length,
       });
     });
 
-    // 4. POST /internal/product-storage/upsert
-    app.post(prefix + JAVA_PRODUCT_STORAGE_PATHS.upsert, checkToken, (req, res) => {
-      const parsed = productStorageUpsertRequestSchema.safeParse(req.body);
-      if (!parsed.success) {
-        res.status(400).json({ code: "INVALID_REQUEST", message: parsed.error.message });
-        return;
-      }
-      const item = parsed.data;
+    const validateUpsert = (domainId: string, item: { kind: GovernedProductKind; id: string; expectedRevision: number | null }) => {
       if (SHARED_ID_KINDS.has(item.kind) && isBuiltinProductId(item.id)) {
-        res.status(409).json({ code: "ID_CONFLICT", message: "Platform built-in IDs are reserved" });
-        return;
+        return { code: "ID_CONFLICT", message: "Platform built-in IDs are reserved" };
       }
-      if (hasSharedIdConflict(item.domainId, item.kind, item.id)) {
-        res.status(409).json({ code: "ID_CONFLICT", message: `ID '${item.id}' is already used by another product object` });
-        return;
+      if (hasSharedIdConflict(domainId, item.kind, item.id)) {
+        return { code: "ID_CONFLICT", message: `ID '${item.id}' is already used by another product object` };
       }
-      const key = recordKey(item.domainId, item.kind, item.id);
-      const existing = records.get(key);
+      const existing = records.get(recordKey(domainId, item.kind, item.id));
       if (item.expectedRevision !== null) {
-        if (item.expectedRevision === 0 && existing) {
-          res.status(409).json({ code: "REVISION_CONFLICT", message: "Definition already exists" });
-          return;
-        }
+        if (item.expectedRevision === 0 && existing) return { code: "REVISION_CONFLICT", message: "Definition already exists" };
         if (item.expectedRevision > 0 && (!existing || existing.revision !== item.expectedRevision)) {
-          res.status(409).json({ code: "REVISION_CONFLICT", message: "Revision mismatch" });
-          return;
+          return { code: "REVISION_CONFLICT", message: "Revision mismatch" };
         }
       }
+      return undefined;
+    };
+
+    const writeItem = (req: Request, domainId: string, item: {
+      kind: GovernedProductKind; id: string; ownerId: string | null; name: string; status?: string;
+      definition: Record<string, unknown>; references: ProductReferenceEdge[]; firstPublication?: ProductStorageFirstPublication | null;
+    }) => {
+      const key = recordKey(domainId, item.kind, item.id);
+      const existing = records.get(key);
       const now = nextIsoTimestamp();
       const created = !existing;
       const saved: StoredProductRecord = {
-        domainId: item.domainId,
+        domainId,
         kind: item.kind,
         id: item.id,
         ownerId: existing ? existing.ownerId : item.ownerId,
@@ -459,90 +432,38 @@ export function createFakeJavaProductStorage(initialOptions: FakeJavaProductStor
       };
       records.set(key, saved);
       opts.onUpsert?.(req, { created, record: structuredClone(saved), firstPublication: item.firstPublication });
-      res.json({ created, record: projectRecord(saved, { includeDefinition: true, includeReferences: true }) });
+      return { created, record: projectRecord(saved, { includeDefinition: true, includeReferences: true }) };
+    };
+
+    app.post(prefix + JAVA_PRODUCT_STORAGE_PATHS.upsert, checkToken, (req, res) => {
+      const parsed = productStorageUpsertRequestSchema.safeParse(req.body);
+      if (!parsed.success) { res.status(400).json({ code: "INVALID_REQUEST", message: parsed.error.message }); return; }
+      const conflict = validateUpsert(parsed.data.domainId, parsed.data);
+      if (conflict) { res.status(409).json(conflict); return; }
+      res.json(writeItem(req, parsed.data.domainId, parsed.data));
     });
 
-    // 5. POST /internal/product-storage/batch-upsert
     app.post(prefix + JAVA_PRODUCT_STORAGE_PATHS.batchUpsert, checkToken, (req, res) => {
       const parsed = productStorageBatchUpsertRequestSchema.safeParse(req.body);
-      if (!parsed.success) {
-        res.status(400).json({ code: "INVALID_REQUEST", message: parsed.error.message });
-        return;
-      }
+      if (!parsed.success) { res.status(400).json({ code: "INVALID_REQUEST", message: parsed.error.message }); return; }
       const { domainId: defaultDomainId, items } = parsed.data;
-      // Atomic pre-validation before mutating state.
       for (const item of items) {
-        const domainId = item.domainId ?? defaultDomainId;
-        if (SHARED_ID_KINDS.has(item.kind) && isBuiltinProductId(item.id)) {
-          res.status(409).json({ code: "ID_CONFLICT", message: "Platform built-in IDs are reserved" });
-          return;
-        }
-        if (hasSharedIdConflict(domainId, item.kind, item.id)) {
-          res.status(409).json({ code: "ID_CONFLICT", message: `ID '${item.id}' is already used` });
-          return;
-        }
-        const existing = records.get(recordKey(domainId, item.kind, item.id));
-        if (item.expectedRevision !== null) {
-          if (item.expectedRevision === 0 && existing) {
-            res.status(409).json({ code: "REVISION_CONFLICT", message: "Definition already exists" });
-            return;
-          }
-          if (item.expectedRevision > 0 && (!existing || existing.revision !== item.expectedRevision)) {
-            res.status(409).json({ code: "REVISION_CONFLICT", message: "Revision mismatch" });
-            return;
-          }
-        }
+        const conflict = validateUpsert(item.domainId ?? defaultDomainId, item);
+        if (conflict) { res.status(409).json(conflict); return; }
       }
-
-      const savedRecords: StoredProductRecord[] = [];
-      for (const item of items) {
-        const domainId = item.domainId ?? defaultDomainId;
-        const key = recordKey(domainId, item.kind, item.id);
-        const existing = records.get(key);
-        const now = nextIsoTimestamp();
-        const created = !existing;
-        const saved: StoredProductRecord = {
-          domainId,
-          kind: item.kind,
-          id: item.id,
-          ownerId: existing ? existing.ownerId : item.ownerId,
-          name: item.name,
-          status: item.status ?? existing?.status ?? "PUBLISHED",
-          revision: existing ? existing.revision + 1 : 1,
-          storageVersion: nextVersion(),
-          createdAt: existing ? existing.createdAt : now,
-          updatedAt: now,
-          definition: structuredClone(item.definition),
-          references: structuredClone(item.references),
-        };
-        records.set(key, saved);
-        opts.onUpsert?.(req, { created, record: structuredClone(saved), firstPublication: item.firstPublication });
-        savedRecords.push(projectRecord(saved, { includeDefinition: true, includeReferences: true }));
-      }
-      res.json({ records: savedRecords });
+      res.json({ records: items.map(item => writeItem(req, item.domainId ?? defaultDomainId, item).record) });
     });
 
-    // 6. POST /internal/product-storage/delete
     app.post(prefix + JAVA_PRODUCT_STORAGE_PATHS.delete, checkToken, (req, res) => {
       const parsed = productStorageDeleteRequestSchema.safeParse(req.body);
-      if (!parsed.success) {
-        res.status(400).json({ code: "INVALID_REQUEST", message: parsed.error.message });
-        return;
-      }
+      if (!parsed.success) { res.status(400).json({ code: "INVALID_REQUEST", message: parsed.error.message }); return; }
       const {
-        domainId,
-        kind,
-        id,
-        expectedRevision,
-        cascadeExclusiveProjections = false,
-        ignoreReferrers,
+        domainId, kind, id, expectedRevision, cascadeExclusiveProjections = false,
+        cascadeAllowedProjectionIds, cascadeExcludedProjectionIds, ignoreReferrers, enforceUserAuthorization = false,
       } = parsed.data;
       const key = recordKey(domainId, kind, id);
       const existing = records.get(key);
-      if (!existing) {
-        res.status(404).json({ code: "OBJECT_NOT_FOUND", message: `${kind} '${id}' not found` });
-        return;
-      }
+      if (!existing) { res.status(404).json({ code: "OBJECT_NOT_FOUND", message: `${kind} '${id}' not found` }); return; }
       if (expectedRevision != null && existing.revision !== expectedRevision) {
         res.status(409).json({ code: "REVISION_CONFLICT", message: "Revision mismatch" });
         return;
@@ -551,97 +472,62 @@ export function createFakeJavaProductStorage(initialOptions: FakeJavaProductStor
         ignoreReferrers: ignoreReferrers ?? undefined,
         excludeSelf: { domainId, kind, id },
         getApplicationUses: opts.getApplicationUses,
+        viewerReq: enforceUserAuthorization ? req : undefined,
+        canUse: opts.canUse,
       });
-      if (isUsedByNonEmpty(usedBy)) {
+      if (hasAnyUse(usedBy)) {
         res.status(409).json({ code: "OBJECT_IN_USE", message: "Object is in use", usedBy });
         return;
       }
 
       const deleted: ProductStorageDeletedItem[] = [{ kind: existing.kind, id: existing.id, revision: existing.revision }];
+      const retainedProjectionIdsWithoutEdit: string[] = [];
       records.delete(key);
 
       if (kind === "PANEL" && cascadeExclusiveProjections) {
+        const allowed = cascadeAllowedProjectionIds ? new Set(cascadeAllowedProjectionIds) : null;
+        const excluded = new Set(cascadeExcludedProjectionIds ?? []);
         const candidateIds = [...new Set(
           (existing.references ?? [])
             .filter(edge => edge.targetKind === "PROJECTION" && !isBuiltinProductId(edge.targetId))
             .map(edge => edge.targetId),
         )].sort();
         for (const projectionId of candidateIds) {
+          if ((allowed && !allowed.has(projectionId)) || excluded.has(projectionId)) continue;
           const projKey = recordKey(domainId, "PROJECTION", projectionId);
           const proj = records.get(projKey);
           if (!proj) continue;
-          if (opts.canEdit && !opts.canEdit(req, structuredClone(proj))) continue;
           const projUsedBy = computeUsedBy(domainId, "PROJECTION", projectionId, false, {
             excludeSelf: { domainId, kind: "PROJECTION", id: projectionId },
           });
-          if (isUsedByNonEmpty(projUsedBy)) continue;
+          if (hasAnyUse(projUsedBy)) continue;
+          if (opts.canEdit && !opts.canEdit(req, structuredClone(proj))) {
+            retainedProjectionIdsWithoutEdit.push(projectionId);
+            continue;
+          }
           records.delete(projKey);
           deleted.push({ kind: "PROJECTION", id: proj.id, revision: proj.revision });
         }
       }
 
       opts.onDelete?.(req, deleted, domainId);
-      res.json({ deleted });
+      res.json({ deleted, retainedProjectionIdsWithoutEdit });
     });
 
-    // 7. POST /internal/product-storage/references/used-by
     app.post(prefix + JAVA_PRODUCT_STORAGE_PATHS.usedBy, checkToken, (req, res) => {
       const parsed = productStorageUsedByRequestSchema.safeParse(req.body);
-      if (!parsed.success) {
-        res.status(400).json({ code: "INVALID_REQUEST", message: parsed.error.message });
-        return;
-      }
-      const { domainId, targetKind, targetId, allDomains = false } = parsed.data;
+      if (!parsed.success) { res.status(400).json({ code: "INVALID_REQUEST", message: parsed.error.message }); return; }
+      const { domainId, targetKind, targetId, allDomains = false, filterByViewer = false } = parsed.data;
       res.json(computeUsedBy(domainId, targetKind, targetId, allDomains, {
+        excludeSelf: domainId && (targetKind === "PANEL" || targetKind === "PROJECTION" || targetKind === "COMPONENT" || targetKind === "AGENT" || targetKind === "SKILL")
+          ? { domainId, kind: targetKind, id: targetId }
+          : undefined,
         getApplicationUses: opts.getApplicationUses,
+        viewerReq: filterByViewer ? req : undefined,
+        canUse: opts.canUse,
       }));
-    });
-
-    // 8. POST /internal/product-storage/product-graph
-    app.post(prefix + JAVA_PRODUCT_STORAGE_PATHS.productGraph, checkToken, (req, res) => {
-      const parsed = productStorageProductGraphRequestSchema.safeParse(req.body);
-      if (!parsed.success) {
-        res.status(400).json({ code: "INVALID_REQUEST", message: parsed.error.message });
-        return;
-      }
-      const { domainId } = parsed.data;
-      const domainRecords = [...records.values()].filter(r => r.domainId === domainId);
-      res.json({
-        panels: domainRecords.filter(r => r.kind === "PANEL").map(r => ({
-          id: r.id,
-          name: r.name,
-          revision: r.revision,
-          template: typeof r.definition?.template === "boolean" ? r.definition.template : null,
-          builtin: false,
-          references: structuredClone(r.references ?? []),
-        })),
-        projections: domainRecords.filter(r => r.kind === "PROJECTION").map(r => ({
-          id: r.id,
-          name: r.name,
-          revision: r.revision,
-          shared: r.definition?.visibility === "domain",
-          builtin: false,
-          references: structuredClone(r.references ?? []),
-        })),
-        objectDetailMappings: domainRecords
-          .filter(r => r.kind === "OBJECT_DETAIL" && typeof r.definition?.panelId === "string")
-          .map(r => ({ className: r.id, panelId: String(r.definition!.panelId) })),
-        applications: [],
-        authorization: null,
-        objectTypes: {},
-        actions: {},
-        metrics: {},
-      });
     });
   }
 
-  return {
-    seed,
-    get,
-    list,
-    updateRaw,
-    deleteRaw,
-    clear,
-    mount,
-  };
+  return { seed, get, list, updateRaw, deleteRaw, clear, mount };
 }

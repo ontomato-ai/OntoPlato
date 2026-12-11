@@ -36,8 +36,11 @@ export async function prepareAnalystRun({ a, session, turn, input, inputId, onto
   function mark(stage: string) {
     if (process.env.NODE_ENV !== "development") return;
     const now = performance.now();
-    queryTiming.info(`Query preparation ${stage} run=${id} session=${sessionId}`, {
-      kind: "downstream", target: stage, durationMs: Math.round(now - lastStage), outcome: "success",
+    queryTiming.downstream({
+      message: `Query preparation ${stage} run=${id} session=${sessionId}`,
+      target: stage,
+      durationMs: Math.round(now - lastStage),
+      outcome: "success",
     });
     lastStage = now;
   }

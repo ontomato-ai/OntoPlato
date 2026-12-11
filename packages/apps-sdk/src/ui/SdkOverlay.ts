@@ -227,22 +227,16 @@ export function createSdkOverlay<T extends Component>(options: {
         })();
       }
 
-      function requestClose(): void {
-        innerRef.value?.handleClose?.();
-      }
-
       if (options.kind === "dialog") {
         expose({
           visible: computed(() => innerRef.value?.visible ?? false),
           dialogContentRef: computed(() => innerRef.value?.dialogContentRef),
           resetPosition: () => innerRef.value?.resetPosition?.(),
-          handleClose: requestClose,
-          requestClose,
+          handleClose: () => innerRef.value?.handleClose?.(),
         });
       } else {
         expose({
-          handleClose: requestClose,
-          requestClose,
+          handleClose: () => innerRef.value?.handleClose?.(),
           afterEnter: () => innerRef.value?.afterEnter?.(),
           afterLeave: () => innerRef.value?.afterLeave?.(),
         });
@@ -250,18 +244,6 @@ export function createSdkOverlay<T extends Component>(options: {
 
       return () => {
         const forwarded = { ...attrs };
-        if (options.kind === "dialog") {
-          if (forwarded.showClose === undefined && forwarded["show-close"] === undefined) {
-            forwarded.showClose = true;
-          }
-          if (
-            panel?.overlayShown?.value !== false
-            && forwarded.closeOnPressEscape === undefined
-            && forwarded["close-on-press-escape"] === undefined
-          ) {
-            forwarded.closeOnPressEscape = true;
-          }
-        }
         const isFullscreen = options.kind === "dialog" && (forwarded.fullscreen === "" || Boolean(forwarded.fullscreen));
         const targetRoot = isFullscreen ? (panel?.windowOverlayRoot ?? panel?.overlayRoot) : panel?.overlayRoot;
         if (targetRoot) {
@@ -287,15 +269,6 @@ export function createSdkOverlay<T extends Component>(options: {
           invokeForwardedListener(userOnClosed, args);
           restoreTriggerFocus();
         };
-        const forwardedSlots = forwardSlots(slots);
-        if (options.kind === "dialog" && typeof forwardedSlots.footer === "function") {
-          const originalFooter = forwardedSlots.footer;
-          forwardedSlots.footer = (...args: unknown[]) => {
-            const first = args[0];
-            const slotProps = first && typeof first === "object" ? (first as Record<string, unknown>) : {};
-            return originalFooter({ ...slotProps, close: requestClose });
-          };
-        }
         return h(
           options.target,
           {
@@ -303,7 +276,7 @@ export function createSdkOverlay<T extends Component>(options: {
             ref: innerRef,
             beforeClose: handleBeforeClose,
           },
-          forwardedSlots,
+          forwardSlots(slots),
         );
       };
     },

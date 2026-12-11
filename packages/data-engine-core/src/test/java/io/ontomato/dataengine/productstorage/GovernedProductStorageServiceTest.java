@@ -115,11 +115,12 @@ class GovernedProductStorageServiceTest {
                 List.of(new PanelFrameUse("frame-app", names))));
 
         var failure = assertThrows(GovernedProductStorageService.Conflict.class, () -> storage.delete(
-                new DeleteInput(DOMAIN, Kind.PANEL, "panel", 3, false,
+                new DeleteInput(DOMAIN, Kind.PANEL, "panel", 3, false, null, null,
                         List.of(new Target(Kind.OBJECT_DETAIL, "Example")), false), null));
         assertEquals("OBJECT_IN_USE", failure.code);
-        assertEquals(List.of(new ApplicationUse("app", names, List.of("home"))), failure.usedBy.applications());
+        assertEquals(List.of(new ApplicationUse("app", names, "home", "/home")), failure.usedBy.applications());
         assertEquals(List.of(new FrameUse("frame-app", names)), failure.usedBy.frames());
+        assertEquals(HiddenCounts.ZERO, failure.usedBy.hiddenCounts());
         assertTrue(failure.usedBy.objectDetails().isEmpty());
         verify(store, never()).delete(any());
         verifyNoInteractions(policies, audit);
@@ -135,17 +136,20 @@ class GovernedProductStorageServiceTest {
         assertEquals(List.of(new ProductUse(null, "builtin-product-example", "Fixed", true)), uses.panels());
         assertEquals(List.of(new ProductUse("other-domain", "shared", "Other", false)), uses.projections());
         assertEquals(List.of(new ObjectDetailUse(DOMAIN, "Example")), uses.objectDetails());
+        assertEquals(HiddenCounts.ZERO, uses.hiddenCounts());
     }
 
     @Test
-    void cascadeOnlyRetiresExclusiveEditableProjectionsInThePanelDomain() {
+    void cascadeOnlyRetiresExclusiveEditableProjectionsInThePanelDomainAndReportsRetainedWithoutEdit() {
         var panel = row(Kind.PANEL, "panel", 3, List.of(MEMBER,
                 new Reference(TargetKind.PROJECTION, "shared", "member.projection"),
                 new Reference(TargetKind.PROJECTION, "locked", "member.projection"),
+                new Reference(TargetKind.PROJECTION, "excluded", "member.projection"),
+                new Reference(TargetKind.PROJECTION, "unconfirmed", "member.projection"),
                 new Reference(TargetKind.PROJECTION, "builtin-product-fixed", "member.projection")));
         when(store.find(panel.key(), false, true)).thenReturn(panel);
         when(apps.panelUsesByPanel(DOMAIN, "panel")).thenReturn(new PanelUsers(List.of(), List.of()));
-        for (var id : List.of("projection", "shared", "locked")) {
+        for (var id : List.of("projection", "shared", "locked", "excluded", "unconfirmed")) {
             when(store.find(key(Kind.PROJECTION, id), false, false)).thenReturn(row(Kind.PROJECTION, id, 1));
             when(store.referring(new UsedByInput(DOMAIN, TargetKind.PROJECTION, id, false)))
                     .thenReturn(id.equals("shared") ? List.of(panel, row(Kind.PANEL, "other", 1)) : List.of(panel));
@@ -155,12 +159,16 @@ class GovernedProductStorageServiceTest {
             return new Decision(!"locked".equals(access.target().id()), null, null);
         });
 
-        var deleted = storage.delete(new DeleteInput(DOMAIN, Kind.PANEL, "panel", 3, true, null, true), subject);
+        var deleted = storage.delete(new DeleteInput(DOMAIN, Kind.PANEL, "panel", 3, true,
+                List.of("projection", "shared", "locked", "excluded"), List.of("excluded"), null, true), subject);
         assertEquals(List.of(new Deleted(Kind.PROJECTION, "projection", 1), new Deleted(Kind.PANEL, "panel", 3)),
                 deleted.deleted());
+        assertEquals(List.of("locked"), deleted.retainedProjectionIdsWithoutEdit());
         verify(policies).retireObject(new AuthorizationTypes.ObjectTarget(DOMAIN, AuthorizationTypes.Kind.PROJECTION, "projection"));
         verify(store, never()).delete(key(Kind.PROJECTION, "locked"));
         verify(store, never()).delete(key(Kind.PROJECTION, "shared"));
+        verify(store, never()).delete(key(Kind.PROJECTION, "excluded"));
+        verify(store, never()).delete(key(Kind.PROJECTION, "unconfirmed"));
         verify(manager).commit(tx);
     }
 
@@ -169,7 +177,7 @@ class GovernedProductStorageServiceTest {
         when(store.find(key(Kind.PROJECTION, "p"), false, false)).thenReturn(row(Kind.PROJECTION, "p", 3));
         when(authorization.decide(eq(subject), any(ObjectAccess.class))).thenReturn(new Decision(false, "DENIED", "Denied"));
         assertEquals(403, assertThrows(ResponseStatusException.class, () -> storage.delete(
-                new DeleteInput(DOMAIN, Kind.PROJECTION, "p", 3, false, null, true), subject)).getStatusCode().value());
+                new DeleteInput(DOMAIN, Kind.PROJECTION, "p", 3, false, null, null, null, true), subject)).getStatusCode().value());
         verifyNoInteractions(policies, audit);
     }
 
@@ -236,15 +244,69 @@ class GovernedProductStorageServiceTest {
         when(store.referring(skillUses)).thenReturn(List.of(agent));
 
         var agentConflict = assertThrows(GovernedProductStorageService.Conflict.class,
-                () -> storage.delete(new DeleteInput(DOMAIN, Kind.AGENT, agent.id(), 1, false, null, false), null));
+                () -> storage.delete(new DeleteInput(DOMAIN, Kind.AGENT, agent.id(), 1, false, null, null, null, false), null));
         assertEquals("OBJECT_IN_USE", agentConflict.code);
         assertEquals(List.of(new ProductUse(DOMAIN, projection.id(), projection.name(), false)), agentConflict.usedBy.projections());
         var skillConflict = assertThrows(GovernedProductStorageService.Conflict.class,
-                () -> storage.delete(new DeleteInput(DOMAIN, Kind.SKILL, skill.id(), 1, false, null, false), null));
+                () -> storage.delete(new DeleteInput(DOMAIN, Kind.SKILL, skill.id(), 1, false, null, null, null, false), null));
         assertEquals("OBJECT_IN_USE", skillConflict.code);
         assertEquals(List.of(new AgentUse(DOMAIN, agent.id(), agent.name())), skillConflict.usedBy.agents());
         assertEquals(skillConflict.usedBy, storage.usedBy(skillUses));
         verify(store, never()).delete(any());
+    }
+
+    @Test
+    void deleteAndUsedByFilterReferrersByViewerPermissionAndHideUnauthorizedProjectionNames() {
+        var agent = row(Kind.AGENT, "agent", 1);
+        var visible = new StoredRecord(DOMAIN, Kind.PROJECTION, "visible-proj", "editor", "Visible Projection", "ACTIVE",
+                1, "101", TIME, TIME, null, List.of());
+        var secret = new StoredRecord(DOMAIN, Kind.PROJECTION, "secret-proj", "other-user", "Secret Board", "ACTIVE",
+                1, "101", TIME, TIME, null, List.of());
+        when(store.find(agent.key(), false, false)).thenReturn(agent);
+        when(store.referring(new UsedByInput(DOMAIN, TargetKind.AGENT, agent.id(), false))).thenReturn(List.of(visible, secret));
+        when(authorization.decide(eq(subject), any(ObjectAccess.class))).thenReturn(new Decision(true, null, null));
+        when(authorization.readObjectRanges(subject, AuthorizationTypes.Kind.PROJECTION, Set.of(AuthorizationTypes.Verb.USE)))
+                .thenReturn(Map.of(AuthorizationTypes.Verb.USE, new ObjectVisibilityRange(false, "editor", Set.of(), false)));
+
+        var conflict = assertThrows(GovernedProductStorageService.Conflict.class,
+                () -> storage.delete(new DeleteInput(DOMAIN, Kind.AGENT, agent.id(), 1, false, null, null, null, true), subject));
+        assertEquals("OBJECT_IN_USE", conflict.code);
+        assertEquals(List.of(new ProductUse(DOMAIN, "visible-proj", "Visible Projection", false)), conflict.usedBy.projections());
+        assertEquals(new HiddenCounts(0, 1, 0, 0), conflict.usedBy.hiddenCounts());
+
+        var inspected = storage.usedBy(new UsedByInput(DOMAIN, TargetKind.AGENT, agent.id(), false, true), subject);
+        assertEquals(conflict.usedBy, inspected);
+    }
+
+    @Test
+    void componentUsedByAndDeleteExpandIndirectPanelsAndFilterByViewer() {
+        var component = row(Kind.COMPONENT, "domain-component:1", 2);
+        var visibleProj = new StoredRecord(DOMAIN, Kind.PROJECTION, "p-visible", "editor", "Visible Proj", "ACTIVE",
+                1, "101", TIME, TIME, null, List.of());
+        var hiddenProj = new StoredRecord(DOMAIN, Kind.PROJECTION, "p-hidden", "other", "Hidden Proj", "ACTIVE",
+                1, "101", TIME, TIME, null, List.of());
+        var directPanel = new StoredRecord(DOMAIN, Kind.PANEL, "panel-direct", "editor", "Direct Panel", "ACTIVE",
+                1, "101", TIME, TIME, null, List.of());
+        var indirectPanel = new StoredRecord(DOMAIN, Kind.PANEL, "panel-indirect", "other", "Indirect Panel", "ACTIVE",
+                1, "101", TIME, TIME, null, List.of());
+        when(store.find(component.key(), false, false)).thenReturn(component);
+        when(store.referring(new UsedByInput(DOMAIN, TargetKind.COMPONENT, component.id(), false)))
+                .thenReturn(List.of(visibleProj, hiddenProj, directPanel));
+        when(store.referring(new UsedByInput(DOMAIN, TargetKind.PROJECTION, visibleProj.id(), false)))
+                .thenReturn(List.of(directPanel, indirectPanel));
+        when(store.referring(new UsedByInput(DOMAIN, TargetKind.PROJECTION, hiddenProj.id(), false)))
+                .thenReturn(List.of());
+        when(authorization.decide(eq(subject), any(ObjectAccess.class))).thenReturn(new Decision(true, null, null));
+        when(authorization.readObjectRanges(subject, AuthorizationTypes.Kind.PROJECTION, Set.of(AuthorizationTypes.Verb.USE)))
+                .thenReturn(Map.of(AuthorizationTypes.Verb.USE, new ObjectVisibilityRange(false, "editor", Set.of(), false)));
+        when(authorization.readObjectRanges(subject, AuthorizationTypes.Kind.PANEL, Set.of(AuthorizationTypes.Verb.USE)))
+                .thenReturn(Map.of(AuthorizationTypes.Verb.USE, new ObjectVisibilityRange(false, "editor", Set.of(), false)));
+
+        var conflict = assertThrows(GovernedProductStorageService.Conflict.class,
+                () -> storage.delete(new DeleteInput(DOMAIN, Kind.COMPONENT, component.id(), 2, false, null, null, null, true), subject));
+        assertEquals(List.of(new ProductUse(DOMAIN, "p-visible", "Visible Proj", false)), conflict.usedBy.projections());
+        assertEquals(List.of(new ProductUse(DOMAIN, "panel-direct", "Direct Panel", false)), conflict.usedBy.panels());
+        assertEquals(new HiddenCounts(1, 1, 0, 0), conflict.usedBy.hiddenCounts());
     }
 
     private static Key key(Kind kind, String id) {

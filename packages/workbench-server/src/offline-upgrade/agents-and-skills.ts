@@ -34,7 +34,7 @@ import {
   parseSkillMarkdown,
   parseSkillMarkdownFrontmatter,
 } from "../core/skills/manifest";
-import { parseSkillPackage } from "../core/skills/package";
+import { decodeSkillPackageText, parseSkillPackage } from "../core/skills/package";
 import { resolveLocale } from "../i18n";
 import type { QueryableClient } from "../infrastructure/postgres-migrations/helpers";
 import { presetAgents } from "../services/assistant/preset-definitions";
@@ -629,44 +629,59 @@ function inspectLegacySkillPackage(
   return { ok: false, nameGuess: pkg.dirName, reason: "Missing valid SKILL.md frontmatter" };
 }
 
-function collectUtf8PackageFiles(
+function collectPackageFiles(
   packageDir: string,
   rewrittenSkillMd: string,
-): { ok: true; files: { path: string; content: string }[] } | { ok: false; reason: string } {
-  const decode = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-  const files: { path: string; content: string }[] = [{ path: "SKILL.md", content: rewrittenSkillMd }];
+): { ok: true; files: { path: string; content: string }[] } | { ok: false; reasonCode: "invalid-package-files" | "package-too-large"; reason: string } {
+  const skillMdBytes = Buffer.from(rewrittenSkillMd, "utf8");
+  let totalBytes = skillMdBytes.byteLength;
+  if (totalBytes > DOMAIN_SKILL_MAX_PACKAGE_BYTES) {
+    return {
+      ok: false,
+      reasonCode: "package-too-large",
+      reason: `Domain skill package exceeds maximum size of ${DOMAIN_SKILL_MAX_PACKAGE_BYTES} bytes`,
+    };
+  }
+  const files: { path: string; content: string }[] = [
+    { path: "SKILL.md", content: skillMdBytes.toString("base64") },
+  ];
   const seen = new Set<string>(["SKILL.md"]);
 
-  const walk = (currentDir: string, prefix = ""): string | null => {
+  const walk = (
+    currentDir: string,
+    prefix = "",
+  ): { reasonCode: "invalid-package-files" | "package-too-large"; reason: string } | null => {
     for (const entry of fs.readdirSync(currentDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       const fullPath = path.join(currentDir, entry.name);
       const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
       const stat = fs.lstatSync(fullPath);
-      if (stat.isSymbolicLink()) return `Package contains symbolic link: ${relative}`;
+      if (stat.isSymbolicLink()) return { reasonCode: "invalid-package-files", reason: `Package contains symbolic link: ${relative}` };
       if (stat.isDirectory()) {
         const err = walk(fullPath, relative);
         if (err) return err;
         continue;
       }
-      if (!stat.isFile()) return `Package contains non-regular file: ${relative}`;
+      if (!stat.isFile()) return { reasonCode: "invalid-package-files", reason: `Package contains non-regular file: ${relative}` };
       if (relative === "SKILL.md" || relative === "manifest.json") continue;
       const normalized = runtimeRelativePathSchema.safeParse(relative);
-      if (!normalized.success) return `Invalid relative path for 5.0 package: ${relative}`;
-      if (seen.has(normalized.data)) return `Duplicate relative path in package: ${normalized.data}`;
-      let content: string;
-      try {
-        content = decode.decode(fs.readFileSync(fullPath));
-      } catch {
-        return `Non-UTF-8 or binary file in package: ${relative}`;
+      if (!normalized.success) return { reasonCode: "invalid-package-files", reason: `Invalid relative path for 5.0 package: ${relative}` };
+      if (seen.has(normalized.data)) return { reasonCode: "invalid-package-files", reason: `Duplicate relative path in package: ${normalized.data}` };
+      const raw = fs.readFileSync(fullPath);
+      totalBytes += raw.byteLength;
+      if (totalBytes > DOMAIN_SKILL_MAX_PACKAGE_BYTES) {
+        return {
+          reasonCode: "package-too-large",
+          reason: `Domain skill package exceeds maximum size of ${DOMAIN_SKILL_MAX_PACKAGE_BYTES} bytes`,
+        };
       }
       seen.add(normalized.data);
-      files.push({ path: normalized.data, content });
+      files.push({ path: normalized.data, content: raw.toString("base64") });
     }
     return null;
   };
 
   const error = walk(packageDir);
-  if (error) return { ok: false, reason: error };
+  if (error) return { ok: false, ...error };
   return { ok: true, files };
 }
 
@@ -690,24 +705,11 @@ function validateAndBuildSkillStorageItem(
   packageDir: string,
   rewrittenSkillMd: string,
 ): { ok: true; item: OfflineStorageItem } | { ok: false; reasonCode: string; detail: string } {
-  const collected = collectUtf8PackageFiles(packageDir, rewrittenSkillMd);
+  const collected = collectPackageFiles(packageDir, rewrittenSkillMd);
   if (!collected.ok) {
-    return { ok: false, reasonCode: "invalid-package-files", detail: collected.reason };
+    return { ok: false, reasonCode: collected.reasonCode, detail: collected.reason };
   }
   collected.files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-
-  const encoder = new TextEncoder();
-  let totalBytes = 0;
-  for (const file of collected.files) {
-    totalBytes += encoder.encode(file.content).byteLength;
-  }
-  if (totalBytes > DOMAIN_SKILL_MAX_PACKAGE_BYTES) {
-    return {
-      ok: false,
-      reasonCode: "package-too-large",
-      detail: `Domain skill package exceeds maximum size of ${DOMAIN_SKILL_MAX_PACKAGE_BYTES} bytes`,
-    };
-  }
 
   const validatedDef = domainSkillDefinitionSchema.safeParse({ files: collected.files });
   if (!validatedDef.success) {
@@ -721,7 +723,7 @@ function validateAndBuildSkillStorageItem(
   const configFile = validatedDef.data.files.find((file) => file.path === ONTOPLATO_SKILL_CONFIG_FILE);
   if (configFile) {
     try {
-      const config = parseOntoplatoConfig(configFile.content);
+      const config = parseOntoplatoConfig(decodeSkillPackageText(configFile.content, ONTOPLATO_SKILL_CONFIG_FILE));
       if (config.selectionScope === "system-only") {
         return {
           ok: false,

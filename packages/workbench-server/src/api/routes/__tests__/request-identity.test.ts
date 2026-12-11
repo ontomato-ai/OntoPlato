@@ -108,27 +108,39 @@ describe("trusted request identity", () => {
     const missing = await run({});
     expect(missing.status).toHaveBeenCalledWith(401);
     expect(missing.json).toHaveBeenCalledWith(
-      expect.objectContaining({ code: "AUTH_REQUIRED", error: "Unauthorized: missing valid token" })
+      expect.objectContaining({
+        success: false,
+        error: expect.objectContaining({ code: "AUTH_REQUIRED", message: "Unauthorized: missing valid token" }),
+      })
     );
     expect(fetchMock).not.toHaveBeenCalled();
 
     const missingZh = await run({ "accept-language": "zh-CN" });
     expect(missingZh.status).toHaveBeenCalledWith(401);
     expect(missingZh.json).toHaveBeenCalledWith(
-      expect.objectContaining({ code: "AUTH_REQUIRED", error: "未授权访问，缺少有效令牌" })
+      expect.objectContaining({
+        success: false,
+        error: expect.objectContaining({ code: "AUTH_REQUIRED", message: "未授权访问，缺少有效令牌" }),
+      })
     );
 
     const rejected = await run({ tk: "expired" });
     expect(rejected.status).toHaveBeenCalledWith(401);
     expect(rejected.json).toHaveBeenCalledWith(
-      expect.objectContaining({ code: "AUTH_INVALID", error: "Invalid or expired credentials" })
+      expect.objectContaining({
+        success: false,
+        error: expect.objectContaining({ code: "AUTH_INVALID", message: "Invalid or expired credentials" }),
+      })
     );
 
     fetchMock.mockRejectedValue(new Error("offline"));
     const unavailable = await run({ tk: "valid" });
     expect(unavailable.status).toHaveBeenCalledWith(502);
     expect(unavailable.json).toHaveBeenCalledWith(
-      expect.objectContaining({ code: "AUTH_UPSTREAM_UNAVAILABLE", error: "Authentication service temporarily unavailable" })
+      expect.objectContaining({
+        success: false,
+        error: expect.objectContaining({ code: "AUTH_UPSTREAM_UNAVAILABLE", message: "Authentication service temporarily unavailable" }),
+      })
     );
   });
 

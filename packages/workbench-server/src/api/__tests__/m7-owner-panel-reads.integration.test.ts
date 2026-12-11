@@ -255,11 +255,11 @@ beforeAll(async () => {
       files: [
         {
           path: "SKILL.md",
-          content: "---\nname: custom-domain-skill\ndescription: Custom domain helper\n---\nBody\n",
+          content: Buffer.from("---\nname: custom-domain-skill\ndescription: Custom domain helper\n---\nBody\n", "utf8").toString("base64"),
         },
         {
           path: "scripts/main.mjs",
-          content: "export const ok = true;\n",
+          content: Buffer.from("export const ok = true;\n", "utf8").toString("base64"),
         },
       ],
     },
@@ -604,7 +604,7 @@ it("serves feedback, governance, and skill library reads plus skills.delete over
   });
   expect(await read("feedbackDetail", "record", {
     record: { className: FEEDBACK_RECORD, primaryKey: "not-a-uuid" },
-  })).toEqual({ status: "error", message: "Invalid feedback ID" });
+  })).toEqual({ status: "error", error: expect.objectContaining({ message: "Invalid feedback ID" }) });
 
   managementOperations.delete(workbenchManagement.feedbackRead.id);
   expect(await read("feedbackList", "rows", {})).toEqual({ status: "forbidden", reason: expect.stringMatching(/\S/u) });
@@ -669,8 +669,8 @@ it("serves feedback, governance, and skill library reads plus skills.delete over
     value: {
       primaryKey: "scripts/main.mjs",
       label: "scripts/main.mjs",
-      fieldLabels: { content: "Content" },
-      fields: { content: "export const ok = true;\n" },
+      fieldLabels: { content: "Content", size: "Size" },
+      fields: { content: "export const ok = true;\n", binary: false, size: 24 },
     },
   });
   state.permissions.add("analysis-agent");

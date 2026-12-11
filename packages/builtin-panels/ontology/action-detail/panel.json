@@ -57,9 +57,15 @@
         "component": "OperationButton",
         "target": "selected",
         "operation": "actions.reExplain",
+        "operationParams": {
+          "missingOnly": {
+            "literal": false
+          }
+        },
         "config": {
           "type": "default",
           "plain": true,
+          "size": "small",
           "labelKey": "reExplain",
           "notifySuccess": false,
           "hideWhenUnavailable": true
@@ -89,7 +95,15 @@
             "writeScope",
             "trialStatus",
             "lastTrialAt",
-            "trialDetail"
+            "trialDetail",
+            "trialOutput",
+            "trialTechnicalDetail"
+          ],
+          "timeFields": [
+            "lastTrialAt"
+          ],
+          "keyValueFields": [
+            "trialOutput"
           ]
         },
         "id": "builtin-product-9f469cf8-2ab5-4043-bd7d-2494786413a1"

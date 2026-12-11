@@ -85,13 +85,6 @@ export const productStorageKnownRevisionSchema = z.object({
 
 export type ProductStorageKnownRevision = z.infer<typeof productStorageKnownRevisionSchema>;
 
-export const productStorageCursorSchema = z.object({
-  key: z.string(),
-  id,
-}).strict();
-
-export type ProductStorageCursor = z.infer<typeof productStorageCursorSchema>;
-
 export const productStorageTargetFilterSchema = z.object({
   targetKind: referenceTargetKindSchema,
   targetIds: z.array(id),
@@ -107,11 +100,21 @@ export const productStorageFirstPublicationSchema = z.object({
 
 export type ProductStorageFirstPublication = z.infer<typeof productStorageFirstPublicationSchema>;
 
+export const productStorageHiddenCountsSchema = z.object({
+  panels: z.number().int().nonnegative(),
+  projections: z.number().int().nonnegative(),
+  components: z.number().int().nonnegative(),
+  agents: z.number().int().nonnegative(),
+}).strict();
+
+export type ProductStorageHiddenCounts = z.infer<typeof productStorageHiddenCountsSchema>;
+
 export const productStorageUsedBySchema = z.object({
   applications: z.array(z.object({
-    id,
+    applicationId: id,
     names: z.record(z.string(), z.string()),
-    entryIds: z.array(id),
+    entryId: id,
+    path: z.string(),
   }).strict()),
   frames: z.array(z.object({
     id,
@@ -142,7 +145,8 @@ export const productStorageUsedBySchema = z.object({
     domainId: id,
     id,
     name: z.string(),
-  }).strict()).default([]),
+  }).strict()),
+  hiddenCounts: productStorageHiddenCountsSchema,
 }).strict();
 
 export type ProductStorageUsedBy = z.infer<typeof productStorageUsedBySchema>;
@@ -195,23 +199,15 @@ export const productStorageRevisionsResponseSchema = z.object({
 export type ProductStorageRevisionsResponse = z.infer<typeof productStorageRevisionsResponseSchema>;
 
 // 3. POST /internal/product-storage/list
-export const productStorageListSortSchema = z.enum(["updated", "name"]);
-export type ProductStorageListSort = z.infer<typeof productStorageListSortSchema>;
-
 export const productStorageListRequestSchema = z.object({
   domainId: id.nullish(),
   allDomains: z.boolean().optional(),
   kind: governedProductKindSchema,
   ids: z.array(id).nullish(),
   ownerIds: z.array(id).nullish(),
-  status: z.string().min(1).nullish(),
-  query: z.string().nullish(),
   targetFilter: productStorageTargetFilterSchema.nullish(),
   includeDefinition: z.boolean().optional(),
   includeReferences: z.boolean().optional(),
-  sort: productStorageListSortSchema.optional(),
-  cursor: productStorageCursorSchema.nullish(),
-  offset: z.number().int().nonnegative().nullish(),
   limit: z.number().int().positive().nullish(),
 }).strict();
 
@@ -220,7 +216,6 @@ export type ProductStorageListRequest = z.infer<typeof productStorageListRequest
 export const productStorageListResponseSchema = z.object({
   items: z.array(storedProductRecordSchema),
   total: z.number().int().nonnegative(),
-  nextCursor: productStorageCursorSchema.nullable(),
 }).strict();
 
 export type ProductStorageListResponse = z.infer<typeof productStorageListResponseSchema>;
@@ -278,6 +273,8 @@ export const productStorageDeleteRequestSchema = z.object({
   id,
   expectedRevision: z.number().int().positive().nullish(),
   cascadeExclusiveProjections: z.boolean().optional(),
+  cascadeAllowedProjectionIds: z.array(id).nullish(),
+  cascadeExcludedProjectionIds: z.array(id).nullish(),
   ignoreReferrers: z.array(productStorageRevisionTargetSchema).nullish(),
   enforceUserAuthorization: z.boolean().optional(),
 }).strict();
@@ -294,6 +291,7 @@ export type ProductStorageDeletedItem = z.infer<typeof productStorageDeletedItem
 
 export const productStorageDeleteResponseSchema = z.object({
   deleted: z.array(productStorageDeletedItemSchema),
+  retainedProjectionIdsWithoutEdit: z.array(id),
 }).strict();
 
 export type ProductStorageDeleteResponse = z.infer<typeof productStorageDeleteResponseSchema>;
@@ -304,6 +302,7 @@ export const productStorageUsedByRequestSchema = z.object({
   targetKind: referenceTargetKindSchema,
   targetId: id,
   allDomains: z.boolean().optional(),
+  filterByViewer: z.boolean().optional(),
 }).strict();
 
 export type ProductStorageUsedByRequest = z.infer<typeof productStorageUsedByRequestSchema>;

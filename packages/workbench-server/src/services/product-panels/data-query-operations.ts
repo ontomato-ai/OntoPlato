@@ -67,9 +67,9 @@ export async function ownerGet<Envelope>(
 
 export async function ownerPost<Envelope>(
   host: DataQueryOperationHost, path: string, body: unknown, schema: z.ZodType<Envelope>, unavailable?: string,
-  validationErrorStatus?: 400, authErrors?: OwnerAuthErrorPolicy,
+  validationErrorStatus?: 400, authErrors?: OwnerAuthErrorPolicy, headers?: Record<string, string>,
 ): Promise<Envelope> {
-  const response = await requestOwnerPost(host, path, body, { authErrors });
+  const response = await requestOwnerPost(host, path, body, { authErrors, headers });
   if (response.status === 403 || response.status === validationErrorStatus)
     throw new BackendResponseError(response.status, await response.text(), response.headers);
   if (!response.ok) throw new HttpError(response.status, unavailable ?? `Owner request failed: ${path}`, "OWNER_UNAVAILABLE");

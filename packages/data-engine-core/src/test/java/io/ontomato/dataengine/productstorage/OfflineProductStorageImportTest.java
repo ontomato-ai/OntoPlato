@@ -6,8 +6,10 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Base64;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -16,6 +18,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 class OfflineProductStorageImportTest {
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -47,6 +50,9 @@ class OfflineProductStorageImportTest {
         when(store.insert(eq(customKey), isNull(), eq("Sales Analyst"), eq("ACTIVE"), eq(1), anyString(), isNull(),
                 isNull(), eq(true))).thenReturn(1);
 
+        var skillMdBase64 = Base64.getEncoder().encodeToString(
+                "---\nname: sales-guide\ndescription: Sales\n---\n# Sales Guide\n".getBytes(StandardCharsets.UTF_8));
+        var binaryDocxBase64 = Base64.getEncoder().encodeToString(new byte[] {(byte) 0x50, 0x4b, 0x03, 0x04, (byte) 0xff, 0x00});
         var inputFile = dir.resolve("input.json");
         var reportFile = dir.resolve("report.json");
         Files.writeString(inputFile, """
@@ -59,7 +65,10 @@ class OfflineProductStorageImportTest {
                       "ownerId": null,
                       "name": "Sales Guide",
                       "status": "ACTIVE",
-                      "definition": {"files": [{"path": "SKILL.md", "content": "---\\nname: sales-guide\\n---"}]},
+                      "definition": {"files": [
+                        {"path": "SKILL.md", "content": "%s"},
+                        {"path": "templates/report.docx", "content": "%s"}
+                      ]},
                       "references": []
                     },
                     {
@@ -94,7 +103,7 @@ class OfflineProductStorageImportTest {
                     }
                   ]
                 }
-                """);
+                """.formatted(skillMdBase64, binaryDocxBase64));
 
         importer.run(inputFile, reportFile);
 
@@ -116,6 +125,18 @@ class OfflineProductStorageImportTest {
                 new OfflineProductStorageImport.Item("d1", Kind.PANEL, "panel-1", null, "Panel", "ACTIVE",
                         JSON.createObjectNode(), List.of())));
         assertThrows(IllegalArgumentException.class, () -> importer.apply(input));
+        verifyNoInteractions(store, jdbc);
+    }
+
+    @Test
+    void rejectsInvalidSkillDefinitionViaSkillPackageValidatorBeforeTouchingTheDatabase() throws Exception {
+        var nonBase64Skill = JSON.readTree("""
+                {"files": [{"path": "SKILL.md", "content": "plain text not base64!"}]}
+                """);
+        var input = new OfflineProductStorageImport.Input(List.of(
+                new OfflineProductStorageImport.Item("d1", Kind.SKILL, "bad-skill", null, "Bad", "ACTIVE",
+                        nonBase64Skill, List.of())));
+        assertThrows(ResponseStatusException.class, () -> importer.apply(input));
         verifyNoInteractions(store, jdbc);
     }
 }

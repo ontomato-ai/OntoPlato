@@ -19,8 +19,8 @@ public final class ProductStorageTypes {
     }
 
     public enum TargetKind {
-        PANEL, PROJECTION, COMPONENT, OBJECT_TYPE, ACTION, METRIC, READ_FUNCTION, WRITE_FUNCTION,
-        AGENT, SKILL, DASHBOARD_CARD, APPLICATION, ENTRY, TRIGGER, WORKFLOW
+        PANEL, PROJECTION, COMPONENT, OBJECT_TYPE, ACTION, METRIC, READ_FUNCTION,
+        AGENT, SKILL, DASHBOARD_CARD
     }
 
     public record Reference(TargetKind targetKind, String targetId, String usage) {}
@@ -47,13 +47,10 @@ public final class ProductStorageTypes {
     public record RevisionsInput(String domainId, List<Target> targets) {}
     public record Items(List<StoredRecord> items) {}
 
-    public enum Sort { updated, name }
     public record TargetFilter(TargetKind targetKind, List<String> targetIds, String usage) {}
-    public record Cursor(String key, String id) {}
     public record ListInput(String domainId, boolean allDomains, Kind kind, List<String> ids, List<String> ownerIds,
-            String status, String query, TargetFilter targetFilter, boolean includeDefinition,
-            boolean includeReferences, Sort sort, Cursor cursor, Integer offset, Integer limit) {}
-    public record ListResult(List<StoredRecord> items, long total, Cursor nextCursor) {}
+            TargetFilter targetFilter, boolean includeDefinition, boolean includeReferences, Integer limit) {}
+    public record ListResult(List<StoredRecord> items, long total) {}
 
 
     public record FirstPublication(String access, String policyId) {}
@@ -65,20 +62,29 @@ public final class ProductStorageTypes {
     public record BatchResult(List<StoredRecord> records) {}
 
     public record DeleteInput(String domainId, Kind kind, String id, Integer expectedRevision,
-            boolean cascadeExclusiveProjections, List<Target> ignoreReferrers, boolean enforceUserAuthorization) {}
+            boolean cascadeExclusiveProjections, List<String> cascadeAllowedProjectionIds,
+            List<String> cascadeExcludedProjectionIds, List<Target> ignoreReferrers, boolean enforceUserAuthorization) {}
     public record Deleted(Kind kind, String id, int revision) {}
-    public record DeleteResult(List<Deleted> deleted) {}
+    public record DeleteResult(List<Deleted> deleted, List<String> retainedProjectionIdsWithoutEdit) {}
 
-    public record UsedByInput(String domainId, TargetKind targetKind, String targetId, boolean allDomains) {}
-    public record ApplicationUse(String id, Map<String, String> names, List<String> entryIds) {}
+    public record UsedByInput(String domainId, TargetKind targetKind, String targetId, boolean allDomains,
+            boolean filterByViewer) {
+        UsedByInput(String domainId, TargetKind targetKind, String targetId, boolean allDomains) {
+            this(domainId, targetKind, targetId, allDomains, false);
+        }
+    }
+    public record ApplicationUse(String applicationId, Map<String, String> names, String entryId, String path) {}
     public record FrameUse(String id, Map<String, String> names) {}
     public record ProductUse(String domainId, String id, String name, boolean builtin) {}
     public record ObjectDetailUse(String domainId, String className) {}
     public record ComponentUse(String domainId, String id, String name) {}
     public record AgentUse(String domainId, String id, String name) {}
+    public record HiddenCounts(int panels, int projections, int components, int agents) {
+        public static final HiddenCounts ZERO = new HiddenCounts(0, 0, 0, 0);
+    }
     public record UsedBy(List<ApplicationUse> applications, List<FrameUse> frames, List<ProductUse> panels,
             List<ProductUse> projections, List<ObjectDetailUse> objectDetails, List<ComponentUse> components,
-            List<AgentUse> agents) {}
+            List<AgentUse> agents, HiddenCounts hiddenCounts) {}
 
     public record GraphInput(String domainId, String locale) {}
 

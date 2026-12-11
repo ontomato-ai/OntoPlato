@@ -55,7 +55,7 @@ const targetKindLabels = [
   { key: "application", label: "Application" }, { key: "action", label: "Action" }, { key: "workflow", label: "Workflow" },
 ];
 
-const formFacts = { targetKindLabels, frequencyValueSchema: { anyOf: [] }, frequencyErrors: [] };
+const formFacts = { targetKindLabels, frequencyValueSchema: { anyOf: [] }, draftErrors: [] };
 
 it("presents the registered trigger catalogue from the task owner and admitted application label facts", async () => {
   const fetch = vi.fn();
@@ -111,7 +111,10 @@ it("keeps a native Trigger create draft in Node and shows only its admitted Java
     values: { task: { title: "Draft orders", targetKind: "action", targetId: "private-action" } }, changedField: "/task/targetId",
   }, viewer)!;
   expect(plan.facts.map(fact => fact.call)).toEqual([
-    { type: TRIGGER, name: "createForm", parameters: {} },
+    { type: TRIGGER, name: "createForm", parameters: {
+      values: { task: { title: "Draft orders", targetKind: "action", targetId: "private-action" } },
+      changedField: "/task/targetId",
+    } },
     { type: TRIGGER, name: "targets", parameters: {} },
     { type: "platform:Application", name: "scheduleTargets", parameters: {} },
     { type: TRIGGER, name: "applicationLabelAccess", parameters: {} },
@@ -139,7 +142,9 @@ it("reads the original agent form using the stored task and present edit and use
   }]);
   const plan = await prepareRegisteredTriggerRead({ kind: "platform", typeId: TRIGGER, method: "form", primaryKey: agentTask.id },
     { values: { instruction: "Review new inventory" } }, viewer)!;
-  expect(plan.facts[0]).toEqual({ call: { type: TRIGGER, name: "form", parameters: { primaryKey: agentTask.id } } });
+  expect(plan.facts[0]).toEqual({ call: { type: TRIGGER, name: "form", parameters: {
+    primaryKey: agentTask.id, values: { instruction: "Review new inventory" },
+  } } });
   await expect(plan.present(owner, [
     { status: "ready", payload: { task: agentTask, ...formFacts, edit: { allowed: false, reason: "Edit refused" } } },
     ...triggerFormFacts([agentId]),
@@ -209,27 +214,20 @@ it("retains the selected workspace task and the agent default in the registered 
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it("passes an explicit frequency to Java and retains its draft-field refusal and value schema", async () => {
+it("passes draft values and changedField to Java and surfaces Java draftErrors and value schema", async () => {
   const frequency = { kind: "interval", every: 1001, unit: "hour" };
   const plan = await prepareRegisteredTriggerRead({ kind: "platform", typeId: TRIGGER, method: "createForm" },
     { values: { task: { frequency } }, changedField: "/task/frequency" }, viewer);
-  expect(plan.facts[0].call?.parameters).toEqual({ frequency });
+  expect(plan.facts[0].call?.parameters).toEqual({
+    values: { task: { frequency } }, changedField: "/task/frequency",
+  });
   const frequencyValueSchema = { anyOf: [{ properties: { kind: { const: "interval" }, every: { maximum: 37 } } }] };
+  const draftErrors = [{ field: "/task/frequency/every", code: "invalid_format" as const, message: "Must be at most 37." }];
   const form = panelReadResultSchemas.panelFormDescription.parse(await plan.present(owner, [
-    { status: "ready", payload: { timeZone: "UTC", ...formFacts, frequencyValueSchema, frequencyErrors: ["every"] } },
+    { status: "ready", payload: { timeZone: "UTC", ...formFacts, frequencyValueSchema, draftErrors } },
     ...triggerFormFacts(),
   ]));
   expect(form.fields.find(field => field.path === "/task/frequency")?.valueSchema).toEqual(frequencyValueSchema);
-  expect(form.save.bodySchema).toMatchObject({
-    properties: {
-      frequency: {
-        anyOf: [
-          { properties: { every: { type: "integer", maximum: 37 } } },
-          expect.any(Object), expect.any(Object), expect.any(Object), expect.any(Object), expect.any(Object),
-        ],
-      },
-    },
-  });
   expect(form.errors).toContainEqual({ field: "/task/frequency/every", code: "invalid_format",
-    message: "Invalid format." });
+    message: "Must be at most 37." });
 });

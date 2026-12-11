@@ -82,6 +82,7 @@
       }
     },
     "members": {
+      "importPackage": {"id": "builtin-product-app-builder-import-package", "component": "FileUploadControl", "type": "platform:Application", "operation": "applications.importPackage", "config": {"label": "package.choose", "type": "default"}},
       "projects": {
         "id": "builtin-product-app-builder-projects",
         "component": "ObjectList",
@@ -156,7 +157,8 @@
         "target": "app",
         "data": { "record": { "read": "builderProject", "params": { "session": { "state": "session" } } } },
         "operations": {
-          "sync": "applications.syncBuilderSource"
+          "sync": "applications.syncBuilderSource",
+          "exportPackage": "applications.exportPackage"
         },
         "config": {
           "fields": ["shortHeadCommit", "busyLabel"]
@@ -326,6 +328,13 @@
   "content": {
     "messages": {
       "en": {
+        "package.import": "Import application package",
+        "package.export": "Export application package",
+        "package.choose": "Choose application package",
+        "package.intro": "Import an application package as an independent draft in this data domain.",
+        "package.rules": "Includes UI source, assets and a dependency inventory. Business data, credentials and grants are not copied. Review dependencies and preview before publishing.",
+        "package.cancel": "Cancel",
+
         "panel.name": "App builder",
         "rail.title": "App builder",
         "rail.startConversation": "Start new chat",
@@ -395,6 +404,13 @@
         "col.publishedAt": "Published at"
       },
       "zh-CN": {
+        "package.import": "导入应用包",
+        "package.export": "导出应用包",
+        "package.choose": "选择应用包",
+        "package.intro": "将应用包导入为当前数据域的独立草稿。",
+        "package.rules": "包含界面源码、图片及依赖清单。不会复制业务数据、账号凭据或原有授权；请在目标域核对依赖并预览后发布。",
+        "package.cancel": "取消",
+
         "panel.name": "应用构建",
         "rail.title": "应用构建",
         "rail.startConversation": "开始新对话",
@@ -464,6 +480,13 @@
         "col.publishedAt": "发布时间"
       },
       "zh-TW": {
+        "package.import": "匯入應用程式套件",
+        "package.export": "匯出應用程式套件",
+        "package.choose": "選擇應用程式套件",
+        "package.intro": "將應用程式套件匯入為目前資料域的獨立草稿。",
+        "package.rules": "包含介面原始碼、圖片及相依項目清單。不複製業務資料、帳號憑證或原有授權；請核對相依項目並預覽後發布。",
+        "package.cancel": "取消",
+
         "panel.name": "應用構建",
         "rail.title": "應用構建",
         "rail.startConversation": "開始新對話",
@@ -533,6 +556,13 @@
         "col.publishedAt": "發布時間"
       },
       "ja": {
+        "package.import": "Import application package",
+        "package.export": "Export application package",
+        "package.choose": "Choose application package",
+        "package.intro": "Import an application package as an independent draft in this data domain.",
+        "package.rules": "Includes UI source, assets and a dependency inventory. Business data, credentials and grants are not copied. Review dependencies and preview before publishing.",
+        "package.cancel": "Cancel",
+
         "panel.name": "アプリ構築",
         "rail.title": "アプリ構築",
         "rail.startConversation": "新しい会話を開始",
@@ -602,6 +632,13 @@
         "col.publishedAt": "公開日時"
       },
       "de": {
+        "package.import": "Import application package",
+        "package.export": "Export application package",
+        "package.choose": "Choose application package",
+        "package.intro": "Import an application package as an independent draft in this data domain.",
+        "package.rules": "Includes UI source, assets and a dependency inventory. Business data, credentials and grants are not copied. Review dependencies and preview before publishing.",
+        "package.cancel": "Cancel",
+
         "panel.name": "App-Builder",
         "rail.title": "App-Builder",
         "rail.startConversation": "Neuen Chat starten",
@@ -671,6 +708,13 @@
         "col.publishedAt": "Veröffentlicht am"
       },
       "fr": {
+        "package.import": "Import application package",
+        "package.export": "Export application package",
+        "package.choose": "Choose application package",
+        "package.intro": "Import an application package as an independent draft in this data domain.",
+        "package.rules": "Includes UI source, assets and a dependency inventory. Business data, credentials and grants are not copied. Review dependencies and preview before publishing.",
+        "package.cancel": "Cancel",
+
         "panel.name": "Constructeur d'applications",
         "rail.title": "Constructeur d'applications",
         "rail.startConversation": "Nouvelle discussion",
@@ -740,6 +784,13 @@
         "col.publishedAt": "Publié le"
       },
       "it": {
+        "package.import": "Import application package",
+        "package.export": "Export application package",
+        "package.choose": "Choose application package",
+        "package.intro": "Import an application package as an independent draft in this data domain.",
+        "package.rules": "Includes UI source, assets and a dependency inventory. Business data, credentials and grants are not copied. Review dependencies and preview before publishing.",
+        "package.cancel": "Cancel",
+
         "panel.name": "Generatore di app",
         "rail.title": "Generatore di app",
         "rail.startConversation": "Nuova chat",
@@ -809,6 +860,13 @@
         "col.publishedAt": "Pubblicata il"
       },
       "ar": {
+        "package.import": "Import application package",
+        "package.export": "Export application package",
+        "package.choose": "Choose application package",
+        "package.intro": "Import an application package as an independent draft in this data domain.",
+        "package.rules": "Includes UI source, assets and a dependency inventory. Business data, credentials and grants are not copied. Review dependencies and preview before publishing.",
+        "package.cancel": "Cancel",
+
         "panel.name": "منشئ التطبيقات",
         "rail.title": "منشئ التطبيقات",
         "rail.startConversation": "محادثة جديدة",

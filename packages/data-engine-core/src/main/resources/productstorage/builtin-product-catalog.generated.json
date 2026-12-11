@@ -146,6 +146,11 @@
         },
         {
           "targetKind": "PROJECTION",
+          "targetId": "builtin-product-app-builder-import-package",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
           "targetId": "builtin-product-app-builder-meta-form",
           "usage": "member.projection"
         },
@@ -1307,6 +1312,11 @@
         {
           "targetKind": "PROJECTION",
           "targetId": "builtin-product-9a4e1c2b-7f05-4d8a-9c31-6e2b4d8f1a22",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-9a4e1c2b-7f05-4d8a-9c31-6e2b4d8f1a23",
           "usage": "member.projection"
         },
         {
@@ -3035,6 +3045,11 @@
         {
           "targetKind": "PROJECTION",
           "targetId": "builtin-product-6a1d8f47-2e53-4c76-9b1e-7d4c6a9f5203",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-9c84a7b2-5e31-4f10-8d26-7a4e1c9b3018",
           "usage": "member.projection"
         },
         {
@@ -7006,6 +7021,23 @@
     },
     {
       "kind": "PROJECTION",
+      "id": "builtin-product-9a4e1c2b-7f05-4d8a-9c31-6e2b4d8f1a23",
+      "name": "Entry panel picker",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ReferencePicker",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:ProductPanel",
+          "usage": "projection.object-type"
+        }
+      ]
+    },
+    {
+      "kind": "PROJECTION",
       "id": "builtin-product-9a4e6c12-3f7b-4d28-8e15-100000000001",
       "name": "Organization tree",
       "references": [
@@ -7809,6 +7841,23 @@
         {
           "targetKind": "OBJECT_TYPE",
           "targetId": "platform:AutotestRun",
+          "usage": "projection.object-type"
+        }
+      ]
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-9c84a7b2-5e31-4f10-8d26-7a4e1c9b3018",
+      "name": "downloadFile",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:OperationButton",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Skill",
           "usage": "projection.object-type"
         }
       ]
@@ -8951,6 +9000,23 @@
         {
           "targetKind": "COMPONENT",
           "targetId": "@ontomato/sdk:ObjectForm",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Application",
+          "usage": "projection.object-type"
+        }
+      ]
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-app-builder-import-package",
+      "name": "importPackage",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:FileUploadControl",
           "usage": "projection.component"
         },
         {

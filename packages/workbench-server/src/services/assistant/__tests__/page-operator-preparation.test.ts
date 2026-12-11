@@ -70,11 +70,11 @@ const customGovernorRecord: StoredProductRecord = {
     files: [
       {
         path: "SKILL.md",
-        content: "---\nname: custom-governor\ndescription: Custom domain governor\n---\n# Custom Governor\n\nBody.\n",
+        content: Buffer.from("---\nname: custom-governor\ndescription: Custom domain governor\n---\n# Custom Governor\n\nBody.\n", "utf8").toString("base64"),
       },
       {
         path: "ontoplato.json",
-        content: JSON.stringify({ callbacks: ["governance", "page-control"] }),
+        content: Buffer.from(JSON.stringify({ callbacks: ["governance", "page-control"] }), "utf8").toString("base64"),
       },
     ],
   },

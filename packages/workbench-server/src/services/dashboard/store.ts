@@ -107,7 +107,7 @@ export async function createDashboard(params: {
       params.domainId,
     ]
   );
-  logger.info(tApp("queryFixed.176"), { ownerId: params.ownerId, dashboardId: detail.id });
+  logger.info(`${tApp("queryFixed.176")} ownerId=${params.ownerId} dashboardId=${detail.id}`);
   return detail;
 }
 

@@ -641,14 +641,9 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
     assert.ok(files.some(file => file.path === "application.json") && files.some(file => file.path.startsWith("panels/")));
     for (const file of files) assert.deepEqual(Buffer.from(file.content, "base64"), await readFile(join(draft, file.path)));
     const draftAppFile = join(draft, "application.json");
-    assert.deepEqual(scaffoldApp.initialOpenEntryIds, ["app-template-two-entry-catalog-use"]);
-    assert.equal(scaffoldApp.panelUses.find(use => use.id === "app-template-two-entry-detail-use")?.detailOf, "app-template-two-entry-catalog-use");
     await writeFile(draftAppFile, JSON.stringify({ ...scaffoldApp, initialOpenEntryIds: [...scaffoldApp.initialOpenEntryIds, "missing-use"] }));
     await assert.rejects(run("panel", "check", draft), error =>
-      error.stderr.includes("initialOpenEntryIds[1] 'missing-use' is not the id of an entry in panelUses"));
-    await writeFile(draftAppFile, JSON.stringify({ ...scaffoldApp, initialOpenEntryIds: [...scaffoldApp.initialOpenEntryIds, "app-template-two-entry-detail-use"] }));
-    await assert.rejects(run("panel", "check", draft), error =>
-      error.stderr.includes("declares detailOf") && error.stderr.includes("list only grantable entries"));
+      error.stderr.includes("initialOpenEntryIds[2] 'missing-use' is not the id of an entry in panelUses"));
     await writeFile(draftAppFile, JSON.stringify(scaffoldApp));
 
     const review = join(directory, "review");
@@ -781,7 +776,7 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
     await writeFile(join(chatDir, "registration.json"), JSON.stringify(chatWithoutOpening));
     await assert.rejects(run("panel", "check", chatDir), error =>
       error.stderr.includes("application app-chat-only: Application creation requires initialOpenEntryIds")
-      && error.stderr.includes("detailOf"));
+      && error.stderr.includes("inMenu: false"));
     await writeFile(join(chatDir, "registration.json"), JSON.stringify(chatRegistration));
     await assert.rejects(run("panel", "check", chatDir), error =>
       error.stderr.includes('mounts AgentChat and must set "pageComposer": "none"'));

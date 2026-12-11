@@ -2,6 +2,7 @@ package io.ontomato.dataengine.productstorage;
 
 import static io.ontomato.dataengine.productstorage.ProductStorageTypes.*;
 
+import com.fasterxml.jackson.core.StreamReadConstraints;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
@@ -43,7 +44,12 @@ public final class OfflineProductStorageImport {
         this.jdbc = jdbc;
         this.store = store;
         this.transactions = transactions;
-        this.json = json;
+        // A 20 MiB single binary file in a skill package becomes ~26.7 MiB of Base64 in JSON.
+        this.json = json.copy();
+        this.json.getFactory().setStreamReadConstraints(StreamReadConstraints.builder()
+                .maxStringLength(32 * 1024 * 1024)
+                .maxDocumentLength(64L * 1024 * 1024)
+                .build());
         this.presetKinds = List.copyOf(presetKinds);
     }
 
@@ -139,6 +145,9 @@ public final class OfflineProductStorageImport {
         }
         if (item.definition() == null || !item.definition().isObject()) {
             throw new IllegalArgumentException("Import item requires a JSON object definition.");
+        }
+        if (item.kind() == Kind.SKILL) {
+            SkillPackageValidator.validate(item.definition());
         }
         if (item.references() == null) {
             throw new IllegalArgumentException("Import item requires a references array.");

@@ -250,7 +250,7 @@ test("a blocked deletion returns exactly the corresponding used-by details", () 
   const projection = { panels: [{ id: "p", name: "Panel" }], hiddenCount: 2 };
   const panel = { ...projection, classNames: ["Account"], applicationEntries: [{ applicationId: "app", applicationName: "App", entryId: "entry", path: "/sales" }],
     applicationFrames: [{ applicationId: "framed", applicationName: "Framed" }] };
-  const error = { success: false, error: "In use", code: "PRODUCT_IN_USE" };
+  const error = { success: false, error: { code: "PRODUCT_IN_USE", message: "In use" } };
   assert.equal(productProjectionInUseErrorSchema.shape.details, productProjectionUsedBySchema);
   assert.equal(productPanelInUseErrorSchema.shape.details, productPanelUsedBySchema);
   assert.deepEqual(productProjectionInUseErrorSchema.parse({ ...error, details: projection }).details, projection);
@@ -692,8 +692,6 @@ test("applicationPanelUseSchema accepts pageComposer bottom/none and rejects inv
   };
   assert.equal(applicationPanelUseSchema.parse({ ...base, pageComposer: "none" }).pageComposer, "none");
   assert.equal(applicationPanelUseSchema.parse({ ...base, pageComposer: "bottom" }).pageComposer, "bottom");
-  assert.equal(applicationPanelUseSchema.parse({ ...base, detailOf: "catalog-use" }).detailOf, "catalog-use");
-  assert.equal(applicationPanelUseSchema.safeParse({ ...base, detailOf: "other-app/catalog-use" }).success, false);
   assert.equal(applicationPanelUseSchema.safeParse({ ...base, pageComposer: "inline" }).success, false);
   assert.equal(builtinNativeEntrySchema.safeParse({
     id: "native-entry",

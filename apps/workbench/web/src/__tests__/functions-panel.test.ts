@@ -830,7 +830,7 @@ describe("Functions two-entry panels (catalog -> detail)", () => {
           });
         }
         if (mode === "forbidden") return Response.json({ status: "forbidden" });
-        if (mode === "error") return Response.json({ status: "error", message: "Backend unavailable" });
+        if (mode === "error") return Response.json({ status: "error", error: { code: "PANEL_READ_FAILED", message: "Backend unavailable" } });
         return Response.json({ status: "empty" });
       },
     });

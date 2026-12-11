@@ -16,6 +16,7 @@ import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper
 import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.selectControl;
 import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.stringList;
 import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.textControl;
+import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.textField;
 import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.validationMessage;
 
 import com.alibaba.fastjson2.JSONArray;
@@ -489,12 +490,9 @@ public class RoleGovernancePanelSvc {
             return copy.format("role.policySummary.data", Map.of("count", dataRuleCount));
         }
         var grants = authorizationStore.policyObjectGrants(domainId, policy.getId());
-        Set<String> detailEntries = detailEntryIds(domainId);
         long entries = grants.stream()
-                .filter(grant -> grant.target().kind() == AuthorizationTypes.Kind.ENTRY
-                        && !detailEntries.contains(grant.target().id())).count();
-        long objects = grants.stream()
-                .filter(grant -> grant.target().kind() != AuthorizationTypes.Kind.ENTRY).count();
+                .filter(grant -> grant.target().kind() == AuthorizationTypes.Kind.ENTRY).count();
+        long objects = grants.size() - entries;
         return copy.format("role.policySummary.object", Map.of("entries", entries, "objects", objects));
     }
 
@@ -691,7 +689,7 @@ public class RoleGovernancePanelSvc {
             String memberLoginCode,
             JSONObject workbenchCatalog,
             GovernancePanelCopy copy) {
-        long entryCount = countEntryGrants(domainId, attribution);
+        long entryCount = countEntryGrants(attribution);
         long systemInterfaceCount = countSystemInterfaces(attribution);
         long objectCount = countObjectTargets(domainId, attribution, memberUserId, memberLoginCode, workbenchCatalog, copy);
         long businessDataCount = dataPermission.isFullData() ? 1L : dataClassNames(dataPermission).size();
@@ -852,18 +850,11 @@ public class RoleGovernancePanelSvc {
         return GovernancePanelFormHelper.record(row.key(), null, row.object(), null, fields, labels, null, null);
     }
 
-    Set<String> detailEntryIds(String domainId) {
-        return objectForm == null ? Set.of() : objectForm.detailEntryIds(domainId);
-    }
-
-    private long countEntryGrants(String domainId, SubjectAttribution attribution) {
-        Set<String> detailEntries = detailEntryIds(domainId);
+    private long countEntryGrants(SubjectAttribution attribution) {
         Set<String> entryIds = new LinkedHashSet<>();
         for (PolicyAttribution policy : attribution.policies()) {
             for (var grant : policy.objectGrants()) {
-                if (grant.target().kind() == Kind.ENTRY && !detailEntries.contains(grant.target().id())) {
-                    entryIds.add(grant.target().id());
-                }
+                if (grant.target().kind() == Kind.ENTRY) entryIds.add(grant.target().id());
             }
         }
         return entryIds.size();
@@ -952,12 +943,11 @@ public class RoleGovernancePanelSvc {
 
     private List<AccessRow> entryRows(SubjectAttribution attribution, Map<String, SysRole> rolesById,
             Map<String, SysPost> policiesById, String reservedPolicyId, String domainId, GovernancePanelCopy copy) {
-        Set<String> detailEntries = detailEntryIds(domainId);
         Map<String, List<AccessSource>> sourcesByEntry = new LinkedHashMap<>();
         for (PolicyAttribution policy : attribution.policies()) {
             List<AccessSource> sources = sourcesOf(policy, rolesById, policiesById, reservedPolicyId, copy);
             for (var grant : policy.objectGrants()) {
-                if (grant.target().kind() != Kind.ENTRY || detailEntries.contains(grant.target().id())) continue;
+                if (grant.target().kind() != Kind.ENTRY) continue;
                 sourcesByEntry.computeIfAbsent(grant.target().id(), key -> new ArrayList<>()).addAll(sources);
             }
         }
@@ -1321,15 +1311,15 @@ public class RoleGovernancePanelSvc {
 
         String memberReadonlyReason = isDomainMemberRole ? copy.get("role.readonly.domainMemberManaged") : null;
         JSONArray fields = new JSONArray();
-        fields.add(field(
-                "/roleName", copy.get("role.field.roleName"), textControl(false, 50),
-                PanelFormFields.stringSchema(50), true, isAdminRole || isDomainMemberRole,
+        fields.add(textField(
+                "/roleName", copy.get("role.field.roleName"), false, 50, null,
+                true, isAdminRole || isDomainMemberRole,
                 isDomainMemberRole ? memberReadonlyReason : (isAdminRole ? copy.get("role.readonly.builtinName") : null),
-                null, null, null, null, false));
-        fields.add(field(
-                "/roleDesc", copy.get("role.field.roleDesc"), textControl(true, 200, 3),
-                PanelFormFields.stringSchema(200), false, isDomainMemberRole, memberReadonlyReason,
-                null, null, null, null, false));
+                null, null));
+        fields.add(textField(
+                "/roleDesc", copy.get("role.field.roleDesc"), true, 200, 3,
+                false, isDomainMemberRole, memberReadonlyReason,
+                null, null));
         fields.add(field(
                 "/userIds", copy.get("role.field.userIds"), selectControl(userOptions, true),
                 PanelFormFields.arraySchema(PanelFormFields.schema("string")), false, isDomainMemberRole, memberReadonlyReason,

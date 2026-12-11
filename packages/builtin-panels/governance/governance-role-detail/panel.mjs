@@ -3,7 +3,6 @@ import {
   mountPanel,
   panelAddress,
   provideEntryTargets,
-  useCanOpenEntry,
   usePanelBack,
   usePanelContext,
   usePanelFormDraft,
@@ -64,7 +63,6 @@ await mountPanel({
   setup() {
     const { instance, navigate, navigateBack, notify, t } = usePanelContext();
     const state = instance.state.values;
-    const canOpenEntry = useCanOpenEntry();
     provideEntryTargets(() => ({
       "platform:PermissionPolicy": state.value.policyDetailPath,
       "platform:User": state.value.memberDetailPath,
@@ -72,8 +70,6 @@ await mountPanel({
     }));
     const policyDetailPath = computed(() => state.value.policyDetailPath ?? "");
     const memberDetailPath = computed(() => state.value.memberDetailPath ?? "");
-    const canOpenPolicyDetail = computed(() => canOpenEntry(policyDetailPath.value));
-    const canOpenMemberDetail = computed(() => canOpenEntry(memberDetailPath.value));
 
     const selected = computed(() => state.value.selected ?? null);
     const selectedKey = computed(() => selected.value?.primaryKey ?? "");
@@ -201,17 +197,16 @@ await mountPanel({
 
     function onMetaSaved() {
       closeEditMetaImmediate();
-      notify({ kind: "success", text: t("roleDetail.metaSaved") });
     }
 
     // ---- Navigation from rows and reference cells ----
     function openPolicyRow(ref) {
-      if (!canOpenPolicyDetail.value || !ref?.primaryKey) return;
+      if (!ref?.primaryKey) return;
       void navigate(panelAddress(state.value.policyDetailPath, { selected: ref.primaryKey }));
     }
 
     function openMemberRow(ref) {
-      if (!canOpenMemberDetail.value || !ref?.primaryKey) return;
+      if (!ref?.primaryKey) return;
       void navigate(panelAddress(state.value.memberDetailPath, { selected: ref.primaryKey }));
     }
 
@@ -334,8 +329,6 @@ await mountPanel({
       onMetaSaved,
       policyDetailPath,
       memberDetailPath,
-      canOpenPolicyDetail,
-      canOpenMemberDetail,
       openPolicyRow,
       openMemberRow,
       onListNavigate,

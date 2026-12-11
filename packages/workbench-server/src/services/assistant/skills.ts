@@ -17,8 +17,7 @@ import type { CurrentPageContext } from "@ontomato/contracts/page-context";
 import { assistantSkillCatalogSchema, type AssistantSkillOption } from "@ontomato/contracts/assistant-chat";
 import { skillsRoot } from "../../content/layout";
 import { SkillScanner } from "../../core/skills/discovery/scanner";
-import "../skills/storage-port";
-import { skillRegistryManager, type SkillRegistryManager } from "../../core/skills/registry/manager";
+import { skillRegistryManager, type SkillRegistryManager } from "../skills/registry-manager";
 import type { SkillEntry, SkillMeta } from "../../core/skills/types";
 import { HttpError } from "../../utils/errors";
 import { skillManager } from "../skills/skill-manager";
@@ -71,9 +70,6 @@ export function collectSkillShortcuts(
         id,
         label: resolveLocalizedSkillText(shortcut.label, locale),
         prompt: resolveLocalizedSkillText(shortcut.prompt, locale),
-        ...(shortcut.promptWithLatestReport
-          ? { promptWithLatestReport: resolveLocalizedSkillText(shortcut.promptWithLatestReport, locale) }
-          : {}),
       });
     }
   }

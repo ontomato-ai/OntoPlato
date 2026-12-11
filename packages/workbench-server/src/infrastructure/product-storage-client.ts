@@ -356,8 +356,14 @@ export async function deleteStoredProduct(
 /** 7. POST /internal/product-storage/references/used-by */
 export async function readStoredProductUsedBy(
   request: ProductStorageUsedByRequest,
+  credentials?: AssistantCredentials,
 ): Promise<ProductStorageUsedByResponse> {
-  const raw = await postStorage("used-by", JAVA_PRODUCT_STORAGE_PATHS.usedBy, request);
+  const raw = await postStorage(
+    "used-by",
+    JAVA_PRODUCT_STORAGE_PATHS.usedBy,
+    request,
+    request.filterByViewer ? credentials : undefined,
+  );
   return productStorageUsedByResponseSchema.parse(raw);
 }
 

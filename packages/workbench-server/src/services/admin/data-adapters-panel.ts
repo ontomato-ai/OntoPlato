@@ -21,7 +21,7 @@ import { tForLocale } from "../../i18n";
 import { HttpError } from "../../utils/errors";
 import { cachedZodToRuntimeJsonSchema } from "../../utils/zod-json-schema";
 import { ownerOperationCatalog } from "../product-panels/owner-operation-catalog";
-import { operationTextFor } from "../product-panels/owner-operation";
+import { catalogTextFor } from "../product-panels/owner-operation";
 
 /*
  * Presents the Java configuration owner's form reads for the data adapters settings panel.
@@ -30,7 +30,7 @@ import { operationTextFor } from "../product-panels/owner-operation";
 
 const DOMAIN_KEY = "domain";
 const SECRET_MASK = "******";
-const adapterText = operationTextFor(ownerOperationCatalog.locales);
+const adapterText = catalogTextFor(ownerOperationCatalog.locales);
 const SECRET_NAME_RE = /(password|secret|token|private.?key|access.?key|api.?key)/i;
 const FULL_WIDTH_FIELD_NAMES = new Set(["url", "jdbcUrl", "hosts", "httpPath", "privateKey", "serverHostname"]);
 

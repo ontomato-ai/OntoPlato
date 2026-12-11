@@ -263,7 +263,7 @@ export const assistantStore = {
     );
     return items.map(item => item.id);
   },
-  async channelAgents(domainId: string, _client?: unknown): Promise<AgentRow[]> {
+  async channelAgents(domainId: string): Promise<AgentRow[]> {
     return loadDomainAgents(domainId);
   },
   async appBuilder(domainId: string): Promise<AgentRow> {
@@ -277,11 +277,11 @@ export const assistantStore = {
     const records = await getStoredProducts(domainId, "AGENT", ids);
     return new Map([...records.entries()].map(([id, record]) => [id, agentRowFromStoredRecord(record)]));
   },
-  async findAgent(id: string, domainId: string, _client?: unknown): Promise<AgentRow | undefined> {
+  async findAgent(id: string, domainId: string): Promise<AgentRow | undefined> {
     const record = await getStoredProduct(domainId, "AGENT", id);
     return record ? agentRowFromStoredRecord(record) : undefined;
   },
-  async agent(id: string, owner: AssistantOwner, _client?: unknown): Promise<AgentRow> {
+  async agent(id: string, owner: AssistantOwner): Promise<AgentRow> {
     const agent = await this.findAgent(id, owner.domainId);
     if (!agent) throw new HttpError(404, "Agent not found", "NOT_FOUND");
     return agent;

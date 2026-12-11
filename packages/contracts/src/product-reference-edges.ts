@@ -31,14 +31,9 @@ export const REFERENCE_TARGET_KINDS = [
   "ACTION",
   "METRIC",
   "READ_FUNCTION",
-  "WRITE_FUNCTION",
   "AGENT",
   "SKILL",
   "DASHBOARD_CARD",
-  "APPLICATION",
-  "ENTRY",
-  "TRIGGER",
-  "WORKFLOW",
 ] as const;
 
 export const referenceTargetKindSchema = z.enum(REFERENCE_TARGET_KINDS);
@@ -378,11 +373,6 @@ export function extractProjectionReferenceEdges(definition: unknown): ProductRef
   return normalizeProductReferenceEdges(edges);
 }
 
-/** Extract structured outbound reference edges from a domain component definition. */
-export function extractDomainComponentReferenceEdges(_definition: unknown): ProductReferenceEdge[] {
-  return [];
-}
-
 /** Extract structured outbound reference edges for an object-detail panel mapping. */
 export function extractObjectDetailReferenceEdges(className: string, panelId: string): ProductReferenceEdge[] {
   const edges: ProductReferenceEdge[] = [];
@@ -416,9 +406,4 @@ export function extractAgentReferenceEdges(definition: unknown): ProductReferenc
     }
   }
   return normalizeProductReferenceEdges(edges);
-}
-
-/** Extract structured outbound reference edges from a domain skill package definition. */
-export function extractDomainSkillReferenceEdges(_definition: unknown): ProductReferenceEdge[] {
-  return [];
 }

@@ -1,8 +1,8 @@
 import { platformSkillRef, runtimeSkillKey, type RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import type { StoredProductRecord } from "@ontomato/contracts/java-product-storage";
 import { domainSkillDefinitionSchema } from "@ontomato/contracts/skills";
-import { resolveSkillsRootForLocale, skillsRoot } from "../../../content/layout";
-import { SkillScanner } from "../discovery/scanner";
+import { resolveSkillsRootForLocale, skillsRoot } from "../../content/layout";
+import { SkillScanner } from "../../core/skills/discovery/scanner";
 import {
   DEFAULT_ONTOPLATO_SKILL_CONFIG,
   extractSkillHeading,
@@ -10,12 +10,42 @@ import {
   ONTOPLATO_SKILL_CONFIG_FILE,
   parseOntoplatoConfig,
   parseSkillMarkdown,
-} from "../manifest";
-import { parseSkillPackage, readSkillPackage } from "../package";
-import type { SkillEntry, SkillMeta } from "../types";
-import { getDomainSkillStoragePort, type DomainSkillStoragePort } from "./storage-port";
+} from "../../core/skills/manifest";
+import { decodeSkillPackageText, parseSkillPackage, readSkillPackage } from "../../core/skills/package";
+import type { SkillEntry, SkillMeta } from "../../core/skills/types";
+import {
+  getStoredProductRevisions,
+  getStoredProducts,
+  listStoredProducts,
+} from "../../infrastructure/product-storage-client";
 
-export type { DomainSkillStoragePort } from "./storage-port";
+export interface DomainSkillStorageReader {
+  listDomainSkillIds(domainId: string): Promise<string[]>;
+  getDomainSkills(domainId: string, ids: readonly string[]): Promise<Map<string, StoredProductRecord>>;
+  getRegisteredDomainSkillIds(domainId: string, ids: readonly string[]): Promise<string[]>;
+}
+
+const javaDomainSkillStorage: DomainSkillStorageReader = {
+  async listDomainSkillIds(domainId: string): Promise<string[]> {
+    const { items } = await listStoredProducts({
+      domainId,
+      allDomains: false,
+      kind: "SKILL",
+      includeDefinition: false,
+    });
+    return items.map(item => item.id);
+  },
+  getDomainSkills(domainId: string, ids: readonly string[]) {
+    return getStoredProducts(domainId, "SKILL", ids);
+  },
+  async getRegisteredDomainSkillIds(domainId: string, ids: readonly string[]): Promise<string[]> {
+    const items = await getStoredProductRevisions(
+      domainId,
+      [...new Set(ids)].map(id => ({ kind: "SKILL" as const, id })),
+    );
+    return items.map(item => item.id);
+  },
+};
 
 export function skillSourceLabel(source: SkillEntry["source"]): string {
   if (source.kind === "public") return `public skill ${source.path}`;
@@ -29,7 +59,7 @@ export class SkillRegistryManager {
   constructor(
     private readonly publicScanner: SkillScanner,
     private readonly domainId: string,
-    private readonly storage: DomainSkillStoragePort,
+    private readonly storage: DomainSkillStorageReader,
   ) {}
 
   private publicEntry(meta: SkillMeta): SkillEntry {
@@ -49,13 +79,15 @@ export class SkillRegistryManager {
   private domainEntry(record: StoredProductRecord): SkillEntry {
     const { files } = domainSkillDefinitionSchema.parse(record.definition);
     const skillMd = files.find(file => file.path === "SKILL.md")!;
-    const parsed = parseSkillMarkdown(skillMd.content);
+    const parsed = parseSkillMarkdown(decodeSkillPackageText(skillMd.content, "SKILL.md"));
     if (!parsed || parsed.manifest.name !== record.id) {
       throw new InvalidSkillPackageError(`Stored domain skill '${record.id}' has mismatched or invalid SKILL.md`);
     }
     const displayTitle = extractSkillHeading(parsed.content);
     const configFile = files.find(file => file.path === ONTOPLATO_SKILL_CONFIG_FILE);
-    const config = configFile ? parseOntoplatoConfig(configFile.content) : DEFAULT_ONTOPLATO_SKILL_CONFIG;
+    const config = configFile
+      ? parseOntoplatoConfig(decodeSkillPackageText(configFile.content, ONTOPLATO_SKILL_CONFIG_FILE))
+      : DEFAULT_ONTOPLATO_SKILL_CONFIG;
     const skill: RuntimeSkillRef = { namespace: { kind: "domain", domainId: this.domainId }, name: record.id };
     return {
       skill,
@@ -108,12 +140,8 @@ export class SkillRegistryManager {
 export class DomainSkillRegistryManager {
   constructor(
     private readonly configuredSkillsRoot?: string,
-    private readonly configuredStorage?: DomainSkillStoragePort,
+    private readonly storage: DomainSkillStorageReader = javaDomainSkillStorage,
   ) {}
-
-  private resolveStorage(): DomainSkillStoragePort {
-    return this.configuredStorage ?? getDomainSkillStoragePort();
-  }
 
   private resolvePublicRoot(locale?: string): string {
     return resolveSkillsRootForLocale(this.configuredSkillsRoot ?? skillsRoot(), locale);
@@ -121,7 +149,7 @@ export class DomainSkillRegistryManager {
 
   async registeredDomainSkillIds(domainId: string, ids: readonly string[]): Promise<string[]> {
     if (!ids.length) return [];
-    return this.resolveStorage().getRegisteredDomainSkillIds(domainId, ids);
+    return this.storage.getRegisteredDomainSkillIds(domainId, ids);
   }
 
   async publicSkills(locale?: string) {
@@ -130,9 +158,10 @@ export class DomainSkillRegistryManager {
 
   async forDomain(domainId: string, locale?: string) {
     const scanner = new SkillScanner(this.resolvePublicRoot(locale), true);
-    const registry = new SkillRegistryManager(scanner, domainId, this.resolveStorage());
+    const registry = new SkillRegistryManager(scanner, domainId, this.storage);
     await registry.initialize();
     return registry;
   }
 }
+
 export const skillRegistryManager = new DomainSkillRegistryManager();

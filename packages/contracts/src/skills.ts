@@ -1,21 +1,24 @@
 import { z } from "zod";
-import { runtimeSkillRefSchema, type RuntimeSkillRef } from "./agent-runtime-skills";
-import { runtimeKeySchema, runtimeRelativePathSchema } from "./agent-runtime-values";
+import {
+  SKILL_PACKAGE_MAX_BYTES,
+  runtimeSkillFileSchema,
+  runtimeSkillRefSchema,
+  skillFileBase64ByteLength,
+  type RuntimeSkillRef,
+} from "./agent-runtime-skills";
+import { runtimeKeySchema } from "./agent-runtime-values";
 
-/** Maximum total UTF-8 byte size for a stored domain skill package (matches the 20 MiB ZIP upload limit). */
-export const DOMAIN_SKILL_MAX_PACKAGE_BYTES = 20 * 1024 * 1024;
+/** Maximum total decoded raw byte size for a stored domain skill package (20 MiB). */
+export const DOMAIN_SKILL_MAX_PACKAGE_BYTES = SKILL_PACKAGE_MAX_BYTES;
 
-export const domainSkillFileSchema = z.object({
-  path: runtimeRelativePathSchema,
-  content: z.string(),
-}).strict();
+/** One file in a domain skill package; `content` is always canonical Base64 of the raw bytes. */
+export const domainSkillFileSchema = runtimeSkillFileSchema;
 
 export type DomainSkillFile = z.infer<typeof domainSkillFileSchema>;
 
 export const domainSkillDefinitionSchema = z.object({
   files: z.array(domainSkillFileSchema).min(1),
 }).strict().superRefine(({ files }, ctx) => {
-  const encoder = new TextEncoder();
   const paths = new Set<string>();
   let totalBytes = 0;
   for (const file of files) {
@@ -27,7 +30,9 @@ export const domainSkillDefinitionSchema = z.object({
       return;
     }
     paths.add(file.path);
-    totalBytes += encoder.encode(file.content).byteLength;
+    const byteLength = skillFileBase64ByteLength(file.content);
+    if (byteLength === null) return;
+    totalBytes += byteLength;
   }
   if (!paths.has("SKILL.md")) {
     ctx.addIssue({

@@ -28,7 +28,6 @@ import { mountEntryDependencyOwner } from "../../__tests__/fixtures/entry-depend
 import { createFakeJavaProductStorage } from "../../__tests__/fixtures/java-product-storage";
 import { ensureAssistantSchema } from "../../infrastructure/postgres-migrations/20261028-assistant/schema";
 import { overrideContentPaths } from "../../content/layout";
-import { ensureDomainComponentsSchema } from "../../infrastructure/postgres-migrations/20261122-domain-components/schema";
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
 import { mountCurrentProductDecisions, productGrantCheck } from "../../__tests__/fixtures/product-grant-check";
 import { ensurePanelOperationsSchema } from "../../infrastructure/postgres-migrations/20261118-panel-operations/schema";
@@ -91,7 +90,6 @@ beforeAll(async () => {
   await state.pool.query(`CREATE SCHEMA "${state.schema}"`);
   await ensureAssistantSchema(state.pool);
   await ensureProductPanelsSchema(state.pool);
-  await ensureDomainComponentsSchema(state.pool);
   await ensurePanelOperationsSchema(state.pool);
 
   contentRoot = await mkdtemp(join(tmpdir(), "product-panel-references-"));
@@ -128,9 +126,10 @@ beforeAll(async () => {
       }
     },
     canEdit: (req, record) => granted(req.header("tk"), record.id, "edit", record.ownerId),
+    canUse: (req, record) => granted(req.header("tk"), record.id, "use", record.ownerId),
     getApplicationUses: (domainId, id) => ({
       applications: domainId === "test-domain" && trialApplications.has(id)
-        ? [{ id, names: { en: "Trial application" }, entryIds: ["trial"] }]
+        ? [{ applicationId: id, names: { en: "Trial application" }, entryId: "trial", path: `/applications/${id}/trial` }]
         : [],
       frames: [],
     }),
@@ -397,7 +396,7 @@ it("reads a selected nested panel or projection and freezes its actual publisher
   const unknownDatum = { source, memberPath: [detail, { member: "components" }], dataName: "components.rows", inputs: {} };
   const unknown = await request("POST", "product-panels/read", "nested-reader", unknownDatum);
   expect(await unknown.json()).toEqual({
-    status: "error", message: 'Member "components" does not declare dataName "components.rows". Declared data names: ["rows"].',
+    status: "error", error: expect.objectContaining({ message: 'Member "components" does not declare dataName "components.rows". Declared data names: ["rows"].' }),
   });
 
   const unreadable = await request("POST", "product-panels/read", "nested-reader", {
@@ -414,7 +413,7 @@ it("reads a selected nested panel or projection and freezes its actual publisher
   const outside = await request("POST", "product-panels/read", "nested-reader", { source, memberPath: [{
     ...componentChoice, selection: { stateValue: { className: PRODUCT_PROJECTION, primaryKey: remove }, target: { projectionId: remove } },
   }], dataName: "rows", inputs: {} });
-  expect(await outside.json()).toMatchObject({ status: "error", message: expect.stringContaining("outside this member's candidates") });
+  expect(await outside.json()).toMatchObject({ status: "error", error: { message: expect.stringContaining("outside this member's candidates") } });
 
   fakeStorage.seed({
     domainId: "test-domain",

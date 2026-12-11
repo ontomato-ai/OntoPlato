@@ -12,9 +12,9 @@ import { runOfflineAgentsAndSkillsUpgrade } from "../agents-and-skills";
 const database = process.env.RUNTIME_TEST_DATABASE_URL;
 if (!database) throw new Error("Set RUNTIME_TEST_DATABASE_URL to a disposable PostgreSQL database");
 
-function writeFile(filePath: string, content: string): void {
+function writeFile(filePath: string, content: string | Buffer): void {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, content, "utf8");
+  fs.writeFileSync(filePath, content);
 }
 
 describe("runOfflineAgentsAndSkillsUpgrade (PostgreSQL integration)", () => {
@@ -95,6 +95,11 @@ describe("runOfflineAgentsAndSkillsUpgrade (PostgreSQL integration)", () => {
         "Always exclude cancelled orders.",
       ].join("\n"),
     );
+    const binaryTemplate = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0xff, 0xfe, 0x00]);
+    writeFile(
+      path.join(domainDir, "knowledge", "analysis", "sales-playbook", "assets", "template.docx"),
+      binaryTemplate,
+    );
 
     const prevRuntimeSchema = process.env.AGENT_RUNTIME_SCHEMA;
     process.env.AGENT_RUNTIME_SCHEMA = schema;
@@ -163,6 +168,10 @@ describe("runOfflineAgentsAndSkillsUpgrade (PostgreSQL integration)", () => {
         status: "ACTIVE",
         references: [],
       });
+      const skillFiles = (skillItems[0].definition as { files: { path: string; content: string }[] }).files;
+      expect(skillFiles.map((f) => f.path)).toEqual(["SKILL.md", "assets/template.docx"]);
+      expect(Buffer.from(skillFiles.find((f) => f.path === "assets/template.docx")!.content, "base64"))
+        .toEqual(binaryTemplate);
 
       const agentItems = firstRun.storageItems.filter((item) => item.kind === "AGENT");
       expect(agentItems).toHaveLength(presetAgents.length + 1);

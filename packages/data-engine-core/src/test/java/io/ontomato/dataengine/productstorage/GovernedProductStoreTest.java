@@ -20,7 +20,7 @@ import org.springframework.jdbc.core.RowMapper;
 
 class GovernedProductStoreTest {
     @Test
-    void allDomainsListUsesTheReferenceFilterAndPaginatesEqualIdsIndependently() throws Exception {
+    void allDomainsListUsesTheReferenceFilterAndOptionalLimit() throws Exception {
         var jdbc = mock(JdbcTemplate.class);
         var store = new GovernedProductStore(jdbc, new ObjectMapper());
         var connection = mock(Connection.class);
@@ -41,32 +41,23 @@ class GovernedProductStoreTest {
                 when(count.getLong(1)).thenReturn(2L);
                 return List.of(mapper.mapRow(count, 0));
             }
-            var rows = new ArrayList<>();
-            var domains = statements.getLast().contains("o.domain_id) >") ? List.of("beta") : List.of("alpha", "beta");
-            for (var domain : domains) {
-                var rs = mock(ResultSet.class);
-                when(rs.getString("domain_id")).thenReturn(domain);
-                when(rs.getString("kind")).thenReturn("PROJECTION");
-                when(rs.getString("id")).thenReturn("same-id");
-                when(rs.getString("cursor_key")).thenReturn("same-name");
-                when(rs.getObject(anyString(), eq(OffsetDateTime.class))).thenReturn(OffsetDateTime.parse("2026-12-01T00:00:00Z"));
-                rows.add(mapper.mapRow(rs, rows.size()));
-            }
-            return rows;
+            var rs = mock(ResultSet.class);
+            when(rs.getString("domain_id")).thenReturn("alpha");
+            when(rs.getString("kind")).thenReturn("PROJECTION");
+            when(rs.getString("id")).thenReturn("same-id");
+            when(rs.getObject(anyString(), eq(OffsetDateTime.class))).thenReturn(OffsetDateTime.parse("2026-12-01T00:00:00Z"));
+            return List.of(mapper.mapRow(rs, 0));
         });
         var filter = new TargetFilter(TargetKind.COMPONENT, List.of("sdk/component"), "projection.component");
-        var first = store.list(new ListInput("ignored", true, Kind.PROJECTION, null, null, null, null,
-                filter, false, false, Sort.name, null, null, 1));
-        var second = store.list(new ListInput(null, true, Kind.PROJECTION, null, null, null, null,
-                filter, false, false, Sort.name, first.nextCursor(), null, 1));
+        var result = store.list(new ListInput("ignored", true, Kind.PROJECTION, null, null,
+                filter, false, false, 1));
 
-        assertEquals(2, first.total());
-        assertEquals("alpha", first.items().getFirst().domainId());
-        assertEquals("beta", second.items().getFirst().domainId());
-        assertNull(second.nextCursor());
+        assertEquals(2, result.total());
+        assertEquals(1, result.items().size());
+        assertEquals("alpha", result.items().getFirst().domainId());
         assertTrue(statements.stream().allMatch(sql -> sql.contains("r.target_kind = ?")
                 && sql.contains("r.target_id IN (?)") && sql.contains("r.usage = ?")));
         assertFalse(statements.stream().anyMatch(sql -> sql.contains("o.domain_id = ?")));
-        verify(statement).setString(anyInt(), eq("alpha"));
+        assertTrue(statements.getLast().contains("ORDER BY o.domain_id ASC, o.id ASC LIMIT ?"));
     }
 }

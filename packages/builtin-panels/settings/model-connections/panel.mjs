@@ -229,16 +229,12 @@ await mountPanel({
       if (saved?.primaryKey) {
         instance.state.set("selected", { className: CONNECTION_TYPE, primaryKey: saved.primaryKey });
       }
-      notify({ kind: "success", text: t("connections.created") });
     }
 
-    function onConnectionSaved() {
-      notify({ kind: "success", text: t("connections.saved") });
-    }
+    function onConnectionSaved() {}
 
     function onModelSaved() {
       closeModelDialog();
-      notify({ kind: "success", text: t("models.saved") });
     }
 
     function onModelRowAction({ id, ref: rowRef }) {

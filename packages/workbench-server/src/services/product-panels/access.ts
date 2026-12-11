@@ -70,10 +70,9 @@ export async function listDomainRowsInRange(
     ids?: readonly string[];
     includeDefinition?: boolean;
     targetFilter?: ProductStorageTargetFilter;
-    sort?: "updated" | "name";
   } = {},
 ): Promise<CurrentProductRow[]> {
-  const { ids, includeDefinition = true, targetFilter, sort = "name" } = options;
+  const { ids, includeDefinition = true, targetFilter } = options;
   const scopedIds = ids !== undefined ? ids.filter(id => !isBuiltinProductId(id)) : undefined;
   if (scopedIds !== undefined && scopedIds.length === 0) return [];
 
@@ -85,7 +84,6 @@ export async function listDomainRowsInRange(
       ...(scopedIds !== undefined && { ids: scopedIds }),
       ...(targetFilter !== undefined && { targetFilter }),
       includeDefinition,
-      sort,
     });
     return response.items.map(storedRecordToCurrentProductRow);
   }
@@ -106,7 +104,6 @@ export async function listDomainRowsInRange(
       ownerIds: [range.authorId!],
       ...(targetFilter !== undefined && { targetFilter }),
       includeDefinition,
-      sort,
     });
     return response.items.map(storedRecordToCurrentProductRow);
   }
@@ -119,7 +116,6 @@ export async function listDomainRowsInRange(
       ids: grantedIds,
       ...(targetFilter !== undefined && { targetFilter }),
       includeDefinition,
-      sort,
     });
     return response.items.map(storedRecordToCurrentProductRow);
   }
@@ -133,7 +129,6 @@ export async function listDomainRowsInRange(
       ownerIds: [range.authorId!],
       ...(targetFilter !== undefined && { targetFilter }),
       includeDefinition,
-      sort,
     }),
     listStoredProducts({
       domainId,
@@ -142,7 +137,6 @@ export async function listDomainRowsInRange(
       ids: grantedIds,
       ...(targetFilter !== undefined && { targetFilter }),
       includeDefinition,
-      sort,
     }),
   ]);
   const merged = new Map<string, CurrentProductRow>();
@@ -203,7 +197,6 @@ export async function listVisibleCurrentProducts(
     ids?: readonly string[];
     includeDefinition?: boolean;
     targetFilter?: ProductStorageTargetFilter;
-    sort?: "updated" | "name";
   } = {},
 ): Promise<CurrentProductRow[]> {
   const { kind, domainId, range } = visibility;
@@ -318,9 +311,8 @@ export async function usableCurrentIds(
   domainId: string,
   ids: readonly string[],
   credentials: AssistantCredentials,
-  client?: Parameters<typeof findCurrentProducts>[3],
 ) {
-  const rows = [...(await findCurrentProducts(domainId, kind, ids, client)).values()];
+  const rows = [...(await findCurrentProducts(domainId, kind, ids)).values()];
   const { decisions } = await currentDefinitionAccess(kind, rows, domainId, credentials, false);
   return new Set(rows.filter((_, index) => decisions[index].allowed).map(row => row.id));
 }

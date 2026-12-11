@@ -74,8 +74,8 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
       const attribution = getServiceLogContext(), started = performance.now();
       res.once("close", () => {
         if (req.path === "/health" || req.path === "/v1/logs") return;
-        withServiceLogContext(attribution, () => runtimeLogger.info("request completed", {
-          kind: "http", method: req.method, path: req.path, status: res.headersSent ? res.statusCode : null,
+        withServiceLogContext(attribution, () => runtimeLogger.http({
+          level: "info", message: "request completed", method: req.method, path: req.path, status: res.headersSent ? res.statusCode : null,
           durationMs: Math.floor(performance.now() - started), outcome: !res.writableFinished ? "cancelled" : res.statusCode >= 400 ? "failure" : "success",
         }));
       });
@@ -193,6 +193,28 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
             ctx.scope,
             headers["idempotency-key"],
             ctx.correlationId,
+            req.body,
+          ),
+        );
+    }),
+  );
+  // Skill packages hold up to 20 MiB raw bytes encoded as Base64 (~26.7 MiB) plus JSON metadata.
+  app.post(
+    "/v1/skills",
+    express.json({ limit: "36mb" }),
+    route(async (req, res) => {
+      const { host } = identity(req);
+      const domain =
+        typeof req.headers["x-domain-id"] === "string"
+          ? req.headers["x-domain-id"]
+          : undefined;
+      if (domain) runtime.assertDomainNotDeleting?.(domain);
+      res
+        .status(201)
+        .json(
+          await runtime.registry.register(
+            host,
+            domain,
             req.body,
           ),
         );
@@ -381,26 +403,6 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
         runtimeIdSchema.parse(req.params.id),
       );
       res.status(204).end();
-    }),
-  );
-  app.post(
-    "/v1/skills",
-    route(async (req, res) => {
-      const { host } = identity(req);
-      const domain =
-        typeof req.headers["x-domain-id"] === "string"
-          ? req.headers["x-domain-id"]
-          : undefined;
-      if (domain) runtime.assertDomainNotDeleting?.(domain);
-      res
-        .status(201)
-        .json(
-          await runtime.registry.register(
-            host,
-            domain,
-            req.body,
-          ),
-        );
     }),
   );
   app.get("/v1/history", route(async (req, res) => {

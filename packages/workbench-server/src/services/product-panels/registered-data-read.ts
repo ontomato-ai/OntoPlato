@@ -5,7 +5,9 @@ import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import { panelReadParameterSchemas } from "@ontomato/contracts/panel-projection";
 import type { AssistantCredentials } from "../../utils/assistant-credentials";
 import type { ProductOwner } from "../product-governance/service-authentication";
+import { createPlatformErrorBody } from "@ontomato/contracts/error-body";
 import { HttpError } from "../../utils/errors";
+import { normalizeErrorBody } from "../../utils/error-normalizer";
 import { readViaJava, successfulJavaAppendResult } from "./java-panel-reads";
 import type {
   JavaBatchRead, JavaPanelRead, JavaPanelReadAction, JavaPanelReadResult, JavaPanelViewer, JavaRegisteredPanelEntry,
@@ -81,10 +83,7 @@ export interface RegisteredContinuousReadSink {
 
 export function continuousErrorResponse(error: unknown): Exclude<ProductPanelReadResponse, { status: "ready" }> {
   if (error instanceof Error && "status" in error && error.status === 403) return { status: "forbidden", reason: error.message };
-  const code = error && typeof error === "object" && typeof (error as { code?: unknown }).code === "string"
-    ? (error as { code: string }).code
-    : undefined;
-  return { status: "error", message: error instanceof Error ? error.message : String(error), ...(code ? { code } : {}) };
+  return { status: "error", error: normalizeErrorBody(error, { source: "workbench" }) };
 }
 
 /** Owner implementation of a continuous read. The returned function releases only this observation's source. */
@@ -218,15 +217,26 @@ export class RegisteredDataReadFailure extends HttpError {
   constructor(readonly response: ProductPanelReadResponse) {
     super(
       response.status === "forbidden" ? 403 : response.status === "empty" ? 404 : 422,
-      response.status === "forbidden" ? response.reason ?? response.status : response.status === "error" ? response.message : response.status,
-      response.status === "error" ? response.code : undefined,
+      response.status === "forbidden"
+        ? response.reason ?? response.status
+        : response.status === "error"
+          ? (response.error.message ?? response.error.code)
+          : response.status,
+      response.status === "error" ? response.error.code : undefined,
     );
   }
 }
 
 function resultError(message: string, code: string | null | undefined, messageOnlyCodes?: readonly string[]): ProductPanelReadResponse {
   const messageOnly = code && messageOnlyCodes?.includes(code);
-  return { status: "error", message, ...(code && !messageOnly && { code }) };
+  const resolvedCode = code && !messageOnly ? code : "PANEL_READ_FAILED";
+  return {
+    status: "error",
+    error: normalizeErrorBody(
+      { code: resolvedCode, message },
+      { status: 422, source: "java" },
+    ),
+  };
 }
 
 export type ContextualReadyPayloadOptions = ReadyPayloadOptions | ((context: RegisteredDataReadContext) => ReadyPayloadOptions);
@@ -254,7 +264,10 @@ export function readyPayload(
 function rethrowMessageOnlyHttpError(error: unknown, options: ContextualReadyPayloadOptions | undefined, context: RegisteredDataReadContext): never {
   const messageOnlyCodes = contextualReadyOptions(options, context)?.messageOnlyCodes;
   if (error instanceof HttpError && error.code && messageOnlyCodes?.includes(error.code))
-    throw new RegisteredDataReadFailure({ status: "error", message: error.message });
+    throw new RegisteredDataReadFailure({
+      status: "error",
+      error: createPlatformErrorBody({ code: "PANEL_READ_FAILED", message: error.message }),
+    });
   throw error;
 }
 

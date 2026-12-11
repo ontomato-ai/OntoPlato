@@ -336,7 +336,7 @@
             <h2 class="apps-card-title">
               {{ usedPanelsTotal !== null ? t('assets.usedPanels', { count: usedPanelsTotal }) : t('assets.usedPanelsTitle') }}
             </h2>
-            <projection slot="usedPanelsList" :values="{ rowActions: usedPanelRowActions }" @row-action="onUsedPanelRowAction"></projection>
+            <projection slot="usedPanelsList" @row-action="onUsedPanelRowAction"></projection>
           </section>
 
           <section class="apps-card">
@@ -435,10 +435,15 @@
         <projection
           v-if="entryDialogOpen && editingEntryId"
           slot="entryForm"
+          :values="{ mode: editingEntryId === '__new__' ? 'create' : 'edit' }"
           @saved="onEntryFormSaved"
           @discarded="closeEntryDialog"
           @cancel="closeEntryDialog"
-        ></projection>
+        >
+          <template #field-panelId>
+            <projection slot="entryPanelPicker"></projection>
+          </template>
+        </projection>
       </div>
     </sdk-dialog>
   </section>

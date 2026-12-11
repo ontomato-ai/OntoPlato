@@ -7,7 +7,7 @@ import {
 } from "./component-packages";
 import { panelModuleImports, readModuleFacts } from "./panel-module";
 import {
-  APPROVE_KNOWLEDGE, BUSINESS_KNOWLEDGE, DELETE_KNOWLEDGE, DELETE_SKILL, EXPORT_FEEDBACK, EXPORT_SKILL,
+  APPROVE_KNOWLEDGE, BUSINESS_KNOWLEDGE, DELETE_KNOWLEDGE, DELETE_SKILL, DOWNLOAD_SKILL_FILE, EXPORT_FEEDBACK, EXPORT_SKILL,
   FEEDBACK_RECORD, IMPORT_SKILL, SKILL,
 } from "./panel-client-requests";
 import { DIAGNOSE_FEEDBACK } from "./platform-object-identifiers";
@@ -862,7 +862,7 @@ test("feedback, governance records and the skill library read through their owne
   };
   assert.deepEqual(required(FEEDBACK_RECORD, "counts"), ["by"]);
   assert.deepEqual(required(SKILL, "file"), ["path"]);
-  assert.deepEqual(platformObjectTypes[SKILL].operations, [IMPORT_SKILL, DELETE_SKILL, EXPORT_SKILL]);
+  assert.deepEqual(platformObjectTypes[SKILL].operations, [IMPORT_SKILL, DELETE_SKILL, EXPORT_SKILL, DOWNLOAD_SKILL_FILE]);
   assert.deepEqual(platformObjectTypes[FEEDBACK_RECORD].operations, [EXPORT_FEEDBACK, DIAGNOSE_FEEDBACK]);
 });
 
@@ -2242,7 +2242,7 @@ test("the chart client is restricted to its chart projection and bound metric", 
 
 test("a blocked chart source removal reports the referring projection IDs", () => {
   const refusal = {
-    success: false, error: "Chart source is in use", code: "CHART_SOURCE_IN_USE",
+    success: false, error: { code: "CHART_SOURCE_IN_USE", message: "Chart source is in use" },
     details: { projectionIds: ["projection-a"] },
   };
   assert.deepEqual(chartSourceInUseErrorSchema.parse(refusal).details.projectionIds, ["projection-a"]);
@@ -2624,6 +2624,8 @@ test("knowledge, feedback and skill reads stay at their declared owners", () => 
     [DELETE_SKILL, "DELETE", "", "/skills/skill"],
     [EXPORT_SKILL, "GET", "", "/skills/skill/export"],
     [EXPORT_SKILL, "POST", "", "/panel-operations/read"],
+    [DOWNLOAD_SKILL_FILE, "GET", "", "/skills/skill/file?path=templates%2Fdemo.docx&download=true"],
+    [DOWNLOAD_SKILL_FILE, "POST", "", "/panel-operations/read"],
     [EXPORT_FEEDBACK, "GET", "", "/feedback/export?keyword=sample"],
     [EXPORT_FEEDBACK, "POST", "", "/panel-operations/read"],
   ] as const) {
@@ -3267,7 +3269,7 @@ test("a refused component package upgrade reports the changed shape and its affe
     projections: [{ id: "save-task", domainId: "domain" }], panels: [{ id: "manage-tasks", domainId: "domain" }],
   };
   const response = {
-    success: false, error: "The task input is still in use", code: COMPONENT_PACKAGE_INCOMPATIBLE,
+    success: false, error: { code: COMPONENT_PACKAGE_INCOMPATIBLE, message: "The task input is still in use" },
     details: { package: "@acme/widgets", scope: "deployment", changes: [change] },
   };
   assert.deepEqual(componentPackageUpgradeErrorSchema.parse(response), response);

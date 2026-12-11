@@ -42,7 +42,7 @@
 | `panel projections [--q <text>] [--component <id>] [--object-type <typeId>] [--scope all\|mine\|shared] [--sort updated\|name] [--limit <n>] [--cursor <token>]` | 先全量过滤再分页检索已授权投影 |
 | `panel projection <id>`、`panel get <id>` | 读取已授权投影或面板定义（含当前修订号） |
 | `panel applications`、`panel uses <applicationId>` | 查看应用导航目录；`panel uses` 只列调用者自己能进入的入口，不能用来核对入口声明（本应用的入口以 `application.json` 为准） |
-| `panel scaffold <type> <dir> [--id <app-id>] [--operation <id>] [--batch <id>]` | 按类型表生成目录页 + 详情页脚手架（详情入口声明 `detailOf` 指向目录入口，`initialOpenEntryIds` 只列目录入口）；只为带 `form.save` 的平台类型生成编辑/新建表单，客户类只生成只读页 |
+| `panel scaffold <type> <dir> [--id <app-id>] [--operation <id>] [--batch <id>]` | 按类型表生成目录页 + 详情页脚手架（`initialOpenEntryIds` 已列入两个入口）；只为带 `form.save` 的平台类型生成编辑/新建表单，客户类只生成只读页 |
 | `panel check <dir> [--sdk-dir <release-dir>]` | 校验应用源码与绑定；带 `--sdk-dir` 时离线校验并列出未解析引用 |
 
 ### 自定义域组件
@@ -95,8 +95,8 @@ assets/
 - `panels/<panelId>/panel.json` 在应用目录树中必须包含 `name`、`description`、`visibility`（`"private"` 或 `"domain"`，禁止 `publicationAccess`）与 `manifest`（可选 `template`、`theme`、`content.messages`）；`manifest.members` 通过 `target: { projectionId: "…" }` 放置正式投影或按 ID 引用面板（简写内联成员仅用于平台内置面板与旧单面板登记材料）。
 - `projections/<projectionId>.json` 存放本应用自有投影的完整定义；跨应用复用时在消费方仅引用已登记的面板 ID 或投影 ID，不复制源码。同一个域内面板 ID 和投影 ID 共用一个 ID 空间，面板和投影不能同 ID。
 - 每个入口（`panelUse`）含稳定 `id`、域内唯一 `pageKey`、`panelId`、`path` 与多语言 `names`（必填，菜单、页面目录和权限策略都用它显示）。
-- **进不进菜单和谁能进是两回事；详情入口跟着所属列表走。** `inMenu: false` 只让入口不出现在应用菜单；从目录/列表打开的详情入口须同时声明 `detailOf: "<同应用内列表入口 id>"`（不可指自己、不可链式指向另一个详情、不可指向不存在或跨应用入口）。声明 `detailOf` 后，该详情入口不再单独授权，进入准入跟随所属列表的入口授权，其依赖面板、投影与智能体也归并到所属列表下。普通无菜单入口（未声明 `detailOf`）仍按自身入口授权判定；进菜单、应用拥有者、域管理员都不会因此放行。
-- **`initialOpenEntryIds` 只在首次发布（创建应用）时生效**：只能填可独立授予的入口（不要填声明了 `detailOf` 的详情入口，开放列表时会自动带出详情的依赖）。所列入口向本域全体成员开放；登记人无权授予的依赖对象不会授予，回执写明实际给了什么与没给什么，之后由管理员在权限策略「入口」页签查看缺口并补上。空数组表示全部受限。应用创建后再发布会忽略该字段，之后新增的可授入口由管理员在权限策略里授权。
+- **进不进菜单和谁能进是两回事。** `inMenu: false` 只让入口不出现在应用菜单，用于详情页这类要带对象、从别的页面跳进来的入口；它照常按地址打开、照常判准入。谁能进入只看权限策略里对该入口的授权，进菜单、应用拥有者、域管理员都不会因此放行。
+- **`initialOpenEntryIds` 只在首次发布（创建应用）时生效**：所列入口向本域全体成员开放；登记人无权授予的依赖对象不会授予，回执写明实际给了什么与没给什么，之后由管理员在权限策略「入口」页签查看缺口并补上。用户要能进的入口都要列入，包括 `inMenu: false` 的详情页；空数组表示全部受限。应用创建后再发布会忽略该字段，之后新增的入口由管理员在权限策略里授权。
 
 ### 应用静态资源
 

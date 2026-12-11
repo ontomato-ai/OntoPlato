@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import type { StoredProductRecord } from "@ontomato/contracts/java-product-storage";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import skillsRouter from "@ontomato/workbench-server/api/routes/skills";
-import { DomainSkillRegistryManager, skillRegistryManager } from "@ontomato/workbench-server/core/skills/registry/manager";
+import { DomainSkillRegistryManager, skillRegistryManager } from "@ontomato/workbench-server/services/skills/registry-manager";
 
 const realFetch = globalThis.fetch;
 let server: http.Server;
@@ -29,7 +29,7 @@ beforeAll(async () => {
     revision: 1,
     storageVersion: "1",
     definition: {
-      files: [{ path: "SKILL.md", content: "---\nname: example\ndescription: Example\nmetadata:\n  author: user-a\n---\n" }],
+      files: [{ path: "SKILL.md", content: Buffer.from("---\nname: example\ndescription: Example\nmetadata:\n  author: user-a\n---\n", "utf8").toString("base64") }],
     },
     createdAt: "2026-12-11T00:00:00.000Z",
     updatedAt: "2026-12-11T00:00:00.000Z",
@@ -106,7 +106,7 @@ it.each(["token", "api-key"])("uses the verified %s and domain for skill library
   ]));
   const deletion = await realFetch(`${baseUrl}/api/skills/example`, { method: "DELETE", headers });
   expect(deletion.status).toBe(403);
-  expect(await deletion.json()).toMatchObject({ code: "PERMISSION_DENIED" });
+  expect(await deletion.json()).toMatchObject({ success: false, error: { code: "PERMISSION_DENIED" } });
   expect(domainSkills.has("example")).toBe(true);
   expect(requests).toEqual([
     { domainId: "domain-a", operationId: workbenchManagement.skillLibraryRead.id },

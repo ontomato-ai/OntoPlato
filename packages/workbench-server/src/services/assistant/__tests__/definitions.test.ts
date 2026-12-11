@@ -1,13 +1,14 @@
-import { once } from "node:events";
-import type { Server } from "node:http";
-import type { AddressInfo } from "node:net";
-import express from "express";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DELETE_AGENT } from "@ontomato/contracts/panel-client-requests";
 import { PRODUCT_PROJECTION } from "@ontomato/contracts/platform-object-identifiers";
-import type { ProductStorageFirstPublication } from "@ontomato/contracts/java-product-storage";
-import { config } from "../../../config/application";
-import { createFakeJavaProductStorage } from "../../../__tests__/fixtures/java-product-storage";
+import type {
+  ProductStorageDeleteRequest,
+  ProductStorageUpsertRequest,
+  ProductStorageUsedBy,
+  ProductStorageUsedByRequest,
+  StoredProductRecord,
+} from "@ontomato/contracts/java-product-storage";
+import { BackendResponseError } from "../../../utils/backend-client";
 import type { PanelOperationHost } from "../../product-panels/server-operations";
 
 const mocks = vi.hoisted(() => ({
@@ -20,6 +21,10 @@ const mocks = vi.hoisted(() => ({
   allowedAgents: vi.fn(),
   decideObjects: vi.fn(),
   readObjectRanges: vi.fn(),
+  getStoredProduct: vi.fn(),
+  upsertStoredProduct: vi.fn(),
+  deleteStoredProduct: vi.fn(),
+  readStoredProductUsedBy: vi.fn(),
 }));
 
 vi.mock("../../../platform/agent-runtime/model-selection", () => ({
@@ -50,49 +55,79 @@ vi.mock("../../product-governance/authorization", async (importOriginal) => ({
   decideObjects: mocks.decideObjects,
   readObjectRanges: mocks.readObjectRanges,
 }));
+vi.mock("../../../infrastructure/product-storage-client", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../../infrastructure/product-storage-client")>(),
+  getStoredProduct: mocks.getStoredProduct,
+  upsertStoredProduct: mocks.upsertStoredProduct,
+  deleteStoredProduct: mocks.deleteStoredProduct,
+  readStoredProductUsedBy: mocks.readStoredProductUsedBy,
+}));
 
 import {
   createAgentDefinition,
   deleteAgentDefinition,
   saveAgentDefinition,
 } from "../definitions";
-import { agentDefinitionOperationOwner } from "../definition-operation-owner";
+import { agentDefinitionOperations } from "../definition-operation-owner";
 
 const owner = { domainId: "dom-1", userId: "user-1" };
 const credentials = { token: "user-token", locale: "en" };
+const NOW = "2026-12-11T00:00:00.000Z";
 
-describe("agent definitions via Java unified storage", () => {
-  const previousQueryUrl = config.dataQuery.baseUrl;
-  const fakeStorage = createFakeJavaProductStorage();
-  const recordedPublications: Array<{ id: string; firstPublication?: ProductStorageFirstPublication | null }> = [];
-  let server: Server;
+function agentRecord(id: string, name: string, overrides: Partial<StoredProductRecord> = {}): StoredProductRecord {
+  return {
+    domainId: owner.domainId,
+    kind: "AGENT",
+    id,
+    ownerId: owner.userId,
+    name,
+    status: "ACTIVE",
+    revision: 1,
+    storageVersion: "1",
+    createdAt: NOW,
+    updatedAt: NOW,
+    definition: {
+      kind: id,
+      name,
+      description: "",
+      icon: null,
+      enabled: true,
+      systemPrompt: "Assist operators",
+      engine: "pi",
+      modelSelection: { modelId: null },
+      skills: [],
+      classNames: [],
+      enabledMcpServiceIds: [],
+      delegationTargets: null,
+      sortOrder: 0,
+      applicationId: "agents",
+      executionUserId: null,
+    },
+    references: [],
+    ...overrides,
+  };
+}
 
-  beforeAll(async () => {
-    const app = express();
-    app.use(express.json());
-    fakeStorage.mount(app, {
-      token: "agent-def-token",
-      onUpsert: (_req, event) => {
-        recordedPublications.push({ id: event.record.id, firstPublication: event.firstPublication });
-      },
-    });
-    server = app.listen(0, "127.0.0.1");
-    await once(server, "listening");
-    config.dataQuery.baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    vi.stubEnv("ONTOMATO_QUERY_SERVICE_TOKEN", "agent-def-token");
-  });
+function emptyUsedBy(overrides: Partial<ProductStorageUsedBy> = {}): ProductStorageUsedBy {
+  return {
+    applications: [],
+    frames: [],
+    panels: [],
+    projections: [],
+    objectDetails: [],
+    components: [],
+    agents: [],
+    hiddenCounts: { panels: 0, projections: 0, components: 0, agents: 0 },
+    ...overrides,
+  };
+}
 
-  afterAll(async () => {
-    config.dataQuery.baseUrl = previousQueryUrl;
-    vi.unstubAllEnvs();
-    server.closeAllConnections();
-    await new Promise<void>(resolve => server.close(() => resolve()));
-  });
+describe("agent definitions via thin product-storage-client stubs", () => {
+  const stored = new Map<string, StoredProductRecord>();
 
   beforeEach(() => {
     vi.clearAllMocks();
-    fakeStorage.clear();
-    recordedPublications.length = 0;
+    stored.clear();
     mocks.validateModelSelection.mockResolvedValue(undefined);
     mocks.validateExecutionSetting.mockResolvedValue(undefined);
     mocks.prepareExecutionSetting.mockResolvedValue(undefined);
@@ -105,36 +140,32 @@ describe("agent definitions via Java unified storage", () => {
       hasSkill: () => true,
       isSkillSelectable: () => true,
     });
+    mocks.getStoredProduct.mockImplementation(async (_domain: string, _kind: string, id: string) => stored.get(id));
+    mocks.upsertStoredProduct.mockImplementation(async (req: ProductStorageUpsertRequest) => {
+      const prev = stored.get(req.id);
+      const record: StoredProductRecord = {
+        domainId: req.domainId,
+        kind: req.kind,
+        id: req.id,
+        ownerId: prev ? prev.ownerId : req.ownerId,
+        name: req.name,
+        status: req.status ?? "ACTIVE",
+        revision: prev ? prev.revision + 1 : 1,
+        storageVersion: String(prev ? prev.revision + 1 : 1),
+        createdAt: prev?.createdAt ?? NOW,
+        updatedAt: NOW,
+        definition: structuredClone(req.definition),
+        references: structuredClone(req.references),
+      };
+      stored.set(req.id, record);
+      return { record, created: !prev };
+    });
   });
 
   it("creates, idempotently replays, and updates agents with expectedRevision, firstPublication, and domain skill edges only", async () => {
     const id = "11111111-1111-4111-8111-111111111111";
     const delegateId = "22222222-2222-4222-8222-222222222222";
-    fakeStorage.seed({
-      domainId: owner.domainId,
-      kind: "AGENT",
-      id: delegateId,
-      ownerId: null,
-      name: "Delegate",
-      status: "ACTIVE",
-      definition: {
-        kind: "regular",
-        name: "Delegate",
-        description: "",
-        icon: null,
-        enabled: true,
-        systemPrompt: null,
-        engine: "pi",
-        modelSelection: { modelId: null },
-        skills: [],
-        classNames: [],
-        enabledMcpServiceIds: [],
-        delegationTargets: [],
-        sortOrder: 0,
-        applicationId: "agents",
-        executionUserId: null,
-      },
-    });
+    stored.set(delegateId, agentRecord(delegateId, "Delegate", { ownerId: null }));
 
     const input = {
       name: "Ops Helper",
@@ -156,22 +187,20 @@ describe("agent definitions via Java unified storage", () => {
     const created = await createAgentDefinition(id, input, owner, credentials);
     expect(created.id).toBe(id);
     expect(created.name).toBe("Ops Helper");
-    expect(recordedPublications).toContainEqual({
+    expect(mocks.upsertStoredProduct).toHaveBeenCalledWith(expect.objectContaining({
+      domainId: owner.domainId,
+      kind: "AGENT",
       id,
+      expectedRevision: 0,
       firstPublication: { access: "domain", policyId: null },
-    });
+      references: [{ targetKind: "SKILL", targetId: "ops-runbook", usage: "agent.skill" }],
+      enforceUserAuthorization: true,
+    }), credentials);
 
-    // Only domain skill edge is emitted; delegationTargets produces no reference edge.
-    const stored = fakeStorage.get(owner.domainId, "AGENT", id)!;
-    expect(stored.revision).toBe(1);
-    expect(stored.ownerId).toBe(owner.userId);
-    expect(stored.status).toBe("ACTIVE");
-    expect(stored.references).toEqual([{ targetKind: "SKILL", targetId: "ops-runbook", usage: "agent.skill" }]);
-
-    // Identical replay succeeds without incrementing revision; differing replay fails with 409 IDEMPOTENCY_CONFLICT.
+    // Identical replay succeeds without another upsert; differing replay fails with 409 IDEMPOTENCY_CONFLICT.
     const replayed = await createAgentDefinition(id, input, owner, credentials);
     expect(replayed.id).toBe(id);
-    expect(fakeStorage.get(owner.domainId, "AGENT", id)?.revision).toBe(1);
+    expect(mocks.upsertStoredProduct).toHaveBeenCalledTimes(1);
     await expect(createAgentDefinition(id, { ...input, name: "Different" }, owner, credentials))
       .rejects.toMatchObject({ status: 409, code: "IDEMPOTENCY_CONFLICT" });
 
@@ -179,50 +208,40 @@ describe("agent definitions via Java unified storage", () => {
     const updated = await saveAgentDefinition(id, { ...input, name: "Ops Helper v2", enabled: false, skills: [] }, owner, credentials);
     expect(updated.name).toBe("Ops Helper v2");
     expect(updated.enabled).toBe(false);
-    const updatedStored = fakeStorage.get(owner.domainId, "AGENT", id)!;
-    expect(updatedStored.revision).toBe(2);
-    expect(updatedStored.status).toBe("DISABLED");
-    expect(updatedStored.references).toEqual([]);
+    expect(stored.get(id)).toMatchObject({ revision: 2, status: "DISABLED", references: [] });
   });
 
-  it("blocks deleting an agent referenced by projections with localized 409 OBJECT_IN_USE and reflects it in operation owner", async () => {
+  it("blocks deleting an agent referenced by visible and hidden projections without leaking unauthorized projection names", async () => {
     const agentId = "33333333-3333-4333-8333-333333333333";
-    fakeStorage.seed({
-      domainId: owner.domainId,
-      kind: "AGENT",
-      id: agentId,
-      ownerId: owner.userId,
-      name: "Sales Analyst",
-      status: "ACTIVE",
-      definition: {
-        kind: agentId,
-        name: "Sales Analyst",
-        description: "",
-        icon: null,
-        enabled: true,
-        systemPrompt: "Analyze sales",
-        engine: "pi",
-        modelSelection: { modelId: null },
-        skills: [],
-        classNames: [],
-        enabledMcpServiceIds: [],
-        delegationTargets: null,
-        sortOrder: 10,
-        applicationId: "agents",
-        executionUserId: null,
-      },
+    stored.set(agentId, agentRecord(agentId, "Sales Analyst"));
+
+    const mixedUsedBy = emptyUsedBy({
+      projections: [{ domainId: owner.domainId, id: "sales-overview-proj", name: "Sales Overview", builtin: false }],
+      hiddenCounts: { panels: 0, projections: 1, components: 0, agents: 0 },
     });
-    fakeStorage.seed({
-      domainId: owner.domainId,
-      kind: "PROJECTION",
-      id: "sales-overview-proj",
-      ownerId: owner.userId,
-      name: "Sales Overview",
-      status: "ACTIVE",
-      definition: {
-        name: "Sales Overview",
-        conversationEntry: { target: { kind: "id", id: agentId } },
-      },
+    const hiddenOnlyUsedBy = emptyUsedBy({
+      projections: [],
+      hiddenCounts: { panels: 0, projections: 2, components: 0, agents: 0 },
+    });
+
+    mocks.deleteStoredProduct.mockImplementation(async (req: ProductStorageDeleteRequest) => {
+      expect(req.enforceUserAuthorization).toBe(true);
+      throw new BackendResponseError(409, JSON.stringify({
+        code: "OBJECT_IN_USE",
+        message: "Product is in use",
+        usedBy: mixedUsedBy,
+      }));
+    });
+    mocks.readStoredProductUsedBy.mockImplementation(async (req: ProductStorageUsedByRequest, creds: unknown) => {
+      expect(req).toEqual({
+        domainId: owner.domainId,
+        targetKind: "AGENT",
+        targetId: agentId,
+        allDomains: false,
+        filterByViewer: true,
+      });
+      expect(creds).toBeDefined();
+      return mixedUsedBy;
     });
 
     await expect(deleteAgentDefinition(agentId, owner, { ...credentials, locale: "en" }))
@@ -230,18 +249,12 @@ describe("agent definitions via Java unified storage", () => {
         status: 409,
         code: "OBJECT_IN_USE",
         message: expect.stringContaining("Sales Overview"),
-        details: { projections: [{ id: "sales-overview-proj", name: "Sales Overview" }] },
+        details: {
+          projections: [{ id: "sales-overview-proj", name: "Sales Overview" }],
+          hiddenCount: 1,
+        },
       });
 
-    await expect(deleteAgentDefinition(agentId, owner, { ...credentials, locale: "zh-CN" }))
-      .rejects.toMatchObject({
-        status: 409,
-        code: "OBJECT_IN_USE",
-        message: expect.stringContaining("Sales Overview"),
-        details: { projections: [{ id: "sales-overview-proj", name: "Sales Overview" }] },
-      });
-
-    // Operation owner inspectDelete surfaces the referencing projection, and deleteDefinition passes through the refusal.
     const host: PanelOperationHost = {
       locale: "zh-CN",
       initiator: { owner, credentials: { ...credentials, locale: "zh-CN" } },
@@ -287,25 +300,47 @@ describe("agent definitions via Java unified storage", () => {
       },
     };
 
+    const deleteOp = agentDefinitionOperations.find(op => op.handlerRef === DELETE_AGENT)!;
     const target = { kind: "object" as const, objectType: "platform:AgentDefinition", primaryKey: agentId };
-    const impact = await agentDefinitionOperationOwner.calls!.impacts!.deleteDefinition!(host, [{ target, input: {} }]);
+    const impact = await deleteOp.inspectImpact!.inspect(host, [{ target, input: {} }]);
     expect(impact).toEqual({
-      summary: "该智能体仍被以下投影引用，无法删除：Sales Overview。",
+      summary: "该智能体仍被以下投影引用，无法删除：Sales Overview和另外 1 处你看不到的引用。",
       objects: [{ target: { objectType: PRODUCT_PROJECTION, primaryKey: "sales-overview-proj" }, label: "Sales Overview" }],
-      total: 1,
+      total: 2,
     });
 
-    const receipt = await agentDefinitionOperationOwner.calls!.writes.deleteDefinition(host, target, {}, DELETE_AGENT);
+    const receipt = await deleteOp.execute(host, target as never, {}, DELETE_AGENT);
     expect(receipt).toEqual({
       kind: "refusal",
       code: "OBJECT_IN_USE",
-      message: "该智能体仍被以下投影引用，无法删除：Sales Overview。",
-      details: { projections: [{ id: "sales-overview-proj", name: "Sales Overview" }] },
+      message: "该智能体仍被以下投影引用，无法删除：Sales Overview和另外 1 处你看不到的引用。",
+      details: {
+        projections: [{ id: "sales-overview-proj", name: "Sales Overview" }],
+        hiddenCount: 1,
+      },
     });
 
-    // Once the projection is removed, deletion succeeds.
-    fakeStorage.deleteRaw(owner.domainId, "PROJECTION", "sales-overview-proj");
-    await deleteAgentDefinition(agentId, owner, credentials);
-    expect(fakeStorage.get(owner.domainId, "AGENT", agentId)).toBeUndefined();
+    // When all referencing projections are hidden from the viewer, no names or object IDs are surfaced.
+    mocks.deleteStoredProduct.mockRejectedValueOnce(new BackendResponseError(409, JSON.stringify({
+      code: "OBJECT_IN_USE",
+      message: "Product is in use",
+      usedBy: hiddenOnlyUsedBy,
+    })));
+    mocks.readStoredProductUsedBy.mockResolvedValueOnce(hiddenOnlyUsedBy);
+
+    await expect(deleteAgentDefinition(agentId, owner, { ...credentials, locale: "zh-CN" }))
+      .rejects.toMatchObject({
+        status: 409,
+        code: "OBJECT_IN_USE",
+        message: "该智能体仍被引用，无法删除。",
+        details: { projections: [], hiddenCount: 2 },
+      });
+
+    const hiddenImpact = await deleteOp.inspectImpact!.inspect(host, [{ target, input: {} }]);
+    expect(hiddenImpact).toEqual({
+      summary: "该智能体仍被引用，无法删除。",
+      objects: [],
+      total: 2,
+    });
   });
 });

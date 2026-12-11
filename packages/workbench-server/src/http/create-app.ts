@@ -43,6 +43,8 @@ import path from "path";
 import { normalizeSkillPackagePath } from "../core/skills/manifest";
 import { skillManager } from "../services/skills/skill-manager";
 import { asyncHandler } from "../api/utils/http";
+import { getRequestId } from "../logging/log-context";
+import { sendProblem } from "../utils/http-error-response";
 import { config } from "../config/application";
 import analysisTasksRouter from "../api/routes/analysis-tasks";
 import dashboardsRouter from "../api/routes/dashboards";
@@ -154,10 +156,11 @@ export function createWorkbenchApp(): Express {
     asyncHandler(async (req: Request, res: Response) => {
       const verification = await resolveSkillResourceDomain(req);
       if (!verification.ok) {
-        res.status(verification.status).json({
-          success: false,
+        const correlationId = getRequestId()?.trim() || undefined;
+        sendProblem(res, verification.status, {
           code: verification.code,
-          error: verification.error,
+          message: verification.error,
+          ...(correlationId ? { correlationId } : {}),
         });
         return;
       }
@@ -183,7 +186,7 @@ export function createWorkbenchApp(): Express {
           return;
         }
         res.type(path.extname(relative) || "application/octet-stream");
-        res.send(Buffer.from(file.content, "utf8"));
+        res.send(Buffer.from(file.content, "base64"));
       });
     }),
   );
@@ -307,10 +310,7 @@ export async function startWorkbench(
     logger.info(`Server running on http://localhost:${port}`);
     try {
       const pgUrl = new URL(config.postgres.connectionString);
-      logger.info(tApp("foundation.log.boot.dbConnected"), {
-        host: pgUrl.hostname,
-        port: pgUrl.port || 5432,
-      });
+      logger.info(`${tApp("foundation.log.boot.dbConnected")} host=${pgUrl.hostname} port=${pgUrl.port || 5432}`);
     } catch {
       logger.info(tApp("foundation.log.boot.dbConfigured"));
     }

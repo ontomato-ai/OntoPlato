@@ -448,7 +448,7 @@ describe("workflows builtin panel effective grants modal", () => {
   });
 
   it.each([
-    { name: "error", response: { status: "error", message: "grant store unreachable" } },
+    { name: "error", response: { status: "error", error: { code: "PANEL_READ_FAILED", message: "grant store unreachable" } } },
     { name: "forbidden", response: { status: "forbidden", reason: "not allowed" } },
   ])("clears the loading overlay and shows the unavailable state when any grant list returns $name", async ({ response }) => {
     const route = mountWorkflowsRoute((body) => {
@@ -921,8 +921,10 @@ describe("workflows builtin panel effective grants modal", () => {
       if (member === "publishedGraphSource") {
         return Response.json({
           status: "error",
-          code: "PANEL_READ_OWNER_RESPONSE_INVALID",
-          message: rawZodPayload,
+          error: {
+            code: "PANEL_READ_OWNER_RESPONSE_INVALID",
+            message: rawZodPayload,
+          },
         });
       }
       return Response.json({ status: "empty" });

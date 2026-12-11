@@ -27,6 +27,14 @@ OntoPlato 是本体平台：它描述一个业务领域，并用这套共同语�
 
 本技能负责维护一个业务数据源的本体定义与业务数据：连接已支持的数据源，新建或适配 ontomap，往业务库（PostgreSQL / MySQL）写入数据并生成结构变更提案，以及导入测试数据包。本技能不负责资源绑定迁移和跨库整库迁移。
 
+### 平台托管会话边界
+
+在平台托管会话中，运行沙箱与业务库网络隔离，必须遵守以下三条硬约束：
+
+- **只做建模和出方案，不直连业务库**：只做本体建模（对象类型、属性、关系、`ontomap`）以及输出建表提案（`propose-schema`）和 SQL/CSV 工件，直接说明交由人员在业务库侧执行；不能直连业务库建表或导数，也不检查或尝试本机 `psql`/`mysql`（`db-import`、`db-sql` 在托管会话中会直接前置拒绝，仅限平台外独立 CLI 使用）。
+- **不要向用户要数据库密码或连接串**：不要在对话里索要数据库密码、连接串或账号凭据；需要测试连接或配置数据源凭据时，请用户前往 **系统设置 → 连接 → 数据适配器**（数据源配置页）配置与测试。
+- **不要建议绕过沙箱隔离**：不要建议端口转发、SSH 隧道、开放公网端口等绕过沙箱隔离的办法。
+
 与其他技能的边界（不在本技能重复展开细节）：
 
 - **业务知识维护**：新增、编辑、审核、删除或提交业务知识，请使用 `ontoplato-knowledge-governance`（治理读写）或 `ontoplato-knowledge-submit`（平台会话内提交）。
@@ -43,7 +51,7 @@ OntoPlato 是本体平台：它描述一个业务领域，并用这套共同语�
   1. 平台内托管回调（宿主注入 `ONTOMATO_EXECUTION_CALLBACK` 与 `ONTOMATO_ONTOLOGY_URL` 时自动优先使用）；
   2. 外部环境变量：`ONTOMATO_URL`（或 `ONTOMATO_ONTOLOGY_URL`）与 `ONTOMATO_API_KEY` / `ONTOMATO_TK`（`ONTOMATO_LANGUAGE` 可覆盖 `Accept-Language`，缺省跟随技能语言目录，无法识别时回退 `en`）；
   3. 当前工作目录或本技能目录下的 `application.yml`（可配置 `envUrl`、`ontologyUrl`、`apiKey`、`tk`，或配置 `user`/`password`/`domainId` 由脚本自动通过 SSO 公钥加密登录获取令牌；`user` 为空且无令牌时按匿名/免登录调用）。
-- 本技能既可在平台托管会话中使用，也可在平台外独立运行。涉及业务库数据写入（`db-sql`、`db-import`）时，需在 `application.yml` 配置 `databaseType` 和 `databaseCommand`。
+- 本技能既可在平台托管会话中使用，也可在平台外独立运行。业务库直连写入（`db-sql`、`db-import`）**仅限平台外独立运行**，需在 `application.yml` 配置 `databaseType` 和 `databaseCommand`；平台托管会话中这两条命令会直接前置拒绝。
 
 `application.yml` 采用简单的 `key: value` 行格式（值不加外围引号，注释独占一行），请保持含管理凭据的配置文件私密：
 
@@ -60,7 +68,7 @@ databaseType: postgresql
 databaseCommand: ["psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-h", "db-host", "-U", "user", "-d", "business"]
 ```
 
-`databaseCommand` 由脚本原样执行、不经 shell 拼接；可以是本机 `psql`/`mysql`，也可以是 `ssh`、`docker exec -i` 或临时容器包装（宿主机未安装本机 `psql` 时）：
+以下 `databaseCommand` 说明仅适用于平台外独立 CLI，平台托管会话不能直连业务库。`databaseCommand` 由脚本原样执行、不经 shell 拼接；可以是本机 `psql`/`mysql`，也可以是 `ssh`、`docker exec -i` 或临时容器包装（宿主机未安装本机 `psql` 时）：
 
 ```yaml
 databaseCommand: ["docker", "run", "--rm", "-i", "-e", "PGPASSWORD=change-me", "postgres:16-alpine", "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-h", "db-host", "-p", "5432", "-U", "user", "-d", "business"]
@@ -74,13 +82,13 @@ databaseCommand: ["docker", "run", "--rm", "-i", "-e", "PGPASSWORD=change-me", "
 
 | 任务 | 怎样使用现有能力 | 完成依据 |
 | --- | --- | --- |
-| 新建 ontomap | 用 `test-datasource` 测试连接；用只读数据库工具查看实际表/视图/索引、列、类型、主键和代表性关联；准备定义后，依次执行 `use-datasource` 与 `set-ontomap`。 | `get-ontomap` 回读一致；通过 `ontoplato-query` 或 `ontoplato-analyst` 核对相关对象和关系。 |
+| 新建 ontomap | 平台托管会话中如尚未配置数据源，请用户先去 **系统设置 → 连接 → 数据适配器** 配置与测试，不要索要密码或连接串；平台外独立 CLI 可用 `test-datasource` 测试连接并用只读工具查看表结构。准备定义后执行 `set-ontomap`（平台外按需先 `use-datasource`）。 | `get-ontomap` 回读一致；通过 `ontoplato-query` 或 `ontoplato-analyst` 核对相关对象和关系。 |
 | 维护已有 ontomap | 保存当前 `get-ontomap` 结果并在此基础上修改；未涉及的定义、描述及返回字段原样带回；新建或改名的映射以数据源事实为准。 | 目标差异已生效，其他业务语义保留。改名或适配映射不等于删除其关系。 |
-| 更换数据源 | 先测试并查看目标库，准备兼容的 ontomap，逐条解决既有关系和资源绑定，再依次调用 `use-datasource`、`set-ontomap` 并回读、查询核对。 | 定义对应实际目标，跨对象查询和相关资源可用。两次保存不是原子迁移；某步失败后先读实际状态，再决定重试或恢复受影响配置。 |
-| 往业务库灌数据 | 表已存在时：用 `db-import` 按表导入 CSV，再 `set-ontomap` 让定义对上新表/新列。表或列不存在时：先用 `propose-schema` 生成结构提案并停下，由人或 CI 审阅执行后再导入。 | 业务库里行数、主键与源文件一致；通过 `ontoplato-query` 或 `ontoplato-analyst` 能查到导入的对象和关系。 |
+| 更换数据源 | 平台托管会话中由用户在 **系统设置 → 连接 → 数据适配器** 测试并配置目标数据源；准备兼容的 ontomap，逐条解决既有关系和资源绑定后调用 `set-ontomap`（平台外独立 CLI 依次调用 `use-datasource`、`set-ontomap`）并回读、查询核对。 | 定义对应实际目标，跨对象查询和相关资源可用。两次保存不是原子迁移；某步失败后先读实际状态，再决定重试或恢复受影响配置。 |
+| 往业务库灌数据 | **平台托管会话中**：先通过 `set-ontomap` 建好或对齐对象/关系类型，再用 `propose-schema` 生成建表提案并输出建表/数据 SQL（或 CSV），直接告知用户交由人在业务库侧执行；不要调 `db-import`/`db-sql`，也不要索要数据库密码或建议端口转发。**平台外独立 CLI 中**：表已存在时用 `db-import` 导入 CSV 再 `set-ontomap`；表或列不存在时先用 `propose-schema` 生成结构提案并停下，由人或 CI 审阅执行后再导入。 | 托管会话：本体定义已保存且建表提案与 SQL 工件清晰可交付；平台外导入：业务库行数、主键与源文件一致，且可通过 `ontoplato-query` 或 `ontoplato-analyst` 查到对象和关系。 |
 | 写入文字/文件资源 | 通过业务数据接入或已发布 Action 的向量写入能力装载；测试环境用 `import-test-data`。 | 读回对象的 `vector` 资源引用并核对检索和下载结果。 |
 | 导入测试数据 | 测试环境/测试域用 `import-test-data` 上传 zip。 | 回读对象与资源；注意它会清空文件内涉及的类，绝不用于正式数据。 |
-| 部署文献建模交接包 | 把 `ontoplato-book-modeling` 产出的 `ddl.sql` 对照 `ontomap.draft.json` 转成 `propose-schema` 提案，由人或 CI 审阅执行；随后 `db-import`、`set-ontomap`。证据资源另经业务数据接入或已发布 Action 写入。 | 提案已在本包之外审阅并应用；按 `import-map.md` 的核对项回读模型、记录和证据资源。 |
+| 部署文献建模交接包 | 把 `ontoplato-book-modeling` 产出的 `ddl.sql` 对照 `ontomap.draft.json` 转成 `propose-schema` 提案，由人或 CI 审阅执行；平台托管会话到此交付提案与 SQL/CSV 并按需 `set-ontomap`，平台外独立 CLI 随后执行 `db-import`、`set-ontomap`。证据资源另经业务数据接入或已发布 Action 写入。 | 提案已在本包之外审阅并应用；按 `import-map.md` 的核对项回读模型、记录和证据资源。 |
 
 若任务要求保留的关系、资源或权限引用还没有可执行的处理办法，保留当前连接与 ontomap，先完成目标定义草案并说明缺少的访问方式或能力。解决这些依赖后再切换，不能先切换再补救。
 
@@ -109,25 +117,27 @@ node <this-skill>/scripts/ontomato.mjs import-test-data test-data.zip
 | 命令 | 可观察结果 | 作用与边界 |
 | --- | --- | --- |
 | `list-datasources` | `currentType` 和已安装适配器元数据 | 只读；`requiresJoinFields` 表示关系是否必须显式给出连接列。 |
-| `test-datasource` | 按 `kind` 区分的连接/目录/索引报告 | 不选中数据源、不保存连接、不迁移数据，也不验证全部读写能力。 |
-| `use-datasource` | `datasource set` | 保存该适配器类型的连接并选中它；不会迁移已有 ontomap、知识、资源或权限，其他类型已保存的连接保留。仅配置单一数据源（多数据源配置见 `ontoplato-workflow-admin`）。 |
+| `test-datasource` | 按 `kind` 区分的连接/目录/索引报告 | 不选中数据源、不保存连接、不迁移数据，也不验证全部读写能力。平台托管会话中不要向用户索要密码或连接串来调此命令，改为请用户到 **系统设置 → 连接 → 数据适配器** 测试。 |
+| `use-datasource` | `datasource set` | 保存该适配器类型的连接并选中它；不会迁移已有 ontomap、知识、资源或权限，其他类型已保存的连接保留。仅配置单一数据源（多数据源配置见 `ontoplato-workflow-admin`）。平台托管会话中不要索要凭据，请用户在 **系统设置 → 连接 → 数据适配器** 配置。 |
 | `get-ontomap` | 完整 ontomap JSON | 读定义，不读对象记录。 |
 | `set-ontomap` | `ontomap saved` | 整份替换定义并校验主键契约；不建/改业务表，不迁移对象、权限或资源。保存后必须回读核对。 |
 | `propose-schema` | 写出的 `.json` 与 `.sql` 路径 | 生成结构变更迁移提案工件；不连数据库、不改任何结构。交由人或 CI 审阅后执行。 |
-| `db-sql` | `sql executed` 或客户端报错 | 在单个事务里执行**数据**语句（DML 修数），出错时整段不提交。**任何 DDL（`CREATE`/`ALTER`/`DROP`/`TRUNCATE`/`COMMENT ON`/`GRANT`/`REVOKE`/`RENAME`）在建立连接前即被拒绝**，必须改用 `propose-schema`。 |
-| `db-import` | 每批导入进度 | 读 RFC 4180 CSV（首行是列名），按批（默认 500 行）在事务里插入业务表；某批失败即停，之前的批已提交，可用 `--from <已导入行数>` 续导。 |
+| `db-sql` | `sql executed` 或客户端报错 | **仅限平台外独立 CLI**（平台托管会话中会直接前置拒绝）。在单个事务里执行**数据**语句（DML 修数），出错时整段不提交。**任何 DDL（`CREATE`/`ALTER`/`DROP`/`TRUNCATE`/`COMMENT ON`/`GRANT`/`REVOKE`/`RENAME`）在建立连接前即被拒绝**，必须改用 `propose-schema`。 |
+| `db-import` | 每批导入进度 | **仅限平台外独立 CLI**（平台托管会话中会直接前置拒绝）。读 RFC 4180 CSV（首行是列名），按批（默认 500 行）在事务里插入业务表；某批失败即停，之前的批已提交，可用 `--from <已导入行数>` 续导。 |
 | `import-test-data` | `test data imported` | 上传测试数据 zip：先清空文件内出现的类及其向量资源再写入；仅用于测试环境或测试域。 |
 
 HTTP 非 2xx 或 JSON 响应 `success: false` 均视为失败，脚本以非零退出。成功回执不能代替保存后的回读和查询验证。
 
 ## 往业务库写数据与结构提案
 
-本体映射的是业务库里的真实表。本技能仅具备**数据写入**能力，**不拥有也不执行任何 DDL**；所有建表、改列等结构变更统一走提案流程，由人或 CI 审阅后应用：
+本体映射的是业务库里的真实表。**在平台托管会话中，会话连不到业务库**：只做建模（`set-ontomap`）并产出建表提案（`propose-schema`）与建表/数据 SQL，直接告知用户交由人在业务库侧执行；不得调用 `db-import` / `db-sql`、不得向用户索要数据库密码或连接串，也不得建议端口转发或 SSH 隧道。
+
+在平台外独立 CLI 中，本技能仅具备**数据写入**能力，**不拥有也不执行任何 DDL**；所有建表、改列等结构变更统一走提案流程，由人或 CI 审阅后应用：
 
 1. **提结构变更**：`node <this-skill>/scripts/ontomato.mjs propose-schema @proposal.json`。载荷含必填 `title`、`rationale`、`statements`（按 `databaseType` 方言编写的 SQL 字符串数组），可选 `requestedBy`、`dialect`、`ontomapChanges`。命令在 `proposals/`（可通过 `application.yml` 的 `proposalDir` 自定义）下写出 `<id>.json` 与 `<id>.sql` 并打印路径，不连接数据库。到此停下并把工件交给审阅人；不要用 `db-sql` 或裸数据库客户端绕过 DDL 限制。
-2. **导入业务数据**：审阅人应用提案、确认表结构就绪后，用 `db-import <表> <文件>.csv` 导入。首行是列名，必须与目标表列名一致；未加引号的空字段导入为 `NULL`，`""` 导入为空字符串；值按字符串字面量写入，由数据库按列类型转换。只做插入，不清空、不覆盖；主键冲突会让当前批失败。需要修数时使用 `db-sql` 执行非 DDL 数据语句。
+2. **导入业务数据（仅平台外独立 CLI）**：审阅人应用提案、确认表结构就绪后，用 `db-import <表> <文件>.csv` 导入。首行是列名，必须与目标表列名一致；未加引号的空字段导入为 `NULL`，`""` 导入为空字符串；值按字符串字面量写入，由数据库按列类型转换。只做插入，不清空、不覆盖；主键冲突会让当前批失败。需要修数时使用 `db-sql` 执行非 DDL 数据语句。
 3. **对齐 ontomap**：表或列是新建的，就在 `get-ontomap` 的结果上补充类或属性，再调用 `set-ontomap`。每个类必须恰好有一个启用、`varchar` 类型的主键属性，且表内主键列非空、唯一。
-4. **查询核对**：先用只读数据库客户端核对行数和主键，再使用 `ontoplato-query` 或 `ontoplato-analyst` 对新导入的对象和关系做查询验证。
+4. **查询核对**：人在业务库侧完成建表与入库后，使用 `ontoplato-query` 或 `ontoplato-analyst` 对新导入的对象和关系做查询验证（平台外独立 CLI 也可先用只读数据库客户端核对行数和主键）。
 
 直接脚本写入仅支持 PostgreSQL 和 MySQL。其他数据库照常产出提案和 CSV，由实施人员用该数据库自身工具应用后，再回到第 3、4 步。
 
@@ -186,6 +196,8 @@ HTTP 非 2xx 或 JSON 响应 `success: false` 均视为失败，脚本以非零�
 - 文件中出现的每个类会**先清空**原有对象及其向量资源再写入，未出现的类不动。中途出错时已清空或已写入的部分保持原样，排除原因后重新导入。仅用于测试，严禁用于正式数据。
 
 ## 连接数据源
+
+> 平台托管会话中可用 `list-datasources` 查看当前适配器元数据，但**不要向用户索要数据库密码或连接串**来调用 `test-datasource` / `use-datasource`；需要测试连接或配置数据源凭据时，请用户前往 **系统设置 → 连接 → 数据适配器**（数据源配置页）操作。
 
 1. `node <this-skill>/scripts/ontomato.mjs list-datasources` — `GET /api/data-query/businessConfig/dataAdapters`。返回 `currentType`（本域当前适配器）和 `adapters`（本部署已安装的适配器元数据，含 `type`、`label`、`requiresJoinFields`、`fields`、`examples`）；不返回已保存的凭据。
 2. `node <this-skill>/scripts/ontomato.mjs test-datasource <type> '<json>'` — `POST /api/data-query/businessConfig/testDataAdapter`。参数与 `use-datasource` 相同，不保存配置、不切换数据源。成功时按 `kind` 输出报告：

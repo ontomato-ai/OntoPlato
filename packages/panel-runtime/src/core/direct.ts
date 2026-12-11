@@ -60,7 +60,7 @@ export {
 /** The objects and types an operation reports it changed. */
 export type PanelOperationAffected = ReturnType<typeof panelOperationAffectedSchema.parse>;
 
-import { withMemberReadRetry, type MemberDataState, type MemberReadyData } from "./member-data-state";
+import { errorBodyFromCaught, withMemberReadRetry, type MemberDataState, type MemberReadyData } from "./member-data-state";
 
 export { withMemberReadRetry, type MemberDataState, type MemberReadyData };
 
@@ -367,17 +367,12 @@ export async function readMemberDatum(
   };
   const pending = owner?.independent ? read(request, true) : read(request);
   const result: MemberDataState = await pending.catch((reason: unknown) => {
-    const code = reason && typeof reason === "object" && typeof (reason as { code?: unknown }).code === "string"
-      ? (reason as { code: string }).code
-      : reason && typeof reason === "object" && (reason as { status?: unknown }).status === 409
-        ? "GRAPH_VERSION_CHANGED"
-        : undefined;
+    const unreachable = reason instanceof TypeError || reason instanceof SyntaxError;
     return {
       status: "error" as const,
-      message: reason instanceof Error ? reason.message : String(reason),
-      ...(code ? { code } : {}),
+      error: errorBodyFromCaught(reason),
       // A browser or gateway failure has no reader-facing explanation.
-      ...(reason instanceof TypeError || reason instanceof SyntaxError ? { unreachable: true as const } : {}),
+      ...(unreachable ? { unreachable: true as const } : {}),
     };
   });
   if (result.status !== "ready") return result;
@@ -1206,7 +1201,7 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
               },
               end: (response) => {
                 finish(response.status === "ready"
-                  ? { status: "error", message: "Append read ended without a terminal state" }
+                  ? { status: "error", error: { code: "PANEL_LIVE_READ_INCOMPLETE", detail: "Append read ended without a terminal state" } }
                   : response);
               },
             });

@@ -322,7 +322,7 @@ describe("ObjectList table columns, row activation, page-mode sizing, jumper, an
       (request) => {
         const page = (request.runtimeParams?.page as { number?: number } | undefined)?.number ?? 1;
         if (page === 2 && failPage2) {
-          return { status: "error", message: "Backend timeout" };
+          return { status: "error", error: { code: "PANEL_READ_FAILED", message: "Backend timeout" } };
         }
         return ready({
           rows: page === 1

@@ -1,18 +1,37 @@
-import { once } from "node:events";
-import type { Server } from "node:http";
-import type { AddressInfo } from "node:net";
-import express from "express";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { assistantSkillInputSchema } from "@ontomato/contracts/assistant-chat";
 import { platformSkillRef, runtimeSkillRefSchema } from "@ontomato/contracts/agent-runtime-skills";
-import { config } from "../../../config/application";
-import { createFakeJavaProductStorage } from "../../../__tests__/fixtures/java-product-storage";
+import type {
+  ProductStorageUpsertRequest,
+  ProductStorageUsedByRequest,
+  StoredProductRecord,
+} from "@ontomato/contracts/java-product-storage";
+import { extractAgentReferenceEdges } from "@ontomato/contracts/product-reference-edges";
+import { BackendResponseError } from "../../../utils/backend-client";
+
+const mocks = vi.hoisted(() => ({
+  getStoredProduct: vi.fn(),
+  listStoredProducts: vi.fn(),
+  upsertStoredProduct: vi.fn(),
+  readStoredProductUsedBy: vi.fn(),
+}));
+
+vi.mock("../../../infrastructure/product-storage-client", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../../infrastructure/product-storage-client")>(),
+  getStoredProduct: mocks.getStoredProduct,
+  listStoredProducts: mocks.listStoredProducts,
+  upsertStoredProduct: mocks.upsertStoredProduct,
+  readStoredProductUsedBy: mocks.readStoredProductUsedBy,
+}));
+
 import {
   AgentSkillReferenceCleanupError,
   listAnalysisAgentSkillReferences,
   removeAnalysisAgentSkillReferences,
   resolveAssistantSkillReferences,
 } from "../skill-references";
+
+const NOW = "2026-12-11T00:00:00.000Z";
 
 describe("assistant skill ownership boundary", () => {
   it.each(["domain-a", "public"])(
@@ -48,66 +67,83 @@ describe("assistant skill ownership boundary", () => {
   });
 });
 
-describe("skill reference lookup and removal via Java unified storage", () => {
-  const previousQueryUrl = config.dataQuery.baseUrl;
-  const fakeStorage = createFakeJavaProductStorage();
-  let server: Server;
+describe("skill reference lookup and removal via thin product-storage-client stubs", () => {
+  const agents = new Map<string, StoredProductRecord>();
   let failUpsertForAgentId: string | null = null;
 
-  beforeAll(async () => {
-    const app = express();
-    app.use(express.json());
-    app.post("/internal/product-storage/upsert", (req, res, next) => {
-      if (failUpsertForAgentId && (req.body as { id?: string }).id === failUpsertForAgentId) {
-        res.status(409).json({ code: "REVISION_CONFLICT", message: "Concurrent edit" });
-        return;
-      }
-      next();
-    });
-    fakeStorage.mount(app, { token: "skill-ref-token" });
-    server = app.listen(0, "127.0.0.1");
-    await once(server, "listening");
-    config.dataQuery.baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    vi.stubEnv("ONTOMATO_QUERY_SERVICE_TOKEN", "skill-ref-token");
-  });
-
-  afterAll(async () => {
-    config.dataQuery.baseUrl = previousQueryUrl;
-    vi.unstubAllEnvs();
-    server.closeAllConnections();
-    await new Promise<void>(resolve => server.close(() => resolve()));
-  });
-
   beforeEach(() => {
-    fakeStorage.clear();
+    vi.clearAllMocks();
+    agents.clear();
     failUpsertForAgentId = null;
+
+    mocks.getStoredProduct.mockImplementation(async (_domain: string, _kind: string, id: string) => agents.get(id));
+    mocks.listStoredProducts.mockImplementation(async () => {
+      const items = [...agents.values()];
+      return { items, total: items.length };
+    });
+    mocks.readStoredProductUsedBy.mockImplementation(async (req: ProductStorageUsedByRequest) => ({
+      applications: [],
+      frames: [],
+      panels: [],
+      projections: [],
+      objectDetails: [],
+      components: [],
+      agents: [...agents.values()]
+        .filter(record => (record.references ?? []).some(e => e.targetKind === req.targetKind && e.targetId === req.targetId))
+        .map(record => ({ domainId: record.domainId, id: record.id, name: record.name }))
+        .sort((a, b) => a.id.localeCompare(b.id)),
+      hiddenCounts: { panels: 0, projections: 0, components: 0, agents: 0 },
+    }));
+    mocks.upsertStoredProduct.mockImplementation(async (req: ProductStorageUpsertRequest) => {
+      if (failUpsertForAgentId === req.id) {
+        throw new BackendResponseError(409, JSON.stringify({ code: "REVISION_CONFLICT", message: "Concurrent edit" }));
+      }
+      const prev = agents.get(req.id)!;
+      const updated: StoredProductRecord = {
+        ...prev,
+        name: req.name,
+        status: req.status ?? prev.status,
+        revision: prev.revision + 1,
+        storageVersion: String(prev.revision + 1),
+        definition: structuredClone(req.definition),
+        references: structuredClone(req.references),
+      };
+      agents.set(req.id, updated);
+      return { record: updated, created: false };
+    });
   });
 
   function seedAgent(id: string, name: string, skills: unknown[]) {
-    fakeStorage.seed({
+    const definition = {
+      kind: id,
+      name,
+      description: "",
+      icon: null,
+      enabled: true,
+      systemPrompt: "Prompt",
+      engine: "pi",
+      modelSelection: { modelId: null },
+      skills,
+      classNames: [],
+      enabledMcpServiceIds: [],
+      delegationTargets: null,
+      sortOrder: 0,
+      applicationId: "agents",
+      executionUserId: null,
+    };
+    agents.set(id, {
       domainId: "dom-1",
       kind: "AGENT",
       id,
       ownerId: "user-1",
       name,
       status: "ACTIVE",
-      definition: {
-        kind: id,
-        name,
-        description: "",
-        icon: null,
-        enabled: true,
-        systemPrompt: "Prompt",
-        engine: "pi",
-        modelSelection: { modelId: null },
-        skills,
-        classNames: [],
-        enabledMcpServiceIds: [],
-        delegationTargets: null,
-        sortOrder: 0,
-        applicationId: "agents",
-        executionUserId: null,
-      },
+      revision: 1,
+      storageVersion: "1",
+      createdAt: NOW,
+      updatedAt: NOW,
+      definition,
+      references: extractAgentReferenceEdges(definition),
     });
   }
 
@@ -152,17 +188,17 @@ describe("skill reference lookup and removal via Java unified storage", () => {
     expect(cleanupError.reason).toContain("Concurrent edit");
 
     // Alpha was cleaned and its references recomputed; Gamma was NOT touched after Beta failed.
-    expect(fakeStorage.get("dom-1", "AGENT", a1)?.references).toEqual([
+    expect(agents.get(a1)?.references).toEqual([
       { targetKind: "SKILL", targetId: "kept-skill", usage: "agent.skill" },
     ]);
-    expect(fakeStorage.get("dom-1", "AGENT", a3)?.references).toEqual([
+    expect(agents.get(a3)?.references).toEqual([
       { targetKind: "SKILL", targetId: "doomed-skill", usage: "agent.skill" },
     ]);
 
     // Clearing the failure allows finishing the remaining agents.
     failUpsertForAgentId = null;
     expect(await removeAnalysisAgentSkillReferences("dom-1", "doomed-skill")).toBe(2);
-    expect(fakeStorage.get("dom-1", "AGENT", a2)?.references).toEqual([]);
-    expect(fakeStorage.get("dom-1", "AGENT", a3)?.references).toEqual([]);
+    expect(agents.get(a2)?.references).toEqual([]);
+    expect(agents.get(a3)?.references).toEqual([]);
   });
 });

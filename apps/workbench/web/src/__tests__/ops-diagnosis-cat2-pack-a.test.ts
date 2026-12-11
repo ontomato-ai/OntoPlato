@@ -304,7 +304,7 @@ describe("E3-A Category 2 Pack A built-in panels", () => {
         }
         const requestedPath = String(req.inputs.path ?? "");
         const doc = docs[requestedPath];
-        if (!doc) return Response.json({ status: "error", message: "Not found" });
+        if (!doc) return Response.json({ status: "error", error: { code: "PANEL_READ_FAILED", message: "Not found" } });
         return Response.json({
           status: "ready",
           value: {
@@ -468,7 +468,7 @@ describe("E3-A Category 2 Pack A built-in panels", () => {
           const ref = req.inputs.target as { primaryKey?: string } | undefined;
           const key = ref?.primaryKey ?? "";
           const item = turns.get(key);
-          if (!item) return Response.json({ status: "error", message: "Not found" });
+          if (!item) return Response.json({ status: "error", error: { code: "PANEL_READ_FAILED", message: "Not found" } });
           return Response.json({
             status: "ready",
             value: {
@@ -495,14 +495,14 @@ describe("E3-A Category 2 Pack A built-in panels", () => {
     });
 
     await vi.waitFor(() => {
-      expect(root.querySelector("input.ops-turn-search")).not.toBeNull();
+      expect(root.querySelector(".ops-turn-search input")).not.toBeNull();
       expect(root.textContent).toContain("Existing turn question");
     });
 
     // Temporary buildTurn toolbar has been removed.
     expect(root.querySelector(".ops-turn-toolbar")).toBeNull();
 
-    const searchInput = root.querySelector<HTMLInputElement>("input.ops-turn-search")!;
+    const searchInput = root.querySelector<HTMLInputElement>(".ops-turn-search input")!;
 
     // 1. Existing Turn Key on Enter selects directly without triggering turnEvidence.build.
     searchInput.value = "turn.threadA.1";
@@ -774,7 +774,7 @@ describe("E3-A Category 2 Pack A built-in panels", () => {
         const targetId = target?.primaryKey ?? "";
         const matched = runById.get(targetId);
         if (!matched) {
-          return Response.json({ status: "error", message: "Test run not found" });
+          return Response.json({ status: "error", error: { code: "PANEL_READ_FAILED", message: "Test run not found" } });
         }
         if (req.dataName === "record") {
           return Response.json({

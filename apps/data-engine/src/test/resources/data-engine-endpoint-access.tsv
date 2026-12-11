@@ -425,6 +425,7 @@ POST /platform/identity/principals	login-or-service-token	handler-owned
 POST /platform/site-appearance/save	login-or-service-token	handler-owned
 POST /platform/triggers	login-or-service-token	handler-owned
 POST /platform/triggers/applications/{appId}/form	login-or-service-token	handler-owned
+POST /platform/triggers/panel-operation/record	login-or-service-token	handler-owned
 POST /platform/triggers/panel-operation/{operation:create|save|run-now|enabled|status|delete}	login-or-service-token	handler-owned
 POST /platform/triggers/{id}/events	login-or-service-token	handler-owned
 POST /platform/triggers/{id}/runs	login-or-service-token	handler-owned

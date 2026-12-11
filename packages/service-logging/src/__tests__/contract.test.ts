@@ -5,7 +5,7 @@ import path from "node:path";
 import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
 import Transport from "winston-transport";
-import { serviceLogFormat as format, type ServiceLogEvent } from "@ontomato/contracts/service-logging";
+import type { ServiceLogEvent } from "@ontomato/contracts/service-logging";
 import { boundText, formatLine, normalizeEvent, quote, parseLine, redactSensitiveText } from "../format";
 import { withServiceLogContext, getServiceLogContext, logHeaders } from "../context";
 import { normalizeLogQuery } from "../postgres";
@@ -83,100 +83,34 @@ describe("shared Java/Node service logging contract", () => {
     expect(values).toEqual([["request-a", "request-a"], ["request-b", "request-b"]]);
     expect(getServiceLogContext()).toEqual({});
   });
-  it("appends extra payload detail fields to message as key=value without changing the log line contract", () => {
+  it("does not turn result metadata into a service log payload", () => {
     const logging = createServiceLogging("workbench"), lines: string[] = [];
     logging.logger.clear();
     logging.logger.add(new class extends Transport {
       log(info: any, done: () => void) { lines.push(info[Symbol.for("message")]); done(); }
     }());
-    logging.module("migration").warn("Migrated assistant agents and domain skills", {
-      version: "20261211-migrate-agents-and-skills-to-java",
-      inserted: 14,
-      unreadableSkills: [{ domainId: "d1", skillId: "bad-utf8", reason: "Invalid UTF-8" }],
-      backupArchivePath: "/app/data/backups/domain-skills.tar",
-    });
-    logging.module("downstream").info("ontology call completed", {
-      kind: "downstream", target: "ontology", durationMs: 12, outcome: "success",
-    });
-    logging.module("app-builder").error("Delivery failed", new Error("network reset"), {
-      domainId: "d2", appId: "app-7",
-    });
+    const moduleLogger = logging.module("query");
+    // @ts-expect-error ServiceLogger only accepts Error as the second parameter; arbitrary metadata objects fail typecheck.
+    moduleLogger.info("query completed", { result: [{ secretRow: "dataset-content" }], body: "request-body" });
+    moduleLogger.downstream({ message: "ontology call completed", target: "ontology", durationMs: 12, outcome: "success" });
 
-    expect(lines).toHaveLength(3);
-    const migrationEvent = parseLine(lines[0]);
-    expect(migrationEvent).not.toBeNull();
-    expect(migrationEvent?.message).toBe(
-      'Migrated assistant agents and domain skills version=20261211-migrate-agents-and-skills-to-java inserted=14 unreadableSkills=[{"domainId":"d1","skillId":"bad-utf8","reason":"Invalid UTF-8"}] backupArchivePath=/app/data/backups/domain-skills.tar',
-    );
-    expect(lines[0].endsWith(` kind=app message=${quote(migrationEvent!.message)}`)).toBe(true);
-    expect(migrationEvent).not.toHaveProperty("version");
-    expect(migrationEvent).not.toHaveProperty("backupArchivePath");
-
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).not.toContain("dataset-content");
+    expect(lines[0]).not.toContain("request-body");
+    expect(lines[0].endsWith(' kind=app message="query completed"')).toBe(true);
     const downstreamEvent = parseLine(lines[1]);
-    expect(downstreamEvent?.message).toBe("ontology call completed");
+    expect(downstreamEvent?.kind).toBe("downstream");
     expect(downstreamEvent?.target).toBe("ontology");
-
-    const errorEvent = parseLine(lines[2]);
-    expect(errorEvent?.message).toContain("domainId=d2 appId=app-7");
-    expect(errorEvent?.stack).toContain("Error: network reset");
+    expect(downstreamEvent?.durationMs).toBe(12);
     logging.logger.close();
   });
-  it("redacts credentialKeys and nested sensitive payload fields while keeping non-sensitive details readable", () => {
-    const logging = createServiceLogging("workbench"), lines: string[] = [];
-    logging.logger.clear();
-    logging.logger.add(new class extends Transport {
-      log(info: any, done: () => void) { lines.push(info[Symbol.for("message")]); done(); }
-    }());
-    logging.module("config").info("Loaded connection settings", {
-      host: "127.0.0.1",
-      password: "db secret with spaces",
-      token: "tok-secret-1",
-      apiKey: "key-secret-2",
-      credential: { raw: "cred-secret-3" },
-      nested: { secret: "nested-secret-4", accessToken: "nested-tok-5", database: "ontomato" },
-      connectionUrl: "postgres://ontomato:url-secret-6@127.0.0.1:5432/ontomato",
-    });
-    expect(lines).toHaveLength(1);
-    for (const leaked of ["db secret with spaces", "tok-secret-1", "key-secret-2", "cred-secret-3", "nested-secret-4", "nested-tok-5", "url-secret-6"]) {
-      expect(lines[0]).not.toContain(leaked);
-    }
-    const event = parseLine(lines[0]);
-    expect(event?.message).toContain("host=127.0.0.1");
-    expect(event?.message).toContain("password=[REDACTED]");
-    expect(event?.message).toContain("token=[REDACTED]");
-    expect(event?.message).toContain("apiKey=[REDACTED]");
-    expect(event?.message).toContain("credential=[REDACTED]");
-    expect(event?.message).toContain('"secret":"[REDACTED]"');
-    expect(event?.message).toContain('"accessToken":"[REDACTED]"');
-    expect(event?.message).toContain('"database":"ontomato"');
-    expect(event?.message).toContain("postgres://ontomato:[REDACTED]@127.0.0.1:5432/ontomato");
-    logging.logger.close();
-  });
-  it("truncates oversized extra payload details within the message byte limit", () => {
-    const logging = createServiceLogging("workbench"), lines: string[] = [];
-    logging.logger.clear();
-    logging.logger.add(new class extends Transport {
-      log(info: any, done: () => void) { lines.push(info[Symbol.for("message")]); done(); }
-    }());
-    logging.module("migration").warn("Migrated with many items", {
-      items: "x".repeat(format.limits.encodedFieldBytes.message * 2),
-      backupArchivePath: "/app/data/backups/tail-marker.tar",
-    });
-    expect(lines).toHaveLength(1);
-    const event = parseLine(lines[0]);
-    expect(event).not.toBeNull();
-    expect(Buffer.byteLength(quote(event!.message))).toBeLessThanOrEqual(format.limits.encodedFieldBytes.message);
-    expect(event!.message).toContain("...<omitted ");
-    expect(event!.message).toContain("tail-marker.tar");
-    logging.logger.close();
-  });
-  it("retains an exception's cause while removing unrelated metadata before transports", () => {
+  it("retains an exception's cause while keeping the fixed contract fields only", () => {
     const logging = createServiceLogging("workbench"), records: any[] = [];
     logging.logger.clear();
     logging.logger.add(new class extends Transport {
       log(info: any, done: () => void) { records.push(info); done(); }
     }());
-    logging.module("query").error("operation failed", { result: "private rows", error: new Error("outer", { cause: new Error("inner") }) });
+    logging.module("query").error("operation failed", new Error("outer", { cause: new Error("inner") }));
     const event = parseLine(records[0][Symbol.for("message")]);
     expect(event?.stack).toContain("Caused by: Error: inner");
     expect(records[0].result).toBeUndefined();

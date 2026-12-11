@@ -29,7 +29,7 @@ function mockSkillLibraryRead() {
     if (String(url).endsWith("/internal/product-storage/list")) {
       const headers = new Headers(init?.headers);
       expect(headers.get("X-Ontomato-Query-Service-Token")).toBe("runtime-content-service");
-      return Response.json({ items: [], total: 0, nextCursor: null });
+      return Response.json({ items: [], total: 0 });
     }
     throw new Error(`Unexpected backend read: ${String(url)}`);
   });
@@ -116,8 +116,8 @@ describe("workbench runtime default resources", () => {
     mockSkillLibraryRead();
     const { skillManager } = await import("@ontomato/workbench-server/services/skills/skill-manager");
     for (const id of ["ontoplato-query", "ontoplato-chart"]) {
-      const chinese = await skillManager.readSkillFile("unicode-data", id, "SKILL.md", { token: "runtime-content-caller", locale: "zh-CN" });
-      const english = await skillManager.readSkillFile("unicode-data", id, "SKILL.md", { token: "runtime-content-caller", locale: "en" });
+      const chinese = (await skillManager.readSkillFileBytes("unicode-data", id, "SKILL.md", { token: "runtime-content-caller", locale: "zh-CN" })).toString("utf8");
+      const english = (await skillManager.readSkillFileBytes("unicode-data", id, "SKILL.md", { token: "runtime-content-caller", locale: "en" })).toString("utf8");
       expect(chinese).toMatch(/[\u4e00-\u9fff]/);
       expect(chinese).not.toEqual(english);
       expect(chinese).toContain(`name: ${id}`);

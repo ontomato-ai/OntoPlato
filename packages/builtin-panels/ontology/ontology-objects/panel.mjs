@@ -2,7 +2,6 @@ import { computed, defineComponent, h, onBeforeUnmount, ref, resolveComponent, w
 import {
   mountPanel,
   panelAddress,
-  useCanOpenEntry,
   useListRowSlot,
   usePanelBack,
   usePanelContext,
@@ -99,7 +98,7 @@ const RowTargetSync = defineComponent({
 await mountPanel({
   components: { RowDeleteButton, RowTargetSync },
   setup() {
-    const { instance, t, navigate, notify } = usePanelContext();
+    const { instance, t, navigate } = usePanelContext();
     const rootRef = ref(null);
     const narrow = usePanelNarrow(rootRef);
     const dialogWidth = computed(() => (narrow.value ? "94%" : "520px"));
@@ -304,7 +303,6 @@ await mountPanel({
 
     function onDetailPanelSaved() {
       configureViewDialog.value = false;
-      notify({ kind: "success", text: t("ot.detailPanelSaved") });
     }
 
     function onDetailPanelCleared(outcome) {
@@ -323,10 +321,8 @@ await mountPanel({
       if (!browseDataAddress.value) return;
       void navigate(browseDataAddress.value).catch(() => undefined);
     };
-    const canOpenEntry = useCanOpenEntry();
-    const canOpenRelation = computed(() => canOpenEntry("/ontology/relations/detail"));
     const openRelation = reference => {
-      if (!canOpenRelation.value || !reference?.primaryKey) return;
+      if (!reference?.primaryKey) return;
       void navigate(panelAddress("/ontology/relations/detail", { selected: reference.primaryKey })).catch(() => undefined);
     };
 
@@ -370,7 +366,6 @@ await mountPanel({
       openPanelsDirectory,
       browseDataAddress,
       browseData,
-      canOpenRelation,
       openRelation,
     };
   },

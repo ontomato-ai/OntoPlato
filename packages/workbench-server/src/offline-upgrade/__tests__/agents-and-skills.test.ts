@@ -125,14 +125,15 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
       "export async function execute(input) { return { json: input }; }\n",
     );
 
-    // 3. Knowledge skill with non-UTF-8 binary file -> skipped.
+    // 3. Knowledge skill with binary asset -> converted with binary bytes preserved as Base64.
+    const binaryAsset = Buffer.from([0xff, 0xfe, 0x00, 0x80]);
     writeFile(
       path.join(domainDir, "knowledge", "analysis", "binary-skill", "SKILL.md"),
       "---\nname: binary-skill\ndescription: Has binary\ntype: knowledge\ncategory: analysis\n---\nBody\n",
     );
     writeFile(
       path.join(domainDir, "knowledge", "analysis", "binary-skill", "assets", "bad.bin"),
-      Buffer.from([0xff, 0xfe, 0x00, 0x80]),
+      binaryAsset,
     );
 
     // 4. Legacy copy colliding with a 5.0 built-in skill -> superseded.
@@ -160,7 +161,17 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
       JSON.stringify({ selectionScope: "system-only" }),
     );
 
-    // 8. Oversized skill (>20 MiB) -> skipped offline.
+    // 7b. Skill with non-UTF-8 ontoplato.json -> structurally invalid config, skipped offline.
+    writeFile(
+      path.join(domainDir, "knowledge", "analysis", "bad-config-skill", "SKILL.md"),
+      "---\nname: bad-config-skill\ndescription: Broken config\ntype: knowledge\ncategory: analysis\n---\nBody\n",
+    );
+    writeFile(
+      path.join(domainDir, "knowledge", "analysis", "bad-config-skill", "ontoplato.json"),
+      Buffer.from([0xff, 0xfe, 0x00]),
+    );
+
+    // 8. Oversized skill (>20 MiB raw bytes) -> skipped offline.
     writeFile(
       path.join(domainDir, "knowledge", "analysis", "huge-skill", "SKILL.md"),
       "---\nname: huge-skill\ndescription: Exceeds limit\ntype: knowledge\ncategory: analysis\n---\nBody\n",
@@ -186,15 +197,16 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
     expect(bySkill.get("d1:sales-playbook")?.status).toBe("converted");
     expect(bySkill.get("d1:already-v5")?.status).toBe("preserved");
     expect(bySkill.get("d1:custom-calc")).toMatchObject({ status: "skipped", reasonCode: "executable-not-auto-migrated" });
-    expect(bySkill.get("d1:binary-skill")).toMatchObject({ status: "skipped", reasonCode: "invalid-package-files" });
+    expect(bySkill.get("d1:binary-skill")).toMatchObject({ status: "converted" });
     expect(bySkill.get("d1:ontoplato-chart")).toMatchObject({ status: "superseded", reasonCode: "builtin-skill-superseded" });
     expect(bySkill.get("d1:bad-link")).toMatchObject({ status: "skipped", reasonCode: "symlink-removed" });
     expect(bySkill.get("d1:sys-only-skill")).toMatchObject({ status: "skipped", reasonCode: "system-only-forbidden" });
+    expect(bySkill.get("d1:bad-config-skill")).toMatchObject({ status: "skipped", reasonCode: "invalid-skill-config" });
     expect(bySkill.get("d1:huge-skill")).toMatchObject({ status: "skipped", reasonCode: "package-too-large" });
     expect(bySkill.get("ghost-domain:orphan-skill")).toMatchObject({ status: "skipped", reasonCode: "unknown-domain" });
 
     const skillItems = result.storageItems.filter((item) => item.kind === "SKILL");
-    expect(skillItems.map((item) => item.id).sort()).toEqual(["already-v5", "sales-playbook"]);
+    expect(skillItems.map((item) => item.id).sort()).toEqual(["already-v5", "binary-skill", "sales-playbook"]);
     const salesItem = skillItems.find((item) => item.id === "sales-playbook")!;
     expect(salesItem).toMatchObject({
       domainId: "d1",
@@ -207,6 +219,13 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
     });
     const salesFiles = (salesItem.definition as { files: { path: string; content: string }[] }).files;
     expect(salesFiles.map((f) => f.path)).toEqual(["SKILL.md", "references/rules.md"]);
+    expect(Buffer.from(salesFiles.find((f) => f.path === "references/rules.md")!.content, "base64").toString("utf8"))
+      .toBe("Cancelled orders have status = CANCELLED.\n");
+
+    const binaryItem = skillItems.find((item) => item.id === "binary-skill")!;
+    const binaryFiles = (binaryItem.definition as { files: { path: string; content: string }[] }).files;
+    expect(binaryFiles.map((f) => f.path)).toEqual(["SKILL.md", "assets/bad.bin"]);
+    expect(Buffer.from(binaryFiles.find((f) => f.path === "assets/bad.bin")!.content, "base64")).toEqual(binaryAsset);
 
     const v5Item = skillItems.find((item) => item.id === "already-v5")!;
     expect(v5Item.name).toBe("Existing Skill");

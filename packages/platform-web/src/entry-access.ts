@@ -70,6 +70,10 @@ function collectOpenableEntryPaths(): Set<string> {
       const normalized = normalizeEntryAddress(entryPath);
       if (normalized) paths.add(normalized);
     }
+    for (const use of app.panelUses ?? []) {
+      const normalized = normalizeEntryAddress(use.path);
+      if (normalized) paths.add(normalized);
+    }
     const rootPath = normalizeEntryAddress(app.entry.path);
     if (rootPath) paths.add(rootPath);
     if (app.entry.home) {
@@ -90,11 +94,6 @@ const openableEntryPaths = computed<ReadonlySet<string>>(collectOpenableEntryPat
 export function canOpenEntry(address: string, router?: Router): boolean {
   const normalized = normalizeEntryAddress(address);
   if (!normalized) return false;
-  const catalogue = useApplicationCatalog();
-  // Before the navigation catalogue has loaded (or in isolated tests that only seed a partial app without entryPaths),
-  // leave links interactive. Once navigation finishes (even empty) or any app supplies entryPaths, enforce strictly.
-  const hasNavigationEntries = catalogue.applications.value.some((app) => Array.isArray(app.entryPaths));
-  if (catalogue.loading.value && !hasNavigationEntries) return true;
   const paths = openableEntryPaths.value;
   if (paths.has(normalized)) return true;
   if (router) {

@@ -153,10 +153,10 @@ class ApplicationCatalogEntryOpenabilityTest {
     }
 
     @Test
-    void detailEntryFollowsOwningListGrantAndBlocksBothWhenListIsRevoked() {
+    void detailEntryRequiresItsOwnGrantSeparatelyFromListEntry() {
         var list = panelUse("list", "panel-list", "/applications/app-demo/list", "main");
         var detail = new ApplicationPanelUse("detail", "detail", "panel-detail", "/applications/app-demo/detail",
-            null, Map.of("en", "Detail"), null, null, null, null, null, null, false, "list");
+            null, Map.of("en", "Detail"), null, null, null, null, null, null, false);
         var app = domainApp("app-demo", "frame-ok", List.of(list, detail),
             List.of(new ApplicationCatalog.Group("main", Map.of("en", "Main"), 1)));
         var panels = Map.of(
@@ -167,28 +167,25 @@ class ApplicationCatalogEntryOpenabilityTest {
         var user = new QueryAccessService.GrantUser(READER, DOMAIN);
         var subject = subjectOf(READER);
 
-        // Granting ONLY the list entry opens both list and detail, while keeping detail out of the menu.
-        var listGrantedCatalog = catalogWithEntries(List.of(app), panels, panelRange, Set.of("app-demo/list"));
-        assertEquals(List.of(list.path(), detail.path()), listGrantedCatalog.visible(user).getFirst().getList("entryPaths", String.class));
-        var openedList = listGrantedCatalog.openPanelEntry(list.path(), null, null, subject);
-        assertEquals(list, openedList.getObject("use", ApplicationPanelUse.class));
-        assertEquals(List.of(list), ((ApplicationCatalog.EntryMenu) openedList.get("menu")).panelUses());
-        assertEquals(detail, listGrantedCatalog.openPanelEntry(detail.path(), null, null, subject).getObject("use", ApplicationPanelUse.class));
-        assertEquals(detail, listGrantedCatalog.resolveEntry(detail.path(), user).getObject("use", ApplicationPanelUse.class));
-        assertTrue(listGrantedCatalog.admitOpenableEntry("app-demo", "list", subject).allowed());
-        assertTrue(listGrantedCatalog.admitOpenableEntry("app-demo", "detail", subject).allowed());
+        // Granting only the list entry admits the list, while refusing the ungranted detail entry.
+        var listOnlyCatalog = catalogWithEntries(List.of(app), panels, panelRange, Set.of("app-demo/list"));
+        assertEquals(List.of(list.path()), listOnlyCatalog.visible(user).getFirst().getList("entryPaths", String.class));
+        assertEquals(list, listOnlyCatalog.openPanelEntry(list.path(), null, null, subject).getObject("use", ApplicationPanelUse.class));
+        assertTrue(listOnlyCatalog.admitOpenableEntry("app-demo", "list", subject).allowed());
+        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class,
+            () -> listOnlyCatalog.openPanelEntry(detail.path(), null, null, subject)).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class,
+            () -> listOnlyCatalog.resolveEntry(detail.path(), user)).getStatusCode());
+        assertFalse(listOnlyCatalog.admitOpenableEntry("app-demo", "detail", subject).allowed());
 
-        // Revoking the list entry blocks BOTH list and detail, even if a stale detail grant exists.
-        var listRevokedCatalog = catalogWithEntries(List.of(app), panels, panelRange, Set.of("app-demo/detail"));
-        assertTrue(listRevokedCatalog.visible(user).isEmpty());
-        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class,
-            () -> listRevokedCatalog.openPanelEntry(list.path(), null, null, subject)).getStatusCode());
-        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class,
-            () -> listRevokedCatalog.openPanelEntry(detail.path(), null, null, subject)).getStatusCode());
-        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class,
-            () -> listRevokedCatalog.resolveEntry(detail.path(), user)).getStatusCode());
-        assertFalse(listRevokedCatalog.admitOpenableEntry("app-demo", "list", subject).allowed());
-        assertFalse(listRevokedCatalog.admitOpenableEntry("app-demo", "detail", subject).allowed());
+        // Granting the detail entry opens it directly while keeping it out of the menu.
+        var detailGrantedCatalog = catalogWithEntries(List.of(app), panels, panelRange, Set.of("app-demo/list", "app-demo/detail"));
+        assertEquals(List.of(list.path(), detail.path()), detailGrantedCatalog.visible(user).getFirst().getList("entryPaths", String.class));
+        var openedDetail = detailGrantedCatalog.openPanelEntry(detail.path(), null, null, subject);
+        assertEquals(detail, openedDetail.getObject("use", ApplicationPanelUse.class));
+        assertEquals(List.of(list), ((ApplicationCatalog.EntryMenu) openedDetail.get("menu")).panelUses());
+        assertEquals(detail, detailGrantedCatalog.resolveEntry(detail.path(), user).getObject("use", ApplicationPanelUse.class));
+        assertTrue(detailGrantedCatalog.admitOpenableEntry("app-demo", "detail", subject).allowed());
     }
 
     private static ApplicationCatalog catalogWith(
@@ -202,9 +199,9 @@ class ApplicationCatalogEntryOpenabilityTest {
             List<JSONObject> apps,
             Map<String, PanelFacts> existingPanels,
             ObjectVisibilityRange panelUseRange,
-            Set<String> allowedEntries) {
+            Set<String> allowedEntryIds) {
         return catalogWithAuthorization(apps, existingPanels, panelUseRange,
-            EntryAuthorizationFixture.entries((actor, key) -> allowedEntries.contains(key)));
+            EntryAuthorizationFixture.entries((actor, entryId) -> allowedEntryIds.contains(entryId)));
     }
 
     private static ApplicationCatalog catalogWithAuthorization(

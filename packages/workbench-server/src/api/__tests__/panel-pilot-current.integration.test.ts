@@ -30,7 +30,6 @@ import { mountEntryDependencyOwner } from "../../__tests__/fixtures/entry-depend
 import { createFakeJavaProductStorage } from "../../__tests__/fixtures/java-product-storage";
 import { overrideContentPaths } from "../../content/layout";
 import { workbenchApplications } from "../../services/applications/builtins";
-import { ensureDomainComponentsSchema } from "../../infrastructure/postgres-migrations/20261122-domain-components/schema";
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
 import { mountCurrentProductDecisions, productGrantCheck } from "../../__tests__/fixtures/product-grant-check";
 import { ensureAssistantSchema } from "../../infrastructure/postgres-migrations/20261028-assistant/schema";
@@ -178,7 +177,7 @@ const pilotOwnerRead: PanelFixtureRead = async (call, owner, viewer) => {
       targetKindLabels: [
         { key: "application", label: "应用" }, { key: "action", label: "动作" }, { key: "workflow", label: "流程" },
       ],
-      frequencyValueSchema: { anyOf: [] }, frequencyErrors: [],
+      frequencyValueSchema: { anyOf: [] }, draftErrors: [],
     };
     if (name === "status") return owner.get("/platform/triggers");
     if (name === "list") return platformTaskListSchema.parse(await owner.get("/platform/triggers")).tasks.map(row);
@@ -357,7 +356,6 @@ beforeAll(async () => {
   state.pool = new pg.Pool({ connectionString: database });
   await state.pool.query(`CREATE SCHEMA "${state.schema}"`);
   await ensureProductPanelsSchema(state.pool);
-  await ensureDomainComponentsSchema(state.pool);
   await ensureAssistantSchema(state.pool);
   fakeStorage.clear();
   fakeStorage.seed({
@@ -767,6 +765,16 @@ beforeAll(async () => {
     }
     res.status(404).json({ error: { code: "TASK_NOT_FOUND", message: "Task no longer exists" }, correlationId: "fixture" });
   });
+  app.post("/platform/triggers/panel-operation/record", (req, res) => {
+    expect(req.header("tk")).toBe("pilot-reader");
+    const id = req.body?.id;
+    if (id === task.id) { res.json({ success: true, data: { title: task.title } }); return; }
+    if (id === createdTaskId && ownerWrites.includes("create")) {
+      res.json({ success: true, data: { title: "New scheduled task" } });
+      return;
+    }
+    res.status(404).json({ error: { code: "TASK_NOT_FOUND", message: "Task no longer exists" }, correlationId: "fixture" });
+  });
   app.post("/platform/triggers/applications/:appId/form", (req, res) => {
     expect(req.header("tk")).toBe("pilot-reader");
     expect(req.params.appId).toBe(task.appId);
@@ -986,7 +994,7 @@ it("reads back stable member keys and named data, and leaves the record intact a
   ownerTasks = [task];
   expect(await (await read("related", "record", { task: taskRef })).json()).toEqual({ status: "forbidden", reason: expect.stringMatching(/\S/u) });
   expect(await (await read("summary", "record", { task: { ...taskRef, primaryKey: "removed" } })).json()).toEqual({
-    status: "error", message: "Task no longer exists",
+    status: "error", error: expect.objectContaining({ message: "Task no longer exists" }),
   });
   expect(await (await read("form", "form", { task: taskRef })).json()).toMatchObject({
     status: "ready", value: { revision: task.revision, values: { task: { title: task.title, frequency: task.frequency } } },
@@ -1188,13 +1196,13 @@ it("reads named graph and instance data with the panel viewer", async () => {
   expect(await ready("implicitOutput", "neighbors", { node: warehouse }))
     .toMatchObject({ node: { primaryKey: "warehouse" } });
   expect(await read("runtime", "neighbors", { node: warehouse })).toMatchObject({
-    status: "error", message: expect.stringContaining("Unknown projection input: node"),
+    status: "error", error: { message: expect.stringContaining("Unknown projection input: node") },
   });
   expect(await read("runtime", "neighbors", {}, { node: null })).toMatchObject({
-    status: "error", message: "Missing read parameter: node",
+    status: "error", error: { message: "Missing read parameter: node" },
   });
   expect(await read("runtime", "neighbors", {}, { node: warehouse, relationKinds: [] }))
-    .toMatchObject({ status: "error", message: expect.stringContaining("relationKinds") });
+    .toMatchObject({ status: "error", error: { message: expect.stringContaining("relationKinds") } });
   expect(await read("runtime", "neighbors", {}, { node: "warehouse" })).toMatchObject({ status: "error" });
 
   await declareGraphParameters([]);
@@ -1252,10 +1260,10 @@ it("registers and reads an author-named datum through the SDK catalogue wildcard
     const node = { className: "platform:ObjectType", primaryKey: "warehouse" };
     expect(await read({ node })).toMatchObject({ status: "ready", value: { node: { primaryKey: "warehouse" } } });
     expect(await read({ node, page: { number: 1, size: 10 } })).toMatchObject({
-      status: "error", message: expect.stringContaining("parameter 'page'"),
+      status: "error", error: { message: expect.stringContaining("parameter 'page'") },
     });
     expect(await read({ node, relationKinds: [] })).toMatchObject({
-      status: "error", message: expect.stringContaining("parameter 'relationKinds'"),
+      status: "error", error: { message: expect.stringContaining("parameter 'relationKinds'") },
     });
   } finally {
     await writeFile(cataloguePath, original);
@@ -1502,7 +1510,9 @@ it("reads the metric and function catalogues, a definition and its forms with th
     expect(lastCatalogueRead).toEqual({
       call: { type: objectType, name: "record", parameters: { primaryKey: definition.id } }, ...identity,
     });
-    expect(await read("missing", "record")).toEqual({ status: "error", message: "Definition not found" });
+    expect(await read("missing", "record")).toEqual({
+      status: "error", error: expect.objectContaining({ message: "Definition not found" }),
+    });
     expect(await read("definition", "form")).toMatchObject({ status: "ready", value: { values: { name: "Draft" }, errors: [] } });
   }
 });
@@ -1591,7 +1601,7 @@ it("reads the SDK component catalogue, record, detail tables, and definition fro
   });
   expect(await read("components", "operationRows", { component })).toEqual({ status: "empty" });
   expect(await read("components", "definition", { component: { ...component, primaryKey: "@ontomato/sdk:Missing" } })).toMatchObject({
-    status: "error", message: "当前发行中没有 SDK 组件“@ontomato/sdk:Missing”。",
+    status: "error", error: { message: "当前发行中没有 SDK 组件“@ontomato/sdk:Missing”。" },
   });
 });
 
@@ -1797,7 +1807,7 @@ it("gives a metric parameter the chosen object's key and keeps the owner's trunc
     });
     for (const [year, { status, message }] of Object.entries(metricRefusals))
       expect(await read({ customer, year: Number(year) }))
-        .toEqual(status === 403 ? { status: "forbidden", reason: message } : { status: "error", message });
+        .toEqual(status === 403 ? { status: "forbidden", reason: message } : { status: "error", error: expect.objectContaining({ message }) });
   });
 });
 

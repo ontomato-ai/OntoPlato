@@ -132,11 +132,11 @@ it.each([
   },
   {
     status: 503,
-    response: { status: "error", ...storeError },
+    response: { status: "error", error: storeError },
     oldRows: 1,
   },
 ] as const)("delivers Java HTTP $status only to the right column", async ({ status, response, oldRows }) => {
-  const reason = response.status === "forbidden" ? response.reason : response.message;
+  const reason = response.status === "forbidden" ? response.reason : response.error.message;
   const { panel, projections } = expandLogsPanel();
   setBuiltinProductsRegistry(
     new Map([[panel.id, panel as unknown as BuiltinProductPanelInput]]),

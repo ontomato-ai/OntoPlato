@@ -88,13 +88,17 @@ class GovernedProductStorageControllerTest {
     @Test
     void deleteReturnsTheStructuredConflictWithoutResolvingAUser() throws Exception {
         when(storage.delete(any(), isNull())).thenThrow(new GovernedProductStorageService.Conflict(HttpStatus.CONFLICT,
-                "OBJECT_IN_USE", "In use", new UsedBy(List.of(), List.of(new FrameUse("app", Map.of("en", "App"))),
-                List.of(), List.of(), List.of(), List.of(), List.of())));
+                "OBJECT_IN_USE", "In use", new UsedBy(
+                        List.of(new ApplicationUse("app", Map.of("en", "App"), "entry-1", "/orders")),
+                        List.of(new FrameUse("app", Map.of("en", "App"))),
+                        List.of(), List.of(), List.of(), List.of(), List.of(), new HiddenCounts(1, 0, 0, 0))));
         http.perform(body("delete", """
                 {"domainId":"d","kind":"PANEL","id":"panel","expectedRevision":1}
                 """).header(HEADER, SERVICE)).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("OBJECT_IN_USE"))
-                .andExpect(jsonPath("$.usedBy.frames[0].id").value("app"));
+                .andExpect(jsonPath("$.usedBy.applications[0].path").value("/orders"))
+                .andExpect(jsonPath("$.usedBy.frames[0].id").value("app"))
+                .andExpect(jsonPath("$.usedBy.hiddenCounts.panels").value(1));
         verifyNoInteractions(identity);
     }
 
