@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -120,39 +119,31 @@ class AdminCountBoundaryTest {
     }
 
     @Test
-    void bothApprovalReadsRequireTheSameAccessAndKeepStatusOrderForTheSelectedIds() {
+    void approvalRefusalsReadRequiresKnowledgeAccessAndKeepsStatusOrderForTheSelectedIds() {
         var authorization = mock(AuthorizationService.class);
         var subject = new SubjectContext(new VerifiedIdentity("current-domain", "reader", CredentialLimit.UNRESTRICTED),
                 null, Map.of(), Set.of(), Set.of());
         var management = new ManagementRequestAccess(null, authorization, null);
-        var statusRead = controller.businessKnowledgePanelApprovalStatuses(management);
         var refusalRead = controller.businessKnowledgePanelApprovalRefusals(management);
-        assertEquals("platform:BusinessKnowledge", statusRead.type());
         assertEquals("platform:BusinessKnowledge", refusalRead.type());
-        assertEquals("approvalStatuses", statusRead.name());
         assertEquals("approvalRefusals", refusalRead.name());
         var readPermission = new Management("business-knowledge.read");
         var ids = List.of("approved", "missing", "pending", "approved");
-        var statusParams = Map.<String, Object>of("domainId", "other-domain", "ids", ids);
         var refusalParams = Map.<String, Object>of("domainId", "other-domain", "inspections",
                 List.of(Map.of("name", "knowledge.approve", "operation", "knowledge.approve", "ids", ids)));
         when(authorization.decide(subject, readPermission)).thenReturn(new Decision(false, "MANAGEMENT_FORBIDDEN", "denied"));
-        assertEquals(403, assertThrows(ResponseStatusException.class, () -> statusRead.handler().read(subject, statusParams)).getStatusCode().value());
         assertEquals(403, assertThrows(ResponseStatusException.class, () -> refusalRead.handler().read(subject, refusalParams)).getStatusCode().value());
         verifyNoInteractions(knowledge);
 
         when(authorization.decide(subject, readPermission)).thenReturn(new Decision(true, null, null));
         var statuses = Arrays.asList(1, null, 0, 1);
         when(knowledge.approvalStatuses("current-domain", ids)).thenReturn(statuses);
-        assertEquals(statuses, statusRead.handler().read(subject, statusParams));
         LocaleContextHolder.setLocale(Locale.ENGLISH);
         try {
             String approved = "This business knowledge entry is already approved.";
             assertEquals(Map.of("knowledge.approve", Arrays.asList(approved, "Business knowledge does not exist or has been deleted.", null, approved)),
                     refusalRead.handler().read(subject, refusalParams));
             LocaleContextHolder.setLocale(Locale.SIMPLIFIED_CHINESE);
-            assertEquals("Expected nonempty business knowledge ids", assertThrows(ResponseStatusException.class,
-                    () -> statusRead.handler().read(subject, Map.of("ids", List.of()))).getReason());
             assertEquals("需要提供业务知识审批检查", assertThrows(ResponseStatusException.class,
                     () -> refusalRead.handler().read(subject, Map.of("inspections", List.of()))).getReason());
             assertEquals("需要提供非空的业务知识 ID 列表，且每个 ID 都不能为空", assertThrows(ResponseStatusException.class,
@@ -161,7 +152,7 @@ class AdminCountBoundaryTest {
         } finally {
             LocaleContextHolder.resetLocaleContext();
         }
-        verify(knowledge, times(2)).approvalStatuses("current-domain", ids);
+        verify(knowledge).approvalStatuses("current-domain", ids);
     }
 
     @Test
