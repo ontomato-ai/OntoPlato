@@ -1,3 +1,25 @@
+import type { PlatformErrorBody } from "@ontomato/contracts/error-body";
+
+/** Localized copy for the shared tier-3 error display component. */
+export interface ErrorDisplayLabels {
+  /** First-sentence fallback shown when an error carries no reader-facing localized message. */
+  genericMessage: string;
+  /** Label preceding the stable error code (e.g. "Error code"). */
+  codeLabel: string;
+  /** Label preceding the request correlation ID (e.g. "Correlation ID"). */
+  correlationIdLabel: string;
+  /** Toggle button text when technical details are collapsed. */
+  showDetails: string;
+  /** Toggle button text when technical details are expanded. */
+  hideDetails: string;
+  /** Copy button text for technical details. */
+  copyDetails: string;
+  /** Feedback text shown briefly after technical details are copied. */
+  copied: string;
+  /** Retry button text when a retry handler is provided. */
+  retry?: string;
+}
+
 /**
  * What one named datum of a member is, as the platform and the instance show it: its value once the owner answered with
  * one, the owner's empty answer, a reason it could not be read, no permission, still on its way, or not asked for yet
@@ -13,7 +35,16 @@ export type DataStateResult<T = unknown> =
    */
   | { status: "empty"; narrowed?: true; clearFilters?: () => void; emptyHint?: string }
   /** `retry`, when given, reads the datum again (a read the platform never answered, say). */
-  | { status: "error"; message: string; retry?: () => void }
+  | {
+      status: "error";
+      message: string;
+      code?: string;
+      correlationId?: string;
+      detail?: string;
+      /** Unified error body contract; when provided, takes precedence over loose fields. */
+      error?: PlatformErrorBody;
+      retry?: () => void;
+    }
   /** `reason`: optional owner-supplied explanation of why access was refused; falls back to `labels.forbidden`. */
   | { status: "forbidden"; reason?: string }
   | { status: "loading" }
@@ -33,4 +64,6 @@ export interface DataStateLabels {
   awaiting: string;
   /** The button that reads a failed datum again. */
   retry: string;
+  /** Optional localized labels for the shared tier-3 error display fallback. */
+  error?: Partial<ErrorDisplayLabels>;
 }

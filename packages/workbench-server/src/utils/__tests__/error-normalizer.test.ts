@@ -1,0 +1,90 @@
+import { withServiceLogContext } from "@ontomato/service-logging";
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { HttpError } from "../errors";
+import { normalizeErrorBody, normalizeUpstreamErrorResponse } from "../error-normalizer";
+
+describe("normalizeErrorBody", () => {
+  it("converts Java DataEngine Result failures into the unified error body", () => {
+    const body = normalizeErrorBody(
+      { success: false, code: "MANAGEMENT_FORBIDDEN", message: "当前账号无权操作该角色。" },
+      { status: 403, source: "java", correlationId: "corr-java-1" },
+    );
+    expect(body).toEqual({
+      code: "MANAGEMENT_FORBIDDEN",
+      message: "当前账号无权操作该角色。",
+      correlationId: "corr-java-1",
+    });
+  });
+
+  it("demotes 5xx Java stack traces and raw exceptions to detail and omits message for tier-3 fallback", () => {
+    const body = normalizeErrorBody(
+      { status: 500, error: "Internal Server Error", message: "java.lang.NullPointerException: missing domain" },
+      { status: 500, source: "java", correlationId: "corr-500" },
+    );
+    expect(body).toEqual({
+      code: "INTERNAL_ERROR",
+      correlationId: "corr-500",
+      detail: "java.lang.NullPointerException: missing domain",
+    });
+    expect(body.message).toBeUndefined();
+  });
+
+  it("normalizes Praxis upstream error payloads and preserves correlationId from log context", async () => {
+    const response = new Response(
+      JSON.stringify({ code: "RUN_NOT_FOUND", message: "Workflow run does not exist", detail: "run id r-404 missing" }),
+      { status: 404, headers: { "content-type": "application/json" } },
+    );
+    const body = await withServiceLogContext({ correlationId: "ctx-praxis-1" }, () =>
+      normalizeUpstreamErrorResponse(response, { source: "praxis" }),
+    );
+    expect(body).toEqual({
+      code: "RUN_NOT_FOUND",
+      message: "Workflow run does not exist",
+      correlationId: "ctx-praxis-1",
+      detail: "run id r-404 missing",
+    });
+  });
+
+  it("maps Praxis 502 raw HTML/JSON responses to PRAXIS_UNAVAILABLE without leaking raw body as message", async () => {
+    const response = new Response('{"error":"ECONNREFUSED 127.0.0.1:18600"}', {
+      status: 502,
+      headers: { "content-type": "application/json" },
+    });
+    const body = await normalizeUpstreamErrorResponse(response, {
+      source: "praxis",
+      correlationId: "corr-praxis-502",
+    });
+    expect(body).toEqual({
+      code: "PRAXIS_UNAVAILABLE",
+      correlationId: "corr-praxis-502",
+      detail: "ECONNREFUSED 127.0.0.1:18600",
+    });
+    expect(body.message).toBeUndefined();
+  });
+
+  it("normalizes ZodError and HttpError cleanly", () => {
+    const parsed = z.object({ name: z.string().min(1) }).safeParse({ name: "" });
+    expect(parsed.success).toBe(false);
+    if (!parsed.success) {
+      const zodBody = normalizeErrorBody(parsed.error, { correlationId: "corr-zod" });
+      expect(zodBody.code).toBe("INVALID_REQUEST");
+      expect(zodBody.message).toBeUndefined();
+      expect(zodBody.detail).toContain("/name");
+      expect(zodBody.correlationId).toBe("corr-zod");
+    }
+
+    const httpBody = normalizeErrorBody(
+      new HttpError(409, "A policy with this name already exists.", "POLICY_NAME_CONFLICT", {
+        params: { scope: "DATA" },
+      }),
+      { correlationId: "corr-http" },
+    );
+    expect(httpBody).toEqual({
+      code: "POLICY_NAME_CONFLICT",
+      message: "A policy with this name already exists.",
+      params: { scope: "DATA" },
+      correlationId: "corr-http",
+    });
+  });
+});

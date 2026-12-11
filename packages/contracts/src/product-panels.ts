@@ -6,6 +6,7 @@ import {
   applicationEntrySettings, productProjectionUsedBySchema, productPanelUsedBySchema,
 } from "./product-catalogue-values";
 import { z } from "zod";
+import { platformErrorEnvelopeFields } from "./error-body";
 import { initialEntryRootSchema } from "./entry-dependencies";
 import { firstPublicationAccessSchema } from "./object-publication";
 import { domainComponentIdSchema, domainComponentRuntimeSchema } from "./domain-component-runtime";
@@ -429,6 +430,7 @@ export const chartSourceInUseErrorSchema = z.object({
   error: z.string(),
   code: z.literal(CHART_SOURCE_IN_USE),
   details: z.object({ projectionIds: z.array(id).nonempty() }).strict(),
+  ...platformErrorEnvelopeFields,
 }).strict();
 
 export const registerProductPanelRequestSchema = productPanelInputSchema.extend({
@@ -660,6 +662,7 @@ const productInUseErrorSchema = z.object({
   success: z.literal(false),
   error: z.string(),
   code: z.literal(PRODUCT_IN_USE),
+  ...platformErrorEnvelopeFields,
 }).strict();
 export const productProjectionInUseErrorSchema = productInUseErrorSchema.extend({
   details: productProjectionUsedBySchema,

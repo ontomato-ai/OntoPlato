@@ -2,6 +2,9 @@ import { Router, type Request, type Response } from "express";
 import { EXECUTION_CONTEXT_HEADER, previewExecutionContextHeader } from "@ontomato/contracts/execution-context";
 import type { AuthenticatedRequest } from "../../utils/request-identity.js";
 import { proxyResponse, buildUpstreamHeaders } from "../utils/proxy.js";
+import { normalizeErrorBody, normalizeUpstreamErrorResponse } from "../../utils/error-normalizer.js";
+import { sendError, sendProblem } from "../../utils/http-error-response.js";
+import { HttpError } from "../../utils/errors.js";
 
 const ALLOWED: Array<{ method: string; path: RegExp }> = [
   { method: "GET", path: /^runs$/ },
@@ -26,7 +29,7 @@ export function createPraxisRouter(
   return Router().use(async (request: Request, response: Response) => {
     const path = request.path.replace(/^\/+/, "");
     if (!ALLOWED.some((entry) => entry.method === request.method && entry.path.test(path))) {
-      response.status(404).json({ success: false, error: "Praxis route not found" });
+      sendError(response, new HttpError(404, "Praxis route not found", "PRAXIS_ROUTE_NOT_FOUND"), 404);
       return;
     }
 
@@ -35,18 +38,20 @@ export function createPraxisRouter(
     const authenticatedDomain = authenticated.domainId?.trim() || null;
     const deploymentAdmin = authenticated.roles?.includes("superAdmin") === true;
     if (requested && authenticatedDomain && requested !== authenticatedDomain && !deploymentAdmin) {
-      response.status(403).json({
-        success: false,
-        error: "The requested domain does not match the authenticated domain",
-      });
+      sendError(
+        response,
+        new HttpError(403, "The requested domain does not match the authenticated domain", "DOMAIN_MISMATCH"),
+        403,
+      );
       return;
     }
     const domainId = requested || authenticatedDomain;
     if (!domainId) {
-      response.status(403).json({
-        success: false,
-        error: "domainId is required for a deployment administrator",
-      });
+      sendError(
+        response,
+        new HttpError(403, "domainId is required for a deployment administrator", "DOMAIN_REQUIRED"),
+        403,
+      );
       return;
     }
 
@@ -69,12 +74,15 @@ export function createPraxisRouter(
           : { body: JSON.stringify(request.body ?? {}) }),
         signal: AbortSignal.timeout(900_000),
       });
+      if (!upstream.ok) {
+        const problem = await normalizeUpstreamErrorResponse(upstream, { source: "praxis" });
+        sendProblem(response, upstream.status, problem);
+        return;
+      }
       await proxyResponse(upstream, response);
     } catch (error) {
-      response.status(502).json({
-        success: false,
-        error: error instanceof Error ? error.message : String(error),
-      });
+      const problem = normalizeErrorBody(error, { status: 502, source: "praxis", treatAsTechnical: true });
+      sendProblem(response, 502, problem);
     }
   });
 }
