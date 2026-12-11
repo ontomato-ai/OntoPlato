@@ -1,6 +1,5 @@
 package io.ontomato.dataengine.controller;
 
-import io.ontomato.dataengine.config.BaseControllerAdvice;
 import io.ontomato.dataengine.config.ControllerConst;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OwnerRefusal;
@@ -79,9 +78,6 @@ public class OntologyQueryErrors {
                       code,
                       "message",
                       message == null ? refusal.getClass().getSimpleName() : message)));
-    }
-    if (BaseControllerAdvice.isDatabaseException(error)) {
-      return BaseControllerAdvice.databaseErrorResponse(error, request);
     }
     int status =
         error instanceof ResponseStatusException e

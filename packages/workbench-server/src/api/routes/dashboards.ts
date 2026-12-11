@@ -1,4 +1,7 @@
-import { Router, type Router as ExpressRouter } from "express";
+import { Router, type NextFunction, type Request, type Response, type Router as ExpressRouter } from "express";
+import { CHART_SOURCE_IN_USE, chartSourceInUseErrorSchema } from "@ontomato/contracts/product-panels";
+import { HttpError } from "../../utils/errors";
+import { normalizeErrorBody } from "../../utils/error-normalizer";
 
 import { getOwnedDashboard, listDashboardGroups, parseDashboardInput } from "../../services/dashboard/access";
 import { createDashboardFromDataset } from "../../services/dashboard/create-from-analysis";
@@ -238,4 +241,17 @@ router.post(
     res.json({ success: true });
   })
 );
+router.use((error: unknown, _req: Request, res: Response, next: NextFunction) => {
+  if (error instanceof HttpError && error.code === CHART_SOURCE_IN_USE && error.details !== undefined) {
+    res.status(409).json(
+      chartSourceInUseErrorSchema.parse({
+        success: false,
+        error: normalizeErrorBody(error, { status: 409, source: "workbench" }),
+        details: error.details,
+      }),
+    );
+    return;
+  }
+  next(error);
+});
 export default router;

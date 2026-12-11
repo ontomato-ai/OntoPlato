@@ -494,7 +494,7 @@ it("refuses to delete a panel another application frames its entries with, namin
   expect(denied.status).toBe(409);
   const refusal = productPanelInUseErrorSchema.parse(await denied.json());
   expect(refusal.details).toEqual(used);
-  expect(refusal.error).toBe("面板仍被应用“带外框的应用”的外框使用，不能删除。");
+  expect(refusal.error.message).toBe("面板仍被应用“带外框的应用”的外框使用，不能删除。");
   expect(records.panels.has("frame")).toBe(true);
 });
 
@@ -503,10 +503,10 @@ it("requires edit and the current revision, and unregisters a chart projection a
   const path = "product-projections/remove";
   const forbidden = await request(path + "?revision=2", "DELETE", undefined, "bob");
   expect(forbidden.status).toBe(403);
-  expect(await forbidden.json()).toMatchObject({ code: "OBJECT_FORBIDDEN" });
+  expect(await forbidden.json()).toMatchObject({ error: { code: "OBJECT_FORBIDDEN" } });
   const conflict = await request(path + "?revision=1", "DELETE");
   expect(conflict.status).toBe(409);
-  expect(await conflict.json()).toMatchObject({ code: "PRODUCT_CONFLICT" });
+  expect(await conflict.json()).toMatchObject({ error: { code: "PRODUCT_CONFLICT" } });
   expect(deregistered).toEqual([]);
 
   const watch = () => request("product-panels/definition-stream", "POST", { targets: [{ kind: "projection", id: "remove" }] });

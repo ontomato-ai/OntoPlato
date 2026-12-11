@@ -504,7 +504,8 @@ await mountPanel({
     const skillsError = computed(() => {
       const current = skillOptionsState.value;
       if (!current || (current.status !== "error" && current.status !== "forbidden")) return "";
-      const message = typeof current.message === "string" ? current.message.trim() : "";
+      const raw = current.status === "error" ? current.error?.message : current.reason;
+      const message = typeof raw === "string" ? raw.trim() : "";
       return message || t("skills.loadError");
     });
     const skillCatalogOptions = computed(() => {
@@ -611,7 +612,8 @@ await mountPanel({
     const toolsError = computed(() => {
       const current = toolOptionsState.value;
       if (!current || (current.status !== "error" && current.status !== "forbidden")) return "";
-      const message = typeof current.message === "string" ? current.message.trim() : "";
+      const raw = current.status === "error" ? current.error?.message : current.reason;
+      const message = typeof raw === "string" ? raw.trim() : "";
       return message || t("tools.loadError");
     });
     const toolOptionsByKey = computed(() => {
@@ -684,7 +686,8 @@ await mountPanel({
     const delegationError = computed(() => {
       const current = delegationOptionsState.value;
       if (!current || (current.status !== "error" && current.status !== "forbidden")) return "";
-      const message = typeof current.message === "string" ? current.message.trim() : "";
+      const raw = current.status === "error" ? current.error?.message : current.reason;
+      const message = typeof raw === "string" ? raw.trim() : "";
       return message || t("delegation.loadError");
     });
     const delegationRefFromRow = (row) => {

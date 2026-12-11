@@ -2,7 +2,6 @@
 import { computed } from "vue";
 import { ElButton } from "element-plus/es/components/button/index";
 import { ElSkeleton } from "element-plus/es/components/skeleton/index";
-import type { PlatformErrorBody } from "@ontomato/contracts/error-body";
 import ErrorDisplay from "./ErrorDisplay.vue";
 import type { DataStateLabels, DataStateResult, ErrorDisplayLabels } from "./types";
 
@@ -37,21 +36,6 @@ const forbiddenText = computed(() => {
   return props.result.reason?.trim() || props.labels.forbidden;
 });
 
-const resolvedErrorBody = computed<PlatformErrorBody | null>(() => {
-  if (props.result.status !== "error") return null;
-  if (props.result.error) return props.result.error;
-  const code = props.result.code?.trim() || "READ_FAILED";
-  const message = props.result.message?.trim() || undefined;
-  const correlationId = props.result.correlationId?.trim() || undefined;
-  const detail = props.result.detail?.trim() || undefined;
-  return {
-    code,
-    ...(message !== undefined ? { message } : {}),
-    ...(correlationId !== undefined ? { correlationId } : {}),
-    ...(detail !== undefined ? { detail } : {}),
-  };
-});
-
 const resolvedErrorLabels = computed<Partial<ErrorDisplayLabels>>(() => ({
   ...props.labels.error,
   retry: props.labels.retry,
@@ -64,8 +48,8 @@ const resolvedErrorLabels = computed<Partial<ErrorDisplayLabels>>(() => ({
     <el-skeleton :rows="3" animated></el-skeleton>
   </div>
   <ErrorDisplay
-    v-else-if="result.status === 'error' && resolvedErrorBody"
-    :error="resolvedErrorBody"
+    v-else-if="result.status === 'error'"
+    :error="result.error"
     :labels="resolvedErrorLabels"
     :retry="result.retry"
     :fill="fill"

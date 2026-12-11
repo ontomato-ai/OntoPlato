@@ -958,7 +958,7 @@ it("uses the authorized frame root for its record, snapshot, member reads, neste
     source, memberPath: [{ member }], dataName: "rows", inputs: {},
   });
   expect(await (await read("invalid")).json()).toMatchObject({
-    status: "error", message: expect.stringContaining(`Projection '${brokenId}': Unrecognized field 'obsolete'`),
+    status: "error", error: { message: expect.stringContaining(`Projection '${brokenId}': Unrecognized field 'obsolete'`) },
   });
   expect(await (await read("components")).json()).toMatchObject({ status: "ready" });
   const nested = await request("POST", "product-panels/nested", { source, memberPath: [{ member: "content" }] });

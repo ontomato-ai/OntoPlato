@@ -197,11 +197,11 @@ describe("product Praxis route", () => {
     expect(res.status).toBe(502);
     const body = await res.json();
     expect(body.success).toBe(false);
-    expect(body.problem).toEqual({
+    expect(body.error).toEqual({
       code: "PRAXIS_UNAVAILABLE",
       detail: "ECONNREFUSED 127.0.0.1:18600",
     });
-    expect(body.problem.message).toBeUndefined();
+    expect(body.error.message).toBeUndefined();
   });
 });
 

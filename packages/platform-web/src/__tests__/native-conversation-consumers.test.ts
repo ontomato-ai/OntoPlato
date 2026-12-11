@@ -214,7 +214,7 @@ async function mountConsumer(query: LocationQueryRaw = {}, layout?: Component, o
       if (payload.dataName === "history" && sessionId) {
         await historyRead.get(sessionId);
         if (sessionId === denied) return Response.json({ status: "forbidden", reason: "Reader cannot open this conversation" });
-        if (sessionId === broken) return Response.json({ status: "error", message: "Owner history unavailable" });
+        if (sessionId === broken) return Response.json({ status: "error", error: { code: "OWNER_HISTORY_UNAVAILABLE", message: "Owner history unavailable" } });
         const data = records.get(sessionId);
         if (!data) return nothingAt(request);
         const latestRun = sessionId === known ? running : null;

@@ -201,7 +201,7 @@ it("keeps displayed rows on a source error, clears them on refusal, and shows bo
     expect(lines(right)).toHaveLength(1);
   });
   const opens = streams.length;
-  stream.end("workbenchLogs", { status: "error", message: "Workbench log source ended" });
+  stream.end("workbenchLogs", { status: "error", error: { code: "PANEL_READ_FAILED", message: "Workbench log source ended" } });
   stream.end("backendLogs", { status: "forbidden", reason: "Log access revoked" });
   await vi.waitFor(() => {
     expect(left.textContent).toContain("Workbench log source ended");

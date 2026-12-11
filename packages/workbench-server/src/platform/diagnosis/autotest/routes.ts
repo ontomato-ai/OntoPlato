@@ -25,6 +25,7 @@ import { type NextFunction, Request, Response, Router } from "express";
 
 import { t } from "../../../i18n";
 import { createLogger } from "../../../logging/logger";
+import { HttpError } from "../../../utils/errors";
 import { sendError } from "../../../utils/http-error-response";
 import {
   createEmptyCaseSet,
@@ -88,7 +89,7 @@ function requireOwnedRun(req: Request, res: Response, next: NextFunction): void 
   const runId = req.params.id ?? req.params.runId;
   const meta = active?.runId === runId ? active : loadRunMeta(runId);
   if (!domainId || meta?.domainId !== domainId) {
-    res.status(404).json({ success: false, error: "Run not found" });
+    sendError(res, new HttpError(404, "Run not found"));
     return;
   }
   next();
@@ -104,7 +105,7 @@ router.use("/runs/:runId/cases/:caseId/artifacts", readRun, requireOwnedRun, cas
 /** Case sets belong to one business domain; every case-set route needs a verified domain. */
 router.use("/case-sets", (req: Request, res: Response, next) => {
   if (!(req as AuthenticatedRequest).domainId) {
-    res.status(403).json({ success: false, error: "A business domain is required" });
+    sendError(res, new HttpError(403, "A business domain is required"));
     return;
   }
   next();
@@ -118,9 +119,8 @@ router.get("/case-sets", requireManagement(workbenchManagement.opsCaseSetsRead),
     const sets = listCaseSets(requireDomainId(req as AuthenticatedRequest));
     res.json({ success: true, data: sets });
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    logger.error("Failed to list case sets", { error: msg });
-    res.status(500).json({ success: false, error: msg });
+    logger.error("Failed to list case sets", error instanceof Error ? error : new Error(String(error)));
+    sendError(res, error, 500);
   }
 });
 
@@ -141,7 +141,7 @@ router.post("/case-sets", requireManagement(req =>
     };
 
     if (!name || typeof name !== "string" || !name.trim()) {
-      res.status(400).json({ success: false, error: "name is required" });
+      sendError(res, new HttpError(400, "name is required"));
       return;
     }
 
@@ -152,7 +152,7 @@ router.post("/case-sets", requireManagement(req =>
     // path treats "no cases" as a valid new empty set.
     if (isEmptyCasePayload(data)) {
       const caseSet = createEmptyCaseSet(name.trim(), requireDomainId(req as AuthenticatedRequest));
-      logger.info("Empty case set created", { id: caseSet.id, name: caseSet.name });
+      logger.info(`Empty case set created id=${caseSet.id}`);
       res.status(201).json({
         success: true,
         data: {
@@ -171,12 +171,9 @@ router.post("/case-sets", requireManagement(req =>
       requireDomainId(req as AuthenticatedRequest),
     );
 
-    logger.info("Case set imported", {
-      id: caseSet.id,
-      name: caseSet.name,
-      caseCount: caseSet.cases.length,
-      warningCount: warnings.length,
-    });
+    logger.info(
+      `Case set imported id=${caseSet.id} caseCount=${caseSet.cases.length} warningCount=${warnings.length}`,
+    );
 
     res.status(201).json({
       success: true,
@@ -188,9 +185,8 @@ router.post("/case-sets", requireManagement(req =>
       },
     });
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    logger.error("Failed to import case set", { error: msg });
-    res.status(400).json({ success: false, error: msg });
+    logger.error("Failed to import case set", error instanceof Error ? error : new Error(String(error)));
+    sendError(res, error, 400);
   }
 });
 
@@ -201,13 +197,12 @@ router.get("/case-sets/:id", requireManagement(workbenchManagement.opsCaseSetsRe
   try {
     const cs = getCaseSet(req.params.id, requireDomainId(req as AuthenticatedRequest));
     if (!cs) {
-      res.status(404).json({ success: false, error: "Case set not found" });
+      sendError(res, new HttpError(404, "Case set not found"));
       return;
     }
     res.json({ success: true, data: cs });
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    res.status(500).json({ success: false, error: msg });
+    sendError(res, error, 500);
   }
 });
 
@@ -218,13 +213,12 @@ router.delete("/case-sets/:id", requireManagement(workbenchManagement.opsCaseSet
   try {
     const deleted = deleteCaseSet(req.params.id, requireDomainId(req as AuthenticatedRequest));
     if (!deleted) {
-      res.status(404).json({ success: false, error: "Case set not found" });
+      sendError(res, new HttpError(404, "Case set not found"));
       return;
     }
     res.json({ success: true });
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    res.status(500).json({ success: false, error: msg });
+    sendError(res, error, 500);
   }
 });
 
@@ -257,15 +251,14 @@ router.put("/case-sets/:id", requireManagement(workbenchManagement.opsCaseSetsCh
       ...(normalizedCases !== undefined ? { cases: normalizedCases } : {}),
     });
     if (!updated) {
-      res.status(404).json({ success: false, error: "Case set not found" });
+      sendError(res, new HttpError(404, "Case set not found"));
       return;
     }
 
-    logger.info("Case set updated", { id: updated.id, name: updated.name, caseCount: updated.cases.length });
+    logger.info(`Case set updated id=${updated.id} caseCount=${updated.cases.length}`);
     res.json({ success: true, data: updated });
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    res.status(500).json({ success: false, error: msg });
+    sendError(res, error, 500);
   }
 });
 
@@ -308,9 +301,8 @@ router.post("/runs", requireManagement(workbenchManagement.opsRunsStart), async 
       sendError(res, error);
       return;
     }
-    const msg = error instanceof Error ? error.message : String(error);
-    logger.error("Failed to start run", { error: msg });
-    res.status(400).json({ success: false, error: msg });
+    logger.error("Failed to start run", error instanceof Error ? error : new Error(String(error)));
+    sendError(res, error, 400);
   }
 });
 
@@ -330,8 +322,7 @@ router.get("/runs", readRun, async (req: Request, res: Response<HttpResponse<Ret
     }));
     res.json({ success: true, data: runs });
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    res.status(500).json({ success: false, error: msg });
+    sendError(res, error, 500);
   }
 });
 
@@ -355,13 +346,12 @@ router.get("/runs/:id", readRun, requireOwnedRun, async (req: Request, res: Resp
 
     const meta = loadRunMeta(req.params.id);
     if (!meta) {
-      res.status(404).json({ success: false, error: "Run not found" });
+      sendError(res, new HttpError(404, "Run not found"));
       return;
     }
     res.json({ success: true, data: withRetention(settleStaleRunMeta(meta)) });
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    res.status(500).json({ success: false, error: msg });
+    sendError(res, error, 500);
   }
 });
 
@@ -377,32 +367,34 @@ router.delete("/runs/:id", requireManagement(workbenchManagement.opsRunsDelete),
       active?.runId === runId ? active : storedMeta ? settleStaleRunMeta(storedMeta) : null;
 
     if (!meta) {
-      res.status(404).json({ success: false, error: "Run not found" });
+      sendError(res, new HttpError(404, "Run not found"));
       return;
     }
 
     if (meta.status === "running" || meta.status === "stopping") {
-      res.status(409).json({ success: false, error: t("api.testBatchRunning") });
+      sendError(res, new HttpError(409, t("api.testBatchRunning")));
       return;
     }
 
     if (hasActiveRunArtifactWrites(runId)) {
-      res.status(409).json({ success: false, error: "Run artifacts are still being generated" });
+      sendError(res, new HttpError(409, "Run artifacts are still being generated"));
       return;
     }
 
     const deleted = deleteRun(runId);
     if (!deleted) {
-      res.status(500).json({ success: false, error: "Run delete failed" });
+      sendError(res, new HttpError(500, "Run delete failed"));
       return;
     }
 
     await clearArtifactRetentionBestEffort("autotest-run", runId);
     res.json({ success: true });
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    logger.error("Failed to delete run", { error: msg, runId: req.params.id });
-    res.status(500).json({ success: false, error: msg });
+    logger.error(
+      `Failed to delete run runId=${req.params.id}`,
+      error instanceof Error ? error : new Error(String(error)),
+    );
+    sendError(res, error, 500);
   }
 });
 
@@ -414,9 +406,11 @@ router.post("/runs/:id/stop", requireManagement(workbenchManagement.opsRunsStop)
     const meta = stopRun(req.params.id);
     res.json({ success: true, data: meta } satisfies HttpResponse<RunMeta>);
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    logger.error("Failed to stop run", { error: msg, runId: req.params.id });
-    res.status(400).json({ success: false, error: msg });
+    logger.error(
+      `Failed to stop run runId=${req.params.id}`,
+      error instanceof Error ? error : new Error(String(error)),
+    );
+    sendError(res, error, 400);
   }
 });
 
@@ -431,7 +425,7 @@ router.get("/runs/:id/results", readRun, requireOwnedRun, (req: Request, res: Re
   try {
     const meta = loadRunMeta(req.params.id);
     if (!meta) {
-      res.status(404).json({ success: false, error: "Run not found" });
+      sendError(res, new HttpError(404, "Run not found"));
       return;
     }
 
@@ -461,8 +455,7 @@ router.get("/runs/:id/results", readRun, requireOwnedRun, (req: Request, res: Re
       },
     });
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    res.status(500).json({ success: false, error: msg });
+    sendError(res, error, 500);
   }
 });
 
@@ -485,22 +478,21 @@ router.get(
 
       const meta = loadRunMeta(runId);
       if (!meta) {
-        res.status(404).json({ success: false, error: "Run not found" });
+        sendError(res, new HttpError(404, "Run not found"));
         return;
       }
 
       const artifactDir = resolveCaseArtifactDir(autotestConfig.dataDir, runId, caseId);
       if (!artifactDir) {
-        res.status(404).json({ success: false, error: "Case artifacts not found" });
+        sendError(res, new HttpError(404, "Case artifacts not found"));
         return;
       }
 
       const tree = buildArtifactFileTree(artifactDir);
       res.json({ success: true, data: tree });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      logger.error("Failed to list case artifact tree", { error: msg });
-      res.status(500).json({ success: false, error: msg });
+      logger.error("Failed to list case artifact tree", error instanceof Error ? error : new Error(String(error)));
+      sendError(res, error, 500);
     }
   }
 );
@@ -520,44 +512,43 @@ router.get(
       const filePath = req.params[0];
 
       if (!filePath) {
-        res.status(400).json({ success: false, error: "File path is required" });
+        sendError(res, new HttpError(400, "File path is required"));
         return;
       }
 
       if (filePath.includes("..") || path.isAbsolute(filePath)) {
-        res.status(400).json({ success: false, error: "Invalid file path" });
+        sendError(res, new HttpError(400, "Invalid file path"));
         return;
       }
 
       const meta = loadRunMeta(runId);
       if (!meta) {
-        res.status(404).json({ success: false, error: "Run not found" });
+        sendError(res, new HttpError(404, "Run not found"));
         return;
       }
 
       const artifactDir = resolveCaseArtifactDir(autotestConfig.dataDir, runId, caseId);
       if (!artifactDir) {
-        res.status(404).json({ success: false, error: "Case artifacts not found" });
+        sendError(res, new HttpError(404, "Case artifacts not found"));
         return;
       }
 
       const fullPath = resolveArtifactFilePath(artifactDir, filePath);
       if (!fullPath) {
-        res.status(400).json({ success: false, error: "Invalid file path" });
+        sendError(res, new HttpError(400, "Invalid file path"));
         return;
       }
 
       const preview = await readPhysicalFilePreview(fullPath);
       if (!preview) {
-        res.status(404).json({ success: false, error: "File not found" });
+        sendError(res, new HttpError(404, "File not found"));
         return;
       }
 
       res.json({ success: true, data: preview });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      logger.error("Failed to serve case artifact file", { error: msg });
-      res.status(500).json({ success: false, error: msg });
+      logger.error("Failed to serve case artifact file", error instanceof Error ? error : new Error(String(error)));
+      sendError(res, error, 500);
     }
   }
 );
@@ -578,7 +569,7 @@ async function downloadArtifacts(res: Response, runId: string, caseId?: string) 
   try {
     const meta = loadRunMeta(runId);
     if (!meta) {
-      res.status(404).json({ success: false, error: "Run not found" });
+      sendError(res, new HttpError(404, "Run not found"));
       return;
     }
 
@@ -586,7 +577,7 @@ async function downloadArtifacts(res: Response, runId: string, caseId?: string) 
     if (caseId) {
       const artifactDir = resolveCaseArtifactDir(autotestConfig.dataDir, runId, caseId);
       if (!artifactDir) {
-        res.status(404).json({ success: false, error: "Artifacts not found" });
+        sendError(res, new HttpError(404, "Artifacts not found"));
         return;
       }
       baseDir = artifactDir;
@@ -596,7 +587,7 @@ async function downloadArtifacts(res: Response, runId: string, caseId?: string) 
     }
 
     if (!fs.existsSync(baseDir)) {
-      res.status(404).json({ success: false, error: "Artifacts not found" });
+      sendError(res, new HttpError(404, "Artifacts not found"));
       return;
     }
 
@@ -616,12 +607,11 @@ async function downloadArtifacts(res: Response, runId: string, caseId?: string) 
     });
     await archive.finalize();
 
-    logger.info("Artifact archive downloaded", { runId, caseId: caseId || "all" });
+    logger.info(`Artifact archive downloaded runId=${runId} caseId=${caseId || "all"}`);
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    logger.error("Failed to create artifact archive", { error: msg });
+    logger.error("Failed to create artifact archive", error instanceof Error ? error : new Error(String(error)));
     if (!res.headersSent) {
-      res.status(500).json({ success: false, error: msg });
+      sendError(res, error, 500);
     }
   }
 }

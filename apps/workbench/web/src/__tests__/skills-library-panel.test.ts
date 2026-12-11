@@ -919,7 +919,7 @@ describe("skills-library two-entry builtin panels", () => {
         const member = body.memberPath[0]?.member;
         if (member === "headerTitle") {
           headerReads += 1;
-          if (headerReads === 1) return Response.json({ status: "error", message: "Skill service unavailable" });
+          if (headerReads === 1) return Response.json({ status: "error", error: { code: "PANEL_READ_FAILED", message: "Skill service unavailable" } });
           return Response.json({
             status: "ready",
             value: skillRow("flaky-skill", "Recovered Skill", "Back online", "Domain"),
@@ -1062,7 +1062,7 @@ describe("skills-library two-entry builtin panels", () => {
           contentReads.push({ skill: skillId, path: requestedPath });
           const text = typeof requestedPath === "string" ? filesBySkill[skillId]?.[requestedPath] : undefined;
           if (text === undefined) {
-            return Response.json({ status: "error", message: `File not found: ${String(requestedPath)}` });
+            return Response.json({ status: "error", error: { code: "PANEL_READ_FAILED", message: `File not found: ${String(requestedPath)}` } });
           }
           return Response.json({
             status: "ready",
@@ -1253,7 +1253,7 @@ describe("skills-library two-entry builtin panels", () => {
         }
         if (member === "content") {
           contentReads.push(body.inputs.path);
-          return Response.json({ status: "error", message: "Requested file does not exist" });
+          return Response.json({ status: "error", error: { code: "PANEL_READ_FAILED", message: "Requested file does not exist" } });
         }
         return Response.json({ status: "empty" });
       },

@@ -1109,12 +1109,10 @@ export async function dispatchHumanPanelOperation(
         try {
           await postSessionNotice(owner, targetSessionId, superseded.source.questionId, rule.message);
         } catch (error) {
-          logger.warn("Failed to post display-only session notice for superseded confirmation", {
-            intentId: superseded.intentId,
-            questionId: superseded.source.questionId,
-            sessionId: targetSessionId,
-            error: error instanceof Error ? error.message : String(error),
-          });
+          logger.warn(
+            `Failed to post display-only session notice for superseded confirmation intentId=${superseded.intentId} questionId=${superseded.source.questionId} sessionId=${targetSessionId}`,
+            error instanceof Error ? error : new Error(String(error)),
+          );
         }
       }
     }

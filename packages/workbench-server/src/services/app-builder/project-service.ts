@@ -1072,7 +1072,10 @@ async function applyPanelSourceToPlatform(
   try {
     await publishCurrentProductChanges(domainId, changes);
   } catch (error) {
-    logger.error("Could not deliver committed application definition changes", error, { domainId, appId });
+    logger.error(
+      `Could not deliver committed application definition changes domainId=${domainId} appId=${appId}`,
+      error instanceof Error ? error : new Error(String(error)),
+    );
   }
   return publication;
 }

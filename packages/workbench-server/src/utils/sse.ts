@@ -61,8 +61,9 @@ export function writeUnavailableStream(res: Response): void {
     );
     res.end();
   } catch (error) {
-    logger.debug("Failed to close unavailable response stream", {
-      error: error instanceof Error ? error.message : String(error),
-    });
+    logger.debug(
+      "Failed to close unavailable response stream",
+      error instanceof Error ? error : new Error(String(error)),
+    );
   }
 }

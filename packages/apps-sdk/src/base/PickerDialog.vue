@@ -463,7 +463,7 @@ function loadCandidates(keyword = "") {
         status: "error",
         message: result.unreachable
           ? globalLabel("platform.dataUnreachable", "Unable to load data")
-          : (result.message || globalLabel("platform.dataUnreachable", "Unable to load data")),
+          : (result.error.message || globalLabel("platform.dataUnreachable", "Unable to load data")),
       };
       loadedOptions.value = [];
     }

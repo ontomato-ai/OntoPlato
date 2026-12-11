@@ -302,7 +302,7 @@ if (member.value) {
   useMemberOutput("status", () => recordData?.value.status ?? (record.value ? "ready" : null));
   useMemberOutput("errorMessage", () => {
     const current = recordData?.value;
-    return current?.status === "error" ? current.message : null;
+    return current?.status === "error" ? (current.error.message || t("platform.errorGenericFallback")) : null;
   });
 }
 

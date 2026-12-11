@@ -294,11 +294,14 @@ await mountPanel({
     function readableGraphError(answer) {
       if (!answer) return t("graph.loadFailed");
       if (answer.status === "forbidden") return t("graph.forbidden");
-      if (answer.code === "WORKFLOW_NOT_FOUND") return t("graph.notFound");
-      if (answer.code === "PANEL_READ_OWNER_RESPONSE_INVALID" || answer.code === "PANEL_READ_INPUT_INVALID") {
+      const code = answer.status === "error" ? answer.error?.code : undefined;
+      if (code === "WORKFLOW_NOT_FOUND") return t("graph.notFound");
+      if (code === "PANEL_READ_OWNER_RESPONSE_INVALID" || code === "PANEL_READ_INPUT_INVALID") {
         return t("graph.invalidDefinition");
       }
-      const raw = typeof answer.message === "string" ? answer.message.trim() : "";
+      const raw = answer.status === "error" && typeof answer.error?.message === "string"
+        ? answer.error.message.trim()
+        : "";
       if (!raw) return t("graph.loadFailed");
       if (looksLikeStructuredValidationError(raw)) return t("graph.invalidDefinition");
       return raw;

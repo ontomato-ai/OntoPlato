@@ -1223,8 +1223,10 @@ describe("builtin-product-data-browser panel", () => {
     const route = mountBrowserRoute({
       instanceTableResponse: {
         status: "error",
-        code: "CLASS_TABLE_NOT_FOUND",
-        message: missingTableHint,
+        error: {
+          code: "CLASS_TABLE_NOT_FOUND",
+          message: missingTableHint,
+        },
       },
     });
     const { app, element } = await route.open(`${dataBrowserUse.path}?viewMode=table&selectedClass=${OBJECT_TYPE}~Order`);

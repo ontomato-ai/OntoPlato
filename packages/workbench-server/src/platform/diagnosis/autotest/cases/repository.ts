@@ -77,7 +77,10 @@ export function listCaseSets(domainId: string): CaseSetListItem[] {
         updatedAt: cs.updatedAt,
       });
     } catch (err) {
-      logger.warn("Skipping corrupt case-set file", { file, error: String(err) });
+      logger.warn(
+        `Skipping corrupt case-set file file=${file}`,
+        err instanceof Error ? err : new Error(String(err)),
+      );
     }
   }
 
@@ -104,7 +107,7 @@ export function getCaseSet(id: string, domainId: string): CaseSet | null {
 export function saveCaseSet(cs: CaseSet): void {
   ensureDir(caseSetsDir());
   fs.writeFileSync(caseSetPath(cs.id), JSON.stringify(cs, null, 2), "utf-8");
-  logger.info("Case set saved", { id: cs.id, name: cs.name, caseCount: cs.cases.length });
+  logger.info(`Case set saved id=${cs.id} caseCount=${cs.cases.length}`);
 }
 
 /**
@@ -135,7 +138,7 @@ export function deleteCaseSet(id: string, domainId: string): boolean {
   const fp = caseSetPath(id);
   if (!fs.existsSync(fp)) return false;
   fs.unlinkSync(fp);
-  logger.info("Case set deleted", { id });
+  logger.info(`Case set deleted id=${id}`);
   return true;
 }
 

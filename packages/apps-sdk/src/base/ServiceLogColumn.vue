@@ -130,7 +130,7 @@ const LogObservation = defineComponent({
           clearShown();
         }
         endMessage.value = state.status === "error"
-          ? state.message
+          ? (state.error.message || t("platform.errorGenericFallback"))
           : state.status === "forbidden"
             ? (state.reason ?? state.status)
             : state.status;

@@ -62,14 +62,16 @@ describe("ErrorDisplay", () => {
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining("ECONNREFUSED"));
   });
 
-  it("demotes raw JSON or stack traces passed in message to collapsible detail in DataState", async () => {
+  it("renders tier-3 error body through DataState without message and reveals collapsible detail", async () => {
     const wrapper = mount(DataState, {
       props: {
         result: {
           status: "error",
-          code: "INTERNAL_ERROR",
-          correlationId: "corr-json-1",
-          message: '{"error":"NullPointerException","status":500}',
+          error: {
+            code: "INTERNAL_ERROR",
+            correlationId: "corr-json-1",
+            detail: '{"error":"NullPointerException","status":500}',
+          },
         },
         labels: {
           empty: "暂无数据",
@@ -84,6 +86,8 @@ describe("ErrorDisplay", () => {
 
     expect(wrapper.find('[role="alert"]').text()).toBe("请求处理失败，请稍后重试。");
     expect(wrapper.find('[role="alert"]').text()).not.toContain("NullPointerException");
+    expect(wrapper.find("[data-error-meta-code]").text()).toContain("INTERNAL_ERROR");
+    expect(wrapper.find("[data-error-meta-correlation]").text()).toContain("corr-json-1");
     expect(wrapper.find("[data-error-detail-body]").exists()).toBe(false);
 
     await wrapper.find("[data-error-details-toggle]").trigger("click");
