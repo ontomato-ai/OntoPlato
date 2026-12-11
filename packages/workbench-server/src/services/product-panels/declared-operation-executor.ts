@@ -10,6 +10,7 @@ import {
 import { readPanelUploadInput, writePanelUploadInput, type PanelFileInput } from "@ontomato/contracts/panel-upload";
 import { operationAcceptsTargetType, panelFormDescriptionSchema } from "@ontomato/contracts/panel-projection";
 import { BackendResponseError, backendPost } from "../../utils/backend-client";
+import { normalizeErrorBody } from "../../utils/error-normalizer";
 import { config } from "../../config/application";
 import { HttpError } from "../../utils/errors";
 import { objectDecisionSchema } from "../product-governance/authorization";
@@ -57,6 +58,12 @@ function normalizeInput(input: RuntimeJsonObject, fields: readonly string[]) {
     else values[field] = value.trim();
   }
   return values;
+}
+
+function managementPermissions(permission: DeclaredOperation["permission"]) {
+  const required = typeof permission === "string" ? [permission] : permission;
+  // Management IDs use the dotted vocabulary; object verbs and domain creation are checked by their own owners.
+  return required.filter(id => /^[a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+$/u.test(id));
 }
 
 function declaredAvailability(operation: BoundOperation): PanelOperationAvailability | undefined {
@@ -368,7 +375,19 @@ export function ownerReceiptOutcome(
 
 async function readOwnerReceipt(response: Response, operation: BoundOperation, locale?: string) {
   const unreadable = operation.request!.unreadableRefusal;
-  if (!unreadable || response.ok) return panelOwnerReceiptSchema.parse(await response.json());
+  if (!unreadable || response.ok) {
+    const body: unknown = await response.json();
+    if (!response.ok && response.status === 403) {
+      const parsed = panelOwnerReceiptSchema.safeParse(body);
+      if (parsed.success) return parsed.data;
+      const correlationId = response.headers.get("x-correlation-id") ?? response.headers.get("x-request-id") ?? undefined;
+      const problem = normalizeErrorBody(body, { status: response.status, source: "java", correlationId });
+      if (problem.code === "MANAGEMENT_FORBIDDEN" && problem.message) {
+        return { kind: "refusal" as const, code: problem.code, message: problem.message };
+      }
+    }
+    return panelOwnerReceiptSchema.parse(body);
+  }
 
   // A read error leaves the write uncertain. Only a complete 4xx can be an unreadable refusal.
   const detail = await response.text();
@@ -383,6 +402,13 @@ async function readOwnerReceipt(response: Response, operation: BoundOperation, l
   }
   const receipt = panelOwnerReceiptSchema.safeParse(body);
   if (receipt.success && receipt.data.kind === "refusal") return receipt.data;
+  if (response.status === 403 && body !== undefined) {
+    const correlationId = response.headers.get("x-correlation-id") ?? response.headers.get("x-request-id") ?? undefined;
+    const problem = normalizeErrorBody(body, { status: response.status, source: "java", correlationId });
+    if (problem.code === "MANAGEMENT_FORBIDDEN" && problem.message) {
+      return { kind: "refusal" as const, code: problem.code, message: problem.message };
+    }
+  }
   return { kind: "refusal" as const, code: unreadable.code, message: operation.text(locale, unreadable.messageKey) };
 }
 
@@ -581,6 +607,9 @@ export async function executeDeclaredWrite(operation: BoundOperation, host: Pane
     }
   } catch (error) {
     if (!(error instanceof HttpError) || error.status < 400 || error.status >= 500) throw error;
+    if (error.status === 403 && error.code === "MANAGEMENT_FORBIDDEN") return {
+      outcome: { kind: "refusal", code: error.code, message: error.message },
+    };
     const httpRefusal = operation.request?.httpRefusal;
     if (httpRefusal && error.status === httpRefusal.status) return {
       outcome: { kind: "refusal", code: httpRefusal.code, message: operation.text(host.locale, httpRefusal.messageKey) },
@@ -686,6 +715,7 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
     binding: operation.kind === "form.save" && operation.formBinding !== "operation"
       ? { kind: "PlatformObjectType" as const, id: operation.objectType }
       : { kind: "PlatformOperation" as const, id: operation.id },
+    managementPermissions: managementPermissions(operation.permission),
     availability: special?.availability ?? declaredAvailability(operation),
     inputForm: operation.inputForm ? declaredInputForm(operation) : owner.inputForms?.[operation.id],
     ...(operation.fields && { describeLocalInputSchema: (locale?: string) => fieldDescription(operation, locale) }),

@@ -72,6 +72,19 @@ public final class ManagementRequestAccess {
 
     public void require(SubjectContext subject, String operationId) {
         var decision = authorization.decide(subject, new AuthorizationService.Management(operationId));
-        if (!decision.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, decision.reason());
+        if (!decision.allowed()) throw new Denied(decision);
+    }
+
+    public static final class Denied extends ResponseStatusException {
+        private final String code;
+
+        public Denied(AuthorizationService.Decision decision) {
+            super(HttpStatus.FORBIDDEN, decision.reason());
+            this.code = decision.code();
+        }
+
+        public String code() {
+            return code;
+        }
     }
 }

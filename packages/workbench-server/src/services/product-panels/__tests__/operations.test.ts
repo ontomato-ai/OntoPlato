@@ -26,6 +26,7 @@ import { openPresentationView } from "../../agent-host/presentation";
 import { workbenchLogging } from "../../../logging/logger";
 const registeredOwner = serverOperations.registeredPanelOperation;
 const skillImport = vi.hoisted(() => ({ inspectImport: vi.fn(), importSkill: vi.fn() }));
+import { allowManagementRead } from "./registered-operations-fixture";
 const mocks = vi.hoisted(() => ({createDefinition:vi.fn(), updateDefinition:vi.fn(), admitAgent:vi.fn(), assertPermission:vi.fn(),query:vi.fn(),backend:vi.fn(),run:vi.fn(),session:vi.fn(),request:vi.fn(),resolve:vi.fn(),panel:vi.fn(),projection:vi.fn(),pages:vi.fn(),restore:vi.fn(),sessionActor:vi.fn(),mcpServices:vi.fn(),saveMcpService:vi.fn(),mcpTools:vi.fn(),deleteMcpService:vi.fn(),channelAgents:vi.fn(),allowedAgents:vi.fn()}));
 vi.mock("../../../i18n", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../i18n")>();
@@ -1876,9 +1877,10 @@ it.each([
   expect(mocks.assertPermission).toHaveBeenCalledWith(workbenchManagement.opsTurnEvidenceRead, owner, reader);
 
   const backend = mocks.backend.getMockImplementation()!;
-  mocks.backend.mockImplementation(async (name: string, url: string, ...args: unknown[]) => {
-    if (!url.endsWith("/internal/workbench-panel-reads")) return backend(name, url, ...args);
-    return { text: JSON.stringify({ viewer: owner, results: [{ status: "ready", payload: workbenchManagement.opsRunsRead.id }] }) };
+  mocks.backend.mockImplementation(async (name: string, url: string, body: { reads: { call?: Parameters<typeof allowManagementRead>[0] }[] }, ...args: unknown[]) => {
+    if (!url.endsWith("/internal/workbench-panel-reads")) return backend(name, url, body, ...args);
+    const results = body.reads.map(({ call }) => allowManagementRead(call) ?? { status: "ready", payload: workbenchManagement.opsRunsRead.id });
+    return { text: JSON.stringify({ viewer: owner, results }) };
   });
   const actor = { owner, credentials: reader };
   panel.manifest.state.run = { type: { kind: "object", objectType: AUTOTEST_RUN } };

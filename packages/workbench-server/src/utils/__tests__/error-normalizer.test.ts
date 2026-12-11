@@ -87,4 +87,26 @@ describe("normalizeErrorBody", () => {
       correlationId: "corr-http",
     });
   });
+
+  it("preserves Java PlatformErrorBody management refusals and maps legacy numeric status codes", () => {
+    const direct = normalizeErrorBody(
+      { code: "MANAGEMENT_FORBIDDEN", message: "你没有执行此管理操作的权限。", correlationId: "corr-java-403" },
+      { status: 403, source: "java" },
+    );
+    expect(direct).toEqual({
+      code: "MANAGEMENT_FORBIDDEN",
+      message: "你没有执行此管理操作的权限。",
+      correlationId: "corr-java-403",
+    });
+
+    const numeric = normalizeErrorBody(
+      { success: false, code: 403, message: "Operation permission is required" },
+      { status: 403, source: "java", correlationId: "corr-legacy-403" },
+    );
+    expect(numeric).toEqual({
+      code: "FORBIDDEN",
+      message: "Operation permission is required",
+      correlationId: "corr-legacy-403",
+    });
+  });
 });

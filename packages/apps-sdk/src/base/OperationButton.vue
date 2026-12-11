@@ -142,6 +142,7 @@ const {
   failure,
   read,
   receipt,
+  lastResponse,
   outcome,
   named,
   inputDialogOpen,
@@ -369,7 +370,7 @@ const unregisterAction = panel.instance.registerActionHandler(
     }
     if (targetInfo.value.batch) publishBatchReceipt?.(null);
     const status = await run(props.operation, descriptor.value, filteredInput, agentContext);
-    const dispatchedResponse = receipt.value ?? agentContext?.completed?.response;
+    const dispatchedResponse = lastResponse.value ?? receipt.value ?? agentContext?.completed?.response;
     if (dispatchedResponse) {
       return classifyDispatchResponseForAction(dispatchedResponse);
     }

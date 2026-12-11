@@ -9,6 +9,7 @@ import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import { HttpError } from "../../../utils/errors";
 import { en } from "../../../i18n/locales/en";
 import { clearProductStorageCache } from "../../../infrastructure/product-storage-client";
+import { allowManagementRead } from "../../../services/product-panels/__tests__/registered-operations-fixture";
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(), post: vi.fn(), query: vi.fn(), list: vi.fn(), run: vi.fn(), executor: vi.fn(),
@@ -537,11 +538,16 @@ it.each(["metric", "card result", "card form", "card metric source", "customer r
       : isModel ? { type: OBJECT_TYPE, name: "form", parameters: { primaryKey: "Order", values: modelValues } }
       : isAttributeList ? { type: ATTRIBUTE, name: "list", parameters: {}, rowOperations: [DELETE_ATTRIBUTE] }
       : { type: METRIC_VIEW, name, parameters };
-    expect(body.reads.map(({ call }: { call: unknown }) => call)).toEqual([call]);
+    const managementRead = isAttributeList ? allowManagementRead(body.reads[1]?.call) : undefined;
+    expect(body.reads.map(({ call }: { call: unknown }) => call)).toEqual(
+      isAttributeList
+        ? [call, { type: "internal:ManagementOperation", name: "availability", parameters: { operationIds: ["ontology-model.change"] } }]
+        : [call],
+    );
     expect(body.viewer).toEqual({ domainId: "domain-a", userId: "executor" });
-    if (ownerRefused) return { text: JSON.stringify({ viewer: body.viewer, results: [
-      { status: "forbidden", error: "Execution exceeds the caller class scope" },
-    ] }) };
+    if (ownerRefused) return { text: JSON.stringify({ viewer: body.viewer, results: body.reads.map(() => (
+      { status: "forbidden", error: "Execution exceeds the caller class scope" }
+    )) }) };
     const record = { ...node, label: "o1", fields: { id: "o1" }, fieldLabels: { id: key.showName } };
     const payload = isModel ? modelForm : isAttributeList ? attributeRows : isRecord ? record : isRelationship ? {
       anchorLabel: "o1", label: "Staff", typeLabels: {},
@@ -550,7 +556,7 @@ it.each(["metric", "card result", "card form", "card metric source", "customer r
       id: metricId, revision: "rev", status: "PUBLISHED", name: "Metric", parameterDefs: [], outputColumns: columns,
     } } : name === "parameterForm" ? { revision: "rev", fields: [], values: {}, readOnly: [] } : output;
     const item = isAttributeList ? { status: "ready", ...attributeResult } : { status: "ready", payload };
-    return { text: JSON.stringify({ viewer: body.viewer, results: [item] }) };
+    return { text: JSON.stringify({ viewer: body.viewer, results: managementRead ? [item, managementRead] : [item] }) };
   });
 
   const postCallback = () => new Promise<{ status: number; body: unknown }>((resolve, reject) => {

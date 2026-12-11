@@ -113,7 +113,14 @@ export function mountWorkbenchPanelReadsOwner(app: Express, {
           }
           const visibility = item.visibleKinds && Object.fromEntries(await Promise.all(item.visibleKinds.map(async ({ kind, verbs }) =>
             [kind, (await owner.post("/authorization/objects/read-ranges", { kind, verbs })).ranges])));
-          const payload = item.call ? await read?.(item.call, owner, identity) : undefined;
+          const customPayload = item.call ? await read?.(item.call, owner, identity) : undefined;
+          const payload = customPayload !== undefined
+            ? customPayload
+            : item.call?.type === "internal:ManagementOperation"
+                && item.call.name === "availability"
+                && Array.isArray(item.call.parameters.operationIds)
+              ? Object.fromEntries((item.call.parameters.operationIds as string[]).map(id => [id, { allowed: true }]))
+              : undefined;
           if (item.call && payload === undefined)
             return { status: "error", code: "PANEL_READ_UNKNOWN", error: `${item.call.type}.${item.call.name} is not registered by the fixture` };
           if (payload instanceof OwnerValueFixture)

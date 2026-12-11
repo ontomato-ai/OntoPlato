@@ -256,6 +256,7 @@ const RESERVED_MEMBER_INPUTS = new Set([
   "checkDisabledWhen",
   "rowActionIconVariant",
   "metaField",
+  "localRowActionAvailability",
 ]);
 
 interface ParsedListData {
@@ -452,6 +453,8 @@ const props = withDefaults(
     rowActionIconVariant?: "ghost" | "bordered";
     /** Optional field key rendered right-aligned on the second line beside the subtitle in compact `"list"` layout. */
     metaField?: string;
+    /** Optional runtime disabled state and hover reason for `kind: "local"` row actions, keyed by local action `id`. */
+    localRowActionAvailability?: Readonly<Record<string, { readonly disabled?: boolean; readonly reason?: string } | undefined>>;
   }>(),
   {
     layout: "auto",
@@ -506,6 +509,7 @@ const props = withDefaults(
     checkDisabledWhen: undefined,
     rowActionIconVariant: undefined,
     metaField: undefined,
+    localRowActionAvailability: undefined,
   },
 );
 
@@ -3842,6 +3846,9 @@ function resolvedRowActionsFor(row: PlatformObjectRecord): readonly ResolvedRowA
       });
       return;
     }
+    const localState = props.localRowActionAvailability?.[item.id];
+    const localReason = localState?.reason?.trim() || undefined;
+    const localDisabled = Boolean(localState?.disabled) || Boolean(localReason);
     const label = item.labelKey ? panel.t(item.labelKey) : item.label ?? item.id;
     resolved.push({
       key: `local:${item.id}:${index}`,
@@ -3854,7 +3861,8 @@ function resolvedRowActionsFor(row: PlatformObjectRecord): readonly ResolvedRowA
       active: item.active,
       busy: isRowActionBusy(row, item.id),
       tone: item.tone ?? "default",
-      disabled: disabledByCondition,
+      disabled: disabledByCondition || localDisabled,
+      reason: localReason,
     });
   });
   return resolved;
@@ -4169,6 +4177,12 @@ async function executeRowOperation(
     ) => {
       if (answer.decision === "cancel" || !answer.response) return undefined;
       const answered = answer.response.kind === "dispatched" ? answer.response.outcome : undefined;
+      if (answered?.kind === "refusal" && answered.code === "MANAGEMENT_FORBIDDEN" && !answered.errors?.length) {
+        setRowOpState(rowIdKey, operationName, { running: false });
+        panel.notify({ kind: "error", text: saidRowOp(answered) });
+        emit("operation-done", operationName, answered, ref);
+        return answered;
+      }
       setRowOpState(rowIdKey, operationName, {
         running: false,
         receipt: answer.response,
@@ -4597,6 +4611,7 @@ function triggerRowAction(row: PlatformObjectRecord, index: number, item: Resolv
     return;
   }
   if (item.kind === "local" && item.id) {
+    if (item.disabled) return;
     const ref = rowObjectRef(row);
     if (item.to) {
       const address = resolveRowActionAddress(item.to, row, rowObjectType);

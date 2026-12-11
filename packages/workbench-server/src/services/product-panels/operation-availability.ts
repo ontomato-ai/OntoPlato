@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { PanelRowOperationsMap } from "@ontomato/contracts/panel-host";
 import { panelObjectRefSchema, panelOperationUnavailableSchema } from "@ontomato/contracts/panel-manifest";
 import type { PanelOwnerOperationDescriptor } from "@ontomato/contracts/panel-operations";
@@ -7,10 +8,10 @@ import {
 import { HttpError } from "../../utils/errors";
 import { readViaJava, type JavaPanelReadResult, type JavaPanelRowOperations } from "./java-panel-reads";
 import type { BoundProjectionOperation } from "./operation-bindings";
-import { javaReadItem, type RegisteredDataReadItem } from "./registered-data-read";
+import { javaReadItem, readyPayload, type RegisteredDataReadItem } from "./registered-data-read";
 import type {
   PanelOperationAvailability, PanelOperationAvailabilityTarget, PanelOperationFactsContext, PanelOperationInputForm,
-  PanelOperationRefusal, PanelOperationTarget, PanelRecordTarget,
+  PanelOperationRefusal, PanelOperationTarget, PanelRecordTarget, PanelServerOperation,
 } from "./server-operations";
 
 /*
@@ -20,6 +21,34 @@ import type {
  * page's second read or in one direct read, a row's facts come from the row itself or from its list, and an operation
  * that reads nothing per target takes its facts from Node when the rows are known.
  */
+
+const managementDecisionSchema = z.discriminatedUnion("allowed", [
+  z.object({ allowed: z.literal(true) }),
+  panelOperationUnavailableSchema.extend({ allowed: z.literal(false), code: z.string().min(1).max(200) }),
+]);
+
+/** Decide all declared management permissions for this placement using the same batch as its owner facts. */
+export function planManagementAvailability(handlers: readonly PanelServerOperation[]) {
+  const operationIds = [...new Set(handlers.flatMap(handler => handler.managementPermissions ?? []))].sort();
+  const reads: readonly RegisteredDataReadItem[] = operationIds.length
+    ? [{ call: { type: "internal:ManagementOperation", name: "availability", parameters: { operationIds } } }]
+    : [];
+  return {
+    reads,
+    present(results: readonly JavaPanelReadResult[]) {
+      const decisions = operationIds.length
+        ? z.object(Object.fromEntries(operationIds.map(id => [id, managementDecisionSchema])))
+          .parse(readyPayload(results[0]!).payload)
+        : {};
+      return (handler: PanelServerOperation): PanelOperationRefusal | undefined => {
+        for (const id of handler.managementPermissions ?? []) {
+          const decision = decisions[id]!;
+          if (!decision.allowed) return { code: decision.code, reason: decision.reason };
+        }
+      };
+    },
+  };
+}
 
 export function placedObject({ className, primaryKey }: ReturnType<typeof panelObjectRefSchema.parse>): PanelRecordTarget {
   return { kind: "object", objectType: className, primaryKey };
@@ -212,7 +241,7 @@ function rowOperations(bounds: readonly BoundProjectionOperation[]): RowOperatio
     if (bound.binding.operation.kind !== "PlatformOperation" || !bound.owner) return [];
     const { binding, owner } = bound;
     // A fixed target without row parameters is decided once, with the operation's description.
-    if (!rowTargetBinding(binding) && !(rowParamBinding(binding) && owner.handler.availability)) return [];
+    if (!rowTargetBinding(binding) && !(rowParamBinding(binding) && (owner.handler.availability || owner.handler.managementPermissions?.length))) return [];
     return [{ ...bound, owner }];
   });
 }
@@ -244,10 +273,17 @@ function ownerConclusion(
 
 async function presentRows(
   operations: readonly RowOperation[], entries: readonly ReturnType<typeof rowEntries>[],
-  results: readonly (readonly JavaPanelReadResult[])[], ownerRowOperations?: JavaPanelRowOperations,
+  results: readonly (readonly JavaPanelReadResult[])[], managementRefusal: (handler: PanelServerOperation) => PanelOperationRefusal | undefined,
+  ownerRowOperations?: JavaPanelRowOperations,
 ): Promise<PanelRowOperationsMap | undefined> {
   const map: PanelRowOperationsMap = {};
   for (const [index, { bound: { name, owner }, plan, concluded }] of operations.entries()) {
+    const unavailable = managementRefusal(owner.handler);
+    if (unavailable) {
+      for (const { rowKey, compatible } of entries[index]!)
+        (map[rowKey] ??= {})[name] = compatible ? { available: false, unavailable } : { available: false };
+      continue;
+    }
     if (concluded) {
       for (const { rowKey, compatible, call } of entries[index]!) {
         (map[rowKey] ??= {})[name] = !compatible ? { available: false }
@@ -297,17 +333,19 @@ export async function planRowOperations(
   }));
   if (!operations.length) return;
   const reads = operations.map(({ plan }) => plan?.reads ?? []);
+  const management = planManagementAvailability(operations.map(({ bound }) => bound.owner.handler));
   return {
     requested: [...concludedRefs].sort(),
-    reads: reads.flat(),
+    reads: [...management.reads, ...reads.flat()],
     present(
       results: readonly JavaPanelReadResult[], rows: readonly PanelRecord[], rowType: string | undefined,
       ownerRowOperations?: JavaPanelRowOperations,
     ) {
       if (!rows.length) return undefined;
-      let index = 0;
+      let index = management.reads.length;
+      const refusal = management.present(results.slice(0, index));
       const own = reads.map(items => results.slice(index, index += items.length));
-      return presentRows(operations, operations.map(({ bound }) => rowEntries(bound, rows, rowType, inputs)), own, ownerRowOperations);
+      return presentRows(operations, operations.map(({ bound }) => rowEntries(bound, rows, rowType, inputs)), own, refusal, ownerRowOperations);
     },
   };
 }

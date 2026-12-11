@@ -124,6 +124,7 @@ export const panelOperationIdSchema = z.string().min(1);
 
 /** The owner's reason, in the reader's language, that this operation would currently be refused. */
 export const panelOperationUnavailableSchema = z.object({
+  code: z.string().min(1).max(200).optional(),
   reason: z.string().min(1).max(500),
 }).strict();
 

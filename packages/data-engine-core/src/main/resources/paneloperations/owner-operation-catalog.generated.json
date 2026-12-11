@@ -381,10 +381,6 @@
         "regenerate" : false
       }
     },
-    "availability" : {
-      "kind" : "refusals",
-      "read" : "operationRefusals"
-    },
     "impact" : {
       "summaryKey" : "panels.confirmation.issueUserApiKeyBatchImpact",
       "path" : "/panel/governance/users/api-key/batch/inspect",

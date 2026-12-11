@@ -156,6 +156,7 @@ export class PlatformObjectRefusal extends Error {
     options?: { cause?: unknown },
     readonly savedFields: Readonly<Record<string, RuntimeJsonValue>> = {},
     details?: readonly PlatformObjectRefusalDetail[],
+    readonly code?: string,
   ) {
     super(message, options);
     this.name = "PlatformObjectRefusal";

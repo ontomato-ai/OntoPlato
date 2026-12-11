@@ -67,15 +67,16 @@ function asParams(value: unknown): ErrorBodyParams | undefined {
   return parsed.success && Object.keys(parsed.data).length > 0 ? parsed.data : undefined;
 }
 
-function extractRawCode(record: Record<string, unknown>): string | undefined {
+function extractRawCode(record: Record<string, unknown>, status?: number): string | undefined {
   const direct = asNonEmptyString(record.code);
   if (direct) return direct;
-  if (typeof record.code === "number" && Number.isFinite(record.code) && record.code !== 0) {
-    return `HTTP_${record.code}`;
-  }
   if (record.error && typeof record.error === "object" && !Array.isArray(record.error)) {
     const nested = asNonEmptyString((record.error as Record<string, unknown>).code);
     if (nested) return nested;
+  }
+  if (typeof record.code === "number" && Number.isFinite(record.code) && record.code !== 0) {
+    if (record.code === status) return undefined;
+    return `HTTP_${record.code}`;
   }
   return undefined;
 }
@@ -157,6 +158,10 @@ export function normalizeErrorBody(input: unknown, options: NormalizeErrorOption
   }
 
   if (input instanceof HttpError) {
+    const attached = parsePlatformErrorBody((input as { problem?: unknown }).problem);
+    if (attached) {
+      return normalizeErrorBody(attached, { ...options, status, correlationId });
+    }
     const code = input.code?.trim() || defaultCodeForStatus(status, options.source);
     const demote = shouldDemoteToDetail(input.message, status, options.treatAsTechnical);
     const extraDetail =
@@ -196,7 +201,7 @@ export function normalizeErrorBody(input: unknown, options: NormalizeErrorOption
     if (nestedProblem) {
       return normalizeErrorBody(nestedProblem, { ...options, status, correlationId });
     }
-    const code = extractRawCode(record) ?? defaultCodeForStatus(status, options.source);
+    const code = extractRawCode(record, status) ?? defaultCodeForStatus(status, options.source);
     const rawMessage = extractRawMessage(record);
     const rawDetail = extractRawDetail(record);
     const params = asParams(record.params);

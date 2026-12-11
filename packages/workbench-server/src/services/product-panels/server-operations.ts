@@ -129,6 +129,7 @@ export interface PanelOperationInputForm {
 }
 interface OperationInputDescription {
   declared?: BoundOperation;
+  managementPermissions?: readonly string[];
   secretFields?: readonly string[];
   describeLocalInputSchema?(locale?: string): PanelOwnerOperationDescriptor["inputSchema"];
   /** The input schema as owner facts give it; the platform reads them with the operation's availability. */

@@ -72,6 +72,8 @@ export class ApiRequestError extends Error {
 
 /** Only human-readable strings reach UI errors; structured envelopes are never coerced to text. */
 function errorMessage(payload: ApiErrorPayload, fallback: string): string {
+  const problem = parsePlatformErrorBody(payload.problem) ?? parsePlatformErrorBody(payload);
+  if (problem?.message) return problem.message;
   const nested = payload.error;
   const nestedMessage = nested && typeof nested === "object" && "message" in nested ? nested.message : undefined;
   return [nestedMessage, nested, payload.message, payload.msg].find(
