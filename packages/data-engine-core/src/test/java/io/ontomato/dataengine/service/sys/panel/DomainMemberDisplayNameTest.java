@@ -309,7 +309,7 @@ class DomainMemberDisplayNameTest {
         jdbc.execute("CREATE TABLE sys_post (id text PRIMARY KEY, domain_id text, post_type int, post_name text)");
         jdbc.execute("CREATE TABLE sys_role (id text PRIMARY KEY, domain_id text, role_name text, role_type int)");
         jdbc.execute("CREATE TABLE sys_role_post_rlt (role_id text, post_id text, post_type int)");
-        jdbc.execute("CREATE TABLE management_policy_group (domain_id text, policy_id text, group_id text)");
+        jdbc.execute("CREATE TABLE management_policy_operation (domain_id text, policy_id text, operation_id text)");
         jdbc.execute("""
                 CREATE TABLE object_policy_grant (
                     domain_id text, policy_id text, target_kind text, target_key text, verb text, scope jsonb)

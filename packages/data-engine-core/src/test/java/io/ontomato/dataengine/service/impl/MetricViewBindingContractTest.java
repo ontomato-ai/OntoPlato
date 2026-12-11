@@ -30,6 +30,13 @@ import io.ontomato.dataengine.service.*;
 import io.ontomato.dataengine.service.MetricViewService.DomainConfigBinding;
 import io.ontomato.dataengine.service.ai.EmbeddingService;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
+import io.ontomato.dataengine.service.authorization.AuthorizationService;
+import io.ontomato.dataengine.service.authorization.AuthorizationService.Decision;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
+import io.ontomato.dataengine.service.authorization.CapabilityDefinitionTestSupport;
+import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
+import io.ontomato.dataengine.service.authorization.ObjectSave;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.util.ZipBundleUtil;
 import java.util.*;
@@ -66,7 +73,7 @@ class MetricViewBindingContractTest {
   @BeforeEach
   void setup() throws Exception {
     when(transactions.getTransaction(any())).thenAnswer(call -> new SimpleTransactionStatus());
-    ReflectionTestUtils.setField(service, "definitions", io.ontomato.dataengine.service.authorization.CapabilityDefinitionTestSupport.allowedDefinitions("domain-a", "user-1"));
+    ReflectionTestUtils.setField(service, "definitions", CapabilityDefinitionTestSupport.allowedDefinitions("domain-a", "user-1"));
     ReflectionTestUtils.setField(service, "firstPublication", mock(io.ontomato.dataengine.service.authorization.AuthorizationPolicies.class));
     ReflectionTestUtils.setField(service, "transactionManager", transactions);
     ReflectionTestUtils.setField(service, "metricViewDao", dao);
@@ -597,19 +604,27 @@ class MetricViewBindingContractTest {
   @Test
   void testExecuteRefusesAMetricTheCallerCannotEdit() {
     var candidate = metric("domain-a");
-    candidate.setStatus(MetricView.STATUS_PENDING_REVIEW);
     candidate.setCreatedBy("untrusted-input");
     var saved = saveExplained(candidate);
     assertEquals("user-1", saved.getCreatedBy());
-    var definitions = (io.ontomato.dataengine.service.authorization.CapabilityDefinitions)
-        ReflectionTestUtils.getField(service, "definitions");
-    doThrow(new io.ontomato.dataengine.service.authorization.CapabilityDefinitions.Denied(
-        new io.ontomato.dataengine.service.authorization.AuthorizationService.Decision(false, "OBJECT_FORBIDDEN", "Edit denied")))
-        .when(definitions).require(any(), eq(io.ontomato.dataengine.service.authorization.CapabilityDefinitions.access(
-            saved, io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb.EDIT)));
+    var authorization = mock(AuthorizationService.class);
+    var subject = CapabilityDefinitionTestSupport.subject(user.getDomainId(), user.getId());
+    when(authorization.resolveSubject(subject.identity())).thenReturn(subject);
+    var use = CapabilityDefinitions.access(saved, Verb.USE);
+    var save = ObjectSave.request(Kind.METRIC);
+    var edit = CapabilityDefinitions.access(saved, Verb.EDIT);
+    when(authorization.decide(subject, use)).thenReturn(new Decision(true, null, null));
+    when(authorization.decide(subject, save)).thenReturn(new Decision(true, null, null));
+    when(authorization.decide(subject, edit)).thenReturn(new Decision(false, "OBJECT_FORBIDDEN", "Edit denied"));
+    ReflectionTestUtils.setField(service, "definitions", new CapabilityDefinitions(authorization, null));
 
-    assertThrows(io.ontomato.dataengine.service.authorization.CapabilityDefinitions.Denied.class,
+    var denied = assertThrows(CapabilityDefinitions.Denied.class,
         () -> service.testExecute(saved, null, new JSONObject(), "en", user, new UserDataPermission(), 1));
+    assertEquals("OBJECT_FORBIDDEN", denied.code());
+    var checks = inOrder(authorization);
+    checks.verify(authorization).decide(subject, use);
+    checks.verify(authorization).decide(subject, save);
+    checks.verify(authorization).decide(subject, edit);
     verifyNoInteractions(execution);
   }
 

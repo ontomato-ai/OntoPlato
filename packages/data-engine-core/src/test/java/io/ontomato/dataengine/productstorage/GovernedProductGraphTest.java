@@ -41,17 +41,17 @@ class GovernedProductGraphTest {
         var queryAccess = mock(QueryAccessService.class);
         var subject = new SubjectContext(new VerifiedIdentity("domain", "viewer", CredentialLimit.UNRESTRICTED),
                 null, Map.of(), Set.of(), Set.of());
-        var fixed = new BuiltinProductCatalog.Item(Kind.PANEL, "builtin-product-panel", "Builtin", true, List.of(), null);
-        var catalog = new BuiltinProductCatalog(new BuiltinProductCatalog.Catalog(2, List.of(fixed)));
+        var builtin = new BuiltinProductCatalog.Item(Kind.PANEL, "builtin-product-panel", "Builtin", true, List.of(), null);
+        var catalog = new BuiltinProductCatalog(new BuiltinProductCatalog.Catalog(2, List.of(builtin)));
         var graph = new GovernedProductGraph(store, catalog, apps, authorization, policies, model, actions, metrics, queryAccess);
         var use = AuthorizationTypes.Verb.USE;
         when(authorization.readObjectRanges(subject, AuthorizationTypes.Kind.PANEL, Set.of(use)))
-                .thenReturn(Map.of(use, new ObjectVisibilityRange("viewer", Set.of(), false)));
+                .thenReturn(Map.of(use, new ObjectVisibilityRange("viewer", Set.of(builtin.id()), false)));
         when(authorization.readObjectRanges(subject, AuthorizationTypes.Kind.PROJECTION, Set.of(use)))
                 .thenReturn(Map.of(use, new ObjectVisibilityRange("viewer", Set.of("projection"), false)));
         var candidates = List.of(new ProductGraphCandidate("app", true,
-                JSONObject.of("id", "app", "framePanelId", fixed.id()), List.of()));
-        when(apps.productGraphCandidates(subject, Set.of("panel", fixed.id()))).thenReturn(candidates);
+                JSONObject.of("id", "app", "framePanelId", builtin.id()), List.of()));
+        when(apps.productGraphCandidates(subject, Set.of("panel", builtin.id()))).thenReturn(candidates);
         var grantFacts = new ProductGraphAuthorization(List.of(), "domain-policy", Map.of(), Map.of(),
                 Map.of("PROJECTION", Set.of("projection")), "Domain", List.of(), List.of());
         when(policies.productGraphAuthorization(subject, candidates)).thenReturn(grantFacts);
@@ -73,11 +73,11 @@ class GovernedProductGraphTest {
 
         var facts = graph.read(subject, request);
 
-        assertEquals(List.of("panel", fixed.id()), facts.panels().stream().map(GovernedProductGraph.Panel::id).toList());
+        assertEquals(List.of("panel", builtin.id()), facts.panels().stream().map(GovernedProductGraph.Panel::id).toList());
         assertTrue(facts.panels().getLast().builtin());
         assertTrue(facts.projections().getFirst().shared());
         assertEquals(List.of(new GovernedProductGraph.DetailMapping("Example", "panel")), facts.objectDetailMappings());
-        assertEquals(fixed.id(), facts.applications().getFirst().getString("framePanelId"));
+        assertEquals(builtin.id(), facts.applications().getFirst().getString("framePanelId"));
         assertSame(grantFacts, facts.authorization());
         assertEquals(Map.of("Example", "Example name"), facts.objectTypes());
         assertEquals(Map.of("approve", "Approve"), facts.actions());

@@ -16,6 +16,7 @@ import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.*;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes;
+import io.ontomato.dataengine.service.authorization.ObjectSave;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -234,6 +235,7 @@ class GovernedProductStorageServiceTest {
         verify(store).insert(key, null, "Preset", "ACTIVE", 1, "{}", null, null, false);
 
         when(store.find(key, false, false)).thenReturn(preset);
+        when(authorization.decide(subject, new Management(ObjectSave.AGENT))).thenReturn(new Decision(true, null, null));
         var access = new ObjectAccess(new AuthorizationTypes.ObjectTarget(DOMAIN, AuthorizationTypes.Kind.AGENT, key.id()),
                 AuthorizationTypes.Verb.EDIT, new AuthorizationTypes.OwnerFacts(null, AuthorizationTypes.DefinitionState.PUBLISHED));
         when(authorization.decide(subject, access)).thenReturn(new Decision(true, null, null));
