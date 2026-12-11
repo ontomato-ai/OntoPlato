@@ -496,11 +496,17 @@
   .agent-detail-scope-field .sdk-object-graph-list {
     display: none !important;
   }
-  .agent-detail-enabled-field,
-  .agent-detail-execution-field {
+  .agent-detail-enabled-field {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
+    gap: var(--spacing-xs);
+    width: 100%;
+    min-width: 0;
+  }
+  .agent-detail-execution-field {
+    display: flex;
+    flex-direction: column;
     gap: var(--spacing-xs);
     width: 100%;
     min-width: 0;

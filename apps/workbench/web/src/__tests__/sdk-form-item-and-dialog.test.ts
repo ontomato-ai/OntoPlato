@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineComponent, h, nextTick, ref } from "vue";
 import { ElForm } from "element-plus/es/components/form/index";
 import { ElInput } from "element-plus/es/components/input/index";
@@ -26,12 +26,6 @@ function mountWithI18n(component: ReturnType<typeof defineComponent>, locale = "
 async function flushErrorDebounce() {
   await nextTick();
   await new Promise((resolve) => setTimeout(resolve, 130));
-  await nextTick();
-}
-
-async function flushDialogClose() {
-  await nextTick();
-  await new Promise((resolve) => setTimeout(resolve, 20));
   await nextTick();
 }
 
@@ -77,8 +71,9 @@ describe("SdkFormItem thin wrapper rules", () => {
 
     const input = host.querySelector("input")!;
     input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
-    await flushErrorDebounce();
-    expect(host.querySelector(".el-form-item__error")?.textContent?.trim()).toBe("This field is required.");
+    await vi.waitFor(() => {
+      expect(host.querySelector(".el-form-item__error")?.textContent?.trim()).toBe("This field is required.");
+    });
   });
 
   it("reveals validation error when submitted becomes true even without touching the field", async () => {
@@ -106,8 +101,9 @@ describe("SdkFormItem thin wrapper rules", () => {
     expect(host.querySelector(".el-form-item__error")).toBeNull();
 
     submitted.value = true;
-    await flushErrorDebounce();
-    expect(host.querySelector(".el-form-item__error")?.textContent?.trim()).toBe("此项为必填项。");
+    await vi.waitFor(() => {
+      expect(host.querySelector(".el-form-item__error")?.textContent?.trim()).toBe("此项为必填项。");
+    });
   });
 });
 
@@ -143,7 +139,8 @@ describe("SdkDialog close behavior", () => {
     expect(document.body.querySelector('[data-test="body"]')?.textContent).toBe("Dialog content");
 
     headerCloseBtn!.click();
-    await flushDialogClose();
-    expect(open.value).toBe(false);
+    await vi.waitFor(() => {
+      expect(open.value).toBe(false);
+    });
   });
 });
