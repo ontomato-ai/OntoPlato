@@ -38,7 +38,7 @@ export function mountCurrentProductDecisions(app: Express, {
       : allow(request, caller);
   app.post(prefix + "/authorization/objects/decide-batch", (req, res, next) => {
     const { requests } = req.body as { requests: ObjectDecisionRequest[] };
-    if (requests.every(request => !handles("create" in request ? request.create : request.target.kind))) {
+    if (requests.every(request => !handles("save" in request ? request.save : request.target.kind))) {
       next();
       return;
     }
@@ -48,8 +48,8 @@ export function mountCurrentProductDecisions(app: Express, {
     }
     const caller = req.get("tk");
     const domainId = typeof domain === "function" ? domain(caller) : domain;
-    res.json(objectDecisions({ requests }, request => "create" in request
-      ? Boolean(caller && domainId && handles(request.create))
+    res.json(objectDecisions({ requests }, request => "save" in request
+      ? Boolean(caller && domainId && handles(request.save))
       : handles(request.target.kind) && request.target.domainId === domainId &&
         request.ownerFacts.state === "PUBLISHED" && permitted(request, caller)));
   });

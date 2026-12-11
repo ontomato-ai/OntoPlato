@@ -179,7 +179,7 @@ beforeAll(async () => {
     expect(req.header("X-Ontomato-Query-Service-Token")).toBe("fixture-service");
     const tk = req.header("tk");
     const decisions = req.body.requests.map((request: ObjectDecisionRequest) => {
-      if ("create" in request) return decision(tk === "host-reader");
+      if ("save" in request) return decision(tk === "host-reader");
       const { target, ownerFacts, verb } = request;
       if (!tk || target.domainId !== callerDomains.get(tk)) return decision(false);
       expect(ownerFacts.state).toBe("PUBLISHED");

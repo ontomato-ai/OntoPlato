@@ -42,7 +42,7 @@ public final class VectorRebuildOperations {
         return of("id", "modelUsage." + name, "objectType", TYPE, "labelKey", COPY + "operations." + name,
                 "kind", "action", "effect", "write", "batch", false,
                 "target", of("source", "input", "input", "usage"), "targetKey", of("const", DOMAIN),
-                "targetLabelKey", ModelSettingsPanelCopy.USAGE_TITLE, "permission", permission,
+                "targetLabelKey", ModelSettingsPanelCopy.USAGE_TITLE, "requiredManagement", permission,
                 "inputSchema", empty, "resultSchema", empty,
                 "request", of("path", "/businessConfig/" + name, "body", "input", "authErrors", "preserve",
                         "failureCode", failureCode, "failureKey", failureKey),

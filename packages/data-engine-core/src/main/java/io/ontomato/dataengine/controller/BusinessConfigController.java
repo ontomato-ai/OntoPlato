@@ -530,7 +530,7 @@ public class BusinessConfigController {
         var operation = JSONObject.of(
                 "id", GENERAL_TYPE + ".save", "objectType", GENERAL_TYPE, "labelKey", "GeneralSettings.save.label",
                 "kind", "form.save", "effect", "write", "target", JSONObject.of("source", "draft"),
-                "batch", false, "permission", List.of(GENERAL_READ, GENERAL_CHANGE),
+                "batch", false, "requiredManagement", List.of(GENERAL_READ, GENERAL_CHANGE),
                 "fixedForm", JSONObject.of("primaryKey", GENERAL_KEY, "read", GENERAL_FORM_READ),
                 "inputSchema", PanelOperationSchemas.formSaveInput(),
                 "resultSchema", generalJsonSchema(PanelOperationSchemas.runtimeObject("#/additionalProperties")),

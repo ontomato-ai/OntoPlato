@@ -46,9 +46,9 @@ class GovernedProductGraphTest {
         var graph = new GovernedProductGraph(store, catalog, apps, authorization, policies, model, actions, metrics, queryAccess);
         var use = AuthorizationTypes.Verb.USE;
         when(authorization.readObjectRanges(subject, AuthorizationTypes.Kind.PANEL, Set.of(use)))
-                .thenReturn(Map.of(use, new ObjectVisibilityRange(true, "viewer", Set.of(), false)));
+                .thenReturn(Map.of(use, new ObjectVisibilityRange("viewer", Set.of(), false)));
         when(authorization.readObjectRanges(subject, AuthorizationTypes.Kind.PROJECTION, Set.of(use)))
-                .thenReturn(Map.of(use, new ObjectVisibilityRange(false, "viewer", Set.of("projection"), false)));
+                .thenReturn(Map.of(use, new ObjectVisibilityRange("viewer", Set.of("projection"), false)));
         var candidates = List.of(new ProductGraphCandidate("app", true,
                 JSONObject.of("id", "app", "framePanelId", fixed.id()), List.of()));
         when(apps.productGraphCandidates(subject, Set.of("panel", fixed.id()))).thenReturn(candidates);

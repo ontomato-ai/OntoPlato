@@ -131,7 +131,7 @@ class DomainMemberDisplayNameTest {
         var rolePanel = new RoleGovernancePanelSvc(
                 roleSvc, roleDao, roleUserDao, rolePostDao, orgGrantDao,
                 membershipDao, mock(SysUserDao.class), postDao, mock(TransactionTemplate.class),
-                new ManagementOperations(List.of()), mock(WorkflowStepGrantDao.class), mock(WorkflowDao.class),
+                mock(io.ontomato.dataengine.service.authorization.AuthorizationPolicies.class), mock(WorkflowStepGrantDao.class), mock(WorkflowDao.class),
                 store, dataPermissionDao, mock(PermissionPolicyObjectForm.class), mock(AdminService.class),
                 mock(ObjectPermissionService.class));
 

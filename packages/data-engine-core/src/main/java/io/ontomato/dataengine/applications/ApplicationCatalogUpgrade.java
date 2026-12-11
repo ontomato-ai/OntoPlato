@@ -80,6 +80,10 @@ public class ApplicationCatalogUpgrade implements InitializingBean {
         public Builtins(ApplicationCatalog catalog) { this.catalog = catalog; }
         @Override
         public void run(ApplicationArguments args) throws IOException {
+            reconcile();
+        }
+
+        public void reconcile() throws IOException {
             var declarations = new ArrayList<ApplicationCatalog.Builtin>();
             for (var resource : new PathMatchingResourcePatternResolver().getResources("classpath*:applications/*.json"))
                 declarations.add(readDeclaration(resource));

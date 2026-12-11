@@ -47,7 +47,6 @@ export const objectPermissionKindDescriptorSchema = z.object({
   levels: z.array(objectPermissionLevelOptionSchema),
   action: z.boolean(),
   supportsDomainWide: z.boolean(),
-  creatable: z.boolean(),
 }).strict();
 
 export const objectPermissionVocabularySchema = z.object({
@@ -65,7 +64,6 @@ export type ObjectPermissionVocabulary = z.infer<typeof objectPermissionVocabula
 export const objectPermissionDomainWideSummarySchema = z.object({
   supported: z.boolean(),
   enabled: z.boolean(),
-  fixedDistribution: z.boolean(),
   level: z.string().nullable().optional(),
   levelLabel: z.string().nullable().optional(),
   scope: objectPermissionGrantScopeSchema.nullable().optional(),
@@ -86,7 +84,6 @@ export const objectPermissionSummarySchema = z.object({
   kindLabel: z.string(),
   id: z.string(),
   name: z.string(),
-  fixedDistribution: z.boolean(),
   domainWide: objectPermissionDomainWideSummarySchema,
   myPermission: objectPermissionMySummarySchema,
 }).strict();
@@ -129,11 +126,6 @@ export const objectPermissionAuthorRowSchema = z.object({
   userCount: z.number().int().min(0),
 }).strict();
 
-export const objectPermissionPlatformBuiltinRowSchema = z.object({
-  label: z.string(),
-  levelLabel: z.string(),
-}).strict();
-
 export const objectPermissionPolicyGrantRowSchema = z.object({
   policyId: z.string(),
   policyName: z.string(),
@@ -167,13 +159,11 @@ export const objectPermissionDetailSchema = z.object({
   id: z.string(),
   name: z.string(),
   canManage: z.boolean(),
-  fixedDistribution: z.boolean(),
   kindDescriptor: objectPermissionKindDescriptorSchema,
   scopes: z.array(objectPermissionScopeOptionSchema),
   labels: z.record(z.string(), z.string()),
   domainWide: objectPermissionDomainWideRowSchema,
   authorRow: objectPermissionAuthorRowSchema.nullable().optional(),
-  platformBuiltinRow: objectPermissionPlatformBuiltinRowSchema.nullable().optional(),
   policies: z.array(objectPermissionPolicyGrantRowSchema),
   candidatePolicies: z.array(objectPermissionCandidatePolicySchema),
   actionTarget: objectPermissionActionTargetMetaSchema.nullable().optional(),
@@ -207,5 +197,5 @@ export const objectPermissionDetailShape = {
   id: "platform:PermissionPolicy/ObjectPermissions",
   schema: objectPermissionDetailSchema,
   replaces: ["objectPermissions"],
-  meaning: "The authorization owner's unified object-permission detail: domain-wide setting, author/built-in rows, policy grants with impact and entry provenance, and candidate policies.",
+  meaning: "The authorization owner's unified object-permission detail: domain-wide setting, author rows, policy grants with impact and entry provenance, and candidate policies.",
 } as const;

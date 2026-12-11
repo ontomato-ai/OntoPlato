@@ -191,7 +191,7 @@ class AgentWritePostgresContractTest {
       try (var identity = mockStatic(SystemUtils.class)) {
         identity.when(SystemUtils::getCurUser).thenReturn(new QueryAccessService.GrantUser("test", "contract"));
         assertTrue(assets.importActions(bundle, "en").getBooleanValue("success"));
-        verify(authorization).requireCreate(subject);
+        verify(authorization).requireSave(subject);
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM action", Integer.class));
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM function", Integer.class));
       }

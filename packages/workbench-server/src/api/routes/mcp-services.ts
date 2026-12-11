@@ -1,4 +1,4 @@
-import { workbenchManagement } from "@ontomato/contracts/workbench-management";
+import { workbenchManagement, workbenchRoutePath } from "@ontomato/contracts/workbench-management";
 import { requireManagement } from "../../identity/management";
 import { Router, type Request, type Response } from "express";
 import { validateBody } from "../middleware/validate";
@@ -48,7 +48,7 @@ function mcpAdmission(operation: { id: string }) {
   });
 }
 
-router.get("/", mcpAdmission(workbenchManagement.mcpServicesRead), async (req, res) => {
+router.get(workbenchRoutePath(workbenchManagement.mcpServicesRead.routes.list, "/api/mcp/services"), mcpAdmission(workbenchManagement.mcpServicesRead), async (req, res) => {
   try {
     res.json(await client(req).mcpServices());
   } catch (error) {
@@ -56,7 +56,7 @@ router.get("/", mcpAdmission(workbenchManagement.mcpServicesRead), async (req, r
   }
 });
 
-router.post("/", mcpAdmission(workbenchManagement.mcpServicesCreate), validateBody(mcpServiceWriteSchema), async (req, res) => {
+router.post(workbenchRoutePath(workbenchManagement.mcpServicesCreate.routes.write, "/api/mcp/services"), mcpAdmission(workbenchManagement.mcpServicesCreate), validateBody(mcpServiceWriteSchema), async (req, res) => {
   try {
     await client(req).saveMcpService(req.body);
     res.status(201).json({ success: true });
@@ -65,7 +65,7 @@ router.post("/", mcpAdmission(workbenchManagement.mcpServicesCreate), validateBo
   }
 });
 
-router.put("/:id", mcpAdmission(workbenchManagement.mcpServicesChange), validateBody(mcpServiceWriteSchema), async (req, res) => {
+router.put(workbenchRoutePath(workbenchManagement.mcpServicesChange.routes.write, "/api/mcp/services"), mcpAdmission(workbenchManagement.mcpServicesChange), validateBody(mcpServiceWriteSchema), async (req, res) => {
   try {
     await client(req).saveMcpService(req.body, req.params.id);
     res.json({ success: true });
@@ -74,7 +74,7 @@ router.put("/:id", mcpAdmission(workbenchManagement.mcpServicesChange), validate
   }
 });
 
-router.delete("/:id", mcpAdmission(workbenchManagement.mcpServicesDelete), async (req, res) => {
+router.delete(workbenchRoutePath(workbenchManagement.mcpServicesDelete.routes.write, "/api/mcp/services"), mcpAdmission(workbenchManagement.mcpServicesDelete), async (req, res) => {
   try {
     await client(req).deleteMcpService(req.params.id);
     res.json({ success: true });
@@ -83,7 +83,7 @@ router.delete("/:id", mcpAdmission(workbenchManagement.mcpServicesDelete), async
   }
 });
 
-router.get("/:id/tools", mcpAdmission(workbenchManagement.mcpServicesRead), async (req, res) => {
+router.get(workbenchRoutePath(workbenchManagement.mcpServicesRead.routes.tools, "/api/mcp/services"), mcpAdmission(workbenchManagement.mcpServicesRead), async (req, res) => {
   const controller = new AbortController();
   res.on("close", () => controller.abort());
   try {

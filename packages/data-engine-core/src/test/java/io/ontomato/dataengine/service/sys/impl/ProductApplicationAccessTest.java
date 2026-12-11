@@ -40,10 +40,13 @@ class ProductApplicationAccessTest {
         var store = mock(JdbcAuthorizationStore.class);
         var members = mock(DomainMemberPolicy.class);
         when(members.require("domain")).thenReturn(new PolicyRef("member", "default", PolicyKind.OBJECT));
+        when(members.requireManagement("domain")).thenReturn(new PolicyRef("member", "interface-default", PolicyKind.MANAGEMENT));
         var posts = mock(PostSvc.class);
         when(posts.createPresetPolicy(any(SysPost.class))).thenReturn("ordinary", "restricted");
         var links = mock(SysRolePostRltDao.class);
-        var policies = new ApplicationEntryPolicies(members, store, posts, links);
+        var policies = new ApplicationEntryPolicies(members, store, posts, links,
+                mock(io.ontomato.dataengine.productstorage.GovernedEntryDependencies.class),
+                mock(io.ontomato.dataengine.productstorage.PresetAgentInitializer.class));
 
         policies.initializeDomain("domain", "user-role", "admin-role");
 
@@ -59,15 +62,11 @@ class ProductApplicationAccessTest {
         verify(store).grantObject(new ObjectGrant("default", new ObjectTarget("domain", Kind.ENTRY, "agents/agents"), Verb.ENTER, null));
         verify(store).grantObject(new ObjectGrant("default", new ObjectTarget("domain", Kind.ENTRY, "agents/agents-agent-settings"), Verb.ENTER, null));
         verify(store).grantObject(new ObjectGrant("default", new ObjectTarget("domain", Kind.ENTRY, "agents/agents-agent-detail"), Verb.ENTER, null));
-        for (Kind kind : List.of(Kind.AGENT, Kind.METRIC, Kind.TRIGGER)) {
-            verify(store).grantObject(new ObjectGrant("default", new ObjectTarget("domain", kind, ""), Verb.CREATE, null));
+        for (String operation : DomainMemberPolicy.DEFAULT_MANAGEMENT_OPERATIONS) {
+            verify(store).grantManagementOperation("domain", "interface-default", operation);
         }
         verify(store).grantObject(new ObjectGrant("ordinary", new ObjectTarget("domain", Kind.ENTRY, "browser/browser-data"), Verb.ENTER, null));
-        verify(store, never()).grantObject(argThat(grant -> "ordinary".equals(grant.policyId()) && grant.verb() == Verb.CREATE));
-        for (Kind kind : List.of(Kind.ACTION, Kind.AGENT, Kind.APPLICATION, Kind.COMPONENT, Kind.METRIC,
-                Kind.PANEL, Kind.PROJECTION, Kind.READ_FUNCTION, Kind.TRIGGER, Kind.WORKFLOW, Kind.WRITE_FUNCTION)) {
-            verify(store).grantObject(new ObjectGrant("restricted", new ObjectTarget("domain", kind, ""), Verb.CREATE, null));
-        }
+        verify(store, never()).grantManagementOperation(eq("domain"), eq("restricted"), anyString());
         var diagnostic = new ObjectTarget("domain", Kind.ENTRY, "operations/ops-diagnosis");
         verify(store).grantObject(new ObjectGrant("restricted", diagnostic, Verb.ENTER, null));
         verify(store, never()).grantObject(new ObjectGrant("default", diagnostic, Verb.ENTER, null));

@@ -200,15 +200,12 @@ class UserPanelReadsTest {
         user.setActive(1);
         when(users.getById("u1")).thenReturn(user);
         when(memberships.queryList(any())).thenReturn(List.of(new SysDomainMembership()));
-        var group = new ManagementOperations.Group(
-                "members",
-                List.of(ManagementOperations.Access.CHANGE),
-                List.of(new ManagementOperations.Operation("members.remove", "Remove a member", ManagementOperations.Access.CHANGE)));
-        when(policies.managementGroups()).thenReturn(List.of(group));
+        var operation = new AuthorizationPolicies.ManagementOperationItem("members.remove", "Remove a member",
+                ManagementOperations.Access.CHANGE, "Change", List.of());
+        var group = new AuthorizationPolicies.ManagementGroupItem("members", "Members", null, List.of(operation));
+        when(policies.managementOperationCatalog(any())).thenReturn(new AuthorizationPolicies.ManagementOperationCatalog(List.of(group)));
         when(policies.subjectPolicyGrants("d1", "u1")).thenReturn(new AuthorizationPolicies.SubjectPolicyGrants(
-                List.of(new io.ontomato.dataengine.service.authorization.AuthorizationTypes.ManagementGroupGrant(
-                        "members", ManagementOperations.Access.CHANGE)),
-                List.of()));
+                List.of(operation.id()), List.of()));
 
         var read = panel.memberEffectiveManagementGroups();
         assertEquals("platform:User", read.type());

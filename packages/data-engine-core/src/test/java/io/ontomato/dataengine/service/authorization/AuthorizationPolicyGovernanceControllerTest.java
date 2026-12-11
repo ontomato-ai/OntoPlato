@@ -118,28 +118,6 @@ class AuthorizationPolicyGovernanceControllerTest {
     }
 
     @Test
-    void policyInstanceCreateKindsReadsOnlySelectedKindsOfCreateGrant() {
-        var subject = new AuthorizationService.SubjectContext(
-                new AuthorizationService.VerifiedIdentity("domain", "reader", AuthorizationService.CredentialLimit.UNRESTRICTED),
-                null, Map.of(), Set.of(), Set.of());
-        var panelCreate = new ObjectGrant("panel-policy", new ObjectTarget("domain", Kind.PANEL, ""), Verb.CREATE, null);
-        when(store.domainObjectGrants("domain")).thenReturn(List.of(panelCreate, panelCreate,
-                new ObjectGrant("function-policy", new ObjectTarget("domain", Kind.READ_FUNCTION, ""), Verb.CREATE, null),
-                new ObjectGrant("not-selected", new ObjectTarget("domain", Kind.WORKFLOW, ""), Verb.CREATE, null),
-                new ObjectGrant("not-create", new ObjectTarget("domain", Kind.PANEL, "p"), Verb.USE, null)));
-        WorkbenchPanelRead read = ReflectionTestUtils.invokeMethod(controller, "policyInstanceCreateKinds");
-
-        assertEquals(List.of(new AuthorizationPolicyGovernanceController.PolicyCreateKind("panel-policy", Kind.PANEL),
-                new AuthorizationPolicyGovernanceController.PolicyCreateKind("function-policy", Kind.READ_FUNCTION)),
-                read.handler().read(subject, Map.of("targetKinds", List.of("PANEL", "READ_FUNCTION"), "domainId", "outside")));
-        assertThrows(ResponseStatusException.class,
-                () -> read.handler().read(subject, Map.of("targetKinds", List.of("PANEL", "ENTRY"))));
-        verify(store).domainObjectGrants("domain");
-        verifyNoMoreInteractions(store);
-        verifyNoInteractions(identity, subjects, catalog, actions, workflows, triggers);
-    }
-
-    @Test
     void registeredGraphAuthorizationReturnsOnlyEdgesOfMaintainableCandidates() {
         var subject = new AuthorizationService.SubjectContext(
                 new AuthorizationService.VerifiedIdentity("domain", "reader", AuthorizationService.CredentialLimit.UNRESTRICTED),
@@ -332,8 +310,8 @@ class AuthorizationPolicyGovernanceControllerTest {
         var grant = new ObjectGrant("selected", target, Verb.EXECUTE, scope);
         policies.validateRestoredObjectGrant(grant, PolicyTypes.OBJECT);
         assertThrows(ResponseStatusException.class, () -> policies.validateRestoredObjectGrant(grant, PolicyTypes.BUSINESS_DATA));
-        assertThrows(ResponseStatusException.class, () -> policies.validateRestoredManagementGroup("authorization", "READ", PolicyTypes.BUSINESS_DATA));
-        assertThrows(IllegalArgumentException.class, () -> policies.validateRestoredManagementGroup("unregistered", "READ", PolicyTypes.MANAGEMENT));
+        assertThrows(ResponseStatusException.class, () -> policies.validateRestoredManagementOperation(AuthorizationPolicies.READ, PolicyTypes.BUSINESS_DATA));
+        assertThrows(ResponseStatusException.class, () -> policies.validateRestoredManagementOperation("unregistered", PolicyTypes.MANAGEMENT));
         for (Kind kind : List.of(Kind.PANEL, Kind.SKILL)) {
             var invalid = new ObjectGrant("selected", new ObjectTarget(domain, kind, "unapproved"), Verb.VIEW, null);
             assertThrows(ResponseStatusException.class, () -> policies.validateRestoredObjectGrant(invalid, PolicyTypes.OBJECT));
@@ -419,7 +397,6 @@ class AuthorizationPolicyGovernanceControllerTest {
         when(store.domainObjectGrants("domain")).thenReturn(List.of(
                 grant(ACTION, Verb.EXECUTE, SELF),
                 grant(new ObjectTarget("domain", Kind.WORKFLOW, "one"), Verb.EDIT, null),
-                grant(new ObjectTarget("domain", Kind.WORKFLOW, ""), Verb.CREATE, null),
                 grant(ENTRY, Verb.ENTER, null)));
         when(store.domainRolePolicies("domain")).thenReturn(List.of(new PolicyRef("reviewer", "selected", PolicyKind.OBJECT)));
         when(store.domainPolicy("domain")).thenReturn(new PolicyRef("member", "default", PolicyKind.OBJECT));
@@ -485,10 +462,9 @@ class AuthorizationPolicyGovernanceControllerTest {
         when(subjects.resolveRoles("domain", "operator")).thenReturn(roles(Set.of("operator-role")));
         when(store.policies("domain", Set.of("operator-role")))
                 .thenReturn(List.of(new PolicyRef("operator-role", "operator-policy", PolicyKind.MANAGEMENT)));
-        Map<String, ManagementOperations.Access> groups = change
-                ? Map.of("authorization", ManagementOperations.Access.CHANGE)
-                : read ? Map.of("authorization", ManagementOperations.Access.READ) : Map.of();
-        when(store.managementGroups("domain", Set.of("operator-policy"))).thenReturn(groups);
+        Set<String> operations = change ? Set.of(AuthorizationPolicies.READ, AuthorizationPolicies.CHANGE)
+                : read ? Set.of(AuthorizationPolicies.READ) : Set.of();
+        when(store.managementOperations("domain", Set.of("operator-policy"))).thenReturn(operations);
     }
 
     private static RoleResolution roles(Set<String> ids) {

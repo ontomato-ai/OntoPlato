@@ -1144,7 +1144,6 @@ it("locates favorite card placements without data calls and reads each preview f
     collectUse: Parameters<typeof import("../data-reads").resolveReadMember>[4]) => {
     collectUse!("projection", {
       id: "home-card", domainId: viewer.domainId, ownerId: viewer.userId,
-      definition: {}, revision: 1, createdAt: new Date(0), updatedAt: new Date(0),
     });
     return { inputs: {}, projection: {} };
   };
@@ -1247,7 +1246,7 @@ it("uses only the admitted personal owner and directory facts for the workspace 
   };
   mocks.favoriteState.mockResolvedValueOnce(favorites).mockResolvedValueOnce(favorites).mockResolvedValueOnce(favorites);
   mocks.dashboards.mockResolvedValueOnce([]);
-  const emptyRange = { fixed: false, all: false, objectIds: [], authorId: null };
+  const emptyRange = { all: false, objectIds: [], authorId: null };
   const catalog = [{ id: "app-visible", kind: "native", names: { en: "Visible app" }, descriptions: {},
     rail: "apps", category: "business", sort: 0, icon: "app-window", entry: { path: "/work" },
     scheduleAdapter: null, releaseId: null }];
@@ -1343,7 +1342,7 @@ it("reads registered gallery sources by category and preserves favorites orderin
     app("warehouse", "top", "business", "Warehouse"),
     app("home", "top", "business", "Personal workbench"),
   ];
-  const range = { all: false, fixed: false, authorId: null, objectIds: [allowed, disabled, foreign] };
+  const range = { all: false, authorId: null, objectIds: [allowed, disabled, foreign] };
   const agentFacts = { AGENT: { USE: range } };
   const data = {
     dashboardIds: [],
@@ -1427,7 +1426,7 @@ it("keeps agent directory scopes and exact record grants in the registered batch
     view.objectIds.map(id => ({ ...agent(id), sort_order: 0, editable: false })));
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
-  const range = (...objectIds: string[]) => ({ fixed: false, all: false, authorId: null, objectIds });
+  const range = (...objectIds: string[]) => ({ all: false, authorId: null, objectIds });
   const AGENT = { VIEW: range(readOnlyId, editableId), EDIT: range() };
   const list = { method: "list", result: "panelRecordList", params: {} };
   const facts = { retriever: null, applicationNames: { agents: "Agents", other: "Other application" } };
@@ -1654,7 +1653,7 @@ it("reads AgentDefinition form and createForm from one admitted second batch", a
 it.each([0, 1])("adds the retriever count %i to the visible Workbench definitions in the same batch", async retrievers => {
   const { assistantStore } = await import("../../assistant/store");
   const localCount = vi.spyOn(assistantStore, "countVisibleAgentDefinitions").mockResolvedValue(2);
-  const view = { fixed: false, all: false, authorId: null, objectIds: ["visible-agent"] };
+  const view = { all: false, authorId: null, objectIds: ["visible-agent"] };
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
   mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry }] });
@@ -1682,7 +1681,7 @@ it.each([0, 1])("adds the retriever count %i to the visible Workbench definition
 });
 
 it("counts Node-owned components only using the second call's visibility range", async () => {
-  const range = { fixed: false, all: false, objectIds: ["domain-component-one"], authorId: null };
+  const range = { all: false, objectIds: ["domain-component-one"], authorId: null };
   const ready = { status: "ready" as const, value: { rows: [], total: 2 } };
   const sdk = await import("../../app-builder/sdk");
   const packages = await import("../../component-packages/store");
@@ -3103,7 +3102,7 @@ it("reads application detail with the admitted frame label and preserves masked 
       declaration: { result: "panelRecord" }, params: {}, selection: { typeId: APPLICATION, method: "record", primaryKey: id },
     });
   }
-  const emptyRange = { fixed: false, all: false, objectIds: [], authorId: null };
+  const emptyRange = { all: false, objectIds: [], authorId: null };
   mocks.read.mockResolvedValueOnce({ viewer, results: [
     { status: "ready", payload: detail, visibility: { PANEL: { VIEW: { ...emptyRange, objectIds: [framePanelId] } } } },
     { status: "error", error: "Application unavailable" },
@@ -3173,8 +3172,8 @@ it("labels application panel references with USE or EDIT and expands graph edges
       kindLabel: item.kind === "PANEL" ? "Panel" : "Projection",
       id: item.id,
       name: item.name ?? item.id,
-      fixedDistribution: Boolean(item.fixedDistribution),
-      domainWide: { supported: true, enabled: true, fixedDistribution: false, level: "USE", levelLabel: "Use", statusLabel: "Yes" },
+
+      domainWide: { supported: true, enabled: true, level: "USE", levelLabel: "Use", statusLabel: "Yes" },
       myPermission: { hasAccess: true, level: "EDIT", levelLabel: "Edit" },
     })),
   );
@@ -3185,7 +3184,7 @@ it("labels application panel references with USE or EDIT and expands graph edges
     { method: "referenceGraph", id: primaryKey, result: "panelRecord" },
     { method: "referenceGraph", id: "app-missing", result: "panelRecord" },
   ];
-  const range = (...objectIds: string[]) => ({ fixed: false, all: false, objectIds, authorId: null });
+  const range = (...objectIds: string[]) => ({ all: false, objectIds, authorId: null });
   const PANEL = { USE: range(framePanelId, "panel-use"), VIEW: range(framePanelId, "panel-use", "panel-edit", "panel-child") };
   mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry }] });
   for (const { method, id, result } of cases) {
@@ -3318,14 +3317,14 @@ it("reads registered product panel and projection contents with their original v
       kindLabel: item.kind === "PANEL" ? "Panel" : "Projection",
       id: item.id,
       name: item.name ?? item.id,
-      fixedDistribution: Boolean(item.fixedDistribution),
-      domainWide: { supported: true, enabled: true, fixedDistribution: false, level: "USE", levelLabel: "Use", statusLabel: "Yes" },
+
+      domainWide: { supported: true, enabled: true, level: "USE", levelLabel: "Use", statusLabel: "Yes" },
       myPermission: { hasAccess: true, level: "EDIT", levelLabel: "Edit" },
     })),
   );
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
-  const range = (...objectIds: string[]) => ({ fixed: false, all: false, objectIds, authorId: null });
+  const range = (...objectIds: string[]) => ({ all: false, objectIds, authorId: null });
   const PANEL = { USE: range(parent.id), VIEW: range(parent.id, editable.id, broken.id), EDIT: range(editable.id, broken.id) };
   const PROJECTION = { USE: range(proj.id), EDIT: range("projection-hidden") };
   const cases = [
@@ -3453,14 +3452,14 @@ it("uses registered catalogue owner facts for drafts, grants, record sharing and
       kindLabel: item.kind === "PANEL" ? "Panel" : "Projection",
       id: item.id,
       name: item.name ?? item.id,
-      fixedDistribution: Boolean(item.fixedDistribution),
-      domainWide: { supported: true, enabled: true, fixedDistribution: false, level: "USE", levelLabel: "Use", statusLabel: "Yes" },
+
+      domainWide: { supported: true, enabled: true, level: "USE", levelLabel: "Use", statusLabel: "Yes" },
       myPermission: { hasAccess: true, level: "EDIT", levelLabel: "Edit" },
     })),
   );
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
-  const range = (...objectIds: string[]) => ({ fixed: false, all: false, objectIds, authorId: null });
+  const range = (...objectIds: string[]) => ({ all: false, objectIds, authorId: null });
   const editable = { USE: range(), VIEW: range(panel.id), EDIT: range(panel.id) };
   const usable = { USE: range(panel.id), VIEW: range(panel.id), EDIT: range() };
   const entries = {
@@ -3606,8 +3605,8 @@ it("resolves catalogue author candidates before pagination and searches only the
       kindLabel: item.kind === "PANEL" ? "Panel" : "Projection",
       id: item.id,
       name: item.name ?? item.id,
-      fixedDistribution: Boolean(item.fixedDistribution),
-      domainWide: { supported: true, enabled: true, fixedDistribution: false, level: "USE", levelLabel: "Use", statusLabel: "Yes" },
+
+      domainWide: { supported: true, enabled: true, level: "USE", levelLabel: "Use", statusLabel: "Yes" },
       myPermission: { hasAccess: true, level: "EDIT", levelLabel: "Edit" },
     })),
   );
@@ -3615,7 +3614,7 @@ it("resolves catalogue author candidates before pagination and searches only the
   vi.stubGlobal("fetch", fetch);
   const panelParams = { search: "Ada", scope: "shared", sort: "updated", template: true, size: 1, cursor };
   const projectionParams = { search: "Projection", scope: "mine", componentId: "@ontomato/sdk:ObjectList", objectType: OBJECT_TYPE, size: 1 };
-  const range = (...objectIds: string[]) => ({ fixed: false, all: false, objectIds, authorId: null });
+  const range = (...objectIds: string[]) => ({ all: false, objectIds, authorId: null });
   const use = { VIEW: range(...panelCandidates.map(item => item.id)), EDIT: range(...panelCandidates.map(item => item.id)) };
   const labels = (...options: { id: string; name: string }[]) => ({
     options: options.map(option => ({ ...option, kind: "member" })),
@@ -3680,7 +3679,7 @@ it("describes catalogue panel deletion from admitted management ranges without d
   mocks.currentProduct.mockImplementation(async (_domain, _kind, id) => row(id as string));
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
-  const range = (...objectIds: string[]) => ({ fixed: false, all: false, objectIds, authorId: null });
+  const range = (...objectIds: string[]) => ({ all: false, objectIds, authorId: null });
   const scope = { PANEL: { VIEW: range("readonly", "broken-editable"), EDIT: range("broken-editable") } };
   const opRequest: RegisteredDataRead = { source, memberPath: request.memberPath, operations: true, inputs: {} };
   const ids = ["broken-editable", "readonly", "hidden", "broken-editable"];
@@ -3969,7 +3968,7 @@ it("names admitted application entry rows with same-item USE or EDIT and local d
       params: {},
     });
   }
-  const range = (...objectIds: string[]) => ({ fixed: false, all: false, objectIds, authorId: null });
+  const range = (...objectIds: string[]) => ({ all: false, objectIds, authorId: null });
   const entryAdmissions = {
     overview: { state: "domain", label: "Everyone in domain", domainWide: true, policyNames: [] },
     manage: { state: "policy", label: "Specific policies (1)", domainWide: false, policyNames: ["Ops"] },
@@ -5046,7 +5045,7 @@ it("reads external MCP services using only the batch management approval and AGE
       nextCursor: null,
     };
   });
-  const emptyRange = { fixed: false, authorId: null, objectIds: [], all: false };
+  const emptyRange = { authorId: null, objectIds: [], all: false };
   const approved = (view: ObjectVisibilityRange) => ({
     status: "ready", payload: workbenchManagement.mcpServicesRead.id,
     visibility: { AGENT: { VIEW: view, USE: { ...emptyRange, all: true } } },
@@ -5175,11 +5174,11 @@ it("reads SDK releases and current domain components with only the returned COMP
   });
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
-  const range = { fixed: true, all: false, objectIds: [allowed, foreign], authorId: viewer.userId };
+  const range = { all: false, objectIds: [allowed, foreign], authorId: viewer.userId };
   const response = (use: typeof range) => ({ status: "ready", visibility: { COMPONENT: { USE: use } } });
   const cases = [
     { method: "catalogue", params: { search: " MATCH " }, result: "panelRecordList", response: response(range) },
-    { method: "definition", primaryKey: released, params: {}, result: "platform:SDKComponent/Definition", response: response({ ...range, fixed: false }) },
+    { method: "definition", primaryKey: released, params: {}, result: "platform:SDKComponent/Definition", response: response({ ...range }) },
     { method: "record", primaryKey: allowed, params: {}, result: "panelRecord", response: response(range) },
     ...["dataRows", "configRows", "inputRows", "outputRows", "operationRows"].map(method => ({
       method, primaryKey: authored, params: {}, result: "panelRecordList", response: response(range),
@@ -5414,7 +5413,7 @@ it("describes clearing a detail panel using the current domain's mapping and man
 
 it("reads detail bindings and forms using one batch item's management and panel USE facts", async () => {
   const panel = { id: "private-detail", name: "Private detail", domainId: viewer.domainId, ownerId: "author" };
-  const range = { fixed: false, all: false, objectIds: [], authorId: null };
+  const range = { all: false, objectIds: [], authorId: null };
   const members = ["detailBinding", "detailBindingSummary", "detailPanelForm", "unconfigured", "broken"];
   mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry }] });
   for (const member of members) {

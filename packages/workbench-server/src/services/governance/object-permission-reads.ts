@@ -32,7 +32,6 @@ interface ObjectPermissionTarget {
   id: string;
   name?: string;
   ownerFacts?: { ownerId: string | null; state: "DRAFT" | "PUBLISHED" };
-  fixedDistribution: boolean;
 }
 
 function localizedProductName(definition: Record<string, unknown>, id: string, locale?: string): string {
@@ -55,14 +54,12 @@ async function resolveWorkbenchTargetForDomain(
 ): Promise<ObjectPermissionTarget> {
   if (kind === "PANEL" || kind === "PROJECTION") {
     const row = await loadCurrentProduct(owner.domainId, kind === "PANEL" ? "panel" : "projection", primaryKey);
-    const fixedDistribution = row.domainId === null;
     const def = row.definition && typeof row.definition === "object" ? row.definition as Record<string, unknown> : {};
     return {
       kind,
       id: primaryKey,
       name: localizedProductName(def, primaryKey, locale),
       ownerFacts: { ownerId: row.ownerId, state: "PUBLISHED" },
-      fixedDistribution,
     };
   }
   if (kind === "COMPONENT") {
@@ -72,7 +69,6 @@ async function resolveWorkbenchTargetForDomain(
         id: primaryKey,
         name: primaryKey,
         ownerFacts: { ownerId: null, state: "PUBLISHED" },
-        fixedDistribution: true,
       };
     }
     const row = await findDomainComponent(owner.domainId, primaryKey);
@@ -82,7 +78,6 @@ async function resolveWorkbenchTargetForDomain(
       id: primaryKey,
       name: localizedProductName(row.definition ?? {}, primaryKey, locale),
       ownerFacts: { ownerId: row.ownerId, state: "PUBLISHED" },
-      fixedDistribution: false,
     };
   }
   validateAgentDefinitionId(primaryKey);
@@ -91,7 +86,6 @@ async function resolveWorkbenchTargetForDomain(
       kind: "AGENT",
       id: primaryKey,
       ownerFacts: { ownerId: null, state: "PUBLISHED" },
-      fixedDistribution: false,
     };
   }
   const agent = await assistantStore.agent(primaryKey, owner);
@@ -100,7 +94,6 @@ async function resolveWorkbenchTargetForDomain(
     id: primaryKey,
     name: assistantName(agent, locale) || primaryKey,
     ownerFacts: { ownerId: agent.owner_id, state: "PUBLISHED" },
-    fixedDistribution: false,
   };
 }
 
@@ -124,14 +117,7 @@ export const governanceCompositeWrites: OwnerOperationCalls["writes"] = {
         parsed.kind as "PANEL" | "PROJECTION" | "COMPONENT" | "AGENT",
         parsed.id,
       );
-      if (resolved.fixedDistribution) {
-        throw new HttpError(
-          400,
-          "Platform built-in definitions have fixed distribution and cannot be changed.",
-          "OBJECT_PERMISSION_CHANGE_REFUSED",
-        );
-      }
-      body = { ...parsed, ownerFacts: resolved.ownerFacts, fixedDistribution: resolved.fixedDistribution };
+      body = { ...parsed, ownerFacts: resolved.ownerFacts };
     }
     const response = await backendPost(
       "permissionPolicies.changeObjectPermission",
@@ -210,7 +196,6 @@ function registerObjectPermissionRead(
           id: target.id,
           ...(target.name !== undefined && { name: target.name }),
           ...(target.ownerFacts !== undefined && { ownerFacts: target.ownerFacts }),
-          fixedDistribution: target.fixedDistribution,
         },
       },
       async present(payload): Promise<ObjectPermissionDetail> {
@@ -240,7 +225,6 @@ function javaObjectTarget(kind: ObjectPermissionKind) {
   return ({ selection }: RegisteredDataReadContext): ObjectPermissionTarget => ({
     kind,
     id: selection.primaryKey!,
-    fixedDistribution: false,
   });
 }
 

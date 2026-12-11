@@ -352,7 +352,7 @@ it.each(["accepted", "refused", "automatic agent"])("uses separate diagnosis ses
   const ops = readBuiltinApplication("operations");
   vi.spyOn(await import("../java-panel-reads"), "readViaJava").mockResolvedValue({ viewer: owner, results: [{
     status: "ready", payload: [{ ...ops, ...ops.declaration, releaseId: null, entryPaths: ["/ops/diagnosis"] }],
-    visibility: { AGENT: { USE: { fixed: false, all: false, objectIds: [doctor.id], authorId: null } } },
+    visibility: { AGENT: { USE: { all: false, objectIds: [doctor.id], authorId: null } } },
   }] });
   const automatic = result === "automatic agent";
   if (automatic) vi.mocked(RuntimeClient.prototype.run).mockResolvedValueOnce(runningSnapshot(sessionId));

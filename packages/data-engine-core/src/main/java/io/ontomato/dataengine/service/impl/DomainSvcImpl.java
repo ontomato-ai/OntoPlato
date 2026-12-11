@@ -33,7 +33,6 @@ import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.FunctionReExplainJobService;
 import io.ontomato.dataengine.service.QueryJobService;
-import io.ontomato.dataengine.productstorage.PresetAgentInitializer;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import io.ontomato.dataengine.service.authorization.ApplicationEntryPolicies;
 import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
@@ -62,7 +61,6 @@ public class DomainSvcImpl {
     private final io.ontomato.dataengine.service.sys.impl.DomainMembershipSvc memberships;
     private final io.ontomato.dataengine.dao.sys.SysDomainMembershipDao membershipDao;
     
-    private final PresetAgentInitializer presetAgentInitializer;
     private final PresetAgentPolicies presetPolicies;
     private final ApplicationEntryPolicies entryPolicies;
 
@@ -163,7 +161,6 @@ public class DomainSvcImpl {
                 rolePostRltDao.insert(SysRolePostRlt.builder()
                         .roleId(userRoleId).postId(dataPostId).postType(PolicyTypes.BUSINESS_DATA).build());
 
-                // Initialize default object grants before preset agents so administrator preset grants reuse the admin object policy.
                 entryPolicies.initializeDomain(id, userRoleId, adminRoleId);
                 presetPolicies.initialize(id, List.of(OntologyAgentStore.RETRIEVER));
                 return id;
@@ -178,7 +175,6 @@ public class DomainSvcImpl {
 
         episteme.initializeDomain(domainId);
 
-        presetAgentInitializer.initializeDomain(domainId);
         if (praxisDomainProvisioner != null) {
             praxisDomainProvisioner.provisionAsync(domainId);
         }

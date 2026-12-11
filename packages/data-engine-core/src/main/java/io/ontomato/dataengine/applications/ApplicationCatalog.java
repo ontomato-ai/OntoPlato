@@ -21,6 +21,7 @@ import java.time.format.DateTimeParseException;
 import io.ontomato.dataengine.service.QueryGrantService;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.EntryOpeningResult;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
+import io.ontomato.dataengine.service.authorization.ObjectSave;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.*;
 import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory;
 import io.ontomato.dataengine.service.OwnerRefusal;
@@ -1074,7 +1075,7 @@ public class ApplicationCatalog {
                 var ranges = authorization.readObjectRanges(panelContext(), Kind.PANEL, Set.of(Verb.USE));
                 panelUseRange = ranges == null ? null : ranges.get(Verb.USE);
                 if (panelUseRange == null) {
-                    panelUseRange = new ObjectVisibilityRange(false, null, Set.of(), false);
+                    panelUseRange = new ObjectVisibilityRange(null, Set.of(), false);
                 }
             }
             return panelUseRange;
@@ -1084,12 +1085,11 @@ public class ApplicationCatalog {
             if (actor.domainId() == null || apps.isEmpty()) return;
             var missing = new LinkedHashSet<String>();
             for (var app : apps) {
-                if (!inDomainId(app, actor.domainId()) || !hasPanelUseRegistration(app)) continue;
-                var frameId = entryFramePanelId(app);
-                if (frameId != null && !panelCache.containsKey(frameId)) missing.add(frameId);
+                if (!inDomainId(app, actor.domainId())) continue;
                 for (var use : actualEntries(app, pageKeys)) {
-                    var contentId = contentPanelIdFor(use);
-                    if (contentId != null && !panelCache.containsKey(contentId)) missing.add(contentId);
+                    for (var panelId : entryPanels(app, use, null).ids()) {
+                        if (!panelCache.containsKey(panelId)) missing.add(panelId);
+                    }
                 }
             }
             if (missing.isEmpty()) return;
@@ -1108,7 +1108,7 @@ public class ApplicationCatalog {
             if (cached.isEmpty()) return PanelDecision.UNAVAILABLE;
             var panel = cached.get();
             boolean inScope = panel.builtin() || Objects.equals(panel.domainId(), actor.domainId());
-            boolean usable = inScope && panelUseRange().admits(panel.builtin(), panel.id(), panel.ownerId());
+            boolean usable = inScope && panelUseRange().admits(panel.id(), panel.ownerId());
             return usable ? PanelDecision.ALLOWED : PanelDecision.FORBIDDEN;
         }
 
@@ -1164,10 +1164,26 @@ public class ApplicationCatalog {
         return entries;
     }
 
-    private static String contentPanelIdFor(ApplicationPanelUse use) {
-        if (use.panelEntry()) return use.panelId();
-        if (use.frameConversationEntry()) return BuiltinProductIds.PLATFORM_CONVERSATION_PANEL_ID;
-        return null;
+    record EntryPanels(String frame, String content) {
+        List<String> ids() {
+            if (frame == null) return List.of();
+            return content == null || frame.equals(content) ? List.of(frame) : List.of(frame, content);
+        }
+    }
+
+    static EntryPanels entryPanels(JSONObject app, ApplicationPanelUse use, String contentOverride) {
+        return entryPanels(admissionFrameId(app), use, contentOverride);
+    }
+
+    static String admissionFrameId(JSONObject app) {
+        return hasPanelUseRegistration(app) ? entryFramePanelId(app) : null;
+    }
+
+    static EntryPanels entryPanels(String frame, ApplicationPanelUse use, String contentOverride) {
+        if (frame == null) return new EntryPanels(null, null);
+        var content = use.panelEntry() ? use.panelId()
+            : use.frameConversationEntry() ? BuiltinProductIds.PLATFORM_CONVERSATION_PANEL_ID : null;
+        return new EntryPanels(frame, contentOverride == null ? content : contentOverride);
     }
 
     /** Single owner determination of whether the current reader can open one application entry. */
@@ -1185,20 +1201,10 @@ public class ApplicationCatalog {
         if (!enter.allowed()) {
             return EntryOpenDecision.forbidden(enter.code(), enter.reason());
         }
-        if (!hasPanelUseRegistration(app)) {
-            return EntryOpenDecision.ALLOWED;
-        }
-        var frameDecision = subject.panelDecision(entryFramePanelId(app));
-        if (frameDecision != PanelDecision.ALLOWED) {
-            return frameDecision == PanelDecision.UNAVAILABLE
-                ? EntryOpenDecision.unavailable("PRODUCT_UNAVAILABLE", "Current product definition not found")
-                : EntryOpenDecision.forbidden("OBJECT_FORBIDDEN", "The panel cannot be used");
-        }
-        var contentPanelId = contentPanelOverride != null ? contentPanelOverride : contentPanelIdFor(use);
-        if (contentPanelId != null) {
-            var contentDecision = subject.panelDecision(contentPanelId);
-            if (contentDecision != PanelDecision.ALLOWED) {
-                return contentDecision == PanelDecision.UNAVAILABLE
+        for (var panelId : entryPanels(app, use, contentPanelOverride).ids()) {
+            var decision = subject.panelDecision(panelId);
+            if (decision != PanelDecision.ALLOWED) {
+                return decision == PanelDecision.UNAVAILABLE
                     ? EntryOpenDecision.unavailable("PRODUCT_UNAVAILABLE", "Current product definition not found")
                     : EntryOpenDecision.forbidden("OBJECT_FORBIDDEN", "The panel cannot be used");
             }
@@ -1919,6 +1925,8 @@ public class ApplicationCatalog {
         var settings = new PanelSettings(body.framePanelId(), body.theme(), body.delivery());
         validatePanelSettings(settings);
         var subject = new ApplicationSubject(user);
+        var save = authorization.decide(subject.context(), ObjectSave.request(Kind.APPLICATION));
+        if (!save.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, save.reason());
         existing.ifPresent(subject::requireEdit);
         return transactions.execute(tx -> {
             lockCatalog();

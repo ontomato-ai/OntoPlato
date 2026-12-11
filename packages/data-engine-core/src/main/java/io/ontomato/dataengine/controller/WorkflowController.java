@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.service.authorization.ObjectSave;
 import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 
@@ -278,6 +279,7 @@ public class WorkflowController {
         return null;
     }
 
+    @ManagementEndpoint(value = ObjectSave.WORKFLOW, enforced = false)
     @PostMapping("/workflow/save")
     @ResponseBody
     public JSONObject save(@RequestBody JSONObject param) {
@@ -303,6 +305,7 @@ public class WorkflowController {
         return ret;
     }
 
+    @ManagementEndpoint(value = ObjectSave.WORKFLOW, enforced = false)
     @PostMapping(WorkflowPanelOperations.SAVE_PATH)
     public JSONObject savePanel(@RequestBody JSONObject values) {
         return save(WorkflowPanelForm.definitionForSave(values));
@@ -474,7 +477,7 @@ public class WorkflowController {
                 JSONObject item = new JSONObject();
                 item.put("roleId", role.roleId());
                 item.put("roleCode", role.roleCode());
-                item.put("managementGroups", JSONArray.from(role.managementGroups()));
+                item.put("managementOperations", JSONArray.from(role.managementOperations()));
                 item.put("canCreateWorkflow", role.canCreateWorkflow());
                 item.put("managementRole", role.managementRole());
                 data.add(item);

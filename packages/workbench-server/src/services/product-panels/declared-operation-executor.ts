@@ -60,11 +60,6 @@ function normalizeInput(input: RuntimeJsonObject, fields: readonly string[]) {
   return values;
 }
 
-function managementPermissions(permission: DeclaredOperation["permission"]) {
-  const required = typeof permission === "string" ? [permission] : permission;
-  // Management IDs use the dotted vocabulary; object verbs and domain creation are checked by their own owners.
-  return required.filter(id => /^[a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+$/u.test(id));
-}
 
 function declaredAvailability(operation: BoundOperation): PanelOperationAvailability | undefined {
   const { availability, objectType: type, id } = operation;
@@ -668,7 +663,7 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
     binding: operation.kind === "form.save" && operation.formBinding !== "operation"
       ? { kind: "PlatformObjectType" as const, id: operation.objectType }
       : { kind: "PlatformOperation" as const, id: operation.id },
-    managementPermissions: managementPermissions(operation.permission),
+    managementPermissions: operation.requiredManagement,
     availability: special?.availability ?? declaredAvailability(operation),
     inputForm: operation.inputForm ? declaredInputForm(operation) : undefined,
     ...(operation.fields && { describeLocalInputSchema: (locale?: string) => fieldDescription(operation, locale) }),

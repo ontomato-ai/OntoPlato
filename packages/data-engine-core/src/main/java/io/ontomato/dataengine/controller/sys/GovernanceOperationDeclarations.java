@@ -293,7 +293,7 @@ public final class GovernanceOperationDeclarations {
     private static JSONObject operation(Owner owner, String id, String kind, String effect, JSONObject target,
             Object permission, JSONObject inputSchema, JSONObject resultSchema) {
         return of("id", id, "objectType", owner.type(), "labelKey", owner.label("operations." + id.substring(id.lastIndexOf('.') + 1)),
-                "kind", kind, "effect", effect, "target", target, "batch", false, "permission", permission,
+                "kind", kind, "effect", effect, "target", target, "batch", false, "requiredManagement", permission,
                 "inputSchema", inputSchema, "resultSchema", resultSchema, "requestErrorKey", error("ownerRequestFailed"));
     }
 

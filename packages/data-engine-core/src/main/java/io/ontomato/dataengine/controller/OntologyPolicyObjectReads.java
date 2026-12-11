@@ -55,7 +55,7 @@ class OntologyPolicyObjectReads {
         });
     }
 
-    record PolicyFacts(List<Name> names, List<AuthorizationPolicyGovernanceController.PolicyCreateKind> createKinds) {}
+    record PolicyFacts(List<Name> names) {}
 
     @Bean
     WorkbenchPanelRead ontologyObjectGrantPolicies(MemberPermissionPolicyDirectory policies, ManagementRequestAccess management) {
@@ -67,10 +67,7 @@ class OntologyPolicyObjectReads {
                     .map(ObjectGrant::policyId).collect(Collectors.toSet());
             var names = scope.outgoing() ? List.<Name>of() : policies.policyNamesInDomain(domain, ids).stream()
                     .map(policy -> new Name(policy.id(), policy.name(), null)).toList();
-            var createKinds = store.policyCreateGrants(domain, ids, KINDS).stream()
-                    .map(grant -> new AuthorizationPolicyGovernanceController.PolicyCreateKind(grant.policyId(), grant.target().kind()))
-                    .distinct().toList();
-            return new PolicyFacts(names, createKinds);
+            return new PolicyFacts(names);
         });
     }
 

@@ -439,7 +439,7 @@ beforeAll(async () => {
   app.post("/authorization/objects/decide-batch", (req, res) => {
     expect(req.header("tk")).toBe("pilot-reader");
     res.json(agentObjectDecisions(req.body, request =>
-      "create" in request ? state.allowAgentCreation : request.target.domainId === "pilot" &&
+      "save" in request ? state.allowAgentCreation : request.target.domainId === "pilot" &&
         request.target.id === agentId && allowsAgentVerb(request.verb)));
   });
   app.post("/authorization/objects/read-ranges", (req, res) => {
@@ -448,13 +448,13 @@ beforeAll(async () => {
     const { kind, verbs } = req.body as { kind: string; verbs: string[] };
     if (kind === "COMPONENT") {
       expect(verbs).toEqual(["USE"]);
-      res.json({ ranges: { USE: { fixed: true, authorId: null, objectIds: [], all: false } } });
+      res.json({ ranges: { USE: { authorId: null, objectIds: [], all: false } } });
       return;
     }
     expect(kind).toBe("AGENT");
     res.json({ ranges: Object.fromEntries(verbs.map(verb => {
       expect(["VIEW", "EDIT", "USE"]).toContain(verb);
-      return [verb, { fixed: false, authorId: null, objectIds: allowsAgentVerb(verb) ? [agentId] : [], all: false }];
+      return [verb, { authorId: null, objectIds: allowsAgentVerb(verb) ? [agentId] : [], all: false }];
     })) });
   });
   app.post("/product-governance/service-authentication", (_req, res) => res.json({ grants: [] }));

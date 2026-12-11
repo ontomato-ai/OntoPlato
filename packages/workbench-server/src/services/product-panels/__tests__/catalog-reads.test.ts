@@ -170,9 +170,9 @@ beforeEach(() => {
     return { deleted: [{ kind: request.kind, id: request.id, revision: 1 }], retainedProjectionIdsWithoutEdit: [] };
   });
   mocks.ranges.mockReset().mockResolvedValue({
-    USE: { fixed: true, authorId: null, objectIds: grantedIds.use, all: false },
-    VIEW: { fixed: true, authorId: owner.userId, objectIds: [...grantedIds.use, ...grantedIds.edit], all: false },
-    EDIT: { fixed: false, authorId: owner.userId, objectIds: grantedIds.edit, all: false },
+    USE: { authorId: null, objectIds: grantedIds.use, all: false },
+    VIEW: { authorId: owner.userId, objectIds: [...grantedIds.use, ...grantedIds.edit], all: false },
+    EDIT: { authorId: owner.userId, objectIds: grantedIds.edit, all: false },
   });
   mocks.decide.mockReset().mockImplementation(async (requests: ObjectDecisionRequest[], caller) => {
     expect(caller).toEqual(credentials);
@@ -256,8 +256,8 @@ it("applies projection EDIT grants for page annotations without expanding visibl
   rows.set(`projection:${editOnlyRow.id}`, editOnlyRow);
   const edit = [visibleRow.id, editOnlyRow.id];
   mocks.ranges.mockResolvedValueOnce({
-    USE: { fixed: true, authorId: null, objectIds: [visibleRow.id], all: false },
-    EDIT: { fixed: false, authorId: null, objectIds: edit, all: false },
+    USE: { authorId: null, objectIds: [visibleRow.id], all: false },
+    EDIT: { authorId: null, objectIds: edit, all: false },
   });
   await expect(listCurrentProducts(owner, credentials, "projection", { q: "", scope: "all", sort: "name", limit: 20, componentId }))
     .resolves.toMatchObject({ items: [{ id: visibleRow.id, componentId, editable: true }], total: 1 });
@@ -277,7 +277,7 @@ it("requests only USE for panel picker options and projection facets", async () 
     createdAt: new Date("2026-11-23"), updatedAt: new Date("2026-11-24"),
   });
   mocks.ranges.mockResolvedValueOnce({
-    USE: { fixed: true, authorId: owner.userId, objectIds: [], all: false },
+    USE: { authorId: owner.userId, objectIds: [], all: false },
   });
   await expect(listProjectionFilterFacets(owner, credentials)).resolves.toMatchObject({ componentIds: ["@ontomato/sdk:ObjectList"] });
   expect(mocks.ranges).toHaveBeenCalledWith("PROJECTION", ["USE"], credentials);
@@ -308,9 +308,9 @@ it("preserves picker options and uses the admitted range without another authori
   ]);
   const allUseIds = [...earlierIds, panel.id];
   const ranges = {
-    USE: { fixed: true, authorId: null, objectIds: allUseIds, all: false },
-    VIEW: { fixed: true, authorId: owner.userId, objectIds: [...allUseIds, ...grantedIds.edit], all: false },
-    EDIT: { fixed: false, authorId: owner.userId, objectIds: grantedIds.edit, all: false },
+    USE: { authorId: null, objectIds: allUseIds, all: false },
+    VIEW: { authorId: owner.userId, objectIds: [...allUseIds, ...grantedIds.edit], all: false },
+    EDIT: { authorId: owner.userId, objectIds: grantedIds.edit, all: false },
   };
   mocks.ranges.mockResolvedValue(ranges);
   const legacy = await adapter.options(keyword, page);
@@ -358,9 +358,9 @@ it("allows the author to confirm and delete a broken panel after its Grants are 
   const target = { kind: "object", objectType: PRODUCT_PANEL, primaryKey: "author-panel" } as const;
   // The reader's panel ranges come with the page's read; the stored panels are judged within them.
   const ranges = {
-    USE: { fixed: true, authorId: null, objectIds: grantedIds.use, all: false },
-    VIEW: { fixed: true, authorId: owner.userId, objectIds: [...grantedIds.use, ...grantedIds.edit], all: false },
-    EDIT: { fixed: false, authorId: owner.userId, objectIds: grantedIds.edit, all: false },
+    USE: { authorId: null, objectIds: grantedIds.use, all: false },
+    VIEW: { authorId: owner.userId, objectIds: [...grantedIds.use, ...grantedIds.edit], all: false },
+    EDIT: { authorId: owner.userId, objectIds: grantedIds.edit, all: false },
   };
   const { refusals, reads } = await refusalsOf(operation, [target, { ...target, primaryKey: "reader-panel" }],
     () => ready(undefined, { PANEL: ranges }), { context: { ...actor, locale: "en" } });
@@ -620,8 +620,8 @@ it("filters standaloneOnly projections via the save-time member check, keeping u
     });
   }
   mocks.ranges.mockResolvedValueOnce({
-    USE: { fixed: true, authorId: owner.userId, objectIds: [], all: false },
-    EDIT: { fixed: false, authorId: owner.userId, objectIds: [], all: false },
+    USE: { authorId: owner.userId, objectIds: [], all: false },
+    EDIT: { authorId: owner.userId, objectIds: [], all: false },
   });
 
   const page = await listCurrentProducts(owner, credentials, "projection", {

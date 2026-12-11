@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.service.authorization.ObjectSave;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
@@ -10,7 +11,6 @@ import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
-import io.ontomato.dataengine.service.authorization.AuthorizationService.Create;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.ObjectAccess;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.DefinitionState;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
@@ -340,7 +340,7 @@ public class ModelSettingsController {
   WorkbenchPanelRead agentDefinitionPanelCreateForm(AuthorizationService authorization, AuthorizationPolicies policies,
       AgentExecutionSettings execution, ChatModelChoices choices) {
     return new WorkbenchPanelRead("platform:AgentDefinition", "createForm", (subject, parameters) -> {
-      var create = authorization.decide(subject, new Create(Kind.AGENT));
+      var create = authorization.decide(subject, ObjectSave.request(Kind.AGENT));
       if (!create.allowed()) throw new AgentHttpException(403, create.code(), create.reason());
       var copy = GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag());
       var facts = JSONObject.of("canSetExecutionUser", subject.roles().administrator(),

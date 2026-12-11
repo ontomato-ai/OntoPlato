@@ -520,7 +520,7 @@ public class DomainIdentityContractTest {
                     posts.proxy(SysPostDao.class), null, rolePosts.proxy(SysRolePostRltDao.class), null);
             domainSvc = new DomainSvcImpl(domains.proxy(SysDomainDao.class), userDao, roleDao, postSvc,
                     rolePosts.proxy(SysRolePostRltDao.class), roleUsers.proxy(SysRoleUserRltDao.class),
-                    inMemoryCleaner, memberships, memberDao, presetAgentInitializer,
+                    inMemoryCleaner, memberships, memberDao,
                     new PresetAgentPolicies(authorizationStore, presetRoles),
                     entryPolicies);
             field(domainSvc, "adminService", admin);

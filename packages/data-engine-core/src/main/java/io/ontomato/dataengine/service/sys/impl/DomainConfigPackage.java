@@ -46,10 +46,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 public record DomainConfigPackage(String sourceDomain, boolean backup, List<Member> members, Map<DomainDataTable, List<Row>> tables) {
     static final String FORMAT = "ontomato-domain-config";
-    static final int VERSION = 4;
-    /** 5.0 packages: everything of the current format except derived user attribute definitions, which 5.0 had none of. */
-    static final int VERSION_WITHOUT_ATTRIBUTE_SOURCES = 3;
-    private static final String LEGACY_MANAGEMENT_OPERATION_TABLE = "management_policy_operation";
+    static final int VERSION = 5;
     static final String RETAINED_TARGET = "retained_asset_target";
     private static final Pattern VERSION_419 = Pattern.compile("^[vV]?4\\.1\\.9(?:[-+].*)?$");
 
@@ -86,7 +83,7 @@ public record DomainConfigPackage(String sourceDomain, boolean backup, List<Memb
             throw invalid("en".equals(locale.getLanguage())
                     ? "Version 2 configuration packages must be exported again with the new version."
                     : "不支持导入 v2 配置包，请用新版重新导出。");
-        if (!integerEquals(version, VERSION) && !integerEquals(version, VERSION_WITHOUT_ATTRIBUTE_SOURCES))
+        if (!integerEquals(version, VERSION))
             throw invalid("Unsupported configuration package format version");
         if (!source.isMissingNode() && (!source.isTextual() || source.textValue().isBlank()))
             throw invalid("Invalid sourceProductVersion");
@@ -104,32 +101,23 @@ public record DomainConfigPackage(String sourceDomain, boolean backup, List<Memb
         if (source == null || source.isEmpty()) throw invalid("Invalid package domain.id");
         boolean backup = backup(bundle.path("kind").textValue());
         if (backup && !source.equals(target)) throw invalid("A backup can only be restored to its original domain");
-        Set<DomainDataTable> absent = integerEquals(bundle.path("formatVersion"), VERSION_WITHOUT_ATTRIBUTE_SOURCES)
-                ? Set.of(SYS_PERMISSION_ATTR_SOURCE) : Set.of();
-        JsonNode bundleTables = bundle.path("tables");
-        if (bundleTables.isObject() && bundleTables.has(LEGACY_MANAGEMENT_OPERATION_TABLE)) {
-            throw invalid(GovernancePanelCopy.of(locale.toLanguageTag())
-                    .get("domainConfig.error.legacyManagementPolicyOperation"));
-        }
-        var tables = parseTables(bundleTables, source, backup, absent);
-        requireTableSet(expectedTables, Set.of());
+        var tables = parseTables(bundle.path("tables"), source, backup);
+        requireTableSet(expectedTables);
         var members = parseMembers(bundle.path("users"));
         return new DomainConfigPackage(source, backup, members, tables);
     }
 
-    /** The input holds exactly the package tables except the {@code absent} ones of an older format. */
-    private static void requireTableSet(JsonNode input, Set<DomainDataTable> absent) {
+    private static void requireTableSet(JsonNode input) {
         if (input == null || !input.isObject()
-                || input.size() != DomainDataTable.CONFIG_PACKAGE_TABLES.size() - absent.size())
+                || input.size() != DomainDataTable.CONFIG_PACKAGE_TABLES.size())
             throw invalid("Incomplete or unknown table set");
         for (DomainDataTable table : DomainDataTable.CONFIG_PACKAGE_TABLES)
-            if (!absent.contains(table) && !input.path(table.key()).isArray()) throw invalid("Missing table " + table.key());
+            if (!input.path(table.key()).isArray()) throw invalid("Missing table " + table.key());
     }
 
-    /** Tables an older format does not carry are read as empty: that format had no rows of them. */
     private static Map<DomainDataTable, List<Row>> parseTables(
-            JsonNode input, String domain, boolean backup, Set<DomainDataTable> absent) {
-        requireTableSet(input, absent);
+            JsonNode input, String domain, boolean backup) {
+        requireTableSet(input);
         Map<DomainDataTable, List<Row>> tables = new EnumMap<>(DomainDataTable.class);
         for (DomainDataTable table : DomainDataTable.CONFIG_PACKAGE_TABLES) {
             List<Row> rows = new ArrayList<>();

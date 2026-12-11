@@ -125,7 +125,7 @@ class RoleAndUserGovernancePanelTest {
 
     private final RoleGovernancePanelSvc rolePanelSvc = new RoleGovernancePanelSvc(
             roleSvc, roleDao, roleUserDao, rolePostDao, orgRoleGrantDao,
-            membershipDao, userDao, postDao, transactions, managementOperations,
+            membershipDao, userDao, postDao, transactions, authorizationPolicies,
             workflowStepGrantDao, workflowDao, authorizationStore, dataPermissionDao,
             objectForm, adminService, objectPermissionService);
 
@@ -453,7 +453,7 @@ class RoleAndUserGovernancePanelTest {
                 SysRolePostRlt.builder().roleId("r-analyst").postId("p-obj").build()));
         when(roleDao.getByIds(any())).thenReturn(List.of(adminRole));
         when(dataPermissionDao.queryList(any())).thenReturn(List.of(dataRule("p-data")));
-        when(authorizationStore.countManagementGroupsByPolicy(eq(DOMAIN), any())).thenReturn(Map.of("p-mgmt", 12L));
+        when(authorizationStore.countManagementOperationsByPolicy(eq(DOMAIN), any())).thenReturn(Map.of("p-mgmt", 12L));
         when(authorizationStore.policyObjectGrants(DOMAIN, "p-obj")).thenReturn(List.of(
                 new AuthorizationTypes.ObjectGrant("p-obj", new AuthorizationTypes.ObjectTarget(DOMAIN, AuthorizationTypes.Kind.ENTRY, "e-1"), AuthorizationTypes.Verb.USE, null),
                 new AuthorizationTypes.ObjectGrant("p-obj", new AuthorizationTypes.ObjectTarget(DOMAIN, AuthorizationTypes.Kind.PANEL, "pan-1"), AuthorizationTypes.Verb.USE, null),
@@ -615,7 +615,7 @@ class RoleAndUserGovernancePanelTest {
                 dataPermission, List.of(), Map.of(), Map.of(), Map.of()));
         when(authorizationPolicies.subjectAttribution(DOMAIN, member)).thenReturn(
                 new AuthorizationTypes.SubjectAttribution(false, List.of(new AuthorizationTypes.PolicyAttribution(
-                        "p-trigger", List.of("r-analyst"), Map.of(), List.of(grant)))));
+                        "p-trigger", List.of("r-analyst"), Set.of(), List.of(grant)))));
 
         var trigger = mock(Trigger.class);
         when(trigger.id()).thenReturn("trigger-nightly");
@@ -671,8 +671,8 @@ class RoleAndUserGovernancePanelTest {
         when(authorizationStore.policies(DOMAIN, Set.of("r-admin"))).thenReturn(List.of());
         when(authorizationStore.policies(DOMAIN, Set.of("r-member"))).thenReturn(List.of(
                 new AuthorizationTypes.PolicyRef("r-member", "p-member-default", AuthorizationTypes.PolicyKind.OBJECT)));
-        when(authorizationStore.managementGroups(DOMAIN, Set.of("p-mgmt")))
-                .thenReturn(Map.of("authorization", ManagementOperations.Access.READ));
+        when(authorizationStore.managementOperations(DOMAIN, Set.of("p-mgmt")))
+                .thenReturn(Set.of(AuthorizationPolicies.READ));
         when(authorizationStore.policyObjectGrants(DOMAIN, "p-obj"))
                 .thenReturn(List.of(entryGrant, panelGrant, actionGrant));
         when(authorizationStore.policyObjectGrants(DOMAIN, "p-member-default"))
@@ -797,8 +797,8 @@ class RoleAndUserGovernancePanelTest {
         when(userPermissionSvc.getEffectivePermissionView("u-alice", DOMAIN)).thenReturn(effectiveView);
         when(authorizationPolicies.subjectAttribution(DOMAIN, "u-alice")).thenReturn(
                 new AuthorizationTypes.SubjectAttribution(false, List.of(
-                        new AuthorizationTypes.PolicyAttribution("p-obj", List.of("r-analyst"), Map.of(), List.of(entryGrant, panelGrant)),
-                        new AuthorizationTypes.PolicyAttribution("p-member-default", List.of("r-member"), Map.of(), List.of(memberEntryGrant)))));
+                        new AuthorizationTypes.PolicyAttribution("p-obj", List.of("r-analyst"), Set.of(), List.of(entryGrant, panelGrant)),
+                        new AuthorizationTypes.PolicyAttribution("p-member-default", List.of("r-member"), Set.of(), List.of(memberEntryGrant)))));
 
         JSONObject memberCounts = userPanelSvc.effectiveAccessCounts(DOMAIN, "u-alice", COPY);
         assertEquals(2L, memberCounts.getJSONObject("outputs").getLongValue("entryCount"));
@@ -839,9 +839,9 @@ class RoleAndUserGovernancePanelTest {
                         io.ontomato.dataengine.bean.workflow.GrantScope.Kind.self_organization, "Order", "dept"));
         when(authorizationPolicies.subjectAttribution(DOMAIN, "u-alice")).thenReturn(
                 new AuthorizationTypes.SubjectAttribution(false, List.of(
-                        new AuthorizationTypes.PolicyAttribution("p-obj", List.of("r-analyst"), Map.of(),
+                        new AuthorizationTypes.PolicyAttribution("p-obj", List.of("r-analyst"), Set.of(),
                                 List.of(entryGrant, panelGrant, legacyTriggerView, orgActionGrant)),
-                        new AuthorizationTypes.PolicyAttribution("p-member-default", List.of("r-member"), Map.of(),
+                        new AuthorizationTypes.PolicyAttribution("p-member-default", List.of("r-member"), Set.of(),
                                 List.of(memberEntryGrant)))));
         when(objectPermissionService.resolveMemberSubject(DOMAIN, "u-alice")).thenReturn(
                 new SubjectContext(

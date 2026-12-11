@@ -9,7 +9,7 @@ public final class AuthorizationTypes {
     private AuthorizationTypes() {}
 
     public enum Kind { ENTRY, PANEL, PROJECTION, COMPONENT, AGENT, ACTION, METRIC, READ_FUNCTION, APPLICATION, WORKFLOW, WRITE_FUNCTION, TRIGGER, SKILL }
-    public enum Verb { ENTER, USE, VIEW, EDIT, CREATE, EXECUTE }
+    public enum Verb { ENTER, USE, VIEW, EDIT, EXECUTE }
     public enum PolicyKind { OBJECT, MANAGEMENT }
     public enum DefinitionState { DRAFT, PUBLISHED }
 
@@ -29,11 +29,9 @@ public final class AuthorizationTypes {
 
     public record ObjectGrant(String policyId, ObjectTarget target, Verb verb, GrantScope scope) {}
 
-    public record ManagementGroupGrant(String groupId, ManagementOperations.Access access) {}
-
     /** What one policy brings to a subject, with the roles that carry the policy. */
     public record PolicyAttribution(String policyId, List<String> roleIds,
-                                    Map<String, ManagementOperations.Access> managementGroups,
+                                    Set<String> managementOperations,
                                     List<ObjectGrant> objectGrants) {}
 
     /**

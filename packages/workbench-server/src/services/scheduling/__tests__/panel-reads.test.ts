@@ -70,7 +70,7 @@ it("presents the registered trigger catalogue from the task owner and admitted a
   const access = {
     status: "ready" as const,
     payload: { inspection: { allowed: false, reason: "Inspection refused" }, caseSets: { allowed: true } },
-    visibility: { AGENT: { USE: { fixed: false, all: false, authorId: null, objectIds: [] } } },
+    visibility: { AGENT: { USE: { all: false, authorId: null, objectIds: [] } } },
   };
   const { value } = unwrapReadDirective(await plan.present(owner, [
     { status: "ready", payload: [rowFacts(task)] },
@@ -100,7 +100,7 @@ function triggerFormFacts(agentIds: readonly string[] = []): [JavaPanelReadResul
     { status: "ready", payload: { actions: [{ id: "post", name: "Post orders", description: null }], workflows: [] } },
     { status: "ready", payload: catalogue.data.map(app => app.id === "agents" ? { ...app, scheduleAdapter: "java:agents" } : app) },
     { status: "ready", payload: { inspection: { allowed: true }, caseSets: { allowed: false, reason: "Case sets refused" } },
-      visibility: { AGENT: { USE: { fixed: false, all: false, authorId: null, objectIds: [...agentIds] } } } },
+      visibility: { AGENT: { USE: { all: false, authorId: null, objectIds: [...agentIds] } } } },
   ];
 }
 

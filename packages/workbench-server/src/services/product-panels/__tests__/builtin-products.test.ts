@@ -13,10 +13,6 @@ const { query } = vi.hoisted(() => ({ query: vi.fn<[sql: string, params?: unknow
 vi.mock("../../../infrastructure/postgres-transaction", () => ({
   transaction: (action: (client: { query: typeof query }) => unknown) => action({ query }),
 }));
-vi.mock("../entry-dependency-store", async original => ({
-  ...await original<typeof import("../entry-dependency-store")>(),
-  installBuiltinPanelDependencies: vi.fn(),
-}));
 
 vi.mock("../../app-builder/sdk", () => ({
   readCurrentAppSdkComponents: async () => ({
@@ -42,7 +38,6 @@ const {
   readBuiltinProductsRegistry,
   registerBuiltinProducts,
 } = await import("../builtin-products");
-const { compileRegisteredPanelRoots } = await import("../entry-dependency-store");
 
 describe("readBuiltinProducts", () => {
   it("accepts the conversation workbench bindings to the shipped schedules panel", async () => {
@@ -228,13 +223,6 @@ describe("readBuiltinProducts", () => {
           throw new Error(`Unexpected query in builtin panel compilation check: ${sql}`);
         },
       } as unknown as PoolClient;
-      await compileRegisteredPanelRoots(builtinClient, null, [...panels.keys()]);
-      expect(compiledDependencies.size).toBe(panels.size);
-      for (const panelId of panels.keys()) {
-        expect(compiledDependencies.get(panelId)).toContainEqual({ objectType: "PANEL", objectKey: panelId, verb: "USE" });
-      }
-      await expect(compileRegisteredPanelRoots(builtinClient, null, ["builtin-product-missing-panel"]))
-        .rejects.toMatchObject({ status: 404, code: "PRODUCT_UNAVAILABLE" });
       expect(panels.has("builtin-product-ontology-actions")).toBe(true);
       expect(panels.has("builtin-product-ontology-action-detail")).toBe(true);
       expect(panels.has("builtin-product-ontology-metric-views")).toBe(true);

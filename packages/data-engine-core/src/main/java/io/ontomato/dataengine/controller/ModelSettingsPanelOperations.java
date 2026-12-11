@@ -93,7 +93,7 @@ final class ModelSettingsPanelOperations {
     private static JSONObject operation(String id, String type, String label, String kind, String effect, JSONObject target,
             JSONObject input, JSONObject output, String permission) {
         return of("id", id, "objectType", type, "labelKey", COPY + "operations." + label, "kind", kind, "effect", effect,
-                "target", target, "batch", false, "permission", permission, "inputSchema", input, "resultSchema", output);
+                "target", target, "batch", false, "requiredManagement", permission, "inputSchema", input, "resultSchema", output);
     }
 
     private static JSONObject write(String operation) {

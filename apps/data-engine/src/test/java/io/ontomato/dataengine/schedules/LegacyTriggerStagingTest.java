@@ -87,6 +87,10 @@ class LegacyTriggerStagingTest {
                 CREATE TABLE sys_role_user_rlt (id text PRIMARY KEY, role_id text, user_id text);
                 CREATE TABLE sys_post (id text PRIMARY KEY, domain_id text, post_type int, post_name text);
                 CREATE TABLE sys_role_post_rlt (role_id text, post_id text, post_type int);
+                CREATE TABLE management_policy_operation (
+                    domain_id text NOT NULL, policy_id text NOT NULL, operation_id text NOT NULL,
+                    PRIMARY KEY(domain_id, policy_id, operation_id)
+                );
                 CREATE TABLE object_policy_grant (
                     domain_id text, policy_id text, target_kind text, target_key text, verb text, scope jsonb,
                     PRIMARY KEY (domain_id, policy_id, target_kind, target_key, verb, scope)
@@ -131,12 +135,12 @@ class LegacyTriggerStagingTest {
         engineDb.update("INSERT INTO sys_role VALUES (?, ?, ?, ?)",
                 memberRole, domainId, DomainMemberPolicy.ROLE_NAME, DomainMemberPolicy.ROLE_TYPE);
         engineDb.update("INSERT INTO sys_post VALUES (?, ?, ?, ?)",
-                memberPost, domainId, PolicyTypes.OBJECT, "域成员默认对象策略");
+                memberPost, domainId, PolicyTypes.MANAGEMENT, "域成员默认接口策略");
         engineDb.update("INSERT INTO sys_role_post_rlt VALUES (?, ?, ?)",
-                memberRole, memberPost, PolicyTypes.OBJECT);
+                memberRole, memberPost, PolicyTypes.MANAGEMENT);
         if (grantTriggerCreate) {
-            authStore.grantObject(new ObjectGrant(
-                    memberPost, new ObjectTarget(domainId, Kind.TRIGGER, ""), Verb.CREATE, null));
+            engineDb.update("INSERT INTO management_policy_operation VALUES (?, ?, ?)",
+                    domainId, memberPost, io.ontomato.dataengine.service.authorization.ObjectSave.TRIGGER);
         }
     }
 

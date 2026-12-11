@@ -1,7 +1,7 @@
 import { listCurrentProductRows, storedRecordToCurrentProductRow } from "../../infrastructure/product-current";
 import { listStoredProducts } from "../../infrastructure/product-storage-client";
 import { assistantDescription, assistantName } from "../assistant/labels";
-import { isPresetAgentKind, presetAgentDefinitions } from "../assistant/preset-definitions";
+import { readReleasedAuthorComponents } from "../product-panels/component-catalogue";
 import { assistantStore } from "../assistant/store";
 
 export interface PolicyCatalogOption {
@@ -9,7 +9,6 @@ export interface PolicyCatalogOption {
   label: string;
   description?: string;
   ownerId?: string | null;
-  fixedDistribution?: boolean;
 }
 
 export interface PolicyWorkbenchCatalog {
@@ -66,29 +65,30 @@ export async function loadPolicyWorkbenchCatalog(
   return (await readPolicyWorkbenchObjects(domainId, locale, includeDistribution)).catalog;
 }
 
-type ProductCatalogRow = { id: string; definition: Record<string, unknown>; ownerId: string | null; fixed?: boolean };
+type ProductCatalogRow = { id: string; definition: Record<string, unknown>; ownerId: string | null };
 
 export async function readPolicyWorkbenchObjects(
   domainId: string,
   locale?: string,
   includeDistribution = false,
 ) {
-  const [panelRows, projectionRows, componentResponse, agents] = await Promise.all([
+  const [panelRows, projectionRows, componentResponse, agents, releasedComponents] = await Promise.all([
     listCurrentProductRows(domainId, "panel", { includeBuiltins: includeDistribution, includeDefinition: true }),
     listCurrentProductRows(domainId, "projection", { includeBuiltins: includeDistribution, includeDefinition: true }),
     listStoredProducts({ domainId, allDomains: false, kind: "COMPONENT", includeDefinition: true }),
     assistantStore.channelAgents(domainId),
+    includeDistribution ? readReleasedAuthorComponents() : new Map(),
   ]);
 
   const panelsList: ProductCatalogRow[] = panelRows
-    .map(row => ({ id: row.id, definition: row.definition, ownerId: row.ownerId, fixed: row.domainId === null }))
+    .map(row => ({ id: row.id, definition: row.definition, ownerId: row.ownerId }))
     .sort((a, b) => a.id.localeCompare(b.id));
   const projectionsList: ProductCatalogRow[] = projectionRows
-    .map(row => ({ id: row.id, definition: row.definition, ownerId: row.ownerId, fixed: row.domainId === null }))
+    .map(row => ({ id: row.id, definition: row.definition, ownerId: row.ownerId }))
     .sort((a, b) => a.id.localeCompare(b.id));
   const componentsList: ProductCatalogRow[] = componentResponse.items
     .map(storedRecordToCurrentProductRow)
-    .map(row => ({ id: row.id, definition: row.definition, ownerId: row.ownerId, fixed: false }))
+    .map(row => ({ id: row.id, definition: row.definition, ownerId: row.ownerId }))
     .sort((a, b) => a.id.localeCompare(b.id));
 
   const toOptions = (rows: ProductCatalogRow[]): PolicyCatalogOption[] =>
@@ -101,7 +101,6 @@ export async function readPolicyWorkbenchObjects(
           label: localizedName(def, row.id, locale),
           ...(desc ? { description: desc } : {}),
           ...(row.ownerId ? { ownerId: row.ownerId } : {}),
-          ...(row.fixed ? { fixedDistribution: true } : {}),
         };
       })
       .sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
@@ -109,7 +108,10 @@ export async function readPolicyWorkbenchObjects(
   const catalog: PolicyWorkbenchCatalog = {
     panels: toOptions(panelsList),
     projections: toOptions(projectionsList),
-    components: toOptions(componentsList),
+    components: [
+      ...toOptions(componentsList),
+      ...Array.from(releasedComponents, ([id, entry]) => ({ id, label: entry.label })),
+    ],
     agents: agents.map(agent => {
       const label = assistantName({ kind: agent.kind, name: agent.name ?? "" }, locale).trim() || agent.id;
       const description = assistantDescription({ kind: agent.kind, description: agent.description ?? "" }, locale).trim();
@@ -127,18 +129,5 @@ export async function readPolicyWorkbenchObjects(
     COMPONENT: new Map(componentsList.map(row => [row.id, row.ownerId])),
     AGENT: new Map(agents.map(agent => [agent.id, agent.owner_id])),
   };
-  const presetAgentIds = new Set<string>();
-  if (includeDistribution) {
-    for (const agent of Object.values(presetAgentDefinitions)) {
-      catalog.agents.push({ id: `preset:${agent.kind}`, label: assistantName(agent, locale) });
-    }
-  }
-  for (const agent of agents) {
-    if (isPresetAgentKind(agent.kind)) presetAgentIds.add(agent.id);
-  }
-  const fixedProductIds = {
-    PANEL: new Set(panelsList.filter(row => row.fixed).map(row => row.id)),
-    PROJECTION: new Set(projectionsList.filter(row => row.fixed).map(row => row.id)),
-  };
-  return { catalog, ownerIds, presetAgentIds, fixedProductIds };
+  return { catalog, ownerIds };
 }

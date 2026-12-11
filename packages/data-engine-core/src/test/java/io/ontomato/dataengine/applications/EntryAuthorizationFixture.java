@@ -42,7 +42,7 @@ final class EntryAuthorizationFixture {
         });
         when(authorization.decide(any(), any(ObjectAccess.class))).thenReturn(new Decision(false, "OBJECT_FORBIDDEN", "Edit denied"));
         when(authorization.readObjectRanges(any(), org.mockito.ArgumentMatchers.eq(Kind.PANEL), any()))
-            .thenReturn(Map.of(Verb.USE, new ObjectVisibilityRange(true, null, Set.of(), true)));
+            .thenReturn(Map.of(Verb.USE, new ObjectVisibilityRange(null, Set.of(), true)));
         return authorization;
     }
 

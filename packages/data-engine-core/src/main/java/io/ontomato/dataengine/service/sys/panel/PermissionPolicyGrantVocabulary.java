@@ -8,7 +8,6 @@ import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.service.authorization.ObjectPermissionVocabulary;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,13 +37,7 @@ final class PermissionPolicyGrantVocabulary {
     /**
      * One grantable kind on the policy page. {@code field} is the form pointer that carries it.
      */
-    record KindGrant(Kind kind, Tab tab, String field, Set<Verb> verbs) {
-        boolean carriesCreation() {
-            return verbs.contains(Verb.CREATE);
-        }
-    }
-
-    static final String CREATE_KINDS_FIELD = "createKinds";
+    record KindGrant(Kind kind, Tab tab, String field, Set<Verb> verbs) {}
 
     static final List<KindGrant> GRANTS = buildGrants();
 
@@ -52,9 +45,7 @@ final class PermissionPolicyGrantVocabulary {
         var list = new ArrayList<KindGrant>();
         list.add(new KindGrant(Kind.ENTRY, Tab.ENTRY, PermissionPolicyObjectForm.ENTRIES_FIELD, Set.of(Verb.ENTER)));
         for (var spec : ObjectPermissionVocabulary.objectSpecs()) {
-            var verbs = new LinkedHashSet<Verb>(spec.instanceVerbs());
-            if (spec.creatable()) verbs.add(Verb.CREATE);
-            list.add(new KindGrant(spec.kind(), Tab.OBJECT, fieldForKind(spec.kind()), Set.copyOf(verbs)));
+            list.add(new KindGrant(spec.kind(), Tab.OBJECT, fieldForKind(spec.kind()), spec.instanceVerbs()));
         }
         return List.copyOf(list);
     }
@@ -79,15 +70,6 @@ final class PermissionPolicyGrantVocabulary {
 
     static List<KindGrant> inTab(Tab tab) {
         return GRANTS.stream().filter(grant -> grant.tab() == tab).toList();
-    }
-
-    /** Every creatable object kind, in vocabulary order (including WORKFLOW). */
-    static Set<String> creationKinds() {
-        Set<String> names = new LinkedHashSet<>();
-        for (Kind kind : ObjectPermissionVocabulary.creatableKinds()) {
-            names.add(kind.name());
-        }
-        return names;
     }
 
     static String kindLabel(Kind kind, GovernancePanelCopy copy) {
@@ -148,9 +130,6 @@ final class PermissionPolicyGrantVocabulary {
                             }
                         }
                         item.put("levels", levels);
-                    }
-                    if (!activeRestrictions.containsKey(Verb.CREATE) && spec.creatable()) {
-                        item.put("creationField", "/" + CREATE_KINDS_FIELD);
                     }
                 }
                 kinds.add(item);

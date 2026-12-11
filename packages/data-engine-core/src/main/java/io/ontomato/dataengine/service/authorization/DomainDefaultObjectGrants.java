@@ -1,15 +1,12 @@
 package io.ontomato.dataengine.service.authorization;
 
 import com.alibaba.fastjson2.JSON;
-import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
-import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -30,9 +27,7 @@ final class DomainDefaultObjectGrants {
         }
     }
 
-    private record CreateKindsDefinition(List<String> domain, List<String> admin) {}
-
-    private record Definition(Map<String, EntryRule> entries, CreateKindsDefinition createKinds) {}
+    private record Definition(Map<String, EntryRule> entries) {}
 
     private static final String RESOURCE_PATH = "authorization/domain-default-object-grants.json";
     private static final Map<String, EntryRule> ENTRIES;
@@ -40,16 +35,11 @@ final class DomainDefaultObjectGrants {
     private static final Set<String> MEMBER_ENTRIES;
     private static final Set<String> USER_ENTRIES;
     private static final Set<String> ADMINISTRATOR_ROLE_ENTRIES;
-    private static final Set<Kind> MEMBER_CREATE_KINDS;
-    private static final Set<Kind> ADMINISTRATOR_CREATE_KINDS;
 
     static {
         var definition = readDefinition();
         if (definition.entries() == null || definition.entries().isEmpty()) {
             throw new IllegalStateException("Default domain entries must not be empty");
-        }
-        if (definition.createKinds() == null) {
-            throw new IllegalStateException("Default domain createKinds must not be null");
         }
         var entries = new LinkedHashMap<String, EntryRule>(definition.entries().size());
         definition.entries().forEach((code, rule) -> entries.put(Objects.requireNonNull(code), Objects.requireNonNull(rule)));
@@ -63,11 +53,7 @@ final class DomainDefaultObjectGrants {
                 .filter(rule -> rule.audience() != Audience.DOMAIN)
                 .flatMap(rule -> rule.keys().stream())
                 .collect(Collectors.toUnmodifiableSet());
-        MEMBER_CREATE_KINDS = parseCreateKinds(definition.createKinds().domain(), "domain");
-        ADMINISTRATOR_CREATE_KINDS = parseCreateKinds(definition.createKinds().admin(), "admin");
-        if (!ADMINISTRATOR_CREATE_KINDS.containsAll(MEMBER_CREATE_KINDS)) {
-            throw new IllegalStateException("Administrator createKinds must include all domain member createKinds");
-        }
+
     }
 
     private static Definition readDefinition() {
@@ -91,19 +77,6 @@ final class DomainDefaultObjectGrants {
                 .collect(Collectors.toUnmodifiableSet());
     }
 
-    private static Set<Kind> parseCreateKinds(List<String> rawKinds, String group) {
-        if (rawKinds == null) {
-            throw new IllegalStateException("Missing createKinds." + group + " in " + RESOURCE_PATH);
-        }
-        var kinds = EnumSet.noneOf(Kind.class);
-        for (String name : rawKinds) {
-            Kind kind = Kind.valueOf(Objects.requireNonNull(name, "createKinds." + group + " contains null"));
-            AuthorizationPolicies.requireCreateDecision(kind);
-            kinds.add(kind);
-        }
-        return Collections.unmodifiableSet(kinds);
-    }
-
     static Map<String, EntryRule> entries() {
         return ENTRIES;
     }
@@ -122,14 +95,6 @@ final class DomainDefaultObjectGrants {
 
     static Set<String> administratorRoleEntries() {
         return ADMINISTRATOR_ROLE_ENTRIES;
-    }
-
-    static Set<Kind> memberCreateKinds() {
-        return MEMBER_CREATE_KINDS;
-    }
-
-    static Set<Kind> administratorCreateKinds() {
-        return ADMINISTRATOR_CREATE_KINDS;
     }
 
     private DomainDefaultObjectGrants() {}

@@ -1,17 +1,16 @@
 import { z } from "zod";
-import type { PoolClient } from "pg";
 import type { RuntimeJsonObject, RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { entryDependencySchema, entryRootsSchema, initialEntryCandidatesSchema, type InitialEntryRoot } from "@ontomato/contracts/entry-dependencies";
 import { panelRecordSchema, type PanelRecord, type PanelRecordFieldValue } from "@ontomato/contracts/panel-projection";
-import { isDomainComponentId } from "@ontomato/contracts/product-record-id";
+import { tForLocale } from "../../i18n";
 import { config } from "../../config/application";
-import { getPostgresPool } from "../../infrastructure/postgres";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { backendPost } from "../../utils/backend-client";
 import { HttpError } from "../../utils/errors";
 import { productDefinitionOwnerHeaders } from "../product-governance/service-authentication";
-import { readBoundEntryDependencies, readPanelDependencies } from "../product-panels/entry-dependency-store";
-import { listObjectDetailPanelMappings } from "../product-panels/object-detail";
+import { readCandidateEntryDependencies, readRegisteredEntryDependencies } from "../product-panels/entry-dependencies";
+import { assistantName } from "../assistant/labels";
+import { presetAgentDefinitions } from "../assistant/preset-definitions";
 import { readPolicyWorkbenchObjects, type PolicyWorkbenchCatalog } from "./policy-catalog";
 
 const id = z.string().min(1);
@@ -28,7 +27,7 @@ const workflowStepSchema = z.object({
 const entryRootsResultSchema = z.object({
   policyId: id.nullish(),
   entries: z.array(entryRootsSchema.extend({
-    entryId: id, appId: id, useId: id, label: z.string(), entryEntitlement: z.boolean(),
+    entryId: id, appId: id, appLabel: z.string(), useId: id, label: z.string(), entryEntitlement: z.boolean(),
   })),
   existingGrants: z.array(policyGrantSchema),
   targetPolicyRoleIds: z.array(id),
@@ -137,7 +136,7 @@ export function readAuthorizationGraphFacts(viewer: AssistantCredentials): Promi
   return policyPost(viewer, "graph-facts", {}, graphFactsSchema);
 }
 
-type ItemKey = z.infer<typeof itemKeySchema>;
+type ItemKey = z.infer<typeof itemKeySchema> & { missingTarget?: boolean; presetKind?: string };
 type PolicyGrant = z.infer<typeof policyGrantSchema>;
 type EntryRootsResult = z.infer<typeof entryRootsResultSchema>;
 type WorkflowStep = z.infer<typeof workflowStepSchema>;
@@ -153,122 +152,46 @@ const itemKey = ({ kind, id, verb }: ItemKey) => JSON.stringify([kind, id, verb]
 const executeAction = ({ kind, verb }: ItemKey) => kind === "ACTION" && verb === "EXECUTE";
 const defaultActionGrantScope = { kind: "all" } as const;
 
-type EntryRootLike = {
-  entryId: string;
-  panelIds: string[];
-  agentIds: string[];
-  boundPanelRoot?: { panelId: string; alsoUnbound: boolean } | null;
-};
+type EntryDependencies = Awaited<ReturnType<typeof readRegisteredEntryDependencies>>;
 
-async function entryDependencyItems(
-  domainId: string, entries: EntryRootLike[], entryPanels: Map<string, Set<string>>,
-  client: Pick<PoolClient, "query"> = getPostgresPool(),
-) {
-  const boundEntryIds = entries.filter(entry => entry.boundPanelRoot).map(entry => entry.entryId);
-  const unboundPanelIdsByEntry = new Map<string, Set<string>>();
-  for (const entry of entries) {
-    const panels = new Set(entryPanels.get(entry.entryId) ?? entry.panelIds);
-    if (entry.boundPanelRoot && !entry.boundPanelRoot.alsoUnbound) {
-      panels.delete(entry.boundPanelRoot.panelId);
-    }
-    unboundPanelIdsByEntry.set(entry.entryId, panels);
-  }
-  const panelIds = [...new Set([...unboundPanelIdsByEntry.values()].flatMap(set => [...set]))];
-  const [dependencies, boundDependencies] = await Promise.all([
-    readPanelDependencies(client, domainId, panelIds),
-    boundEntryIds.length ? readBoundEntryDependencies(client, domainId, boundEntryIds) : Promise.resolve(new Map()),
-  ]);
+function entryDependencyItems(entries: EntryDependencies) {
   const direct = new Map<string, ItemKey>();
   const entryObjects = new Map<string, Map<string, ItemKey>>();
-  const entryWorkflowIds = new Map<string, Set<string>>();
-  const workflowIds = new Set<string>();
-  const add = (item: ItemKey, owners: string[] = []) => {
-    direct.set(itemKey(item), item);
-    for (const entryId of owners) entryObjects.get(entryId)?.set(itemKey(item), item);
-  };
-  const recordDependency = (dep: { objectType: string; objectKey: string; verb: string }, owners: string[]) => {
-    if (dep.objectType === "COMPONENT" && !isDomainComponentId(dep.objectKey)) return;
-    if (dep.objectType === "WORKFLOW") {
-      workflowIds.add(dep.objectKey);
-      for (const entryId of owners) entryWorkflowIds.get(entryId)?.add(dep.objectKey);
-      return;
-    }
-    if (dep.verb === "VIEW") return;
-    add({ kind: dep.objectType, id: dep.objectKey, verb: dep.verb }, owners);
-  };
-  for (const entry of entries) {
-    entryObjects.set(entry.entryId, new Map());
-    entryWorkflowIds.set(entry.entryId, new Set());
-    for (const id of entry.agentIds) add({ kind: "AGENT", id, verb: "USE" }, [entry.entryId]);
-    if (entry.boundPanelRoot) {
-      add({ kind: "PANEL", id: entry.boundPanelRoot.panelId, verb: "USE" }, [entry.entryId]);
-      const bound = boundDependencies.get(entry.entryId);
-      for (const dep of bound?.dependencies ?? []) recordDependency(dep, [entry.entryId]);
+  for (const { entryKey, dependencies } of entries) {
+    const objects = new Map<string, ItemKey>();
+    entryObjects.set(entryKey, objects);
+    for (const dep of dependencies) {
+      const item: ItemKey = {
+        kind: dep.objectType, id: dep.objectKey, verb: dep.verb,
+        ...(dep.missingTarget && { missingTarget: true, presetKind: dep.presetKind }),
+      };
+      const key = itemKey(item);
+      direct.set(key, item);
+      objects.set(key, item);
     }
   }
-  for (const panelId of panelIds) {
-    const owners = entries.filter(entry => unboundPanelIdsByEntry.get(entry.entryId)?.has(panelId)).map(entry => entry.entryId);
-    add({ kind: "PANEL", id: panelId, verb: "USE" }, owners);
-    for (const dep of dependencies.get(panelId) ?? []) recordDependency(dep, owners);
-  }
-
-  return { direct, entryObjects, entryWorkflowIds, workflowIds };
+  return { direct, entryObjects };
 }
 
 async function loadEntryContext(viewer: AssistantCredentials, domainId: string, policyId: string | undefined, entryIds: string[], policyIds?: string[]) {
   const roots = await policyPost(viewer, "entry-roots", { policyId, policyIds, entryIds }, entryRootsResultSchema);
-  return entryContext(domainId, roots, entryIds);
+  return entryContext(domainId, roots, entryIds, viewer.locale);
 }
 
-async function entryContext(domainId: string, roots: EntryRootsResult, entryIds: string[]) {
-  const includeAll = entryIds.length === 0;
+async function entryContext(domainId: string, roots: EntryRootsResult, entryIds: string[], locale?: string) {
   const selected = new Set(entryIds);
-  const detailIds = new Set(entryIds.filter(id => id.startsWith(objectDetailPrefix)));
-  const details = includeAll || detailIds.size ? await listObjectDetailPanelMappings(domainId) : [];
-  const detailPanels = new Map(details
-    .map(({ className, panelId }) => [objectDetailPrefix + className, panelId] as const)
-    .filter(([entryId]) => includeAll || detailIds.has(entryId)));
-  const entries = roots.entries.filter(entry => includeAll || selected.has(entry.entryId)).map(entry => {
-    const panelId = detailPanels.get(entry.entryId);
-    return panelId ? { ...entry, panelIds: [...new Set([...entry.panelIds, panelId])] } : entry;
-  });
-  const entryPanels = new Map(entries.map(entry => [entry.entryId, new Set(entry.panelIds)] as const));
-  const seenEntries = new Set(entries.map(entry => entry.entryId));
-  for (const [entryId, panelId] of detailPanels) {
-    if (seenEntries.has(entryId)) continue;
-    const className = entryId.slice(objectDetailPrefix.length);
+  const dependencies = await readRegisteredEntryDependencies(domainId, entryIds);
+  const entries = roots.entries.filter(entry => !selected.size || selected.has(entry.entryId));
+  for (const { entryKey } of dependencies) {
+    if (!entryKey.startsWith(objectDetailPrefix)) continue;
+    const className = entryKey.slice(objectDetailPrefix.length);
     entries.push({
-      entryId, appId: "object-detail", useId: className, label: className,
-      panelIds: [panelId], agentIds: [], entryEntitlement: false,
+      entryId: entryKey, appId: "object-detail", appLabel: tForLocale(locale, "panels.productCatalog.panel.usageClass"), useId: className, label: className,
+      panelIds: [], agentIds: [], entryEntitlement: false,
     });
   }
-
-  const { direct, entryObjects, entryWorkflowIds, workflowIds } = await entryDependencyItems(domainId, entries, entryPanels);
-
-  const steps = new Map<string, WorkflowStep[]>();
-  const entrySteps = new Map<string, Map<string, WorkflowStep[]>>();
-  for (const entry of entries) {
-    const wfIds = entryWorkflowIds.get(entry.entryId) ?? new Set<string>();
-    const map = new Map<string, WorkflowStep[]>();
-    for (const step of roots.workflowStepActions) {
-      if (!wfIds.has(step.workflowId)) continue;
-      const key = itemKey({ kind: "ACTION", id: step.actionId, verb: "EXECUTE" });
-      const list = map.get(key) ?? [];
-      list.push(step);
-      map.set(key, list);
-    }
-    entrySteps.set(entry.entryId, map);
-  }
-  for (const step of roots.workflowStepActions) {
-    if (!workflowIds.has(step.workflowId)) continue;
-    const key = itemKey({ kind: "ACTION", id: step.actionId, verb: "EXECUTE" });
-    const previous = steps.get(key) ?? [];
-    previous.push(step);
-    steps.set(key, previous);
-  }
-  const items = new Map(direct);
-  for (const [key, [step]] of steps) items.set(key, { kind: "ACTION", id: step.actionId, verb: "EXECUTE" });
-  return { ...roots, entries, items, direct, steps, entrySteps, entryObjects };
+  const { direct, entryObjects } = entryDependencyItems(dependencies);
+  return { ...roots, entries, items: direct, direct, entryObjects, locale };
 }
 
 function labelFor(
@@ -288,16 +211,6 @@ function labelFor(
     if (!labels[kind]) labels[kind] = new Map(Object.entries(names));
   }
   return (kind: string, id: string) => labels[kind]?.get(id) ?? id;
-}
-
-function fixedProduct({ kind, id }: ItemKey, { fixedProductIds }: WorkbenchObjects) {
-  return (kind === "PANEL" || kind === "PROJECTION") && fixedProductIds[kind].has(id);
-}
-
-function fixedByDistribution(item: ItemKey, objects: WorkbenchObjects) {
-  return fixedProduct(item, objects)
-    || (item.kind === "COMPONENT" && !isDomainComponentId(item.id))
-    || (item.kind === "AGENT" && (item.id.startsWith("preset:") || objects.presetAgentIds.has(item.id)));
 }
 
 function satisfiesRequiredVerb(kind: string, requiredVerb: string, grantedVerb: string): boolean {
@@ -320,12 +233,13 @@ export interface PolicyEntryAccessObject {
   verb: string;
   label: string;
   alreadyGranted: boolean;
+  grantedTier: "USE" | "VIEW" | "EDIT" | "EXECUTE" | null;
   grantable: boolean;
   missing: boolean;
-  fixedByDistribution?: boolean;
   workflowAuthorized?: boolean;
   workflowSteps?: WorkflowStep[];
   restriction?: string;
+  missingTarget?: boolean;
   existingScopes?: z.infer<typeof scope>[];
   requiresScope?: boolean;
   defaultScope?: typeof defaultActionGrantScope;
@@ -336,6 +250,7 @@ export interface PolicyEntryAccessObject {
 export interface PolicyEntryAccessItem {
   entryId: string;
   appId: string;
+  appLabel: string;
   useId: string;
   label: string;
   granted: boolean;
@@ -378,7 +293,7 @@ function computePolicyEntryAccess(
 
   const entries: PolicyEntryAccessItem[] = context.entries.map(entry => {
     const directMap = context.entryObjects.get(entry.entryId) ?? new Map<string, ItemKey>();
-    const wfStepsMap = context.entrySteps.get(entry.entryId) ?? new Map<string, WorkflowStep[]>();
+    const wfStepsMap = new Map<string, WorkflowStep[]>();
     const allItems = new Map<string, ItemKey>(directMap);
     for (const [key, [step]] of wfStepsMap) {
       if (!allItems.has(key)) allItems.set(key, { kind: "ACTION", id: step.actionId, verb: "EXECUTE" });
@@ -387,21 +302,26 @@ function computePolicyEntryAccess(
       .map(([key, item]) => {
       const existing = matchingExistingGrants(existingGrants, item);
       const alreadyGranted = existing.length > 0;
-      const fixed = fixedByDistribution(item, objects);
+      const tiers = ["EDIT", "VIEW", "USE", "EXECUTE"] as const;
+      const grantedTier = tiers.find(verb => existingGrants.some(grant =>
+        grant.kind === item.kind && grant.id === item.id && grant.verb === verb
+          && (item.kind !== "ACTION" || verb === "EXECUTE"),
+      )) ?? null;
       const workflowSteps = wfStepsMap.get(key);
       const workflowAuthorized = Boolean(workflowSteps?.length);
       const restriction = grantRestrictions[item.verb];
-      const grantable = !restriction && !fixed && !workflowAuthorized && directMap.has(key);
-      const missing = grantable && !alreadyGranted;
+      const grantable = !item.missingTarget && !restriction && !workflowAuthorized && directMap.has(key);
+      const missing = !alreadyGranted && (grantable || Boolean(item.missingTarget));
       const action = executeAction(item) ? actions.get(item.id) : undefined;
+      const missingPreset = item.missingTarget && Object.values(presetAgentDefinitions).find(agent => agent.kind === item.presetKind);
       return {
         ...item,
-        label: label(item.kind, item.id),
+        label: missingPreset ? assistantName(missingPreset, context.locale) : label(item.kind, item.id),
         alreadyGranted,
+        grantedTier,
         grantable,
         missing,
         ...(restriction ? { restriction } : {}),
-        ...(fixed ? { fixedByDistribution: true } : {}),
         ...(workflowAuthorized ? { workflowAuthorized: true, workflowSteps } : {}),
         ...(executeAction(item) ? { existingScopes: existing.flatMap(grant => grant.scope ? [grant.scope] : []) } : {}),
         ...(grantable && executeAction(item) ? {
@@ -412,11 +332,12 @@ function computePolicyEntryAccess(
         } : {}),
       };
     });
-    const usedCount = entryObjects.filter(obj => !obj.fixedByDistribution && !obj.workflowAuthorized).length;
+    const usedCount = entryObjects.filter(obj => !obj.workflowAuthorized).length;
     const missingObjects = entryObjects.filter(obj => obj.missing);
     return {
       entryId: entry.entryId,
       appId: entry.appId,
+      appLabel: entry.appLabel,
       useId: entry.useId,
       label: entry.label,
       granted: grantedEntries.has(entry.entryId),
@@ -436,20 +357,15 @@ function computePolicyEntryAccess(
   };
 }
 
-export async function readInitialEntryCandidates(domainId: string, entries: InitialEntryRoot[], locale?: string, client?: PoolClient) {
-  const { entryObjects } = await entryDependencyItems(
-    domainId, entries.map(({ entryId, roots }) => ({ entryId, panelIds: roots.panelIds, agentIds: roots.agentIds, boundPanelRoot: roots.boundPanelRoot })),
-    new Map(entries.map(({ entryId, roots }) => [entryId, new Set(roots.panelIds)])),
-    client,
-  );
+export async function readInitialEntryCandidates(domainId: string, entries: InitialEntryRoot[], locale?: string) {
+  const { entryObjects } = entryDependencyItems(await readCandidateEntryDependencies(domainId, entries));
   const objects = await readPolicyWorkbenchObjects(domainId, locale, true);
   const label = labelFor(objects.catalog);
   return initialEntryCandidatesSchema.parse([...entryObjects].map(([entryId, candidates]) => ({
     entryId,
-    objects: [...candidates.values()]
+    objects: [...candidates.values()].filter(item => !item.missingTarget)
       .map(item => ({
         ...item,
-        fixed: fixedByDistribution(item, objects),
         scope: executeAction(item) ? defaultActionGrantScope : null,
         ownerId: objects.ownerIds[item.kind as keyof WorkbenchObjects["ownerIds"]]?.get(item.id) ?? null,
         label: label(item.kind, item.id),
@@ -503,7 +419,7 @@ export async function loadObjectEntriesByPolicy(
   const result = new Map<string, Array<{ id: string; label: string }>>();
   if (policyIds.length === 0) return result;
   const roots = await policyPost(viewer, "entry-roots", { entryIds: [] }, entryRootsResultSchema);
-  const context = await entryContext(domainId, roots, []);
+  const context = await entryContext(domainId, roots, [], viewer.locale);
   const targetKey = objectUsageKey(kind, objectId);
   const entriesUsingObject = new Map<string, string>();
   for (const [entryId, objects] of context.entryObjects) {
@@ -533,14 +449,14 @@ export async function loadObjectEntriesByPolicy(
 export async function policyFormEntryFacts(domainId: string, roots: unknown, locale?: string) {
   const parsed = entryRootsResultSchema.parse(roots);
   const [context, objects] = await Promise.all([
-    entryContext(domainId, parsed, []),
+    entryContext(domainId, parsed, [], locale),
     readPolicyWorkbenchObjects(domainId, locale, true),
   ]);
   const usage = entryUsageByObject(context);
   const seen = new Set<string>();
   const entryUsage = [];
   for (const grant of context.existingGrants) {
-    if (grant.kind === "ENTRY" || grant.verb === "CREATE") continue;
+    if (grant.kind === "ENTRY") continue;
     const key = objectUsageKey(grant.kind, grant.id);
     if (seen.has(key)) continue;
     seen.add(key);
@@ -608,7 +524,7 @@ export async function fillPolicyEntryGaps(
   if (!entry || !entry.granted) {
     throw new HttpError(400, `Entry '${input.entryId}' is not granted on this policy.`, "ENTRY_NOT_GRANTED");
   }
-  const missingByKey = new Map(entry.missingObjects.map(item => [itemKey(item), item]));
+  const missingByKey = new Map(entry.missingObjects.filter(item => item.grantable).map(item => [itemKey(item), item]));
   const acceptedObjects: Array<{ kind: string; id: string; verb: string; scope?: z.infer<typeof scope> }> = [];
   if (input.objects !== undefined) {
     if (input.objects.length === 0) {
@@ -773,8 +689,7 @@ export async function inspectPolicyAccessPayload(
   const objects = await readPolicyWorkbenchObjects(domainId, viewer.locale, true);
   const result = await policyPost(viewer, "access:inspect", {
     subjectId, entryId, targetPolicyId, optionalActionTargets: actionTargets,
-    items: [...context.items.values()].map(item => {
-      if (fixedProduct(item, objects)) return { ...item, fixedProduct: true };
+    items: [...context.items.values()].filter(item => !item.missingTarget).map(item => {
       const ownerId = ownerIdFor(item, objects);
       return ownerId ? { ...item, ownerFacts: { ownerId, state: "PUBLISHED" } } : item;
     }),
@@ -784,7 +699,7 @@ export async function inspectPolicyAccessPayload(
   const actions = new Map(context.publishedActions.map(action => [action.id, action]));
   const items = result.items.map(item => ({ ...item, label: label(item.kind, item.id) }));
   const missingGrantableItems = items.filter(item =>
-    !item.allowed && context.direct.has(itemKey(item)) && !fixedByDistribution(item, objects)
+    !item.allowed && context.direct.has(itemKey(item))
       && !item.sources.some(source => source.type === "distribution"),
   ).map(({ kind, id, verb, label, kindLabel, levelLabel }) => {
     const action = actions.get(id);

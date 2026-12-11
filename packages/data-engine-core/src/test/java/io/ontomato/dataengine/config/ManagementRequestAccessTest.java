@@ -161,7 +161,7 @@ class ManagementRequestAccessTest {
         var operations = new ManagementOperations(List.of(new BusinessConfigController.Operations(),
                 new ModelSettingsController.Operations(), new AuditLogController.Operations(),
                 new MaintenanceController.Operations(), new ObserveLogController.Operations(),
-                new WorkflowController.Operations(),
+                new WorkflowController.Operations(), new io.ontomato.dataengine.service.authorization.ObjectSave(),
                 () -> List.of(
                         new ManagementOperations.Operation(AuthorizationPolicies.READ, "Read policies", ManagementOperations.Access.READ),
                         new ManagementOperations.Operation(AuthorizationPolicies.CHANGE, "Change policies", ManagementOperations.Access.CHANGE)),
@@ -179,7 +179,11 @@ class ManagementRequestAccessTest {
         when(policies.policies("d1", Set.of("role"))).thenReturn(List.of(
                 new PolicyRef("role", "policy", PolicyKind.MANAGEMENT),
                 new PolicyRef("role", "objects", PolicyKind.OBJECT)));
-        when(policies.managementGroups("d1", Set.of("policy"))).thenAnswer(invocation -> granted);
+        when(policies.managementOperations("d1", Set.of("policy"))).thenAnswer(invocation ->
+                operations.list().stream().filter(op -> {
+                    var tier = granted.get(op.group());
+                    return tier == op.access() || tier == ManagementOperations.Access.CHANGE;
+                }).map(ManagementOperations.Operation::id).collect(java.util.stream.Collectors.toSet()));
         when(policies.objectGrants(any(), any(), eq(Set.of("objects")))).thenAnswer(invocation -> objectGrants.stream()
                 .filter(grant -> grant.target().equals(invocation.getArgument(0)) && grant.verb() == invocation.getArgument(1))
                 .toList());
@@ -461,7 +465,7 @@ class ManagementRequestAccessTest {
     }
 
     @Test
-    void workflowSaveSeparatesCreateFromEditAndKeepsPrivateDraftsPrivate() throws Exception {
+    void workflowSaveRequiresSaveAndExistingObjectEdit() throws Exception {
         current = user("d1");
         var create = withJson(post("/workflow/save"), "{\"name\":\"New\"}");
         var edit = withJson(post("/workflow/save"), "{\"id\":\"wf\",\"name\":\"Changed\"}");
@@ -470,16 +474,14 @@ class ManagementRequestAccessTest {
         when(workflows.insertDraft(any())).thenReturn(stored);
         when(workflows.updateDraft(any())).thenReturn(stored);
 
-        granted = Map.of("workflow", ManagementOperations.Access.CHANGE);
         body(create, 403);
-        objectGrants = List.of(workflowGrant("", Verb.CREATE));
+        granted = Map.of("workflow", ManagementOperations.Access.CHANGE);
         body(edit, 403);
         verify(workflows, never()).insertDraft(any());
         verify(workflows, never()).updateDraft(any());
         mvc.perform(create).andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
 
         objectGrants = List.of(workflowGrant("wf", Verb.EDIT));
-        body(create, 403);
         stored.setStatus(Workflow.STATUS_DRAFT);
         body(edit, 403);
         verify(workflows, never()).updateDraft(any());

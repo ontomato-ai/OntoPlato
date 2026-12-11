@@ -1,12 +1,12 @@
 package io.ontomato.dataengine.service.impl;
 
+import io.ontomato.dataengine.service.authorization.ObjectSave;
 import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
 import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Asset;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Selection;
-import io.ontomato.dataengine.service.authorization.AuthorizationService.Create;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import static io.ontomato.dataengine.service.authorization.CapabilityDefinitions.access;
 import static io.ontomato.dataengine.service.authorization.CapabilityDefinitions.functionKind;
@@ -169,7 +169,7 @@ public class FunctionServiceImpl implements FunctionService {
                 : stored != null && (stored.isPublished() || publication != null);
         if (!publishes) return;
         var subject = definitions.current();
-        if (stored == null) definitions.require(subject, new Create(functionKind(function.getOperation())));
+        if (stored == null) definitions.require(subject, ObjectSave.request(functionKind(function.getOperation())));
         else requireEditable(function, stored, subject, lang);
         function.setFiles(acceptFiles(function, lang));
         if (!FunctionPackage.isPureDsl(function.getFiles(), function.getParameters())) explanations.ensure(function, lang);
@@ -181,7 +181,7 @@ public class FunctionServiceImpl implements FunctionService {
         boolean firstPublish = false;
         Function stored = null;
         if (function.getId() == null) {
-            definitions.require(subject, new Create(kind));
+            definitions.require(subject, ObjectSave.request(kind));
             function.setCreatedBy(subject.identity().userId());
             function.setOrigin(Function.ORIGIN_USER);
             boolean read = Function.OPERATION_READ.equals(function.getOperation());
@@ -226,7 +226,7 @@ public class FunctionServiceImpl implements FunctionService {
             throw new OwnerRefusal("FUNCTION_NOT_FOUND", langService.get(lang, "Function.notFound"));
         if (Function.OPERATION_PRODUCT.equals(stored.getOperation()))
             throw new OwnerRefusal("FUNCTION_PRODUCT_IMMUTABLE", langService.get(lang, "PanelForm.readOnly.product"));
-        definitions.require(subject, access(stored, Verb.EDIT));
+        definitions.requireSave(subject, functionKind(stored.getOperation()), access(stored, Verb.EDIT));
         if (Function.ORIGIN_SYSTEM.equals(stored.getOrigin()))
             throw new OwnerRefusal("FUNCTION_SYSTEM", langService.get(lang, "Function.cannotModifySystem"));
         if (!stored.getOperation().equals(function.getOperation()))
@@ -468,9 +468,9 @@ public class FunctionServiceImpl implements FunctionService {
     } else if ("draft".equals(kind)) {
       var values = request.getJSONObject("values");
       if (values != null && values.getString("operation") != null) {
-          definitions.require(subject, new Create(functionKind(values.getString("operation"))));
-      } else if (!definitions.allows(subject, new Create(functionKind(Function.OPERATION_WRITE)))) {
-          definitions.require(subject, new Create(functionKind(Function.OPERATION_READ)));
+          definitions.require(subject, ObjectSave.request(functionKind(values.getString("operation"))));
+      } else if (!definitions.allows(subject, ObjectSave.request(functionKind(Function.OPERATION_WRITE)))) {
+          definitions.require(subject, ObjectSave.request(functionKind(Function.OPERATION_READ)));
       }
       function = FunctionForm.defaultValues().to(Function.class);
       function.setDomainId(domainId);

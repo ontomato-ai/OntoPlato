@@ -97,8 +97,6 @@ class ManagementOperationsCatalogTest {
 
             var authorization = catalog.requireGroup("authorization");
             assertEquals(List.of(Access.READ, Access.CHANGE), authorization.levels());
-            assertTrue(Access.CHANGE.satisfies(Access.READ));
-            assertFalse(Access.READ.satisfies(Access.CHANGE));
         }
     }
 }

@@ -152,7 +152,7 @@ class GovernanceDirectoryControllerTest {
         assertEquals(403, assertThrows(ResponseStatusException.class, () -> objectPolicies.read(subject, functionScope)).getStatusCode().value());
         verify(store).targetObjectGrants("domain", "fn", functionKinds);
         doNothing().when(management).require(subject, AuthorizationPolicies.READ);
-        assertEquals(new OntologyPolicyObjectReads.PolicyFacts(List.of(new Name("policy", "Policy", null)), List.of()),
+        assertEquals(new OntologyPolicyObjectReads.PolicyFacts(List.of(new Name("policy", "Policy", null))),
             objectPolicies.read(subject, functionScope));
         verify(store, times(2)).targetObjectGrants("domain", "fn", functionKinds);
     }

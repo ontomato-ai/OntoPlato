@@ -957,19 +957,14 @@ export class PlatformOntologyOwnerReaders {
     return this.memo("java:/authorization/policies/graph-facts", () => readAuthorizationGraphFacts(this.credentials));
   }
 
-  async policyCreateKinds() {
-    const facts = await this.authorizationGraphFacts();
-    return facts.ok ? { ok: true as const, data: facts.data.policyGrants.filter(grant => grant.verb === "CREATE") } : facts;
-  }
-
   platformAccess(): Promise<OwnerReadResult<RawPlatformAccess[]>> {
     return this.memo("java:/workflow/platform-access", async () => {
       const rows = asArray(await this.postDataEngine("/workflow/platform-access", {}));
       return rows.map((row) => ({
         roleId: asString(row.roleId) ?? null,
         roleCode: asString(row.roleCode) ?? null,
-        apiPermissions: Array.isArray(row.apiPermissions)
-          ? row.apiPermissions.flatMap((p) => {
+        apiPermissions: Array.isArray(row.managementOperations)
+          ? row.managementOperations.flatMap((p) => {
               const s = asString(p);
               return s ? [s] : [];
             })

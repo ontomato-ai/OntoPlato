@@ -32,6 +32,8 @@ import lombok.RequiredArgsConstructor;
 public class DomainMemberPolicy {
     public static final String ROLE_NAME = "domain_member";
     public static final String POLICY_NAME = "domain_member_default";
+    public static final String MANAGEMENT_POLICY_NAME = "domain_member_management_default";
+    public static final Set<String> DEFAULT_MANAGEMENT_OPERATIONS = Set.of(ObjectSave.AGENT, ObjectSave.METRIC, ObjectSave.TRIGGER);
     public static final int ROLE_TYPE = 2;
 
     private static final String RESERVED_POLICY_LINKS = """
@@ -105,14 +107,10 @@ public class DomainMemberPolicy {
         SystemUtils.assertTrue(present, "Missing domain member role in domain " + domainId);
     }
 
-    public static void validateLinkCount(SysRole role, int count, String key) {
-        SystemUtils.assertTrue(!isReservedRole(role) || count == 1,
-                "Domain member role " + role.getId() + " requires exactly one object policy link: " + key);
-    }
-
-    public static void validatePolicyLink(SysRole role, SysPost policy) {
-        SystemUtils.assertTrue(!isReservedRole(role) || Objects.equals(PolicyTypes.OBJECT, policy.getPostType()),
-                "Domain member role " + role.getId() + " requires an object policy, got " + policy.getId());
+    public static void validateLinks(SysRole role, Collection<Integer> policyTypes) {
+        SystemUtils.assertTrue(!isReservedRole(role)
+                        || (policyTypes.size() == 2 && policyTypes.containsAll(Set.of(PolicyTypes.OBJECT, PolicyTypes.MANAGEMENT))),
+                "Domain member role " + role.getId() + " requires one object policy and one management policy");
     }
 
     public void requirePolicyTypeOnEdit(SysPost policy, Integer requestedType) {
@@ -144,21 +142,41 @@ public class DomainMemberPolicy {
         policy.setPostType(PolicyTypes.OBJECT);
         policy.setFullData(0);
         policy.setParentId(SystemUtils.ROOT_PARENT_ID);
-        validatePolicyLink(role, policy);
         String policyId = policies.createPresetPolicy(policy);
         links.insert(SysRolePostRlt.builder().roleId(roleId).postId(policyId).postType(PolicyTypes.OBJECT).build());
+        createManagementPolicy(domainId, roleId, policies, links);
+    }
+
+    public static String createManagementPolicy(String domainId, String roleId, PostSvc policies, SysRolePostRltDao links) {
+        SysPost policy = new SysPost();
+        policy.setDomainId(domainId);
+        policy.setPostName(MANAGEMENT_POLICY_NAME);
+        policy.setPostType(PolicyTypes.MANAGEMENT);
+        policy.setFullData(0);
+        policy.setParentId(SystemUtils.ROOT_PARENT_ID);
+        String policyId = policies.createPresetPolicy(policy);
+        links.insert(SysRolePostRlt.builder().roleId(roleId).postId(policyId).postType(PolicyTypes.MANAGEMENT).build());
+        return policyId;
     }
 
     public PolicyRef require(String domainId) {
+        return require(domainId, PolicyTypes.OBJECT, PolicyKind.OBJECT);
+    }
+
+    public PolicyRef requireManagement(String domainId) {
+        return require(domainId, PolicyTypes.MANAGEMENT, PolicyKind.MANAGEMENT);
+    }
+
+    private PolicyRef require(String domainId, int policyType, PolicyKind kind) {
         List<PolicyRef> policies = jdbc.query("""
                 SELECT r.id AS role_id, p.id AS policy_id
                 FROM sys_role r
-                LEFT JOIN sys_role_post_rlt rp ON rp.role_id = r.id
-                LEFT JOIN sys_post p ON p.id = rp.post_id AND p.domain_id = r.domain_id
+                JOIN sys_role_post_rlt rp ON rp.role_id = r.id
+                JOIN sys_post p ON p.id = rp.post_id AND p.domain_id = r.domain_id
                     AND p.post_type = ? AND rp.post_type = ?
                 WHERE r.domain_id = ? AND r.role_type = ?
-                """, (rs, row) -> new PolicyRef(rs.getString("role_id"), rs.getString("policy_id"), PolicyKind.OBJECT),
-                PolicyTypes.OBJECT, PolicyTypes.OBJECT, domainId, ROLE_TYPE);
+                """, (rs, row) -> new PolicyRef(rs.getString("role_id"), rs.getString("policy_id"), kind),
+                policyType, policyType, domainId, ROLE_TYPE);
         if (policies.size() != 1 || policies.getFirst().policyId() == null) {
             throw new IllegalStateException("Missing or invalid domain member policy in domain " + domainId);
         }

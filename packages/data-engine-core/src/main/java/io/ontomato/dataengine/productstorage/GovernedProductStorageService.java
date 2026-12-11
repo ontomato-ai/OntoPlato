@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.productstorage;
 
+import io.ontomato.dataengine.service.authorization.ObjectSave;
 import static io.ontomato.dataengine.productstorage.ProductStorageTypes.*;
 
 import io.ontomato.dataengine.applications.ApplicationCatalog;
@@ -109,10 +110,9 @@ public class GovernedProductStorageService {
         if (enforce) {
             if (key.kind() == Kind.OBJECT_DETAIL) {
                 requireAllowed(authorization.decide(subject, new AuthorizationService.Management(OBJECT_DETAILS_CHANGE)));
-            } else if (created) {
-                requireAllowed(authorization.decide(subject, new AuthorizationService.Create(authorizationKind(key.kind()))));
             } else {
-                requireAllowed(edit(subject, existing));
+                requireAllowed(authorization.decide(subject, ObjectSave.request(authorizationKind(key.kind()))));
+                if (!created) requireAllowed(edit(subject, existing));
             }
         }
         String owner = created || key.kind() == Kind.OBJECT_DETAIL ? input.ownerId() : existing.ownerId();
@@ -299,7 +299,7 @@ public class GovernedProductStorageService {
         int hiddenPanels = 0;
         for (var entry : panelEntries.values()) {
             var item = entry.getKey();
-            if (visibleTo(subject, ranges, AuthorizationTypes.Kind.PANEL, item.builtin(), item.id(), entry.getValue())) {
+            if (visibleTo(subject, ranges, AuthorizationTypes.Kind.PANEL, item.id(), entry.getValue())) {
                 panels.add(item);
             } else {
                 hiddenPanels++;
@@ -309,7 +309,7 @@ public class GovernedProductStorageService {
         int hiddenProjections = 0;
         for (var entry : projectionEntries.values()) {
             var item = entry.getKey();
-            if (visibleTo(subject, ranges, AuthorizationTypes.Kind.PROJECTION, item.builtin(), item.id(), entry.getValue())) {
+            if (visibleTo(subject, ranges, AuthorizationTypes.Kind.PROJECTION, item.id(), entry.getValue())) {
                 projections.add(item);
             } else {
                 hiddenProjections++;
@@ -319,7 +319,7 @@ public class GovernedProductStorageService {
         int hiddenComponents = 0;
         for (var entry : componentEntries.values()) {
             var item = entry.getKey();
-            if (visibleTo(subject, ranges, AuthorizationTypes.Kind.COMPONENT, false, item.id(), entry.getValue())) {
+            if (visibleTo(subject, ranges, AuthorizationTypes.Kind.COMPONENT, item.id(), entry.getValue())) {
                 components.add(item);
             } else {
                 hiddenComponents++;
@@ -329,7 +329,7 @@ public class GovernedProductStorageService {
         int hiddenAgents = 0;
         for (var entry : agentEntries.values()) {
             var item = entry.getKey();
-            if (visibleTo(subject, ranges, AuthorizationTypes.Kind.AGENT, false, item.id(), entry.getValue())) {
+            if (visibleTo(subject, ranges, AuthorizationTypes.Kind.AGENT, item.id(), entry.getValue())) {
                 agents.add(item);
             } else {
                 hiddenAgents++;
@@ -340,10 +340,10 @@ public class GovernedProductStorageService {
     }
 
     private boolean visibleTo(SubjectContext subject, Map<AuthorizationTypes.Kind, ObjectVisibilityRange> ranges,
-            AuthorizationTypes.Kind kind, boolean builtin, String id, String ownerId) {
+            AuthorizationTypes.Kind kind, String id, String ownerId) {
         if (subject == null) return true;
         var range = ranges.computeIfAbsent(kind, k -> useRange(authorization, subject, k));
-        return range != null && range.admits(builtin, id, ownerId.isEmpty() ? null : ownerId);
+        return range != null && range.admits(id, ownerId.isEmpty() ? null : ownerId);
     }
 
     private static boolean isSelfReference(UsedByInput input, StoredRecord source) {

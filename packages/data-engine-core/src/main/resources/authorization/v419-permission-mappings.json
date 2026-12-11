@@ -39,30 +39,105 @@
   {"id": "menu:data-governance", "target": {"kind": "ENTRY", "key": "data-governance/main", "verb": "ENTER"}, "menuAll": ["data-governance"], "apiAll": ["/sysop/getAllMenus", "/sysop/getUserMenuPermissions"]},
   {"id": "builtin-conversation", "target": {"kind": "ENTRY", "key": "agents/agents", "verb": "ENTER"}, "audience": "member"},
   {"id": "operation:skills.library.read", "target": {"kind": "MANAGEMENT", "key": "skills.library.read"}, "menuAll": ["skill-management"], "apiAll": ["/sysop/getUserMenuPermissions"]},
-  {"id": "operation:skills.library.change", "target": {"kind": "MANAGEMENT", "key": "skills.library.change"}, "menuAll": ["skill-management"], "apiAll": ["/sysop/getUserMenuPermissions"]},
+  {"id": "operation:skills.library.change", "targets": [
+      { "kind": "MANAGEMENT", "key": "skills.library.change" },
+      { "kind": "MANAGEMENT", "key": "skills.library.read" }
+    ], "menuAll": ["skill-management"], "apiAll": ["/sysop/getUserMenuPermissions"]},
   {"id": "operation:mcp.services.read", "target": {"kind": "MANAGEMENT", "key": "mcp.services.read"}, "menuAll": ["mcp-service"], "apiAll": ["/sysop/getUserMenuPermissions"]},
-  {"id": "operation:mcp.services.create", "target": {"kind": "MANAGEMENT", "key": "mcp.services.create"}, "menuAll": ["mcp-service"], "apiAll": ["/sysop/getUserMenuPermissions"]},
-  {"id": "operation:mcp.services.change", "target": {"kind": "MANAGEMENT", "key": "mcp.services.change"}, "menuAll": ["mcp-service"], "apiAll": ["/sysop/getUserMenuPermissions"]},
-  {"id": "operation:mcp.services.delete", "target": {"kind": "MANAGEMENT", "key": "mcp.services.delete"}, "menuAll": ["mcp-service"], "apiAll": ["/sysop/getUserMenuPermissions"]},
+  {"id": "operation:mcp.services.create", "targets": [
+      { "kind": "MANAGEMENT", "key": "mcp.services.create" },
+      { "kind": "MANAGEMENT", "key": "mcp.services.read" }
+    ], "menuAll": ["mcp-service"], "apiAll": ["/sysop/getUserMenuPermissions"]},
+  {"id": "operation:mcp.services.change", "targets": [
+      { "kind": "MANAGEMENT", "key": "mcp.services.change" },
+      { "kind": "MANAGEMENT", "key": "mcp.services.read" }
+    ], "menuAll": ["mcp-service"], "apiAll": ["/sysop/getUserMenuPermissions"]},
+  {"id": "operation:mcp.services.delete", "targets": [
+      { "kind": "MANAGEMENT", "key": "mcp.services.delete" },
+      { "kind": "MANAGEMENT", "key": "mcp.services.read" }
+    ], "menuAll": ["mcp-service"], "apiAll": ["/sysop/getUserMenuPermissions"]},
   {"id": "operation:settings.models.read", "target": {"kind": "MANAGEMENT", "key": "settings.models.read"}, "menuAll": ["system-config"], "apiAll": []},
-  {"id": "operation:settings.models.test", "target": {"kind": "MANAGEMENT", "key": "settings.models.test"}, "menuAll": ["system-config"], "apiAll": ["/businessConfig/testModel"]},
-  {"id": "operation:settings.models.discover", "target": {"kind": "MANAGEMENT", "key": "settings.models.discover"}, "menuAll": ["system-config"], "apiAll": ["/businessConfig/saveModelSettings"]},
-  {"id": "operation:settings.models.change", "target": {"kind": "MANAGEMENT", "key": "settings.models.change"}, "menuAll": ["system-config"], "apiAll": ["/businessConfig/saveModelSettings"]},
+  {"id": "operation:settings.models.test", "targets": [
+      { "kind": "MANAGEMENT", "key": "settings.models.test" },
+      { "kind": "MANAGEMENT", "key": "settings.agent-models.read" },
+      { "kind": "MANAGEMENT", "key": "settings.connections.read" },
+      { "kind": "MANAGEMENT", "key": "settings.general.read" },
+      { "kind": "MANAGEMENT", "key": "settings.models.read" },
+      { "kind": "MANAGEMENT", "key": "settings.vectors.read" }
+    ], "menuAll": ["system-config"], "apiAll": ["/businessConfig/testModel"]},
+  {"id": "operation:settings.models.discover", "targets": [
+      { "kind": "MANAGEMENT", "key": "settings.models.discover" },
+      { "kind": "MANAGEMENT", "key": "settings.agent-models.read" },
+      { "kind": "MANAGEMENT", "key": "settings.connections.read" },
+      { "kind": "MANAGEMENT", "key": "settings.general.read" },
+      { "kind": "MANAGEMENT", "key": "settings.models.read" },
+      { "kind": "MANAGEMENT", "key": "settings.vectors.read" }
+    ], "menuAll": ["system-config"], "apiAll": ["/businessConfig/saveModelSettings"]},
+  {"id": "operation:settings.models.change", "targets": [
+      { "kind": "MANAGEMENT", "key": "settings.models.change" },
+      { "kind": "MANAGEMENT", "key": "settings.agent-models.read" },
+      { "kind": "MANAGEMENT", "key": "settings.connections.read" },
+      { "kind": "MANAGEMENT", "key": "settings.general.read" },
+      { "kind": "MANAGEMENT", "key": "settings.models.read" },
+      { "kind": "MANAGEMENT", "key": "settings.vectors.read" }
+    ], "menuAll": ["system-config"], "apiAll": ["/businessConfig/saveModelSettings"]},
   {"id": "operation:settings.agent-models.read", "target": {"kind": "MANAGEMENT", "key": "settings.agent-models.read"}, "menuAll": ["system-config"], "apiAll": []},
-  {"id": "operation:settings.agent-models.change", "target": {"kind": "MANAGEMENT", "key": "settings.agent-models.change"}, "menuAll": ["system-config"], "apiAll": ["/businessConfig/saveModelSettings"]},
+  {"id": "operation:settings.agent-models.change", "targets": [
+      { "kind": "MANAGEMENT", "key": "settings.agent-models.change" },
+      { "kind": "MANAGEMENT", "key": "settings.agent-models.read" },
+      { "kind": "MANAGEMENT", "key": "settings.connections.read" },
+      { "kind": "MANAGEMENT", "key": "settings.general.read" },
+      { "kind": "MANAGEMENT", "key": "settings.models.read" },
+      { "kind": "MANAGEMENT", "key": "settings.vectors.read" }
+    ], "menuAll": ["system-config"], "apiAll": ["/businessConfig/saveModelSettings"]},
   {"id": "operation:settings.connections.read", "target": {"kind": "MANAGEMENT", "key": "settings.connections.read"}, "menuAll": ["system-config"], "apiAll": ["/businessConfig/getConfig", "/businessConfig/dataAdapters"]},
-  {"id": "operation:settings.connections.change", "target": {"kind": "MANAGEMENT", "key": "settings.connections.change"}, "menuAll": ["system-config"], "apiAll": ["/businessConfig/useDataAdapter"]},
-  {"id": "operation:settings.connections.test", "target": {"kind": "MANAGEMENT", "key": "settings.connections.test"}, "menuAll": ["system-config"], "apiAll": []},
-  {"id": "operation:settings.connections.probe-sandbox", "target": {"kind": "MANAGEMENT", "key": "settings.connections.probe-sandbox"}, "menuAll": ["system-config"], "apiAll": ["/businessConfig/useDataAdapter"]},
+  {"id": "operation:settings.connections.change", "targets": [
+      { "kind": "MANAGEMENT", "key": "settings.connections.change" },
+      { "kind": "MANAGEMENT", "key": "settings.agent-models.read" },
+      { "kind": "MANAGEMENT", "key": "settings.connections.read" },
+      { "kind": "MANAGEMENT", "key": "settings.general.read" },
+      { "kind": "MANAGEMENT", "key": "settings.models.read" },
+      { "kind": "MANAGEMENT", "key": "settings.vectors.read" }
+    ], "menuAll": ["system-config"], "apiAll": ["/businessConfig/useDataAdapter"]},
+  {"id": "operation:settings.connections.test", "targets": [
+      { "kind": "MANAGEMENT", "key": "settings.connections.test" },
+      { "kind": "MANAGEMENT", "key": "settings.agent-models.read" },
+      { "kind": "MANAGEMENT", "key": "settings.connections.read" },
+      { "kind": "MANAGEMENT", "key": "settings.general.read" },
+      { "kind": "MANAGEMENT", "key": "settings.models.read" },
+      { "kind": "MANAGEMENT", "key": "settings.vectors.read" }
+    ], "menuAll": ["system-config"], "apiAll": []},
+  {"id": "operation:settings.connections.probe-sandbox", "targets": [
+      { "kind": "MANAGEMENT", "key": "settings.connections.probe-sandbox" },
+      { "kind": "MANAGEMENT", "key": "settings.agent-models.read" },
+      { "kind": "MANAGEMENT", "key": "settings.connections.read" },
+      { "kind": "MANAGEMENT", "key": "settings.general.read" },
+      { "kind": "MANAGEMENT", "key": "settings.models.read" },
+      { "kind": "MANAGEMENT", "key": "settings.vectors.read" }
+    ], "menuAll": ["system-config"], "apiAll": ["/businessConfig/useDataAdapter"]},
   {"id": "operation:settings.vectors.read", "target": {"kind": "MANAGEMENT", "key": "settings.vectors.read"}, "menuAll": ["system-config"], "apiAll": ["/businessConfig/vectorRebuildStatus"]},
-  {"id": "operation:settings.vectors.change", "target": {"kind": "MANAGEMENT", "key": "settings.vectors.change"}, "menuAll": ["system-config"], "apiAll": ["/businessConfig/rebuildVectors", "/businessConfig/pauseVectorRebuild"]},
+  {"id": "operation:settings.vectors.change", "targets": [
+      { "kind": "MANAGEMENT", "key": "settings.vectors.change" },
+      { "kind": "MANAGEMENT", "key": "settings.agent-models.read" },
+      { "kind": "MANAGEMENT", "key": "settings.connections.read" },
+      { "kind": "MANAGEMENT", "key": "settings.general.read" },
+      { "kind": "MANAGEMENT", "key": "settings.models.read" },
+      { "kind": "MANAGEMENT", "key": "settings.vectors.read" }
+    ], "menuAll": ["system-config"], "apiAll": ["/businessConfig/rebuildVectors", "/businessConfig/pauseVectorRebuild"]},
   {"id": "operation:settings.general.read", "target": {"kind": "MANAGEMENT", "key": "settings.general.read"}, "menuAll": ["system-config"], "apiAll": ["/businessConfig/getConfig"]},
-  {"id": "operation:settings.general.change", "target": {"kind": "MANAGEMENT", "key": "settings.general.change"}, "menuAll": ["system-config"], "apiAll": ["/businessConfig/saveKnowledgeMaxResult", "/businessConfig/saveDslCookerTimeout", "/businessConfig/saveLang"]},
+  {"id": "operation:settings.general.change", "targets": [
+      { "kind": "MANAGEMENT", "key": "settings.general.change" },
+      { "kind": "MANAGEMENT", "key": "settings.agent-models.read" },
+      { "kind": "MANAGEMENT", "key": "settings.connections.read" },
+      { "kind": "MANAGEMENT", "key": "settings.general.read" },
+      { "kind": "MANAGEMENT", "key": "settings.models.read" },
+      { "kind": "MANAGEMENT", "key": "settings.vectors.read" }
+    ], "menuAll": ["system-config"], "apiAll": ["/businessConfig/saveKnowledgeMaxResult", "/businessConfig/saveDslCookerTimeout", "/businessConfig/saveLang"]},
   {"id": "operation:records.audit.read", "target": {"kind": "MANAGEMENT", "key": "records.audit.read"}, "apiAll": ["/auditLog/queryPage"]},
   {"id": "operation:ontology-model.read", "target": {"kind": "MANAGEMENT", "key": "ontology-model.read"}, "apiAll": ["/admin/getMetas"]},
   {"id": "operation:ops.logs.read", "target": {"kind": "MANAGEMENT", "key": "ops.logs.read"}, "menuAll": ["observer"], "apiAll": ["/sysop/getUserMenuPermissions"]},
-  {"id": "create:ACTION", "target": {"kind": "ACTION", "key": "", "verb": "CREATE"}, "menuAll": ["ontology-modeling"], "apiAll": ["/sysop/getAllMenus", "/sysop/getUserMenuPermissions", "/action/generateFromNatureLanguage"]},
-  {"id": "create:METRIC", "target": {"kind": "METRIC", "key": "", "verb": "CREATE"}, "menuAll": ["ontology-modeling"], "apiAll": ["/sysop/getAllMenus", "/sysop/getUserMenuPermissions", "/metricView/save"]},
-  {"id": "create:READ_FUNCTION", "target": {"kind": "READ_FUNCTION", "key": "", "verb": "CREATE"}, "menuAll": ["ontology-modeling"], "apiAll": ["/sysop/getAllMenus", "/sysop/getUserMenuPermissions", "/function/save"]},
-  {"id": "create:WRITE_FUNCTION", "target": {"kind": "WRITE_FUNCTION", "key": "", "verb": "CREATE"}, "menuAll": ["ontology-modeling"], "apiAll": ["/sysop/getAllMenus", "/sysop/getUserMenuPermissions", "/function/save"]}
+  {"id": "operation:actions.save", "target": { "kind": "MANAGEMENT", "key": "actions.save" }, "menuAll": ["ontology-modeling"], "apiAll": ["/sysop/getAllMenus", "/sysop/getUserMenuPermissions", "/action/generateFromNatureLanguage"]},
+  {"id": "operation:metrics.save", "target": { "kind": "MANAGEMENT", "key": "metrics.save" }, "menuAll": ["ontology-modeling"], "apiAll": ["/sysop/getAllMenus", "/sysop/getUserMenuPermissions", "/metricView/save"]},
+  {"id": "operation:functions.read.save", "target": { "kind": "MANAGEMENT", "key": "functions.read.save" }, "menuAll": ["ontology-modeling"], "apiAll": ["/sysop/getAllMenus", "/sysop/getUserMenuPermissions", "/function/save"]},
+  {"id": "operation:functions.write.save", "target": { "kind": "MANAGEMENT", "key": "functions.write.save" }, "menuAll": ["ontology-modeling"], "apiAll": ["/sysop/getAllMenus", "/sysop/getUserMenuPermissions", "/function/save"]}
 ]

@@ -503,9 +503,8 @@ it("reports an unreadable panel beside healthy results without losing its stored
   });
   state.use.push(id);
   try {
-    const { registerBuiltinProducts, installRegisteredPanelDependencies } = await import("../../services/product-panels/builtin-products");
+    const { registerBuiltinProducts } = await import("../../services/product-panels/builtin-products");
     await registerBuiltinProducts();
-    await installRegisteredPanelDependencies();
     const response = await fetch(`${base}/api/product-panels?q=directory&sort=name&limit=1`);
     expect(response.status).toBe(200);
     const first = await response.json();
@@ -935,79 +934,4 @@ it("filters projections in PostgreSQL by componentId and bound objectType before
   expect(facets.objectTypes).toEqual(expect.arrayContaining([TRIGGER, "Student"]));
   expect(facets.componentIds).not.toContain("@ontomato/sdk:HiddenFixture");
   expect(facets.objectTypes).not.toContain("HiddenFixture");
-});
-
-it("completes startup when a registered panel references a deleted projection, installs sibling dependencies, and refuses opening the broken panel", async () => {
-  const brokenId = "broken-startup-panel";
-  const missingProjection = "builtin-product-deleted-projection";
-  fakeStorage.seed({
-    domainId: owner.domainId,
-    kind: "PANEL",
-    id: brokenId,
-    ownerId: owner.userId,
-    definition: {
-      name: "Broken startup panel", description: "", visibility: "domain",
-      content: { ...content, html: '<div id="app"><projection slot="missing"></projection></div>' },
-      manifest: {
-        state: {},
-        members: { missing: { target: { projectionId: missingProjection } } },
-      },
-    },
-  });
-  await state.pool!.query(`INSERT INTO "${state.schema}".product_panel_entry_dependencies (domain_id,panel_id,dependencies)
-    VALUES ($1,$2,$3::jsonb)`, [owner.domainId, brokenId, JSON.stringify([
-    { objectType: "PANEL", objectKey: brokenId, verb: "USE" },
-    { objectType: "PROJECTION", objectKey: missingProjection, verb: "USE" },
-  ])]);
-  await state.pool!.query(`DELETE FROM "${state.schema}".product_panel_entry_dependencies WHERE domain_id=$1 AND panel_id='catalogue-panel'`, [owner.domainId]);
-  state.use.push(brokenId);
-  extraDependencyEntries.push({
-    entryId: `${applicationId}/broken-startup`,
-    domainId: owner.domainId,
-    roots: { panelIds: [brokenId], agentIds: [] },
-  });
-  try {
-    const { installRegisteredPanelDependencies } = await import("../../services/product-panels/builtin-products");
-    await expect(installRegisteredPanelDependencies()).resolves.toBeUndefined();
-
-    const { rows: brokenDeps } = await state.pool!.query(
-      `SELECT panel_id FROM "${state.schema}".product_panel_entry_dependencies WHERE domain_id=$1 AND panel_id=$2`,
-      [owner.domainId, brokenId],
-    );
-    expect(brokenDeps).toEqual([]);
-
-    const { rows: healthyDeps } = await state.pool!.query<{ dependencies: Array<{ objectType: string; objectKey: string }> }>(
-      `SELECT dependencies FROM "${state.schema}".product_panel_entry_dependencies WHERE domain_id=$1 AND panel_id='catalogue-panel'`,
-      [owner.domainId],
-    );
-    expect(healthyDeps).toHaveLength(1);
-    expect(healthyDeps[0]!.dependencies).toEqual(expect.arrayContaining([
-      expect.objectContaining({ objectType: "PANEL", objectKey: "catalogue-panel" }),
-      expect.objectContaining({ objectType: "PROJECTION", objectKey: "catalogue-data" }),
-    ]));
-
-    const brokenSnapshot = await fetch(`${base}/api/product-panels/${brokenId}/snapshot`);
-    expect(brokenSnapshot.status).toBe(404);
-    expect(await brokenSnapshot.json()).toMatchObject({
-      error: { code: "PRODUCT_UNAVAILABLE", message: `Projection '${missingProjection}' does not exist` },
-    });
-
-    const brokenOpen = await fetch(`${base}/api/product-panels/${brokenId}?includeProjections=1`);
-    expect(brokenOpen.status).toBe(200);
-    expect(await brokenOpen.json()).toMatchObject({
-      panel: { id: brokenId },
-      projections: {
-        [missingProjection]: { status: "unavailable", httpStatus: 404, message: "Current product definition not found" },
-      },
-    });
-
-    const healthySnapshot = await fetch(`${base}/api/product-panels/catalogue-panel/snapshot`);
-    expect(healthySnapshot.status).toBe(200);
-  } finally {
-    extraDependencyEntries.length = 0;
-    const idx = state.use.indexOf(brokenId);
-    if (idx >= 0) state.use.splice(idx, 1);
-    await state.pool!.query(`DELETE FROM "${state.schema}".product_panel_entry_dependencies WHERE domain_id=$1 AND panel_id=$2`, [owner.domainId, brokenId]);
-    fakeStorage.deleteRaw(owner.domainId, "PANEL", brokenId);
-  }
 });

@@ -22,25 +22,21 @@ import org.springframework.stereotype.Service;
 
 @Service
 public final class AuthorizationService {
-    public sealed interface Request permits Entry, ObjectAccess, FixedProductRead, PublishedObjectRead, Create, Management, Action, Data {}
+    public sealed interface Request permits Entry, ObjectAccess, PublishedObjectRead, Management, Action, Data {}
     public record Entry(ObjectTarget target) implements Request {}
     public record ObjectAccess(ObjectTarget target, Verb verb, OwnerFacts ownerFacts) implements Request {}
-    /** Only an owner that has read a builtin record may construct this request. */
-    public record FixedProductRead(Kind kind, Verb verb) implements Request {}
     /** A credential must allow the whole kind/verb; a point-limited credential does not authorize enumeration. */
     public record PublishedObjectRead(Kind kind, Verb verb) implements Request {}
-    public record ObjectVisibilityRange(boolean fixed, String authorId, Set<String> objectIds, boolean all) {
-        private static final ObjectVisibilityRange EMPTY = new ObjectVisibilityRange(false, null, Set.of(), false);
+    public record ObjectVisibilityRange(String authorId, Set<String> objectIds, boolean all) {
+        private static final ObjectVisibilityRange EMPTY = new ObjectVisibilityRange(null, Set.of(), false);
 
         /** Single owner rule for whether an object or built-in product falls inside this visibility range. */
-        public boolean admits(boolean builtin, String objectId, String ownerId) {
-            if (builtin) return fixed;
+        public boolean admits(String objectId, String ownerId) {
             return all
                     || (objectId != null && objectIds != null && objectIds.contains(objectId))
                     || (authorId != null && authorId.equals(ownerId));
         }
     }
-    public record Create(Kind kind) implements Request {}
     public record Management(String operationId) implements Request {}
     public record Data(List<String> classes) implements Request {}
 
@@ -134,10 +130,7 @@ public final class AuthorizationService {
         return switch (request) {
             case Entry(var target) -> decideEntry(ctx, target);
             case ObjectAccess access -> decideObject(ctx, access);
-            case FixedProductRead(var kind, var verb) -> FixedProductAccess.allows(kind, verb) ? Decision.ALLOWED
-                    : Decision.denied("OBJECT_FORBIDDEN", "This verb is not available on platform definitions.");
             case PublishedObjectRead ignored -> Decision.ALLOWED;
-            case Create(var kind) -> decideCreate(ctx, kind);
             case Management(var operationId) -> decideManagement(ctx, operationId);
             case Data ignored -> Decision.ALLOWED;
             case Action ignored -> throw new AssertionError();
@@ -158,10 +151,8 @@ public final class AuthorizationService {
                 continue;
             }
             var satisfying = ObjectPermissionVocabulary.satisfyingStoredVerbs(kind, verb);
-            boolean fixed = FixedProductAccess.allows(kind, verb)
-                    || satisfying.stream().anyMatch(v -> FixedProductAccess.allows(kind, v));
             var author = OwnershipAdmission.authorAllowed(kind, verb, false) ? ctx.identity().userId() : null;
-            ranges.put(verb, new ObjectVisibilityRange(fixed, author, Set.of(), false));
+            ranges.put(verb, new ObjectVisibilityRange(author, Set.of(), false));
             allowedVerbs.add(verb);
             queryVerbs.addAll(satisfying);
         }
@@ -173,7 +164,7 @@ public final class AuthorizationService {
                     ids.addAll(keysByVerb.getOrDefault(stored, Set.of()));
                 }
                 var range = ranges.get(verb);
-                ranges.put(verb, new ObjectVisibilityRange(range.fixed(), range.authorId(), Set.copyOf(ids), range.all()));
+                ranges.put(verb, new ObjectVisibilityRange(range.authorId(), Set.copyOf(ids), range.all()));
             }
         }
         return ranges;
@@ -276,13 +267,6 @@ public final class AuthorizationService {
         return false;
     }
 
-    private Decision decideCreate(SubjectContext ctx, Kind kind) {
-        var target = new ObjectTarget(ctx.identity().domainId(), kind, "");
-        if (kind != Kind.SKILL && has(ctx, target, Verb.CREATE))
-            return Decision.ALLOWED;
-        return Decision.denied("CREATE_FORBIDDEN", "You are not allowed to create this type of object.");
-    }
-
     private Decision decideManagement(SubjectContext ctx, String operationId) {
         return decideManagement(ctx, List.of(operationId)).get(operationId);
     }
@@ -290,13 +274,12 @@ public final class AuthorizationService {
     public Map<String, Decision> decideManagement(SubjectContext ctx, List<String> operationIds) {
         var required = operationIds.stream().distinct().map(operations::require).toList();
         boolean administrator = ctx.roles().administrator();
-        var groups = administrator || required.isEmpty() ? Map.<String, ManagementOperations.Access>of()
-                : policies.managementGroups(ctx.identity().domainId(), ctx.managementPolicyIds());
+        var granted = administrator || required.isEmpty() ? Set.<String>of()
+                : policies.managementOperations(ctx.identity().domainId(), ctx.managementPolicyIds());
         var decisions = new LinkedHashMap<String, Decision>();
         for (var operation : required) {
-            var granted = groups.get(operation.group());
             var decision = !ctx.identity().limit().permits(new Management(operation.id())) ? limited()
-                    : administrator || granted != null && granted.satisfies(operation.access())
+                    : administrator || granted.contains(operation.id())
                             ? Decision.ALLOWED : managementForbidden();
             decisions.put(operation.id(), decision);
         }

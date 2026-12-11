@@ -41,8 +41,8 @@ class WorkbenchManagementControllerTest {
             new RoleResolution(Set.of("reader"), Set.of("reader"), List.of(), Set.of(), Map.of(), false));
         when(policies.policies("domain-a", Set.of("reader"))).thenReturn(
             List.of(new PolicyRef("reader", "mcp-reader", PolicyKind.MANAGEMENT)));
-        when(policies.managementGroups("domain-a", Set.of("mcp-reader")))
-                .thenReturn(Map.of("mcp", ManagementOperations.Access.READ));
+        when(policies.managementOperations("domain-a", Set.of("mcp-reader")))
+                .thenReturn(Set.of("mcp.services.read"));
         var authorization = new AuthorizationService(subjects, policies, operations, null, null);
         var controller = new WorkbenchManagementController(new WorkbenchServiceAuthentication(SERVICE_TOKEN),
             operations, new ManagementRequestAccess(identity, authorization, operations));

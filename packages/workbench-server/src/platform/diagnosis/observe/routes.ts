@@ -1,4 +1,4 @@
-import { workbenchManagement, type WorkbenchManagementOperation } from "@ontomato/contracts/workbench-management";
+import { workbenchManagement, workbenchRoutePath, type WorkbenchManagementOperation } from "@ontomato/contracts/workbench-management";
 import { requireManagement } from "../../../identity/management";
 import type {
   HttpResponse,
@@ -108,7 +108,7 @@ const readTurn = admit(workbenchManagement.opsTurnEvidenceRead);
  * GET /log-sources - List all log sources with availability status.
  */
 router.get(
-  "/log-sources",
+  workbenchRoutePath(workbenchManagement.opsLogSourcesRead.routes.sources, "/api/observe"),
   ...readLogSources,
   (_req: Request, res: Response<HttpResponse<LogSource[]>>) => {
     try {
@@ -125,7 +125,7 @@ router.get(
  * GET /log-source-config - Get current log source configuration.
  */
 router.get(
-  "/log-source-config",
+  workbenchRoutePath(workbenchManagement.opsLogSourcesRead.routes.config, "/api/observe"),
   ...readLogSources,
   (_req: Request, res: Response<HttpResponse<LogSourceConfig>>) => {
     try {
@@ -141,7 +141,7 @@ router.get(
  * PUT /log-source-config - Save log source configuration (runtime override).
  */
 router.put(
-  "/log-source-config",
+  workbenchRoutePath(workbenchManagement.opsLogSourcesChange.routes.update, "/api/observe"),
   ...admit(workbenchManagement.opsLogSourcesChange),
   (req: Request, res: Response<HttpResponse<LogSourceConfig>>) => {
     try {
@@ -179,7 +179,7 @@ router.put(
  * Body: { sourceType: "data-agent-app" | "ontomato-app" | "agent-runtime" | "backend-node-api" }
  */
 router.post(
-  "/log-sources/probe",
+  workbenchRoutePath(workbenchManagement.opsLogSourcesProbe.routes.probe, "/api/observe"),
   ...admit(workbenchManagement.opsLogSourcesProbe),
   async (req: Request, res: Response<HttpResponse<LogSourceProbeResult>>) => {
     try {
@@ -211,7 +211,7 @@ router.post(
  * Body: { startTime?: string, endTime?: string }
  */
 router.post(
-  "/parse",
+  workbenchRoutePath(workbenchManagement.opsLogsRead.routes.parse, "/api/observe"),
   ...readLogs,
   async (req: Request, res: Response<HttpResponse<LogParseResult>>) => {
     try {
@@ -243,7 +243,7 @@ router.post(
  * GET /errors - Error summary across all log sources.
  */
 router.get(
-  "/errors",
+  workbenchRoutePath(workbenchManagement.opsLogsRead.routes.errors, "/api/observe"),
   ...readLogs,
   async (req: Request, res: Response<HttpResponse<ErrorSummary>>) => {
     try {
@@ -282,7 +282,7 @@ router.get(
  * Body: { turnKey: string, force?: boolean }
  */
 router.post(
-  "/turns",
+  workbenchRoutePath(workbenchManagement.opsTurnEvidenceBuild.routes.build, "/api/observe"),
   ...admit(req => {
     const force: unknown = req.body?.force;
     if (force !== undefined && typeof force !== "boolean")
@@ -336,7 +336,7 @@ router.post(
  * GET /turns - List all Turn workspaces.
  */
 router.get(
-  "/turns",
+  workbenchRoutePath(workbenchManagement.opsTurnEvidenceRead.routes.list, "/api/observe"),
   ...readTurn,
   async (
     req: Request,
@@ -367,7 +367,7 @@ router.get(
  * GET /turns/:turnKey - Get stored Turn manifest only.
  */
 router.get(
-  "/turns/:turnKey",
+  workbenchRoutePath(workbenchManagement.opsTurnEvidenceRead.routes.record, "/api/observe"),
   ...readTurn,
   async (
     req: Request,
@@ -403,7 +403,7 @@ router.get(
  * DELETE /turns/:turnKey - Delete a Turn workspace.
  */
 router.delete(
-  "/turns/:turnKey",
+  workbenchRoutePath(workbenchManagement.opsTurnEvidenceDelete.routes.delete, "/api/observe"),
   ...admit(workbenchManagement.opsTurnEvidenceDelete),
   async (req: Request, res: Response<HttpAcknowledgement>) => {
     try {
@@ -427,7 +427,7 @@ router.delete(
  * GET /turns/:turnKey/tree - File tree of Turn workspace.
  */
 router.get(
-  "/turns/:turnKey/tree",
+  workbenchRoutePath(workbenchManagement.opsTurnEvidenceRead.routes.tree, "/api/observe"),
   ...readTurn,
   (req: Request, res: Response<HttpResponse<ArtifactFileTreeNode>>) => {
     try {
@@ -447,7 +447,7 @@ router.get(
  * GET /turns/:turnKey/files/* - Preview a file from Turn workspace.
  */
 router.get(
-  "/turns/:turnKey/files/*",
+  workbenchRoutePath(workbenchManagement.opsTurnEvidenceRead.routes.files, "/api/observe"),
   ...readTurn,
   async (req: Request, res: Response<HttpResponse<ArtifactFilePreview>>) => {
     try {
@@ -474,7 +474,7 @@ router.get(
 /**
  * GET /turns/:turnKey/download - Download Turn workspace as zip.
  */
-router.get("/turns/:turnKey/download", ...readTurn, (req: Request, res: Response) => {
+router.get(workbenchRoutePath(workbenchManagement.opsTurnEvidenceRead.routes.download, "/api/observe"), ...readTurn, (req: Request, res: Response) => {
   try {
     const turnKey = req.params.turnKey;
     const zipBuffer = createWorkspaceZip(turnKey);
@@ -499,7 +499,7 @@ router.get("/turns/:turnKey/download", ...readTurn, (req: Request, res: Response
  * GET /turns/:turnKey/timeline - Get Turn timeline.
  */
 router.get(
-  "/turns/:turnKey/timeline",
+  workbenchRoutePath(workbenchManagement.opsTurnEvidenceRead.routes.timeline, "/api/observe"),
   ...readTurn,
   (req: Request, res: Response<HttpResponse<TimelineEvent[]>>) => {
     try {
@@ -523,7 +523,7 @@ router.get(
  * GET /turns/:turnKey/flowchart - Get Turn flowchart.
  */
 router.get(
-  "/turns/:turnKey/flowchart",
+  workbenchRoutePath(workbenchManagement.opsTurnEvidenceRead.routes.flowchart, "/api/observe"),
   ...readTurn,
   (req: Request, res: Response<HttpResponse<Flowchart>>) => {
     try {
@@ -551,7 +551,7 @@ router.get(
  * GET /backend-logs - Query backend logs through turnKey -> query run -> sessions -> node windows.
  */
 router.get(
-  "/backend-logs",
+  workbenchRoutePath(workbenchManagement.opsLogsRead.routes.backend, "/api/observe"),
   ...readLogs,
   async (req: Request, res: Response<HttpResponse<ParsedLogRecord[]>>) => {
     try {

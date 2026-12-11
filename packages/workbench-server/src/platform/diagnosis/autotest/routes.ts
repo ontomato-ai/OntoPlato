@@ -1,4 +1,4 @@
-import { workbenchManagement } from "@ontomato/contracts/workbench-management";
+import { workbenchManagement, workbenchRoutePath } from "@ontomato/contracts/workbench-management";
 import { assertManagement, requireManagement } from "../../../identity/management";
 import type {
   TestCase,
@@ -117,7 +117,7 @@ router.use("/case-sets", (req: Request, res: Response, next) => {
 /**
  * GET /case-sets - List all case sets (without full case arrays).
  */
-router.get("/case-sets", requireManagement(workbenchManagement.opsCaseSetsRead), (req: Request, res: Response<HttpResponse<CaseSetListItem[]>>) => {
+router.get(workbenchRoutePath(workbenchManagement.opsCaseSetsRead.routes.list, "/api/observe/autotest"), requireManagement(workbenchManagement.opsCaseSetsRead), (req: Request, res: Response<HttpResponse<CaseSetListItem[]>>) => {
   try {
     const sets = listCaseSets(requireDomainId(req as AuthenticatedRequest));
     res.json({ success: true, data: sets });
@@ -133,7 +133,7 @@ router.get("/case-sets", requireManagement(workbenchManagement.opsCaseSetsRead),
  * Body: { name: string, cases: [...] }
  *   or: { name: string, payload: [...] }  (legacy array import)
  */
-router.post("/case-sets", requireManagement(req =>
+router.post(workbenchRoutePath(workbenchManagement.opsCaseSetsCreate.routes.write, "/api/observe/autotest"), requireManagement(req =>
   isEmptyCasePayload(req.body?.cases ?? req.body?.payload)
     ? workbenchManagement.opsCaseSetsCreate : workbenchManagement.opsCaseSetsImport), (req: Request, res: Response<HttpResponse<CaseSetImportResult>>) => {
   try {
@@ -202,7 +202,7 @@ router.post("/case-sets", requireManagement(req =>
 /**
  * GET /case-sets/:id - Get a single case set with all cases.
  */
-router.get("/case-sets/:id", requireManagement(workbenchManagement.opsCaseSetsRead), (req: Request, res: Response<HttpResponse<CaseSet>>) => {
+router.get(workbenchRoutePath(workbenchManagement.opsCaseSetsRead.routes.record, "/api/observe/autotest"), requireManagement(workbenchManagement.opsCaseSetsRead), (req: Request, res: Response<HttpResponse<CaseSet>>) => {
   try {
     const cs = getCaseSet(req.params.id, requireDomainId(req as AuthenticatedRequest));
     if (!cs) {
@@ -218,7 +218,7 @@ router.get("/case-sets/:id", requireManagement(workbenchManagement.opsCaseSetsRe
 /**
  * DELETE /case-sets/:id - Delete a case set.
  */
-router.delete("/case-sets/:id", requireManagement(workbenchManagement.opsCaseSetsDelete), (req: Request, res: Response<HttpAcknowledgement>) => {
+router.delete(workbenchRoutePath(workbenchManagement.opsCaseSetsDelete.routes.delete, "/api/observe/autotest"), requireManagement(workbenchManagement.opsCaseSetsDelete), (req: Request, res: Response<HttpAcknowledgement>) => {
   try {
     const deleted = deleteCaseSet(req.params.id, requireDomainId(req as AuthenticatedRequest));
     if (!deleted) {
@@ -234,7 +234,7 @@ router.delete("/case-sets/:id", requireManagement(workbenchManagement.opsCaseSet
 /**
  * PUT /case-sets/:id - Update a case set (name and/or cases).
  */
-router.put("/case-sets/:id", requireManagement(workbenchManagement.opsCaseSetsChange), (req: Request, res: Response<HttpResponse<CaseSet>>) => {
+router.put(workbenchRoutePath(workbenchManagement.opsCaseSetsChange.routes.update, "/api/observe/autotest"), requireManagement(workbenchManagement.opsCaseSetsChange), (req: Request, res: Response<HttpResponse<CaseSet>>) => {
   try {
     const { name, cases } = req.body as {
       name?: string;
@@ -280,7 +280,7 @@ router.put("/case-sets/:id", requireManagement(workbenchManagement.opsCaseSetsCh
  *
  * Body: { caseSetId: string, concurrency?: number, rounds?: number, caseTimeoutSeconds?: number }
  */
-router.post("/runs", requireManagement(workbenchManagement.opsRunsStart), async (req: Request, res: Response<HttpResponse<RunMeta>>) => {
+router.post(workbenchRoutePath(workbenchManagement.opsRunsStart.routes.start, "/api/observe/autotest"), requireManagement(workbenchManagement.opsRunsStart), async (req: Request, res: Response<HttpResponse<RunMeta>>) => {
   try {
     const { caseSetId, temporaryCases, concurrency, rounds, caseTimeoutSeconds } =
       req.body as Partial<RunConfig> & {
@@ -318,7 +318,7 @@ router.post("/runs", requireManagement(workbenchManagement.opsRunsStart), async 
 /**
  * GET /runs - List all runs.
  */
-router.get("/runs", readRun, async (req: Request, res: Response<HttpResponse<RetainedRunMeta[]>>) => {
+router.get(workbenchRoutePath(workbenchManagement.opsRunsRead.routes.list, "/api/observe/autotest"), readRun, async (req: Request, res: Response<HttpResponse<RetainedRunMeta[]>>) => {
   try {
     const active = getActiveRun();
     const keptKeys = await getArtifactRetentionSnapshot();
@@ -338,7 +338,7 @@ router.get("/runs", readRun, async (req: Request, res: Response<HttpResponse<Ret
 /**
  * GET /runs/:id - Get run detail.
  */
-router.get("/runs/:id", readRun, requireOwnedRun, async (req: Request, res: Response<HttpResponse<RetainedRunMeta>>) => {
+router.get(workbenchRoutePath(workbenchManagement.opsRunsRead.routes.record, "/api/observe/autotest"), readRun, requireOwnedRun, async (req: Request, res: Response<HttpResponse<RetainedRunMeta>>) => {
   try {
     const keptKeys = await getArtifactRetentionSnapshot();
     const withRetention = (meta: RunMeta) => ({
@@ -367,7 +367,7 @@ router.get("/runs/:id", readRun, requireOwnedRun, async (req: Request, res: Resp
 /**
  * DELETE /runs/:id - Delete a completed historical run and its artifacts.
  */
-router.delete("/runs/:id", requireManagement(workbenchManagement.opsRunsDelete), requireOwnedRun, async (req: Request, res: Response<HttpAcknowledgement>) => {
+router.delete(workbenchRoutePath(workbenchManagement.opsRunsDelete.routes.delete, "/api/observe/autotest"), requireManagement(workbenchManagement.opsRunsDelete), requireOwnedRun, async (req: Request, res: Response<HttpAcknowledgement>) => {
   try {
     const runId = req.params.id;
     const active = getActiveRun();
@@ -410,7 +410,7 @@ router.delete("/runs/:id", requireManagement(workbenchManagement.opsRunsDelete),
 /**
  * POST /runs/:id/stop - Stop a running run.
  */
-router.post("/runs/:id/stop", requireManagement(workbenchManagement.opsRunsStop), requireOwnedRun, (req: Request, res: Response<HttpResponse<RunMeta>>) => {
+router.post(workbenchRoutePath(workbenchManagement.opsRunsStop.routes.stop, "/api/observe/autotest"), requireManagement(workbenchManagement.opsRunsStop), requireOwnedRun, (req: Request, res: Response<HttpResponse<RunMeta>>) => {
   try {
     const meta = stopRun(req.params.id);
     res.json({ success: true, data: meta } satisfies HttpResponse<RunMeta>);
@@ -430,7 +430,7 @@ router.post("/runs/:id/stop", requireManagement(workbenchManagement.opsRunsStop)
 /**
  * GET /runs/:id/results - List case results for a run.
  */
-router.get("/runs/:id/results", readRun, requireOwnedRun, (req: Request, res: Response<HttpResponse<RunResults>>) => {
+router.get(workbenchRoutePath(workbenchManagement.opsRunsRead.routes.results, "/api/observe/autotest"), readRun, requireOwnedRun, (req: Request, res: Response<HttpResponse<RunResults>>) => {
   try {
     const meta = loadRunMeta(req.params.id);
     if (!meta) {
@@ -478,7 +478,7 @@ router.get("/runs/:id/results", readRun, requireOwnedRun, (req: Request, res: Re
  * Reads from data/autotest/runs/{runId}/{caseId}/.
  */
 router.get(
-  "/runs/:id/cases/:caseId/tree",
+  workbenchRoutePath(workbenchManagement.opsRunsRead.routes.caseTree, "/api/observe/autotest"),
   readRun, requireOwnedRun,
   (req: Request, res: Response<HttpResponse<ArtifactFileTreeNode[]>>) => {
     try {
@@ -512,7 +512,7 @@ router.get(
  * Reads from data/autotest/runs/{runId}/{caseId}/.
  */
 router.get(
-  "/runs/:id/cases/:caseId/files/*",
+  workbenchRoutePath(workbenchManagement.opsRunsRead.routes.caseFiles, "/api/observe/autotest"),
   readRun, requireOwnedRun,
   async (req: Request, res: Response<HttpResponse<ArtifactFilePreview>>) => {
     try {
@@ -566,11 +566,11 @@ router.get(
  * GET /runs/:id/download - Download all run artifacts as a ZIP archive.
  * GET /runs/:id/cases/:caseId/download - Download single case artifacts as ZIP.
  */
-router.get("/runs/:id/download", readRun, requireOwnedRun, (req: Request, res: Response) => {
+router.get(workbenchRoutePath(workbenchManagement.opsRunsRead.routes.download, "/api/observe/autotest"), readRun, requireOwnedRun, (req: Request, res: Response) => {
   downloadArtifacts(res, req.params.id);
 });
 
-router.get("/runs/:id/cases/:caseId/download", readRun, requireOwnedRun, (req: Request, res: Response) => {
+router.get(workbenchRoutePath(workbenchManagement.opsRunsRead.routes.caseDownload, "/api/observe/autotest"), readRun, requireOwnedRun, (req: Request, res: Response) => {
   downloadArtifacts(res, req.params.id, req.params.caseId);
 });
 

@@ -161,7 +161,9 @@ class PlatformIdentityIntegrationTest {
         var members = setupEntryPolicies();
         var store = new JdbcAuthorizationStore(jdbc, members);
         var policies = new ApplicationEntryPolicies(members, store, postSvc(members),
-                new SysRolePostRltDaoJdbcImpl(jdbc));
+                new SysRolePostRltDaoJdbcImpl(jdbc),
+                mock(io.ontomato.dataengine.productstorage.GovernedEntryDependencies.class),
+                mock(io.ontomato.dataengine.productstorage.PresetAgentInitializer.class));
         var viewer = new QueryAccessService.GrantUser("viewer", "domain");
         var identity = mock(SaTokenIdentityService.class);
         when(identity.getCurrentUser()).thenReturn(viewer);
@@ -279,7 +281,9 @@ class PlatformIdentityIntegrationTest {
         var members = setupEntryPolicies();
         var store = new JdbcAuthorizationStore(jdbc, members);
         var entryPolicies = new ApplicationEntryPolicies(members, store, postSvc(members),
-                new SysRolePostRltDaoJdbcImpl(jdbc));
+                new SysRolePostRltDaoJdbcImpl(jdbc),
+                mock(io.ontomato.dataengine.productstorage.GovernedEntryDependencies.class),
+                mock(io.ontomato.dataengine.productstorage.PresetAgentInitializer.class));
         var subjects = mock(AuthorizationSubjects.class);
         when(subjects.resolveRoles("domain", "author"))
                 .thenReturn(new RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), false));
@@ -300,9 +304,9 @@ class PlatformIdentityIntegrationTest {
         var entryId = "app-policy-tree/home";
         var scope = new GrantScope(GrantScope.Kind.all, null, null);
         var candidates = List.of(
-                new AuthorizationPolicies.EntryContentFact(Kind.AGENT, "helper", Verb.USE, false, null, "author", "Helper"),
-                new AuthorizationPolicies.EntryContentFact(Kind.AGENT, "helper", Verb.VIEW, false, null, "author", "Helper definition"),
-                new AuthorizationPolicies.EntryContentFact(Kind.ACTION, "run-report", Verb.EXECUTE, false, scope, null, "Run report"));
+                new AuthorizationPolicies.EntryContentFact(Kind.AGENT, "helper", Verb.USE, null, "author", "Helper"),
+                new AuthorizationPolicies.EntryContentFact(Kind.AGENT, "helper", Verb.VIEW, null, "author", "Helper definition"),
+                new AuthorizationPolicies.EntryContentFact(Kind.ACTION, "run-report", Verb.EXECUTE, scope, null, "Run report"));
         var catalog = new ApplicationCatalog(jdbc, transactions, access, "{}", mock(ApplicationIconCatalog.class),
             registrant, new MemberPrincipalDirectory(jdbc), authorization, allPanelsPresent());
         var use = new ApplicationPanelUse("home", "policy-tree-home", "builtin-product-browser",
@@ -328,7 +332,9 @@ class PlatformIdentityIntegrationTest {
         jdbc.update("INSERT INTO sys_role(id,role_type,domain_id) VALUES ('admin-role',1,'domain')");
         var store = new JdbcAuthorizationStore(jdbc, members);
         var policies = new ApplicationEntryPolicies(members, store, postSvc(members),
-                new SysRolePostRltDaoJdbcImpl(jdbc));
+                new SysRolePostRltDaoJdbcImpl(jdbc),
+                mock(io.ontomato.dataengine.productstorage.GovernedEntryDependencies.class),
+                mock(io.ontomato.dataengine.productstorage.PresetAgentInitializer.class));
         var author = new QueryAccessService.GrantUser("author", "domain");
         var identity = mock(SaTokenIdentityService.class);
         when(identity.getCurrentUser()).thenReturn(author);

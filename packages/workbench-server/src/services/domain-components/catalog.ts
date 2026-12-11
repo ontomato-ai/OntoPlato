@@ -56,7 +56,7 @@ export async function checkDomainComponentSource({ source }: DomainComponentInpu
 export async function registerDomainComponent(
   owner: ProductOwner, credentials: AssistantCredentials, request: z.infer<typeof registerDomainComponentRequestSchema>,
 ) {
-  await requireObject({ create: "COMPONENT" }, credentials);
+  await requireObject({ save: "COMPONENT" }, credentials);
   const { publicationAccess, ...definition } = request;
   const id = definition.declaration.componentId ?? DOMAIN_COMPONENT_PREFIX + randomUUID();
   const input = { ...definition, declaration: { ...definition.declaration, componentId: id } };

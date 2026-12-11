@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.schedules;
 
+import io.ontomato.dataengine.service.authorization.ObjectSave;
 import io.ontomato.dataengine.service.identity.ScheduleIdentity;
 
 import static io.ontomato.dataengine.schedules.ScheduleJson.*;
@@ -12,7 +13,6 @@ import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.OntologyNeighborFacts.Name;
 import io.ontomato.dataengine.service.PreviewExecution;
-import io.ontomato.dataengine.service.authorization.AuthorizationService.Create;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Management;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
@@ -443,7 +443,7 @@ public class PlatformTasks {
   public Created create(UUID key, JsonNode input, String locale, boolean enabled) {
     var user = current();
     var subject = definitions.subject(user);
-    definitions.require(subject, new Create(Kind.TRIGGER));
+    definitions.require(subject, ObjectSave.request(Kind.TRIGGER));
     var definition = TaskDefinition.input(input, zone(), false);
     String id = key.toString();
     String executor = executorId(input, user.getId());
@@ -479,6 +479,7 @@ public class PlatformTasks {
 
   public JsonNode update(String id, JsonNode input, String locale) {
     var user = current();
+    definitions.require(definitions.subject(user), ObjectSave.request(Kind.TRIGGER));
     var old = accessible(id, user, Verb.EDIT, false);
     long expected = revision(input);
     checkRevision(old, expected);

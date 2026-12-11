@@ -11,9 +11,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.productstorage.PanelLookup;
 import io.ontomato.dataengine.productstorage.PanelLookup.PanelFacts;
+import io.ontomato.dataengine.service.BuiltinProductIds;
 import io.ontomato.dataengine.service.QueryAccessService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.ObjectVisibilityRange;
@@ -38,6 +40,36 @@ class ApplicationCatalogEntryOpenabilityTest {
     private static final String READER = "reader";
 
     @Test
+    void diagnosisEntryOpensWithItsDependencyRootsAndRequiresTheDefaultFrame() throws Exception {
+        ApplicationCatalog.Builtin operations;
+        try (var source = getClass().getResourceAsStream("/applications/operations.json")) {
+            operations = JSON.parseObject(source, ApplicationCatalog.Builtin.class);
+        }
+        var uses = operations.declaration().panelUses();
+        var app = JSONObject.of("id", operations.id(), "kind", operations.kind(), "entry", operations.entry(),
+                "names", operations.declaration().names(), "groups", operations.declaration().groups(),
+                "panelUses", uses, "panelSettings", new JSONObject());
+        var frame = ApplicationCatalog.DEFAULT_FRAME_PANEL_ID;
+        var conversation = BuiltinProductIds.PLATFORM_CONVERSATION_PANEL_ID;
+        var available = Map.of(frame, new PanelFacts(frame, null, null),
+                conversation, new PanelFacts(conversation, null, null));
+        var entryId = "operations/ops-diagnosis";
+        var roots = ApplicationEntryEvents.roots(app, uses).get(entryId);
+        assertEquals(List.of(frame, conversation), roots.panelIds());
+
+        var catalog = catalogWithEntries(List.of(app), available,
+                new ObjectVisibilityRange(READER, Set.copyOf(roots.panelIds()), false), Set.of(entryId));
+        var open = catalog.admitOpenableEntry("operations", "ops-diagnosis", subjectOf(READER));
+        assertTrue(open.allowed());
+
+        var withoutFrame = catalogWithEntries(List.of(app), available,
+                new ObjectVisibilityRange(READER, Set.of(conversation), false), Set.of(entryId));
+        var refused = withoutFrame.admitOpenableEntry("operations", "ops-diagnosis", subjectOf(READER));
+        assertFalse(refused.allowed());
+        assertEquals("OBJECT_FORBIDDEN", refused.code());
+    }
+
+    @Test
     void framePanelForbiddenExcludesAppFromNavigationViewMenuAndOpen() {
         var list = panelUse("list", "panel-list", "/applications/app-demo/list", "main");
         var app = domainApp("app-demo", "frame-custom", List.of(list),
@@ -48,7 +80,7 @@ class ApplicationCatalogEntryOpenabilityTest {
                 "frame-custom", new PanelFacts("frame-custom", DOMAIN, "author"),
                 "panel-list", new PanelFacts("panel-list", DOMAIN, "author")
             ),
-            new ObjectVisibilityRange(true, READER, Set.of("panel-list"), false)
+            new ObjectVisibilityRange(READER, Set.of("panel-list"), false)
         );
         var user = new QueryAccessService.GrantUser(READER, DOMAIN);
         var subject = subjectOf(READER);
@@ -73,7 +105,7 @@ class ApplicationCatalogEntryOpenabilityTest {
         var catalog = catalogWith(
             List.of(app),
             Map.of("panel-list", new PanelFacts("panel-list", DOMAIN, "author")),
-            new ObjectVisibilityRange(true, READER, Set.of("frame-deleted", "panel-list"), false)
+            new ObjectVisibilityRange(READER, Set.of("frame-deleted", "panel-list"), false)
         );
         var user = new QueryAccessService.GrantUser(READER, DOMAIN);
         var subject = subjectOf(READER);
@@ -103,7 +135,7 @@ class ApplicationCatalogEntryOpenabilityTest {
                 "panel-open", new PanelFacts("panel-open", DOMAIN, READER),
                 "panel-secret", new PanelFacts("panel-secret", DOMAIN, "author")
             ),
-            new ObjectVisibilityRange(true, READER, Set.of("frame-ok"), false)
+            new ObjectVisibilityRange(READER, Set.of("frame-ok"), false)
         );
         var user = new QueryAccessService.GrantUser(READER, DOMAIN);
         var subject = subjectOf(READER);
@@ -144,7 +176,7 @@ class ApplicationCatalogEntryOpenabilityTest {
         var catalog = catalogWith(
             List.of(linkApp),
             Map.of(),
-            new ObjectVisibilityRange(false, null, Set.of(), false)
+            new ObjectVisibilityRange(null, Set.of(), false)
         );
         var user = new QueryAccessService.GrantUser(READER, DOMAIN);
         var nav = catalog.visible(user);
@@ -163,7 +195,7 @@ class ApplicationCatalogEntryOpenabilityTest {
             "frame-ok", new PanelFacts("frame-ok", DOMAIN, "author"),
             "panel-list", new PanelFacts("panel-list", DOMAIN, "author"),
             "panel-detail", new PanelFacts("panel-detail", DOMAIN, "author"));
-        var panelRange = new ObjectVisibilityRange(true, READER, Set.of("frame-ok", "panel-list", "panel-detail"), false);
+        var panelRange = new ObjectVisibilityRange(READER, Set.of("frame-ok", "panel-list", "panel-detail"), false);
         var user = new QueryAccessService.GrantUser(READER, DOMAIN);
         var subject = subjectOf(READER);
 
@@ -215,7 +247,7 @@ class ApplicationCatalogEntryOpenabilityTest {
                 "panel-custom-ok", new PanelFacts("panel-custom-ok", DOMAIN, "author"),
                 "panel-custom-forbidden", new PanelFacts("panel-custom-forbidden", DOMAIN, "author")
             ),
-            new ObjectVisibilityRange(true, READER, Set.of("frame-ok", "panel-default-home", "panel-custom-ok"), false)
+            new ObjectVisibilityRange(READER, Set.of("frame-ok", "panel-default-home", "panel-custom-ok"), false)
         );
         var subject = subjectOf(READER);
 

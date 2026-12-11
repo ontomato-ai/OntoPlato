@@ -13,7 +13,6 @@ import type { ProductOwner } from "../product-governance/service-authentication"
 import { requireCurrentDefinitionUse } from "./access";
 import { requireDetailPanel } from "./object-detail";
 import { validateObjectDetailPanelMapping } from "./references";
-import { compileRegisteredPanelRoots } from "./entry-dependency-store";
 
 async function writeObjectDetail(
   owner: ProductOwner,
@@ -42,7 +41,6 @@ async function writeObjectDetail(
     const panel = await requireDetailPanel(owner.domainId, panelId, credentials.locale);
     await requireCurrentDefinitionUse("panel", panel, owner.domainId, credentials);
     await validateObjectDetailPanelMapping(owner.domainId, className, panelId, client, credentials.locale);
-    await compileRegisteredPanelRoots(client, owner.domainId, [panelId]);
     await upsertStoredProduct({
       domainId: owner.domainId,
       kind: "OBJECT_DETAIL",

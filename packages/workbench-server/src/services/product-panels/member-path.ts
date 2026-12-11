@@ -40,7 +40,7 @@ type AnyPathSegment = ReadPathSegment | PanelMemberPath[number];
 type RegisteredSource = PanelUseRef & { kind?: "registered" | "frame" };
 type PanelEntry = Awaited<ReturnType<typeof readRegisteredPanelEntry>>;
 /** Return true to defer the USE decision to the registered Java batch. */
-export type PanelUseCollector = (kind: DefinitionKind, row: CurrentProductRow) => true | void;
+export type PanelUseCollector = (kind: DefinitionKind, row: Pick<CurrentProductRow, "id" | "domainId" | "ownerId">) => true | void;
 
 function memoize<K, V>(cache: Map<K, Promise<V>>, key: K, load: () => Promise<V>): Promise<V> {
   const cached = cache.get(key);
@@ -296,6 +296,12 @@ async function resolveMemberPath<Root extends PanelPathRoot>(
         }) : undefined;
       if (isDomainComponentId(projection.componentId) && !component)
         throw new HttpError(404, "The registered component is unavailable", "COMPONENT_UNAVAILABLE");
+      if (!isDomainComponentId(projection.componentId)) {
+        const builtin = { id: projection.componentId, domainId: null, ownerId: null };
+        if (!collectUse?.("component", builtin)) {
+          await requireCurrentDefinitionUse("component", builtin, owner.domainId, viewer);
+        }
+      }
       return { kind: "projection" as const, projection, panel, member, keys, trail, component };
     }
     if ("itemKey" in segment && segment.itemKey !== undefined) {

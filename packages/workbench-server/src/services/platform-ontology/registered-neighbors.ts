@@ -20,7 +20,7 @@ import {
   evaluateProjectionComponent, evaluateWorkflowStepOwnership,
   isModelInstanceType, isPanelContainmentKind, modelInstanceObjects, modelNeighborFact, neighborCandidate, ontologyAgentDefinitionObject,
   ontologyDefinitionObjects, organizationGrantObject, planPlatformOntologyInstanceDirectory, readModelRelationFact, readModelScopeFact, selectPlatformOntologyRelations,
-  policyCreateKindsSchema, policyCreationDetail, policyObjectTargetKinds, sdkComponentObjects,
+  policyObjectTargetKinds, sdkComponentObjects,
   PROVENANCE_NAME_LIMIT, summarizeUserProvenance, userOntologyObject, withDomainSharedDetail, workflowOntologyObject, type ModelInstanceType, type OwnerObjectsResult, type RelationEvalResult,
 } from "./query";
 import {
@@ -53,7 +53,7 @@ const entryPolicyNamesRead = "entryGrantPolicyNames";
 const policyActionRelation = "permission-policy.can-execute-action";
 const policyObjectRelation = "permission-policy.can-use-object";
 const objectGrantPoliciesRead = "objectGrantPolicies";
-const objectGrantPoliciesSchema = z.object({ names: nameSchema.array(), createKinds: policyCreateKindsSchema });
+const objectGrantPoliciesSchema = z.object({ names: nameSchema.array() });
 const policyObjectSharedRead = "policyObjectSharedUses";
 const DOMAIN_SHARED_OBJECT_KINDS = new Set([
   "PANEL", "PROJECTION", "COMPONENT", "AGENT", "METRIC", "READ_FUNCTION", "TRIGGER", "ACTION",
@@ -460,9 +460,6 @@ async function presentNeighbors(
     if (!shared) return row;
     return { ...row, detail: withDomainSharedDetail(row.detail ?? undefined, true, credentials.locale) };
   };
-  const policyName = (row: Name): Name => objectGrantPolicies.ok ? {
-    ...row, detail: policyCreationDetail(objectGrantPolicies.data.createKinds, row.id, credentials.locale),
-  } : row;
   const sharedPanels = facts.panelSharing && ownerFact(facts.panelSharing, z.array(id), "shared panels");
   const sharedApps = facts.appSharing && ownerFact(facts.appSharing, z.array(id), "shared applications");
   const panelObjects = (rows: OwnerReadResult<RawProductPanel[]>): OwnerObjectsResult => rows.ok ? {
@@ -575,7 +572,7 @@ async function presentNeighbors(
     return directory.ok ? {
       ok: true, data: className === USER && facts.hasProjectionBinding
         ? directory.data.names.map(bindingUserObject) : directory.data.names.map(row =>
-          namedObject(className, className === PERMISSION_POLICY && policyObject ? policyName(row) : row)),
+          namedObject(className, className === PERMISSION_POLICY && policyObject ? row : row)),
       emptyDirectory: directory.data.emptyDirectory,
     } : directory;
   };
@@ -685,7 +682,7 @@ async function presentNeighbors(
       if (spec.id === policyObjectRelation) {
         const result = ownerFact(facts.relations.get(spec.id), graphPolicyGrantSchema.array(), spec.id);
         if (result.ok) {
-          if (objectGrantPolicies.ok) addNames(PERMISSION_POLICY, objectGrantPolicies.data.names.map(policyName));
+          if (objectGrantPolicies.ok) addNames(PERMISSION_POLICY, objectGrantPolicies.data.names);
           for (const { type, name, reply } of facts.objectNames) {
             const labels = ownerFact(reply, nameSchema.array(), name);
             if (labels.ok) addNames(type, labels.data.map(row => decorateObjectName(type, row)));

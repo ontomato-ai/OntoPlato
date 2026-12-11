@@ -26,7 +26,11 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -71,6 +75,11 @@ public class AuthorizationPolicies {
     private final FunctionDao functions;
     private final MetricViewDao metrics;
     private final WorkflowDao workflows;
+
+    @Autowired
+    @Lazy
+    @Qualifier("requestMappingHandlerMapping")
+    private RequestMappingHandlerMapping mappings;
 
     public AuthorizationPolicies(JdbcAuthorizationStore store,
             ManagementOperations operations, AuthorizationService authorization,
@@ -315,10 +324,6 @@ public class AuthorizationPolicies {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid object access verb.");
     }
 
-    public static void requireCreateDecision(Kind kind) {
-        requireGrant(kind, "", Verb.CREATE, null, false);
-    }
-
     public void retireObject(SubjectContext ctx, ObjectTarget target, OwnerFacts facts) {
         requireRetirable(target);
         requireEdit(ctx, target, facts);
@@ -336,39 +341,26 @@ public class AuthorizationPolicies {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The definition owner must retire an object.");
     }
 
-    public record ManagementGroupOperation(String id, String name, ManagementOperations.Access access) {}
-    public record ManagementGroupCatalogEntry(
-            String groupId,
-            String name,
-            @JsonInclude(JsonInclude.Include.NON_NULL) String description,
-            List<ManagementOperations.Access> levels,
-            int operationCount,
-            List<ManagementGroupOperation> operations) {}
+    public record ManagementOperationItem(String id, String label, ManagementOperations.Access access,
+                                          String accessLabel, List<String> endpoints) {}
+    public record ManagementGroupItem(String id, String label,
+                                      @JsonInclude(JsonInclude.Include.NON_NULL) String description,
+                                      List<ManagementOperationItem> operations) {}
+    public record ManagementOperationCatalog(List<ManagementGroupItem> groups) {}
 
-    public record SubjectPolicyGrants(List<ManagementGroupGrant> managementGroups,
-                                      List<ObjectGrant> objectGrants) {}
+    public record SubjectPolicyGrants(List<String> managementOperations, List<ObjectGrant> objectGrants) {}
 
     public SubjectPolicyGrants subjectPolicyGrants(String domainId, String userId) {
         var context = authorization.resolveSubject(new AuthorizationService.VerifiedIdentity(
                 domainId, userId, AuthorizationService.CredentialLimit.UNRESTRICTED));
         var granted = context.roles().administrator()
-                ? operations.groups().stream()
-                        .map(group -> new ManagementGroupGrant(group.groupId(), group.highestAccess()))
-                        .toList()
-                : store.managementGroups(domainId, context.managementPolicyIds()).entrySet().stream()
-                        .sorted(Map.Entry.comparingByKey())
-                        .map(entry -> new ManagementGroupGrant(entry.getKey(), entry.getValue()))
-                        .toList();
+                ? operations.list().stream().map(ManagementOperations.Operation::id).toList()
+                : store.managementOperations(domainId, context.managementPolicyIds()).stream().sorted().toList();
         var objects = context.objectPolicyIds().stream().sorted()
                 .flatMap(policy -> store.policyObjectGrants(domainId, policy).stream()).toList();
         return new SubjectPolicyGrants(granted, objects);
     }
 
-    /**
-     * The grants {@link #subjectPolicyGrants} reports, kept per policy and with the roles that carry each policy, so a
-     * page can say which role's policy a right comes from. An administrator's management groups come from the role
-     * and not from a policy: {@code administrator} reports that, and the caller adds the whole catalog.
-     */
     public SubjectAttribution subjectAttribution(String domainId, String userId) {
         var context = authorization.resolveSubject(new AuthorizationService.VerifiedIdentity(
                 domainId, userId, AuthorizationService.CredentialLimit.UNRESTRICTED));
@@ -378,95 +370,92 @@ public class AuthorizationPolicies {
         var policies = new ArrayList<PolicyAttribution>();
         for (var policyId : context.managementPolicyIds().stream().sorted().toList()) {
             policies.add(new PolicyAttribution(policyId, List.copyOf(roleIdsByPolicy.get(policyId)),
-                    store.managementGroups(domainId, Set.of(policyId)), List.of()));
+                    store.managementOperations(domainId, Set.of(policyId)), List.of()));
         }
         for (var policyId : context.objectPolicyIds().stream().sorted().toList()) {
-            policies.add(new PolicyAttribution(policyId, List.copyOf(roleIdsByPolicy.get(policyId)), Map.of(),
+            policies.add(new PolicyAttribution(policyId, List.copyOf(roleIdsByPolicy.get(policyId)), Set.of(),
                     store.policyObjectGrants(domainId, policyId)));
         }
         return new SubjectAttribution(context.roles().administrator(), policies);
     }
 
-    public List<ManagementOperations.Group> managementGroups() {
-        return operations.groups();
+    public ManagementOperationCatalog managementOperationCatalog(GovernancePanelCopy copy) {
+        var endpoints = new LinkedHashMap<String, Set<String>>();
+        mappings.getHandlerMethods().forEach((mapping, method) -> {
+            var endpoint = method.getMethodAnnotation(ManagementEndpoint.class);
+            if (endpoint == null) return;
+            for (String operation : endpoint.value()) {
+                operations.require(operation);
+                var paths = endpoints.computeIfAbsent(operation, ignored -> new LinkedHashSet<>());
+                mapping.getMethodsCondition().getMethods().forEach(verb ->
+                        mapping.getPatternValues().forEach(path -> paths.add(verb.name() + " " + path)));
+            }
+        });
+        for (var declaration : io.ontomato.dataengine.paneloperations.PanelOperationCatalog.declarations()) {
+            for (var operation : declaration.requiredManagement()) {
+                endpoints.computeIfAbsent(operation, ignored -> new LinkedHashSet<>())
+                        .add("POST /api/panels/operations (" + declaration.operation().get("id") + ")");
+            }
+        }
+        return new ManagementOperationCatalog(operations.groups().stream().map(group -> {
+            String description = copy.getOrDefault("policy.opGroupDesc." + group.groupId(), "");
+            return new ManagementGroupItem(group.groupId(),
+                    copy.getOrDefault("policy.opGroup." + group.groupId(), group.groupId()),
+                    description.isBlank() ? null : description,
+                    group.operations().stream().map(operation -> {
+                        var paths = new LinkedHashSet<>(operation.endpoints());
+                        paths.addAll(endpoints.getOrDefault(operation.id(), Set.of()));
+                        return new ManagementOperationItem(operation.id(),
+                                copy.getOrDefault("policy.op." + operation.id(), operation.name()), operation.access(),
+                                copy.get(operation.access() == ManagementOperations.Access.READ
+                                        ? "policy.access.read" : "policy.access.change"), paths.stream().sorted().toList());
+                    }).toList());
+        }).toList());
     }
 
-    public List<ManagementGroupCatalogEntry> managementGroupCatalog(GovernancePanelCopy copy) {
-        return operations.groups().stream()
-                .map(group -> {
-                    String description = copy.getOrDefault("policy.opGroupDesc." + group.groupId(), "");
-                    return new ManagementGroupCatalogEntry(
-                            group.groupId(),
-                            copy.getOrDefault("policy.opGroup." + group.groupId(), group.groupId()),
-                            description.isBlank() ? null : description,
-                            group.levels(),
-                            group.operationCount(),
-                            group.operations().stream()
-                                    .map(op -> new ManagementGroupOperation(
-                                            op.id(),
-                                            copy.getOrDefault("policy.op." + op.id(), op.name()),
-                                            op.access()))
-                                    .toList());
-                })
-                .toList();
+    public int managementOperationCount() {
+        return operations.list().size();
     }
 
-    public Map<String, ManagementOperations.Access> listManagementGroups(SubjectContext ctx, String policyId) {
+    public Set<String> listManagementOperations(SubjectContext ctx, String policyId) {
         requireManagement(ctx, READ);
-        return store.managementGroups(ctx.identity().domainId(), Set.of(policyId));
+        return store.managementOperations(ctx.identity().domainId(), Set.of(policyId));
     }
 
-    public List<ManagementGroupGrant> listManagementGroupGrants(SubjectContext ctx, String policyId) {
-        return listManagementGroups(ctx, policyId).entrySet().stream()
-                .sorted(Map.Entry.comparingByKey())
-                .map(entry -> new ManagementGroupGrant(entry.getKey(), entry.getValue()))
-                .toList();
+    public void validateManagementOperation(String operationId) {
+        try {
+            operations.require(operationId);
+        } catch (IllegalArgumentException invalid) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, invalid.getMessage(), invalid);
+        }
     }
 
     @Transactional
-    public void replaceManagementGroups(SubjectContext ctx, String policyId, Map<String, ManagementOperations.Access> groups) {
+    public void replaceManagementOperations(SubjectContext ctx, String policyId, List<String> operationIds) {
         requireManagement(ctx, CHANGE);
-        for (var entry : groups.entrySet()) {
-            try {
-                operations.requireGroupGrant(entry.getKey(), entry.getValue());
-            } catch (IllegalArgumentException invalid) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, invalid.getMessage(), invalid);
-            }
-        }
-        applyManagementGroups(ctx.identity().domainId(), policyId, groups);
+        restoreManagementOperations(ctx.identity().domainId(), policyId, operationIds);
     }
 
-    /** Restores the complete group grant set for a saved management policy in the caller's transaction. */
-    public void restoreManagementGroups(String domainId, String policyId, List<ManagementGroupGrant> grants) {
+    /** Restores the full operation selection in the caller's transaction. */
+    public void restoreManagementOperations(String domainId, String policyId, List<String> operationIds) {
         store.requireManagementPolicy(domainId, policyId);
-        var desired = new LinkedHashMap<String, ManagementOperations.Access>();
-        for (var grant : grants) {
-            operations.requireGroupGrant(grant.groupId(), grant.access());
-            if (desired.putIfAbsent(grant.groupId(), grant.access()) != null) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Duplicate group_id " + grant.groupId() + " for policy_id " + policyId);
-            }
+        var desired = new LinkedHashSet<>(operationIds);
+        if (desired.size() != operationIds.size())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Duplicate management operation.");
+        desired.forEach(this::validateManagementOperation);
+        var current = store.managementOperations(domainId, Set.of(policyId));
+        for (var operation : current) {
+            if (!desired.contains(operation)) store.revokeManagementOperation(domainId, policyId, operation);
         }
-        applyManagementGroups(domainId, policyId, desired);
+        for (var operation : desired) {
+            if (!current.contains(operation)) store.grantManagementOperation(domainId, policyId, operation);
+        }
     }
 
-    public void validateRestoredManagementGroup(String groupId, String accessValue, Integer policyType) {
-        if (!Objects.equals(policyType, PolicyTypes.MANAGEMENT)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Management groups require a management policy.");
-        }
-        operations.requireGroupGrant(groupId, ManagementOperations.Access.parse(accessValue));
-    }
-
-    private void applyManagementGroups(String domainId, String policyId, Map<String, ManagementOperations.Access> desired) {
-        var current = store.managementGroups(domainId, Set.of(policyId));
-        for (var groupId : current.keySet()) {
-            if (!desired.containsKey(groupId)) store.revokeManagementGroup(domainId, policyId, groupId);
-        }
-        for (var entry : desired.entrySet()) {
-            if (!Objects.equals(current.get(entry.getKey()), entry.getValue())) {
-                store.grantManagementGroup(domainId, policyId, entry.getKey(), entry.getValue());
-            }
-        }
+    public void validateRestoredManagementOperation(String operationId, Integer policyType) {
+        if (!Objects.equals(policyType, PolicyTypes.MANAGEMENT))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Management operations require a management policy.");
+        validateManagementOperation(operationId);
     }
 
     public List<ObjectGrant> listObjectGrants(SubjectContext ctx, String policyId) {
@@ -493,7 +482,7 @@ public class AuthorizationPolicies {
         }
         var addedLadderTargets = new LinkedHashSet<ObjectTarget>();
         for (var grant : normalizeLadderGrants(validatedAdds)) {
-            if (grant.verb() != Verb.CREATE && ObjectPermissionVocabulary.isLadderKind(grant.target().kind())) {
+            if (ObjectPermissionVocabulary.isLadderKind(grant.target().kind())) {
                 addedLadderTargets.add(grant.target());
                 store.replaceObjectLevel(policyId, grant.target(), grant.verb());
             } else {
@@ -503,7 +492,7 @@ public class AuthorizationPolicies {
         for (var grant : toRemove) {
             if (!domainId.equals(grant.target().domainId()) || !policyId.equals(grant.policyId()))
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The policy and object must be in your domain.");
-            if (grant.verb() != Verb.CREATE && ObjectPermissionVocabulary.isLadderKind(grant.target().kind())) {
+            if (ObjectPermissionVocabulary.isLadderKind(grant.target().kind())) {
                 if (!addedLadderTargets.contains(grant.target())) {
                     store.replaceObjectLevel(policyId, grant.target(), null);
                 }
@@ -564,7 +553,7 @@ public class AuthorizationPolicies {
         var highestByTarget = new LinkedHashMap<ObjectTarget, Verb>();
         var result = new LinkedHashSet<ObjectGrant>();
         for (var grant : grants) {
-            if (grant.verb() != Verb.CREATE && ObjectPermissionVocabulary.isLadderKind(grant.target().kind())) {
+            if (ObjectPermissionVocabulary.isLadderKind(grant.target().kind())) {
                 highestByTarget.merge(grant.target(), grant.verb(),
                         (a, b) -> ObjectPermissionVocabulary.isHigherOrEqual(grant.target().kind(), a, b) ? a : b);
             } else {
@@ -572,7 +561,7 @@ public class AuthorizationPolicies {
             }
         }
         for (var grant : grants) {
-            if (grant.verb() != Verb.CREATE && ObjectPermissionVocabulary.isLadderKind(grant.target().kind())) {
+            if (ObjectPermissionVocabulary.isLadderKind(grant.target().kind())) {
                 var highest = highestByTarget.get(grant.target());
                 if (highest == grant.verb()) result.add(grant);
             }
@@ -642,7 +631,7 @@ public class AuthorizationPolicies {
         }
     }
 
-    public record EntryContentFact(Kind kind, String id, Verb verb, boolean fixed, GrantScope scope, String ownerId, String label) {}
+    public record EntryContentFact(Kind kind, String id, Verb verb, GrantScope scope, String ownerId, String label) {}
     public record EntryContentCandidates(String entryId, List<EntryContentFact> objects) {}
     public record EntryOpeningResult(List<String> granted, List<String> notGranted) {
         public static EntryOpeningResult empty() {
@@ -666,7 +655,7 @@ public class AuthorizationPolicies {
             if (!entryIds.contains(candidate.entryId()))
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Opening candidates must belong to the requested entries.");
             for (var object : candidate.objects()) {
-                if (object.fixed() || restrictions.containsKey(object.verb())) continue;
+                if (restrictions.containsKey(object.verb())) continue;
                 var target = new ObjectTarget(domain, object.kind(), object.id());
                 var grant = new ObjectGrant(policyId, target, object.verb(), object.scope());
                 if (existing.stream().anyMatch(prior -> prior.target().equals(target) && prior.verb() == object.verb())) continue;
@@ -751,11 +740,21 @@ public class AuthorizationPolicies {
         return ObjectPermissionVocabulary.validGrantVerb(kind, verb);
     }
 
+    public static boolean builtinProduct(Kind kind, String id) {
+        return switch (kind) {
+            case PANEL, PROJECTION -> io.ontomato.dataengine.service.BuiltinProductIds.isReserved(id);
+            case COMPONENT -> !id.startsWith("domain-component:");
+            default -> false;
+        };
+    }
+
     static void requireGrant(Kind kind, String id, Verb verb, GrantScope scope, boolean candidate) {
         if (kind == null || verb == null || !validVerb(kind, verb)
-                || id == null || (verb == Verb.CREATE ? !id.isEmpty() : id.isBlank())
+                || id == null || id.isBlank()
                 || (verb == Verb.EXECUTE ? scope == null && !candidate : scope != null))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Invalid target_kind, target_key, verb or scope: " + kind + "/" + id + "/" + verb + "/" + scope);
+        if (verb == Verb.EDIT && builtinProduct(kind, id))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Built-in product definitions can only be granted use.");
     }
 }

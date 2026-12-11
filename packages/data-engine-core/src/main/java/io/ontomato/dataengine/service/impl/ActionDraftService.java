@@ -114,7 +114,7 @@ public class ActionDraftService {
 
   public JSONObject create(String sessionId, String runId, String lang) throws Exception {
     Owner owner = owner();
-    authorization.requireCreate(authorization.subject(owner.domainId(), owner.userId()));
+    authorization.requireSave(authorization.subject(owner.domainId(), owner.userId()));
     store.run(sessionId, runId, owner);
     store.one(
         "SELECT run_id FROM ontology_generations WHERE run_id=? AND kind='action'", uuid(runId));
@@ -286,7 +286,7 @@ public class ActionDraftService {
 
   public Action save(String draftId, String lang) throws Exception {
     Owner owner = owner();
-    authorization.requireCreate(authorization.subject(owner.domainId(), owner.userId()));
+    authorization.requireSave(authorization.subject(owner.domainId(), owner.userId()));
     Action saved = store.transaction(() -> saveSnapshot(draftId, owner, lang));
     actions.completeDraftInBackground(saved, lang);
     return saved;

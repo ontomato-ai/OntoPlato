@@ -44,7 +44,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   formTarget?: "draft";
   /** A form save that a projection binds by operation ID. */
   formBinding?: "operation";
-  permission: string | readonly string[];
+  requiredManagement: readonly string[];
   availability?:
     | { kind: "refusal" | "decision"; read: string }
     | { kind: "refusals"; read: string; parameters?: "primaryKeys"; primaryKeyParts?: number }

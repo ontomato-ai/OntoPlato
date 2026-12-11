@@ -116,7 +116,7 @@ final class FunctionPanelOperations {
     private static JSONObject operation(String id, String label, String kind, String effect,
             JSONObject target, JSONObject input, JSONObject result) {
         return of("id", id, "objectType", TYPE, "labelKey", COPY + "operations." + label,
-                "kind", kind, "effect", effect, "batch", false, "target", target, "permission", List.of(),
+                "kind", kind, "effect", effect, "batch", false, "target", target, "requiredManagement", List.of(),
                 "inputSchema", input, "resultSchema", result);
     }
 

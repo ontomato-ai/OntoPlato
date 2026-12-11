@@ -30,7 +30,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class AuthorizationAccessInspector {
     public record InspectRequest(String subjectId, String entryId, String targetPolicyId,
                                  List<InspectItem> items, List<ActionTargetInput> optionalActionTargets) {}
-    public record InspectItem(Kind kind, String id, Verb verb, OwnerFacts ownerFacts, boolean fixedProduct) {}
+    public record InspectItem(Kind kind, String id, Verb verb, OwnerFacts ownerFacts) {}
     public record ActionTargetInput(String actionId, String className, String objectId, Map<String, Object> fields) {}
 
     public record InspectResult(String subjectId, String entryId, String targetPolicyId, ItemResult entry, List<ItemResult> items,
@@ -163,15 +163,12 @@ public class AuthorizationAccessInspector {
         if (decision.allowed()) {
             sources.addAll(policySources(subject, target, Verb.ENTER, labels));
         }
-        return itemResult(new InspectItem(Kind.ENTRY, target.id(), Verb.ENTER, null, false), decision, sources, null, null, labels.copy());
+        return itemResult(new InspectItem(Kind.ENTRY, target.id(), Verb.ENTER, null), decision, sources, null, null, labels.copy());
     }
 
     private ItemResult inspectObject(SubjectContext subject, InspectItem item, Decision decision, InspectionLabels labels) {
         var sources = new ArrayList<Source>();
-        if (item.fixedProduct()) {
-            if (decision.allowed()) sources.add(Source.distribution("object_entitlement",
-                    labels.copy().get("objectPerm.platformBuiltin")));
-        } else if (decision.allowed()) {
+        if (decision.allowed()) {
             var target = objectTarget(subject.identity().domainId(), item);
             addOwnership(sources, subject, target, item.verb(), item.ownerFacts(), labels);
             sources.addAll(policySources(subject, target, item.verb(), labels));
@@ -320,21 +317,17 @@ public class AuthorizationAccessInspector {
     }
 
     private static Request objectRequest(String domainId, InspectItem item) {
-        if (item.fixedProduct()) return new FixedProductRead(item.kind(), item.verb());
-        return item.verb() == Verb.CREATE ? new Create(item.kind()) :
-                new ObjectAccess(objectTarget(domainId, item), item.verb(), item.ownerFacts());
+        return new ObjectAccess(objectTarget(domainId, item), item.verb(), item.ownerFacts());
     }
 
     private static ObjectTarget objectTarget(String domainId, InspectItem item) {
-        return new ObjectTarget(domainId, item.kind(), item.verb() == Verb.CREATE ? "" : item.id());
+        return new ObjectTarget(domainId, item.kind(), item.id());
     }
 
     private static void validateItem(InspectItem item, GovernancePanelCopy copy) {
-        if (item == null || item.kind() == null || item.kind() == Kind.ENTRY || item.verb() == null
-                || item.verb() != Verb.CREATE && blank(item.id()))
+        if (item == null || item.kind() == null || item.kind() == Kind.ENTRY || item.verb() == null || blank(item.id()))
             throw badRequest(copy.get("panels.governance.policy.error.inspectObjectInvalid"));
-        if (item.verb() == Verb.CREATE) AuthorizationPolicies.requireCreateDecision(item.kind());
-        else if (!isActionExecution(item)) {
+        if (!isActionExecution(item)) {
             if (isDerivedReadVerb(item.kind(), item.verb())) throw badRequest(copy.get("panels.governance.policy.error.inspectVerbInvalid"));
             AuthorizationPolicies.requireObjectDecision(item.kind(), item.id(), item.verb());
         }
@@ -350,7 +343,7 @@ public class AuthorizationAccessInspector {
         String levelLabel = ObjectPermissionVocabulary.grantLevelLabel(item.kind(), Set.of(item.verb()), scopes, copy);
         List<String> scopeLabels = scopes == null ? null
                 : scopes.stream().map(s -> ObjectPermissionVocabulary.scopeLabel(s, copy)).toList();
-        return new ItemResult(item.kind(), item.verb() == Verb.CREATE ? "" : item.id(), item.verb(),
+        return new ItemResult(item.kind(), item.id(), item.verb(),
                 kindLabel, levelLabel,
                 decision.allowed(), decision.code(), decision.reason(), sources, scopes, scopeLabels, targets);
     }

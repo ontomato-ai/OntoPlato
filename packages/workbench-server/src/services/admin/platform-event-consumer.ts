@@ -36,9 +36,6 @@ export async function consumePlatformEvents(deps: PlatformEventConsumerDependenc
           await deps.cleanupUsers([event.userId]);
         } else if (event.type === "domain.deleted") {
           await deps.cleanupDomain(event.domainId);
-        } else {
-          const { syncApplicationEntryBoundDependencies } = await import("../product-panels/entry-dependency-publication");
-          await syncApplicationEntryBoundDependencies(event);
         }
         await deps.saveCursor(event.sequence);
       } catch (error) {

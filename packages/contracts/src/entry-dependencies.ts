@@ -18,6 +18,8 @@ export const entryDependencySchema = z.object({
   objectKey: id,
   verb: z.enum(["USE", "VIEW", "EXECUTE"]),
   scope: dependencyScopeSchema.optional(),
+  presetKind: id.optional(),
+  missingTarget: z.boolean().optional(),
 });
 export type EntryDependency = z.infer<typeof entryDependencySchema>;
 
@@ -45,7 +47,6 @@ export const initialEntryCandidateSchema = z.object({
   kind: entryDependencySchema.shape.objectType,
   id,
   verb: entryDependencySchema.shape.verb,
-  fixed: z.boolean(),
   scope: dependencyScopeSchema.nullable(),
   ownerId: id.nullable(),
   label: id,

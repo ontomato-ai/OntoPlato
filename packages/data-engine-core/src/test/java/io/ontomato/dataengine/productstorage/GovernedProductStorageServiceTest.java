@@ -83,7 +83,7 @@ class GovernedProductStorageServiceTest {
     @Test
     void batchUsesOneTransactionAndRollsBackTheEarlierPublicationAndAuditOnConflict() {
         var key = key(Kind.PANEL, "panel");
-        when(authorization.decide(eq(subject), any(Create.class))).thenReturn(new Decision(true, null, null));
+        when(authorization.decide(eq(subject), any(Management.class))).thenReturn(new Decision(true, null, null));
         when(store.find(key, true, true)).thenReturn(row(Kind.PANEL, "panel", 1));
         when(store.sharedIdTaken(key(Kind.PROJECTION, "conflict"))).thenReturn(true);
         var input = new BatchInput(DOMAIN, List.of(
@@ -243,7 +243,7 @@ class GovernedProductStorageServiceTest {
 
     @Test
     void userAuthorizedAgentCreationRequiresAnActingOwner() {
-        when(authorization.decide(eq(subject), any(Create.class))).thenReturn(new Decision(true, null, null));
+        when(authorization.decide(eq(subject), any(Management.class))).thenReturn(new Decision(true, null, null));
         var input = new UpsertInput(DOMAIN, Kind.AGENT, "agent", null, "Agent", "ACTIVE", 0, JSON.createObjectNode(),
                 List.of(), null, true);
         assertEquals(403, assertThrows(ResponseStatusException.class, () -> storage.upsert(input, subject))
@@ -285,7 +285,7 @@ class GovernedProductStorageServiceTest {
         when(store.referring(new UsedByInput(DOMAIN, TargetKind.AGENT, agent.id(), false))).thenReturn(List.of(visible, secret));
         when(authorization.decide(eq(subject), any(ObjectAccess.class))).thenReturn(new Decision(true, null, null));
         when(authorization.readObjectRanges(subject, AuthorizationTypes.Kind.PROJECTION, Set.of(AuthorizationTypes.Verb.USE)))
-                .thenReturn(Map.of(AuthorizationTypes.Verb.USE, new ObjectVisibilityRange(false, "editor", Set.of(), false)));
+                .thenReturn(Map.of(AuthorizationTypes.Verb.USE, new ObjectVisibilityRange("editor", Set.of(), false)));
 
         var conflict = assertThrows(GovernedProductStorageService.Conflict.class,
                 () -> storage.delete(new DeleteInput(DOMAIN, Kind.AGENT, agent.id(), 1, false, null, null, null, true), subject));
@@ -317,9 +317,9 @@ class GovernedProductStorageServiceTest {
                 .thenReturn(List.of());
         when(authorization.decide(eq(subject), any(ObjectAccess.class))).thenReturn(new Decision(true, null, null));
         when(authorization.readObjectRanges(subject, AuthorizationTypes.Kind.PROJECTION, Set.of(AuthorizationTypes.Verb.USE)))
-                .thenReturn(Map.of(AuthorizationTypes.Verb.USE, new ObjectVisibilityRange(false, "editor", Set.of(), false)));
+                .thenReturn(Map.of(AuthorizationTypes.Verb.USE, new ObjectVisibilityRange("editor", Set.of(), false)));
         when(authorization.readObjectRanges(subject, AuthorizationTypes.Kind.PANEL, Set.of(AuthorizationTypes.Verb.USE)))
-                .thenReturn(Map.of(AuthorizationTypes.Verb.USE, new ObjectVisibilityRange(false, "editor", Set.of(), false)));
+                .thenReturn(Map.of(AuthorizationTypes.Verb.USE, new ObjectVisibilityRange("editor", Set.of(), false)));
 
         var conflict = assertThrows(GovernedProductStorageService.Conflict.class,
                 () -> storage.delete(new DeleteInput(DOMAIN, Kind.COMPONENT, component.id(), 2, false, null, null, null, true), subject));

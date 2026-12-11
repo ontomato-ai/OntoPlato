@@ -19,14 +19,6 @@ public final class ManagementOperations {
         READ,
         CHANGE;
 
-        public boolean satisfies(Access required) {
-            return this == CHANGE || this == required;
-        }
-
-        public static Access max(Access first, Access second) {
-            return first == CHANGE || second == CHANGE ? CHANGE : READ;
-        }
-
         public static Access parse(String value) {
             return switch (value) {
                 case "READ" -> READ;
@@ -36,7 +28,10 @@ public final class ManagementOperations {
         }
     }
 
-    public record Operation(String id, String name, Access access, String group) {
+    public record Operation(String id, String name, Access access, String group, List<String> endpoints) {
+        public Operation(String id, String name, Access access, String group) {
+            this(id, name, access, group, List.of());
+        }
         public Operation(String id, String name, Access access) {
             this(id, name, access, defaultGroup(id));
         }
@@ -176,66 +171,4 @@ public final class ManagementOperations {
         return orderedGroups;
     }
 
-    /** Accepted widening: legacy policy had all CHANGE operations of a mixed group without all READ operations. */
-    public record LegacyChangeImpliesRead(
-            String groupId,
-            Set<String> originalOperations,
-            Set<String> addedReadOperations) {}
-
-    /** Accepted narrowing: legacy policy only covered part of a group, so the group is not granted automatically. */
-    public record LegacyReconfigurationRequired(
-            String groupId,
-            Set<String> originalOperations) {}
-
-    public record LegacyGroupConversion(
-            Map<String, Access> grants,
-            List<LegacyChangeImpliesRead> changeImpliesRead,
-            List<LegacyReconfigurationRequired> reconfigurationRequired) {}
-
-    /**
-     * Converts a policy's legacy per-operation IDs into function-group grants under the non-widening rule:
-     * <ul>
-     *   <li>All operations of a group (or all READ operations with no partial CHANGE) convert to the exact group level.</li>
-     *   <li>All CHANGE operations of a mixed group without all READ operations convert to CHANGE (the only accepted
-     *       widening, reported in {@link LegacyGroupConversion#changeImpliesRead()}).</li>
-     *   <li>Partial operations of a group are not granted (reported in
-     *       {@link LegacyGroupConversion#reconfigurationRequired()} for administrator reconfiguration).</li>
-     * </ul>
-     */
-    public LegacyGroupConversion convertLegacyOperations(Collection<String> operationIds) {
-        var byGroup = new TreeMap<String, Set<String>>();
-        for (String operationId : operationIds) {
-            Operation op = require(operationId);
-            byGroup.computeIfAbsent(op.group(), ignored -> new TreeSet<>()).add(op.id());
-        }
-        var grants = new LinkedHashMap<String, Access>();
-        var changeImpliesRead = new ArrayList<LegacyChangeImpliesRead>();
-        var reconfigurationRequired = new ArrayList<LegacyReconfigurationRequired>();
-        for (var entry : byGroup.entrySet()) {
-            String groupId = entry.getKey();
-            var requested = Set.copyOf(entry.getValue());
-            var group = requireGroup(groupId);
-            var readOps = group.readOperationIds();
-            var changeOps = group.changeOperationIds();
-            var allOps = new TreeSet<String>(readOps);
-            allOps.addAll(changeOps);
-
-            if (!changeOps.isEmpty() && requested.containsAll(allOps)) {
-                grants.put(groupId, Access.CHANGE);
-            } else if (!changeOps.isEmpty() && requested.containsAll(changeOps)) {
-                grants.put(groupId, Access.CHANGE);
-                var addedReads = new TreeSet<>(readOps);
-                addedReads.removeAll(requested);
-                changeImpliesRead.add(new LegacyChangeImpliesRead(groupId, requested, Set.copyOf(addedReads)));
-            } else if (!readOps.isEmpty() && requested.equals(readOps)) {
-                grants.put(groupId, Access.READ);
-            } else {
-                reconfigurationRequired.add(new LegacyReconfigurationRequired(groupId, requested));
-            }
-        }
-        return new LegacyGroupConversion(
-                Collections.unmodifiableMap(grants),
-                List.copyOf(changeImpliesRead),
-                List.copyOf(reconfigurationRequired));
-    }
 }

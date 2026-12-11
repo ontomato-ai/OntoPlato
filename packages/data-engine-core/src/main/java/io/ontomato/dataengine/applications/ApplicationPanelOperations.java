@@ -51,7 +51,7 @@ public final class ApplicationPanelOperations {
         var labels = new LabelSource(BUNDLE, "");
         var save = operation(TYPE + ".save", "save")
             .fluentPut("kind", "form.save").fluentPut("target", of("source", "draft")).fluentPut("create", true)
-            .fluentPut("permission", List.of("domain application creation", "APPLICATION:EDIT"))
+            .fluentPut("requiredManagement", "applications.save")
             .fluentPut("resultSchema", SCHEMAS.get("savedId"))
             .fluentPut("result", of("fields", List.of("id"), "objectTypes", List.of(TYPE),
                 "objects", List.of(of("from", "data.id", "objectType", TYPE)),
@@ -67,7 +67,7 @@ public final class ApplicationPanelOperations {
     private static JSONObject operation(String id, String name) {
         var op = of("id", id, "objectType", TYPE, "kind", "action", "effect", "write", "batch", false,
             "target", of("source", "input", "input", "application"), "labelKey", COPY + "applicationOperation." + name,
-            "permission", "APPLICATION:EDIT", "inputSchema", inputSchema(name), "resultSchema", SCHEMAS.get("delete"),
+            "requiredManagement", List.of(), "inputSchema", inputSchema(name), "resultSchema", SCHEMAS.get("delete"),
             "special", of("implementation", "applicationPanelWrite",
                 "reason", "Workbench validates panel wiring, entry inputs, default agents, assets, and initial entry candidates locally before committing the prepared application registration to Java."),
             "result", of("objectTypes", List.of(TYPE), "objects", List.of(of("from", "target"))));

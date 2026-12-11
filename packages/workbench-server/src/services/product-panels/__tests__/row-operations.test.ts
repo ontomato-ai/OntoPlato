@@ -450,7 +450,7 @@ describe("list row-scoped operations, batch availability, and server-pinned inje
       { status: "ready", payload: [] },
       { status: "ready", payload: {
         inspection: { allowed: true }, caseSets: { allowed: true },
-      }, visibility: { AGENT: { USE: { fixed: false, all: true, authorId: null, objectIds: [] } } } },
+      }, visibility: { AGENT: { USE: { all: true, authorId: null, objectIds: [] } } } },
     ] }));
 
     const res = await readPanelData(owner, credentials, {
@@ -1015,7 +1015,7 @@ describe("list row-scoped operations, batch availability, and server-pinned inje
       },
     }));
 
-    const panelRange = { fixed: false, all: true, authorId: null, objectIds: [] };
+    const panelRange = { all: true, authorId: null, objectIds: [] };
     mocks.javaRead.mockImplementation(async () => ({ viewer: owner, results: [
       { status: "ready", payload: { panelIds: rows.map(row => row.primaryKey) }, visibility: {
         PANEL: { VIEW: panelRange },

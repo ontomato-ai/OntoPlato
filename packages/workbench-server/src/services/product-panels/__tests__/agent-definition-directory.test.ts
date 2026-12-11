@@ -75,7 +75,7 @@ async function deleteRefusal(id: string) {
   return refusal;
 }
 const local = [preset, custom, builder, diagnosis];
-const range = (...objectIds: string[]) => ({ fixed: false, all: false, authorId: null, objectIds });
+const range = (...objectIds: string[]) => ({ all: false, authorId: null, objectIds });
 const allLocal = range(...local.map(agent => agent.id));
 const applicationNames = { agents: "Agents", "app-builder": "Builder" };
 const definition = (id: string, ownerId: string | null = null) => ({
@@ -127,7 +127,7 @@ beforeEach(() => {
     if (path === "/authorization/objects/read-ranges") {
       const { verbs } = JSON.parse(String(init?.body)) as { verbs: ("VIEW" | "EDIT")[] };
       return Response.json({ ranges: Object.fromEntries(verbs.map(verb => [verb, {
-        fixed: false, all: false, authorId: null,
+        all: false, authorId: null,
         objectIds: local.filter(agent => decision({
           target: { domainId: owner.domainId, kind: "AGENT", id: agent.id },
           ownerFacts: { ownerId: agent.owner_id, state: "PUBLISHED" }, verb,
@@ -178,7 +178,7 @@ async function presentDirectoryCount(objectIds: string[], payload: 0 | 1) {
   return plan.present([{
     status: "ready",
     payload,
-    visibility: { AGENT: { VIEW: { fixed: false, all: false, authorId: null, objectIds } } },
+    visibility: { AGENT: { VIEW: { all: false, authorId: null, objectIds } } },
   }], context);
 }
 
@@ -199,7 +199,7 @@ function candidateFacts() {
   return {
     status: "ready" as const,
     visibility: { AGENT: { USE: {
-      fixed: false, all: false, authorId: null,
+      all: false, authorId: null,
       objectIds: [presetId, customId, disabledId, otherDomainId, builderId, diagnosisId, retrievalId],
     } } },
   };
@@ -236,7 +236,7 @@ it("reads delegationCandidates with AGENT/USE visibility and includes retriever 
   mocks.summaries.mockResolvedValue([
     { ...preset, editable: false },
   ]);
-  const useRange = { fixed: false, all: false, authorId: null, objectIds: [presetId] };
+  const useRange = { all: false, authorId: null, objectIds: [presetId] };
   const withoutRetriever = panelRecordListSchema.parse(await plan.present([{
     status: "ready",
     payload: { retriever: null, applicationNames: { agents: "Agents" } },

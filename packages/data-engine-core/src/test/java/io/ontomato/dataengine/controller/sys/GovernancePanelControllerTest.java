@@ -220,7 +220,10 @@ class GovernancePanelControllerTest {
         var store = mock(JdbcAuthorizationStore.class);
         when(store.policies("d1", Set.of("r-operator"))).thenReturn(List.of(
                 new PolicyRef("r-operator", "p-mgmt", PolicyKind.MANAGEMENT)));
-        when(store.managementGroups("d1", Set.of("p-mgmt"))).thenAnswer(invocation -> granted.get());
+        when(store.managementOperations("d1", Set.of("p-mgmt"))).thenAnswer(invocation ->
+                operations.list().stream().filter(op -> granted.get().get(op.group()) == ManagementOperations.Access.CHANGE
+                        || granted.get().get(op.group()) == op.access()).map(ManagementOperations.Operation::id)
+                        .collect(java.util.stream.Collectors.toSet()));
         var authorization = new AuthorizationService(subjects, store, operations,
                 mock(MemberCapabilityGrantLookup.class), mock(UserPermissionSvc.class));
         var access = new ManagementRequestAccess(identity, authorization, operations);

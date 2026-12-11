@@ -72,11 +72,10 @@ class JdbcAuthorizationStoreTest {
         var action = new ObjectTarget("domain", Kind.ACTION, "act");
         var view = new ObjectGrant("editors", action, Verb.VIEW, null);
         var edit = new ObjectGrant("editors", action, Verb.EDIT, null);
-        var create = new ObjectGrant("editors", new ObjectTarget("domain", Kind.ACTION, ""), Verb.CREATE, null);
         var other = new ObjectGrant("editors", new ObjectTarget("domain", Kind.ACTION, "act-more"), Verb.VIEW, null);
         var foreignAction = new ObjectGrant("foreign", new ObjectTarget("another-domain", Kind.ACTION, "act"), Verb.VIEW, null);
         var otherKind = new ObjectGrant("editors", new ObjectTarget("domain", Kind.AGENT, "act"), Verb.USE, null);
-        for (var grant : List.of(view, edit, create, other, foreignAction, otherKind)) store.grantObject(grant);
+        for (var grant : List.of(view, edit, other, foreignAction, otherKind)) store.grantObject(grant);
         assertEquals(List.of(edit, view, other), store.policyActionGrants("domain", "editors"));
         assertEquals(List.of(edit, view), store.actionPolicyGrants("domain", "act"));
         assertEquals(List.of(foreignAction), store.actionPolicyGrants("another-domain", "act"));
@@ -86,14 +85,12 @@ class JdbcAuthorizationStoreTest {
         var otherFn = new ObjectGrant("editors", new ObjectTarget("domain", Kind.READ_FUNCTION, "fn-other"), Verb.VIEW, null);
         var otherPolicy = new ObjectGrant("default", readFn.target(), Verb.USE, null);
         var foreignFn = new ObjectGrant("foreign", new ObjectTarget("another-domain", Kind.READ_FUNCTION, "fn"), Verb.VIEW, null);
-        var createFn = new ObjectGrant("editors", new ObjectTarget("domain", Kind.WRITE_FUNCTION, ""), Verb.CREATE, null);
         var otherPanel = new ObjectGrant("default", new ObjectTarget("domain", Kind.PANEL, "panel-other"), Verb.USE, null);
         var panel = new ObjectGrant("default", new ObjectTarget("domain", Kind.PANEL, "panel"), Verb.USE, null);
-        for (var grant : List.of(writeFn, readFn, otherFn, otherPolicy, foreignFn, createFn, panel, otherPanel)) store.grantObject(grant);
+        for (var grant : List.of(writeFn, readFn, otherFn, otherPolicy, foreignFn, panel, otherPanel)) store.grantObject(grant);
         var functionKinds = Set.of(Kind.READ_FUNCTION, Kind.WRITE_FUNCTION);
         assertEquals(List.of(readFn, otherFn, writeFn), store.policyObjectGrants("domain", "editors", functionKinds));
         assertEquals(List.of(otherPolicy, readFn, writeFn), store.targetObjectGrants("domain", "fn", functionKinds));
-        assertEquals(List.of(createFn), store.policyCreateGrants("domain", Set.of("editors"), functionKinds));
         assertEquals(Set.of("panel"), store.policyUseKeys("domain", "default", Kind.PANEL, Set.of("panel", "missing")));
     }
 

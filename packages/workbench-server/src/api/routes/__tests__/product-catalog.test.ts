@@ -100,7 +100,7 @@ beforeAll(async () => {
       : allowed(id, verb === "USE" ? "use" : "edit", caller);
   app.post(objectRoute + "/decide-batch", (req, res) => {
     res.json(objectDecisions(req.body, decision => {
-      if ("create" in decision) return ["PANEL", "PROJECTION"].includes(decision.create);
+      if ("save" in decision) return ["PANEL", "PROJECTION"].includes(decision.save);
       checkDefinition(req, decision);
       const caller = req.get("tk")!;
       return (decision.verb !== "VIEW" || decision.target.kind === "PANEL") &&

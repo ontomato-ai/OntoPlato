@@ -25,9 +25,24 @@ public final class PanelOperationCatalog {
     public record LabelSource(String bundle, String prefix) {}
 
     public record Declaration(Map<String, Object> operation, List<LabelSource> labels) {
+        public Declaration {
+            var normalized = new LinkedHashMap<>(operation);
+            var required = normalized.get("requiredManagement");
+            if (required instanceof String id) normalized.put("requiredManagement", List.of(id));
+            operation = java.util.Collections.unmodifiableMap(normalized);
+        }
+
         public Declaration(Map<String, Object> operation, LabelSource... labels) {
             this(operation, List.of(labels));
         }
+
+        public List<String> requiredManagement() {
+            return ((List<?>) operation.get("requiredManagement")).stream().map(String.class::cast).toList();
+        }
+    }
+
+    public static List<Declaration> declarations() {
+        return PanelOperationOwners.declarations();
     }
 
     record Catalog(List<Map<String, Object>> operations, Map<String, Map<String, String>> locales) {}

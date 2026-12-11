@@ -66,8 +66,10 @@ class KnowledgeGovernanceImportTest {
     when(subjects.resolveRoles("domain", user)).thenReturn(
         new RoleResolution(Set.of(user), Set.of(user), List.of(), Set.of(), Map.of(), false));
     when(policies.policies("domain", Set.of(user))).thenReturn(List.of(new PolicyRef(user, user, PolicyKind.MANAGEMENT)));
-    when(policies.managementGroups("domain", Set.of(user)))
-        .thenReturn(access == null ? Map.of() : Map.of("knowledge-governance", access));
+    when(policies.managementOperations("domain", Set.of(user)))
+        .thenReturn(new KnowledgeGovernanceService.Operations().managementOperations().stream()
+            .filter(op -> access == op.access() || access == ManagementOperations.Access.CHANGE)
+            .map(ManagementOperations.Operation::id).collect(java.util.stream.Collectors.toSet()));
   }
 
   @Test void importsOnlyRegisteredSourcesWithCurrentOwnerPermissionAndPendingStatus() throws Exception {

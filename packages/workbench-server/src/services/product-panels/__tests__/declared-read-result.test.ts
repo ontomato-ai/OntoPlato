@@ -21,7 +21,7 @@ function metricTrial(kind: "markdown" | "json") {
     target: { source: "draft" },
     readTarget: "optionalFormTarget",
     batch: false,
-    permission: [],
+    requiredManagement: [],
     inputSchema: cachedZodToRuntimeJsonSchema(panelReadOperationInputSchema),
     resultSchema: cachedZodToRuntimeJsonSchema(panelReadOperationJsonResultSchema.options[kind === "markdown" ? 0 : 1]),
     request: {
