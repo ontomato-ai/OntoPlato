@@ -208,9 +208,11 @@ public final class ApplicationPanelOperations {
         }
 
         var id = selectedId(target);
-        if (submitted != null && submitted.isEmpty()) return completed(success(of("id", id)));
         boolean singleEntry = !values.has("panelUses") && (values.has("pageKey") && values.has("panelId")
             || submitted != null && containsField(submitted, SINGLE_ENTRY_FIELDS));
+        if (submitted != null && submitted.isEmpty() && !(singleEntry && values.path("id").asText().isBlank())) {
+            return completed(success(of("id", id)));
+        }
         if (singleEntry) {
             var body = current(catalog, user, locale, target, "entries");
             var entries = array(body, "panelUses");
