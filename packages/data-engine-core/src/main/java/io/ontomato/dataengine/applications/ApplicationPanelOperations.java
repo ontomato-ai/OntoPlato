@@ -15,6 +15,7 @@ import io.ontomato.dataengine.applications.ApplicationController.CatalogueFormTa
 import io.ontomato.dataengine.applications.ApplicationController.IdentityUpdate;
 import io.ontomato.dataengine.applications.ApplicationController.PanelRegistration;
 import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.paneloperations.PanelOperationBundles;
 import io.ontomato.dataengine.service.FormFields;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -22,7 +23,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.springframework.web.server.ResponseStatusException;
@@ -43,8 +43,7 @@ public final class ApplicationPanelOperations {
     private ApplicationPanelOperations() {}
 
     private static String text(Locale locale, String key) {
-        return ResourceBundle.getBundle(BUNDLE, locale,
-            ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES)).getString(key);
+        return PanelOperationBundles.text(BUNDLE, locale, key);
     }
 
     static JSONObject label(ApplicationCatalog catalog, User user, Locale locale, String operation, Call call) {

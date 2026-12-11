@@ -19,6 +19,7 @@ import {
   DELETE_PERMISSION_POLICY,
   DELETE_PERMISSION_ATTRIBUTE,
   DELETE_ROLE,
+  FILL_POLICY_ENTRY_GAPS,
   ISSUE_USER_API_KEY_BATCH,
   ORG_GRANT,
   ORG_MEMBERSHIP,
@@ -151,6 +152,25 @@ describe("governance panel server operations", () => {
     const { host } = hostWith(() => Response.json({ kind: "success", data: { id: primaryKey } }));
     const outcome = await formSaveOp(`${objectType}.save`).execute(host, { kind: "draft" }, { values: { name: "New record" } }, "intent-1");
     expect(outcome).toMatchObject({ kind: "success", created: { objectType, primaryKey } });
+  });
+
+  it("reads shared common error copy from the owner catalog for policy save and target reads", async () => {
+    const locale = "zh-CN";
+    const text = ownerOperationCatalog.locales[locale];
+    const { host, sent } = hostWith(() => Response.json({ success: false }));
+    const localizedHost = { ...host, locale };
+    await expect(formSaveOp(`${PERMISSION_POLICY}.save`).execute(localizedHost, { kind: "draft" }, {
+      values: { id: "p-1", postName: "Analysts" },
+    }, "intent-draft")).rejects.toMatchObject({ code: "TARGET_ID_MISMATCH", message: text["panels.common.draftIdPresent"] });
+    await expect(formSaveOp(`${PERMISSION_POLICY}.save`).execute(localizedHost, {
+      kind: "object", objectType: PERMISSION_POLICY, primaryKey: "p-1",
+    }, {
+      values: { id: "p-2", postName: "Analysts" },
+    }, "intent-mismatch")).rejects.toMatchObject({ code: "TARGET_ID_MISMATCH", message: text["panels.common.targetIdMismatch"] });
+    expect(sent).toHaveLength(0);
+    await expect(targetedActionOp(FILL_POLICY_ENTRY_GAPS).targetLabel!(localizedHost, {
+      kind: "object", objectType: PERMISSION_POLICY, primaryKey: "p-1",
+    })).rejects.toMatchObject({ code: "PERMISSION_POLICY_UNAVAILABLE", message: text["panels.common.targetReadFailed"] });
   });
 
   it("declares password inputs as secrets and displays a masked reset input", async () => {

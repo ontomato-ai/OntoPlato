@@ -164,7 +164,7 @@ class BussinessKnowledgeFormBoundaryTest {
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.kind").value("refusal"))
 				.andExpect(jsonPath("$.code").value("TARGET_ID_MISMATCH"))
-				.andExpect(jsonPath("$.message").value("The values name another entry"));
+				.andExpect(jsonPath("$.message").value("The values name another object"));
 
 		var draft = JSONObject.of("kind", "draft");
 		var draftInput = JSONObject.of("values", JSONObject.of("knowledgeID", "", "knowledgeText", "Within 30 days"));
@@ -177,7 +177,7 @@ class BussinessKnowledgeFormBoundaryTest {
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.kind").value("refusal"))
 				.andExpect(jsonPath("$.code").value("TARGET_ID_MISMATCH"))
-				.andExpect(jsonPath("$.message").value("A new entry cannot carry a knowledge id"));
+				.andExpect(jsonPath("$.message").value("A new object cannot carry an id"));
 
 		var overlongInput = JSONObject.of("values", JSONObject.of("knowledgeTitle", "a".repeat(501),
 				"knowledgeText", "Within 30 days"));

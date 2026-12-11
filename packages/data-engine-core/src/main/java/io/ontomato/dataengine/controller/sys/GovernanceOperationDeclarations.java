@@ -3,6 +3,7 @@ package io.ontomato.dataengine.controller.sys;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.Declaration;
 import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.LabelSource;
+import io.ontomato.dataengine.paneloperations.PanelOperationCommonCopy;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import java.util.List;
 import java.util.stream.Stream;
@@ -177,7 +178,6 @@ public final class GovernanceOperationDeclarations {
         var objects = Stream.concat(Stream.of(identity(SAVED_ID_PATH, owner)), Stream.of(related)).toList();
         return operation(owner, owner.type() + ".save", "form.save", "write", DRAFT, permission, SAVE, SAVED_ID)
                 .fluentPut("create", true)
-                .fluentPut("formErrorKeys", of("draft", error("draftIdPresent"), "existing", error("targetIdMismatch")))
                 .fluentPut("request", ownerReceiptRequest(owner.path("save")))
                 .fluentPut("result", of("objectTypes", types, "objects", objects));
     }
@@ -235,7 +235,7 @@ public final class GovernanceOperationDeclarations {
 
     private static JSONObject record(Owner owner) {
         return of("path", owner.path("record"), "failureCode", owner.errorPrefix() + "_UNAVAILABLE",
-                "failureKey", error("readTarget"));
+                "failureKey", PanelOperationCommonCopy.TARGET_READ_FAILED);
     }
 
     private static JSONObject impact(String summary) {

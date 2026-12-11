@@ -18,11 +18,12 @@ import static io.ontomato.dataengine.service.authorization.CapabilityDefinitions
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
+import io.ontomato.dataengine.paneloperations.PanelOperationBundles;
 import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.Declaration;
+import io.ontomato.dataengine.paneloperations.PanelOperationCommonCopy;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.i18n.LocaleContextHolder;
 
@@ -169,7 +170,7 @@ public class FunctionController {
 	public ResponseEntity<JSONObject> savePanelFunction(
 			@RequestHeader(ControllerConst.LANG_HEADER_KEY) String lang,
 			@RequestBody FunctionPanelOperations.SaveCall call) {
-		var locale = Locale.forLanguageTag(lang);
+		var locale = PanelOperationBundles.normalizeLocale(lang);
 		try {
 			var target = call.target();
 			var input = call.input();
@@ -185,7 +186,7 @@ public class FunctionController {
 		} catch (ResponseStatusException error) {
 			if (error.getStatusCode().value() == 400) {
 				String message = error.getReason() != null && !error.getReason().isBlank()
-						? error.getReason() : FunctionPanelOperations.text(locale, "saveFailed");
+						? error.getReason() : PanelOperationCommonCopy.saveFailed(locale);
 				return ResponseEntity.badRequest().body(
 						FunctionPanelOperations.receiptError("refusal", "INVALID_REQUEST", message));
 			}
@@ -197,7 +198,7 @@ public class FunctionController {
 	public ResponseEntity<JSONObject> explainPanelFunctionDraft(
 			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, defaultValue = "en") String lang,
 			@RequestBody FunctionPanelOperations.ExplainCall call) {
-		var locale = Locale.forLanguageTag(lang);
+		var locale = PanelOperationBundles.normalizeLocale(lang);
 		if (call.input() == null || call.input().draft() == null || call.input().parameters() == null) {
 			return ResponseEntity.badRequest().body(
 					FunctionPanelOperations.explainError("refusal", "INVALID_REQUEST", locale, "draftInputRequired"));

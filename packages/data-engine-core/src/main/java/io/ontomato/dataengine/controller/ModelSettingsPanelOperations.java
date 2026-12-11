@@ -1,12 +1,12 @@
 package io.ontomato.dataengine.controller;
 
 import com.alibaba.fastjson2.JSONObject;
+import io.ontomato.dataengine.paneloperations.PanelOperationBundles;
 import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.Declaration;
 import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.LabelSource;
 import io.ontomato.dataengine.paneloperations.PanelOperationSchemas;
 import io.ontomato.dataengine.service.ModelSettingsPanelCopy;
 import java.util.List;
-import java.util.ResourceBundle;
 import org.springframework.context.i18n.LocaleContextHolder;
 
 import static com.alibaba.fastjson2.JSONObject.of;
@@ -146,12 +146,6 @@ final class ModelSettingsPanelOperations {
     }
 
     static String text(String key, Object... parameters) {
-        var bundle = ResourceBundle.getBundle(BUNDLE, LocaleContextHolder.getLocale(),
-                ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES));
-        String value = bundle.getString(key);
-        for (int i = 0; i < parameters.length; i += 2) {
-            value = value.replace("{" + parameters[i] + "}", String.valueOf(parameters[i + 1]));
-        }
-        return value;
+        return PanelOperationBundles.format(BUNDLE, LocaleContextHolder.getLocale(), key, parameters);
     }
 }

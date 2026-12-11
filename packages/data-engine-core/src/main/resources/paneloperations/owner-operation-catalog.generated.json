@@ -62,10 +62,6 @@
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
     "create" : true,
-    "formErrorKeys" : {
-      "draft" : "panels.governance.error.draftIdPresent",
-      "existing" : "panels.governance.error.targetIdMismatch"
-    },
     "request" : {
       "path" : "/panel/governance/users/save",
       "response" : "ownerReceipt"
@@ -108,7 +104,7 @@
     "record" : {
       "path" : "/panel/governance/users/record",
       "failureCode" : "USER_UNAVAILABLE",
-      "failureKey" : "panels.governance.error.readTarget"
+      "failureKey" : "panels.common.targetReadFailed"
     },
     "request" : {
       "path" : "/panel/governance/users/remove",
@@ -173,7 +169,7 @@
     "record" : {
       "path" : "/panel/governance/users/record",
       "failureCode" : "USER_UNAVAILABLE",
-      "failureKey" : "panels.governance.error.readTarget"
+      "failureKey" : "panels.common.targetReadFailed"
     },
     "request" : {
       "path" : "/panel/governance/users/reset-password",
@@ -290,7 +286,7 @@
     "record" : {
       "path" : "/panel/governance/users/record",
       "failureCode" : "USER_UNAVAILABLE",
-      "failureKey" : "panels.governance.error.readTarget"
+      "failureKey" : "panels.common.targetReadFailed"
     },
     "request" : {
       "path" : "/panel/governance/users/revoke-api-key",
@@ -475,10 +471,6 @@
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
     "create" : true,
-    "formErrorKeys" : {
-      "draft" : "panels.governance.error.draftIdPresent",
-      "existing" : "panels.governance.error.targetIdMismatch"
-    },
     "request" : {
       "path" : "/panel/governance/permission-attributes/save",
       "response" : "ownerReceipt"
@@ -520,7 +512,7 @@
     "record" : {
       "path" : "/panel/governance/permission-attributes/record",
       "failureCode" : "PERMISSION_ATTRIBUTE_UNAVAILABLE",
-      "failureKey" : "panels.governance.error.readTarget"
+      "failureKey" : "panels.common.targetReadFailed"
     },
     "request" : {
       "path" : "/panel/governance/permission-attributes/delete",
@@ -609,10 +601,6 @@
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
     "create" : true,
-    "formErrorKeys" : {
-      "draft" : "panels.governance.error.draftIdPresent",
-      "existing" : "panels.governance.error.targetIdMismatch"
-    },
     "request" : {
       "path" : "/panel/governance/roles/save",
       "response" : "ownerReceipt"
@@ -657,7 +645,7 @@
     "record" : {
       "path" : "/panel/governance/roles/record",
       "failureCode" : "ROLE_UNAVAILABLE",
-      "failureKey" : "panels.governance.error.readTarget"
+      "failureKey" : "panels.common.targetReadFailed"
     },
     "request" : {
       "path" : "/panel/governance/roles/delete",
@@ -726,7 +714,7 @@
     "record" : {
       "path" : "/panel/governance/roles/record",
       "failureCode" : "ROLE_UNAVAILABLE",
-      "failureKey" : "panels.governance.error.readTarget"
+      "failureKey" : "panels.common.targetReadFailed"
     },
     "request" : {
       "path" : "/panel/governance/roles/add-members",
@@ -789,7 +777,7 @@
     "record" : {
       "path" : "/panel/governance/roles/record",
       "failureCode" : "ROLE_UNAVAILABLE",
-      "failureKey" : "panels.governance.error.readTarget"
+      "failureKey" : "panels.common.targetReadFailed"
     },
     "request" : {
       "path" : "/panel/governance/roles/remove-members",
@@ -852,7 +840,7 @@
     "record" : {
       "path" : "/panel/governance/roles/record",
       "failureCode" : "ROLE_UNAVAILABLE",
-      "failureKey" : "panels.governance.error.readTarget"
+      "failureKey" : "panels.common.targetReadFailed"
     },
     "request" : {
       "path" : "/panel/governance/roles/add-policies",
@@ -915,7 +903,7 @@
     "record" : {
       "path" : "/panel/governance/roles/record",
       "failureCode" : "ROLE_UNAVAILABLE",
-      "failureKey" : "panels.governance.error.readTarget"
+      "failureKey" : "panels.common.targetReadFailed"
     },
     "request" : {
       "path" : "/panel/governance/roles/remove-policies",
@@ -962,7 +950,7 @@
     "record" : {
       "path" : "/panel/governance/policies/record",
       "failureCode" : "PERMISSION_POLICY_UNAVAILABLE",
-      "failureKey" : "panels.governance.error.readTarget"
+      "failureKey" : "panels.common.targetReadFailed"
     },
     "request" : {
       "path" : "/panel/governance/policies/delete",
@@ -1051,10 +1039,6 @@
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
     "create" : true,
-    "formErrorKeys" : {
-      "draft" : "panels.governance.error.draftIdPresent",
-      "existing" : "panels.governance.error.targetIdMismatch"
-    },
     "request" : {
       "path" : "/panel/governance/org-units/save",
       "response" : "ownerReceipt"
@@ -1093,7 +1077,7 @@
     "record" : {
       "path" : "/panel/governance/org-units/record",
       "failureCode" : "ORG_UNIT_UNAVAILABLE",
-      "failureKey" : "panels.governance.error.readTarget"
+      "failureKey" : "panels.common.targetReadFailed"
     },
     "request" : {
       "path" : "/panel/governance/org-units/delete",
@@ -1222,7 +1206,7 @@
     "record" : {
       "path" : "/panel/governance/org-units/record",
       "failureCode" : "ORG_UNIT_UNAVAILABLE",
-      "failureKey" : "panels.governance.error.readTarget"
+      "failureKey" : "panels.common.targetReadFailed"
     },
     "request" : {
       "path" : "/panel/governance/org-units/add-member",
@@ -1312,7 +1296,7 @@
     "record" : {
       "path" : "/panel/governance/org-memberships/record",
       "failureCode" : "ORG_MEMBERSHIP_UNAVAILABLE",
-      "failureKey" : "panels.governance.error.readTarget"
+      "failureKey" : "panels.common.targetReadFailed"
     },
     "request" : {
       "path" : "/panel/governance/org-memberships/set-locked",
@@ -1356,7 +1340,7 @@
     "record" : {
       "path" : "/panel/governance/org-memberships/record",
       "failureCode" : "ORG_MEMBERSHIP_UNAVAILABLE",
-      "failureKey" : "panels.governance.error.readTarget"
+      "failureKey" : "panels.common.targetReadFailed"
     },
     "request" : {
       "path" : "/panel/governance/org-memberships/remove",
@@ -1457,10 +1441,6 @@
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
     "create" : true,
-    "formErrorKeys" : {
-      "draft" : "panels.governance.error.draftIdPresent",
-      "existing" : "panels.governance.error.targetIdMismatch"
-    },
     "request" : {
       "path" : "/panel/governance/org-positions/save",
       "response" : "ownerReceipt"
@@ -1502,7 +1482,7 @@
     "record" : {
       "path" : "/panel/governance/org-positions/record",
       "failureCode" : "ORG_POSITION_UNAVAILABLE",
-      "failureKey" : "panels.governance.error.readTarget"
+      "failureKey" : "panels.common.targetReadFailed"
     },
     "request" : {
       "path" : "/panel/governance/org-positions/delete",
@@ -1602,10 +1582,6 @@
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
     "create" : false,
-    "formErrorKeys" : {
-      "draft" : "panels.governance.error.draftIdPresent",
-      "existing" : "panels.governance.error.targetIdMismatch"
-    },
     "request" : {
       "path" : "/panel/governance/org-grants/save",
       "response" : "ownerReceipt"
@@ -1654,7 +1630,7 @@
     "record" : {
       "path" : "/panel/governance/org-grants/record",
       "failureCode" : "ORG_GRANT_UNAVAILABLE",
-      "failureKey" : "panels.governance.error.readTarget"
+      "failureKey" : "panels.common.targetReadFailed"
     },
     "request" : {
       "path" : "/panel/governance/org-grants/delete",
@@ -1926,10 +1902,6 @@
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
     "create" : true,
-    "formErrorKeys" : {
-      "draft" : "panels.workflow.draftIdPresent",
-      "existing" : "panels.workflow.targetIdMismatch"
-    },
     "request" : {
       "path" : "/workflow/panel/save",
       "response" : "ownerReceipt"
@@ -1975,7 +1947,7 @@
     "record" : {
       "path" : "/workflow/query",
       "failureCode" : "WORKFLOW_READ_FAILED",
-      "failureKey" : "panels.workflow.targetReadFailed",
+      "failureKey" : "panels.common.targetReadFailed",
       "labelField" : "name"
     },
     "request" : {
@@ -1990,7 +1962,7 @@
     "impact" : {
       "path" : "/workflow/panel/activate/inspect",
       "failureCode" : "WORKFLOW_READ_FAILED",
-      "failureKey" : "panels.workflow.targetReadFailed",
+      "failureKey" : "panels.common.targetReadFailed",
       "fromOwner" : true,
       "failureStatus" : 404,
       "ownerRefusalCode" : true
@@ -2037,7 +2009,7 @@
     "record" : {
       "path" : "/workflow/query",
       "failureCode" : "WORKFLOW_READ_FAILED",
-      "failureKey" : "panels.workflow.targetReadFailed",
+      "failureKey" : "panels.common.targetReadFailed",
       "labelField" : "name"
     },
     "request" : {
@@ -2052,7 +2024,7 @@
     "impact" : {
       "path" : "/workflow/panel/deactivate/inspect",
       "failureCode" : "WORKFLOW_READ_FAILED",
-      "failureKey" : "panels.workflow.targetReadFailed",
+      "failureKey" : "panels.common.targetReadFailed",
       "fromOwner" : true,
       "failureStatus" : 404,
       "ownerRefusalCode" : true
@@ -2093,13 +2065,13 @@
     "record" : {
       "path" : "/workflow/query",
       "failureCode" : "WORKFLOW_READ_FAILED",
-      "failureKey" : "panels.workflow.targetReadFailed",
+      "failureKey" : "panels.common.targetReadFailed",
       "labelField" : "name"
     },
     "request" : {
       "path" : "/workflow/delete",
       "failureCode" : "WORKFLOW_DELETE_FAILED",
-      "failureKey" : "panels.workflow.deleteFailed",
+      "failureKey" : "panels.common.deleteFailed",
       "targetField" : "id"
     },
     "availability" : {
@@ -2108,7 +2080,7 @@
     "impact" : {
       "path" : "/workflow/panel/delete/inspect",
       "failureCode" : "WORKFLOW_READ_FAILED",
-      "failureKey" : "panels.workflow.targetReadFailed",
+      "failureKey" : "panels.common.targetReadFailed",
       "fromOwner" : true,
       "failureStatus" : 404,
       "ownerRefusalCode" : true
@@ -2621,7 +2593,7 @@
     "record" : {
       "path" : "/internal/panel/business-knowledge/record",
       "failureCode" : "KNOWLEDGE_UNAVAILABLE",
-      "failureKey" : "panels.knowledge.readUnavailable",
+      "failureKey" : "panels.common.targetReadFailed",
       "allowEmptyLabel" : true,
       "httpErrors" : "ownerRead"
     },
@@ -2667,7 +2639,7 @@
     "record" : {
       "path" : "/internal/panel/business-knowledge/record",
       "failureCode" : "KNOWLEDGE_UNAVAILABLE",
-      "failureKey" : "panels.knowledge.readUnavailable",
+      "failureKey" : "panels.common.targetReadFailed",
       "allowEmptyLabel" : true,
       "httpErrors" : "ownerRead"
     },
@@ -2676,7 +2648,7 @@
       "fromOwner" : true,
       "path" : "/internal/panel/business-knowledge/inspect-delete",
       "failureCode" : "KNOWLEDGE_UNAVAILABLE",
-      "failureKey" : "panels.knowledge.readUnavailable",
+      "failureKey" : "panels.common.targetReadFailed",
       "failureStatus" : 404,
       "httpErrors" : "ownerRead"
     },
@@ -2759,14 +2731,10 @@
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
     "create" : true,
-    "formErrorKeys" : {
-      "draft" : "panels.action.draftIdPresent",
-      "existing" : "panels.action.targetIdMismatch"
-    },
     "request" : {
       "path" : "/action/save",
       "failureCode" : "ACTION_SAVE_FAILED",
-      "failureKey" : "panels.action.saveFailed"
+      "failureKey" : "panels.common.saveFailed"
     },
     "result" : {
       "objects" : [ {
@@ -2802,13 +2770,13 @@
     "record" : {
       "path" : "/action/queryById",
       "failureCode" : "ACTION_UNAVAILABLE",
-      "failureKey" : "panels.action.targetReadFailed",
+      "failureKey" : "panels.common.targetReadFailed",
       "labelField" : "name"
     },
     "request" : {
       "path" : "/action/delete",
       "failureCode" : "ACTION_DELETE_FAILED",
-      "failureKey" : "panels.action.deleteFailed",
+      "failureKey" : "panels.common.deleteFailed",
       "targetField" : "id"
     },
     "availability" : {
@@ -2817,7 +2785,7 @@
     "impact" : {
       "path" : "/action/panel/delete/inspect",
       "failureCode" : "ACTION_UNAVAILABLE",
-      "failureKey" : "panels.action.targetReadFailed",
+      "failureKey" : "panels.common.targetReadFailed",
       "fromOwner" : true,
       "httpErrors" : "ownerRecord"
     },
@@ -2872,7 +2840,7 @@
     "record" : {
       "path" : "/action/queryById",
       "failureCode" : "ACTION_UNAVAILABLE",
-      "failureKey" : "panels.action.targetReadFailed",
+      "failureKey" : "panels.common.targetReadFailed",
       "labelField" : "name"
     },
     "inputForm" : {
@@ -3069,7 +3037,7 @@
     "record" : {
       "path" : "/action/queryById",
       "failureCode" : "ACTION_UNAVAILABLE",
-      "failureKey" : "panels.action.targetReadFailed",
+      "failureKey" : "panels.common.targetReadFailed",
       "labelField" : "name"
     },
     "inputForm" : {
@@ -3192,7 +3160,7 @@
     "record" : {
       "path" : "/action/queryById",
       "failureCode" : "ACTION_UNAVAILABLE",
-      "failureKey" : "panels.action.targetReadFailed",
+      "failureKey" : "panels.common.targetReadFailed",
       "labelField" : "name"
     },
     "request" : {
@@ -4660,10 +4628,6 @@
     },
     "create" : true,
     "trimInput" : [ "/publicationAccess/policyId" ],
-    "formErrorKeys" : {
-      "draft" : "panels.function.draftId",
-      "existing" : "panels.function.existingId"
-    },
     "request" : {
       "path" : "/internal/panel/function/save",
       "body" : "call",
@@ -4703,14 +4667,14 @@
     "record" : {
       "path" : "/function/queryById",
       "failureCode" : "FUNCTION_UNAVAILABLE",
-      "failureKey" : "panels.function.readUnavailable",
+      "failureKey" : "panels.common.targetReadFailed",
       "labelField" : "name",
       "allowEmptyLabel" : true
     },
     "request" : {
       "path" : "/function/delete",
       "failureCode" : "FUNCTION_DELETE_FAILED",
-      "failureKey" : "panels.function.deleteFailed",
+      "failureKey" : "panels.common.deleteFailed",
       "targetField" : "id"
     },
     "availability" : {
@@ -4719,7 +4683,7 @@
     "impact" : {
       "path" : "/internal/panel/function/delete/inspect",
       "failureCode" : "FUNCTION_UNAVAILABLE",
-      "failureKey" : "panels.function.readUnavailable",
+      "failureKey" : "panels.common.targetReadFailed",
       "fromOwner" : true,
       "httpErrors" : "ownerRecord"
     },
@@ -4802,7 +4766,7 @@
     "record" : {
       "path" : "/function/queryById",
       "failureCode" : "FUNCTION_UNAVAILABLE",
-      "failureKey" : "panels.function.readUnavailable",
+      "failureKey" : "panels.common.targetReadFailed",
       "labelField" : "name",
       "allowEmptyLabel" : true
     },
@@ -5092,7 +5056,7 @@
     "record" : {
       "path" : "/metricView/queryById",
       "failureCode" : "METRIC_VIEW_UNAVAILABLE",
-      "failureKey" : "panels.metricView.targetReadFailed",
+      "failureKey" : "panels.common.targetReadFailed",
       "labelField" : "name",
       "allowEmptyLabel" : true
     },
@@ -5102,14 +5066,14 @@
     "impact" : {
       "path" : "/metricView/panel/delete/inspect",
       "failureCode" : "METRIC_VIEW_UNAVAILABLE",
-      "failureKey" : "panels.metricView.targetReadFailed",
+      "failureKey" : "panels.common.targetReadFailed",
       "fromOwner" : true,
       "httpErrors" : "ownerRecord"
     },
     "request" : {
       "path" : "/metricView/delete",
       "failureCode" : "METRIC_VIEW_DELETE_FAILED",
-      "failureKey" : "panels.metricView.deleteFailed",
+      "failureKey" : "panels.common.deleteFailed",
       "targetField" : "id"
     },
     "result" : {
@@ -5198,7 +5162,7 @@
     "record" : {
       "path" : "/metricView/queryById",
       "failureCode" : "METRIC_VIEW_UNAVAILABLE",
-      "failureKey" : "panels.metricView.targetReadFailed",
+      "failureKey" : "panels.common.targetReadFailed",
       "labelField" : "name",
       "allowEmptyLabel" : true
     },
@@ -6101,25 +6065,25 @@
   } ],
   "locales" : {
     "en" : {
+      "panels.common.deleteFailed" : "The owner could not delete the record",
+      "panels.common.draftIdPresent" : "A new object cannot carry an id",
+      "panels.common.saveFailed" : "The owner could not save the record",
+      "panels.common.targetIdMismatch" : "The values name another object",
+      "panels.common.targetReadFailed" : "The owner could not read the target",
       "panels.governance.error.addDomainMember" : "The owner could not add the account to the domain",
       "panels.governance.error.addOrgUnitMember" : "The owner could not add the member to the organization unit",
       "panels.governance.error.deleteOrgGrant" : "The owner could not delete the organization grant",
       "panels.governance.error.deleteOrgPosition" : "The owner could not delete the organization position",
-      "panels.governance.error.deleteRecord" : "The owner could not delete the record",
-      "panels.governance.error.draftIdPresent" : "A new object cannot carry an id",
       "panels.governance.error.inspectApiKeyBatch" : "The owner could not inspect batch API key issuance",
       "panels.governance.error.inspectOrgUnitDeletion" : "The owner could not inspect organization deletion impact",
       "panels.governance.error.inspectRemovalImpact" : "The impact could not be read. Deletion cannot proceed.",
       "panels.governance.error.issueApiKeyBatch" : "The owner could not issue batch API keys",
       "panels.governance.error.ownerRequestFailed" : "Owner request failed: {path}",
       "panels.governance.error.readPolicyImpact" : "The owner could not read the policy impact",
-      "panels.governance.error.readTarget" : "The owner could not read the target",
       "panels.governance.error.removeOrgUnitMember" : "The owner could not remove the member from the organization unit",
       "panels.governance.error.resetUserPassword" : "The owner could not reset the user password",
       "panels.governance.error.revokeUserApiKeys" : "The owner could not revoke the member's API keys",
       "panels.governance.error.saveOrgGrant" : "The owner could not save the organization grant",
-      "panels.governance.error.saveRecord" : "The owner could not save the record",
-      "panels.governance.error.targetIdMismatch" : "The values name another object",
       "panels.governance.error.updateOrgMembershipLock" : "The owner could not update the membership lock state",
       "panels.governance.error.updateRoleAssignments" : "The owner could not update the role assignments",
       "panels.governance.orgGrant.deleted" : "Grant “{name}” deleted",
@@ -6202,9 +6166,7 @@
       "panels.workflow.activatedWithNotes" : "Workflow activated. {notes}",
       "panels.workflow.deactivated" : "Workflow “{name}” deactivated. Its grants were revoked.",
       "panels.workflow.deactivatedWithNotes" : "Workflow deactivated. {notes}",
-      "panels.workflow.deleteFailed" : "The owner could not delete the record",
       "panels.workflow.deleted" : "Workflow “{name}” deleted.",
-      "panels.workflow.draftIdPresent" : "A new object cannot carry an id",
       "panels.workflow.formError.invalid" : "Invalid workflow form value at {path}.",
       "panels.workflow.formError.nameRequired" : "Enter a workflow name at {path}.",
       "panels.workflow.formError.objectRequired" : "Enter a JSON object at {path}.",
@@ -6214,8 +6176,6 @@
       "panels.workflow.operations.delete" : "Delete",
       "panels.workflow.operations.save" : "Save draft",
       "panels.workflow.selectionRequired" : "Select a workflow for each operation.",
-      "panels.workflow.targetIdMismatch" : "The values name another object",
-      "panels.workflow.targetReadFailed" : "The owner could not read the target",
       "panels.workflow.writeFailed" : "Could not update the workflow",
       "panels.confirmation.activateWorkflowImpact" : "Activate “{name}” and grant the step roles permission to run their actions?",
       "panels.confirmation.deactivateWorkflowImpact" : "Deactivate “{name}” and revoke the permissions granted by this workflow?",
@@ -6242,17 +6202,12 @@
       "panels.knowledge.delete" : "Delete",
       "panels.knowledge.deleteRefused" : "The owner refused the delete",
       "panels.knowledge.deleted" : "Business knowledge “{name}” deleted",
-      "panels.knowledge.draftId" : "A new entry cannot carry a knowledge id",
-      "panels.knowledge.existingId" : "The values name another entry",
       "panels.knowledge.notFound" : "Business knowledge does not exist or has been deleted.",
       "panels.knowledge.outsideDomain" : "Business knowledge {id} is not in this domain",
-      "panels.knowledge.readUnavailable" : "The owner could not read the entries",
       "panels.knowledge.save" : "Save",
       "panels.knowledge.saveRefused" : "The owner refused the save",
       "panels.confirmation.deleteKnowledgeImpact" : "This deletes the selected business knowledge ({count} in total).",
-      "panels.action.deleteFailed" : "The owner could not delete the record",
       "panels.action.deleted" : "Action “{name}” deleted",
-      "panels.action.draftIdPresent" : "A new object cannot carry an id",
       "panels.action.operations.checkSandboxPermission" : "Check permission",
       "panels.action.operations.delete" : "Delete",
       "panels.action.operations.reExplain" : "Re-explain",
@@ -6265,10 +6220,7 @@
       "panels.action.reExplainTimeout" : "Action re-explanation timed out",
       "panels.action.readFailed" : "The owner could not read the action",
       "panels.action.sandbox.checkForbidden" : "Ask a domain administrator to check permissions in Data Adapters settings.",
-      "panels.action.saveFailed" : "The owner could not save the record",
       "panels.action.statusFailed" : "The owner could not change the status",
-      "panels.action.targetIdMismatch" : "The values name another object",
-      "panels.action.targetReadFailed" : "The owner could not read the target",
       "panels.action.trial.arrayPlaceholder" : "One item per line",
       "panels.action.trial.invalidJson" : "Custom sample data must be a valid JSON object.",
       "panels.action.trial.numberArrayPlaceholder" : "One number per line",
@@ -6354,11 +6306,8 @@
       "panels.dataAdapters.test.selectSource" : "Select a data source to test.",
       "panels.dataAdapters.test.succeeded" : "Connection test succeeded",
       "panels.dataAdapters.test.tablesHeading" : "Tables and views ({count})",
-      "panels.function.deleteFailed" : "The owner could not delete the record",
       "panels.function.deleted" : "Function “{name}” deleted",
-      "panels.function.draftId" : "A new object cannot carry an id",
       "panels.function.draftInputRequired" : "A draft and parameters are required",
-      "panels.function.existingId" : "The values name another object",
       "panels.function.explainDraftRefused" : "The owner refused the trial",
       "panels.function.explainOwnerUnavailable" : "Owner request failed: /function/explainDraft",
       "panels.function.filesRequired" : "Function files are required to explain a draft",
@@ -6372,20 +6321,13 @@
       "panels.function.reExplainInterrupted" : "Function re-explanation was interrupted before completion",
       "panels.function.reExplainJobFailed" : "The owner failed to re-explain the function",
       "panels.function.reExplainTimeout" : "Function re-explanation timed out",
-      "panels.function.readUnavailable" : "The owner could not read the target",
-      "panels.function.saveFailed" : "The owner could not save the record",
       "panels.function.saveInputRequired" : "A target and form values are required",
-      "panels.metricView.deleteFailed" : "The owner could not delete the record",
-      "panels.metricView.draftIdPresent" : "A new object cannot carry an id",
       "panels.metricView.operations.delete" : "Delete",
       "panels.metricView.operations.save" : "Save",
       "panels.metricView.operations.setStatus" : "Change publishing status",
       "panels.metricView.operations.test" : "Test",
       "panels.metricView.operations.testExecute" : "Test and return JSON",
-      "panels.metricView.saveFailed" : "The owner could not save the record",
       "panels.metricView.statusFailed" : "The owner could not change the status",
-      "panels.metricView.targetIdMismatch" : "The values name another object",
-      "panels.metricView.targetReadFailed" : "The owner could not read the target",
       "panels.metricView.trialRefused" : "The owner refused the trial",
       "panels.confirmation.deleteMetricViewImpact" : "This deletes the selected metric, together with its bindings ({bindings} in total).",
       "panels.modelSettings.operations.addModel" : "Add model",
@@ -6398,25 +6340,25 @@
       "panels.modelSettings.operations.testModel" : "Test connection"
     },
     "zh-CN" : {
+      "panels.common.deleteFailed" : "属主无法删除记录",
+      "panels.common.draftIdPresent" : "新对象不能带有 ID",
+      "panels.common.saveFailed" : "属主无法保存记录",
+      "panels.common.targetIdMismatch" : "提交的值指向另一个对象",
+      "panels.common.targetReadFailed" : "属主无法读取目标",
       "panels.governance.error.addDomainMember" : "属主无法将账号加入域",
       "panels.governance.error.addOrgUnitMember" : "属主无法将成员加入组织单元",
       "panels.governance.error.deleteOrgGrant" : "属主无法删除组织授权",
       "panels.governance.error.deleteOrgPosition" : "属主无法删除组织岗位",
-      "panels.governance.error.deleteRecord" : "属主无法删除记录",
-      "panels.governance.error.draftIdPresent" : "新对象不能带有 ID",
       "panels.governance.error.inspectApiKeyBatch" : "属主无法检查批量签发 API 密钥的影响",
       "panels.governance.error.inspectOrgUnitDeletion" : "属主无法检查删除组织的影响",
       "panels.governance.error.inspectRemovalImpact" : "无法读取影响，暂时不能删除。",
       "panels.governance.error.issueApiKeyBatch" : "属主无法批量签发 API 密钥",
       "panels.governance.error.ownerRequestFailed" : "属主请求失败：{path}",
       "panels.governance.error.readPolicyImpact" : "属主无法读取权限策略的影响",
-      "panels.governance.error.readTarget" : "属主无法读取目标",
       "panels.governance.error.removeOrgUnitMember" : "属主无法从组织单元中移除成员",
       "panels.governance.error.resetUserPassword" : "属主无法重置用户密码",
       "panels.governance.error.revokeUserApiKeys" : "属主无法吊销成员的 API 密钥",
       "panels.governance.error.saveOrgGrant" : "属主无法保存组织授权",
-      "panels.governance.error.saveRecord" : "属主无法保存记录",
-      "panels.governance.error.targetIdMismatch" : "提交的值指向另一个对象",
       "panels.governance.error.updateOrgMembershipLock" : "属主无法更新组织成员的锁定状态",
       "panels.governance.error.updateRoleAssignments" : "属主无法更新角色分配",
       "panels.governance.orgGrant.deleted" : "已删除授权“{name}”",
@@ -6499,9 +6441,7 @@
       "panels.workflow.activatedWithNotes" : "流程已激活。{notes}",
       "panels.workflow.deactivated" : "流程“{name}”已失效，其授权已撤回。",
       "panels.workflow.deactivatedWithNotes" : "流程已失效。{notes}",
-      "panels.workflow.deleteFailed" : "属主无法删除记录",
       "panels.workflow.deleted" : "已删除流程“{name}”。",
-      "panels.workflow.draftIdPresent" : "新对象不能带有 ID",
       "panels.workflow.formError.invalid" : "流程表单 {path} 的值无效。",
       "panels.workflow.formError.nameRequired" : "请在 {path} 填写流程名称。",
       "panels.workflow.formError.objectRequired" : "请在 {path} 填写 JSON 对象。",
@@ -6511,8 +6451,6 @@
       "panels.workflow.operations.delete" : "删除",
       "panels.workflow.operations.save" : "保存草稿",
       "panels.workflow.selectionRequired" : "请为每项操作选择一个工作流。",
-      "panels.workflow.targetIdMismatch" : "提交的值指向另一个对象",
-      "panels.workflow.targetReadFailed" : "属主无法读取目标",
       "panels.workflow.writeFailed" : "无法更新工作流",
       "panels.confirmation.activateWorkflowImpact" : "激活“{name}”，并向各步骤角色授予执行相应动作的权限？",
       "panels.confirmation.deactivateWorkflowImpact" : "使“{name}”失效，并撤回该流程授予的能力权限？",
@@ -6539,17 +6477,12 @@
       "panels.knowledge.delete" : "删除",
       "panels.knowledge.deleteRefused" : "删除业务知识被拒绝",
       "panels.knowledge.deleted" : "业务知识「{name}」已删除",
-      "panels.knowledge.draftId" : "新条目不能带有业务知识 ID",
-      "panels.knowledge.existingId" : "表单值指向另一条业务知识",
       "panels.knowledge.notFound" : "业务知识不存在或已删除。",
       "panels.knowledge.outsideDomain" : "业务知识 {id} 不在当前域中",
-      "panels.knowledge.readUnavailable" : "无法读取业务知识条目",
       "panels.knowledge.save" : "保存",
       "panels.knowledge.saveRefused" : "保存业务知识被拒绝",
       "panels.confirmation.deleteKnowledgeImpact" : "此操作将删除所选业务知识（共 {count} 条）。",
-      "panels.action.deleteFailed" : "无法删除动作。",
       "panels.action.deleted" : "动作「{name}」已删除",
-      "panels.action.draftIdPresent" : "新建动作时请移除对象 ID。",
       "panels.action.operations.checkSandboxPermission" : "检查权限",
       "panels.action.operations.delete" : "删除",
       "panels.action.operations.reExplain" : "重新解读",
@@ -6562,10 +6495,7 @@
       "panels.action.reExplainTimeout" : "动作重新解读超时。",
       "panels.action.readFailed" : "无法读取动作。",
       "panels.action.sandbox.checkForbidden" : "请联系域管理员，在数据适配器设置中检查权限。",
-      "panels.action.saveFailed" : "无法保存动作。",
       "panels.action.statusFailed" : "无法修改动作状态。",
-      "panels.action.targetIdMismatch" : "提交的对象 ID 与所选动作不一致，请移除该 ID 或使用所选动作的 ID。",
-      "panels.action.targetReadFailed" : "无法读取所选动作。",
       "panels.action.trial.arrayPlaceholder" : "每行填写一项",
       "panels.action.trial.invalidJson" : "自定义样例数据必须是有效的 JSON 对象。",
       "panels.action.trial.numberArrayPlaceholder" : "每行填写一个数字",
@@ -6651,11 +6581,8 @@
       "panels.dataAdapters.test.selectSource" : "请选择要测试的数据源。",
       "panels.dataAdapters.test.succeeded" : "连接测试成功",
       "panels.dataAdapters.test.tablesHeading" : "表与视图（{count}）",
-      "panels.function.deleteFailed" : "属主无法删除记录",
       "panels.function.deleted" : "函数「{name}」已删除",
-      "panels.function.draftId" : "新建对象不能携带 ID",
       "panels.function.draftInputRequired" : "需要提供草稿和参数",
-      "panels.function.existingId" : "提交值指定了另一个对象",
       "panels.function.explainDraftRefused" : "属主拒绝了试运行",
       "panels.function.explainOwnerUnavailable" : "属主请求失败：/function/explainDraft",
       "panels.function.filesRequired" : "解释草稿需要提供函数文件",
@@ -6669,20 +6596,13 @@
       "panels.function.reExplainInterrupted" : "函数重新解释尚未完成就被中断",
       "panels.function.reExplainJobFailed" : "属主重新解释函数失败",
       "panels.function.reExplainTimeout" : "函数重新解释超时",
-      "panels.function.readUnavailable" : "属主无法读取目标",
-      "panels.function.saveFailed" : "属主无法保存记录",
       "panels.function.saveInputRequired" : "需要提供目标和表单值",
-      "panels.metricView.deleteFailed" : "无法删除指标",
-      "panels.metricView.draftIdPresent" : "新建对象不能包含 ID",
       "panels.metricView.operations.delete" : "删除",
       "panels.metricView.operations.save" : "保存",
       "panels.metricView.operations.setStatus" : "修改发布状态",
       "panels.metricView.operations.test" : "测试",
       "panels.metricView.operations.testExecute" : "测试并返回 JSON",
-      "panels.metricView.saveFailed" : "无法保存指标",
       "panels.metricView.statusFailed" : "无法修改指标的发布状态",
-      "panels.metricView.targetIdMismatch" : "提交值中的 ID 指向另一个对象",
-      "panels.metricView.targetReadFailed" : "无法读取目标指标",
       "panels.metricView.trialRefused" : "指标服务拒绝了试运行请求",
       "panels.confirmation.deleteMetricViewImpact" : "此操作将删除所选指标，连同它的绑定（共 {bindings} 条）。",
       "panels.modelSettings.operations.addModel" : "添加模型",
@@ -6695,25 +6615,25 @@
       "panels.modelSettings.operations.testModel" : "测试连接"
     },
     "zh-TW" : {
+      "panels.common.deleteFailed" : "屬主無法刪除記錄",
+      "panels.common.draftIdPresent" : "新物件不能帶有 ID",
+      "panels.common.saveFailed" : "屬主無法儲存記錄",
+      "panels.common.targetIdMismatch" : "提交的值指向另一個物件",
+      "panels.common.targetReadFailed" : "屬主無法讀取目標",
       "panels.governance.error.addDomainMember" : "屬主無法將帳號加入網域",
       "panels.governance.error.addOrgUnitMember" : "屬主無法將成員加入組織單位",
       "panels.governance.error.deleteOrgGrant" : "屬主無法刪除組織授權",
       "panels.governance.error.deleteOrgPosition" : "屬主無法刪除組織職位",
-      "panels.governance.error.deleteRecord" : "屬主無法刪除記錄",
-      "panels.governance.error.draftIdPresent" : "新物件不能帶有 ID",
       "panels.governance.error.inspectApiKeyBatch" : "屬主無法檢查批次簽發 API 金鑰的影響",
       "panels.governance.error.inspectOrgUnitDeletion" : "屬主無法檢查刪除組織的影響",
       "panels.governance.error.inspectRemovalImpact" : "無法讀取影響，暫時無法刪除。",
       "panels.governance.error.issueApiKeyBatch" : "屬主無法批次簽發 API 金鑰",
       "panels.governance.error.ownerRequestFailed" : "屬主請求失敗：{path}",
       "panels.governance.error.readPolicyImpact" : "屬主無法讀取權限策略的影響",
-      "panels.governance.error.readTarget" : "屬主無法讀取目標",
       "panels.governance.error.removeOrgUnitMember" : "屬主無法從組織單位移除成員",
       "panels.governance.error.resetUserPassword" : "屬主無法重設使用者密碼",
       "panels.governance.error.revokeUserApiKeys" : "屬主無法撤銷成員的 API 金鑰",
       "panels.governance.error.saveOrgGrant" : "屬主無法儲存組織授權",
-      "panels.governance.error.saveRecord" : "屬主無法儲存記錄",
-      "panels.governance.error.targetIdMismatch" : "提交的值指向另一個物件",
       "panels.governance.error.updateOrgMembershipLock" : "屬主無法更新組織成員的鎖定狀態",
       "panels.governance.error.updateRoleAssignments" : "屬主無法更新角色指派",
       "panels.governance.orgGrant.deleted" : "已刪除授權「{name}」",
@@ -6796,9 +6716,7 @@
       "panels.workflow.activatedWithNotes" : "流程已啟用。{notes}",
       "panels.workflow.deactivated" : "流程「{name}」已停用，授權已撤回。",
       "panels.workflow.deactivatedWithNotes" : "流程已停用。{notes}",
-      "panels.workflow.deleteFailed" : "屬主無法刪除記錄",
       "panels.workflow.deleted" : "已刪除流程「{name}」。",
-      "panels.workflow.draftIdPresent" : "新物件不能帶有 ID",
       "panels.workflow.formError.invalid" : "流程表單 {path} 的值無效。",
       "panels.workflow.formError.nameRequired" : "請在 {path} 填寫流程名稱。",
       "panels.workflow.formError.objectRequired" : "請在 {path} 填寫 JSON 物件。",
@@ -6808,8 +6726,6 @@
       "panels.workflow.operations.delete" : "刪除",
       "panels.workflow.operations.save" : "儲存草稿",
       "panels.workflow.selectionRequired" : "請為每項操作選擇一個工作流程。",
-      "panels.workflow.targetIdMismatch" : "提交的值指向另一個物件",
-      "panels.workflow.targetReadFailed" : "屬主無法讀取目標",
       "panels.workflow.writeFailed" : "無法更新工作流",
       "panels.confirmation.activateWorkflowImpact" : "啟用「{name}」，並授予各步驟角色執行相應動作的權限？",
       "panels.confirmation.deactivateWorkflowImpact" : "停用「{name}」，並撤回此流程授予的能力權限？",
@@ -6836,17 +6752,12 @@
       "panels.knowledge.delete" : "刪除",
       "panels.knowledge.deleteRefused" : "刪除業務知識遭拒",
       "panels.knowledge.deleted" : "業務知識「{name}」已刪除",
-      "panels.knowledge.draftId" : "新項目不能帶有業務知識 ID",
-      "panels.knowledge.existingId" : "表單值指向另一筆業務知識",
       "panels.knowledge.notFound" : "業務知識不存在或已刪除。",
       "panels.knowledge.outsideDomain" : "業務知識 {id} 不在目前的網域中",
-      "panels.knowledge.readUnavailable" : "無法讀取業務知識項目",
       "panels.knowledge.save" : "儲存",
       "panels.knowledge.saveRefused" : "儲存業務知識遭拒",
       "panels.confirmation.deleteKnowledgeImpact" : "這項操作會刪除所選業務知識（共 {count} 條）。",
-      "panels.action.deleteFailed" : "無法刪除動作。",
       "panels.action.deleted" : "動作「{name}」已刪除",
-      "panels.action.draftIdPresent" : "建立動作時請移除物件 ID。",
       "panels.action.operations.checkSandboxPermission" : "檢查權限",
       "panels.action.operations.delete" : "刪除",
       "panels.action.operations.reExplain" : "重新解讀",
@@ -6859,10 +6770,7 @@
       "panels.action.reExplainTimeout" : "動作重新解讀逾時。",
       "panels.action.readFailed" : "無法讀取動作。",
       "panels.action.sandbox.checkForbidden" : "請聯絡網域管理員，在資料轉接器設定中檢查權限。",
-      "panels.action.saveFailed" : "無法儲存動作。",
       "panels.action.statusFailed" : "無法變更動作狀態。",
-      "panels.action.targetIdMismatch" : "提交的物件 ID 與所選動作不符，請移除此 ID 或使用所選動作的 ID。",
-      "panels.action.targetReadFailed" : "無法讀取所選動作。",
       "panels.action.trial.arrayPlaceholder" : "每行填寫一項",
       "panels.action.trial.invalidJson" : "自訂範例資料必須是有效的 JSON 物件。",
       "panels.action.trial.numberArrayPlaceholder" : "每行填寫一個數字",
@@ -6948,11 +6856,8 @@
       "panels.dataAdapters.test.selectSource" : "請選擇要測試的資料來源。",
       "panels.dataAdapters.test.succeeded" : "連線測試成功",
       "panels.dataAdapters.test.tablesHeading" : "資料表與檢視（{count}）",
-      "panels.function.deleteFailed" : "屬主無法刪除記錄",
       "panels.function.deleted" : "函式「{name}」已刪除",
-      "panels.function.draftId" : "新建物件不能帶有 ID",
       "panels.function.draftInputRequired" : "需要提供草稿與參數",
-      "panels.function.existingId" : "提交的值指定了另一個物件",
       "panels.function.explainDraftRefused" : "屬主拒絕了試執行",
       "panels.function.explainOwnerUnavailable" : "屬主請求失敗：/function/explainDraft",
       "panels.function.filesRequired" : "解釋草稿需要提供函數檔案",
@@ -6966,20 +6871,13 @@
       "panels.function.reExplainInterrupted" : "函數重新解釋尚未完成就遭中斷",
       "panels.function.reExplainJobFailed" : "屬主重新解釋函數失敗",
       "panels.function.reExplainTimeout" : "函數重新解釋逾時",
-      "panels.function.readUnavailable" : "屬主無法讀取目標",
-      "panels.function.saveFailed" : "屬主無法儲存記錄",
       "panels.function.saveInputRequired" : "需要提供目標與表單值",
-      "panels.metricView.deleteFailed" : "無法刪除指標",
-      "panels.metricView.draftIdPresent" : "新建物件不能包含 ID",
       "panels.metricView.operations.delete" : "刪除",
       "panels.metricView.operations.save" : "儲存",
       "panels.metricView.operations.setStatus" : "變更發布狀態",
       "panels.metricView.operations.test" : "測試",
       "panels.metricView.operations.testExecute" : "測試並傳回 JSON",
-      "panels.metricView.saveFailed" : "無法儲存指標",
       "panels.metricView.statusFailed" : "無法變更指標的發布狀態",
-      "panels.metricView.targetIdMismatch" : "提交值中的 ID 指向另一個物件",
-      "panels.metricView.targetReadFailed" : "無法讀取目標指標",
       "panels.metricView.trialRefused" : "指標服務拒絕了試執行請求",
       "panels.confirmation.deleteMetricViewImpact" : "這項操作會刪除所選指標，連同它的繫結（共 {bindings} 條）。",
       "panels.modelSettings.operations.addModel" : "新增模型",
@@ -6992,25 +6890,25 @@
       "panels.modelSettings.operations.testModel" : "測試連線"
     },
     "ja" : {
+      "panels.common.deleteFailed" : "オーナーがレコードを削除できませんでした",
+      "panels.common.draftIdPresent" : "新しいオブジェクトに ID を指定することはできません",
+      "panels.common.saveFailed" : "オーナーがレコードを保存できませんでした",
+      "panels.common.targetIdMismatch" : "指定された値は別のオブジェクトを指しています",
+      "panels.common.targetReadFailed" : "オーナーが対象を読み取れませんでした",
       "panels.governance.error.addDomainMember" : "オーナーがアカウントをドメインに追加できませんでした",
       "panels.governance.error.addOrgUnitMember" : "オーナーがメンバーを組織単位に追加できませんでした",
       "panels.governance.error.deleteOrgGrant" : "オーナーが組織の権限付与を削除できませんでした",
       "panels.governance.error.deleteOrgPosition" : "オーナーが組織の役職を削除できませんでした",
-      "panels.governance.error.deleteRecord" : "オーナーがレコードを削除できませんでした",
-      "panels.governance.error.draftIdPresent" : "新しいオブジェクトに ID を指定することはできません",
       "panels.governance.error.inspectApiKeyBatch" : "オーナーが API キーの一括発行による影響を確認できませんでした",
       "panels.governance.error.inspectOrgUnitDeletion" : "オーナーが組織の削除による影響を確認できませんでした",
       "panels.governance.error.inspectRemovalImpact" : "影響を確認できないため、削除できません。",
       "panels.governance.error.issueApiKeyBatch" : "オーナーが API キーを一括発行できませんでした",
       "panels.governance.error.ownerRequestFailed" : "オーナーへのリクエストに失敗しました：{path}",
       "panels.governance.error.readPolicyImpact" : "オーナーが権限ポリシーの影響を読み取れませんでした",
-      "panels.governance.error.readTarget" : "オーナーが対象を読み取れませんでした",
       "panels.governance.error.removeOrgUnitMember" : "オーナーがメンバーを組織単位から削除できませんでした",
       "panels.governance.error.resetUserPassword" : "オーナーがユーザーのパスワードをリセットできませんでした",
       "panels.governance.error.revokeUserApiKeys" : "オーナーがメンバーの API キーを失効させられませんでした",
       "panels.governance.error.saveOrgGrant" : "オーナーが組織の権限付与を保存できませんでした",
-      "panels.governance.error.saveRecord" : "オーナーがレコードを保存できませんでした",
-      "panels.governance.error.targetIdMismatch" : "指定された値は別のオブジェクトを指しています",
       "panels.governance.error.updateOrgMembershipLock" : "オーナーが所属のロック状態を更新できませんでした",
       "panels.governance.error.updateRoleAssignments" : "オーナーがロールの割り当てを更新できませんでした",
       "panels.governance.orgGrant.deleted" : "権限付与「{name}」を削除しました",
@@ -7093,9 +6991,7 @@
       "panels.workflow.activatedWithNotes" : "ワークフローを有効にしました。{notes}",
       "panels.workflow.deactivated" : "ワークフロー「{name}」を無効にし、付与した権限を取り消しました。",
       "panels.workflow.deactivatedWithNotes" : "ワークフローを無効にしました。{notes}",
-      "panels.workflow.deleteFailed" : "オーナーがレコードを削除できませんでした",
       "panels.workflow.deleted" : "ワークフロー「{name}」を削除しました。",
-      "panels.workflow.draftIdPresent" : "新しいオブジェクトに ID を指定することはできません",
       "panels.workflow.formError.invalid" : "ワークフローフォームの {path} の値が無効です。",
       "panels.workflow.formError.nameRequired" : "{path} にワークフロー名を入力してください。",
       "panels.workflow.formError.objectRequired" : "{path} に JSON オブジェクトを入力してください。",
@@ -7105,8 +7001,6 @@
       "panels.workflow.operations.delete" : "削除",
       "panels.workflow.operations.save" : "下書きを保存",
       "panels.workflow.selectionRequired" : "各操作の対象となるワークフローを選択してください。",
-      "panels.workflow.targetIdMismatch" : "指定された値は別のオブジェクトを指しています",
-      "panels.workflow.targetReadFailed" : "オーナーが対象を読み取れませんでした",
       "panels.workflow.writeFailed" : "ワークフローを更新できません",
       "panels.confirmation.activateWorkflowImpact" : "「{name}」を有効にし、各ステップのロールにアクションの実行権限を付与しますか？",
       "panels.confirmation.deactivateWorkflowImpact" : "「{name}」を無効にし、このワークフローが付与した権限を取り消しますか？",
@@ -7133,17 +7027,12 @@
       "panels.knowledge.delete" : "削除",
       "panels.knowledge.deleteRefused" : "業務知識の削除が拒否されました",
       "panels.knowledge.deleted" : "業務知識「{name}」を削除しました",
-      "panels.knowledge.draftId" : "新規項目に業務知識 ID は指定できません",
-      "panels.knowledge.existingId" : "フォームの値は別の項目を指定しています",
       "panels.knowledge.notFound" : "業務知識が存在しないか、削除されました。",
       "panels.knowledge.outsideDomain" : "業務知識 {id} はこのドメインにありません",
-      "panels.knowledge.readUnavailable" : "業務知識の項目を読み取れませんでした",
       "panels.knowledge.save" : "保存",
       "panels.knowledge.saveRefused" : "業務知識の保存が拒否されました",
       "panels.confirmation.deleteKnowledgeImpact" : "選択したビジネス知識を削除します（合計 {count} 件）。",
-      "panels.action.deleteFailed" : "アクションを削除できませんでした。",
       "panels.action.deleted" : "アクション「{name}」を削除しました",
-      "panels.action.draftIdPresent" : "新しいアクションを作成するときは、オブジェクトIDを削除してください。",
       "panels.action.operations.checkSandboxPermission" : "権限を確認",
       "panels.action.operations.delete" : "削除",
       "panels.action.operations.reExplain" : "再解説",
@@ -7156,10 +7045,7 @@
       "panels.action.reExplainTimeout" : "アクションの再解説がタイムアウトしました。",
       "panels.action.readFailed" : "アクションを読み取れませんでした。",
       "panels.action.sandbox.checkForbidden" : "ドメイン管理者にデータアダプターの設定で権限を確認するよう依頼してください。",
-      "panels.action.saveFailed" : "アクションを保存できませんでした。",
       "panels.action.statusFailed" : "アクションのステータスを変更できませんでした。",
-      "panels.action.targetIdMismatch" : "入力したオブジェクトIDが選択したアクションと一致しません。IDを削除するか、選択したアクションのIDを指定してください。",
-      "panels.action.targetReadFailed" : "選択したアクションを読み取れませんでした。",
       "panels.action.trial.arrayPlaceholder" : "1行に1項目ずつ入力",
       "panels.action.trial.invalidJson" : "カスタムサンプルデータには有効な JSON オブジェクトを指定してください。",
       "panels.action.trial.numberArrayPlaceholder" : "1行に1つずつ数値を入力",
@@ -7245,11 +7131,8 @@
       "panels.dataAdapters.test.selectSource" : "テストするデータソースを選択してください。",
       "panels.dataAdapters.test.succeeded" : "接続テストに成功しました",
       "panels.dataAdapters.test.tablesHeading" : "テーブルとビュー（{count}）",
-      "panels.function.deleteFailed" : "所有元はレコードを削除できませんでした",
       "panels.function.deleted" : "関数「{name}」を削除しました",
-      "panels.function.draftId" : "新規オブジェクトに ID を指定できません",
       "panels.function.draftInputRequired" : "下書きとパラメーターが必要です",
-      "panels.function.existingId" : "送信された値は別のオブジェクトを指定しています",
       "panels.function.explainDraftRefused" : "所有元が試行を拒否しました",
       "panels.function.explainOwnerUnavailable" : "所有元へのリクエストに失敗しました：/function/explainDraft",
       "panels.function.filesRequired" : "下書きを解説するには関数ファイルが必要です",
@@ -7263,20 +7146,13 @@
       "panels.function.reExplainInterrupted" : "関数の再解説が完了前に中断されました",
       "panels.function.reExplainJobFailed" : "所有元で関数の再解説に失敗しました",
       "panels.function.reExplainTimeout" : "関数の再解説がタイムアウトしました",
-      "panels.function.readUnavailable" : "所有元は対象を読み取れませんでした",
-      "panels.function.saveFailed" : "所有元はレコードを保存できませんでした",
       "panels.function.saveInputRequired" : "対象とフォームの値が必要です",
-      "panels.metricView.deleteFailed" : "指標を削除できませんでした",
-      "panels.metricView.draftIdPresent" : "新規オブジェクトには ID を指定できません",
       "panels.metricView.operations.delete" : "削除",
       "panels.metricView.operations.save" : "保存",
       "panels.metricView.operations.setStatus" : "公開ステータスを変更",
       "panels.metricView.operations.test" : "テスト",
       "panels.metricView.operations.testExecute" : "テストして JSON を返す",
-      "panels.metricView.saveFailed" : "指標を保存できませんでした",
       "panels.metricView.statusFailed" : "指標の公開ステータスを変更できませんでした",
-      "panels.metricView.targetIdMismatch" : "指定された ID は別のオブジェクトのものです",
-      "panels.metricView.targetReadFailed" : "対象の指標を読み取れませんでした",
       "panels.metricView.trialRefused" : "指標サービスがテスト実行を拒否しました",
       "panels.confirmation.deleteMetricViewImpact" : "選択した指標を、そのバインドとともに削除します（合計 {bindings} 件）。",
       "panels.modelSettings.operations.addModel" : "モデルを追加",
@@ -7289,25 +7165,25 @@
       "panels.modelSettings.operations.testModel" : "接続をテスト"
     },
     "fr" : {
+      "panels.common.deleteFailed" : "Le propriétaire n’a pas pu supprimer l’enregistrement",
+      "panels.common.draftIdPresent" : "Un nouvel objet ne peut pas porter d’identifiant",
+      "panels.common.saveFailed" : "Le propriétaire n’a pas pu enregistrer l’enregistrement",
+      "panels.common.targetIdMismatch" : "Les valeurs désignent un autre objet",
+      "panels.common.targetReadFailed" : "Le propriétaire n’a pas pu lire la cible",
       "panels.governance.error.addDomainMember" : "Le propriétaire n’a pas pu ajouter le compte au domaine",
       "panels.governance.error.addOrgUnitMember" : "Le propriétaire n’a pas pu ajouter le membre à l’unité organisationnelle",
       "panels.governance.error.deleteOrgGrant" : "Le propriétaire n’a pas pu supprimer l’autorisation organisationnelle",
       "panels.governance.error.deleteOrgPosition" : "Le propriétaire n’a pas pu supprimer le poste dans l’organisation",
-      "panels.governance.error.deleteRecord" : "Le propriétaire n’a pas pu supprimer l’enregistrement",
-      "panels.governance.error.draftIdPresent" : "Un nouvel objet ne peut pas porter d’identifiant",
       "panels.governance.error.inspectApiKeyBatch" : "Le propriétaire n’a pas pu examiner l’impact de l’émission groupée des clés API",
       "panels.governance.error.inspectOrgUnitDeletion" : "Le propriétaire n’a pas pu examiner l’impact de la suppression de l’unité organisationnelle",
       "panels.governance.error.inspectRemovalImpact" : "Impossible de déterminer l’impact. La suppression ne peut pas continuer.",
       "panels.governance.error.issueApiKeyBatch" : "Le propriétaire n’a pas pu émettre les clés API en lot",
       "panels.governance.error.ownerRequestFailed" : "Échec de la requête au propriétaire : {path}",
       "panels.governance.error.readPolicyImpact" : "Le propriétaire n’a pas pu lire l’impact de la politique d’autorisation",
-      "panels.governance.error.readTarget" : "Le propriétaire n’a pas pu lire la cible",
       "panels.governance.error.removeOrgUnitMember" : "Le propriétaire n’a pas pu retirer le membre de l’unité organisationnelle",
       "panels.governance.error.resetUserPassword" : "Le propriétaire n’a pas pu réinitialiser le mot de passe de l’utilisateur",
       "panels.governance.error.revokeUserApiKeys" : "Le propriétaire n’a pas pu révoquer les clés API du membre",
       "panels.governance.error.saveOrgGrant" : "Le propriétaire n’a pas pu enregistrer l’autorisation organisationnelle",
-      "panels.governance.error.saveRecord" : "Le propriétaire n’a pas pu enregistrer l’enregistrement",
-      "panels.governance.error.targetIdMismatch" : "Les valeurs désignent un autre objet",
       "panels.governance.error.updateOrgMembershipLock" : "Le propriétaire n’a pas pu mettre à jour l’état de verrouillage de l’appartenance",
       "panels.governance.error.updateRoleAssignments" : "Le propriétaire n’a pas pu mettre à jour les affectations du rôle",
       "panels.governance.orgGrant.deleted" : "Attribution « {name} » supprimée",
@@ -7390,9 +7266,7 @@
       "panels.workflow.activatedWithNotes" : "Processus activé. {notes}",
       "panels.workflow.deactivated" : "Processus « {name} » désactivé. Ses autorisations ont été révoquées.",
       "panels.workflow.deactivatedWithNotes" : "Processus désactivé. {notes}",
-      "panels.workflow.deleteFailed" : "Le propriétaire n’a pas pu supprimer l’enregistrement",
       "panels.workflow.deleted" : "Processus « {name} » supprimé.",
-      "panels.workflow.draftIdPresent" : "Un nouvel objet ne peut pas porter d’identifiant",
       "panels.workflow.formError.invalid" : "La valeur du formulaire de processus dans {path} est incorrecte.",
       "panels.workflow.formError.nameRequired" : "Saisissez un nom de processus dans {path}.",
       "panels.workflow.formError.objectRequired" : "Saisissez un objet JSON dans {path}.",
@@ -7402,8 +7276,6 @@
       "panels.workflow.operations.delete" : "Supprimer",
       "panels.workflow.operations.save" : "Enregistrer le brouillon",
       "panels.workflow.selectionRequired" : "Sélectionnez un workflow pour chaque opération.",
-      "panels.workflow.targetIdMismatch" : "Les valeurs désignent un autre objet",
-      "panels.workflow.targetReadFailed" : "Le propriétaire n’a pas pu lire la cible",
       "panels.workflow.writeFailed" : "Impossible de modifier le processus",
       "panels.confirmation.activateWorkflowImpact" : "Activer « {name} » et autoriser les rôles des étapes à exécuter leurs actions ?",
       "panels.confirmation.deactivateWorkflowImpact" : "Désactiver « {name} » et révoquer les autorisations accordées par ce processus ?",
@@ -7430,17 +7302,12 @@
       "panels.knowledge.delete" : "Supprimer",
       "panels.knowledge.deleteRefused" : "La suppression a été refusée",
       "panels.knowledge.deleted" : "Connaissance métier « {name} » supprimée",
-      "panels.knowledge.draftId" : "Une nouvelle entrée ne peut pas avoir d’identifiant",
-      "panels.knowledge.existingId" : "Les valeurs désignent une autre entrée",
       "panels.knowledge.notFound" : "Cette connaissance métier n’existe pas ou a été supprimée.",
       "panels.knowledge.outsideDomain" : "La connaissance métier {id} ne se trouve pas dans ce domaine",
-      "panels.knowledge.readUnavailable" : "Impossible de lire les entrées de connaissance métier",
       "panels.knowledge.save" : "Enregistrer",
       "panels.knowledge.saveRefused" : "L’enregistrement a été refusé",
       "panels.confirmation.deleteKnowledgeImpact" : "Cette action supprime les connaissances métier sélectionnées ({count} au total).",
-      "panels.action.deleteFailed" : "Impossible de supprimer l’action.",
       "panels.action.deleted" : "Action « {name} » supprimée",
-      "panels.action.draftIdPresent" : "Retirez l’identifiant de l’objet lors de la création d’une action.",
       "panels.action.operations.checkSandboxPermission" : "Vérifier les autorisations",
       "panels.action.operations.delete" : "Supprimer",
       "panels.action.operations.reExplain" : "Ré-expliquer",
@@ -7453,10 +7320,7 @@
       "panels.action.reExplainTimeout" : "Le délai de la nouvelle explication de l’action a expiré.",
       "panels.action.readFailed" : "Impossible de lire l’action.",
       "panels.action.sandbox.checkForbidden" : "Demandez à un administrateur du domaine de vérifier les autorisations dans les paramètres des adaptateurs de données.",
-      "panels.action.saveFailed" : "Impossible d’enregistrer l’action.",
       "panels.action.statusFailed" : "Impossible de modifier le statut de l’action.",
-      "panels.action.targetIdMismatch" : "L’identifiant fourni ne correspond pas à l’action sélectionnée. Retirez-le ou utilisez l’identifiant de cette action.",
-      "panels.action.targetReadFailed" : "Impossible de lire l’action sélectionnée.",
       "panels.action.trial.arrayPlaceholder" : "Un élément par ligne",
       "panels.action.trial.invalidJson" : "Les données d’exemple personnalisées doivent être un objet JSON valide.",
       "panels.action.trial.numberArrayPlaceholder" : "Un nombre par ligne",
@@ -7542,11 +7406,8 @@
       "panels.dataAdapters.test.selectSource" : "Sélectionnez une source de données à tester.",
       "panels.dataAdapters.test.succeeded" : "Test de connexion réussi",
       "panels.dataAdapters.test.tablesHeading" : "Tables et vues ({count})",
-      "panels.function.deleteFailed" : "Le propriétaire n’a pas pu supprimer la fiche",
       "panels.function.deleted" : "Fonction « {name} » supprimée",
-      "panels.function.draftId" : "Un nouvel objet ne peut pas avoir d’identifiant",
       "panels.function.draftInputRequired" : "Le brouillon et les paramètres sont requis",
-      "panels.function.existingId" : "Les valeurs soumises désignent un autre objet",
       "panels.function.explainDraftRefused" : "Le propriétaire a refusé l’essai",
       "panels.function.explainOwnerUnavailable" : "Échec de la requête au propriétaire : /function/explainDraft",
       "panels.function.filesRequired" : "Les fichiers de la fonction sont requis pour expliquer le brouillon",
@@ -7560,20 +7421,13 @@
       "panels.function.reExplainInterrupted" : "La réexplication de la fonction a été interrompue avant la fin",
       "panels.function.reExplainJobFailed" : "La réexplication de la fonction a échoué chez le propriétaire",
       "panels.function.reExplainTimeout" : "Le délai de réexplication de la fonction a expiré",
-      "panels.function.readUnavailable" : "Le propriétaire n’a pas pu lire la cible",
-      "panels.function.saveFailed" : "Le propriétaire n’a pas pu enregistrer la fiche",
       "panels.function.saveInputRequired" : "La cible et les valeurs du formulaire sont requises",
-      "panels.metricView.deleteFailed" : "Impossible de supprimer l’indicateur",
-      "panels.metricView.draftIdPresent" : "Un nouvel objet ne peut pas contenir d’identifiant",
       "panels.metricView.operations.delete" : "Supprimer",
       "panels.metricView.operations.save" : "Enregistrer",
       "panels.metricView.operations.setStatus" : "Modifier le statut de publication",
       "panels.metricView.operations.test" : "Tester",
       "panels.metricView.operations.testExecute" : "Tester et renvoyer le JSON",
-      "panels.metricView.saveFailed" : "Impossible d’enregistrer l’indicateur",
       "panels.metricView.statusFailed" : "Impossible de modifier le statut de publication de l’indicateur",
-      "panels.metricView.targetIdMismatch" : "L’identifiant fourni désigne un autre objet",
-      "panels.metricView.targetReadFailed" : "Impossible de lire l’indicateur cible",
       "panels.metricView.trialRefused" : "Le service des indicateurs a refusé l’exécution du test",
       "panels.confirmation.deleteMetricViewImpact" : "Cette action supprime l’indicateur sélectionné, ainsi que ses liaisons ({bindings} au total).",
       "panels.modelSettings.operations.addModel" : "Ajouter un modèle",
@@ -7586,25 +7440,25 @@
       "panels.modelSettings.operations.testModel" : "Tester la connexion"
     },
     "de" : {
+      "panels.common.deleteFailed" : "Der zuständige Dienst konnte den Datensatz nicht löschen",
+      "panels.common.draftIdPresent" : "Ein neues Objekt darf keine ID enthalten",
+      "panels.common.saveFailed" : "Der zuständige Dienst konnte den Datensatz nicht speichern",
+      "panels.common.targetIdMismatch" : "Die Werte verweisen auf ein anderes Objekt",
+      "panels.common.targetReadFailed" : "Der zuständige Dienst konnte das Ziel nicht lesen",
       "panels.governance.error.addDomainMember" : "Der zuständige Dienst konnte das Konto nicht zur Domäne hinzufügen",
       "panels.governance.error.addOrgUnitMember" : "Der zuständige Dienst konnte das Mitglied nicht zur Organisationseinheit hinzufügen",
       "panels.governance.error.deleteOrgGrant" : "Der zuständige Dienst konnte die Organisationsberechtigung nicht löschen",
       "panels.governance.error.deleteOrgPosition" : "Der zuständige Dienst konnte die Stelle nicht löschen",
-      "panels.governance.error.deleteRecord" : "Der zuständige Dienst konnte den Datensatz nicht löschen",
-      "panels.governance.error.draftIdPresent" : "Ein neues Objekt darf keine ID enthalten",
       "panels.governance.error.inspectApiKeyBatch" : "Der zuständige Dienst konnte die Auswirkungen der Ausgabe mehrerer API-Schlüssel nicht prüfen",
       "panels.governance.error.inspectOrgUnitDeletion" : "Der zuständige Dienst konnte die Auswirkungen des Löschens der Organisationseinheit nicht prüfen",
       "panels.governance.error.inspectRemovalImpact" : "Die Auswirkungen konnten nicht ermittelt werden. Der Löschvorgang kann nicht fortgesetzt werden.",
       "panels.governance.error.issueApiKeyBatch" : "Der zuständige Dienst konnte die API-Schlüssel nicht gesammelt ausstellen",
       "panels.governance.error.ownerRequestFailed" : "Die Anfrage an den zuständigen Dienst ist fehlgeschlagen: {path}",
       "panels.governance.error.readPolicyImpact" : "Der zuständige Dienst konnte die Auswirkungen der Berechtigungsrichtlinie nicht lesen",
-      "panels.governance.error.readTarget" : "Der zuständige Dienst konnte das Ziel nicht lesen",
       "panels.governance.error.removeOrgUnitMember" : "Der zuständige Dienst konnte das Mitglied nicht aus der Organisationseinheit entfernen",
       "panels.governance.error.resetUserPassword" : "Der zuständige Dienst konnte das Benutzerpasswort nicht zurücksetzen",
       "panels.governance.error.revokeUserApiKeys" : "Der zuständige Dienst konnte die API-Schlüssel des Mitglieds nicht widerrufen",
       "panels.governance.error.saveOrgGrant" : "Der zuständige Dienst konnte die Organisationsberechtigung nicht speichern",
-      "panels.governance.error.saveRecord" : "Der zuständige Dienst konnte den Datensatz nicht speichern",
-      "panels.governance.error.targetIdMismatch" : "Die Werte verweisen auf ein anderes Objekt",
       "panels.governance.error.updateOrgMembershipLock" : "Der zuständige Dienst konnte den Sperrstatus der Mitgliedschaft nicht aktualisieren",
       "panels.governance.error.updateRoleAssignments" : "Der zuständige Dienst konnte die Rollenzuweisungen nicht aktualisieren",
       "panels.governance.orgGrant.deleted" : "Berechtigung „{name}“ gelöscht",
@@ -7687,9 +7541,7 @@
       "panels.workflow.activatedWithNotes" : "Workflow aktiviert. {notes}",
       "panels.workflow.deactivated" : "Workflow „{name}“ deaktiviert. Seine Berechtigungen wurden entzogen.",
       "panels.workflow.deactivatedWithNotes" : "Workflow deaktiviert. {notes}",
-      "panels.workflow.deleteFailed" : "Der zuständige Dienst konnte den Datensatz nicht löschen",
       "panels.workflow.deleted" : "Workflow „{name}“ gelöscht.",
-      "panels.workflow.draftIdPresent" : "Ein neues Objekt darf keine ID enthalten",
       "panels.workflow.formError.invalid" : "Der Wert im Workflow-Formular unter {path} ist ungültig.",
       "panels.workflow.formError.nameRequired" : "Geben Sie unter {path} einen Workflow-Namen ein.",
       "panels.workflow.formError.objectRequired" : "Geben Sie unter {path} ein JSON-Objekt ein.",
@@ -7699,8 +7551,6 @@
       "panels.workflow.operations.delete" : "Löschen",
       "panels.workflow.operations.save" : "Entwurf speichern",
       "panels.workflow.selectionRequired" : "Wählen Sie für jeden Vorgang einen Workflow aus.",
-      "panels.workflow.targetIdMismatch" : "Die Werte verweisen auf ein anderes Objekt",
-      "panels.workflow.targetReadFailed" : "Der zuständige Dienst konnte das Ziel nicht lesen",
       "panels.workflow.writeFailed" : "Workflow konnte nicht geändert werden",
       "panels.confirmation.activateWorkflowImpact" : "„{name}“ aktivieren und den Rollen der Schritte die Ausführung ihrer Aktionen erlauben?",
       "panels.confirmation.deactivateWorkflowImpact" : "„{name}“ deaktivieren und die durch diesen Workflow erteilten Berechtigungen entziehen?",
@@ -7727,17 +7577,12 @@
       "panels.knowledge.delete" : "Löschen",
       "panels.knowledge.deleteRefused" : "Das Löschen wurde abgelehnt",
       "panels.knowledge.deleted" : "Fachwissen „{name}“ gelöscht",
-      "panels.knowledge.draftId" : "Ein neuer Eintrag darf keine Wissens-ID enthalten",
-      "panels.knowledge.existingId" : "Die Werte beziehen sich auf einen anderen Eintrag",
       "panels.knowledge.notFound" : "Der Geschäftswissenseintrag ist nicht vorhanden oder wurde gelöscht.",
       "panels.knowledge.outsideDomain" : "Der Wissenseintrag {id} ist in dieser Domäne nicht vorhanden",
-      "panels.knowledge.readUnavailable" : "Die Wissenseinträge konnten nicht gelesen werden",
       "panels.knowledge.save" : "Speichern",
       "panels.knowledge.saveRefused" : "Das Speichern wurde abgelehnt",
       "panels.confirmation.deleteKnowledgeImpact" : "Dadurch wird das ausgewählte Geschäftswissen gelöscht ({count} insgesamt).",
-      "panels.action.deleteFailed" : "Die Aktion konnte nicht gelöscht werden.",
       "panels.action.deleted" : "Aktion „{name}“ gelöscht",
-      "panels.action.draftIdPresent" : "Entfernen Sie beim Erstellen einer Aktion die Objekt-ID.",
       "panels.action.operations.checkSandboxPermission" : "Berechtigung prüfen",
       "panels.action.operations.delete" : "Löschen",
       "panels.action.operations.reExplain" : "Neu erklären",
@@ -7750,10 +7595,7 @@
       "panels.action.reExplainTimeout" : "Das Zeitlimit für die erneute Erklärung der Aktion wurde überschritten.",
       "panels.action.readFailed" : "Die Aktion konnte nicht gelesen werden.",
       "panels.action.sandbox.checkForbidden" : "Bitten Sie einen Domänenadministrator, die Berechtigungen in den Datenadapter-Einstellungen zu prüfen.",
-      "panels.action.saveFailed" : "Die Aktion konnte nicht gespeichert werden.",
       "panels.action.statusFailed" : "Der Status der Aktion konnte nicht geändert werden.",
-      "panels.action.targetIdMismatch" : "Die angegebene Objekt-ID passt nicht zur ausgewählten Aktion. Entfernen Sie die ID oder verwenden Sie die ID der ausgewählten Aktion.",
-      "panels.action.targetReadFailed" : "Die ausgewählte Aktion konnte nicht gelesen werden.",
       "panels.action.trial.arrayPlaceholder" : "Ein Eintrag pro Zeile",
       "panels.action.trial.invalidJson" : "Benutzerdefinierte Beispieldaten müssen ein gültiges JSON-Objekt sein.",
       "panels.action.trial.numberArrayPlaceholder" : "Eine Zahl pro Zeile",
@@ -7839,11 +7681,8 @@
       "panels.dataAdapters.test.selectSource" : "Wählen Sie eine zu testende Datenquelle aus.",
       "panels.dataAdapters.test.succeeded" : "Verbindungstest erfolgreich",
       "panels.dataAdapters.test.tablesHeading" : "Tabellen und Ansichten ({count})",
-      "panels.function.deleteFailed" : "Der Eigentümer konnte den Datensatz nicht löschen",
       "panels.function.deleted" : "Funktion „{name}“ gelöscht",
-      "panels.function.draftId" : "Ein neues Objekt darf keine ID enthalten",
       "panels.function.draftInputRequired" : "Ein Entwurf und Parameter sind erforderlich",
-      "panels.function.existingId" : "Die übermittelten Werte bezeichnen ein anderes Objekt",
       "panels.function.explainDraftRefused" : "Der Eigentümer hat den Testlauf abgelehnt",
       "panels.function.explainOwnerUnavailable" : "Anfrage an den Eigentümer fehlgeschlagen: /function/explainDraft",
       "panels.function.filesRequired" : "Für die Erklärung des Entwurfs sind die Funktionsdateien erforderlich",
@@ -7857,20 +7696,13 @@
       "panels.function.reExplainInterrupted" : "Die erneute Erklärung der Funktion wurde vor dem Abschluss unterbrochen",
       "panels.function.reExplainJobFailed" : "Die erneute Erklärung der Funktion ist beim Eigentümer fehlgeschlagen",
       "panels.function.reExplainTimeout" : "Zeitüberschreitung beim erneuten Erklären der Funktion",
-      "panels.function.readUnavailable" : "Der Eigentümer konnte das Ziel nicht lesen",
-      "panels.function.saveFailed" : "Der Eigentümer konnte den Datensatz nicht speichern",
       "panels.function.saveInputRequired" : "Ein Ziel und Formularwerte sind erforderlich",
-      "panels.metricView.deleteFailed" : "Die Kennzahl konnte nicht gelöscht werden",
-      "panels.metricView.draftIdPresent" : "Ein neues Objekt darf keine ID enthalten",
       "panels.metricView.operations.delete" : "Löschen",
       "panels.metricView.operations.save" : "Speichern",
       "panels.metricView.operations.setStatus" : "Veröffentlichungsstatus ändern",
       "panels.metricView.operations.test" : "Testen",
       "panels.metricView.operations.testExecute" : "Testen und JSON zurückgeben",
-      "panels.metricView.saveFailed" : "Die Kennzahl konnte nicht gespeichert werden",
       "panels.metricView.statusFailed" : "Der Veröffentlichungsstatus der Kennzahl konnte nicht geändert werden",
-      "panels.metricView.targetIdMismatch" : "Die übermittelte ID verweist auf ein anderes Objekt",
-      "panels.metricView.targetReadFailed" : "Die Zielkennzahl konnte nicht gelesen werden",
       "panels.metricView.trialRefused" : "Der Kennzahlendienst hat den Testlauf abgelehnt",
       "panels.confirmation.deleteMetricViewImpact" : "Dadurch wird die ausgewählte Kennzahl einschließlich ihrer Bindungen gelöscht ({bindings} insgesamt).",
       "panels.modelSettings.operations.addModel" : "Modell hinzufügen",
@@ -7883,25 +7715,25 @@
       "panels.modelSettings.operations.testModel" : "Verbindung testen"
     },
     "it" : {
+      "panels.common.deleteFailed" : "Il servizio responsabile non ha potuto eliminare il record",
+      "panels.common.draftIdPresent" : "Un nuovo oggetto non può avere un ID",
+      "panels.common.saveFailed" : "Il servizio responsabile non ha potuto salvare il record",
+      "panels.common.targetIdMismatch" : "I valori indicano un altro oggetto",
+      "panels.common.targetReadFailed" : "Il servizio responsabile non ha potuto leggere la destinazione",
       "panels.governance.error.addDomainMember" : "Il servizio responsabile non ha potuto aggiungere l’account al dominio",
       "panels.governance.error.addOrgUnitMember" : "Il servizio responsabile non ha potuto aggiungere il membro all’unità organizzativa",
       "panels.governance.error.deleteOrgGrant" : "Il servizio responsabile non ha potuto eliminare l’autorizzazione organizzativa",
       "panels.governance.error.deleteOrgPosition" : "Il servizio responsabile non ha potuto eliminare la posizione organizzativa",
-      "panels.governance.error.deleteRecord" : "Il servizio responsabile non ha potuto eliminare il record",
-      "panels.governance.error.draftIdPresent" : "Un nuovo oggetto non può avere un ID",
       "panels.governance.error.inspectApiKeyBatch" : "Il servizio responsabile non ha potuto verificare l’impatto dell’emissione in blocco delle chiavi API",
       "panels.governance.error.inspectOrgUnitDeletion" : "Il servizio responsabile non ha potuto verificare l’impatto dell’eliminazione dell’unità organizzativa",
       "panels.governance.error.inspectRemovalImpact" : "Impossibile determinare l’impatto. L’eliminazione non può proseguire.",
       "panels.governance.error.issueApiKeyBatch" : "Il servizio responsabile non ha potuto emettere in blocco le chiavi API",
       "panels.governance.error.ownerRequestFailed" : "Richiesta al servizio responsabile non riuscita: {path}",
       "panels.governance.error.readPolicyImpact" : "Il servizio responsabile non ha potuto leggere l’impatto della politica di autorizzazione",
-      "panels.governance.error.readTarget" : "Il servizio responsabile non ha potuto leggere la destinazione",
       "panels.governance.error.removeOrgUnitMember" : "Il servizio responsabile non ha potuto rimuovere il membro dall’unità organizzativa",
       "panels.governance.error.resetUserPassword" : "Il servizio responsabile non ha potuto reimpostare la password dell’utente",
       "panels.governance.error.revokeUserApiKeys" : "Il servizio responsabile non ha potuto revocare le chiavi API del membro",
       "panels.governance.error.saveOrgGrant" : "Il servizio responsabile non ha potuto salvare l’autorizzazione organizzativa",
-      "panels.governance.error.saveRecord" : "Il servizio responsabile non ha potuto salvare il record",
-      "panels.governance.error.targetIdMismatch" : "I valori indicano un altro oggetto",
       "panels.governance.error.updateOrgMembershipLock" : "Il servizio responsabile non ha potuto aggiornare lo stato di blocco dell’appartenenza",
       "panels.governance.error.updateRoleAssignments" : "Il servizio responsabile non ha potuto aggiornare le assegnazioni del ruolo",
       "panels.governance.orgGrant.deleted" : "Autorizzazione «{name}» eliminata",
@@ -7984,9 +7816,7 @@
       "panels.workflow.activatedWithNotes" : "Flusso attivato. {notes}",
       "panels.workflow.deactivated" : "Flusso «{name}» disattivato. Le sue autorizzazioni sono state revocate.",
       "panels.workflow.deactivatedWithNotes" : "Flusso disattivato. {notes}",
-      "panels.workflow.deleteFailed" : "Il servizio responsabile non ha potuto eliminare il record",
       "panels.workflow.deleted" : "Flusso «{name}» eliminato.",
-      "panels.workflow.draftIdPresent" : "Un nuovo oggetto non può avere un ID",
       "panels.workflow.formError.invalid" : "Il valore del modulo del flusso in {path} non è valido.",
       "panels.workflow.formError.nameRequired" : "Inserisci un nome per il flusso in {path}.",
       "panels.workflow.formError.objectRequired" : "Inserisci un oggetto JSON in {path}.",
@@ -7996,8 +7826,6 @@
       "panels.workflow.operations.delete" : "Elimina",
       "panels.workflow.operations.save" : "Salva bozza",
       "panels.workflow.selectionRequired" : "Seleziona un flusso di lavoro per ogni operazione.",
-      "panels.workflow.targetIdMismatch" : "I valori indicano un altro oggetto",
-      "panels.workflow.targetReadFailed" : "Il servizio responsabile non ha potuto leggere la destinazione",
       "panels.workflow.writeFailed" : "Impossibile aggiornare il flusso di lavoro",
       "panels.confirmation.activateWorkflowImpact" : "Attivare «{name}» e autorizzare i ruoli dei passaggi a eseguire le rispettive azioni?",
       "panels.confirmation.deactivateWorkflowImpact" : "Disattivare «{name}» e revocare i permessi concessi da questo flusso?",
@@ -8024,17 +7852,12 @@
       "panels.knowledge.delete" : "Elimina",
       "panels.knowledge.deleteRefused" : "L’eliminazione è stata rifiutata",
       "panels.knowledge.deleted" : "Conoscenza aziendale «{name}» eliminata",
-      "panels.knowledge.draftId" : "Una nuova voce non può avere un ID",
-      "panels.knowledge.existingId" : "I valori indicano un’altra voce",
       "panels.knowledge.notFound" : "La voce di conoscenza aziendale non esiste o è stata eliminata.",
       "panels.knowledge.outsideDomain" : "La conoscenza aziendale {id} non è in questo dominio",
-      "panels.knowledge.readUnavailable" : "Impossibile leggere le voci di conoscenza aziendale",
       "panels.knowledge.save" : "Salva",
       "panels.knowledge.saveRefused" : "Il salvataggio è stato rifiutato",
       "panels.confirmation.deleteKnowledgeImpact" : "Questa azione elimina le conoscenze aziendali selezionate ({count} in totale).",
-      "panels.action.deleteFailed" : "Impossibile eliminare l’azione.",
       "panels.action.deleted" : "Azione «{name}» eliminata",
-      "panels.action.draftIdPresent" : "Rimuovi l’ID dell’oggetto quando crei una nuova azione.",
       "panels.action.operations.checkSandboxPermission" : "Verifica autorizzazioni",
       "panels.action.operations.delete" : "Elimina",
       "panels.action.operations.reExplain" : "Riesamina spiegazione",
@@ -8047,10 +7870,7 @@
       "panels.action.reExplainTimeout" : "Il tempo a disposizione per la nuova spiegazione dell’azione è scaduto.",
       "panels.action.readFailed" : "Impossibile leggere l’azione.",
       "panels.action.sandbox.checkForbidden" : "Chiedi a un amministratore del dominio di verificare le autorizzazioni nelle impostazioni degli adattatori dati.",
-      "panels.action.saveFailed" : "Impossibile salvare l’azione.",
       "panels.action.statusFailed" : "Impossibile modificare lo stato dell’azione.",
-      "panels.action.targetIdMismatch" : "L’ID dell’oggetto inviato non corrisponde all’azione selezionata. Rimuovilo o usa l’ID dell’azione selezionata.",
-      "panels.action.targetReadFailed" : "Impossibile leggere l’azione selezionata.",
       "panels.action.trial.arrayPlaceholder" : "Una voce per riga",
       "panels.action.trial.invalidJson" : "I dati di esempio personalizzati devono essere un oggetto JSON valido.",
       "panels.action.trial.numberArrayPlaceholder" : "Un numero per riga",
@@ -8136,11 +7956,8 @@
       "panels.dataAdapters.test.selectSource" : "Seleziona una sorgente dati da testare.",
       "panels.dataAdapters.test.succeeded" : "Test di connessione riuscito",
       "panels.dataAdapters.test.tablesHeading" : "Tabelle e viste ({count})",
-      "panels.function.deleteFailed" : "Il proprietario non ha potuto eliminare il record",
       "panels.function.deleted" : "Funzione «{name}» eliminata",
-      "panels.function.draftId" : "Un nuovo oggetto non può contenere un ID",
       "panels.function.draftInputRequired" : "Sono necessari una bozza e i parametri",
-      "panels.function.existingId" : "I valori inviati indicano un altro oggetto",
       "panels.function.explainDraftRefused" : "Il proprietario ha rifiutato la prova",
       "panels.function.explainOwnerUnavailable" : "Richiesta al proprietario non riuscita: /function/explainDraft",
       "panels.function.filesRequired" : "Per spiegare la bozza sono necessari i file della funzione",
@@ -8154,20 +7971,13 @@
       "panels.function.reExplainInterrupted" : "La nuova spiegazione della funzione è stata interrotta prima del termine",
       "panels.function.reExplainJobFailed" : "La nuova spiegazione della funzione non è riuscita presso il proprietario",
       "panels.function.reExplainTimeout" : "Tempo scaduto per la nuova spiegazione della funzione",
-      "panels.function.readUnavailable" : "Il proprietario non ha potuto leggere la destinazione",
-      "panels.function.saveFailed" : "Il proprietario non ha potuto salvare il record",
       "panels.function.saveInputRequired" : "Sono necessari una destinazione e i valori del modulo",
-      "panels.metricView.deleteFailed" : "Impossibile eliminare l’indicatore",
-      "panels.metricView.draftIdPresent" : "Un nuovo oggetto non può contenere un ID",
       "panels.metricView.operations.delete" : "Elimina",
       "panels.metricView.operations.save" : "Salva",
       "panels.metricView.operations.setStatus" : "Cambia stato di pubblicazione",
       "panels.metricView.operations.test" : "Testa",
       "panels.metricView.operations.testExecute" : "Testa e restituisci JSON",
-      "panels.metricView.saveFailed" : "Impossibile salvare l’indicatore",
       "panels.metricView.statusFailed" : "Impossibile modificare lo stato di pubblicazione dell’indicatore",
-      "panels.metricView.targetIdMismatch" : "L’ID fornito identifica un altro oggetto",
-      "panels.metricView.targetReadFailed" : "Impossibile leggere l’indicatore di destinazione",
       "panels.metricView.trialRefused" : "Il servizio degli indicatori ha rifiutato l’esecuzione di prova",
       "panels.confirmation.deleteMetricViewImpact" : "Questa azione elimina l’indicatore selezionato, insieme alle sue associazioni ({bindings} in totale).",
       "panels.modelSettings.operations.addModel" : "Aggiungi modello",
@@ -8180,25 +7990,25 @@
       "panels.modelSettings.operations.testModel" : "Testa connessione"
     },
     "ar" : {
+      "panels.common.deleteFailed" : "تعذّر على المالك حذف السجل",
+      "panels.common.draftIdPresent" : "لا يمكن تحديد معرّف لكائن جديد",
+      "panels.common.saveFailed" : "تعذّر على المالك حفظ السجل",
+      "panels.common.targetIdMismatch" : "تشير القيم إلى كائن آخر",
+      "panels.common.targetReadFailed" : "تعذّر على المالك قراءة الهدف",
       "panels.governance.error.addDomainMember" : "تعذّر على المالك إضافة الحساب إلى النطاق",
       "panels.governance.error.addOrgUnitMember" : "تعذّر على المالك إضافة العضو إلى الوحدة المؤسسية",
       "panels.governance.error.deleteOrgGrant" : "تعذّر على المالك حذف تفويض المؤسسة",
       "panels.governance.error.deleteOrgPosition" : "تعذّر على المالك حذف المنصب التنظيمي",
-      "panels.governance.error.deleteRecord" : "تعذّر على المالك حذف السجل",
-      "panels.governance.error.draftIdPresent" : "لا يمكن تحديد معرّف لكائن جديد",
       "panels.governance.error.inspectApiKeyBatch" : "تعذّر على المالك فحص أثر الإصدار الجماعي لمفاتيح API",
       "panels.governance.error.inspectOrgUnitDeletion" : "تعذّر على المالك فحص أثر حذف الوحدة المؤسسية",
       "panels.governance.error.inspectRemovalImpact" : "تعذّرت معرفة أثر الحذف. لا يمكن متابعة الحذف.",
       "panels.governance.error.issueApiKeyBatch" : "تعذّر على المالك إصدار مفاتيح API دفعة واحدة",
       "panels.governance.error.ownerRequestFailed" : "فشل طلب المالك: {path}",
       "panels.governance.error.readPolicyImpact" : "تعذّر على المالك قراءة أثر سياسة الصلاحيات",
-      "panels.governance.error.readTarget" : "تعذّر على المالك قراءة الهدف",
       "panels.governance.error.removeOrgUnitMember" : "تعذّر على المالك إزالة العضو من الوحدة المؤسسية",
       "panels.governance.error.resetUserPassword" : "تعذّر على المالك إعادة تعيين كلمة مرور المستخدم",
       "panels.governance.error.revokeUserApiKeys" : "تعذّر على المالك إلغاء مفاتيح API للعضو",
       "panels.governance.error.saveOrgGrant" : "تعذّر على المالك حفظ تفويض المؤسسة",
-      "panels.governance.error.saveRecord" : "تعذّر على المالك حفظ السجل",
-      "panels.governance.error.targetIdMismatch" : "تشير القيم إلى كائن آخر",
       "panels.governance.error.updateOrgMembershipLock" : "تعذّر على المالك تحديث حالة قفل العضوية",
       "panels.governance.error.updateRoleAssignments" : "تعذّر على المالك تحديث تعيينات الدور",
       "panels.governance.orgGrant.deleted" : "تم حذف التفويض «{name}»",
@@ -8281,9 +8091,7 @@
       "panels.workflow.activatedWithNotes" : "تم تفعيل سير العمل. {notes}",
       "panels.workflow.deactivated" : "تم إلغاء تفعيل سير العمل «{name}» وسحب أذوناته.",
       "panels.workflow.deactivatedWithNotes" : "تم إلغاء تفعيل سير العمل. {notes}",
-      "panels.workflow.deleteFailed" : "تعذّر على المالك حذف السجل",
       "panels.workflow.deleted" : "تم حذف سير العمل «{name}».",
-      "panels.workflow.draftIdPresent" : "لا يمكن تحديد معرّف لكائن جديد",
       "panels.workflow.formError.invalid" : "القيمة في {path} ضمن نموذج سير العمل غير صالحة.",
       "panels.workflow.formError.nameRequired" : "أدخل اسم سير العمل في {path}.",
       "panels.workflow.formError.objectRequired" : "أدخل كائن JSON في {path}.",
@@ -8293,8 +8101,6 @@
       "panels.workflow.operations.delete" : "حذف",
       "panels.workflow.operations.save" : "حفظ المسودة",
       "panels.workflow.selectionRequired" : "اختر سير عمل لكل عملية.",
-      "panels.workflow.targetIdMismatch" : "تشير القيم إلى كائن آخر",
-      "panels.workflow.targetReadFailed" : "تعذّر على المالك قراءة الهدف",
       "panels.workflow.writeFailed" : "تعذّر تحديث سير العمل",
       "panels.confirmation.activateWorkflowImpact" : "هل تريد تفعيل «{name}» ومنح أدوار الخطوات إذن تنفيذ إجراءاتها؟",
       "panels.confirmation.deactivateWorkflowImpact" : "هل تريد إلغاء تفعيل «{name}» وسحب الأذونات التي منحها؟",
@@ -8321,17 +8127,12 @@
       "panels.knowledge.delete" : "حذف",
       "panels.knowledge.deleteRefused" : "رُفض حذف المعرفة التجارية",
       "panels.knowledge.deleted" : "تم حذف المعرفة التجارية «{name}»",
-      "panels.knowledge.draftId" : "لا يمكن أن يحمل الإدخال الجديد معرّف معرفة",
-      "panels.knowledge.existingId" : "تشير القيم إلى إدخال آخر",
       "panels.knowledge.notFound" : "مدخل معرفة الأعمال غير موجود أو تم حذفه.",
       "panels.knowledge.outsideDomain" : "المعرفة التجارية {id} غير موجودة في هذا النطاق",
-      "panels.knowledge.readUnavailable" : "تعذرت قراءة إدخالات المعرفة التجارية",
       "panels.knowledge.save" : "حفظ",
       "panels.knowledge.saveRefused" : "رُفض حفظ المعرفة التجارية",
       "panels.confirmation.deleteKnowledgeImpact" : "سيؤدي هذا إلى حذف معرفة الأعمال المحددة ({count} في المجموع).",
-      "panels.action.deleteFailed" : "تعذّر حذف الإجراء.",
       "panels.action.deleted" : "تم حذف الإجراء «{name}»",
-      "panels.action.draftIdPresent" : "أزل معرّف الكائن عند إنشاء إجراء جديد.",
       "panels.action.operations.checkSandboxPermission" : "التحقق من الأذونات",
       "panels.action.operations.delete" : "حذف",
       "panels.action.operations.reExplain" : "إعادة الشرح",
@@ -8344,10 +8145,7 @@
       "panels.action.reExplainTimeout" : "انتهت مهلة إعادة شرح الإجراء.",
       "panels.action.readFailed" : "تعذّرت قراءة الإجراء.",
       "panels.action.sandbox.checkForbidden" : "اطلب من مسؤول النطاق التحقق من الأذونات في إعدادات محوّلات البيانات.",
-      "panels.action.saveFailed" : "تعذّر حفظ الإجراء.",
       "panels.action.statusFailed" : "تعذّر تغيير حالة الإجراء.",
-      "panels.action.targetIdMismatch" : "لا يطابق معرّف الكائن المُرسل الإجراء المحدد. استخدم معرّف الإجراء المحدد أو احذف المعرّف من البيانات المُرسلة.",
-      "panels.action.targetReadFailed" : "تعذّرت قراءة الإجراء المحدد.",
       "panels.action.trial.arrayPlaceholder" : "عنصر واحد في كل سطر",
       "panels.action.trial.invalidJson" : "يجب أن تكون بيانات العينة المخصصة كائن JSON صالحًا.",
       "panels.action.trial.numberArrayPlaceholder" : "رقم واحد في كل سطر",
@@ -8433,11 +8231,8 @@
       "panels.dataAdapters.test.selectSource" : "اختر مصدر بيانات للاختبار.",
       "panels.dataAdapters.test.succeeded" : "نجح اختبار الاتصال",
       "panels.dataAdapters.test.tablesHeading" : "الجداول والعروض ({count})",
-      "panels.function.deleteFailed" : "تعذّر على المالك حذف السجل",
       "panels.function.deleted" : "تم حذف الدالة «{name}»",
-      "panels.function.draftId" : "لا يمكن أن يتضمن الكائن الجديد معرّفًا",
       "panels.function.draftInputRequired" : "يلزم توفير المسودة والمعلمات",
-      "panels.function.existingId" : "تشير القيم المُرسلة إلى كائن آخر",
       "panels.function.explainDraftRefused" : "رفض المالك التشغيل التجريبي",
       "panels.function.explainOwnerUnavailable" : "فشل الطلب إلى المالك: /function/explainDraft",
       "panels.function.filesRequired" : "يلزم توفير ملفات الدالة لشرح المسودة",
@@ -8451,20 +8246,13 @@
       "panels.function.reExplainInterrupted" : "توقفت إعادة شرح الدالة قبل اكتمالها",
       "panels.function.reExplainJobFailed" : "فشل المالك في إعادة شرح الدالة",
       "panels.function.reExplainTimeout" : "انتهت مهلة إعادة شرح الدالة",
-      "panels.function.readUnavailable" : "تعذّر على المالك قراءة الهدف",
-      "panels.function.saveFailed" : "تعذّر على المالك حفظ السجل",
       "panels.function.saveInputRequired" : "يلزم توفير الهدف وقيم النموذج",
-      "panels.metricView.deleteFailed" : "تعذر حذف المقياس",
-      "panels.metricView.draftIdPresent" : "لا يمكن أن يتضمن كائن جديد معرّفًا",
       "panels.metricView.operations.delete" : "حذف",
       "panels.metricView.operations.save" : "حفظ",
       "panels.metricView.operations.setStatus" : "تغيير حالة النشر",
       "panels.metricView.operations.test" : "اختبار",
       "panels.metricView.operations.testExecute" : "اختبار وإرجاع JSON",
-      "panels.metricView.saveFailed" : "تعذر حفظ المقياس",
       "panels.metricView.statusFailed" : "تعذر تغيير حالة نشر المقياس",
-      "panels.metricView.targetIdMismatch" : "يشير المعرّف المرسل إلى كائن آخر",
-      "panels.metricView.targetReadFailed" : "تعذرت قراءة المقياس المستهدف",
       "panels.metricView.trialRefused" : "رفضت خدمة المقاييس طلب التشغيل التجريبي",
       "panels.confirmation.deleteMetricViewImpact" : "سيؤدي هذا إلى حذف المقياس المحدد مع ارتباطاته ({bindings} في المجموع).",
       "panels.modelSettings.operations.addModel" : "إضافة نموذج",

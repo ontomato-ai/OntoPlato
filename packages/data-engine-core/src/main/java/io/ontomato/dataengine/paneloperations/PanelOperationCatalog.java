@@ -3,20 +3,17 @@ package io.ontomato.dataengine.paneloperations;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.service.impl.LangServiceImpl;
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.PropertyResourceBundle;
 import java.util.ResourceBundle;
+import java.util.stream.Stream;
 
 /** Exports the Java owners' operation declarations and copy for the Workbench package. */
 public final class PanelOperationCatalog {
     public static final String SCHEDULE_RUN_LANG_BUNDLE = "schedule-run-lang";
-    private static final List<String> LOCALES = List.of("en", "zh-CN", "zh-TW", "ja", "fr", "de", "it", "ar");
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private PanelOperationCatalog() {}
@@ -34,36 +31,30 @@ public final class PanelOperationCatalog {
 
     static Catalog assemble(List<Declaration> declarations) throws IOException {
         var locales = new LinkedHashMap<String, Map<String, String>>();
-        LOCALES.forEach(locale -> locales.put(locale, new LinkedHashMap<>()));
+        PanelOperationBundles.SUPPORTED_TAGS.forEach(locale -> locales.put(locale, new LinkedHashMap<>()));
 
-        var labelSources = declarations.stream().flatMap(declaration -> declaration.labels().stream()).distinct().toList();
+        var labelSources = Stream.concat(
+                Stream.of(PanelOperationCommonCopy.LABEL_SOURCE),
+                declarations.stream().flatMap(declaration -> declaration.labels().stream()))
+                .distinct().toList();
         for (LabelSource source : labelSources) {
             if (SCHEDULE_RUN_LANG_BUNDLE.equals(source.bundle())) {
                 var keys = LangServiceImpl.scheduleRunMessages("en").keySet().stream()
                         .filter(key -> key.startsWith(source.prefix())).sorted().toList();
-                for (String locale : LOCALES) {
+                for (String locale : PanelOperationBundles.SUPPORTED_TAGS) {
                     var copy = LangServiceImpl.scheduleRunMessages(locale);
                     for (String key : keys) locales.get(locale).put(key, copy.get(key));
                 }
                 continue;
             }
-            var keys = bundle(source.bundle(), "en").keySet().stream()
+            var keys = PanelOperationBundles.exactLocaleBundle(source.bundle(), "en").keySet().stream()
                     .filter(key -> key.startsWith(source.prefix())).sorted().toList();
-            for (String locale : LOCALES) {
-                ResourceBundle copy = bundle(source.bundle(), locale);
+            for (String locale : PanelOperationBundles.SUPPORTED_TAGS) {
+                ResourceBundle copy = PanelOperationBundles.exactLocaleBundle(source.bundle(), locale);
                 for (String key : keys) locales.get(locale).put(key, copy.getString(key));
             }
         }
         return new Catalog(declarations.stream().map(Declaration::operation).toList(), locales);
-    }
-
-    private static ResourceBundle bundle(String name, String locale) throws IOException {
-        String suffix = "en".equals(locale) ? "" : "_" + locale.replace('-', '_');
-        String file = name + suffix + ".properties";
-        try (var reader = new InputStreamReader(
-                PanelOperationCatalog.class.getResourceAsStream("/" + file), StandardCharsets.UTF_8)) {
-            return new PropertyResourceBundle(reader);
-        }
     }
 
     public static void main(String[] args) throws IOException {

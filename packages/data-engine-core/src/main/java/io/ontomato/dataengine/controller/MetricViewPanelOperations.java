@@ -4,14 +4,15 @@ import static com.alibaba.fastjson2.JSONObject.of;
 
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.bean.metricView.MetricView;
+import io.ontomato.dataengine.paneloperations.PanelOperationBundles;
 import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.Declaration;
 import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.LabelSource;
+import io.ontomato.dataengine.paneloperations.PanelOperationCommonCopy;
 import io.ontomato.dataengine.paneloperations.PanelOperationSchemas;
 import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
 import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.References;
 import java.util.List;
 import java.util.Locale;
-import java.util.ResourceBundle;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -39,7 +40,7 @@ public final class MetricViewPanelOperations {
         var empty = schema(of(), List.of(), false);
         var selected = of("source", "input", "input", "metric");
         var draft = of("source", "draft");
-        var record = request("/metricView/queryById", "METRIC_VIEW_UNAVAILABLE", "targetReadFailed")
+        var record = requestWithKey("/metricView/queryById", "METRIC_VIEW_UNAVAILABLE", PanelOperationCommonCopy.TARGET_READ_FAILED)
                 .fluentPut("labelField", "name").fluentPut("allowEmptyLabel", true);
 
         var saveInput = PanelOperationSchemas.formSaveInput();
@@ -52,9 +53,9 @@ public final class MetricViewPanelOperations {
         var delete = operation("metricViews.delete", "delete", "action", "write", false, selected, empty, empty)
                 .fluentPut("record", record)
                 .fluentPut("availability", of("read", "deleteRefusal"))
-                .fluentPut("impact", request(DELETE_IMPACT_PATH, "METRIC_VIEW_UNAVAILABLE", "targetReadFailed")
+                .fluentPut("impact", requestWithKey(DELETE_IMPACT_PATH, "METRIC_VIEW_UNAVAILABLE", PanelOperationCommonCopy.TARGET_READ_FAILED)
                         .fluentPut("fromOwner", true).fluentPut("httpErrors", "ownerRecord"))
-                .fluentPut("request", request("/metricView/delete", "METRIC_VIEW_DELETE_FAILED", "deleteFailed")
+                .fluentPut("request", requestWithKey("/metricView/delete", "METRIC_VIEW_DELETE_FAILED", PanelOperationCommonCopy.DELETE_FAILED)
                         .fluentPut("targetField", "id"))
                 .fluentPut("result", of("fields", List.of(), "objects", List.of(target),
                         "objectTypes", related, "removed", List.of(target)));
@@ -96,7 +97,11 @@ public final class MetricViewPanelOperations {
     }
 
     private static JSONObject request(String path, String code, String failure) {
-        return of("path", path, "failureCode", code, "failureKey", COPY + failure);
+        return requestWithKey(path, code, COPY + failure);
+    }
+
+    private static JSONObject requestWithKey(String path, String code, String failureKey) {
+        return of("path", path, "failureCode", code, "failureKey", failureKey);
     }
 
     private static JSONObject schema(JSONObject properties, List<String> required, boolean additional) {
@@ -136,7 +141,7 @@ public final class MetricViewPanelOperations {
         int bindings = metrics.stream().mapToInt(metric -> metric.getBindings().size()).sum();
         var objects = metrics.stream().map(metric ->
                 of("target", of("objectType", TYPE, "primaryKey", metric.getId()), "label", metric.getName())).toList();
-        var locale = Locale.forLanguageTag(lang);
+        var locale = PanelOperationBundles.normalizeLocale(lang);
         if (references.present()) {
             return CoreAssetDeleteImpact.referenced(text(locale, "panels.confirmation.deleteMetricViewReferencedImpact"),
                     objects, references, products, lang);
@@ -190,7 +195,7 @@ public final class MetricViewPanelOperations {
         }
         String code = reply.getString("code");
         String message = reply.getString("message");
-        if (message == null || message.isBlank()) message = text(locale, COPY + "saveFailed");
+        if (message == null || message.isBlank()) message = PanelOperationCommonCopy.saveFailed(locale);
         boolean hasCode = code != null && !code.isBlank();
         var receipt = of("kind", hasCode ? "refusal" : "failure",
                 "code", hasCode ? code : "METRIC_VIEW_SAVE_FAILED",
@@ -210,11 +215,6 @@ public final class MetricViewPanelOperations {
     }
 
     static String text(Locale locale, String key) {
-        if ("zh".equals(locale.getLanguage())) {
-            locale = "Hant".equals(locale.getScript()) || List.of("TW", "HK", "MO").contains(locale.getCountry())
-                    ? Locale.TAIWAN : Locale.SIMPLIFIED_CHINESE;
-        }
-        return ResourceBundle.getBundle(BUNDLE, locale,
-                ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES)).getString(key);
+        return PanelOperationBundles.text(BUNDLE, locale, key);
     }
 }

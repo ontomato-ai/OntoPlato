@@ -143,7 +143,7 @@ class WorkflowPanelFormTest {
         JSONObject form = WorkflowPanelForm.describe(TEXT, "en", emptyFacts(), null, null);
         JSONObject save = form.getJSONObject("save");
         assertEquals("POST", save.getString("method"));
-        assertEquals("/workflow/save", save.getString("path"));
+        assertEquals(WorkflowPanelOperations.SAVE_PATH, save.getString("path"));
         JSONObject schema = save.getJSONObject("bodySchema");
         assertEquals(List.of("name"), schema.getJSONArray("required"));
         assertFalse(schema.getBooleanValue("additionalProperties"));

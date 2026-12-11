@@ -1,8 +1,10 @@
 package io.ontomato.dataengine.controller;
 
 import com.alibaba.fastjson2.JSONObject;
+import io.ontomato.dataengine.paneloperations.PanelOperationBundles;
 import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.Declaration;
 import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.LabelSource;
+import io.ontomato.dataengine.paneloperations.PanelOperationCommonCopy;
 import io.ontomato.dataengine.paneloperations.PanelOperationSchemas;
 import io.ontomato.dataengine.service.OwnerFieldRefusal;
 import io.ontomato.dataengine.service.OwnerRefusal;
@@ -10,7 +12,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.ResourceBundle;
 import java.util.regex.Pattern;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.HttpStatus;
@@ -39,7 +40,7 @@ final class BusinessKnowledgePanelOperations {
 
     static List<Declaration> declarations() {
         var selected = of("source", "input", "input", "knowledge");
-        var record = of("path", PATH + "/record", "failureCode", UNAVAILABLE, "failureKey", COPY + "readUnavailable",
+        var record = of("path", PATH + "/record", "failureCode", UNAVAILABLE, "failureKey", PanelOperationCommonCopy.TARGET_READ_FAILED,
                 "allowEmptyLabel", true, "httpErrors", "ownerRead");
         var target = of("from", "target");
         var save = operation(TYPE + ".save", "save", "form.save", false, of("source", "draft"), PanelOperationSchemas.formSaveInput(),
@@ -60,7 +61,7 @@ final class BusinessKnowledgePanelOperations {
                 .fluentPut("record", record)
                 .fluentPut("doneKey", COPY + "deleted")
                 .fluentPut("impact", of("fromOwner", true, "path", PATH + "/inspect-delete",
-                        "failureCode", UNAVAILABLE, "failureKey", COPY + "readUnavailable", "failureStatus", 404,
+                        "failureCode", UNAVAILABLE, "failureKey", PanelOperationCommonCopy.TARGET_READ_FAILED, "failureStatus", 404,
                         "httpErrors", "ownerRead"))
                 .fluentPut("request", request(DELETE_PATH, DELETE_REFUSED, "deleteRefused")
                         .fluentPut("targetField", "knowledgeID"))
@@ -86,8 +87,7 @@ final class BusinessKnowledgePanelOperations {
     }
 
     static String text(Locale locale, String key) {
-        return ResourceBundle.getBundle(COPY_BUNDLE, locale,
-                ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES)).getString(key);
+        return PanelOperationBundles.text(COPY_BUNDLE, locale, key);
     }
 
     static ResponseStatusException invalidInput(String field) {

@@ -14,6 +14,7 @@ import io.ontomato.dataengine.dao.KnowledgeEntity;
 import io.ontomato.dataengine.service.KnowledgeService;
 import io.ontomato.dataengine.service.KnowledgeTagConfig;
 import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.Declaration;
+import io.ontomato.dataengine.paneloperations.PanelOperationCommonCopy;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.agent.PendingKnowledgeService;
@@ -505,8 +506,7 @@ public class AdminController {
         var locale = LocaleContextHolder.getLocale();
         String language = lang == null || lang.isBlank() ? locale.toLanguageTag() : lang;
         if (values.containsKey("knowledgeID") && !id.equals(values.get("knowledgeID"))) {
-            String message = text(locale, COPY + (draft ? "draftId" : "existingId"));
-            return ResponseEntity.badRequest().body(ownerRefusal("TARGET_ID_MISMATCH", message));
+            return ResponseEntity.badRequest().body(PanelOperationCommonCopy.idMismatchRefusal(draft, locale));
         }
         try {
             if (draft) {

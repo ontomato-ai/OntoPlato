@@ -3,12 +3,12 @@ package io.ontomato.dataengine.service.vector;
 import static com.alibaba.fastjson2.JSONObject.of;
 
 import com.alibaba.fastjson2.JSONObject;
+import io.ontomato.dataengine.paneloperations.PanelOperationBundles;
 import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.Declaration;
 import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.LabelSource;
 import io.ontomato.dataengine.service.ModelSettingsPanelCopy;
 import java.util.List;
 import java.util.Locale;
-import java.util.ResourceBundle;
 
 public final class VectorRebuildOperations {
     private static final String TYPE = "platform:ModelUsage";
@@ -72,12 +72,6 @@ public final class VectorRebuildOperations {
     }
 
     private static String text(Locale locale, String key) {
-        Locale resolved = locale == null ? Locale.ENGLISH : locale;
-        if ("zh".equals(resolved.getLanguage())) {
-            resolved = "Hant".equals(resolved.getScript()) || List.of("TW", "HK", "MO").contains(resolved.getCountry())
-                    ? Locale.TAIWAN : Locale.SIMPLIFIED_CHINESE;
-        }
-        return ResourceBundle.getBundle(BUNDLE, resolved,
-                ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES)).getString(key);
+        return PanelOperationBundles.text(BUNDLE, locale, key);
     }
 }

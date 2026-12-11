@@ -63,7 +63,7 @@ const secondAction = { kind: "object" as const, objectType: ACTION, primaryKey: 
 
 describe("Action operation owner locales", () => {
   const english = Object.entries(ownerOperationCatalog.locales.en).filter(([key]) =>
-    key.startsWith("panels.action.") || /^panels\.confirmation\.(delete|publish)ActionImpact$/.test(key));
+    key.startsWith("panels.action.") || key.startsWith("panels.common.") || /^panels\.confirmation\.(delete|publish)ActionImpact$/.test(key));
   const placeholders = (message: string) => (message.match(/\{\w+\}/g) ?? []).sort();
   const errorCopy = /(?:Failed|Interrupted|Timeout|draftIdPresent|targetIdMismatch)$/;
 
@@ -264,10 +264,10 @@ describe("action panel server operations", () => {
     const text = ownerOperationCatalog.locales[locale];
     await expect(operation.execute({ ...host, locale }, { kind: "draft" }, {
       values: { name: "Approve order", id: null },
-    })).rejects.toMatchObject({ code: "TARGET_ID_MISMATCH", message: text["panels.action.draftIdPresent"] });
+    })).rejects.toMatchObject({ code: "TARGET_ID_MISMATCH", message: text["panels.common.draftIdPresent"] });
     await expect(operation.execute({ ...host, locale }, actionTarget, {
       values: { name: "Approve order", id: secondAction.primaryKey },
-    })).rejects.toMatchObject({ code: "TARGET_ID_MISMATCH", message: text["panels.action.targetIdMismatch"] });
+    })).rejects.toMatchObject({ code: "TARGET_ID_MISMATCH", message: text["panels.common.targetIdMismatch"] });
     expect(sent).toHaveLength(0);
   });
 
@@ -277,7 +277,7 @@ describe("action panel server operations", () => {
     const text = ownerOperationCatalog.locales[locale];
     const missing = hostWith(() => Response.json({ success: false }));
     await expect(operation.targetLabel!({ ...missing.host, locale }, actionTarget))
-      .rejects.toMatchObject({ code: "ACTION_UNAVAILABLE", message: text["panels.action.targetReadFailed"] });
+      .rejects.toMatchObject({ code: "ACTION_UNAVAILABLE", message: text["panels.common.targetReadFailed"] });
 
     const message = "Owner-provided reason";
     const refused = hostWith(() => Response.json({ success: false, message }));
