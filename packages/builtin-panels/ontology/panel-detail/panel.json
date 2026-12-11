@@ -262,24 +262,7 @@
               "labelKey": "usage.path",
               "minWidth": 180
             }
-          ],
-          "rowActions": {
-            "labelKey": "usage.actions",
-            "width": 92,
-            "align": "right",
-            "maxVisible": 1,
-            "items": [
-              {
-                "kind": "event",
-                "id": "openEntry",
-                "labelKey": "action.inspect",
-                "when": {
-                  "field": "canOpenPath",
-                  "equals": true
-                }
-              }
-            ]
-          }
+          ]
         },
         "id": "builtin-product-53e4e91a-fa97-4c06-818d-50f14637c7d2"
       },

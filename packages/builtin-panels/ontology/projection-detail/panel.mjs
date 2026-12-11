@@ -2,6 +2,7 @@ import { computed, nextTick, reactive, ref, watch } from "vue";
 import {
   mountPanel,
   panelAddress,
+  useCanOpenEntry,
   usePanelBack,
   usePanelContext,
   usePanelFormDraft,
@@ -44,6 +45,8 @@ const ProjectionDetailPanel = {
   setup() {
     const ctx = usePanelContext();
     const { instance, navigate, navigateBack, notify, t } = ctx;
+    const canOpenEntry = useCanOpenEntry();
+    const canOpenPanelDetail = computed(() => canOpenEntry(PANELS_PAGE));
     const values = instance.state.values;
 
     const selected = computed(() => values.value.selected ?? null);
@@ -540,7 +543,7 @@ const ProjectionDetailPanel = {
     }
 
     function onChoosePanel(item) {
-      if (!item?.primaryKey) return;
+      if (!canOpenPanelDetail.value || !item?.primaryKey) return;
       void goTo(panelAddress(PANELS_PAGE, { selected: item.primaryKey }));
     }
 
@@ -643,6 +646,7 @@ const ProjectionDetailPanel = {
       openCopy,
       onCopyDone,
       onMoreCommand,
+      canOpenPanelDetail,
       onChoosePanel,
       onNavigateReference,
       onOpenAssetGraph,

@@ -2,6 +2,7 @@ import { computed, nextTick, reactive, ref, watch } from "vue";
 import {
   mountPanel,
   panelAddress,
+  useCanOpenEntry,
   usePanelBack,
   usePanelContext,
   usePanelFormDraft,
@@ -29,6 +30,8 @@ const COPY_DIALOG_RESET = {
 const PanelDetail = {
   setup() {
     const { instance, navigate, navigateBack, notify, t, confirmLeaveUnsaved } = usePanelContext();
+    const canOpenEntry = useCanOpenEntry();
+    const canOpenProjectionDetail = computed(() => canOpenEntry(PROJECTIONS_PAGE));
     const state = instance.state;
     const values = state.values;
 
@@ -539,7 +542,7 @@ ${gridItems}
     }
 
     function openMemberProjection() {
-      if (!memberProjectionKey.value) return;
+      if (!memberProjectionKey.value || !canOpenProjectionDetail.value) return;
       void openAddress(panelAddress(PROJECTIONS_PAGE, { selected: memberProjectionKey.value }));
     }
 
@@ -852,7 +855,7 @@ ${gridItems}
     }
 
     function onUsedByRowAction({ id, ref }) {
-      if (id === "openEntry" && ref?.primaryKey) {
+      if (id === "openEntry" && ref?.primaryKey && canOpenEntry(ref.primaryKey)) {
         void openAddress(ref.primaryKey);
       }
     }
@@ -910,6 +913,7 @@ ${gridItems}
       canAddPickedMember,
       addPickedMember,
       memberProjectionKey,
+      canOpenProjectionDetail,
       onChooseMemberRow,
       clearMemberProjection,
       openMemberProjection,

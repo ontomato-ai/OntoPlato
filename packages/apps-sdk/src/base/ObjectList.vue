@@ -173,6 +173,7 @@ import {
 } from "./record-field";
 import { textHighlightSegments } from "./text-highlight";
 import { useDataStateLabels } from "@ontomato/panel-runtime/core/data-state-labels";
+import { useEntryOpenable } from "./entry-navigation";
 import StatusDot from "./StatusDot.vue";
 
 type ObjectListSelection = ObjectListRef | PanelChildObjectIdentity;
@@ -257,6 +258,7 @@ const RESERVED_MEMBER_INPUTS = new Set([
   "rowActionIconVariant",
   "metaField",
   "localRowActionAvailability",
+  "rowOpenEntryPath",
 ]);
 
 interface ParsedListData {
@@ -455,6 +457,8 @@ const props = withDefaults(
     metaField?: string;
     /** Optional runtime disabled state and hover reason for `kind: "local"` row actions, keyed by local action `id`. */
     localRowActionAvailability?: Readonly<Record<string, { readonly disabled?: boolean; readonly reason?: string } | undefined>>;
+    /** Optional target platform entry path opened by the panel's `@choose` handler; disables row activation and pointer styling when unopenable. */
+    rowOpenEntryPath?: string | null;
   }>(),
   {
     layout: "auto",
@@ -510,6 +514,7 @@ const props = withDefaults(
     rowActionIconVariant: undefined,
     metaField: undefined,
     localRowActionAvailability: undefined,
+    rowOpenEntryPath: undefined,
   },
 );
 
@@ -624,6 +629,7 @@ const { t, te, locale } = useI18n();
 const slot = useProjectionSlot();
 const panel = usePanelContext();
 const member = useMember();
+const { canOpen, canOpenReference } = useEntryOpenable();
 const objectType = projectionElement(slot.projection).id;
 
 const datum = member.projection.data.rows;
@@ -783,8 +789,12 @@ const hasChooseListener = Boolean(
 const hasUpdateSelectedListener = Boolean(
   vnodeProps && (typeof vnodeProps["onUpdate:selected"] === "function" || Array.isArray(vnodeProps["onUpdate:selected"])),
 );
-const rowSelectable = hasSelectedBinding || hasChooseListener || hasUpdateSelectedListener;
-const rowActivatable = computed(() => rowSelectable || Boolean(props.openOutput));
+const rowChooseAllowed = computed(() =>
+  props.rowOpenEntryPath === undefined ? true : canOpen(props.rowOpenEntryPath),
+);
+const rowSelectable = computed(
+  () => hasSelectedBinding || hasUpdateSelectedListener || (hasChooseListener && rowChooseAllowed.value),
+);
 const cardHeaderActions = computed(() => isCards.value && props.rowActions?.placement === "header");
 const usesCursorPages = computed(() => pageMode === "cursor" && props.pagination === "pages");
 const activePageSize = ref(props.pageSize > 0 ? props.pageSize : 20);
@@ -2023,7 +2033,7 @@ function scrollTabsBy(direction: -1 | 1) {
 function onTabKeydown(row: PlatformObjectRecord, index: number, event: KeyboardEvent) {
   if (isTabRenaming(row)) return;
   if (event.key === "Enter" || event.key === " ") {
-    if (rowActivatable.value) {
+    if (isRowActivatable(row)) {
       event.preventDefault();
       choose(row);
     }
@@ -2957,6 +2967,16 @@ function rowOpenPath(row: PlatformObjectRecord): string | null {
   return typeof value === "string" && value.trim() !== "" ? value : null;
 }
 
+function rowOpenablePath(row: PlatformObjectRecord): string | null {
+  const path = rowOpenPath(row);
+  return path && canOpen(path) ? path : null;
+}
+
+function isRowActivatable(row: PlatformObjectRecord): boolean {
+  if (row.error) return false;
+  return rowSelectable.value || Boolean(rowOpenablePath(row));
+}
+
 const showLeadingIcon = computed(() => Boolean(props.leadingIconField));
 
 function rowLeadingIcon(row: PlatformObjectRecord): string | null {
@@ -3068,14 +3088,13 @@ function accordionBodyFields(row: PlatformObjectRecord): readonly AccordionBodyF
 
 function choose(row: PlatformObjectRecord) {
   if (row.error) return;
-  const openTarget = rowOpenPath(row);
+  const openTarget = rowOpenablePath(row);
   if (openTarget) {
     highlightedIdentity.value = rowIdentityKey(row);
     void panel.navigate(openTarget);
     return;
   }
-  if (!rowSelectable) {
-    highlightedIdentity.value = rowIdentityKey(row);
+  if (!rowSelectable.value) {
     return;
   }
   const identity = rowIdentityKey(row);
@@ -3084,7 +3103,7 @@ function choose(row: PlatformObjectRecord) {
     : rowSelectionValue(row);
   const finish = () => {
     highlightedIdentity.value = identity;
-    if (hasChooseListener) {
+    if (hasChooseListener && rowChooseAllowed.value) {
       activeRowLabel.value = next ? (row.label || row.primaryKey) : null;
       emit("choose", next);
     }
@@ -3114,12 +3133,12 @@ function onTableRowClick(row: PlatformObjectRecord, event?: MouseEvent) {
     highlightedIdentity.value = rowIdentityKey(row);
     return;
   }
-  if (rowActivatable.value) choose(row);
+  if (isRowActivatable(row)) choose(row);
 }
 
 function onTableRowDblclick(row: PlatformObjectRecord) {
   if (props.rowActivation !== "dblclick") return;
-  if (rowActivatable.value) choose(row);
+  if (isRowActivatable(row)) choose(row);
 }
 
 function onCardClick(row: PlatformObjectRecord, event: MouseEvent) {
@@ -3128,7 +3147,7 @@ function onCardClick(row: PlatformObjectRecord, event: MouseEvent) {
     toggleRowExpanded(row);
     return;
   }
-  if (rowActivatable.value) choose(row);
+  if (isRowActivatable(row)) choose(row);
 }
 
 function onListItemClick(row: PlatformObjectRecord, event: MouseEvent) {
@@ -3137,7 +3156,7 @@ function onListItemClick(row: PlatformObjectRecord, event: MouseEvent) {
     toggleRowExpanded(row);
     return;
   }
-  if (rowActivatable.value) choose(row);
+  if (isRowActivatable(row)) choose(row);
 }
 
 function focusRowByIdentity(identity: string, mode: "table" | "cards" | "list") {
@@ -3198,7 +3217,7 @@ function onRowKeydown(row: PlatformObjectRecord, event: KeyboardEvent) {
       toggleRowExpanded(row);
       return;
     }
-    if (!rowSelectable) return;
+    if (!rowSelectable.value) return;
     event.preventDefault();
     choose(row);
     return;
@@ -3216,7 +3235,7 @@ function onCardKeydown(row: PlatformObjectRecord, event: KeyboardEvent) {
       toggleRowExpanded(row);
       return;
     }
-    if (!rowActivatable.value) return;
+    if (!isRowActivatable(row)) return;
     event.preventDefault();
     choose(row);
     return;
@@ -3268,13 +3287,31 @@ function clearChecked() {
   setChecked([]);
 }
 
+function hasLocalNavigateOutput(columnKey: string): boolean {
+  const outputs = placement.outputs;
+  return Boolean(outputs?.[columnKey] || outputs?.navigate);
+}
+
+function canOpenListReference(reference: PlatformFieldReference, columnKey: string): boolean {
+  return hasLocalNavigateOutput(columnKey) || canOpenReference(reference);
+}
+
+function canOpenListChildReference(reference: PlatformChildFieldReference, columnKey: string): boolean {
+  return hasLocalNavigateOutput(columnKey) || canOpenReference({
+    className: reference.parent.objectType,
+    primaryKey: reference.parent.primaryKey,
+  });
+}
+
 function navigateTo(reference: PlatformFieldReference, columnKey: string) {
+  if (!canOpenListReference(reference, columnKey)) return;
   const output = placement.outputs?.[columnKey] ? columnKey : "navigate";
   void panel.instance.output(member.key, output, { className: reference.className, primaryKey: reference.primaryKey });
   emit("navigate", reference, columnKey);
 }
 
 function navigateToChild(reference: PlatformChildFieldReference, columnKey: string) {
+  if (!canOpenListChildReference(reference, columnKey)) return;
   emit("navigate-child", {
     parent: reference.parent,
     collection: reference.collection,
@@ -5014,7 +5051,7 @@ defineExpose({
                       expanded: isRowExpandActivation && isRowExpanded(entry.row),
                       highlighted: rowActivation === 'dblclick' && entry.key === highlightedIdentity,
                       'is-row-error': Boolean(entry.row.error),
-                      'is-non-selectable': Boolean(entry.row.error) || (!rowActivatable && !isRowExpandActivation) || rowActivation === 'dblclick',
+                      'is-non-selectable': Boolean(entry.row.error) || (!isRowActivatable(entry.row) && !isRowExpandActivation) || rowActivation === 'dblclick',
                     },
                     rowToneClass(entry.row),
                   ]"
@@ -5101,7 +5138,7 @@ defineExpose({
                         @navigate-child="(ref) => navigateToChild(ref, column.key)"
                       />
                       <button
-                        v-else-if="column.kind !== 'text' && referenceField(entry.row, column.key)"
+                        v-else-if="column.kind !== 'text' && referenceField(entry.row, column.key) && canOpenListReference(toFieldReference(referenceField(entry.row, column.key)!), column.key)"
                         type="button"
                         class="sdk-object-ref-link"
                         @click.stop="navigateTo(toFieldReference(referenceField(entry.row, column.key)!), column.key)"
@@ -5110,24 +5147,44 @@ defineExpose({
                           <mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template>
                         </template>
                       </button>
+                      <span
+                        v-else-if="column.kind !== 'text' && referenceField(entry.row, column.key)"
+                        class="sdk-object-ref-text"
+                      >
+                        <template v-for="(part, index) in textSegmentsFor(entry.row, column.key, referenceDisplayLabel(referenceField(entry.row, column.key)!))" :key="index">
+                          <mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template>
+                        </template>
+                      </span>
                       <span v-else-if="Array.isArray(rawRecordField(entry.row, column.key)) || column.kind === 'tags'" class="sdk-object-list-item-tags">
                         <template v-for="(item, itemIndex) in recordFieldArrayItems(entry.row, column.key)" :key="itemIndex">
                           <button
-                            v-if="isRecordChildReference(item)"
+                            v-if="isRecordChildReference(item) && canOpenListChildReference(toChildFieldReference(item), column.key)"
                             type="button"
                             class="sdk-object-ref-link"
                             @click.stop="navigateToChild(toChildFieldReference(item), column.key)"
                           >
                             {{ childReferenceDisplayLabel(item) }}
                           </button>
+                          <span
+                            v-else-if="isRecordChildReference(item)"
+                            class="sdk-object-ref-text"
+                          >
+                            {{ childReferenceDisplayLabel(item) }}
+                          </span>
                           <button
-                            v-else-if="isRecordReference(item)"
+                            v-else-if="isRecordReference(item) && canOpenListReference(toFieldReference(item), column.key)"
                             type="button"
                             class="sdk-object-ref-link"
                             @click.stop="navigateTo(toFieldReference(item), column.key)"
                           >
                             {{ referenceDisplayLabel(item) }}
                           </button>
+                          <span
+                            v-else-if="isRecordReference(item)"
+                            class="sdk-object-ref-text"
+                          >
+                            {{ referenceDisplayLabel(item) }}
+                          </span>
                           <span
                             v-else
                             class="sdk-object-list-tag"
@@ -5174,7 +5231,7 @@ defineExpose({
                         </span>
                         <div class="sdk-object-list-cell-text">
                           <button
-                            v-if="isPinnedPrimaryColumn(colIndex) && rowActivatable && !isRowExpandActivation"
+                            v-if="isPinnedPrimaryColumn(colIndex) && isRowActivatable(entry.row) && !isRowExpandActivation"
                             type="button"
                             class="sdk-object-list-primary-link"
                             @click.stop="choose(entry.row)"
@@ -5213,7 +5270,7 @@ defineExpose({
                       @navigate-child="(ref) => navigateToChild(ref, column.key)"
                     />
                     <button
-                      v-else-if="column.kind !== 'text' && referenceField(entry.row, column.key)"
+                      v-else-if="column.kind !== 'text' && referenceField(entry.row, column.key) && canOpenListReference(toFieldReference(referenceField(entry.row, column.key)!), column.key)"
                       type="button"
                       class="sdk-object-ref-link"
                       @click.stop="navigateTo(toFieldReference(referenceField(entry.row, column.key)!), column.key)"
@@ -5222,24 +5279,44 @@ defineExpose({
                         <mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template>
                       </template>
                     </button>
+                    <span
+                      v-else-if="column.kind !== 'text' && referenceField(entry.row, column.key)"
+                      class="sdk-object-ref-text"
+                    >
+                      <template v-for="(part, index) in textSegmentsFor(entry.row, column.key, referenceDisplayLabel(referenceField(entry.row, column.key)!))" :key="index">
+                        <mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template>
+                      </template>
+                    </span>
                     <span v-else-if="Array.isArray(rawRecordField(entry.row, column.key)) || column.kind === 'tags'" class="sdk-object-list-item-tags">
                       <template v-for="(item, itemIndex) in recordFieldArrayItems(entry.row, column.key)" :key="itemIndex">
                         <button
-                          v-if="isRecordChildReference(item)"
+                          v-if="isRecordChildReference(item) && canOpenListChildReference(toChildFieldReference(item), column.key)"
                           type="button"
                           class="sdk-object-ref-link"
                           @click.stop="navigateToChild(toChildFieldReference(item), column.key)"
                         >
                           {{ childReferenceDisplayLabel(item) }}
                         </button>
+                        <span
+                          v-else-if="isRecordChildReference(item)"
+                          class="sdk-object-ref-text"
+                        >
+                          {{ childReferenceDisplayLabel(item) }}
+                        </span>
                         <button
-                          v-else-if="isRecordReference(item)"
+                          v-else-if="isRecordReference(item) && canOpenListReference(toFieldReference(item), column.key)"
                           type="button"
                           class="sdk-object-ref-link"
                           @click.stop="navigateTo(toFieldReference(item), column.key)"
                         >
                           {{ referenceDisplayLabel(item) }}
                         </button>
+                        <span
+                          v-else-if="isRecordReference(item)"
+                          class="sdk-object-ref-text"
+                        >
+                          {{ referenceDisplayLabel(item) }}
+                        </span>
                         <span
                           v-else
                           class="sdk-object-list-tag"
@@ -5286,7 +5363,7 @@ defineExpose({
                       </span>
                       <div class="sdk-object-list-cell-text">
                         <button
-                          v-if="isPinnedPrimaryColumn(colIndex) && rowActivatable && !isRowExpandActivation"
+                          v-if="isPinnedPrimaryColumn(colIndex) && isRowActivatable(entry.row) && !isRowExpandActivation"
                           type="button"
                           class="sdk-object-list-primary-link"
                           @click.stop="choose(entry.row)"
@@ -5350,7 +5427,7 @@ defineExpose({
                     />
                   </td>
                   <td v-if="showRowChevron" class="sdk-object-list-chevron-col" aria-hidden="true">
-                    <svg class="sdk-object-list-row-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <svg v-if="!props.openOutput || isRowActivatable(entry.row)" class="sdk-object-list-row-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5">
                       <path d="M6 3.5 10.5 8 6 12.5" />
                     </svg>
                   </td>
@@ -5474,12 +5551,12 @@ defineExpose({
             :tabindex="rowIdentityKey(row) === chosenIdentity || (chosenIdentity === null && rowIndex === 0) ? 0 : -1"
             :class="{
               chosen: rowIdentityKey(row) === chosenIdentity,
-              'is-non-selectable': !rowActivatable,
+              'is-non-selectable': !isRowActivatable(row),
               'has-actions': !isTabRenaming(row) && hasActionColumn && (Boolean(slots.actions) || resolvedRowActionsFor(row).length > 0),
               'is-menu-open': openTabMenuKey === rowIdentityKey(row),
               'is-renaming': isTabRenaming(row),
             }"
-            @click="!isTabRenaming(row) && rowActivatable ? choose(row) : undefined"
+            @click="!isTabRenaming(row) && isRowActivatable(row) ? choose(row) : undefined"
             @keydown="onTabKeydown(row, rowIndex, $event)"
           >
             <input
@@ -5727,8 +5804,8 @@ defineExpose({
           <article
             v-else
             :ref="(el) => setRowElement(entry.key, el)"
-            :role="entry.row.error ? undefined : (rowSelectable ? 'option' : ((rowActivatable || isRowExpandActivation) ? 'button' : undefined))"
-            :tabindex="!entry.row.error && (rowActivatable || isRowExpandActivation) ? 0 : undefined"
+            :role="entry.row.error ? undefined : (rowSelectable ? 'option' : ((isRowActivatable(entry.row) || isRowExpandActivation) ? 'button' : undefined))"
+            :tabindex="!entry.row.error && (isRowActivatable(entry.row) || isRowExpandActivation) ? 0 : undefined"
             class="sdk-object-list-card"
             :data-row-error="entry.row.error ? entry.row.error.code : undefined"
             :data-expanded="isRowExpanded(entry.row) ? 'true' : undefined"
@@ -5738,10 +5815,10 @@ defineExpose({
               chosen: !entry.row.error && entry.key === chosenIdentity,
               expanded: isRowExpandActivation && isRowExpanded(entry.row),
               'is-row-error': Boolean(entry.row.error),
-              'is-non-selectable': Boolean(entry.row.error) || (!rowActivatable && !isRowExpandActivation),
+              'is-non-selectable': Boolean(entry.row.error) || (!isRowActivatable(entry.row) && !isRowExpandActivation),
             }"
-            @click="!entry.row.error && (rowActivatable || isRowExpandActivation) ? onCardClick(entry.row, $event) : undefined"
-            @keydown="!entry.row.error && (rowActivatable || isRowExpandActivation) ? onCardKeydown(entry.row, $event) : undefined"
+            @click="!entry.row.error && (isRowActivatable(entry.row) || isRowExpandActivation) ? onCardClick(entry.row, $event) : undefined"
+            @keydown="!entry.row.error && (isRowActivatable(entry.row) || isRowExpandActivation) ? onCardKeydown(entry.row, $event) : undefined"
           >
             <div v-if="entry.row.error" class="sdk-object-list-card-head">
               <div class="sdk-object-list-card-error" @click.stop>
@@ -5848,9 +5925,9 @@ defineExpose({
                   @change="toggleChecked(entry.row, ($event.target as HTMLInputElement).checked)"
                 />
                 <component
-                  :is="rowActivatable ? 'button' : 'div'"
-                  :type="rowActivatable ? 'button' : undefined"
-                  :tabindex="rowActivatable ? -1 : undefined"
+                  :is="isRowActivatable(entry.row) ? 'button' : 'div'"
+                  :type="isRowActivatable(entry.row) ? 'button' : undefined"
+                  :tabindex="isRowActivatable(entry.row) ? -1 : undefined"
                   class="sdk-object-list-card-main"
                   :title="cardTooltip(entry.row)"
                 >
@@ -5969,7 +6046,7 @@ defineExpose({
                       @navigate-child="(ref) => navigateToChild(ref, column.key)"
                     />
                     <button
-                      v-else-if="column.kind !== 'text' && referenceField(entry.row, column.key)"
+                      v-else-if="column.kind !== 'text' && referenceField(entry.row, column.key) && canOpenListReference(toFieldReference(referenceField(entry.row, column.key)!), column.key)"
                       type="button"
                       class="sdk-object-ref-link"
                       @click.stop="navigateTo(toFieldReference(referenceField(entry.row, column.key)!), column.key)"
@@ -5978,24 +6055,44 @@ defineExpose({
                         <mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template>
                       </template>
                     </button>
+                    <span
+                      v-else-if="column.kind !== 'text' && referenceField(entry.row, column.key)"
+                      class="sdk-object-ref-text"
+                    >
+                      <template v-for="(part, index) in textSegmentsFor(entry.row, column.key, referenceDisplayLabel(referenceField(entry.row, column.key)!))" :key="index">
+                        <mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template>
+                      </template>
+                    </span>
                     <span v-else-if="Array.isArray(rawRecordField(entry.row, column.key)) || column.kind === 'tags'" class="sdk-object-list-item-tags">
                       <template v-for="(item, itemIndex) in recordFieldArrayItems(entry.row, column.key)" :key="itemIndex">
                         <button
-                          v-if="isRecordChildReference(item)"
+                          v-if="isRecordChildReference(item) && canOpenListChildReference(toChildFieldReference(item), column.key)"
                           type="button"
                           class="sdk-object-ref-link"
                           @click.stop="navigateToChild(toChildFieldReference(item), column.key)"
                         >
                           {{ childReferenceDisplayLabel(item) }}
                         </button>
+                        <span
+                          v-else-if="isRecordChildReference(item)"
+                          class="sdk-object-ref-text"
+                        >
+                          {{ childReferenceDisplayLabel(item) }}
+                        </span>
                         <button
-                          v-else-if="isRecordReference(item)"
+                          v-else-if="isRecordReference(item) && canOpenListReference(toFieldReference(item), column.key)"
                           type="button"
                           class="sdk-object-ref-link"
                           @click.stop="navigateTo(toFieldReference(item), column.key)"
                         >
                           {{ referenceDisplayLabel(item) }}
                         </button>
+                        <span
+                          v-else-if="isRecordReference(item)"
+                          class="sdk-object-ref-text"
+                        >
+                          {{ referenceDisplayLabel(item) }}
+                        </span>
                         <span
                           v-else
                           class="sdk-object-list-tag"
@@ -6056,21 +6153,33 @@ defineExpose({
               <div v-if="tagsField && recordFieldArrayItems(entry.row, tagsField).length" class="sdk-object-list-card-tags">
                 <template v-for="(item, itemIndex) in recordFieldArrayItems(entry.row, tagsField)" :key="itemIndex">
                   <button
-                    v-if="isRecordChildReference(item)"
+                    v-if="isRecordChildReference(item) && canOpenListChildReference(toChildFieldReference(item), tagsField)"
                     type="button"
                     class="sdk-object-ref-link"
                     @click.stop="navigateToChild(toChildFieldReference(item), tagsField)"
                   >
                     {{ childReferenceDisplayLabel(item) }}
                   </button>
+                  <span
+                    v-else-if="isRecordChildReference(item)"
+                    class="sdk-object-ref-text"
+                  >
+                    {{ childReferenceDisplayLabel(item) }}
+                  </span>
                   <button
-                    v-else-if="isRecordReference(item)"
+                    v-else-if="isRecordReference(item) && canOpenListReference(toFieldReference(item), tagsField)"
                     type="button"
                     class="sdk-object-ref-link"
                     @click.stop="navigateTo(toFieldReference(item), tagsField)"
                   >
                     {{ referenceDisplayLabel(item) }}
                   </button>
+                  <span
+                    v-else-if="isRecordReference(item)"
+                    class="sdk-object-ref-text"
+                  >
+                    {{ referenceDisplayLabel(item) }}
+                  </span>
                   <span
                     v-else
                     class="sdk-object-list-tag"
@@ -6240,7 +6349,7 @@ defineExpose({
               chosen: !entry.row.error && entry.key === chosenIdentity,
               expanded: isRowExpandActivation && isRowExpanded(entry.row),
               'is-row-error': Boolean(entry.row.error),
-              'is-non-selectable': Boolean(entry.row.error) || (!rowActivatable && !isRowExpandActivation),
+              'is-non-selectable': Boolean(entry.row.error) || (!isRowActivatable(entry.row) && !isRowExpandActivation),
             }"
           >
             <div class="sdk-object-list-row-main">
@@ -6271,9 +6380,9 @@ defineExpose({
                 />
               </div>
               <component
-                :is="(rowActivatable || isRowExpandActivation) ? 'button' : 'div'"
+                :is="(isRowActivatable(entry.row) || isRowExpandActivation) ? 'button' : 'div'"
                 v-else
-                :type="(rowActivatable || isRowExpandActivation) ? 'button' : undefined"
+                :type="(isRowActivatable(entry.row) || isRowExpandActivation) ? 'button' : undefined"
                 :role="rowSelectable ? 'option' : undefined"
                 class="sdk-object-list-item-btn"
                 :data-row-density="listHasTwoLines ? 'two-line' : 'single'"
@@ -6281,13 +6390,13 @@ defineExpose({
                 :aria-expanded="isRowExpandActivation ? isRowExpanded(entry.row) : undefined"
                 :class="{
                   chosen: entry.key === chosenIdentity,
-                  'is-non-selectable': !rowActivatable && !isRowExpandActivation,
+                  'is-non-selectable': !isRowActivatable(entry.row) && !isRowExpandActivation,
                   'sdk-object-list-item-two-line': listHasTwoLines,
                   'has-leading': Boolean($slots['item-leading'] || showLeadingIcon),
-                  'has-chevron': showListChevron,
+                  'has-chevron': showListChevron && (!props.openOutput || isRowActivatable(entry.row)),
                 }"
-                @click="(rowActivatable || isRowExpandActivation) ? onListItemClick(entry.row, $event) : undefined"
-                @keydown="(rowActivatable || isRowExpandActivation) ? onListItemKeydown(entry.row, $event) : undefined"
+                @click="(isRowActivatable(entry.row) || isRowExpandActivation) ? onListItemClick(entry.row, $event) : undefined"
+                @keydown="(isRowActivatable(entry.row) || isRowExpandActivation) ? onListItemKeydown(entry.row, $event) : undefined"
               >
                 <span v-if="$slots['item-leading']" class="sdk-object-list-item-leading" aria-hidden="true">
                   <list-row-slot-host
@@ -6371,7 +6480,7 @@ defineExpose({
                   <span v-if="tagsField && recordFieldArrayItems(entry.row, tagsField).length" class="sdk-object-list-item-tags">
                     <template v-for="(item, itemIndex) in recordFieldArrayItems(entry.row, tagsField)" :key="itemIndex">
                       <span
-                        v-if="isRecordChildReference(item)"
+                        v-if="isRecordChildReference(item) && canOpenListChildReference(toChildFieldReference(item), tagsField)"
                         role="link"
                         tabindex="0"
                         class="sdk-object-ref-link"
@@ -6381,12 +6490,24 @@ defineExpose({
                         {{ childReferenceDisplayLabel(item) }}
                       </span>
                       <span
-                        v-else-if="isRecordReference(item)"
+                        v-else-if="isRecordChildReference(item)"
+                        class="sdk-object-ref-text"
+                      >
+                        {{ childReferenceDisplayLabel(item) }}
+                      </span>
+                      <span
+                        v-else-if="isRecordReference(item) && canOpenListReference(toFieldReference(item), tagsField)"
                         role="link"
                         tabindex="0"
                         class="sdk-object-ref-link"
                         @click.stop="navigateTo(toFieldReference(item), tagsField)"
                         @keydown.enter.stop.prevent="navigateTo(toFieldReference(item), tagsField)"
+                      >
+                        {{ referenceDisplayLabel(item) }}
+                      </span>
+                      <span
+                        v-else-if="isRecordReference(item)"
+                        class="sdk-object-ref-text"
                       >
                         {{ referenceDisplayLabel(item) }}
                       </span>
@@ -6409,7 +6530,7 @@ defineExpose({
                     </template>
                   </span>
                 </span>
-                <span v-if="showListChevron" class="sdk-object-list-item-chevron" aria-hidden="true">›</span>
+                <span v-if="showListChevron && (!props.openOutput || isRowActivatable(entry.row))" class="sdk-object-list-item-chevron" aria-hidden="true">›</span>
                 <span
                   v-else-if="isRowExpandActivation && hasRowDetailSlot"
                   class="sdk-object-list-expand-chevron"
@@ -6889,7 +7010,7 @@ defineExpose({
   flex: 0 0 auto;
 }
 .sdk-object-list-table th:not(.sdk-object-list-col-wrap),
-.sdk-object-list-table td:not(.sdk-object-list-col-wrap) :is(.sdk-object-list-cell-main, .sdk-object-list-cell-sub, .sdk-object-ref-link) {
+.sdk-object-list-table td:not(.sdk-object-list-col-wrap) :is(.sdk-object-list-cell-main, .sdk-object-list-cell-sub, .sdk-object-ref-link, .sdk-object-ref-text) {
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -6900,7 +7021,7 @@ defineExpose({
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.sdk-object-list-col-shrink :is(.sdk-object-list-cell-main, .sdk-object-list-cell-sub, .sdk-object-ref-link) {
+.sdk-object-list-col-shrink :is(.sdk-object-list-cell-main, .sdk-object-list-cell-sub, .sdk-object-ref-link, .sdk-object-ref-text) {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -7387,7 +7508,8 @@ defineExpose({
   min-height: var(--list-row-two-line-height, 60px);
 }
 .sdk-object-list-item-btn.is-non-selectable,
-.sdk-object-list-card.is-non-selectable {
+.sdk-object-list-card.is-non-selectable,
+.sdk-object-list-tab.is-non-selectable {
   cursor: default;
 }
 .sdk-object-list-item-btn.chosen {
