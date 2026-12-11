@@ -1,15 +1,5 @@
 export declare const BUILTIN_PANELS_ROOT: string;
 
-export declare const BUILTIN_PANEL_DOMAINS: readonly [
-  "ontology",
-  "governance",
-  "settings",
-  "ops",
-  "workspace",
-  "agents",
-  "schedules",
-];
-
 export interface BuiltinPanelEntry {
   domain: string;
   name: string;

@@ -8,7 +8,7 @@ import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import { PANEL_LIVE_READS_PATH, productPanelLiveReadFrameSchema, type ProductPanelLiveReadFrame } from "@ontomato/contracts/panel-host";
 import { readSseData } from "@ontomato/contracts/sse";
 import { createWorkbenchApp } from "@ontomato/workbench-server/http/create-app";
-import { DomainSkillRegistryManager, skillRegistryManager } from "@ontomato/workbench-server/core/skills/registry/manager";
+import { DomainSkillRegistryManager, skillRegistryManager } from "@ontomato/workbench-server/services/skills/registry-manager";
 import { skillManager } from "@ontomato/workbench-server/services/skills/skill-manager";
 import * as observeQuery from "@ontomato/workbench-server/platform/diagnosis/observe/service-logs";
 import { workbenchApplications } from "@ontomato/workbench-server/services/applications/builtins";

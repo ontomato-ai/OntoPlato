@@ -30,7 +30,6 @@ import { mountEntryDependencyOwner } from "../../__tests__/fixtures/entry-depend
 import { createFakeJavaProductStorage } from "../../__tests__/fixtures/java-product-storage";
 import { overrideContentPaths } from "../../content/layout";
 import { workbenchApplications } from "../../services/applications/builtins";
-import { ensureDomainComponentsSchema } from "../../infrastructure/postgres-migrations/20261122-domain-components/schema";
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
 import { mountCurrentProductDecisions, productGrantCheck } from "../../__tests__/fixtures/product-grant-check";
 import { ensureAssistantSchema } from "../../infrastructure/postgres-migrations/20261028-assistant/schema";
@@ -357,7 +356,6 @@ beforeAll(async () => {
   state.pool = new pg.Pool({ connectionString: database });
   await state.pool.query(`CREATE SCHEMA "${state.schema}"`);
   await ensureProductPanelsSchema(state.pool);
-  await ensureDomainComponentsSchema(state.pool);
   await ensureAssistantSchema(state.pool);
   fakeStorage.clear();
   fakeStorage.seed({

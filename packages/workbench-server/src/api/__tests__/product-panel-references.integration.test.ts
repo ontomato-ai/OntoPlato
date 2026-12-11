@@ -28,7 +28,6 @@ import { mountEntryDependencyOwner } from "../../__tests__/fixtures/entry-depend
 import { createFakeJavaProductStorage } from "../../__tests__/fixtures/java-product-storage";
 import { ensureAssistantSchema } from "../../infrastructure/postgres-migrations/20261028-assistant/schema";
 import { overrideContentPaths } from "../../content/layout";
-import { ensureDomainComponentsSchema } from "../../infrastructure/postgres-migrations/20261122-domain-components/schema";
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
 import { mountCurrentProductDecisions, productGrantCheck } from "../../__tests__/fixtures/product-grant-check";
 import { ensurePanelOperationsSchema } from "../../infrastructure/postgres-migrations/20261118-panel-operations/schema";
@@ -91,7 +90,6 @@ beforeAll(async () => {
   await state.pool.query(`CREATE SCHEMA "${state.schema}"`);
   await ensureAssistantSchema(state.pool);
   await ensureProductPanelsSchema(state.pool);
-  await ensureDomainComponentsSchema(state.pool);
   await ensurePanelOperationsSchema(state.pool);
 
   contentRoot = await mkdtemp(join(tmpdir(), "product-panel-references-"));
@@ -128,9 +126,10 @@ beforeAll(async () => {
       }
     },
     canEdit: (req, record) => granted(req.header("tk"), record.id, "edit", record.ownerId),
+    canUse: (req, record) => granted(req.header("tk"), record.id, "use", record.ownerId),
     getApplicationUses: (domainId, id) => ({
       applications: domainId === "test-domain" && trialApplications.has(id)
-        ? [{ id, names: { en: "Trial application" }, entryIds: ["trial"] }]
+        ? [{ applicationId: id, names: { en: "Trial application" }, entryId: "trial", path: `/applications/${id}/trial` }]
         : [],
       frames: [],
     }),

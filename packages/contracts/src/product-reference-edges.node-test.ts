@@ -13,8 +13,6 @@ import { METRIC_CHART_COMPONENT, projectionBoundObjectTypes } from "./product-pa
 import {
   builtinProductCatalogSchema,
   extractAgentReferenceEdges,
-  extractDomainComponentReferenceEdges,
-  extractDomainSkillReferenceEdges,
   extractObjectDetailReferenceEdges,
   extractPanelReferenceEdges,
   extractProjectionReferenceEdges,
@@ -137,7 +135,6 @@ test("extractAgentReferenceEdges emits only domain skill references and ignores 
     { targetKind: "SKILL", targetId: "zeta-skill", usage: "agent.skill" },
   ]);
   assert.deepEqual(extractAgentReferenceEdges(null), []);
-  assert.deepEqual(extractDomainSkillReferenceEdges({ files: [] }), []);
 });
 
 test("extractProjectionReferenceEdges extracts component, object types, actions, metrics, read functions, agents, and dashboard cards", () => {
@@ -263,8 +260,7 @@ test("extractProjectionReferenceEdges tolerates damaged definitions without thro
   ]);
 });
 
-test("extractDomainComponentReferenceEdges and extractObjectDetailReferenceEdges produce deterministic edges", () => {
-  assert.deepEqual(extractDomainComponentReferenceEdges({ name: "Custom" }), []);
+test("extractObjectDetailReferenceEdges produces deterministic edges", () => {
   assert.deepEqual(extractObjectDetailReferenceEdges("Order", "panel-order-detail"), [
     { targetKind: "OBJECT_TYPE", targetId: "Order", usage: "object-detail.object-type" },
     { targetKind: "PANEL", targetId: "panel-order-detail", usage: "object-detail.panel" },

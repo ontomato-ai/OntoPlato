@@ -5,11 +5,11 @@ import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { platformSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import type { StoredProductRecord } from "@ontomato/contracts/java-product-storage";
 import { overrideContentPaths } from "../../../content/layout";
-import type { DomainSkillStoragePort } from "../registry/manager";
+import type { DomainSkillStorageReader } from "../registry-manager";
 
 vi.mock("../../../logging/logger", () => ({ createLogger: () => ({ debug() {}, info() {}, warn() {}, error() {} }) }));
 
-const storagePort: {
+const storageReader: {
   listDomainSkillIds: ReturnType<typeof vi.fn>;
   getDomainSkills: ReturnType<typeof vi.fn>;
   getRegisteredDomainSkillIds: ReturnType<typeof vi.fn>;
@@ -41,21 +41,21 @@ for (const [lang, heading] of [["en", "Chart Builder"], ["zh", "图表生成"]] 
 }
 
 overrideContentPaths({ runtimeRoot: root, prompts: [], knowledgeRoot: root, runtimeResources: [], skillsRoot: skillsDir });
-const { DomainSkillRegistryManager } = await import("../registry/manager");
-const manager = new DomainSkillRegistryManager(undefined, storagePort as unknown as DomainSkillStoragePort);
+const { DomainSkillRegistryManager } = await import("../registry-manager");
+const manager = new DomainSkillRegistryManager(undefined, storageReader as unknown as DomainSkillStorageReader);
 
 beforeEach(() => {
   vi.clearAllMocks();
-  storagePort.listDomainSkillIds.mockResolvedValue([]);
-  storagePort.getDomainSkills.mockResolvedValue(new Map());
-  storagePort.getRegisteredDomainSkillIds.mockResolvedValue([]);
+  storageReader.listDomainSkillIds.mockResolvedValue([]);
+  storageReader.getDomainSkills.mockResolvedValue(new Map());
+  storageReader.getRegisteredDomainSkillIds.mockResolvedValue([]);
 });
 
 afterAll(async () => {
   await fs.rm(root, { recursive: true, force: true });
 });
 
-it("lists platform skills under provider platform and domain skills from the storage port with H1 titles and ontoplato.json metadata", async () => {
+it("lists platform skills under provider platform and domain skills from storage with H1 titles and ontoplato.json metadata", async () => {
   const domainSkillRecord: StoredProductRecord = {
     domainId: "first",
     kind: "SKILL",
@@ -78,10 +78,10 @@ it("lists platform skills under provider platform and domain skills from the sto
     references: [],
   };
 
-  storagePort.listDomainSkillIds.mockImplementation(async (domainId: string) =>
+  storageReader.listDomainSkillIds.mockImplementation(async (domainId: string) =>
     domainId === "first" ? ["custom-domain-skill"] : [],
   );
-  storagePort.getDomainSkills.mockImplementation(async (domainId: string) =>
+  storageReader.getDomainSkills.mockImplementation(async (domainId: string) =>
     domainId === "first" ? new Map([["custom-domain-skill", domainSkillRecord]]) : new Map(),
   );
 

@@ -1,19 +1,34 @@
-import { once } from "node:events";
-import type { Server } from "node:http";
-import type { AddressInfo } from "node:net";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import express from "express";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { platformSkillRef, runtimeSkillKey, runtimeSkillRefSchema, type RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
+import type { StoredProductRecord } from "@ontomato/contracts/java-product-storage";
 import { panelOptionListSchema, panelRecordListSchema, panelRecordQuerySchema, panelRecordSchema } from "@ontomato/contracts/panel-projection";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
-import { config } from "../../../config/application";
 import { overrideContentPaths } from "../../../content/layout";
 import { en } from "../../../i18n/locales/en";
-import { createFakeJavaProductStorage } from "../../../__tests__/fixtures/java-product-storage";
 
+const mocks = vi.hoisted(() => ({
+  assertManagement: vi.fn(),
+  decideObjects: vi.fn(),
+  getStoredProducts: vi.fn(),
+  listStoredProducts: vi.fn(),
+}));
+
+vi.mock("../../../identity/management", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../../identity/management")>(),
+  assertManagement: mocks.assertManagement,
+}));
+vi.mock("../../product-governance/authorization", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../product-governance/authorization")>(),
+  decideObjects: mocks.decideObjects,
+}));
+vi.mock("../../../infrastructure/product-storage-client", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../../infrastructure/product-storage-client")>(),
+  getStoredProducts: mocks.getStoredProducts,
+  listStoredProducts: mocks.listStoredProducts,
+}));
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), "skill-panel-reads-"));
 const publicSkillsRoot = await fs.mkdtemp(path.join(os.tmpdir(), "skill-panel-public-"));
@@ -98,10 +113,8 @@ const skillName = (value: unknown) => {
   const parsed = runtimeSkillRefSchema.safeParse(value);
   return parsed.success ? parsed.data.name : undefined;
 };
-
-const previousQueryUrl = config.dataQuery.baseUrl;
-const fakeStorage = createFakeJavaProductStorage();
-let javaServer: Server;
+const NOW = "2026-12-11T00:00:00.000Z";
+const storedSkills = new Map<string, StoredProductRecord>();
 
 function installDomainSkill(
   name: string,
@@ -113,52 +126,50 @@ function installDomainSkill(
     { path: "SKILL.md", content: `---\nname: ${name}\ndescription: ${description}\n---\n${body}\n` },
     ...Object.entries(extraFiles).map(([filePath, content]) => ({ path: filePath, content })),
   ].sort((a, b) => (a.path < b.path ? -1 : 1));
-  return fakeStorage.seed({
+  const record: StoredProductRecord = {
     domainId: domain,
     kind: "SKILL",
     id: name,
     ownerId: "reader",
     name,
     status: "ACTIVE",
+    revision: 1,
+    storageVersion: "1",
+    createdAt: NOW,
+    updatedAt: NOW,
     definition: { files },
     references: [],
-  });
+  };
+  storedSkills.set(name, record);
+  return record;
 }
 
-beforeAll(async () => {
-  const app = express();
-  app.use(express.json({ limit: "25mb" }));
-  app.post("/internal/workbench-management/require", (req, res) => {
-    expect(req.body).toEqual({ domainId: domain, operationId: workbenchManagement.skillLibraryRead.id });
-    res.sendStatus(204);
-  });
-  app.post("/authorization/objects/decide-batch", (req, res) => {
-    const { requests } = req.body as { requests: unknown[] };
-    res.json({ decisions: requests.map(() => ({ allowed: true })) });
-  });
-  fakeStorage.mount(app, { token: "test-service-token" });
-  javaServer = app.listen(0, "127.0.0.1");
-  await once(javaServer, "listening");
-  config.dataQuery.baseUrl = `http://127.0.0.1:${(javaServer.address() as AddressInfo).port}`;
-});
-
 afterAll(async () => {
-  config.dataQuery.baseUrl = previousQueryUrl;
-  javaServer.closeAllConnections();
-  await new Promise<void>(resolve => javaServer.close(() => resolve()));
   await fs.rm(root, { recursive: true, force: true });
   await fs.rm(publicSkillsRoot, { recursive: true, force: true });
 });
+
 beforeEach(() => {
-  fakeStorage.clear();
-  vi.stubEnv("ONTOMATO_QUERY_SERVICE_TOKEN", "test-service-token");
-});
-afterEach(() => {
-  vi.unstubAllEnvs();
+  storedSkills.clear();
+  mocks.assertManagement.mockReset().mockImplementation(async (operation: { id: string }, target: { domainId: string }) => {
+    expect(target.domainId).toBe(domain);
+    expect(operation.id).toBe(workbenchManagement.skillLibraryRead.id);
+  });
+  mocks.decideObjects.mockReset().mockImplementation(async (requests: unknown[]) =>
+    requests.map(() => ({ allowed: true })));
+  mocks.getStoredProducts.mockReset().mockImplementation(async (_d: string, _k: string, ids: readonly string[]) =>
+    new Map(ids.flatMap(id => {
+      const record = storedSkills.get(id);
+      return record ? [[id, record] as const] : [];
+    })));
+  mocks.listStoredProducts.mockReset().mockImplementation(async () => {
+    const items = [...storedSkills.values()];
+    return { items, total: items.length };
+  });
 });
 
 it("answers the reader's visible catalogue using SKILL.md H1 headings and ontoplato.json selectionScope", async () => {
-  await installDomainSkill("domain-helper", "A domain skill package");
+  installDomainSkill("domain-helper", "A domain skill package");
 
   const catalogue = await createSkillReadAdapter(owner, credentials).options();
 
@@ -189,7 +200,7 @@ it("answers the reader's visible catalogue using SKILL.md H1 headings and ontopl
 });
 
 it("names each held value in its submitted order, repeating duplicates item by item", async () => {
-  await installDomainSkill("domain-helper", "A domain skill package");
+  installDomainSkill("domain-helper", "A domain skill package");
   const ghost: RuntimeSkillRef = { namespace: { kind: "domain", domainId: domain }, name: "ghost-skill" };
 
   const resolved = await createSkillReadAdapter(owner, credentials)
@@ -239,12 +250,12 @@ it("resolves skills reserved for system agents as available when they are a syst
 });
 
 it("answers unreadable, missing, and removed skills with the same generalized label and no private names", async () => {
-  await installDomainSkill("gone-skill", "A skill about to disappear");
+  installDomainSkill("gone-skill", "A skill about to disappear");
   const removed: RuntimeSkillRef = { namespace: { kind: "domain", domainId: domain }, name: "gone-skill" };
   const adapter = createSkillReadAdapter(owner, credentials);
   expect((await adapter.options()).options.some(option => option.primaryKey === runtimeSkillKey(removed))).toBe(true);
 
-  fakeStorage.deleteRaw(domain, "SKILL", "gone-skill");
+  storedSkills.delete("gone-skill");
   const foreign: RuntimeSkillRef = { namespace: { kind: "domain", domainId: "another-domain" }, name: "gone-skill" };
   const missing: RuntimeSkillRef = { namespace: { kind: "domain", domainId: domain }, name: "ghost-skill" };
 

@@ -1198,7 +1198,7 @@ it("uses only the admitted personal owner and directory facts for the workspace 
   const id = "11111111-1111-4111-8111-111111111111";
   const hiddenId = "22222222-2222-4222-8222-222222222222";
   const panelId = "hidden-home";
-  const listStoredSpy = vi.spyOn(storageClient, "listStoredProducts").mockResolvedValue({ items: [], total: 0, nextCursor: null });
+  const listStoredSpy = vi.spyOn(storageClient, "listStoredProducts").mockResolvedValue({ items: [], total: 0 });
   const channelAgents = vi.spyOn(assistantStore, "channelAgents").mockResolvedValue([id, hiddenId].map(agentId => ({
     id: agentId, domain_id: viewer.domainId, owner_id: "other", kind: "custom", name: "Directory agent",
     description: "", enabled: true, icon: null, application_id: "agents", model_selection: { modelId: null }, skills: [] as RuntimeSkillRef[],
@@ -1292,7 +1292,7 @@ it("reads registered gallery sources by category and preserves favorites orderin
   const { assistantStore } = await import("../../assistant/store");
   const { platformHomeStore } = await import("../../platform-home/store");
   const storageClient = await import("../../../infrastructure/product-storage-client");
-  const listStoredSpy = vi.spyOn(storageClient, "listStoredProducts").mockResolvedValue({ items: [], total: 0, nextCursor: null });
+  const listStoredSpy = vi.spyOn(storageClient, "listStoredProducts").mockResolvedValue({ items: [], total: 0 });
   const prefs = vi.spyOn(platformHomeStore, "preferences");
   const allowed = "11111111-1111-4111-8111-111111111111";
   const denied = "22222222-2222-4222-8222-222222222222";
@@ -1666,7 +1666,6 @@ it("counts Node-owned components only using the second call's visibility range",
   const listStoredSpy = vi.spyOn(storageClient, "listStoredProducts").mockResolvedValue({
     items: [],
     total: 2,
-    nextCursor: null,
   });
   mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry }] });
   mocks.resolve.mockResolvedValueOnce({ inputs: {}, projection: {} });
@@ -3260,23 +3259,23 @@ it("reads registered product panel and projection contents with their original v
     frames: [],
     panels: [
       { domainId: viewer.domainId, id: parent.id, name: parent.id, builtin: false },
-      { domainId: viewer.domainId, id: editable.id, name: "Editable child", builtin: false },
     ],
     projections: [],
     objectDetails: [],
     components: [],
     agents: [],
+    hiddenCounts: { panels: 1, projections: 0, components: 0, agents: 0 },
   });
   const listStoredSpy = vi.spyOn(storageClient, "listStoredProducts").mockImplementation(async req => {
     expect(req.domainId).toBe(viewer.domainId);
-    if (req.kind === "OBJECT_DETAIL") return { items: [], total: 0, nextCursor: null };
+    if (req.kind === "OBJECT_DETAIL") return { items: [], total: 0 };
     const source = req.kind === "PROJECTION"
       ? [proj, { ...proj, id: "projection-hidden" }]
       : [parent, editable, broken];
     const items = source
       .filter(r => (!req.ids || req.ids.includes(r.id)) && (!req.ownerIds || req.ownerIds.includes(r.ownerId)))
       .map(r => toRecord(req.kind as "PANEL" | "PROJECTION", r));
-    return { items, total: items.length, nextCursor: null };
+    return { items, total: items.length };
   });
   const query = vi.fn(async (sql: string) => {
     if (sql.includes("user_preferences")) return { rows: [] };
@@ -3392,11 +3391,12 @@ it("uses registered catalogue owner facts for drafts, grants, record sharing and
   const readUsedBySpy = vi.spyOn(storageClient, "readStoredProductUsedBy").mockResolvedValue({
     applications: [],
     frames: [],
-    panels: [{ domainId: viewer.domainId, id: parent.id, name: parent.id, builtin: false }],
+    panels: [],
     projections: [],
     objectDetails: [],
     components: [],
     agents: [],
+    hiddenCounts: { panels: 1, projections: 0, components: 0, agents: 0 },
   });
   const listStoredSpy = vi.spyOn(storageClient, "listStoredProducts").mockImplementation(async req => {
     expect(req.domainId).toBe(viewer.domainId);
@@ -3408,10 +3408,9 @@ it("uses registered catalogue owner facts for drafts, grants, record sharing and
           definition: parent.definition, createdAt: time.toISOString(), updatedAt: time.toISOString(),
         }],
         total: 1,
-        nextCursor: null,
       };
     }
-    return { items: [], total: 0, nextCursor: null };
+    return { items: [], total: 0 };
   });
   const query = vi.fn(async (sql: string) => {
     if (sql.includes("user_preferences")) return { rows: [] };

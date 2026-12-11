@@ -7,7 +7,6 @@ import type {
 import { productPanelInputSchema, productProjectionInputSchema } from "@ontomato/contracts/product-panels";
 import { BUILTIN_PRODUCT_ID_PREFIX } from "@ontomato/contracts/product-record-id";
 import {
-  extractDomainComponentReferenceEdges,
   extractObjectDetailReferenceEdges,
   extractPanelReferenceEdges,
   extractProjectionReferenceEdges,
@@ -147,7 +146,7 @@ function validateAndBuildItem(
     ? extractPanelReferenceEdges(definition)
     : kind === "PROJECTION"
       ? extractProjectionReferenceEdges(definition)
-      : extractDomainComponentReferenceEdges(definition);
+      : [];
 
   return {
     domainId: row.domain_id,

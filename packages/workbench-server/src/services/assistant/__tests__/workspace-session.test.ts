@@ -12,7 +12,7 @@ vi.mock("../../../infrastructure/postgres-transaction", () => ({
 }));
 vi.mock("../../agent-host/session-claim", () => ({ lockSessionClaim: async () => {}, assertUnclaimedSession: async () => {} }));
 vi.mock("../authorization", () => ({ requireAgent: mocks.grant }));
-vi.mock("../../../core/skills/registry/manager", () => ({ skillRegistryManager: {} }));
+vi.mock("../../skills/registry-manager", () => ({ skillRegistryManager: {} }));
 
 const owner = { domainId: "domain", userId: "owner" };
 const credentials = { token: "user-token", locale: "en" };
