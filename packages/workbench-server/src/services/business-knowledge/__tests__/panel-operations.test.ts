@@ -134,7 +134,7 @@ import { dispatchHumanPanelOperation, prepareHumanPanelOperation } from "../../p
 const approvedReason = "This business knowledge entry is already approved.";
 const missingReason = "Business knowledge does not exist or has been deleted.";
 const ownerPath = "/internal/panel/business-knowledge";
-const editPath = "/admin/editBussinessKnowledge";
+const approvePath = `${ownerPath}/approve`;
 const deletePath = "/admin/delBussinessKnowledge";
 const saveId = `${BUSINESS_KNOWLEDGE}.save`;
 
@@ -184,7 +184,7 @@ describe("business knowledge owner declarations", () => {
     const { host, sent } = hostWith((path, init) => {
       expect(path.endsWith(ownerPath + "/save")).toBe(true);
       const { target: writeTarget } = JSON.parse(String(init.body));
-      return Response.json({ success: true, data: writeTarget.kind === "draft" ? { id: "k-new" } : {} });
+      return Response.json({ kind: "success", data: writeTarget.kind === "draft" ? { id: "k-new" } : {} });
     });
 
     expect(await operation.execute(host, draft, { values }, "create")).toMatchObject({
@@ -194,13 +194,23 @@ describe("business knowledge owner declarations", () => {
     expect(await operation.execute(host, target, input, "update")).toEqual(successFor("k-1"));
     expect(sent.map(item => JSON.parse(String(item.init.body)))).toEqual([{ target: draft, input: { values } }, { target, input }]);
 
-    const refused = hostWith(() => Response.json({ success: false, code: "KNOWLEDGE_SAVE_REFUSED", message: "Content is required" }));
+    const refused = hostWith(() => Response.json({ kind: "refusal", code: "KNOWLEDGE_SAVE_REFUSED", message: "Content is required" }));
     expect(await operation.execute(refused.host, target, { values }, "refused")).toEqual({
       kind: "refusal", code: "KNOWLEDGE_SAVE_REFUSED", message: "Content is required",
     });
-    const mismatch = hostWith(() => Response.json({ success: false, code: "TARGET_ID_MISMATCH", message: "The values name another entry" }, { status: 400 }));
-    await expect(operation.execute(mismatch.host, target, { values }, "mismatch")).rejects.toMatchObject({
-      status: 400, code: "TARGET_ID_MISMATCH", message: "The values name another entry",
+    const fieldRefused = hostWith(() => Response.json({
+      kind: "refusal", code: "KNOWLEDGE_TITLE_TOO_LONG", message: "At most 500 characters.",
+      errors: [{ field: "/knowledgeTitle", code: "value_too_long", message: "At most 500 characters." }],
+    }));
+    expect(await operation.execute(fieldRefused.host, target, { values }, "field-refused")).toEqual({
+      kind: "refusal", code: "KNOWLEDGE_TITLE_TOO_LONG", message: "At most 500 characters.",
+      errors: [{ field: "/knowledgeTitle", code: "value_too_long", message: "At most 500 characters." }],
+    });
+    const mismatch = hostWith(() => Response.json({
+      kind: "refusal", code: "TARGET_ID_MISMATCH", message: "The values name another entry",
+    }, { status: 400 }));
+    expect(await operation.execute(mismatch.host, target, { values }, "mismatch")).toEqual({
+      kind: "refusal", code: "TARGET_ID_MISMATCH", message: "The values name another entry",
     });
   });
 
@@ -213,46 +223,33 @@ describe("business knowledge owner declarations", () => {
     expect(refusals).toEqual([undefined, { reason: approvedReason }, { reason: missingReason }]);
   });
 
-  it("prepares approval once and preserves results when an individual write refuses or has no answer", async () => {
+  it("approves each entry in one owner request and preserves refusals and unknown outcomes", async () => {
     const operation = batchAction(APPROVE_KNOWLEDGE);
     const calls = callsFor("k-1", "k-2", "k-3", "k-4");
-    const approvedBody = { ...entry, status: 1, submission: { sessionId: "session", runId: "run", quote: "Evidence", extension: 2 } };
     const { host, sent } = hostWith((path, init) => {
-      if (path.endsWith(ownerPath + "/prepare-approval")) return Response.json({ success: true, data: [
-        { body: approvedBody }, { refusal: { code: "KNOWLEDGE_APPROVE_REFUSED", message: approvedReason } },
-        { body: { ...approvedBody, knowledgeID: "k-3" } }, { body: { ...approvedBody, knowledgeID: "k-4" } },
-      ] });
-      expect(path.endsWith(editPath)).toBe(true);
-      const { knowledgeID } = JSON.parse(String(init.body));
-      if (knowledgeID === "k-3") return Response.json({ success: false, message: "The owner refused k-3" });
-      if (knowledgeID === "k-4") return Response.json({ message: "Owner unavailable" }, { status: 503 });
-      return Response.json({ success: true });
+      expect(path.endsWith(approvePath)).toBe(true);
+      const { target: callTarget } = JSON.parse(String(init.body));
+      if (callTarget.primaryKey === "k-2") return Response.json({
+        kind: "refusal", code: "KNOWLEDGE_APPROVE_REFUSED", message: approvedReason,
+      });
+      if (callTarget.primaryKey === "k-3") return Response.json({
+        kind: "refusal", code: "KNOWLEDGE_APPROVE_REFUSED", message: "The owner refused k-3",
+      });
+      if (callTarget.primaryKey === "k-4") return Response.json({ message: "Owner unavailable" }, { status: 503 });
+      return Response.json({ kind: "success", data: {} });
     });
 
-    expect(await operation.executeBatch(host, calls, "batch")).toEqual({
+    const outcome = await operation.executeBatch(host, calls, "batch");
+    expect(outcome).toMatchObject({
       kind: "batch",
       items: [
-        successFor("k-1"),
-        { kind: "refusal", code: "KNOWLEDGE_APPROVE_REFUSED", message: approvedReason },
-        { kind: "refusal", code: "KNOWLEDGE_APPROVE_REFUSED", message: "The owner refused k-3" },
-        { kind: "unknown", message: `Owner request failed: ${editPath}` },
-      ].map((outcome, index) => ({
-        target: { objectType: BUSINESS_KNOWLEDGE, primaryKey: calls[index].target.primaryKey }, outcome,
-      })),
+        { target: { objectType: BUSINESS_KNOWLEDGE, primaryKey: "k-1" }, outcome: successFor("k-1") },
+        { target: { objectType: BUSINESS_KNOWLEDGE, primaryKey: "k-2" }, outcome: { kind: "refusal", code: "KNOWLEDGE_APPROVE_REFUSED", message: approvedReason } },
+        { target: { objectType: BUSINESS_KNOWLEDGE, primaryKey: "k-3" }, outcome: { kind: "refusal", code: "KNOWLEDGE_APPROVE_REFUSED", message: "The owner refused k-3" } },
+        { target: { objectType: BUSINESS_KNOWLEDGE, primaryKey: "k-4" }, outcome: { kind: "unknown", message: expect.any(String) } },
+      ],
     });
-    expect(sent.map(({ init }) => JSON.parse(String(init.body)))).toEqual([
-      { calls }, approvedBody, { ...approvedBody, knowledgeID: "k-3" }, { ...approvedBody, knowledgeID: "k-4" },
-    ]);
-  });
-
-  it.each([
-    [{ success: false, message: "This domain has no knowledge" }, { status: 404, message: "This domain has no knowledge", code: "KNOWLEDGE_UNAVAILABLE" }],
-    [{ success: true, data: [{ body: entry }] }, { name: "ZodError" }],
-    [{ success: true, data: [{ body: entry }, { refusal: "wrong shape" }] }, { name: "ZodError" }],
-  ])("stops the whole batch before writing after a failed or incomplete preparation", async (reply, error) => {
-    const { host, sent } = hostWith(() => Response.json(reply));
-    await expect(batchAction(APPROVE_KNOWLEDGE).executeBatch(host, callsFor("k-1", "k-2"), "batch")).rejects.toMatchObject(error);
-    expect(sent.map(item => item.path)).toEqual([`/api/data-query${ownerPath}/prepare-approval`]);
+    expect(sent.map(({ init }) => JSON.parse(String(init.body)))).toEqual(calls);
   });
 
   it("reads a target label and confirms deletion with the owner's complete impact", async () => {
@@ -292,30 +289,32 @@ describe("business knowledge owner declarations", () => {
     const refused = { status, message, code: "KNOWLEDGE_UNAVAILABLE" };
     const calls = callsFor("k-1", "k-2");
     await expect(batchAction(APPROVE_KNOWLEDGE).targetLabel(host, target)).rejects.toMatchObject(refused);
-    await expect(batchAction(APPROVE_KNOWLEDGE).executeBatch(host, calls, "batch")).rejects.toMatchObject(refused);
     await expect(batchAction(DELETE_KNOWLEDGE).inspectImpact?.inspect(host, calls)).rejects.toMatchObject(refused);
     expect(sent.map(({ path }) => path)).toEqual([
       `/api/data-query${ownerPath}/record`,
-      `/api/data-query${ownerPath}/prepare-approval`,
       `/api/data-query${ownerPath}/inspect-delete`,
     ]);
   });
 
-  it("sends the original delete requests, retaining each refusal and transport failure", async () => {
+  it("sends the original delete requests, distinguishing coded refusals from uncoded failures and transport errors", async () => {
     const { host, sent } = hostWith((path, init) => {
       expect(path.endsWith(deletePath)).toBe(true);
       const { knowledgeID } = JSON.parse(String(init.body));
-      if (knowledgeID === "k-2") return Response.json({ success: false, message: "The owner refused k-2" });
-      if (knowledgeID === "k-3") return Response.json({}, { status: 503 });
+      if (knowledgeID === "k-2") return Response.json({
+        success: false, code: "KNOWLEDGE_UNAVAILABLE", message: "Business knowledge not found in the current domain",
+      });
+      if (knowledgeID === "k-3") return Response.json({ success: false, message: "The owner failed k-3" });
+      if (knowledgeID === "k-4") return Response.json({}, { status: 503 });
       return Response.json({ success: true });
     });
-    const calls = callsFor("k-1", "k-2", "k-3");
+    const calls = callsFor("k-1", "k-2", "k-3", "k-4");
     const first = successFor("k-1");
     expect(await batchAction(DELETE_KNOWLEDGE).executeBatch(host, calls, "batch")).toEqual({
       kind: "batch",
       items: [
         { ...first, affected: { ...first.affected, removed: first.affected.objects } },
-        { kind: "refusal", code: "KNOWLEDGE_DELETE_REFUSED", message: "The owner refused k-2" },
+        { kind: "refusal", code: "KNOWLEDGE_UNAVAILABLE", message: "Business knowledge not found in the current domain" },
+        { kind: "failure", code: "KNOWLEDGE_DELETE_REFUSED", message: "The owner failed k-3" },
         { kind: "unknown", message: `Owner request failed: ${deletePath}` },
       ].map((outcome, index) => ({
         target: { objectType: BUSINESS_KNOWLEDGE, primaryKey: calls[index].target.primaryKey }, outcome,
@@ -346,26 +345,28 @@ describe("business knowledge through panel dispatch", () => {
       if (targetUrl.endsWith(ownerPath + "/record")) {
         return Response.json({ success: true, data: { label: entries[String(body.id)].knowledgeTitle } });
       }
-      if (targetUrl.endsWith(ownerPath + "/prepare-approval")) {
-        const calls = body.calls as ReturnType<typeof callsFor>;
-        return Response.json({ success: true, data: calls.map(({ target }) => {
-          const entry = entries[target.primaryKey];
-          return entry.status === 1
-            ? { refusal: { code: "KNOWLEDGE_APPROVE_REFUSED", message: approvedReason } }
-            : { body: { ...entry, status: 1 } };
-        }) });
-      }
-      if (targetUrl.endsWith("/admin/editBussinessKnowledge")) {
-        return Response.json({ success: true });
+      if (targetUrl.endsWith(approvePath)) {
+        const callTarget = body.target as { primaryKey: string };
+        const record = entries[callTarget.primaryKey];
+        if (!record) {
+          return Response.json({
+            kind: "refusal", code: "KNOWLEDGE_APPROVE_REFUSED",
+            message: `Business knowledge ${callTarget.primaryKey} is not in this domain`,
+          });
+        }
+        if (record.status === 1) {
+          return Response.json({ kind: "refusal", code: "KNOWLEDGE_APPROVE_REFUSED", message: approvedReason });
+        }
+        return Response.json({ kind: "success", data: {} });
       }
       throw new Error(`Unexpected fetch URL: ${targetUrl}`);
     }));
     return sent;
   }
 
-  it("keeps the owner target mismatch message on the intent's unknown receipt", async () => {
+  it("keeps the owner target mismatch refusal on the intent receipt", async () => {
     const send = vi.fn(async () => Response.json({
-      success: false, code: "TARGET_ID_MISMATCH", message: "The values name another entry",
+      kind: "refusal", code: "TARGET_ID_MISMATCH", message: "The values name another entry",
     }, { status: 400 }));
     vi.stubGlobal("fetch", send);
     const prepared = await prepareHumanPanelOperation(actor.owner, actor.credentials, {
@@ -374,7 +375,7 @@ describe("business knowledge through panel dispatch", () => {
     });
     expect(await dispatchHumanPanelOperation(actor.owner, actor.credentials, prepared.intentId)).toEqual({
       kind: "dispatched", intentId: prepared.intentId,
-      outcome: { kind: "unknown", message: "The values name another entry" },
+      outcome: { kind: "refusal", code: "TARGET_ID_MISMATCH", message: "The values name another entry" },
     });
     expect(send).toHaveBeenCalledTimes(1);
     expect(dispatchState.invalidatedTargets).toHaveLength(0);
@@ -434,12 +435,15 @@ describe("business knowledge through panel dispatch", () => {
     });
 
     expect(new Set(javaReads.sources.map(source => JSON.stringify(source)))).toEqual(new Set([JSON.stringify({ kind: "direct" })]));
-    const edits = sent.filter(item => item.url.endsWith("/admin/editBussinessKnowledge"));
-    expect(edits).toHaveLength(1);
-    expect(edits[0]?.body).toEqual({ ...pending, status: 1 });
+    const approvals = sent.filter(item => item.url.endsWith(approvePath));
+    expect(approvals).toHaveLength(1);
+    expect(approvals[0]?.body).toEqual({
+      target: { kind: "object", objectType: BUSINESS_KNOWLEDGE, primaryKey: "k-1" },
+      input: {},
+    });
   });
 
-  it("returns all skipped without calling editBussinessKnowledge when every entry is already approved", async () => {
+  it("returns all skipped without calling approve when every entry is already approved", async () => {
     const approvedA = { ...entry, knowledgeID: "k-1", knowledgeTitle: "Approved A", status: 1 };
     const approvedB = { ...entry, knowledgeID: "k-2", knowledgeTitle: "Approved B", status: 1 };
     const sent = stubOwnerFetch({ "k-1": approvedA, "k-2": approvedB });
@@ -478,7 +482,7 @@ describe("business knowledge through panel dispatch", () => {
         ],
       },
     });
-    expect(sent.filter(item => item.url.endsWith("/admin/editBussinessKnowledge"))).toHaveLength(0);
+    expect(sent.filter(item => item.url.endsWith(approvePath))).toHaveLength(0);
     expect(dispatchState.invalidatedTargets).toHaveLength(0);
   });
 
@@ -503,6 +507,6 @@ describe("business knowledge through panel dispatch", () => {
         message: approvedReason,
       },
     });
-    expect(sent.filter(item => item.url.endsWith("/admin/editBussinessKnowledge"))).toHaveLength(0);
+    expect(sent.filter(item => item.url.endsWith(approvePath))).toHaveLength(1);
   });
 });

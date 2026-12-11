@@ -237,8 +237,8 @@ POST /function/save	login-or-service-token	handler-owned
 POST /internal/agent-execution/prepare-setting	login-or-service-token	service-token
 POST /internal/agent-execution/resolve	login-or-service-token	service-token
 POST /internal/agent-execution/validate-setting	login-or-service-token	service-token
+POST /internal/panel/business-knowledge/approve	login-or-service-token	domain-operation:business-knowledge.change
 POST /internal/panel/business-knowledge/inspect-delete	login-or-service-token	domain-operation:business-knowledge.read
-POST /internal/panel/business-knowledge/prepare-approval	login-or-service-token	domain-operation:business-knowledge.read
 POST /internal/panel/business-knowledge/record	login-or-service-token	domain-operation:business-knowledge.read
 POST /internal/panel/business-knowledge/save	login-or-service-token	domain-operation:business-knowledge.change
 POST /internal/panel/function/delete/inspect	login-or-service-token	handler-owned

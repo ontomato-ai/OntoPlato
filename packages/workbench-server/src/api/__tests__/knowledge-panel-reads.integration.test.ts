@@ -451,7 +451,12 @@ beforeAll(async () => {
   app.post(ownerPath + "/save", (req, res) => {
     expect(req.header("tk")).toBe("knowledge-reader");
     ownerWrites.push({ path: ownerPath + "/save", body: req.body });
-    res.json({ success: true, data: {} });
+    res.json({ kind: "success", data: {} });
+  });
+  app.post(ownerPath + "/approve", (req, res) => {
+    expect(req.header("tk")).toBe("knowledge-reader");
+    ownerWrites.push({ path: ownerPath + "/approve", body: req.body });
+    res.json({ kind: "success", data: {} });
   });
   app.post("/admin/bussinessKnowledge/form", (req, res) => {
     expect(req.header("tk")).toBe("knowledge-reader");
