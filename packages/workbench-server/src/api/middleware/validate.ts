@@ -1,6 +1,8 @@
 import { Request, Response, NextFunction } from "express";
 import { z } from "zod";
 import { tApp } from "../../i18n";
+import { HttpError } from "../../utils/errors";
+import { sendError } from "../../utils/http-error-response";
 
 interface ValidationErrorDetail {
   field: string;
@@ -22,11 +24,11 @@ export function validateBody(schema: z.ZodTypeAny) {
   return (req: Request, res: Response, next: NextFunction): void => {
     const result = schema.safeParse(req.body);
     if (!result.success) {
-      res.status(400).json({
-        success: false,
-        error: tApp("foundation.validation.body"),
-        details: formatZodErrors(result.error),
-      });
+      sendError(
+        res,
+        new HttpError(400, tApp("foundation.validation.body"), "VALIDATION_ERROR", formatZodErrors(result.error)),
+        400,
+      );
       return;
     }
     req.body = result.data;
@@ -42,11 +44,11 @@ export function validateQuery(schema: z.ZodTypeAny) {
   return (req: Request, res: Response, next: NextFunction): void => {
     const result = schema.safeParse(req.query);
     if (!result.success) {
-      res.status(400).json({
-        success: false,
-        error: tApp("foundation.validation.query"),
-        details: formatZodErrors(result.error),
-      });
+      sendError(
+        res,
+        new HttpError(400, tApp("foundation.validation.query"), "VALIDATION_ERROR", formatZodErrors(result.error)),
+        400,
+      );
       return;
     }
     req.query = result.data as any;
@@ -62,11 +64,11 @@ export function validateParams(schema: z.ZodTypeAny) {
   return (req: Request, res: Response, next: NextFunction): void => {
     const result = schema.safeParse(req.params);
     if (!result.success) {
-      res.status(400).json({
-        success: false,
-        error: tApp("foundation.validation.params"),
-        details: formatZodErrors(result.error),
-      });
+      sendError(
+        res,
+        new HttpError(400, tApp("foundation.validation.params"), "VALIDATION_ERROR", formatZodErrors(result.error)),
+        400,
+      );
       return;
     }
     req.params = result.data as any;

@@ -1,3 +1,4 @@
+import { parsePlatformErrorBody, type PlatformErrorBody } from "@ontomato/contracts/error-body";
 import type { HttpErrorResponse } from "@ontomato/contracts/http";
 import { workbenchI18n } from "../i18n";
 import { workbenchAuth } from "./auth";
@@ -57,7 +58,15 @@ export class ApiRequestError extends Error {
 
   get code(): string | undefined {
     const nested = this.payload.error;
-    return this.payload.code ?? (nested && typeof nested === "object" && "code" in nested && typeof nested.code === "string" ? nested.code : undefined);
+    return this.problem?.code ?? this.payload.code ?? (nested && typeof nested === "object" && "code" in nested && typeof nested.code === "string" ? nested.code : undefined);
+  }
+
+  /** Unified error body contract when provided by the Workbench boundary. */
+  get problem(): PlatformErrorBody | undefined {
+    const direct = parsePlatformErrorBody(this.payload.problem);
+    if (direct) return direct;
+    const topLevel = parsePlatformErrorBody(this.payload);
+    return topLevel ?? undefined;
   }
 }
 
