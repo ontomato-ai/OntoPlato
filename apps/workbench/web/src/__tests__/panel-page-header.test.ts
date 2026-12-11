@@ -401,6 +401,257 @@ describe("ObjectForm + usePanelFormDraft + PageHeader integration", () => {
       mountResult.dispose();
     }
   });
+
+  it("hides header Save when a clean form is hidden on another tab (v-show), while preserving Unsaved/Discard when dirty", async () => {
+    const storedValues = { name: "Customer", desc: "Initial description" };
+    const formProjection: DirectProjection = {
+      ...baseRecord,
+      id: "object-form-tabbed-visibility",
+      name: "Object form",
+      componentId: "@ontomato/sdk:ObjectForm",
+      inputs: { app: { kind: "object", objectType: FUNCTION }, values: { kind: "json" }, changedField: { kind: "scalar", type: "string" } },
+      outputs: {},
+      config: { actions: "none" },
+      data: {
+        form: {
+          source: { object: { input: "app" } },
+          read: "form",
+          params: { values: { input: "values" }, changedField: { input: "changedField" } },
+        },
+      },
+      operations: {
+        save: { operation: { kind: "PlatformOperation", id: `${FUNCTION}.save` }, target: { input: "app" } },
+      },
+    };
+    const manifest: DirectPanelManifest = {
+      state: { selected: { type: { kind: "object", objectType: FUNCTION }, personal: false, deepLink: true, external: false } },
+      members: { form: { target: { projectionId: formProjection.id }, inputs: { app: { state: "selected" } } } },
+    };
+
+    const mountResult = mountDirectPanel({
+      manifest,
+      run: directRun({
+        pageKey: "objects",
+        url: () => "/objects",
+        label: () => "Objects",
+        initial: { selected: { className: FUNCTION, primaryKey: "Customer" } },
+      }),
+      messages: {},
+      locale: ref("en"),
+      defaultLocale: "en",
+      requests: { request: async () => Response.json({ projection: formProjection }) },
+      use: { applicationId: "app", useId: "objects" },
+      expandPageComposer: noOperations.expandPageComposer,
+      navigate: noOperations.navigate,
+      nested: noOperations.nested,
+      confirmOperation: async (preparation) => ({
+        decision: "confirm",
+        response: {
+          kind: "dispatched",
+          intentId: preparation.intentId,
+          outcome: { kind: "success", data: { primaryKey: "Customer" }, affected: { objects: [], objectTypes: [] } },
+        },
+      }),
+      read: async (request): Promise<ProductPanelReadResponse> =>
+        request.operations
+          ? { status: "ready", value: { save: saveDescriptor } as never }
+          : { status: "ready", value: { fields, values: { ...storedValues }, errors: [], revision: 1, save: formSaveMeta } as never },
+    });
+
+    const element = document.createElement("div");
+    document.body.append(element);
+    const activeTab = ref<"definition" | "permissions">("definition");
+
+    const Page = defineComponent({
+      setup() {
+        const draft = usePanelFormDraft("form");
+        return () => h("div", [
+          h(PageHeader, { backLabel: "Back", title: "Customer", draft: draft.value }),
+          h("div", { style: activeTab.value === "definition" ? undefined : { display: "none" } }, [
+            mountResult.member("form"),
+          ]),
+          activeTab.value === "permissions" ? h("div", { class: "permissions-tab" }, "Permissions") : null,
+        ]);
+      },
+    });
+    const app = createApp({
+      setup() {
+        provide(panelContextKey, {
+          instance: mountResult.instance,
+          manifest,
+          t: (key: string) => key,
+          navigate: noOperations.navigate,
+          notify: () => {},
+        } as unknown as PanelContext);
+        return () => h(Page);
+      },
+    });
+    app.use(i18n()).use(ElementPlus).mount(element);
+
+    try {
+      await vi.waitFor(() => expect(element.querySelector('[data-field="/name"] input')).not.toBeNull());
+      const draftBox = () => element.querySelector(".sdk-page-header-draft");
+      const discardBtn = () => element.querySelector<HTMLButtonElement>(".sdk-page-header button.secondary");
+      const unsaved = () => element.querySelector(".sdk-page-header .sdk-page-header-unsaved")?.textContent?.trim() ?? null;
+
+      // Clean on definition tab: header shows disabled Save.
+      expect(draftBox()).not.toBeNull();
+
+      // Switch to permissions tab while clean: header hides Save completely.
+      activeTab.value = "permissions";
+      await vi.waitFor(() => expect(draftBox()).toBeNull());
+
+      // Switch back to definition tab: header shows Save again.
+      activeTab.value = "definition";
+      await vi.waitFor(() => expect(draftBox()).not.toBeNull());
+
+      // Edit a field, then switch to permissions tab: header keeps Unsaved indicator and Discard action.
+      const input = element.querySelector<HTMLInputElement>('[data-field="/name"] input')!;
+      input.value = "Customer Edited";
+      input.dispatchEvent(new Event("input"));
+      await vi.waitFor(() => expect(unsaved()).toBe("Unsaved changes"));
+
+      activeTab.value = "permissions";
+      await nextTick();
+      await vi.waitFor(() => expect(element.querySelector(".permissions-tab")).not.toBeNull());
+      expect(draftBox()).not.toBeNull();
+      expect(unsaved()).toBe("Unsaved changes");
+      expect(discardBtn()).not.toBeNull();
+
+      // Discard while still on permissions tab -> draft becomes clean and header hides draft bar immediately.
+      discardBtn()!.click();
+      await clickDialogButton("Discard");
+      await vi.waitFor(() => expect(draftBox()).toBeNull());
+    } finally {
+      app.unmount();
+      mountResult.dispose();
+    }
+  });
+
+  it("hides header Save on a grouped ObjectForm tab with no editable fields when clean, while keeping it when dirty", async () => {
+    const groupedFields: PanelFormField[] = [
+      { path: "/name", label: "Name", control: { kind: "text" }, valueSchema: {}, required: true, readOnly: false, section: "basics" },
+    ];
+    const formProjection: DirectProjection = {
+      ...baseRecord,
+      id: "object-form-grouped-visibility",
+      name: "Grouped object form",
+      componentId: "@ontomato/sdk:ObjectForm",
+      inputs: {
+        app: { kind: "object", objectType: FUNCTION },
+        values: { kind: "json" },
+        changedField: { kind: "scalar", type: "string" },
+      },
+      outputs: {},
+      config: {
+        actions: "none",
+        presentation: "tabs",
+        groups: [
+          { key: "basics", title: "Basics", sections: ["basics"] },
+          { key: "sharing", title: "Permissions", sections: ["execution"] },
+        ],
+      },
+      data: {
+        form: {
+          source: { object: { input: "app" } },
+          read: "form",
+          params: { values: { input: "values" }, changedField: { input: "changedField" } },
+        },
+      },
+      operations: {
+        save: { operation: { kind: "PlatformOperation", id: `${FUNCTION}.save` }, target: { input: "app" } },
+      },
+    };
+    const manifest: DirectPanelManifest = {
+      state: { selected: { type: { kind: "object", objectType: FUNCTION }, personal: false, deepLink: true, external: false } },
+      members: { form: { target: { projectionId: formProjection.id }, inputs: { app: { state: "selected" } } } },
+    };
+
+    const mountResult = mountDirectPanel({
+      manifest,
+      run: directRun({
+        pageKey: "objects",
+        url: () => "/objects",
+        label: () => "Objects",
+        initial: { selected: { className: FUNCTION, primaryKey: "Customer" } },
+      }),
+      messages: {},
+      locale: ref("en"),
+      defaultLocale: "en",
+      requests: { request: async () => Response.json({ projection: formProjection }) },
+      use: { applicationId: "app", useId: "objects" },
+      expandPageComposer: noOperations.expandPageComposer,
+      navigate: noOperations.navigate,
+      nested: noOperations.nested,
+      confirmOperation: async (preparation) => ({
+        decision: "confirm",
+        response: {
+          kind: "dispatched",
+          intentId: preparation.intentId,
+          outcome: { kind: "success", data: { primaryKey: "Customer" }, affected: { objects: [], objectTypes: [] } },
+        },
+      }),
+      read: async (request): Promise<ProductPanelReadResponse> =>
+        request.operations
+          ? { status: "ready", value: { save: saveDescriptor } as never }
+          : { status: "ready", value: { fields: groupedFields, values: { name: "Customer" }, errors: [], revision: 1, save: formSaveMeta } as never },
+    });
+
+    const element = document.createElement("div");
+    document.body.append(element);
+
+    const Page = defineComponent({
+      setup() {
+        const draft = usePanelFormDraft("form");
+        return () => h("div", [
+          h(PageHeader, { backLabel: "Back", title: "Customer", draft: draft.value }),
+          mountResult.member("form"),
+        ]);
+      },
+    });
+    const app = createApp({
+      setup() {
+        provide(panelContextKey, {
+          instance: mountResult.instance,
+          manifest,
+          t: (key: string) => key,
+          navigate: noOperations.navigate,
+          notify: () => {},
+        } as unknown as PanelContext);
+        return () => h(Page);
+      },
+    });
+    app.use(i18n()).use(ElementPlus).mount(element);
+
+    try {
+      await vi.waitFor(() => expect(element.querySelector('[data-field="/name"] input')).not.toBeNull());
+      const draftBox = () => element.querySelector(".sdk-page-header-draft");
+      const unsaved = () => element.querySelector(".sdk-page-header .sdk-page-header-unsaved")?.textContent?.trim() ?? null;
+      const tabBtn = (key: string) => element.querySelector<HTMLButtonElement>(`[data-form-tab="${key}"]`)!;
+
+      expect(draftBox()).not.toBeNull();
+
+      // Switch to sharing group (zero editable fields) while clean: header hides Save.
+      tabBtn("sharing").click();
+      await vi.waitFor(() => expect(draftBox()).toBeNull());
+
+      // Back to basics, edit name, switch to sharing: header preserves Unsaved / Discard.
+      tabBtn("basics").click();
+      await vi.waitFor(() => expect(element.querySelector('[data-field="/name"] input')).not.toBeNull());
+      const input = element.querySelector<HTMLInputElement>('[data-field="/name"] input')!;
+      input.value = "Customer Changed";
+      input.dispatchEvent(new Event("input"));
+      await vi.waitFor(() => expect(unsaved()).toBe("Unsaved changes"));
+
+      tabBtn("sharing").click();
+      await vi.waitFor(() => expect(element.querySelector('[data-form-group="sharing"]')).not.toBeNull());
+      expect(draftBox()).not.toBeNull();
+      expect(unsaved()).toBe("Unsaved changes");
+    } finally {
+      app.unmount();
+      mountResult.dispose();
+    }
+  });
 });
 
 describe("form-scoped usePanelBack across sibling forms in one panel", () => {
