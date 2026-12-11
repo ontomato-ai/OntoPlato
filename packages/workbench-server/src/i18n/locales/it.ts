@@ -1442,6 +1442,7 @@ export const it = {
   "panels.skill.importExists": "Esiste già una skill di nome {skill}.",
   "panels.skill.invalidPackage": "Questo file non è un pacchetto skill valido: {reason}",
   "panels.skill.export": "Esporta",
+  "panels.skill.downloadFile": "Scarica file",
   "panels.skill.deleted": "Skill «{name}» eliminata",
   "panels.confirmation.deleteSkillImpact": "Questa azione elimina la skill selezionata e rimuove i suoi riferimenti da {count} agente/i.",
   "panels.confirmation.overwriteSkillImpact": "La skill esistente {skill} verrà sostituita dal pacchetto caricato.",

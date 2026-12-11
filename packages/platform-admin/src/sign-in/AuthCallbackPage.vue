@@ -62,6 +62,9 @@ const ERROR_TEXT_KEYS: Record<string, string> = {
   DOMAIN_NOT_AUTHORIZED: "signIn.errorDomainNotAuthorized",
   CAPABILITY_DISABLED: "signIn.errorCapabilityDisabled",
   UPSTREAM_UNAVAILABLE: "signIn.errorUpstreamUnavailable",
+  PLUGIN_CALL_FAILED: "signIn.errorUpstreamUnavailable",
+  PLUGIN_TIMEOUT: "signIn.errorUpstreamUnavailable",
+  PLUGIN_BUSY: "signIn.errorUpstreamUnavailable",
 };
 
 onUnmounted(() => {

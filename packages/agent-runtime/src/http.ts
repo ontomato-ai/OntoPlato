@@ -198,6 +198,28 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
         );
     }),
   );
+  // Skill packages hold up to 20 MiB raw bytes encoded as Base64 (~26.7 MiB) plus JSON metadata.
+  app.post(
+    "/v1/skills",
+    express.json({ limit: "36mb" }),
+    route(async (req, res) => {
+      const { host } = identity(req);
+      const domain =
+        typeof req.headers["x-domain-id"] === "string"
+          ? req.headers["x-domain-id"]
+          : undefined;
+      if (domain) runtime.assertDomainNotDeleting?.(domain);
+      res
+        .status(201)
+        .json(
+          await runtime.registry.register(
+            host,
+            domain,
+            req.body,
+          ),
+        );
+    }),
+  );
   app.use(express.json({ limit: "32mb" }));
   app.use("/v1/workspaces", workspaceRouter(runtime, req => scope(req).scope));
   app.get("/v1/logs", route(async (req, res) => {
@@ -381,26 +403,6 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
         runtimeIdSchema.parse(req.params.id),
       );
       res.status(204).end();
-    }),
-  );
-  app.post(
-    "/v1/skills",
-    route(async (req, res) => {
-      const { host } = identity(req);
-      const domain =
-        typeof req.headers["x-domain-id"] === "string"
-          ? req.headers["x-domain-id"]
-          : undefined;
-      if (domain) runtime.assertDomainNotDeleting?.(domain);
-      res
-        .status(201)
-        .json(
-          await runtime.registry.register(
-            host,
-            domain,
-            req.body,
-          ),
-        );
     }),
   );
   app.get("/v1/history", route(async (req, res) => {

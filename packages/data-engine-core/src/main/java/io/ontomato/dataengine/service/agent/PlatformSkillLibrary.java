@@ -1,13 +1,13 @@
 package io.ontomato.dataengine.service.agent;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -27,6 +27,7 @@ import org.springframework.stereotype.Component;
 public class PlatformSkillLibrary {
   private static final Path CONTAINER_SKILLS_DIR = Path.of("/app/skills");
   private static final int MAX_ANCESTOR_LEVELS = 6;
+  private static final int MAX_PACKAGE_BYTES = 20 * 1024 * 1024;
 
   private final Path explicitRoot;
   private final String configuredDir;
@@ -98,8 +99,9 @@ public class PlatformSkillLibrary {
   }
 
   /**
-   * Recursively reads all regular UTF-8 files under {@code <skillsRoot>/<locale>/<name>} in stable
-   * lexicographic order, rejecting symbolic links and path traversal outside the skill directory.
+   * Recursively reads all regular files under {@code <skillsRoot>/<locale>/<name>} as canonical
+   * Base64-encoded raw bytes in stable lexicographic order, rejecting symbolic links, path
+   * traversal outside the skill directory, and packages exceeding 20 MiB raw bytes.
    */
   public List<Map<String, String>> readSkillFiles(String name, String language) {
     validateSkillName(name);
@@ -140,6 +142,7 @@ public class PlatformSkillLibrary {
     }
 
     List<Map<String, String>> files = new ArrayList<>();
+    long[] totalBytes = new long[] {0L};
     Path rootDir = skillDir;
     try {
       Files.walkFileTree(
@@ -177,7 +180,13 @@ public class PlatformSkillLibrary {
                   StreamSupport.stream(relative.spliterator(), false)
                       .map(Path::toString)
                       .collect(Collectors.joining("/"));
-              String content = Files.readString(file, StandardCharsets.UTF_8);
+              byte[] raw = Files.readAllBytes(file);
+              totalBytes[0] += raw.length;
+              if (totalBytes[0] > MAX_PACKAGE_BYTES) {
+                throw new IllegalStateException(
+                    "Platform skill package exceeds maximum size of " + MAX_PACKAGE_BYTES + " bytes: " + rootDir);
+              }
+              String content = Base64.getEncoder().encodeToString(raw);
               files.add(Map.of("path", relativePath, "content", content));
               return FileVisitResult.CONTINUE;
             }

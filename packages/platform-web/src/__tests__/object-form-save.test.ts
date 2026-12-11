@@ -9,7 +9,7 @@ import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import ReferenceChoice from "../../../apps-sdk/src/base/ReferenceChoice.vue";
 import ObjectForm from "../../../apps-sdk/src/base/ObjectForm.vue";
 import { panelContextKey, projectionKey, type PanelContext } from "@ontomato/panel-runtime/core/context";
-import { resolveFormSaveAnswer } from "@ontomato/panel-runtime/core/member-forms";
+import { isFormSurfacedError, resolveFormSaveAnswer } from "@ontomato/panel-runtime/core/member-forms";
 import { createPanelInstance, PanelConfirmationDeferred, PanelOperationDeferred, type PanelInstance, type PanelWriteResult } from "@ontomato/panel-runtime/core/instance";
 import { panelMemberKey, type PanelMemberContext } from "@ontomato/panel-runtime/core/member";
 import type { MemberOperationsState } from "@ontomato/panel-runtime/core/member-operations";
@@ -597,6 +597,120 @@ describe("ObjectForm save", () => {
       kind: "error",
       text: expect.stringMatching(/Unmounted Alpha.*Server refused/),
     });
+  });
+
+  it("shows each button-triggered save refusal in exactly one place (toast for top-level refusals with or without metadata details; footer only for structured details.problems)", async () => {
+    // 1. Top-level refusal without details -> top toast ONLY, never duplicated in form footer.
+    const plainTopLevel = openForm();
+    await flushPromises();
+    plainTopLevel.form.set("/name", "TopLevel Plain");
+    plainTopLevel.write.mockResolvedValueOnce({
+      decision: "confirm",
+      named: [],
+      response: {
+        kind: "dispatched",
+        intentId: "save-intent-plain",
+        outcome: {
+          kind: "refusal",
+          code: "INVALID_PANEL_REFERENCE",
+          message: "Panel 'missing-1' is not a current definition",
+        },
+      },
+    });
+    await plainTopLevel.wrapper.findAll(".sdk-owner-form-actions button").at(-1)!.trigger("click");
+    await flushPromises();
+    expect(plainTopLevel.notify).toHaveBeenCalledTimes(1);
+    expect(plainTopLevel.notify).toHaveBeenCalledWith({
+      kind: "error",
+      text: "Panel 'missing-1' is not a current definition",
+    });
+    expect(plainTopLevel.wrapper.find(".sdk-owner-form-refusal").exists()).toBe(false);
+    plainTopLevel.wrapper.unmount();
+
+    // 2. Top-level refusal carrying non-problems metadata details -> top toast ONLY, never duplicated in form footer.
+    const detailsTopLevel = openForm();
+    await flushPromises();
+    detailsTopLevel.form.set("/name", "TopLevel Details");
+    detailsTopLevel.write.mockResolvedValueOnce({
+      decision: "confirm",
+      named: [],
+      response: {
+        kind: "dispatched",
+        intentId: "save-intent-details",
+        outcome: {
+          kind: "refusal",
+          code: "INVALID_PANEL_REFERENCE",
+          message: "Panel 'usssi1' is not a current definition",
+          details: { panelId: "usssi1" },
+        },
+      },
+    });
+    await detailsTopLevel.wrapper.findAll(".sdk-owner-form-actions button").at(-1)!.trigger("click");
+    await flushPromises();
+    expect(detailsTopLevel.notify).toHaveBeenCalledTimes(1);
+    expect(detailsTopLevel.notify).toHaveBeenCalledWith({
+      kind: "error",
+      text: "Panel 'usssi1' is not a current definition",
+    });
+    expect(detailsTopLevel.wrapper.find(".sdk-owner-form-refusal").exists()).toBe(false);
+    detailsTopLevel.wrapper.unmount();
+
+    // 3. Structured details.problems refusal -> form footer alert ONLY, never duplicated as top toast.
+    const problemDetails = openForm();
+    await flushPromises();
+    problemDetails.form.set("/name", "Structured Problems");
+    problemDetails.write.mockResolvedValueOnce({
+      decision: "confirm",
+      named: [],
+      response: {
+        kind: "dispatched",
+        intentId: "save-intent-problems",
+        outcome: {
+          kind: "refusal",
+          code: "VALIDATION_FAILED",
+          message: "Configuration validation failed",
+          details: {
+            problems: [{ path: "entries[0].panelId", message: "Panel does not exist" }],
+          },
+        },
+      },
+    });
+    await problemDetails.wrapper.findAll(".sdk-owner-form-actions button").at(-1)!.trigger("click");
+    await flushPromises();
+    expect(problemDetails.notify).not.toHaveBeenCalled();
+    expect(problemDetails.wrapper.find(".sdk-owner-form-refusal").exists()).toBe(true);
+    expect(problemDetails.wrapper.find(".sdk-owner-form-refusal").text()).toContain("Panel does not exist");
+    problemDetails.wrapper.unmount();
+
+    // 4. `not-dispatched` response from save: surfaced once in form footer AND marked surfaced so wrapping
+    //    `operationDrafts` runners do not duplicate it beside OperationButton.
+    const notDispatchedMessage = "The confirmation expired before the save ran.";
+    const notDispatched = openForm();
+    await flushPromises();
+    notDispatched.form.set("/name", "Expired Confirmation");
+    notDispatched.write.mockResolvedValueOnce({
+      decision: "confirm",
+      named: [],
+      response: {
+        kind: "not-dispatched",
+        intentId: "save-intent-not-dispatched",
+        code: "CONFIRMATION_EXPIRED",
+        message: notDispatchedMessage,
+      },
+    });
+    let thrown: unknown;
+    try {
+      await notDispatched.forms.submit("form");
+    } catch (error) {
+      thrown = error;
+    }
+    await flushPromises();
+    expect(thrown).toBeInstanceOf(Error);
+    expect(isFormSurfacedError(thrown)).toBe(true);
+    expect(notDispatched.notify).not.toHaveBeenCalled();
+    expect(notDispatched.wrapper.find(".sdk-owner-form-refusal").exists()).toBe(true);
+    expect(notDispatched.wrapper.find(".sdk-owner-form-refusal").text()).toContain(notDispatchedMessage);
+    notDispatched.wrapper.unmount();
   });
 
   it("marks all non-hidden platform form fields read-only without Action copy when form.save is not admitted, and unlocks once admitted", async () => {

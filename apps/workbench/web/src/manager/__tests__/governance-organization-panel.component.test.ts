@@ -599,7 +599,7 @@ async function mountOrganizationPanel(options?: {
             } as never,
           };
         }
-        if (slot.endsWith("Form") || slot === "grantAccess") {
+        if (slot.endsWith("Form")) {
           const objType = slot.includes("Position")
             ? "platform:OrgPosition"
             : slot.includes("grant")

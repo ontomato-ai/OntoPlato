@@ -255,8 +255,14 @@ describe("migrateAgentsAndSkillsToJavaStorage", () => {
     expect(skill.references).toEqual([]);
     expect(skill.definition).toEqual({
       files: [
-        { path: "SKILL.md", content: "---\nname: custom-analyst\ndescription: Custom analyst skill\n---\n# Custom Analyst\n\nBody.\n" },
-        { path: "scripts/run.mjs", content: "export const ok = true;\n" },
+        {
+          path: "SKILL.md",
+          content: Buffer.from("---\nname: custom-analyst\ndescription: Custom analyst skill\n---\n# Custom Analyst\n\nBody.\n", "utf8").toString("base64"),
+        },
+        {
+          path: "scripts/run.mjs",
+          content: Buffer.from("export const ok = true;\n", "utf8").toString("base64"),
+        },
       ],
     });
 
@@ -294,13 +300,13 @@ describe("migrateAgentsAndSkillsToJavaStorage", () => {
     expect(pg.queries.some(q => q.params?.[0] === AGENTS_AND_SKILLS_MIGRATION_VERSION)).toBe(true);
   });
 
-  it("preserves damaged agent rows verbatim and archives unreadable/symlink/non-UTF-8/oversized skill packages to tar without migrating them", async () => {
+  it("preserves damaged agent rows verbatim, migrates binary-asset skills as base64, and archives non-UTF-8 SKILL.md/symlink/missing-md/oversized skills to tar", async () => {
     const domainSkillsDir = path.join(tempDir, "domain-skills");
     const backupsDir = path.join(tempDir, "backups");
     const domDir = path.join(domainSkillsDir, "dom-a");
     fs.mkdirSync(domDir, { recursive: true });
 
-    // 1. Valid skill (must migrate).
+    // 1. Valid skill with binary asset (must migrate verbatim as base64).
     const goodDir = path.join(domDir, "good-skill");
     fs.mkdirSync(goodDir, { recursive: true });
     fs.writeFileSync(
@@ -308,17 +314,14 @@ describe("migrateAgentsAndSkillsToJavaStorage", () => {
       "---\nname: good-skill\ndescription: Valid skill\n---\n# Good Skill\n",
       "utf8",
     );
+    const assetBytes = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0xff, 0xfe, 0x00]);
+    fs.writeFileSync(path.join(goodDir, "template.docx"), assetBytes);
 
-    // 2. Non-UTF-8 binary file inside skill (must NOT migrate, MUST archive verbatim).
-    const binaryDir = path.join(domDir, "binary-skill");
-    fs.mkdirSync(binaryDir, { recursive: true });
-    fs.writeFileSync(
-      path.join(binaryDir, "SKILL.md"),
-      "---\nname: binary-skill\ndescription: Binary skill\n---\n# Binary\n",
-      "utf8",
-    );
+    // 2. Non-UTF-8 SKILL.md (must NOT migrate, MUST archive verbatim).
+    const badUtf8MdDir = path.join(domDir, "bad-utf8-md");
+    fs.mkdirSync(badUtf8MdDir, { recursive: true });
     const badBytes = Buffer.from([0xff, 0xfe, 0x00, 0x80, 0xc3, 0x28]);
-    fs.writeFileSync(path.join(binaryDir, "payload.bin"), badBytes);
+    fs.writeFileSync(path.join(badUtf8MdDir, "SKILL.md"), badBytes);
 
     // 3. Symlink inside skill (must NOT migrate, MUST archive symlink without following).
     const symlinkDir = path.join(domDir, "symlink-skill");
@@ -389,9 +392,14 @@ describe("migrateAgentsAndSkillsToJavaStorage", () => {
       expect.objectContaining({ domainId: "dom-a", kind: "AGENT", id: "33333333-3333-4333-8333-333333333333" }),
     ]);
 
+    // Verify good-skill binary asset migrated as exact base64.
+    const goodSkill = migratedItems.find(item => item.kind === "SKILL" && item.id === "good-skill")!;
+    const goodFiles = goodSkill.definition.files as { path: string; content: string }[];
+    expect(goodFiles.find(file => file.path === "template.docx")?.content).toBe(assetBytes.toString("base64"));
+
     // All 4 invalid skills excluded from Java and backed up to tar before domain-skills/ deletion.
     expect(summary.unreadableSkills.map(s => s.skillId)).toEqual([
-      "binary-skill",
+      "bad-utf8-md",
       "missing-md",
       "oversized-skill",
       "symlink-skill",
@@ -402,7 +410,7 @@ describe("migrateAgentsAndSkillsToJavaStorage", () => {
 
     const tarEntries = parsePosixTar(summary.backupArchivePath!);
     const byName = new Map(tarEntries.map(entry => [entry.name, entry]));
-    expect(byName.get("dom-a/binary-skill/payload.bin")?.content.equals(badBytes)).toBe(true);
+    expect(byName.get("dom-a/bad-utf8-md/SKILL.md")?.content.equals(badBytes)).toBe(true);
     expect(byName.get("dom-a/symlink-skill/escape.txt")?.typeflag).toBe("2");
     expect(byName.get("dom-a/symlink-skill/escape.txt")?.linkname).toBe("/etc/hosts");
     expect(byName.get("dom-a/missing-md/README.md")?.content.toString("utf8")).toBe("No SKILL.md here\n");

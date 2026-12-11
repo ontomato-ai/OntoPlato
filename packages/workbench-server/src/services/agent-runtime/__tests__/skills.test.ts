@@ -21,7 +21,10 @@ it("publishes a platform skill package verbatim without injecting overlays or ch
   const skillDir = path.join(dir, "ontoplato-report");
   fs.mkdirSync(skillDir, { recursive: true });
   const skillMd = "---\nname: ontoplato-report\ndescription: Report generator\n---\n# Report\n";
+  const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff]);
   fs.writeFileSync(path.join(skillDir, "SKILL.md"), skillMd, "utf8");
+  fs.mkdirSync(path.join(skillDir, "assets"), { recursive: true });
+  fs.writeFileSync(path.join(skillDir, "assets", "logo.png"), pngBytes);
 
   vi.stubEnv("AGENT_RUNTIME_URL", "http://runtime.test");
   vi.stubEnv("AGENT_RUNTIME_SERVICE_TOKEN", "runtime-token");
@@ -37,6 +40,9 @@ it("publishes a platform skill package verbatim without injecting overlays or ch
   const request = new Request(...fetchRequest.mock.calls[0]);
   expect(await request.json()).toEqual({
     skill,
-    files: [{ path: "SKILL.md", content: skillMd }],
+    files: [
+      { path: "SKILL.md", content: Buffer.from(skillMd, "utf8").toString("base64") },
+      { path: "assets/logo.png", content: pngBytes.toString("base64") },
+    ],
   });
 });

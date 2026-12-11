@@ -23,6 +23,7 @@ import io.ontomato.dataengine.identity.spi.IdentityPlugin.RedirectHandler;
 import io.ontomato.dataengine.plugins.ExternalJarLoader;
 import io.ontomato.dataengine.plugins.ExternalJarLoader.PluginDirectory;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.Capability;
+import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
@@ -137,7 +138,8 @@ final class IdentityPluginRuntime {
 
     private IdentityPluginException error(int status, String code, String operatorSummary) {
         String operatorReason = "Identity plugin [" + directory.id() + "] " + operatorSummary;
-        return new IdentityPluginException(status, code, PUBLIC_UNAVAILABLE_MESSAGE, operatorReason);
+        String publicMessage = GovernanceRefusals.currentCopy().get("auth.error.externalServiceUnavailable");
+        return new IdentityPluginException(status, code, publicMessage, operatorReason);
     }
 
     private static String failureTypeName(Throwable failure) {

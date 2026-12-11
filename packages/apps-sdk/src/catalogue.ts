@@ -489,8 +489,8 @@ const components: readonly ComponentMetadata[] = [
     // The button reads no datum: its operation is the projection's, described by its owner as admitted now.
     data: {},
     configProps: [
-      "operation", "type", "plain", "text", "showBatchCount", "icon", "iconOnly", "parameters", "initialValues", "label", "labelKey", "size",
-      "disabled", "hideWhenUnavailable", "showResult", "notifySuccess",
+      "operation", "triggerOnly", "link", "tooltipPlacement", "type", "plain", "text", "showBatchCount", "icon", "iconOnly", "parameters", "initialValues", "label", "labelKey", "size",
+      "disabled", "loading", "hideWhenUnavailable", "showResult", "notifySuccess",
     ],
     parts: [
       { selector: ".sdk-operation-button", description: "Root wrapper of the operation button projection." },
@@ -1094,7 +1094,7 @@ const components: readonly ComponentMetadata[] = [
     role: "presentation",
     group: "content",
     meaning:
-      "Shows one object's text — Markdown, code, a CSV or TSV table, a diff, or paged segments of a longer file — as its owner's reads return it; use for a file or text viewer on a projection.\n\n- One source at a time and one page at a time: a list of sources is drawn as chips, and each More reads the next page of the chosen one.\n- What the text is drawn as follows its own name unless the placement says otherwise; without a recognisable extension it is drawn as preformatted text rather than guessed at.\n- Its active source, anchor and path are read as well as written, so two readers on one page keep one open and a relative Markdown link opens in place.\n- Which sources exist is the owner's read's decision: an issue's cited sources lists only those.",
+      "Shows one object's text — Markdown, code, a CSV or TSV table, a diff, or paged segments of a longer file — as its owner's reads return it; use for a file or text viewer on a projection.\n\n- One source at a time and one page at a time: a list of sources is drawn as chips, and each More reads the next page of the chosen one.\n- What the text is drawn as follows its own name unless the placement says otherwise; without a recognisable extension it is drawn as preformatted text rather than guessed at.\n- When a whole-record file marks `binaryField` (`binary` by default) as true, it shows a localized binary-file notice and optional `#binary-actions` slot (for example a file download button) instead of text.\n- Its active source, anchor and path are read as well as written, so two readers on one page keep one open and a relative Markdown link opens in place.\n- Which sources exist is the owner's read's decision: an issue's cited sources lists only those.",
     effects: "Reads the owner's sources, pages and records as the reader; it writes only the panel's own state.",
     bindsElement: ["PlatformObjectType:*", "ObjectType:*"],
     data: {
@@ -1108,7 +1108,7 @@ const components: readonly ComponentMetadata[] = [
       activeAnchor: { kind: "scalar", type: "string" },
       activePath: { kind: "scalar", type: "string" },
     },
-    configProps: ["textField", "format", "pathField", "anchor", "moreLabel", "closeLabel", "emptyText"],
+    configProps: ["textField", "binaryField", "binaryText", "format", "pathField", "anchor", "moreLabel", "closeLabel", "emptyText"],
   }),
   defineComponentMeta({
     componentId: "AnnotatedCode",

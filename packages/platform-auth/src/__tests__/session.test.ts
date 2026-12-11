@@ -175,6 +175,33 @@ describe("sign-in requests go straight to the Java SSO endpoints", () => {
     await expect(auth.login("a", "b")).resolves.toEqual({ status: "failed", reason: "badResponse" });
   });
 
+  it("forwards Accept-Language from locale option and keeps localized messages on non-2xx JSON errors", async () => {
+    let activeLocale = "zh-CN";
+    const localizedAuth = createPlatformAuth("/wenshu/api", { locale: () => activeLocale });
+
+    fetchMock
+      .mockResolvedValueOnce(publicKeyResponse())
+      .mockResolvedValueOnce(json({ success: false, code: "ACCOUNT_DISABLED", message: "该账号已停用或已删除。" }, 403));
+    await expect(localizedAuth.login("bob", "secret")).resolves.toEqual({
+      status: "failed",
+      reason: "rejected",
+      message: "该账号已停用或已删除。",
+    });
+    expect((requested(0).init.headers as Record<string, string>)["Accept-Language"]).toBe("zh-CN");
+    expect((requested(1).init.headers as Record<string, string>)["Accept-Language"]).toBe("zh-CN");
+
+    activeLocale = "en";
+    fetchMock.mockResolvedValueOnce(
+      json({ success: false, code: 401, message: "Sign-in ticket is invalid or expired. Please sign in again." }, 401)
+    );
+    await expect(localizedAuth.loginWithTicket("expired-ticket")).resolves.toEqual({
+      status: "failed",
+      reason: "rejected",
+      message: "Sign-in ticket is invalid or expired. Please sign in again.",
+    });
+    expect((requested(2).init.headers as Record<string, string>)["Accept-Language"]).toBe("en");
+  });
+
   it("a cancelled sign-in never writes a credential", async () => {
     const response = pending();
     fetchMock.mockResolvedValueOnce(publicKeyResponse()).mockReturnValueOnce(response.promise);

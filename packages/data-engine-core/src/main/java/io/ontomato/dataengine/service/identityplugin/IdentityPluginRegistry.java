@@ -43,6 +43,7 @@ import io.ontomato.dataengine.plugins.ExternalJarLoader;
 import io.ontomato.dataengine.plugins.ExternalJarLoader.PluginDirectory;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.AuthPolicy;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.Capability;
+import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.DirectoryPolicy;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.Timeouts;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginRuntime.Handlers;
@@ -207,10 +208,13 @@ public class IdentityPluginRegistry implements AutoCloseable {
     private Loaded require(String id, Capability capability) {
         PluginState state = states.get(id);
         if (state == null) {
-            throw new IdentityPluginException(404, "PLUGIN_NOT_FOUND", "Identity plugin not found: " + id);
+            throw new IdentityPluginException(404, "PLUGIN_NOT_FOUND",
+                    GovernanceRefusals.currentCopy().get("auth.error.pluginNotFound"),
+                    "Identity plugin not found: " + id);
         }
         if (!state.effectiveCapabilities().contains(capability)) {
             throw new IdentityPluginException(403, "CAPABILITY_DISABLED",
+                    GovernanceRefusals.currentCopy().get("auth.error.pluginCapabilityDisabled"),
                     "Identity plugin [" + id + "] has no enabled " + capability.wireName() + " handler");
         }
         return loaded.get(id);

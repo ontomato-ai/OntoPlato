@@ -40,10 +40,6 @@ function escapePointer(segment) {
   return String(segment).replaceAll("~", "~0").replaceAll("/", "~1");
 }
 
-function unescapePointer(segment) {
-  return String(segment).replaceAll("~1", "/").replaceAll("~0", "~");
-}
-
 function countGrantedMatrixRows(map) {
   return Object.values(map).filter((tier) => tier !== "none").length;
 }
@@ -81,11 +77,7 @@ await mountPanel({
 
     const formDraft = usePanelFormDraft("policyForm", { when: detailReady });
     const savePolicyOp = usePanelOperation("policyForm", "save", { entry: false });
-    const savePolicyUnavailableReason = computed(() => {
-      if (savePolicyOp.state.value.status !== "ready") return "";
-      const reason = savePolicyOp.state.value.value?.save?.unavailable?.reason;
-      return typeof reason === "string" ? reason.trim() : "";
-    });
+    const savePolicyUnavailableReason = savePolicyOp.unavailableReason;
     const formHandle = computed(() => (detailReady.value ? instance.forms.handle("policyForm") ?? null : null));
     const formFields = computed(() => formHandle.value?.fields.value ?? []);
     const formValues = computed(() => formHandle.value?.values.value ?? {});

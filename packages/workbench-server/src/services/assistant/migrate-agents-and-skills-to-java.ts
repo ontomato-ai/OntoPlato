@@ -21,7 +21,7 @@ import {
   parseSkillMarkdown,
   SkillIdSchema,
 } from "../../core/skills/manifest";
-import { parseSkillPackage } from "../../core/skills/package";
+import { decodeSkillPackageText, parseSkillPackage } from "../../core/skills/package";
 import { getPostgresPool, getSchemaName, qualifiedTable } from "../../infrastructure/postgres";
 import { migrateStoredProducts } from "../../infrastructure/product-storage-client";
 import { createLogger } from "../../logging/logger";
@@ -200,7 +200,6 @@ function readValidDomainSkillPackage(
     return { ok: false, reason: `Invalid skill identifier '${skillId}'.` };
   }
 
-  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   const files: DomainSkillFile[] = [];
   let totalBytes = 0;
 
@@ -230,13 +229,7 @@ function readValidDomainSkillPackage(
       if (totalBytes > DOMAIN_SKILL_MAX_PACKAGE_BYTES) {
         return `Skill package exceeds maximum size of ${DOMAIN_SKILL_MAX_PACKAGE_BYTES} bytes`;
       }
-      let content: string;
-      try {
-        content = decoder.decode(raw);
-      } catch (error) {
-        return `Non-UTF-8 file ${relative}: ${toErrorMessage(error)}`;
-      }
-      files.push({ path: normalized, content });
+      files.push({ path: normalized, content: raw.toString("base64") });
     }
     return undefined;
   };
@@ -254,7 +247,7 @@ function readValidDomainSkillPackage(
   const skillMd = files.find(file => file.path === "SKILL.md")!;
   let parsedMd;
   try {
-    parsedMd = parseSkillMarkdown(skillMd.content);
+    parsedMd = parseSkillMarkdown(decodeSkillPackageText(skillMd.content, "SKILL.md"));
   } catch (error) {
     return { ok: false, reason: toErrorMessage(error) };
   }
@@ -266,7 +259,7 @@ function readValidDomainSkillPackage(
   const configFile = files.find(file => file.path === ONTOPLATO_SKILL_CONFIG_FILE);
   if (configFile) {
     try {
-      const config = parseOntoplatoConfig(configFile.content);
+      const config = parseOntoplatoConfig(decodeSkillPackageText(configFile.content, ONTOPLATO_SKILL_CONFIG_FILE));
       if (config.selectionScope === "system-only") {
         return { ok: false, reason: "Domain skill packages cannot declare selectionScope: system-only." };
       }
