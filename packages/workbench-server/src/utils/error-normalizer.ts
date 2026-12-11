@@ -35,6 +35,66 @@ const GENERIC_UPSTREAM_TITLES = new Set([
   "unknown error",
 ]);
 
+const DATABASE_DIAGNOSTIC_PATTERNS: readonly RegExp[] = [
+  /\bSELECT\b[\s\S]{1,300}\bFROM\b/,
+  /\bselect\s+(?:distinct\s+)?(?:\*|[\w."`]+\s*,|[\w."`]+\s*\([^)]*\)|"[^"]+"|[\w."`]+\s+from\s+["`\w.]+\s+(?:where|join|left|right|inner|order|group|limit|as\b))/i,
+  /\bINSERT\s+INTO\b/i,
+  /\bUPDATE\s+(?:ONLY\s+)?["`\w.]+\s+SET\b/i,
+  /\bDELETE\s+FROM\b/i,
+  /\bSQLState\b/i,
+  /\b(?:PSQLException|SQLException|SQLSyntaxErrorException|SQLIntegrityConstraintViolationException|PersistenceException)\b/,
+  /\b(?:DataAccessException|BadSqlGrammarException|DataIntegrityViolationException|DuplicateKeyException|UncategorizedSQLException|JdbcSQL\w*Exception)\b/,
+  /\b(?:PreparedStatementCallback|StatementCallback|JdbcTemplate)\b/,
+  /\bvalue\s+too\s+long\s+for\s+type\b/i,
+  /\bcharacter\s+varying\s*\(/i,
+  /\bviolates\s+(?:unique|foreign\s+key|not-null|check)\s+constraint\b/i,
+  /\brelation\s+"[^"]+"/i,
+  /\bcolumn\s+"[^"]+"\s+(?:of\s+relation|does\s+not\s+exist)/i,
+];
+
+const GENERIC_DATABASE_OVERRIDE_CODES = new Set([
+  "INTERNAL_ERROR",
+  "BAD_REQUEST",
+  "UPSTREAM_UNAVAILABLE",
+  "PRAXIS_UNAVAILABLE",
+  "CONFLICT",
+  "UNPROCESSABLE_ENTITY",
+  "UNKNOWN_ERROR",
+  "ONTOLOGY_QUERY_FAILED",
+]);
+
+/**
+ * Returns true when an error text contains SQL statements, JDBC/DAO exception names, or
+ * database schema/constraint diagnostics that must never be surfaced in `message` or `detail`.
+ */
+export function containsDatabaseDiagnosticText(text: string | undefined): boolean {
+  if (!text) return false;
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  return DATABASE_DIAGNOSTIC_PATTERNS.some((pattern) => pattern.test(trimmed));
+}
+
+function resolveDatabaseErrorCode(code: string | undefined): string {
+  const trimmed = code?.trim();
+  if (!trimmed || GENERIC_DATABASE_OVERRIDE_CODES.has(trimmed) || /^HTTP_\d{3}$/.test(trimmed)) {
+    return "DATABASE_ERROR";
+  }
+  return trimmed;
+}
+
+function finalizeErrorBody(
+  body: PlatformErrorBody,
+  ...diagnosticCandidates: readonly (string | undefined)[]
+): PlatformErrorBody {
+  if ([body.message, body.detail, ...diagnosticCandidates].some((text) => containsDatabaseDiagnosticText(text))) {
+    return createPlatformErrorBody({
+      code: resolveDatabaseErrorCode(body.code),
+      correlationId: body.correlationId,
+    });
+  }
+  return body;
+}
+
 /** Maps an HTTP status code to a stable machine-readable fallback code. */
 export function defaultCodeForStatus(status: number, source?: UpstreamErrorSource): string {
   if (status === 401) return "UNAUTHORIZED";
@@ -137,13 +197,17 @@ export function normalizeErrorBody(input: unknown, options: NormalizeErrorOption
   const alreadyUnified = parsePlatformErrorBody(input);
   if (alreadyUnified) {
     const demote = shouldDemoteToDetail(alreadyUnified.message, status, options.treatAsTechnical);
-    return createPlatformErrorBody({
-      code: alreadyUnified.code,
-      message: demote ? undefined : alreadyUnified.message,
-      params: alreadyUnified.params,
-      correlationId: alreadyUnified.correlationId ?? correlationId,
-      detail: alreadyUnified.detail ?? (demote ? alreadyUnified.message : undefined),
-    });
+    return finalizeErrorBody(
+      createPlatformErrorBody({
+        code: alreadyUnified.code,
+        message: demote ? undefined : alreadyUnified.message,
+        params: alreadyUnified.params,
+        correlationId: alreadyUnified.correlationId ?? correlationId,
+        detail: alreadyUnified.detail ?? (demote ? alreadyUnified.message : undefined),
+      }),
+      alreadyUnified.message,
+      alreadyUnified.detail,
+    );
   }
 
   if (input instanceof ZodError) {
@@ -174,25 +238,32 @@ export function normalizeErrorBody(input: unknown, options: NormalizeErrorOption
       input.details && typeof input.details === "object" && "params" in input.details
         ? asParams((input.details as Record<string, unknown>).params)
         : undefined;
-    return createPlatformErrorBody({
-      code,
-      message: demote ? undefined : input.message,
-      params,
-      correlationId,
-      detail: extraDetail ?? (demote ? input.message : undefined),
-    });
+    return finalizeErrorBody(
+      createPlatformErrorBody({
+        code,
+        message: demote ? undefined : input.message,
+        params,
+        correlationId,
+        detail: extraDetail ?? (demote ? input.message : undefined),
+      }),
+      input.message,
+      extraDetail,
+    );
   }
 
   if (input instanceof Error) {
     const code =
       asNonEmptyString((input as { code?: unknown }).code) ?? defaultCodeForStatus(status, options.source);
     const demote = shouldDemoteToDetail(input.message, status, options.treatAsTechnical);
-    return createPlatformErrorBody({
-      code,
-      message: demote ? undefined : input.message,
-      correlationId,
-      detail: demote ? input.message : undefined,
-    });
+    return finalizeErrorBody(
+      createPlatformErrorBody({
+        code,
+        message: demote ? undefined : input.message,
+        correlationId,
+        detail: demote ? input.message : undefined,
+      }),
+      input.message,
+    );
   }
 
   if (input && typeof input === "object" && !Array.isArray(input)) {
@@ -210,23 +281,31 @@ export function normalizeErrorBody(input: unknown, options: NormalizeErrorOption
       rawDetail ??
       (demote ? rawMessage : undefined) ??
       (!rawMessage && status >= 500 ? JSON.stringify(record) : undefined);
-    return createPlatformErrorBody({
-      code,
-      message: demote ? undefined : rawMessage,
-      params,
-      correlationId,
-      detail: fallbackDetail,
-    });
+    return finalizeErrorBody(
+      createPlatformErrorBody({
+        code,
+        message: demote ? undefined : rawMessage,
+        params,
+        correlationId,
+        detail: fallbackDetail,
+      }),
+      rawMessage,
+      rawDetail,
+      fallbackDetail,
+    );
   }
 
   const rawText = typeof input === "string" ? input.trim() : String(input ?? "").trim();
   const demote = shouldDemoteToDetail(rawText, status, options.treatAsTechnical);
-  return createPlatformErrorBody({
-    code: defaultCodeForStatus(status, options.source),
-    message: demote ? undefined : rawText || undefined,
-    correlationId,
-    detail: demote ? rawText : undefined,
-  });
+  return finalizeErrorBody(
+    createPlatformErrorBody({
+      code: defaultCodeForStatus(status, options.source),
+      message: demote ? undefined : rawText || undefined,
+      correlationId,
+      detail: demote ? rawText : undefined,
+    }),
+    rawText,
+  );
 }
 
 /**

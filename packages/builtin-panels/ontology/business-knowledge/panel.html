@@ -63,7 +63,35 @@
     min-width: 0;
     min-height: 0;
     flex-direction: column;
+    overflow: hidden;
+    padding: 0;
+  }
+  .bk-detail-header {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-sm);
+    min-width: 0;
+    padding: var(--spacing-sm) var(--page-section-padding, var(--spacing-lg));
+    border-bottom: 1px solid var(--sdk-border-color, var(--ui-border));
+    background: var(--sdk-bg-color);
+  }
+  .bk-detail-header-leading {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: var(--spacing-sm);
+    min-width: 0;
+  }
+  .bk-detail-scroll {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
     gap: var(--spacing-md);
+    min-width: 0;
+    min-height: 0;
     overflow-y: auto;
     padding: var(--page-section-padding, var(--spacing-lg));
   }
@@ -81,7 +109,15 @@
     margin-inline-end: 6px;
     flex-shrink: 0;
   }
-  .bk-detail-actions,
+  .bk-detail-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--spacing-sm);
+    flex-shrink: 0;
+    margin-inline-start: auto;
+  }
   .bk-form-actions {
     display: flex;
     flex-wrap: wrap;
@@ -170,32 +206,38 @@
         </projection>
       </div>
       <div class="bk-detail">
-        <button type="button" class="bk-back" @click="backToList">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="m12 19-7-7 7-7" />
-            <path d="M19 12H5" />
-          </svg>
-          <span>{{ t("panel.backToList") }}</span>
-        </button>
-        <projection slot="detail" v-show="mode === 'view'"></projection>
-        <div class="bk-detail-actions" v-if="mode === 'view' && selected && detailReady">
-          <projection slot="approve"></projection>
-          <sdk-button @click="openEdit">
-            <svg class="bk-btn-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
-              <path d="m15 5 4 4" />
-            </svg>
-            <span>{{ t("panel.edit") }}</span>
-          </sdk-button>
-          <projection slot="remove"></projection>
+        <div class="bk-detail-header" v-if="narrow || editing || (mode === 'view' && selected && detailReady)">
+          <div class="bk-detail-header-leading">
+            <button type="button" class="bk-back" @click="backToList">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m12 19-7-7 7-7" />
+                <path d="M19 12H5" />
+              </svg>
+              <span>{{ t("panel.backToList") }}</span>
+            </button>
+            <h2 v-if="editing" class="bk-form-title">{{ t(mode === "create" ? "panel.add" : "panel.editTitle") }}</h2>
+          </div>
+          <div class="bk-detail-actions" v-if="mode === 'view' && selected && detailReady">
+            <projection slot="approve"></projection>
+            <sdk-button @click="openEdit">
+              <svg class="bk-btn-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
+                <path d="m15 5 4 4" />
+              </svg>
+              <span>{{ t("panel.edit") }}</span>
+            </sdk-button>
+            <projection slot="remove"></projection>
+          </div>
         </div>
-        <h2 v-if="editing" class="bk-form-title">{{ t(mode === "create" ? "panel.add" : "panel.editTitle") }}</h2>
-        <projection slot="form" v-if="editing" @saved="onSaved" @discarded="onDiscarded"></projection>
-        <div class="bk-form-actions" v-if="editing">
-          <sdk-button :disabled="formBusy" @click="cancelEdit">{{ t("panel.cancel") }}</sdk-button>
-          <sdk-button type="primary" :loading="formBusy" :disabled="!formCanSubmit" @click="saveForm">
-            {{ t("panel.save") }}
-          </sdk-button>
+        <div class="bk-detail-scroll">
+          <projection slot="detail" v-show="mode === 'view'"></projection>
+          <projection slot="form" v-if="editing" @saved="onSaved" @discarded="onDiscarded"></projection>
+          <div class="bk-form-actions" v-if="editing">
+            <sdk-button :disabled="formBusy" @click="cancelEdit">{{ t("panel.cancel") }}</sdk-button>
+            <sdk-button type="primary" :loading="formBusy" :disabled="!formCanSubmit" @click="saveForm">
+              {{ t("panel.save") }}
+            </sdk-button>
+          </div>
         </div>
       </div>
     </div>
