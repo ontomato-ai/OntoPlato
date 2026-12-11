@@ -134,9 +134,38 @@ async function mountMemberDetailPanel(options?: {
         },
       },
     ],
-    systemInterface: [],
-    productObject: [],
-    capabilityObject: [],
+    systemInterface: [
+      {
+        primaryKey: "systemInterface:settings.models.read",
+        label: "查看模型库配置",
+        fields: {
+          category: "接口",
+          object: "查看模型库配置",
+          permission: "查看",
+          scope: "系统设置",
+          sources: [
+            { kind: "reference", className: ROLE, primaryKey: "r-analyst", label: "业务分析师" },
+            { kind: "reference", className: PERMISSION_POLICY, primaryKey: "p-mgmt", label: "→ Settings Read" },
+          ],
+        },
+      },
+    ],
+    object: [
+      {
+        primaryKey: "object:PANEL:builtin-home",
+        label: "面板 · 首页",
+        fields: {
+          category: "对象",
+          object: "面板 · 首页",
+          permission: "使用",
+          scope: "",
+          sources: [
+            { kind: "reference", className: ROLE, primaryKey: "r-analyst", label: "业务分析师" },
+            { kind: "reference", className: PERMISSION_POLICY, primaryKey: "p-obj", label: "→ Sales Entries" },
+          ],
+        },
+      },
+    ],
     businessData: [],
     workflowStep: [
       {
@@ -366,15 +395,14 @@ async function mountMemberDetailPanel(options?: {
             primaryKey: "u-alice",
             className: USER,
             label: "Alice",
-            fields: { totalCount: 2 },
+            fields: { totalCount: 4 },
             outputs: {
               entryCount: 1,
-              systemInterfaceCount: 0,
-              productObjectCount: 0,
-              capabilityObjectCount: 0,
+              systemInterfaceCount: 1,
+              objectCount: 1,
               businessDataCount: 0,
               workflowStepCount: 1,
-              totalCount: 2,
+              totalCount: 4,
             },
           } as never,
         };
@@ -423,7 +451,7 @@ describe("governance-member-detail built-in panel component", () => {
 
     await vi.waitFor(() => {
       expect(element.textContent).toContain("Alice");
-      expect(element.textContent).toContain("共 2 项");
+      expect(element.textContent).toContain("共 4 项");
       expect(element.textContent).toContain("Home /home");
       expect(element.textContent).toContain("销售应用");
       expect(element.textContent).toContain("→ Sales Entries");
@@ -456,7 +484,23 @@ describe("governance-member-detail built-in panel component", () => {
     await flushPromises();
     expect(navigateMock).toHaveBeenCalledWith("/permissions/policies/detail?selected=p-obj");
 
-    // Switching category re-reads effectiveAccess for the chosen category.
+    // Switching category re-reads effectiveAccess for per-operation interfaces and uniform objects.
+    mounted.instance.state.set("accessCategory", "systemInterface");
+    await vi.waitFor(() => {
+      expect(element.textContent).toContain("查看模型库配置");
+      expect(element.textContent).toContain("系统设置");
+      expect(element.textContent).toContain("→ Settings Read");
+    }, { timeout: 5_000 });
+    expect(effectiveAccessCalls).toContain("systemInterface");
+
+    mounted.instance.state.set("accessCategory", "object");
+    await vi.waitFor(() => {
+      expect(element.textContent).toContain("面板 · 首页");
+      expect(element.textContent).toContain("→ Sales Entries");
+      expect(element.textContent).not.toContain("平台内置");
+    }, { timeout: 5_000 });
+    expect(effectiveAccessCalls).toContain("object");
+
     mounted.instance.state.set("accessCategory", "workflowStep");
     await vi.waitFor(() => {
       expect(element.textContent).toContain("报销审批");

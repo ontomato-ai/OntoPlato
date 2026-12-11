@@ -3,16 +3,17 @@
   Full-width single-form, single-transaction editor for one `platform:PermissionPolicy`:
   - Official `PageHeader` with `usePanelBack`-guarded Back button, `ObjectHeader` title + type badge,
     `usePanelFormDraft`-wired Save/Discard bar.
-  - Page header carries "检查访问" linking to `#<membersPath>?inspectPolicy=<policyId>`.
+  - Page header carries "Inspect access" linking to `#<membersPath>?inspectPolicy=<policyId>`.
   - Single `ObjectForm` (`policyForm`) rendering:
     1) Basic info dialog (`/postName`, `/postType`, `/postDesc`);
-    2) For interface policies (`postType === 1`): Interface permissions card — one table of owner-declared
-       function groups (group name, operation count with expandable operation list, View, Change),
-       with "All read-only" and "Clear" actions;
+    2) For interface policies (`postType === 1`): group-rooted per-operation tree (`/managementOperations`)
+       with leading expand arrows, group select-all/indeterminate checkboxes, per-operation read/change badges,
+       all endpoint paths in muted text, and zero coupling between operations;
     3) For business data policies (`postType === 2`): the per-class column/row rule editor;
-    4) For entry-and-object policies (`postType === 3`): two tabs from the owner's grant vocabulary —
-       entries (4.x menu tree with direct checkboxes, live gap indicator + one-click fill, collapsed
-       companion object summary, and exclusive object revoke + undo) and objects.
+    4) For entry-and-object policies (`postType === 3`): two tabs writing the same form draft —
+       entries (Application -> Entry -> Objects file tree with inline tier/action controls and inline gap fill)
+       and objects (full domain catalog grouped by layer then kind, collapsed by default, with IME-safe search
+       and granted-only filter).
 -->
 <style>
   [v-cloak] {
@@ -208,72 +209,35 @@
     flex-shrink: 0;
   }
 
-  .policy-group-bar {
-    display: flex;
-    flex-direction: column;
-    gap: var(--spacing-xs);
-    padding: var(--spacing-sm);
-    border: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
-    border-radius: var(--radius-sm);
-    background: var(--sdk-fill-color-lighter, var(--sdk-bg-color));
-  }
-
-  .policy-group-bar-label {
-    font-size: var(--text-xs, 12px);
-    font-weight: 600;
-    color: var(--sdk-text-color-secondary);
-  }
-
-  .policy-group-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--spacing-xs);
-  }
-
-  .policy-group-chip {
+  .policy-tree-toggle {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 4px 10px;
-    border: 1px solid var(--sdk-border-color);
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
     border-radius: var(--radius-sm);
-    background: var(--sdk-bg-color);
-    color: var(--sdk-text-color-primary);
-    font-family: inherit;
-    font-size: var(--text-xs, 12px);
-    cursor: pointer;
-    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-  }
-
-  .policy-group-chip:hover {
-    border-color: var(--sdk-color-primary-light-5, var(--sdk-color-primary));
-    background: var(--sdk-color-primary-light-9, rgba(64, 158, 255, 0.08));
-  }
-
-  .policy-group-chip.is-all {
-    border-color: var(--sdk-color-primary);
-    background: var(--sdk-color-primary-light-9, rgba(64, 158, 255, 0.12));
-    color: var(--sdk-color-primary);
-  }
-
-  .policy-group-chip.is-partial {
-    border-color: var(--sdk-color-primary-light-5, var(--sdk-color-primary));
-  }
-
-  .policy-group-chip-name {
-    font-weight: 500;
-  }
-
-  .policy-group-chip-count {
-    font-variant-numeric: tabular-nums;
+    background: transparent;
     color: var(--sdk-text-color-secondary);
+    font-size: 12px;
+    cursor: pointer;
+    flex-shrink: 0;
   }
 
-  .policy-group-chip.is-all .policy-group-chip-count {
-    color: var(--sdk-color-primary);
+  .policy-tree-toggle:hover {
+    background: var(--sdk-fill-color-light, rgba(0, 0, 0, 0.05));
+    color: var(--sdk-text-color-primary);
   }
 
-  .policy-op-table {
+  .policy-tree-spacer {
+    display: inline-block;
+    width: 22px;
+    flex-shrink: 0;
+  }
+
+  /* Interface policy: group-rooted operation tree */
+  .policy-op-tree {
     display: flex;
     flex-direction: column;
     min-width: 0;
@@ -282,26 +246,16 @@
     overflow: hidden;
   }
 
-  .policy-op-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 112px 72px 72px;
+  .policy-op-group-entry + .policy-op-group-entry {
+    border-top: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
+  }
+
+  .policy-op-group-head {
+    display: flex;
     align-items: center;
     gap: var(--spacing-xs);
     padding: 8px var(--spacing-sm);
-    border-bottom: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
-    font-size: var(--text-sm, 13px);
-  }
-
-  .policy-op-group-entry:last-child .policy-op-row:last-child,
-  .policy-op-group-entry:last-child .policy-op-details {
-    border-bottom: none;
-  }
-
-  .policy-op-row-head {
     background: var(--sdk-fill-color-lighter, transparent);
-    font-size: var(--text-xs, 12px);
-    font-weight: 600;
-    color: var(--sdk-text-color-secondary);
   }
 
   .policy-op-identity {
@@ -309,13 +263,11 @@
     flex-direction: column;
     gap: 2px;
     min-width: 0;
+    flex: 1 1 auto;
   }
 
   .policy-op-name {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    font-size: var(--text-sm, 13px);
     font-weight: 500;
     color: var(--sdk-text-color-primary);
   }
@@ -326,49 +278,54 @@
     color: var(--sdk-text-color-secondary);
   }
 
-  .policy-op-count-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 2px 6px;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--sdk-text-color-secondary);
-    font: inherit;
+  .policy-op-count {
     font-size: var(--text-xs, 12px);
-    font-variant-numeric: tabular-nums;
-    cursor: pointer;
-  }
-
-  .policy-op-count-btn:hover {
-    background: var(--sdk-fill-color-lighter, rgba(0, 0, 0, 0.04));
-    color: var(--sdk-text-color-primary);
-  }
-
-  .policy-op-cell {
-    display: flex;
-    justify-content: center;
     color: var(--sdk-text-color-secondary);
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
   }
 
-  .policy-op-details {
+  .policy-op-children {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
+    background: var(--sdk-bg-color);
+  }
+
+  .policy-op-item-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
-    padding: 8px var(--spacing-sm) 10px var(--spacing-lg);
-    border-bottom: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
-    background: var(--sdk-fill-color-lighter, transparent);
-  }
-
-  .policy-op-detail-item {
-    display: inline-flex;
     align-items: center;
-    gap: 4px;
-    font-size: var(--text-xs, 12px);
-    color: var(--sdk-text-color-regular);
+    gap: var(--spacing-xs);
+    padding: 7px var(--spacing-md) 7px 36px;
+    font-size: var(--text-sm, 13px);
   }
 
+  .policy-op-item-row + .policy-op-item-row {
+    border-top: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
+  }
+
+  .policy-op-item-label {
+    color: var(--sdk-text-color-primary);
+    font-weight: 400;
+  }
+
+  .policy-op-endpoints {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    margin-inline-start: auto;
+  }
+
+  .policy-op-endpoint {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--sdk-text-color-secondary);
+    overflow-wrap: anywhere;
+  }
+
+  /* Entry and Object tabs */
   .policy-tab-pane {
     display: flex;
     flex-direction: column;
@@ -376,252 +333,379 @@
     min-width: 0;
   }
 
-  .policy-tab-hint {
-    margin: 0;
-    font-size: var(--text-xs, 12px);
-    color: var(--sdk-text-color-secondary);
-  }
-
-  .policy-kind-block {
-    display: flex;
-    flex-direction: column;
-    gap: var(--spacing-xs);
-    min-width: 0;
-    padding: var(--spacing-sm);
-    border: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
-    border-radius: var(--radius-sm);
-  }
-
-  .policy-kind-head {
+  .policy-table-toolbar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--spacing-xs);
-    min-width: 0;
+    gap: var(--spacing-sm);
   }
 
-  .policy-kind-title {
-    margin: 0;
-    font-size: var(--text-sm, 13px);
-    font-weight: 600;
-    color: var(--sdk-text-color-primary);
+  .policy-toolbar-spacer {
+    flex: 1;
   }
 
-  .policy-kind-verbs {
-    font-size: var(--text-xs, 12px);
-    color: var(--sdk-text-color-secondary);
+  .policy-grant-search {
+    max-width: 280px;
   }
 
-  .policy-entry-list {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  .policy-data-grid {
-    display: grid;
-    grid-template-columns: 288px minmax(0, 1fr);
-    gap: var(--spacing-md);
-    min-width: 0;
-    align-items: start;
-  }
-
-  .policy-class-sidebar {
+  .policy-entry-tree {
     display: flex;
     flex-direction: column;
     gap: var(--spacing-sm);
-    min-width: 0;
-    padding: var(--spacing-sm);
-    border: 1px solid var(--sdk-border-color-light, var(--sdk-border-color));
-    border-radius: var(--radius-md);
-    background: var(--sdk-fill-color-lighter, var(--sdk-bg-color));
   }
 
-  .policy-sidebar-head {
+  .policy-entry-group {
+    border: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+  }
+
+  .policy-entry-group-head {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: var(--spacing-xs);
-    font-size: var(--text-xs, 12px);
+    padding: 8px var(--spacing-sm);
+    background: var(--sdk-fill-color-lighter, transparent);
+  }
+
+  .policy-entry-group-title {
     font-weight: 600;
+    font-size: var(--text-sm, 13px);
     color: var(--sdk-text-color-primary);
   }
 
-  .policy-sidebar-count {
-    font-weight: 400;
+  .policy-entry-group-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    margin-inline-start: auto;
+    font-size: var(--text-xs, 12px);
+    color: var(--sdk-text-color-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .policy-entry-branch {
+    border-top: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
+  }
+
+  .policy-entry-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-xs);
+    padding: 7px var(--spacing-md) 7px 26px;
+  }
+
+  .policy-entry-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    margin-inline-start: auto;
+    font-size: var(--text-xs, 12px);
     color: var(--sdk-text-color-secondary);
   }
 
-  .policy-bulk-bar {
+  .policy-entry-gap-warn {
+    color: var(--sdk-color-danger, var(--sdk-color-warning));
+    font-weight: 500;
+  }
+
+  .policy-entry-objects {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
+    background: var(--sdk-fill-color-blank, var(--sdk-bg-color));
+  }
+
+  .policy-entry-object-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-xs) var(--spacing-md);
+    padding: 7px var(--spacing-md) 7px 54px;
+    font-size: var(--text-sm, 13px);
+  }
+
+  .policy-entry-object-row + .policy-entry-object-row {
+    border-top: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
+  }
+
+  .policy-entry-object-row.is-gap {
+    background: var(--sdk-color-danger-light-9, rgba(245, 108, 108, 0.06));
+  }
+
+  .policy-entry-object-info {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .policy-entry-object-controls {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-xs);
+    margin-inline-start: auto;
+  }
+
+  .policy-entry-draft-bar {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-sm);
+    padding: var(--spacing-sm) var(--spacing-md);
+    border: 1px solid var(--sdk-color-warning-light-5, var(--sdk-color-warning));
+    border-radius: var(--radius-sm);
+    background: var(--sdk-fill-color-lighter, var(--sdk-bg-color));
+  }
+
+  .policy-entry-draft-bar-head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--spacing-xs);
-    padding: var(--spacing-xs);
-    border: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
-    border-radius: var(--radius-sm);
-    background: var(--sdk-bg-color);
+    font-size: var(--text-sm, 13px);
   }
 
-  .policy-bulk-label {
-    font-size: var(--text-xs, 12px);
-    font-weight: 500;
-    color: var(--sdk-text-color-secondary);
-  }
-
-  .policy-bulk-buttons {
-    display: inline-flex;
-    flex-shrink: 0;
-  }
-
-  .policy-class-list {
+  /* Object tab: layer -> collapsible kind groups */
+  .policy-object-layers {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    max-height: 520px;
-    overflow-y: auto;
+    gap: var(--spacing-md);
     min-width: 0;
   }
 
-  .policy-class-item {
+  .policy-object-layer {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
+    flex-direction: column;
     gap: var(--spacing-xs);
-    width: 100%;
-    padding: 8px 10px;
-    border: 1px solid transparent;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--sdk-text-color-primary);
-    text-align: start;
-    cursor: pointer;
-    transition: background-color 0.15s ease, border-color 0.15s ease;
-    font-family: inherit;
+    min-width: 0;
   }
 
-  .policy-class-item:hover {
+  .policy-object-layer-title {
+    margin: 0;
+    font-size: var(--text-xs, 12px);
+    font-weight: 600;
+    color: var(--sdk-text-color-secondary);
+    letter-spacing: 0.02em;
+  }
+
+  .policy-object-kind-group {
+    border: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+  }
+
+  .policy-object-kind-head {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    width: 100%;
+    padding: 8px var(--spacing-sm);
+    border: 0;
+    background: var(--sdk-fill-color-lighter, transparent);
+    color: var(--sdk-text-color-primary);
+    font: inherit;
+    font-size: var(--text-sm, 13px);
+    font-weight: 500;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .policy-object-kind-head:hover {
     background: var(--sdk-fill-color-light, rgba(0, 0, 0, 0.04));
   }
 
-  .policy-class-item.is-active {
-    background: var(--sdk-color-primary-light-9, rgba(64, 158, 255, 0.1));
-    border-color: var(--sdk-color-primary-light-5, var(--sdk-color-primary));
+  .policy-object-kind-count {
+    margin-inline-start: auto;
+    font-size: var(--text-xs, 12px);
+    font-weight: 400;
+    color: var(--sdk-text-color-secondary);
+    font-variant-numeric: tabular-nums;
   }
 
-  .policy-class-meta {
+  .policy-object-rows {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
+    background: var(--sdk-bg-color);
+  }
+
+  .policy-object-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-xs) var(--spacing-md);
+    padding: 6px var(--spacing-md) 6px 34px;
+    font-size: var(--text-sm, 13px);
+  }
+
+  .policy-object-row + .policy-object-row {
+    border-top: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
+  }
+
+  .policy-object-label-wrap {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .policy-object-name {
+    color: var(--sdk-text-color-primary);
+    overflow-wrap: anywhere;
+  }
+
+  .policy-inline-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
+    border-radius: var(--radius-xs, 3px);
+    background: var(--sdk-fill-color-lighter, transparent);
+    color: var(--sdk-text-color-secondary);
+    font-size: 11px;
+    line-height: 1.4;
+  }
+
+  .policy-inline-badge.is-gap {
+    border-color: var(--sdk-color-danger-light-5, var(--sdk-color-danger));
+    background: var(--sdk-color-danger-light-9, rgba(245, 108, 108, 0.1));
+    color: var(--sdk-color-danger);
+  }
+
+  .policy-restriction-hint {
+    font-size: var(--text-xs, 12px);
+    color: var(--sdk-text-color-secondary);
+  }
+
+  .policy-seg {
+    display: inline-flex;
+    border: 1px solid var(--sdk-border-color);
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    background: var(--sdk-fill-color-lighter);
+  }
+
+  .policy-seg-btn {
+    appearance: none;
+    border: 0;
+    border-inline-end: 1px solid var(--sdk-border-color);
+    background: transparent;
+    padding: 3px 9px;
+    font-family: inherit;
+    font-size: var(--text-xs, 12px);
+    color: var(--sdk-text-color-regular);
+    cursor: pointer;
+  }
+
+  .policy-seg-btn:last-child {
+    border-inline-end: 0;
+  }
+
+  .policy-seg-btn.is-active {
+    background: var(--sdk-color-primary);
+    color: #fff;
+    font-weight: 500;
+  }
+
+  .policy-seg-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+
+  .policy-action-inline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .policy-action-scope {
+    width: 132px;
+  }
+
+  .policy-action-scope-input {
+    width: 112px;
+  }
+
+  /* Business data policy */
+  .policy-title-stack {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .policy-usage-link {
+    border: 0;
+    background: transparent;
+    color: var(--sdk-text-color-secondary);
+    cursor: pointer;
+    font-size: var(--text-xs);
+    padding: 0;
+    text-align: left;
+  }
+
+  .policy-usage-link:hover {
+    color: var(--sdk-color-primary);
+  }
+
+  .policy-draft-impact {
+    color: var(--sdk-color-warning);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+  }
+
+  .policy-grant-table {
+    border: 1px solid var(--sdk-border-color-lighter);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+  }
+
+  .policy-data-row {
+    align-items: center;
+    display: grid;
+    gap: var(--spacing-sm);
+    padding: var(--spacing-sm) var(--spacing-md);
+    grid-template-columns: minmax(160px, 1fr) minmax(200px, 2fr) 128px 120px;
+  }
+
+  .policy-grant-head {
+    background: var(--ui-fill-secondary);
+    color: var(--sdk-text-color-secondary);
+    font-size: var(--text-xs);
+    font-weight: 600;
+  }
+
+  .policy-data-row:not(.policy-grant-head) {
+    border-top: 1px solid var(--sdk-border-color-lighter);
+  }
+
+  .policy-object-cell {
     display: flex;
     flex-direction: column;
     gap: 2px;
     min-width: 0;
-    flex: 1 1 auto;
   }
 
-  .policy-class-name {
-    font-size: var(--text-sm, 13px);
-    font-weight: 500;
-    color: var(--sdk-text-color-primary);
+  .policy-row-rule {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .policy-class-code {
-    font-family: var(--font-mono);
-    font-size: 11px;
-    color: var(--sdk-text-color-secondary);
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .policy-data-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-xs);
     white-space: nowrap;
-  }
-
-  .policy-class-badges {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    flex-shrink: 0;
-  }
-
-  .policy-sidebar-empty {
-    margin: var(--spacing-sm) 0;
-    text-align: center;
-    font-size: var(--text-xs, 12px);
-    color: var(--sdk-text-color-secondary);
-  }
-
-  .policy-class-editor {
-    display: flex;
-    flex-direction: column;
-    gap: var(--spacing-md);
-    min-width: 0;
-    padding: var(--spacing-md);
-    border: 1px solid var(--sdk-border-color-light, var(--sdk-border-color));
-    border-radius: var(--radius-md);
-    background: var(--sdk-bg-color);
-  }
-
-  .policy-editor-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--spacing-sm);
-    padding-bottom: var(--spacing-sm);
-    border-bottom: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
-  }
-
-  .policy-editor-identity {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    min-width: 0;
-  }
-
-  .policy-editor-title {
-    margin: 0;
-    font-size: var(--text-md, 15px);
-    font-weight: 600;
-    color: var(--sdk-text-color-primary);
-  }
-
-  .policy-editor-stats {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--spacing-xs);
-    font-size: var(--text-xs, 12px);
-    color: var(--sdk-text-color-secondary);
-  }
-
-  .policy-mode-switch {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--spacing-xs);
-    flex-shrink: 0;
-  }
-
-  .policy-mode-help {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 20px;
-    height: 20px;
-    border-radius: 50%;
-    color: var(--sdk-text-color-secondary);
-    cursor: help;
-    transition: color 0.15s ease;
-  }
-
-  .policy-mode-help:hover,
-  .policy-mode-help:focus-visible {
-    color: var(--sdk-color-primary);
-    outline: none;
-  }
-
-  .policy-data-pane {
-    min-width: 0;
   }
 
   .policy-detail-state {
@@ -653,106 +737,34 @@
     color: var(--sdk-color-danger-text);
   }
 
-  .policy-access-list {
+  .policy-check-list {
+    border: 1px solid var(--sdk-border-color-lighter);
+    border-radius: var(--radius-md);
     display: flex;
     flex-direction: column;
-    gap: var(--spacing-sm);
-    min-width: 0;
+    max-height: 320px;
+    overflow: auto;
   }
 
-  .policy-access-row {
-    display: flex;
-    flex-direction: column;
-    gap: var(--spacing-xs);
-    padding: var(--spacing-sm) var(--spacing-md);
-    border: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
-    border-radius: var(--radius-sm);
-    background: var(--sdk-fill-color-lighter, var(--sdk-bg-color));
+  .policy-role-link {
+    color: var(--sdk-color-primary);
+    display: block;
+    padding: var(--spacing-sm) 0;
+    text-decoration: none;
   }
 
-  .policy-access-row-main {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--spacing-xs);
-  }
-
-  .policy-access-row-title {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--spacing-xs);
-    font-size: var(--text-sm, 13px);
-    color: var(--sdk-text-color-primary);
-  }
-
-  .policy-access-row-meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--spacing-xs);
-    font-size: var(--text-xs, 12px);
-    color: var(--sdk-text-color-secondary);
-  }
-
-  .policy-scope-editor {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--spacing-xs);
-    margin-top: 2px;
-  }
-
-  .policy-scope-select {
-    width: 190px;
-  }
-
-  .policy-scope-input {
-    width: 150px;
-  }
-
-  .policy-preview-dialog-body {
+  .policy-data-drawer {
     display: flex;
     flex-direction: column;
     gap: var(--spacing-md);
-    max-height: 68vh;
-    overflow-y: auto;
   }
 
-  .policy-preview-entry-grid {
+  .policy-row-heading {
+    align-items: baseline;
     display: flex;
     flex-wrap: wrap;
-    gap: var(--spacing-xs) var(--spacing-md);
-    padding: var(--spacing-sm);
-    border: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
-    border-radius: var(--radius-sm);
-    max-height: 160px;
-    overflow-y: auto;
-  }
-
-  .policy-preview-footer {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--spacing-xs);
-  }
-
-  .policy-pending-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
+    gap: var(--spacing-sm);
     justify-content: space-between;
-    gap: var(--spacing-xs);
-  }
-
-  @container policy-detail-page (max-width: 960px) {
-    .policy-data-grid {
-      grid-template-columns: minmax(0, 1fr);
-    }
-
-    .policy-class-list {
-      max-height: 240px;
-    }
   }
 
   @container policy-detail-page (max-width: 640px) {
@@ -764,64 +776,18 @@
       padding: var(--spacing-md);
     }
 
-    .policy-class-editor {
-      padding: var(--spacing-sm);
+    .policy-op-item-row {
+      padding-inline-start: 24px;
     }
 
-    .policy-op-row {
-      grid-template-columns: minmax(0, 1fr) 56px 56px;
+    .policy-entry-object-row {
+      padding-inline-start: 32px;
+    }
+
+    .policy-object-row {
+      padding-inline-start: 24px;
     }
   }
-
-.policy-title-stack { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
-.policy-usage-link { border: 0; background: transparent; color: var(--sdk-text-color-secondary); cursor: pointer; font-size: var(--text-xs); padding: 0; text-align: left; }
-.policy-usage-link:hover { color: var(--sdk-color-primary); }
-.policy-draft-impact { color: var(--sdk-color-warning); font-size: var(--text-xs); white-space: nowrap; }
-.policy-table-toolbar { align-items: center; display: flex; gap: var(--spacing-sm); margin-bottom: var(--spacing-md); }
-.policy-toolbar-spacer { flex: 1; }
-.policy-kind-filter { min-width: 180px; }
-.policy-grant-search { max-width: 260px; }
-.policy-grant-table { border: 1px solid var(--sdk-border-color-lighter); border-radius: var(--radius-md); overflow: hidden; }
-.policy-grant-row, .policy-data-row { align-items: center; display: grid; gap: var(--spacing-sm); padding: var(--spacing-sm) var(--spacing-md); }
-.policy-grant-row { grid-template-columns: minmax(180px, 1.8fr) minmax(88px, .7fr) minmax(200px, 1.4fr) minmax(120px, .9fr) 68px; }
-.policy-seg { display: inline-flex; border: 1px solid var(--sdk-border-color); border-radius: var(--radius-sm); overflow: hidden; background: var(--sdk-fill-color-lighter); }
-.policy-seg-btn { appearance: none; border: 0; border-inline-end: 1px solid var(--sdk-border-color); background: transparent; padding: 3px 9px; font-size: var(--text-xs, 12px); color: var(--sdk-text-color-regular); cursor: pointer; }
-.policy-seg-btn:last-child { border-inline-end: 0; }
-.policy-seg-btn.is-active { background: var(--sdk-color-primary); color: #fff; font-weight: 500; }
-.policy-action-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.policy-action-scope { width: 132px; }
-.policy-action-scope-input { width: 112px; }
-.policy-create-kinds { margin-top: var(--spacing-md); padding-top: var(--spacing-md); border-top: 1px solid var(--sdk-border-color-lighter); display: flex; flex-direction: column; gap: var(--spacing-xs); }
-.policy-create-kinds-title { margin: 0; font-size: var(--text-sm); font-weight: 600; color: var(--sdk-text-color-primary); }
-.policy-create-kinds-list { display: flex; flex-wrap: wrap; gap: var(--spacing-sm) var(--spacing-md); }
-.policy-data-row { grid-template-columns: minmax(160px, 1fr) minmax(200px, 2fr) 128px 120px; }
-.policy-data-actions { display: inline-flex; align-items: center; gap: var(--spacing-xs); white-space: nowrap; }
-.policy-grant-head { background: var(--ui-fill-secondary); color: var(--sdk-text-color-secondary); font-size: var(--text-xs); font-weight: 600; }
-.policy-grant-row:not(.policy-grant-head), .policy-data-row:not(.policy-grant-head) { border-top: 1px solid var(--sdk-border-color-lighter); }
-.policy-object-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.policy-object-main { align-items: center; display: flex; flex-wrap: wrap; gap: var(--spacing-xs); min-width: 0; }
-.policy-object-name, .policy-row-rule { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.policy-object-desc { color: var(--sdk-text-color-secondary); font-size: var(--text-xs); line-height: 1.4; }
-.policy-preview-entry-text { align-items: baseline; display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.policy-preview-entry-id { color: var(--sdk-text-color-secondary); font-family: var(--font-mono); font-size: var(--text-xs); }
-.policy-entry-tree { display: flex; flex-direction: column; gap: var(--spacing-sm); }
-.policy-entry-group { border: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color)); border-radius: var(--radius-sm); overflow: hidden; }
-.policy-entry-group-head { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-sm); padding: 8px var(--spacing-md); background: var(--sdk-fill-color-lighter, transparent); border-bottom: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color)); }
-.policy-entry-group-count { font-size: var(--text-xs, 12px); color: var(--sdk-text-color-secondary); font-variant-numeric: tabular-nums; }
-.policy-entry-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spacing-xs) var(--spacing-md); padding: 8px var(--spacing-md) 8px var(--spacing-xl, 28px); border-bottom: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color)); }
-.policy-entry-row:last-child { border-bottom: none; }
-.policy-entry-gap-meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-xs); font-size: var(--text-xs, 12px); color: var(--sdk-text-color-secondary); }
-.policy-entry-gap-warn { color: var(--sdk-color-warning); }
-.policy-entry-draft-bar { display: flex; flex-direction: column; gap: var(--spacing-sm); padding: var(--spacing-sm) var(--spacing-md); border: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color)); border-radius: var(--radius-sm); background: var(--sdk-fill-color-lighter, var(--sdk-bg-color)); }
-.policy-entry-draft-bar-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spacing-xs); font-size: var(--text-sm, 13px); }
-.policy-entry-draft-bar.is-revoke { border-color: var(--sdk-color-warning-light-5, var(--sdk-color-warning)); }
-.policy-dialog-extra { display: grid; gap: var(--spacing-sm); grid-template-columns: 1fr 1fr; }
-.policy-check-list { border: 1px solid var(--sdk-border-color-lighter); border-radius: var(--radius-md); display: flex; flex-direction: column; max-height: 320px; overflow: auto; }
-.policy-check-row { align-items: center; cursor: pointer; display: flex; gap: var(--spacing-sm); padding: var(--spacing-sm) var(--spacing-md); }
-.policy-check-row + .policy-check-row { border-top: 1px solid var(--sdk-border-color-lighter); }
-.policy-role-link { color: var(--sdk-color-primary); display: block; padding: var(--spacing-sm) 0; text-decoration: none; }
-.policy-data-drawer { display: flex; flex-direction: column; gap: var(--spacing-md); }
-.policy-row-heading { align-items: baseline; display: flex; flex-wrap: wrap; gap: var(--spacing-sm); justify-content: space-between; }
 </style>
 
 <div id="app" v-cloak>
@@ -878,8 +844,6 @@
       </template>
     </page-header>
 
-    <projection v-if="detailReady" slot="policyAccess"></projection>
-
     <div v-if="detailReady" class="policy-detail-body">
       <projection slot="defaultPolicyBanner">
         <template #actions>
@@ -891,7 +855,8 @@
         <projection slot="policyForm" @saved="onSaved">
           <template #default>
             <div class="policy-detail-stack">
-              <section v-if="hasManagementGroupsField" class="policy-card" data-section="management-groups">
+              <!-- Interface policy (postType === 1): group-rooted per-operation tree -->
+              <section v-if="hasManagementOperationsField" class="policy-card" data-section="management-operations">
                 <header class="policy-card-header">
                   <div class="policy-card-heading">
                     <h2 class="policy-card-title">{{ t("detail.managementTitle") }}</h2>
@@ -899,7 +864,7 @@
                   </div>
                   <div class="policy-card-actions">
                     <sdk-tag size="small" type="info" effect="plain">
-                      {{ t("detail.managementSelected", managementGroupStats) }}
+                      {{ t("detail.managementSelected", managementOperationStats) }}
                     </sdk-tag>
                   </div>
                 </header>
@@ -921,86 +886,94 @@
                     size="small"
                     tooltip-placement="top"
                     data-action="management-clear"
-                    @trigger="clearManagementGroups"
+                    @trigger="clearManagementOperations"
                   >
                     {{ t("detail.managementClear") }}
                   </operation-button>
                 </div>
 
-                <div v-if="managementGroupRows.length > 0" class="policy-op-table" role="table" data-op-table>
-                  <div class="policy-op-row policy-op-row-head" role="row">
-                    <span>{{ t("detail.managementGroupColumn") }}</span>
-                    <span>{{ t("detail.managementOpsColumn") }}</span>
-                    <span class="policy-op-cell">{{ t("detail.accessView") }}</span>
-                    <span class="policy-op-cell">{{ t("detail.accessChange") }}</span>
-                  </div>
+                <div v-if="managementGroupRows.length > 0" class="policy-op-tree" role="tree" data-op-tree>
                   <div
                     v-for="group in managementGroupRows"
-                    :key="group.groupId"
+                    :key="group.id"
                     class="policy-op-group-entry"
-                    :data-op-group-row="group.groupId"
+                    role="treeitem"
+                    :aria-expanded="expandedOpGroups.has(group.id)"
+                    :data-op-group-row="group.id"
                   >
-                    <div class="policy-op-row" role="row">
+                    <div class="policy-op-group-head">
+                      <button
+                        type="button"
+                        class="policy-tree-toggle"
+                        :aria-expanded="expandedOpGroups.has(group.id)"
+                        :aria-label="group.label"
+                        :data-op-group-expand="group.id"
+                        @click="toggleOpGroupExpanded(group.id)"
+                      >
+                        <span aria-hidden="true">{{ expandedOpGroups.has(group.id) ? "▾" : "▸" }}</span>
+                      </button>
+                      <sdk-checkbox
+                        :model-value="group.allSelected"
+                        :indeterminate="group.partialSelected"
+                        :disabled="Boolean(savePolicyUnavailableReason)"
+                        :aria-label="group.label"
+                        :data-op-group-check="group.id"
+                        @update:model-value="(val) => toggleManagementGroup(group, Boolean(val))"
+                      ></sdk-checkbox>
                       <div class="policy-op-identity">
-                        <span class="policy-op-name" :title="group.name">{{ group.name }}</span>
+                        <span class="policy-op-name">{{ group.label }}</span>
                         <span
                           v-if="group.description"
                           class="policy-op-desc"
-                          :data-op-group-desc="group.groupId"
+                          :data-op-group-desc="group.id"
                         >{{ group.description }}</span>
                       </div>
-                      <span>
-                        <button
-                          type="button"
-                          class="policy-op-count-btn"
-                          :aria-expanded="expandedOpGroups.has(group.groupId)"
-                          :data-op-group-expand="group.groupId"
-                          @click="toggleOpGroupExpanded(group.groupId)"
-                        >
-                          <span aria-hidden="true">{{ expandedOpGroups.has(group.groupId) ? "▾" : "▸" }}</span>
-                          <span>{{ t("detail.managementOpsCount", { count: group.operationCount }) }}</span>
-                        </button>
-                      </span>
-                      <span class="policy-op-cell">
-                        <sdk-checkbox
-                          v-if="group.supportsRead"
-                          :model-value="group.readChecked"
-                          :disabled="Boolean(savePolicyUnavailableReason)"
-                          :aria-label="`${group.name} ${t('detail.accessView')}`"
-                          :data-op-group-check="`${group.groupId}:READ`"
-                          @update:model-value="(val) => toggleManagementGroup(group, 'READ', val)"
-                        ></sdk-checkbox>
-                        <span v-else aria-hidden="true">—</span>
-                      </span>
-                      <span class="policy-op-cell">
-                        <sdk-checkbox
-                          v-if="group.supportsChange"
-                          :model-value="group.changeChecked"
-                          :disabled="Boolean(savePolicyUnavailableReason)"
-                          :aria-label="`${group.name} ${t('detail.accessChange')}`"
-                          :data-op-group-check="`${group.groupId}:CHANGE`"
-                          @update:model-value="(val) => toggleManagementGroup(group, 'CHANGE', val)"
-                        ></sdk-checkbox>
-                        <span v-else aria-hidden="true">—</span>
-                      </span>
+                      <span class="policy-op-count">{{ group.selectedCount }} / {{ group.totalCount }}</span>
                     </div>
                     <div
-                      v-if="expandedOpGroups.has(group.groupId)"
-                      class="policy-op-details"
-                      :data-op-group-details="group.groupId"
+                      v-if="expandedOpGroups.has(group.id)"
+                      class="policy-op-children"
+                      role="group"
+                      :data-op-group-ops="group.id"
                     >
-                      <span v-for="op in group.operations" :key="op.id" class="policy-op-detail-item">
-                        <sdk-tag size="small" :type="op.access === 'CHANGE' ? 'warning' : 'info'" effect="plain">
-                          {{ op.access === "CHANGE" ? t("detail.accessChange") : t("detail.accessView") }}
+                      <div
+                        v-for="op in group.operations"
+                        :key="op.id"
+                        class="policy-op-item-row"
+                        role="treeitem"
+                        :data-op-row="op.id"
+                      >
+                        <sdk-checkbox
+                          :model-value="selectedManagementOpSet.has(op.id)"
+                          :disabled="Boolean(savePolicyUnavailableReason)"
+                          :aria-label="op.label"
+                          :data-op-check="op.id"
+                          @update:model-value="(val) => toggleManagementOperation(op.id, Boolean(val))"
+                        ></sdk-checkbox>
+                        <sdk-tag
+                          size="small"
+                          :type="op.access === 'CHANGE' ? 'warning' : 'info'"
+                          effect="plain"
+                          :data-op-access="op.access"
+                        >
+                          {{ op.accessLabel }}
                         </sdk-tag>
-                        <span>{{ op.name }}</span>
-                      </span>
+                        <span class="policy-op-item-label">{{ op.label }}</span>
+                        <span
+                          v-if="op.endpoints.length > 0"
+                          class="policy-op-endpoints"
+                          :data-op-endpoints="op.id"
+                        >
+                          <code v-for="ep in op.endpoints" :key="ep" class="policy-op-endpoint">{{ ep }}</code>
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>
                 <sdk-empty v-else :description="t('detail.noGrantsGiven')"></sdk-empty>
               </section>
 
+              <!-- Entry-and-object policy (postType === 3): shared draft across Entry tree and Object catalog -->
               <section v-if="hasObjectGrants" class="policy-card" data-section="grants">
                 <header class="policy-card-header">
                   <div class="policy-card-heading">
@@ -1035,16 +1008,15 @@
                   </button>
                 </div>
 
-                <div v-if="activeTabDef" class="policy-tab-pane" :data-grant-pane="activeTabDef.key">
-                  <p v-if="activeTabDef.hint" class="policy-tab-hint">{{ activeTabDef.hint }}</p>
-
-                  <template v-if="activeTabDef.key === 'entry'">
+                <div class="policy-tab-pane" :data-grant-pane="activeTab">
+                  <!-- Entry tab: Application -> Entry -> Objects file tree -->
+                  <template v-if="activeTab === 'entry'">
                     <div class="policy-table-toolbar">
                       <operation-button
                         operation="policyForm.save"
                         trigger-only
                         size="small"
-                        :disabled="entryOptions.length === 0"
+                        :disabled="entryStats.total === 0"
                         tooltip-placement="top"
                         data-action="entry-select-all"
                         @trigger="selectAllEntries"
@@ -1068,134 +1040,21 @@
                       </sdk-tag>
                     </div>
 
-                    <div v-if="entryAppGroups.length > 1" class="policy-group-bar" data-entry-app-presets>
-                      <span class="policy-group-bar-label">{{ t("detail.entryAppPresets") }}</span>
-                      <div class="policy-group-chips">
-                        <button
-                          v-for="app in entryAppGroups"
-                          :key="app.appId"
-                          type="button"
-                          class="policy-group-chip"
-                          :class="{ 'is-all': app.allSelected, 'is-partial': app.partialSelected }"
-                          :disabled="Boolean(savePolicyUnavailableReason)"
-                          :title="savePolicyUnavailableReason || app.appId"
-                          :data-entry-app-preset="app.appId"
-                          @click="toggleEntryAppGroup(app, !app.allSelected)"
-                        >
-                          <span class="policy-group-chip-name">{{ app.label }}</span>
-                          <span class="policy-group-chip-count">{{ app.selectedCount }}/{{ app.totalCount }}</span>
-                        </button>
-                      </div>
-                    </div>
-
                     <div
-                      v-if="newlyCheckedEntryIds.length > 0 && broughtCompanionObjects.length > 0"
+                      v-if="lastEntryRevoke"
                       class="policy-entry-draft-bar"
-                      data-section="entry-brought-summary"
-                    >
-                      <div class="policy-entry-draft-bar-head">
-                        <span>{{ t("detail.entryBroughtSummary", { count: broughtGrantedCount }) }}</span>
-                        <sdk-button
-                          size="small"
-                          text
-                          type="primary"
-                          data-action="toggle-brought-objects"
-                          @click="broughtExpanded = !broughtExpanded"
-                        >
-                          {{ broughtExpanded ? t("detail.entryBroughtCollapse") : t("detail.entryBroughtExpand") }}
-                        </sdk-button>
-                      </div>
-                      <div v-if="broughtExpanded" class="policy-access-list" data-brought-objects-list>
-                        <div
-                          v-for="item in broughtCompanionObjects"
-                          :key="item.key"
-                          class="policy-access-row"
-                          :data-brought-object="item.key"
-                        >
-                          <div class="policy-access-row-main">
-                            <div class="policy-access-row-title">
-                              <sdk-checkbox
-                                v-if="item.isNewGrant"
-                                :model-value="item.checked"
-                                :data-brought-check="item.key"
-                                @update:model-value="(val) => toggleBroughtObject(item, Boolean(val))"
-                              ></sdk-checkbox>
-                              <sdk-tag size="small" type="info" effect="plain">{{ item.kindLabel }}</sdk-tag>
-                              <strong>{{ item.label }}</strong>
-                            </div>
-                            <div class="policy-card-actions">
-                              <sdk-tag v-if="item.fixedByDistribution" size="small" type="info" effect="plain" data-tag="distribution-fixed">
-                                {{ t("detail.entryGrantFixedByDistribution") }}
-                              </sdk-tag>
-                              <sdk-tag v-if="item.workflowAuthorized" size="small" type="warning" effect="plain" data-tag="workflow-authorized">
-                                {{ t("detail.entryGrantWorkflowAuthorized") }}
-                              </sdk-tag>
-                              <sdk-tag v-if="item.alreadyGranted" size="small" type="success" effect="plain" data-tag="already-granted">
-                                {{ t("detail.entryGrantAlreadyGranted") }}
-                              </sdk-tag>
-                            </div>
-                          </div>
-                          <p v-if="item.restriction" class="policy-access-row-meta">{{ item.restriction }}</p>
-                          <div v-if="item.workflowSteps && item.workflowSteps.length > 0" class="policy-access-row-meta">
-                            <span v-for="(ws, wIdx) in item.workflowSteps" :key="wIdx">
-                              {{ t("detail.entryGrantWorkflowStep", { workflow: ws.workflowName, version: ws.version, step: ws.stepNo }) }}
-                            </span>
-                          </div>
-                          <div v-if="item.existingScopes && item.existingScopes.length > 0" class="policy-access-row-meta">
-                            <sdk-tag v-for="(sc, scIdx) in item.existingScopes" :key="scIdx" size="small" effect="plain">
-                              {{ formatGrantScope(sc) }}
-                            </sdk-tag>
-                          </div>
-                          <div v-if="item.isNewGrant && item.requiresScope && item.checked" class="policy-scope-editor">
-                            <sdk-select
-                              class="policy-scope-select"
-                              size="small"
-                              :model-value="item.actionScope.scopeKind"
-                              @update:model-value="(val) => updateBroughtActionScope(item.id, { scopeKind: val })"
-                            >
-                              <sdk-option
-                                v-for="opt in scopeKindOptions"
-                                :key="opt.value"
-                                :label="opt.label"
-                                :value="opt.value"
-                              ></sdk-option>
-                            </sdk-select>
-                            <template v-if="isRelativeScope(item.actionScope.scopeKind)">
-                              <sdk-input
-                                class="policy-scope-input"
-                                size="small"
-                                :model-value="item.actionScope.className"
-                                :placeholder="t('detail.scopeClassPlaceholder')"
-                                @update:model-value="(val) => updateBroughtActionScope(item.id, { className: val })"
-                              ></sdk-input>
-                              <sdk-input
-                                class="policy-scope-input"
-                                size="small"
-                                :model-value="item.actionScope.field"
-                                :placeholder="t('detail.scopeFieldPlaceholder')"
-                                @update:model-value="(val) => updateBroughtActionScope(item.id, { field: val })"
-                              ></sdk-input>
-                            </template>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div
-                      v-if="removedEntryIds.length > 0"
-                      class="policy-entry-draft-bar is-revoke"
                       data-section="entry-revoke-summary"
                     >
                       <div class="policy-entry-draft-bar-head">
                         <span>
                           {{
-                            draftRevokedItems.length > 0
+                            lastEntryRevoke.revokedObjects.length > 0
                               ? t("detail.entryRevokeSummary", {
-                                  entries: removedEntryIds.length,
-                                  objects: draftRevokedItems.length,
-                                  names: draftRevokedItems.map((item) => item.label).join("、"),
+                                  entries: lastEntryRevoke.entryIds.length,
+                                  objects: lastEntryRevoke.revokedObjects.length,
+                                  names: lastEntryRevoke.revokedObjects.map((item) => item.label).join("、"),
                                 })
-                              : t("detail.entryRevokeSummaryNoObjects", { entries: removedEntryIds.length })
+                              : t("detail.entryRevokeSummaryNoObjects", { entries: lastEntryRevoke.entryIds.length })
                           }}
                         </span>
                         <sdk-button
@@ -1210,73 +1069,207 @@
                       </div>
                     </div>
 
-                    <div v-if="entryAppGroups.length > 0" class="policy-entry-tree" data-entry-tree>
+                    <div v-if="entryApplications.length > 0" class="policy-entry-tree" role="tree" data-entry-tree>
                       <section
-                        v-for="group in entryAppGroups"
-                        :key="group.appId"
+                        v-for="app in entryApplications"
+                        :key="app.id"
                         class="policy-entry-group"
-                        :data-entry-app-group="group.appId"
+                        role="treeitem"
+                        :aria-expanded="isEntryAppExpanded(app.id)"
+                        :data-entry-app-group="app.id"
                       >
                         <header class="policy-entry-group-head">
-                          <sdk-checkbox
-                            :model-value="group.allSelected"
-                            :indeterminate="group.partialSelected"
-                            :disabled="Boolean(savePolicyUnavailableReason)"
-                            :title="savePolicyUnavailableReason || group.appId"
-                            :data-entry-app-check="group.appId"
-                            @update:model-value="(val) => toggleEntryAppGroup(group, Boolean(val))"
+                          <button
+                            type="button"
+                            class="policy-tree-toggle"
+                            :aria-expanded="isEntryAppExpanded(app.id)"
+                            :aria-label="app.label"
+                            :data-entry-app-expand="app.id"
+                            @click="toggleEntryAppExpanded(app.id)"
                           >
-                            <strong>{{ group.label }}</strong>
+                            <span aria-hidden="true">{{ isEntryAppExpanded(app.id) ? "▾" : "▸" }}</span>
+                          </button>
+                          <sdk-checkbox
+                            :model-value="app.allSelected"
+                            :indeterminate="app.partialSelected"
+                            :disabled="Boolean(savePolicyUnavailableReason)"
+                            :title="savePolicyUnavailableReason || app.id"
+                            :data-entry-app-check="app.id"
+                            @update:model-value="(val) => toggleEntryAppGroup(app, Boolean(val))"
+                          >
+                            <span class="policy-entry-group-title">{{ app.label }}</span>
                           </sdk-checkbox>
-                          <span class="policy-entry-group-count">{{ group.selectedCount }} / {{ group.totalCount }}</span>
+                          <span class="policy-entry-group-meta">
+                            <span v-if="app.gapCount > 0" class="policy-entry-gap-warn">
+                              {{ t("detail.entryMissingBadge", { count: app.gapCount }) }}
+                            </span>
+                            <span>{{ app.selectedCount }} / {{ app.totalCount }}</span>
+                          </span>
                         </header>
-                        <div
-                          v-for="option in group.options"
-                          :key="option.value"
-                          class="policy-entry-row"
-                          :data-entry-row="option.value"
-                        >
-                          <sdk-checkbox
-                            :model-value="selectedEntrySet.has(option.value)"
-                            :disabled="Boolean(savePolicyUnavailableReason)"
-                            :title="savePolicyUnavailableReason || entryTechnicalId(option)"
-                            :data-entry-check="option.value"
-                            @update:model-value="(val) => toggleEntry(option.value, Boolean(val))"
-                          >
-                            {{ option.label }}
-                          </sdk-checkbox>
+
+                        <div v-if="isEntryAppExpanded(app.id)" role="group">
                           <div
-                            v-if="selectedEntrySet.has(option.value) && entryGapInfo(option.value)"
-                            class="policy-entry-gap-meta"
-                            :data-entry-gap="option.value"
+                            v-for="entry in app.entries"
+                            :key="entry.id"
+                            class="policy-entry-branch"
+                            role="treeitem"
+                            :aria-expanded="expandedEntries.has(entry.id)"
+                            :data-entry-row="entry.id"
                           >
-                            <span
-                              v-if="entryGapInfo(option.value).missingCount > 0"
-                              class="policy-entry-gap-warn"
-                              :title="entryGapInfo(option.value).fullMissingNames"
+                            <div class="policy-entry-row">
+                              <button
+                                v-if="entry.objects.length > 0"
+                                type="button"
+                                class="policy-tree-toggle"
+                                :aria-expanded="expandedEntries.has(entry.id)"
+                                :aria-label="entry.label"
+                                :data-entry-expand="entry.id"
+                                @click="toggleEntryExpanded(entry.id)"
+                              >
+                                <span aria-hidden="true">{{ expandedEntries.has(entry.id) ? "▾" : "▸" }}</span>
+                              </button>
+                              <span v-else class="policy-tree-spacer" aria-hidden="true"></span>
+                              <sdk-checkbox
+                                :model-value="selectedEntrySet.has(entry.id)"
+                                :disabled="Boolean(savePolicyUnavailableReason)"
+                                :title="savePolicyUnavailableReason || entry.id"
+                                :data-entry-check="entry.id"
+                                @update:model-value="(val) => toggleEntry(entry.id, Boolean(val))"
+                              >
+                                {{ entry.label }}
+                              </sdk-checkbox>
+                              <span v-if="entry.objects.length > 0" class="policy-entry-meta" :data-entry-meta="entry.id">
+                                <span v-if="entryGapCount(entry) > 0" class="policy-entry-gap-warn" :data-entry-gap="entry.id">
+                                  {{ t("detail.entryGapCount", { used: entry.objects.length, missing: entryGapCount(entry) }) }}
+                                </span>
+                                <span v-else>
+                                  {{ t("detail.entryObjectsCount", { count: entry.objects.length }) }}
+                                </span>
+                              </span>
+                            </div>
+
+                            <div
+                              v-if="entry.objects.length > 0 && expandedEntries.has(entry.id)"
+                              class="policy-entry-objects"
+                              role="group"
+                              :data-entry-objects="entry.id"
                             >
-                              {{
-                                t("detail.entryUsageGap", {
-                                  used: entryGapInfo(option.value).usedCount,
-                                  missing: entryGapInfo(option.value).missingCount,
-                                  names: entryGapInfo(option.value).shortMissingNames,
-                                })
-                              }}
-                            </span>
-                            <span v-else>
-                              {{ t("detail.entryUsageComplete", { used: entryGapInfo(option.value).usedCount }) }}
-                            </span>
-                            <sdk-button
-                              v-if="entryGapInfo(option.value).canFill"
-                              size="small"
-                              type="primary"
-                              plain
-                              :loading="fillingEntryId === option.value"
-                              :data-entry-fill="option.value"
-                              @click="fillEntryGap(option.value)"
-                            >
-                              {{ t("detail.entryFill") }}
-                            </sdk-button>
+                              <div
+                                v-for="obj in entry.objects"
+                                :key="`${obj.kind}:${obj.id}:${obj.requiredVerb}`"
+                                class="policy-entry-object-row"
+                                :class="{ 'is-gap': isEntryObjectGap(entry, obj) }"
+                                :data-entry-object="`${entry.id}:${obj.kind}:${obj.id}`"
+                              >
+                                <div class="policy-entry-object-info">
+                                  <span class="policy-inline-badge">{{ obj.kindLabel }}</span>
+                                  <span class="policy-object-name" :title="obj.id">{{ obj.label }}</span>
+                                  <span v-if="obj.builtin" class="policy-inline-badge" data-builtin-badge>
+                                    {{ t("detail.builtinTag") }}
+                                  </span>
+                                  <span
+                                    v-if="isEntryObjectGap(entry, obj)"
+                                    class="policy-inline-badge is-gap"
+                                    :data-entry-object-gap="`${entry.id}:${obj.kind}:${obj.id}`"
+                                  >
+                                    {{ t("detail.objectGapTag") }}
+                                  </span>
+                                  <span v-if="obj.restriction" class="policy-restriction-hint">{{ obj.restriction }}</span>
+                                </div>
+
+                                <div class="policy-entry-object-controls">
+                                  <operation-button
+                                    v-if="isEntryObjectGap(entry, obj) && obj.grantable"
+                                    operation="policyForm.save"
+                                    trigger-only
+                                    size="small"
+                                    type="primary"
+                                    plain
+                                    tooltip-placement="top"
+                                    :data-entry-object-fill="`${entry.id}:${obj.kind}:${obj.id}`"
+                                    @trigger="fillObjectGap(obj)"
+                                  >
+                                    {{ t("detail.entryFill") }}
+                                  </operation-button>
+
+                                  <template v-if="obj.kind !== 'ACTION'">
+                                    <div
+                                      v-if="effectiveLevels(obj).length > 1"
+                                      class="policy-seg"
+                                      role="group"
+                                      :aria-label="obj.label"
+                                    >
+                                      <button
+                                        v-for="opt in effectiveLevels(obj)"
+                                        :key="opt.id"
+                                        type="button"
+                                        class="policy-seg-btn"
+                                        :class="{ 'is-active': draftObjectTier(obj) === opt.id }"
+                                        :disabled="!canEditField(obj.field)"
+                                        :title="savePolicyUnavailableReason || undefined"
+                                        :data-tier-btn="`${obj.kind}:${obj.id}:${opt.id}`"
+                                        @click="setObjectTier(obj, opt.id)"
+                                      >
+                                        {{ opt.label }}
+                                      </button>
+                                    </div>
+                                    <span v-else class="policy-inline-badge">
+                                      {{ effectiveLevels(obj)[0]?.label ?? draftObjectTier(obj) }}
+                                    </span>
+                                  </template>
+                                  <div v-else class="policy-action-inline">
+                                    <sdk-checkbox
+                                      v-if="canActionExecute(obj)"
+                                      :model-value="Boolean(draftActionExecRow(obj))"
+                                      :disabled="!canEditField(obj.field)"
+                                      :data-action-execute="obj.id"
+                                      @update:model-value="(val) => toggleActionExecute(obj, Boolean(val))"
+                                    >
+                                      {{ t("detail.permissionExecute") }}
+                                    </sdk-checkbox>
+                                    <template v-if="draftActionExecRow(obj) && canActionExecute(obj)">
+                                      <sdk-select
+                                        size="small"
+                                        class="policy-action-scope"
+                                        :model-value="draftActionExecRow(obj).scopeKind"
+                                        :disabled="!canEditField(obj.field)"
+                                        :data-action-scope="obj.id"
+                                        @update:model-value="(val) => updateActionScope(obj, { scopeKind: val })"
+                                      >
+                                        <sdk-option v-for="opt in scopeKindOptions" :key="opt.value" :label="opt.label" :value="opt.value"></sdk-option>
+                                      </sdk-select>
+                                      <template v-if="isRelativeScope(draftActionExecRow(obj).scopeKind)">
+                                        <sdk-input
+                                          size="small"
+                                          class="policy-action-scope-input"
+                                          :model-value="draftActionExecRow(obj).className"
+                                          :disabled="!canEditField(obj.field)"
+                                          :placeholder="t('detail.scopeClassPlaceholder')"
+                                          @update:model-value="(val) => updateActionScope(obj, { className: val })"
+                                        ></sdk-input>
+                                        <sdk-input
+                                          size="small"
+                                          class="policy-action-scope-input"
+                                          :model-value="draftActionExecRow(obj).field"
+                                          :disabled="!canEditField(obj.field)"
+                                          :placeholder="t('detail.scopeFieldPlaceholder')"
+                                          @update:model-value="(val) => updateActionScope(obj, { field: val })"
+                                        ></sdk-input>
+                                      </template>
+                                    </template>
+                                    <sdk-checkbox
+                                      v-if="canActionEdit(obj)"
+                                      :model-value="draftActionEdit(obj)"
+                                      :disabled="!canEditField(obj.editField)"
+                                      :data-action-edit="obj.id"
+                                      @update:model-value="(val) => toggleActionEdit(obj, Boolean(val))"
+                                    >
+                                      {{ t("detail.actionEdit") }}
+                                    </sdk-checkbox>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
                           </div>
                         </div>
                       </section>
@@ -1284,11 +1277,9 @@
                     <sdk-empty v-else :description="t('detail.noEntriesAvailable')"></sdk-empty>
                   </template>
 
+                  <!-- Object tab: full domain catalog grouped by Layer -> Kind (collapsed by default) -->
                   <template v-else>
                     <div class="policy-table-toolbar">
-                      <sdk-select v-model="grantKindFilter" size="small" class="policy-kind-filter">
-                        <sdk-option v-for="opt in grantKindOptions" :key="opt.value" :label="opt.label" :value="opt.value"></sdk-option>
-                      </sdk-select>
                       <sdk-input
                         :model-value="grantSearchDraft"
                         size="small"
@@ -1301,140 +1292,146 @@
                         @compositionstart="onGrantSearchCompositionStart"
                         @compositionend="onGrantSearchCompositionEnd"
                       ></sdk-input>
+                      <sdk-checkbox v-model="onlyGranted" data-object-only-granted>
+                        {{ t("detail.onlyGranted") }}
+                      </sdk-checkbox>
                       <span class="policy-toolbar-spacer"></span>
-                      <operation-button
-                        operation="policyForm.save"
-                        trigger-only
-                        size="small"
-                        type="primary"
-                        plain
-                        tooltip-placement="top"
-                        data-action="open-grant-picker"
-                        @trigger="openGrantPicker"
-                      >
-                        {{ t("detail.addObject") }}
-                      </operation-button>
+                      <sdk-tag size="small" type="info" effect="plain">
+                        {{ t("detail.objectsGrantedCount", objectCatalogStats) }}
+                      </sdk-tag>
                     </div>
-                    <div v-if="filteredGrantRows.length > 0" class="policy-grant-table" role="table">
-                      <div class="policy-grant-row policy-grant-head" role="row">
-                        <span>{{ t("detail.objectColumn") }}</span>
-                        <span>{{ t("detail.kindColumn") }}</span>
-                        <span>{{ t("detail.permissionColumn") }}</span>
-                        <span :title="t('detail.entryUsageHint')">{{ t("detail.entryUsageColumn") }}</span>
-                        <span>{{ t("detail.operationsColumn") }}</span>
-                      </div>
-                      <div v-for="row in filteredGrantRows" :key="`${row.rowType}:${row.fieldName}:${row.objectId}`" class="policy-grant-row" role="row">
-                        <div class="policy-object-cell" :title="row.description || row.objectId">
-                          <div class="policy-object-main">
-                            <span class="policy-object-name">{{ row.label }}</span>
-                            <sdk-tag v-if="row.badge" size="small" type="warning" effect="plain" data-missing-badge>{{ row.badge }}</sdk-tag>
-                          </div>
-                          <span v-if="row.badge && row.description" class="policy-object-desc">{{ row.description }}</span>
-                        </div>
-                        <span>{{ row.kindLabel }}</span>
-                        <span>
-                          <template v-if="row.rowType === 'matrix'">
-                            <div v-if="editableTierOptions(row).length > 1" class="policy-seg" role="group" :aria-label="row.label">
-                              <button
-                                v-for="opt in editableTierOptions(row)"
-                                :key="opt.value"
-                                type="button"
-                                class="policy-seg-btn"
-                                :class="{ 'is-active': row.tier === opt.value }"
-                                :disabled="Boolean(savePolicyUnavailableReason)"
-                                :title="savePolicyUnavailableReason || undefined"
-                                @click="setMatrixTier(row, opt.value)"
-                              >
-                                {{ opt.label }}
-                              </button>
+
+                    <div v-if="objectLayerGroups.length > 0" class="policy-object-layers" data-object-catalog>
+                      <section
+                        v-for="layerGroup in objectLayerGroups"
+                        :key="layerGroup.layer"
+                        class="policy-object-layer"
+                        :data-object-layer="layerGroup.layer"
+                      >
+                        <h3 class="policy-object-layer-title">{{ layerGroup.label }}</h3>
+                        <div
+                          v-for="kindGroup in layerGroup.kinds"
+                          :key="kindGroup.kind"
+                          class="policy-object-kind-group"
+                          :data-object-kind-group="kindGroup.kind"
+                        >
+                          <button
+                            type="button"
+                            class="policy-object-kind-head"
+                            :aria-expanded="isObjectKindExpanded(kindGroup.kind)"
+                            :data-object-kind-expand="kindGroup.kind"
+                            @click="toggleObjectKindExpanded(kindGroup.kind)"
+                          >
+                            <span aria-hidden="true">{{ isObjectKindExpanded(kindGroup.kind) ? "▾" : "▸" }}</span>
+                            <span>{{ kindGroup.kindLabel }}</span>
+                            <span class="policy-object-kind-count">{{ kindGroup.grantedCount }} / {{ kindGroup.totalCount }}</span>
+                          </button>
+
+                          <div
+                            v-if="isObjectKindExpanded(kindGroup.kind)"
+                            class="policy-object-rows"
+                            :data-object-kind-rows="kindGroup.kind"
+                          >
+                            <div
+                              v-for="obj in kindGroup.items"
+                              :key="obj.id"
+                              class="policy-object-row"
+                              :data-object-row="`${obj.kind}:${obj.id}`"
+                            >
+                              <div class="policy-object-label-wrap">
+                                <span class="policy-object-name" :title="obj.id">{{ obj.label }}</span>
+                                <span v-if="obj.builtin" class="policy-inline-badge" data-builtin-badge>
+                                  {{ t("detail.builtinTag") }}
+                                </span>
+                              </div>
+                              <div>
+                                <template v-if="obj.kind !== 'ACTION'">
+                                  <div
+                                    v-if="effectiveLevels(obj).length > 1"
+                                    class="policy-seg"
+                                    role="group"
+                                    :aria-label="obj.label"
+                                  >
+                                    <button
+                                      v-for="opt in effectiveLevels(obj)"
+                                      :key="opt.id"
+                                      type="button"
+                                      class="policy-seg-btn"
+                                      :class="{ 'is-active': draftObjectTier(obj) === opt.id }"
+                                      :disabled="!canEditField(obj.field)"
+                                      :title="savePolicyUnavailableReason || undefined"
+                                      :data-tier-btn="`${obj.kind}:${obj.id}:${opt.id}`"
+                                      @click="setObjectTier(obj, opt.id)"
+                                    >
+                                      {{ opt.label }}
+                                    </button>
+                                  </div>
+                                  <span v-else class="policy-inline-badge">
+                                    {{ effectiveLevels(obj)[0]?.label ?? draftObjectTier(obj) }}
+                                  </span>
+                                </template>
+                                <div v-else class="policy-action-inline">
+                                  <sdk-checkbox
+                                    v-if="canActionExecute(obj)"
+                                    :model-value="Boolean(draftActionExecRow(obj))"
+                                    :disabled="!canEditField(obj.field)"
+                                    :data-action-execute="obj.id"
+                                    @update:model-value="(val) => toggleActionExecute(obj, Boolean(val))"
+                                  >
+                                    {{ t("detail.permissionExecute") }}
+                                  </sdk-checkbox>
+                                  <template v-if="draftActionExecRow(obj) && canActionExecute(obj)">
+                                    <sdk-select
+                                      size="small"
+                                      class="policy-action-scope"
+                                      :model-value="draftActionExecRow(obj).scopeKind"
+                                      :disabled="!canEditField(obj.field)"
+                                      :data-action-scope="obj.id"
+                                      @update:model-value="(val) => updateActionScope(obj, { scopeKind: val })"
+                                    >
+                                      <sdk-option v-for="opt in scopeKindOptions" :key="opt.value" :label="opt.label" :value="opt.value"></sdk-option>
+                                    </sdk-select>
+                                    <template v-if="isRelativeScope(draftActionExecRow(obj).scopeKind)">
+                                      <sdk-input
+                                        size="small"
+                                        class="policy-action-scope-input"
+                                        :model-value="draftActionExecRow(obj).className"
+                                        :disabled="!canEditField(obj.field)"
+                                        :placeholder="t('detail.scopeClassPlaceholder')"
+                                        @update:model-value="(val) => updateActionScope(obj, { className: val })"
+                                      ></sdk-input>
+                                      <sdk-input
+                                        size="small"
+                                        class="policy-action-scope-input"
+                                        :model-value="draftActionExecRow(obj).field"
+                                        :disabled="!canEditField(obj.field)"
+                                        :placeholder="t('detail.scopeFieldPlaceholder')"
+                                        @update:model-value="(val) => updateActionScope(obj, { field: val })"
+                                      ></sdk-input>
+                                    </template>
+                                  </template>
+                                  <sdk-checkbox
+                                    v-if="canActionEdit(obj)"
+                                    :model-value="draftActionEdit(obj)"
+                                    :disabled="!canEditField(obj.editField)"
+                                    :data-action-edit="obj.id"
+                                    @update:model-value="(val) => toggleActionEdit(obj, Boolean(val))"
+                                  >
+                                    {{ t("detail.actionEdit") }}
+                                  </sdk-checkbox>
+                                </div>
+                              </div>
                             </div>
-                            <sdk-tag v-else size="small" type="info" effect="plain">{{ row.tierLabel }}</sdk-tag>
-                          </template>
-                          <div v-else class="policy-action-inline">
-                            <sdk-checkbox
-                              v-if="row.canExecute"
-                              :model-value="row.execute"
-                              :disabled="Boolean(savePolicyUnavailableReason)"
-                              @update:model-value="(val) => toggleActionExecute(row, Boolean(val))"
-                            >
-                              {{ t("detail.permissionExecute") }}
-                            </sdk-checkbox>
-                            <template v-if="row.execute && row.canExecute">
-                              <sdk-select
-                                size="small"
-                                class="policy-action-scope"
-                                :model-value="row.scopeKind"
-                                :disabled="Boolean(savePolicyUnavailableReason)"
-                                @update:model-value="(val) => updateActionScope(row, { scopeKind: val })"
-                              >
-                                <sdk-option v-for="opt in scopeKindOptions" :key="opt.value" :label="opt.label" :value="opt.value"></sdk-option>
-                              </sdk-select>
-                              <template v-if="isRelativeScope(row.scopeKind)">
-                                <sdk-input
-                                  size="small"
-                                  class="policy-action-scope-input"
-                                  :model-value="row.className"
-                                  :disabled="Boolean(savePolicyUnavailableReason)"
-                                  :placeholder="t('detail.scopeClassPlaceholder')"
-                                  @update:model-value="(val) => updateActionScope(row, { className: val })"
-                                ></sdk-input>
-                                <sdk-input
-                                  size="small"
-                                  class="policy-action-scope-input"
-                                  :model-value="row.field"
-                                  :disabled="Boolean(savePolicyUnavailableReason)"
-                                  :placeholder="t('detail.scopeFieldPlaceholder')"
-                                  @update:model-value="(val) => updateActionScope(row, { field: val })"
-                                ></sdk-input>
-                              </template>
-                            </template>
-                            <sdk-checkbox
-                              v-if="row.canEdit"
-                              :model-value="row.edit"
-                              :disabled="Boolean(savePolicyUnavailableReason)"
-                              @update:model-value="(val) => toggleActionEdit(row, Boolean(val))"
-                            >
-                              {{ t("detail.actionEdit") }}
-                            </sdk-checkbox>
                           </div>
-                        </span>
-                        <span>
-                          <template v-if="row.usage.length > 0">{{ row.usage.map((entry) => entry.label).join("、") }}</template>
-                          <template v-else>{{ t("detail.standaloneGrant") }}</template>
-                        </span>
-                        <span>
-                          <operation-button
-                            operation="policyForm.save"
-                            trigger-only
-                            size="small"
-                            text
-                            type="danger"
-                            tooltip-placement="top"
-                            @trigger="removeGrantRow(row)"
-                          >{{ t("detail.remove") }}</operation-button>
-                        </span>
-                      </div>
+                        </div>
+                      </section>
                     </div>
                     <sdk-empty v-else :description="t('detail.noGrantsGiven')"></sdk-empty>
-
-                    <div v-if="createKindOptions.length > 0" class="policy-create-kinds" data-section="create-kinds">
-                      <h3 class="policy-create-kinds-title">{{ t("detail.createKindsTitle") }}</h3>
-                      <div class="policy-create-kinds-list">
-                        <sdk-checkbox
-                          v-for="opt in createKindOptions"
-                          :key="opt.value"
-                          :model-value="selectedCreateKindSet.has(opt.value)"
-                          :disabled="createKindsReadOnly || Boolean(savePolicyUnavailableReason)"
-                          @update:model-value="(val) => toggleCreateKind(opt.value, Boolean(val))"
-                        >
-                          {{ opt.label }}
-                        </sdk-checkbox>
-                      </div>
-                    </div>
                   </template>
                 </div>
               </section>
 
+              <!-- Business data policy (postType === 2) -->
               <section v-if="hasDataPermissions" class="policy-card" data-section="data">
                 <header class="policy-card-header">
                   <div class="policy-card-heading">
@@ -1508,41 +1505,41 @@
                 </div>
                 <sdk-empty v-else :description="t('detail.noConfiguredClasses')"></sdk-empty>
               </section>
-                                    <sdk-dialog
-              :model-value="basicEditOpen"
-              :title="t('detail.editBasic')"
-              width="520px"
-              @update:model-value="basicEditOpen = $event"
-            >
-              <object-form-fields :fields="['/postName', '/postDesc']"></object-form-fields>
-              <template #footer>
-                <sdk-button type="primary" @click="basicEditOpen = false">{{ t("detail.done") }}</sdk-button>
-              </template>
-            </sdk-dialog>
 
-            <sdk-drawer
-      v-model="dataDrawerOpen"
-      :title="activeClassMeta?.label ?? ''"
-      size="720px"
-      append-to-body
-    >
-      <div v-if="activeClassMeta" class="policy-data-drawer">
-        <h3>{{ t("detail.modeColumn") }}</h3>
-        <object-form-fields :parent="activeClassParent" :exclude="['/rowPermission']"></object-form-fields>
-        <div class="policy-row-heading">
-          <h3>{{ t("detail.modeRow") }}</h3>
-          <entry-link
-            v-if="userAttributesAddress"
-            class="policy-header-link"
-            :to="userAttributesAddress"
-            hide-when-unavailable
-            data-action="define-derived-attributes-link"
-          >{{ t("detail.defineDerivedAttributes") }}</entry-link>
-        </div>
-        <object-form-fields :parent="activeClassParent" :exclude="['/fieldPermissions']"></object-form-fields>
-      </div>
-    </sdk-drawer>
+              <sdk-dialog
+                :model-value="basicEditOpen"
+                :title="t('detail.editBasic')"
+                width="520px"
+                @update:model-value="basicEditOpen = $event"
+              >
+                <object-form-fields :fields="['/postName', '/postDesc']"></object-form-fields>
+                <template #footer>
+                  <sdk-button type="primary" @click="basicEditOpen = false">{{ t("detail.done") }}</sdk-button>
+                </template>
+              </sdk-dialog>
 
+              <sdk-drawer
+                v-model="dataDrawerOpen"
+                :title="activeClassMeta?.label ?? ''"
+                size="720px"
+                append-to-body
+              >
+                <div v-if="activeClassMeta" class="policy-data-drawer">
+                  <h3>{{ t("detail.modeColumn") }}</h3>
+                  <object-form-fields :parent="activeClassParent" :exclude="['/rowPermission']"></object-form-fields>
+                  <div class="policy-row-heading">
+                    <h3>{{ t("detail.modeRow") }}</h3>
+                    <entry-link
+                      v-if="userAttributesAddress"
+                      class="policy-header-link"
+                      :to="userAttributesAddress"
+                      hide-when-unavailable
+                      data-action="define-derived-attributes-link"
+                    >{{ t("detail.defineDerivedAttributes") }}</entry-link>
+                  </div>
+                  <object-form-fields :parent="activeClassParent" :exclude="['/fieldPermissions']"></object-form-fields>
+                </div>
+              </sdk-drawer>
             </div>
           </template>
         </projection>
@@ -1591,22 +1588,5 @@
     </sdk-dialog>
 
     <projection v-if="selectedKey" slot="dataClassPicker" @confirm="confirmDataClassPicker"></projection>
-
-    <projection v-if="selectedKey" slot="objectPicker" @confirm="confirmGrantPicker">
-      <template #extra>
-        <div class="policy-dialog-extra">
-          <sdk-select v-model="pickerKind" size="small">
-            <sdk-option v-for="opt in pickerKindOptions" :key="opt.value" :label="opt.label" :value="opt.value"></sdk-option>
-          </sdk-select>
-          <sdk-select v-if="pickerTierOptions.length > 0" v-model="pickerTier" size="small">
-            <sdk-option v-for="opt in pickerTierOptions" :key="opt.value" :label="opt.label" :value="opt.value"></sdk-option>
-          </sdk-select>
-        </div>
-        <p v-if="grantRestrictionNotice" class="policy-card-hint" data-picker-restriction-notice>
-          {{ grantRestrictionNotice }}
-        </p>
-      </template>
-    </projection>
-
   </section>
 </div>

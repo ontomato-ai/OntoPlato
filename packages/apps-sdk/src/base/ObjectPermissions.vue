@@ -464,8 +464,8 @@ async function confirmAddToPolicy() {
             </tr>
           </thead>
           <tbody>
-            <!-- Row 1: Everyone in domain (hidden for fixed-distribution platform built-ins) -->
-            <tr v-if="!resolvedDetail.fixedDistribution" class="sdk-obj-perm-fixed-row">
+            <!-- Row 1: Everyone in domain -->
+            <tr class="sdk-obj-perm-fixed-row">
               <td>
                 <strong class="sdk-obj-perm-audience-title">{{ label("domainWide") }}</strong>
               </td>
@@ -565,20 +565,6 @@ async function confirmAddToPolicy() {
               </td>
               <td class="sdk-obj-perm-impact">
                 {{ format("peopleCount", { count: resolvedDetail.authorRow.userCount }) }}
-              </td>
-              <td v-if="canManage"></td>
-            </tr>
-
-            <!-- Row 3: Platform built-in -->
-            <tr v-if="resolvedDetail.platformBuiltinRow" class="sdk-obj-perm-fixed-row">
-              <td>
-                <strong class="sdk-obj-perm-audience-title">{{ resolvedDetail.platformBuiltinRow.label }}</strong>
-              </td>
-              <td>
-                <ElTag type="info" size="small">{{ resolvedDetail.platformBuiltinRow.levelLabel }}</ElTag>
-              </td>
-              <td class="sdk-obj-perm-impact">
-                <span class="sdk-obj-perm-muted">—</span>
               </td>
               <td v-if="canManage"></td>
             </tr>
@@ -690,7 +676,7 @@ async function confirmAddToPolicy() {
         </table>
       </div>
 
-      <div v-if="canManage && !resolvedDetail.fixedDistribution" class="sdk-obj-perm-footer">
+      <div v-if="canManage" class="sdk-obj-perm-footer">
         <ElButton size="small" :disabled="busy" @click="openAddDialog">
           {{ label("addToPolicy") }}
         </ElButton>

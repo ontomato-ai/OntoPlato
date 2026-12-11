@@ -1195,7 +1195,7 @@ const components: readonly ComponentMetadata[] = [
     data: {
       record: { results: ["panelRecord"], required: true },
       orgShares: { results: ["panelRecordList"], required: false },
-      managementGroups: { results: ["panelRecordList"], required: false },
+      managementOperations: { results: ["panelRecordList"], required: false },
       subjectData: { results: ["panelRecordList"], required: false },
       managedData: { results: ["panelRecordList"], required: false },
       effectiveData: { results: ["panelRecordList"], required: false },
@@ -1209,7 +1209,7 @@ const components: readonly ComponentMetadata[] = [
     role: "control",
     group: "detail",
     meaning:
-      "Unified Permissions tab shared by every governable object detail panel. Renders domain-wide access, author/built-in rows, policy grants with role/user impact and entry provenance, and an Add-to-Policy dialog backed directly by the authorization owner.",
+      "Unified Permissions tab shared by every governable object detail panel. Renders domain-wide access, author rows, policy grants with role/user impact and entry provenance, and an Add-to-Policy dialog backed directly by the authorization owner.",
     effects:
       "Reads the bound `detail` datum (`objectPermissions`) as the reader and dispatches permission changes through the bound `change` operation (`permissionPolicies.changeObjectPermission`).",
     bindsElement: ["PlatformObjectType:*"],
