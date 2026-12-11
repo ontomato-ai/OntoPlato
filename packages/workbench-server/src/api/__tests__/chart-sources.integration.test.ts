@@ -117,7 +117,12 @@ beforeAll(async () => {
     ? [{ entryId: "chart-pilot/chart", roots: { panelIds: ["chart-pilot"], agentIds: [] } }] : [] });
   mountCurrentProductDecisions(app, {
     prefix: "/java", token: "governance", domain: "domain",
+    kinds: ["PANEL", "PROJECTION", "COMPONENT"],
     allow: ({ target, ownerFacts, verb }, caller) => {
+      if (target.kind === "COMPONENT") {
+        return (caller === "alice" || caller === "bob") && verb === "USE" &&
+          ["@ontomato/sdk:MetricChart", "@ontomato/sdk:ObjectSummary"].includes(target.id);
+      }
       const authored = caller === ownerFacts.ownerId;
       return verb === "USE" ? (authored ? aliceUse : caller === "bob" && target.id !== bobDeniedUse)
         : verb === "EDIT" && (authored || (caller === "bob" && bobEdit));
@@ -196,7 +201,7 @@ beforeEach(async () => {
   bobDeniedUse = undefined;
   bobEdit = false;
   fakeStorage.clear();
-  await state.pool!.query(`TRUNCATE ${table("dashboards")}, ${table("product_panel_entry_dependencies")}`);
+  await state.pool!.query(`TRUNCATE ${table("dashboards")}`);
   await createDashboard({
     id: source.dashboardId, ownerId: "alice", domainId: "domain", name: "Board",
     groups: [

@@ -95,7 +95,7 @@ class GovernancePanelCopyAndHelperTest {
     }
 
     @Test
-    void effectiveManagementGroupRowsResolveTheirFieldLabelsInEveryLocale() {
+    void effectiveManagementOperationRowsResolveTheirFieldLabelsInEveryLocale() {
         var users = mock(SysUserDao.class);
         var memberships = mock(SysDomainMembershipDao.class);
         var policies = mock(AuthorizationPolicies.class);
@@ -136,7 +136,7 @@ class GovernancePanelCopyAndHelperTest {
                     "id", copy.get("user.effective.field.id"),
                     "name", copy.get("user.effective.field.name"),
                     "access", copy.get("user.effective.field.access"),
-                    "operationCount", copy.get("user.effective.field.operationCount")),
+                    "group", copy.get("user.effective.field.group")),
                     row.get("fieldLabels"), tag);
         }
     }

@@ -396,8 +396,11 @@ beforeAll(async () => {
     ? [{ entryId: "app-knowledge/knowledge", roots: { panelIds: [panelId], agentIds: [] } }] : [] });
   mountCurrentProductDecisions(app, {
     token: "fixture-service", domain: "knowledge-domain",
+    kinds: ["PANEL", "PROJECTION", "COMPONENT"],
     allow: (request, caller) => caller === "knowledge-reader" &&
-      (request.ownerFacts.ownerId === "knowledge-reader" || (request.verb === "USE" && request.ownerFacts.ownerId === null)),
+      (request.target.kind === "COMPONENT"
+        ? request.verb === "USE" && Object.values(projections).some(({ componentId }) => componentId === request.target.id)
+        : request.ownerFacts.ownerId === "knowledge-reader" || (request.verb === "USE" && request.ownerFacts.ownerId === null)),
   });
   app.post("/product-governance/register", (req, res) => {
     expect(req.header("X-Ontomato-Query-Service-Token")).toBe("fixture-service");

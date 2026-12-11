@@ -387,8 +387,8 @@ describe("agent definitions on Java unified storage", () => {
     expect(await createAgentDefinition(id, input, scopedOwner, {})).toEqual(result);
     expect(stored(id, scopedOwner.domainId)?.kind).toBe(id);
     expect(authCalls.map(({ path, body }) => [path, body])).toEqual([
-      ["decide-batch", { requests: [{ create: "AGENT" }] }],
-      ["decide-batch", { requests: [{ create: "AGENT" }] }],
+      ["decide-batch", { requests: [{ save: "AGENT" }] }],
+      ["decide-batch", { requests: [{ save: "AGENT" }] }],
     ]);
   });
 

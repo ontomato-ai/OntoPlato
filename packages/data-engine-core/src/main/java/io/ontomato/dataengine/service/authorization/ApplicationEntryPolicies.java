@@ -114,9 +114,4 @@ public class ApplicationEntryPolicies {
         return entryIds.isEmpty() ? List.of()
                 : grantEntryDependencies(domainId, policyId, dependencies.readRegistered(domainId, entryIds));
     }
-
-    @Transactional
-    public void retireEntries(String domainId, Set<String> targetKeys) {
-        if (!targetKeys.isEmpty()) store.retireEntries(domainId, targetKeys);
-    }
 }

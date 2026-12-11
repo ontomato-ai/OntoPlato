@@ -24,13 +24,11 @@ import org.mockito.ArgumentCaptor;
 class ProductApplicationAccessTest {
     @Test void extendsBuiltInPresentationBeforePersistingTheDeclaration() {
         var registry = mock(ApplicationRegistry.class);
-        var entryPolicies = mock(ApplicationEntryPolicies.class);
-        var access = new ApplicationAccess(mock(UserSvc.class), registry, entryPolicies, mock(JdbcAuthorizationStore.class), null);
+        var access = new ApplicationAccess(mock(UserSvc.class), registry, mock(JdbcAuthorizationStore.class), null);
         var declaration = mock(ApplicationCatalog.Declaration.class);
         var presentation = mock(ApplicationCatalog.Declaration.class);
         when(registry.extendBuiltinDeclaration("builtin", declaration)).thenReturn(presentation);
         assertSame(presentation, access.extendBuiltinDeclaration("builtin", declaration));
-        verifyNoInteractions(entryPolicies);
     }
     @Test void newDomainSeparatesPublicOrdinaryAndRestrictedEntryPolicies() {
         var store = mock(JdbcAuthorizationStore.class);

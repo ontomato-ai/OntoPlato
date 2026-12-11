@@ -57,10 +57,11 @@ class OfflineEntryDependencyPostgresTest {
             new GovernedProductStorageSchema(jdbc).createTables();
             var objects = new GovernedProductStore(jdbc, json);
             var grants = new JdbcAuthorizationStore(jdbc, members);
-            var access = new ApplicationAccess(null, new ApplicationRegistry(), null, grants, null);
+            var access = new ApplicationAccess(null, new ApplicationRegistry(), grants, null);
+            var builtinProducts = new BuiltinProductCatalog(json);
             var catalog = new ApplicationCatalog(jdbc, transactions, access, "{}", new ApplicationIconCatalog(json),
-                    mock(SaTokenIdentityService.class), mock(MemberPrincipalDirectory.class), null, null);
-            var dependencies = new GovernedEntryDependencies(catalog, objects, new BuiltinProductCatalog(json), json);
+                    mock(SaTokenIdentityService.class), mock(MemberPrincipalDirectory.class), null, new GovernedPanelLookup(objects, builtinProducts));
+            var dependencies = new GovernedEntryDependencies(catalog, objects, builtinProducts, json);
             var policies = new ApplicationEntryPolicies(members, grants, posts, links, dependencies,
                     mock(PresetAgentInitializer.class));
             var entry = Set.of("browser/browser-data");

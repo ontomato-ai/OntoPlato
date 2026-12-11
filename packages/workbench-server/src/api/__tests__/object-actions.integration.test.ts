@@ -111,8 +111,11 @@ beforeAll(async () => {
   });
   mountCurrentProductDecisions(app, {
     token: "fixture-service", domain: "domain",
+    kinds: ["PANEL", "PROJECTION", "COMPONENT"],
     allow: (request, caller) => caller === "alice" &&
-      (request.ownerFacts.ownerId === "alice" || (request.verb === "USE" && request.ownerFacts.ownerId === null)),
+      (request.target.kind === "COMPONENT"
+        ? request.verb === "USE" && [projection.componentId].includes(request.target.id)
+        : request.ownerFacts.ownerId === "alice" || (request.verb === "USE" && request.ownerFacts.ownerId === null)),
   });
   app.post("/product-governance/register", (req, res) => {
     expect(req.header("X-Ontomato-Query-Service-Token")).toBe("fixture-service");

@@ -78,7 +78,7 @@ it("persists per-event progress across connections and restarts, including an of
   expect(await platformEventCursor.readCursor()).toBe("2");
 });
 
-it("classifies every migrated workbench PG table and cleanly removes a deleted domain while preserving other domains and built-in global rows", async () => {
+it("classifies every migrated workbench PG table and cleanly removes a deleted domain while preserving other domains", async () => {
   if (state.pool) {
     await state.pool.query(`DROP SCHEMA IF EXISTS "${state.schema}" CASCADE`);
     await state.pool.end();
@@ -110,7 +110,7 @@ it("classifies every migrated workbench PG table and cleanly removes a deleted d
   const victim = "domain-victim";
   const survivor = "domain-survivor";
 
-  // Seed representative domain tables (including parent/child and global empty-domain rows).
+  // Seed representative domain tables (including parent/child rows).
   const victimSession = randomUUID();
   const survivorSession = randomUUID();
   const agentVictim = randomUUID();
@@ -126,14 +126,6 @@ it("classifies every migrated workbench PG table and cleanly removes a deleted d
   await state.pool.query(
     `INSERT INTO ${t("dashboards")} (id,owner_id,domain_id,name,created_at,updated_at) VALUES ('d-v','u1',$1,'V',1,1),('d-s','u1',$2,'S',1,1)`,
     [victim, survivor],
-  );
-  await state.pool.query(
-    `INSERT INTO ${t("product_panel_entry_dependencies")} (domain_id,panel_id,dependencies) VALUES ('','builtin-panel','[]'::jsonb),($1,'victim-panel','[]'::jsonb),($2,'survivor-panel','[]'::jsonb)`,
-    [victim, survivor],
-  );
-  await state.pool.query(
-    `INSERT INTO ${t("product_bound_entry_panel_dependencies")} (domain_id,entry_id,panel_id,inputs,dependencies) VALUES ('','builtin-entry','builtin-panel','{}'::jsonb,'[]'::jsonb),($1,'v-entry','victim-panel','{}'::jsonb,'[]'::jsonb)`,
-    [victim],
   );
   await state.pool.query(
     `INSERT INTO ${t("thread_metadata")} (thread_id,user_id,domain_id) VALUES ('t-v','u1',$1),('t-s','u1',$2)`,
@@ -188,10 +180,8 @@ it("classifies every migrated workbench PG table and cleanly removes a deleted d
   expect((await state.pool.query(`SELECT count(*)::int AS c FROM ${t("dashboards")} WHERE domain_id=$1`, [victim])).rows[0]!.c).toBe(0);
   expect((await state.pool.query(`SELECT count(*)::int AS c FROM ${t("turn_runs")} WHERE thread_id='t-v'`)).rows[0]!.c).toBe(0);
 
-  // Surviving domain & built-in global empty-domain rows remain intact.
+  // Surviving domain rows remain intact.
   expect((await state.pool.query(`SELECT count(*)::int AS c FROM ${t("assistant_sessions")} WHERE domain_id=$1`, [survivor])).rows[0]!.c).toBe(1);
   expect((await state.pool.query(`SELECT count(*)::int AS c FROM ${t("dashboards")} WHERE domain_id=$1`, [survivor])).rows[0]!.c).toBe(1);
   expect((await state.pool.query(`SELECT count(*)::int AS c FROM ${t("turn_runs")} WHERE thread_id='t-s'`)).rows[0]!.c).toBe(1);
-  expect((await state.pool.query(`SELECT count(*)::int AS c FROM ${t("product_panel_entry_dependencies")} WHERE domain_id=''`)).rows[0]!.c).toBe(1);
-  expect((await state.pool.query(`SELECT count(*)::int AS c FROM ${t("product_bound_entry_panel_dependencies")} WHERE domain_id=''`)).rows[0]!.c).toBe(1);
 });
