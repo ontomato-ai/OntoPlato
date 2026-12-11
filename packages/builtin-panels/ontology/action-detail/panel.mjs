@@ -116,7 +116,7 @@ const ActionDetail = {
     function onTrialDone(outcome) {
       if (outcome?.kind !== "success") return;
       if (outcome.data?.passed === true) notify({ kind: "success", text: t("trialPassed") });
-      if (outcome.data?.passed === false) notify({ kind: "warning", text: outcome.data.error || t("trialFailed") });
+      if (outcome.data?.passed === false) notify({ kind: "warning", text: outcome.data.userMessage || t("trialFailed") });
     }
 
     function onPublishDone(outcome) {
