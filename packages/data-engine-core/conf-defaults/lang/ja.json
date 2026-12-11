@@ -2890,5 +2890,9 @@
   {
     "key": "CoreAssetReferences.objectDetailLabel",
     "value": "オブジェクト詳細設定 · {panel}"
+  },
+  {
+    "key": "PanelForm.error.valueTooLong",
+    "value": "{max} 文字以内で入力してください。"
   }
 ]

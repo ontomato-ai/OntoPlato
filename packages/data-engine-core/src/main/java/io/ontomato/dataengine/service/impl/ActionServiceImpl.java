@@ -324,6 +324,7 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
   @Override
   public Action save(Action action, String explanationRef, Owner owner, String lang) throws Exception {
     ActionForm.requireDraftStatus(action.getStatus());
+    ActionForm.requireValidLengths(action, lang, langService);
     requireActionFunction(action.getFunction(), lang);
     var subject = authorization.subject(owner.domainId(), owner.userId());
     if (action.getId() == null) authorization.requireCreate(subject);
@@ -1221,7 +1222,7 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
     // A stored Action and a refresh carry no verdict; an incoming draft is checked and its errors returned with it.
     List<ObjectNode> errors = List.of();
     if (values == null) values = PanelFormFields.definitionValues(action, !existing);
-    else if (request.get("changedField") == null) errors = ActionForm.fieldErrors(values);
+    else if (request.get("changedField") == null) errors = ActionForm.fieldErrors(values, lang, langService);
     if (existing) values.remove("status");
     String readOnlyReason = null;
     if (Action.ORIGIN_SYSTEM.equals(action.getOrigin()))

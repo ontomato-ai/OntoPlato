@@ -109,9 +109,10 @@ public class PermissionAttributeGovernancePanelSvc {
 
         boolean nameFixed = refusal != null || !creating;
         JSONArray fields = JSONArray.of(
-                input("/attrName", "attribute.field.attrName", textControl(false, 100), refusal != null ? refusal
-                        : nameFixed ? copy.get("attribute.field.attrName.fixed") : null,
-                        nameFixed, copy.get("attribute.field.attrName.help"), false, copy),
+                field("/attrName", copy.get("attribute.field.attrName"), textControl(false, 100),
+                        PanelFormFields.stringSchema(100), true, nameFixed,
+                        refusal != null ? refusal : (nameFixed ? copy.get("attribute.field.attrName.fixed") : null),
+                        copy.get("attribute.field.attrName.help"), null, null, null, false),
                 input("/className", "attribute.field.className", selectControl(classOptions, false), refusal,
                         refusal != null, null, true, copy),
                 input("/matchField", "attribute.field.matchField", selectControl(fieldOptions, false), refusal,
@@ -123,7 +124,8 @@ public class PermissionAttributeGovernancePanelSvc {
                 input("/valueField", "attribute.field.valueField", selectControl(fieldOptions, false), refusal,
                         refusal != null, copy.get("attribute.field.textOnly"), false, copy));
         JSONObject properties = new JSONObject();
-        FIELDS.forEach(name -> properties.put(name, PanelFormFields.schema("string")));
+        FIELDS.forEach(name -> properties.put(name, "attrName".equals(name)
+                ? PanelFormFields.stringSchema(100) : PanelFormFields.schema("string")));
         JSONObject bodySchema = JSONObject.of("type", "object", "properties", properties,
                 "required", JSONArray.from(FIELDS));
         return describe(fields, null, values, sources.problems(source(values), creating, domainId, copy), SAVE_PATH, bodySchema);

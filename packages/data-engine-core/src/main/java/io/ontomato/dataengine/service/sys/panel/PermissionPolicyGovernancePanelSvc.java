@@ -570,12 +570,12 @@ public class PermissionPolicyGovernancePanelSvc {
                 && !Objects.equals(name.trim(), existing.getPostName())) {
             errors.add(fieldError("/postName", "invalid_option", copy.get("policy.readonly.domainMemberName")));
         } else if (name.length() > 100) {
-            errors.add(fieldError("/postName", "invalid_value", copy.format("policy.error.textLength", Map.of("limit", 100))));
+            errors.add(fieldError("/postName", "value_too_long", copy.format("policy.error.textLength", Map.of("limit", 100))));
         }
 
         Object desc = values.get("postDesc");
         if (desc != null && (!(desc instanceof String text) || text.length() > 500)) {
-            errors.add(fieldError("/postDesc", "invalid_value", copy.format("policy.error.textLength", Map.of("limit", 500))));
+            errors.add(fieldError("/postDesc", "value_too_long", copy.format("policy.error.textLength", Map.of("limit", 500))));
         }
 
         Object type = values.get("postType");

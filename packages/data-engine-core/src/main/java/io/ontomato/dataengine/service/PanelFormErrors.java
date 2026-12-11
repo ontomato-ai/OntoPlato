@@ -103,6 +103,12 @@ public final class PanelFormErrors {
     add(field, "value_too_long", message);
   }
 
+  public void maxLength(String value, int maxLength, String field, LangService langService, String lang) {
+    if (value != null && value.length() > maxLength) {
+      valueTooLong(field, PanelFormFields.valueTooLongMessage(langService, lang, maxLength));
+    }
+  }
+
   public void targetUnavailable(String field, String message) {
     add(field, "target_unavailable", message);
   }

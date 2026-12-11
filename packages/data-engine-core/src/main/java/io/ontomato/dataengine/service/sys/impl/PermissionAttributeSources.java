@@ -195,6 +195,9 @@ public class PermissionAttributeSources {
         String name = trimmed(source.attrName());
         if (name == null) {
             problems.add(FormFields.error("/attrName", "required", copy.get("attribute.error.nameRequired")));
+        } else if (name.length() > 100) {
+            problems.add(FormFields.error("/attrName", "value_too_long",
+                    copy.format("common.error.valueTooLong", Map.of("max", 100))));
         } else if (ParameterizedRowPermissionSvc.reservedCustomName(name)) {
             problems.add(FormFields.error("/attrName", "invalid_format", copy.format("attribute.error.nameReserved", Map.of("name", name))));
         } else if (creating && row(name, domainId) != null) {
