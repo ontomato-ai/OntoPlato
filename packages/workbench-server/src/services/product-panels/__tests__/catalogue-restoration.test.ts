@@ -278,7 +278,7 @@ it("maps projection summaries and details to standard PanelRecord records with o
     id: sampleProjection.id,
     name: sampleProjection.name,
 
-    domainWide: { supported: true, enabled: true, level: "USE", levelLabel: "Platform built-in", statusLabel: "Yes" },
+    domainWide: { supported: true, enabled: true, level: "USE", levelLabel: "Use", statusLabel: "Yes" },
     myPermission: { hasAccess: true, level: "USE", levelLabel: "Use" },
   }]);
   const adapter = createProductProjectionReadAdapter(owner, viewer);
@@ -288,7 +288,7 @@ it("maps projection summaries and details to standard PanelRecord records with o
     nextCursor: "cursor-2",
     rows: [expect.objectContaining({
       primaryKey: "proj-sample",
-      fields: expect.objectContaining({ owner: "Platform", domainWide: "Platform built-in", myPermission: "Use" }),
+      fields: expect.objectContaining({ owner: "Platform", domainWide: "Yes", myPermission: "Use" }),
     })],
   });
 

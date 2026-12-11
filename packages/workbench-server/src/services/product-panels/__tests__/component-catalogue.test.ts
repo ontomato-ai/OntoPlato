@@ -1,4 +1,4 @@
-import { beforeAll, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { panelRecordListSchema, panelRecordSchema } from "@ontomato/contracts/panel-projection";
 import { productProjectionSchema } from "@ontomato/contracts/product-panels";
 import { SDK_COMPONENT } from "@ontomato/contracts/platform-object-types";
@@ -118,13 +118,17 @@ const componentAccess = vi.hoisted(() => ({
   decide: vi.fn(),
 }));
 vi.mock("../../domain-components/store", () => ({
-  listVisibleDomainComponents: async () => [],
+  listDomainComponentsInRange: async () => [],
   domainComponentForProjection: componentAccess.resolve,
   domainComponentRecord: (row: { definition: object }) => row.definition,
 }));
 vi.mock("../../product-governance/authorization", async original => ({
   ...await original<typeof import("../../product-governance/authorization")>(),
   decideObjects: componentAccess.decide,
+  readObjectRanges: async () => ({ USE: {
+    authorId: null, objectIds: ["@ontomato/sdk:SampleList", "@ontomato/sdk:ObjectRelations",
+      "@ontomato/sdk:WildcardBox", "@acme/widgets:ActionCard"], all: false,
+  } }),
   requireAllowed: (decision: { allowed: boolean }) => {
     if (!decision.allowed) throw Object.assign(new Error("Object use denied"), { status: 403 });
   },
@@ -132,7 +136,8 @@ vi.mock("../../product-governance/authorization", async original => ({
 
 const owner = { domainId: "domain", userId: "reader" };
 
-beforeAll(() => {
+beforeEach(() => {
+  componentAccess.decide.mockImplementation(async (requests: unknown[]) => requests.map(() => ({ allowed: true })));
 });
 
 it("formats platform:SDKComponent record and all five specification tables according to locale", async () => {

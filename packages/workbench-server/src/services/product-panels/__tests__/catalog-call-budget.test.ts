@@ -26,7 +26,7 @@ const owner = { domainId: "domain-1", userId: "reader" };
 const credentials = { token: "reader-token", locale: "en" };
 const date = new Date("2026-11-26T00:00:00Z");
 
-it.each(["projection", "panel"] as const)("reads a fixed %s page with one range and one Java storage list call as the catalogue grows", async kind => {
+it.each(["projection", "panel"] as const)("reads an authorized %s page with one range and one Java storage list call as the catalogue grows", async kind => {
   for (const size of [25, 210, 450]) {
     const builtinDefinitions = new Map<string, Record<string, unknown>>();
     const domainItems: Array<Record<string, unknown>> = [];
@@ -64,14 +64,15 @@ it.each(["projection", "panel"] as const)("reads a fixed %s page with one range 
       if (url.endsWith("/authorization/objects/read-ranges")) {
         const readVerb = kind === "panel" ? "VIEW" : "USE";
         expect(JSON.parse(String(init.body))).toEqual({ kind: kind.toUpperCase(), verbs: [readVerb, "EDIT"] });
-        const scope = { authorId: owner.userId, objectIds: [], all: false };
-        return Response.json({ ranges: { [readVerb]: { ...scope, fixed: true }, EDIT: { ...scope, fixed: false } } });
+        const editable = { authorId: owner.userId, objectIds: [], all: false };
+        const readable = { authorId: null, objectIds: [...builtinDefinitions.keys(), ...domainItems.map(item => item.id)], all: false };
+        return Response.json({ ranges: { [readVerb]: readable, EDIT: editable } });
       }
       if (url.endsWith("/internal/product-storage/list")) {
         expect(JSON.parse(String(init.body))).toMatchObject({
           domainId: owner.domainId,
           kind: kind.toUpperCase(),
-          ownerIds: [owner.userId],
+          ids: expect.arrayContaining(domainItems.map(item => item.id)),
         });
         return Response.json({ items: domainItems, total: domainItems.length });
       }

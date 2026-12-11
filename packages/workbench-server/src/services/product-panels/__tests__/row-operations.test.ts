@@ -90,7 +90,7 @@ vi.mock("../../product-governance/authorization", async original => ({
   decideObjects: async (requests: ObjectDecisionRequest[]) => requests.map((request) => {
     if (!("target" in request)) throw new Error("Unexpected create decision");
     const row = products.get(`${request.target.kind.toLowerCase()}:${request.target.id}`);
-    expect(request).toMatchObject({ ownerFacts: { ownerId: row?.ownerId, state: "PUBLISHED" } });
+    expect(request).toMatchObject({ ownerFacts: { ownerId: row?.ownerId ?? null, state: "PUBLISHED" } });
     return request.verb === "USE" ? { allowed: true } : { allowed: false, code: "FORBIDDEN", reason: "Read only" };
   }),
 }));

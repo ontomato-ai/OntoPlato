@@ -155,6 +155,9 @@ class ApplicationStandaloneToggleTest {
             return null;
         }).when(transactions).executeWithoutResult(any());
         var access = mock(ApplicationAccess.class);
+        var registry = new io.ontomato.dataengine.service.sys.ApplicationRegistry();
+        when(access.extendBuiltinDeclaration(eq(settings.id()), any())).thenAnswer(inv ->
+                registry.extendBuiltinDeclaration(inv.getArgument(0), inv.getArgument(1)));
         var authorization = EntryAuthorizationFixture.allowEntries();
         var catalog = spy(new ApplicationCatalog(db, transactions, access, "{}", mock(ApplicationIconCatalog.class),
             mock(SaTokenIdentityService.class), mock(MemberPrincipalDirectory.class), authorization, EntryAuthorizationFixture.allPanelsPresent()));
