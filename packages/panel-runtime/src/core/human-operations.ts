@@ -1,7 +1,9 @@
+import { parsePlatformErrorBody } from "@ontomato/contracts/error-body";
 import {
   panelHumanOperationPreparationSchema, panelOperationDescriptorResponseSchema, readPanelOperationResponseSchema,
   type PanelAgentRunRef, type PanelHumanOperationDispatchResponse, type PanelHumanOperationPreparation, type PanelOperationConfirmationResult, type PanelLocalConfirmationRequest, type PanelUseRef,
 } from "@ontomato/contracts/panel-agent";
+import { ApiRequestError } from "@ontomato/platform-core";
 import type { PanelCandidateOperationSource } from "@ontomato/contracts/panel-host";
 import { PREVIEW_WRITE_FORBIDDEN, PREVIEW_WRITE_MESSAGE } from "@ontomato/contracts/execution-context";
 import type { PanelMemberPath, PanelOperationCall } from "@ontomato/contracts/panel-manifest";
@@ -108,6 +110,12 @@ async function sent(response: Promise<Response>): Promise<Response> {
   try {
     return await response;
   } catch (error) {
+    const problem =
+      (error instanceof ApiRequestError ? error.problem : undefined)
+      ?? parsePlatformErrorBody((error as { payload?: unknown })?.payload);
+    if (problem?.message) {
+      throw Object.assign(new Error(problem.message, { cause: error }), { code: problem.code, problem });
+    }
     const payload = (error as { payload?: { error?: string | { message?: string }; message?: string } }).payload;
     const message = typeof payload?.error === "string" ? payload.error : payload?.error?.message ?? payload?.message;
     if (message) throw new Error(message, { cause: error });

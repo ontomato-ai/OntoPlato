@@ -3,6 +3,7 @@ package io.ontomato.dataengine.config;
 import java.io.InputStream;
 import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.springframework.core.MethodParameter;
@@ -24,6 +25,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
 import com.alibaba.fastjson2.JSON;
 import io.ontomato.dataengine.core.bean.R;
 import io.ontomato.dataengine.core.exception.CoreException;
+import io.ontomato.dataengine.logging.ServiceLogContext;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Denied;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -63,10 +65,17 @@ public class BaseControllerAdvice implements ResponseBodyAdvice<Object> {
 
     @ExceptionHandler(Denied.class)
     public ResponseEntity<Map<String, Object>> managementDenied(Denied exception) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("code", exception.code());
         String message = exception.getReason();
-        return ResponseEntity.status(exception.getStatusCode()).body(Map.of(
-                "success", false, "code", exception.getStatusCode().value(), "message", message,
-                "error", Map.of("code", exception.code(), "message", message)));
+        if (message != null && !message.isBlank()) {
+            body.put("message", message);
+        }
+        String correlationId = ServiceLogContext.capture().get("correlationId");
+        if (correlationId != null && !correlationId.isBlank()) {
+            body.put("correlationId", correlationId);
+        }
+        return ResponseEntity.status(exception.getStatusCode()).body(body);
     }
 
     // /** Unified exception wrapping **/

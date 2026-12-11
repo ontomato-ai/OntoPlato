@@ -335,10 +335,15 @@ class ManagementRequestAccessTest {
         assertEquals(denied, decisions.get("members.add"));
         assertFalse(decisions.get("members.api-keys.issue-batch").allowed());
 
-        mvc.perform(withJson(post("/panel/governance/users/add-member").header("Accept-Language", "zh-CN"), "{}"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value(decisions.get("members.add").code()))
-                .andExpect(jsonPath("$.message").value(decisions.get("members.add").reason()));
+        try (var ignored = io.ontomato.dataengine.logging.ServiceLogContext.open(Map.of("correlationId", "corr-mgmt-403"))) {
+            mvc.perform(withJson(post("/panel/governance/users/add-member").header("Accept-Language", "zh-CN"), "{}"))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value(decisions.get("members.add").code()))
+                    .andExpect(jsonPath("$.message").value(decisions.get("members.add").reason()))
+                    .andExpect(jsonPath("$.correlationId").value("corr-mgmt-403"))
+                    .andExpect(jsonPath("$.success").doesNotExist())
+                    .andExpect(jsonPath("$.error").doesNotExist());
+        }
 
         granted = Map.of("members", ManagementOperations.Access.READ, "member-api-keys", ManagementOperations.Access.CHANGE);
         var withKeys = authorization.decideManagement(subject, List.of("members.api-keys.issue-batch", "members.save"));
