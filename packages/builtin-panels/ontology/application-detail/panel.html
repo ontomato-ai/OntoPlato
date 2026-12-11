@@ -344,14 +344,17 @@
               <h2 class="apps-card-title">
                 {{ inspectedPanelTitle || t('assets.panelMembers') }}
               </h2>
-              <button
+              <entry-link
                 v-if="inspectedPanelId"
-                type="button"
+                appearance="button"
+                button-type="text"
                 class="apps-link-btn"
-                @click="openPanelCatalogue(inspectedPanelId)"
+                to="/ontology/panels/detail"
+                hide-when-unavailable
+                @navigate="openPanelCatalogue(inspectedPanelId)"
               >
                 {{ t('assets.openPanel') }} &#8599;
-              </button>
+              </entry-link>
             </div>
             <p v-if="!inspectedPanelId" class="apps-muted">{{ t('assets.selectPanel') }}</p>
             <projection

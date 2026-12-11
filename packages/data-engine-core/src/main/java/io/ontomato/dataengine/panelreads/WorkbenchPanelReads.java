@@ -47,6 +47,7 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import io.ontomato.dataengine.service.BuiltinProductIds;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.dao.QueryTimeoutException;
@@ -62,7 +63,6 @@ final class WorkbenchPanelReads {
     private static final long DEFAULT_TIMEOUT_MS = 600_000;
     private static final Object ADMITTED = new Object();
     private static final Set<Kind> CATALOGUE_KINDS = Set.of(Kind.PANEL, Kind.PROJECTION, Kind.COMPONENT, Kind.AGENT);
-    private static final String PLATFORM_CONVERSATION_PANEL_ID = "builtin-product-agents-conversation";
     private record ReadKey(String type, String name) {}
     private record PlacementAdmissions(BiFunction<String, String, PanelReadRegistration> registrations,
                                        Map<ObjectTarget, Decision> entryDecisions) {}
@@ -402,7 +402,9 @@ final class WorkbenchPanelReads {
 
 
     private static String admittedPanelId(PanelReadRegistration registration) {
-        return registration.use().frameConversationEntry() ? PLATFORM_CONVERSATION_PANEL_ID : registration.use().panelId();
+        return registration.use().frameConversationEntry()
+            ? BuiltinProductIds.PLATFORM_CONVERSATION_PANEL_ID
+            : registration.use().panelId();
     }
 
     private static Map<String, Map<String, Object>> admittedInputs(PanelReadRegistration registration) {

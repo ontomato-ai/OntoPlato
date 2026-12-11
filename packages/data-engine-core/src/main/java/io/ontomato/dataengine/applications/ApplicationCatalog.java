@@ -39,7 +39,6 @@ import java.util.function.Predicate;
 import java.util.stream.Stream;
 import io.ontomato.dataengine.panelreads.OntologyNeighborScope;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -53,7 +52,6 @@ import org.springframework.http.HttpStatus;
 public class ApplicationCatalog {
     private static final org.slf4j.Logger log = LoggerFactory.getLogger(ApplicationCatalog.class);
     public static final String DEFAULT_FRAME_PANEL_ID = "builtin-product-platform-frame";
-    public static final String PLATFORM_CONVERSATION_PANEL_ID = "builtin-product-agents-conversation";
     public record EntryOpenDecision(boolean allowed, boolean unavailable, String code, String reason) {
         public static final EntryOpenDecision ALLOWED = new EntryOpenDecision(true, false, null, null);
         public static EntryOpenDecision forbidden(String code, String reason) {
@@ -172,22 +170,6 @@ public class ApplicationCatalog {
     private final MemberPrincipalDirectory principals;
     private final PanelLookup panels;
 
-    public ApplicationCatalog(JdbcTemplate db, TransactionTemplate transactions, ApplicationAccess access,
-            String upstreams, ApplicationIconCatalog icons, SaTokenIdentityService identity,
-            MemberPrincipalDirectory principals, AuthorizationService authorization) {
-        this(db, transactions, access, upstreams, icons, identity, principals, authorization,
-            (domainId, panelIds) -> {
-                var result = new HashMap<String, PanelFacts>(panelIds.size());
-                for (var id : panelIds) {
-                    if (id != null && !id.isBlank()) {
-                        result.put(id, new PanelFacts(id, BuiltinProductIds.isReserved(id) ? null : domainId, null));
-                    }
-                }
-                return result;
-            });
-    }
-
-    @Autowired
     public ApplicationCatalog(JdbcTemplate db, TransactionTemplate transactions, ApplicationAccess access,
             @Value("${ONTOMATO_APP_UPSTREAMS:{}}") String upstreams, ApplicationIconCatalog icons, SaTokenIdentityService identity,
             MemberPrincipalDirectory principals, AuthorizationService authorization, PanelLookup panels) {
@@ -1125,14 +1107,8 @@ public class ApplicationCatalog {
             });
             if (cached.isEmpty()) return PanelDecision.UNAVAILABLE;
             var panel = cached.get();
-            var range = panelUseRange();
-            boolean usable = panel.builtin()
-                ? range.fixed()
-                : Objects.equals(panel.domainId(), actor.domainId()) && (
-                    range.all()
-                    || range.objectIds().contains(panel.id())
-                    || (range.authorId() != null && Objects.equals(range.authorId(), panel.ownerId()))
-                );
+            boolean inScope = panel.builtin() || Objects.equals(panel.domainId(), actor.domainId());
+            boolean usable = inScope && panelUseRange().admits(panel.builtin(), panel.id(), panel.ownerId());
             return usable ? PanelDecision.ALLOWED : PanelDecision.FORBIDDEN;
         }
 
@@ -1190,7 +1166,7 @@ public class ApplicationCatalog {
 
     private static String contentPanelIdFor(ApplicationPanelUse use) {
         if (use.panelEntry()) return use.panelId();
-        if (use.frameConversationEntry()) return PLATFORM_CONVERSATION_PANEL_ID;
+        if (use.frameConversationEntry()) return BuiltinProductIds.PLATFORM_CONVERSATION_PANEL_ID;
         return null;
     }
 

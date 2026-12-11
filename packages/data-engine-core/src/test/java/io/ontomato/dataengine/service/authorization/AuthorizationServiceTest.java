@@ -239,4 +239,23 @@ class AuthorizationServiceTest {
                 .thenReturn(List.of(new ObjectGrant("policy", action, Verb.EXECUTE, allScope)));
         assertTrue(authorization.decide(ctx, new ObjectAccess(action, Verb.VIEW, published)).allowed());
     }
+
+    @Test
+    void objectVisibilityRangeAdmitsBuiltinByFixedFlagAndDomainObjectsByAllGrantOrAuthor() {
+        var restricted = new ObjectVisibilityRange(false, "author-1", Set.of("granted-1"), false);
+        assertFalse(restricted.admits(true, "builtin-product-any", null));
+        assertFalse(restricted.admits(true, "granted-1", "author-1"));
+        assertTrue(restricted.admits(false, "granted-1", "other"));
+        assertTrue(restricted.admits(false, "unlisted", "author-1"));
+        assertFalse(restricted.admits(false, "unlisted", "other"));
+        assertFalse(restricted.admits(false, "unlisted", null));
+
+        var fixedOnly = new ObjectVisibilityRange(true, null, Set.of(), false);
+        assertTrue(fixedOnly.admits(true, "builtin-product-any", null));
+        assertFalse(fixedOnly.admits(false, "domain-1", null));
+
+        var allDomain = new ObjectVisibilityRange(false, null, Set.of(), true);
+        assertFalse(allDomain.admits(true, "builtin-product-any", null));
+        assertTrue(allDomain.admits(false, "any-domain-object", "other"));
+    }
 }
