@@ -141,6 +141,19 @@ it("saves through the owner's operation, marks the fields the owner refused, and
   } }]);
   await vi.waitFor(() => expect(element.querySelector('[data-field="/note"] .el-form-item__error')?.textContent).toBe("A note is a sentence"));
 
+  // A management refusal without field errors goes to the top platform message instead of rendering inline in the form.
+  const forbiddenMessage = "你没有执行此管理操作的权限。";
+  setOutcome({ kind: "refusal", code: "MANAGEMENT_FORBIDDEN", message: forbiddenMessage });
+  await expect(instance.invoke("form.save")).rejects.toThrow(forbiddenMessage);
+  await vi.waitFor(() => {
+    const messages = [...document.querySelectorAll(".el-message")].map((entry) => entry.textContent?.trim());
+    expect(messages).toContain(forbiddenMessage);
+  });
+  expect(element.querySelector(".sdk-owner-form-refusal")).toBeNull();
+  await vi.waitFor(() => {
+    expect(element.querySelector('[data-field="/note"] .el-form-item__error')?.textContent?.trim() ?? "").toBe("");
+  });
+
   setOutcome({ kind: "success", data: {}, affected: { objects: [task("t-1")], objectTypes: [TRIGGER] } });
   const before = reads.filter((read) => read.dataName === "form").length;
   await instance.invoke("form.save");

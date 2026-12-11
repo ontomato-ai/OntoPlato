@@ -62,6 +62,10 @@
     gap: 2px;
   }
 
+  .org-action-wrap {
+    display: inline-flex;
+  }
+
   .org-tree-list {
     flex: 1 1 auto;
     min-width: 0;
@@ -301,18 +305,28 @@
           <div class="org-tree-heading">
             <h2 class="org-tree-title">{{ t("tree.title") }}</h2>
             <span class="org-heading-actions">
-              <sdk-button
-                text
-                size="small"
-                :aria-label="t('dialogs.createOrg')"
-                :title="t('dialogs.createOrg')"
-                @click="openCreateUnit"
+              <sdk-tooltip
+                :disabled="!createUnitUnavailableReason"
+                :content="createUnitUnavailableReason"
+                placement="bottom"
               >
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M5 12h14" />
-                  <path d="M12 5v14" />
-                </svg>
-              </sdk-button>
+                <span class="org-action-wrap">
+                  <sdk-button
+                    text
+                    size="small"
+                    :disabled="Boolean(createUnitUnavailableReason)"
+                    :aria-label="t('dialogs.createOrg')"
+                    :title="createUnitUnavailableReason || t('dialogs.createOrg')"
+                    data-test="create-org-btn"
+                    @click="openCreateUnit"
+                  >
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M5 12h14" />
+                      <path d="M12 5v14" />
+                    </svg>
+                  </sdk-button>
+                </span>
+              </sdk-tooltip>
               <sdk-button
                 text
                 size="small"
@@ -336,7 +350,23 @@
           <div v-if="selectedOrg" class="org-detail-head">
             <projection slot="orgHeader" @done="onOrgHeaderDone">
               <template #actions>
-                <sdk-button link type="primary" icon="pencil" @click="openEditUnit">{{ t("common.edit") }}</sdk-button>
+                <sdk-tooltip
+                  :disabled="!editUnitUnavailableReason"
+                  :content="editUnitUnavailableReason"
+                  placement="bottom"
+                >
+                  <span class="org-action-wrap">
+                    <sdk-button
+                      link
+                      type="primary"
+                      icon="pencil"
+                      :disabled="Boolean(editUnitUnavailableReason)"
+                      :title="editUnitUnavailableReason || undefined"
+                      data-test="edit-org-btn"
+                      @click="openEditUnit"
+                    >{{ t("common.edit") }}</sdk-button>
+                  </span>
+                </sdk-tooltip>
                 <operation-button
                   operation="delete"
                   type="danger"
@@ -374,15 +404,30 @@
             <div class="org-section-toolbar">
               <span class="org-section-hint">{{ t("members.scopeHint") }}</span>
               <span class="org-heading-actions">
-                <sdk-button type="primary" size="small" @click="openAddMember">
-                  <svg class="org-btn-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                    <circle cx="9" cy="7" r="4" />
-                    <line x1="19" x2="19" y1="8" y2="14" />
-                    <line x1="22" x2="16" y1="11" y2="11" />
-                  </svg>
-                  <span>{{ t("members.add") }}</span>
-                </sdk-button>
+                <sdk-tooltip
+                  :disabled="!addMemberUnavailableReason"
+                  :content="addMemberUnavailableReason"
+                  placement="bottom"
+                >
+                  <span class="org-action-wrap">
+                    <sdk-button
+                      type="primary"
+                      size="small"
+                      :disabled="Boolean(addMemberUnavailableReason)"
+                      :title="addMemberUnavailableReason || undefined"
+                      data-test="add-org-member-btn"
+                      @click="openAddMember"
+                    >
+                      <svg class="org-btn-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                        <circle cx="9" cy="7" r="4" />
+                        <line x1="19" x2="19" y1="8" y2="14" />
+                        <line x1="22" x2="16" y1="11" y2="11" />
+                      </svg>
+                      <span>{{ t("members.add") }}</span>
+                    </sdk-button>
+                  </span>
+                </sdk-tooltip>
               </span>
             </div>
             <projection
@@ -400,15 +445,25 @@
               </template>
               <template #cell-positions="{ value }">
                 <div v-if="Array.isArray(value) && value.length > 0" class="org-position-buttons">
-                  <sdk-button
+                  <sdk-tooltip
                     v-for="(pos, idx) in value"
                     :key="pos?.primaryKey ?? idx"
-                    size="small"
-                    class="org-position-btn"
-                    @click.stop="openEditPosition(pos)"
+                    :disabled="!editPositionUnavailableReason"
+                    :content="editPositionUnavailableReason"
+                    placement="top"
                   >
-                    {{ pos?.label ?? pos?.primaryKey ?? String(pos ?? "") }}
-                  </sdk-button>
+                    <span class="org-action-wrap">
+                      <sdk-button
+                        size="small"
+                        class="org-position-btn"
+                        :disabled="Boolean(editPositionUnavailableReason)"
+                        :title="editPositionUnavailableReason || undefined"
+                        @click.stop="openEditPosition(pos)"
+                      >
+                        {{ pos?.label ?? pos?.primaryKey ?? String(pos ?? "") }}
+                      </sdk-button>
+                    </span>
+                  </sdk-tooltip>
                 </div>
                 <span v-else class="org-muted">{{ t("common.none") }}</span>
               </template>
@@ -419,19 +474,35 @@
             <div class="org-section-toolbar">
               <span class="org-section-hint">{{ t("positions.hint") }}</span>
               <span class="org-heading-actions">
-                <sdk-button type="primary" size="small" @click="openCreatePosition">
-                  <svg class="org-btn-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M12 12h.01" />
-                    <path d="M16 6V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" />
-                    <path d="M22 13a18.15 18.15 0 0 1-20 0" />
-                    <rect width="20" height="14" x="2" y="6" rx="2" />
-                  </svg>
-                  <span>{{ t("positions.create") }}</span>
-                </sdk-button>
+                <sdk-tooltip
+                  :disabled="!createPositionUnavailableReason"
+                  :content="createPositionUnavailableReason"
+                  placement="bottom"
+                >
+                  <span class="org-action-wrap">
+                    <sdk-button
+                      type="primary"
+                      size="small"
+                      :disabled="Boolean(createPositionUnavailableReason)"
+                      :title="createPositionUnavailableReason || undefined"
+                      data-test="create-position-btn"
+                      @click="openCreatePosition"
+                    >
+                      <svg class="org-btn-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 12h.01" />
+                        <path d="M16 6V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" />
+                        <path d="M22 13a18.15 18.15 0 0 1-20 0" />
+                        <rect width="20" height="14" x="2" y="6" rx="2" />
+                      </svg>
+                      <span>{{ t("positions.create") }}</span>
+                    </sdk-button>
+                  </span>
+                </sdk-tooltip>
               </span>
             </div>
             <projection
               slot="positionsList"
+              :values="{ localRowActionAvailability: positionRowActionAvailability }"
               @row-action="onPositionRowAction"
             >
               <template #cell-assignees="{ value }">
@@ -451,6 +522,7 @@
             </div>
             <projection
               slot="grantsList"
+              :values="{ localRowActionAvailability: grantRowActionAvailability }"
               @row-action="onGrantRowAction"
             >
               <template #cell-recipientDisplay="{ value }">

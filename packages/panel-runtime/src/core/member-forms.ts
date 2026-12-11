@@ -437,7 +437,7 @@ export function resolveFormSaveAnswer(
   if (outcome.kind === "refusal" || outcome.kind === "failure") {
     // Structured problem lists are carried explicitly on `outcome.details.problems`, never synthesized from plain field errors.
     const details = structuredRefusalProblems(outcome.details);
-    throw new PlatformObjectRefusal(outcome.message, fieldMessages(outcome.errors), undefined, outcome.savedFields, details);
+    throw new PlatformObjectRefusal(outcome.message, fieldMessages(outcome.errors), undefined, outcome.savedFields, details, outcome.code);
   }
   if (outcome.kind === "batch") throw new Error("A form's save is one call, not a batch");
   throw new Error(outcome.message);

@@ -215,6 +215,7 @@ const {
   failure: moreFailure,
   read: moreRead,
   receipt: moreReceipt,
+  lastResponse: moreLastResponse,
   outcome: moreOutcome,
   named: moreNamed,
   inputDialogOpen: moreInputDialogOpen,
@@ -404,7 +405,7 @@ watch(
             };
           }
           const status = await runMoreOperation(operationName, item.descriptor, filteredInput, agentContext);
-          const dispatchedResponse = moreReceipt.value ?? agentContext?.completed?.response;
+          const dispatchedResponse = moreLastResponse.value ?? moreReceipt.value ?? agentContext?.completed?.response;
           if (dispatchedResponse) {
             return classifyDispatchResponseForAction(dispatchedResponse);
           }

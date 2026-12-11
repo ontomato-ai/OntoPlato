@@ -2648,6 +2648,16 @@ async function write(
           if (savedEntries.length > 0) editGeneration += 1;
         }
         takeSavedFields(refusalReason);
+        if (
+          refusalReason.code === "MANAGEMENT_FORBIDDEN"
+          && Object.keys(refusalReason.fields).length === 0
+          && refusalReason.details.length === 0
+        ) {
+          refusal.value = null;
+          errors.value = {};
+          panel.notify({ kind: "error", text: refusalReason.message });
+          return;
+        }
       }
       showRefusal(refusalReason);
       return;

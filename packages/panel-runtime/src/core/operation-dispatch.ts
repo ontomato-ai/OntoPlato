@@ -208,6 +208,8 @@ export interface OperationRunner {
   readonly failure: ShallowRef<Error | null>;
   readonly read: ShallowRef<PanelReadOperationResult | null>;
   readonly receipt: ShallowRef<PanelHumanOperationDispatchResponse | null>;
+  /** Most recent dispatched write response (including outcomes routed to top-level notifications). */
+  readonly lastResponse: ShallowRef<PanelHumanOperationDispatchResponse | null>;
   readonly named: ShallowRef<PanelWriteResult["named"]>;
   readonly outcome: ComputedRef<OperationOutcome | null>;
   readonly inputDialogOpen: Ref<boolean>;
@@ -269,6 +271,7 @@ export function useOperationRunner(options: {
   const failure = shallowRef<Error | null>(null);
   const read = shallowRef<PanelReadOperationResult | null>(null);
   const receipt = shallowRef<PanelHumanOperationDispatchResponse | null>(null);
+  const lastResponse = shallowRef<PanelHumanOperationDispatchResponse | null>(null);
   const named = shallowRef<PanelWriteResult["named"]>([]);
   const inputDialogOpen = ref(false);
   const pendingOperation = ref<string | null>(null);
@@ -291,6 +294,7 @@ export function useOperationRunner(options: {
     failure.value = null;
     read.value = null;
     receipt.value = null;
+    lastResponse.value = null;
   }
 
   function trigger(operationName: string, descriptor: PanelOwnerOperationDescriptor) {
@@ -335,6 +339,7 @@ export function useOperationRunner(options: {
     failure.value = null;
     read.value = null;
     receipt.value = null;
+    lastResponse.value = null;
     try {
       if (agentContext && descriptor.uploads?.length) {
         throw new Error(agentOperationUploadRefusal.message);
@@ -419,6 +424,7 @@ export function useOperationRunner(options: {
       ) => {
         if (answer.decision === "cancel" || !answer.response) return undefined;
         named.value = answer.named;
+        lastResponse.value = answer.response;
         if (
           targetInfo.checkedState !== null
           && answer.response.kind === "dispatched"
@@ -438,6 +444,10 @@ export function useOperationRunner(options: {
         const answered = answer.response.kind === "dispatched" ? answer.response.outcome : undefined;
         if (answered?.kind === "success") {
           if (options.notifySuccess?.() !== false) panel.notify({ kind: "success", text: said(answered) });
+        } else if (answered?.kind === "refusal" && !answered.errors?.length) {
+          // Route non-field owner refusals (such as MANAGEMENT_FORBIDDEN) to the top-of-page platform message
+          // instead of rendering an inline alert beside the button inside dialogs or toolbars.
+          panel.notify({ kind: "error", text: said(answered) });
         } else {
           receipt.value = answer.response;
         }
@@ -530,6 +540,7 @@ export function useOperationRunner(options: {
               dispatchingOperation.value = operationName;
               failure.value = null;
               receipt.value = null;
+              lastResponse.value = null;
               try {
                 const confirmed = await deferred.dispatchNow();
                 if (confirmed.decision !== "confirm") {
@@ -596,6 +607,7 @@ export function useOperationRunner(options: {
     failure,
     read,
     receipt,
+    lastResponse,
     named,
     outcome,
     inputDialogOpen,
