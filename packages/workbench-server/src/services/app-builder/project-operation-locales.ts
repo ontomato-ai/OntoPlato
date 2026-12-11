@@ -2,6 +2,12 @@ import { operationTextFor } from "../product-panels/owner-operation";
 
 export const builderOperationText = operationTextFor({
   "en": {
+    "panels.appBuilder.packageNoDependencies": "None",
+    "panels.appBuilder.exportPackage": "Export application package",
+    "panels.appBuilder.importPackage": "Import application package",
+    "panels.appBuilder.packageImported": "Application imported as a private draft. Review dependencies and preview before publishing.",
+    "panels.appBuilder.packageImportImpact": "Import “{name}” as a new private draft. Existing applications, business data and permissions will not be changed. Review {count} external dependencies in this environment before publishing: {dependencies}",
+
     "panels.appBuilder.createDraft": "New application",
     "panels.appBuilder.updateMeta": "Edit application info",
     "panels.appBuilder.deleteDraft": "Delete draft application",
@@ -31,6 +37,12 @@ export const builderOperationText = operationTextFor({
     "panels.appBuilder.completedInDrawer": "This publish was already completed in the drawer.",
   },
   "zh-CN": {
+    "panels.appBuilder.packageNoDependencies": "无",
+    "panels.appBuilder.exportPackage": "导出应用包",
+    "panels.appBuilder.importPackage": "导入应用包",
+    "panels.appBuilder.packageImported": "已导入为独立草稿，请核对依赖并预览后发布。",
+    "panels.appBuilder.packageImportImpact": "将「{name}」导入为新的私有草稿，不修改已有应用、业务数据或授权。发布前请核对目标环境中的 {count} 项外部依赖：{dependencies}",
+
     "panels.appBuilder.createDraft": "新建应用",
     "panels.appBuilder.updateMeta": "编辑应用信息",
     "panels.appBuilder.deleteDraft": "删除未发布应用",
@@ -60,6 +72,12 @@ export const builderOperationText = operationTextFor({
     "panels.appBuilder.completedInDrawer": "这次发布已经在抽屉里完成",
   },
   "zh-TW": {
+    "panels.appBuilder.packageNoDependencies": "無",
+    "panels.appBuilder.exportPackage": "匯出應用程式套件",
+    "panels.appBuilder.importPackage": "匯入應用程式套件",
+    "panels.appBuilder.packageImported": "已匯入為獨立草稿，請核對相依項目並預覽後發布。",
+    "panels.appBuilder.packageImportImpact": "將「{name}」匯入為新的私人草稿，不修改既有應用程式、業務資料或授權。發布前請核對目標環境中的 {count} 項外部相依項目：{dependencies}",
+
     "panels.appBuilder.createDraft": "新增應用程式",
     "panels.appBuilder.updateMeta": "編輯應用程式資訊",
     "panels.appBuilder.deleteDraft": "刪除未發布的應用程式",

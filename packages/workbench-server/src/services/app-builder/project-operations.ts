@@ -2,7 +2,7 @@ import { z } from "zod";
 import { initialEntryOpeningResultSchema } from "@ontomato/contracts/entry-dependencies";
 import { panelFormSaveInputSchema } from "@ontomato/contracts/panel-projection";
 import {
-  APPLICATION, APPLICATION_CREATE_DRAFT, APPLICATION_DELETE_DRAFT, APPLICATION_PUBLISH_BUILDER_SOURCE,
+  APPLICATION, APPLICATION_EXPORT_PACKAGE, APPLICATION_IMPORT_PACKAGE, APPLICATION_CREATE_DRAFT, APPLICATION_DELETE_DRAFT, APPLICATION_PUBLISH_BUILDER_SOURCE,
   APPLICATION_RESTORE_SOURCE_COMMIT, APPLICATION_ROLLBACK_BUILDER_RELEASE, APPLICATION_SYNC_BUILDER_SOURCE,
   APPLICATION_UPDATE_BUILDER_META,
 } from "@ontomato/contracts/platform-object-types";
@@ -12,6 +12,10 @@ import type { DeclaredOperation, OperationOwner } from "../product-panels/owner-
 import { builderFormHooks, builderOperationCalls, releaseInput } from "./project-operation-calls";
 import { builderOperationText } from "./project-operation-locales";
 
+import { panelDownloadReceiptSchema } from "@ontomato/contracts/panel-download";
+import { panelFileInputSchema } from "@ontomato/contracts/panel-upload";
+
+const importPackageInput = z.object({ file: panelFileInputSchema }).strict();
 const empty = z.object({}).strict();
 const publicationResult = z.object({
   appId: z.string(),
@@ -39,6 +43,18 @@ const form = {
 } as const;
 
 const operations = [
+  {
+    ...action, id: APPLICATION_EXPORT_PACKAGE, effect: "read", labelKey: "panels.appBuilder.exportPackage",
+    inputSchema: schema(empty), resultSchema: schema(panelDownloadReceiptSchema), call: { name: "exportPackage" },
+  },
+  {
+    ...base, kind: "action", id: APPLICATION_IMPORT_PACKAGE, target: { source: "none" }, labelKey: "panels.appBuilder.importPackage",
+    inputSchema: schema(importPackageInput),
+    resultSchema: schema(z.object({ appId: z.string(), name: z.string(), dependencyCount: z.number() }).strict()),
+    uploads: [{ input: "/file", accept: [{ mime: "application/zip", extension: ".zip" }], maxBytes: 20 * 1024 * 1024 }],
+    call: { name: "importPackage", refusalCode: "APPLICATION_PACKAGE_INVALID" }, impact: { call: "importPackage" },
+    result: { objects: [{ from: "data.appId", objectType: APPLICATION }], objectTypes: [APPLICATION], message: { key: "panels.appBuilder.packageImported" } },
+  },
   {
     ...form, formTarget: "draft", create: true,
     id: APPLICATION_CREATE_DRAFT, labelKey: "panels.appBuilder.createDraft",
@@ -90,6 +106,7 @@ export const builderProjectOperationOwner: OperationOwner = {
   operations, text: builderOperationText, calls: builderOperationCalls,
   formHooks: builderFormHooks,
   inputSchemas: {
+    [APPLICATION_IMPORT_PACKAGE]: importPackageInput,
     [APPLICATION_CREATE_DRAFT]: panelFormSaveInputSchema,
     [APPLICATION_UPDATE_BUILDER_META]: panelFormSaveInputSchema,
     [APPLICATION_PUBLISH_BUILDER_SOURCE]: panelFormSaveInputSchema,

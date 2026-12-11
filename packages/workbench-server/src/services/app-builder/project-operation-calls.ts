@@ -19,6 +19,9 @@ import {
   updateBuilderProjectMeta, type AuthorizedProjectContext,
 } from "./project-service";
 
+import { exportBuilderPackage, importBuilderPackage, inspectBuilderPackage } from "./package-service";
+import type { PanelUploadedFile } from "../product-panels/upload-store";
+
 export const releaseInput = z.object({ releaseId: workspaceIdSchema }).strict();
 const appRef = (primaryKey: string) => ({ objectType: APPLICATION, primaryKey });
 const builderText = (locale: string | undefined, key: string, params?: Record<string, string | number>) =>
@@ -146,7 +149,11 @@ function formRefusal(error: HttpError) {
 const builderMetaPatchSchema = builderDraftFieldsSchema.partial({ name: true });
 
 export const builderOperationCalls: OwnerOperationCalls = {
+  reads: {
+    exportPackage: ({ executor }, call) => exportBuilderPackage(executor.owner, executor.credentials, (call.target as PanelRecordTarget).primaryKey),
+  },
   writes: {
+    importPackage: ({ executor }, _target, input) => importBuilderPackage(executor.owner, executor.credentials, (input.file as PanelUploadedFile).bytes),
     createDraft: ({ executor, locale }, _target, input) => formWrite(locale, async () => {
       const body = builderDraftFieldsSchema.parse(input.values);
       const { appId } = await createDraftProject(executor.owner, executor.credentials, body);
@@ -197,6 +204,14 @@ export const builderOperationCalls: OwnerOperationCalls = {
     deleteDraft: deleteDraftAvailability, rollback: rollbackAvailability, restore: restoreAvailability, sync: syncAvailability,
   },
   impacts: {
+    async importPackage({ initiator, locale }, [call]) {
+      const inspected = await inspectBuilderPackage(initiator.owner, initiator.credentials, (call.input.file as PanelUploadedFile).bytes);
+      const dependencies = inspected.dependencyChecks.map(item => `${item.kind}: ${item.id} [${item.state}]`).join("; ") || builderText(locale, "packageNoDependencies");
+      return {
+        summary: builderText(locale, "packageImportImpact", { name: inspected.manifest.name, count: inspected.dependencies.length, dependencies }),
+        total: 1, objects: [],
+      };
+    },
     async restore({ initiator, locale }, [call]) {
       const { primaryKey } = call.target as PanelRecordTarget;
       const { commit } = call.input as z.infer<typeof workspaceRestoreSchema>;
