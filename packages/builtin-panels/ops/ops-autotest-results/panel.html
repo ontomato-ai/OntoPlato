@@ -158,7 +158,6 @@
       <projection
         slot="runs"
         class="ops-results-fill"
-        @operation-done="onRunRowOperationDone"
       ></projection>
     </aside>
 
@@ -178,8 +177,8 @@
             </div>
           </div>
           <div class="ops-results-header-actions">
-            <projection slot="keepRun" @done="onKeepDone"></projection>
-            <projection slot="unkeepRun" @done="onUnkeepDone"></projection>
+            <projection slot="keepRun"></projection>
+            <projection slot="unkeepRun"></projection>
             <projection slot="downloadRun"></projection>
             <projection slot="deleteRun" @done="onDeleteDone"></projection>
           </div>

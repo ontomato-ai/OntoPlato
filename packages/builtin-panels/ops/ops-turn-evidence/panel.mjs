@@ -3,9 +3,12 @@ import { mountPanel, usePanelContext, usePanelOperation, usePanelOutput } from "
 
 /*
  * Built-in turn evidence panel: full-height frameless 280px list-detail workspace browser with
- * panel-owned Enter-to-select-or-collect search bar (`turns.build`), inline retention/delete row
- * actions, on-demand artifact file inspection, diagnosis entry, and adding the turn's question to a test case set.
+ * panel-owned Enter-to-select-or-collect search bar (`turns.build` or session ID turn picker),
+ * detail-header retention/delete actions, on-demand artifact file inspection, diagnosis entry,
+ * and adding the turn's question to a test case set.
  */
+
+const SESSION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 await mountPanel({
   setup() {
@@ -18,6 +21,11 @@ await mountPanel({
       const value = instance.state.values.value.search;
       return typeof value === "string" ? value : "";
     });
+    const activeSessionId = computed(() => {
+      const value = instance.state.values.value.sessionId;
+      return typeof value === "string" && value.trim().length > 0 ? value.trim() : "";
+    });
+    const pickedSessionTurn = computed(() => instance.state.values.value.pickedSessionTurn ?? null);
     const searchError = ref(null);
     const filePath = computed(() => {
       const value = instance.state.values.value.filePath;
@@ -68,7 +76,27 @@ await mountPanel({
     function onSearchInput(event) {
       searchError.value = null;
       const next = event?.target?.value ?? "";
-      instance.state.set("search", next === "" ? null : next);
+      const patch = { search: next === "" ? null : next };
+      if (activeSessionId.value) {
+        patch.sessionId = null;
+        patch.pickedSessionTurn = null;
+      }
+      instance.state.setState(patch);
+    }
+
+    function clearSessionTurns() {
+      instance.state.setState({ sessionId: null, pickedSessionTurn: null });
+    }
+
+    async function selectOrCollectTurn(turnKey) {
+      const loaded = Array.isArray(listedTurns.value) ? listedTurns.value : [];
+      const loadedMatch = loaded.find((item) => item?.primaryKey === turnKey);
+      if (loadedMatch) {
+        instance.state.setState({ selected: loadedMatch, search: null, sessionId: null, pickedSessionTurn: null });
+        return;
+      }
+      instance.state.setState({ sessionId: null, pickedSessionTurn: null });
+      await buildOp.run({ turnKey });
     }
 
     async function submitSearch() {
@@ -78,11 +106,24 @@ await mountPanel({
       const loaded = Array.isArray(listedTurns.value) ? listedTurns.value : [];
       const loadedMatch = loaded.find((item) => item?.primaryKey === trimmed);
       if (loadedMatch) {
-        instance.state.setState({ selected: loadedMatch, search: null });
+        instance.state.setState({ selected: loadedMatch, search: null, sessionId: null, pickedSessionTurn: null });
         return;
+      }
+      if (SESSION_ID_PATTERN.test(trimmed)) {
+        instance.state.setState({ sessionId: trimmed, pickedSessionTurn: null });
+        return;
+      }
+      if (activeSessionId.value) {
+        instance.state.setState({ sessionId: null, pickedSessionTurn: null });
       }
       await buildOp.run({ turnKey: trimmed });
     }
+
+    watch(pickedSessionTurn, (picked) => {
+      const turnKey = picked?.primaryKey;
+      if (!turnKey || buildOp.running.value) return;
+      void selectOrCollectTurn(turnKey);
+    });
 
     // Clear file selection when selection clears or switches to another turn unless patched together;
     // files load on demand when the user clicks a file node in the artifact tree.
@@ -124,28 +165,22 @@ await mountPanel({
       instance.state.setState({ selected: null, filePath: null, fileSearch: null });
     }
 
-    function onTurnRowOperationDone(operationName, outcome, rowRef) {
-      if (outcome?.kind !== "success") return;
-      if (operationName === "delete" && rowRef?.primaryKey && rowRef.primaryKey === selectedKey.value) {
-        instance.state.setState({ selected: null, filePath: null, fileSearch: null });
-      }
-    }
-
     return {
       t,
       selectedKey,
       searchText,
+      activeSessionId,
       searchError,
       filePath,
       isCollecting,
       hasEvidence,
       showGaps,
       onSearchInput,
+      clearSessionTurns,
       submitSearch,
       refresh,
       clearSelection,
       onDeleteDone,
-      onTurnRowOperationDone,
       turnQuestion: usePanelOutput("detailHeader", "question"),
     };
   },

@@ -132,6 +132,12 @@
     font-weight: var(--font-medium);
     color: var(--sdk-text-color-primary);
   }
+  .ops-cases-import-field-error {
+    margin: 0;
+    font-size: var(--text-xs);
+    line-height: var(--leading-xs, 16px);
+    color: var(--sdk-color-danger);
+  }
   .ops-cases-file-row {
     display: flex;
     flex: 0 0 auto;
@@ -209,7 +215,6 @@
         <projection
           slot="caseSetForm"
           class="ops-cases-workbench"
-          @saved="onCaseSetSaved"
         ></projection>
       </div>
 
@@ -236,6 +241,7 @@
           v-model="importName"
           :placeholder="t('import.namePlaceholder')"
         ></sdk-input>
+        <p v-if="importNameError" class="ops-cases-import-field-error" role="alert">{{ importNameError }}</p>
       </div>
 
       <div class="ops-cases-import-field">

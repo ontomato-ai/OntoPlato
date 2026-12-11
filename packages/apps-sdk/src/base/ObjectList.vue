@@ -5679,7 +5679,7 @@ defineExpose({
                   :title="t('platform.formDraftIndicator')"
                   :aria-label="t('platform.formDraftIndicator')"
                 ></span>
-                <span class="sdk-object-list-card-title">
+                <span class="sdk-object-list-card-title" :title="entry.row.label">
                   <template v-for="(part, index) in textSegmentsFor(entry.row, 'label', entry.row.label)" :key="index">
                     <mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template>
                   </template>
@@ -5767,7 +5767,7 @@ defineExpose({
                         :title="t('platform.formDraftIndicator')"
                         :aria-label="t('platform.formDraftIndicator')"
                       ></span>
-                      <span class="sdk-object-list-card-title">
+                      <span class="sdk-object-list-card-title" :title="entry.row.label">
                         <template v-for="(part, index) in textSegmentsFor(entry.row, 'label', entry.row.label)" :key="index">
                           <mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template>
                         </template>
@@ -6190,7 +6190,7 @@ defineExpose({
                       :title="t('platform.formDraftIndicator')"
                       :aria-label="t('platform.formDraftIndicator')"
                     ></span>
-                    <span class="sdk-object-list-item-label">
+                    <span class="sdk-object-list-item-label" :title="entry.row.label">
                       <template v-for="(part, index) in textSegmentsFor(entry.row, 'label', entry.row.label)" :key="index">
                         <mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template>
                       </template>

@@ -44,20 +44,6 @@
           "selected": "selected",
           "search": "search"
         },
-        "operations": {
-          "keep": {
-            "operation": "autotestRun.keep",
-            "target": "row"
-          },
-          "unkeep": {
-            "operation": "autotestRun.unkeep",
-            "target": "row"
-          },
-          "delete": {
-            "operation": "autotestRun.delete",
-            "target": "row"
-          }
-        },
         "config": {
           "layout": "list",
           "statusField": "statusLabel",
@@ -77,50 +63,10 @@
           "emptyText": "runs.empty",
           "emptyHint": "runs.emptyHint",
           "noMatchText": "runs.noMatch",
-          "showFooter": false,
-          "rowActions": {
-            "maxVisible": 2,
-            "items": [
-              {
-                "kind": "operation",
-                "operation": "keep",
-                "labelKey": "runs.keep",
-                "icon": "star",
-                "iconOnly": true,
-                "when": {
-                  "field": "kept",
-                  "equals": false
-                }
-              },
-              {
-                "kind": "operation",
-                "operation": "unkeep",
-                "labelKey": "runs.unkeep",
-                "icon": "star-filled",
-                "iconOnly": true,
-                "active": true,
-                "when": {
-                  "field": "kept",
-                  "equals": true
-                }
-              },
-              {
-                "kind": "operation",
-                "operation": "delete",
-                "labelKey": "runs.delete",
-                "icon": "x",
-                "iconOnly": true,
-                "tone": "danger",
-                "disabledWhen": {
-                  "field": "active",
-                  "equals": true
-                }
-              }
-            ]
-          }
+          "showFooter": false
         },
         "name": "Test runs",
-        "description": "Compact list of automatic test runs with inline keep/unkeep and delete row actions",
+        "description": "Compact list of automatic test runs for selecting a run to inspect in the detail pane",
         "id": "builtin-product-9c4f1e20-6a8b-4d3e-8f12-3a7b9c5d1001"
       },
       "runStatus": {
