@@ -23,6 +23,7 @@ import {
 import type { PanelMemberContext } from "./member";
 import { stageOperationUploads } from "./operation-uploads";
 import { readOperationInput } from "./read-operation-input";
+import { PlatformObjectRefusal } from "./platform-objects";
 import { stateObject, stateObjects, type PanelFieldValue } from "./state";
 import {
   isActionValuesEnvelope,
@@ -475,21 +476,28 @@ export function useOperationRunner(options: {
           if (entryCheck && !entryCheck.ok) return entryCheck;
           return { ok: true as const };
         };
-        if (descriptor.kind === "form.save" && declaredDraftSlot === slot.slot) {
-          await panel.instance.forms.submit(
-            slot.slot,
-            agentContext ? { operationId, descriptor, evaluateOrigin, agentContext } : undefined,
-          );
-        } else {
-          const binding = slot.projection.operations?.[operationName];
-          await panel.instance.forms.submit(declaredDraftSlot, {
-            operationId,
-            descriptor,
-            ...(binding ? { binding } : {}),
-            ...(member ? { memberInputs: member.inputs.value, readMemberInputs: () => options.member()?.inputs.value } : {}),
-            evaluateOrigin,
-            ...(agentContext ? { agentContext } : {}),
-          });
+        try {
+          if (descriptor.kind === "form.save" && declaredDraftSlot === slot.slot) {
+            await panel.instance.forms.submit(
+              slot.slot,
+              agentContext ? { operationId, descriptor, evaluateOrigin, agentContext } : undefined,
+            );
+          } else {
+            const binding = slot.projection.operations?.[operationName];
+            await panel.instance.forms.submit(declaredDraftSlot, {
+              operationId,
+              descriptor,
+              ...(binding ? { binding } : {}),
+              ...(member ? { memberInputs: member.inputs.value, readMemberInputs: () => options.member()?.inputs.value } : {}),
+              evaluateOrigin,
+              ...(agentContext ? { agentContext } : {}),
+            });
+          }
+        } catch (formReason) {
+          // `ObjectForm.write()` already surfaced every `PlatformObjectRefusal` once (top toast or form inline/footer);
+          // avoid duplicating it in the button's inline failure alert.
+          if (formReason instanceof PlatformObjectRefusal) return "executed";
+          throw formReason;
         }
         return "executed";
       }

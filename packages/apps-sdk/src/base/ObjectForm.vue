@@ -2401,7 +2401,10 @@ async function saveFromForm() {
     await panel.instance.forms.submit(formSlotKey);
   } catch (reason) {
     if (reason instanceof PanelConfirmationDeferred) return;
-    // The operation also rejects for programmatic callers. Only show the refusal in the form if it is still on the originating target.
+    // `write()` already routes every `PlatformObjectRefusal` to either the top toast or the form itself;
+    // re-applying `showRefusal` here would duplicate a top-level refusal at the bottom of the form.
+    if (reason instanceof PlatformObjectRefusal) return;
+    // The operation also rejects for programmatic callers. Only show pre-submit errors if still on the originating target.
     if (!unmounted && targetKey(target.value) === startTargetKey && ownerOpened.value === startOpened) {
       showRefusal(reason);
     }
