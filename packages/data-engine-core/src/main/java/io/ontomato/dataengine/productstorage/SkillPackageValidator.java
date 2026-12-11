@@ -130,14 +130,21 @@ public final class SkillPackageValidator {
         return true;
     }
 
-    private static void requireStrictUtf8(String filePath, String base64Content) {
-        byte[] raw = Base64.getDecoder().decode(base64Content);
+    public static String decodeStrictUtf8(byte[] raw) {
         try {
-            StandardCharsets.UTF_8.newDecoder()
+            return StandardCharsets.UTF_8.newDecoder()
                     .onMalformedInput(CodingErrorAction.REPORT)
                     .onUnmappableCharacter(CodingErrorAction.REPORT)
-                    .decode(ByteBuffer.wrap(raw));
+                    .decode(ByteBuffer.wrap(raw))
+                    .toString();
         } catch (CharacterCodingException e) {
+            return null;
+        }
+    }
+
+    private static void requireStrictUtf8(String filePath, String base64Content) {
+        byte[] raw = Base64.getDecoder().decode(base64Content);
+        if (decodeStrictUtf8(raw) == null) {
             throw badRequest(filePath + " must be valid UTF-8.");
         }
     }

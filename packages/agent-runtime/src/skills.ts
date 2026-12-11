@@ -95,6 +95,14 @@ export class SkillRegistry {
         "SKILL.md must be valid UTF-8",
       );
     }
+    const configFile = pkg.files.find((f) => f.path === "ontoplato.json");
+    if (configFile && decodeSkillFileUtf8(configFile.content) === null) {
+      throw new RuntimeError(
+        400,
+        "INVALID_REQUEST",
+        "ontoplato.json must be valid UTF-8",
+      );
+    }
     const front = skillMdText.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
     const parsed = standardSkillFrontmatterSchema.safeParse(front ? parse(front[1]!) : null);
     if (!parsed.success || parsed.data.name !== pkg.skill.name)

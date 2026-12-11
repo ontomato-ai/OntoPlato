@@ -104,6 +104,9 @@ function openSkillZip(bytes: Buffer) {
     if (!relative || paths.has(relative) || ((entry.attr >>> 16) & 0o170000) === 0o120000)
       throw new InvalidSkillPackageError(`Invalid or repeated skill file: ${entry.entryName}`);
     paths.add(relative);
+    if (entry.header.size > DOMAIN_SKILL_MAX_PACKAGE_BYTES - totalBytes) {
+      throw new InvalidSkillPackageError(`Domain skill package exceeds maximum size of ${DOMAIN_SKILL_MAX_PACKAGE_BYTES} bytes`);
+    }
     const raw = entry.getData();
     totalBytes += raw.byteLength;
     if (totalBytes > DOMAIN_SKILL_MAX_PACKAGE_BYTES) {

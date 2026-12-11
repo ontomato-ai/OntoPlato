@@ -32,9 +32,10 @@ public class SkillPackageBase64Migration implements DataEngineMigration {
     public SkillPackageBase64Migration(JdbcTemplate jdbc, ObjectMapper mapper) {
         this.jdbc = jdbc;
         this.json = mapper.copy();
+        // Legacy plain-text JSON strings can expand up to 6x when control characters are unicode-escaped.
         this.json.getFactory().setStreamReadConstraints(StreamReadConstraints.builder()
-                .maxStringLength(32 * 1024 * 1024)
-                .maxDocumentLength(64L * 1024 * 1024)
+                .maxStringLength(128 * 1024 * 1024)
+                .maxDocumentLength(128L * 1024 * 1024)
                 .build());
     }
 
@@ -65,11 +66,13 @@ public class SkillPackageBase64Migration implements DataEngineMigration {
             try {
                 JsonNode root = json.readTree(row.definitionJson());
                 if (!(root instanceof ObjectNode objectNode)) {
+                    log.warn("Skipping malformed stored skill package {}/{}: definition is not a JSON object", row.domainId(), row.id());
                     skipped++;
                     continue;
                 }
                 JsonNode filesNode = objectNode.get("files");
                 if (!(filesNode instanceof ArrayNode files) || files.isEmpty()) {
+                    log.warn("Skipping malformed stored skill package {}/{}: definition.files is missing or empty", row.domainId(), row.id());
                     skipped++;
                     continue;
                 }
@@ -108,18 +111,29 @@ public class SkillPackageBase64Migration implements DataEngineMigration {
 
     /**
      * Plain-text {@code SKILL.md} always starts with YAML frontmatter ({@code ---}) and contains
-     * characters illegal in standard Base64, so canonical Base64 on {@code SKILL.md} unambiguously
-     * identifies rows already stored in the byte representation.
+     * characters illegal in standard Base64. Require every file entry to carry canonical Base64 and
+     * {@code SKILL.md} to decode to non-empty strict UTF-8 before treating a row as already migrated.
      */
     private static boolean isAlreadyBase64Package(ArrayNode files) {
+        boolean hasValidSkillMd = false;
         for (JsonNode item : files) {
-            if (item instanceof ObjectNode fileObj
-                    && "SKILL.md".equals(fileObj.path("path").asText())
-                    && fileObj.get("content") != null
-                    && fileObj.get("content").isTextual()) {
-                return SkillPackageValidator.canonicalBase64ByteLength(fileObj.get("content").asText()) >= 0;
+            if (!(item instanceof ObjectNode fileObj)
+                    || fileObj.get("content") == null
+                    || !fileObj.get("content").isTextual()) {
+                return false;
+            }
+            String content = fileObj.get("content").asText();
+            int decodedLength = SkillPackageValidator.canonicalBase64ByteLength(content);
+            if (decodedLength < 0) {
+                return false;
+            }
+            if ("SKILL.md".equals(fileObj.path("path").asText())) {
+                if (decodedLength == 0 || SkillPackageValidator.decodeStrictUtf8(Base64.getDecoder().decode(content)) == null) {
+                    return false;
+                }
+                hasValidSkillMd = true;
             }
         }
-        return false;
+        return hasValidSkillMd;
     }
 }
