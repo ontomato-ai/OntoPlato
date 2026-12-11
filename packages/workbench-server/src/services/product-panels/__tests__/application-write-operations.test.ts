@@ -3,10 +3,7 @@ import { APPLICATION } from "@ontomato/contracts/platform-object-types";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthFailedError, BackendResponseError } from "../../../utils/backend-client";
 import { HttpError } from "../../../utils/errors";
-import { applicationPanelWriteOperation } from "../application-write-operations";
-import { declaredServerOperation } from "../declared-operation-executor";
-import { catalogTextFor, type DeclaredOperation, type OperationOwner } from "../owner-operation";
-import { ownerOperationCatalog } from "../owner-operation-catalog";
+import { applicationWriteOperations } from "../application-write-operations";
 import type { PanelOperationHost, PanelWriteServerOperation } from "../server-operations";
 
 const mocks = vi.hoisted(() => ({
@@ -23,29 +20,16 @@ vi.mock("../../governance/policy-access", () => ({
   readInitialEntryCandidates: mocks.readInitialEntryCandidates,
 }));
 
-const specialWrites = new Map([["applicationPanelWrite", applicationPanelWriteOperation]]);
-const catalogOwner: OperationOwner = {
-  operations: ownerOperationCatalog.operations,
-  text: catalogTextFor(ownerOperationCatalog.locales),
-};
-
-function specialApplicationOperation(id: string): PanelWriteServerOperation {
-  const base = ownerOperationCatalog.operations.find(item => item.id === id);
-  if (!base) throw new Error(`Missing operation ${id} in catalog`);
-  const { request: _request, ...rest } = base;
-  const declaration: DeclaredOperation = {
-    ...rest,
-    special: { implementation: "applicationPanelWrite", reason: "Node validates panel references before Java commits." },
-  };
-  const operation = declaredServerOperation(declaration, catalogOwner, {}, specialWrites);
-  if (operation.effect !== "write") throw new Error(`Expected write operation for ${id}`);
+function applicationOperation(id: string): PanelWriteServerOperation {
+  const operation = applicationWriteOperations.find(item => item.handlerRef === id);
+  if (!operation) throw new Error(`Missing application operation ${id}`);
   return operation;
 }
 
-const saveOperation = specialApplicationOperation(`${APPLICATION}.save`);
-const addEntryOperation = specialApplicationOperation("applications.addEntry");
-const updateEntryOperation = specialApplicationOperation("applications.updateEntry");
-const deleteEntryOperation = specialApplicationOperation("applications.deleteEntry");
+const saveOperation = applicationOperation(`${APPLICATION}.save`);
+const addEntryOperation = applicationOperation("applications.addEntry");
+const updateEntryOperation = applicationOperation("applications.updateEntry");
+const deleteEntryOperation = applicationOperation("applications.deleteEntry");
 
 const owner = { domainId: "dom-1", userId: "user-1" };
 const credentials = { token: "tok-1", apiKey: "", locale: "en" };
@@ -76,6 +60,7 @@ describe("applicationPanelWrite special panel operations", () => {
   });
 
   it("completes an identity-only save directly from /prepare without local validation or /commit", async () => {
+    expect(saveOperation.managementPermissions).toEqual(["applications.save"]);
     mocks.request.mockResolvedValueOnce(Response.json({
       kind: "completed",
       receipt: { kind: "success", data: { id: "app-orders" } },
@@ -318,7 +303,7 @@ describe("applicationPanelWrite special panel operations", () => {
     expect(mocks.request).toHaveBeenCalledTimes(1);
   });
 
-  it("preserves structured 4xx refusal receipts and reports unreadable 4xx bodies on /commit", async () => {
+  it("preserves structured 4xx refusal receipts and throws BackendResponseError for unreadable 4xx bodies on /commit", async () => {
     const target = { kind: "object" as const, objectType: APPLICATION, primaryKey: "app-orders" };
     const refusal = {
       kind: "refusal" as const,
@@ -341,11 +326,8 @@ describe("applicationPanelWrite special panel operations", () => {
       }))
       .mockResolvedValueOnce(new Response("<html>Bad gateway</html>", { status: 409 }));
 
-    expect(await saveOperation.execute(createHost(), target as never, { values: registration }, "intent-unreadable")).toEqual({
-      kind: "refusal",
-      code: "OWNER_REFUSAL_UNREADABLE",
-      message: "The owner refused this, but the reason it gave could not be read.",
-    });
+    await expect(saveOperation.execute(createHost(), target as never, { values: registration }, "intent-unreadable"))
+      .rejects.toBeInstanceOf(BackendResponseError);
   });
 
   it("rethrows 401 and 5xx backend errors instead of swallowing them into refusals", async () => {

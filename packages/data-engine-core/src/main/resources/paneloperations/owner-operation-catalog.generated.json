@@ -61,7 +61,6 @@
       "required" : [ "id" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "create" : true,
     "formErrorKeys" : {
       "draft" : "panels.governance.error.draftIdPresent",
@@ -69,8 +68,7 @@
     },
     "request" : {
       "path" : "/panel/governance/users/save",
-      "failureCode" : "USER_SAVE_FAILED",
-      "failureKey" : "panels.governance.error.saveRecord"
+      "response" : "ownerReceipt"
     },
     "result" : {
       "objectTypes" : [ "platform:User", "platform:Role" ],
@@ -107,7 +105,6 @@
       "additionalProperties" : false,
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/users/record",
       "failureCode" : "USER_UNAVAILABLE",
@@ -115,8 +112,7 @@
     },
     "request" : {
       "path" : "/panel/governance/users/remove",
-      "failureCode" : "USER_REMOVE_FAILED",
-      "failureKey" : "panels.governance.error.deleteRecord",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -136,7 +132,6 @@
       "summaryKey" : "panels.confirmation.removeUserImpact"
     },
     "availability" : {
-      "kind" : "refusals",
       "read" : "operationRefusals"
     }
   }, {
@@ -175,7 +170,6 @@
       "required" : [ "id" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/users/record",
       "failureCode" : "USER_UNAVAILABLE",
@@ -183,8 +177,7 @@
     },
     "request" : {
       "path" : "/panel/governance/users/reset-password",
-      "failureCode" : "USER_RESET_PASSWORD_FAILED",
-      "failureKey" : "panels.governance.error.resetUserPassword",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -249,11 +242,9 @@
       "required" : [ "id" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "request" : {
       "path" : "/panel/governance/users/add-member",
-      "failureCode" : "USER_ADD_MEMBER_FAILED",
-      "failureKey" : "panels.governance.error.addDomainMember"
+      "response" : "ownerReceipt"
     },
     "result" : {
       "objectTypes" : [ "platform:User", "platform:Role" ],
@@ -296,7 +287,6 @@
       "required" : [ "id" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/users/record",
       "failureCode" : "USER_UNAVAILABLE",
@@ -304,8 +294,7 @@
     },
     "request" : {
       "path" : "/panel/governance/users/revoke-api-key",
-      "failureCode" : "USER_API_KEY_FAILED",
-      "failureKey" : "panels.governance.error.revokeUserApiKeys",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -320,7 +309,6 @@
       "summaryKey" : "panels.confirmation.revokeUserApiKeyImpact"
     },
     "availability" : {
-      "kind" : "refusals",
       "read" : "operationRefusals"
     }
   }, {
@@ -372,11 +360,9 @@
       "required" : [ "issuedCount", "skippedCount" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "request" : {
       "path" : "/panel/governance/users/issue-api-key-batch",
-      "failureCode" : "USER_API_KEY_BATCH_FAILED",
-      "failureKey" : "panels.governance.error.issueApiKeyBatch",
+      "response" : "ownerReceipt",
       "defaults" : {
         "regenerate" : false
       }
@@ -425,301 +411,6 @@
         "titleKey" : "panels.governance.user.operations.issueApiKeyBatch",
         "summaryKey" : "panels.governance.user.apiKeysIssued"
       }
-    }
-  }, {
-    "id" : "users.accessContext",
-    "objectType" : "platform:User",
-    "labelKey" : "panels.governance.user.operations.accessContext",
-    "kind" : "action",
-    "effect" : "read",
-    "target" : {
-      "source" : "input",
-      "input" : "member"
-    },
-    "batch" : false,
-    "requiredManagement" : [ "authorization.policies.read", "members.read", "roles.read" ],
-    "inputSchema" : {
-      "type" : "object",
-      "properties" : {
-        "inspectingPolicyId" : {
-          "type" : "string",
-          "minLength" : 1
-        }
-      },
-      "additionalProperties" : false,
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "resultSchema" : {
-      "type" : "object",
-      "properties" : {
-        "kind" : {
-          "type" : "string",
-          "const" : "json"
-        },
-        "value" : {
-          "type" : "object",
-          "additionalProperties" : {
-            "anyOf" : [ {
-              "type" : "null"
-            }, {
-              "type" : "boolean"
-            }, {
-              "type" : "number"
-            }, {
-              "type" : "string"
-            }, {
-              "type" : "array",
-              "items" : {
-                "$ref" : "#/properties/value/additionalProperties"
-              }
-            }, {
-              "type" : "object",
-              "additionalProperties" : {
-                "$ref" : "#/properties/value/additionalProperties"
-              }
-            } ]
-          }
-        }
-      },
-      "additionalProperties" : false,
-      "required" : [ "kind", "value" ],
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
-    "special" : {
-      "implementation" : "users.accessContext",
-      "reason" : "Java authorization owns entry roots and policy change admission; the Java member, role and policy directories own the member-role and role-policy assignments and names that Workbench joins to build the member access options."
-    }
-  }, {
-    "id" : "users.inspectAccess",
-    "objectType" : "platform:User",
-    "labelKey" : "panels.governance.user.operations.inspectAccess",
-    "kind" : "action",
-    "effect" : "read",
-    "target" : {
-      "source" : "input",
-      "input" : "member"
-    },
-    "batch" : false,
-    "requiredManagement" : [ "authorization.policies.read" ],
-    "inputSchema" : {
-      "type" : "object",
-      "properties" : {
-        "entryId" : {
-          "type" : "string",
-          "minLength" : 1
-        },
-        "actionTargets" : {
-          "type" : "array",
-          "items" : {
-            "type" : "object",
-            "properties" : {
-              "actionId" : {
-                "$ref" : "#/properties/entryId"
-              },
-              "className" : {
-                "$ref" : "#/properties/entryId"
-              },
-              "objectId" : {
-                "$ref" : "#/properties/entryId"
-              },
-              "fields" : {
-                "type" : "object",
-                "additionalProperties" : {
-                  "anyOf" : [ {
-                    "type" : "null"
-                  }, {
-                    "type" : "boolean"
-                  }, {
-                    "type" : "number"
-                  }, {
-                    "type" : "string"
-                  }, {
-                    "type" : "array",
-                    "items" : {
-                      "$ref" : "#/properties/actionTargets/items/properties/fields/additionalProperties"
-                    }
-                  }, {
-                    "type" : "object",
-                    "additionalProperties" : {
-                      "$ref" : "#/properties/actionTargets/items/properties/fields/additionalProperties"
-                    }
-                  } ]
-                }
-              }
-            },
-            "additionalProperties" : false,
-            "required" : [ "actionId", "className", "objectId" ]
-          }
-        }
-      },
-      "additionalProperties" : false,
-      "required" : [ "entryId" ],
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "resultSchema" : {
-      "type" : "object",
-      "properties" : {
-        "kind" : {
-          "type" : "string",
-          "const" : "json"
-        },
-        "value" : {
-          "type" : "object",
-          "additionalProperties" : {
-            "anyOf" : [ {
-              "type" : "null"
-            }, {
-              "type" : "boolean"
-            }, {
-              "type" : "number"
-            }, {
-              "type" : "string"
-            }, {
-              "type" : "array",
-              "items" : {
-                "$ref" : "#/properties/value/additionalProperties"
-              }
-            }, {
-              "type" : "object",
-              "additionalProperties" : {
-                "$ref" : "#/properties/value/additionalProperties"
-              }
-            } ]
-          }
-        }
-      },
-      "additionalProperties" : false,
-      "required" : [ "kind", "value" ],
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
-    "special" : {
-      "implementation" : "users.inspectAccess",
-      "reason" : "Java authorization owns entry roots, workflow action references and effective-access decisions; Workbench owns object-detail mappings, panel dependencies, product catalog labels and distribution facts used to construct and present the decision."
-    }
-  }, {
-    "id" : "users.grantAccess",
-    "objectType" : "platform:User",
-    "labelKey" : "panels.governance.user.operations.grantAccess",
-    "kind" : "action",
-    "effect" : "write",
-    "target" : {
-      "source" : "none"
-    },
-    "batch" : false,
-    "requiredManagement" : [ "authorization.policies.change" ],
-    "inputSchema" : {
-      "type" : "object",
-      "properties" : {
-        "policyId" : {
-          "type" : "string",
-          "minLength" : 1
-        },
-        "entryIds" : {
-          "type" : "array",
-          "items" : {
-            "$ref" : "#/properties/policyId"
-          }
-        },
-        "acceptedObjects" : {
-          "type" : "array",
-          "items" : {
-            "type" : "object",
-            "properties" : {
-              "kind" : {
-                "$ref" : "#/properties/policyId"
-              },
-              "id" : {
-                "type" : "string"
-              },
-              "verb" : {
-                "$ref" : "#/properties/policyId"
-              },
-              "scope" : {
-                "anyOf" : [ {
-                  "anyOf" : [ {
-                    "type" : "object",
-                    "properties" : {
-                      "kind" : {
-                        "type" : "string",
-                        "const" : "all"
-                      },
-                      "className" : {
-                        "type" : "null"
-                      },
-                      "field" : {
-                        "type" : "null"
-                      }
-                    },
-                    "additionalProperties" : false,
-                    "required" : [ "kind" ]
-                  }, {
-                    "type" : "object",
-                    "properties" : {
-                      "kind" : {
-                        "type" : "string",
-                        "enum" : [ "self_organization", "self_subtree", "self_descendants", "initiated_by_self", "assigned_to_self" ]
-                      },
-                      "className" : {
-                        "type" : "string",
-                        "minLength" : 1
-                      },
-                      "field" : {
-                        "$ref" : "#/properties/acceptedObjects/items/properties/scope/anyOf/0/anyOf/1/properties/className"
-                      }
-                    },
-                    "additionalProperties" : false,
-                    "required" : [ "kind", "className", "field" ]
-                  } ]
-                }, {
-                  "type" : "null"
-                } ]
-              }
-            },
-            "additionalProperties" : false,
-            "required" : [ "kind", "id", "verb" ]
-          }
-        }
-      },
-      "additionalProperties" : false,
-      "required" : [ "policyId", "entryIds", "acceptedObjects" ],
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "resultSchema" : {
-      "type" : "object",
-      "properties" : {
-        "policyId" : {
-          "type" : "string",
-          "minLength" : 1
-        },
-        "grantedEntryCount" : {
-          "type" : "integer",
-          "minimum" : 0
-        },
-        "grantedObjectCount" : {
-          "type" : "integer",
-          "minimum" : 0
-        }
-      },
-      "additionalProperties" : false,
-      "required" : [ "policyId", "grantedEntryCount", "grantedObjectCount" ],
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
-    "request" : {
-      "path" : "/authorization/policies/entries:grant",
-      "failureCode" : "POLICY_GRANT_WRITE_REFUSED",
-      "failureKey" : "panels.governance.error.ownerRequestFailed",
-      "transport" : "productOwner"
-    },
-    "result" : {
-      "objectTypes" : [ "platform:PermissionPolicy", "platform:Role", "platform:User" ],
-      "objects" : [ {
-        "from" : "input.policyId",
-        "objectType" : "platform:PermissionPolicy"
-      } ],
-      "fields" : [ "policyId", "grantedEntryCount", "grantedObjectCount" ]
     }
   }, {
     "id" : "platform:PermissionAttribute.save",
@@ -783,7 +474,6 @@
       "required" : [ "id" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "create" : true,
     "formErrorKeys" : {
       "draft" : "panels.governance.error.draftIdPresent",
@@ -791,8 +481,7 @@
     },
     "request" : {
       "path" : "/panel/governance/permission-attributes/save",
-      "failureCode" : "PERMISSION_ATTRIBUTE_SAVE_FAILED",
-      "failureKey" : "panels.governance.error.saveRecord"
+      "response" : "ownerReceipt"
     },
     "result" : {
       "objectTypes" : [ "platform:PermissionAttribute", "platform:PermissionPolicy", "platform:User" ],
@@ -802,7 +491,6 @@
       } ]
     },
     "availability" : {
-      "kind" : "decision",
       "read" : "defineAccess"
     }
   }, {
@@ -829,7 +517,6 @@
       "additionalProperties" : false,
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/permission-attributes/record",
       "failureCode" : "PERMISSION_ATTRIBUTE_UNAVAILABLE",
@@ -837,8 +524,7 @@
     },
     "request" : {
       "path" : "/panel/governance/permission-attributes/delete",
-      "failureCode" : "PERMISSION_ATTRIBUTE_DELETE_FAILED",
-      "failureKey" : "panels.governance.error.deleteRecord",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -858,7 +544,6 @@
       "summaryKey" : "panels.confirmation.deletePermissionAttributeImpact"
     },
     "availability" : {
-      "kind" : "decision",
       "read" : "defineAccess"
     }
   }, {
@@ -923,7 +608,6 @@
       "required" : [ "id" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "create" : true,
     "formErrorKeys" : {
       "draft" : "panels.governance.error.draftIdPresent",
@@ -931,8 +615,7 @@
     },
     "request" : {
       "path" : "/panel/governance/roles/save",
-      "failureCode" : "ROLE_SAVE_FAILED",
-      "failureKey" : "panels.governance.error.saveRecord"
+      "response" : "ownerReceipt"
     },
     "result" : {
       "objectTypes" : [ "platform:Role", "platform:User", "platform:OrgGrant", "platform:PermissionPolicy" ],
@@ -971,7 +654,6 @@
       "additionalProperties" : false,
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/roles/record",
       "failureCode" : "ROLE_UNAVAILABLE",
@@ -979,8 +661,7 @@
     },
     "request" : {
       "path" : "/panel/governance/roles/delete",
-      "failureCode" : "ROLE_DELETE_FAILED",
-      "failureKey" : "panels.governance.error.deleteRecord",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -1000,7 +681,6 @@
       "summaryKey" : "panels.confirmation.deleteRoleImpact"
     },
     "availability" : {
-      "kind" : "refusal",
       "read" : "deleteRefusal"
     }
   }, {
@@ -1043,7 +723,6 @@
       "required" : [ "id" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/roles/record",
       "failureCode" : "ROLE_UNAVAILABLE",
@@ -1051,8 +730,7 @@
     },
     "request" : {
       "path" : "/panel/governance/roles/add-members",
-      "failureCode" : "ROLE_RELATION_WRITE_FAILED",
-      "failureKey" : "panels.governance.error.updateRoleAssignments",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -1066,7 +744,6 @@
       } ]
     },
     "availability" : {
-      "kind" : "refusal",
       "read" : "assignRefusal"
     }
   }, {
@@ -1109,7 +786,6 @@
       "required" : [ "id" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/roles/record",
       "failureCode" : "ROLE_UNAVAILABLE",
@@ -1117,8 +793,7 @@
     },
     "request" : {
       "path" : "/panel/governance/roles/remove-members",
-      "failureCode" : "ROLE_RELATION_WRITE_FAILED",
-      "failureKey" : "panels.governance.error.updateRoleAssignments",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -1132,7 +807,6 @@
       } ]
     },
     "availability" : {
-      "kind" : "refusal",
       "read" : "assignRefusal"
     }
   }, {
@@ -1175,7 +849,6 @@
       "required" : [ "id" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/roles/record",
       "failureCode" : "ROLE_UNAVAILABLE",
@@ -1183,8 +856,7 @@
     },
     "request" : {
       "path" : "/panel/governance/roles/add-policies",
-      "failureCode" : "ROLE_RELATION_WRITE_FAILED",
-      "failureKey" : "panels.governance.error.updateRoleAssignments",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -1198,7 +870,6 @@
       } ]
     },
     "availability" : {
-      "kind" : "refusal",
       "read" : "assignRefusal"
     }
   }, {
@@ -1241,7 +912,6 @@
       "required" : [ "id" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/roles/record",
       "failureCode" : "ROLE_UNAVAILABLE",
@@ -1249,8 +919,7 @@
     },
     "request" : {
       "path" : "/panel/governance/roles/remove-policies",
-      "failureCode" : "ROLE_RELATION_WRITE_FAILED",
-      "failureKey" : "panels.governance.error.updateRoleAssignments",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -1264,87 +933,7 @@
       } ]
     },
     "availability" : {
-      "kind" : "refusal",
       "read" : "assignRefusal"
-    }
-  }, {
-    "id" : "platform:PermissionPolicy.save",
-    "objectType" : "platform:PermissionPolicy",
-    "labelKey" : "panels.governance.policy.operations.save",
-    "kind" : "form.save",
-    "effect" : "write",
-    "target" : {
-      "source" : "draft"
-    },
-    "batch" : false,
-    "requiredManagement" : [ "authorization.policies.change" ],
-    "inputSchema" : {
-      "type" : "object",
-      "properties" : {
-        "values" : {
-          "type" : "object",
-          "additionalProperties" : {
-            "anyOf" : [ {
-              "type" : "null"
-            }, {
-              "type" : "boolean"
-            }, {
-              "type" : "number"
-            }, {
-              "type" : "string"
-            }, {
-              "type" : "array",
-              "items" : {
-                "$ref" : "#/properties/values/additionalProperties"
-              }
-            }, {
-              "type" : "object",
-              "additionalProperties" : {
-                "$ref" : "#/properties/values/additionalProperties"
-              }
-            } ]
-          }
-        },
-        "submittedFields" : {
-          "type" : "array",
-          "items" : {
-            "type" : "string",
-            "pattern" : "^(?:\\/(?:[^~/]|~[01])*)+$"
-          }
-        }
-      },
-      "additionalProperties" : false,
-      "required" : [ "values" ],
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "resultSchema" : {
-      "type" : "object",
-      "properties" : {
-        "id" : {
-          "type" : "string",
-          "minLength" : 1
-        }
-      },
-      "additionalProperties" : true,
-      "required" : [ "id" ],
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
-    "create" : true,
-    "formErrorKeys" : {
-      "draft" : "panels.governance.error.draftIdPresent",
-      "existing" : "panels.governance.error.targetIdMismatch"
-    },
-    "result" : {
-      "objectTypes" : [ "platform:PermissionPolicy", "platform:Role", "platform:User" ],
-      "objects" : [ {
-        "from" : "data.id",
-        "objectType" : "platform:PermissionPolicy"
-      } ]
-    },
-    "call" : {
-      "name" : "permissionPolicies.save",
-      "response" : "ownerReceipt"
     }
   }, {
     "id" : "permissionPolicies.delete",
@@ -1370,7 +959,6 @@
       "additionalProperties" : false,
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/policies/record",
       "failureCode" : "PERMISSION_POLICY_UNAVAILABLE",
@@ -1378,8 +966,7 @@
     },
     "request" : {
       "path" : "/panel/governance/policies/delete",
-      "failureCode" : "PERMISSION_POLICY_DELETE_FAILED",
-      "failureKey" : "panels.governance.error.deleteRecord",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -1399,413 +986,7 @@
       "summaryKey" : "panels.confirmation.deletePermissionPolicyImpact"
     },
     "availability" : {
-      "kind" : "refusal",
       "read" : "deleteRefusal"
-    }
-  }, {
-    "id" : "permissionPolicies.fillEntryGaps",
-    "objectType" : "platform:PermissionPolicy",
-    "labelKey" : "panels.governance.policy.operations.fillEntryGaps",
-    "kind" : "action",
-    "effect" : "write",
-    "target" : {
-      "source" : "input",
-      "input" : "policy"
-    },
-    "batch" : false,
-    "requiredManagement" : [ "authorization.policies.change" ],
-    "inputSchema" : {
-      "type" : "object",
-      "properties" : {
-        "entryId" : {
-          "type" : "string",
-          "minLength" : 1
-        },
-        "objects" : {
-          "type" : "array",
-          "items" : {
-            "type" : "object",
-            "properties" : {
-              "kind" : {
-                "$ref" : "#/properties/entryId"
-              },
-              "id" : {
-                "type" : "string"
-              },
-              "verb" : {
-                "$ref" : "#/properties/entryId"
-              },
-              "scope" : {
-                "anyOf" : [ {
-                  "anyOf" : [ {
-                    "type" : "object",
-                    "properties" : {
-                      "kind" : {
-                        "type" : "string",
-                        "const" : "all"
-                      },
-                      "className" : {
-                        "type" : "null"
-                      },
-                      "field" : {
-                        "type" : "null"
-                      }
-                    },
-                    "additionalProperties" : false,
-                    "required" : [ "kind" ]
-                  }, {
-                    "type" : "object",
-                    "properties" : {
-                      "kind" : {
-                        "type" : "string",
-                        "enum" : [ "self_organization", "self_subtree", "self_descendants", "initiated_by_self", "assigned_to_self" ]
-                      },
-                      "className" : {
-                        "type" : "string",
-                        "minLength" : 1
-                      },
-                      "field" : {
-                        "$ref" : "#/properties/objects/items/properties/scope/anyOf/0/anyOf/1/properties/className"
-                      }
-                    },
-                    "additionalProperties" : false,
-                    "required" : [ "kind", "className", "field" ]
-                  } ]
-                }, {
-                  "type" : "null"
-                } ]
-              }
-            },
-            "additionalProperties" : false,
-            "required" : [ "kind", "id", "verb" ]
-          }
-        }
-      },
-      "additionalProperties" : false,
-      "required" : [ "entryId" ],
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "resultSchema" : {
-      "type" : "object",
-      "properties" : {
-        "policyId" : {
-          "type" : "string",
-          "minLength" : 1
-        },
-        "entryId" : {
-          "type" : "string",
-          "minLength" : 1
-        },
-        "grantedObjectCount" : {
-          "type" : "integer",
-          "minimum" : 0
-        }
-      },
-      "additionalProperties" : false,
-      "required" : [ "policyId", "entryId", "grantedObjectCount" ],
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
-    "record" : {
-      "path" : "/panel/governance/policies/record",
-      "failureCode" : "PERMISSION_POLICY_UNAVAILABLE",
-      "failureKey" : "panels.governance.error.readTarget"
-    },
-    "call" : {
-      "name" : "permissionPolicies.fillEntryGaps",
-      "refusalCode" : "POLICY_GRANT_WRITE_REFUSED"
-    },
-    "result" : {
-      "objectTypes" : [ "platform:PermissionPolicy", "platform:Role", "platform:User" ],
-      "objects" : [ {
-        "from" : "target.primaryKey",
-        "objectType" : "platform:PermissionPolicy"
-      } ],
-      "fields" : [ "policyId", "entryId", "grantedObjectCount" ]
-    }
-  }, {
-    "id" : "permissionPolicies.changeObjectPermission",
-    "objectType" : "platform:PermissionPolicy",
-    "labelKey" : "panels.governance.policy.operations.changeObjectPermission",
-    "kind" : "action",
-    "effect" : "write",
-    "target" : {
-      "source" : "none"
-    },
-    "batch" : false,
-    "requiredManagement" : [ "authorization.policies.change" ],
-    "inputSchema" : {
-      "type" : "object",
-      "properties" : {
-        "kind" : {
-          "type" : "string",
-          "enum" : [ "PANEL", "PROJECTION", "COMPONENT", "AGENT", "METRIC", "READ_FUNCTION", "TRIGGER", "ACTION", "WORKFLOW", "WRITE_FUNCTION", "APPLICATION" ]
-        },
-        "id" : {
-          "type" : "string",
-          "minLength" : 1
-        },
-        "action" : {
-          "type" : "string",
-          "enum" : [ "setDomainWide", "setPolicyGrant", "removePolicyGrant" ]
-        },
-        "policyId" : {
-          "type" : [ "string", "null" ]
-        },
-        "level" : {
-          "type" : [ "string", "null" ]
-        },
-        "enabled" : {
-          "type" : [ "boolean", "null" ]
-        },
-        "execute" : {
-          "type" : [ "boolean", "null" ]
-        },
-        "scope" : {
-          "anyOf" : [ {
-            "anyOf" : [ {
-              "type" : "object",
-              "properties" : {
-                "kind" : {
-                  "type" : "string",
-                  "const" : "all"
-                },
-                "className" : {
-                  "type" : "null"
-                },
-                "field" : {
-                  "type" : "null"
-                }
-              },
-              "additionalProperties" : false,
-              "required" : [ "kind" ]
-            }, {
-              "type" : "object",
-              "properties" : {
-                "kind" : {
-                  "type" : "string",
-                  "enum" : [ "self_organization", "self_subtree", "self_descendants", "initiated_by_self", "assigned_to_self" ]
-                },
-                "className" : {
-                  "type" : "string",
-                  "minLength" : 1
-                },
-                "field" : {
-                  "$ref" : "#/properties/scope/anyOf/0/anyOf/1/properties/className"
-                }
-              },
-              "additionalProperties" : false,
-              "required" : [ "kind", "className", "field" ]
-            } ]
-          }, {
-            "type" : "null"
-          } ]
-        },
-        "scopes" : {
-          "anyOf" : [ {
-            "type" : "array",
-            "items" : {
-              "anyOf" : [ {
-                "anyOf" : [ {
-                  "type" : "object",
-                  "properties" : {
-                    "kind" : {
-                      "type" : "string",
-                      "const" : "all"
-                    },
-                    "className" : {
-                      "type" : "null"
-                    },
-                    "field" : {
-                      "type" : "null"
-                    }
-                  },
-                  "additionalProperties" : false,
-                  "required" : [ "kind" ]
-                }, {
-                  "type" : "object",
-                  "properties" : {
-                    "kind" : {
-                      "type" : "string",
-                      "enum" : [ "self_organization", "self_subtree", "self_descendants", "initiated_by_self", "assigned_to_self" ]
-                    },
-                    "className" : {
-                      "type" : "string",
-                      "minLength" : 1
-                    },
-                    "field" : {
-                      "$ref" : "#/properties/scopes/anyOf/0/items/anyOf/0/anyOf/1/properties/className"
-                    }
-                  },
-                  "additionalProperties" : false,
-                  "required" : [ "kind", "className", "field" ]
-                } ]
-              }, {
-                "type" : "null"
-              } ]
-            }
-          }, {
-            "type" : "null"
-          } ]
-        },
-        "edit" : {
-          "type" : [ "boolean", "null" ]
-        }
-      },
-      "additionalProperties" : false,
-      "required" : [ "kind", "id", "action" ],
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "resultSchema" : {
-      "type" : "object",
-      "properties" : {
-        "kind" : {
-          "type" : "string",
-          "minLength" : 1
-        },
-        "id" : {
-          "type" : "string",
-          "minLength" : 1
-        },
-        "policyId" : {
-          "type" : "string",
-          "minLength" : 1
-        },
-        "action" : {
-          "type" : "string",
-          "minLength" : 1
-        },
-        "changed" : {
-          "type" : "boolean"
-        }
-      },
-      "additionalProperties" : false,
-      "required" : [ "kind", "id", "policyId", "action", "changed" ],
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
-    "call" : {
-      "name" : "permissionPolicies.changeObjectPermission",
-      "refusalCode" : "OBJECT_PERMISSION_CHANGE_REFUSED"
-    },
-    "result" : {
-      "objectTypes" : [ "platform:PermissionPolicy", "platform:Role", "platform:User", "platform:ProductPanel", "platform:ProductProjection", "platform:SDKComponent", "platform:AgentDefinition", "platform:MetricView", "platform:Function", "platform:Action", "platform:Workflow", "platform:Trigger", "platform:Application" ],
-      "objects" : [ {
-        "from" : "data.policyId",
-        "objectType" : "platform:PermissionPolicy"
-      } ],
-      "fields" : [ "kind", "id", "policyId", "action", "changed" ]
-    }
-  }, {
-    "id" : "permissionPolicies.inspectAccess",
-    "objectType" : "platform:PermissionPolicy",
-    "labelKey" : "panels.governance.policy.operations.inspectAccess",
-    "kind" : "action",
-    "effect" : "read",
-    "target" : {
-      "source" : "input",
-      "input" : "policy"
-    },
-    "batch" : false,
-    "requiredManagement" : [ "authorization.policies.read" ],
-    "inputSchema" : {
-      "type" : "object",
-      "properties" : {
-        "subjectId" : {
-          "type" : "string",
-          "minLength" : 1
-        },
-        "entryId" : {
-          "$ref" : "#/properties/subjectId"
-        },
-        "actionTargets" : {
-          "type" : "array",
-          "items" : {
-            "type" : "object",
-            "properties" : {
-              "actionId" : {
-                "$ref" : "#/properties/subjectId"
-              },
-              "className" : {
-                "$ref" : "#/properties/subjectId"
-              },
-              "objectId" : {
-                "$ref" : "#/properties/subjectId"
-              },
-              "fields" : {
-                "type" : "object",
-                "additionalProperties" : {
-                  "anyOf" : [ {
-                    "type" : "null"
-                  }, {
-                    "type" : "boolean"
-                  }, {
-                    "type" : "number"
-                  }, {
-                    "type" : "string"
-                  }, {
-                    "type" : "array",
-                    "items" : {
-                      "$ref" : "#/properties/actionTargets/items/properties/fields/additionalProperties"
-                    }
-                  }, {
-                    "type" : "object",
-                    "additionalProperties" : {
-                      "$ref" : "#/properties/actionTargets/items/properties/fields/additionalProperties"
-                    }
-                  } ]
-                }
-              }
-            },
-            "additionalProperties" : false,
-            "required" : [ "actionId", "className", "objectId" ]
-          }
-        }
-      },
-      "additionalProperties" : false,
-      "required" : [ "subjectId", "entryId" ],
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "resultSchema" : {
-      "type" : "object",
-      "properties" : {
-        "kind" : {
-          "type" : "string",
-          "const" : "json"
-        },
-        "value" : {
-          "type" : "object",
-          "additionalProperties" : {
-            "anyOf" : [ {
-              "type" : "null"
-            }, {
-              "type" : "boolean"
-            }, {
-              "type" : "number"
-            }, {
-              "type" : "string"
-            }, {
-              "type" : "array",
-              "items" : {
-                "$ref" : "#/properties/value/additionalProperties"
-              }
-            }, {
-              "type" : "object",
-              "additionalProperties" : {
-                "$ref" : "#/properties/value/additionalProperties"
-              }
-            } ]
-          }
-        }
-      },
-      "additionalProperties" : false,
-      "required" : [ "kind", "value" ],
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
-    "special" : {
-      "implementation" : "permissionPolicies.inspectAccess",
-      "reason" : "Java authorization owns the selected policy's entry roots, workflow action references and effective-access decisions; Workbench owns object-detail mappings, panel dependencies, product catalog labels and distribution facts used to construct and present the decision."
     }
   }, {
     "id" : "platform:OrgUnit.save",
@@ -1869,7 +1050,6 @@
       "required" : [ "id" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "create" : true,
     "formErrorKeys" : {
       "draft" : "panels.governance.error.draftIdPresent",
@@ -1877,8 +1057,7 @@
     },
     "request" : {
       "path" : "/panel/governance/org-units/save",
-      "failureCode" : "ORG_UNIT_SAVE_FAILED",
-      "failureKey" : "panels.governance.error.saveRecord"
+      "response" : "ownerReceipt"
     },
     "result" : {
       "objectTypes" : [ "platform:OrgUnit" ],
@@ -1911,7 +1090,6 @@
       "additionalProperties" : false,
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/org-units/record",
       "failureCode" : "ORG_UNIT_UNAVAILABLE",
@@ -1919,8 +1097,7 @@
     },
     "request" : {
       "path" : "/panel/governance/org-units/delete",
-      "failureCode" : "ORG_UNIT_DELETE_FAILED",
-      "failureKey" : "panels.governance.error.deleteRecord",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -1972,7 +1149,6 @@
       "failureKey" : "panels.governance.error.inspectOrgUnitDeletion"
     },
     "availability" : {
-      "kind" : "refusal",
       "read" : "deleteRefusal"
     }
   }, {
@@ -2043,7 +1219,6 @@
       "required" : [ "id", "orgId", "userId", "record" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/org-units/record",
       "failureCode" : "ORG_UNIT_UNAVAILABLE",
@@ -2051,8 +1226,7 @@
     },
     "request" : {
       "path" : "/panel/governance/org-units/add-member",
-      "failureCode" : "ORG_UNIT_ADD_MEMBER_FAILED",
-      "failureKey" : "panels.governance.error.addOrgUnitMember",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -2135,7 +1309,6 @@
       "required" : [ "id", "orgId", "userId", "locked", "record" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/org-memberships/record",
       "failureCode" : "ORG_MEMBERSHIP_UNAVAILABLE",
@@ -2143,8 +1316,7 @@
     },
     "request" : {
       "path" : "/panel/governance/org-memberships/set-locked",
-      "failureCode" : "ORG_MEMBERSHIP_LOCK_FAILED",
-      "failureKey" : "panels.governance.error.updateOrgMembershipLock",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -2181,7 +1353,6 @@
       "additionalProperties" : false,
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/org-memberships/record",
       "failureCode" : "ORG_MEMBERSHIP_UNAVAILABLE",
@@ -2189,8 +1360,7 @@
     },
     "request" : {
       "path" : "/panel/governance/org-memberships/remove",
-      "failureCode" : "ORG_MEMBERSHIP_REMOVE_FAILED",
-      "failureKey" : "panels.governance.error.removeOrgUnitMember",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -2222,7 +1392,6 @@
       }
     },
     "availability" : {
-      "kind" : "refusal",
       "read" : "deleteRefusal"
     }
   }, {
@@ -2287,7 +1456,6 @@
       "required" : [ "id" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "create" : true,
     "formErrorKeys" : {
       "draft" : "panels.governance.error.draftIdPresent",
@@ -2295,8 +1463,7 @@
     },
     "request" : {
       "path" : "/panel/governance/org-positions/save",
-      "failureCode" : "ORG_POSITION_SAVE_FAILED",
-      "failureKey" : "panels.governance.error.saveRecord"
+      "response" : "ownerReceipt"
     },
     "result" : {
       "objectTypes" : [ "platform:OrgPosition", "platform:OrgUnit" ],
@@ -2332,7 +1499,6 @@
       "additionalProperties" : false,
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/org-positions/record",
       "failureCode" : "ORG_POSITION_UNAVAILABLE",
@@ -2340,8 +1506,7 @@
     },
     "request" : {
       "path" : "/panel/governance/org-positions/delete",
-      "failureCode" : "ORG_POSITION_DELETE_FAILED",
-      "failureKey" : "panels.governance.error.deleteOrgPosition",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -2372,7 +1537,6 @@
       }
     },
     "availability" : {
-      "kind" : "refusal",
       "read" : "deleteRefusal"
     }
   }, {
@@ -2437,7 +1601,6 @@
       "required" : [ "id" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "create" : false,
     "formErrorKeys" : {
       "draft" : "panels.governance.error.draftIdPresent",
@@ -2445,8 +1608,7 @@
     },
     "request" : {
       "path" : "/panel/governance/org-grants/save",
-      "failureCode" : "ORG_GRANT_SAVE_FAILED",
-      "failureKey" : "panels.governance.error.saveOrgGrant"
+      "response" : "ownerReceipt"
     },
     "result" : {
       "objectTypes" : [ "platform:OrgGrant", "platform:OrgUnit" ],
@@ -2457,14 +1619,13 @@
         "from" : "data.recipient"
       } ],
       "removed" : [ {
-        "from" : "data.id",
+        "from" : "data.removed",
         "objectType" : "platform:OrgGrant"
       } ],
       "includeType" : {
         "from" : "data.recipient",
         "objectType" : "platform:OrgPosition"
-      },
-      "removeWhen" : "data.deleted"
+      }
     }
   }, {
     "id" : "orgGrants.delete",
@@ -2490,7 +1651,6 @@
       "additionalProperties" : false,
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/org-grants/record",
       "failureCode" : "ORG_GRANT_UNAVAILABLE",
@@ -2498,8 +1658,7 @@
     },
     "request" : {
       "path" : "/panel/governance/org-grants/delete",
-      "failureCode" : "ORG_GRANT_DELETE_FAILED",
-      "failureKey" : "panels.governance.error.deleteOrgGrant",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -2606,8 +1765,7 @@
     "request" : {
       "path" : "/businessConfig/saveGeneral",
       "body" : "input",
-      "failureCode" : "GENERAL_SETTINGS_SAVE_FAILED",
-      "failureKey" : "GeneralSettings.save.failed"
+      "response" : "ownerReceipt"
     },
     "result" : {
       "objectTypes" : [ "platform:GeneralSettings" ],
@@ -2646,19 +1804,15 @@
     "request" : {
       "path" : "/businessConfig/rebuildVectors",
       "body" : "input",
-      "authErrors" : "preserve",
-      "failureCode" : "VECTOR_REBUILD_FAILED",
-      "failureKey" : "Vector.rebuild.failed"
+      "response" : "ownerReceipt",
+      "authErrors" : "preserve"
     },
     "result" : {
       "value" : { },
       "objectTypes" : [ "platform:ModelUsage" ],
       "objects" : [ {
         "from" : "target"
-      } ],
-      "message" : {
-        "key" : "panels.modelSettings.vector.started"
-      }
+      } ]
     },
     "impact" : {
       "fromOwner" : true,
@@ -2699,19 +1853,15 @@
     "request" : {
       "path" : "/businessConfig/pauseVectorRebuild",
       "body" : "input",
-      "authErrors" : "preserve",
-      "failureCode" : "VECTOR_REBUILD_PAUSE_FAILED",
-      "failureKey" : "Vector.rebuild.pauseFailed"
+      "response" : "ownerReceipt",
+      "authErrors" : "preserve"
     },
     "result" : {
       "value" : { },
       "objectTypes" : [ "platform:ModelUsage" ],
       "objects" : [ {
         "from" : "target"
-      } ],
-      "message" : {
-        "key" : "panels.modelSettings.vector.paused"
-      }
+      } ]
     }
   }, {
     "id" : "platform:Workflow.save",
@@ -2782,9 +1932,7 @@
     },
     "request" : {
       "path" : "/workflow/panel/save",
-      "failureCode" : "WORKFLOW_SAVE_FAILED",
-      "failureKey" : "panels.workflow.writeFailed",
-      "validationErrorStatus" : 400
+      "response" : "ownerReceipt"
     },
     "result" : {
       "fields" : [ "id" ],
@@ -2828,11 +1976,7 @@
       "path" : "/workflow/query",
       "failureCode" : "WORKFLOW_READ_FAILED",
       "failureKey" : "panels.workflow.targetReadFailed",
-      "labelField" : "name",
-      "missing" : {
-        "code" : "WORKFLOW_NOT_FOUND",
-        "reasonKey" : "panels.workflow.notFound"
-      }
+      "labelField" : "name"
     },
     "request" : {
       "path" : "/workflow/activate",
@@ -2841,12 +1985,7 @@
       "targetField" : "id"
     },
     "availability" : {
-      "kind" : "conclusions",
-      "read" : "lifecycleState",
-      "missing" : {
-        "code" : "WORKFLOW_NOT_FOUND",
-        "reasonKey" : "panels.workflow.notFound"
-      }
+      "read" : "lifecycleState"
     },
     "impact" : {
       "path" : "/workflow/panel/activate/inspect",
@@ -2863,13 +2002,7 @@
         "from" : "data.id",
         "objectType" : "platform:Workflow"
       } ],
-      "objectTypes" : [ "platform:Workflow" ],
-      "messageFromList" : {
-        "field" : "activationNotes",
-        "key" : "panels.workflow.activatedWithNotes",
-        "parameter" : "notes",
-        "separator" : "\n"
-      }
+      "objectTypes" : [ "platform:Workflow" ]
     }
   }, {
     "id" : "workflows.deactivate",
@@ -2905,11 +2038,7 @@
       "path" : "/workflow/query",
       "failureCode" : "WORKFLOW_READ_FAILED",
       "failureKey" : "panels.workflow.targetReadFailed",
-      "labelField" : "name",
-      "missing" : {
-        "code" : "WORKFLOW_NOT_FOUND",
-        "reasonKey" : "panels.workflow.notFound"
-      }
+      "labelField" : "name"
     },
     "request" : {
       "path" : "/workflow/deactivate",
@@ -2918,12 +2047,7 @@
       "targetField" : "id"
     },
     "availability" : {
-      "kind" : "conclusions",
-      "read" : "lifecycleState",
-      "missing" : {
-        "code" : "WORKFLOW_NOT_FOUND",
-        "reasonKey" : "panels.workflow.notFound"
-      }
+      "read" : "lifecycleState"
     },
     "impact" : {
       "path" : "/workflow/panel/deactivate/inspect",
@@ -2940,13 +2064,7 @@
         "from" : "data.id",
         "objectType" : "platform:Workflow"
       } ],
-      "objectTypes" : [ "platform:Workflow" ],
-      "messageFromList" : {
-        "field" : "activationNotes",
-        "key" : "panels.workflow.deactivatedWithNotes",
-        "parameter" : "notes",
-        "separator" : "\n"
-      }
+      "objectTypes" : [ "platform:Workflow" ]
     }
   }, {
     "id" : "workflows.delete",
@@ -2976,11 +2094,7 @@
       "path" : "/workflow/query",
       "failureCode" : "WORKFLOW_READ_FAILED",
       "failureKey" : "panels.workflow.targetReadFailed",
-      "labelField" : "name",
-      "missing" : {
-        "code" : "WORKFLOW_NOT_FOUND",
-        "reasonKey" : "panels.workflow.notFound"
-      }
+      "labelField" : "name"
     },
     "request" : {
       "path" : "/workflow/delete",
@@ -2989,12 +2103,7 @@
       "targetField" : "id"
     },
     "availability" : {
-      "kind" : "conclusions",
-      "read" : "lifecycleState",
-      "missing" : {
-        "code" : "WORKFLOW_NOT_FOUND",
-        "reasonKey" : "panels.workflow.notFound"
-      }
+      "read" : "lifecycleState"
     },
     "impact" : {
       "path" : "/workflow/panel/delete/inspect",
@@ -3517,7 +2626,6 @@
       "httpErrors" : "ownerRead"
     },
     "availability" : {
-      "kind" : "refusals",
       "read" : "approvalRefusals"
     },
     "doneKey" : "panels.knowledge.approved",
@@ -3704,7 +2812,6 @@
       "targetField" : "id"
     },
     "availability" : {
-      "kind" : "refusal",
       "read" : "deleteRefusal"
     },
     "impact" : {
@@ -4192,13 +3299,8 @@
     },
     "request" : {
       "path" : "/businessConfig/checkSandboxPermission",
-      "failureCode" : "SANDBOX_CHECK_FAILED",
-      "failureKey" : "panels.dataAdapters.sandbox.checkFailed",
-      "httpRefusal" : {
-        "status" : 403,
-        "code" : "SANDBOX_CHECK_FORBIDDEN",
-        "messageKey" : "panels.action.sandbox.checkForbidden"
-      }
+      "body" : "input",
+      "response" : "ownerReceipt"
     },
     "result" : {
       "objects" : [ ],
@@ -4665,10 +3767,7 @@
       "httpErrors" : "ownerCode"
     },
     "availability" : {
-      "kind" : "refusals",
-      "read" : "operationRefusals",
-      "parameters" : "primaryKeys",
-      "primaryKeyParts" : 2
+      "read" : "operationRefusals"
     },
     "result" : {
       "valueField" : "value",
@@ -4826,10 +3925,7 @@
       "httpErrors" : "ownerCode"
     },
     "availability" : {
-      "kind" : "refusals",
-      "read" : "operationRefusals",
-      "parameters" : "primaryKeys",
-      "primaryKeyParts" : 2
+      "read" : "operationRefusals"
     },
     "result" : {
       "valueField" : "value",
@@ -4837,534 +3933,6 @@
         "from" : "data.changed"
       } ],
       "objectTypes" : [ "platform:Attribute", "platform:ObjectType" ]
-    }
-  }, {
-    "id" : "platform:Application.save",
-    "objectType" : "platform:Application",
-    "kind" : "form.save",
-    "effect" : "write",
-    "batch" : false,
-    "target" : {
-      "source" : "draft"
-    },
-    "labelKey" : "panels.productCatalog.applicationOperation.save",
-    "requiredManagement" : [ "applications.save" ],
-    "inputSchema" : {
-      "type" : "object",
-      "properties" : {
-        "values" : {
-          "type" : "object",
-          "additionalProperties" : {
-            "anyOf" : [ {
-              "type" : "null"
-            }, {
-              "type" : "boolean"
-            }, {
-              "type" : "number"
-            }, {
-              "type" : "string"
-            }, {
-              "type" : "array",
-              "items" : {
-                "$ref" : "#/properties/values/additionalProperties"
-              }
-            }, {
-              "type" : "object",
-              "additionalProperties" : {
-                "$ref" : "#/properties/values/additionalProperties"
-              }
-            } ]
-          }
-        },
-        "revision" : {
-          "anyOf" : [ {
-            "type" : "integer",
-            "exclusiveMinimum" : 0,
-            "minimum" : -9007199254740991,
-            "maximum" : 9007199254740991
-          }, {
-            "type" : "string",
-            "minLength" : 1
-          } ]
-        },
-        "submittedFields" : {
-          "type" : "array",
-          "items" : {
-            "type" : "string",
-            "pattern" : "^(?:\\/(?:[^~/]|~[01])*)+$"
-          }
-        }
-      },
-      "required" : [ "values" ],
-      "additionalProperties" : false,
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "resultSchema" : {
-      "type" : "object",
-      "properties" : {
-        "id" : {
-          "type" : "string",
-          "minLength" : 1,
-          "maxLength" : 200
-        }
-      },
-      "required" : [ "id" ],
-      "additionalProperties" : false,
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "special" : {
-      "implementation" : "applicationPanelWrite",
-      "reason" : "Workbench validates panel wiring, entry inputs, default agents, assets, and initial entry candidates locally before committing the prepared application registration to Java."
-    },
-    "result" : {
-      "fields" : [ "id" ],
-      "objectTypes" : [ "platform:Application" ],
-      "objects" : [ {
-        "from" : "data.id",
-        "objectType" : "platform:Application"
-      } ],
-      "created" : {
-        "from" : "data.createdId",
-        "objectType" : "platform:Application",
-        "optional" : true
-      }
-    },
-    "create" : true
-  }, {
-    "id" : "applications.addEntry",
-    "objectType" : "platform:Application",
-    "kind" : "action",
-    "effect" : "write",
-    "batch" : false,
-    "target" : {
-      "source" : "input",
-      "input" : "application"
-    },
-    "labelKey" : "panels.productCatalog.applicationOperation.addEntry",
-    "requiredManagement" : [ ],
-    "inputSchema" : {
-      "type" : "object",
-      "properties" : {
-        "entry" : {
-          "type" : "object",
-          "properties" : {
-            "id" : {
-              "type" : "string",
-              "minLength" : 1,
-              "maxLength" : 200
-            },
-            "pageKey" : {
-              "$ref" : "#/properties/entry/properties/id"
-            },
-            "panelId" : {
-              "$ref" : "#/properties/entry/properties/id"
-            },
-            "path" : {
-              "allOf" : [ {
-                "type" : "string",
-                "pattern" : "^\\/(?!\\/)"
-              }, {
-                "type" : "string"
-              } ]
-            },
-            "defaultAgent" : {
-              "anyOf" : [ {
-                "type" : "object",
-                "properties" : {
-                  "kind" : {
-                    "type" : "string",
-                    "const" : "id"
-                  },
-                  "id" : {
-                    "type" : "string",
-                    "minLength" : 1,
-                    "maxLength" : 200
-                  }
-                },
-                "required" : [ "kind", "id" ],
-                "additionalProperties" : false
-              }, {
-                "type" : "object",
-                "properties" : {
-                  "kind" : {
-                    "type" : "string",
-                    "const" : "preset"
-                  },
-                  "agentKind" : {
-                    "$ref" : "#/properties/entry/properties/defaultAgent/anyOf/0/properties/id"
-                  }
-                },
-                "required" : [ "kind", "agentKind" ],
-                "additionalProperties" : false
-              } ]
-            },
-            "names" : {
-              "type" : "object",
-              "additionalProperties" : {
-                "type" : "string"
-              }
-            },
-            "inMenu" : {
-              "type" : "boolean"
-            },
-            "descriptions" : {
-              "type" : "object",
-              "additionalProperties" : {
-                "type" : "string"
-              }
-            },
-            "icon" : {
-              "type" : "string"
-            },
-            "inputs" : {
-              "type" : "object",
-              "additionalProperties" : {
-                "anyOf" : [ {
-                  "type" : "object",
-                  "properties" : {
-                    "frameState" : {
-                      "$ref" : "#/properties/entry/properties/id"
-                    }
-                  },
-                  "required" : [ "frameState" ],
-                  "additionalProperties" : false
-                }, {
-                  "type" : "object",
-                  "properties" : {
-                    "literal" : {
-                      "anyOf" : [ {
-                        "type" : "null"
-                      }, {
-                        "type" : "boolean"
-                      }, {
-                        "type" : "number"
-                      }, {
-                        "type" : "string"
-                      }, {
-                        "type" : "array",
-                        "items" : {
-                          "$ref" : "#/properties/entry/properties/inputs/additionalProperties/anyOf/1/properties/literal"
-                        }
-                      }, {
-                        "type" : "object",
-                        "additionalProperties" : {
-                          "$ref" : "#/properties/entry/properties/inputs/additionalProperties/anyOf/1/properties/literal"
-                        }
-                      } ]
-                    }
-                  },
-                  "required" : [ "literal" ],
-                  "additionalProperties" : false
-                } ]
-              },
-              "propertyNames" : {
-                "minLength" : 1,
-                "maxLength" : 200
-              }
-            },
-            "groupKey" : {
-              "type" : "string",
-              "pattern" : "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
-            },
-            "pageComposer" : {
-              "type" : "string",
-              "enum" : [ "bottom", "none" ]
-            }
-          },
-          "required" : [ "id", "pageKey", "panelId", "path", "names" ],
-          "additionalProperties" : false
-        }
-      },
-      "required" : [ "entry" ],
-      "additionalProperties" : false,
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "resultSchema" : {
-      "type" : "object",
-      "properties" : { },
-      "additionalProperties" : false,
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "special" : {
-      "implementation" : "applicationPanelWrite",
-      "reason" : "Workbench validates panel wiring, entry inputs, default agents, assets, and initial entry candidates locally before committing the prepared application registration to Java."
-    },
-    "result" : {
-      "objectTypes" : [ "platform:Application" ],
-      "objects" : [ {
-        "from" : "target"
-      } ]
-    },
-    "record" : {
-      "path" : "/platform/applications/panel-operation/addEntry/label",
-      "body" : "call",
-      "httpErrors" : "ownerRead",
-      "failureCode" : "APPLICATION_NOT_FOUND",
-      "failureKey" : "panels.productCatalog.application.availabilityUnavailable"
-    }
-  }, {
-    "id" : "applications.updateEntry",
-    "objectType" : "platform:Application",
-    "kind" : "action",
-    "effect" : "write",
-    "batch" : false,
-    "target" : {
-      "source" : "input",
-      "input" : "application"
-    },
-    "labelKey" : "panels.productCatalog.applicationOperation.updateEntry",
-    "requiredManagement" : [ ],
-    "inputSchema" : {
-      "type" : "object",
-      "properties" : {
-        "entryId" : {
-          "type" : "string",
-          "minLength" : 1,
-          "maxLength" : 200
-        },
-        "entry" : {
-          "type" : "object",
-          "properties" : {
-            "id" : {
-              "$ref" : "#/properties/entryId"
-            },
-            "pageKey" : {
-              "$ref" : "#/properties/entryId"
-            },
-            "panelId" : {
-              "$ref" : "#/properties/entryId"
-            },
-            "path" : {
-              "allOf" : [ {
-                "type" : "string",
-                "pattern" : "^\\/(?!\\/)"
-              }, {
-                "type" : "string"
-              } ]
-            },
-            "defaultAgent" : {
-              "anyOf" : [ {
-                "type" : "object",
-                "properties" : {
-                  "kind" : {
-                    "type" : "string",
-                    "const" : "id"
-                  },
-                  "id" : {
-                    "type" : "string",
-                    "minLength" : 1,
-                    "maxLength" : 200
-                  }
-                },
-                "required" : [ "kind", "id" ],
-                "additionalProperties" : false
-              }, {
-                "type" : "object",
-                "properties" : {
-                  "kind" : {
-                    "type" : "string",
-                    "const" : "preset"
-                  },
-                  "agentKind" : {
-                    "$ref" : "#/properties/entry/properties/defaultAgent/anyOf/0/properties/id"
-                  }
-                },
-                "required" : [ "kind", "agentKind" ],
-                "additionalProperties" : false
-              } ]
-            },
-            "names" : {
-              "type" : "object",
-              "additionalProperties" : {
-                "type" : "string"
-              }
-            },
-            "inMenu" : {
-              "type" : "boolean"
-            },
-            "descriptions" : {
-              "type" : "object",
-              "additionalProperties" : {
-                "type" : "string"
-              }
-            },
-            "icon" : {
-              "type" : "string"
-            },
-            "inputs" : {
-              "type" : "object",
-              "additionalProperties" : {
-                "anyOf" : [ {
-                  "type" : "object",
-                  "properties" : {
-                    "frameState" : {
-                      "$ref" : "#/properties/entryId"
-                    }
-                  },
-                  "required" : [ "frameState" ],
-                  "additionalProperties" : false
-                }, {
-                  "type" : "object",
-                  "properties" : {
-                    "literal" : {
-                      "anyOf" : [ {
-                        "type" : "null"
-                      }, {
-                        "type" : "boolean"
-                      }, {
-                        "type" : "number"
-                      }, {
-                        "type" : "string"
-                      }, {
-                        "type" : "array",
-                        "items" : {
-                          "$ref" : "#/properties/entry/properties/inputs/additionalProperties/anyOf/1/properties/literal"
-                        }
-                      }, {
-                        "type" : "object",
-                        "additionalProperties" : {
-                          "$ref" : "#/properties/entry/properties/inputs/additionalProperties/anyOf/1/properties/literal"
-                        }
-                      } ]
-                    }
-                  },
-                  "required" : [ "literal" ],
-                  "additionalProperties" : false
-                } ]
-              },
-              "propertyNames" : {
-                "minLength" : 1,
-                "maxLength" : 200
-              }
-            },
-            "groupKey" : {
-              "type" : "string",
-              "pattern" : "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
-            },
-            "pageComposer" : {
-              "type" : "string",
-              "enum" : [ "bottom", "none" ]
-            }
-          },
-          "required" : [ "id", "pageKey", "panelId", "path", "names" ],
-          "additionalProperties" : false
-        }
-      },
-      "required" : [ "entryId", "entry" ],
-      "additionalProperties" : false,
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "resultSchema" : {
-      "type" : "object",
-      "properties" : { },
-      "additionalProperties" : false,
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "special" : {
-      "implementation" : "applicationPanelWrite",
-      "reason" : "Workbench validates panel wiring, entry inputs, default agents, assets, and initial entry candidates locally before committing the prepared application registration to Java."
-    },
-    "result" : {
-      "objectTypes" : [ "platform:Application" ],
-      "objects" : [ {
-        "from" : "target"
-      } ]
-    },
-    "record" : {
-      "path" : "/platform/applications/panel-operation/updateEntry/label",
-      "body" : "call",
-      "httpErrors" : "ownerRead",
-      "failureCode" : "APPLICATION_NOT_FOUND",
-      "failureKey" : "panels.productCatalog.application.availabilityUnavailable"
-    }
-  }, {
-    "id" : "applications.deleteEntry",
-    "objectType" : "platform:Application",
-    "kind" : "action",
-    "effect" : "write",
-    "batch" : false,
-    "target" : {
-      "source" : "input",
-      "input" : "application"
-    },
-    "labelKey" : "panels.productCatalog.applicationOperation.deleteEntry",
-    "requiredManagement" : [ ],
-    "inputSchema" : {
-      "type" : "object",
-      "properties" : {
-        "entryId" : {
-          "type" : "string",
-          "minLength" : 1,
-          "maxLength" : 200
-        }
-      },
-      "required" : [ "entryId" ],
-      "additionalProperties" : false,
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "resultSchema" : {
-      "type" : "object",
-      "properties" : { },
-      "additionalProperties" : false,
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "special" : {
-      "implementation" : "applicationPanelWrite",
-      "reason" : "Workbench validates panel wiring, entry inputs, default agents, assets, and initial entry candidates locally before committing the prepared application registration to Java."
-    },
-    "result" : {
-      "objectTypes" : [ "platform:Application" ],
-      "objects" : [ {
-        "from" : "target"
-      } ]
-    },
-    "record" : {
-      "path" : "/platform/applications/panel-operation/deleteEntry/label",
-      "body" : "call",
-      "httpErrors" : "ownerRead",
-      "failureCode" : "APPLICATION_NOT_FOUND",
-      "failureKey" : "panels.productCatalog.application.availabilityUnavailable"
-    }
-  }, {
-    "id" : "applications.delete",
-    "objectType" : "platform:Application",
-    "kind" : "action",
-    "effect" : "write",
-    "batch" : false,
-    "target" : {
-      "source" : "input",
-      "input" : "application"
-    },
-    "labelKey" : "panels.productCatalog.applicationOperation.delete",
-    "requiredManagement" : [ ],
-    "inputSchema" : {
-      "type" : "object",
-      "properties" : { },
-      "additionalProperties" : false,
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "resultSchema" : {
-      "type" : "object",
-      "properties" : { },
-      "additionalProperties" : false,
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "special" : {
-      "implementation" : "deletePublishedApplication",
-      "reason" : "Workbench owns the visible panel and projection candidates and builder source. It inspects them as the reader and uses only the confirmed candidates after removing the published application and project."
-    },
-    "result" : {
-      "objectTypes" : [ "platform:Application" ],
-      "objects" : [ {
-        "from" : "target"
-      } ]
-    },
-    "record" : {
-      "path" : "/platform/applications/panel-operation/delete/label",
-      "body" : "call",
-      "httpErrors" : "ownerRead",
-      "failureCode" : "APPLICATION_NOT_FOUND",
-      "failureKey" : "panels.productCatalog.application.availabilityUnavailable"
     }
   }, {
     "id" : "platform:DataAdapterConfig.save",
@@ -5692,8 +4260,7 @@
     "request" : {
       "path" : "/businessConfig/checkSandboxPermission",
       "body" : "input",
-      "failureCode" : "SANDBOX_CHECK_FAILED",
-      "failureKey" : "panels.dataAdapters.sandbox.checkFailed"
+      "response" : "ownerReceipt"
     },
     "result" : {
       "objects" : [ ],
@@ -5983,8 +4550,7 @@
     "request" : {
       "path" : "/businessConfig/panel/testDataAdapter",
       "body" : "input",
-      "response" : "readResult",
-      "httpErrors" : "ownerCode"
+      "response" : "ownerReceipt"
     }
   }, {
     "id" : "platform:Function.save",
@@ -6100,10 +4666,8 @@
     },
     "request" : {
       "path" : "/internal/panel/function/save",
-      "failureCode" : "FUNCTION_SAVE_FAILED",
-      "failureKey" : "panels.function.saveFailed",
       "body" : "call",
-      "validationErrorStatus" : 400
+      "response" : "ownerReceipt"
     },
     "result" : {
       "objectTypes" : [ "platform:Function" ],
@@ -6150,7 +4714,6 @@
       "targetField" : "id"
     },
     "availability" : {
-      "kind" : "refusal",
       "read" : "deleteRefusal"
     },
     "impact" : {
@@ -6381,12 +4944,7 @@
     "request" : {
       "path" : "/internal/panel/function/explain-draft",
       "body" : "call",
-      "response" : "readResult",
-      "httpErrors" : "ownerCode",
-      "unavailableOn5xx" : {
-        "code" : "OWNER_UNAVAILABLE",
-        "messageKey" : "panels.function.explainOwnerUnavailable"
-      }
+      "response" : "ownerReceipt"
     }
   }, {
     "id" : "platform:MetricView.save",
@@ -6495,10 +5053,8 @@
     "trimInput" : [ "/publicationAccess/policyId" ],
     "request" : {
       "path" : "/metricView/panel/save",
-      "failureCode" : "METRIC_VIEW_SAVE_FAILED",
-      "failureKey" : "panels.metricView.saveFailed",
       "body" : "call",
-      "validationErrorStatus" : 400
+      "response" : "ownerReceipt"
     },
     "result" : {
       "objects" : [ {
@@ -6541,7 +5097,6 @@
       "allowEmptyLabel" : true
     },
     "availability" : {
-      "kind" : "refusal",
       "read" : "deleteRefusal"
     },
     "impact" : {
@@ -6754,10 +5309,8 @@
     "readTarget" : "optionalFormTarget",
     "request" : {
       "path" : "/metricView/panel/test",
-      "failureCode" : "METRIC_VIEW_TEST_REFUSED",
-      "failureKey" : "panels.metricView.trialRefused",
       "body" : "call",
-      "response" : "readResult"
+      "response" : "ownerReceipt"
     }
   }, {
     "id" : "metricViews.testExecute",
@@ -6879,10 +5432,8 @@
     "readTarget" : "optionalFormTarget",
     "request" : {
       "path" : "/metricView/panel/testExecute",
-      "failureCode" : "METRIC_VIEW_TEST_EXECUTE_REFUSED",
-      "failureKey" : "panels.metricView.trialRefused",
       "body" : "call",
-      "response" : "readResult"
+      "response" : "ownerReceipt"
     }
   }, {
     "id" : "platform:ModelConnection.save",
@@ -7097,8 +5648,7 @@
     "request" : {
       "path" : "/internal/panel/model-settings/discover",
       "body" : "input",
-      "response" : "readResult",
-      "httpErrors" : "ownerCode",
+      "response" : "ownerReceipt",
       "authErrors" : "preserve"
     }
   }, {
@@ -7218,8 +5768,7 @@
     "request" : {
       "path" : "/internal/panel/model-settings/test",
       "body" : "input",
-      "response" : "readResult",
-      "httpErrors" : "ownerCode",
+      "response" : "ownerReceipt",
       "authErrors" : "preserve"
     }
   }, {
@@ -7645,8 +6194,6 @@
       "panels.modelSettings.operations.pauseVectorRebuild" : "Pause rebuild",
       "panels.modelSettings.operations.rebuildVectors" : "Rebuild vectors",
       "panels.modelSettings.impact.rebuildVectors" : "Start rebuilding all domain vectors now? Vector search remains unavailable until the rebuild completes.",
-      "panels.modelSettings.vector.paused" : "Vector rebuild pause requested.",
-      "panels.modelSettings.vector.started" : "Vector rebuild started.",
       "Vector.rebuild.failed" : "Unable to start vector rebuild",
       "Vector.rebuild.pauseFailed" : "Unable to pause vector rebuild",
       "Vector.rebuild.statusFailed" : "Owner request failed: /businessConfig/vectorRebuildStatus",
@@ -7732,7 +6279,6 @@
       "panels.confirmation.deleteActionImpact" : "This deletes the selected action with its definition and code explanation, and removes its backing write function if nothing else references it. The owner refuses a system action or one a scheduled task runs.",
       "panels.confirmation.deleteActionReferencedImpact" : "The action is still referenced. Deletion will be refused until all references are removed.",
       "panels.confirmation.publishActionImpact" : "Confirm publishing the selected actions. Publishing freezes both the code and the 'This action will only write' list; live execution only allows writes to the confirmed classes, and later re-explanations will not change the frozen scope.",
-      "panels.dataAdapters.sandbox.checkFailed" : "Could not check sandbox permissions.",
       "panels.ontologyModel.attributeDeleted" : "Attribute “{name}” deleted",
       "panels.ontologyModel.objectTypeDeleted" : "Object type “{name}” deleted",
       "panels.ontologyModel.operations.deleteAttribute" : "Delete attribute",
@@ -7752,30 +6298,6 @@
       "panels.confirmation.setPrimaryKeyImpact" : "This makes the selected attribute the primary key of {className}, replacing any existing primary keys.",
       "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute} (becomes primary key)",
       "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute} (will lose primary key status)",
-      "panels.appBuilder.deletePublished" : "Deleting “{name}” takes the published application offline.",
-      "panels.appBuilder.deletePublishedWithSource" : "Deleting “{name}” takes the published application offline and deletes its source and conversations.",
-      "panels.appBuilder.openingGranted" : "Opened to everyone in this domain: {objects}.",
-      "panels.appBuilder.openingNotGranted" : "Not opened (you lack permission to grant these; fill them on the policy Entries tab): {objects}.",
-      "panels.productCatalog.application.availabilityUnavailable" : "Unable to verify application permissions.",
-      "panels.productCatalog.application.deleteProductsImpact" : "Only this application uses the panels and projections below ({count}).",
-      "panels.productCatalog.application.deleteProductsOption" : "Also delete these panels and projections",
-      "panels.productCatalog.application.deleted" : "Application deleted.",
-      "panels.productCatalog.application.editRequired" : "Application edit permission required",
-      "panels.productCatalog.application.entryUnavailable" : "Application entry is unavailable",
-      "panels.productCatalog.application.panelLabel" : "Panel: {name}",
-      "panels.productCatalog.application.productKept" : "{name} ({reason})",
-      "panels.productCatalog.application.productNotEditable" : "you do not have edit permission",
-      "panels.productCatalog.application.productsKept" : "The application was deleted, but these were not: {items}.",
-      "panels.productCatalog.application.projectionLabel" : "Projection: {name}",
-      "panels.productCatalog.application.readOnly" : "Read only",
-      "panels.productCatalog.applicationOperation.addEntry" : "Add entry",
-      "panels.productCatalog.applicationOperation.delete" : "Delete",
-      "panels.productCatalog.applicationOperation.deleteEntry" : "Delete entry",
-      "panels.productCatalog.applicationOperation.inputInvalid" : "This change could not be saved because some of its values are not valid.",
-      "panels.productCatalog.applicationOperation.invalidObject" : "Enter an object.",
-      "panels.productCatalog.applicationOperation.ownerRefusalUnreadable" : "The owner refused this, but the reason it gave could not be read.",
-      "panels.productCatalog.applicationOperation.save" : "Save",
-      "panels.productCatalog.applicationOperation.updateEntry" : "Edit entry",
       "panels.dataAdapters.connectionFields.accessToken" : "Access token",
       "panels.dataAdapters.connectionFields.account" : "Account",
       "panels.dataAdapters.connectionFields.catalog" : "Catalog",
@@ -7813,6 +6335,7 @@
       "panels.dataAdapters.operations.saveRouting" : "Save ontology routing",
       "panels.dataAdapters.operations.testConnection" : "Test connection",
       "panels.dataAdapters.record.summary" : "Summary",
+      "panels.dataAdapters.sandbox.checkFailed" : "Could not check sandbox permissions.",
       "panels.dataAdapters.sandbox.title" : "Action trial & sandbox permission",
       "panels.dataAdapters.test.catalog" : "Catalog",
       "panels.dataAdapters.test.cluster" : "Cluster",
@@ -7968,8 +6491,6 @@
       "panels.modelSettings.operations.pauseVectorRebuild" : "暂停重建",
       "panels.modelSettings.operations.rebuildVectors" : "重建向量",
       "panels.modelSettings.impact.rebuildVectors" : "确定立即重建当前域的全部向量？重建完成前向量检索将暂不可用。",
-      "panels.modelSettings.vector.paused" : "已请求暂停重建。",
-      "panels.modelSettings.vector.started" : "已开始重建向量。",
       "Vector.rebuild.failed" : "无法启动向量重建",
       "Vector.rebuild.pauseFailed" : "无法暂停向量重建",
       "Vector.rebuild.statusFailed" : "属主请求失败：/businessConfig/vectorRebuildStatus",
@@ -8055,7 +6576,6 @@
       "panels.confirmation.deleteActionImpact" : "此操作将删除所选动作及其定义和代码解释；若关联的写函数未被其他对象引用，也会一并删除。系统动作和定时任务在用的动作会被拒绝。",
       "panels.confirmation.deleteActionReferencedImpact" : "此动作仍被引用。解除全部引用前，删除请求将被拒绝。",
       "panels.confirmation.publishActionImpact" : "确认发布所选动作。发布后，代码及「此动作只会写入」清单将立即冻结；线上执行只允许写入已确认的对象类，后续重新解读不会改动已冻结的写入范围。",
-      "panels.dataAdapters.sandbox.checkFailed" : "无法检查沙箱权限。",
       "panels.ontologyModel.attributeDeleted" : "属性「{name}」已删除",
       "panels.ontologyModel.objectTypeDeleted" : "对象类型「{name}」已删除",
       "panels.ontologyModel.operations.deleteAttribute" : "删除属性",
@@ -8075,30 +6595,6 @@
       "panels.confirmation.setPrimaryKeyImpact" : "这将把所选属性设为「{className}」的主键，并替换已有主键。",
       "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute}（将设为主键）",
       "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute}（将不再为主键）",
-      "panels.appBuilder.deletePublished" : "删除「{name}」会将已发布应用下线。",
-      "panels.appBuilder.deletePublishedWithSource" : "删除「{name}」会将已发布应用下线，并删除其源和会话。",
-      "panels.appBuilder.openingGranted" : "本域全员已获使用权：{objects}。",
-      "panels.appBuilder.openingNotGranted" : "未开放（当前账号无权授予，请在权限策略的入口页签补齐）：{objects}。",
-      "panels.productCatalog.application.availabilityUnavailable" : "无法确认应用权限。",
-      "panels.productCatalog.application.deleteProductsImpact" : "下列 {count} 个面板和投影只有这个应用在用。",
-      "panels.productCatalog.application.deleteProductsOption" : "同时删除这些面板和投影",
-      "panels.productCatalog.application.deleted" : "应用已删除。",
-      "panels.productCatalog.application.editRequired" : "需要应用编辑权限",
-      "panels.productCatalog.application.entryUnavailable" : "应用入口不可用",
-      "panels.productCatalog.application.panelLabel" : "面板：{name}",
-      "panels.productCatalog.application.productKept" : "{name}（{reason}）",
-      "panels.productCatalog.application.productNotEditable" : "没有编辑权限",
-      "panels.productCatalog.application.productsKept" : "应用已删除，但以下各项没有删掉：{items}。",
-      "panels.productCatalog.application.projectionLabel" : "投影：{name}",
-      "panels.productCatalog.application.readOnly" : "只读",
-      "panels.productCatalog.applicationOperation.addEntry" : "新增入口",
-      "panels.productCatalog.applicationOperation.delete" : "删除",
-      "panels.productCatalog.applicationOperation.deleteEntry" : "删除入口",
-      "panels.productCatalog.applicationOperation.inputInvalid" : "这次修改有些值不合要求，没能保存。",
-      "panels.productCatalog.applicationOperation.invalidObject" : "请填写对象。",
-      "panels.productCatalog.applicationOperation.ownerRefusalUnreadable" : "属主拒绝了这次保存，但它给出的原因读不出来。",
-      "panels.productCatalog.applicationOperation.save" : "保存",
-      "panels.productCatalog.applicationOperation.updateEntry" : "编辑入口",
       "panels.dataAdapters.connectionFields.accessToken" : "访问令牌",
       "panels.dataAdapters.connectionFields.account" : "账号",
       "panels.dataAdapters.connectionFields.catalog" : "目录",
@@ -8136,6 +6632,7 @@
       "panels.dataAdapters.operations.saveRouting" : "保存本体路由",
       "panels.dataAdapters.operations.testConnection" : "测试连接",
       "panels.dataAdapters.record.summary" : "摘要",
+      "panels.dataAdapters.sandbox.checkFailed" : "无法检查沙箱权限。",
       "panels.dataAdapters.sandbox.title" : "动作试跑与沙箱权限",
       "panels.dataAdapters.test.catalog" : "Catalog",
       "panels.dataAdapters.test.cluster" : "集群",
@@ -8291,8 +6788,6 @@
       "panels.modelSettings.operations.pauseVectorRebuild" : "暫停重建",
       "panels.modelSettings.operations.rebuildVectors" : "重建向量",
       "panels.modelSettings.impact.rebuildVectors" : "確定立即重建目前網域的全部向量？重建完成前向量檢索將暫時無法使用。",
-      "panels.modelSettings.vector.paused" : "已請求暫停重建。",
-      "panels.modelSettings.vector.started" : "已開始重建向量。",
       "Vector.rebuild.failed" : "無法啟動向量重建",
       "Vector.rebuild.pauseFailed" : "無法暫停向量重建",
       "Vector.rebuild.statusFailed" : "屬主請求失敗：/businessConfig/vectorRebuildStatus",
@@ -8378,7 +6873,6 @@
       "panels.confirmation.deleteActionImpact" : "這項操作會刪除所選動作及其定義和程式碼說明；若關聯的寫入函式未被其他物件引用，也會一併刪除。系統動作和排程任務在用的動作會被拒絕。",
       "panels.confirmation.deleteActionReferencedImpact" : "此動作仍被引用。解除全部引用前，刪除要求將被拒絕。",
       "panels.confirmation.publishActionImpact" : "確認發布所選動作。發布後，程式碼與「此動作只會寫入」清單將立即凍結；線上執行僅允許寫入已確認的物件類別，後續重新解讀不會改動已凍結的寫入範圍。",
-      "panels.dataAdapters.sandbox.checkFailed" : "無法檢查沙箱權限。",
       "panels.ontologyModel.attributeDeleted" : "屬性「{name}」已刪除",
       "panels.ontologyModel.objectTypeDeleted" : "物件類型「{name}」已刪除",
       "panels.ontologyModel.operations.deleteAttribute" : "刪除屬性",
@@ -8398,30 +6892,6 @@
       "panels.confirmation.setPrimaryKeyImpact" : "這會將所選屬性設為「{className}」的主鍵，並取代既有主鍵。",
       "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute}（將設為主鍵）",
       "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute}（將不再是主鍵）",
-      "panels.appBuilder.deletePublished" : "刪除「{name}」會將已發佈的應用程式下線。",
-      "panels.appBuilder.deletePublishedWithSource" : "刪除「{name}」會將已發佈的應用程式下線，並刪除其原始碼和對話。",
-      "panels.appBuilder.openingGranted" : "本域全員已獲使用權：{objects}。",
-      "panels.appBuilder.openingNotGranted" : "未開放（目前帳號無權授予，請在權限策略的入口頁籤補齊）：{objects}。",
-      "panels.productCatalog.application.availabilityUnavailable" : "無法確認應用程式權限。",
-      "panels.productCatalog.application.deleteProductsImpact" : "下列 {count} 個面板和投影只有這個應用在用。",
-      "panels.productCatalog.application.deleteProductsOption" : "同時刪除這些面板和投影",
-      "panels.productCatalog.application.deleted" : "應用程式已刪除。",
-      "panels.productCatalog.application.editRequired" : "需要應用程式編輯權限",
-      "panels.productCatalog.application.entryUnavailable" : "應用程式入口無法使用",
-      "panels.productCatalog.application.panelLabel" : "面板：{name}",
-      "panels.productCatalog.application.productKept" : "{name}（{reason}）",
-      "panels.productCatalog.application.productNotEditable" : "沒有編輯權限",
-      "panels.productCatalog.application.productsKept" : "應用已刪除，但以下各項沒有刪除：{items}。",
-      "panels.productCatalog.application.projectionLabel" : "投影：{name}",
-      "panels.productCatalog.application.readOnly" : "唯讀",
-      "panels.productCatalog.applicationOperation.addEntry" : "新增入口",
-      "panels.productCatalog.applicationOperation.delete" : "刪除",
-      "panels.productCatalog.applicationOperation.deleteEntry" : "刪除入口",
-      "panels.productCatalog.applicationOperation.inputInvalid" : "這次修改有些值不符合要求，未能儲存。",
-      "panels.productCatalog.applicationOperation.invalidObject" : "請填寫物件。",
-      "panels.productCatalog.applicationOperation.ownerRefusalUnreadable" : "屬主拒絕了這次儲存，但它給出的原因讀不出來。",
-      "panels.productCatalog.applicationOperation.save" : "儲存",
-      "panels.productCatalog.applicationOperation.updateEntry" : "編輯入口",
       "panels.dataAdapters.connectionFields.accessToken" : "存取權杖",
       "panels.dataAdapters.connectionFields.account" : "帳號",
       "panels.dataAdapters.connectionFields.catalog" : "目錄",
@@ -8459,6 +6929,7 @@
       "panels.dataAdapters.operations.saveRouting" : "儲存本體路由",
       "panels.dataAdapters.operations.testConnection" : "測試連線",
       "panels.dataAdapters.record.summary" : "摘要",
+      "panels.dataAdapters.sandbox.checkFailed" : "無法檢查沙箱權限。",
       "panels.dataAdapters.sandbox.title" : "動作試跑與沙箱權限",
       "panels.dataAdapters.test.catalog" : "Catalog",
       "panels.dataAdapters.test.cluster" : "叢集",
@@ -8614,8 +7085,6 @@
       "panels.modelSettings.operations.pauseVectorRebuild" : "再構築を一時停止",
       "panels.modelSettings.operations.rebuildVectors" : "ベクトルを再構築",
       "panels.modelSettings.impact.rebuildVectors" : "今すぐドメイン内の全ベクトルを再構築しますか？完了するまでベクトル検索は利用できません。",
-      "panels.modelSettings.vector.paused" : "ベクトル再構築の一時停止を要求しました。",
-      "panels.modelSettings.vector.started" : "ベクトルの再構築を開始しました。",
       "Vector.rebuild.failed" : "ベクトルの再構築を開始できませんでした",
       "Vector.rebuild.pauseFailed" : "ベクトルの再構築を一時停止できませんでした",
       "Vector.rebuild.statusFailed" : "オーナーへのリクエストに失敗しました：/businessConfig/vectorRebuildStatus",
@@ -8701,7 +7170,6 @@
       "panels.confirmation.deleteActionImpact" : "選択したアクションを、その定義とコード説明とともに削除します。関連する書き込み関数が他から参照されていない場合はあわせて削除されます。システムアクションと、スケジュールタスクが実行するアクションは拒否されます。",
       "panels.confirmation.deleteActionReferencedImpact" : "このアクションはまだ参照されています。すべての参照を解除するまで削除できません。",
       "panels.confirmation.publishActionImpact" : "選択したアクションの公開を確認します。公開するとコードと「このアクションが書き込む対象」一覧が固定され、本番実行では確認済みクラスのみへの書き込みが許可されます。その後の再説明で固定範囲は変更されません。",
-      "panels.dataAdapters.sandbox.checkFailed" : "サンドボックス権限を確認できませんでした。",
       "panels.ontologyModel.attributeDeleted" : "属性「{name}」を削除しました",
       "panels.ontologyModel.objectTypeDeleted" : "オブジェクトタイプ「{name}」を削除しました",
       "panels.ontologyModel.operations.deleteAttribute" : "属性を削除",
@@ -8721,30 +7189,6 @@
       "panels.confirmation.setPrimaryKeyImpact" : "選択した属性を {className} の主キーにし、既存の主キーがあれば置き換えます。",
       "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute}（主キーになります）",
       "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute}（主キーではなくなります）",
-      "panels.appBuilder.deletePublished" : "「{name}」を削除すると、公開済みのアプリは利用できなくなります。",
-      "panels.appBuilder.deletePublishedWithSource" : "「{name}」を削除すると、公開済みのアプリが利用できなくなり、ソースと会話も削除されます。",
-      "panels.appBuilder.openingGranted" : "ドメイン全員に公開しました：{objects}。",
-      "panels.appBuilder.openingNotGranted" : "未公開（付与権限がないため、権限ポリシーのエントリタブから補完してください）：{objects}。",
-      "panels.productCatalog.application.availabilityUnavailable" : "アプリの権限を確認できません。",
-      "panels.productCatalog.application.deleteProductsImpact" : "以下の {count} 件のパネルとプロジェクションは、このアプリケーションだけが使用しています。",
-      "panels.productCatalog.application.deleteProductsOption" : "これらのパネルとプロジェクションも削除する",
-      "panels.productCatalog.application.deleted" : "アプリケーションを削除しました。",
-      "panels.productCatalog.application.editRequired" : "アプリの編集権限が必要です",
-      "panels.productCatalog.application.entryUnavailable" : "アプリの入口は利用できません",
-      "panels.productCatalog.application.panelLabel" : "パネル：{name}",
-      "panels.productCatalog.application.productKept" : "{name}（{reason}）",
-      "panels.productCatalog.application.productNotEditable" : "編集権限がありません",
-      "panels.productCatalog.application.productsKept" : "アプリケーションは削除されましたが、次の項目は削除されませんでした：{items}。",
-      "panels.productCatalog.application.projectionLabel" : "プロジェクション：{name}",
-      "panels.productCatalog.application.readOnly" : "読み取り専用",
-      "panels.productCatalog.applicationOperation.addEntry" : "入口を追加",
-      "panels.productCatalog.applicationOperation.delete" : "削除",
-      "panels.productCatalog.applicationOperation.deleteEntry" : "入口を削除",
-      "panels.productCatalog.applicationOperation.inputInvalid" : "一部の値が正しくないため、この変更は保存できませんでした。",
-      "panels.productCatalog.applicationOperation.invalidObject" : "オブジェクトを入力してください。",
-      "panels.productCatalog.applicationOperation.ownerRefusalUnreadable" : "所有者がこの保存を拒否しましたが、示された理由を読み取れませんでした。",
-      "panels.productCatalog.applicationOperation.save" : "保存",
-      "panels.productCatalog.applicationOperation.updateEntry" : "入口を編集",
       "panels.dataAdapters.connectionFields.accessToken" : "アクセストークン",
       "panels.dataAdapters.connectionFields.account" : "アカウント",
       "panels.dataAdapters.connectionFields.catalog" : "カタログ",
@@ -8782,6 +7226,7 @@
       "panels.dataAdapters.operations.saveRouting" : "オントロジールーティングを保存",
       "panels.dataAdapters.operations.testConnection" : "接続テスト",
       "panels.dataAdapters.record.summary" : "概要",
+      "panels.dataAdapters.sandbox.checkFailed" : "サンドボックス権限を確認できませんでした。",
       "panels.dataAdapters.sandbox.title" : "アクションの試行とサンドボックス権限",
       "panels.dataAdapters.test.catalog" : "カタログ",
       "panels.dataAdapters.test.cluster" : "クラスター",
@@ -8937,8 +7382,6 @@
       "panels.modelSettings.operations.pauseVectorRebuild" : "Mettre en pause la reconstruction",
       "panels.modelSettings.operations.rebuildVectors" : "Reconstruire les vecteurs",
       "panels.modelSettings.impact.rebuildVectors" : "Lancer la reconstruction de tous les vecteurs du domaine maintenant ? La recherche vectorielle reste indisponible jusqu'à la fin.",
-      "panels.modelSettings.vector.paused" : "Mise en pause de la reconstruction des vecteurs demandée.",
-      "panels.modelSettings.vector.started" : "Reconstruction des vecteurs démarrée.",
       "Vector.rebuild.failed" : "Impossible de lancer la reconstruction des vecteurs",
       "Vector.rebuild.pauseFailed" : "Impossible de mettre en pause la reconstruction des vecteurs",
       "Vector.rebuild.statusFailed" : "Échec de la requête au propriétaire : /businessConfig/vectorRebuildStatus",
@@ -9024,7 +7467,6 @@
       "panels.confirmation.deleteActionImpact" : "Cette opération supprime l’action sélectionnée avec sa définition et l’explication de son code, ainsi que la fonction d’écriture associée si aucun autre objet ne la référence. Une action système ou une action exécutée par une tâche planifiée est refusée.",
       "panels.confirmation.deleteActionReferencedImpact" : "Cette action est encore référencée. La suppression sera refusée tant que toutes les références n’auront pas été supprimées.",
       "panels.confirmation.publishActionImpact" : "Confirmez la publication des actions sélectionnées. La publication fige le code ainsi que la liste « Cette action n’écrira que dans » ; l’exécution en production n’autorise l’écriture que dans les classes confirmées et les ré-explications ultérieures ne modifient pas ce périmètre figé.",
-      "panels.dataAdapters.sandbox.checkFailed" : "Impossible de vérifier les autorisations du bac à sable.",
       "panels.ontologyModel.attributeDeleted" : "Attribut « {name} » supprimé",
       "panels.ontologyModel.objectTypeDeleted" : "Type d’objet « {name} » supprimé",
       "panels.ontologyModel.operations.deleteAttribute" : "Supprimer l'attribut",
@@ -9044,30 +7486,6 @@
       "panels.confirmation.setPrimaryKeyImpact" : "L’attribut sélectionné devient la clé primaire de {className} et remplace les éventuelles clés primaires existantes.",
       "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute} (devient la clé primaire)",
       "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute} (perd son rôle de clé primaire)",
-      "panels.appBuilder.deletePublished" : "La suppression de « {name} » met l’application publiée hors ligne.",
-      "panels.appBuilder.deletePublishedWithSource" : "La suppression de « {name} » met l’application publiée hors ligne et supprime son code source et ses conversations.",
-      "panels.appBuilder.openingGranted" : "Ouvert à tous les membres du domaine : {objects}.",
-      "panels.appBuilder.openingNotGranted" : "Non ouvert (vous n’avez pas l’autorisation d’accorder ces objets ; complétez-les dans l’onglet Entrées de la stratégie) : {objects}.",
-      "panels.productCatalog.application.availabilityUnavailable" : "Impossible de vérifier les autorisations de l’application.",
-      "panels.productCatalog.application.deleteProductsImpact" : "Seule cette application utilise les panneaux et projections ci-dessous ({count}).",
-      "panels.productCatalog.application.deleteProductsOption" : "Supprimer aussi ces panneaux et projections",
-      "panels.productCatalog.application.deleted" : "L’application a été supprimée.",
-      "panels.productCatalog.application.editRequired" : "Le droit de modifier l’application est requis",
-      "panels.productCatalog.application.entryUnavailable" : "L’entrée de l’application est indisponible",
-      "panels.productCatalog.application.panelLabel" : "Panneau : {name}",
-      "panels.productCatalog.application.productKept" : "{name} ({reason})",
-      "panels.productCatalog.application.productNotEditable" : "vous n’avez pas le droit de modification",
-      "panels.productCatalog.application.productsKept" : "L’application a été supprimée, mais pas les éléments suivants : {items}.",
-      "panels.productCatalog.application.projectionLabel" : "Projection : {name}",
-      "panels.productCatalog.application.readOnly" : "Lecture seule",
-      "panels.productCatalog.applicationOperation.addEntry" : "Ajouter une entrée",
-      "panels.productCatalog.applicationOperation.delete" : "Supprimer",
-      "panels.productCatalog.applicationOperation.deleteEntry" : "Supprimer l’entrée",
-      "panels.productCatalog.applicationOperation.inputInvalid" : "Cette modification n'a pas pu être enregistrée car certaines valeurs ne sont pas valides.",
-      "panels.productCatalog.applicationOperation.invalidObject" : "Saisissez un objet.",
-      "panels.productCatalog.applicationOperation.ownerRefusalUnreadable" : "Le propriétaire a refusé cet enregistrement, mais la raison indiquée n'a pas pu être lue.",
-      "panels.productCatalog.applicationOperation.save" : "Enregistrer",
-      "panels.productCatalog.applicationOperation.updateEntry" : "Modifier l’entrée",
       "panels.dataAdapters.connectionFields.accessToken" : "Jeton d'accès",
       "panels.dataAdapters.connectionFields.account" : "Compte",
       "panels.dataAdapters.connectionFields.catalog" : "Catalogue",
@@ -9105,6 +7523,7 @@
       "panels.dataAdapters.operations.saveRouting" : "Enregistrer le routage d'ontologie",
       "panels.dataAdapters.operations.testConnection" : "Tester la connexion",
       "panels.dataAdapters.record.summary" : "Résumé",
+      "panels.dataAdapters.sandbox.checkFailed" : "Impossible de vérifier les autorisations du bac à sable.",
       "panels.dataAdapters.sandbox.title" : "Essai d’action et autorisations du bac à sable",
       "panels.dataAdapters.test.catalog" : "Catalogue",
       "panels.dataAdapters.test.cluster" : "Cluster",
@@ -9260,8 +7679,6 @@
       "panels.modelSettings.operations.pauseVectorRebuild" : "Neuaufbau pausieren",
       "panels.modelSettings.operations.rebuildVectors" : "Vektoren neu aufbauen",
       "panels.modelSettings.impact.rebuildVectors" : "Alle Domänenvektoren jetzt neu aufbauen? Die Vektorsuche bleibt bis zum Abschluss nicht verfügbar.",
-      "panels.modelSettings.vector.paused" : "Pausieren des Vektor-Neuaufbaus angefordert.",
-      "panels.modelSettings.vector.started" : "Vektor-Neuaufbau gestartet.",
       "Vector.rebuild.failed" : "Der Vektor-Neuaufbau konnte nicht gestartet werden",
       "Vector.rebuild.pauseFailed" : "Der Vektor-Neuaufbau konnte nicht pausiert werden",
       "Vector.rebuild.statusFailed" : "Die Anfrage an den zuständigen Dienst ist fehlgeschlagen: /businessConfig/vectorRebuildStatus",
@@ -9347,7 +7764,6 @@
       "panels.confirmation.deleteActionImpact" : "Dadurch werden die ausgewählte Aktion sowie ihre Definition und Codeerklärung gelöscht; die zugehörige Schreibfunktion wird mitgelöscht, wenn nichts anderes auf sie verweist. Eine Systemaktion oder eine von einer geplanten Aufgabe ausgeführte Aktion wird abgelehnt.",
       "panels.confirmation.deleteActionReferencedImpact" : "Die Aktion wird noch referenziert. Das Löschen wird abgelehnt, bis alle Referenzen entfernt sind.",
       "panels.confirmation.publishActionImpact" : "Bestätigen Sie die Veröffentlichung der ausgewählten Aktionen. Beim Veröffentlichen werden Code und die Liste „Diese Aktion schreibt nur in“ eingefroren; die Live-Ausführung erlaubt nur Schreibvorgänge in bestätigte Klassen, und spätere Neuerklärungen ändern den eingefrorenen Bereich nicht.",
-      "panels.dataAdapters.sandbox.checkFailed" : "Die Sandbox-Berechtigungen konnten nicht geprüft werden.",
       "panels.ontologyModel.attributeDeleted" : "Attribut „{name}“ gelöscht",
       "panels.ontologyModel.objectTypeDeleted" : "Objekttyp „{name}“ gelöscht",
       "panels.ontologyModel.operations.deleteAttribute" : "Attribut löschen",
@@ -9367,30 +7783,6 @@
       "panels.confirmation.setPrimaryKeyImpact" : "Das ausgewählte Attribut wird zum Primärschlüssel von {className} und ersetzt alle bisherigen Primärschlüssel.",
       "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute} (wird zum Primärschlüssel)",
       "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute} (verliert den Primärschlüsselstatus)",
-      "panels.appBuilder.deletePublished" : "Durch das Löschen von „{name}“ wird die veröffentlichte Anwendung offline genommen.",
-      "panels.appBuilder.deletePublishedWithSource" : "Durch das Löschen von „{name}“ wird die veröffentlichte Anwendung offline genommen. Ihr Quellcode und ihre Unterhaltungen werden gelöscht.",
-      "panels.appBuilder.openingGranted" : "Für alle in dieser Domäne freigegeben: {objects}.",
-      "panels.appBuilder.openingNotGranted" : "Nicht freigegeben (fehlende Berechtigung; ergänzen Sie diese im Tab „Einstiege“ der Richtlinie): {objects}.",
-      "panels.productCatalog.application.availabilityUnavailable" : "Anwendungsberechtigungen konnten nicht überprüft werden.",
-      "panels.productCatalog.application.deleteProductsImpact" : "Nur diese Anwendung verwendet die folgenden Panels und Projektionen ({count}).",
-      "panels.productCatalog.application.deleteProductsOption" : "Diese Panels und Projektionen ebenfalls löschen",
-      "panels.productCatalog.application.deleted" : "Anwendung wurde gelöscht.",
-      "panels.productCatalog.application.editRequired" : "Die Anwendung erfordert eine Bearbeitungsberechtigung",
-      "panels.productCatalog.application.entryUnavailable" : "Der Anwendungseintrag ist nicht verfügbar",
-      "panels.productCatalog.application.panelLabel" : "Panel: {name}",
-      "panels.productCatalog.application.productKept" : "{name} ({reason})",
-      "panels.productCatalog.application.productNotEditable" : "Sie haben keine Bearbeitungsberechtigung",
-      "panels.productCatalog.application.productsKept" : "Die Anwendung wurde gelöscht, folgende Einträge jedoch nicht: {items}.",
-      "panels.productCatalog.application.projectionLabel" : "Projektion: {name}",
-      "panels.productCatalog.application.readOnly" : "Schreibgeschützt",
-      "panels.productCatalog.applicationOperation.addEntry" : "Eintrag hinzufügen",
-      "panels.productCatalog.applicationOperation.delete" : "Löschen",
-      "panels.productCatalog.applicationOperation.deleteEntry" : "Eintrag löschen",
-      "panels.productCatalog.applicationOperation.inputInvalid" : "Diese Änderung konnte nicht gespeichert werden, weil einige Werte ungültig sind.",
-      "panels.productCatalog.applicationOperation.invalidObject" : "Geben Sie ein Objekt ein.",
-      "panels.productCatalog.applicationOperation.ownerRefusalUnreadable" : "Der Eigentümer hat das Speichern abgelehnt, aber der angegebene Grund konnte nicht gelesen werden.",
-      "panels.productCatalog.applicationOperation.save" : "Speichern",
-      "panels.productCatalog.applicationOperation.updateEntry" : "Eintrag bearbeiten",
       "panels.dataAdapters.connectionFields.accessToken" : "Zugriffstoken",
       "panels.dataAdapters.connectionFields.account" : "Konto",
       "panels.dataAdapters.connectionFields.catalog" : "Katalog",
@@ -9428,6 +7820,7 @@
       "panels.dataAdapters.operations.saveRouting" : "Ontologie-Routing speichern",
       "panels.dataAdapters.operations.testConnection" : "Verbindung testen",
       "panels.dataAdapters.record.summary" : "Zusammenfassung",
+      "panels.dataAdapters.sandbox.checkFailed" : "Die Sandbox-Berechtigungen konnten nicht geprüft werden.",
       "panels.dataAdapters.sandbox.title" : "Aktionstest und Sandbox-Berechtigung",
       "panels.dataAdapters.test.catalog" : "Katalog",
       "panels.dataAdapters.test.cluster" : "Cluster",
@@ -9583,8 +7976,6 @@
       "panels.modelSettings.operations.pauseVectorRebuild" : "Metti in pausa ricostruzione",
       "panels.modelSettings.operations.rebuildVectors" : "Ricostruisci vettori",
       "panels.modelSettings.impact.rebuildVectors" : "Avviare subito la ricostruzione di tutti i vettori del dominio? La ricerca vettoriale resterà non disponibile fino al completamento.",
-      "panels.modelSettings.vector.paused" : "Messa in pausa della ricostruzione dei vettori richiesta.",
-      "panels.modelSettings.vector.started" : "Ricostruzione dei vettori avviata.",
       "Vector.rebuild.failed" : "Impossibile avviare la ricostruzione dei vettori",
       "Vector.rebuild.pauseFailed" : "Impossibile mettere in pausa la ricostruzione dei vettori",
       "Vector.rebuild.statusFailed" : "Richiesta al servizio responsabile non riuscita: /businessConfig/vectorRebuildStatus",
@@ -9670,7 +8061,6 @@
       "panels.confirmation.deleteActionImpact" : "Questa operazione elimina l’azione selezionata con la sua definizione e la spiegazione del codice, rimuovendo anche la funzione di scrittura associata se nessun altro oggetto vi fa riferimento. Un’azione di sistema o un’azione eseguita da un’attività pianificata viene rifiutata.",
       "panels.confirmation.deleteActionReferencedImpact" : "Questa azione è ancora referenziata. L’eliminazione verrà rifiutata finché non saranno rimossi tutti i riferimenti.",
       "panels.confirmation.publishActionImpact" : "Conferma la pubblicazione delle azioni selezionate. La pubblicazione blocca sia il codice sia l’elenco «Questa azione scriverà solo in»; l’esecuzione in produzione consente la scrittura solo nelle classi confermate e le spiegazioni successive non modificano l’ambito bloccato.",
-      "panels.dataAdapters.sandbox.checkFailed" : "Impossibile verificare le autorizzazioni della sandbox.",
       "panels.ontologyModel.attributeDeleted" : "Attributo «{name}» eliminato",
       "panels.ontologyModel.objectTypeDeleted" : "Tipo di oggetto «{name}» eliminato",
       "panels.ontologyModel.operations.deleteAttribute" : "Elimina attributo",
@@ -9690,30 +8080,6 @@
       "panels.confirmation.setPrimaryKeyImpact" : "L’attributo selezionato diventerà la chiave primaria di {className} e sostituirà eventuali chiavi primarie esistenti.",
       "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute} (diventerà la chiave primaria)",
       "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute} (perderà il ruolo di chiave primaria)",
-      "panels.appBuilder.deletePublished" : "L’eliminazione di “{name}” rende l’applicazione pubblicata non disponibile.",
-      "panels.appBuilder.deletePublishedWithSource" : "L’eliminazione di “{name}” rende l’applicazione pubblicata non disponibile ed elimina il codice sorgente e le conversazioni.",
-      "panels.appBuilder.openingGranted" : "Aperto a tutti nel dominio: {objects}.",
-      "panels.appBuilder.openingNotGranted" : "Non aperto (non disponi del permesso per concederli; completali nella scheda Voci della policy): {objects}.",
-      "panels.productCatalog.application.availabilityUnavailable" : "Impossibile verificare le autorizzazioni dell’applicazione.",
-      "panels.productCatalog.application.deleteProductsImpact" : "Solo questa applicazione usa i pannelli e le proiezioni seguenti ({count}).",
-      "panels.productCatalog.application.deleteProductsOption" : "Elimina anche questi pannelli e proiezioni",
-      "panels.productCatalog.application.deleted" : "Applicazione eliminata.",
-      "panels.productCatalog.application.editRequired" : "È richiesta l’autorizzazione per modificare l’applicazione",
-      "panels.productCatalog.application.entryUnavailable" : "La voce dell’applicazione non è disponibile",
-      "panels.productCatalog.application.panelLabel" : "Pannello: {name}",
-      "panels.productCatalog.application.productKept" : "{name} ({reason})",
-      "panels.productCatalog.application.productNotEditable" : "non hai il permesso di modifica",
-      "panels.productCatalog.application.productsKept" : "L’applicazione è stata eliminata, ma non i seguenti elementi: {items}.",
-      "panels.productCatalog.application.projectionLabel" : "Proiezione: {name}",
-      "panels.productCatalog.application.readOnly" : "Sola lettura",
-      "panels.productCatalog.applicationOperation.addEntry" : "Aggiungi voce",
-      "panels.productCatalog.applicationOperation.delete" : "Elimina",
-      "panels.productCatalog.applicationOperation.deleteEntry" : "Elimina voce",
-      "panels.productCatalog.applicationOperation.inputInvalid" : "Questa modifica non è stata salvata perché alcuni valori non sono validi.",
-      "panels.productCatalog.applicationOperation.invalidObject" : "Inserisci un oggetto.",
-      "panels.productCatalog.applicationOperation.ownerRefusalUnreadable" : "Il proprietario ha rifiutato il salvataggio, ma il motivo indicato non è leggibile.",
-      "panels.productCatalog.applicationOperation.save" : "Salva",
-      "panels.productCatalog.applicationOperation.updateEntry" : "Modifica voce",
       "panels.dataAdapters.connectionFields.accessToken" : "Token di accesso",
       "panels.dataAdapters.connectionFields.account" : "Account",
       "panels.dataAdapters.connectionFields.catalog" : "Catalogo",
@@ -9751,6 +8117,7 @@
       "panels.dataAdapters.operations.saveRouting" : "Salva routing ontologia",
       "panels.dataAdapters.operations.testConnection" : "Testa connessione",
       "panels.dataAdapters.record.summary" : "Riepilogo",
+      "panels.dataAdapters.sandbox.checkFailed" : "Impossibile verificare le autorizzazioni della sandbox.",
       "panels.dataAdapters.sandbox.title" : "Prova delle azioni e autorizzazioni della sandbox",
       "panels.dataAdapters.test.catalog" : "Catalogo",
       "panels.dataAdapters.test.cluster" : "Cluster",
@@ -9906,8 +8273,6 @@
       "panels.modelSettings.operations.pauseVectorRebuild" : "إيقاف إعادة البناء مؤقتاً",
       "panels.modelSettings.operations.rebuildVectors" : "إعادة بناء المتجهات",
       "panels.modelSettings.impact.rebuildVectors" : "هل تريد البدء في إعادة بناء جميع متجهات النطاق الآن؟ سيظل البحث المتجهي غير متاح حتى يكتمل البناء.",
-      "panels.modelSettings.vector.paused" : "تم طلب الإيقاف المؤقت لإعادة بناء المتجهات.",
-      "panels.modelSettings.vector.started" : "بدأت إعادة بناء المتجهات.",
       "Vector.rebuild.failed" : "تعذّر بدء إعادة بناء المتجهات",
       "Vector.rebuild.pauseFailed" : "تعذّر إيقاف إعادة بناء المتجهات مؤقتًا",
       "Vector.rebuild.statusFailed" : "فشل طلب المالك: /businessConfig/vectorRebuildStatus",
@@ -9993,7 +8358,6 @@
       "panels.confirmation.deleteActionImpact" : "سيؤدي هذا إلى حذف الإجراء المحدد مع تعريفه وشرح شيفرته، وحذف دالة الكتابة المرتبطة به أيضًا إذا لم يعد أي كائن آخر يشير إليها. ويُرفض إجراء النظام والإجراء الذي تشغّله مهمة مجدولة.",
       "panels.confirmation.deleteActionReferencedImpact" : "لا تزال هناك مراجع إلى هذا الإجراء. سيُرفض الحذف إلى أن تُزال جميع المراجع.",
       "panels.confirmation.publishActionImpact" : "أكّد نشر الإجراءات المحددة. يجمّد النشر الشيفرة وقائمة «سيكتب هذا الإجراء فقط في»؛ ولا يسمح التنفيذ الفعلي بالكتابة إلا في الفئات المؤكدة، ولن تغيّر عمليات إعادة الشرح اللاحقة النطاق المجمّد.",
-      "panels.dataAdapters.sandbox.checkFailed" : "تعذّر التحقق من أذونات بيئة الاختبار.",
       "panels.ontologyModel.attributeDeleted" : "تم حذف السمة «{name}»",
       "panels.ontologyModel.objectTypeDeleted" : "تم حذف نوع الكائن «{name}»",
       "panels.ontologyModel.operations.deleteAttribute" : "حذف السمة",
@@ -10013,30 +8377,6 @@
       "panels.confirmation.setPrimaryKeyImpact" : "سيؤدي هذا إلى جعل السمة المحددة المفتاح الأساسي لـ {className} واستبدال أي مفاتيح أساسية موجودة.",
       "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute} (ستصبح المفتاح الأساسي)",
       "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute} (ستفقد صفة المفتاح الأساسي)",
-      "panels.appBuilder.deletePublished" : "سيؤدي حذف «{name}» إلى إيقاف التطبيق المنشور.",
-      "panels.appBuilder.deletePublishedWithSource" : "سيؤدي حذف «{name}» إلى إيقاف التطبيق المنشور وحذف مصدره ومحادثاته.",
-      "panels.appBuilder.openingGranted" : "تم الفتح لجميع أعضاء النطاق: {objects}.",
-      "panels.appBuilder.openingNotGranted" : "غير مفتوح (لا تملك صلاحية منحها؛ أكملها من علامة تبويب المداخل في سياسة الصلاحيات): {objects}.",
-      "panels.productCatalog.application.availabilityUnavailable" : "تعذّر التحقق من صلاحيات التطبيق.",
-      "panels.productCatalog.application.deleteProductsImpact" : "لا يستخدم اللوحات والإسقاطات أدناه ({count}) سوى هذا التطبيق.",
-      "panels.productCatalog.application.deleteProductsOption" : "احذف هذه اللوحات والإسقاطات أيضًا",
-      "panels.productCatalog.application.deleted" : "تم حذف التطبيق.",
-      "panels.productCatalog.application.editRequired" : "يلزم إذن تعديل التطبيق",
-      "panels.productCatalog.application.entryUnavailable" : "مدخل التطبيق غير متاح",
-      "panels.productCatalog.application.panelLabel" : "لوحة: {name}",
-      "panels.productCatalog.application.productKept" : "{name} ({reason})",
-      "panels.productCatalog.application.productNotEditable" : "ليست لديك صلاحية التعديل",
-      "panels.productCatalog.application.productsKept" : "تم حذف التطبيق، لكن لم يتم حذف ما يلي: {items}.",
-      "panels.productCatalog.application.projectionLabel" : "إسقاط: {name}",
-      "panels.productCatalog.application.readOnly" : "للقراءة فقط",
-      "panels.productCatalog.applicationOperation.addEntry" : "إضافة مدخل",
-      "panels.productCatalog.applicationOperation.delete" : "حذف",
-      "panels.productCatalog.applicationOperation.deleteEntry" : "حذف المدخل",
-      "panels.productCatalog.applicationOperation.inputInvalid" : "تعذّر حفظ هذا التغيير لأن بعض قيمه غير صالحة.",
-      "panels.productCatalog.applicationOperation.invalidObject" : "أدخل كائنًا.",
-      "panels.productCatalog.applicationOperation.ownerRefusalUnreadable" : "رفض المالك هذا الحفظ، لكن تعذّرت قراءة السبب الذي قدّمه.",
-      "panels.productCatalog.applicationOperation.save" : "حفظ",
-      "panels.productCatalog.applicationOperation.updateEntry" : "تعديل المدخل",
       "panels.dataAdapters.connectionFields.accessToken" : "رمز الوصول",
       "panels.dataAdapters.connectionFields.account" : "الحساب",
       "panels.dataAdapters.connectionFields.catalog" : "الفهرس",
@@ -10074,6 +8414,7 @@
       "panels.dataAdapters.operations.saveRouting" : "حفظ توجيه الأنطولوجيا",
       "panels.dataAdapters.operations.testConnection" : "اختبار الاتصال",
       "panels.dataAdapters.record.summary" : "الملخص",
+      "panels.dataAdapters.sandbox.checkFailed" : "تعذّر التحقق من أذونات بيئة الاختبار.",
       "panels.dataAdapters.sandbox.title" : "تجربة الإجراءات وأذونات بيئة الاختبار",
       "panels.dataAdapters.test.catalog" : "الفهرس",
       "panels.dataAdapters.test.cluster" : "المجموعة",

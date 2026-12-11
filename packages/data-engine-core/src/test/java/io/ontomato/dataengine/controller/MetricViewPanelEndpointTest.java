@@ -138,7 +138,7 @@ class MetricViewPanelEndpointTest {
                            "publicationAccess":{"kind":"domain"},"explanationRef":null},
                   "submittedFields":["/description"],"publicationAccess":{"kind":"policy","policyId":"pol-1"},
                   "explanationRef":"explanation"}}""");
-    assertTrue(response.getBooleanValue("success"), response.toJSONString());
+    assertEquals("success", response.getString("kind"), response.toJSONString());
     var data = response.getJSONObject("data");
     assertEquals("m1", data.getString("id"));
     assertEquals("Revenue", data.getString("name"));
@@ -162,6 +162,7 @@ class MetricViewPanelEndpointTest {
 
   private void assertIdError(String body, Locale locale, String message) throws Exception {
     var response = perform(MetricViewPanelOperations.SAVE_PATH, body, 400, locale);
+    assertEquals("refusal", response.getString("kind"));
     assertEquals("TARGET_ID_MISMATCH", response.getString("code"));
     assertEquals(message, response.getString("message"));
   }
@@ -202,7 +203,9 @@ class MetricViewPanelEndpointTest {
         {"input":{"draft":{"name":"Revenue","function":{"operation":"OPERATION_READ","parameters":[
           {"name":"year","type":"TYPE_NUMBER","value":2025},{"name":"region","type":"TYPE_STRING","value":"east"}]}},
           "parameters":{"year":null,"unknown":1}}}""";
-    var data = perform(MetricViewPanelOperations.TEST_PATH, call).getJSONObject("data");
+    var response = perform(MetricViewPanelOperations.TEST_PATH, call);
+    assertEquals("success", response.getString("kind"));
+    var data = response.getJSONObject("data");
     assertEquals(JSONObject.of("kind", "markdown", "markdown", "| total |\n| 9 |"), data);
     var draft = ArgumentCaptor.forClass(MetricView.class);
     verify(metricViewService).test(draft.capture(), eq("en"), eq(user), same(permission), eq(1), eq(ExecutionTarget.LIVE));
@@ -210,7 +213,9 @@ class MetricViewPanelEndpointTest {
     assertEquals(2, parameters.size());
     assertNull(parameters.getFirst().getValue());
     assertEquals("east", parameters.getLast().getValue());
-    assertEquals("PREVIEW_WRITE_FORBIDDEN", perform(MetricViewPanelOperations.TEST_PATH, call).getString("code"));
+    var refused = perform(MetricViewPanelOperations.TEST_PATH, call, 422);
+    assertEquals("refusal", refused.getString("kind"));
+    assertEquals("PREVIEW_WRITE_FORBIDDEN", refused.getString("code"));
   }
 
   @Test
@@ -519,6 +524,7 @@ class MetricViewPanelEndpointTest {
     var panel = perform(MetricViewPanelOperations.SAVE_PATH, """
         {"target":{"kind":"draft"},"input":{"values":{"name":"Revenue",
          "function":{"name":"calc","operation":"OPERATION_READ"}}}}""", 200, Locale.SIMPLIFIED_CHINESE);
+    assertEquals("refusal", panel.getString("kind"));
     assertEquals("METRIC_VIEW_BINDING_INVALID", panel.getString("code"));
     assertEquals(reason, panel.getString("message"));
     assertEquals(reason, panel.getJSONArray("errors").getJSONObject(0).getString("message"));

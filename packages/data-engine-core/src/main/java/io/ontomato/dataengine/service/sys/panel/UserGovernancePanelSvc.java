@@ -215,25 +215,22 @@ public class UserGovernancePanelSvc {
         return new QueryWithOperationReasons(queryResult(page, copy), reasons);
     }
 
-    public record OperationInspection(String name, String operation, List<String> ids) {}
-
-    public JSONObject inspectOperations(String domainId, List<OperationInspection> inspections, GovernancePanelCopy copy) {
-        var ids = inspections.stream()
-                .flatMap(item -> item.ids().stream()).collect(Collectors.toSet());
-        var memberships = membershipsById(domainId, ids);
-        var keyHolders = ids.isEmpty() ? Set.<String>of() : userSvc.apiKeyHolders(domainId, ids);
-        JSONObject result = new JSONObject();
-        for (var item : inspections) {
-            result.put(item.name(), item.ids().stream().map(id -> operationRefusal(item.operation(), copy, () -> {
-                var member = requireMembership(memberships.get(id), copy);
-                return new MemberOperationFacts(member.getIsAdmin(), keyHolders.contains(id));
-            })).toList());
+    public List<String> inspectOperation(String domainId, String operation, List<String> ids, GovernancePanelCopy copy) {
+        var uniqueIds = new LinkedHashSet<>(ids);
+        var memberships = membershipsById(domainId, uniqueIds);
+        var keyHolders = uniqueIds.isEmpty() || !inspectsApiKeys(operation)
+                ? Set.<String>of() : userSvc.apiKeyHolders(domainId, uniqueIds);
+        var result = new ArrayList<String>(ids.size());
+        for (String id : ids) {
+            var member = memberships.get(id);
+            if (member == null) {
+                result.add(copy.get("user.error.notFound"));
+            } else {
+                result.add(operationRefusal(operation, copy,
+                        () -> new MemberOperationFacts(member.getIsAdmin(), keyHolders.contains(id))));
+            }
         }
         return result;
-    }
-
-    public static boolean inspectsApiKeys(OperationInspection inspection) {
-        return inspectsApiKeys(inspection.operation());
     }
 
     public static boolean inspectsApiKeys(String operation) {

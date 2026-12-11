@@ -3794,12 +3794,12 @@ it("describes fixed governance delete targets from the owner batch without reque
     } } },
   });
   mocks.read.mockResolvedValueOnce({ viewer, results: [
-    { status: "ready", payload: { reason: "Reserved policy" } },
-    { status: "ready", payload: { reason: null } },
+    { status: "ready", payload: ["Reserved policy"] },
+    { status: "ready", payload: [null] },
     { status: "error", code: "POLICY_NOT_FOUND", error: "Policy not found" },
     { status: "forbidden", error: "Organization read denied" },
-    { status: "ready", payload: { reason: null } },
-    { status: "ready", payload: { reason: "Position has roles" } },
+    { status: "ready", payload: [null] },
+    { status: "ready", payload: ["Position has roles"] },
     { status: "ready" },
   ] });
 
@@ -3819,7 +3819,7 @@ it("describes fixed governance delete targets from the owner batch without reque
   expect(results[4]).not.toHaveProperty("value.delete.unavailable");
   const calls = mocks.read.mock.lastCall![1] as JavaPanelRead[];
   expect(calls.map(({ call }) => call)).toEqual([
-    ...targets.map(({ type, id }) => ({ type, name: "deleteRefusal", parameters: { primaryKey: id } })),
+    ...targets.map(({ type, operation, id }) => ({ type, name: "deleteRefusal", parameters: { operation, primaryKeys: [id] } })),
   ]);
   expect(fetch).not.toHaveBeenCalled();
 });
@@ -3841,7 +3841,7 @@ it("describes the role detail delete operation using the selected role's delete 
       inputs: {},
     });
   }
-  mocks.read.mockResolvedValueOnce({ viewer, results: selections.map(({ reason }) => ({ status: "ready", payload: { reason } })) });
+  mocks.read.mockResolvedValueOnce({ viewer, results: selections.map(({ reason }) => ({ status: "ready", payload: [reason] })) });
 
   const prepared = await prepareRegisteredDataReads(credentials, selections.map(() => ({
     source, memberPath: [{ member: "deleteBtn" }], operations: true, inputs: {},
@@ -3851,15 +3851,15 @@ it("describes the role detail delete operation using the selected role's delete 
   expect(deletable).not.toHaveProperty("value.delete.unavailable");
   expect(assigned).toHaveProperty("value.delete.unavailable.reason", "Role still has members");
   expect((mocks.read.mock.lastCall![1] as JavaPanelRead[]).map(({ call }) => call))
-    .toEqual(selections.map(({ primaryKey }) => ({ type: ROLE, name: "deleteRefusal", parameters: { primaryKey } })));
+    .toEqual(selections.map(({ primaryKey }) => ({ type: ROLE, name: "deleteRefusal", parameters: { operation: DELETE_ROLE, primaryKeys: [primaryKey] } })));
 });
 
 it("describes all role assignment operations with the selected role's owner refusal", async () => {
   const bindings = { addMembers: ADD_ROLE_MEMBERS, removeMembers: REMOVE_ROLE_MEMBERS,
     addPolicies: ADD_ROLE_POLICIES, removePolicies: REMOVE_ROLE_POLICIES };
   const selections = [
-    { primaryKey: "ordinary", result: { status: "ready", payload: { reason: null } } },
-    { primaryKey: "reserved", result: { status: "ready", payload: { reason: "Managed by domain membership" } } },
+    { primaryKey: "ordinary", result: { status: "ready", payload: [null] } },
+    { primaryKey: "reserved", result: { status: "ready", payload: ["Managed by domain membership"] } },
     { primaryKey: "missing", result: { status: "error", code: "ROLE_NOT_FOUND", error: "Role not found" } },
   ];
   mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry }] });
@@ -3877,7 +3877,7 @@ it("describes all role assignment operations with the selected role's owner refu
   }
   // Each assignment operation names the same refusal read; the batch reader sends it once per role.
   mocks.read.mockImplementationOnce(async (_viewer, reads: JavaPanelRead[]) => ({ viewer, results: reads.map(({ call }) =>
-    selections.find(({ primaryKey }) => primaryKey === call!.parameters.primaryKey)!.result) }));
+    selections.find(({ primaryKey }) => primaryKey === (call!.parameters.primaryKeys as string[])[0])!.result) }));
 
   const prepared = await prepareRegisteredDataReads(credentials, selections.map(() => ({
     source, memberPath: [{ member: "roleAssignments" }], operations: true, inputs: {},
@@ -3891,7 +3891,7 @@ it("describes all role assignment operations with the selected role's owner refu
   }
   expect(missing).toEqual({ status: "error", error: { code: "ROLE_NOT_FOUND", message: "Role not found" } });
   expect((mocks.read.mock.lastCall![1] as JavaPanelRead[]).map(({ call }) => call)).toEqual(selections.flatMap(({ primaryKey }) =>
-    Object.keys(bindings).map(() => ({ type: ROLE, name: "assignRefusal", parameters: { primaryKey } }))));
+    Object.values(bindings).map(operation => ({ type: ROLE, name: "assignRefusal", parameters: { operation, primaryKeys: [primaryKey] } }))));
 });
 
 it("keeps application entries and a masked missing application as separate batch items", async () => {
@@ -4459,8 +4459,8 @@ it("plans operation descriptions with registered data, preserving siblings of ma
   mocks.prepare.mockResolvedValueOnce({ declaration: { result: "panelRecordQuery" }, params: {}, selection: { typeId: OBJECT_TYPE, method: "count" } });
   mocks.prepare.mockResolvedValueOnce({ declaration: { result: "panelRecordQuery" }, params: {}, selection: { typeId: OBJECT_TYPE, method: "count" } });
   mocks.read.mockResolvedValueOnce({ viewer, results: [
-    { status: "ready", payload: { [REMOVE_USER]: ["Protected member"] } },
-    { status: "ready", payload: { [REMOVE_USER]: ["Protected member", null] } },
+    { status: "ready", payload: ["Protected member"] },
+    { status: "ready", payload: ["Protected member", null] },
     { status: "ready" },
     { status: "ready", payload: { rows: 1 } },
     { status: "ready", payload: { rows: [], total: 1 } },
@@ -4478,9 +4478,9 @@ it("plans operation descriptions with registered data, preserving siblings of ma
     { status: "ready", value: { rows: [], total: 1 } },
   ]);
   // Each binding reads its own targets' refusals; the selection's is decided by the all-refused rule.
-  expect(mocks.read.mock.lastCall?.[1].slice(0, 2)).toMatchObject([["fixed-member"], ["fixed-member", "ordinary-member"]].map(ids => ({
+  expect(mocks.read.mock.lastCall?.[1].slice(0, 2)).toMatchObject([["fixed-member"], ["fixed-member", "ordinary-member"]].map(primaryKeys => ({
     uses: [{ target: { kind: "PROJECTION", id: "member-buttons", domainId: viewer.domainId } }],
-    call: { type: USER, name: "operationRefusals", parameters: { inspections: [{ name: REMOVE_USER, operation: REMOVE_USER, ids }] } },
+    call: { type: USER, name: "operationRefusals", parameters: { operation: REMOVE_USER, primaryKeys } },
   })));
 });
 
@@ -4540,9 +4540,9 @@ it("joins mixed operation facts in one read batch and keeps binding skips separa
       { status: "forbidden", code: "ACTION_TARGET_OUT_OF_SCOPE", error: "Row is outside the scope" },
     ]),
     ready(form), ready({ inputSchema: { type: "object", properties: { files: { type: "object" } } },
-      uploads: [{ input: "/files/doc", maxBytes: 1024 }] }), ready({ reason: "System action" }), ready({ reason: "Referenced function" }), ready({ reason: null }),
-    ready({ [REMOVE_USER]: ["Protected member"] }),
-    ready({ reason: 42 }),
+      uploads: [{ input: "/files/doc", maxBytes: 1024 }] }), ready(["System action"]), ready(["Referenced function"]), ready([null]),
+    ready(["Protected member"]),
+    ready([42]),
     { status: "forbidden", code: "OBJECT_FORBIDDEN", error: "Placement denied" },
     ready({ rows: [], total: 2 }),
   ] });
@@ -4556,11 +4556,11 @@ it("joins mixed operation facts in one read batch and keeps binding skips separa
     ] } },
     { type: ACTION, name: "setStatusInputDescription", parameters: {} },
     { type: ACTION, name: "trialInputDescription", parameters: { primaryKey: "draft-action" } },
-    { type: ACTION, name: "deleteRefusal", parameters: { primaryKey: "draft-action" } },
-    { type: FUNCTION, name: "deleteRefusal", parameters: { primaryKey: "function-1" } },
-    { type: METRIC_VIEW, name: "deleteRefusal", parameters: { primaryKey: "metric-1" } },
-    { type: USER, name: "operationRefusals", parameters: { inspections: [{ name: REMOVE_USER, operation: REMOVE_USER, ids: ["user-1"] }] } },
-    { type: METRIC_VIEW, name: "deleteRefusal", parameters: { primaryKey: "metric-1" } },
+    { type: ACTION, name: "deleteRefusal", parameters: { operation: DELETE_ACTION, primaryKeys: ["draft-action"] } },
+    { type: FUNCTION, name: "deleteRefusal", parameters: { operation: DELETE_FUNCTION, primaryKeys: ["function-1"] } },
+    { type: METRIC_VIEW, name: "deleteRefusal", parameters: { operation: DELETE_METRIC_VIEW, primaryKeys: ["metric-1"] } },
+    { type: USER, name: "operationRefusals", parameters: { operation: REMOVE_USER, primaryKeys: ["user-1"] } },
+    { type: METRIC_VIEW, name: "deleteRefusal", parameters: { operation: DELETE_METRIC_VIEW, primaryKeys: ["metric-1"] } },
     { type: ACTION, name: "executionDefinitions", parameters: { actions: [{ primaryKey: "approve", object: order }] } },
     { type: OBJECT_TYPE, name: "count", parameters: {} },
   ]);
@@ -4640,10 +4640,12 @@ it("delivers workflow owner conclusions for fixed and catalogue row buttons in t
     selection: { typeId: WORKFLOW, method: "query" },
   });
   const denied = { status: "forbidden", code: "OBJECT_FORBIDDEN", error: "Placement denied" };
-  // The shared state response already contains the owner's localized conclusions.
-  const revisable = { status: "ready", payload: { id: "revisable", operations: conclusions.revisable } };
+  // Each availability read returns the owner's localized refusal (or null) per target.
   mocks.read.mockResolvedValueOnce({ viewer, results: [
-    revisable, revisable, revisable, { status: "error", code: "WORKFLOW_NOT_FOUND", error: "Workflow not found" },
+    { status: "ready", payload: [null] },
+    { status: "ready", payload: [null] },
+    { status: "ready", payload: [deleteActive.unavailable.reason] },
+    { status: "ready", payload: [localizedWorkflowNotFound] },
     denied, denied, denied, denied,
     { status: "ready", payload: { rows, total: rows.length }, rowOperations: { [WORKFLOW]: conclusions } },
   ] });
@@ -4652,10 +4654,17 @@ it("delivers workflow owner conclusions for fixed and catalogue row buttons in t
 
   const prepared = await prepareRegisteredDataReads(localized, [operations, operations, operations, request]);
   const results = await runPreparedDataReads(localized, prepared);
-  const state = (primaryKey: string) => ({ type: WORKFLOW, name: "lifecycleState", parameters: { primaryKey } });
+  const state = (operation: string, primaryKey: string) => ({
+    type: WORKFLOW, name: "lifecycleState", parameters: { operation, primaryKeys: [primaryKey] },
+  });
   const reads = mocks.read.mock.lastCall![1];
   expect(reads.map((item: { call?: unknown }) => item.call)).toEqual([
-    ...[1, 2].flatMap(() => [state("revisable"), state("revisable"), state("revisable"), state("missing")]),
+    ...[1, 2].flatMap(() => [
+      state(ACTIVATE_WORKFLOW, "revisable"),
+      state(DEACTIVATE_WORKFLOW, "revisable"),
+      state(DELETE_WORKFLOW, "revisable"),
+      state(ACTIVATE_WORKFLOW, "missing"),
+    ]),
     { type: WORKFLOW, name: "query", parameters: {}, rowOperations: [ACTIVATE_WORKFLOW, DEACTIVATE_WORKFLOW, DELETE_WORKFLOW] },
   ]);
   expect(reads).toMatchObject(reads.map(() => ({ uses: [{ target: { kind: "PROJECTION", id: "workflows" } }] })));
@@ -5244,7 +5253,7 @@ it("describes selected and checked knowledge approvals with authorized status fa
       },
     };
   };
-  const ready = (reasons: (string | null)[]) => ({ status: "ready", payload: { [APPROVE_KNOWLEDGE]: reasons } });
+  const ready = (reasons: (string | null)[]) => ({ status: "ready", payload: reasons });
   const approved = "This business knowledge entry is already approved.";
   const missing = "Business knowledge does not exist or has been deleted.";
   const cases = [
@@ -5267,9 +5276,9 @@ it("describes selected and checked knowledge approvals with authorized status fa
   const results = await runPreparedDataReads(credentials, prepared);
   expect(mocks.read).toHaveBeenCalledTimes(readsBefore + 1);
   expect(mocks.read.mock.lastCall?.[1].map((read: { call?: unknown }) => read.call)).toEqual(withTargets.map(({ selected }) => ({
-      type: BUSINESS_KNOWLEDGE, name: "approvalRefusals", parameters: { inspections: [{
-        name: APPROVE_KNOWLEDGE, operation: APPROVE_KNOWLEDGE, ids: Array.isArray(selected) ? selected : [selected],
-      }] },
+      type: BUSINESS_KNOWLEDGE, name: "approvalRefusals", parameters: {
+        operation: APPROVE_KNOWLEDGE, primaryKeys: Array.isArray(selected) ? selected : [selected],
+      },
     })));
   expect(results).toMatchObject([
     { status: "ready", value: { approve: { target: { source: "input", input: "selected" },

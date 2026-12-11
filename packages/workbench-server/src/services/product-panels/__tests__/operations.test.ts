@@ -262,7 +262,9 @@ it.each([
     expect(init.method).toBe("POST");
     expect(JSON.parse(String(init.body))).toEqual({});
     put();
-    return Response.json(writeRefused ? { success: false, message: refusal } : { success: true });
+    return Response.json(writeRefused
+      ? { kind: "failure", code: rebuild ? "VECTOR_REBUILD_FAILED" : "VECTOR_REBUILD_PAUSE_FAILED", message: refusal }
+      : { kind: "success", data: {}, message });
   }));
   const prepare = (n: number) => agent ? prepareLiveAction({ ...request, intentId: uuid(n) }, caller)
     : prepareHumanPanelOperation(owner, caller, request);
@@ -1050,7 +1052,7 @@ it.each([
   {
     name: "a complete but invalid 409",
     response: () => new Response("<html>Bad response</html>", { status: 409 }),
-    outcome: { kind: "refusal", code: "OWNER_REFUSAL_UNREADABLE", message: "The owner refused this, but the reason it gave could not be read." },
+    outcome: { kind: "unknown", message: expect.any(String) },
   },
   {
     name: "a 409 interrupted during body read",
@@ -1904,7 +1906,7 @@ it("runs a registered read for a preview reader with the preview identity, witho
     // A read carries the caller's preview identity; its owner does not treat the identity as a write refusal.
     expect(new Headers(init.headers).get(EXECUTION_CONTEXT_HEADER)).toBe('preview');
     expect(JSON.parse(init.body)).toEqual(input.call);
-    return Response.json({ success: true, data: { kind: "json", value: [{ amount: 3 }] } });
+    return Response.json({ kind: "success", data: { kind: "json", value: [{ amount: 3 }] } });
   });
   vi.stubGlobal("fetch", ownerRead);
   expect(await readPanelOperationDescriptor(owner, credentials, input)).toMatchObject({
@@ -2573,7 +2575,7 @@ it.each([
   const upstream = vi.mocked(fetch).mockImplementation(async (url, init) => {
     expect(url).toBe("http://owner.test/internal/panel/function/explain-draft");
     expect(JSON.parse(String(init?.body))).toEqual({ target: target ?? null, input });
-    return Response.json({ success: true, data: result });
+    return Response.json({ kind: "success", data: result });
   });
   const request = {
     applicationId: "A",
@@ -2602,8 +2604,8 @@ it.each([false, true])("confirms or cancels a Function delete through its regist
   const backend = mocks.backend.getMockImplementation()!;
   mocks.backend.mockImplementation(async (name: string, url: string, ...args: unknown[]) => {
     if (!url.endsWith("/internal/workbench-panel-reads")) return backend(name, url, ...args);
-    expect(args[0]).toMatchObject({ reads: [{ call: { type: FUNCTION, name: "deleteRefusal", parameters: { primaryKey: "fn-1" } } }] });
-    return { text: JSON.stringify({ viewer: owner, results: [{ status: "ready", payload: { reason: null } }] }) };
+    expect(args[0]).toMatchObject({ reads: [{ call: { type: FUNCTION, name: "deleteRefusal", parameters: { operation: DELETE_FUNCTION, primaryKeys: ["fn-1"] } } }] });
+    return { text: JSON.stringify({ viewer: owner, results: [{ status: "ready", payload: [null] }] }) };
   });
   const remove = vi.fn(() => Response.json({ success: true }));
   vi.mocked(fetch).mockImplementation(async (url, init) => {

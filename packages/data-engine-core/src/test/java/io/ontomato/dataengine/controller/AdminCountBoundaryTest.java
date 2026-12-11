@@ -129,8 +129,7 @@ class AdminCountBoundaryTest {
         assertEquals("approvalRefusals", refusalRead.name());
         var readPermission = new Management("business-knowledge.read");
         var ids = List.of("approved", "missing", "pending", "approved");
-        var refusalParams = Map.<String, Object>of("domainId", "other-domain", "inspections",
-                List.of(Map.of("name", "knowledge.approve", "operation", "knowledge.approve", "ids", ids)));
+        var refusalParams = Map.<String, Object>of("domainId", "other-domain", "operation", "knowledge.approve", "primaryKeys", ids);
         when(authorization.decide(subject, readPermission)).thenReturn(new Decision(false, "MANAGEMENT_FORBIDDEN", "denied"));
         assertEquals(403, assertThrows(ResponseStatusException.class, () -> refusalRead.handler().read(subject, refusalParams)).getStatusCode().value());
         verifyNoInteractions(knowledge);
@@ -141,14 +140,13 @@ class AdminCountBoundaryTest {
         LocaleContextHolder.setLocale(Locale.ENGLISH);
         try {
             String approved = "This business knowledge entry is already approved.";
-            assertEquals(Map.of("knowledge.approve", Arrays.asList(approved, "Business knowledge does not exist or has been deleted.", null, approved)),
+            assertEquals(Arrays.asList(approved, "Business knowledge does not exist or has been deleted.", null, approved),
                     refusalRead.handler().read(subject, refusalParams));
             LocaleContextHolder.setLocale(Locale.SIMPLIFIED_CHINESE);
             assertEquals("需要提供业务知识审批检查", assertThrows(ResponseStatusException.class,
-                    () -> refusalRead.handler().read(subject, Map.of("inspections", List.of()))).getReason());
+                    () -> refusalRead.handler().read(subject, Map.of("operation", "knowledge.delete", "primaryKeys", List.of("a")))).getReason());
             assertEquals("需要提供非空的业务知识 ID 列表，且每个 ID 都不能为空", assertThrows(ResponseStatusException.class,
-                    () -> refusalRead.handler().read(subject, Map.of("inspections",
-                            List.of(Map.of("name", "knowledge.approve", "operation", "knowledge.approve", "ids", List.of()))))).getReason());
+                    () -> refusalRead.handler().read(subject, Map.of("operation", "knowledge.approve", "primaryKeys", List.of()))).getReason());
         } finally {
             LocaleContextHolder.resetLocaleContext();
         }

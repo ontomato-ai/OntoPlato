@@ -142,11 +142,10 @@ const knowledgeOwnerRead = (allLabel: string): PanelFixtureRead => ({ type, name
     throw new Error(`Unexpected record fixture inputs: ${JSON.stringify(parameters)}`);
   }
   if (name === "approvalRefusals") {
-    const [inspection] = parameters.inspections as { name: string; operation: string; ids: string[] }[];
-    expect(inspection).toMatchObject({ name: APPROVE_KNOWLEDGE, operation: APPROVE_KNOWLEDGE });
-    return { [APPROVE_KNOWLEDGE]: inspection.ids.map(id => !entries[id]
+    expect(parameters.operation).toBe(APPROVE_KNOWLEDGE);
+    return (parameters.primaryKeys as string[]).map(id => !entries[id]
       ? "Business knowledge does not exist or has been deleted."
-      : entries[id].status === 1 ? "This business knowledge entry is already approved." : null) };
+      : entries[id].status === 1 ? "This business knowledge entry is already approved." : null);
   }
   if (name === "form" || name === "createForm") return {
     ...ownerFormDescription(

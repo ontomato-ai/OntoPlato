@@ -52,7 +52,7 @@ public final class ActionPanelOperations {
         var confirmation = new LabelSource(BUNDLE, CONFIRMATION);
         return List.of(new Declaration(save(), labels), new Declaration(delete(), labels, confirmation),
                 new Declaration(setStatus(), labels, confirmation), new Declaration(trial(), labels),
-                new Declaration(reExplain(), labels), new Declaration(sandbox(), labels, BusinessConfigController.sandboxPermissionPanelCopy()));
+                new Declaration(reExplain(), labels), new Declaration(sandbox(), labels));
     }
 
     private static JSONObject save() {
@@ -70,7 +70,7 @@ public final class ActionPanelOperations {
                 .fluentPut("record", record())
                 .fluentPut("request", request("/action/delete", "ACTION_DELETE_FAILED", "deleteFailed")
                         .fluentPut("targetField", "id"))
-                .fluentPut("availability", of("kind", "refusal", "read", "deleteRefusal"))
+                .fluentPut("availability", of("read", "deleteRefusal"))
                 .fluentPut("impact", request(DELETE_IMPACT_PATH, "ACTION_UNAVAILABLE", "targetReadFailed")
                         .fluentPut("fromOwner", true).fluentPut("httpErrors", "ownerRecord"))
                 .fluentPut("doneKey", COPY + "deleted")
@@ -148,10 +148,7 @@ public final class ActionPanelOperations {
                 "required", List.copyOf(capability.keySet()), "additionalProperties", false)), List.of("sandboxCapability"), false);
         return operation("actions.checkSandboxPermission", "checkSandboxPermission", "action", of("source", "none"), EMPTY, result)
                 .fluentPut("requiredManagement", BusinessConfigController.CONNECTIONS_PROBE)
-                .fluentPut("request", of("path", "/businessConfig/checkSandboxPermission", "failureCode", "SANDBOX_CHECK_FAILED",
-                        "failureKey", BusinessConfigController.SANDBOX_CHECK_FAILURE,
-                        "httpRefusal", of("status", 403, "code", "SANDBOX_CHECK_FORBIDDEN",
-                                "messageKey", COPY + "sandbox.checkForbidden")))
+                .fluentPut("request", of("path", "/businessConfig/checkSandboxPermission", "body", "input", "response", "ownerReceipt"))
                 .fluentPut("result", of("objects", List.of(), "objectTypes", List.of(TYPE, "platform:DataAdapterConfig")));
     }
 

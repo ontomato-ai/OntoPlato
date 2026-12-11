@@ -16,11 +16,11 @@ const dispatchState = vi.hoisted(() => ({
 const javaReads = vi.hoisted(() => ({ statuses: {} as Record<string, number>, sources: [] as unknown[] }));
 vi.mock("../../product-panels/java-panel-reads", async original => ({
   ...await original<typeof import("../../product-panels/java-panel-reads")>(),
-  readViaJava: async (viewer: { userId: string; domainId: string }, reads: { source: unknown; call: { parameters: { inspections: { ids: string[] }[] } } }[]) => {
+  readViaJava: async (viewer: { userId: string; domainId: string }, reads: { source: unknown; call: { parameters: { primaryKeys: string[] } } }[]) => {
     javaReads.sources.push(...reads.map(read => read.source));
     return { viewer, results: reads.map(read => ({
-      status: "ready", payload: { [APPROVE_KNOWLEDGE]: read.call.parameters.inspections[0].ids.map(id =>
-        javaReads.statuses[id] === undefined ? missingReason : javaReads.statuses[id] === 1 ? approvedReason : null) },
+      status: "ready", payload: read.call.parameters.primaryKeys.map(id =>
+        javaReads.statuses[id] === undefined ? missingReason : javaReads.statuses[id] === 1 ? approvedReason : null),
     })) };
   },
 }));
@@ -216,9 +216,9 @@ describe("business knowledge owner declarations", () => {
 
   it("reads availability for the selected ids in one owner call", async () => {
     const { refusals, reads } = await refusalsOf(batchAction(APPROVE_KNOWLEDGE), [target, selected("k-2"), selected("missing")],
-      () => ready({ [APPROVE_KNOWLEDGE]: [null, approvedReason, missingReason] }));
+      () => ready([null, approvedReason, missingReason]));
     expect(reads).toEqual([{ call: { type: BUSINESS_KNOWLEDGE, name: "approvalRefusals", parameters: {
-      inspections: [{ name: APPROVE_KNOWLEDGE, operation: APPROVE_KNOWLEDGE, ids: ["k-1", "k-2", "missing"] }],
+      operation: APPROVE_KNOWLEDGE, primaryKeys: ["k-1", "k-2", "missing"],
     } } }]);
     expect(refusals).toEqual([undefined, { reason: approvedReason }, { reason: missingReason }]);
   });

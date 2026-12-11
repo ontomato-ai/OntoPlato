@@ -31,7 +31,7 @@ vi.mock("../../assistant/store", () => ({
 import { backendPost } from "../../../utils/backend-client";
 import { loadCurrentProduct } from "../../product-panels/current";
 import { assistantStore } from "../../assistant/store";
-import { governanceCompositeWrites } from "../object-permission-reads";
+import { governanceCompositeWriteOperations } from "../object-permission-reads";
 import type { PanelOperationHost } from "../../product-panels/server-operations";
 
 const host = {
@@ -46,8 +46,11 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe("governanceCompositeWrites permissionPolicies.changeObjectPermission", () => {
-  const write = governanceCompositeWrites["permissionPolicies.changeObjectPermission"];
+describe("governanceCompositeWriteOperations permissionPolicies.changeObjectPermission", () => {
+  const operation = governanceCompositeWriteOperations.find(op => op.handlerRef === "permissionPolicies.changeObjectPermission")!;
+  if (operation.kind !== "action" || operation.batch || operation.targetInput !== undefined) {
+    throw new Error("Expected untargeted action operation");
+  }
 
   it("sends a built-in panel USE grant to the Java policy owner", async () => {
     const id = "builtin-product-panel";
@@ -61,7 +64,10 @@ describe("governanceCompositeWrites permissionPolicies.changeObjectPermission", 
       text: JSON.stringify({ kind: "PANEL", id, action: grant.action, policyId: grant.policyId, changed: true }),
     } as never);
 
-    await expect(write(host, null, grant, "intent-1")).resolves.toMatchObject({ id, changed: true });
+    await expect(operation.execute(host, null, grant, "intent-1")).resolves.toMatchObject({
+      kind: "success",
+      data: { id, changed: true },
+    });
     expect(backendPost).toHaveBeenCalledWith(
       "permissionPolicies.changeObjectPermission",
       expect.stringContaining("/authorization/objects/change"),
@@ -74,14 +80,14 @@ describe("governanceCompositeWrites permissionPolicies.changeObjectPermission", 
     vi.mocked(assistantStore.agent).mockRejectedValueOnce(new HttpError(404, "Agent not found", "NOT_FOUND"));
 
     await expect(
-      write(host, null, {
+      operation.execute(host, null, {
         kind: "AGENT",
         id: "11111111-1111-4111-8111-111111111111",
         action: "setPolicyGrant",
         policyId: "pol-1",
         level: "VIEW",
       }, "intent-1"),
-    ).rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
+    ).resolves.toMatchObject({ kind: "refusal", code: "NOT_FOUND" });
     expect(backendPost).not.toHaveBeenCalled();
   });
 
@@ -101,7 +107,7 @@ describe("governanceCompositeWrites permissionPolicies.changeObjectPermission", 
       }),
     } as never);
 
-    const result = await write(host, null, {
+    const result = await operation.execute(host, null, {
       kind: "PANEL",
       id: "panel-sales",
       action: "setPolicyGrant",
@@ -109,12 +115,15 @@ describe("governanceCompositeWrites permissionPolicies.changeObjectPermission", 
       level: "EDIT",
     }, "intent-1");
 
-    expect(result).toEqual({
-      kind: "PANEL",
-      id: "panel-sales",
-      policyId: "pol-1",
-      action: "setPolicyGrant",
-      changed: true,
+    expect(result).toMatchObject({
+      kind: "success",
+      data: {
+        kind: "PANEL",
+        id: "panel-sales",
+        policyId: "pol-1",
+        action: "setPolicyGrant",
+        changed: true,
+      },
     });
     expect(backendPost).toHaveBeenCalledWith(
       "permissionPolicies.changeObjectPermission",

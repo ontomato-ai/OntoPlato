@@ -25,18 +25,17 @@ public final class VectorRebuildOperations {
 
     public static List<Declaration> declarations(String permission) {
         var actions = new LabelSource(BUNDLE, COPY + "operations.");
-        var messages = new LabelSource(BUNDLE, COPY + "vector.");
         var fallbacks = new LabelSource(BUNDLE, "Vector.rebuild.");
-        var rebuild = operation("rebuildVectors", permission, "VECTOR_REBUILD_FAILED", FAILED, COPY + "vector.started")
+        var rebuild = operation("rebuildVectors", permission)
                 .fluentPut("impact", of("fromOwner", true, "nullable", true, "path", IMPACT_PATH, "authErrors", "preserve",
                         "failureCode", "MODEL_SETTINGS_UNAVAILABLE", "failureKey", STATUS_FAILED));
-        var pause = operation("pauseVectorRebuild", permission, "VECTOR_REBUILD_PAUSE_FAILED", PAUSE_FAILED, COPY + "vector.paused");
+        var pause = operation("pauseVectorRebuild", permission);
         return List.of(
-                new Declaration(rebuild, actions, new LabelSource(BUNDLE, IMPACT), messages, fallbacks, ModelSettingsPanelCopy.USAGE_TITLE_SOURCE),
-                new Declaration(pause, actions, messages, fallbacks, ModelSettingsPanelCopy.USAGE_TITLE_SOURCE));
+                new Declaration(rebuild, actions, new LabelSource(BUNDLE, IMPACT), fallbacks, ModelSettingsPanelCopy.USAGE_TITLE_SOURCE),
+                new Declaration(pause, actions, fallbacks, ModelSettingsPanelCopy.USAGE_TITLE_SOURCE));
     }
 
-    private static JSONObject operation(String name, String permission, String failureCode, String failureKey, String messageKey) {
+    private static JSONObject operation(String name, String permission) {
         var empty = of("type", "object", "properties", of(), "additionalProperties", false,
                 "$schema", "http://json-schema.org/draft-07/schema#");
         return of("id", "modelUsage." + name, "objectType", TYPE, "labelKey", COPY + "operations." + name,
@@ -44,18 +43,41 @@ public final class VectorRebuildOperations {
                 "target", of("source", "input", "input", "usage"), "targetKey", of("const", DOMAIN),
                 "targetLabelKey", ModelSettingsPanelCopy.USAGE_TITLE, "requiredManagement", permission,
                 "inputSchema", empty, "resultSchema", empty,
-                "request", of("path", "/businessConfig/" + name, "body", "input", "authErrors", "preserve",
-                        "failureCode", failureCode, "failureKey", failureKey),
-                "result", of("value", of(), "objectTypes", List.of(TYPE), "objects", List.of(of("from", "target")),
-                        "message", of("key", messageKey)));
+                "request", of("path", "/businessConfig/" + name, "body", "input", "response", "ownerReceipt", "authErrors", "preserve"),
+                "result", of("value", of(), "objectTypes", List.of(TYPE), "objects", List.of(of("from", "target"))));
+    }
+
+    public static String startedMessage(Locale locale) {
+        return text(locale, COPY + "vector.started");
+    }
+
+    public static String pausedMessage(Locale locale) {
+        return text(locale, COPY + "vector.paused");
+    }
+
+    public static String failedMessage(Locale locale) {
+        return text(locale, FAILED);
+    }
+
+    public static String pauseFailedMessage(Locale locale) {
+        return text(locale, PAUSE_FAILED);
     }
 
     public static JSONObject impact(VectorRebuildStatus status, Locale locale) {
         if (!status.isCanRebuild()) return null;
         var target = of("objectType", TYPE, "primaryKey", DOMAIN);
-        var summary = ResourceBundle.getBundle(BUNDLE, locale,
-                ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES)).getString(IMPACT);
+        var summary = text(locale, IMPACT);
         return of("summary", summary, "objects", List.of(of("target", target, "label", ModelSettingsPanelCopy.usageTitle(locale))),
                 "total", 1);
+    }
+
+    private static String text(Locale locale, String key) {
+        Locale resolved = locale == null ? Locale.ENGLISH : locale;
+        if ("zh".equals(resolved.getLanguage())) {
+            resolved = "Hant".equals(resolved.getScript()) || List.of("TW", "HK", "MO").contains(resolved.getCountry())
+                    ? Locale.TAIWAN : Locale.SIMPLIFIED_CHINESE;
+        }
+        return ResourceBundle.getBundle(BUNDLE, resolved,
+                ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES)).getString(key);
     }
 }

@@ -289,7 +289,9 @@ class BusinessConfigControllerTestDataAdapterTest {
                                 """))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
 
-        var result = JSON.parseObject(body).getJSONObject("data");
+        var parsed = JSON.parseObject(body);
+        assertEquals("success", parsed.getString("kind"));
+        var result = parsed.getJSONObject("data");
         assertEquals("sections", result.getString("kind"));
         var section = result.getJSONArray("sections").getJSONObject(1);
         assertEquals("objects", section.getString("id"));
@@ -309,7 +311,9 @@ class BusinessConfigControllerTestDataAdapterTest {
                                 {"draft":{"adapterMode":"multi","dataSources":[]},"parameters":{}}
                                 """))
                 .andExpect(status().isUnprocessableEntity()).andReturn().getResponse().getContentAsString();
-        assertEquals("DATA_SOURCE_REQUIRED", JSON.parseObject(missing).getJSONObject("error").getString("code"));
+        var missingReceipt = JSON.parseObject(missing);
+        assertEquals("refusal", missingReceipt.getString("kind"));
+        assertEquals("DATA_SOURCE_REQUIRED", missingReceipt.getString("code"));
         assertFalse(postgresql.created);
 
         when(postgresql.adapter.testConnection()).thenReturn(JSONObject.of("kind", "catalog"));
@@ -319,7 +323,9 @@ class BusinessConfigControllerTestDataAdapterTest {
                                 {"draft":{"adapterMode":"postgresql"},"parameters":{}}
                                 """))
                 .andExpect(status().isBadGateway()).andReturn().getResponse().getContentAsString();
-        assertEquals("INVALID_TEST_REPORT", JSON.parseObject(invalid).getJSONObject("error").getString("code"));
+        var invalidReceipt = JSON.parseObject(invalid);
+        assertEquals("failure", invalidReceipt.getString("kind"));
+        assertEquals("INVALID_TEST_REPORT", invalidReceipt.getString("code"));
         verify(businessConfigService, never()).set(any(), anyString());
     }
 

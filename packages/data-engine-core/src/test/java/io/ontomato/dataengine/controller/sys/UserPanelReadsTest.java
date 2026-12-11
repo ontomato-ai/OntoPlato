@@ -180,15 +180,14 @@ class UserPanelReadsTest {
     }
 
     @Test
-    void memberOperationRefusalsKeepsTargetChecksForMissingMembers() {
+    void memberOperationRefusalsMapsMissingMembersToLocalizedReasons() {
         allow(UserController.Operations.API_KEYS_INSPECT);
         when(memberships.queryList(any())).thenReturn(List.of());
-        var parameters = Map.<String, Object>of("inspections", List.of(Map.of(
-                "name", "revoke", "operation", "users.revokeApiKey", "ids", List.of("missing"))));
+        var parameters = Map.<String, Object>of("operation", "users.revokeApiKey", "primaryKeys", List.of("missing"));
 
-        var missing = assertThrows(GovernancePanelRefusal.class,
-                () -> panel.memberOperationRefusals().handler().read(subject, parameters));
-        assertEquals("USER_NOT_FOUND", missing.code());
+        var copy = GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag());
+        assertEquals(List.of(copy.get("user.error.notFound")),
+                panel.memberOperationRefusals().handler().read(subject, parameters));
     }
 
     @Test

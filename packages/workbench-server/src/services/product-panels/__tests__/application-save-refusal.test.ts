@@ -1,5 +1,6 @@
 import { APPLICATION } from "@ontomato/contracts/platform-object-types";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { BackendResponseError } from "../../../utils/backend-client";
 
 const request = vi.fn();
 const { panelServerOperation } = await import("../server-operations");
@@ -41,8 +42,7 @@ it("keeps any other owner refusal as its code and message", async () => {
 it.each([
   ["a body that is not JSON", "<html>Bad gateway</html>"],
   ["field errors it cannot read", JSON.stringify({ message: "Refused", code: "APPLICATION_ENTRY_INVALID", errors: [{ field: "icon" }] })],
-])("says so when the owner's refusal is %s, rather than passing it for an ordinary one", async (_case, body) => {
+])("throws BackendResponseError when the owner's refusal is %s", async (_case, body) => {
   request.mockResolvedValueOnce(new Response(body, { status: 409 }));
-  expect(await run()).toEqual({ kind: "refusal", code: "OWNER_REFUSAL_UNREADABLE",
-    message: "The owner refused this, but the reason it gave could not be read." });
+  await expect(run()).rejects.toBeInstanceOf(BackendResponseError);
 });

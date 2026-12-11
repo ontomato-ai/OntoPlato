@@ -313,7 +313,9 @@ const pilotOwnerRead: PanelFixtureRead = async (call, owner, viewer) => {
       changedField: parameters.changedField ?? null, values: parameters.values,
     }));
     // The fixture owner's delete rules stand in for the Java delete refusal reads.
-    if (name === "deleteRefusal") return ownerData(await owner.post(`/fixture/${root}/deleteRefusal`, { id: key }));
+    if (name === "deleteRefusal") return ownerData(await owner.post(`/fixture/${root}/deleteRefusal`, {
+      operation: parameters.operation, primaryKeys: parameters.primaryKeys,
+    }));
   }
   return await customerOwnerRead(call, owner, viewer) ?? await modelOwnerRead(call, owner, viewer);
 };
@@ -680,8 +682,9 @@ beforeAll(async () => {
   app.post("/fixture/action/deleteRefusal", (req, res) => {
     expect(req.header("tk")).toBe("pilot-reader");
     expect(req.header("Accept-Language")).toBe("zh-CN");
-    expect(["review", "system-review"]).toContain(req.body.id);
-    res.json({ success: true, data: { reason: req.body.id === "system-review" ? "系统自带动作不能删除" : null } });
+    const keys = req.body.primaryKeys as string[];
+    for (const id of keys) expect(["review", "system-review"]).toContain(id);
+    res.json({ success: true, data: keys.map(id => id === "system-review" ? "系统自带动作不能删除" : null) });
   });
   // The function owner's deletion rule in the reader's language: the pilot function is referenced, any other is free.
   app.post("/fixture/function/deleteRefusal", (req, res) => {
@@ -689,9 +692,8 @@ beforeAll(async () => {
     const referenced: Record<string, string> = {
       "zh-CN": "被指标引用的函数不能修改或删除", en: "Function referenced by MetricView cannot be modified or deleted",
     };
-    res.json({ success: true, data: {
-      reason: req.body.id === "function-pilot" ? referenced[req.header("Accept-Language") ?? ""] : null,
-    } });
+    const keys = req.body.primaryKeys as string[];
+    res.json({ success: true, data: keys.map(id => id === "function-pilot" ? referenced[req.header("Accept-Language") ?? ""] : null) });
   });
   app.post("/ontology/query/metrics/describe", (req, res) => {
     expect(req.header("tk")).toBe("pilot-reader");

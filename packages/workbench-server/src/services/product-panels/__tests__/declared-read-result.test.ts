@@ -9,7 +9,6 @@ const actor = { owner: { domainId: "d", userId: "reader" }, credentials: { local
 const target = { kind: "object", objectType: METRIC_VIEW, primaryKey: "metric-1" } as const;
 const draft = { kind: "draft", id: "example" } as const;
 const input = { draft: { name: "Orders" }, parameters: { period: "month" }, bindingId: "saved" };
-const fallbackMessage = "The owner refused the trial";
 
 function metricTrial(kind: "markdown" | "json") {
   const declaration: DeclaredOperation = {
@@ -27,15 +26,13 @@ function metricTrial(kind: "markdown" | "json") {
     request: {
       path: kind === "markdown" ? "/metricView/panel/test" : "/metricView/panel/testExecute",
       body: "call",
-      response: "readResult",
-      failureCode: kind === "markdown" ? "METRIC_VIEW_TEST_REFUSED" : "METRIC_VIEW_TEST_EXECUTE_REFUSED",
-      failureKey: "panels.metricView.trialRefused",
+      response: "ownerReceipt",
     },
   };
   const operation = declaredServerOperation(declaration, {
     operations: [declaration],
-    text: (_, key) => key === declaration.request?.failureKey ? fallbackMessage : key,
-  }, {});
+    text: (_, key) => key,
+  });
   if (operation.effect !== "read") throw new Error("The trial must be a read operation");
   return operation;
 }
@@ -48,9 +45,9 @@ describe("declared MetricView read results", () => {
   it.each([
     { kind: "markdown", markdown: "| Orders |\n| --- |\n| 42 |" },
     { kind: "json", value: [{ orders: 42 }], truncation: { rowLimit: 1, hint: "Fixture row limit" } },
-  ] as const)("passes through an owner $kind result", async (data) => {
+  ] as const)("passes through an owner $kind receipt", async (data) => {
     const operation = metricTrial(data.kind);
-    const host = readHost(Response.json({ success: true, data }));
+    const host = readHost(Response.json({ kind: "success", data }));
     await expect(operation.execute(host, { target: draft, input })).resolves.toEqual(data);
     expect(JSON.parse(host.request.mock.calls[0][1].body)).toEqual({ target: draft, input });
   });
@@ -65,17 +62,16 @@ describe("declared MetricView read results", () => {
   });
 
   it.each([
-    { code: "PREVIEW_WRITE_FORBIDDEN", message: "The draft requests a write", expectedCode: "PREVIEW_WRITE_FORBIDDEN", expectedMessage: "The draft requests a write" },
-    { code: "METRIC_VIEW_NOT_EXECUTABLE", message: undefined, expectedCode: "METRIC_VIEW_NOT_EXECUTABLE", expectedMessage: fallbackMessage },
-    { code: undefined, message: "Fixture refusal", expectedCode: "METRIC_VIEW_TEST_EXECUTE_REFUSED", expectedMessage: "Fixture refusal" },
-    { code: undefined, message: undefined, expectedCode: "METRIC_VIEW_TEST_EXECUTE_REFUSED", expectedMessage: fallbackMessage },
-  ])("preserves a negative success-status envelope with code $expectedCode", async ({ code, message, expectedCode, expectedMessage }) => {
-    const host = readHost(Response.json({ success: false, code, message }));
+    { status: 422, body: { kind: "refusal", code: "PREVIEW_WRITE_FORBIDDEN", message: "The draft requests a write" }, expectedStatus: 422 },
+    { status: 200, body: { kind: "failure", code: "METRIC_VIEW_TEST_EXECUTE_REFUSED", message: "Fixture refusal" }, expectedStatus: 422 },
+    { status: 502, body: { kind: "failure", code: "INVALID_TEST_REPORT", message: "Malformed report" }, expectedStatus: 502 },
+  ])("preserves a negative owner receipt with code $body.code", async ({ status, body, expectedStatus }) => {
+    const host = readHost(Response.json(body, { status }));
     await expect(metricTrial("json").execute(host, { target, input }))
-      .rejects.toMatchObject({ status: 422, code: expectedCode, message: expectedMessage });
+      .rejects.toMatchObject({ status: expectedStatus, code: body.code, message: body.message });
   });
 
-  it("keeps the legacy HTTP errors for a metric trial", async () => {
+  it("preserves non-receipt 403 and 5xx HTTP errors for a metric trial", async () => {
     const operation = metricTrial("json");
     const rejected = readHost(new Response(null, { status: 403 }));
     await expect(operation.execute(rejected, { target, input })).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
