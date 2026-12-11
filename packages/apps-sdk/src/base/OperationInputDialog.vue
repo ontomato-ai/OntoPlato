@@ -32,15 +32,12 @@ const props = withDefaults(
     initialValues?: Readonly<Record<string, unknown>>;
     /** Field-level errors returned by the owner after submission, keyed by parameter name. */
     serverErrors?: Readonly<Record<string, string>>;
-    /** Whether to close immediately on valid client submit (set false when caller keeps dialog open on server refusal). */
-    autoClose?: boolean;
     busy?: boolean;
   }>(),
   {
     title: "",
     initialValues: undefined,
     serverErrors: undefined,
-    autoClose: true,
     busy: false,
   },
 );
@@ -179,7 +176,6 @@ function submit() {
     }
     return;
   }
-  if (props.autoClose) emit("update:modelValue", false);
   emit("confirm", built.value);
 }
 </script>

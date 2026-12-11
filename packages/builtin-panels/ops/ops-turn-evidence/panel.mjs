@@ -8,8 +8,6 @@ import { mountPanel, usePanelContext, usePanelOperation, usePanelOutput } from "
  * and adding the turn's question to a test case set.
  */
 
-const SESSION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 await mountPanel({
   setup() {
     const context = usePanelContext();
@@ -25,7 +23,6 @@ await mountPanel({
       const value = instance.state.values.value.sessionId;
       return typeof value === "string" && value.trim().length > 0 ? value.trim() : "";
     });
-    const pickedSessionTurn = computed(() => instance.state.values.value.pickedSessionTurn ?? null);
     const searchError = ref(null);
     const filePath = computed(() => {
       const value = instance.state.values.value.filePath;
@@ -79,23 +76,22 @@ await mountPanel({
       const patch = { search: next === "" ? null : next };
       if (activeSessionId.value) {
         patch.sessionId = null;
-        patch.pickedSessionTurn = null;
       }
       instance.state.setState(patch);
     }
 
     function clearSessionTurns() {
-      instance.state.setState({ sessionId: null, pickedSessionTurn: null });
+      instance.state.setState({ sessionId: null });
     }
 
     async function selectOrCollectTurn(turnKey) {
       const loaded = Array.isArray(listedTurns.value) ? listedTurns.value : [];
       const loadedMatch = loaded.find((item) => item?.primaryKey === turnKey);
       if (loadedMatch) {
-        instance.state.setState({ selected: loadedMatch, search: null, sessionId: null, pickedSessionTurn: null });
+        instance.state.setState({ selected: loadedMatch, search: null, sessionId: null });
         return;
       }
-      instance.state.setState({ sessionId: null, pickedSessionTurn: null });
+      instance.state.setState({ sessionId: null });
       await buildOp.run({ turnKey });
     }
 
@@ -106,24 +102,24 @@ await mountPanel({
       const loaded = Array.isArray(listedTurns.value) ? listedTurns.value : [];
       const loadedMatch = loaded.find((item) => item?.primaryKey === trimmed);
       if (loadedMatch) {
-        instance.state.setState({ selected: loadedMatch, search: null, sessionId: null, pickedSessionTurn: null });
+        instance.state.setState({ selected: loadedMatch, search: null, sessionId: null });
         return;
       }
-      if (SESSION_ID_PATTERN.test(trimmed)) {
-        instance.state.setState({ sessionId: trimmed, pickedSessionTurn: null });
+      if (trimmed.startsWith("turn.")) {
+        if (activeSessionId.value) {
+          instance.state.setState({ sessionId: null });
+        }
+        await buildOp.run({ turnKey: trimmed });
         return;
       }
-      if (activeSessionId.value) {
-        instance.state.setState({ sessionId: null, pickedSessionTurn: null });
-      }
-      await buildOp.run({ turnKey: trimmed });
+      instance.state.setState({ sessionId: trimmed });
     }
 
-    watch(pickedSessionTurn, (picked) => {
+    function onChooseSessionTurn(picked) {
       const turnKey = picked?.primaryKey;
       if (!turnKey || buildOp.running.value) return;
       void selectOrCollectTurn(turnKey);
-    });
+    }
 
     // Clear file selection when selection clears or switches to another turn unless patched together;
     // files load on demand when the user clicks a file node in the artifact tree.
@@ -178,6 +174,7 @@ await mountPanel({
       onSearchInput,
       clearSessionTurns,
       submitSearch,
+      onChooseSessionTurn,
       refresh,
       clearSelection,
       onDeleteDone,

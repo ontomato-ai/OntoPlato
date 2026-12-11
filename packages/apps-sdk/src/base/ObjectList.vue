@@ -82,6 +82,7 @@ import OperationResult from "./OperationResult.vue";
 import RowDetailFormScope, { type RowDetailFormRegistration } from "./RowDetailFormScope";
 import TypedValue from "./TypedValue.vue";
 import {
+  extractOperationInputFieldErrors,
   formatOperationOutcome,
   resolveOperationInputFields,
   type OperationBatchReceipt as BatchReceipt,
@@ -3914,6 +3915,7 @@ function resolvedRowActionsFor(row: PlatformObjectRecord): readonly ResolvedRowA
 }
 
 const rowOpInputDialogOpen = ref(false);
+const rowOpInputFieldErrors = ref<Readonly<Record<string, string>>>({});
 const rowOpPendingRow = shallowRef<PlatformObjectRecord | null>(null);
 const rowOpPendingName = ref<string | null>(null);
 const rowOpPendingDescriptor = shallowRef<PanelOwnerOperationDescriptor | null>(null);
@@ -4114,6 +4116,7 @@ interface RowOperationExecutionOutcome {
   readonly receipt?: PanelHumanOperationDispatchResponse;
   readonly outcome?: OperationOutcome;
   readonly error?: string;
+  readonly errorObject?: unknown;
 }
 
 async function executeRowOperation(
@@ -4344,7 +4347,7 @@ async function executeRowOperation(
     } else if (effectiveRowResultDisplay.value === "none") {
       lastNoneModeFeedback.value = { rowKey: rowIdKey, operationName };
     }
-    return { status: "executed", error: message };
+    return { status: "executed", error: message, errorObject: reason };
   } finally {
     markRowActionBusy(busyKey, false, isWriteOp);
     const current = rowOperationResults.value[rowIdKey]?.[operationName];
@@ -4388,6 +4391,7 @@ async function runRowOperation(
   const missingFields = allFields.filter((field) => allowedKeys.has(field.name) && !suppliedKeys.has(field.name));
   if (missingFields.length > 0) {
     const effectivePrefill = prefillOverride !== undefined ? prefillOverride : configuredRowActionPrefill(operationName);
+    rowOpInputFieldErrors.value = {};
     rowOpPendingRow.value = row;
     rowOpPendingName.value = operationName;
     rowOpPendingDescriptor.value = descriptor;
@@ -4416,8 +4420,24 @@ async function confirmRowOpInput(providedInput: Record<string, unknown>) {
     ...filteredProvided,
     ...rowOpPendingExtraInput.value,
   };
+  rowOpInputFieldErrors.value = {};
+  const dialogFields = rowOpPendingInputFields.value;
+  const result = await executeRowOperation(row, operationName, descriptor, boundInput, provided);
+  const fieldErrors = extractOperationInputFieldErrors(
+    result?.receipt ?? null,
+    result?.errorObject ?? null,
+    dialogFields,
+  );
+  if (Object.keys(fieldErrors).length > 0) {
+    rowOpInputFieldErrors.value = fieldErrors;
+    setRowOpState(rowIdentityKey(row), operationName, { running: false });
+    if (lastNoneModeFeedback.value?.rowKey === rowIdentityKey(row) && lastNoneModeFeedback.value?.operationName === operationName) {
+      lastNoneModeFeedback.value = null;
+    }
+    rowOpInputDialogOpen.value = true;
+    return;
+  }
   rowOpInputDialogOpen.value = false;
-  await executeRowOperation(row, operationName, descriptor, boundInput, provided);
 }
 
 const mountedRowActionOperations = computed<readonly string[]>(() => {
@@ -6766,6 +6786,7 @@ defineExpose({
       :title="rowOpPendingDescriptor?.label"
       :fields="rowOpPendingInputFields"
       :initial-values="rowOpPendingInitialValues"
+      :server-errors="rowOpInputFieldErrors"
       :busy="rowOpPendingRow ? isRowBusy(rowOpPendingRow) : false"
       @confirm="confirmRowOpInput"
     ></operation-input-dialog>
