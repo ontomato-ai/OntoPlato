@@ -19,20 +19,9 @@ public final class ApplicationEntryEvents {
 
     public record BoundPanelRoot(String panelId, Map<String, Map<String, Object>> inputs, boolean alsoUnbound) {}
 
-    public record BoundEntryRoot(String entryId, String panelId, Map<String, Map<String, Object>> inputs, boolean alsoUnbound) {}
-
     public record Roots(List<String> panelIds, List<String> agentIds,
-                        @JsonInclude(JsonInclude.Include.NON_NULL) BoundPanelRoot boundPanelRoot,
-                        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<BoundEntryRoot> detailBoundRoots) {
-        static final Roots EMPTY = new Roots(List.of(), List.of(), null, List.of());
-
-        public Roots {
-            detailBoundRoots = detailBoundRoots == null ? List.of() : List.copyOf(detailBoundRoots);
-        }
-
-        public Roots(List<String> panelIds, List<String> agentIds, BoundPanelRoot boundPanelRoot) {
-            this(panelIds, agentIds, boundPanelRoot, List.of());
-        }
+                        @JsonInclude(JsonInclude.Include.NON_NULL) BoundPanelRoot boundPanelRoot) {
+        static final Roots EMPTY = new Roots(List.of(), List.of(), null);
     }
 
     public record EntryRoots(String entryId, Roots roots, String domainId) {}
@@ -65,67 +54,6 @@ public final class ApplicationEntryEvents {
                 var boundPanel = entry.panelEntry() && inputs != null && !inputs.isEmpty()
                         ? new BoundPanelRoot(entry.panelId(), inputs, entry.panelId().equals(framePanelId)) : null;
                 result.put(entryId(applicationId, entry.id()), new Roots(List.copyOf(panels), agents, boundPanel));
-            }
-        }
-        return result;
-    }
-
-    static Map<String, Roots> grantableRoots(JSONObject app, List<ApplicationPanelUse> entries) {
-        var applicationId = app.getString("id");
-        return grantableRoots(applicationId, entries, ApplicationCatalog.entryFramePanelId(app));
-    }
-
-    /**
-     * Computes merged dependency roots for independently grantable entries only: each detail entry's panels,
-     * agents, and bound inputs are folded into its owning list entry and deduplicated.
-     */
-    static Map<String, Roots> grantableRoots(String applicationId, List<ApplicationPanelUse> entries, String framePanelId) {
-        var detailsByOwner = new LinkedHashMap<String, List<ApplicationPanelUse>>();
-        for (var entry : entries) {
-            if (entry.hasDetailOf()) {
-                detailsByOwner.computeIfAbsent(entry.detailOf(), ignored -> new ArrayList<>()).add(entry);
-            }
-        }
-        var result = new LinkedHashMap<String, Roots>();
-        for (var entry : entries) {
-            if (entry.hasDetailOf()) continue;
-            var group = new ArrayList<ApplicationPanelUse>();
-            group.add(entry);
-            group.addAll(detailsByOwner.getOrDefault(entry.id(), List.of()));
-            var panels = new LinkedHashSet<String>();
-            var unboundPanels = new LinkedHashSet<String>();
-            var agents = new LinkedHashSet<String>();
-            for (var member : group) {
-                if (member.panelEntry()) {
-                    panels.add(member.panelId());
-                    if (framePanelId != null) {
-                        panels.add(framePanelId);
-                        unboundPanels.add(framePanelId);
-                    }
-                    if (member.inputs() == null || member.inputs().isEmpty()) {
-                        unboundPanels.add(member.panelId());
-                    }
-                }
-                if (member.frameConversationEntry()) {
-                    panels.add(BuiltinProductIds.PLATFORM_CONVERSATION_PANEL_ID);
-                    unboundPanels.add(BuiltinProductIds.PLATFORM_CONVERSATION_PANEL_ID);
-                }
-                if (member.defaultAgent() != null && "id".equals(member.defaultAgent().kind())) {
-                    agents.add(member.defaultAgent().id());
-                }
-            }
-            var boundPanel = entry.panelEntry() && entry.inputs() != null && !entry.inputs().isEmpty()
-                    ? new BoundPanelRoot(entry.panelId(), entry.inputs(), unboundPanels.contains(entry.panelId())) : null;
-            var detailBounds = new ArrayList<BoundEntryRoot>();
-            for (var detail : detailsByOwner.getOrDefault(entry.id(), List.of())) {
-                if (detail.panelEntry() && detail.inputs() != null && !detail.inputs().isEmpty()) {
-                    detailBounds.add(new BoundEntryRoot(entryId(applicationId, detail.id()), detail.panelId(),
-                            detail.inputs(), unboundPanels.contains(detail.panelId())));
-                }
-            }
-            if (!panels.isEmpty() || !agents.isEmpty()) {
-                result.put(entryId(applicationId, entry.id()),
-                        new Roots(List.copyOf(panels), List.copyOf(agents), boundPanel, List.copyOf(detailBounds)));
             }
         }
         return result;

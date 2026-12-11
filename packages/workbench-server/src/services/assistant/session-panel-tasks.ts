@@ -98,7 +98,12 @@ export function openAgentSessionTaskSnapshot(
       sink.value({ status: "ready", value: agentSessionTaskSnapshotSchema.parse(projectTaskSnapshot(snapshot)) });
     },
   }).then(() => {
-    if (!signal.aborted) sink.end({ status: "error", message: "Agent session task stream closed" });
+    if (!signal.aborted) {
+      sink.end({
+        status: "error",
+        error: { code: "STREAM_CLOSED", message: "Agent session task stream closed" },
+      });
+    }
   }, error => {
     if (!signal.aborted) sink.end(continuousErrorResponse(error));
   });

@@ -1,23 +1,10 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { listBuiltinPanels } from "../../packages/builtin-panels/index.mjs";
 
 const sourceFiles = ["registration.json", "panel.json", "panel.html", "panel.mjs"];
 const BUILTIN_PANELS_PACKAGE = "@ontomato/builtin-panels";
-
-function collectBuiltinPanelDirs(source) {
-  const dirs = [];
-  if (!existsSync(source)) return dirs;
-  for (const domain of readdirSync(source, { withFileTypes: true })) {
-    if (!domain.isDirectory() || domain.name === "node_modules" || domain.name.startsWith(".")) continue;
-    const domainDir = join(source, domain.name);
-    for (const entry of readdirSync(domainDir, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
-      dirs.push({ folder: join(domainDir, entry.name), relative: `${domain.name}/${entry.name}` });
-    }
-  }
-  return dirs;
-}
 
 export function javaBuiltinApplications(sources) {
   const roots = (Array.isArray(sources) ? sources : [{ root: sources }])
@@ -47,7 +34,7 @@ export async function stageBuiltinPanels({ directory, members, applications, che
       throw new Error(`Legacy builtin-panels directory found in ${member.name}; move built-in panels to ${BUILTIN_PANELS_PACKAGE}`);
     }
   }
-  for (const { folder, relative } of collectBuiltinPanelDirs(panelsMember.absolute)) {
+  for (const { dir: folder, relative } of listBuiltinPanels(panelsMember.absolute)) {
     const { panelId } = await checkSource(folder, checks, { builtinEntryIds });
     if (panels.has(panelId)) throw new Error(`Duplicate platform panel ${panelId}: ${panels.get(panelId).folder} and ${folder}`);
     const files = [...sourceFiles, ...["recipes.md", "projections.json"].filter(file => existsSync(join(folder, file)))];

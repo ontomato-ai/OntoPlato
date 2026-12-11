@@ -38,7 +38,10 @@ vi.mock("../../../infrastructure/product-storage-client", async original => ({
   getStoredProducts: mocks.getStoredBatch,
   listStoredProducts: mocks.listStored,
   deleteStoredProduct: mocks.deleteStored,
-  readStoredProductUsedBy: async () => ({ panels: [], objectDetails: [], applications: [] }),
+  readStoredProductUsedBy: async () => ({
+    applications: [], frames: [], panels: [], projections: [], objectDetails: [], components: [], agents: [],
+    hiddenCounts: { panels: 0, projections: 0, components: 0, agents: 0 },
+  }),
 }));
 vi.mock("../../../infrastructure/postgres", () => ({
   getPostgresPool: () => ({ query: mocks.query }),
@@ -164,7 +167,7 @@ beforeEach(() => {
   mocks.deleteStored.mockReset().mockImplementation(async (request: ProductStorageDeleteRequest) => {
     const prefix = request.kind === "PANEL" ? "panel" : "projection";
     rows.delete(`${prefix}:${request.id}`);
-    return { deleted: [{ kind: request.kind, id: request.id }] };
+    return { deleted: [{ kind: request.kind, id: request.id, revision: 1 }], retainedProjectionIdsWithoutEdit: [] };
   });
   mocks.ranges.mockReset().mockResolvedValue({
     USE: { fixed: true, authorId: null, objectIds: grantedIds.use, all: false },

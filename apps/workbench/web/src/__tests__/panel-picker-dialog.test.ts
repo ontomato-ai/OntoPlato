@@ -589,7 +589,7 @@ describe("PickerDialog", () => {
       { "member-picker": makeOptionsProjection() },
       () => {
         attempts += 1;
-        if (attempts === 1) return { status: "error", message: "Backend temporarily unavailable" };
+        if (attempts === 1) return { status: "error", error: { code: "PANEL_READ_FAILED", message: "Backend temporarily unavailable" } };
         return ready({
           options: [{ primaryKey: "u-1", value: "u-1", label: "Alice" }],
           total: 1,

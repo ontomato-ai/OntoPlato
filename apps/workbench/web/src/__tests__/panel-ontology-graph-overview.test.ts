@@ -602,7 +602,7 @@ it("surfaces GRAPH_VERSION_CHANGED conflicts from connections and neighbors and 
       }
       if (request.dataName === "connections") {
         if (failConnections) {
-          return { status: "error", code: "GRAPH_VERSION_CHANGED", message: "Graph version changed" };
+          return { status: "error", error: { code: "GRAPH_VERSION_CHANGED", message: "Graph version changed" } };
         }
         return ready({
           version,
@@ -622,7 +622,7 @@ it("surfaces GRAPH_VERSION_CHANGED conflicts from connections and neighbors and 
       }
       if (request.dataName === "neighbors") {
         if (failNeighbors) {
-          return { status: "error", code: "GRAPH_VERSION_CHANGED", message: "Neighbor snapshot version changed" };
+          return { status: "error", error: { code: "GRAPH_VERSION_CHANGED", message: "Neighbor snapshot version changed" } };
         }
         return ready({
           node: factory1,
@@ -1033,7 +1033,7 @@ it.each(["forbidden", "error"] as const)("shows the initial %s state in place of
   const { instance, element } = mountDirect(overviewManifest(), { [projection.id]: projection }, (request) => {
     if (request.dataName !== "overview") return { status: "empty" };
     if (readable) return { status: "ready", value: readyOverviewPayload() };
-    return status === "forbidden" ? { status } : { status, message: "Unavailable" };
+    return status === "forbidden" ? { status } : { status, error: { code: "PANEL_READ_FAILED", message: "Unavailable" } };
   });
   const state = `[data-graph-state="${status}"]`;
   await vi.waitFor(() => expect(element.querySelector(state)).not.toBeNull());

@@ -148,6 +148,7 @@ beforeEach(()=>{
    if (url.includes("/internal/product-storage/references/used-by")) {
      return { text: JSON.stringify({
        applications: [], frames: [], panels: [], projections: [], objectDetails: [], components: [], agents: [],
+       hiddenCounts: { panels: 0, projections: 0, components: 0, agents: 0 },
      }) };
    }
    expect(options.headers).toMatchObject({tk:"U-token"});

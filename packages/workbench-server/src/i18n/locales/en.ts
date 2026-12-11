@@ -2,6 +2,11 @@ import { scheduledTaskPanelMessages, scheduledTaskPanelTextEn } from "@ontomato/
 import { platformOntologyEn } from "./platform-ontology-en";
 
 export const en = {
+  "panels.appBuilder.packageNoDependencies": "None",
+  "panels.appBuilder.exportPackage": "Export application package",
+  "panels.appBuilder.importPackage": "Import application package",
+  "panels.appBuilder.packageImported": "Application imported as a private draft. Review dependencies and preview before publishing.",
+  "panels.appBuilder.packageImportImpact": "Import “{name}” as a new private draft. Existing applications, business data and permissions will not be changed. Review {count} external dependencies in this environment before publishing: {dependencies}",
   "dashboard.createDataForbidden": "You do not have permission to create the data objects required by this dashboard. Contact your administrator.",
   "dashboard.datasetSourceUnavailable": "The source dataset for this chart is no longer available or could not be verified. Ask the agent to retrieve the data again before adding it to a dashboard.",
   "panels.objectDetail.panelId": "Panel ID",

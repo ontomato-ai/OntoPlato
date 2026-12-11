@@ -32,10 +32,11 @@ function ownerRefusal(error: BackendResponseError, locale?: string): Extract<Sin
 }
 
 function unreadable(error: BackendResponseError, locale?: string): Extract<SinglePanelOperationOutcome, { kind: "refusal" }> {
-  logger.warn("An application owner refused a write with a body that is not its refusal", {
-    status: error.status, code: error.code, message: error.message, body: error.detail.slice(0, 4096),
-  });
-  // The reader is told in their language; what the owner sent stays in the log.
+  logger.warn(
+    `An application owner refused a write with an unreadable refusal body status=${error.status} code=${error.code ?? "none"} bodyBytes=${Buffer.byteLength(error.detail, "utf8")}`,
+    error,
+  );
+  // The reader is told in their language; technical details stay out of the UI response.
   return { kind: "refusal", code: "OWNER_REFUSAL_UNREADABLE", message: tForLocale(locale, "panels.productCatalog.ownerRefusalUnreadable") };
 }
 

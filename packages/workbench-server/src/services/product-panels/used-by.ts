@@ -6,20 +6,19 @@ import {
 } from "@ontomato/contracts/product-panels";
 import { HttpError } from "../../utils/errors";
 import type { PoolClient } from "pg";
-import { config } from "../../config/application";
-import { environment } from "../../config/environment";
-import { findCurrentProducts, toGovernedKind, type CurrentProductKind } from "../../infrastructure/product-current";
+import type { CurrentProductKind } from "../../infrastructure/product-current";
 import { readStoredProductUsedBy } from "../../infrastructure/product-storage-client";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
-import { backendGet } from "../../utils/backend-client";
 import { tForLocale as productCatalogOperationText } from "../../i18n";
-import { definitionVisibleInRange, usableCurrentIds, type DefinitionVisibilityRange } from "./access";
-import { classesUsingDetailPanel } from "./object-detail";
+import { usableCurrentIds } from "./access";
 import { findPersonalPlacementPanelUsers } from "./references";
 
-function mergePanelUsers(
+async function mergePersonalPlacementPanels(
+  domainId: string,
   storagePanels: ProductStorageUsedBy["panels"],
+  storageHiddenCount: number,
   personalPanels: readonly { id: string; name: string }[],
+  credentials: AssistantCredentials,
   excluding?: string,
 ) {
   const byId = new Map<string, { id: string; name: string }>();
@@ -27,155 +26,123 @@ function mergePanelUsers(
     if (panel.id === excluding) continue;
     byId.set(panel.id, { id: panel.id, name: panel.name || panel.id });
   }
-  for (const panel of personalPanels) {
-    if (panel.id === excluding || byId.has(panel.id)) continue;
-    byId.set(panel.id, { id: panel.id, name: panel.name || panel.id });
+  const extraPersonal = personalPanels.filter(panel => panel.id !== excluding && !byId.has(panel.id));
+  let hiddenCount = storageHiddenCount;
+  if (extraPersonal.length > 0) {
+    const visible = await usableCurrentIds("panel", domainId, extraPersonal.map(({ id }) => id), credentials);
+    for (const panel of extraPersonal) {
+      if (visible.has(panel.id)) {
+        byId.set(panel.id, { id: panel.id, name: panel.name || panel.id });
+      } else {
+        hiddenCount += 1;
+      }
+    }
   }
-  return [...byId.values()].sort((left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id));
+  const panels = [...byId.values()].sort((left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id));
+  return { panels, hiddenCount };
 }
 
-async function filterVisiblePanels(
-  rows: readonly { id: string; name: string }[],
-  visibleIds: (ids: string[]) => Promise<Set<string>>,
-) {
-  if (!rows.length) return { panels: [], hiddenCount: 0 };
-  const visible = await visibleIds(rows.map(({ id }) => id));
-  const panels = rows.filter(panel => visible.has(panel.id));
-  return { panels, hiddenCount: rows.length - panels.length };
-}
-
-async function panelsUsingTarget(
-  domainId: string,
-  kind: CurrentProductKind,
-  id: string,
-  visibleIds: (ids: string[]) => Promise<Set<string>>,
-  client?: Pick<PoolClient, "query">,
-  excluding?: string,
-) {
-  const [storageUsedBy, personalPanels] = await Promise.all([
-    readStoredProductUsedBy({ domainId, targetKind: toGovernedKind(kind), targetId: id, allDomains: false }),
-    findPersonalPlacementPanelUsers(domainId, kind, id, client, excluding),
-  ]);
-  const rows = mergePanelUsers(storageUsedBy.panels, personalPanels, excluding);
-  return filterVisiblePanels(rows, visibleIds);
-}
-
-export function panelsUsingProjection(
-  domainId: string, id: string, credentials: AssistantCredentials, client?: Pick<PoolClient, "query">,
-) {
-  return panelsUsingTarget(domainId, "projection", id, ids => usableCurrentIds("panel", domainId, ids, credentials, client), client);
-}
-
-function panelsUsingTargetInRange(
-  domainId: string, kind: CurrentProductKind, id: string, range: DefinitionVisibilityRange, excluding?: string,
-) {
-  return panelsUsingTarget(domainId, kind, id, async ids => {
-    const rows = await findCurrentProducts(domainId, "panel", ids);
-    return new Set([...rows.values()].filter(row => definitionVisibleInRange(row, range, domainId)).map(row => row.id));
-  }, undefined, excluding);
-}
-
-export function panelsUsingProjectionInRange(domainId: string, id: string, range: DefinitionVisibilityRange) {
-  return panelsUsingTargetInRange(domainId, "projection", id, range);
-}
-
-export function panelsUsingPanelInRange(domainId: string, id: string, range: DefinitionVisibilityRange) {
-  return panelsUsingTargetInRange(domainId, "panel", id, range, id);
-}
-
-export async function panelUsersInRange(domainId: string, id: string, range: DefinitionVisibilityRange, payload: unknown, locale?: string) {
-  const applications = presentApplicationUsers(applicationUsersSchema.parse(payload), locale);
-  const [panels, classNames] = await Promise.all([
-    panelsUsingPanelInRange(domainId, id, range),
-    classesUsingDetailPanel(domainId, id),
-  ]);
-  return { ...panels, ...applications, classNames };
-}
-
-export async function panelUsers(
-  domainId: string, id: string, credentials: AssistantCredentials, client?: Pick<PoolClient, "query">, excluding?: string,
-): Promise<ProductPanelUsedBy> {
-  const [storageUsedBy, personalPanels] = await Promise.all([
-    readStoredProductUsedBy({ domainId, targetKind: "PANEL", targetId: id, allDomains: false }),
-    findPersonalPlacementPanelUsers(domainId, "panel", id, client, excluding),
-  ]);
-  const panelRows = mergePanelUsers(storageUsedBy.panels, personalPanels, excluding);
-  const [panels, applications] = await Promise.all([
-    filterVisiblePanels(panelRows, ids => usableCurrentIds("panel", domainId, ids, credentials, client)),
-    storageUsedBy.applications.length > 0
-      ? applicationsUsingPanel(domainId, id, credentials.locale)
-      : Promise.resolve({
-          applicationEntries: [] as ProductPanelUsedBy["applicationEntries"],
-          applicationFrames: presentStorageFrames(storageUsedBy.frames, credentials.locale),
-        }),
-  ]);
-  const classNames = storageUsedBy.objectDetails
-    .map(detail => detail.className)
-    .sort((left, right) => left.localeCompare(right));
-  return { ...panels, ...applications, classNames };
-}
-
-export async function presentStorageUsedByConflict(
-  domainId: string,
-  kind: CurrentProductKind,
-  id: string,
-  usedBy: ProductStorageUsedBy,
-  credentials: AssistantCredentials,
-  excluding?: string,
-): Promise<ProductPanelUsedBy | ProductProjectionUsedBy> {
-  const panelRows = mergePanelUsers(usedBy.panels, [], excluding);
-  const panels = await filterVisiblePanels(panelRows, ids => usableCurrentIds("panel", domainId, ids, credentials));
-  if (kind === "projection") return panels;
-  const applications = usedBy.applications.length > 0
-    ? await applicationsUsingPanel(domainId, id, credentials.locale)
-    : {
-        applicationEntries: [] as ProductPanelUsedBy["applicationEntries"],
-        applicationFrames: presentStorageFrames(usedBy.frames, credentials.locale),
-      };
-  const classNames = usedBy.objectDetails
-    .map(detail => detail.className)
-    .sort((left, right) => left.localeCompare(right));
-  return { ...panels, ...applications, classNames };
-}
-
-function presentStorageFrames(frames: ProductStorageUsedBy["frames"], locale = "en") {
-  return frames.map(frame => ({
-    applicationId: frame.id,
-    applicationName: localizedApplicationText(frame.names, locale) ?? frame.id,
-  }));
+function presentStorageApplications(usedBy: Pick<ProductStorageUsedBy, "applications" | "frames">, locale = "en") {
+  return {
+    applicationEntries: usedBy.applications.map(entry => ({
+      applicationId: entry.applicationId,
+      applicationName: localizedApplicationText(entry.names, locale) ?? entry.applicationId,
+      entryId: entry.entryId,
+      path: entry.path,
+    })),
+    applicationFrames: usedBy.frames.map(frame => ({
+      applicationId: frame.id,
+      applicationName: localizedApplicationText(frame.names, locale) ?? frame.id,
+    })),
+  };
 }
 
 const entrySchema = productPanelUsedBySchema.shape.applicationEntries.element;
 const frameSchema = productPanelUsedBySchema.shape.applicationFrames.element;
 const applicationNamesSchema = { names: applicationMetadataSchema.shape.names };
-/** Java's answer to where a panel is used: the entries showing it and the applications framed by it. */
-const applicationUsersSchema = z.object({
+/** Java's answer to where a panel is used when pre-fetched by the registered panel read plan. */
+const preloadedApplicationUsersSchema = z.object({
   entries: z.array(entrySchema.omit({ entryId: true, applicationName: true }).extend({
     ...applicationNamesSchema,
     useId: entrySchema.shape.entryId,
   }).strict()),
   frames: z.array(frameSchema.omit({ applicationName: true }).extend(applicationNamesSchema).strict()),
 }).strict();
-const applicationUsersResponseSchema = z.object({ success: z.literal(true), data: applicationUsersSchema });
 
-function presentApplicationUsers({ entries, frames }: z.infer<typeof applicationUsersSchema>, locale = "en") {
-  return {
-    applicationEntries: entries.map(({ useId, names, ...entry }) => ({
-      ...entry, entryId: useId, applicationName: localizedApplicationText(names, locale) ?? entry.applicationId,
-    })),
-    applicationFrames: frames.map(({ applicationId, names }) => ({
-      applicationId, applicationName: localizedApplicationText(names, locale) ?? applicationId,
-    })),
-  };
+function presentPreloadedApplications(payload: unknown, locale = "en") {
+  const { entries, frames } = preloadedApplicationUsersSchema.parse(payload);
+  return presentStorageApplications({
+    applications: entries.map(({ useId, ...entry }) => ({ ...entry, entryId: useId })),
+    frames: frames.map(({ applicationId, names }) => ({ id: applicationId, names })),
+  }, locale);
 }
 
-async function applicationsUsingPanel(domainId: string, id: string, locale: string = "en") {
-  const query = new URLSearchParams({ domainId, panelId: id });
-  const response = await backendGet("application-entries-using-panel",
-    `${config.dataQuery.baseUrl}/platform/applications/panel-uses/by-panel?${query}`,
-    { headers: { "X-Ontomato-Query-Service-Token": environment.agentRuntime().queryServiceToken }, retries: 1 });
-  const { data } = applicationUsersResponseSchema.parse(JSON.parse(response.text));
-  return presentApplicationUsers(data, locale);
+export async function panelsUsingProjection(
+  domainId: string, id: string, credentials: AssistantCredentials, client?: Pick<PoolClient, "query">,
+): Promise<ProductProjectionUsedBy> {
+  const [storageUsedBy, personalPanels] = await Promise.all([
+    readStoredProductUsedBy({ domainId, targetKind: "PROJECTION", targetId: id, allDomains: false, filterByViewer: true }, credentials),
+    findPersonalPlacementPanelUsers(domainId, "projection", id, client),
+  ]);
+  return mergePersonalPlacementPanels(domainId, storageUsedBy.panels, storageUsedBy.hiddenCounts.panels, personalPanels, credentials);
+}
+
+export async function panelsUsingPanel(
+  domainId: string, id: string, credentials: AssistantCredentials, client?: Pick<PoolClient, "query">,
+): Promise<ProductProjectionUsedBy> {
+  const [storageUsedBy, personalPanels] = await Promise.all([
+    readStoredProductUsedBy({ domainId, targetKind: "PANEL", targetId: id, allDomains: false, filterByViewer: true }, credentials),
+    findPersonalPlacementPanelUsers(domainId, "panel", id, client, id),
+  ]);
+  return mergePersonalPlacementPanels(domainId, storageUsedBy.panels, storageUsedBy.hiddenCounts.panels, personalPanels, credentials, id);
+}
+
+export async function panelUsers(
+  domainId: string,
+  id: string,
+  credentials: AssistantCredentials,
+  client?: Pick<PoolClient, "query">,
+  excluding?: string,
+  preloadedApplications?: unknown,
+): Promise<ProductPanelUsedBy> {
+  const [storageUsedBy, personalPanels] = await Promise.all([
+    readStoredProductUsedBy({ domainId, targetKind: "PANEL", targetId: id, allDomains: false, filterByViewer: true }, credentials),
+    findPersonalPlacementPanelUsers(domainId, "panel", id, client, excluding),
+  ]);
+  const panels = await mergePersonalPlacementPanels(
+    domainId,
+    storageUsedBy.panels,
+    storageUsedBy.hiddenCounts.panels,
+    personalPanels,
+    credentials,
+    excluding,
+  );
+  const applications = preloadedApplications !== undefined
+    ? presentPreloadedApplications(preloadedApplications, credentials.locale)
+    : presentStorageApplications(storageUsedBy, credentials.locale);
+  const classNames = storageUsedBy.objectDetails
+    .map(detail => detail.className)
+    .sort((left, right) => left.localeCompare(right));
+  return { ...panels, ...applications, classNames };
+}
+
+export function presentStorageUsedByConflict(
+  kind: CurrentProductKind,
+  usedBy: ProductStorageUsedBy,
+  locale = "en",
+  excluding?: string,
+): ProductPanelUsedBy | ProductProjectionUsedBy {
+  const panels = usedBy.panels
+    .filter(panel => panel.id !== excluding)
+    .map(panel => ({ id: panel.id, name: panel.name || panel.id }))
+    .sort((left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id));
+  const panelSummary = { panels, hiddenCount: usedBy.hiddenCounts.panels };
+  if (kind === "projection") return panelSummary;
+  const applications = presentStorageApplications(usedBy, locale);
+  const classNames = usedBy.objectDetails
+    .map(detail => detail.className)
+    .sort((left, right) => left.localeCompare(right));
+  return { ...panelSummary, ...applications, classNames };
 }
 
 type ProductUsers = ProductPanelUsedBy | ProductProjectionUsedBy;

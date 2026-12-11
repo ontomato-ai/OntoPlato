@@ -57,6 +57,7 @@ export function describe() {
       "packages/contracts/src/model-reasoning-levels.json",
       "packages/contracts/src/workbench-management-operations.json",
       "packages/contracts/src/fixed-product-access.json",
+      "packages/contracts/src/application-icons.json",
       "packages/contracts/query-subgraph.md",
       "packages/contracts/function-package.md",
       "packages/contracts/examples/query-subgraphs.json",

@@ -14,7 +14,8 @@ import { requireAgent } from "./authorization";
 import { assistantName } from "./labels";
 import { assistantStore, type AgentRow } from "./store";
 import {
-  agentDefinitionDeletionRestriction, createAgentDefinitionSnapshot, projectAgentDefinitionSkills, saveAgentDefinitionSnapshot,
+  agentDefinitionDeletionRestriction, createAgentDefinitionSnapshot, presentAgentInUseProjections,
+  projectAgentDefinitionSkills, saveAgentDefinitionSnapshot,
 } from "./definitions";
 import {
   doneMessage,
@@ -90,23 +91,18 @@ const inspectDelete: PanelImpactInspector["inspect"] = async (host, [call]) => {
     targetKind: "AGENT",
     targetId: primaryKey,
     allDomains: false,
-  });
-  if (usedBy.projections.length > 0) {
+    filterByViewer: true,
+  }, host.initiator.credentials);
+  if (usedBy.projections.length > 0 || usedBy.hiddenCounts.projections > 0) {
     const locale = host.locale ?? host.initiator.credentials.locale ?? "en";
-    const projections = usedBy.projections.map(projection => ({
-      id: projection.id,
-      name: projection.name || projection.id,
-    }));
-    const projectionNames = new Intl.ListFormat(locale, { type: "conjunction" }).format(projections.map(p => p.name));
+    const { projections, hiddenCount, message } = presentAgentInUseProjections(usedBy, locale);
     return {
-      summary: agentDefinitionOperationText(locale, "panels.agentDefinition.inUseByProjections", {
-        projections: projectionNames,
-      }),
+      summary: message,
       objects: projections.map(projection => ({
         target: { objectType: PRODUCT_PROJECTION, primaryKey: projection.id },
         label: projection.name,
       })),
-      total: projections.length,
+      total: projections.length + hiddenCount,
     };
   }
   return {

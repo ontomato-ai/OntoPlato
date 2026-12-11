@@ -358,7 +358,7 @@ it("keeps SegmentedControl interactive with static fallback options when its cou
   const { instance, element } = mountDirect(
     manifest,
     projections,
-    () => ({ status: "error", message: "Counts failed" }),
+    () => ({ status: "error", error: { code: "PANEL_READ_FAILED", message: "Counts failed" } }),
     { messages: { en: { "tabs.aria": "Filter by status" } } },
   );
   await vi.waitFor(() => expect(element.querySelectorAll('[role="radio"]')).toHaveLength(2));
@@ -3228,7 +3228,7 @@ it("keeps primary rows usable when supplement errors or is forbidden and exposes
   };
 
   // Error case: primary rows remain clickable, missing cell shows dash with error tooltip, never fabricated "0".
-  const errMount = buildScenario({ status: "error", message: "Enrollment metrics service timed out" });
+  const errMount = buildScenario({ status: "error", error: { code: "PANEL_READ_FAILED", message: "Enrollment metrics service timed out" } });
   await vi.waitFor(() => {
     expect(errMount.element.querySelectorAll('tbody tr[data-row-item="true"]')).toHaveLength(1);
     expect(errMount.element.querySelectorAll(".sdk-object-list-cell-pending")).toHaveLength(0);

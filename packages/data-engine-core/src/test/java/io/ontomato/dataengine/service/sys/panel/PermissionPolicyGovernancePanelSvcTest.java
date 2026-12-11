@@ -447,40 +447,6 @@ class PermissionPolicyGovernancePanelSvcTest {
     }
 
     @Test
-    void policyObjectFormExcludesDetailEntriesFromOptionsValuesAndRejectsDetailGrantSubmission() {
-        post.setPostType(PolicyTypes.OBJECT);
-        var list = new ApplicationPanelUse("custom-list-use", "custom-list-use",
-                "panel-custom-list", "/applications/custom-app/list", null, Map.of("zh-CN", "定制列表入口"));
-        var detail = new ApplicationPanelUse("custom-detail-use", "custom-detail-use",
-                "panel-custom-detail", "/applications/custom-app/detail", null, Map.of("zh-CN", "定制详情入口"),
-                null, null, null, null, null, null, false, "custom-list-use");
-        when(applications.entriesInDomain(DOMAIN)).thenCallRealMethod();
-        when(applications.detailEntryIds(DOMAIN)).thenCallRealMethod();
-        when(applications.all()).thenReturn(List.of(
-                JSONObject.of("id", "custom-app", "domainId", DOMAIN,
-                        "names", JSONObject.of("en", "Custom App", "zh-CN", "定制应用"),
-                        "entry", JSONObject.of("path", "/applications/custom-app", "renderer", "panels"),
-                        "panelUses", List.of(list, detail))));
-        store.objectGrants.put(POST, new LinkedHashSet<>(List.of(
-                new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.ENTRY, "custom-app/custom-list-use"), Verb.ENTER, null),
-                new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.ENTRY, "custom-app/custom-detail-use"), Verb.ENTER, null))));
-
-        JSONObject form = owner.form(actor, POST, null, JSONObject.of(), COPY);
-        JSONArray entryOpts = fieldByPath(form.getJSONArray("fields"), "/entryIds")
-                .getJSONObject("control").getJSONArray("options");
-        var optionValues = entryOpts.stream().map(JSONObject.class::cast).map(o -> o.getString("value")).toList();
-        assertTrue(optionValues.contains("custom-app/custom-list-use"));
-        assertFalse(optionValues.contains("custom-app/custom-detail-use"));
-        assertEquals(List.of("custom-app/custom-list-use"), form.getJSONObject("values").getList("entryIds", String.class));
-
-        var error = assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor, JSONObject.of(
-                "id", POST,
-                "entryIds", List.of("custom-app/custom-list-use", "custom-app/custom-detail-use"),
-                "submittedFields", List.of("/entryIds")), COPY));
-        assertTrue(error.getMessage().contains("custom-app/custom-detail-use"));
-    }
-
-    @Test
     void includesOntologyRetrieverInAgentRowsCandidatesSaveAndObjectNameWhileKeepingDeletedAgentsMarkedMissing() {
         post.setPostType(PolicyTypes.OBJECT);
         String missingAgentId = "0b3a58e3-e523-40d2-982d-8f8d8ed5f869";

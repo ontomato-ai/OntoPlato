@@ -129,7 +129,7 @@
         <resource><directory>src/main/resources</directory></resource>
         <resource><directory>../contracts/src</directory><includes><include>service-logging-format.json</include><include>service-logging-fixtures.json</include></includes></resource>
         <resource><directory>../contracts/src</directory><targetPath>ontology-contracts</targetPath><includes><include>agent-artifact-markdown-prompt.json</include><include>agent-visibility-prompt.json</include><include>query-subgraph.schema.json</include><include>authoring.java.schema.json</include></includes></resource>
-        <resource><directory>../contracts/src</directory><targetPath>ontology-contracts</targetPath><includes><include>workbench-management-operations.json</include><include>fixed-product-access.json</include></includes></resource>
+        <resource><directory>../contracts/src</directory><targetPath>ontology-contracts</targetPath><includes><include>workbench-management-operations.json</include><include>fixed-product-access.json</include><include>application-icons.json</include></includes></resource>
         <resource><directory>../contracts/src</directory><targetPath>ontology-contracts</targetPath><includes><include>model-reasoning-levels.json</include></includes></resource>
         <resource><directory>../contracts</directory><targetPath>ontology-contracts</targetPath><includes><include>query-subgraph.md</include><include>function-package.md</include><include>examples/query-subgraphs.json</include></includes></resource>
     </resources><plugins><plugin>

@@ -1,6 +1,7 @@
 import { liveReadCompletion, type BridgeLiveReadResponse } from "./bridge";
 import { productProjectionRenderResponseSchema } from "@ontomato/contracts/product-panels";
 import { COMPONENT_PACKAGES_PATH, componentPackageResponseSchema, type ComponentPackageResponse } from "@ontomato/contracts/component-packages";
+import { errorBodyFromCaught } from "./member-data-state";
 import { PanelMemberUnavailable } from "./direct";
 import type { PlatformRequests } from "./platform-objects";
 import {
@@ -95,7 +96,7 @@ export function observePanelData(
     }, () => !closed);
   })().catch((reason: unknown) => {
     if (!closed && !controller.signal.aborted) {
-      end({ status: "error", message: reason instanceof Error ? reason.message : String(reason) });
+      end({ status: "error", error: errorBodyFromCaught(reason, "PANEL_LIVE_READ_FAILED") });
     }
   });
   return () => {

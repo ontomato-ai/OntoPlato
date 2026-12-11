@@ -146,6 +146,11 @@
         },
         {
           "targetKind": "PROJECTION",
+          "targetId": "builtin-product-app-builder-import-package",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
           "targetId": "builtin-product-app-builder-meta-form",
           "usage": "member.projection"
         },
@@ -8951,6 +8956,23 @@
         {
           "targetKind": "COMPONENT",
           "targetId": "@ontomato/sdk:ObjectForm",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Application",
+          "usage": "projection.object-type"
+        }
+      ]
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-app-builder-import-package",
+      "name": "importPackage",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:FileUploadControl",
           "usage": "projection.component"
         },
         {

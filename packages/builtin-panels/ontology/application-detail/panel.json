@@ -337,7 +337,23 @@
           "searchable": false,
           "fallbackToFirst": true,
           "emptyText": "assets.noPanels",
-          "subtitleField": "subtitle"
+          "subtitleField": "subtitle",
+          "rowActions": {
+            "maxVisible": 1,
+            "items": [
+              {
+                "kind": "local",
+                "id": "openPanel",
+                "labelKey": "assets.openPanelShort",
+                "tone": "primary",
+                "openEntryPath": "/ontology/panels/detail",
+                "when": {
+                  "field": "accessible",
+                  "equals": true
+                }
+              }
+            ]
+          }
         },
         "id": "builtin-product-9a4e1c2b-7f05-4d8a-9c31-6e2b4d8f1a0c"
       },

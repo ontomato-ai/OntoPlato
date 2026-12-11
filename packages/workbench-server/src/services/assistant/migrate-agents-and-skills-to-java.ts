@@ -148,7 +148,9 @@ function buildAgentMigrationItem(
       reason,
     };
     corruptedAgents.push(entry);
-    logger.warn("Preserving damaged assistant_agents record verbatim during migration to Java storage", entry);
+    logger.warn(
+      `Preserving damaged assistant_agents record verbatim during migration to Java storage domainId=${entry.domainId} id=${entry.id} reason=${entry.reason}`,
+    );
   }
 
   const definition: Record<string, unknown> = {
@@ -540,9 +542,9 @@ export async function migrateAgentsAndSkillsToJavaStorage(
   await client.query("SELECT pg_advisory_lock(hashtext($1::text))", [AGENTS_AND_SKILLS_MIGRATION_LOCK_KEY]);
   try {
     if (await isMigrationApplied(client)) {
-      logger.debug("Agents and domain skills migration to Java storage already applied; skipping", {
-        version: AGENTS_AND_SKILLS_MIGRATION_VERSION,
-      });
+      logger.debug(
+        `Agents and domain skills migration to Java storage already applied; skipping version=${AGENTS_AND_SKILLS_MIGRATION_VERSION}`,
+      );
       return {
         skipped: true,
         total: 0,
@@ -656,27 +658,13 @@ export async function migrateAgentsAndSkillsToJavaStorage(
       backupArchivePath,
     };
 
-    const logPayload = {
-      version: AGENTS_AND_SKILLS_MIGRATION_VERSION,
-      total: summary.total,
-      countsByKind: summary.countsByKind,
-      inserted: summary.inserted,
-      skippedExisting: summary.skippedExisting,
-      skippedMissingDomainsCount: summary.skippedMissingDomains.length,
-      skippedMissingDomains: summary.skippedMissingDomains,
-      corruptedAgentsCount: summary.corruptedAgents.length,
-      corruptedAgents: summary.corruptedAgents,
-      unreadableSkillsCount: summary.unreadableSkills.length,
-      unreadableSkills: summary.unreadableSkills,
-      backupArchivePath: summary.backupArchivePath,
-    };
+    const summaryText = `version=${AGENTS_AND_SKILLS_MIGRATION_VERSION} total=${summary.total} agents=${summary.countsByKind.AGENT} skills=${summary.countsByKind.SKILL} inserted=${summary.inserted} skippedExisting=${summary.skippedExisting} skippedMissingDomains=${summary.skippedMissingDomains.length} corruptedAgents=${summary.corruptedAgents.length} unreadableSkills=${summary.unreadableSkills.length}${summary.backupArchivePath ? ` backupArchivePath=${summary.backupArchivePath}` : ""}`;
     if (summary.corruptedAgents.length > 0 || summary.unreadableSkills.length > 0) {
       logger.warn(
-        "Migrated assistant agents and domain skills to Java unified storage with warnings",
-        logPayload,
+        `Migrated assistant agents and domain skills to Java unified storage with warnings ${summaryText}`,
       );
     } else {
-      logger.info("Migrated assistant agents and domain skills to Java unified storage", logPayload);
+      logger.info(`Migrated assistant agents and domain skills to Java unified storage ${summaryText}`);
     }
     return summary;
   } finally {

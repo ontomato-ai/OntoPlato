@@ -10,8 +10,8 @@ export function requestLogger(req: Request, res: Response, next: NextFunction): 
     if (/^\/api\/(health|observe\/(logs|runtime-logs|backend-logs|live-logs))(?:\/|$)/u.test(requestPath)) return;
     const authenticated = req as AuthenticatedRequest;
     withServiceLogContext({ ...context, domainId: authenticated.domainId, userId: authenticated.userId }, () => {
-      logger.log({ level: res.statusCode >= 500 ? "error" : res.statusCode >= 400 ? "warn" : "info",
-        message: "request completed", kind: "http", method: req.method, path: requestPath,
+      logger.http({ level: res.statusCode >= 500 ? "error" : res.statusCode >= 400 ? "warn" : "info",
+        message: "request completed", method: req.method, path: requestPath,
         status: res.headersSent ? res.statusCode : null, durationMs: Math.floor(performance.now() - started),
         outcome: !res.writableFinished ? "cancelled" : res.statusCode >= 400 ? "failure" : "success" });
     });

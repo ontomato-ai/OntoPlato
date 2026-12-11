@@ -1359,38 +1359,6 @@ class WorkbenchPanelReadsTest {
     }
 
     @Test
-    void entryPlacementChecksOwningListEntryWhenPlacementDeclaresDetailOf() throws Exception {
-        authenticated();
-        var detailRegistration = new PanelReadRegistration("app-a",
-            new ApplicationPanelUse("detail", "detail", "panel", "/applications/app-a/detail", null, Map.of("en", "Detail"),
-                null, Map.of("selected", Map.of("literal", Map.of("key", "registered", "number", new BigDecimal("1.00")))),
-                null, null, null, null, false, "list"),
-            "frame", false);
-        when(applications.panelReadRegistrations("d")).thenReturn((appId, useId) -> detailRegistration);
-        var listEntryTarget = new ObjectTarget("d", Kind.ENTRY, "app-a/list");
-        var detailEntryTarget = new ObjectTarget("d", Kind.ENTRY, "app-a/detail");
-        when(authorization.decide(same(subject), eq(new AuthorizationService.Entry(listEntryTarget))))
-            .thenReturn(new Decision(true, null, null))
-            .thenReturn(new Decision(false, "ENTRY_FORBIDDEN", "List entry denied"));
-        when(authorization.decide(same(subject), argThat(req -> req != null && !(req instanceof AuthorizationService.Entry))))
-            .thenReturn(new Decision(true, null, null));
-        when(handler.read(any(), any())).thenReturn(Map.of("ok", true));
-
-        var item = read("registered", "panel", "frame", "registered").replace("\"useId\":\"use\"", "\"useId\":\"detail\"");
-
-        http.perform(request(batch(item)))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.results[0].status").value("ready"));
-
-        http.perform(request(batch(item)))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.results[0].status").value("forbidden"))
-            .andExpect(jsonPath("$.results[0].code").value("ENTRY_FORBIDDEN"));
-
-        verify(authorization, never()).decide(same(subject), eq(new AuthorizationService.Entry(detailEntryTarget)));
-    }
-
-    @Test
     void requiresServiceAndOrdinaryUserCredentials() throws Exception {
         var unauthenticated = post(WorkbenchPanelReadsController.PATH).contentType(MediaType.APPLICATION_JSON)
             .content("{\"kind\":\"locate\",\"entries\":[]}");

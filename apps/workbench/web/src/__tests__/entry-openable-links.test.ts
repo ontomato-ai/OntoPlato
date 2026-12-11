@@ -116,7 +116,13 @@ describe("shared entry link & display degradation when target entry cannot be op
           onNavigate,
         }),
       ]),
-      { openablePaths: ["/permissions/roles/detail"] },
+      {
+        openablePaths: ["/permissions/roles/detail"],
+        targets: {
+          [METRIC_VIEW]: "/ontology/assets/metrics/detail",
+          "platform:Role": "/permissions/roles/detail",
+        },
+      },
     );
     await nextTick();
 
@@ -137,7 +143,13 @@ describe("shared entry link & display degradation when target entry cannot be op
         h(ObjectRefCard, { reference: metricRef, appearance: "button", buttonLabel: "Open metric", onNavigate }),
         h(ObjectRefCard, { reference: roleRef, appearance: "card", onNavigate }),
       ]),
-      { openablePaths: ["/permissions/roles/detail"] },
+      {
+        openablePaths: ["/permissions/roles/detail"],
+        targets: {
+          [METRIC_VIEW]: "/ontology/assets/metrics/detail",
+          "platform:Role": "/permissions/roles/detail",
+        },
+      },
     );
     await nextTick();
 
@@ -211,7 +223,13 @@ describe("shared entry link & display degradation when target entry cannot be op
     document.body.append(container);
     const i18n = createI18n({ legacy: false, locale: "en", fallbackLocale: "en", messages: { en: publicEn } });
     const app = createApp({
-      render: () => h(PanelMember, { instance, member: "summary" }),
+      setup() {
+        provideEntryTargets({
+          [METRIC_VIEW]: "/ontology/assets/metrics/detail",
+          "platform:Role": "/permissions/roles/detail",
+        });
+        return () => h(PanelMember, { instance, member: "summary" });
+      },
     });
     app.use(i18n);
     app.use(ElementPlus);
@@ -322,7 +340,14 @@ describe("shared entry link & display degradation when target entry cannot be op
     document.body.append(container);
     const i18n = createI18n({ legacy: false, locale: "en", fallbackLocale: "en", messages: { en: publicEn } });
     const app = createApp({
-      render: () => h(PanelMember, { instance, member: "list", onNavigate }),
+      setup() {
+        provideEntryTargets({
+          [METRIC_VIEW]: "/ontology/assets/metrics/detail",
+          "platform:Role": "/permissions/roles/detail",
+          "platform:PermissionPolicy": "/permissions/policies/detail",
+        });
+        return () => h(PanelMember, { instance, member: "list", onNavigate });
+      },
     });
     app.use(i18n);
     app.use(ElementPlus);
@@ -612,7 +637,14 @@ describe("shared entry link & display degradation when target entry cannot be op
         onOpen: (target: ProductAssetGraphTarget) => opened.push(target),
         onNavigate: (target: ProductAssetGraphTarget) => navigated.push(target),
       }),
-      { openablePaths: ["/ontology/panels/detail"] },
+      {
+        openablePaths: ["/ontology/panels/detail"],
+        targets: {
+          "platform:Application": "/ontology/applications/detail",
+          [PRODUCT_PANEL]: "/ontology/panels/detail",
+          "platform:ProductProjection": "/ontology/projections/detail",
+        },
+      },
     );
     await nextTick();
 
@@ -644,5 +676,127 @@ describe("shared entry link & display degradation when target entry cannot be op
 
     pageNode.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     expect(opened).toHaveLength(2);
+  });
+
+  it("does not guess platform routes for unmapped references", async () => {
+    const onNavigate = vi.fn();
+    const canOpenCalls: string[] = [];
+    const metricRef = { kind: "reference" as const, className: METRIC_VIEW, primaryKey: "mv-1", label: "Revenue" };
+    const customerRef = { kind: "reference" as const, className: "Order", primaryKey: "ord-1", label: "Order #1" };
+    const container = document.createElement("div");
+    document.body.append(container);
+    const i18n = createI18n({ legacy: false, locale: "en", fallbackLocale: "en", messages: { en: publicEn } });
+    const app = createApp({
+      setup() {
+        provide(panelContextKey, {
+          navigate: vi.fn(async () => undefined),
+          canOpenEntry: (address: string) => {
+            canOpenCalls.push(address);
+            return false;
+          },
+          navigateBack: vi.fn(async () => undefined),
+          t: createPanelText({}, ref("en"), "en"),
+          notify: vi.fn(),
+          manifest: { state: {}, members: {} },
+        } as unknown as PanelContext);
+        return () => h("div", [
+          h(TypedValue, { value: metricRef, onNavigate }),
+          h(TypedValue, { value: customerRef, onNavigate }),
+        ]);
+      },
+    });
+    app.use(i18n);
+    app.use(ElementPlus);
+    app.mount(container);
+    cleanups.push(() => app.unmount());
+    await nextTick();
+
+    expect(canOpenCalls).toEqual([]);
+    const buttons = [...container.querySelectorAll<HTMLButtonElement>("button")];
+    expect(buttons.map((el) => el.textContent?.trim())).toEqual(["Revenue", "Order #1"]);
+  });
+
+  it("ObjectList gates declarative local rowActions with openEntryPath", async () => {
+    const allowed = ref(false);
+    const onRowAction = vi.fn();
+    const manifest: DirectPanelManifest = {
+      state: {},
+      members: {
+        panels: { target: { projectionId: "p-used-panels" } },
+      },
+    };
+    const projection: DirectProjection = {
+      id: "p-used-panels",
+      name: "Used Panels",
+      description: "",
+      domainId: "d",
+      ownerId: "o",
+      revision: 1,
+      createdAt: "",
+      updatedAt: "",
+      editable: false,
+      visibility: "domain",
+      componentId: "@ontomato/sdk:ObjectList",
+      inputs: {},
+      outputs: {},
+      data: { rows: { source: { type: { kind: "PlatformObjectType", id: OBJECT_TYPE } }, read: "list", params: {} } },
+      config: {
+        layout: "table",
+        searchable: false,
+        showFooter: false,
+        columns: [{ key: "label", label: "Panel" }],
+        rowActions: {
+          maxVisible: 1,
+          items: [
+            {
+              kind: "local",
+              id: "openPanel",
+              label: "Open panel",
+              openEntryPath: "/ontology/panels/detail",
+            },
+          ],
+        },
+      },
+    };
+    const instance = createDirectPanelInstance(manifest, {
+      pageKey: "entry-openable-local-row-action",
+      url: () => "/ontology/applications/detail",
+      label: () => "App Detail",
+      text: createPanelText({}, ref("en"), "en"),
+      ...noOperations,
+      readProjection: async () => projection,
+      read: async () => ({
+        status: "ready",
+        value: [
+          { primaryKey: "panel-1", className: PRODUCT_PANEL, label: "Overview", fields: {} },
+        ] as never,
+      }),
+      navigate: vi.fn(async () => undefined),
+      canOpenEntry: (address: string) => allowed.value && address.split("?", 1)[0] === "/ontology/panels/detail",
+    });
+    const container = document.createElement("div");
+    document.body.append(container);
+    const i18n = createI18n({ legacy: false, locale: "en", fallbackLocale: "en", messages: { en: publicEn } });
+    const app = createApp({
+      render: () => h(PanelMember, { instance, member: "panels", onRowAction }),
+    });
+    app.use(i18n);
+    app.use(ElementPlus);
+    app.mount(container);
+    cleanups.push(() => app.unmount());
+
+    await vi.waitFor(() => {
+      expect(container.querySelectorAll("tbody tr")).toHaveLength(1);
+    });
+    expect(container.textContent).not.toContain("Open panel");
+
+    allowed.value = true;
+    await nextTick();
+    const actionButton = [...container.querySelectorAll<HTMLButtonElement>("button")]
+      .find((el) => el.textContent?.trim() === "Open panel");
+    expect(actionButton).toBeTruthy();
+    actionButton!.click();
+    await nextTick();
+    expect(onRowAction).toHaveBeenCalledWith(expect.objectContaining({ id: "openPanel" }));
   });
 });

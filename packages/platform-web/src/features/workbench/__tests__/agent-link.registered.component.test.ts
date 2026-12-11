@@ -130,7 +130,7 @@ it("applies only the latest link while the registered directory is still loading
 });
 
 it("reports the directory owner's reason, retains the draft and retries on a later link", async () => {
-  let result: ProductPanelReadResponse = { status: "error", message: "Agent directory unavailable (503)" };
+  let result: ProductPanelReadResponse = { status: "error", error: { code: "DIRECTORY_UNAVAILABLE", message: "Agent directory unavailable (503)" } };
   const member = await mountRegisteredConsumer({
     query: { agentKind: "test-agent", prefill: "Keep my draft" },
     directory: () => result,

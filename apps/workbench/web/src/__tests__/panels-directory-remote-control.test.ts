@@ -798,6 +798,7 @@ async function mountPanelsApp(options: HarnessOptions = {}) {
       entry: { path: "/ontology", renderer: "panels" },
       scheduleAdapter: null,
       releaseId: null,
+      entryPaths: [catalogUse.path, detailUse.path, "/ontology/projections/detail", "/ontology/applications", "/ontology/applications/detail"],
       panelUses: [catalogUse, detailUse],
     },
   ];

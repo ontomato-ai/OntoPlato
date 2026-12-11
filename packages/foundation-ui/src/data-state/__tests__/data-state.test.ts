@@ -19,7 +19,7 @@ describe("DataState", () => {
     expect(show({ status: "loading" }).attributes("aria-busy")).toBe("true");
     expect(show({ status: "empty" }).text()).toBe("Nothing here");
     expect(show({ status: "forbidden" }).text()).toBe("No permission");
-    const error = show({ status: "error", message: "The task service did not answer" });
+    const error = show({ status: "error", error: { code: "TASK_SERVICE_UNAVAILABLE", message: "The task service did not answer" } });
     expect(error.find('[role="alert"]').text()).toBe("The task service did not answer");
     expect(error.find("button").exists()).toBe(false);
     for (const result of [{ status: "loading" }, { status: "empty" }, { status: "forbidden" }] as const)
@@ -28,7 +28,7 @@ describe("DataState", () => {
 
   it("offers to read a failed datum again when its state can", async () => {
     const retry = vi.fn();
-    const error = show({ status: "error", message: "The data could not be read", retry });
+    const error = show({ status: "error", error: { code: "READ_FAILED", message: "The data could not be read" }, retry });
     await error.find("button").trigger("click");
     expect(error.find("button").text()).toBe("Read again");
     expect(retry).toHaveBeenCalledTimes(1);

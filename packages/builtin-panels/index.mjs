@@ -4,16 +4,6 @@ import { fileURLToPath } from "node:url";
 
 export const BUILTIN_PANELS_ROOT = dirname(fileURLToPath(import.meta.url));
 
-export const BUILTIN_PANEL_DOMAINS = Object.freeze([
-  "ontology",
-  "governance",
-  "settings",
-  "ops",
-  "workspace",
-  "agents",
-  "schedules",
-]);
-
 /** Enumerate every built-in panel directory under a builtin-panels root (default: this package). */
 export function listBuiltinPanels(root = BUILTIN_PANELS_ROOT) {
   const panels = [];

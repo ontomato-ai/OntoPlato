@@ -42,7 +42,6 @@ class GovernedProductStore {
             VALUES (:domain, :kind, :id, :owner, :name, :status, :revision, CAST(:definition AS jsonb),
                     coalesce(:created, now()), coalesce(:updated, now()))
             """;
-    private static final String NAME_BUCKET = "CASE WHEN btrim(o.name) = '' THEN 1 ELSE 0 END";
 
     private final JdbcTemplate db;
     private final NamedParameterJdbcTemplate sql;
@@ -90,7 +89,7 @@ class GovernedProductStore {
     ListResult list(ListInput input) {
         if ((input.ids() != null && input.ids().isEmpty()) || (input.ownerIds() != null && input.ownerIds().isEmpty())
                 || (input.targetFilter() != null && input.targetFilter().targetIds().isEmpty())) {
-            return new ListResult(List.of(), 0, null);
+            return new ListResult(List.of(), 0);
         }
 
         var filters = new ArrayList<String>();
@@ -99,9 +98,6 @@ class GovernedProductStore {
         if (!input.allDomains()) filter(filters, values, "o.domain_id = :domain", "domain", input.domainId());
         filter(filters, values, "o.id IN (:ids)", "ids", input.ids());
         filter(filters, values, "o.owner_id IN (:owners)", "owners", input.ownerIds());
-        filter(filters, values, "o.status = :status", "status", input.status());
-        filter(filters, values, "(strpos(lower(o.name), lower(:query)) > 0 OR strpos(lower(o.id), lower(:query)) > 0)",
-                "query", input.query());
         if (input.targetFilter() != null) {
             var target = input.targetFilter();
             values.put("targetKind", target.targetKind().name());
@@ -116,55 +112,18 @@ class GovernedProductStore {
         }
         String where = "WHERE " + String.join(" AND ", filters);
         long total = sql.queryForObject("SELECT count(*)" + OBJECTS + where, values, Long.class);
-        if (total == 0) return new ListResult(List.of(), 0, null);
+        if (total == 0) return new ListResult(List.of(), 0);
 
-        boolean byName = input.sort() == Sort.name;
-        String key = byName ? "lower(o.name)" : "o.updated_at";
-        String order = byName ? NAME_BUCKET + " ASC, " + key + " ASC, o.id ASC" : key + " DESC, o.id DESC";
-        String domainColumn = input.allDomains() ? ", o.domain_id" : "";
-        String domainParam = input.allDomains() ? ", :cursorDomain" : "";
-        if (input.allDomains()) order += domainColumn + (byName ? " ASC" : " DESC");
-
-        if (input.cursor() != null) {
-            var cursor = input.cursor();
-            String cursorKey = cursor.key();
-            if (input.allDomains()) {
-                int split = cursorKey.indexOf('\n');
-                if (split <= 0) throw badRequest("Invalid cross-domain cursor.");
-                values.put("cursorDomain", cursorKey.substring(0, split));
-                cursorKey = cursorKey.substring(split + 1);
-            }
-            values.put("cursorKey", cursorKey);
-            values.put("cursorId", cursor.id());
-            where += byName
-                    ? " AND (" + NAME_BUCKET + ", lower(o.name), o.id" + domainColumn + ") > "
-                      + "(CASE WHEN btrim(:cursorKey) = '' THEN 1 ELSE 0 END, :cursorKey, :cursorId" + domainParam + ")"
-                    : " AND (o.updated_at, o.id" + domainColumn + ") < (CAST(:cursorKey AS timestamptz), :cursorId" + domainParam + ")";
-        }
+        String order = input.allDomains() ? "o.domain_id ASC, o.id ASC" : "o.id ASC";
         String page = "";
         if (input.limit() != null) {
-            values.put("limit", input.limit().longValue() + 1);
-            page += " LIMIT :limit";
+            values.put("limit", input.limit());
+            page = " LIMIT :limit";
         }
-        if (input.offset() != null) {
-            values.put("offset", input.offset());
-            page += " OFFSET :offset";
-        }
-        var rows = sql.query(select(input.includeDefinition(), input.includeReferences())
-                        .replace(METADATA, METADATA + ", " + key + "::text AS cursor_key")
-                        + where + " ORDER BY " + order + page,
-                values, (rs, row) -> new PageRow(mapper(input.includeDefinition(), input.includeReferences()).mapRow(rs, row),
-                        byName ? rs.getString("cursor_key") : rs.getObject("updated_at", OffsetDateTime.class).toInstant().toString()));
-        Cursor next = null;
-        if (input.limit() != null && rows.size() > input.limit()) {
-            rows = rows.subList(0, input.limit());
-            var last = rows.getLast();
-            next = new Cursor((input.allDomains() ? last.record().domainId() + "\n" : "") + last.key(), last.record().id());
-        }
-        return new ListResult(rows.stream().map(PageRow::record).toList(), total, next);
+        var rows = sql.query(select(input.includeDefinition(), input.includeReferences()) + where + " ORDER BY " + order + page,
+                values, mapper(input.includeDefinition(), input.includeReferences()));
+        return new ListResult(rows, total);
     }
-
-    private record PageRow(StoredRecord record, String key) {}
 
     record GraphRow(StoredRecord record, Boolean template) {}
 

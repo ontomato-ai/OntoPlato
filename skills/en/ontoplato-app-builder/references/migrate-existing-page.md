@@ -77,7 +77,7 @@ Apply [standard](standard.md) 3.1 rule 2 in three kinds:
 
 ## 7. Application entries, admission, and frame
 
-- **Entries (`application.json`)**: the app ID starts with `app-`, and entry paths sit under `/applications/<app-id>/`. Every entry has `names`; a detail entry kept out of the menu sets `inMenu: false` and declares `detailOf` pointing to its owning list entry in the same application. Write entry fields, menu and admission by [Application source](../GUIDE.md#application-source); the first publish's `initialOpenEntryIds` lists only grantable (non-detail) entries. Build cross-entry URLs with `panelAddress(DETAIL_PATH, { selected: ref.primaryKey })` from `@ontomato/sdk/panel`.
+- **Entries (`application.json`)**: the app ID starts with `app-`, and entry paths sit under `/applications/<app-id>/`. Every entry has `names`; a detail entry kept out of the menu sets `inMenu: false`. Write entry fields, menu and admission by [Application source](../GUIDE.md#application-source); a detail entry with `inMenu: false` must also be listed in the first publish's `initialOpenEntryIds`. Build cross-entry URLs with `panelAddress(DETAIL_PATH, { selected: ref.primaryKey })` from `@ontomato/sdk/panel`.
 - **Frame panel**: omit for the platform's default app menu; author a custom frame only when entries share frame-level state (deep-linkable frame state appears as `frame.<name>` in URLs). Frames are omitted beside conversations.
 
 ---

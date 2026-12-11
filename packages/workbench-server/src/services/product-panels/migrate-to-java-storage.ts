@@ -7,7 +7,6 @@ import type {
 import { productPanelInputSchema, productProjectionInputSchema } from "@ontomato/contracts/product-panels";
 import { BUILTIN_PRODUCT_ID_PREFIX } from "@ontomato/contracts/product-record-id";
 import {
-  extractDomainComponentReferenceEdges,
   extractObjectDetailReferenceEdges,
   extractPanelReferenceEdges,
   extractProjectionReferenceEdges,
@@ -140,14 +139,16 @@ function validateAndBuildItem(
   if (reason !== undefined) {
     const entry: CorruptedMigrationItem = { domainId: row.domain_id, kind, id: row.id, reason };
     corruptedItems.push(entry);
-    logger.warn("Preserving damaged stored product record verbatim during migration to Java storage", entry);
+    logger.warn(
+      `Preserving damaged stored product record verbatim during migration to Java storage domainId=${entry.domainId} kind=${entry.kind} id=${entry.id} reason=${entry.reason}`,
+    );
   }
 
   const references = kind === "PANEL"
     ? extractPanelReferenceEdges(definition)
     : kind === "PROJECTION"
       ? extractProjectionReferenceEdges(definition)
-      : extractDomainComponentReferenceEdges(definition);
+      : [];
 
   return {
     domainId: row.domain_id,
@@ -178,7 +179,9 @@ function buildObjectDetailItem(
       reason: "Stored object detail mapping has an empty class_name or panel_id.",
     };
     corruptedItems.push(entry);
-    logger.warn("Preserving damaged object detail mapping verbatim during migration to Java storage", entry);
+    logger.warn(
+      `Preserving damaged object detail mapping verbatim during migration to Java storage domainId=${entry.domainId} id=${entry.id} reason=${entry.reason}`,
+    );
   }
   const timestamp = toIsoTimestamp(row.updated_at);
   return {
@@ -246,9 +249,9 @@ export async function migrateProductObjectsToJavaStorage(
   await client.query("SELECT pg_advisory_lock(hashtext($1::text))", [PRODUCT_STORAGE_MIGRATION_LOCK_KEY]);
   try {
     if (await isMigrationApplied(client)) {
-      logger.debug("Product object migration to Java storage already applied; skipping", {
-        version: PRODUCT_STORAGE_MIGRATION_VERSION,
-      });
+      logger.debug(
+        `Product object migration to Java storage already applied; skipping version=${PRODUCT_STORAGE_MIGRATION_VERSION}`,
+      );
       return {
         skipped: true,
         total: 0,
@@ -358,22 +361,13 @@ export async function migrateProductObjectsToJavaStorage(
       corruptedItems,
     };
 
-    const logPayload = {
-      version: PRODUCT_STORAGE_MIGRATION_VERSION,
-      total: summary.total,
-      countsByKind: summary.countsByKind,
-      inserted: summary.inserted,
-      skippedExisting: summary.skippedExisting,
-      skippedBuiltinPrefixCount: summary.skippedBuiltinPrefixCount,
-      skippedMissingDomainsCount: summary.skippedMissingDomains.length,
-      skippedMissingDomains: summary.skippedMissingDomains,
-      corruptedCount: summary.corruptedItems.length,
-      corruptedItems: summary.corruptedItems,
-    };
+    const summaryText = `version=${PRODUCT_STORAGE_MIGRATION_VERSION} total=${summary.total} panels=${summary.countsByKind.PANEL} projections=${summary.countsByKind.PROJECTION} components=${summary.countsByKind.COMPONENT} objectDetails=${summary.countsByKind.OBJECT_DETAIL} inserted=${summary.inserted} skippedExisting=${summary.skippedExisting} skippedBuiltinPrefix=${summary.skippedBuiltinPrefixCount} skippedMissingDomains=${summary.skippedMissingDomains.length} corrupted=${summary.corruptedItems.length}`;
     if (summary.corruptedItems.length > 0) {
-      logger.warn("Migrated governed product objects to Java unified storage with damaged stored records preserved", logPayload);
+      logger.warn(
+        `Migrated governed product objects to Java unified storage with damaged stored records preserved ${summaryText}`,
+      );
     } else {
-      logger.info("Migrated governed product objects to Java unified storage", logPayload);
+      logger.info(`Migrated governed product objects to Java unified storage ${summaryText}`);
     }
     return summary;
   } finally {

@@ -410,7 +410,7 @@ it.each([
         const cursor = body.runtimeParams?.cursor === "older" ? "older" : null;
         const firstAttempt = !historyReads.includes(cursor);
         historyReads.push(cursor);
-        if (firstAttempt) return Response.json({ status: "error", message: "Run records unavailable" });
+        if (firstAttempt) return Response.json({ status: "error", error: { code: "PANEL_READ_FAILED", message: "Run records unavailable" } });
         return Response.json({
           status: "ready",
           value: { rows: [toRunRecord(cursor ? olderRun : run)], ...(cursor ? {} : { nextCursor: "older" }) },

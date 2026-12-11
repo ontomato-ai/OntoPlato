@@ -13,6 +13,8 @@ import {
   AGENT_SESSION,
   APPLICATION,
   APPLICATION_CREATE_DRAFT,
+  APPLICATION_IMPORT_PACKAGE,
+  APPLICATION_EXPORT_PACKAGE,
   APPLICATION_DELETE_DRAFT,
   APPLICATION_PUBLISH_BUILDER_SOURCE,
   APPLICATION_RESTORE_SOURCE_COMMIT,
@@ -67,6 +69,8 @@ const use = panelUse(
 const applicationTypeEntry = platformTypeTableEntrySchema.parse({
   ...platformObjectTypes[APPLICATION],
   operations: [
+    { id: APPLICATION_IMPORT_PACKAGE, kind: "action", effect: "write", batch: false, inputSchema: { type: "object", properties: { file: { type: "object" } }, required: ["file"] }, target: { source: "none" }, uploads: [{ input: "/file", accept: [{ mime: "application/zip", extension: ".zip" }], maxBytes: 20 * 1024 * 1024 }] },
+    { id: APPLICATION_EXPORT_PACKAGE, kind: "action", effect: "read", batch: false, inputSchema: { type: "object" }, target: { source: "input", input: "target" } },
     { id: APPLICATION_DELETE_DRAFT, kind: "action", effect: "write", batch: false, inputSchema: { type: "object" }, target: { source: "input", input: "target" } },
     { id: "applications.delete", kind: "action", effect: "write", batch: false, inputSchema: { type: "object" }, target: { source: "input", input: "target" } },
     { id: APPLICATION_SYNC_BUILDER_SOURCE, kind: "action", effect: "write", batch: false, inputSchema: { type: "object" }, target: { source: "input", input: "target" } },
@@ -1191,7 +1195,7 @@ describe("builtin-product-app-builder three-column panel", () => {
         if (member === "project") {
           const targetKey = (body.inputs?.target as { primaryKey?: string } | undefined)?.primaryKey;
           if (targetKey !== "app-orders") {
-            return Response.json({ status: "error", message: "Application not found" });
+            return Response.json({ status: "error", error: { code: "PANEL_READ_FAILED", message: "Application not found" } });
           }
           return Response.json({
             status: "ready",

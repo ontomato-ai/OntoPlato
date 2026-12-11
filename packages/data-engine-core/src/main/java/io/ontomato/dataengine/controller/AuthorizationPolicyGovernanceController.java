@@ -137,12 +137,8 @@ public class AuthorizationPolicyGovernanceController {
             throw badRequest(copy.get("panels.governance.policy.error.grantInputsRequired"));
 
         var domainId = ctx.identity().domainId();
-        var detailEntries = catalog.detailEntryIds(domainId);
         var entries = input.entryIds().stream().map(id -> {
             if (blank(id)) throw badRequest(copy.get("panels.governance.policy.error.entryIdRequired"));
-            if (detailEntries.contains(id.trim())) {
-                throw badRequest("Detail entry '" + id.trim() + "' follows its owning list entry and cannot be granted independently.");
-            }
             return new ObjectTarget(domainId, Kind.ENTRY, id);
         }).distinct().toList();
         var grants = input.acceptedObjects().stream().map(item -> {
@@ -153,11 +149,8 @@ public class AuthorizationPolicyGovernanceController {
         if (entries.isEmpty() && blank(input.requireGrantedEntryId())) {
             throw badRequest(copy.get("panels.governance.policy.error.entryIdRequired"));
         }
-        String requiredEntryId = blank(input.requireGrantedEntryId()) ? null : input.requireGrantedEntryId().trim();
-        if (requiredEntryId != null && detailEntries.contains(requiredEntryId)) {
-            throw badRequest("Detail entry '" + requiredEntryId + "' follows its owning list entry and cannot be granted independently.");
-        }
-        policies.grantEntries(ctx, policyId, entries, grants, requiredEntryId, copy);
+        policies.grantEntries(ctx, policyId, entries, grants,
+                blank(input.requireGrantedEntryId()) ? null : input.requireGrantedEntryId().trim(), copy);
         return new GrantEntriesResult(policyId, entries.size(), grants.size());
     }
 
@@ -195,21 +188,12 @@ public class AuthorizationPolicyGovernanceController {
         return R.ok(matches);
     }
 
-    /** Returns every declared detail entry ({@code appId/useId}) visible in {@code domainId} from the catalog owner. */
-    public Set<String> detailEntryIds(String domainId) {
-        return catalog.detailEntryIds(domainId);
-    }
-
     @PostMapping("/graph-facts")
     public GraphFacts graphFacts(HttpServletRequest request) {
         var domainId = actor(request).domainId();
         var copy = copy(request);
         var vocab = ObjectPermissionVocabulary.describe(copy);
-        var detailEntries = catalog.detailEntryIds(domainId);
-        var rawGrants = store.domainObjectGrants(domainId).stream()
-                .filter(grant -> grant.target().kind() != Kind.ENTRY || !detailEntries.contains(grant.target().id()))
-                .toList();
-        var policyGrants = unifiedPolicyGrantFacts(rawGrants, copy);
+        var policyGrants = unifiedPolicyGrantFacts(store.domainObjectGrants(domainId), copy);
         return new GraphFacts(store.domainRolePolicies(domainId), store.domainPolicy(domainId).policyId(),
                 store.domainObjectPolicyNames(domainId), store.domainRoleNames(domainId),
                 vocab.kindLabels(), vocab.verbLabels(), vocab.scopeLabels(),
@@ -282,11 +266,8 @@ public class AuthorizationPolicyGovernanceController {
             var scope = OntologyNeighborScope.parse(parameters, "platform:PermissionPolicy", "platform:Application");
             var domain = subject.identity().domainId();
             var copy = GovernancePanelCopy.of(org.springframework.context.i18n.LocaleContextHolder.getLocale().toLanguageTag());
-            var detailEntries = catalog.detailEntryIds(domain);
-            var grants = (scope.outgoing() ? store.policyEntryGrants(domain, scope.centerId())
-                    : store.applicationEntryGrants(domain, scope.centerId())).stream()
-                    .filter(grant -> grant.target().kind() != Kind.ENTRY || !detailEntries.contains(grant.target().id()))
-                    .toList();
+            var grants = scope.outgoing() ? store.policyEntryGrants(domain, scope.centerId())
+                    : store.applicationEntryGrants(domain, scope.centerId());
             return unifiedPolicyGrantFacts(grants, copy);
         });
     }

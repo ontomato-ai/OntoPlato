@@ -878,7 +878,7 @@ function resolvedRowActionsFor(row: PlatformObjectRecord): readonly ResolvedRowA
     // A failed operations read is not the owner refusing the operation: the action stays, disabled, saying why. Only
     // an owner's explicit per-row refusal is hidden by `hideWhenUnavailable`.
     const operations = operationsState.value;
-    const readFailure = operations.status === "error" && availability?.available !== false ? operations.message : undefined;
+    const readFailure = operations.status === "error" && availability?.available !== false ? (operations.error.message || operations.error.code) : undefined;
     const unavailable = readFailure !== undefined || (availability ? !availability.available : !descriptor);
     if (unavailable && item.hideWhenUnavailable && readFailure === undefined) continue;
     const reason = readFailure

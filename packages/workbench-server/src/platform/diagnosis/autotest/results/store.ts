@@ -69,7 +69,7 @@ export function saveRunMeta(meta: RunMeta, schedule?: ScheduledRunSource): void 
   ensureDir(dir);
   const source = schedule ?? readStoredRun(meta.runId)?.schedule;
   atomicWriteJson(path.join(dir, "run.json"), { ...meta, ...(source ? { schedule: source } : {}) });
-  logger.debug("Run meta saved", { runId: meta.runId, status: meta.status });
+  logger.debug(`Run meta saved runId=${meta.runId} status=${meta.status}`);
 }
 
 function readStoredRun(runId: string): (RunMeta & { schedule?: ScheduledRunSource }) | null {
@@ -123,13 +123,9 @@ export function settleStaleRunMeta(meta: RunMeta): RunMeta {
   };
 
   saveRunMeta(settled);
-  logger.warn("Stale run meta settled", {
-    runId: meta.runId,
-    previousStatus: meta.status,
-    finalStatus,
-    resultCount: results.length,
-    total,
-  });
+  logger.warn(
+    `Stale run meta settled runId=${meta.runId} previousStatus=${meta.status} finalStatus=${finalStatus} resultCount=${results.length} total=${total}`,
+  );
   return settled;
 }
 
@@ -171,11 +167,13 @@ export function deleteRun(runId: string): boolean {
 
   try {
     fs.rmSync(dir, { recursive: true, force: true });
-    logger.info("Run deleted", { runId });
+    logger.info(`Run deleted runId=${runId}`);
     return true;
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    logger.error("Failed to delete run", { runId, error: msg });
+    logger.error(
+      `Failed to delete run runId=${runId}`,
+      error instanceof Error ? error : new Error(String(error)),
+    );
     return false;
   }
 }
@@ -188,7 +186,7 @@ export function saveCaseResults(runId: string, results: CaseResult[]): void {
   const dir = runDir(runId);
   ensureDir(dir);
   atomicWriteJson(path.join(dir, "results.json"), results);
-  logger.debug("Case results saved", { runId, count: results.length });
+  logger.debug(`Case results saved runId=${runId} count=${results.length}`);
 }
 
 export function loadCaseResults(runId: string): CaseResult[] {

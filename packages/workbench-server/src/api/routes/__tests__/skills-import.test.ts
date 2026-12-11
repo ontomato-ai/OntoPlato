@@ -9,7 +9,7 @@ vi.mock("../../../i18n", () => ({ t: (key: string) => key, tApp: (key: string) =
 vi.mock("../../../services/assistant/definitions", () => ({ filterReadableAgentDefinitions: vi.fn() }));
 vi.mock("../../../services/skills/skill-manager", () => ({
   skillManager: { importSkill: vi.fn(async () => {
-    throw new HttpError(409, "Skill already exists: example", "SKILL_EXISTS", { skillId: "example" });
+    throw new HttpError(409, "Skill already exists: example", "SKILL_EXISTS", undefined, { params: { skillId: "example" } });
   }) },
 }));
 
@@ -25,7 +25,7 @@ it("returns the conflicting skill ID through the import HTTP boundary", async ()
     body.append("file", new Blob(["fixture"]), "skill.zip");
     const response = await fetch(`http://127.0.0.1:${address.port}/import`, { method: "POST", body });
     expect(response.status).toBe(409);
-    expect(await response.json()).toMatchObject({ code: "SKILL_EXISTS", details: { skillId: "example" } });
+    expect(await response.json()).toMatchObject({ success: false, error: { code: "SKILL_EXISTS", params: { skillId: "example" } } });
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }

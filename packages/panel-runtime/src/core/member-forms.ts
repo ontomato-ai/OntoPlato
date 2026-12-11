@@ -100,7 +100,7 @@ export function formSave(
 /** A datum the owner did not answer with a value: no permission, or the reason it could not be read. */
 export class MemberDataUnavailable extends Error {
   constructor(readonly state: Exclude<MemberDataState, { status: "ready" }>) {
-    super(state.status === "error" ? state.message : state.status);
+    super(state.status === "error" ? (state.error.message ?? state.error.code) : state.status);
     this.name = "MemberDataUnavailable";
   }
 }

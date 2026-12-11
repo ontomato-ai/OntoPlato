@@ -87,7 +87,7 @@ vi.mock("../../../utils/backend-client", async original => {
         const domainId = String(body.domainId ?? "");
         const allDomains = Boolean(body.allDomains);
         const kind = body.kind as "PANEL" | "PROJECTION" | "OBJECT_DETAIL" | "COMPONENT";
-        if (kind !== "PANEL" && kind !== "PROJECTION") return { text: JSON.stringify({ items: [], total: 0, nextCursor: null }) };
+        if (kind !== "PANEL" && kind !== "PROJECTION") return { text: JSON.stringify({ items: [], total: 0 }) };
         const prefix = kind === "PANEL" ? "panel:" : "projection:";
         const ids = body.ids as string[] | undefined;
         const ownerIds = body.ownerIds as string[] | undefined;
@@ -99,7 +99,7 @@ vi.mock("../../../utils/backend-client", async original => {
           if (ownerIds && !ownerIds.includes(row.ownerId ?? "")) continue;
           items.push(toStorageRecord(kind, row));
         }
-        return { text: JSON.stringify({ items, total: items.length, nextCursor: null }) };
+        return { text: JSON.stringify({ items, total: items.length }) };
       }
       if (endpoint === "product-storage-upsert") {
         const domainId = String(body.domainId);

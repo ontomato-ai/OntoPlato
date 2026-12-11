@@ -1,4 +1,9 @@
 export const zhTW = {
+  "panels.appBuilder.packageNoDependencies": "無",
+  "panels.appBuilder.exportPackage": "匯出應用程式套件",
+  "panels.appBuilder.importPackage": "匯入應用程式套件",
+  "panels.appBuilder.packageImported": "已匯入為獨立草稿，請核對相依項目並預覽後發布。",
+  "panels.appBuilder.packageImportImpact": "將「{name}」匯入為新的私人草稿，不修改既有應用程式、業務資料或授權。發布前請核對目標環境中的 {count} 項外部相依項目：{dependencies}",
   "dashboard.createDataForbidden": "你沒有建立此儀表板所需資料物件的權限，請聯絡管理員。",
   "dashboard.datasetSourceUnavailable": "此圖表引用的原始資料集無法使用或驗證。請讓智慧助理重新查詢資料後再加入儀表板。",
   "panels.agentDefinition.actionCreationName": "Action 對話建立",

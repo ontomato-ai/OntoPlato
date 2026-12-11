@@ -135,5 +135,5 @@ it("reads the existing ordered attribute refusals using validated composite keys
     .rejects.toThrow();
   await expect(refusalsOf(action(DELETE_ATTRIBUTE), [attribute],
     () => ({ status: "error", code: "OWNER_FAILURE", error: "Failed" })))
-    .rejects.toMatchObject({ response: { status: "error", code: "OWNER_FAILURE" } });
+    .rejects.toMatchObject({ response: { status: "error", error: { code: "OWNER_FAILURE" } } });
 });

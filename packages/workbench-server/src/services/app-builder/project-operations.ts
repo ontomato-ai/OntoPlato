@@ -2,7 +2,7 @@ import { z } from "zod";
 import { initialEntryOpeningResultSchema } from "@ontomato/contracts/entry-dependencies";
 import { panelFormSaveInputSchema } from "@ontomato/contracts/panel-projection";
 import {
-  APPLICATION, APPLICATION_CREATE_DRAFT, APPLICATION_DELETE_DRAFT, APPLICATION_PUBLISH_BUILDER_SOURCE,
+  APPLICATION, APPLICATION_EXPORT_PACKAGE, APPLICATION_IMPORT_PACKAGE, APPLICATION_CREATE_DRAFT, APPLICATION_DELETE_DRAFT, APPLICATION_PUBLISH_BUILDER_SOURCE,
   APPLICATION_RESTORE_SOURCE_COMMIT, APPLICATION_ROLLBACK_BUILDER_RELEASE, APPLICATION_SYNC_BUILDER_SOURCE,
   APPLICATION_UPDATE_BUILDER_META,
 } from "@ontomato/contracts/platform-object-types";
@@ -16,7 +16,7 @@ import {
   selectedTargetSchema,
   targetIdentity,
 } from "../product-panels/local-operations";
-import type { PanelRecordTarget, PanelWriteServerOperation } from "../product-panels/server-operations";
+import type { PanelOperationHost, PanelRecordTarget, PanelServerOperation } from "../product-panels/server-operations";
 import {
   builderApplicationLabel,
   builderAvailabilities,
@@ -28,6 +28,14 @@ import {
   releaseInput,
 } from "./project-operation-calls";
 
+import { panelDownloadReceiptSchema } from "@ontomato/contracts/panel-download";
+import { panelFileInputSchema } from "@ontomato/contracts/panel-upload";
+import { tForLocale } from "../../i18n";
+import { exportBuilderPackage, importBuilderPackage, inspectBuilderPackage } from "./package-service";
+import type { PanelUploadedFile } from "../product-panels/upload-store";
+
+const importPackageInput = z.object({ file: panelFileInputSchema }).strict();
+const importPackageResult = z.object({ appId: z.string(), name: z.string(), dependencyCount: z.number() }).strict();
 const empty = z.object({}).strict();
 const appIdSchema = z.string().min(1).max(128);
 const selectedAppTarget = selectedTargetSchema(APPLICATION, appIdSchema);
@@ -47,7 +55,32 @@ const syncResult = z.object({
 
 const invalidRequestRefusal = codeRefusal("INVALID_REQUEST");
 
-export const builderProjectOperations: readonly PanelWriteServerOperation[] = [
+export const builderProjectOperations: readonly PanelServerOperation[] = [
+  {
+    handlerRef: APPLICATION_EXPORT_PACKAGE, binding: { kind: "PlatformOperation", id: APPLICATION_EXPORT_PACKAGE },
+    labelKey: "panels.appBuilder.exportPackage", kind: "action", effect: "read", batch: false,
+    target: { source: "input", input: "app" }, targetType: APPLICATION, targetSchema: selectedAppTarget,
+    inputSchema: empty, resultSchema: panelDownloadReceiptSchema,
+    execute({ executor }, call) { return exportBuilderPackage(executor.owner, executor.credentials, (call.target as PanelRecordTarget).primaryKey); },
+  },
+  {
+    handlerRef: APPLICATION_IMPORT_PACKAGE, binding: { kind: "PlatformOperation", id: APPLICATION_IMPORT_PACKAGE },
+    labelKey: "panels.appBuilder.importPackage", kind: "action", effect: "write", batch: false,
+    targetType: APPLICATION, targetSchema: z.null(), inputSchema: importPackageInput, resultSchema: importPackageResult,
+    uploads: [{ input: "/file", accept: [{ mime: "application/zip", extension: ".zip" }], maxBytes: 20 * 1024 * 1024 }],
+    inspectImpact: inspectImpact(APPLICATION_IMPORT_PACKAGE, async ({ initiator, locale }, [call]) => {
+      const inspected = await inspectBuilderPackage(initiator.owner, initiator.credentials, (call.input.file as PanelUploadedFile).bytes);
+      const dependencies = inspected.dependencyChecks.map(item => `${item.kind}: ${item.id} [${item.state}]`).join("; ") || tForLocale(locale, "panels.appBuilder.packageNoDependencies");
+      return { summary: tForLocale(locale, "panels.appBuilder.packageImportImpact", { name: inspected.manifest.name, count: inspected.dependencies.length, dependencies }), total: 1, objects: [] };
+    }),
+    execute(host: PanelOperationHost, _target: null, input: Record<string, unknown>) {
+      return runWithHttpRefusal(async () => {
+        const data = importPackageResult.parse(await importBuilderPackage(host.executor.owner, host.executor.credentials, (input.file as PanelUploadedFile).bytes));
+        const created = { objectType: APPLICATION, primaryKey: data.appId };
+        return { kind: "success", data, created, affected: { objects: [created], objectTypes: [APPLICATION] }, message: tForLocale(host.locale, "panels.appBuilder.packageImported") };
+      }, codeRefusal("APPLICATION_PACKAGE_INVALID"));
+    },
+  },
   {
     handlerRef: APPLICATION_CREATE_DRAFT,
     binding: { kind: "PlatformOperation", id: APPLICATION_CREATE_DRAFT },

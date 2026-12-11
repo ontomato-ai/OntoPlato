@@ -367,7 +367,7 @@ final class WorkbenchPanelReads {
                 ? changed()
                 : failed(Status.EMPTY, "PANEL_ENTRY_NOT_FOUND", "Panel entry not found"));
         }
-        var target = ApplicationCatalog.entryAuthorizationTarget(subject.identity().domainId(), current.applicationId(), current.use());
+        var target = ApplicationCatalog.entryTarget(subject.identity().domainId(), current.applicationId(), current.use().id());
         var entry = placements.entryDecisions().computeIfAbsent(target, key -> authorization.decide(subject, new Entry(key)));
         if (!entry.allowed()) return new EntryAdmission(null, failed(Status.FORBIDDEN, entry.code(), entry.reason()));
         return new EntryAdmission(current, null);
