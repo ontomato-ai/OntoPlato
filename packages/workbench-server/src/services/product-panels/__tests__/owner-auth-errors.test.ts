@@ -61,7 +61,7 @@ it("keeps an ownerReceipt HTTP 403 as a structured refusal by default", async ()
     inputSchema: { type: "object" }, resultSchema: { type: "object" },
     request: { path, response: "ownerReceipt", body: "input" },
   };
-  const action = declaredServerOperation(operation, { operations: [operation], text: () => "Operate" }, {});
+  const action = declaredServerOperation(operation, { operations: [operation], text: () => "Operate" });
   if (action.kind !== "action" || action.effect !== "write" || action.batch || action.targetInput !== undefined) throw new Error("Expected single write");
   const refusal = { kind: "refusal", code: "DENIED", message: "Operation denied" };
   expect(await action.execute(hostWith(async () => Response.json(refusal, { status: 403 })), null, {}, "intent"))
@@ -75,7 +75,7 @@ it("preserves the Java PlatformErrorBody management refusal on ownerReceipt and 
     inputSchema: { type: "object" }, resultSchema: { type: "object" },
     request: { path, response: "ownerReceipt", body: "input" },
   };
-  const action = declaredServerOperation(operation, { operations: [operation], text: () => "Operate" }, {});
+  const action = declaredServerOperation(operation, { operations: [operation], text: () => "Operate" });
   if (action.kind !== "action" || action.effect !== "write" || action.batch || action.targetInput !== undefined) {
     throw new Error("Expected single write");
   }

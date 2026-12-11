@@ -40,10 +40,11 @@ import {
 import { withoutPanelSecretDelivery } from "@ontomato/contracts/panel-agent";
 import { panelSchemaSecretPaths, splitPanelSecrets } from "@ontomato/contracts/panel-secrets";
 import { platformTypeEntries } from "../../product-panels/type-table";
-import { describeServerOperation, registeredPanelOperation, type PanelOperationHost, type PanelServerOperation } from "../../product-panels/server-operations";
+import { describeServerOperation, panelServerOperationLabel, registeredPanelOperation, type PanelOperationHost, type PanelServerOperation } from "../../product-panels/server-operations";
 import { ready, refusalsOf } from "../../product-panels/__tests__/availability-fixture";
 import { ownerOperationCatalog } from "../../product-panels/owner-operation-catalog";
-import { governanceCompositeReads } from "../composite-operation-reads";
+import { governanceCompositeReadOperations } from "../composite-operation-reads";
+import { governanceCompositeWriteOperations } from "../object-permission-reads";
 
 
 const GOVERNANCE_TYPES = [
@@ -116,13 +117,14 @@ describe("governance platform type declarations and registry", () => {
     }
     const types = new Set<string>(GOVERNANCE_TYPES);
     const declared = ownerOperationCatalog.operations.filter(op => types.has(op.objectType));
-    expect(declared.map(op => op.id).sort()).toEqual(ops.map(op => op.handlerRef).sort());
-    const computations = declared.flatMap(op => op.special ? [op.special] : []);
-    expect(computations.map(op => op.implementation).sort()).toEqual(Object.keys(governanceCompositeReads).sort());
-    for (const computation of computations) expect(computation.reason.trim()).toBeTruthy();
-    for (const op of declared) {
+    const compositeIds = [
+      ...governanceCompositeReadOperations.map(op => op.handlerRef),
+      ...governanceCompositeWriteOperations.map(op => op.handlerRef),
+    ];
+    expect([...declared.map(op => op.id), ...compositeIds].sort()).toEqual(ops.map(op => op.handlerRef).sort());
+    for (const op of ops) {
       for (const locale of ["ar", "de", "en", "fr", "it", "ja", "zh-CN", "zh-TW"] as const)
-        expect(ownerOperationCatalog.locales[locale][op.labelKey], `missing ${locale} owner label: ${op.id}`).toBeTruthy();
+        expect(panelServerOperationLabel(op, locale), `missing ${locale} owner label: ${op.handlerRef}`).toBeTruthy();
     }
   });
 });

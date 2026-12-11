@@ -35,7 +35,7 @@ function metricTrial(kind: "markdown" | "json") {
   const operation = declaredServerOperation(declaration, {
     operations: [declaration],
     text: (_, key) => key === declaration.request?.failureKey ? fallbackMessage : key,
-  }, {});
+  });
   if (operation.effect !== "read") throw new Error("The trial must be a read operation");
   return operation;
 }

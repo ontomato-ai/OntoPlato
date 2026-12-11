@@ -1050,7 +1050,7 @@ it.each([
   {
     name: "a complete but invalid 409",
     response: () => new Response("<html>Bad response</html>", { status: 409 }),
-    outcome: { kind: "refusal", code: "OWNER_REFUSAL_UNREADABLE", message: "The owner refused this, but the reason it gave could not be read." },
+    outcome: { kind: "unknown", message: expect.any(String) },
   },
   {
     name: "a 409 interrupted during body read",

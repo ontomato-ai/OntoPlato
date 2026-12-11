@@ -1,7 +1,6 @@
 import type { panelOwnerReceiptSchema } from "@ontomato/contracts/panel-agent";
 import { getDefaultLocale, getLocale, resolveLocale } from "../../i18n";
-import type { PanelOperationHost, PanelRecordTarget } from "./server-operations";
-import type { RuntimeJsonObject, RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
+import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelOperationDeclaration, PanelReadOperationSectionDeclaration } from "@ontomato/contracts/panel-operations";
 import type { z } from "zod";
 import type { OwnerAuthErrorPolicy } from "./data-query-operations";
@@ -28,7 +27,6 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   objectType: string;
   labelKey: string;
   requestErrorKey?: string;
-  call?: { name: string; refusalCode?: string; response?: "ownerReceipt" };
   targetKey?: { format: "uuid" } | { const: string } | { maxLength: number };
   targetLabelKey?: string;
   trimInput?: readonly string[];
@@ -49,7 +47,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     | { kind: "refusal" | "decision"; read: string }
     | { kind: "refusals"; read: string; parameters?: "primaryKeys"; primaryKeyParts?: number }
     | { kind: "conclusions"; read: string; missing: MissingOwnerObject };
-  record?: OwnerReadRequest & { body?: "call"; labelField?: string; missing?: MissingOwnerObject; allowEmptyLabel?: boolean };
+  record?: OwnerReadRequest & { labelField?: string; missing?: MissingOwnerObject; allowEmptyLabel?: boolean };
   doneKey?: string;
   fields?: Record<string, { titleKey: string; descriptionKey?: string; format?: string }>;
   impact?: ImpactFailure & (
@@ -69,7 +67,6 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   );
   request?: {
     path: string;
-    transport?: "productOwner";
     body?: "input" | "call";
     validationErrorStatus?: 400;
     dataSchema?: RuntimeJsonObject;
@@ -115,8 +112,6 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     | { objectTypes: string[]; objects: AffectedIdentity[] }
     | { objectTypes?: never; objects?: never }
   );
-  /** The owning service supplies a composite result when it needs facts outside the Java owner. */
-  special?: { implementation: string; reason: string };
 }
 
 export type OperationText = (locale: string | undefined, key: string, params?: Record<string, unknown>) => string;
@@ -134,21 +129,10 @@ export function catalogTextFor(locales: Record<string, Record<string, string>>):
 }
 
 export type PanelOwnerReceipt = z.infer<typeof panelOwnerReceiptSchema>;
-// The declaration supplies the validated target for the named composite write.
-type RecordCall = {
-  call(host: PanelOperationHost, target: PanelRecordTarget | null, input: Record<string, unknown>,
-    intentId: string, confirmation?: { basis?: RuntimeJsonValue; option?: boolean },
-  ): Promise<void | RuntimeJsonObject | PanelOwnerReceipt>;
-}["call"];
-
-export interface OwnerOperationCalls {
-  writes: Record<string, RecordCall>;
-}
 
 export interface OperationOwner {
   operations: readonly DeclaredOperation[];
   text: OperationText;
-  calls?: OwnerOperationCalls;
 }
 
-export type BoundOperation = DeclaredOperation & Pick<OperationOwner, "text" | "calls">;
+export type BoundOperation = DeclaredOperation & Pick<OperationOwner, "text">;

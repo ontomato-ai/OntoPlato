@@ -15,11 +15,7 @@ import io.ontomato.dataengine.applications.ApplicationController.CatalogueFormTa
 import io.ontomato.dataengine.applications.ApplicationController.IdentityUpdate;
 import io.ontomato.dataengine.applications.ApplicationController.PanelRegistration;
 import io.ontomato.dataengine.core.bean.User;
-import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.Declaration;
-import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.LabelSource;
 import io.ontomato.dataengine.service.FormFields;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -40,62 +36,11 @@ public final class ApplicationPanelOperations {
     private static final String COPY = "panels.productCatalog.";
     private static final String BUNDLE = "application_panel_operations";
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final JsonNode SCHEMAS = schemas();
     private static final Pattern POINTER = Pattern.compile("^(?:/(?:[^~/]|~[01])*)+$");
     private static final Set<String> SINGLE_ENTRY_FIELDS = Set.of("id", "pageKey", "panelId", "path", "groupKey", "inputs", "defaultAgent");
     private static final Set<String> ENTRY_FIELDS = Set.of("entry", "panelUses", "framePanelId", "theme", "delivery");
 
     private ApplicationPanelOperations() {}
-
-    public static List<Declaration> declarations() {
-        var labels = new LabelSource(BUNDLE, "");
-        var save = operation(TYPE + ".save", "save")
-            .fluentPut("kind", "form.save").fluentPut("target", of("source", "draft")).fluentPut("create", true)
-            .fluentPut("permission", List.of("domain application creation", "APPLICATION:EDIT"))
-            .fluentPut("resultSchema", SCHEMAS.get("savedId"))
-            .fluentPut("result", of("fields", List.of("id"), "objectTypes", List.of(TYPE),
-                "objects", List.of(of("from", "data.id", "objectType", TYPE)),
-                "created", of("from", "data.createdId", "objectType", TYPE, "optional", true)));
-        var delete = operation("applications.delete", "delete");
-        delete.put("special", of("implementation", "deletePublishedApplication",
-            "reason", "Workbench owns the visible panel and projection candidates and builder source. It inspects them as the reader and uses only the confirmed candidates after removing the published application and project."));
-        return List.of(save, operation("applications.addEntry", "addEntry"), operation("applications.updateEntry", "updateEntry"),
-            operation("applications.deleteEntry", "deleteEntry"), delete)
-            .stream().map(operation -> new Declaration(operation, labels)).toList();
-    }
-
-    private static JSONObject operation(String id, String name) {
-        var op = of("id", id, "objectType", TYPE, "kind", "action", "effect", "write", "batch", false,
-            "target", of("source", "input", "input", "application"), "labelKey", COPY + "applicationOperation." + name,
-            "permission", "APPLICATION:EDIT", "inputSchema", inputSchema(name), "resultSchema", SCHEMAS.get("delete"),
-            "special", of("implementation", "applicationPanelWrite",
-                "reason", "Workbench validates panel wiring, entry inputs, default agents, assets, and initial entry candidates locally before committing the prepared application registration to Java."),
-            "result", of("objectTypes", List.of(TYPE), "objects", List.of(of("from", "target"))));
-        if (!"save".equals(name)) op.put("record", of("path", ROUTE + "/" + name + "/label", "body", "call",
-            "httpErrors", "ownerRead", "failureCode", "APPLICATION_NOT_FOUND", "failureKey", COPY + "application.availabilityUnavailable"));
-        return op;
-    }
-
-    private static JsonNode inputSchema(String name) {
-        if (!"updateEntry".equals(name)) return SCHEMAS.get(name);
-        ObjectNode schema = SCHEMAS.get("deleteEntry").deepCopy();
-        ObjectNode entry = SCHEMAS.at("/addEntry/properties/entry").deepCopy();
-        var id = JSON.createObjectNode().put("$ref", "#/properties/entryId");
-        var fields = (ObjectNode) entry.get("properties");
-        for (var field : List.of("id", "pageKey", "panelId")) fields.set(field, id);
-        ((ObjectNode) fields.at("/inputs/additionalProperties/anyOf/0/properties")).set("frameState", id);
-        ((ObjectNode) schema.get("properties")).set("entry", entry);
-        ((ArrayNode) schema.get("required")).add("entry");
-        return schema;
-    }
-
-    private static JsonNode schemas() {
-        try (var input = ApplicationPanelOperations.class.getResourceAsStream("/application_panel_operation_schemas.json")) {
-            return JSON.readTree(input);
-        } catch (IOException error) {
-            throw new UncheckedIOException(error);
-        }
-    }
 
     private static String text(Locale locale, String key) {
         return ResourceBundle.getBundle(BUNDLE, locale,

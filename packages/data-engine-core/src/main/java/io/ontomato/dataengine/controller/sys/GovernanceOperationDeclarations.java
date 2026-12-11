@@ -31,21 +31,6 @@ public final class GovernanceOperationDeclarations {
     private static final Owner MEMBERSHIP = new Owner("OrgMembership", "orgMembership", "org-memberships", "ORG_MEMBERSHIP");
     private static final Owner POSITION = new Owner("OrgPosition", "orgPosition", "org-positions", "ORG_POSITION");
     private static final Owner GRANT = new Owner("OrgGrant", "orgGrant", "org-grants", "ORG_GRANT");
-    private static final List<String> POLICY_DEPENDENTS = types(POLICY, ROLE, MEMBER);
-    private static final List<String> OBJECT_PERMISSION_DEPENDENTS = List.of(
-            "platform:PermissionPolicy",
-            "platform:Role",
-            "platform:User",
-            "platform:ProductPanel",
-            "platform:ProductProjection",
-            "platform:SDKComponent",
-            "platform:AgentDefinition",
-            "platform:MetricView",
-            "platform:Function",
-            "platform:Action",
-            "platform:Workflow",
-            "platform:Trigger",
-            "platform:Application");
     private static final List<String> ATTRIBUTE_DEPENDENTS = types(ATTRIBUTE, POLICY, MEMBER);
 
     private GovernanceOperationDeclarations() {}
@@ -103,15 +88,7 @@ public final class GovernanceOperationDeclarations {
                         .fluentPut("doneKey", MEMBER.label("apiKeyRevoked"))
                         .fluentPut("impact", impact("revokeUserApiKeyImpact"))
                         .fluentPut("availability", availability("refusals", "operationRefusals")),
-                issueKeys,
-                special(MEMBER, "users.accessContext", "member",
-                        List.of(AuthorizationPolicies.READ, UserController.Operations.READ, RoleController.Operations.READ),
-                        schema(of("inspectingPolicyId", ID)),
-                        "Java authorization owns entry roots and policy change admission; the Java member, role and policy directories own the member-role and role-policy assignments and names that Workbench joins to build the member access options."),
-                special(MEMBER, "users.inspectAccess", "member", AuthorizationPolicies.READ, inspectAccess(false),
-                        "Java authorization owns entry roots, workflow action references and effective-access decisions; Workbench owns object-detail mappings, panel dependencies, product catalog labels and distribution facts used to construct and present the decision."),
-                policyWrite(MEMBER, "users.grantAccess", NO_TARGET, policyGrantInput(true),
-                        policyCounts("grantedEntryCount", "grantedObjectCount"), "entries:grant", "input.policyId"));
+                issueKeys);
     }
 
     private static List<JSONObject> attributes() {
@@ -139,30 +116,11 @@ public final class GovernanceOperationDeclarations {
     }
 
     private static List<JSONObject> policies() {
-        var policySave = save(POLICY, AuthorizationPolicies.CHANGE, POLICY_DEPENDENTS);
-        policySave.remove("request");
-        policySave.put("call", of("name", "permissionPolicies.save", "response", "ownerReceipt"));
         return List.of(
-                policySave,
                 delete(POLICY, "permissionPolicies.delete", "policy", AuthorizationPolicies.CHANGE, "delete",
                         "PERMISSION_POLICY_DELETE_FAILED", "deleteRecord", "deleted",
                         impact("deletePermissionPolicyImpact"), types(POLICY, ROLE))
-                        .fluentPut("availability", availability("refusal", "deleteRefusal")),
-                action(POLICY, "permissionPolicies.fillEntryGaps", target("policy"), AuthorizationPolicies.CHANGE,
-                        fillEntryGapsInput(), fillEntryGapsResult())
-                        .fluentPut("record", record(POLICY))
-                        .fluentPut("call", of("name", "permissionPolicies.fillEntryGaps",
-                                "refusalCode", "POLICY_GRANT_WRITE_REFUSED"))
-                        .fluentPut("result", result(POLICY_DEPENDENTS, identity(TARGET_ID, POLICY))
-                                .fluentPut("fields", List.of("policyId", "entryId", "grantedObjectCount"))),
-                action(POLICY, "permissionPolicies.changeObjectPermission", NO_TARGET, AuthorizationPolicies.CHANGE,
-                        changeObjectPermissionInput(), changeObjectPermissionResult())
-                        .fluentPut("call", of("name", "permissionPolicies.changeObjectPermission",
-                                "refusalCode", "OBJECT_PERMISSION_CHANGE_REFUSED"))
-                        .fluentPut("result", result(OBJECT_PERMISSION_DEPENDENTS, identity("data.policyId", POLICY))
-                                .fluentPut("fields", List.of("kind", "id", "policyId", "action", "changed"))),
-                special(POLICY, "permissionPolicies.inspectAccess", "policy", AuthorizationPolicies.READ, inspectAccess(true),
-                        "Java authorization owns the selected policy's entry roots, workflow action references and effective-access decisions; Workbench owns object-detail mappings, panel dependencies, product catalog labels and distribution facts used to construct and present the decision."));
+                        .fluentPut("availability", availability("refusal", "deleteRefusal")));
     }
 
     private static List<JSONObject> organization() {
@@ -233,25 +191,6 @@ public final class GovernanceOperationDeclarations {
                 .fluentPut("availability", availability("refusal", "assignRefusal"));
     }
 
-    private static JSONObject policyWrite(Owner owner, String id, JSONObject target, JSONObject inputSchema,
-            JSONObject resultSchema, String endpoint, String policySource) {
-        var request = request("/authorization/policies/" + endpoint, "POLICY_GRANT_WRITE_REFUSED", "ownerRequestFailed")
-                .fluentPut("transport", "productOwner");
-        var declaration = action(owner, id, target, AuthorizationPolicies.CHANGE, inputSchema, resultSchema)
-                .fluentPut("request", request)
-                .fluentPut("result", result(POLICY_DEPENDENTS, identity(policySource, POLICY))
-                        .fluentPut("fields", resultSchema.get("required")));
-        if (TARGET_ID.equals(policySource)) {
-            request.put("targetField", "policyId");
-            declaration.put("record", record(POLICY));
-        }
-        return declaration;
-    }
-
-    private static JSONObject policyCounts(String entryCount, String objectCount) {
-        return schema(of("policyId", ID, entryCount, COUNT, objectCount, COUNT), "policyId", entryCount, objectCount);
-    }
-
     private static JSONObject delete(Owner owner, String id, String input, String permission,
             String endpoint, String failureCode, String failure, String done, JSONObject impact,
             List<String> types, JSONObject... related) {
@@ -277,12 +216,6 @@ public final class GovernanceOperationDeclarations {
                 .fluentPut("record", record(owner))
                 .fluentPut("request", request(owner.path(endpoint), failureCode, failure).fluentPut("targetField", "id"))
                 .fluentPut("result", result);
-    }
-
-    private static JSONObject special(Owner owner, String id, String input, Object permission,
-            JSONObject inputSchema, String reason) {
-        return operation(owner, id, "action", "read", target(input), permission, inputSchema, JSON_RESULT)
-                .fluentPut("special", of("implementation", id, "reason", reason));
     }
 
     private static JSONObject action(Owner owner, String id, JSONObject target, String permission,

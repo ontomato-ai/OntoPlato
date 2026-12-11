@@ -1,27 +1,24 @@
 import Ajv from "ajv";
 import { panelOwnerReceiptSchema, panelSecretDeliverySchema, type PanelOperationOutcome } from "@ontomato/contracts/panel-agent";
 import { z } from "zod";
-import { runtimeIdSchema, runtimeJsonObjectSchema, runtimeTimestampSchema, type RuntimeJsonObject, type RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
-import { panelFormTargetSchema, panelObjectIdentitySchema, panelOperationUnavailableSchema, type PanelOperationCall } from "@ontomato/contracts/panel-manifest";
+import { runtimeIdSchema, runtimeJsonObjectSchema, runtimeTimestampSchema, type RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
+import { panelFormTargetSchema, panelObjectIdentitySchema, panelOperationUnavailableSchema } from "@ontomato/contracts/panel-manifest";
 import { DATA_QUERY_GATEWAY } from "@ontomato/contracts/panel-client-requests";
 import {
   panelOperationImpactSchema, panelOwnerOperationDescriptorSchema, type panelReadOperationJsonResultSchema, type PanelOperationImpact,
 } from "@ontomato/contracts/panel-operations";
 import { readPanelUploadInput, writePanelUploadInput, type PanelFileInput } from "@ontomato/contracts/panel-upload";
 import { operationAcceptsTargetType, panelFormDescriptionSchema } from "@ontomato/contracts/panel-projection";
-import { backendPost } from "../../utils/backend-client";
 import { normalizeErrorBody } from "../../utils/error-normalizer";
-import { config } from "../../config/application";
 import { HttpError } from "../../utils/errors";
 import { objectDecisionSchema } from "../product-governance/authorization";
-import { productDefinitionOwnerHeaders } from "../product-governance/service-authentication";
 import { pollReExplainJob, reExplainResultSchema } from "../metric-function/re-explain-job";
 import { ownerCodeRead, ownerEnvelopeSchema, ownerPost, ownerReadPost, ownerWriteFailure, refusalRead, requestOwnerPost, valuesForTarget } from "./data-query-operations";
-import type { AffectedIdentity, BoundOperation, DeclaredOperation, OperationOwner, OwnerReadRequest, PanelOwnerReceipt } from "./owner-operation";
+import type { AffectedIdentity, BoundOperation, DeclaredOperation, OperationOwner, OwnerReadRequest } from "./owner-operation";
 import { readyPayload } from "./registered-data-read";
 import type { PanelUploadedFile } from "./upload-store";
 import type {
-  PanelBatchCalls, PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelOperationInputForm, PanelOperationTarget, PanelOwnerImpact,
+  PanelBatchCalls, PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelOperationInputForm, PanelOperationTarget,
   PanelReadServerOperation, PanelRecordTarget, PanelServerOperation, SinglePanelOperationOutcome,
 } from "./server-operations";
 
@@ -161,19 +158,10 @@ function readDeclaredOwner(operation: BoundOperation, host: PanelOperationHost, 
   });
 }
 
-async function targetLabel(operation: BoundOperation, host: PanelOperationHost, target: PanelRecordTarget, input?: Record<string, unknown>) {
+async function targetLabel(operation: BoundOperation, host: PanelOperationHost, target: PanelRecordTarget) {
   if (operation.targetLabelKey) return operation.text(host.locale, operation.targetLabelKey);
   const record = operation.record!;
-  const data = record.body === "call"
-    ? await readDeclaredOwner(operation, {
-        ...host,
-        request: (path, init) => {
-          const headers = new Headers(init.headers);
-          headers.set("Accept-Language", host.locale ?? "en");
-          return host.request(path, { ...init, headers }, "initiator");
-        },
-      }, record, { target, input: input ?? {} })
-    : await readDeclaredOwner(operation, host, record, { id: target.primaryKey });
+  const data = await readDeclaredOwner(operation, host, record, { id: target.primaryKey });
   if (data == null && record.missing) throw new HttpError(404, operation.text(host.locale, record.missing.reasonKey), record.missing.code);
   const field = record.labelField ?? "label";
   const labelSchema = record.allowEmptyLabel ? z.string() : z.string().min(1);
@@ -218,7 +206,7 @@ function declaredImpact(operation: BoundOperation): PanelImpactInspector | undef
       const objects = await Promise.all(calls.flatMap(call => {
         if (call.target?.kind !== "object") return [];
         const { objectType, primaryKey } = call.target;
-        return [targetLabel(operation, host, call.target, call.input).then(label => ({ target: { objectType, primaryKey }, label }))];
+        return [targetLabel(operation, host, call.target).then(label => ({ target: { objectType, primaryKey }, label }))];
       }));
       let summaryKey = impact.summaryKey;
       let params: Record<string, unknown> = {};
@@ -322,29 +310,6 @@ function success(operation: BoundOperation, host: PanelOperationHost, context: R
 }
 
 export type DeclaredWriteOutcome = Extract<SinglePanelOperationOutcome, { kind: "success" | "refusal" | "failure" }>;
-
-export function ownerReceiptOutcome(
-  operation: BoundOperation,
-  host: PanelOperationHost,
-  target: PanelOperationTarget | null,
-  input: Record<string, unknown>,
-  receipt: PanelOwnerReceipt,
-): DeclaredWriteOutcome {
-  if (receipt.kind !== "success") {
-    const acknowledgement = receipt.savedFields && Object.keys(receipt.savedFields).length > 0;
-    const objectTypes = operation.result?.objectTypes;
-    if (acknowledgement && target?.kind === "object" && objectTypes !== undefined) {
-      const affected = {
-        objects: [{ objectType: target.objectType, primaryKey: target.primaryKey }],
-        objectTypes,
-      };
-      return { ...receipt, affected };
-    }
-    return receipt;
-  }
-  const outcome = success(operation, host, { target, input, data: receipt.data });
-  return receipt.message === undefined ? outcome : { ...outcome, message: receipt.message };
-}
 
 async function readOwnerReceipt(response: Response) {
   const body: unknown = await response.json();
@@ -474,73 +439,55 @@ function declaredGroupedWrite(operation: BoundOperation, resultSchema: z.ZodType
 
 /** The direct settings route also projects the owner's transport status onto its public HTTP response. */
 export async function executeDeclaredWrite(operation: BoundOperation, host: PanelOperationHost, target: PanelOperationTarget | null,
-  input: Record<string, unknown>, resultSchema: z.ZodTypeAny, option?: boolean, intentId?: string,
-  basis?: RuntimeJsonValue): Promise<{ outcome: DeclaredWriteOutcome; ownerStatus?: unknown }> {
+  input: Record<string, unknown>, resultSchema: z.ZodTypeAny, option?: boolean, intentId?: string): Promise<{ outcome: DeclaredWriteOutcome; ownerStatus?: unknown }> {
   let data: RuntimeJsonObject;
   let message: string | undefined;
-  const refusalCode = operation.call?.refusalCode ?? (operation.request?.transport === "productOwner" ? operation.request.failureCode : undefined);
   try {
-    if (operation.call) {
-      const receipt = await operation.calls!.writes[operation.call.name](host, target as PanelRecordTarget | null, input, intentId!,
-        basis !== undefined || option !== undefined ? { basis, option } : undefined);
-      if (operation.call.response === "ownerReceipt") {
-        const response = receipt as PanelOwnerReceipt;
-        if (response.kind !== "success") return { outcome: response };
-        ({ data, message } = response);
-      } else {
-        data = operation.result!.value ?? (receipt as RuntimeJsonObject);
+    const request = operation.request!;
+    const body = bodyFor(operation, host.locale, target, { ...request.inputDefaults, ...input });
+    if (request.optionField && option !== undefined) body[request.optionField] = option;
+    if (request.response === "ownerReceipt") {
+      const response = await requestOwnerPost(host, request.path, body, {
+        authErrors: request.authErrors,
+        headers: intentId ? { "Idempotency-Key": intentId } : undefined,
+      });
+      const receipt = await readOwnerReceipt(response);
+      if (receipt.kind !== "success") {
+        const acknowledgement = receipt.savedFields && Object.keys(receipt.savedFields).length > 0;
+        const objectTypes = operation.result?.objectTypes;
+        if (acknowledgement && target?.kind === "object" && objectTypes !== undefined) {
+          const affected = {
+            objects: [{ objectType: target.objectType, primaryKey: target.primaryKey }],
+            objectTypes,
+          };
+          return { outcome: { ...receipt, affected }, ownerStatus: response.status };
+        }
+        return { outcome: receipt, ownerStatus: response.status };
       }
+      if (!response.ok) throw new HttpError(response.status, "An unsuccessful owner response carried a success receipt", "OWNER_UNAVAILABLE");
+      ({ data, message } = receipt);
     } else {
-      const request = operation.request!;
-      const body = bodyFor(operation, host.locale, target, { ...request.inputDefaults, ...input });
-      if (request.optionField && option !== undefined) body[request.optionField] = option;
-      if (request.response === "ownerReceipt") {
-        const response = await requestOwnerPost(host, request.path, body, {
-          authErrors: request.authErrors,
-          headers: intentId ? { "Idempotency-Key": intentId } : undefined,
+      const transport = request.multipart ? multipartBody(body, request.multipart) : body;
+      if (transport === undefined) {
+        const { code, messageKey } = request.multipart!.invalidJson;
+        return { outcome: { kind: "refusal", code, message: operation.text(host.locale, messageKey) } };
+      }
+      const envelope = await postDeclaredEnvelope(operation, host, transport, intentId);
+      if (!envelope.success) return {
+        outcome: ownerWriteFailure(envelope, request.failureCode!, operation.text(host.locale, request.failureKey!)),
+        ownerStatus: envelope.status,
+      };
+      data = operation.result!.value ?? runtimeJsonObjectSchema.parse(operation.kind === "form.save" ? envelope.data : envelope.data ?? {});
+      if (request.job === "reExplain") {
+        const { timeout, failed, interrupted, preferTargetFailure } = request.jobErrors!;
+        const job = await pollReExplainJob(host, reExplainResultSchema.parse(data), {
+          ...(preferTargetFailure && { targetPrimaryKey: (target as PanelRecordTarget).primaryKey }),
+          timeoutCode: timeout.code, timeoutMessage: operation.text(host.locale, timeout.messageKey),
+          failedCode: failed.code, failedMessage: operation.text(host.locale, failed.messageKey),
+          interruptedCode: interrupted.code, interruptedMessage: operation.text(host.locale, interrupted.messageKey),
         });
-        const receipt = await readOwnerReceipt(response);
-        if (receipt.kind !== "success") {
-          const acknowledgement = receipt.savedFields && Object.keys(receipt.savedFields).length > 0;
-          const objectTypes = operation.result?.objectTypes;
-          if (acknowledgement && target?.kind === "object" && objectTypes !== undefined) {
-            const affected = {
-              objects: [{ objectType: target.objectType, primaryKey: target.primaryKey }],
-              objectTypes,
-            };
-            return { outcome: { ...receipt, affected }, ownerStatus: response.status };
-          }
-          return { outcome: receipt, ownerStatus: response.status };
-        }
-        if (!response.ok) throw new HttpError(response.status, "An unsuccessful owner response carried a success receipt", "OWNER_UNAVAILABLE");
-        ({ data, message } = receipt);
-      } else if (request.transport === "productOwner") {
-        const response = await backendPost(operation.id, config.dataQuery.baseUrl + request.path, body,
-          { headers: productDefinitionOwnerHeaders(host.executor.credentials), retries: 1 });
-        data = runtimeJsonObjectSchema.parse(JSON.parse(response.text));
-      } else {
-        const transport = request.multipart ? multipartBody(body, request.multipart) : body;
-        if (transport === undefined) {
-          const { code, messageKey } = request.multipart!.invalidJson;
-          return { outcome: { kind: "refusal", code, message: operation.text(host.locale, messageKey) } };
-        }
-        const envelope = await postDeclaredEnvelope(operation, host, transport, intentId);
-        if (!envelope.success) return {
-          outcome: ownerWriteFailure(envelope, request.failureCode!, operation.text(host.locale, request.failureKey!)),
-          ownerStatus: envelope.status,
-        };
-        data = operation.result!.value ?? runtimeJsonObjectSchema.parse(operation.kind === "form.save" ? envelope.data : envelope.data ?? {});
-        if (request.job === "reExplain") {
-          const { timeout, failed, interrupted, preferTargetFailure } = request.jobErrors!;
-          const job = await pollReExplainJob(host, reExplainResultSchema.parse(data), {
-            ...(preferTargetFailure && { targetPrimaryKey: (target as PanelRecordTarget).primaryKey }),
-            timeoutCode: timeout.code, timeoutMessage: operation.text(host.locale, timeout.messageKey),
-            failedCode: failed.code, failedMessage: operation.text(host.locale, failed.messageKey),
-            interruptedCode: interrupted.code, interruptedMessage: operation.text(host.locale, interrupted.messageKey),
-          });
-          if (job.kind === "failure") return { outcome: job };
-          data = job.data;
-        }
+        if (job.kind === "failure") return { outcome: job };
+        data = job.data;
       }
     }
   } catch (error) {
@@ -552,7 +499,6 @@ export async function executeDeclaredWrite(operation: BoundOperation, host: Pane
     if (httpRefusal && error.status === httpRefusal.status) return {
       outcome: { kind: "refusal", code: httpRefusal.code, message: operation.text(host.locale, httpRefusal.messageKey) },
     };
-    if (refusalCode) return { outcome: { kind: "refusal", code: error.code ?? refusalCode, message: error.message } };
     throw error;
   }
   const outcome = success(operation, host, { target, input, data });
@@ -588,28 +534,6 @@ function fixedInputForm(operation: BoundOperation): PanelOperationInputForm {
   };
 }
 
-export type SpecialWrite =
-  | {
-      availability: PanelOperationAvailability;
-      inspect(host: PanelOperationHost, calls: readonly PanelOperationCall[]): Promise<PanelOwnerImpact>;
-      execute(host: PanelOperationHost, target: PanelRecordTarget, basis?: RuntimeJsonValue, option?: boolean): Promise<DeclaredWriteOutcome>;
-    }
-  | {
-      availability?: PanelOperationAvailability;
-      inspect?(host: PanelOperationHost, calls: readonly PanelOperationCall[]): Promise<PanelOwnerImpact>;
-      executeOperation(
-        operation: BoundOperation,
-        host: PanelOperationHost,
-        target: PanelOperationTarget | null,
-        input: Record<string, unknown>,
-        intentId: string,
-        basis?: RuntimeJsonValue,
-        option?: boolean,
-      ): Promise<DeclaredWriteOutcome>;
-    };
-
-export type SpecialRead = (host: PanelOperationHost, id: string, input: RuntimeJsonObject) => Promise<RuntimeJsonObject>;
-
 function fieldDescription(operation: BoundOperation, locale?: string): RuntimeJsonObject {
   const { $schema: _dialect, properties, ...shape } = operation.localInputSchema ?? operation.inputSchema;
   const fields = Object.entries(properties as Record<string, RuntimeJsonObject>).map(([name, property]) => {
@@ -624,8 +548,8 @@ function fieldDescription(operation: BoundOperation, locale?: string): RuntimeJs
   return { ...shape, properties: Object.fromEntries(fields) };
 }
 
-export function declaredServerOperation(declaration: DeclaredOperation, owner: OperationOwner, specialReads: Record<string, SpecialRead>, specialWrites: ReadonlyMap<string, SpecialWrite> = new Map()): PanelServerOperation {
-  const operation: BoundOperation = { ...declaration, text: owner.text, calls: owner.calls };
+export function declaredServerOperation(declaration: DeclaredOperation, owner: OperationOwner): PanelServerOperation {
+  const operation: BoundOperation = { ...declaration, text: owner.text };
   const declaredInputSchema = () => {
     const validator = objectValidator(operation.inputSchema);
     const normalized = operation.trimInput
@@ -642,10 +566,6 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
   const selectedTarget = z.object({
     kind: z.literal("object"), objectType: z.literal(operation.objectType), primaryKey,
   }).strict();
-  const special = operation.effect === "write" && operation.special
-    ? specialWrites.get(operation.special.implementation) : undefined;
-  if (operation.effect === "write" && operation.special && !special)
-    throw new Error(`Unknown special write implementation: ${operation.special.implementation}`);
   const base = {
     handlerRef: operation.id, labelKey: operation.labelKey, declared: operation,
     targetType: operation.objectType, secretFields: operation.secretFields,
@@ -653,7 +573,7 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
       ? { kind: "PlatformObjectType" as const, id: operation.objectType }
       : { kind: "PlatformOperation" as const, id: operation.id },
     managementPermissions: managementPermissions(operation.permission),
-    availability: special?.availability ?? declaredAvailability(operation),
+    availability: declaredAvailability(operation),
     inputForm: operation.inputForm ? declaredInputForm(operation) : undefined,
     ...(operation.fields && { describeLocalInputSchema: (locale?: string) => fieldDescription(operation, locale) }),
   };
@@ -705,16 +625,12 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
     return {
       ...read, resultSchema: readResult,
       async execute(host, call) {
-        let value: RuntimeJsonObject;
-        if (operation.special) value = await specialReads[operation.special.implementation](host, (call.target as PanelRecordTarget).primaryKey, call.input);
-        else {
-          const request = operation.request!;
-          const response = await ownerPost(host, request.path, bodyFor(operation, host.locale, call.target ?? null, call.input),
-            ownerEnvelopeSchema, operation.requestErrorKey && operation.text(host.locale, operation.requestErrorKey, { path: request.path }),
-            undefined, request.authErrors);
-          if (!response.success) throw new HttpError(422, response.message ?? operation.text(host.locale, request.failureKey!), request.failureCode);
-          value = ownerData.parse(response.data);
-        }
+        const request = operation.request!;
+        const response = await ownerPost(host, request.path, bodyFor(operation, host.locale, call.target ?? null, call.input),
+          ownerEnvelopeSchema, operation.requestErrorKey && operation.text(host.locale, operation.requestErrorKey, { path: request.path }),
+          undefined, request.authErrors);
+        if (!response.success) throw new HttpError(422, response.message ?? operation.text(host.locale, request.failureKey!), request.failureCode);
+        const value = ownerData.parse(response.data);
         return readResult.parse({ kind: "json", value });
       },
     } satisfies PanelReadServerOperation;
@@ -722,25 +638,16 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
   const inputSchema = declaredInputSchema();
   const uploads = operation.kind === "action" && !operation.batch ? operation.uploads : undefined;
   const resultSchema = objectValidator(operation.resultSchema);
-  const execute = async (host: PanelOperationHost, target: PanelOperationTarget | null, input: Record<string, unknown>,
-    intentId: string, basis?: RuntimeJsonValue, option?: boolean) => {
-    if (special) {
-      const outcome = "executeOperation" in special
-        ? await special.executeOperation(operation, host, target, input, intentId, basis, option)
-        : await special.execute(host, target as PanelRecordTarget, basis, option);
-      if (outcome.kind === "success") resultSchema.parse(outcome.data);
-      return outcome;
-    }
-    return runWrite(host, target, input, intentId, option, basis);
-  };
   const runWrite = async (host: PanelOperationHost, target: PanelOperationTarget | null, input: Record<string, unknown>,
-    intentId: string, option?: boolean, basis?: RuntimeJsonValue) => {
+    intentId: string, option?: boolean) => {
     const normalized = operation.trimInput ? normalizeInput(input as RuntimeJsonObject, operation.trimInput) : input;
-    return (await executeDeclaredWrite(operation, host, target, normalized, resultSchema, option, intentId, basis)).outcome;
+    return (await executeDeclaredWrite(operation, host, target, normalized, resultSchema, option, intentId)).outcome;
   };
+  const execute = (host: PanelOperationHost, target: PanelOperationTarget | null, input: Record<string, unknown>,
+    intentId: string, _basis?: unknown, option?: boolean) => runWrite(host, target, input, intentId, option);
   const write = {
     ...base, inputSchema, resultSchema, effect: "write" as const,
-    inspectImpact: special?.inspect ? { handlerRef: `${operation.id}.inspect-impact`, inspect: special.inspect } : declaredImpact(operation),
+    inspectImpact: declaredImpact(operation),
     execute,
   };
   if (operation.kind === "form.save") {
@@ -761,7 +668,7 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
         target => operationAcceptsTargetType(target.objectType, undefined, operation.targetTypes),
       ),
     } : { targetType: operation.objectType, targetSchema: selectedTarget }),
-    targetLabel: (host: PanelOperationHost, target: PanelRecordTarget, input?: Record<string, unknown>) => targetLabel(operation, host, target, input),
+    targetLabel: (host: PanelOperationHost, target: PanelRecordTarget) => targetLabel(operation, host, target),
     ...(operation.doneKey && { done: (host: PanelOperationHost, name: string) => operation.text(host.locale, operation.doneKey!, { name }) }),
   };
   if (!operation.batch) return { ...action, batch: false, uploads };

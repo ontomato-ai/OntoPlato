@@ -84,7 +84,7 @@ describe("declared operation target keys", () => {
     inputSchema: { type: "object" }, resultSchema: { type: "object" },
   };
   const compile = (operation: DeclaredOperation) =>
-    declaredServerOperation(operation, { operations: [operation], text: (_locale, key) => key }, {});
+    declaredServerOperation(operation, { operations: [operation], text: (_locale, key) => key });
   const target = (objectType: string, primaryKey: string) => ({ kind: "object", objectType, primaryKey });
 
   it("applies the same literal primary key to each supported target type", () => {
