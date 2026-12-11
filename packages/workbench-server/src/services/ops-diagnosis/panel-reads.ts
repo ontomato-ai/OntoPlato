@@ -224,15 +224,11 @@ export function turnEvidenceReads(owner: ProductOwner, locale: string | undefine
       }
       const turns = await assistantStore.turns(session.id);
       if (turns.length === 0) return [];
+      const runs = await new RuntimeClient(domainId).runMessages(turns.map((turn) => turn.id));
       const questions = new Map<string, string>();
-      try {
-        const runs = await new RuntimeClient(domainId).runMessages(turns.map((turn) => turn.id));
-        for (const run of runs) {
-          const text = questionText(run.messages).replace(/\s+/g, " ").trim();
-          if (text) questions.set(run.runId, text);
-        }
-      } catch {
-        // Runtime history may be unavailable or pruned for older runs; still list the session's turns.
+      for (const run of runs) {
+        const text = questionText(run.messages).replace(/\s+/g, " ").trim();
+        if (text) questions.set(run.runId, text);
       }
       return [...turns]
         .sort((a, b) => b.request_seq - a.request_seq)
@@ -245,7 +241,7 @@ export function turnEvidenceReads(owner: ProductOwner, locale: string | undefine
             ? localizedStatusLabel(status, locale)
             : diagnosisOperationText(locale, "panels.ops.turnEvidence.notCollected");
           const tone = collected ? statusTone(status) : "info";
-          const question = questions.get(turn.id) || existing?.question?.replace(/\s+/g, " ").trim() || turnKey;
+          const question = questions.get(turn.id) ?? "";
           return {
             className: TURN_EVIDENCE,
             primaryKey: turnKey,

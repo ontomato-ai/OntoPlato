@@ -1,4 +1,5 @@
 import type { CaseSet, CaseSetListItem, TestCase } from "@ontomato/contracts/autotest";
+import { createPlatformErrorBody, type ErrorBodyParams, type PlatformErrorBody } from "@ontomato/contracts/error-body";
 /**
  * CaseSet file-based repository.
  *
@@ -11,10 +12,58 @@ import type { CaseSet, CaseSetListItem, TestCase } from "@ontomato/contracts/aut
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { tForLocale } from "../../../../i18n";
 import { createLogger } from "../../../../logging/logger";
 import { autotestConfig } from "../config";
 
-export class InvalidCaseSetImport extends Error {}
+export type CaseSetImportErrorCode =
+  | "CASE_SET_IMPORT_CSV_UNTERMINATED_QUOTE"
+  | "CASE_SET_IMPORT_CSV_MISSING_ROWS"
+  | "CASE_SET_IMPORT_CSV_MISSING_QUESTION_COLUMN"
+  | "CASE_SET_IMPORT_EMPTY_CONTENT"
+  | "CASE_SET_IMPORT_INVALID_JSON"
+  | "CASE_SET_IMPORT_INVALID_SHAPE"
+  | "CASE_SET_IMPORT_TOO_MANY_CASES"
+  | "CASE_SET_IMPORT_NO_VALID_CASES";
+
+const CASE_SET_IMPORT_ERROR_KEYS: Readonly<Record<CaseSetImportErrorCode, string>> = {
+  CASE_SET_IMPORT_CSV_UNTERMINATED_QUOTE: "panels.ops.caseSets.importErrors.csvUnterminatedQuote",
+  CASE_SET_IMPORT_CSV_MISSING_ROWS: "panels.ops.caseSets.importErrors.csvMissingRows",
+  CASE_SET_IMPORT_CSV_MISSING_QUESTION_COLUMN: "panels.ops.caseSets.importErrors.csvMissingQuestionColumn",
+  CASE_SET_IMPORT_EMPTY_CONTENT: "panels.ops.caseSets.importErrors.emptyContent",
+  CASE_SET_IMPORT_INVALID_JSON: "panels.ops.caseSets.importErrors.invalidJson",
+  CASE_SET_IMPORT_INVALID_SHAPE: "panels.ops.caseSets.importErrors.invalidShape",
+  CASE_SET_IMPORT_TOO_MANY_CASES: "panels.ops.caseSets.importErrors.tooManyCases",
+  CASE_SET_IMPORT_NO_VALID_CASES: "panels.ops.caseSets.importErrors.noValidCases",
+};
+
+export class InvalidCaseSetImport extends Error {
+  readonly code: CaseSetImportErrorCode;
+  readonly params?: ErrorBodyParams;
+  readonly detail?: string;
+
+  constructor(
+    code: CaseSetImportErrorCode,
+    message: string,
+    options?: { cause?: unknown; params?: ErrorBodyParams; detail?: string },
+  ) {
+    super(message, options?.cause !== undefined ? { cause: options.cause } : undefined);
+    this.name = "InvalidCaseSetImport";
+    this.code = code;
+    this.params = options?.params;
+    this.detail = options?.detail;
+  }
+}
+
+export function caseSetImportProblem(error: InvalidCaseSetImport, locale?: string): PlatformErrorBody {
+  const message = tForLocale(locale, CASE_SET_IMPORT_ERROR_KEYS[error.code], error.params);
+  return createPlatformErrorBody({
+    code: error.code,
+    message,
+    params: error.params,
+    detail: error.detail,
+  });
+}
 
 export const CASE_SET_NAME_MAX_LENGTH = 200;
 
@@ -302,7 +351,7 @@ export function parseCsvRows(content: string): string[][] {
   }
 
   if (inQuotes) {
-    throw new InvalidCaseSetImport("Invalid CSV: unterminated quoted field");
+    throw new InvalidCaseSetImport("CASE_SET_IMPORT_CSV_UNTERMINATED_QUOTE", "Invalid CSV: unterminated quoted field");
   }
   if (field.length > 0 || row.length > 0) {
     row.push(field);
@@ -315,14 +364,14 @@ export function parseCsvRows(content: string): string[][] {
 export function parseCaseSetCsv(content: string): Record<string, string>[] {
   const rows = parseCsvRows(content);
   if (rows.length < 2) {
-    throw new InvalidCaseSetImport("CSV must include a header row and at least one case row");
+    throw new InvalidCaseSetImport("CASE_SET_IMPORT_CSV_MISSING_ROWS", "CSV must include a header row and at least one case row");
   }
   const headerKeys = rows[0]!.map((cell) => {
     const normalized = cell.trim().toLowerCase().replace(/[\s_-]+/g, "");
     return CSV_HEADER_MAP[normalized] ?? null;
   });
   if (!headerKeys.includes("question")) {
-    throw new InvalidCaseSetImport("CSV header must include a 'question' column");
+    throw new InvalidCaseSetImport("CASE_SET_IMPORT_CSV_MISSING_QUESTION_COLUMN", "CSV header must include a 'question' column");
   }
 
   const parsed: Record<string, string>[] = [];
@@ -352,7 +401,7 @@ export function parseCaseSetImportPayload(
 ): unknown {
   const cleaned = content.replace(/^\uFEFF/, "").trim();
   if (!cleaned) {
-    throw new InvalidCaseSetImport("Import content is empty");
+    throw new InvalidCaseSetImport("CASE_SET_IMPORT_EMPTY_CONTENT", "Import content is empty");
   }
   const effectiveFormat = format === "auto"
     ? (cleaned.startsWith("[") || cleaned.startsWith("{") ? "json" : "csv")
@@ -363,7 +412,7 @@ export function parseCaseSetImportPayload(
       return JSON.parse(cleaned);
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
-      throw new InvalidCaseSetImport(`Invalid JSON: ${detail}`, { cause: error });
+      throw new InvalidCaseSetImport("CASE_SET_IMPORT_INVALID_JSON", `Invalid JSON: ${detail}`, { cause: error, detail });
     }
   }
   return parseCaseSetCsv(cleaned);
@@ -403,11 +452,15 @@ export function importCaseSet(
   ) {
     rawCases = (payload as Record<string, unknown>).cases as unknown[];
   } else {
-    throw new InvalidCaseSetImport("Payload must be an array of cases or an object with a cases array");
+    throw new InvalidCaseSetImport("CASE_SET_IMPORT_INVALID_SHAPE", "Payload must be an array of cases or an object with a cases array");
   }
 
   if (rawCases.length > MAX_IMPORT_CASES) {
-    throw new InvalidCaseSetImport(`Too many cases (${rawCases.length}). Maximum is ${MAX_IMPORT_CASES}.`);
+    throw new InvalidCaseSetImport(
+      "CASE_SET_IMPORT_TOO_MANY_CASES",
+      `Too many cases (${rawCases.length}). Maximum is ${MAX_IMPORT_CASES}.`,
+      { params: { count: rawCases.length, max: MAX_IMPORT_CASES } },
+    );
   }
 
   const cases: TestCase[] = [];
@@ -453,7 +506,7 @@ export function importCaseSet(
   }
 
   if (cases.length === 0) {
-    throw new InvalidCaseSetImport("No valid cases found in payload");
+    throw new InvalidCaseSetImport("CASE_SET_IMPORT_NO_VALID_CASES", "No valid cases found in payload");
   }
 
   const now = new Date().toISOString();

@@ -102,11 +102,16 @@ public final class ActionPanelOperations {
                 "result", of("type", List.of("string", "null")), "error", of("type", List.of("string", "null")),
                 "spendTime", type("number"), "testedAt", type("string"),
                 "trialStatus", of("type", "string", "enum", List.of("passed", "failed")), "trialStatusLabel", type("string"));
-        return operation("actions.trial", "trial", "action", SELECTED, input, schema(result, List.copyOf(result.keySet()), false))
+        var requiredResult = List.copyOf(result.keySet());
+        result.put("errorCode", of("type", List.of("string", "null")));
+        result.put("errorParams", PanelOperationSchemas.runtimeObject("#/properties/errorParams/additionalProperties"));
+        result.put("technicalDetail", of("type", List.of("string", "null")));
+        result.put("userMessage", of("type", List.of("string", "null")));
+        return operation("actions.trial", "trial", "action", SELECTED, input, schema(result, requiredResult, false))
                 .fluentPut("record", record())
                 .fluentPut("inputForm", of("scope", "target", "read", TRIAL_INPUT))
                 .fluentPut("localInputSchema", trialDisplay())
-                .fluentPut("fields", of("sample", trialText("sample"), "parameters", trialText("parameters")))
+                .fluentPut("fields", of("sample", trialText("sample")))
                 .fluentPut("request", request("/action/trial", "ACTION_TRIAL_FAILED", "trialFailed")
                         .fluentPut("targetField", "id").fluentPut("inputDefaults", TRIAL_DEFAULTS)
                         .fluentPut("multipart", of("field", "files", "part", "file", "map", "fileMap",
@@ -165,36 +170,84 @@ public final class ActionPanelOperations {
     }
 
     static JSONObject trialInputDescription(List<Parameter> parameters, long maxFileBytes, String language) {
-        var input = trialDisplay();
-        var properties = input.getJSONObject("properties");
-        for (var name : properties.keySet()) {
-            var field = properties.getJSONObject(name);
-            field.put("title", text(language, trialText(name).getString("titleKey")));
-            field.put("description", text(language, trialText(name).getString("descriptionKey")));
-        }
+        var properties = of();
+        var rootRequired = new ArrayList<String>();
+        var paramProps = of();
+        var paramRequired = new ArrayList<String>();
         var files = of();
         var uploads = new ArrayList<JSONObject>();
         for (var parameter : parameters) {
-            if (!Parameter.TYPE_FILE.equals(parameter.getType())) continue;
+            if (parameter == null || parameter.getName() == null || parameter.getName().isBlank()) continue;
             String name = parameter.getName();
-            var file = new JSONObject(NULLABLE_UPLOAD).fluentPut("title", name);
             String description = parameter.getDescription();
-            if (description != null && !description.isEmpty()) file.put("description", description);
-            files.put(name, file);
-            uploads.add(of("input", "/files/" + name.replace("~", "~0").replace("/", "~1"), "maxBytes", maxFileBytes));
+            if (Parameter.TYPE_FILE.equals(parameter.getType())) {
+                var file = new JSONObject(NULLABLE_UPLOAD).fluentPut("title", name);
+                if (description != null && !description.isBlank()) file.put("description", description.trim());
+                files.put(name, file);
+                uploads.add(of("input", "/files/" + name.replace("~", "~0").replace("/", "~1"), "maxBytes", maxFileBytes));
+                continue;
+            }
+            paramProps.put(name, trialParameterSchema(parameter.getType(), name, description, language));
+            paramRequired.add(name);
         }
-        var description = of("inputSchema", input);
+        if (!paramProps.isEmpty()) {
+            var paramsSchema = of("type", "object", "properties", paramProps, "additionalProperties", false);
+            if (!paramRequired.isEmpty()) {
+                paramsSchema.put("required", paramRequired);
+                rootRequired.add("parameters");
+            }
+            properties.put("parameters", paramsSchema);
+        }
         if (!uploads.isEmpty()) {
             properties.put("files", of("type", "object", "properties", files, "additionalProperties", false));
+        }
+        properties.put("sample", of(
+                "type", "string",
+                "format", "textarea",
+                "contentMediaType", "application/json",
+                "title", text(language, COPY + "trial.sampleTitle"),
+                "description", text(language, COPY + "trial.sampleHelp"),
+                "x-collapsible", true));
+        var input = of(
+                "type", "object",
+                "description", text(language, COPY + "trial.purpose"),
+                "properties", properties,
+                "additionalProperties", false);
+        if (!rootRequired.isEmpty()) input.put("required", rootRequired);
+        var description = of("inputSchema", input);
+        if (!uploads.isEmpty()) {
             description.put("uploads", uploads);
         }
         return description;
     }
 
+    private static JSONObject trialParameterSchema(String paramType, String name, String description, String language) {
+        JSONObject field = switch (paramType == null ? Parameter.TYPE_STRING : paramType) {
+            case Parameter.TYPE_NUMBER -> of("type", "number");
+            case Parameter.TYPE_TIME -> of("type", "string", "format", "date-time",
+                    "examples", List.of("2026-12-11T10:00:00Z"));
+            case Parameter.TYPE_STRING_ARRAY -> of("type", "array", "items", type("string"),
+                    "examples", List.of(text(language, COPY + "trial.arrayPlaceholder")));
+            case Parameter.TYPE_NUMBER_ARRAY -> of("type", "array", "items", type("number"),
+                    "examples", List.of(text(language, COPY + "trial.numberArrayPlaceholder")));
+            case Parameter.TYPE_TIME_ARRAY -> of("type", "array", "items", of("type", "string", "format", "date-time"),
+                    "examples", List.of("2026-12-11T10:00:00Z"));
+            case Parameter.TYPE_ONTOOBJ -> of("type", "object", "examples", List.of("{\"id\": \"1\"}"));
+            case Parameter.TYPE_DATASET -> of("type", "array", "items", type("object"),
+                    "examples", List.of("[{\"id\": \"1\"}]"));
+            default -> of("type", "string");
+        };
+        field.put("title", name);
+        if (description != null && !description.isBlank()) {
+            field.put("description", description.trim());
+        }
+        return field;
+    }
+
     private static JSONObject trialDisplay() {
         return of("type", "object", "properties", of(
-                "sample", of("type", "string", "format", "textarea", "default", EMPTY_SAMPLE.toJSONString()),
-                "parameters", of("type", "string", "format", "textarea", "default", "{}")), "additionalProperties", false);
+                "sample", of("type", "string", "format", "textarea", "contentMediaType", "application/json", "x-collapsible", true)),
+                "additionalProperties", false);
     }
 
     private static JSONObject trialText(String field) {

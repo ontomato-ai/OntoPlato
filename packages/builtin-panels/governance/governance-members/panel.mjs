@@ -18,7 +18,7 @@ import {
 await mountPanel({
   setup() {
     const panel = usePanelContext();
-    const { instance, navigate, notify, t } = panel;
+    const { instance, navigate, t } = panel;
     const state = instance.state.values;
     const detailPath = computed(() => (typeof state.value.detailPath === "string" ? state.value.detailPath : ""));
     const roleDetailPath = computed(() => (typeof state.value.roleDetailPath === "string" ? state.value.roleDetailPath : ""));
@@ -222,7 +222,6 @@ await mountPanel({
 
     function onCreateSaved() {
       closeCreateImmediate();
-      notify({ kind: "success", text: t("create.saved") });
     }
 
     function openAddMember() {

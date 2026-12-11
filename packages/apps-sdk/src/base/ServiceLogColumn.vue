@@ -33,7 +33,13 @@ const panel = usePanelContext();
 const sourceParam = useMemberParam("source");
 const levelParam = useMemberParam("level");
 const keywordParam = useMemberParam("keyword");
-watch(() => props.source, value => sourceParam.set(value || null), { immediate: true });
+let appliedSource: string | null = null;
+watch(() => props.source, (value) => {
+  const next = value || null;
+  if (appliedSource !== null && next !== appliedSource) clearShown();
+  appliedSource = next;
+  sourceParam.set(next);
+}, { immediate: true });
 
 const connected = ref(false);
 const endMessage = ref("");
@@ -42,17 +48,9 @@ const filterLevel = ref("");
 const filterKeyword = ref("");
 const container = ref<HTMLElement | null>(null);
 const { lines: logs, enqueue, clear: clearShown } = useAppendLogBuffer<ParsedLogRecord>({ container });
-const seenLogIds = new Set<string>();
+let appliedLevel: string | null = null;
+let appliedKeyword: string | null = null;
 let keywordTimer: ReturnType<typeof setTimeout> | null = null;
-
-function normalizeLogLevel(level?: string): string {
-  const lower = (level ?? "").toLowerCase();
-  if (lower === "trace" || lower === "debug") return "debug";
-  if (lower === "info") return "info";
-  if (lower === "warn" || lower === "warning") return "warn";
-  if (lower === "error" || lower === "fatal") return "error";
-  return lower;
-}
 
 const levelOptions = computed(() => [
   { label: t("common.all"), value: "" },
@@ -63,15 +61,26 @@ const levelOptions = computed(() => [
 ]);
 const iconComponent = computed(() => appIcon(props.icon));
 
-watch(filterLevel, value => levelParam.set(value || null), { immediate: true });
+watch(filterLevel, (value) => {
+  const next = value || null;
+  if (next !== appliedLevel) {
+    appliedLevel = next;
+    clearShown();
+  }
+  levelParam.set(next);
+}, { immediate: true });
 
 function syncKeywordParam(value: string) {
   if (keywordTimer) {
     clearTimeout(keywordTimer);
     keywordTimer = null;
   }
-  const trimmed = value.trim();
-  keywordParam.set(trimmed || null);
+  const next = value.trim() || null;
+  if (next !== appliedKeyword) {
+    appliedKeyword = next;
+    clearShown();
+  }
+  keywordParam.set(next);
 }
 
 watch(filterKeyword, (value) => {
@@ -81,12 +90,12 @@ watch(filterKeyword, (value) => {
   }
   const trimmed = value.trim();
   if (!trimmed) {
-    keywordParam.set(null);
+    syncKeywordParam("");
     return;
   }
   keywordTimer = setTimeout(() => {
     keywordTimer = null;
-    keywordParam.set(trimmed);
+    syncKeywordParam(trimmed);
   }, 250);
 });
 
@@ -111,22 +120,12 @@ const LogObservation = defineComponent({
     observeMemberData("lines", (items) => {
       if (paused.value) return;
       for (const raw of items) {
-        const record = raw as unknown as ParsedLogRecord;
-        if (record.logId) {
-          if (seenLogIds.has(record.logId)) continue;
-          seenLogIds.add(record.logId);
-          if (seenLogIds.size > 4000) {
-            const oldest = seenLogIds.values().next().value;
-            if (oldest !== undefined) seenLogIds.delete(oldest);
-          }
-        }
-        enqueue(record);
+        enqueue(raw as unknown as ParsedLogRecord);
       }
     }, {
       onEnd: (state) => {
         connected.value = false;
         if (state.status === "forbidden") {
-          seenLogIds.clear();
           clearShown();
         }
         endMessage.value = state.status === "error"
@@ -151,7 +150,6 @@ function togglePause() {
   paused.value = !paused.value;
 }
 function clearLogs() {
-  seenLogIds.clear();
   clearShown();
 }
 
@@ -168,24 +166,6 @@ function formatLogLine(entry: LogEntry): string {
   if (entry.error) parts.push(entry.error);
   return parts.join(" ");
 }
-
-function matchesDisplayedFilter(entry: LogEntry): boolean {
-  if (filterLevel.value && normalizeLogLevel(entry.level) !== filterLevel.value) {
-    return false;
-  }
-  const needle = filterKeyword.value.trim().toLowerCase();
-  if (!needle) return true;
-  if (formatLogLine(entry).toLowerCase().includes(needle)) return true;
-  const extraFields = [
-    entry.context,
-    entry.backendNodeId,
-    entry.logId,
-    (entry as { sessionId?: string }).sessionId,
-  ];
-  return extraFields.some((field) => typeof field === "string" && field.toLowerCase().includes(needle));
-}
-
-const visibleLogs = computed(() => logs.filter(matchesDisplayedFilter));
 </script>
 
 <template>
@@ -229,10 +209,10 @@ const visibleLogs = computed(() => logs.filter(matchesDisplayedFilter));
 
     <div v-if="endMessage" class="end-state" role="status">{{ endMessage }}</div>
     <div ref="container" class="log-content">
-      <div v-for="entry in visibleLogs" :key="entry.key" class="log-line" :class="logLevelClass(entry.level)">
+      <div v-for="entry in logs" :key="entry.key" class="log-line" :class="logLevelClass(entry.level)">
         {{ formatLogLine(entry) }}
       </div>
-      <div v-if="!endMessage && visibleLogs.length === 0" class="empty-state">
+      <div v-if="!endMessage && logs.length === 0" class="empty-state">
         {{ connected ? t("observe.waitingForLogs") : t("observe.clickConnectToStart") }}
       </div>
     </div>

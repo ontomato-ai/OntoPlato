@@ -1,7 +1,7 @@
 import { PREVIEW_WRITE_FORBIDDEN, PREVIEW_WRITE_MESSAGE } from "@ontomato/contracts/execution-context";
 import { isLivePresentationEligibleRun } from "../agent-host/presentation";
 import { AGENT_EXECUTION_HEADER } from "@ontomato/contracts/agent-runtime-business-callbacks";
-import type { z } from "zod";
+import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { AgentSessionRef } from "@ontomato/contracts/agent-channel";
@@ -29,6 +29,7 @@ import type { PanelObjectIdentity, PanelOperationCall } from "@ontomato/contract
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
 import { createLogger } from "../../logging/logger";
 import { HttpError } from "../../utils/errors";
+import { zodIssuesToFieldErrors } from "../../utils/zod-field-errors";
 import { tForLocale } from "../../i18n";
 import { requireFormFieldNames } from "../../utils/form-field-names";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
@@ -340,12 +341,34 @@ async function resolveOperationForPreparation(
   };
 }
 
-function validateCall(handler: PanelWriteServerOperation, call: PanelOperationCall, fixedTarget?: PanelOperationTarget | null) {
+function validateCall(
+  handler: PanelWriteServerOperation,
+  call: PanelOperationCall,
+  fixedTarget?: PanelOperationTarget | null,
+  locale?: string,
+) {
   const target = handler.targetSchema.parse(call.target);
   if (fixedTarget !== undefined && !isDeepStrictEqual(target, fixedTarget))
     throw new HttpError(400, "Operation target does not match this panel member", "TARGET_ID_MISMATCH");
   if (handler.kind === "form.save") requireFormFieldNames(call.input.values, "values");
-  handler.inputSchema.parse(call.input);
+  const parsedInput = handler.inputSchema.safeParse(call.input);
+  if (!parsedInput.success) {
+    const isActionFieldConstraint = handler.kind === "action"
+      && parsedInput.error.issues.length > 0
+      && parsedInput.error.issues.every((issue) =>
+        issue.path.length > 0
+        && (issue.code === z.ZodIssueCode.too_small
+          || issue.code === z.ZodIssueCode.too_big
+          || issue.code === z.ZodIssueCode.invalid_string),
+      );
+    if (isActionFieldConstraint) {
+      const errors = zodIssuesToFieldErrors(parsedInput.error.issues, { locale, input: call.input });
+      if (errors.length > 0) {
+        throw new HttpError(422, errors[0]!.message, "FIELD_VALIDATION_FAILED", errors);
+      }
+    }
+    throw parsedInput.error;
+  }
   if (handler.kind === "form.save") {
     if (!target) throw new HttpError(400, "A form save requires a target", "INVALID_REQUEST");
     handler.draftInput(call.input, target);
@@ -431,22 +454,27 @@ type CheckedInvocation =
   | { call: PanelOperationCall; target: ReturnType<typeof validateCall> }
   | { calls: PanelBatchCalls; owner: Extract<PanelWriteServerOperation, { batch: true }> };
 
-function validateInvocation(handler: PanelWriteServerOperation, input: PanelOperationInvocation, fixedTarget?: PlacedOperationTarget): CheckedInvocation {
+function validateInvocation(
+  handler: PanelWriteServerOperation,
+  input: PanelOperationInvocation,
+  fixedTarget?: PlacedOperationTarget,
+  locale?: string,
+): CheckedInvocation {
   if ("calls" in input) {
     if (!handler.batch) throw new HttpError(422, "This operation does not support a batch", "OPERATION_BATCH_UNSUPPORTED");
     if (fixedTarget?.kind === "list") {
       const { objects } = fixedTarget;
       if (objects && objects.length !== input.calls.length)
         throw new HttpError(400, "Operation targets do not match this panel member", "TARGET_ID_MISMATCH");
-      input.calls.forEach((call, index) => validateCall(handler, call, objects?.[index]));
+      input.calls.forEach((call, index) => validateCall(handler, call, objects?.[index], locale));
     } else {
-      for (const call of input.calls) validateCall(handler, call, fixedTarget);
+      for (const call of input.calls) validateCall(handler, call, fixedTarget, locale);
     }
     return { calls: input.calls, owner: handler };
   }
   if (fixedTarget?.kind === "list")
     throw new HttpError(422, "This panel member targets a list and requires a batch", "OPERATION_BATCH_REQUIRED");
-  return { call: input.call, target: validateCall(handler, input.call, fixedTarget) };
+  return { call: input.call, target: validateCall(handler, input.call, fixedTarget, locale) };
 }
 
 function concreteCalls(invocation: CheckedInvocation): readonly PanelOperationCall[] {
@@ -549,7 +577,7 @@ export async function inspectPanelOperationImpact(owner: AssistantOwner, credent
   const { handler, fixedTarget } = current;
   const staged = handler.inspectImpact &&
     await withStagedFiles(owner, input, current.descriptor.uploads, confirmationInvocation(
-      validateInvocation(handler, concrete, fixedTarget), redactInvocation(concrete, current).redacted,
+      validateInvocation(handler, concrete, fixedTarget, credentials.locale), redactInvocation(concrete, current).redacted,
     ), credentials.locale);
   const impact = staged && (await ownerImpact(handler.inspectImpact!, operationHost({ owner, credentials }), concreteCalls(staged.invocation)))?.impact;
   if (!impact) throw new HttpError(422, "The owner has no impact description for this operation", "OPERATION_IMPACT_UNAVAILABLE");
@@ -660,7 +688,7 @@ export async function prepareHumanPanelOperation(owner: AssistantOwner, credenti
     const host = operationHost({ owner, credentials: preview ? asPreview(credentials) : credentials });
     let concrete = materializeWriteInvocation(input, current);
     if ("call" in concrete && current.handler.prepareCall) {
-      validateInvocation(current.handler, concrete, current.fixedTarget);
+      validateInvocation(current.handler, concrete, current.fixedTarget, credentials.locale);
       concrete = { call: await current.handler.prepareCall(host, concrete.call, { agentRun: input.agentRun }) };
     }
     const secrets = redactInvocation(concrete, current, input.secretFields);
@@ -668,7 +696,7 @@ export async function prepareHumanPanelOperation(owner: AssistantOwner, credenti
         secrets.secrets.some(values => [...values.values()].some(panelSecretValuePresent))) {
       requireHumanSecretInput(credentials.locale);
     }
-    const prepared = confirmationInvocation(validateInvocation(current.handler, concrete, current.fixedTarget), secrets.redacted);
+    const prepared = confirmationInvocation(validateInvocation(current.handler, concrete, current.fixedTarget, credentials.locale), secrets.redacted);
     const { confirmation, basis } = await humanConfirmation(current.handler, host, prepared);
     const settings = await store.settings(owner, root);
     const autoMode = !preview && !settings.confirmBeforeExecute;
@@ -751,7 +779,7 @@ export async function prepareHumanPanelOperation(owner: AssistantOwner, credenti
   const preview = "candidate" in location || credentials.executionKind === "preview";
   const concrete = materializeWriteInvocation(input, current);
   const secrets = redactInvocation(concrete, current, input.secretFields);
-  const prepared = confirmationInvocation(validateInvocation(current.handler, concrete, current.fixedTarget), secrets.redacted);
+  const prepared = confirmationInvocation(validateInvocation(current.handler, concrete, current.fixedTarget, credentials.locale), secrets.redacted);
   const staged = await withStagedFiles(owner, input, current.descriptor.uploads, prepared, credentials.locale, Boolean(current.handler.inspectImpact));
   const confirmationCredentials = "candidate" in location ? asPreview(credentials) : credentials;
   const { confirmation, basis } = await humanConfirmation(
@@ -1084,7 +1112,7 @@ export async function dispatchHumanPanelOperation(
   }
   if (!candidateOperation) requireFrozenDefinition(intent, current);
   requireFrozenInput(invocation, current);
-  const prepared = validateInvocation(current.handler, invocation, current.fixedTarget);
+  const prepared = validateInvocation(current.handler, invocation, current.fixedTarget, credentials.locale);
   // An expired or missing file refuses before the intent is claimed, so nothing is spent.
   const staged = await withStagedFiles(owner, ref, current.descriptor.uploads, prepared, credentials.locale);
   const view = current.handler.projectResult && await readAssistantSkillView(owner.domainId, credentials);
