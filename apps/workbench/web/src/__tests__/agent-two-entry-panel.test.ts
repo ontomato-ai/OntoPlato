@@ -577,18 +577,18 @@ function mountTwoEntryApp(options: {
             id: found.id,
             name: found.name,
             canManage,
-            fixedDistribution: false,
             kindDescriptor: {
               kind: "AGENT",
               label: "Agent",
               action: false,
               supportsDomainWide: true,
-              creatable: true,
-              levels: [
-                { id: "USE", label: "Use" },
-                { id: "VIEW", label: "View" },
-                { id: "EDIT", label: "Edit" },
-              ],
+              levels: found.category === "system"
+                ? [{ id: "USE", label: "Use" }]
+                : [
+                    { id: "USE", label: "Use" },
+                    { id: "VIEW", label: "View" },
+                    { id: "EDIT", label: "Edit" },
+                  ],
             },
             domainWide: {
               supported: true,
@@ -601,9 +601,6 @@ function mountTwoEntryApp(options: {
             },
             authorRow: found.category === "custom"
               ? { authors: [{ id: "u-owner", name: "Alice" }], levelLabel: "Edit", userCount: 1 }
-              : null,
-            platformBuiltinRow: found.category === "system"
-              ? { label: "Domain Admin", levelLabel: "Edit" }
               : null,
             policies: rows.map((row) => ({
               policyId: row.policyId,
@@ -1393,8 +1390,10 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
     try {
       await vi.waitFor(() => {
         expect(page.element.textContent).toContain("feature access gate");
-        expect(page.element.textContent).toContain("Domain Admin");
+        expect(page.element.textContent).toContain("Everyone in domain");
       });
+      expect(page.element.querySelector(".sdk-obj-perm")).toBeTruthy();
+      expect(page.element.textContent).not.toContain("Platform built-in");
       const screenHead = page.element.querySelector(".agent-detail-screen-head")?.textContent ?? "";
       expect(screenHead).toContain("Manage audience and policy access.");
       expect(screenHead).not.toContain("execution identity");

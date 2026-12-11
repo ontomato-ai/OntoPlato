@@ -76,13 +76,11 @@ describe("ObjectPermissions shared component", () => {
       id: "act-close-order",
       name: "Close Order",
       canManage: true,
-      fixedDistribution: false,
       kindDescriptor: {
         kind: "ACTION",
         label: "Action",
         action: true,
         supportsDomainWide: true,
-        creatable: true,
         levels: [{ id: "EDIT", label: "Edit" }],
       },
       scopes: [
@@ -104,7 +102,6 @@ describe("ObjectPermissions shared component", () => {
         levelLabel: "Edit",
         userCount: 1,
       },
-      platformBuiltinRow: null,
       policies: [
         {
           policyId: "pol-sales",
@@ -184,13 +181,11 @@ describe("ObjectPermissions shared component", () => {
       id: "builtin-panel",
       name: "System Panel",
       canManage: true,
-      fixedDistribution: false,
       kindDescriptor: {
         kind: "PANEL",
         label: "Panel",
         action: false,
         supportsDomainWide: true,
-        creatable: false,
         levels: [{ id: "USE", label: "Use" }],
       },
       scopes: [],
@@ -205,7 +200,6 @@ describe("ObjectPermissions shared component", () => {
         hint: null,
       },
       authorRow: null,
-      platformBuiltinRow: null,
       policies: [
         {
           policyId: "pol-users",
@@ -244,13 +238,11 @@ describe("ObjectPermissions shared component", () => {
       id: "app-sales",
       name: "Sales App",
       canManage: false,
-      fixedDistribution: false,
       kindDescriptor: {
         kind: "APPLICATION",
         label: "Application",
         action: false,
         supportsDomainWide: false,
-        creatable: true,
         levels: [{ id: "EDIT", label: "Edit" }],
       },
       scopes: [],
@@ -265,7 +257,6 @@ describe("ObjectPermissions shared component", () => {
         hint: "Edit-only objects cannot be opened to everyone in domain",
       },
       authorRow: null,
-      platformBuiltinRow: null,
       policies: [
         {
           policyId: "pol-admin",
@@ -299,13 +290,11 @@ describe("ObjectPermissions shared component", () => {
       id: "panel-sales",
       name: "Sales Panel",
       canManage: true,
-      fixedDistribution: false,
       kindDescriptor: {
         kind: "PANEL",
         label: "Panel",
         action: false,
         supportsDomainWide: true,
-        creatable: true,
         levels: [{ id: "USE", label: "Use" }, { id: "EDIT", label: "Edit" }],
       },
       scopes: [],
@@ -324,7 +313,6 @@ describe("ObjectPermissions shared component", () => {
         levelLabel: "Edit",
         userCount: 1,
       },
-      platformBuiltinRow: null,
       policies: [
         {
           policyId: "pol-sales",
