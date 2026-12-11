@@ -18,6 +18,10 @@ export interface FormControls {
   readonly errors: Readonly<Ref<Readonly<Record<string, string>>>>;
   readonly changed: Readonly<Ref<ReadonlySet<string>>>;
   readonly busy: Readonly<Ref<boolean>>;
+  /** Whether the user has attempted to submit this form since it opened/adopted. */
+  readonly submitted?: Readonly<Ref<boolean>>;
+  /** Whether the field at `path` has been edited, blurred, or explicitly touched by the user. */
+  isTouched?(path: string): boolean;
   /** How top-level fields of the form are arranged (`stacked` or `rows`). */
   readonly layout: Readonly<Ref<"stacked" | "rows">>;
   /** Where field labels sit relative to controls in `stacked` layout (`top`, `left`, or `right`). */

@@ -6,6 +6,7 @@ import { useI18n } from "vue-i18n";
 import { ElAlert } from "element-plus/es/components/alert/index";
 import { ElButton } from "element-plus/es/components/button/index";
 import { ElForm } from "element-plus/es/components/form/index";
+import { sdkFormStateKey } from "../ui/SdkFormItem";
 import { confirmDanger } from "@ontomato/foundation-ui/overlay";
 import type { FormFieldRejection, PageActionConfirmedDispatchResult, PageDrift } from "@ontomato/contracts/agent-presentation";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
@@ -1879,6 +1880,10 @@ function buildFieldSlotProps(
   };
 }
 
+provide(sdkFormStateKey, {
+  submitted: computed(() => hasSubmittedAttempt.value),
+});
+
 provide(formControlsKey, {
   formSlot: formSlotKey,
   values,
@@ -1886,6 +1891,8 @@ provide(formControlsKey, {
   errors: allErrors,
   changed,
   busy: controlsBusy,
+  submitted: computed(() => hasSubmittedAttempt.value),
+  isTouched: isPathTouched,
   layout: computed(() => props.layout),
   labelPosition: effectiveLabelPosition,
   showRequiredMark: computed(() => props.showRequiredMark),
