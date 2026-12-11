@@ -60,6 +60,8 @@ import {
   formSave,
   formTargetKey,
   isCustomerActionForm,
+  isFormSurfacedError,
+  markFormSurfacedError,
   memberFormSource,
   MemberDataUnavailable,
   resolveActionSaveWiring,
@@ -2291,7 +2293,7 @@ useProjectionForm({
       await write(undefined, undefined, { allowPendingSwitch: true });
       return !dirty.value && !autoPending.value;
     } catch (reason) {
-      if (!(reason instanceof PanelConfirmationDeferred)) showRefusal(reason);
+      if (!(reason instanceof PanelConfirmationDeferred) && !isFormSurfacedError(reason)) showRefusal(reason);
       return false;
     }
   },
@@ -2401,9 +2403,9 @@ async function saveFromForm() {
     await panel.instance.forms.submit(formSlotKey);
   } catch (reason) {
     if (reason instanceof PanelConfirmationDeferred) return;
-    // `write()` already routes every `PlatformObjectRefusal` to either the top toast or the form itself;
+    // `write()` already routes every surfaced refusal/error once to either the top toast or the form itself;
     // re-applying `showRefusal` here would duplicate a top-level refusal at the bottom of the form.
-    if (reason instanceof PlatformObjectRefusal) return;
+    if (isFormSurfacedError(reason) || reason instanceof PlatformObjectRefusal) return;
     // The operation also rejects for programmatic callers. Only show pre-submit errors if still on the originating target.
     if (!unmounted && targetKey(target.value) === startTargetKey && ownerOpened.value === startOpened) {
       showRefusal(reason);
@@ -2674,6 +2676,7 @@ async function write(
   const isStillSameForm = () =>
     !unmounted && targetKey(target.value) === capturedTargetKey && ownerOpened.value === capturedOpened;
   const handleSaveRefusal = (refusalReason: unknown) => {
+    markFormSurfacedError(refusalReason);
     if (isStillSameForm()) {
       if (refusalReason instanceof PlatformObjectRefusal) {
         if (paths && agentContext) {

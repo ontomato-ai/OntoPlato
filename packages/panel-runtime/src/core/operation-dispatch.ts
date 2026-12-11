@@ -23,6 +23,7 @@ import {
 import type { PanelMemberContext } from "./member";
 import { stageOperationUploads } from "./operation-uploads";
 import { readOperationInput } from "./read-operation-input";
+import { isFormSurfacedError } from "./member-forms";
 import { PlatformObjectRefusal } from "./platform-objects";
 import { stateObject, stateObjects, type PanelFieldValue } from "./state";
 import {
@@ -494,9 +495,9 @@ export function useOperationRunner(options: {
             });
           }
         } catch (formReason) {
-          // `ObjectForm.write()` already surfaced every `PlatformObjectRefusal` once (top toast or form inline/footer);
+          // `ObjectForm.write()` already surfaced this error once (top toast or form inline/footer);
           // avoid duplicating it in the button's inline failure alert.
-          if (formReason instanceof PlatformObjectRefusal) return "executed";
+          if (isFormSurfacedError(formReason) || formReason instanceof PlatformObjectRefusal) return "executed";
           throw formReason;
         }
         return "executed";

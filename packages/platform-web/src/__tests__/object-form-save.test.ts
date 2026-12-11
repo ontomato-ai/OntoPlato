@@ -9,7 +9,7 @@ import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import ReferenceChoice from "../../../apps-sdk/src/base/ReferenceChoice.vue";
 import ObjectForm from "../../../apps-sdk/src/base/ObjectForm.vue";
 import { panelContextKey, projectionKey, type PanelContext } from "@ontomato/panel-runtime/core/context";
-import { resolveFormSaveAnswer } from "@ontomato/panel-runtime/core/member-forms";
+import { isFormSurfacedError, resolveFormSaveAnswer } from "@ontomato/panel-runtime/core/member-forms";
 import { createPanelInstance, PanelConfirmationDeferred, PanelOperationDeferred, type PanelInstance, type PanelWriteResult } from "@ontomato/panel-runtime/core/instance";
 import { panelMemberKey, type PanelMemberContext } from "@ontomato/panel-runtime/core/member";
 import type { MemberOperationsState } from "@ontomato/panel-runtime/core/member-operations";
@@ -681,6 +681,35 @@ describe("ObjectForm save", () => {
     expect(problemDetails.wrapper.find(".sdk-owner-form-refusal").exists()).toBe(true);
     expect(problemDetails.wrapper.find(".sdk-owner-form-refusal").text()).toContain("Panel does not exist");
     problemDetails.wrapper.unmount();
+
+    // 4. `not-dispatched` response from save: surfaced once in form footer AND marked surfaced so wrapping
+    //    `operationDrafts` runners do not duplicate it beside OperationButton.
+    const notDispatchedMessage = "The confirmation expired before the save ran.";
+    const notDispatched = openForm();
+    await flushPromises();
+    notDispatched.form.set("/name", "Expired Confirmation");
+    notDispatched.write.mockResolvedValueOnce({
+      decision: "confirm",
+      named: [],
+      response: {
+        kind: "not-dispatched",
+        code: "CONFIRMATION_EXPIRED",
+        message: notDispatchedMessage,
+      },
+    });
+    let thrown: unknown;
+    try {
+      await notDispatched.forms.submit("form");
+    } catch (error) {
+      thrown = error;
+    }
+    await flushPromises();
+    expect(thrown).toBeInstanceOf(Error);
+    expect(isFormSurfacedError(thrown)).toBe(true);
+    expect(notDispatched.notify).not.toHaveBeenCalled();
+    expect(notDispatched.wrapper.find(".sdk-owner-form-refusal").exists()).toBe(true);
+    expect(notDispatched.wrapper.find(".sdk-owner-form-refusal").text()).toContain(notDispatchedMessage);
+    notDispatched.wrapper.unmount();
   });
 
   it("marks all non-hidden platform form fields read-only without Action copy when form.save is not admitted, and unlocks once admitted", async () => {

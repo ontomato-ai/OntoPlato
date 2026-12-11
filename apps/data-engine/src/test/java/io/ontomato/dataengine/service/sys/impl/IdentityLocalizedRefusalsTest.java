@@ -3,6 +3,7 @@ package io.ontomato.dataengine.service.sys.impl;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -11,12 +12,18 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.config.AuthExceptionAdvice;
 import io.ontomato.dataengine.config.BaseControllerAdvice;
 import io.ontomato.dataengine.core.utils.UserEncryptUtil;
+import io.ontomato.dataengine.service.identityplugin.IdentityPluginException;
+import io.ontomato.dataengine.service.identityplugin.IdentityPluginRegistry;
 import io.ontomato.dataengine.service.sys.impl.DomainIdentityContractTest;
 import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -121,6 +128,23 @@ class IdentityLocalizedRefusalsTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.message").value(GovernancePanelCopy.of("zh-CN").get("auth.error.apiKeyInvalid")));
+    }
+
+    @Test
+    void identityPluginRegistryLocalizesPublicMessageAndSkipsZeroWeightLocales(@TempDir Path root) {
+        assertEquals("en", GovernancePanelCopy.of("zz;q=1, fr;q=0").tag());
+
+        Locale previous = LocaleContextHolder.getLocale();
+        try (IdentityPluginRegistry registry = new IdentityPluginRegistry(List.of(), root, "")) {
+            LocaleContextHolder.setLocale(Locale.JAPANESE);
+            IdentityPluginException missing = assertThrows(IdentityPluginException.class,
+                    () -> registry.beginLogin("stale-provider", null));
+            assertEquals("PLUGIN_NOT_FOUND", missing.errorCode());
+            assertEquals(GovernancePanelCopy.of("ja").get("auth.error.pluginNotFound"), missing.getReason());
+            assertEquals("Identity plugin not found: stale-provider", missing.operatorReason());
+        } finally {
+            LocaleContextHolder.setLocale(previous);
+        }
     }
 
     private static String encryptedLogin(String loginCode, String password, String domainId) throws Exception {

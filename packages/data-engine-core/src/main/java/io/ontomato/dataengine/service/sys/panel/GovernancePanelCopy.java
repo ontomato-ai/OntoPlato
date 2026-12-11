@@ -34,6 +34,9 @@ public final class GovernancePanelCopy {
         if (lang.indexOf(',') >= 0 || lang.indexOf(';') >= 0) {
             try {
                 for (Locale.LanguageRange range : Locale.LanguageRange.parse(lang.replace('_', '-'))) {
+                    if (range.getWeight() <= 0.0) {
+                        continue;
+                    }
                     String tag = range.getRange();
                     if ("*".equals(tag)) {
                         return Locale.ENGLISH;

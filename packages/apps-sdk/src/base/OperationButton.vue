@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, ref, useAttrs, watch } from "vue";
+import { computed, inject, ref, useAttrs, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElButton } from "element-plus/es/components/button/index";
 import { appIcon, hasAppIcon } from "@ontomato/foundation-ui/icons";
@@ -137,11 +137,15 @@ const triggerButtonAttrs = computed(() => {
 const { t, locale } = useI18n();
 const panel = usePanelContext();
 const isLocalTrigger = props.triggerOnly;
-const operationSep = props.operation.indexOf(".");
-const linkedMember = operationSep > 0 && operationSep < props.operation.length - 1
-  ? props.operation.slice(0, operationSep)
-  : null;
-const operationName = linkedMember ? props.operation.slice(operationSep + 1) : props.operation;
+function parseOperationProp(raw: string): { linkedMember: string | null; name: string } {
+  const sep = raw.indexOf(".");
+  return sep > 0 && sep < raw.length - 1
+    ? { linkedMember: raw.slice(0, sep), name: raw.slice(sep + 1) }
+    : { linkedMember: null, name: raw };
+}
+const initialBinding = parseOperationProp(props.operation);
+const linkedMember = initialBinding.linkedMember;
+const operationName = computed(() => parseOperationProp(props.operation).name);
 if (linkedMember && !isLocalTrigger) {
   throw new Error("OperationButton qualified '<member>.<operation>' requires 'triggerOnly' when rendered outside a projection slot");
 }
@@ -151,14 +155,21 @@ const labels = useDataStateLabels();
 const publishBatchReceipt = inject(listBatchReceiptKey, null);
 
 /** The member's operations, as their owners admit them now. */
-const linkedOperation = linkedMember ? usePanelOperation(linkedMember, operationName, { entry: false }) : null;
+const linkedOperation = linkedMember ? usePanelOperation(linkedMember, initialBinding.name, { entry: false }) : null;
 const operations = linkedOperation ? linkedOperation.state : useMemberOperations();
-if (slot && !Object.hasOwn(slot.projection.operations ?? {}, operationName))
-  throw new Error(`The projection in member '${slot.slot}' names no operation '${operationName}'`);
+watch(
+  operationName,
+  (nextName) => {
+    if (slot && !Object.hasOwn(slot.projection.operations ?? {}, nextName)) {
+      throw new Error(`The projection in member '${slot.slot}' names no operation '${nextName}'`);
+    }
+  },
+  { immediate: true, flush: "sync" },
+);
 
 /** The owner's description of this button's operation; absent while its owner does not admit it (nothing chosen yet). */
 const descriptor = computed<PanelOwnerOperationDescriptor | null>(() =>
-  operations.value.status === "ready" ? operations.value.value[operationName] ?? null : null,
+  operations.value.status === "ready" ? operations.value.value[operationName.value] ?? null : null,
 );
 
 /** What the button shows instead while there is nothing to press: the read in progress, or what it was answered. */
@@ -194,11 +205,11 @@ const {
     if (hiddenByAvailability.value) {
       return {
         ok: false,
-        message: descriptor.value?.unavailable?.reason ?? `Operation '${props.operation}' is currently hidden or unavailable.`,
+        message: descriptor.value?.unavailable?.reason ?? `Operation '${operationName.value}' is currently hidden or unavailable.`,
       };
     }
     if (props.disabled) {
-      return { ok: false, message: `Operation '${props.operation}' is currently disabled.` };
+      return { ok: false, message: `Operation '${operationName.value}' is currently disabled.` };
     }
     return { ok: true };
   },
@@ -248,15 +259,15 @@ const targetKey = computed(() => (
 ));
 
 const inputFields = computed(() =>
-  slot && !isLocalTrigger ? resolveOperationInputFields(panel, slot, props.operation, descriptor.value) : [],
+  slot && !isLocalTrigger ? resolveOperationInputFields(panel, slot, operationName.value, descriptor.value) : [],
 );
 
 const draftSlot = computed(() => {
   if (!slot) return null;
   if (descriptor.value?.target.source === "draft") return descriptor.value.target.slot;
   return (
-    panel.manifest.members[slot.slot]?.operationDrafts?.[props.operation]?.slot
-    ?? panel.manifest.members[slot.slot]?.readOperationInputs?.[props.operation]?.draft?.slot
+    panel.manifest.members[slot.slot]?.operationDrafts?.[operationName.value]?.slot
+    ?? panel.manifest.members[slot.slot]?.readOperationInputs?.[operationName.value]?.draft?.slot
     ?? null
   );
 });
@@ -324,11 +335,11 @@ function onTriggerClick(event: MouseEvent) {
       (field) => field.required && !(field.name in provided),
     );
     if (!missingRequired) {
-      void run(props.operation, descriptor.value, provided);
+      void run(operationName.value, descriptor.value, provided);
       return;
     }
   }
-  trigger(props.operation, descriptor.value);
+  trigger(operationName.value, descriptor.value);
 }
 
 const entryInstanceId = ref(randomId());
@@ -338,6 +349,7 @@ const entryBindingSignature = computed(() => {
     ? (panel.instance.forms.snapshot(draftSlot.value)?.formInstanceId ?? null)
     : null;
   return JSON.stringify({
+    operation: operationName.value,
     target: targetInfo.value.target,
     checked: targetInfo.value.checkedTargets,
     inputs: member.inputs.value,
@@ -349,118 +361,123 @@ watch(entryBindingSignature, (next, prev) => {
   if (next !== prev) entryInstanceId.value = randomId();
 }, { flush: "sync" });
 
-const unregisterAction = !isLocalTrigger && slot && member
-  ? panel.instance.registerActionHandler(
-    panel.instance.operationIdOf(slot.slot, props.operation),
-    async ({ input, expectedTarget, expectedFormRevisions, expectedCheckedKeys, agentContext }) => {
-      if (!descriptor.value) {
-        return missingOperationDescriptorResult(operations.value, props.operation);
-      }
-      if (draftSlot.value && descriptor.value.effect === "write" && expectedFormRevisions) {
-        const fullFormKey = panel.instance.memberPathOf(draftSlot.value).map((segment) => segment.member).join(".");
-        const expectedRev = expectedFormRevisions[fullFormKey];
-        const currentRev = panel.instance.formRevisions()[draftSlot.value];
-        if (expectedRev !== undefined && currentRev !== expectedRev) {
+watch(
+  operationName,
+  (activeOperation, _, onCleanup) => {
+    if (isLocalTrigger || !slot || !member) return;
+    const unregisterAction = panel.instance.registerActionHandler(
+      panel.instance.operationIdOf(slot.slot, activeOperation),
+      async ({ input, expectedTarget, expectedFormRevisions, expectedCheckedKeys, agentContext }) => {
+        if (!descriptor.value) {
+          return missingOperationDescriptorResult(operations.value, activeOperation);
+        }
+        if (draftSlot.value && descriptor.value.effect === "write" && expectedFormRevisions) {
+          const fullFormKey = panel.instance.memberPathOf(draftSlot.value).map((segment) => segment.member).join(".");
+          const expectedRev = expectedFormRevisions[fullFormKey];
+          const currentRev = panel.instance.formRevisions()[draftSlot.value];
+          if (expectedRev !== undefined && currentRev !== expectedRev) {
+            return {
+              ok: false,
+              reason: "stale",
+              message: `Form '${fullFormKey}' was modified, reset, or reloaded externally since your last observation. Call observe_display to inspect the latest form before executing '${activeOperation}'.`,
+            };
+          }
+        }
+        if (expectedCheckedKeys !== undefined && targetInfo.value.checkedState !== null) {
+          if (!matchesExpectedCheckedKeys(targetInfo.value.checkedTargets, expectedCheckedKeys)) {
+            return {
+              ok: false,
+              reason: "stale",
+              message: "The checked batch selection changed since your last observation.",
+            };
+          }
+        }
+        if (expectedTarget !== undefined) {
+          const currentTarget = draftSlot.value
+            ? (panel.instance.forms.snapshot(draftSlot.value)?.target ?? null)
+            : targetInfo.value.target;
+          if (!matchesExpectedTarget(currentTarget, expectedTarget)) {
+            return {
+              ok: false,
+              reason: "stale",
+              message: "The target object or draft changed since your last observation.",
+            };
+          }
+        }
+        if (hiddenByAvailability.value) {
           return {
             ok: false,
-            reason: "stale",
-            message: `Form '${fullFormKey}' was modified, reset, or reloaded externally since your last observation. Call observe_display to inspect the latest form before executing '${props.operation}'.`,
+            reason: "action_unavailable",
+            message: descriptor.value.unavailable?.reason ?? `Operation '${activeOperation}' is currently hidden or unavailable.`,
           };
         }
-      }
-      if (expectedCheckedKeys !== undefined && targetInfo.value.checkedState !== null) {
-        if (!matchesExpectedCheckedKeys(targetInfo.value.checkedTargets, expectedCheckedKeys)) {
+        if (!ready.value) {
           return {
             ok: false,
-            reason: "stale",
-            message: "The checked batch selection changed since your last observation.",
+            reason: "action_unavailable",
+            message: descriptor.value.unavailable?.reason ?? `Operation '${activeOperation}' is currently disabled.`,
           };
         }
-      }
-      if (expectedTarget !== undefined) {
-        const currentTarget = draftSlot.value
-          ? (panel.instance.forms.snapshot(draftSlot.value)?.target ?? null)
-          : targetInfo.value.target;
-        if (!matchesExpectedTarget(currentTarget, expectedTarget)) {
+        if (agentContext && descriptor.value.uploads?.length) return agentOperationUploadRefusal;
+        if (agentContext && hasAgentOperationSecretInput(descriptor.value, input)) return agentOperationSecretRefusal;
+        const filteredInput = filterAllowedOperationInput(input, inputFields.value);
+        const missing = inputFields.value
+          .filter((field) => field.required && !(field.name in filteredInput))
+          .map((field) => field.name);
+        if (missing.length > 0) {
           return {
             ok: false,
-            reason: "stale",
-            message: "The target object or draft changed since your last observation.",
+            reason: "input_required",
+            message: `Operation '${activeOperation}' requires input fields: ${missing.join(", ")}.`,
           };
         }
-      }
-      if (hiddenByAvailability.value) {
-        return {
-          ok: false,
-          reason: "action_unavailable",
-          message: descriptor.value.unavailable?.reason ?? `Operation '${props.operation}' is currently hidden or unavailable.`,
-        };
-      }
-      if (!ready.value) {
-        return {
-          ok: false,
-          reason: "action_unavailable",
-          message: descriptor.value.unavailable?.reason ?? `Operation '${props.operation}' is currently disabled.`,
-        };
-      }
-      if (agentContext && descriptor.value.uploads?.length) return agentOperationUploadRefusal;
-      if (agentContext && hasAgentOperationSecretInput(descriptor.value, input)) return agentOperationSecretRefusal;
-      const filteredInput = filterAllowedOperationInput(input, inputFields.value);
-      const missing = inputFields.value
-        .filter((field) => field.required && !(field.name in filteredInput))
-        .map((field) => field.name);
-      if (missing.length > 0) {
-        return {
-          ok: false,
-          reason: "input_required",
-          message: `Operation '${props.operation}' requires input fields: ${missing.join(", ")}.`,
-        };
-      }
-      if (targetInfo.value.batch) publishBatchReceipt?.(null);
-      const status = await run(props.operation, descriptor.value, filteredInput, agentContext);
-      const dispatchedResponse = receipt.value ?? agentContext?.completed?.response;
-      if (dispatchedResponse) {
-        return classifyDispatchResponseForAction(dispatchedResponse);
-      }
-      if (failure.value) {
-        return { ok: false, reason: "failed", message: failure.value.message };
-      }
-      if (status === "cancelled") {
-        return { ok: false, reason: "cancelled", message: `Operation '${props.operation}' was cancelled.` };
-      }
-      if (status === "skipped") {
-        return { ok: false, reason: "action_unavailable", message: `Operation '${props.operation}' is currently busy.` };
-      }
-      if (read.value) {
-        return { ok: true, outcome: read.value };
-      }
-      return { ok: true, outcome: outcome.value ?? undefined };
-    },
-    {
-      entryInstanceId: () => entryInstanceId.value,
-      matches({ input, expectedTarget, expectedCheckedKeys }) {
-        const placed = targetInfo.value;
-        const target = draftSlot.value ? panel.instance.forms.snapshot(draftSlot.value)?.target : placed.target;
-        if (expectedTarget && !matchesExpectedTarget(target, expectedTarget)) return false;
-        if (expectedCheckedKeys && !matchesExpectedCheckedKeys(placed.checkedTargets, expectedCheckedKeys)) return false;
-        if (!expectedTarget && descriptor.value?.target.source === "input") {
-          const declared = resolveMemberOperationTarget(panel.manifest, slot.slot, descriptor.value, values.value);
-          if (!sameSubmissionValue(placed.target, declared.target)) return false;
+        if (targetInfo.value.batch) publishBatchReceipt?.(null);
+        const status = await run(activeOperation, descriptor.value, filteredInput, agentContext);
+        const dispatchedResponse = receipt.value ?? agentContext?.completed?.response;
+        if (dispatchedResponse) {
+          return classifyDispatchResponseForAction(dispatchedResponse);
         }
-        const bound = resolveBoundOperationParams(slot, member, props.operation);
-        if (Object.entries(bound).some(([key, value]) => input && Object.hasOwn(input, key) && !sameSubmissionValue(input[key], value)))
-          return false;
-        if (!props.parameters || !Object.keys(props.parameters).length) return true;
-        const preset = filterAllowedOperationInput(props.parameters, inputFields.value);
-        const supplied = filterAllowedOperationInput(input, inputFields.value);
-        return inputFields.value.some(field => field.required && !(field.name in preset))
-          ? Object.entries(preset).every(([key, value]) => sameSubmissionValue(supplied[key], value))
-          : sameSubmissionValue(preset, supplied);
+        if (failure.value) {
+          return { ok: false, reason: "failed", message: failure.value.message };
+        }
+        if (status === "cancelled") {
+          return { ok: false, reason: "cancelled", message: `Operation '${activeOperation}' was cancelled.` };
+        }
+        if (status === "skipped") {
+          return { ok: false, reason: "action_unavailable", message: `Operation '${activeOperation}' is currently busy.` };
+        }
+        if (read.value) {
+          return { ok: true, outcome: read.value };
+        }
+        return { ok: true, outcome: outcome.value ?? undefined };
       },
-    },
-  )
-  : undefined;
-onBeforeUnmount(() => unregisterAction?.());
+      {
+        entryInstanceId: () => entryInstanceId.value,
+        matches({ input, expectedTarget, expectedCheckedKeys }) {
+          const placed = targetInfo.value;
+          const target = draftSlot.value ? panel.instance.forms.snapshot(draftSlot.value)?.target : placed.target;
+          if (expectedTarget && !matchesExpectedTarget(target, expectedTarget)) return false;
+          if (expectedCheckedKeys && !matchesExpectedCheckedKeys(placed.checkedTargets, expectedCheckedKeys)) return false;
+          if (!expectedTarget && descriptor.value?.target.source === "input") {
+            const declared = resolveMemberOperationTarget(panel.manifest, slot.slot, descriptor.value, values.value);
+            if (!sameSubmissionValue(placed.target, declared.target)) return false;
+          }
+          const bound = resolveBoundOperationParams(slot, member, activeOperation);
+          if (Object.entries(bound).some(([key, value]) => input && Object.hasOwn(input, key) && !sameSubmissionValue(input[key], value)))
+            return false;
+          if (!props.parameters || !Object.keys(props.parameters).length) return true;
+          const preset = filterAllowedOperationInput(props.parameters, inputFields.value);
+          const supplied = filterAllowedOperationInput(input, inputFields.value);
+          return inputFields.value.some(field => field.required && !(field.name in preset))
+            ? Object.entries(preset).every(([key, value]) => sameSubmissionValue(supplied[key], value))
+            : sameSubmissionValue(preset, supplied);
+        },
+      },
+    );
+    onCleanup(() => unregisterAction());
+  },
+  { immediate: true, flush: "sync" },
+);
 </script>
 
 <template>

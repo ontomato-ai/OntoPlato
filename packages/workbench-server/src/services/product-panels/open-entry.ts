@@ -9,7 +9,7 @@ import { type DefinitionKind, definitionKinds, definitionVisibleInRange } from "
 import { applicationAssetsStore } from "../application-assets/store";
 import { personalEntry } from "./application-use";
 import type { CurrentProjectionBatchItem } from "./current";
-import { admitEntryViaJava, openViaJava, type PanelReadRanges, type PanelReadVisibility } from "./java-panel-reads";
+import { openViaJava, type PanelReadRanges, type PanelReadVisibility } from "./java-panel-reads";
 import { bundledPanelProjectionIds, panelDefinition, projectionDefinition } from "./render-definitions";
 
 const openVisibility: readonly PanelReadVisibility[] = [
@@ -23,25 +23,10 @@ function definitionUsable(kind: Exclude<DefinitionKind, "panel">, row: CurrentPr
 export async function openApplicationDefinitions(query: ApplicationEntryResolutionQuery, credentials: AssistantCredentials) {
   const { entry: admitted, viewer: owner, visibility } = await openViaJava(query, openVisibility, credentials);
   const { domainId } = owner;
-  const personalized = await personalEntry(admitted, owner);
-  const admittedUse = isApplicationPanelUse(admitted.use) ? admitted.use : null;
-  const personalizedUse = isApplicationPanelUse(personalized.use) ? personalized.use : null;
-  const hasPersonalOverride = admittedUse !== null && personalizedUse !== null && personalizedUse.panelId !== admittedUse.panelId;
-
   // Entry openability (ENTER, frame/content panel existence, PANEL:USE) and menu filtering are owned solely by Java
-  // ApplicationCatalog. A personal home-panel preference override asks the same admit-entry decision before using it.
-  let entry = personalized;
-  let use = personalizedUse;
-  if (hasPersonalOverride) {
-    const decision = await admitEntryViaJava(
-      { applicationId: admitted.applicationId, useId: admittedUse.id, panelId: personalizedUse.panelId },
-      credentials,
-    );
-    if (decision.status !== "ready") {
-      entry = admitted;
-      use = admittedUse;
-    }
-  }
+  // ApplicationCatalog. A personal home-panel preference override asks the same admit-entry decision in `personalEntry`.
+  const entry = await personalEntry(admitted, owner, credentials);
+  const use = isApplicationPanelUse(entry.use) ? entry.use : null;
 
   const { framePanelId } = admitted;
   const ids = [framePanelId, use?.panelId].filter((id): id is string => id !== undefined);
