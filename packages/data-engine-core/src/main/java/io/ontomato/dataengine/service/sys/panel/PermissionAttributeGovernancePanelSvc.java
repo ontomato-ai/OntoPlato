@@ -9,6 +9,7 @@ import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper
 import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.selectControl;
 import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.stringList;
 import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.textControl;
+import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.textField;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
@@ -109,10 +110,10 @@ public class PermissionAttributeGovernancePanelSvc {
 
         boolean nameFixed = refusal != null || !creating;
         JSONArray fields = JSONArray.of(
-                field("/attrName", copy.get("attribute.field.attrName"), textControl(false, 100),
-                        PanelFormFields.stringSchema(100), true, nameFixed,
+                textField("/attrName", copy.get("attribute.field.attrName"), false, 100, null,
+                        true, nameFixed,
                         refusal != null ? refusal : (nameFixed ? copy.get("attribute.field.attrName.fixed") : null),
-                        copy.get("attribute.field.attrName.help"), null, null, null, false),
+                        copy.get("attribute.field.attrName.help"), null),
                 input("/className", "attribute.field.className", selectControl(classOptions, false), refusal,
                         refusal != null, null, true, copy),
                 input("/matchField", "attribute.field.matchField", selectControl(fieldOptions, false), refusal,

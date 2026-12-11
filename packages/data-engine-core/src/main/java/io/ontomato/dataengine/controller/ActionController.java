@@ -685,6 +685,8 @@ public class ActionController {
 		labels.put("trialStatus", langService.get(lang, "panels.action.trial.fields.status"));
 		labels.put("lastTrialAt", langService.get(lang, "panels.action.trial.fields.testedAt"));
 		labels.put("trialDetail", langService.get(lang, "panels.action.trial.fields.detail"));
+		labels.put("trialOutput", langService.get(lang, "panels.action.trial.fields.output"));
+		labels.put("trialTechnicalDetail", langService.get(lang, "panels.action.trial.fields.technicalDetail"));
 		var outputs = actionTrialOutputs(action);
 		var fields = record.putObject("fields");
 		JsonNode effectiveWriteClasses = action.path("effectiveWriteClasses");
@@ -702,7 +704,23 @@ public class ActionController {
 		fields.set("trialStatus", outputs.get("trialStatusLabel"));
 		fields.put("lastTrialAt", outputs.get("lastTrialAt").asText("—"));
 		String trialStatus = outputs.get("trialStatus").asText();
-		String detail = trialStatus.equals("failed") ? outputs.get("lastTrialError").asText(null) : null;
+		String detail = null;
+		if ("failed".equals(trialStatus)) {
+			String rawError = outputs.get("lastTrialError").asText(null);
+			String errorCode = action.path("lastTrialErrorCode").asText(null);
+			String errorDetail = action.path("lastTrialErrorDetail").asText(null);
+			detail = humanTrialFailureSummary(rawError, errorCode, lang);
+			String technical = StringUtils.hasText(errorDetail) ? errorDetail : rawError;
+			if (StringUtils.hasText(technical)) {
+				fields.set("trialTechnicalDetail", collapsibleDetailField(
+						langService.get(lang, "panels.action.trial.technicalDetailToggle"), technical));
+			}
+		} else if ("passed".equals(trialStatus)) {
+			String rawResult = action.path("lastTrialResult").asText(null);
+			if (StringUtils.hasText(rawResult)) {
+				applyTrialOutputFields(fields, rawResult, lang);
+			}
+		}
 		if (detail == null) detail = outputs.get("publishBlockedReason").asText(null);
 		if (detail == null) {
 			detail = Action.STATUS_PUBLISHED.equals(outputs.get("actionStatus").asText())
@@ -718,6 +736,77 @@ public class ActionController {
 		});
 		record.set("outputs", outputs);
 		return record;
+	}
+
+	private String humanTrialFailureSummary(String rawError, String errorCode, String lang) {
+		if (ActionTrialService.CODE_MISSING_SAMPLE_DATA.equals(errorCode) && StringUtils.hasText(rawError)) {
+			return rawError;
+		}
+		if (StringUtils.hasText(rawError)) {
+			String preconditionPrefix = langService.get(lang, "Action.preconditionFailed");
+			String targetOutsideScope = langService.get(lang, "Action.targetOutsideScope");
+			if ((StringUtils.hasText(preconditionPrefix) && rawError.startsWith(preconditionPrefix))
+					|| (StringUtils.hasText(targetOutsideScope) && rawError.equals(targetOutsideScope))) {
+				return rawError;
+			}
+		}
+		return langService.get(lang, "panels.action.trial.executionFailed");
+	}
+
+	private void applyTrialOutputFields(ObjectNode fields, String rawResult, String lang) {
+		String trimmed = rawResult.trim();
+		String technical = trimmed;
+		try {
+			JsonNode parsed = objectMapper.readTree(trimmed);
+			technical = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(parsed);
+			if (parsed.isObject() && parsed.size() == 1 && parsed.has("completed") && parsed.get("completed").isBoolean()
+					&& parsed.get("completed").booleanValue()) {
+				fields.put("trialOutput", langService.get(lang, "panels.action.trial.completedNoOutput"));
+			} else if (parsed.isObject() && parsed.size() == 1 && parsed.has("answer")) {
+				JsonNode answer = parsed.get("answer");
+				if (answer.isNull()) {
+					fields.put("trialOutput", langService.get(lang, "panels.action.trial.completedNoOutput"));
+				} else if (answer.isObject() && !answer.isEmpty()) {
+					fields.set("trialOutput", jsonValueField(answer));
+				} else if (answer.isArray()) {
+					fields.put("trialOutput", formatCount(lang, "panels.action.trial.outputRowCount", answer.size()));
+				} else {
+					fields.put("trialOutput", answer.asText());
+				}
+			} else if (parsed.isObject() && !parsed.isEmpty()) {
+				fields.set("trialOutput", jsonValueField(parsed));
+			} else if (parsed.isArray()) {
+				fields.put("trialOutput", formatCount(lang, "panels.action.trial.outputRowCount", parsed.size()));
+			} else {
+				fields.put("trialOutput", parsed.asText());
+			}
+		} catch (Exception ignored) {
+			fields.put("trialOutput", trimmed);
+		}
+		fields.set("trialTechnicalDetail", collapsibleDetailField(
+				langService.get(lang, "panels.action.trial.technicalDetailToggle"), technical));
+	}
+
+	private ObjectNode jsonValueField(JsonNode value) {
+		var field = objectMapper.createObjectNode();
+		field.put("kind", "json");
+		field.set("value", value);
+		return field;
+	}
+
+	private ObjectNode collapsibleDetailField(String summary, String content) {
+		var field = objectMapper.createObjectNode();
+		field.put("kind", "details");
+		field.put("summary", summary);
+		field.put("content", content);
+		field.put("monospace", true);
+		return field;
+	}
+
+	private String formatCount(String lang, String key, int count) {
+		String template = langService.get(lang, key);
+		if (template != null && template.contains("{0}")) return template.replace("{0}", String.valueOf(count));
+		return (template == null || template.isBlank() ? key : template) + ": " + count;
 	}
 
 	private ObjectNode actionExplanation(ObjectNode action) {
@@ -1285,7 +1374,10 @@ public class ActionController {
 		item.put("trialStatus", trialStatus);
 		item.put("trialStatusLabel", langService.get(lang, "Action.sandboxTrial." + trialStatus));
 		item.put("lastTrialAt", latest == null ? null : latest.testedAt().toString());
+		item.put("lastTrialResult", "passed".equals(trialStatus) ? latest.result() : null);
 		item.put("lastTrialError", "failed".equals(trialStatus) ? latest.error() : null);
+		item.put("lastTrialErrorCode", "failed".equals(trialStatus) ? latest.errorCode() : null);
+		item.put("lastTrialErrorDetail", "failed".equals(trialStatus) ? latest.errorDetail() : null);
 		item.put("publishBlockedCode", block == null ? null : block.code());
 		item.put("publishBlockedReason", block == null ? null : block.reason());
 		item.put("explanationStatus", FunctionExplanationStatus.statusOf(explanationStatus, action.getFunction()));

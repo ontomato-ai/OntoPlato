@@ -99,7 +99,7 @@ const RowTargetSync = defineComponent({
 await mountPanel({
   components: { RowDeleteButton, RowTargetSync },
   setup() {
-    const { instance, t, navigate, notify } = usePanelContext();
+    const { instance, t, navigate } = usePanelContext();
     const rootRef = ref(null);
     const narrow = usePanelNarrow(rootRef);
     const dialogWidth = computed(() => (narrow.value ? "94%" : "520px"));
@@ -304,7 +304,6 @@ await mountPanel({
 
     function onDetailPanelSaved() {
       configureViewDialog.value = false;
-      notify({ kind: "success", text: t("ot.detailPanelSaved") });
     }
 
     function onDetailPanelCleared(outcome) {

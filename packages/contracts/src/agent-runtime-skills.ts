@@ -105,7 +105,6 @@ export const ontoplatoSkillShortcutSchema = z
       .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
     label: localizedSkillTextSchema(80),
     prompt: localizedSkillTextSchema(2000),
-    promptWithLatestReport: localizedSkillTextSchema(2000).optional(),
   })
   .strict();
 

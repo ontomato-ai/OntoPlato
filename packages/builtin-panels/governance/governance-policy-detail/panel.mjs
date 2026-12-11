@@ -1013,7 +1013,6 @@ await mountPanel({
 
     function onSaved() {
       broughtExpanded.value = false;
-      notify({ kind: "success", text: t("detail.saved") });
     }
 
     // -------------------------------------------------------------------------

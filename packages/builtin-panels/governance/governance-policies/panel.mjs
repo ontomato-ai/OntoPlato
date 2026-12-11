@@ -20,7 +20,7 @@ function positiveCount(value) {
 await mountPanel({
   setup() {
     const ctx = usePanelContext();
-    const { instance, navigate, notify } = ctx;
+    const { instance, navigate } = ctx;
     const { state } = instance;
     const t = ctx.t ?? ((key) => key);
 
@@ -85,7 +85,6 @@ await mountPanel({
 
     function onPolicyCreated(saved) {
       closeDialogImmediate();
-      notify({ kind: "success", text: t("policies.created") });
       if (saved?.primaryKey) {
         void navigate(detailAddress(saved.primaryKey)).catch(() => undefined);
       }

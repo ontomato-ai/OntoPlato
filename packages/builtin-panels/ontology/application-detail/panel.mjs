@@ -185,18 +185,14 @@ const ApplicationDetailPanel = {
       instance.refreshObjects();
     }
 
-    function onSaved() {
-      notify({ kind: "success", text: t("notify.saved") });
-    }
+    function onSaved() {}
 
     function onEntriesFormSaved() {
       entriesViewModel.value = "list";
-      notify({ kind: "success", text: t("entries.saved") });
     }
 
     function onEntryFormSaved() {
       editingEntryId.value = "";
-      notify({ kind: "success", text: t("entries.saved") });
     }
 
     function closeEntryDialog() {
@@ -252,13 +248,12 @@ const ApplicationDetailPanel = {
       instance.state.set("copyDialog", false);
     }
 
-    function onCopied(saved, result) {
+    function onCopied(saved) {
       copyNameSeededFor.value = "";
       instance.state.setState({
         copyDialog: false,
         ...(saved?.primaryKey ? { selected: { className: APPLICATION, primaryKey: saved.primaryKey } } : {}),
       });
-      notify({ kind: "success", text: result?.message ?? t("notify.copied") });
     }
 
     function onUsedPanelRowAction({ id, ref: rowRef }) {

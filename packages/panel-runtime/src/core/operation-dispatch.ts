@@ -264,6 +264,39 @@ export const agentOperationUploadRefusal = {
 } as const;
 
 /**
+ * Extracts field-level server validation errors keyed by parameter name from either a dispatched refusal receipt
+ * (`outcome.errors`) or a prepare-boundary `FIELD_VALIDATION_FAILED` error (`error.details`).
+ */
+export function extractOperationInputFieldErrors(
+  response: PanelHumanOperationDispatchResponse | null,
+  failure: unknown,
+  fields: readonly OperationInputField[],
+): Record<string, string> {
+  if (fields.length === 0) return {};
+  const issues: readonly { field?: unknown; message?: unknown }[] | undefined =
+    response?.kind === "dispatched" && response.outcome?.kind === "refusal"
+      ? response.outcome.errors
+      : typeof failure === "object" && failure !== null
+          && (failure as { code?: unknown }).code === "FIELD_VALIDATION_FAILED"
+          && Array.isArray((failure as { details?: unknown }).details)
+        ? ((failure as { details: readonly { field?: unknown; message?: unknown }[] }).details)
+        : undefined;
+  if (!issues?.length) return {};
+  const matched: Record<string, string> = {};
+  for (const issue of issues) {
+    if (typeof issue.field !== "string" || typeof issue.message !== "string" || !issue.message) continue;
+    const normalized = issue.field.startsWith("/") ? issue.field.slice(1) : issue.field;
+    const targetField = fields.find(
+      (field) => field.name === normalized || field.inputPointer === issue.field,
+    );
+    if (targetField && !(targetField.name in matched)) {
+      matched[targetField.name] = issue.message;
+    }
+  }
+  return matched;
+}
+
+/**
  * Shared execution state and dispatch path for `OperationButton` and `ObjectHeader`'s "More" menu:
  * handles editable parameter dialog opening, read/write dispatch, host confirmation, batch checked-list pruning,
  * platform toast notification on single-item success, and inline error/batch feedback.
@@ -315,26 +348,6 @@ export function useOperationRunner(options: {
   });
   const said = (single: SingleOperationOutcome) => formatOperationOutcome(single, options.t);
 
-  function extractInputFieldErrors(
-    response: PanelHumanOperationDispatchResponse | null,
-    fields: readonly OperationInputField[],
-  ): Record<string, string> {
-    if (!response || response.kind !== "dispatched" || response.outcome?.kind !== "refusal") return {};
-    const refusalErrors = response.outcome.errors;
-    if (!refusalErrors?.length || fields.length === 0) return {};
-    const matched: Record<string, string> = {};
-    for (const issue of refusalErrors) {
-      const normalized = issue.field.startsWith("/") ? issue.field.slice(1) : issue.field;
-      const targetField = fields.find(
-        (field) => field.name === normalized || field.inputPointer === issue.field,
-      );
-      if (targetField && !(targetField.name in matched)) {
-        matched[targetField.name] = issue.message;
-      }
-    }
-    return matched;
-  }
-
   function reset() {
     inputDialogOpen.value = false;
     inputFieldErrors.value = {};
@@ -368,10 +381,11 @@ export function useOperationRunner(options: {
     inputFieldErrors.value = {};
     const fields = pendingInputFields.value;
     await run(operationName, descriptor, providedInput);
-    const fieldErrors = extractInputFieldErrors(receipt.value, fields);
+    const fieldErrors = extractOperationInputFieldErrors(receipt.value, failure.value, fields);
     if (Object.keys(fieldErrors).length > 0) {
       inputFieldErrors.value = fieldErrors;
       receipt.value = null;
+      failure.value = null;
       inputDialogOpen.value = true;
       return;
     }
@@ -437,6 +451,9 @@ export function useOperationRunner(options: {
           ? await panel.instance.readOperation(operationId, { target: targetInfo.target, input }, agentContext?.agentRun, readOptions)
           : await panel.instance.readOperation(operationId, { target: targetInfo.target, input }, agentContext?.agentRun);
         read.value = result;
+        if (result.kind === "file" && options.notifySuccess?.() !== false) {
+          panel.notify({ kind: "success", text: options.t("platform.operationDownloaded", { name: result.name }) });
+        }
         options.onRead?.(operationName, result);
         return "executed";
       }

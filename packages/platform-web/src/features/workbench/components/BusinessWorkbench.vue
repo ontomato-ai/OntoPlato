@@ -25,9 +25,9 @@ import type { DefaultAgent } from "@ontomato/contracts/default-agent";
 import { AGENT_DEFINITION, AGENT_SESSION } from "@ontomato/contracts/platform-object-identifiers";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
+import ReportArtifactActions from "@ontomato/apps-sdk/report-actions";
 import DatasetActions from "./DatasetActions.vue";
 import ChartFileActions from "./ChartFileActions.vue";
-import ReportActions from "./ReportActions.vue";
 import WorkbenchAppearanceDialog from "./WorkbenchAppearanceDialog.vue";
 import {
   PANEL_APPLICATION_PAGE_ID,
@@ -58,7 +58,7 @@ const WorkbenchArtifactActions = defineComponent({
       const hasPdf = operations.some((operation) => operation.id === "chat.downloadReportPdf");
       const hasDashboard = operations.some((operation) => operation.id === "chat.createReportDashboard");
       return [
-        h(ReportActions, {
+        h(ReportArtifactActions, {
           artifact: props.artifact,
           title: props.title,
           downloadPdf: hasPdf ? downloadReportPdf : undefined,
