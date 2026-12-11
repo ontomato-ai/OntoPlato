@@ -151,10 +151,10 @@ function usePanelOutputs(member: string): ComputedRef<Readonly<Record<string, Ru
 
 ### usePanelFormDraft
 
-Binds one `ObjectForm` slot to `<page-header :draft="draft">`: returns `null` while the form slot is absent with no
-stashed draft (or `when` is false), and otherwise exposes the header's draft controls and `refreshDraft()` wired
-straight to `instance.forms`. When a dirty form is temporarily hidden (for example on another tab), the header
-continues to display its unsaved indicator and Discard action until the form is remounted, saved, or discarded.
+Binds one `ObjectForm` slot to `<page-header :draft="draft">`: returns `null` when `when` is false, when the form
+slot is absent with no stashed draft, or when the form is not visible in the current view and has no unsaved edits.
+Whenever the form is visible in the current view or holds unsaved edits (including while hidden on another tab or
+stashed after unmount), exposes the header's draft controls and `refreshDraft()` wired straight to `instance.forms`.
 
 ```ts
 function usePanelFormDraft(slot: MaybeRefOrGetter<string | null | undefined>, options?: UsePanelFormDraftOptions | undefined): ComputedRef<PanelFormDraftControls | null>
@@ -250,6 +250,12 @@ interface PanelFormHandle {
   readonly submitting: Readonly<Ref<boolean>>;
   /** Whether the form is ready and has unsaved edits that can currently be submitted. */
   readonly canSubmit: Readonly<Ref<boolean>>;
+  /**
+   * Whether the form currently renders editable fields in the reader's active view (not hidden via ancestor
+   * `display: none` / `hidden`, and in tabbed/stepped forms the active group has editable fields).
+   * Defaults to `true` when omitted.
+   */
+  readonly visible?: Readonly<Ref<boolean>>;
   /** Sets one field's value; a field the owner marks `refreshOnChange` has the owner asked again. */
   set(path: string, value: RuntimeJsonValue): void;
   setFromControl?(path: string, value: RuntimeJsonValue): void;

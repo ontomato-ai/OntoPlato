@@ -224,6 +224,37 @@ class ApplicationPanelOperationsTest {
             .andExpect(jsonPath("$.receipt.errors[0].message").value(org.hamcrest.Matchers.containsString("/applications/app-orders")));
     }
 
+    @Test
+    void singleEntryFormDeclaresProductPanelReferenceControlAndBlankNewEntryDoesNotNoOp() throws Exception {
+        var form = new ApplicationCatalogueForm(Locale.SIMPLIFIED_CHINESE).entry(
+            of("id", "app-orders", "panelUses", List.of()), "__new__", null, ignored -> null);
+        var fields = form.getJSONArray("fields");
+        JSONObject panelIdField = null;
+        for (int i = 0; i < fields.size(); i++) {
+            var item = fields.getJSONObject(i);
+            if ("/panelId".equals(item.getString("path"))) {
+                panelIdField = item;
+                break;
+            }
+        }
+        org.junit.jupiter.api.Assertions.assertNotNull(panelIdField);
+        assertEquals("reference", panelIdField.getJSONObject("control").getString("kind"));
+        assertEquals("platform:ProductPanel", panelIdField.getJSONObject("control").getString("objectType"));
+        assertEquals(Boolean.FALSE, panelIdField.getJSONObject("control").getBoolean("multiple"));
+
+        when(catalog.catalogueForm(any(CatalogueFormRequest.class), same(user), eq(Locale.ENGLISH)))
+            .thenReturn(of("values", of("entry", entry, "panelUses", List.of(use("first")))));
+        when(catalog.preparePanelSource(eq("app-orders"), any(PanelRegistration.class), same(user), eq(false)))
+            .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Entry ID is required"));
+
+        submit("save", target, of(
+            "values", of("id", "", "pageKey", "", "panelId", "", "path", "/applications/app-orders/", "inMenu", true),
+            "submittedFields", List.of()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.kind").value("completed"))
+            .andExpect(jsonPath("$.receipt.kind").value("refusal"));
+    }
+
     private ResultActions submit(String operation, Map<String, ?> selected, Object input) throws Exception {
         var path = ApplicationPanelOperations.ROUTE + "/" + operation;
         if (!operation.endsWith("/label")) path = "/internal" + path + "/prepare";

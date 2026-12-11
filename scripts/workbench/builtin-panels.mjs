@@ -1,7 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { listBuiltinPanels } from "../../packages/builtin-panels/index.mjs";
 
 const sourceFiles = ["registration.json", "panel.json", "panel.html", "panel.mjs"];
 const BUILTIN_PANELS_PACKAGE = "@ontomato/builtin-panels";
@@ -34,6 +33,7 @@ export async function stageBuiltinPanels({ directory, members, applications, che
       throw new Error(`Legacy builtin-panels directory found in ${member.name}; move built-in panels to ${BUILTIN_PANELS_PACKAGE}`);
     }
   }
+  const { listBuiltinPanels } = await import(pathToFileURL(join(panelsMember.absolute, "index.mjs")).href);
   for (const { dir: folder, relative } of listBuiltinPanels(panelsMember.absolute)) {
     const { panelId } = await checkSource(folder, checks, { builtinEntryIds });
     if (panels.has(panelId)) throw new Error(`Duplicate platform panel ${panelId}: ${panels.get(panelId).folder} and ${folder}`);

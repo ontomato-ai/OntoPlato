@@ -204,6 +204,13 @@ const props = withDefaults(defineProps<{
    */
   unsavedSwitchMode?: ObjectFormUnsavedSwitchMode;
   /**
+   * Explicit interaction mode override (`"create"` or `"edit"`). When omitted, create mode is inferred from
+   * `target.kind === "draft"`. Panels creating a child item under an existing parent object (such as adding an
+   * application entry) pass `"create"` so the form follows create-form UX rules (Cancel/Create actions, no
+   * unsaved-change counter, no field reset, and no pre-submit validation noise).
+   */
+  mode?: "create" | "edit";
+  /**
    * Disables interactive editing, assistant `fill_form`, and form submission without reloading or clearing local
    * values or drafts.
    */
@@ -228,6 +235,7 @@ const props = withDefaults(defineProps<{
   submitLabel: undefined,
   persistDraft: undefined,
   unsavedSwitchMode: undefined,
+  mode: undefined,
   disabled: false,
 });
 const emit = defineEmits<{
@@ -595,8 +603,15 @@ function pathsOverlap(a: string, b: string): boolean {
 }
 /** Whether the form has something to save or discard: changed values or fields set on purpose. */
 const canSettle = computed(() => dirty.value || submitted.value.size > 0);
-/** Whether the form is creating a new object (`createForm`, no existing object selected). */
-const isCreate = computed(() => target.value?.kind === "draft");
+const effectiveMode = computed<"create" | "edit" | undefined>(() => {
+  const configured = props.mode ?? readConfigString(projectionConfig.value, "mode");
+  return configured === "create" || configured === "edit" ? configured : undefined;
+});
+/** Whether the form is creating a new object (`createForm` draft or explicit `mode="create"`). */
+const isCreate = computed(() =>
+  effectiveMode.value === "create"
+  || (effectiveMode.value !== "edit" && target.value?.kind === "draft"),
+);
 /** Whether every non-hidden field in the owner's form description is read-only. */
 const allReadOnly = computed(() => drawn.value.length > 0 && drawn.value.every((field) => field.readOnly));
 /** Whether the owner explicitly locked every visible field with a read-only reason, blocking create submission too. */
@@ -946,10 +961,13 @@ function fail(reason: unknown, retry: () => void) {
 let unmounted = false;
 onMounted(() => {
   mounted = true;
+  observeDomVisibility();
   load(target.value);
 });
 onBeforeUnmount(() => {
   unmounted = true;
+  visibilityObserver?.disconnect();
+  visibilityObserver = null;
   latestRead += 1;
   askNext = null;
   flushAutoPendingWaiters();
@@ -1115,7 +1133,7 @@ const unregisterReset = panel.instance.registerActionHandler(
 const saveOperationName = computed<string | null>(() => {
   if (admittedSave.value) return admittedSave.value.name;
   if (isCustomerForm) {
-    return declaredCustomerFormSaveName(member.projection.operations, isCreate.value) ?? null;
+    return declaredCustomerFormSaveName(member.projection.operations, target.value?.kind === "draft") ?? null;
   }
   const platformSave = Object.entries(member.projection.operations ?? {}).find(
     ([name, binding]) => binding.operation.kind === "PlatformOperation"
@@ -1237,7 +1255,7 @@ function reread() {
         return;
       }
       // Refreshing a create-form draft never triggers validation errors.
-      adopt(current.kind === "draft" ? { ...answer, errors: [] } : answer);
+      adopt(isCreate.value ? { ...answer, errors: [] } : answer);
     },
     (reason: unknown) => {
       if (reading !== latestRead) return;
@@ -1258,7 +1276,7 @@ async function refreshDraft(): Promise<void> {
   const answer = await forms.describe({ target: current, values: prunedValues.value, changedField: null });
   if (reading !== latestRead) return;
   if (!canSettle.value && generation === editGeneration) {
-    adopt(current.kind === "draft" ? { ...answer, errors: [] } : answer);
+    adopt(isCreate.value ? { ...answer, errors: [] } : answer);
     return;
   }
   const previouslyPruned = prunedValues.value;
@@ -1269,7 +1287,7 @@ async function refreshDraft(): Promise<void> {
     editGeneration += 1;
   }
   // Refreshing a create-form draft never triggers validation errors.
-  if (current.kind !== "draft") applyOwnerErrors(answer.errors);
+  if (!isCreate.value) applyOwnerErrors(answer.errors);
 }
 onBeforeUnmount(panel.instance.onOperationCompleted(async ({ operation }) => {
   const into = target.value;
@@ -1982,6 +2000,54 @@ const formObjectLabel = computed<string | null>(() => {
 });
 
 useMemberOutput("label", () => (description.value ? formObjectLabel.value : null));
+const formElement = ref<HTMLElement | null>(null);
+const domVisible = ref(true);
+let visibilityObserver: MutationObserver | null = null;
+
+function isElementDisplayed(el: HTMLElement | null): boolean {
+  if (!el) return true;
+  let current: HTMLElement | null = el;
+  while (current) {
+    if (current.hidden) return false;
+    if (current.style.display === "none") return false;
+    if (current.isConnected && typeof getComputedStyle === "function" && getComputedStyle(current).display === "none") {
+      return false;
+    }
+    current = current.parentElement;
+  }
+  return true;
+}
+
+function syncDomVisibility() {
+  domVisible.value = isElementDisplayed(formElement.value);
+}
+
+function observeDomVisibility() {
+  visibilityObserver?.disconnect();
+  visibilityObserver = null;
+  syncDomVisibility();
+  const el = formElement.value;
+  if (!el || typeof MutationObserver !== "function") return;
+  const observer = new MutationObserver(syncDomVisibility);
+  let current: HTMLElement | null = el;
+  while (current && current !== document.documentElement) {
+    observer.observe(current, { attributes: true, attributeFilter: ["style", "class", "hidden"] });
+    current = current.parentElement;
+  }
+  visibilityObserver = observer;
+}
+
+const hasCustomLayout = computed(() => Boolean(slots.default));
+const activeGroupHasEditableFields = computed(() => {
+  if (hasCustomLayout.value) return true;
+  if ((effectivePresentation.value === "tabs" || effectivePresentation.value === "steps") && resolvedGroups.value.length > 0) {
+    const activeFields = activeGroupObject.value?.fields ?? [];
+    return activeFields.some((field) => !field.readOnly);
+  }
+  return true;
+});
+const formVisible = computed(() => domVisible.value && activeGroupHasEditableFields.value);
+
 useMemberOutput("dirty", () => dirty.value || autoPending.value);
 useMemberOutput("draft", () => (description.value ? prunedValues.value : null));
 
@@ -1996,6 +2062,7 @@ useProjectionForm({
     dirtyFields,
     submitting,
     canSubmit,
+    visible: formVisible,
     set,
     setFromControl,
     blurFromControl,
@@ -2443,7 +2510,6 @@ const refusalFoot = computed(() => {
   if (!footFields.length && !said.length && !problems.length) return null;
   return { title: refusal.value.message, fields: footFields, hiddenFields, said, problems };
 });
-const formElement = ref<HTMLElement | null>(null);
 /** Takes the reader to the first field, in the form's order, that the refusal's messages are on. */
 async function showFirstRefused() {
   const hidden = new Set(refusalFoot.value?.hiddenFields ?? []);
@@ -2666,7 +2732,7 @@ async function write(
   const capturedOpened = ownerOpened.value;
   const capturedLabel = formObjectLabel.value;
   const saveActionLabel = override?.descriptor.label ?? admittedSave.value?.descriptor.label
-    ?? (into.kind === "draft" ? t("platform.create") : t("platform.save"));
+    ?? (isCreate.value ? t("platform.create") : t("platform.save"));
   const isStillSameForm = () =>
     !unmounted && targetKey(target.value) === capturedTargetKey && ownerOpened.value === capturedOpened;
   const handleSaveRefusal = (refusalReason: unknown) => {
@@ -2944,8 +3010,6 @@ const resolvedSubmitLabel = computed(() => {
 
 const prevStepLabel = computed(() => (te("platform.formPrevStep") ? t("platform.formPrevStep") : "Previous"));
 const nextStepLabel = computed(() => (te("platform.formNextStep") ? t("platform.formNextStep") : "Next"));
-
-const hasCustomLayout = computed(() => Boolean(slots.default));
 
 const slotScope = computed<ObjectFormSlotScope>(() => ({
   groups: resolvedGroups.value,

@@ -34,6 +34,12 @@ export interface PanelFormHandle {
   readonly submitting: Readonly<Ref<boolean>>;
   /** Whether the form is ready and has unsaved edits that can currently be submitted. */
   readonly canSubmit: Readonly<Ref<boolean>>;
+  /**
+   * Whether the form currently renders editable fields in the reader's active view (not hidden via ancestor
+   * `display: none` / `hidden`, and in tabbed/stepped forms the active group has editable fields).
+   * Defaults to `true` when omitted.
+   */
+  readonly visible?: Readonly<Ref<boolean>>;
   /** Sets one field's value; a field the owner marks `refreshOnChange` has the owner asked again. */
   set(path: string, value: RuntimeJsonValue): void;
   setFromControl?(path: string, value: RuntimeJsonValue): void;

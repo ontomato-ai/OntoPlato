@@ -1,6 +1,7 @@
 package io.ontomato.dataengine.paneloperations;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.ontomato.dataengine.service.impl.LangServiceImpl;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -11,25 +12,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.PropertyResourceBundle;
 import java.util.ResourceBundle;
-import java.util.function.Function;
 
 /** Exports the Java owners' operation declarations and copy for the Workbench package. */
 public final class PanelOperationCatalog {
+    public static final String SCHEDULE_RUN_LANG_BUNDLE = "schedule-run-lang";
     private static final List<String> LOCALES = List.of("en", "zh-CN", "zh-TW", "ja", "fr", "de", "it", "ar");
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private PanelOperationCatalog() {}
 
-    /** Selects localized owner keys from a UTF-8 bundle or from the owner's resource reader. */
-    public record LabelSource(String bundle, String prefix, Function<String, Map<String, String>> localized) {
-        public LabelSource(String bundle, String prefix) {
-            this(bundle, prefix, null);
-        }
-
-        public LabelSource(Function<String, Map<String, String>> localized) {
-            this(null, null, localized);
-        }
-    }
+    /** Selects localized owner keys by prefix from a UTF-8 bundle or {@link #SCHEDULE_RUN_LANG_BUNDLE}. */
+    public record LabelSource(String bundle, String prefix) {}
 
     public record Declaration(Map<String, Object> operation, List<LabelSource> labels) {
         public Declaration(Map<String, Object> operation, LabelSource... labels) {
@@ -45,8 +38,13 @@ public final class PanelOperationCatalog {
 
         var labelSources = declarations.stream().flatMap(declaration -> declaration.labels().stream()).distinct().toList();
         for (LabelSource source : labelSources) {
-            if (source.localized() != null) {
-                for (String locale : LOCALES) locales.get(locale).putAll(source.localized().apply(locale));
+            if (SCHEDULE_RUN_LANG_BUNDLE.equals(source.bundle())) {
+                var keys = LangServiceImpl.scheduleRunMessages("en").keySet().stream()
+                        .filter(key -> key.startsWith(source.prefix())).sorted().toList();
+                for (String locale : LOCALES) {
+                    var copy = LangServiceImpl.scheduleRunMessages(locale);
+                    for (String key : keys) locales.get(locale).put(key, copy.get(key));
+                }
                 continue;
             }
             var keys = bundle(source.bundle(), "en").keySet().stream()

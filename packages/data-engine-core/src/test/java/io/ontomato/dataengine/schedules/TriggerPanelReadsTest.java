@@ -194,18 +194,27 @@ class TriggerPanelReadsTest {
     assertEquals(1, every.path("minimum").intValue());
     assertEquals(1000, every.path("maximum").intValue());
     for (int accepted : List.of(every.path("minimum").intValue(), every.path("maximum").intValue())) {
-      var form = (JsonNode) formReader.read(subject, Map.of("frequency",
-          Map.of("kind", "interval", "every", accepted, "unit", "hour")));
-      assertTrue(form.path("frequencyErrors").isEmpty());
+      var form = (JsonNode) formReader.read(subject, Map.of(
+          "values", Map.of("task", Map.of("frequency", Map.of("kind", "interval", "every", accepted, "unit", "hour"))),
+          "changedField", "/task/frequency"));
+      assertTrue(form.path("draftErrors").isEmpty());
       TaskDefinition.input(intervalDraft(accepted), "UTC", false);
     }
     for (var violation : List.of(
         new FrequencyCase(1001, Locale.ENGLISH, "Number must be less than or equal to 1000"),
         new FrequencyCase(1e21, Locale.ENGLISH, "Number must be less than or equal to 1000"),
         new FrequencyCase(0, Locale.SIMPLIFIED_CHINESE, "数字必须大于或等于 1"))) {
-      var form = (JsonNode) formReader.read(subject, Map.of("frequency",
-          Map.of("kind", "interval", "every", violation.every(), "unit", "hour")));
-      assertEquals("every", form.at("/frequencyErrors/0").asText());
+      LocaleContextHolder.setLocale(violation.locale());
+      try {
+        var form = (JsonNode) formReader.read(subject, Map.of(
+            "values", Map.of("task", Map.of("frequency", Map.of("kind", "interval", "every", violation.every(), "unit", "hour"))),
+            "changedField", "/task/frequency"));
+        assertEquals("/task/frequency/every", form.at("/draftErrors/0/field").asText());
+        assertEquals("invalid_format", form.at("/draftErrors/0/code").asText());
+        assertEquals(violation.message(), form.at("/draftErrors/0/message").asText());
+      } finally {
+        LocaleContextHolder.resetLocaleContext();
+      }
       http.perform(post("/platform/triggers").locale(violation.locale()).header("Idempotency-Key", UUID.randomUUID())
               .contentType(MediaType.APPLICATION_JSON).content(intervalDraft(violation.every()).toString()))
           .andExpect(status().isBadRequest())
