@@ -113,16 +113,18 @@ public interface UserSvc {
 
     /** Global account management is reserved to superAdmin outside any domain. */
     static void requireSuperAdmin() {
-        User user = SystemUtils.getCurUser();
-        if (user == null || !SystemUtils.SUPER_ADMIN.equals(user.getId()) || user.getDomainId() != null) {
+        if (!isDomainlessSuperAdmin(SystemUtils.getCurUser())) {
             throw GovernanceRefusals.userSuperAdminRequired();
         }
     }
 
     static User requireSuperAdmin(String refusalMessage) {
         User user = SystemUtils.getCurUser();
-        SystemUtils.assertTrue(user != null && SystemUtils.SUPER_ADMIN.equals(user.getId())
-                && user.getDomainId() == null, refusalMessage);
+        SystemUtils.assertTrue(isDomainlessSuperAdmin(user), refusalMessage);
         return user;
+    }
+
+    private static boolean isDomainlessSuperAdmin(User user) {
+        return user != null && SystemUtils.SUPER_ADMIN.equals(user.getId()) && user.getDomainId() == null;
     }
 }
