@@ -497,7 +497,7 @@
   },
   {
     "key": "panels.objectDetail.classTableNotFound",
-    "value": "The backing table or view for this object type does not exist in the data source."
+    "value": "The physical table or view for this object type does not exist in the data source yet. Create the physical table in the data source, or bind this object type to an existing table or view."
   },
   {
     "key": "panels.objectDetail.classColumnNotFound",
@@ -517,7 +517,7 @@
   },
   {
     "key": "panels.objectDetail.classForbidden",
-    "value": "You do not have permission to read this object type."
+    "value": "You do not have business data permission for this object type. Please contact an administrator to grant access in a business data policy."
   },
   {
     "key": "panels.objectDetail.classReadFailed",
@@ -709,7 +709,7 @@
   },
   {
     "key": "Data.dataPermission.noPermission",
-    "value": "You do not have data permission"
+    "value": "You do not have business data permission for this object type. Please contact an administrator to grant access in a business data policy."
   },
   {
     "key": "Data.object.notExist",

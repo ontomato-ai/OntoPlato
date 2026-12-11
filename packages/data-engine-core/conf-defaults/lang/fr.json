@@ -505,7 +505,7 @@
   },
   {
     "key": "panels.objectDetail.classTableNotFound",
-    "value": "La table ou la vue associée à ce type d'objet n'existe pas dans la source de données."
+    "value": "La table physique ou la vue correspondant à ce type d'objet n'existe pas encore dans la source de données. Créez la table physique dans la source de données ou associez ce type d'objet à une table ou une vue existante."
   },
   {
     "key": "panels.objectDetail.classColumnNotFound",
@@ -525,7 +525,7 @@
   },
   {
     "key": "panels.objectDetail.classForbidden",
-    "value": "Vous n'avez pas l'autorisation de lire ce type d'objet."
+    "value": "Vous n'avez pas l'autorisation d'accès aux données métier pour ce type d'objet. Veuillez contacter un administrateur pour accorder l'accès dans une stratégie de données métier."
   },
   {
     "key": "panels.objectDetail.classReadFailed",
@@ -713,7 +713,7 @@
   },
   {
     "key": "Data.dataPermission.noPermission",
-    "value": "Vous n'avez pas la permission d'accéder aux données"
+    "value": "Vous n'avez pas l'autorisation d'accès aux données métier pour ce type d'objet. Veuillez contacter un administrateur pour accorder l'accès dans une stratégie de données métier."
   },
   {
     "key": "Data.object.notExist",

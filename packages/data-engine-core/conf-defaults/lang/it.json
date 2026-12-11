@@ -505,7 +505,7 @@
   },
   {
     "key": "panels.objectDetail.classTableNotFound",
-    "value": "La tabella o vista corrispondente a questo tipo di oggetto non esiste nell'origine dati."
+    "value": "La tabella fisica o vista corrispondente a questo tipo di oggetto non esiste ancora nell'origine dati. Crea la tabella fisica nell'origine dati oppure associa questo tipo di oggetto a una tabella o vista esistente."
   },
   {
     "key": "panels.objectDetail.classColumnNotFound",
@@ -525,7 +525,7 @@
   },
   {
     "key": "panels.objectDetail.classForbidden",
-    "value": "Non disponi dell'autorizzazione per leggere questo tipo di oggetto."
+    "value": "Non disponi dell'autorizzazione ai dati aziendali per questo tipo di oggetto. Contatta un amministratore per concedere l'accesso in una policy sui dati aziendali."
   },
   {
     "key": "panels.objectDetail.classReadFailed",
@@ -713,7 +713,7 @@
   },
   {
     "key": "Data.dataPermission.noPermission",
-    "value": "Non si dispone dell'autorizzazione ai dati"
+    "value": "Non disponi dell'autorizzazione ai dati aziendali per questo tipo di oggetto. Contatta un amministratore per concedere l'accesso in una policy sui dati aziendali."
   },
   {
     "key": "Data.object.notExist",

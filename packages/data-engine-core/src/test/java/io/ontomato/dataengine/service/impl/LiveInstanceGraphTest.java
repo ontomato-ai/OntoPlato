@@ -493,8 +493,9 @@ class LiveInstanceGraphTest {
 
         // 2. getClassAndCount delegates to the same LiveInstanceGraph.statistics fault-isolation pipeline.
         var langService = mock(LangService.class);
+        String missingTableHint = "The physical table or view for this object type does not exist in the data source yet. Create the physical table in the data source, or bind this object type to an existing table or view.";
         when(langService.get("en", "panels.objectDetail.classTableNotFound"))
-                .thenReturn("The backing table or view for this object type does not exist in the data source.");
+                .thenReturn(missingTableHint);
         var dataService = new DataServiceImpl();
         ReflectionTestUtils.setField(dataService, "liveInstanceGraph", graph);
         ReflectionTestUtils.setField(dataService, "langService", langService);
@@ -518,7 +519,7 @@ class LiveInstanceGraphTest {
         assertNull(countByClass.get("workflow_run").get("count"));
         assertEquals("CLASS_TABLE_NOT_FOUND", countByClass.get("workflow_run").get("reasonCode"));
         assertEquals(
-                "The backing table or view for this object type does not exist in the data source.",
+                missingTableHint,
                 countByClass.get("workflow_run").get("reason"));
 
         // 3. Domain-wide search skips unreadable classes; explicit search on a broken class reports the failure code.

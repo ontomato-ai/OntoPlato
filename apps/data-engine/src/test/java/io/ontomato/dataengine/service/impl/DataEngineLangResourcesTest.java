@@ -67,6 +67,20 @@ class DataEngineLangResourcesTest {
         for (String requested : new String[] { "en", "unknown" }) {
             english.forEach((key, value) -> assertEquals(value, lang.apply(requested, key), requested + " " + key));
         }
+
+        // Guard L37 (missing table/view guidance) and L38 (business data policy permission guidance) across zh-CN and en.
+        assertEquals(
+                "数据源中尚不存在该对象类型对应的物理表或视图。请在数据源中创建物理表，或将该对象类型绑定到已有的表或视图。",
+                lang.apply("zh-CN", "panels.objectDetail.classTableNotFound"));
+        assertEquals(
+                "The physical table or view for this object type does not exist in the data source yet. Create the physical table in the data source, or bind this object type to an existing table or view.",
+                lang.apply("en", "panels.objectDetail.classTableNotFound"));
+        String expectedZhPermission = "你还没有这个对象类型的业务数据权限，请联系管理员在业务数据策略中授权。";
+        String expectedEnPermission = "You do not have business data permission for this object type. Please contact an administrator to grant access in a business data policy.";
+        assertEquals(expectedZhPermission, lang.apply("zh-CN", "Data.dataPermission.noPermission"));
+        assertEquals(expectedEnPermission, lang.apply("en", "Data.dataPermission.noPermission"));
+        assertEquals(expectedZhPermission, lang.apply("zh-CN", "panels.objectDetail.classForbidden"));
+        assertEquals(expectedEnPermission, lang.apply("en", "panels.objectDetail.classForbidden"));
     }
 
     static List<String> placeholders(String message) {

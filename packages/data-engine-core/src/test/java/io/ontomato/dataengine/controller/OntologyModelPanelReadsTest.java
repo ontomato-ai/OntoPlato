@@ -328,8 +328,9 @@ class OntologyModelPanelReadsTest {
         String lang = LocaleContextHolder.getLocale().toLanguageTag();
         when(messages.get(lang, "panels.objectDetail.classStatus.ok")).thenReturn("Readable");
         when(messages.get(lang, "panels.objectDetail.classStatus.failed")).thenReturn("Read failed");
+        String missingTableHint = "The physical table or view for this object type does not exist in the data source yet. Create the physical table in the data source, or bind this object type to an existing table or view.";
         when(messages.get(lang, "panels.objectDetail.classTableNotFound"))
-                .thenReturn("The backing table or view for this object type does not exist in the data source.");
+                .thenReturn(missingTableHint);
         for (String field : List.of("className", "classLabel", "instanceCount", "countDisplay", "countStatusLabel", "countReason", "sampleCount")) {
             when(messages.get(lang, "panels.objectDetail." + field)).thenReturn(field);
         }
@@ -364,7 +365,7 @@ class OntologyModelPanelReadsTest {
         assertEquals("workflow_run", failedGroup.get("id"));
         assertEquals("failed", failedGroup.get("status"));
         assertFalse(failedGroup.containsKey("totalCount"));
-        assertEquals("The backing table or view for this object type does not exist in the data source.", failedGroup.get("reason"));
+        assertEquals(missingTableHint, failedGroup.get("reason"));
 
         var stats = (Map<?, ?>) ((WorkbenchPanelRead.CallerScopedHandler) owner.objectTypeInstanceGraphStatistics().handler())
                 .read(captured, Map.of(), MODEL_SCOPE);
@@ -373,7 +374,7 @@ class OntologyModelPanelReadsTest {
         assertEquals("workflow_run", failedStat.get("type"));
         assertEquals("failed", failedStat.get("status"));
         assertFalse(failedStat.containsKey("count"));
-        assertEquals("The backing table or view for this object type does not exist in the data source.", failedStat.get("reason"));
+        assertEquals(missingTableHint, failedStat.get("reason"));
 
         var pickerRows = (List<?>) ((WorkbenchPanelRead.CallerScopedHandler) owner.objectTypeInstanceGraphClasses().handler())
                 .read(captured, Map.of(), MODEL_SCOPE);
@@ -384,8 +385,8 @@ class OntologyModelPanelReadsTest {
         assertFalse(failedFields.containsKey("instanceCount"));
         assertEquals("Read failed", failedFields.get("countDisplay"));
         assertEquals("failed", failedFields.get("countStatus"));
-        assertEquals("The backing table or view for this object type does not exist in the data source.", failedFields.get("countReason"));
-        assertEquals("The backing table or view for this object type does not exist in the data source.", failedRow.get("subtitle"));
+        assertEquals(missingTableHint, failedFields.get("countReason"));
+        assertEquals(missingTableHint, failedRow.get("subtitle"));
         assertEquals("danger", ((Map<?, ?>) failedRow.get("tones")).get("countDisplay"));
 
         // Table mode also classifies missing-table query failures into a readable localized OwnerRefusal.
@@ -397,7 +398,63 @@ class OntologyModelPanelReadsTest {
                 ((WorkbenchPanelRead.CallerScopedHandler) owner.objectTypeInstances().handler())
                         .read(captured, Map.of("classname", "workflow_run", "pagenum", 1, "pagecount", 20), ExecutionTarget.LIVE));
         assertEquals("CLASS_TABLE_NOT_FOUND", refusal.code());
-        assertEquals("The backing table or view for this object type does not exist in the data source.", refusal.getMessage());
+        assertEquals(missingTableHint, refusal.getMessage());
+    }
+
+    @Test
+    void dataBrowseMissingTableAndMissingPermissionFollowReaderLanguage() {
+        var data = mock(DataService.class);
+        var owner = new CustomerRecordPanelReads(model, data, mock(DslService.class), messages);
+        var pageParams = Map.<String, Object>of("classname", "manual_type", "pagenum", 1, "pagecount", 20);
+        String zhMissingTable = "数据源中尚不存在该对象类型对应的物理表或视图。请在数据源中创建物理表，或将该对象类型绑定到已有的表或视图。";
+        String enMissingTable = "The physical table or view for this object type does not exist in the data source yet. Create the physical table in the data source, or bind this object type to an existing table or view.";
+        String zhNoPerm = "你还没有这个对象类型的业务数据权限，请联系管理员在业务数据策略中授权。";
+        String enNoPerm = "You do not have business data permission for this object type. Please contact an administrator to grant access in a business data policy.";
+
+        when(messages.get("zh-CN", "panels.objectDetail.classTableNotFound")).thenReturn(zhMissingTable);
+        when(messages.get("en", "panels.objectDetail.classTableNotFound")).thenReturn(enMissingTable);
+        when(messages.get("zh-CN", "Data.dataPermission.noPermission")).thenReturn(zhNoPerm);
+        when(messages.get("en", "Data.dataPermission.noPermission")).thenReturn(enNoPerm);
+
+        var full = fullPermission();
+        var allowedViewer = subject.withLiveDataPermission(full);
+        var deniedViewer = subject.withLiveDataPermission(new UserDataPermission());
+        when(model.attributes(eq("manual_type"), eq("d1"), any()))
+                .thenReturn(List.of(attribute("manual_type", "id", true, false)));
+        when(data.getWholeClassDataByPage(any(), any(), eq(full), eq("d1")))
+                .thenThrow(new IllegalStateException("Class data query failed",
+                        new java.sql.SQLException("ERROR: relation \"manual_type\" does not exist", "42P01")));
+
+        var previous = LocaleContextHolder.getLocaleContext();
+        try {
+            LocaleContextHolder.setLocale(Locale.SIMPLIFIED_CHINESE);
+            var zhTableRefusal = assertThrows(OwnerRefusal.class, () ->
+                    ((WorkbenchPanelRead.CallerScopedHandler) owner.objectTypeInstances().handler())
+                            .read(allowedViewer, pageParams, ExecutionTarget.LIVE));
+            assertEquals("CLASS_TABLE_NOT_FOUND", zhTableRefusal.code());
+            assertEquals(zhMissingTable, zhTableRefusal.getMessage());
+
+            var zhPermRefusal = assertThrows(ResponseStatusException.class, () ->
+                    ((WorkbenchPanelRead.CallerScopedHandler) owner.objectTypeInstances().handler())
+                            .read(deniedViewer, pageParams, ExecutionTarget.LIVE));
+            assertEquals(HttpStatus.FORBIDDEN, zhPermRefusal.getStatusCode());
+            assertEquals(zhNoPerm, zhPermRefusal.getReason());
+
+            LocaleContextHolder.setLocale(Locale.ENGLISH);
+            var enTableRefusal = assertThrows(OwnerRefusal.class, () ->
+                    ((WorkbenchPanelRead.CallerScopedHandler) owner.objectTypeInstances().handler())
+                            .read(allowedViewer, pageParams, ExecutionTarget.LIVE));
+            assertEquals("CLASS_TABLE_NOT_FOUND", enTableRefusal.code());
+            assertEquals(enMissingTable, enTableRefusal.getMessage());
+
+            var enPermRefusal = assertThrows(ResponseStatusException.class, () ->
+                    ((WorkbenchPanelRead.CallerScopedHandler) owner.objectTypeInstances().handler())
+                            .read(deniedViewer, pageParams, ExecutionTarget.LIVE));
+            assertEquals(HttpStatus.FORBIDDEN, enPermRefusal.getStatusCode());
+            assertEquals(enNoPerm, enPermRefusal.getReason());
+        } finally {
+            LocaleContextHolder.setLocaleContext(previous);
+        }
     }
 
     @Test

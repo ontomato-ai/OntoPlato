@@ -505,7 +505,7 @@
   },
   {
     "key": "panels.objectDetail.classTableNotFound",
-    "value": "数据源中不存在该对象类型对应的表或视图。"
+    "value": "数据源中尚不存在该对象类型对应的物理表或视图。请在数据源中创建物理表，或将该对象类型绑定到已有的表或视图。"
   },
   {
     "key": "panels.objectDetail.classColumnNotFound",
@@ -525,7 +525,7 @@
   },
   {
     "key": "panels.objectDetail.classForbidden",
-    "value": "当前账号没有查看该对象类型的权限。"
+    "value": "你还没有这个对象类型的业务数据权限，请联系管理员在业务数据策略中授权。"
   },
   {
     "key": "panels.objectDetail.classReadFailed",
@@ -717,7 +717,7 @@
   },
   {
     "key": "Data.dataPermission.noPermission",
-    "value": "您没有数据权限"
+    "value": "你还没有这个对象类型的业务数据权限，请联系管理员在业务数据策略中授权。"
   },
   {
     "key": "Data.object.notExist",
