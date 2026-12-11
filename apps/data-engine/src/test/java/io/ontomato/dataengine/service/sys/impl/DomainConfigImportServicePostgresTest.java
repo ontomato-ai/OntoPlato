@@ -442,7 +442,7 @@ class DomainConfigImportServicePostgresTest {
                         .put("target_id", "org-root")
                         .putNull("user_id"));
 
-        assertParityRefusal("sys_user_permission_attr", "sys_user_permission_attr row 1", "Permission attr_name is reserved: id", bundle ->
+        assertParityRefusal("sys_user_permission_attr", "sys_user_permission_attr row 1", "USER_ATTR_NAME_RESERVED", bundle ->
                 ((ObjectNode) tables(bundle).path("sys_user_permission_attr").get(0)).put("attr_name", "id"));
 
         assertParityRefusal("sys_permission_attr_source", "sys_permission_attr_source row 1",
