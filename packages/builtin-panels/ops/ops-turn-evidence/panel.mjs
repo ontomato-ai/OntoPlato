@@ -70,9 +70,9 @@ await mountPanel({
       },
     });
 
-    function onSearchInput(event) {
+    function onSearchInput(value) {
       searchError.value = null;
-      const next = event?.target?.value ?? "";
+      const next = typeof value === "string" ? value : (value?.target?.value ?? "");
       const patch = { search: next === "" ? null : next };
       if (activeSessionId.value) {
         patch.sessionId = null;

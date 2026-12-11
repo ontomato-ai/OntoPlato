@@ -785,7 +785,9 @@ class ActionPanelEndpointTest {
 
       var summary = (JsonNode) controller.actionPanelTrialSummary().handler().read(reader, target);
       assertEquals(record.path("outputs"), summary.path("outputs"));
-      assertEquals("invalid order", summary.at("/fields/trialDetail").asText());
+      assertEquals("panels.action.trial.executionFailed", summary.at("/fields/trialDetail").asText());
+      assertEquals("details", summary.at("/fields/trialTechnicalDetail/kind").asText());
+      assertEquals("invalid order", summary.at("/fields/trialTechnicalDetail/content").asText());
       assertEquals("danger", summary.at("/tones/trialStatus").asText());
       assertEquals("PENDING_REVIEW", record.at("/outputs/actionStatus").asText());
       assertFalse(record.path("outputs").has("status"));
@@ -821,21 +823,101 @@ class ActionPanelEndpointTest {
         anyString(), same(reader));
 
     var action = executionAction("upload");
+    var titleParam = new io.ontomato.dataengine.bean.function.Parameter();
+    titleParam.setName("order_id");
+    titleParam.setDescription("Target order ID");
+    titleParam.setType("TYPE_STRING");
+    var countParam = new io.ontomato.dataengine.bean.function.Parameter();
+    countParam.setName("count");
+    countParam.setDescription("Batch count");
+    countParam.setType("TYPE_NUMBER");
     var file = new io.ontomato.dataengine.bean.function.Parameter();
     file.setName("doc/input");
     file.setDescription("Source PDF");
     file.setType("TYPE_FILE");
     var function = new Function();
-    function.setParameters(List.of(file));
+    function.setParameters(List.of(titleParam, countParam, file));
     action.setFunction(function);
     when(actionService.queryById("upload")).thenReturn(action);
     var target = Map.<String, Object>of("primaryKey", "upload");
     var trial = (JSONObject) controller.actionPanelTrialInputDescription().handler().read(reader, target);
-    var properties = trial.getJSONObject("inputSchema").getJSONObject("properties");
+    var trialSchema = trial.getJSONObject("inputSchema");
+    assertFalse(trialSchema.getString("description").isBlank());
+    var properties = trialSchema.getJSONObject("properties");
+    var paramsSchema = properties.getJSONObject("parameters");
+    assertEquals("string", paramsSchema.getJSONObject("properties").getJSONObject("order_id").getString("type"));
+    assertEquals("Target order ID", paramsSchema.getJSONObject("properties").getJSONObject("order_id").getString("description"));
+    assertEquals("number", paramsSchema.getJSONObject("properties").getJSONObject("count").getString("type"));
+    assertEquals(List.of("order_id", "count"), paramsSchema.getList("required", String.class));
     assertEquals("Source PDF", properties.getJSONObject("files").getJSONObject("properties")
         .getJSONObject("doc/input").getString("description"));
     assertEquals("/files/doc~1input", trial.getJSONArray("uploads").getJSONObject(0).getString("input"));
+    var sampleSchema = properties.getJSONObject("sample");
+    assertTrue(sampleSchema.getBooleanValue("x-collapsible"));
+    assertNull(sampleSchema.get("default"));
+    assertFalse(sampleSchema.getString("description").contains("objDatas"));
     verify(authorization).requireDefinition(reader, action);
+
+    var noParamAction = executionAction("no-param");
+    var emptyFn = new Function();
+    emptyFn.setParameters(List.of());
+    noParamAction.setFunction(emptyFn);
+    when(actionService.queryById("no-param")).thenReturn(noParamAction);
+    var noParamTrial = (JSONObject) controller.actionPanelTrialInputDescription().handler().read(reader, Map.of("primaryKey", "no-param"));
+    var noParamProps = noParamTrial.getJSONObject("inputSchema").getJSONObject("properties");
+    assertFalse(noParamProps.containsKey("parameters"));
+    assertFalse(noParamProps.containsKey("files"));
+    assertTrue(noParamProps.getJSONObject("sample").getBooleanValue("x-collapsible"));
+  }
+
+  @Test
+  void trialSummaryFormatsHumanReadableOutputTier2AndTier3FailuresWithCollapsibleDetails() {
+    var reader = subject("domain", "user-1");
+    var action = executionAction("a-summary");
+    action.setStatus(Action.STATUS_PENDING_REVIEW);
+    action.setFunction(new Function());
+    when(actionService.queryById("a-summary")).thenReturn(action);
+    var target = Map.<String, Object>of("primaryKey", "a-summary");
+
+    // 1. Passed trial with structured JSON output -> key-value json field + collapsible pretty JSON details.
+    var passed = new TrialSummary("t-pass", "PASSED", "{\"work_order_id\":\"WO-1\",\"status\":\"In Progress\"}",
+        null, null, null, 25L, Instant.EPOCH);
+    when(actionTrialStore.latest(action)).thenReturn(passed);
+    when(actionTrialStore.statusCode(passed)).thenReturn("passed");
+    var passSummary = (JsonNode) controller.actionPanelTrialSummary().handler().read(reader, target);
+    assertEquals("json", passSummary.at("/fields/trialOutput/kind").asText());
+    assertEquals("WO-1", passSummary.at("/fields/trialOutput/value/work_order_id").asText());
+    assertEquals("details", passSummary.at("/fields/trialTechnicalDetail/kind").asText());
+    assertTrue(passSummary.at("/fields/trialTechnicalDetail/content").asText().contains("\"work_order_id\""));
+
+    // 2. Passed trial with default completed marker -> human completion text.
+    var completed = new TrialSummary("t-done", "PASSED", "{\"completed\":true}", null, null, null, 10L, Instant.EPOCH);
+    when(actionTrialStore.latest(action)).thenReturn(completed);
+    when(actionTrialStore.statusCode(completed)).thenReturn("passed");
+    var doneSummary = (JsonNode) controller.actionPanelTrialSummary().handler().read(reader, target);
+    assertEquals("panels.action.trial.completedNoOutput", doneSummary.at("/fields/trialOutput").asText());
+
+    // 3. Failed trial with Tier-2 missing sample data -> localized Tier-2 message + collapsible technical detail.
+    var missingData = new TrialSummary("t-missing", "FAILED", null,
+        "The sandbox has no sample data for object type \"Order\".",
+        ActionTrialService.CODE_MISSING_SAMPLE_DATA, "SANDBOX_FORBIDDEN (missing classes: Order)", 12L, Instant.EPOCH);
+    when(actionTrialStore.latest(action)).thenReturn(missingData);
+    when(actionTrialStore.statusCode(missingData)).thenReturn("failed");
+    var missingSummary = (JsonNode) controller.actionPanelTrialSummary().handler().read(reader, target);
+    assertEquals("The sandbox has no sample data for object type \"Order\".", missingSummary.at("/fields/trialDetail").asText());
+    assertEquals("details", missingSummary.at("/fields/trialTechnicalDetail/kind").asText());
+    assertTrue(missingSummary.at("/fields/trialTechnicalDetail/content").asText().contains("SANDBOX_FORBIDDEN"));
+
+    // 4. Failed trial with raw Python traceback -> Tier-3 localized generic first sentence + collapsible raw traceback.
+    var traceback = new TrialSummary("t-err", "FAILED", null,
+        "Traceback (most recent call last):\n  File \"main.py\", line 3\nZeroDivisionError: division by zero",
+        null, "Traceback (most recent call last):\n  File \"main.py\", line 3\nZeroDivisionError: division by zero",
+        15L, Instant.EPOCH);
+    when(actionTrialStore.latest(action)).thenReturn(traceback);
+    when(actionTrialStore.statusCode(traceback)).thenReturn("failed");
+    var errSummary = (JsonNode) controller.actionPanelTrialSummary().handler().read(reader, target);
+    assertEquals("panels.action.trial.executionFailed", errSummary.at("/fields/trialDetail").asText());
+    assertTrue(errSummary.at("/fields/trialTechnicalDetail/content").asText().contains("ZeroDivisionError"));
   }
 
   private void assertTrialDisplay(JSONObject item) {

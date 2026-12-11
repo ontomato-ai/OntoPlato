@@ -201,7 +201,6 @@ await mountPanel({
 
     function onMetaSaved() {
       closeEditMetaImmediate();
-      notify({ kind: "success", text: t("roleDetail.metaSaved") });
     }
 
     // ---- Navigation from rows and reference cells ----

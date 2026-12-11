@@ -94,6 +94,7 @@ import {
 import {
   isActionValuesEnvelope,
   hasAgentOperationSecretInput,
+  operationInputDescription,
   wrapActionOperationInput,
   type OperationInputField,
 } from "@ontomato/panel-runtime/core/operation-input-schema";
@@ -6784,6 +6785,7 @@ defineExpose({
       v-if="rowOpPendingInputFields.length > 0"
       v-model="rowOpInputDialogOpen"
       :title="rowOpPendingDescriptor?.label"
+      :description="operationInputDescription(rowOpPendingDescriptor?.inputSchema)"
       :fields="rowOpPendingInputFields"
       :initial-values="rowOpPendingInitialValues"
       :server-errors="rowOpInputFieldErrors"

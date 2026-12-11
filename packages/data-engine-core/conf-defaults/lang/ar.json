@@ -2894,5 +2894,37 @@
   {
     "key": "PanelForm.error.valueTooLong",
     "value": "يجب ألا يتجاوز {max} حرفًا."
+  },
+  {
+    "key": "Action.trialMissingSampleData",
+    "value": "تفتقر البيئة المعزولة إلى بيانات عينة لنوع الكائن «{0}». وسّع «بيانات عينة مخصصة (JSON)» في نموذج التجربة لإضافة بضعة سجلات تجريبية ثم أعد المحاولة."
+  },
+  {
+    "key": "Action.trialMissingSampleDataGeneric",
+    "value": "تفتقر البيئة المعزولة إلى بيانات عينة للكائنات التي يصل إليها هذا الإجراء. وسّع «بيانات عينة مخصصة (JSON)» في نموذج التجربة لإضافة سجلات تجريبية ثم أعد المحاولة."
+  },
+  {
+    "key": "panels.action.trial.fields.output",
+    "value": "نتيجة التنفيذ"
+  },
+  {
+    "key": "panels.action.trial.fields.technicalDetail",
+    "value": "التفاصيل التقنية"
+  },
+  {
+    "key": "panels.action.trial.completedNoOutput",
+    "value": "اكتمل تنفيذ الإجراء دون قيمة إرجاع إضافية."
+  },
+  {
+    "key": "panels.action.trial.outputRowCount",
+    "value": "تم إرجاع {0} عنصر (وسّع التفاصيل التقنية لعرض المحتوى الكامل)."
+  },
+  {
+    "key": "panels.action.trial.executionFailed",
+    "value": "فشل تنفيذ التجربة في البيئة المعزولة (الرمز: ACTION_TRIAL_EXECUTION_FAILED). وسّع التفاصيل التقنية أدناه لعرض الخطأ الأصلي."
+  },
+  {
+    "key": "panels.action.trial.technicalDetailToggle",
+    "value": "عرض التفاصيل التقنية الأولية"
   }
 ]
