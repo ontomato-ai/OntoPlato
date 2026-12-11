@@ -16,7 +16,7 @@ import {
   ownerCodeRead, ownerEnvelopeSchema, ownerPost, ownerReadPost, ownerWriteFailure, readOwnerReceipt,
   requestOwnerPost, valuesForTarget,
 } from "./data-query-operations";
-import type { AffectedIdentity, BoundOperation, DeclaredOperation, OperationOwner, OwnerReadRequest } from "./owner-operation";
+import { COMMON_PANEL_ERROR_KEYS, type AffectedIdentity, type BoundOperation, type DeclaredOperation, type OperationOwner, type OwnerReadRequest } from "./owner-operation";
 import { readyPayload } from "./registered-data-read";
 import type { PanelUploadedFile } from "./upload-store";
 import type {
@@ -80,15 +80,14 @@ function declaredAvailability(operation: BoundOperation): PanelOperationAvailabi
 
 function bodyFor(operation: BoundOperation, locale: string | undefined, target: PanelOperationTarget | null, input: Record<string, unknown>): Record<string, unknown> {
   const body = operation.request?.body;
-  if (body === "call" && (operation.kind !== "form.save" || !operation.formErrorKeys)) return { target, input };
+  if (body === "call") return { target, input };
   if (body === "input") return { ...input };
   if (operation.kind === "form.save") {
     const { values, submittedFields } = input;
-    const keys = operation.formErrorKeys!;
     const selectedValues = valuesForTarget(target!, values as RuntimeJsonObject, {
-      draft: operation.text(locale, keys.draft), existing: operation.text(locale, keys.existing),
+      draft: operation.text(locale, COMMON_PANEL_ERROR_KEYS.draftIdPresent),
+      existing: operation.text(locale, COMMON_PANEL_ERROR_KEYS.targetIdMismatch),
     });
-    if (body === "call") return { target, input };
     return { ...selectedValues, ...(submittedFields ? { submittedFields } : {}) };
   }
   const { defaults, targetField, targetArrayField } = operation.request!;

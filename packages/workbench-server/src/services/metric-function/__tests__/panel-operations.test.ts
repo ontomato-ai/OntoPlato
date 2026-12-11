@@ -454,13 +454,20 @@ describe("metric and function panel server operations", () => {
 
   it("binds a function save to its target and refuses another id", async () => {
     const operation = write(`${FUNCTION}.save`);
-    const rejected = hostWith(() => Response.json({ kind: "success", data: { id: "f1", name: "Revenue query" } }));
-    const chinese = { ...rejected.host, locale: "zh-CN" };
-    await expect(operation.execute(chinese, functionTarget, { values: { id: "f2", name: "Revenue query" } }))
-      .rejects.toMatchObject({ status: 400, code: "TARGET_ID_MISMATCH", message: "提交值指定了另一个对象" });
-    await expect(operation.execute(chinese, { kind: "draft" }, { values: { id: "f1", name: "Revenue query" } }))
-      .rejects.toMatchObject({ status: 400, code: "TARGET_ID_MISMATCH", message: "新建对象不能携带 ID" });
-    expect(rejected.sent).toHaveLength(0);
+    const existingMismatch = { kind: "refusal", code: "TARGET_ID_MISMATCH", message: "提交的值指向另一个对象" };
+    const draftMismatch = { kind: "refusal", code: "TARGET_ID_MISMATCH", message: "新对象不能带有 ID" };
+    const rejectedExisting = hostWith(() => Response.json(existingMismatch, { status: 400 }));
+    await expect(operation.execute({ ...rejectedExisting.host, locale: "zh-CN" }, functionTarget, { values: { id: "f2", name: "Revenue query" } }))
+      .resolves.toEqual(existingMismatch);
+    const rejectedDraft = hostWith(() => Response.json(draftMismatch, { status: 400 }));
+    await expect(operation.execute({ ...rejectedDraft.host, locale: "zh-CN" }, { kind: "draft" }, { values: { id: "f1", name: "Revenue query" } }))
+      .resolves.toEqual(draftMismatch);
+    expect(JSON.parse(String(rejectedExisting.sent[0]?.init.body))).toEqual({
+      target: functionTarget, input: { values: { id: "f2", name: "Revenue query" } },
+    });
+    expect(JSON.parse(String(rejectedDraft.sent[0]?.init.body))).toEqual({
+      target: { kind: "draft" }, input: { values: { id: "f1", name: "Revenue query" } },
+    });
 
     const updated = hostWith(() => Response.json({ kind: "success", data: { id: "f1", name: "Revenue query" } }));
     await operation.execute(updated.host, functionTarget, { values: { name: "Revenue query" } });

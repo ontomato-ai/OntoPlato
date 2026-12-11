@@ -154,9 +154,9 @@ class MetricViewPanelEndpointTest {
         {"target":{"kind":"object","objectType":"platform:MetricView","primaryKey":"m1"},
          "input":{"values":{"id":"m2"}}}""";
     assertIdError(draft, Locale.ENGLISH, "A new object cannot carry an id");
-    assertIdError(draft, Locale.SIMPLIFIED_CHINESE, "新建对象不能包含 ID");
+    assertIdError(draft, Locale.SIMPLIFIED_CHINESE, "新对象不能带有 ID");
     assertIdError(selected, Locale.ENGLISH, "The values name another object");
-    assertIdError(selected, Locale.SIMPLIFIED_CHINESE, "提交值中的 ID 指向另一个对象");
+    assertIdError(selected, Locale.SIMPLIFIED_CHINESE, "提交的值指向另一个对象");
     verifyNoInteractions(metricViewService);
   }
 

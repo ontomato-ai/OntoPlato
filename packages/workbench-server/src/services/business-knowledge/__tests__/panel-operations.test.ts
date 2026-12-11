@@ -207,10 +207,10 @@ describe("business knowledge owner declarations", () => {
       errors: [{ field: "/knowledgeTitle", code: "value_too_long", message: "At most 500 characters." }],
     });
     const mismatch = hostWith(() => Response.json({
-      kind: "refusal", code: "TARGET_ID_MISMATCH", message: "The values name another entry",
+      kind: "refusal", code: "TARGET_ID_MISMATCH", message: "The values name another object",
     }, { status: 400 }));
     expect(await operation.execute(mismatch.host, target, { values }, "mismatch")).toEqual({
-      kind: "refusal", code: "TARGET_ID_MISMATCH", message: "The values name another entry",
+      kind: "refusal", code: "TARGET_ID_MISMATCH", message: "The values name another object",
     });
   });
 
@@ -366,7 +366,7 @@ describe("business knowledge through panel dispatch", () => {
 
   it("keeps the owner target mismatch refusal on the intent receipt", async () => {
     const send = vi.fn(async () => Response.json({
-      kind: "refusal", code: "TARGET_ID_MISMATCH", message: "The values name another entry",
+      kind: "refusal", code: "TARGET_ID_MISMATCH", message: "The values name another object",
     }, { status: 400 }));
     vi.stubGlobal("fetch", send);
     const prepared = await prepareHumanPanelOperation(actor.owner, actor.credentials, {
@@ -375,7 +375,7 @@ describe("business knowledge through panel dispatch", () => {
     });
     expect(await dispatchHumanPanelOperation(actor.owner, actor.credentials, prepared.intentId)).toEqual({
       kind: "dispatched", intentId: prepared.intentId,
-      outcome: { kind: "refusal", code: "TARGET_ID_MISMATCH", message: "The values name another entry" },
+      outcome: { kind: "refusal", code: "TARGET_ID_MISMATCH", message: "The values name another object" },
     });
     expect(send).toHaveBeenCalledTimes(1);
     expect(dispatchState.invalidatedTargets).toHaveLength(0);

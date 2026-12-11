@@ -330,13 +330,13 @@ class FunctionPanelEndpointTest {
         {"target":{"kind":"draft"},"input":{"values":{"id":"other"}}}""", 400, "zh-CN");
     assertEquals("refusal", draft.getString("kind"));
     assertEquals("TARGET_ID_MISMATCH", draft.getString("code"));
-    assertEquals("新建对象不能携带 ID", draft.getString("message"));
+    assertEquals("新对象不能带有 ID", draft.getString("message"));
     var existing = perform("/internal/panel/function/save", """
         {"target":{"kind":"object","objectType":"platform:Function","primaryKey":"f1"},
          "input":{"values":{"id":"other"}}}""", 400, "zh-CN");
     assertEquals("refusal", existing.getString("kind"));
     assertEquals("TARGET_ID_MISMATCH", existing.getString("code"));
-    assertEquals("提交值指定了另一个对象", existing.getString("message"));
+    assertEquals("提交的值指向另一个对象", existing.getString("message"));
     verifyNoInteractions(functionService);
   }
 

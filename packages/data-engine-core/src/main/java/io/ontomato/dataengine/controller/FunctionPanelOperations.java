@@ -2,13 +2,14 @@ package io.ontomato.dataengine.controller;
 
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.bean.function.Function;
+import io.ontomato.dataengine.paneloperations.PanelOperationBundles;
 import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.Declaration;
 import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.LabelSource;
+import io.ontomato.dataengine.paneloperations.PanelOperationCommonCopy;
 import io.ontomato.dataengine.paneloperations.PanelOperationSchemas;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.ResourceBundle;
 import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -58,7 +59,6 @@ final class FunctionPanelOperations {
                 schema(of("id", KEY), List.of("id"), true))
                 .fluentPut("create", true)
                 .fluentPut("trimInput", List.of("/publicationAccess/policyId"))
-                .fluentPut("formErrorKeys", of("draft", COPY + "draftId", "existing", COPY + "existingId"))
                 .fluentPut("request", of("path", PATH + "/save", "body", "call", "response", "ownerReceipt"))
                 .fluentPut("result", of("objectTypes", List.of(TYPE),
                         "objects", List.of(of("from", "data.id", "objectType", TYPE))));
@@ -67,10 +67,10 @@ final class FunctionPanelOperations {
     private static JSONObject delete() {
         return operation("functions.delete", "delete", "action", "write", SELECTED, EMPTY, EMPTY)
                 .fluentPut("record", record())
-                .fluentPut("request", request("/function/delete", "FUNCTION_DELETE_FAILED", "deleteFailed")
+                .fluentPut("request", requestWithKey("/function/delete", "FUNCTION_DELETE_FAILED", PanelOperationCommonCopy.DELETE_FAILED)
                         .fluentPut("targetField", "id"))
                 .fluentPut("availability", of("read", "deleteRefusal"))
-                .fluentPut("impact", request(DELETE_IMPACT_PATH, "FUNCTION_UNAVAILABLE", "readUnavailable")
+                .fluentPut("impact", requestWithKey(DELETE_IMPACT_PATH, "FUNCTION_UNAVAILABLE", PanelOperationCommonCopy.TARGET_READ_FAILED)
                         .fluentPut("fromOwner", true).fluentPut("httpErrors", "ownerRecord"))
                 .fluentPut("doneKey", COPY + "deleted")
                 .fluentPut("result", of("value", of(), "objects", List.of(TARGET),
@@ -118,12 +118,16 @@ final class FunctionPanelOperations {
     }
 
     private static JSONObject record() {
-        return request("/function/queryById", "FUNCTION_UNAVAILABLE", "readUnavailable")
+        return requestWithKey("/function/queryById", "FUNCTION_UNAVAILABLE", PanelOperationCommonCopy.TARGET_READ_FAILED)
                 .fluentPut("labelField", "name").fluentPut("allowEmptyLabel", true);
     }
 
     private static JSONObject request(String path, String code, String message) {
-        return of("path", path, "failureCode", code, "failureKey", COPY + message);
+        return requestWithKey(path, code, COPY + message);
+    }
+
+    private static JSONObject requestWithKey(String path, String code, String failureKey) {
+        return of("path", path, "failureCode", code, "failureKey", failureKey);
     }
 
     private static JSONObject jobError(String code, String message) {
@@ -165,8 +169,7 @@ final class FunctionPanelOperations {
     }
 
     static JSONObject idMismatch(boolean draft, Locale locale) {
-        return of("kind", "refusal", "code", "TARGET_ID_MISMATCH",
-                "message", text(locale, draft ? "draftId" : "existingId"));
+        return PanelOperationCommonCopy.idMismatchRefusal(draft, locale);
     }
 
     static JSONObject saveReceipt(JSONObject reply, Locale locale) {
@@ -175,7 +178,7 @@ final class FunctionPanelOperations {
         }
         String code = reply.getString("code");
         String message = reply.getString("message");
-        if (message == null || message.isBlank()) message = text(locale, "saveFailed");
+        if (message == null || message.isBlank()) message = PanelOperationCommonCopy.saveFailed(locale);
         boolean hasCode = code != null && !code.isBlank();
         var receipt = of("kind", hasCode ? "refusal" : "failure",
                 "code", hasCode ? code : "FUNCTION_SAVE_FAILED",
@@ -202,20 +205,12 @@ final class FunctionPanelOperations {
     }
 
     static String deleteImpactText(String lang, boolean referenced) {
-        return bundleText(Locale.forLanguageTag(lang), referenced ? "panels.confirmation.deleteFunctionReferencedImpact" : DELETE_IMPACT);
+        return PanelOperationBundles.text(BUNDLE, lang,
+                referenced ? "panels.confirmation.deleteFunctionReferencedImpact" : DELETE_IMPACT);
     }
 
     static String text(Locale locale, String key) {
-        return bundleText(locale, COPY + key);
-    }
-
-    private static String bundleText(Locale locale, String key) {
-        if ("zh".equals(locale.getLanguage())) {
-            locale = "Hant".equals(locale.getScript()) || List.of("TW", "HK", "MO").contains(locale.getCountry())
-                    ? Locale.TAIWAN : Locale.SIMPLIFIED_CHINESE;
-        }
-        return ResourceBundle.getBundle(BUNDLE, locale,
-                ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES)).getString(key);
+        return PanelOperationBundles.text(BUNDLE, locale, COPY + key);
     }
 
     static JSONObject saveBody(SaveInput input, String id, Locale locale) {

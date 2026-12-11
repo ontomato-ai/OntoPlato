@@ -12,6 +12,7 @@ import io.ontomato.dataengine.dataAdapter.DataAdapterConnectionField;
 import io.ontomato.dataengine.dataAdapter.DataAdapterProvider;
 import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
 import io.ontomato.dataengine.episteme.EpistemeSchema;
+import io.ontomato.dataengine.paneloperations.PanelOperationBundles;
 import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.Declaration;
 import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.LabelSource;
 import io.ontomato.dataengine.paneloperations.PanelOperationSchemas;
@@ -112,20 +113,11 @@ final class DataAdapterPanelOperations {
 
     DataAdapterPanelOperations(DataAdapterRegistry registry) {
         this.registry = registry;
-        copy = bundle(LocaleContextHolder.getLocale());
+        copy = PanelOperationBundles.bundle(BUNDLE, LocaleContextHolder.getLocale());
     }
 
     static String text(Locale locale, String key) {
-        return bundle(locale).getString(COPY + key);
-    }
-
-    private static ResourceBundle bundle(Locale locale) {
-        if ("zh".equals(locale.getLanguage())) {
-            locale = "Hant".equals(locale.getScript()) || List.of("TW", "HK", "MO").contains(locale.getCountry())
-                    ? Locale.TAIWAN : Locale.SIMPLIFIED_CHINESE;
-        }
-        return ResourceBundle.getBundle(BUNDLE, locale,
-                ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES));
+        return PanelOperationBundles.text(BUNDLE, locale, COPY + key);
     }
 
     record TestOutcome(int status, JSONObject receipt) {}

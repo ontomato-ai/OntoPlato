@@ -17,7 +17,6 @@ import {
 import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { isDomainComponentId } from "@ontomato/contracts/product-record-id";
 import { config } from "../../config/application";
-import { tForLocale } from "../../i18n";
 import { backendPost } from "../../utils/backend-client";
 import { findDomainComponent } from "../domain-components/store";
 import { loadCurrentProduct } from "../product-panels/current";
@@ -27,6 +26,8 @@ import { assistantName } from "../assistant/labels";
 import { assistantStore } from "../assistant/store";
 import { productDefinitionOwnerHeaders, type ProductOwner } from "../product-governance/service-authentication";
 import { ownerReadPost, readOwnerReceipt, requestOwnerPost, valuesForTarget } from "../product-panels/data-query-operations";
+import { catalogTextFor, COMMON_PANEL_ERROR_KEYS } from "../product-panels/owner-operation";
+import { ownerOperationCatalog } from "../product-panels/owner-operation-catalog";
 import {
   codeRefusal, defaultDraftInput, formTargetSchema, runWithHttpRefusal, selectedTargetSchema, targetIdentity,
 } from "../product-panels/local-operations";
@@ -156,6 +157,7 @@ const grantAccessResultSchema = z.object({
   grantedObjectCount: nonNegativeCount,
 }).strict();
 const policyLabelSchema = z.object({ label: nonEmptyId });
+const commonErrorText = catalogTextFor(ownerOperationCatalog.locales);
 
 export const governanceCompositeWriteOperations: readonly PanelWriteServerOperation[] = [
   {
@@ -190,8 +192,8 @@ export const governanceCompositeWriteOperations: readonly PanelWriteServerOperat
             && !pointer.startsWith("/entryCompanionChanges/"),
         );
         const selectedValues = valuesForTarget(target, cleanValues as RuntimeJsonObject, {
-          draft: tForLocale(host.locale, "panels.governance.error.draftIdPresent"),
-          existing: tForLocale(host.locale, "panels.governance.error.targetIdMismatch"),
+          draft: commonErrorText(host.locale, COMMON_PANEL_ERROR_KEYS.draftIdPresent),
+          existing: commonErrorText(host.locale, COMMON_PANEL_ERROR_KEYS.targetIdMismatch),
         });
         const body: Record<string, unknown> = {
           ...selectedValues,
@@ -259,7 +261,7 @@ export const governanceCompositeWriteOperations: readonly PanelWriteServerOperat
     async targetLabel(host, target) {
       const data = await ownerReadPost(host, "/panel/governance/policies/record", { id: target.primaryKey }, {
         code: "PERMISSION_POLICY_UNAVAILABLE",
-        unavailable: tForLocale(host.locale, "panels.governance.error.readTarget"),
+        unavailable: commonErrorText(host.locale, COMMON_PANEL_ERROR_KEYS.targetReadFailed),
       });
       return policyLabelSchema.parse(data).label;
     },

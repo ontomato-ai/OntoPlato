@@ -292,7 +292,7 @@ export const clientRequests: Readonly<Record<string, readonly ClientRequest[]>> 
   [objectBinding(METRIC_VIEW)]: [...metricViewDefinitionReads, dataQueryPost("/metricView/save")],
   [objectBinding(FUNCTION)]: [...functionDefinitionReads, dataQueryPost("/function/save")],
   [objectBinding(ACTION)]: [...actionDefinitionReads, dataQueryPost("/action/save")],
-  [objectBinding(WORKFLOW)]: [...workflowDefinitionReads, dataQueryPost("/workflow/save")],
+  [objectBinding(WORKFLOW)]: [...workflowDefinitionReads, dataQueryPost("/workflow/panel/save")],
   [bindingKey({ kind: "PlatformOperation", id: ACTIVATE_WORKFLOW })]: [dataQueryPost("/workflow/activate"), panelOperationImpactRequest],
   [bindingKey({ kind: "PlatformOperation", id: DEACTIVATE_WORKFLOW })]: [dataQueryPost("/workflow/deactivate"), panelOperationImpactRequest],
   [bindingKey({ kind: "PlatformOperation", id: DELETE_WORKFLOW })]: [dataQueryPost("/workflow/delete"), panelOperationImpactRequest],

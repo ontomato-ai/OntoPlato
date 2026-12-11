@@ -2097,8 +2097,8 @@ test("Workflow definition reads and writes use exact binding requests", () => {
     assert.ok(panelClientReads(workflows).some(read => read.method === "POST" && read.service === "/data-query" && read.path.test(path)));
     assert.ok(clientSends([workflows], "POST", "/data-query", path));
   }
-  assert.ok(clientSends([workflows], "POST", "/data-query", "/workflow/save"));
-  assert.ok(!panelClientReads(workflows).some(read => read.path.test("/workflow/save")));
+  assert.ok(clientSends([workflows], "POST", "/data-query", "/workflow/panel/save"));
+  assert.ok(!panelClientReads(workflows).some(read => read.path.test("/workflow/panel/save")));
   assert.equal(reads.list.result, "panelRecordList");
   assert.equal(reads.query.parameterMode, "fixed");
   assert.deepEqual(reads.query.params, { search: "keyword", cursor: "cursor", size: "size" });

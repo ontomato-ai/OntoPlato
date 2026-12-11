@@ -21,13 +21,18 @@ type ImpactFailure = {
   failureCode?: string; failureKey?: string; failureStatus?: number; ownerRefusalCode?: boolean; authErrors?: OwnerAuthErrorPolicy;
 };
 
+export const COMMON_PANEL_ERROR_KEYS = {
+  draftIdPresent: "panels.common.draftIdPresent",
+  targetIdMismatch: "panels.common.targetIdMismatch",
+  targetReadFailed: "panels.common.targetReadFailed",
+} as const;
+
 export interface DeclaredOperation extends PanelOperationDeclaration {
   objectType: string;
   labelKey: string;
   targetKey?: { const: string };
   targetLabelKey?: string;
   trimInput?: readonly string[];
-  formErrorKeys?: { draft: string; existing: string };
   /** The fixed instance and owner form read that supplies the description of its values. */
   fixedForm?: { primaryKey: string; read: string };
   inputForm?: { read: string; scope: "shared" | "target" };

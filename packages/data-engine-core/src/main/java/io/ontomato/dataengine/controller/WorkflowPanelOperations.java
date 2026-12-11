@@ -4,12 +4,14 @@ import static com.alibaba.fastjson2.JSONObject.of;
 
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.bean.workflow.Workflow;
+import io.ontomato.dataengine.paneloperations.PanelOperationBundles;
 import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.Declaration;
 import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.LabelSource;
+import io.ontomato.dataengine.paneloperations.PanelOperationCommonCopy;
 import io.ontomato.dataengine.paneloperations.PanelOperationSchemas;
 import java.util.List;
 import java.util.Locale;
-import java.util.ResourceBundle;
+import java.util.Map;
 import java.util.stream.Stream;
 import org.springframework.context.i18n.LocaleContextHolder;
 
@@ -66,7 +68,6 @@ public final class WorkflowPanelOperations {
         return operation(TYPE + ".save", "save", "form.save", DRAFT, List.of(),
                 PanelOperationSchemas.formSaveInput(), SAVED_ID)
                 .fluentPut("create", true)
-                .fluentPut("formErrorKeys", of("draft", COPY + "draftIdPresent", "existing", COPY + "targetIdMismatch"))
                 .fluentPut("request", of("path", SAVE_PATH, "response", "ownerReceipt"))
                 .fluentPut("result", savedResult());
     }
@@ -78,12 +79,13 @@ public final class WorkflowPanelOperations {
                 : savedResult();
         return operation(action.id, action.verb, "action", SELECTED,
                 deleting ? List.of() : WorkflowController.CHANGE, EMPTY, deleting ? EMPTY : SAVED_ID)
-                .fluentPut("record", request("/workflow/query", READ_FAILURE, "targetReadFailed")
+                .fluentPut("record", requestWithKey("/workflow/query", READ_FAILURE, PanelOperationCommonCopy.TARGET_READ_FAILED)
                         .fluentPut("labelField", "name"))
-                .fluentPut("request", request("/workflow/" + action.verb, "WORKFLOW_" + action.name() + "_FAILED",
-                        deleting ? "deleteFailed" : "writeFailed").fluentPut("targetField", "id"))
+                .fluentPut("request", requestWithKey("/workflow/" + action.verb, "WORKFLOW_" + action.name() + "_FAILED",
+                        deleting ? PanelOperationCommonCopy.DELETE_FAILED : COPY + "writeFailed").fluentPut("targetField", "id"))
                 .fluentPut("availability", of("read", "lifecycleState"))
-                .fluentPut("impact", request("/workflow/panel/" + action.verb + "/inspect", READ_FAILURE, "targetReadFailed")
+                .fluentPut("impact", requestWithKey("/workflow/panel/" + action.verb + "/inspect", READ_FAILURE,
+                        PanelOperationCommonCopy.TARGET_READ_FAILED)
                         .fluentPut("fromOwner", true).fluentPut("failureStatus", 404).fluentPut("ownerRefusalCode", true))
                 .fluentPut("doneKey", COPY + action.done)
                 .fluentPut("result", result);
@@ -96,8 +98,8 @@ public final class WorkflowPanelOperations {
                 "inputSchema", inputSchema, "resultSchema", resultSchema);
     }
 
-    private static JSONObject request(String path, String code, String failure) {
-        return of("path", path, "failureCode", code, "failureKey", COPY + failure);
+    private static JSONObject requestWithKey(String path, String code, String failureKey) {
+        return of("path", path, "failureCode", code, "failureKey", failureKey);
     }
 
     private static JSONObject savedResult() {
@@ -105,7 +107,7 @@ public final class WorkflowPanelOperations {
     }
 
     static JSONObject impact(Lifecycle action, List<Workflow> workflows, Integer count, Locale locale) {
-        var copy = copy(locale);
+        var copy = PanelOperationBundles.bundle(BUNDLE, locale);
         String summary = copy.getString(action.impactKey()).replace("{name}", workflows.getFirst().getName());
         if (count == null || count > 0) {
             String notice = count == null ? copy.getString(CONFIRMATION + "workflowTerminateRunsUnknown")
@@ -135,21 +137,11 @@ public final class WorkflowPanelOperations {
     }
 
     static String text(Locale locale, String key) {
-        return copy(locale).getString(COPY + key);
+        return PanelOperationBundles.text(BUNDLE, locale, COPY + key);
     }
 
     static String formError(String reason, String path) {
-        return copy(LocaleContextHolder.getLocale()).getString(COPY + "formError." + reason).replace("{path}", path);
-    }
-
-    private static ResourceBundle copy(Locale locale) {
-        if ("zh".equals(locale.getLanguage())) {
-            var script = locale.getScript();
-            var region = locale.getCountry();
-            locale = "Hant".equals(script) || List.of("TW", "HK", "MO").contains(region)
-                    ? Locale.TAIWAN : Locale.SIMPLIFIED_CHINESE;
-        }
-        return ResourceBundle.getBundle(BUNDLE, locale,
-                ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES));
+        return PanelOperationBundles.format(BUNDLE, LocaleContextHolder.getLocale(),
+                COPY + "formError." + reason, Map.of("path", path));
     }
 }

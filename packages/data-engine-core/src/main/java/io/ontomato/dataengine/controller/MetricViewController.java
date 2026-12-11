@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import io.ontomato.dataengine.paneloperations.PanelOperationCommonCopy;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
 import org.springframework.context.annotation.Bean;
 import org.springframework.util.StringUtils;
@@ -240,9 +241,7 @@ public class MetricViewController {
 			if (values == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected form values");
 			String id = MetricViewPanelOperations.targetId(target);
 			if (values.containsKey("id") && (id == null || !id.equals(values.get("id")))) {
-				String key = id == null ? "draftIdPresent" : "targetIdMismatch";
-				return ResponseEntity.badRequest().body(JSONObject.of("kind", "refusal", "code", "TARGET_ID_MISMATCH",
-						"message", MetricViewPanelOperations.text(locale, MetricViewPanelOperations.COPY + key)));
+				return ResponseEntity.badRequest().body(PanelOperationCommonCopy.idMismatchRefusal(id == null, locale));
 			}
 			if (id != null) values.put("id", id);
 			for (String field : List.of("submittedFields", "publicationAccess", "explanationRef")) {
@@ -255,7 +254,7 @@ public class MetricViewController {
 		} catch (ResponseStatusException error) {
 			if (error.getStatusCode().value() == 400) {
 				String message = error.getReason() != null && !error.getReason().isBlank()
-						? error.getReason() : MetricViewPanelOperations.text(locale, MetricViewPanelOperations.COPY + "saveFailed");
+						? error.getReason() : PanelOperationCommonCopy.saveFailed(locale);
 				return ResponseEntity.badRequest().body(JSONObject.of("kind", "refusal", "code", "INVALID_REQUEST", "message", message));
 			}
 			throw error;

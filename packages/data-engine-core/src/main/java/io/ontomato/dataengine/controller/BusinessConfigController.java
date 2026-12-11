@@ -19,6 +19,7 @@ import io.ontomato.dataengine.dataAdapter.DataAdapterProvider;
 import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
 import io.ontomato.dataengine.dataAdapter.MultiDataSourceValidator;
 import io.ontomato.dataengine.episteme.EpistemeSchema;
+import io.ontomato.dataengine.paneloperations.PanelOperationBundles;
 import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.Declaration;
 import io.ontomato.dataengine.paneloperations.PanelOperationSchemas;
 import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.LabelSource;
@@ -214,7 +215,9 @@ public class BusinessConfigController {
     }
 
     private static java.util.Locale resolveLocale(String lang) {
-        return lang != null && !lang.isBlank() ? java.util.Locale.forLanguageTag(lang) : LocaleContextHolder.getLocale();
+        return lang != null && !lang.isBlank()
+                ? PanelOperationBundles.normalizeLocale(lang)
+                : PanelOperationBundles.normalizeLocale(LocaleContextHolder.getLocale());
     }
 
     @PostMapping("/businessConfig/saveKnowledgeMaxResult")

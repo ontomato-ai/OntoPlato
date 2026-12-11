@@ -64,7 +64,7 @@ public final class WorkflowPanelForm {
         }
         var form = new WorkflowPanelForm(langService, locale, readOnly);
         return JSONObject.of("fields", form.fields(facts, current), "values", current, "errors", new JSONArray(),
-                "save", JSONObject.of("method", "POST", "path", "/workflow/save", "bodySchema", saveBodySchema()));
+                "save", JSONObject.of("method", "POST", "path", WorkflowPanelOperations.SAVE_PATH, "bodySchema", saveBodySchema()));
     }
 
     /** Translate panel form values to the definition accepted by the workflow write endpoint. */
