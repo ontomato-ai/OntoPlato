@@ -1316,6 +1316,11 @@
         },
         {
           "targetKind": "PROJECTION",
+          "targetId": "builtin-product-9a4e1c2b-7f05-4d8a-9c31-6e2b4d8f1a23",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
           "targetId": "builtin-product-fe66a20c-a476-4988-ac4d-d42dfaa1908a",
           "usage": "member.projection"
         }
@@ -7005,6 +7010,23 @@
         {
           "targetKind": "OBJECT_TYPE",
           "targetId": "platform:Application",
+          "usage": "projection.object-type"
+        }
+      ]
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-9a4e1c2b-7f05-4d8a-9c31-6e2b4d8f1a23",
+      "name": "Entry panel picker",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ReferencePicker",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:ProductPanel",
           "usage": "projection.object-type"
         }
       ]

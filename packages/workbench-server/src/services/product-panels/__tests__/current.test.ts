@@ -153,6 +153,8 @@ vi.mock("../../../utils/backend-client", async original => {
 });
 vi.mock("../../app-builder/access", () => ({ assertAppBuilderAccess: async () => undefined }));
 vi.mock("../definition-stream", () => ({ notifyProductDefinitionChanged: mocks.notify }));
+import { normalizeErrorBody } from "../../../utils/error-normalizer";
+import { parsePlatformErrorBody } from "@ontomato/contracts/error-body";
 import { readCurrentPanel, readCurrentProjection, readCurrentProjectionRecords, saveCurrentPanel, saveCurrentProjection, validateApplicationPanelReferences } from "../current";
 import type { CurrentProductRow } from "../../../infrastructure/product-current";
 import { entryDependencyCompiler } from "../entry-dependency-compiler";
@@ -912,5 +914,109 @@ it("emits localized structured PANEL_PORT_MISMATCH errors directly from save-tim
     status: 400,
     code: "PANEL_PORT_MISMATCH",
     message: "Slot '3': operation 'remove' expects input 'panel', but it is not connected",
+  });
+});
+
+it("localizes application panel reference and projection agent validation refusals with stable codes and PlatformErrorBody params", async () => {
+  const missingReq = (locale?: string) => ({
+    domainId: owner.domainId,
+    registrant: locale ? { ...credentials, locale } : credentials,
+    uses: [{ id: "u-1", panelId: "non-existent-panel" }],
+    delivery: { panels: [], projections: [] },
+  });
+
+  const zhMissing = await validateApplicationPanelReferences(missingReq("zh-CN"), "zh-CN").catch(err => err);
+  expect(zhMissing).toMatchObject({
+    status: 400,
+    code: "INVALID_PANEL_REFERENCE",
+    details: { panelId: "non-existent-panel" },
+    params: { panelId: "non-existent-panel" },
+  });
+  expect(zhMissing.message).toContain("面板「non-existent-panel」");
+  expect(zhMissing.message).not.toMatch(/is not a current definition/i);
+  const normalizedMissing = normalizeErrorBody(zhMissing, { status: 400, source: "workbench" });
+  expect(parsePlatformErrorBody(normalizedMissing)).toMatchObject({
+    code: "INVALID_PANEL_REFERENCE",
+    message: zhMissing.message,
+    params: { panelId: "non-existent-panel" },
+  });
+
+  const jaMissing = await validateApplicationPanelReferences(missingReq("ja")).catch(err => err);
+  expect(jaMissing).toMatchObject({
+    status: 400,
+    code: "INVALID_PANEL_REFERENCE",
+    params: { panelId: "non-existent-panel" },
+  });
+  expect(jaMissing.message).toContain("パネル「non-existent-panel」");
+
+  const enMissing = await validateApplicationPanelReferences(missingReq("en"), "en").catch(err => err);
+  expect(enMissing).toMatchObject({
+    status: 400,
+    code: "INVALID_PANEL_REFERENCE",
+    params: { panelId: "non-existent-panel" },
+  });
+  expect(enMissing.message).toContain("non-existent-panel");
+
+  // Forbidden panel use is localized in zh-CN with OBJECT_FORBIDDEN + params.
+  const { revision, ...input } = panel();
+  await saveCurrentPanel(owner, credentials, "panel-priv", { ...input, manifest: { state: {}, members: {} } }, revision);
+  mocks.decide.mockImplementation((item: ObjectDecisionRequest) => "create" in item || item.target.id !== "panel-priv");
+  const zhForbidden = await validateApplicationPanelReferences({
+    domainId: owner.domainId,
+    registrant: { ...credentials, locale: "zh-CN" },
+    uses: [{ id: "u-priv", panelId: "panel-priv" }],
+    delivery: { panels: [], projections: [] },
+  }, "zh-CN").catch(err => err);
+  mocks.decide.mockReturnValue(true);
+  expect(zhForbidden).toMatchObject({
+    status: 403,
+    code: "OBJECT_FORBIDDEN",
+    details: { panelId: "panel-priv" },
+    params: { panelId: "panel-priv" },
+  });
+  expect(zhForbidden.message).toContain("面板「panel-priv」");
+  expect(zhForbidden.message).not.toMatch(/^Panel '/);
+
+  // Unreachable delivery panel is localized in zh-CN with INVALID_PANEL_DELIVERY + params.
+  const zhDelivery = await validateApplicationPanelReferences({
+    domainId: owner.domainId,
+    registrant: { ...credentials, locale: "zh-CN" },
+    uses: [{ id: "u-ok", panelId: "panel-priv" }],
+    delivery: { panels: ["panel-orphan"], projections: [] },
+  }, "zh-CN").catch(err => err);
+  expect(zhDelivery).toMatchObject({
+    status: 400,
+    code: "INVALID_PANEL_DELIVERY",
+    params: { panelId: "panel-orphan" },
+  });
+  expect(zhDelivery.message).toContain("面板「panel-orphan」");
+  expect(zhDelivery.message).not.toMatch(/not reachable/i);
+
+  // Projection referencing missing agent in domain is localized with INVALID_PANEL_REFERENCE + params.
+  const agentProj = registerProductProjectionRequestSchema.parse({
+    name: "Missing agent",
+    description: "",
+    visibility: "domain",
+    revision: 0,
+    componentId: "@ontomato/sdk:ObjectList",
+    inputs: {},
+    outputs: {},
+    data: {},
+    config: {},
+    conversationEntry: { target: { kind: "id", id: "missing-agent" } },
+  });
+  const zhAgentErr = await saveCurrentProjection(owner, { ...credentials, locale: "zh-CN" }, "proj-bad-agent", agentProj).catch(err => err);
+  expect(zhAgentErr).toMatchObject({
+    status: 400,
+    code: "INVALID_PANEL_REFERENCE",
+    params: { projectionId: "proj-bad-agent", field: "conversationEntry.target", agentId: "missing-agent" },
+  });
+  expect(zhAgentErr.message).toContain("智能体「missing-agent」");
+  expect(zhAgentErr.message).not.toMatch(/is not in this domain/i);
+  const normalizedAgent = normalizeErrorBody(zhAgentErr, { status: 400, source: "workbench" });
+  expect(parsePlatformErrorBody(normalizedAgent)).toMatchObject({
+    code: "INVALID_PANEL_REFERENCE",
+    message: zhAgentErr.message,
+    params: { projectionId: "proj-bad-agent", field: "conversationEntry.target", agentId: "missing-agent" },
   });
 });
