@@ -151,9 +151,8 @@ async function main() {
   const members = projects(root);
   if (record.web !== false) {
     const skillsDir = join(root, "skills");
-    const { prepareBuiltinPanels } = await import("./builtin-panels.mjs");
-    const javaApplications = JSON.parse(readFileSync(new URL("java-applications.json", import.meta.url), "utf8"));
-    await prepareBuiltinPanels(root, members, javaApplications);
+    const { javaBuiltinApplications, prepareBuiltinPanels } = await import("./builtin-panels.mjs");
+    await prepareBuiltinPanels(root, members, javaBuiltinApplications(root));
     cpSync(skillsDir, join(STAGE, "skills"), { recursive: true });
   }
   const provider = record.yamlProvider || "@ontomato/workbench-server";

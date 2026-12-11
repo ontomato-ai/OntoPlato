@@ -11,7 +11,7 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import { useConversationDisplay, type ShellFeedbackPort } from "@ontomato/agent-shell-ui";
 import { AGENT_DEFINITION, AGENT_SESSION, DIAGNOSE_AGENT_SESSION_TURN } from "@ontomato/contracts/platform-object-identifiers";
 import { applicationPanelUseSchema, productPanelResponseSchema, type ApplicationOpenResponse } from "@ontomato/contracts/product-panels";
-import { workbenchApplications } from "../../../workbench-server/src/services/applications/builtins";
+import { builtinApplications } from "./fixtures";
 import { workbenchI18n } from "@ontomato/platform-core/i18n";
 import { installPlatform, nothingAt } from "./panel-frame";
 import { resetApplicationCatalog } from "../catalog";
@@ -49,7 +49,7 @@ async function mountDiagnosis(mode: "success" | "unavailable" | "refusal", optio
   expect(chat.projection.operations?.diagnoseTurn).toEqual({
     operation: { kind: "PlatformOperation", id: DIAGNOSE_AGENT_SESSION_TURN }, target: { input: "sessionTarget" },
   });
-  const usesOf = (appId: string) => workbenchApplications.find(app => app.id === appId)!.declaration.panelUses!;
+  const usesOf = (appId: string) => builtinApplications().find(app => app.id === appId)!.declaration.panelUses!;
   const use = applicationPanelUseSchema.parse(usesOf("agents").find(entry => entry.id === "agents"));
   const path = use.path;
   const diagnosisPath = usesOf("operations").find(entry => entry.id === "ops-diagnosis")!.path;

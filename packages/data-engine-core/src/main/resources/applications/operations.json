@@ -1,0 +1,350 @@
+{
+  "id": "operations",
+  "kind": "native",
+  "rail": "apps",
+  "category": "admin",
+  "sort": 30,
+  "entry": {
+    "entryKey": "operations",
+    "path": "/ops",
+    "renderer": "operations",
+    "home": "/ops/diagnosis"
+  },
+  "scheduleAdapter": "workbench:operations",
+  "allowStandalone": false,
+  "declaration": {
+    "names": {
+      "en": "Quality diagnosis",
+      "zh-CN": "质量诊断",
+      "zh-TW": "品質診斷",
+      "ja": "品質診断",
+      "de": "Qualitätsdiagnose",
+      "fr": "Diagnostic qualité",
+      "it": "Diagnostica qualità",
+      "ar": "تشخيص الجودة"
+    },
+    "descriptions": {
+      "en": "Spot wrong or slow agent answers from user feedback and tests, find the cause, and verify the fix",
+      "zh-CN": "从用户反馈和测试发现智能体答错或变慢，查清原因并回归验证",
+      "ja": "ユーザーフィードバックとテストからエージェントの誤答や遅延を見つけ、原因を特定して修正を回帰検証",
+      "ar": "رصد إجابات الوكلاء الخاطئة أو البطيئة من ملاحظات المستخدمين والاختبارات، وتحديد السبب والتحقق من الإصلاح",
+      "zh-TW": "從使用者回饋和測試發現智能體答錯或變慢，查清原因並回歸驗證",
+      "fr": "Repérer les réponses d’agent erronées ou lentes via les retours et les tests, en trouver la cause et vérifier la correction",
+      "de": "Falsche oder langsame Agentenantworten aus Nutzerfeedback und Tests erkennen, Ursache finden und Korrektur prüfen",
+      "it": "Individuare risposte errate o lente degli agenti da feedback e test, trovarne la causa e verificare la correzione"
+    },
+    "icon": "diagnosis",
+    "includePlatformAgentsInChat": false,
+    "groups": [
+      {
+        "key": "find-issues",
+        "sort": 0,
+        "names": {
+          "en": "Find issues",
+          "zh-CN": "发现问题",
+          "zh-TW": "發現問題",
+          "ja": "問題の発見",
+          "de": "Probleme finden",
+          "fr": "Repérer les problèmes",
+          "it": "Individuare i problemi",
+          "ar": "رصد المشكلات"
+        }
+      },
+      {
+        "key": "find-cause",
+        "sort": 1,
+        "names": {
+          "en": "Find the cause",
+          "zh-CN": "查原因",
+          "zh-TW": "查原因",
+          "ja": "原因の調査",
+          "de": "Ursache finden",
+          "fr": "Trouver la cause",
+          "it": "Trovare la causa",
+          "ar": "تحديد السبب"
+        }
+      },
+      {
+        "key": "verify-fixes",
+        "sort": 2,
+        "names": {
+          "en": "Verify fixes",
+          "zh-CN": "回归验证",
+          "zh-TW": "回歸驗證",
+          "ja": "回帰検証",
+          "de": "Korrekturen prüfen",
+          "fr": "Vérifier les corrections",
+          "it": "Verificare le correzioni",
+          "ar": "التحقق من الإصلاحات"
+        }
+      }
+    ],
+    "panelUses": [
+      {
+        "id": "ops-diagnosis",
+        "pageKey": "ops-diagnosis",
+        "names": {
+          "en": "New chat",
+          "zh-CN": "新对话",
+          "zh-TW": "新對話",
+          "ja": "新しいチャット",
+          "de": "Neuer Chat",
+          "fr": "Nouvelle discussion",
+          "it": "Nuova chat",
+          "ar": "محادثة جديدة"
+        },
+        "descriptions": {
+          "en": "Describe symptoms, or paste a Turn Key…",
+          "zh-CN": "描述现象，或贴上 Turn Key…",
+          "zh-TW": "描述現象，或貼上 Turn Key…",
+          "ja": "事象を入力、または Turn Key を貼り付け…",
+          "de": "Symptome beschreiben oder Turn Key einfügen…",
+          "fr": "Décrivez les symptômes ou collez une clé Turn…",
+          "it": "Descrivi i sintomi o incolla una Turn Key…",
+          "ar": "صف الأعراض أو الصق مفتاح Turn…"
+        },
+        "kind": "frame-conversation",
+        "defaultAgent": {
+          "kind": "preset",
+          "agentKind": "ops-diagnosis"
+        },
+        "path": "/ops/diagnosis"
+      },
+      {
+        "id": "user-feedback",
+        "pageKey": "user-feedback",
+        "panelId": "builtin-product-feedback",
+        "defaultAgent": {
+          "kind": "preset",
+          "agentKind": "ops-diagnosis"
+        },
+        "path": "/ops/feedback",
+        "groupKey": "find-issues",
+        "icon": "thumbs-up",
+        "names": {
+          "en": "User feedback",
+          "zh-CN": "用户反馈",
+          "zh-TW": "使用者回饋",
+          "ja": "ユーザーフィードバック",
+          "de": "Nutzerfeedback",
+          "fr": "Retours des utilisateurs",
+          "it": "Feedback degli utenti",
+          "ar": "ملاحظات المستخدمين"
+        },
+        "descriptions": {
+          "en": "Ratings and comments users give on query and analysis results",
+          "zh-CN": "用户对问答与分析结果的评价和留言"
+        }
+      },
+      {
+        "id": "ops-autotest-results",
+        "pageKey": "ops-autotest-results",
+        "panelId": "builtin-product-ops-autotest-results",
+        "defaultAgent": {
+          "kind": "preset",
+          "agentKind": "ops-diagnosis"
+        },
+        "path": "/ops/results",
+        "groupKey": "find-issues",
+        "icon": "flask-conical",
+        "inputs": {
+          "caseDetailPath": {
+            "literal": "/ops/autotest/case"
+          }
+        },
+        "names": {
+          "en": "Test results",
+          "zh-CN": "测试结果",
+          "zh-TW": "測試結果",
+          "ja": "テスト結果",
+          "de": "Testergebnisse",
+          "fr": "Résultats de test",
+          "it": "Risultati test",
+          "ar": "نتائج الاختبار"
+        },
+        "descriptions": {
+          "en": "Review autotest runs, accuracy summaries, case verdicts, retention, and downloads",
+          "zh-CN": "查看自动测试批次汇总、用例评估结论、保留状态与导出下载"
+        }
+      },
+      {
+        "id": "ops-autotest-case-artifact",
+        "pageKey": "ops-autotest-case-artifact",
+        "names": {
+          "en": "Autotest case artifact",
+          "zh-CN": "自动测试产物",
+          "zh-TW": "自動測試產物",
+          "ja": "自動テスト成果物",
+          "de": "Autotest-Fallartefakt",
+          "fr": "Artefact de test automatique",
+          "it": "Artefatto caso di autotest",
+          "ar": "مخرجات حالة الاختبار الآلي"
+        },
+        "inMenu": false,
+        "panelId": "builtin-product-ops-autotest-case-artifact",
+        "defaultAgent": {
+          "kind": "preset",
+          "agentKind": "ops-diagnosis"
+        },
+        "path": "/ops/autotest/case",
+        "groupKey": "find-issues"
+      },
+      {
+        "id": "ops-turn-evidence",
+        "pageKey": "ops-turn-evidence",
+        "panelId": "builtin-product-ops-turn-evidence",
+        "defaultAgent": {
+          "kind": "preset",
+          "agentKind": "ops-diagnosis"
+        },
+        "path": "/ops/turn",
+        "groupKey": "find-cause",
+        "icon": "file-search",
+        "names": {
+          "en": "Turn evidence",
+          "zh-CN": "Turn 取证",
+          "zh-TW": "Turn 取證",
+          "ja": "Turn エビデンス",
+          "de": "Turn-Belege",
+          "fr": "Preuves de tour",
+          "it": "Evidenze turno",
+          "ar": "أدلة الجولة"
+        },
+        "descriptions": {
+          "en": "Inspect captured turn evidence workspaces, artifacts, retention, and downloads",
+          "zh-CN": "查看已采集的 Turn 取证工作区、产物文件、保留状态与导出下载"
+        }
+      },
+      {
+        "id": "ops-knowledge",
+        "pageKey": "ops-knowledge",
+        "panelId": "builtin-product-ops-knowledge",
+        "defaultAgent": {
+          "kind": "preset",
+          "agentKind": "ops-diagnosis"
+        },
+        "path": "/ops/knowledge",
+        "groupKey": "find-cause",
+        "icon": "book-open",
+        "names": {
+          "en": "Operations knowledge",
+          "zh-CN": "运维知识",
+          "zh-TW": "維運知識",
+          "ja": "運用ナレッジ",
+          "de": "Betriebswissen",
+          "fr": "Connaissances d'exploitation",
+          "it": "Conoscenze operative",
+          "ar": "معرفة التشغيل"
+        },
+        "descriptions": {
+          "en": "Browse quality diagnosis knowledge documents and cross-document references",
+          "zh-CN": "浏览质量诊断知识文档与文内关联说明"
+        }
+      },
+      {
+        "id": "ops-live-logs",
+        "pageKey": "ops-live-logs",
+        "panelId": "builtin-product-ops-live-logs",
+        "defaultAgent": {
+          "kind": "preset",
+          "agentKind": "ops-diagnosis"
+        },
+        "path": "/ops/live-logs",
+        "groupKey": "find-cause",
+        "icon": "activity",
+        "names": {
+          "en": "Live logs",
+          "zh-CN": "实时日志",
+          "zh-TW": "即時日誌",
+          "ja": "リアルタイムログ",
+          "de": "Live-Protokolle",
+          "fr": "Journaux en direct",
+          "it": "Log in tempo reale",
+          "ar": "السجلات الحية"
+        },
+        "descriptions": {
+          "en": "Stream and inspect live service logs for operations troubleshooting",
+          "zh-CN": "实时查看与筛选服务运行日志，辅助排障定位"
+        }
+      },
+      {
+        "id": "ops-dsl-console",
+        "pageKey": "ops-dsl-console",
+        "panelId": "builtin-product-ops-dsl-console",
+        "defaultAgent": {
+          "kind": "preset",
+          "agentKind": "ops-diagnosis"
+        },
+        "path": "/ops/dsl",
+        "groupKey": "find-cause",
+        "icon": "square-terminal",
+        "names": {
+          "en": "DSL execution",
+          "zh-CN": "DSL 执行",
+          "zh-TW": "DSL 執行",
+          "ja": "DSL 実行",
+          "de": "DSL-Ausführung",
+          "fr": "Exécution DSL",
+          "it": "Esecuzione DSL",
+          "ar": "تنفيذ DSL"
+        },
+        "descriptions": {
+          "en": "Edit and execute read-only DSL queries against the current domain",
+          "zh-CN": "编写并执行当前域的只读 DSL 查询，查看表格与原始响应结果"
+        }
+      },
+      {
+        "id": "ops-autotest-cases",
+        "pageKey": "ops-autotest-cases",
+        "panelId": "builtin-product-ops-autotest-cases",
+        "defaultAgent": {
+          "kind": "preset",
+          "agentKind": "ops-diagnosis"
+        },
+        "path": "/ops/cases",
+        "groupKey": "verify-fixes",
+        "icon": "flask-conical",
+        "names": {
+          "en": "Test cases",
+          "zh-CN": "测试用例",
+          "zh-TW": "測試用例",
+          "ja": "テストケース",
+          "de": "Testfälle",
+          "fr": "Cas de test",
+          "it": "Casi di test",
+          "ar": "حالات الاختبار"
+        },
+        "descriptions": {
+          "en": "Create, import, edit, and delete autotest case sets in form or JSON mode",
+          "zh-CN": "新建、导入、表单/JSON 双视图编辑与删除自动测试用例集"
+        }
+      },
+      {
+        "id": "ops-test-run",
+        "pageKey": "ops-test-run",
+        "panelId": "builtin-product-ops-test-run",
+        "defaultAgent": {
+          "kind": "preset",
+          "agentKind": "ops-diagnosis"
+        },
+        "path": "/ops/test",
+        "groupKey": "verify-fixes",
+        "icon": "flask-conical",
+        "names": {
+          "en": "Test Execution",
+          "zh-CN": "测试执行",
+          "zh-TW": "測試執行",
+          "ja": "テスト実行",
+          "de": "Testausführung",
+          "fr": "Exécution des tests",
+          "it": "Esecuzione test",
+          "ar": "تنفيذ الاختبار"
+        },
+        "descriptions": {
+          "en": "Run automated test suites and follow live execution progress",
+          "zh-CN": "执行自动测试批次并实时观察测试进度与日志"
+        }
+      }
+    ]
+  }
+}

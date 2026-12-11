@@ -134,8 +134,8 @@ describe("entry resolution failure handling", () => {
   });
 
   it("stops trying later landing candidates when the first candidate's detail read fails", async () => {
-    const ontology = { id: "ontology", ownerService: "data-engine", rail: "top", entry: { path: "/ontology", renderer: "ontology" } };
-    const settings = { id: "settings", ownerService: "data-engine", rail: "top", entry: { path: "/settings", renderer: "settings" } };
+    const ontology = { id: "ontology", ownerService: "data-engine", rail: "apps", entry: { path: "/ontology", renderer: "ontology" } };
+    const settings = { id: "settings", ownerService: "data-engine", rail: "bottom", entry: { path: "/settings", renderer: "settings" } };
     catalogApplications.value = [ontology, settings];
     ensureApplicationMock.mockImplementation(async (id: string) => {
       if (id === "ontology") throw new Error("detail service unavailable");

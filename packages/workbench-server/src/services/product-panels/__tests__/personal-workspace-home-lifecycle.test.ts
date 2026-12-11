@@ -10,7 +10,7 @@ import { RESET_HOME_PANEL, SET_HOME_PANEL } from "@ontomato/contracts/platform-o
 import type { ProductPanel } from "@ontomato/contracts/product-panels";
 import { components } from "../../../../../apps-sdk/src/catalogue";
 import { en } from "../../../i18n/locales/en";
-import { workbenchApplications } from "../../applications/builtins";
+import { readBuiltinApplication } from "../../applications/__tests__/fixtures";
 
 /*
  * End-to-end backend lifecycle verification for the personal workspace product panel without requiring Docker/Postgres:
@@ -106,7 +106,7 @@ const credentials = { token: "test-token", locale: "en" };
 beforeEach(() => {
   state.homePanelId = null;
   state.panels.clear();
-  const homeApp = workbenchApplications.find((app) => app.id === "home")!;
+  const homeApp = readBuiltinApplication("home");
   const homeUse = homeApp.declaration.panelUses!.find((u) => u.id === "home")!;
   vi.stubGlobal("fetch", vi.fn(async (url: string | URL, init?: RequestInit) => {
     const rawUrl = String(url);

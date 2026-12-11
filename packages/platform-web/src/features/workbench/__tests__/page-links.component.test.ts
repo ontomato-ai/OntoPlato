@@ -6,7 +6,6 @@ import ElementPlus from "element-plus";
 import { defineComponent, h } from "vue";
 import { pilotPageKey, platformPageAccessKey } from "@ontomato/platform-shell";
 import { workbenchI18n } from "@ontomato/platform-core/i18n";
-import { ontologyServiceAccessKey, openOntologyServiceAccess } from "../../../ontology-service";
 import BusinessWorkbench from "../components/BusinessWorkbench.vue";
 import { displayOf, linkOf, openLink } from "./shell";
 
@@ -72,7 +71,6 @@ async function openAt(conversationPath?: string): Promise<{ router: Router; wrap
   const wrapper = mount(BusinessWorkbench, {
     props: { defaultLogo: "", defaultBrandName: "Ontomato", conversationPath },
     global: { plugins: [i18n, ElementPlus, router], provide: {
-      [ontologyServiceAccessKey as symbol]: openOntologyServiceAccess,
       [platformPageAccessKey as symbol]: () => true,
       // The assembly's own pages beside the conversation: dashboards, and no others.
       [pilotPageKey as symbol]: () => (address: string) =>

@@ -1,0 +1,89 @@
+{
+  "id": "home",
+  "kind": "native",
+  "rail": "top",
+  "category": "business",
+  "sort": 0,
+  "entry": {
+    "entryKey": "home",
+    "path": "/home",
+    "renderer": "home",
+    "home": "/home"
+  },
+  "scheduleAdapter": null,
+  "allowStandalone": false,
+  "framePanelId": "builtin-product-platform-frame",
+  "declaration": {
+    "names": {
+      "en": "Personal workspace",
+      "zh-CN": "个人工作台",
+      "ja": "パーソナルワークスペース",
+      "ar": "مساحة العمل الشخصية",
+      "zh-TW": "個人工作台",
+      "fr": "Espace personnel",
+      "de": "Persönlicher Arbeitsbereich",
+      "it": "Area di lavoro personale"
+    },
+    "descriptions": {
+      "en": "Your apps, agents and dashboards",
+      "zh-CN": "常用应用、智能体与我的仪表盘",
+      "ja": "よく使うアプリ、エージェント、マイダッシュボード",
+      "ar": "تطبيقاتك ووكلاؤك ولوحات معلوماتك",
+      "zh-TW": "常用應用、智能體與我的儀表板",
+      "fr": "Vos applications, agents et tableaux de bord",
+      "de": "Ihre Anwendungen, Agenten und Dashboards",
+      "it": "Le tue applicazioni, agenti e dashboard"
+    },
+    "icon": "home",
+    "groups": [],
+    "panelUses": [
+      {
+        "id": "home",
+        "pageKey": "home",
+        "panelId": "builtin-product-personal-workspace",
+        "defaultAgent": {
+          "kind": "preset",
+          "agentKind": "regular"
+        },
+        "path": "/home",
+        "pageComposer": "none",
+        "icon": "home",
+        "names": {
+          "en": "Personal workspace",
+          "zh-CN": "个人工作台",
+          "zh-TW": "個人工作台",
+          "ja": "パーソナルワークスペース",
+          "de": "Persönlicher Arbeitsbereich",
+          "fr": "Espace personnel",
+          "it": "Area personale",
+          "ar": "مساحة العمل الشخصية"
+        },
+        "descriptions": {
+          "en": "Your apps, agents, dashboards, tasks and recent work",
+          "zh-CN": "常用应用、智能体、仪表盘、任务与最近访问"
+        }
+      },
+      {
+        "id": "home-object-detail-body",
+        "pageKey": "home-object-detail-body",
+        "names": {
+          "en": "Object detail body",
+          "zh-CN": "对象详情内容",
+          "zh-TW": "物件詳情內容",
+          "ja": "オブジェクト詳細本体",
+          "de": "Objektdetail-Inhalt",
+          "fr": "Contenu du détail d'objet",
+          "it": "Corpo dettaglio oggetto",
+          "ar": "محتوى تفاصيل الكائن"
+        },
+        "inMenu": false,
+        "panelId": "builtin-product-object-detail-body",
+        "defaultAgent": {
+          "kind": "preset",
+          "agentKind": "regular"
+        },
+        "path": "/home/object-detail"
+      }
+    ]
+  }
+}

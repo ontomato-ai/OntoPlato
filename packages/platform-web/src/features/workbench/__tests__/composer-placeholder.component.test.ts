@@ -7,7 +7,6 @@ import { platformPageAccessKey, pilotPageKey } from "@ontomato/platform-shell";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import { workbenchI18n } from "@ontomato/platform-core/i18n";
 import en from "@ontomato/platform-core/locales/en";
-import { ontologyServiceAccessKey, openOntologyServiceAccess } from "../../../ontology-service";
 import BusinessWorkbench from "../components/BusinessWorkbench.vue";
 
 const i18n = workbenchI18n();
@@ -65,7 +64,6 @@ async function mountWorkbench(composerPlaceholder?: string) {
     global: {
       plugins: [i18n, ElementPlus, router],
       provide: {
-        [ontologyServiceAccessKey as symbol]: openOntologyServiceAccess,
         [platformPageAccessKey as symbol]: () => true,
         [pilotPageKey as symbol]: () => () => null,
       },

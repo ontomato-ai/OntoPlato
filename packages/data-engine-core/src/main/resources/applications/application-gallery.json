@@ -1,0 +1,67 @@
+{
+  "id": "application-gallery",
+  "kind": "native",
+  "rail": "top",
+  "category": "business",
+  "sort": 2,
+  "entry": {
+    "entryKey": "application-gallery",
+    "path": "/applications",
+    "renderer": "application-gallery",
+    "home": "/applications"
+  },
+  "scheduleAdapter": null,
+  "allowStandalone": false,
+  "framePanelId": "builtin-product-platform-frame",
+  "declaration": {
+    "names": {
+      "en": "Application gallery",
+      "zh-CN": "应用广场",
+      "ja": "アプリギャラリー",
+      "ar": "معرض التطبيقات",
+      "zh-TW": "應用程式廣場",
+      "fr": "Galerie d’applications",
+      "de": "Anwendungsgalerie",
+      "it": "Galleria applicazioni"
+    },
+    "descriptions": {
+      "en": "Discover applications and pin shortcuts to your personal workspace",
+      "zh-CN": "发现应用，并将常用入口固定到个人工作台",
+      "ja": "アプリを見つけ、よく使う入口をパーソナルワークスペースに固定",
+      "ar": "اكتشف التطبيقات وثبّت الاختصارات في مساحة العمل الشخصية",
+      "zh-TW": "探索應用程式，並將常用入口固定到個人工作台",
+      "fr": "Découvrez des applications et épinglez des raccourcis sur votre espace personnel",
+      "de": "Anwendungen entdecken und Verknüpfungen im persönlichen Arbeitsbereich anheften",
+      "it": "Scopri applicazioni e fissa le scorciatoie nella tua area di lavoro personale"
+    },
+    "icon": "gallery",
+    "groups": [],
+    "panelUses": [
+      {
+        "id": "application-gallery",
+        "pageKey": "application-gallery",
+        "panelId": "builtin-product-application-gallery",
+        "defaultAgent": {
+          "kind": "preset",
+          "agentKind": "regular"
+        },
+        "path": "/applications",
+        "icon": "gallery",
+        "names": {
+          "en": "Application gallery",
+          "zh-CN": "应用广场",
+          "zh-TW": "應用廣場",
+          "ja": "アプリギャラリー",
+          "de": "Anwendungsgalerie",
+          "fr": "Galerie d'applications",
+          "it": "Galleria applicazioni",
+          "ar": "معرض التطبيقات"
+        },
+        "descriptions": {
+          "en": "Discover applications and pin shortcuts to your personal workspace",
+          "zh-CN": "发现应用，并将常用入口固定到个人工作台"
+        }
+      }
+    ]
+  }
+}

@@ -348,8 +348,8 @@ it.each(["accepted", "refused", "automatic agent"])("uses separate diagnosis ses
     applicationId: "operations", framePanelId: "test-frame", menu: { singleEntry: true, groups: [], panelUses: [] },
     use: { id: "ops-diagnosis", pageKey: "ops-diagnosis", names: { en: "New chat" }, path: "/ops/diagnosis", kind: "frame-conversation", defaultAgent: { kind: "preset", agentKind: "ops-diagnosis" } },
   });
-  const { workbenchApplications } = await import("../../applications/builtins");
-  const ops = workbenchApplications.find(app => app.id === "operations")!;
+  const { readBuiltinApplication } = await import("../../applications/__tests__/fixtures");
+  const ops = readBuiltinApplication("operations");
   vi.spyOn(await import("../java-panel-reads"), "readViaJava").mockResolvedValue({ viewer: owner, results: [{
     status: "ready", payload: [{ ...ops, ...ops.declaration, releaseId: null, entryPaths: ["/ops/diagnosis"] }],
     visibility: { AGENT: { USE: { fixed: false, all: false, objectIds: [doctor.id], authorId: null } } },

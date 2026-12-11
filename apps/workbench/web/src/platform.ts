@@ -10,7 +10,6 @@ import {
   dashboardPages,
   personalWorkspacePages,
   legacyAdminRoutes,
-  hasOntologyServiceEntry,
   platformLayoutRoute,
   schedulePages,
   startWorkbenchWeb,
@@ -34,7 +33,6 @@ export function startPlatform() {
   void loadAndApplySiteTabAppearance(readRuntimeConfig().apiBase);
   startWorkbenchWeb({
     content: workbenchContent,
-    ontologyService: { visible: hasOntologyServiceEntry },
     routes: (app, router) => [
       // One layout for every application: the platform shell draws the rail and the column.
       platformLayoutRoute([

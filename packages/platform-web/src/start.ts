@@ -12,7 +12,6 @@ import {
 } from "@ontomato/platform-core";
 import { installWorkbenchGuards } from "./workbench-guard";
 import { installWorkbenchContent, type WorkbenchContent } from "./content";
-import { ontologyServiceAccessKey, type OntologyServiceAccess } from "./ontology-service";
 import { installOntomatoTheme } from "@ontomato/design-tokens";
 import { installPanelBackPopStateListener } from "@ontomato/panel-runtime";
 import { resetApplicationCatalog } from "./catalog";
@@ -27,7 +26,6 @@ export interface WorkbenchWebOptions {
   /** Static workbench content (original matching rules and sentences; module-level code reads it at call time). */
   content: WorkbenchContent;
   /** Visibility of the entries that open the Ontology Service (function-area link and admin tab). */
-  ontologyService: OntologyServiceAccess;
   routes: (app: VueApp, router: Router, i18n: WorkbenchI18n) => RouteRecordRaw[];
 }
 
@@ -66,7 +64,6 @@ export function startWorkbenchWeb(options: WorkbenchWebOptions): void {
   };
   window.addEventListener("storage", followPreferences);
   app.onUnmount(() => window.removeEventListener("storage", followPreferences));
-  app.provide(ontologyServiceAccessKey, options.ontologyService);
   app.use(i18n);
   app.use(ElementPlus);
   app.use(pinia);
