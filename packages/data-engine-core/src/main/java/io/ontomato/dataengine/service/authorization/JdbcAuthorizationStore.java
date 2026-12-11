@@ -452,6 +452,23 @@ public class JdbcAuthorizationStore {
                 """, domainId, policyIds);
     }
 
+    public Map<String, Long> countObjectGrantsByPolicy(String domainId, Set<String> policyIds, Set<String> excludedEntryIds) {
+        if (excludedEntryIds == null || excludedEntryIds.isEmpty()) {
+            return countObjectGrantsByPolicy(domainId, policyIds);
+        }
+        if (policyIds == null || policyIds.isEmpty()) return Map.of();
+        Map<String, Long> counts = new HashMap<>();
+        jdbc.query("""
+                SELECT policy_id, COUNT(*) AS cnt FROM object_policy_grant
+                WHERE domain_id = :domain AND policy_id IN (:policies)
+                  AND NOT (target_kind = 'ENTRY' AND target_key IN (:excludedEntries))
+                GROUP BY policy_id
+                """, Map.of("domain", domainId, "policies", policyIds, "excludedEntries", excludedEntryIds), rs -> {
+            counts.put(rs.getString("policy_id"), rs.getLong("cnt"));
+        });
+        return Map.copyOf(counts);
+    }
+
     public Map<String, Long> countManagementGroupsByPolicy(String domainId, Set<String> policyIds) {
         return countByPolicy("""
                 SELECT policy_id, COUNT(*) AS cnt FROM management_policy_group

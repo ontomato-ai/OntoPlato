@@ -5,7 +5,7 @@
 - **目录入口（`panels/template-two-entry-catalog/`）**：出现在应用菜单中。`<page-header>` 右上放主按钮“+ 新建…”。全宽 `ObjectList` 在行点击（`@choose`）时用 `navigate(panelAddress(DETAIL_PATH, { selected: item.primaryKey }))` 跳到详情入口。新建按钮把公开状态 `creating`（不写入地址）设为 `true`，打开居中 `<sdk-dialog>`；弹窗用 `v-if="creating"` 挂载 `createForm`（`config.actions: "create-only"`），只放必填字段（此处为 `/name`）。表单的 `@saved` 带回属主 `created` 回执里的主键：关闭弹窗，有主键时打开新对象的详情。
 - **详情入口（`panels/template-two-entry-detail/`）**：设 `inMenu: false`，不出现在菜单中。从目录跳入或用直接链接 `?selected=<主键>` 打开，窄宽度下同样直接打开。单行 `<page-header>` 放返回、标题，以及接 `usePanelFormDraft("form")` 的放弃与保存；下方两张等高卡片组成两列 `@container` 网格，宽度低于 `850px` 时折成一列。返回调用 `navigateBack(CATALOG_PATH)`：宿主先确认未保存的修改，再回到站内上一页（直接打开时回到 `CATALOG_PATH`），目录保留原状态并刷新列表。记录缺失或无权读取时在原位显示；记录就绪后才挂载表单。
 
-两个入口都写 `names`。详情页设 `inMenu: false` 后同样要列入首次发布的 `initialOpenEntryIds`；入口与准入规则见[应用源码结构](../../../GUIDE.md#应用源码结构)。
+两个入口都写 `names`。详情页设 `inMenu: false` 并声明 `detailOf: "template-two-entry-catalog-use"`，权限跟着目录入口走，首次发布的 `initialOpenEntryIds` 只列目录入口；入口与准入规则见[应用源码结构](../../../GUIDE.md#应用源码结构)。
 
 关闭弹窗、返回和 Escape 都先确认脏表单。关闭或不可用的表单与操作用 `v-if` 卸载；只有仅被隐藏、需要保持挂载时才用 `v-show`（如下文第 3 步）。
 

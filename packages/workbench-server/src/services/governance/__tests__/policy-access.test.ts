@@ -311,6 +311,80 @@ describe("policy access", () => {
     expect(entry?.objects.map(o => o.id)).not.toContain("action-a");
   });
 
+  it("merges and deduplicates detail entry panels and bound-input dependencies under the owning list entry", async () => {
+    const listEntryId = "Shop/orders";
+    const detailEntryId = "Shop/order-detail";
+    const mergedRoots = {
+      ...rootFacts,
+      entries: [{
+        entryId: listEntryId,
+        appId: "Shop",
+        useId: "orders",
+        label: "Orders",
+        panelIds: ["orders-panel", "order-detail-panel"],
+        boundPanelRoot: { panelId: "orders-panel", inputs: { target: { literal: "list" } }, alsoUnbound: false },
+        detailBoundRoots: [{
+          entryId: detailEntryId,
+          panelId: "order-detail-panel",
+          inputs: { catalogPath: { literal: "/applications/Shop/orders" } },
+          alsoUnbound: false,
+        }],
+        agentIds: [],
+        entryEntitlement: true,
+      }],
+      existingGrants: [{ policyId, kind: "ENTRY", id: listEntryId, verb: "ENTER", scope: null }],
+      actions: [
+        { id: "shared-action", name: "Shared Action" },
+        { id: "detail-only-action", name: "Detail Action" },
+      ],
+      workflowStepActions: [],
+    };
+    const baseQuery = query.getMockImplementation()!;
+    query.mockImplementation(async (sql: string, params?: unknown[]) => {
+      if (sql.includes("product_bound_entry_panel_dependencies")) {
+        return {
+          rows: [
+            {
+              entryId: listEntryId,
+              panelId: "orders-panel",
+              inputs: { target: { literal: "list" } },
+              dependencies: [
+                { objectType: "PROJECTION", objectKey: "order-list", verb: "USE" },
+                { objectType: "ACTION", objectKey: "shared-action", verb: "EXECUTE" },
+              ],
+            },
+            {
+              entryId: detailEntryId,
+              panelId: "order-detail-panel",
+              inputs: { catalogPath: { literal: "/applications/Shop/orders" } },
+              dependencies: [
+                { objectType: "ACTION", objectKey: "shared-action", verb: "EXECUTE" },
+                { objectType: "ACTION", objectKey: "detail-only-action", verb: "EXECUTE" },
+              ],
+            },
+          ],
+        };
+      }
+      if (sql.includes("product_panel_entry_dependencies")) {
+        return { rows: [] };
+      }
+      return baseQuery(sql, params);
+    });
+
+    const { entryAccess } = await policyFormEntryFacts(domainId, mergedRoots, "en");
+    expect(entryAccess.entries.some(e => e.entryId === detailEntryId)).toBe(false);
+    const listObjects = entryAccess.entries.find(e => e.entryId === listEntryId)!.objects;
+    expect(listObjects.map(o => `${o.kind}:${o.id}`)).toEqual(expect.arrayContaining([
+      "PANEL:orders-panel",
+      "PANEL:order-detail-panel",
+      "PROJECTION:order-list",
+      "ACTION:shared-action",
+      "ACTION:detail-only-action",
+    ]));
+    // Shared action from both list and detail is deduplicated to a single dependency row.
+    expect(listObjects.filter(o => o.kind === "ACTION" && o.id === "shared-action")).toHaveLength(1);
+  });
+
   it("enforces fillPolicyEntryGaps boundaries: canManage, granted entry, empty list no-op, and rejects out-of-gap objects", async () => {
     // 1. Non-manager is rejected with 403.
     post.mockImplementationOnce(async () => json({ ...rootFacts, canManage: false, manageRefusal: "No manage permission" }));

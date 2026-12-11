@@ -129,6 +129,21 @@ public class DomainConfigImportService {
                             OR (g.target_kind = 'ENTRY' AND (strpos(g.target_key, '/') <= 1 OR NOT EXISTS (
                                 SELECT 1 FROM sys_application a
                                 WHERE a.id = split_part(g.target_key, '/', 1) AND a.domain_id IS NULL AND a.kind IS NOT NULL
+                                  AND (
+                                      (jsonb_typeof(a.panel_uses) = 'array' AND EXISTS (
+                                          SELECT 1 FROM jsonb_array_elements(a.panel_uses) u
+                                          WHERE u->>'id' = split_part(g.target_key, '/', 2)
+                                            AND nullif(btrim(u->>'detailOf'), '') IS NULL
+                                      ))
+                                      OR (a.entry->>'renderer' IS DISTINCT FROM 'panels'
+                                          AND a.entry->>'entryKey' = split_part(g.target_key, '/', 2)
+                                          AND (jsonb_typeof(a.panel_uses) IS DISTINCT FROM 'array'
+                                              OR jsonb_array_length(a.panel_uses) = 0
+                                              OR (a.entry->>'home' IS NOT NULL AND NOT EXISTS (
+                                                  SELECT 1 FROM jsonb_array_elements(a.panel_uses) u
+                                                  WHERE u->>'id' = a.entry->>'entryKey' OR u->>'path' = a.entry->>'home'
+                                              ))))
+                                  )
                             )))
                         )
                             THEN '%s'
@@ -215,6 +230,16 @@ public class DomainConfigImportService {
             String filter = switch (table) {
                 case METRIC_VIEW -> metricFilter;
                 case METRIC_VIEW_BINDING -> " AND metric_view_id IN (SELECT id FROM metric_view WHERE " + METRIC_VIEW.packageWhere() + metricFilter + ")";
+                case OBJECT_POLICY_GRANT -> """
+                     AND NOT (t.target_kind = 'ENTRY' AND strpos(t.target_key, '/') > 1 AND EXISTS (
+                        SELECT 1 FROM sys_application a, jsonb_array_elements(a.panel_uses) u
+                        WHERE a.kind IS NOT NULL
+                          AND (a.domain_id IS NULL OR a.domain_id = (SELECT id FROM package_domain))
+                          AND a.id = split_part(t.target_key, '/', 1)
+                          AND jsonb_typeof(a.panel_uses) = 'array'
+                          AND u->>'id' = split_part(t.target_key, '/', 2)
+                          AND nullif(btrim(u->>'detailOf'), '') IS NOT NULL
+                    ))""";
                 default -> "";
             };
             return "'" + table.key() + "', (SELECT coalesce(jsonb_agg(" + row + " ORDER BY "

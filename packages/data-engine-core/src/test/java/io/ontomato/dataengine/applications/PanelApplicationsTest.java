@@ -708,4 +708,51 @@ class PanelApplicationsTest {
         assertEquals(1, domainWide.getJSONArray("entries").size());
         assertEquals("use-alpha", domainWide.getJSONArray("entries").getJSONObject(0).getString("id"));
     }
+
+    @Test void detailOfValidationEnforcesSelfChainMissingAndSameApplicationAndRejectsInitialOpen() {
+        var list = new ApplicationPanelUse("list", "list", "panel-list", "/applications/app-panel-a/list",
+            null, Map.of("en", "List"));
+        var detail = new ApplicationPanelUse("detail", "detail", "panel-detail", "/applications/app-panel-a/detail",
+            null, Map.of("en", "Detail"), null, null, null, null, null, null, false, "list");
+
+        // Valid detailOf targeting a non-detail entry in the same application succeeds.
+        assertEquals("list", ApplicationPanelUse.canonical(List.of(list, detail)).get(1).detailOf());
+
+        // 1. Cannot point to itself.
+        var selfRef = new ApplicationPanelUse("detail", "detail", "panel-detail", "/applications/app-panel-a/detail",
+            null, Map.of("en", "Detail"), null, null, null, null, null, null, false, "detail");
+        assertEquals(400, assertThrows(ResponseStatusException.class,
+            () -> ApplicationPanelUse.validate(List.of(list, selfRef))).getStatusCode().value());
+
+        // 2. Cannot chain (target itself declares detailOf).
+        var chained = new ApplicationPanelUse("sub-detail", "sub-detail", "panel-sub", "/applications/app-panel-a/sub",
+            null, Map.of("en", "Sub"), null, null, null, null, null, null, false, "detail");
+        assertEquals(400, assertThrows(ResponseStatusException.class,
+            () -> ApplicationPanelUse.validate(List.of(list, detail, chained))).getStatusCode().value());
+
+        // 3. Cannot point to a missing entry.
+        var missingTarget = new ApplicationPanelUse("detail", "detail", "panel-detail", "/applications/app-panel-a/detail",
+            null, Map.of("en", "Detail"), null, null, null, null, null, null, false, "nonexistent");
+        assertEquals(400, assertThrows(ResponseStatusException.class,
+            () -> ApplicationPanelUse.validate(List.of(list, missingTarget))).getStatusCode().value());
+
+        // 4. Cannot cross applications (qualified app/use reference).
+        var crossApp = new ApplicationPanelUse("detail", "detail", "panel-detail", "/applications/app-panel-a/detail",
+            null, Map.of("en", "Detail"), null, null, null, null, null, null, false, "other-app/list");
+        assertEquals(400, assertThrows(ResponseStatusException.class,
+            () -> ApplicationPanelUse.validate(List.of(list, crossApp))).getStatusCode().value());
+
+        // initialOpenEntryIds cannot include a detail entry.
+        var registration = new ApplicationController.PanelRegistration(
+            new ApplicationController.PanelEntry("/applications/app-panel-a", "panels"),
+            List.of(list, detail),
+            metadata(),
+            List.of("detail"),
+            null,
+            null,
+            null,
+            null);
+        assertEquals(400, assertThrows(ResponseStatusException.class,
+            () -> publish("app-panel-a", registration, user)).getStatusCode().value());
+    }
 }

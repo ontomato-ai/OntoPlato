@@ -111,6 +111,7 @@ export const workbenchApplications: BuiltinApplication[] = [
           "ar": "محتوى تفاصيل الكائن"
         },
         "inMenu": false,
+        "detailOf": "home",
         "panelId": "builtin-product-object-detail-body",
         "defaultAgent": { "kind": "preset", "agentKind": "regular" },
         "path": "/home/object-detail",
@@ -181,6 +182,7 @@ export const workbenchApplications: BuiltinApplication[] = [
           "ar": "تفاصيل الوكيل"
         },
         "inMenu": false,
+        "detailOf": "agents-agent-settings",
         "panelId": "builtin-product-agent-detail",
         "path": "/agents/settings/detail",
         "inputs": { "catalogPath": { "literal": "/agents/settings" } },
@@ -438,6 +440,7 @@ export const workbenchApplications: BuiltinApplication[] = [
           "ar": "مخرجات حالة الاختبار الآلي"
         },
         "inMenu": false,
+        "detailOf": "ops-autotest-results",
         "panelId": "builtin-product-ops-autotest-case-artifact",
         "path": "/ops/autotest/case",
         "groupKey": "find-issues",

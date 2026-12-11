@@ -43,7 +43,7 @@ final class ApplicationCatalogueForm {
     private static final JSONObject USE_SCHEMA = objectSchema(JSONObject.of(
         "id", STRING, "pageKey", STRING, "panelId", STRING, "path", STRING,
         "names", STRING_MAP, "descriptions", STRING_MAP, "icon", STRING, "groupKey", STRING, "inputs", INPUTS,
-        "defaultAgent", DEFAULT_AGENT, "pageComposer", PAGE_COMPOSER, "inMenu", BOOLEAN),
+        "defaultAgent", DEFAULT_AGENT, "pageComposer", PAGE_COMPOSER, "inMenu", BOOLEAN, "detailOf", STRING),
         List.of("id", "pageKey", "panelId", "path", "names"));
 
     private static final List<Locale> LOCALES = List.of("en", "zh-CN", "zh-TW", "ja", "fr", "de", "it", "ar")
@@ -187,6 +187,7 @@ final class ApplicationCatalogueForm {
             field("/panelId", "panelId", PanelFormFields.text(false), STRING, true),
             field("/names", "entryNames", localizedText(List.of(), false), STRING_MAP, true),
             field("/inMenu", "inMenu", PanelFormFields.switchControl(), BOOLEAN, false),
+            field("/detailOf", "detailOf", PanelFormFields.text(false), STRING, false),
             field("/descriptions", "entryDescriptions", localizedText(List.of(), true), STRING_MAP, false),
             field("/groupKey", "menuGroup", PanelFormFields.text(false), STRING, false),
             field("/defaultAgent", "defaultAgent", PanelFormFields.select(new JSONArray()), DEFAULT_AGENT, false),
@@ -204,6 +205,7 @@ final class ApplicationCatalogueForm {
             inputs,
             field("/names", "entryNames", localizedText(List.of(), false), STRING_MAP, true),
             field("/inMenu", "inMenu", PanelFormFields.switchControl(), BOOLEAN, false),
+            field("/detailOf", "detailOf", PanelFormFields.text(false), STRING, false),
             field("/descriptions", "entryDescriptions", localizedText(List.of(), true), STRING_MAP, false),
             field("/groupKey", "menuGroup", PanelFormFields.text(false), STRING, false),
             field("/defaultAgent", "defaultAgent", PanelFormFields.select(new JSONArray()), DEFAULT_AGENT, false));
@@ -336,10 +338,29 @@ final class ApplicationCatalogueForm {
         if (use.containsKey("icon") && (!(use.get("icon") instanceof String text) || text.isBlank())) {
             errors.invalidObject("/icon", "Expected a nonblank icon");
         }
+        if (use.containsKey("detailOf") && use.get("detailOf") != null
+                && (!(use.get("detailOf") instanceof String text) || !ApplicationCatalog.validEntryKey(text))) {
+            errors.invalidObject("/detailOf", "Expected an entry ID in this application");
+        }
         validatePath(use, "/path", root, errors);
         if (!errors.isEmpty()) return errors.list();
         try {
-            var canonical = ApplicationPanelUse.canonical(List.of(use.toJavaObject(ApplicationPanelUse.class)));
+            var candidate = use.toJavaObject(ApplicationPanelUse.class);
+            var combined = new java.util.ArrayList<ApplicationPanelUse>();
+            boolean replaced = false;
+            var existingUses = app.getList("panelUses", ApplicationPanelUse.class);
+            if (existingUses != null) {
+                for (var existingUse : existingUses) {
+                    if (existingUse.id().equals(candidate.id())) {
+                        combined.add(candidate);
+                        replaced = true;
+                    } else {
+                        combined.add(existingUse);
+                    }
+                }
+            }
+            if (!replaced) combined.add(candidate);
+            var canonical = ApplicationPanelUse.canonical(combined);
             ApplicationCatalog.validateUseGroups(canonical, app.getList("groups", ApplicationCatalog.Group.class));
         } catch (ResponseStatusException | JSONException error) {
             errors.invalidObject("/id", error);
@@ -386,6 +407,10 @@ final class ApplicationCatalogueForm {
             if (use.containsKey("icon") && (!(use.get("icon") instanceof String text) || text.isBlank())) {
                 errors.invalidObject(path + "/icon", "Expected a nonblank icon");
             }
+            if (use.containsKey("detailOf") && use.get("detailOf") != null
+                    && (!(use.get("detailOf") instanceof String text) || !ApplicationCatalog.validEntryKey(text))) {
+                errors.invalidObject(path + "/detailOf", "Expected an entry ID in this application");
+            }
             validatePath(use, path + "/path", root, errors);
         }
         if (!errors.isEmpty()) return;
@@ -401,9 +426,9 @@ final class ApplicationCatalogueForm {
             var canonical = ApplicationPanelUse.canonical(values.getJSONArray("panelUses").toJavaList(ApplicationPanelUse.class));
             ApplicationCatalog.validateUseGroups(canonical, declaration.getList("groups", ApplicationCatalog.Group.class));
             if (create) {
-                var ids = canonical.stream().map(ApplicationPanelUse::id).toList();
-                if (!ids.containsAll(values.getList("initialOpenEntryIds", String.class)))
-                    errors.invalidOption("/initialOpenEntryIds", "Use IDs declared in the entry list");
+                var grantableIds = canonical.stream().filter(entry -> !entry.isDetailEntry()).map(ApplicationPanelUse::id).toList();
+                if (!grantableIds.containsAll(values.getList("initialOpenEntryIds", String.class)))
+                    errors.invalidOption("/initialOpenEntryIds", "Use grantable (non-detail) entry IDs declared in the entry list");
             }
         } catch (ResponseStatusException | JSONException error) {
             errors.invalidObject("/panelUses", error);

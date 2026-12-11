@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
 import { dashboardCardPrimaryKey, type DashboardCardKind, type MetricReferenceEntry } from "@ontomato/contracts/dashboard";
+import { panelAddress } from "@ontomato/contracts/panel-host";
 import type { PanelRecord } from "@ontomato/contracts/panel-projection";
 import { favoriteTargetGroupSchema, type FavoriteTargetGroup, type HomePinnedObject } from "@ontomato/contracts/platform-home";
 import { applicationRootPath, isPanelApplication } from "@ontomato/contracts/platform-identity";
@@ -190,7 +191,7 @@ function resolveApplicationOpenPath(app: z.infer<typeof applicationNavigationFac
 }
 
 function customerObjectOpenPath(className: string, primaryKey: string): string {
-  return `/browser/views/${encodeURIComponent(className)}?key=${encodeURIComponent(primaryKey)}&from=workspace`;
+  return panelAddress("/home/object-detail", { selected: { className, primaryKey } });
 }
 
 function dashboardOpenPath(dashboardId: string, cardId?: string): string {

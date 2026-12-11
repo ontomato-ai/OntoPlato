@@ -2,6 +2,7 @@ import { computed, ref } from "vue";
 import {
   appIcon,
   mountPanel,
+  panelAddress,
   useCanOpenEntry,
   usePanelContext,
   usePanelOperation,
@@ -161,7 +162,9 @@ function cardPathFromPrimaryKey(primaryKey) {
 
 function objectPathFromRef(ref) {
   if (!ref?.className || !ref?.primaryKey) return "";
-  return `/browser/views/${encodeURIComponent(ref.className)}?key=${encodeURIComponent(ref.primaryKey)}&from=workspace`;
+  return panelAddress("/home/object-detail", {
+    selected: { className: ref.className, primaryKey: ref.primaryKey },
+  });
 }
 
 function taskPathFromPrimaryKey(primaryKey) {

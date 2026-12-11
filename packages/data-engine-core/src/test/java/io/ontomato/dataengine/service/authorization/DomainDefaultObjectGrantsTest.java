@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.ontomato.dataengine.applications.BuiltinDetailEntries;
 import io.ontomato.dataengine.dao.sys.CSysPost;
 import io.ontomato.dataengine.dao.sys.SysPost;
 import io.ontomato.dataengine.dao.sys.SysPostDao;
@@ -53,7 +54,6 @@ class DomainDefaultObjectGrantsTest {
                 "home/home",
                 "agents/agents",
                 "agents/agents-agent-settings",
-                "agents/agents-agent-detail",
                 "dashboards/dashboards-main",
                 "schedules/schedules-tasks")));
         assertTrue(DomainDefaultObjectGrants.userEntries().stream()
@@ -63,6 +63,14 @@ class DomainDefaultObjectGrantsTest {
         var union = new LinkedHashSet<>(DomainDefaultObjectGrants.memberEntries());
         union.addAll(DomainDefaultObjectGrants.administratorRoleEntries());
         assertEquals(DomainDefaultObjectGrants.allBuiltinEntries(), union);
+        var detailEntries = BuiltinDetailEntries.all();
+        assertTrue(detailEntries.contains("agents/agents-agent-detail"));
+        assertTrue(detailEntries.contains("home/home-object-detail-body"));
+        assertTrue(detailEntries.contains("browser/browser-object-detail"));
+        assertTrue(detailEntries.contains("operations/ops-autotest-case-artifact"));
+        assertFalse(detailEntries.contains("operations/ops-turn-evidence"));
+        assertTrue(DomainDefaultObjectGrants.allBuiltinEntries().stream().noneMatch(detailEntries::contains));
+        assertTrue(DomainDefaultObjectGrants.allBuiltinEntries().contains("operations/ops-turn-evidence"));
     }
 
     @Test
@@ -74,12 +82,22 @@ class DomainDefaultObjectGrantsTest {
         var tree = mapper.readTree(contractFile.toFile());
         assertEquals(new TreeSet<>(DomainDefaultObjectGrants.allBuiltinEntries()), readStrings(tree.get("administratorEntries")));
         assertEquals(new TreeSet<>(DomainDefaultObjectGrants.memberEntries()), readStrings(tree.get("memberEntries")));
+        assertEquals(new TreeSet<>(BuiltinDetailEntries.all()), readStrings(tree.get("detailEntries")));
         assertEquals(
                 DomainDefaultObjectGrants.administratorCreateKinds().stream().map(Enum::name).collect(Collectors.toCollection(TreeSet::new)),
                 readStrings(tree.get("administratorCreateKinds")));
         assertEquals(
                 DomainDefaultObjectGrants.memberCreateKinds().stream().map(Enum::name).collect(Collectors.toCollection(TreeSet::new)),
                 readStrings(tree.get("memberCreateKinds")));
+        var mappedEntries = new TreeSet<String>();
+        tree.get("rules").forEach(rule -> {
+            var target = rule.get("target");
+            if (target != null && "ENTRY".equals(target.path("kind").asText())) {
+                mappedEntries.add(target.path("key").asText());
+            }
+        });
+        assertTrue(mappedEntries.stream().noneMatch(BuiltinDetailEntries.all()::contains));
+        assertTrue(mappedEntries.contains("operations/ops-turn-evidence"));
     }
 
     @Test

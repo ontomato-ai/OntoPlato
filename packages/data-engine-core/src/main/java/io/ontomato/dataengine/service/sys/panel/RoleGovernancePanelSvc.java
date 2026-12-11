@@ -489,9 +489,12 @@ public class RoleGovernancePanelSvc {
             return copy.format("role.policySummary.data", Map.of("count", dataRuleCount));
         }
         var grants = authorizationStore.policyObjectGrants(domainId, policy.getId());
+        Set<String> detailEntries = detailEntryIds(domainId);
         long entries = grants.stream()
-                .filter(grant -> grant.target().kind() == AuthorizationTypes.Kind.ENTRY).count();
-        long objects = grants.size() - entries;
+                .filter(grant -> grant.target().kind() == AuthorizationTypes.Kind.ENTRY
+                        && !detailEntries.contains(grant.target().id())).count();
+        long objects = grants.stream()
+                .filter(grant -> grant.target().kind() != AuthorizationTypes.Kind.ENTRY).count();
         return copy.format("role.policySummary.object", Map.of("entries", entries, "objects", objects));
     }
 
@@ -688,7 +691,7 @@ public class RoleGovernancePanelSvc {
             String memberLoginCode,
             JSONObject workbenchCatalog,
             GovernancePanelCopy copy) {
-        long entryCount = countEntryGrants(attribution);
+        long entryCount = countEntryGrants(domainId, attribution);
         long systemInterfaceCount = countSystemInterfaces(attribution);
         long objectCount = countObjectTargets(domainId, attribution, memberUserId, memberLoginCode, workbenchCatalog, copy);
         long businessDataCount = dataPermission.isFullData() ? 1L : dataClassNames(dataPermission).size();
@@ -849,11 +852,18 @@ public class RoleGovernancePanelSvc {
         return GovernancePanelFormHelper.record(row.key(), null, row.object(), null, fields, labels, null, null);
     }
 
-    private long countEntryGrants(SubjectAttribution attribution) {
+    Set<String> detailEntryIds(String domainId) {
+        return objectForm == null ? Set.of() : objectForm.detailEntryIds(domainId);
+    }
+
+    private long countEntryGrants(String domainId, SubjectAttribution attribution) {
+        Set<String> detailEntries = detailEntryIds(domainId);
         Set<String> entryIds = new LinkedHashSet<>();
         for (PolicyAttribution policy : attribution.policies()) {
             for (var grant : policy.objectGrants()) {
-                if (grant.target().kind() == Kind.ENTRY) entryIds.add(grant.target().id());
+                if (grant.target().kind() == Kind.ENTRY && !detailEntries.contains(grant.target().id())) {
+                    entryIds.add(grant.target().id());
+                }
             }
         }
         return entryIds.size();
@@ -942,11 +952,12 @@ public class RoleGovernancePanelSvc {
 
     private List<AccessRow> entryRows(SubjectAttribution attribution, Map<String, SysRole> rolesById,
             Map<String, SysPost> policiesById, String reservedPolicyId, String domainId, GovernancePanelCopy copy) {
+        Set<String> detailEntries = detailEntryIds(domainId);
         Map<String, List<AccessSource>> sourcesByEntry = new LinkedHashMap<>();
         for (PolicyAttribution policy : attribution.policies()) {
             List<AccessSource> sources = sourcesOf(policy, rolesById, policiesById, reservedPolicyId, copy);
             for (var grant : policy.objectGrants()) {
-                if (grant.target().kind() != Kind.ENTRY) continue;
+                if (grant.target().kind() != Kind.ENTRY || detailEntries.contains(grant.target().id())) continue;
                 sourcesByEntry.computeIfAbsent(grant.target().id(), key -> new ArrayList<>()).addAll(sources);
             }
         }

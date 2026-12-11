@@ -4,8 +4,7 @@
     "renderer": "panels"
   },
   "initialOpenEntryIds": [
-    "template-two-entry-catalog-use",
-    "template-two-entry-detail-use"
+    "template-two-entry-catalog-use"
   ],
   "declaration": {
     "descriptions": {
@@ -36,7 +35,8 @@
       "panelId": "template-two-entry-detail",
       "path": "/applications/app-template-two-entry/detail",
       "names": { "en": "Agent Definition Detail", "zh-CN": "智能体定义详情" },
-      "inMenu": false
+      "inMenu": false,
+      "detailOf": "template-two-entry-catalog-use"
     }
   ]
 }
