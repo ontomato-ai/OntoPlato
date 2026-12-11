@@ -26,11 +26,11 @@ import { agentSessionOperations } from "../assistant/session-operation-owner";
 import { platformHomeOperations } from "../platform-home/panel-operations";
 import { ownerOperationCatalog } from "./owner-operation-catalog";
 import { deletePublishedApplicationOperation } from "./application-delete-operation";
-import { applicationPanelWriteOperation } from "./application-write-operations";
-import { declaredServerOperation, type SpecialWrite } from "./declared-operation-executor";
+import { applicationWriteOperations } from "./application-write-operations";
+import { declaredServerOperation } from "./declared-operation-executor";
 import { catalogTextFor, type BoundOperation, type OperationOwner } from "./owner-operation";
-import { governanceCompositeReads } from "../governance/composite-operation-reads";
-import { governanceCompositeWrites } from "../governance/object-permission-reads";
+import { governanceCompositeReadOperations } from "../governance/composite-operation-reads";
+import { governanceCompositeWriteOperations } from "../governance/object-permission-reads";
 import { diagnosisOperations } from "../ops-diagnosis/panel-operations";
 import { caseSetOperations } from "../ops-diagnosis/case-sets-panel";
 import { builderProjectOperations } from "../app-builder/project-operations";
@@ -256,17 +256,15 @@ export type PanelServerOperation = PanelWriteServerOperation | PanelReadServerOp
 const javaOperationOwner: OperationOwner = {
   operations: ownerOperationCatalog.operations,
   text: catalogTextFor(ownerOperationCatalog.locales),
-  calls: { writes: governanceCompositeWrites },
 };
-
-const specialWrites = new Map<string, SpecialWrite>([
-  ["deletePublishedApplication", deletePublishedApplicationOperation],
-  ["applicationPanelWrite", applicationPanelWriteOperation],
-]);
 
 const registrations: readonly PanelServerOperation[] = [
   ...javaOperationOwner.operations.map(operation =>
-    declaredServerOperation(operation, javaOperationOwner, governanceCompositeReads, specialWrites)),
+    declaredServerOperation(operation, javaOperationOwner)),
+  ...governanceCompositeReadOperations,
+  ...governanceCompositeWriteOperations,
+  ...applicationWriteOperations,
+  deletePublishedApplicationOperation,
   ...agentSessionOperations,
   ...agentDefinitionOperations,
   ...platformHomeOperations,

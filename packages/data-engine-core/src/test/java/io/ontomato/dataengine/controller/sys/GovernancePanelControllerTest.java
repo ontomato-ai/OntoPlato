@@ -100,7 +100,7 @@ class GovernancePanelControllerTest {
                             """))
                     .andExpect(status().isOk())
                     .andExpect(content().json("""
-                            {"success":true,"data":{"id":"u1"}}
+                            {"kind":"success","data":{"id":"u1"}}
                             """, org.springframework.test.json.JsonCompareMode.STRICT));
         }
     }
@@ -129,7 +129,7 @@ class GovernancePanelControllerTest {
                             """))
                     .andExpect(status().isOk())
                     .andExpect(content().json("""
-                            {"success":false,"code":"FORBIDDEN","message":"Management permission denied"}
+                            {"kind":"refusal","code":"FORBIDDEN","message":"Management permission denied"}
                             """, org.springframework.test.json.JsonCompareMode.STRICT));
         }
     }
@@ -158,7 +158,7 @@ class GovernancePanelControllerTest {
                     .andExpect(status().isOk())
                     .andExpect(content().json("""
                             {
-                              "success": false,
+                              "kind": "refusal",
                               "code": "POLICY_NAME_EXISTS",
                               "message": "该类型下已有同名策略",
                               "errors": [
@@ -300,7 +300,7 @@ class GovernancePanelControllerTest {
                             {"scope":"selected","userIds":["u-target"],"regenerate":false}
                             """))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.success").value(true))
+                    .andExpect(jsonPath("$.kind").value("success"))
                     .andExpect(jsonPath("$.data.issuedCount").value(1));
             mvc.perform(post("/panel/governance/users/revoke-api-key")
                     .contentType(MediaType.APPLICATION_JSON)
@@ -308,7 +308,7 @@ class GovernancePanelControllerTest {
                             {"id":"u-target"}
                             """))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.success").value(true))
+                    .andExpect(jsonPath("$.kind").value("success"))
                     .andExpect(jsonPath("$.data.id").value("u-target"));
             mvc.perform(post("/user/issueApiKeyBatch")
                     .contentType(MediaType.APPLICATION_JSON)
@@ -427,7 +427,7 @@ class GovernancePanelControllerTest {
                                 {"userId":"admin-other","roleIds":[]}
                                 """))
                         .andExpect(status().isOk())
-                        .andExpect(jsonPath("$.success").value(false))
+                        .andExpect(jsonPath("$.kind").value("refusal"))
                         .andExpect(jsonPath("$.code").value("MEMBER_DOMAIN_ADMIN_ELSEWHERE"))
                         .andExpect(jsonPath("$.message").value("内置域管理员不能加入其他域。"));
             }

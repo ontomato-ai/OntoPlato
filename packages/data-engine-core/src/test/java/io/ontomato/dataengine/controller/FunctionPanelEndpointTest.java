@@ -279,7 +279,7 @@ class FunctionPanelEndpointTest {
          "submittedFields":["/logic"],"publicationAccess":{"kind":"policy","policyId":" readers "},
          "explanationRef":"run-123"}}""");
 
-    assertTrue(response.getBooleanValue("success"), response::toJSONString);
+    assertEquals("success", response.getString("kind"), response::toJSONString);
     assertEquals("f1", response.getJSONObject("data").getString("id"));
     var saved = org.mockito.ArgumentCaptor.forClass(Function.class);
     verify(functionService).save(saved.capture(), eq("run-123"), eq("en"), eq(selection));
@@ -300,7 +300,7 @@ class FunctionPanelEndpointTest {
           {"target":{"kind":"draft"},"input":{"values":{"name":"Revenue query","operation":"OPERATION_READ",
            "publicationAccess":{"kind":"domain"},"explanationRef":%s}}}
           """.formatted(cleared));
-      assertTrue(response.getBooleanValue("success"), response::toJSONString);
+      assertEquals("success", response.getString("kind"), response::toJSONString);
       assertEquals("f1", response.getJSONObject("data").getString("id"));
     }
   }
@@ -315,12 +315,12 @@ class FunctionPanelEndpointTest {
 
     var draft = perform("/internal/panel/function/save", """
         {"target":{"kind":"draft"},"input":{"values":{"name":"Revenue query","operation":"OPERATION_READ"}}}""");
-    assertTrue(draft.getBooleanValue("success"), draft::toJSONString);
+    assertEquals("success", draft.getString("kind"), draft::toJSONString);
     verifyNoInteractions(authorizationPolicies);
 
     var published = perform("/internal/panel/function/save", """
         {"target":{"kind":"draft"},"input":{"values":{"name":"Revenue query","operation":"OPERATION_READ"},"publish":true}}""");
-    assertTrue(published.getBooleanValue("success"), published::toJSONString);
+    assertEquals("success", published.getString("kind"), published::toJSONString);
     verify(functionService).save(any(), eq("en"), eq(Selection.SELF));
   }
 
@@ -328,11 +328,13 @@ class FunctionPanelEndpointTest {
   void panelSaveRejectsAnIdInADraftOrAnIdDifferentFromTheSelectedFunction() throws Exception {
     var draft = perform("/internal/panel/function/save", """
         {"target":{"kind":"draft"},"input":{"values":{"id":"other"}}}""", 400, "zh-CN");
+    assertEquals("refusal", draft.getString("kind"));
     assertEquals("TARGET_ID_MISMATCH", draft.getString("code"));
     assertEquals("新建对象不能携带 ID", draft.getString("message"));
     var existing = perform("/internal/panel/function/save", """
         {"target":{"kind":"object","objectType":"platform:Function","primaryKey":"f1"},
          "input":{"values":{"id":"other"}}}""", 400, "zh-CN");
+    assertEquals("refusal", existing.getString("kind"));
     assertEquals("TARGET_ID_MISMATCH", existing.getString("code"));
     assertEquals("提交值指定了另一个对象", existing.getString("message"));
     verifyNoInteractions(functionService);
@@ -353,6 +355,7 @@ class FunctionPanelEndpointTest {
          "parameters":[{"name":"year","type":"TYPE_NUMBER","value":2026}],
          "returnDef":{"columnLabels":{"total":"Total"}}}},"parameters":{"year":2000}}}""");
 
+    assertEquals("success", response.getString("kind"));
     var result = response.getJSONObject("data");
     assertEquals("json", result.getString("kind"));
     assertEquals("run-123", result.getJSONObject("value").getString("explanationRef"));
@@ -368,13 +371,15 @@ class FunctionPanelEndpointTest {
     var explainer = mock(FunctionCodeExplanationService.class);
     ReflectionTestUtils.setField(controller, "explanationService", explainer);
     var invalidFiles = perform("/internal/panel/function/explain-draft", """
-        {"target":{"kind":"draft"},"input":{"draft":{"files":[]},"parameters":{}}}""", 400, "zh-CN").getJSONObject("error");
+        {"target":{"kind":"draft"},"input":{"draft":{"files":[]},"parameters":{}}}""", 400, "zh-CN");
+    assertEquals("refusal", invalidFiles.getString("kind"));
     assertEquals("FUNCTION_FILES_REQUIRED", invalidFiles.getString("code"));
     assertEquals("解释草稿需要提供函数文件", invalidFiles.getString("message"));
 
     var invalidOperation = perform("/internal/panel/function/explain-draft", """
         {"target":{"kind":"draft"},"input":{"draft":{"operation":"OPERATION_PRODUCT",
-         "files":[{"path":"main.py","content":"# ontomato-python:2"}]},"parameters":{}}}""", 422, "zh-CN").getJSONObject("error");
+         "files":[{"path":"main.py","content":"# ontomato-python:2"}]},"parameters":{}}}""", 422, "zh-CN");
+    assertEquals("refusal", invalidOperation.getString("kind"));
     assertEquals("FUNCTION_OPERATION_INVALID", invalidOperation.getString("code"));
     assertEquals("operation: expected OPERATION_READ or OPERATION_WRITE", invalidOperation.getString("message"));
     verifyNoInteractions(explainer);
@@ -391,18 +396,20 @@ class FunctionPanelEndpointTest {
     var draft = """
         "input":{"draft":{"files":[{"path":"main.py","content":"# ontomato-python:2"}]},"parameters":{}}
         """;
-    var failure = perform("/internal/panel/function/explain-draft", "{" + draft + "}", 422, "zh-CN").getJSONObject("error");
+    var failure = perform("/internal/panel/function/explain-draft", "{" + draft + "}", 422, "zh-CN");
+    assertEquals("failure", failure.getString("kind"));
     assertEquals("FUNCTION_EXPLAIN_DRAFT_REFUSED", failure.getString("code"));
     assertEquals("Explanation unavailable", failure.getString("message"));
-    var noMessage = perform("/internal/panel/function/explain-draft", "{" + draft + "}", 422, "zh-Hant")
-        .getJSONObject("error");
+    var noMessage = perform("/internal/panel/function/explain-draft", "{" + draft + "}", 422, "zh-Hant");
+    assertEquals("failure", noMessage.getString("kind"));
     assertEquals("FUNCTION_EXPLAIN_DRAFT_REFUSED", noMessage.getString("code"));
     assertEquals("屬主拒絕了試執行", noMessage.getString("message"));
 
     var missing = perform("/internal/panel/function/explain-draft", """
         {"target":{"kind":"object","objectType":"platform:Function","primaryKey":"missing"},
         """ + draft + "}", 404);
-    assertEquals("OWNER_UNAVAILABLE", missing.getJSONObject("error").getString("code"));
+    assertEquals("refusal", missing.getString("kind"));
+    assertEquals("OWNER_UNAVAILABLE", missing.getString("code"));
   }
 
   @Test

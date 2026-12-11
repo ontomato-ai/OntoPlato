@@ -80,8 +80,7 @@ public final class OntologyModelPanelDeclarations {
                 if (save) descriptor.put("nullable", true);
                 declaration.put("impact", descriptor);
             }
-            if (refusals) declaration.put("availability", of("kind", "refusals", "read", "operationRefusals",
-                    "parameters", "primaryKeys", "primaryKeyParts", 2));
+            if (refusals) declaration.put("availability", of("read", "operationRefusals"));
             declaration.put("result", result);
         }
     }

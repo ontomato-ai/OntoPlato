@@ -40,10 +40,11 @@ import {
 import { withoutPanelSecretDelivery } from "@ontomato/contracts/panel-agent";
 import { panelSchemaSecretPaths, splitPanelSecrets } from "@ontomato/contracts/panel-secrets";
 import { platformTypeEntries } from "../../product-panels/type-table";
-import { describeServerOperation, registeredPanelOperation, type PanelOperationHost, type PanelServerOperation } from "../../product-panels/server-operations";
+import { describeServerOperation, panelServerOperationLabel, registeredPanelOperation, type PanelOperationHost, type PanelServerOperation } from "../../product-panels/server-operations";
 import { ready, refusalsOf } from "../../product-panels/__tests__/availability-fixture";
 import { ownerOperationCatalog } from "../../product-panels/owner-operation-catalog";
-import { governanceCompositeReads } from "../composite-operation-reads";
+import { governanceCompositeReadOperations } from "../composite-operation-reads";
+import { governanceCompositeWriteOperations } from "../object-permission-reads";
 
 
 const GOVERNANCE_TYPES = [
@@ -116,13 +117,14 @@ describe("governance platform type declarations and registry", () => {
     }
     const types = new Set<string>(GOVERNANCE_TYPES);
     const declared = ownerOperationCatalog.operations.filter(op => types.has(op.objectType));
-    expect(declared.map(op => op.id).sort()).toEqual(ops.map(op => op.handlerRef).sort());
-    const computations = declared.flatMap(op => op.special ? [op.special] : []);
-    expect(computations.map(op => op.implementation).sort()).toEqual(Object.keys(governanceCompositeReads).sort());
-    for (const computation of computations) expect(computation.reason.trim()).toBeTruthy();
-    for (const op of declared) {
+    const compositeIds = [
+      ...governanceCompositeReadOperations.map(op => op.handlerRef),
+      ...governanceCompositeWriteOperations.map(op => op.handlerRef),
+    ];
+    expect([...declared.map(op => op.id), ...compositeIds].sort()).toEqual(ops.map(op => op.handlerRef).sort());
+    for (const op of ops) {
       for (const locale of ["ar", "de", "en", "fr", "it", "ja", "zh-CN", "zh-TW"] as const)
-        expect(ownerOperationCatalog.locales[locale][op.labelKey], `missing ${locale} owner label: ${op.id}`).toBeTruthy();
+        expect(panelServerOperationLabel(op, locale), `missing ${locale} owner label: ${op.handlerRef}`).toBeTruthy();
     }
   });
 });
@@ -146,7 +148,7 @@ describe("governance role contribution reads", () => {
 describe("governance panel server operations", () => {
   it.each([PERMISSION_POLICY, ORG_UNIT])("reports the identity of a newly created %s", async objectType => {
     const primaryKey = "owner-created";
-    const { host } = hostWith(() => Response.json({ success: true, data: { id: primaryKey } }));
+    const { host } = hostWith(() => Response.json({ kind: "success", data: { id: primaryKey } }));
     const outcome = await formSaveOp(`${objectType}.save`).execute(host, { kind: "draft" }, { values: { name: "New record" } }, "intent-1");
     expect(outcome).toMatchObject({ kind: "success", created: { objectType, primaryKey } });
   });
@@ -164,27 +166,27 @@ describe("governance panel server operations", () => {
     const { host, sent } = hostWith((path, body) => {
       if (path === "/api/data-query/panel/governance/users/save" && body.loginCode === "") {
         return Response.json({
-          success: false,
+          kind: "refusal",
           code: "USER_INVALID",
           message: "Login code is required",
           errors: [{ field: "/loginCode", code: "required", message: "Login code is required" }],
         });
       }
       if (path === "/api/data-query/panel/governance/users/save") {
-        return Response.json({ success: true, data: { id: "u-2", changedRoleIds: ["r-1"] } });
+        return Response.json({ kind: "success", data: { id: "u-2", changedRoleIds: ["r-1"] } });
       }
       if (path === "/api/data-query/panel/governance/users/reset-password") {
-        return Response.json({ success: true, data: { id: "u-2" } });
+        return Response.json({ kind: "success", data: { id: "u-2" } });
       }
       if (path === "/api/data-query/panel/governance/users/add-member") {
-        return Response.json({ success: true, data: { id: "u-3" } });
+        return Response.json({ kind: "success", data: { id: "u-3" } });
       }
       if (path === "/api/data-query/panel/governance/users/revoke-api-key") {
-        return Response.json({ success: true, data: { id: "u-2" } });
+        return Response.json({ kind: "success", data: { id: "u-2" } });
       }
       if (path === "/api/data-query/panel/governance/users/issue-api-key-batch") {
         return Response.json({
-          success: true,
+          kind: "success",
           data: {
             issuedCount: 1,
             skippedCount: 1,
@@ -193,7 +195,7 @@ describe("governance panel server operations", () => {
           },
         });
       }
-      return Response.json({ success: true, data: { id: "u-2" } });
+      return Response.json({ kind: "success", data: { id: "u-2" } });
     });
 
     const invalid = await save.execute(host, { kind: "draft" }, { values: { loginCode: "" } }, "intent-1");
@@ -284,9 +286,9 @@ describe("governance panel server operations", () => {
     const refusals = { [REMOVE_USER]: [null, null, "Built-in administrator cannot be removed"],
       [REVOKE_USER_API_KEY]: ["No API key", null, null] };
     for (const [operation, reasons] of Object.entries(refusals)) {
-      const decided = await refusalsOf(anyWriteOp(operation), targets, () => ready({ [operation]: reasons }));
+      const decided = await refusalsOf(anyWriteOp(operation), targets, () => ready(reasons));
       expect(decided.reads).toEqual([{ call: { type: USER, name: "operationRefusals", parameters: {
-        inspections: [{ name: operation, operation, ids: ["u-1", "u-2", "u-admin"] }],
+        operation, primaryKeys: ["u-1", "u-2", "u-admin"],
       } } }]);
       expect(decided.refusals).toEqual(reasons.map(reason => reason === null ? undefined : { reason }));
     }
@@ -296,33 +298,33 @@ describe("governance panel server operations", () => {
     const { host, sent } = hostWith((path, body) => {
       if (path === "/api/data-query/panel/governance/users/remove" && body.id === "u-admin") {
         return Response.json({
-          success: false, code: "USER_BUILTIN_ADMIN_PROTECTED", message: "Built-in administrator cannot be removed",
+          kind: "refusal", code: "USER_BUILTIN_ADMIN_PROTECTED", message: "Built-in administrator cannot be removed",
         });
       }
       if (path === "/api/data-query/panel/governance/policies/save") {
-        return Response.json({ success: true, data: { id: "p-1" } });
+        return Response.json({ kind: "success", data: { id: "p-1" } });
       }
       if (path === "/api/data-query/panel/governance/policies/api-permissions/refresh") {
-        return Response.json({ success: true, data: { refreshed: true } });
+        return Response.json({ kind: "success", data: { refreshed: true } });
       }
       if (path === "/api/data-query/panel/governance/org-units/add-member") {
         return Response.json({
-          success: true,
+          kind: "success",
           data: { id: "m-1", orgId: "org-1", userId: "u-1", record: { primaryKey: "m-1", label: "Alice", fields: {} } },
         });
       }
       if (path === "/api/data-query/panel/governance/org-memberships/set-locked") {
         return Response.json({
-          success: true,
+          kind: "success",
           data: { id: "m-1", orgId: "org-1", userId: "u-1", locked: true, record: { primaryKey: "m-1", label: "Alice", fields: {} } },
         });
       }
       if (path === "/api/data-query/panel/governance/org-grants/save") {
         return Response.json({
-          success: true, data: { id: "org:org-1", deleted: true, recipient: { objectType: ORG_UNIT, primaryKey: "org-1" } },
+          kind: "success", data: { id: "org:org-1", deleted: true, removed: ["org:org-1"], recipient: { objectType: ORG_UNIT, primaryKey: "org-1" } },
         });
       }
-      return Response.json({ success: true, data: { id: "ok" } });
+      return Response.json({ kind: "success", data: { id: "ok" } });
     });
 
     const policyTarget = { kind: "object" as const, objectType: PERMISSION_POLICY, primaryKey: "p-1" };
@@ -492,7 +494,7 @@ describe("governance panel server operations", () => {
         "/api/data-query/panel/governance/org-positions/save": { id: "pos-1", orgId: "org-1", record: {} },
         "/api/data-query/panel/governance/org-positions/delete": { id: "pos-1", orgId: "org-1", deleted: true },
         "/api/data-query/panel/governance/org-grants/save": {
-          id: "position:pos-1", deleted: false, recipient: { objectType: ORG_POSITION, primaryKey: "pos-1" }, record: {},
+          id: "position:pos-1", deleted: false, removed: [], recipient: { objectType: ORG_POSITION, primaryKey: "pos-1" }, record: {},
         },
         "/api/data-query/panel/governance/org-grants/delete": {
           id: "organization:org-1", deleted: true, recipient: { objectType: ORG_UNIT, primaryKey: "org-1" },
@@ -500,7 +502,7 @@ describe("governance panel server operations", () => {
       };
       const data = answers[path];
       if (!data) throw new Error(`Unexpected owner call ${path}`);
-      return Response.json({ success: true, data });
+      return Response.json({ kind: "success", data });
     });
     const unit = { objectType: ORG_UNIT, primaryKey: "org-1" };
     const membership = { objectType: ORG_MEMBERSHIP, primaryKey: "org-1:u-1" };
@@ -531,9 +533,9 @@ describe("governance panel server operations", () => {
   it("names both sides when a role's members or policies, or a user's roles, change", async () => {
     const { host } = hostWith(path => {
       if (path === "/api/data-query/panel/governance/roles/save") {
-        return Response.json({ success: true, data: { id: "r-new", changedUserIds: ["u-1"], changedPolicyIds: ["p-1", "p-2"] } });
+        return Response.json({ kind: "success", data: { id: "r-new", changedUserIds: ["u-1"], changedPolicyIds: ["p-1", "p-2"] } });
       }
-      return Response.json({ success: true, data: { id: "r-1" } });
+      return Response.json({ kind: "success", data: { id: "r-1" } });
     });
     const role = (primaryKey: string) => ({ objectType: ROLE, primaryKey });
     const user = (primaryKey: string) => ({ objectType: USER, primaryKey });
@@ -679,19 +681,24 @@ describe("governance panel server operations", () => {
   it("decides user attribute writes by the owner's define access and keeps its field refusals", async () => {
     const target = { kind: "object" as const, objectType: PERMISSION_ATTRIBUTE, primaryKey: "empNo" };
     for (const opId of [`${PERMISSION_ATTRIBUTE}.save`, DELETE_PERMISSION_ATTRIBUTE]) {
-      const denied = await refusalsOf(anyWriteOp(opId), [target], () => ready({
-        allowed: false, code: "PERMISSION_ATTRIBUTE_DEFINER_REQUIRED", reason: "Only domain administrators",
-      }));
-      expect(denied.reads).toEqual([{ call: { type: PERMISSION_ATTRIBUTE, name: "defineAccess", parameters: {} } }]);
+      const denied = await refusalsOf(anyWriteOp(opId), [target], () => ready(["Only domain administrators"]));
+      expect(denied.reads).toEqual([{ call: { type: PERMISSION_ATTRIBUTE, name: "defineAccess", parameters: {
+        operation: opId, primaryKeys: ["empNo"],
+      } } }]);
       expect(denied.refusals).toEqual([{ reason: "Only domain administrators" }]);
-      const allowed = await refusalsOf(anyWriteOp(opId), [target], () => ready({ allowed: true, code: null, reason: null }));
+      const allowed = await refusalsOf(anyWriteOp(opId), [target], () => ready([null]));
       expect(allowed.refusals).toEqual([undefined]);
     }
+    const targetless = await refusalsOf(anyWriteOp(`${PERMISSION_ATTRIBUTE}.save`), [null], () => ready(["Only domain administrators"]));
+    expect(targetless.reads).toEqual([{ call: { type: PERMISSION_ATTRIBUTE, name: "defineAccess", parameters: {
+      operation: `${PERMISSION_ATTRIBUTE}.save`, primaryKeys: null,
+    } } }]);
+    expect(targetless.refusals).toEqual([{ reason: "Only domain administrators" }]);
 
     const errors = [{ field: "/matchField", code: "invalid_option", message: "Field age must be a text field" }];
     const { host, sent } = hostWith(path => new Response(JSON.stringify(path.endsWith("/save")
-      ? { success: false, code: "PERMISSION_ATTRIBUTE_INVALID", message: "Field age must be a text field", errors }
-      : { success: true, data: { id: "empNo", deleted: true } }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      ? { kind: "refusal", code: "PERMISSION_ATTRIBUTE_INVALID", message: "Field age must be a text field", errors }
+      : { kind: "success", data: { id: "empNo", deleted: true } }), { status: 200, headers: { "Content-Type": "application/json" } }));
     const refused = await formSaveOp(`${PERMISSION_ATTRIBUTE}.save`).execute(host, target,
       { values: { matchField: "age" }, submittedFields: ["/matchField"] }, "intent-save");
     expect(refused).toEqual({ kind: "refusal", code: "PERMISSION_ATTRIBUTE_INVALID", message: "Field age must be a text field", errors });
@@ -708,15 +715,15 @@ describe("governance panel server operations", () => {
   it("enforces owner unavailable checks on role relation writes", async () => {
     const { host, sent } = hostWith(() => {
       return new Response(
-        JSON.stringify({ success: true, data: { id: "r-1" } }),
+        JSON.stringify({ kind: "success", data: { id: "r-1" } }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
     });
 
     for (const opId of [ADD_ROLE_MEMBERS, REMOVE_ROLE_MEMBERS, ADD_ROLE_POLICIES, REMOVE_ROLE_POLICIES]) {
       const { refusals, reads } = await refusalsOf(targetedActionOp(opId), [{ kind: "object", objectType: ROLE, primaryKey: "r-member" }],
-        () => ready({ reason: "Managed by domain lifecycle" }));
-      expect(reads).toEqual([{ call: { type: ROLE, name: "assignRefusal", parameters: { primaryKey: "r-member" } } }]);
+        () => ready(["Managed by domain lifecycle"]));
+      expect(reads).toEqual([{ call: { type: ROLE, name: "assignRefusal", parameters: { operation: opId, primaryKeys: ["r-member"] } } }]);
       expect(refusals).toEqual([{ reason: "Managed by domain lifecycle" }]);
     }
 

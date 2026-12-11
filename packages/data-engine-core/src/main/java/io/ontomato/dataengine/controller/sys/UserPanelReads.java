@@ -9,7 +9,6 @@ import io.ontomato.dataengine.service.authorization.AuthorizationService.Subject
 import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import io.ontomato.dataengine.service.sys.panel.UserGovernancePanelSvc;
 import io.ontomato.dataengine.service.sys.panel.UserGovernancePanelSvc.MemberOperation;
-import io.ontomato.dataengine.service.sys.panel.UserGovernancePanelSvc.OperationInspection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -66,16 +65,16 @@ class UserPanelReads {
     @Bean
     WorkbenchPanelRead memberOperationRefusals() {
         return new WorkbenchPanelRead(TYPE, "operationRefusals", (subject, parameters) -> {
-            var inspections = ((List<?>) parameters.get("inspections")).stream().map(value -> {
-                var item = (Map<?, ?>) value;
-                return new OperationInspection((String) item.get("name"), (String) item.get("operation"),
-                        item.get("ids") == null ? null : GovernancePanelController.stringList(item.get("ids")));
-            }).toList();
-            if (inspections.stream().anyMatch(UserGovernancePanelSvc::inspectsApiKeys))
+            String operation = (String) parameters.get("operation");
+            if (operation == null || operation.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected an operation");
+            }
+            var primaryKeys = WorkbenchPanelRead.availabilityPrimaryKeys(parameters);
+            if (UserGovernancePanelSvc.inspectsApiKeys(operation))
                 requireManagement(subject, UserController.Operations.API_KEYS_INSPECT);
-            if (inspections.stream().anyMatch(item -> MemberOperation.REMOVE.id().equals(item.operation())))
+            if (MemberOperation.REMOVE.id().equals(operation))
                 requireManagement(subject, UserController.Operations.READ);
-            return members.inspectOperations(subject.identity().domainId(), inspections, copy());
+            return members.inspectOperation(subject.identity().domainId(), operation, primaryKeys, copy());
         });
     }
 

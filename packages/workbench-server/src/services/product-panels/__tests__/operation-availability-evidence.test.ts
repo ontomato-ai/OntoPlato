@@ -73,8 +73,10 @@ beforeEach(() => {
   mocks.read.mockReset().mockImplementation(async (_viewer, reads: JavaPanelRead[]) => ({ viewer, results: reads.map(({ call }) => {
     if (call?.type === roleManagementCall.type) return roleManagementAllowed;
     if (call?.name === "query") return { status: "ready", payload: { rows, total: rows.length }, rowOperations: conclusions(call.rowOperations ?? []) };
-    if (call?.name === "deleteRefusal")
-      return { status: "ready", payload: { reason: call.parameters.primaryKey === "frozen" ? frozen.reason : null } };
+    if (call?.name === "deleteRefusal") {
+      const keys = call.parameters.primaryKeys as string[];
+      return { status: "ready", payload: keys.map(key => key === "frozen" ? frozen.reason : null) };
+    }
     return { status: "ready", payload: { reason: null } };
   }) satisfies JavaPanelReadResult[] }));
   const base = serverOperations.registeredPanelOperation(DELETE_ROLE)!;
@@ -107,7 +109,7 @@ it("uses the same owner conclusion in the formal detail, the formal list rows an
   ]);
   expect(mocks.read.mock.lastCall![1].map(({ call }: JavaPanelRead) => call)).toEqual([
     roleManagementCall,
-    { type: ROLE, name: "deleteRefusal", parameters: { primaryKey: "frozen" } },
+    { type: ROLE, name: "deleteRefusal", parameters: { operation: DELETE_ROLE, primaryKeys: ["frozen"] } },
     { type: ROLE, name: "query", parameters: {}, rowOperations: [DELETE_ROLE] },
     roleManagementCall,
   ]);
@@ -116,7 +118,7 @@ it("uses the same owner conclusion in the formal detail, the formal list rows an
   expect(outside.delete?.unavailable).toEqual(frozen);
   expect(mocks.read.mock.lastCall![1]).toEqual([
     { source: { kind: "direct" }, call: roleManagementCall },
-    { source: { kind: "direct" }, call: { type: ROLE, name: "deleteRefusal", parameters: { primaryKey: "frozen" } } },
+    { source: { kind: "direct" }, call: { type: ROLE, name: "deleteRefusal", parameters: { operation: DELETE_ROLE, primaryKeys: ["frozen"] } } },
   ]);
 });
 

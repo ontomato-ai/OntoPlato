@@ -31,21 +31,6 @@ public final class GovernanceOperationDeclarations {
     private static final Owner MEMBERSHIP = new Owner("OrgMembership", "orgMembership", "org-memberships", "ORG_MEMBERSHIP");
     private static final Owner POSITION = new Owner("OrgPosition", "orgPosition", "org-positions", "ORG_POSITION");
     private static final Owner GRANT = new Owner("OrgGrant", "orgGrant", "org-grants", "ORG_GRANT");
-    private static final List<String> POLICY_DEPENDENTS = types(POLICY, ROLE, MEMBER);
-    private static final List<String> OBJECT_PERMISSION_DEPENDENTS = List.of(
-            "platform:PermissionPolicy",
-            "platform:Role",
-            "platform:User",
-            "platform:ProductPanel",
-            "platform:ProductProjection",
-            "platform:SDKComponent",
-            "platform:AgentDefinition",
-            "platform:MetricView",
-            "platform:Function",
-            "platform:Action",
-            "platform:Workflow",
-            "platform:Trigger",
-            "platform:Application");
     private static final List<String> ATTRIBUTE_DEPENDENTS = types(ATTRIBUTE, POLICY, MEMBER);
 
     private GovernanceOperationDeclarations() {}
@@ -62,7 +47,7 @@ public final class GovernanceOperationDeclarations {
                 schema(of("scope", of("type", "string", "enum", List.of("all", "selected")),
                         "userIds", array(ID), "regenerate", BOOLEAN), "scope"),
                 schema(of("issuedCount", COUNT, "skippedCount", COUNT), "issuedCount", "skippedCount"))
-                .fluentPut("request", request(MEMBER.path("issue-api-key-batch"), "USER_API_KEY_BATCH_FAILED", "issueApiKeyBatch")
+                .fluentPut("request", ownerReceiptRequest(MEMBER.path("issue-api-key-batch"))
                         .fluentPut("defaults", of("regenerate", false)))
                 .fluentPut("impact", impact("issueUserApiKeyBatchImpact")
                         .fluentPut("path", MEMBER.path("api-key/batch/inspect"))
@@ -79,13 +64,13 @@ public final class GovernanceOperationDeclarations {
                 save(MEMBER, UserController.Operations.SAVE, types(MEMBER, ROLE), identity("data.changedRoleIds", ROLE))
                         .fluentPut("secretFields", List.of("/loginPasswd")),
                 delete(MEMBER, "users.remove", "user", UserController.Operations.REMOVE, "remove",
-                        "USER_REMOVE_FAILED", "deleteRecord", "removed", impact("removeUserImpact"),
+                        "removed", impact("removeUserImpact"),
                         types(MEMBER, ROLE, UNIT, MEMBERSHIP, POSITION, GRANT))
                         .fluentPut("batch", true)
-                        .fluentPut("availability", availability("refusals", "operationRefusals")),
+                        .fluentPut("availability", availability("operationRefusals")),
                 selected(MEMBER, "users.resetPassword", "user", UserController.Operations.RESET_PASSWORD,
                         schema(of("newPassword", ID), "newPassword"), SAVED_ID,
-                        "reset-password", "USER_RESET_PASSWORD_FAILED", "resetUserPassword",
+                        "reset-password",
                         result(types(MEMBER), identity(TARGET_ID, MEMBER)).fluentPut("fields", List.of("id")))
                         .fluentPut("secretFields", List.of("/newPassword"))
                         .fluentPut("doneKey", MEMBER.label("passwordReset"))
@@ -94,33 +79,25 @@ public final class GovernanceOperationDeclarations {
                                 "descriptionKey", MEMBER.label("newPassword.description")))),
                 action(MEMBER, "users.addMember", NO_TARGET, UserController.Operations.ADD,
                         schema(of("userId", ID, "loginCode", ID, "roleIds", array(ID))), SAVED_ID)
-                        .fluentPut("request", request(MEMBER.path("add-member"), "USER_ADD_MEMBER_FAILED", "addDomainMember"))
+                        .fluentPut("request", ownerReceiptRequest(MEMBER.path("add-member")))
                         .fluentPut("result", result(types(MEMBER, ROLE),
                                 identity(SAVED_ID_PATH, MEMBER), identity("input.roleIds", ROLE).fluentPut("optional", true))),
                 selected(MEMBER, "users.revokeApiKey", "user", UserController.Operations.API_KEY_REVOKE, EMPTY, SAVED_ID,
-                        "revoke-api-key", "USER_API_KEY_FAILED", "revokeUserApiKeys",
+                        "revoke-api-key",
                         result(types(MEMBER), identity(TARGET_ID, MEMBER)))
                         .fluentPut("doneKey", MEMBER.label("apiKeyRevoked"))
                         .fluentPut("impact", impact("revokeUserApiKeyImpact"))
-                        .fluentPut("availability", availability("refusals", "operationRefusals")),
-                issueKeys,
-                special(MEMBER, "users.accessContext", "member",
-                        List.of(AuthorizationPolicies.READ, UserController.Operations.READ, RoleController.Operations.READ),
-                        schema(of("inspectingPolicyId", ID)),
-                        "Java authorization owns entry roots and policy change admission; the Java member, role and policy directories own the member-role and role-policy assignments and names that Workbench joins to build the member access options."),
-                special(MEMBER, "users.inspectAccess", "member", AuthorizationPolicies.READ, inspectAccess(false),
-                        "Java authorization owns entry roots, workflow action references and effective-access decisions; Workbench owns object-detail mappings, panel dependencies, product catalog labels and distribution facts used to construct and present the decision."),
-                policyWrite(MEMBER, "users.grantAccess", NO_TARGET, policyGrantInput(true),
-                        policyCounts("grantedEntryCount", "grantedObjectCount"), "entries:grant", "input.policyId"));
+                        .fluentPut("availability", availability("operationRefusals")),
+                issueKeys);
     }
 
     private static List<JSONObject> attributes() {
-        var defineAccess = availability("decision", "defineAccess");
+        var defineAccess = availability("defineAccess");
         return List.of(
                 save(ATTRIBUTE, UserController.Operations.ATTRIBUTES_DEFINE, ATTRIBUTE_DEPENDENTS)
                         .fluentPut("availability", defineAccess),
                 delete(ATTRIBUTE, "permissionAttributes.delete", "attribute", UserController.Operations.ATTRIBUTES_DEFINE,
-                        "delete", "PERMISSION_ATTRIBUTE_DELETE_FAILED", "deleteRecord", "deleted",
+                        "delete", "deleted",
                         impact("deletePermissionAttributeImpact"), ATTRIBUTE_DEPENDENTS)
                         .fluentPut("availability", defineAccess));
     }
@@ -130,8 +107,8 @@ public final class GovernanceOperationDeclarations {
                 save(ROLE, RoleController.Operations.SAVE, types(ROLE, MEMBER, GRANT, POLICY),
                         identity("data.changedUserIds", MEMBER), identity("data.changedPolicyIds", POLICY)),
                 delete(ROLE, "roles.delete", "role", RoleController.Operations.DELETE, "delete",
-                        "ROLE_DELETE_FAILED", "deleteRecord", "deleted", impact("deleteRoleImpact"), types(ROLE, MEMBER, GRANT))
-                        .fluentPut("availability", availability("refusal", "deleteRefusal")),
+                        "deleted", impact("deleteRoleImpact"), types(ROLE, MEMBER, GRANT))
+                        .fluentPut("availability", availability("deleteRefusal")),
                 roleRelation("roles.addMembers", "add-members", "userIds", MEMBER),
                 roleRelation("roles.removeMembers", "remove-members", "userIds", MEMBER),
                 roleRelation("roles.addPolicies", "add-policies", "policyIds", POLICY),
@@ -139,41 +116,21 @@ public final class GovernanceOperationDeclarations {
     }
 
     private static List<JSONObject> policies() {
-        var policySave = save(POLICY, AuthorizationPolicies.CHANGE, POLICY_DEPENDENTS);
-        policySave.remove("request");
-        policySave.put("call", of("name", "permissionPolicies.save", "response", "ownerReceipt"));
         return List.of(
-                policySave,
                 delete(POLICY, "permissionPolicies.delete", "policy", AuthorizationPolicies.CHANGE, "delete",
-                        "PERMISSION_POLICY_DELETE_FAILED", "deleteRecord", "deleted",
+                        "deleted",
                         impact("deletePermissionPolicyImpact"), types(POLICY, ROLE))
-                        .fluentPut("availability", availability("refusal", "deleteRefusal")),
-                action(POLICY, "permissionPolicies.fillEntryGaps", target("policy"), AuthorizationPolicies.CHANGE,
-                        fillEntryGapsInput(), fillEntryGapsResult())
-                        .fluentPut("record", record(POLICY))
-                        .fluentPut("call", of("name", "permissionPolicies.fillEntryGaps",
-                                "refusalCode", "POLICY_GRANT_WRITE_REFUSED"))
-                        .fluentPut("result", result(POLICY_DEPENDENTS, identity(TARGET_ID, POLICY))
-                                .fluentPut("fields", List.of("policyId", "entryId", "grantedObjectCount"))),
-                action(POLICY, "permissionPolicies.changeObjectPermission", NO_TARGET, AuthorizationPolicies.CHANGE,
-                        changeObjectPermissionInput(), changeObjectPermissionResult())
-                        .fluentPut("call", of("name", "permissionPolicies.changeObjectPermission",
-                                "refusalCode", "OBJECT_PERMISSION_CHANGE_REFUSED"))
-                        .fluentPut("result", result(OBJECT_PERMISSION_DEPENDENTS, identity("data.policyId", POLICY))
-                                .fluentPut("fields", List.of("kind", "id", "policyId", "action", "changed"))),
-                special(POLICY, "permissionPolicies.inspectAccess", "policy", AuthorizationPolicies.READ, inspectAccess(true),
-                        "Java authorization owns the selected policy's entry roots, workflow action references and effective-access decisions; Workbench owns object-detail mappings, panel dependencies, product catalog labels and distribution facts used to construct and present the decision."));
+                        .fluentPut("availability", availability("deleteRefusal")));
     }
 
     private static List<JSONObject> organization() {
         var grantSave = save(GRANT, OrganizationController.Operations.GRANT_SAVE, types(GRANT, UNIT))
                 .fluentPut("create", false)
-                .fluentPut("request", request(GRANT.path("save"), "ORG_GRANT_SAVE_FAILED", "saveOrgGrant"))
-                .fluentPut("result", grantResult(SAVED_ID_PATH).fluentPut("removeWhen", "data.deleted"));
+                .fluentPut("result", grantResult(SAVED_ID_PATH, "data.removed"));
         return List.of(
                 save(UNIT, OrganizationController.Operations.UNIT_SAVE, types(UNIT)),
                 delete(UNIT, "orgUnits.delete", "orgUnit", OrganizationController.Operations.UNIT_DELETE, "delete",
-                        "ORG_UNIT_DELETE_FAILED", "deleteRecord", "deleted", impact("deleteOrgUnitImpact")
+                        "deleted", impact("deleteOrgUnitImpact")
                                 .fluentPut("path", UNIT.path("delete/inspect"))
                                 .fluentPut("dataSchema", counts(true, "descendantCount", "memberCount", "positionCount",
                                         "grantCount", "sharedScopeCount"))
@@ -181,17 +138,17 @@ public final class GovernanceOperationDeclarations {
                                 .fluentPut("failureStatus", 502)
                                 .fluentPut("failureKey", error("inspectOrgUnitDeletion")),
                         types(UNIT, MEMBERSHIP, POSITION, GRANT))
-                        .fluentPut("availability", availability("refusal", "deleteRefusal")),
+                        .fluentPut("availability", availability("deleteRefusal")),
                 selected(UNIT, "orgUnits.addMember", "orgUnit", OrganizationController.Operations.MEMBERSHIP_ADD,
                         schema(of("userId", ID), "userId"), membershipResult(false),
-                        "add-member", "ORG_UNIT_ADD_MEMBER_FAILED", "addOrgUnitMember",
+                        "add-member",
                         result(types(UNIT, MEMBERSHIP), identity(TARGET_ID, UNIT), identity(SAVED_ID_PATH, MEMBERSHIP))),
                 selected(MEMBERSHIP, "orgMemberships.setLocked", "membership", OrganizationController.Operations.MEMBERSHIP_LOCK,
                         schema(of("locked", BOOLEAN), "locked"), membershipResult(true),
-                        "set-locked", "ORG_MEMBERSHIP_LOCK_FAILED", "updateOrgMembershipLock",
+                        "set-locked",
                         result(types(MEMBERSHIP, UNIT), identity(SAVED_ID_PATH, MEMBERSHIP), identity("data.orgId", UNIT))),
                 delete(MEMBERSHIP, "orgMemberships.remove", "membership", OrganizationController.Operations.MEMBERSHIP_REMOVE,
-                        "remove", "ORG_MEMBERSHIP_REMOVE_FAILED", "removeOrgUnitMember", "removed",
+                        "remove", "removed",
                         impact("removeOrgMembershipImpact").fluentPut("path", MEMBERSHIP.path("remove/inspect"))
                                 .fluentPut("failureCode", "ORG_MEMBERSHIP_REMOVE_INSPECT_FAILED")
                                 .fluentPut("failureKey", error("inspectRemovalImpact")).fluentPut("failureStatus", 502)
@@ -199,21 +156,21 @@ public final class GovernanceOperationDeclarations {
                                         CONFIRMATION + "removeOrgMembershipPositionsSeparator", "emptyKey",
                                         CONFIRMATION + "removeOrgMembershipImpactNoPositions")),
                         types(MEMBERSHIP, UNIT, POSITION, GRANT), identity("data.orgId", UNIT))
-                        .fluentPut("availability", availability("refusal", "deleteRefusal")),
+                        .fluentPut("availability", availability("deleteRefusal")),
                 save(POSITION, OrganizationController.Operations.POSITION_SAVE, types(POSITION, UNIT), identity("data.orgId", UNIT)),
                 delete(POSITION, "orgPositions.delete", "position", OrganizationController.Operations.POSITION_DELETE, "delete",
-                        "ORG_POSITION_DELETE_FAILED", "deleteOrgPosition", "deleted",
+                        "deleted",
                         impact("deleteOrgPositionImpact").fluentPut("path", POSITION.path("delete/inspect"))
                                 .fluentPut("failureCode", "ORG_POSITION_DELETE_INSPECT_FAILED")
                                 .fluentPut("failureKey", error("inspectRemovalImpact")).fluentPut("failureStatus", 502)
                                 .fluentPut("defaults", of("roleCount", 0, "scopeCount", 0)),
                         types(POSITION, UNIT, GRANT), identity("data.orgId", UNIT))
-                        .fluentPut("availability", availability("refusal", "deleteRefusal")),
+                        .fluentPut("availability", availability("deleteRefusal")),
                 grantSave,
                 delete(GRANT, "orgGrants.delete", "grant", OrganizationController.Operations.GRANT_DELETE, "delete",
-                        "ORG_GRANT_DELETE_FAILED", "deleteOrgGrant", "deleted",
+                        "deleted",
                         impact("deleteOrgGrantImpact"), types(GRANT, UNIT))
-                        .fluentPut("result", grantResult(TARGET_ID).fluentPut("fields", List.of())));
+                        .fluentPut("result", grantResult(TARGET_ID, TARGET_ID).fluentPut("fields", List.of())));
     }
 
     private static JSONObject save(Owner owner, String permission, List<String> types, JSONObject... related) {
@@ -221,68 +178,43 @@ public final class GovernanceOperationDeclarations {
         return operation(owner, owner.type() + ".save", "form.save", "write", DRAFT, permission, SAVE, SAVED_ID)
                 .fluentPut("create", true)
                 .fluentPut("formErrorKeys", of("draft", error("draftIdPresent"), "existing", error("targetIdMismatch")))
-                .fluentPut("request", request(owner.path("save"), owner.errorPrefix() + "_SAVE_FAILED", "saveRecord"))
+                .fluentPut("request", ownerReceiptRequest(owner.path("save")))
                 .fluentPut("result", of("objectTypes", types, "objects", objects));
     }
 
     private static JSONObject roleRelation(String id, String path, String inputField, Owner related) {
         return selected(ROLE, id, "role", RoleController.Operations.SAVE,
                 schema(of(inputField, array(ID).fluentPut("minItems", 1)), inputField), SAVED_ID,
-                path, "ROLE_RELATION_WRITE_FAILED", "updateRoleAssignments",
+                path,
                 result(types(ROLE, MEMBER, POLICY), identity(TARGET_ID, ROLE), identity("input." + inputField, related)))
-                .fluentPut("availability", availability("refusal", "assignRefusal"));
-    }
-
-    private static JSONObject policyWrite(Owner owner, String id, JSONObject target, JSONObject inputSchema,
-            JSONObject resultSchema, String endpoint, String policySource) {
-        var request = request("/authorization/policies/" + endpoint, "POLICY_GRANT_WRITE_REFUSED", "ownerRequestFailed")
-                .fluentPut("transport", "productOwner");
-        var declaration = action(owner, id, target, AuthorizationPolicies.CHANGE, inputSchema, resultSchema)
-                .fluentPut("request", request)
-                .fluentPut("result", result(POLICY_DEPENDENTS, identity(policySource, POLICY))
-                        .fluentPut("fields", resultSchema.get("required")));
-        if (TARGET_ID.equals(policySource)) {
-            request.put("targetField", "policyId");
-            declaration.put("record", record(POLICY));
-        }
-        return declaration;
-    }
-
-    private static JSONObject policyCounts(String entryCount, String objectCount) {
-        return schema(of("policyId", ID, entryCount, COUNT, objectCount, COUNT), "policyId", entryCount, objectCount);
+                .fluentPut("availability", availability("assignRefusal"));
     }
 
     private static JSONObject delete(Owner owner, String id, String input, String permission,
-            String endpoint, String failureCode, String failure, String done, JSONObject impact,
+            String endpoint, String done, JSONObject impact,
             List<String> types, JSONObject... related) {
         var target = identity(TARGET_ID, owner);
         var objects = Stream.concat(Stream.of(target), Stream.of(related)).toList();
-        return selected(owner, id, input, permission, EMPTY, EMPTY, endpoint, failureCode, failure,
+        return selected(owner, id, input, permission, EMPTY, EMPTY, endpoint,
                 of("fields", List.of(), "objectTypes", types, "objects", objects, "removed", List.of(target)))
                 .fluentPut("doneKey", owner.label(done))
                 .fluentPut("impact", impact);
     }
 
-    private static JSONObject grantResult(String from) {
+    private static JSONObject grantResult(String from, String removedFrom) {
         var grant = identity(from, GRANT);
         return result(types(GRANT, UNIT), grant, of("from", RECIPIENT))
-                .fluentPut("removed", List.of(grant))
+                .fluentPut("removed", List.of(identity(removedFrom, GRANT)))
                 .fluentPut("includeType", identity(RECIPIENT, POSITION));
     }
 
     private static JSONObject selected(Owner owner, String id, String input, String permission,
-            JSONObject inputSchema, JSONObject resultSchema, String endpoint, String failureCode, String failure,
+            JSONObject inputSchema, JSONObject resultSchema, String endpoint,
             JSONObject result) {
         return action(owner, id, target(input), permission, inputSchema, resultSchema)
                 .fluentPut("record", record(owner))
-                .fluentPut("request", request(owner.path(endpoint), failureCode, failure).fluentPut("targetField", "id"))
+                .fluentPut("request", ownerReceiptRequest(owner.path(endpoint)).fluentPut("targetField", "id"))
                 .fluentPut("result", result);
-    }
-
-    private static JSONObject special(Owner owner, String id, String input, Object permission,
-            JSONObject inputSchema, String reason) {
-        return operation(owner, id, "action", "read", target(input), permission, inputSchema, JSON_RESULT)
-                .fluentPut("special", of("implementation", id, "reason", reason));
     }
 
     private static JSONObject action(Owner owner, String id, JSONObject target, String permission,
@@ -294,23 +226,24 @@ public final class GovernanceOperationDeclarations {
             Object permission, JSONObject inputSchema, JSONObject resultSchema) {
         return of("id", id, "objectType", owner.type(), "labelKey", owner.label("operations." + id.substring(id.lastIndexOf('.') + 1)),
                 "kind", kind, "effect", effect, "target", target, "batch", false, "permission", permission,
-                "inputSchema", inputSchema, "resultSchema", resultSchema, "requestErrorKey", error("ownerRequestFailed"));
+                "inputSchema", inputSchema, "resultSchema", resultSchema);
     }
 
-    private static JSONObject request(String path, String failureCode, String failure) {
-        return of("path", path, "failureCode", failureCode, "failureKey", error(failure));
+    private static JSONObject ownerReceiptRequest(String path) {
+        return of("path", path, "response", "ownerReceipt");
     }
 
     private static JSONObject record(Owner owner) {
-        return request(owner.path("record"), owner.errorPrefix() + "_UNAVAILABLE", "readTarget");
+        return of("path", owner.path("record"), "failureCode", owner.errorPrefix() + "_UNAVAILABLE",
+                "failureKey", error("readTarget"));
     }
 
     private static JSONObject impact(String summary) {
         return of("summaryKey", CONFIRMATION + summary);
     }
 
-    private static JSONObject availability(String kind, String read) {
-        return of("kind", kind, "read", read);
+    private static JSONObject availability(String read) {
+        return of("read", read);
     }
 
     private static JSONObject result(List<String> types, JSONObject... objects) {

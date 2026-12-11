@@ -201,16 +201,16 @@ public class ModelSettingsController {
   @PostMapping("/model-settings/test")
   @Owned
   public DeferredResult<Object> test(@RequestBody JSONObject body) {
-    return testModel(body, Function.identity(), this::failure);
+    return testModel(body, this::success, this::failure);
   }
 
-  private DeferredResult<Object> testModel(JSONObject body, Function<JSONObject, ?> present, Function<Throwable, ?> refuse) {
+  private DeferredResult<Object> testModel(JSONObject body, Function<JSONObject, ?> ok, Function<Throwable, ?> refuse) {
     var upstream = runtime.testModel(management.require(TEST).getDomainId(), body);
     var result = new DeferredResult<Object>(0L);
     result.onCompletion(() -> upstream.cancel(true));
     result.onError(error -> upstream.cancel(true));
     upstream.whenComplete((value, error) -> {
-      if (error == null) result.setResult(success(present.apply(value)));
+      if (error == null) result.setResult(ok.apply(value));
       else result.setResult(refuse.apply(error));
     });
     return result;
@@ -695,7 +695,7 @@ public class ModelSettingsController {
     String domain = management.require(READ).getDomainId();
     var settings = readSettings(domain);
     var body = connectionRequest(input.getJSONObject("draft"), settings);
-    return success(readResult(runtime.json(management.require(DISCOVER).getDomainId(),
+    return of("kind", "success", "data", readResult(runtime.json(management.require(DISCOVER).getDomainId(),
         "model-discovery", "/v1/models/discover", "POST", body, null)));
   }
 
@@ -718,7 +718,7 @@ public class ModelSettingsController {
     String prompt = str(parameters.get("prompt"));
     body.put("prompt", prompt == null || prompt.isBlank() ? "Hello" : prompt);
     body.put("model", entry);
-    return testModel(body, ModelSettingsController::readResult, this::panelReadFailure);
+    return testModel(body, value -> of("kind", "success", "data", readResult(value)), this::panelReadFailure);
   }
 
   private static JSONObject connectionRequest(JSONObject draft, JSONObject settings) {
@@ -808,7 +808,12 @@ public class ModelSettingsController {
     if (code == 401 || code == 403) return reply;
     var body = (JSONObject) reply.getBody();
     var status = reply.getStatusCode().is2xxSuccessful() ? HttpStatus.UNPROCESSABLE_ENTITY : reply.getStatusCode();
-    return ResponseEntity.status(status).body(of("error", of("code", body.get("code"), "message", body.get("message"))));
+    String kind = status.is5xxServerError() ? "failure" : "refusal";
+    String errorCode = body.getString("code");
+    String message = body.getString("message");
+    return ResponseEntity.status(status).body(of("kind", kind,
+        "code", errorCode != null && !errorCode.isBlank() ? errorCode : "MODEL_READ_FAILED",
+        "message", message != null ? message : "Model request failed"));
   }
 
   private ResponseEntity<Object> failure(Throwable error) {

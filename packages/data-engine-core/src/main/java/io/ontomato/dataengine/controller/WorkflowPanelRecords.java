@@ -189,7 +189,7 @@ final class WorkflowPanelRecords {
         return results;
     }
 
-    private static String refusal(Workflow workflow, String operation) {
+    static String refusal(Workflow workflow, String operation) {
         boolean active = STATUS_ACTIVE.equals(workflow.getStatus());
         return switch (operation) {
             case ACTIVATE -> active && !Boolean.TRUE.equals(workflow.getHasDraft()) ? "unavailable.alreadyActive" : null;

@@ -836,13 +836,15 @@ class ModelSettingsControllerTest {
         .thenReturn(JSONObject.parseObject("{\"models\":[{\"id\":\"candidate\"}]}"));
     mvc.perform(panelRequest("discover", """
         {"draft":{"name":"provider","provider":"openai","apiKey":""}}
-        """)).andExpect(status().isOk()).andExpect(jsonPath("$.data.kind").value("json"))
+        """)).andExpect(status().isOk()).andExpect(jsonPath("$.kind").value("success"))
+        .andExpect(jsonPath("$.data.kind").value("json"))
         .andExpect(jsonPath("$.data.value.models[0].id").value("candidate"));
     when(runtime.testModel(eq(DOMAIN), any())).thenReturn(java.util.concurrent.CompletableFuture.completedFuture(
         JSONObject.of("type", "embedding", "dimensions", 1536)));
     var async = mvc.perform(panelRequest("test", "{\"modelName\":\"embed\"}"))
         .andExpect(request().asyncStarted()).andReturn();
-    mvc.perform(asyncDispatch(async)).andExpect(status().isOk()).andExpect(jsonPath("$.data.kind").value("json"))
+    mvc.perform(asyncDispatch(async)).andExpect(status().isOk()).andExpect(jsonPath("$.kind").value("success"))
+        .andExpect(jsonPath("$.data.kind").value("json"))
         .andExpect(jsonPath("$.data.value.dimensions").value(1536));
     var body = ArgumentCaptor.forClass(JSONObject.class);
     verify(runtime).testModel(eq(DOMAIN), body.capture());
@@ -981,9 +983,10 @@ class ModelSettingsControllerTest {
     mvc.perform(panelRequest("discover", """
         {"draft":{"name":"provider","provider":"openai"}}
         """)).andExpect(status().isUnprocessableEntity())
-        .andExpect(jsonPath("$.error.code").value("MODEL_DISCOVERY_FAILED"))
-        .andExpect(jsonPath("$.error.message").value("Provider refused discovery"))
-        .andExpect(jsonPath("$.code").doesNotExist());
+        .andExpect(jsonPath("$.kind").value("refusal"))
+        .andExpect(jsonPath("$.code").value("MODEL_DISCOVERY_FAILED"))
+        .andExpect(jsonPath("$.message").value("Provider refused discovery"))
+        .andExpect(jsonPath("$.error").doesNotExist());
     mvc.perform(post("/model-settings/discover").contentType(MediaType.APPLICATION_JSON).content("{}"))
         .andExpect(status().isUnprocessableEntity())
         .andExpect(jsonPath("$.success").value(false))
@@ -994,7 +997,8 @@ class ModelSettingsControllerTest {
     mvc.perform(panelRequest("discover", """
         {"draft":{"name":"provider","provider":"openai"}}
         """)).andExpect(status().isUnprocessableEntity())
-        .andExpect(jsonPath("$.error.code").value("MODEL_DISCOVERY_FAILED"));
+        .andExpect(jsonPath("$.kind").value("refusal"))
+        .andExpect(jsonPath("$.code").value("MODEL_DISCOVERY_FAILED"));
     mvc.perform(post("/model-settings/discover").contentType(MediaType.APPLICATION_JSON).content("{}"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.success").value(false))
@@ -1005,8 +1009,9 @@ class ModelSettingsControllerTest {
     var test = mvc.perform(panelRequest("test", "{\"modelName\":\"chat\"}"))
         .andExpect(request().asyncStarted()).andReturn();
     mvc.perform(asyncDispatch(test)).andExpect(status().isTooManyRequests())
-        .andExpect(jsonPath("$.error.code").value("MODEL_TEST_FAILED"))
-        .andExpect(jsonPath("$.error.message").value("Provider refused the test"));
+        .andExpect(jsonPath("$.kind").value("refusal"))
+        .andExpect(jsonPath("$.code").value("MODEL_TEST_FAILED"))
+        .andExpect(jsonPath("$.message").value("Provider refused the test"));
   }
 
   @Test void panelReadAndWriteKeepTheTopLevelAuthenticationErrorForTheSharedExecutor() throws Exception {

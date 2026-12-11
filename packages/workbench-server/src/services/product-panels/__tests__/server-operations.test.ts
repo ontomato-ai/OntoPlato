@@ -84,7 +84,7 @@ describe("declared operation target keys", () => {
     inputSchema: { type: "object" }, resultSchema: { type: "object" },
   };
   const compile = (operation: DeclaredOperation) =>
-    declaredServerOperation(operation, { operations: [operation], text: (_locale, key) => key }, {});
+    declaredServerOperation(operation, { operations: [operation], text: (_locale, key) => key });
   const target = (objectType: string, primaryKey: string) => ({ kind: "object", objectType, primaryKey });
 
   it("applies the same literal primary key to each supported target type", () => {
@@ -101,12 +101,12 @@ describe("declared operation target keys", () => {
     expect(multiple.targetSchema.safeParse(target("platform:Unknown", literal.const)).success).toBe(false);
   });
 
-  it("uses a fixed form's primary key ahead of a declared target key format", () => {
+  it("uses a fixed form's primary key ahead of a declared target key", () => {
     const form = compile({
-      ...declaration, kind: "form.save", target: { source: "draft" }, targetKey: { format: "uuid" },
+      ...declaration, kind: "form.save", target: { source: "draft" }, targetKey: { const: "legacy:other" },
       fixedForm: { read: "form", primaryKey: "legacy:singleton" },
     });
     expect(form.targetSchema.safeParse(target(declaration.objectType, "legacy:singleton")).success).toBe(true);
-    expect(form.targetSchema.safeParse(target(declaration.objectType, "11111111-1111-4111-8111-111111111111")).success).toBe(false);
+    expect(form.targetSchema.safeParse(target(declaration.objectType, "legacy:other")).success).toBe(false);
   });
 });

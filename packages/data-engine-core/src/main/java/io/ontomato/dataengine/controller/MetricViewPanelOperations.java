@@ -47,12 +47,11 @@ public final class MetricViewPanelOperations {
         var save = operation(TYPE + ".save", "save", "form.save", "write", false, draft, saveInput, saved)
                 .fluentPut("create", true)
                 .fluentPut("trimInput", List.of("/publicationAccess/policyId"))
-                .fluentPut("request", request(SAVE_PATH, "METRIC_VIEW_SAVE_FAILED", "saveFailed")
-                        .fluentPut("body", "call").fluentPut("validationErrorStatus", 400))
+                .fluentPut("request", of("path", SAVE_PATH, "body", "call", "response", "ownerReceipt"))
                 .fluentPut("result", of("objects", List.of(savedId), "objectTypes", related));
         var delete = operation("metricViews.delete", "delete", "action", "write", false, selected, empty, empty)
                 .fluentPut("record", record)
-                .fluentPut("availability", of("kind", "refusal", "read", "deleteRefusal"))
+                .fluentPut("availability", of("read", "deleteRefusal"))
                 .fluentPut("impact", request(DELETE_IMPACT_PATH, "METRIC_VIEW_UNAVAILABLE", "targetReadFailed")
                         .fluentPut("fromOwner", true).fluentPut("httpErrors", "ownerRecord"))
                 .fluentPut("request", request("/metricView/delete", "METRIC_VIEW_DELETE_FAILED", "deleteFailed")
@@ -76,18 +75,17 @@ public final class MetricViewPanelOperations {
                 "truncation", truncation), List.of("kind", "value"), false);
         return List.of(new Declaration(save, labels), new Declaration(delete, labels, new LabelSource(BUNDLE, IMPACT_KEY)),
                 new Declaration(status, labels),
-                new Declaration(trial("test", TEST_PATH, "METRIC_VIEW_TEST_REFUSED", markdown), labels),
-                new Declaration(trial("testExecute", TEST_EXECUTE_PATH, "METRIC_VIEW_TEST_EXECUTE_REFUSED", json), labels));
+                new Declaration(trial("test", TEST_PATH, markdown), labels),
+                new Declaration(trial("testExecute", TEST_EXECUTE_PATH, json), labels));
     }
 
-    private static JSONObject trial(String name, String path, String code, JSONObject result) {
+    private static JSONObject trial(String name, String path, JSONObject result) {
         var input = schema(of("draft", PanelOperationSchemas.runtimeObject("#/properties/draft/additionalProperties"),
                 "parameters", PanelOperationSchemas.runtimeObject("#/properties/parameters/additionalProperties"),
                 "bindingId", key()), List.of("draft", "parameters"), false);
         return operation("metricViews." + name, name, "action", "read", false, of("source", "draft"), input, result)
                 .fluentPut("readTarget", "optionalFormTarget")
-                .fluentPut("request", request(path, code, "trialRefused").fluentPut("body", "call")
-                        .fluentPut("response", "readResult"));
+                .fluentPut("request", of("path", path, "body", "call", "response", "ownerReceipt"));
     }
 
     private static JSONObject operation(String id, String name, String kind, String effect, boolean batch,
@@ -184,6 +182,31 @@ public final class MetricViewPanelOperations {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected a metric draft and parameter values");
         }
         return input;
+    }
+
+    static JSONObject saveReceipt(JSONObject reply, Locale locale) {
+        if (reply.getBooleanValue("success")) {
+            return of("kind", "success", "data", reply.get("data"));
+        }
+        String code = reply.getString("code");
+        String message = reply.getString("message");
+        if (message == null || message.isBlank()) message = text(locale, COPY + "saveFailed");
+        boolean hasCode = code != null && !code.isBlank();
+        var receipt = of("kind", hasCode ? "refusal" : "failure",
+                "code", hasCode ? code : "METRIC_VIEW_SAVE_FAILED",
+                "message", message);
+        if (reply.get("errors") != null) receipt.put("errors", reply.get("errors"));
+        return receipt;
+    }
+
+    static JSONObject trialFailure(JSONObject reply, String fallbackCode, Locale locale) {
+        String code = reply.getString("code");
+        String message = reply.getString("message");
+        if (message == null || message.isBlank()) message = text(locale, COPY + "trialRefused");
+        boolean hasCode = code != null && !code.isBlank();
+        return of("kind", hasCode ? "refusal" : "failure",
+                "code", hasCode ? code : fallbackCode,
+                "message", message);
     }
 
     static String text(Locale locale, String key) {

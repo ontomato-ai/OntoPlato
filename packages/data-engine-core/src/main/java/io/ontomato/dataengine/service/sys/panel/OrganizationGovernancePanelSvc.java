@@ -584,6 +584,7 @@ public class OrganizationGovernancePanelSvc {
             return JSONObject.of(
                     "id", recipient.id(),
                     "deleted", existed,
+                    "removed", existed ? List.of(recipient.id()) : List.of(),
                     "recipient", recipientIdentity(recipient),
                     "record", toGrantRecord(refreshed, recipient, copy));
         }
@@ -595,6 +596,7 @@ public class OrganizationGovernancePanelSvc {
         return JSONObject.of(
                 "id", recipient.id(),
                 "deleted", false,
+                "removed", List.of(),
                 "recipient", recipientIdentity(recipient),
                 "record", toGrantRecord(refreshed, recipient, copy));
     }
