@@ -3,7 +3,7 @@ import type { PoolClient } from "pg";
 import type { RuntimeJsonObject, RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { entryDependencySchema, entryRootsSchema, initialEntryCandidatesSchema, type InitialEntryRoot } from "@ontomato/contracts/entry-dependencies";
 import { panelRecordSchema, type PanelRecord, type PanelRecordFieldValue } from "@ontomato/contracts/panel-projection";
-import { isBuiltinProductId, isDomainComponentId } from "@ontomato/contracts/product-record-id";
+import { isDomainComponentId } from "@ontomato/contracts/product-record-id";
 import { config } from "../../config/application";
 import { getPostgresPool } from "../../infrastructure/postgres";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
@@ -300,17 +300,8 @@ function fixedProduct({ kind, id }: ItemKey, { fixedProductIds }: WorkbenchObjec
   return (kind === "PANEL" || kind === "PROJECTION") && fixedProductIds[kind].has(id);
 }
 
-function isBuiltinProduct({ kind, id }: ItemKey) {
-  return (kind === "PANEL" || kind === "PROJECTION") && isBuiltinProductId(id);
-}
-
-function isRetiredBuiltinProduct(item: ItemKey, objects: WorkbenchObjects) {
-  return isBuiltinProduct(item) && !fixedProduct(item, objects);
-}
-
 function fixedByDistribution(item: ItemKey, objects: WorkbenchObjects) {
   return fixedProduct(item, objects)
-    || isBuiltinProduct(item)
     || (item.kind === "COMPONENT" && !isDomainComponentId(item.id))
     || (item.kind === "AGENT" && (item.id.startsWith("preset:") || objects.presetAgentIds.has(item.id)));
 }
@@ -399,7 +390,6 @@ function computePolicyEntryAccess(
       if (!allItems.has(key)) allItems.set(key, { kind: "ACTION", id: step.actionId, verb: "EXECUTE" });
     }
     const entryObjects: PolicyEntryAccessObject[] = [...allItems]
-      .filter(([, item]) => !isRetiredBuiltinProduct(item, objects))
       .map(([key, item]) => {
       const existing = matchingExistingGrants(existingGrants, item);
       const alreadyGranted = existing.length > 0;
@@ -466,7 +456,6 @@ export async function readInitialEntryCandidates(domainId: string, entries: Init
   return initialEntryCandidatesSchema.parse([...entryObjects].map(([entryId, candidates]) => ({
     entryId,
     objects: [...candidates.values()]
-      .filter(item => !isRetiredBuiltinProduct(item, objects))
       .map(item => ({
         ...item,
         fixed: fixedByDistribution(item, objects),

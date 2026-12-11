@@ -167,8 +167,6 @@ beforeEach(() => {
       { panel_id: "orders-panel", dependencies: [
         { objectType: "PANEL", objectKey: "orders-panel", verb: "USE" },
         { objectType: "PANEL", objectKey: "builtin-product-orders", verb: "USE" },
-        { objectType: "PANEL", objectKey: "builtin-product-unavailable", verb: "USE" },
-        { objectType: "PROJECTION", objectKey: "builtin-product-716368b3-d65b-40b7-8951-74fa65259873", verb: "USE" },
         { objectType: "PROJECTION", objectKey: "order-list", verb: "USE" },
         { objectType: "METRIC", objectKey: "metric-orders", verb: "USE" },
         { objectType: "COMPONENT", objectKey: "@ontomato/sdk:ObjectList", verb: "USE" },
@@ -230,7 +228,6 @@ describe("policy access", () => {
     ]));
     expect(ordersEntry?.objects.some(c => [
       "viewed-agent", "approval", "m-def-only", "fn-def-only", "@ontomato/sdk:ObjectList", "unrelated",
-      "builtin-product-unavailable", "builtin-product-716368b3-d65b-40b7-8951-74fa65259873",
     ].includes(c.id))).toBe(false);
     expect(ordersEntry?.usedCount).toBe(4);
     expect(ordersEntry?.missingCount).toBe(3);
@@ -411,10 +408,6 @@ describe("policy access", () => {
       entryId,
       objects: [{ kind: "PANEL", id: "builtin-product-orders", verb: "USE" }],
     })).rejects.toMatchObject({ status: 400, code: "ENTRY_GAP_OBJECT_INVALID" });
-    await expect(fillPolicyEntryGaps(viewer, domainId, policyId, {
-      entryId,
-      objects: [{ kind: "PROJECTION", id: "builtin-product-716368b3-d65b-40b7-8951-74fa65259873", verb: "USE" }],
-    })).rejects.toMatchObject({ status: 400, code: "ENTRY_GAP_OBJECT_INVALID" });
   });
 
   it("computes authoritative companion adds and exclusive revocations on server", async () => {
@@ -504,8 +497,6 @@ describe("policy access", () => {
     const acceptedIds = (grantCall?.[2] as { acceptedObjects: Array<{ id: string }> }).acceptedObjects.map(o => o.id);
     expect(acceptedIds).not.toContain("orders-panel");
     expect(acceptedIds).not.toContain("builtin-product-orders");
-    expect(acceptedIds).not.toContain("builtin-product-unavailable");
-    expect(acceptedIds).not.toContain("builtin-product-716368b3-d65b-40b7-8951-74fa65259873");
     expect(acceptedIds).not.toContain("step-only");
   });
 
@@ -535,7 +526,6 @@ describe("policy access", () => {
         { kind: "AGENT", id: "custom-agent", verb: "USE", ownerFacts: { ownerId: "agent-owner", state: "PUBLISHED" } },
         { kind: "PANEL", id: "orders-panel", verb: "USE", ownerFacts: { ownerId: "panel-owner", state: "PUBLISHED" } },
         { kind: "PANEL", id: "builtin-product-orders", verb: "USE", fixedProduct: true },
-        { kind: "PANEL", id: "builtin-product-unavailable", verb: "USE" },
         { kind: "ACTION", id: "step-only", verb: "EXECUTE" },
       ]),
     }, expect.anything());

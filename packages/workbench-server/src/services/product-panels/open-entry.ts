@@ -9,14 +9,14 @@ import { type DefinitionKind, definitionKinds, definitionVisibleInRange } from "
 import { applicationAssetsStore } from "../application-assets/store";
 import { personalEntry } from "./application-use";
 import type { CurrentProjectionBatchItem } from "./current";
-import { openViaJava, type PanelReadRanges, type PanelReadVisibility } from "./java-panel-reads";
+import { admitEntryViaJava, openViaJava, type PanelReadRanges, type PanelReadVisibility } from "./java-panel-reads";
 import { bundledPanelProjectionIds, panelDefinition, projectionDefinition } from "./render-definitions";
 
 const openVisibility: readonly PanelReadVisibility[] = [
-  { kind: "PANEL", verbs: ["USE"] }, { kind: "PROJECTION", verbs: ["USE"] }, { kind: "COMPONENT", verbs: ["USE"] },
+  { kind: "PROJECTION", verbs: ["USE"] }, { kind: "COMPONENT", verbs: ["USE"] },
 ];
 
-function definitionUsable(kind: DefinitionKind, row: CurrentProductRow, visibility: PanelReadRanges, domainId: string) {
+function definitionUsable(kind: Exclude<DefinitionKind, "panel">, row: CurrentProductRow, visibility: PanelReadRanges, domainId: string) {
   return definitionVisibleInRange(row, visibility[definitionKinds[kind]].USE, domainId);
 }
 
@@ -27,23 +27,25 @@ export async function openApplicationDefinitions(query: ApplicationEntryResoluti
   const admittedUse = isApplicationPanelUse(admitted.use) ? admitted.use : null;
   const personalizedUse = isApplicationPanelUse(personalized.use) ? personalized.use : null;
   const hasPersonalOverride = admittedUse !== null && personalizedUse !== null && personalizedUse.panelId !== admittedUse.panelId;
-  const { framePanelId } = admitted;
-  const ids = [framePanelId, admittedUse?.panelId, hasPersonalOverride ? personalizedUse.panelId : undefined]
-    .filter((id): id is string => id !== undefined);
-  const panels = await findCurrentProducts(domainId, "panel", ids);
 
-  // Entry openability (ENTER, frame/content panel existence, PANEL:USE) and menu filtering are owned by Java
-  // ApplicationCatalog. Only a personal home-panel preference override (stored in Workbench) needs a fallback check
-  // so an unavailable preference falls back to the admitted default home panel instead of blocking an openable entry.
+  // Entry openability (ENTER, frame/content panel existence, PANEL:USE) and menu filtering are owned solely by Java
+  // ApplicationCatalog. A personal home-panel preference override asks the same admit-entry decision before using it.
   let entry = personalized;
   let use = personalizedUse;
   if (hasPersonalOverride) {
-    const customRow = panels.get(personalizedUse.panelId);
-    if (!customRow || !definitionUsable("panel", customRow, visibility, domainId)) {
+    const decision = await admitEntryViaJava(
+      { applicationId: admitted.applicationId, useId: admittedUse.id, panelId: personalizedUse.panelId },
+      credentials,
+    );
+    if (decision.status !== "ready") {
       entry = admitted;
       use = admittedUse;
     }
   }
+
+  const { framePanelId } = admitted;
+  const ids = [framePanelId, use?.panelId].filter((id): id is string => id !== undefined);
+  const panels = await findCurrentProducts(domainId, "panel", ids);
 
   const readAdmittedPanel = (id: string | undefined, inputs?: ApplicationPanelUse["inputs"]) => {
     if (id === undefined) return null;

@@ -228,3 +228,43 @@ it("describes the real member submits with the owner's localized refusal and the
   expect(keyOperator.issue?.unavailable).toBeUndefined();
   expect(keyOperator.create?.unavailable).toEqual(unavailable);
 });
+
+it("surfaces management refusal when an edit-only form target is null, without exposing an executable descriptor when allowed", async () => {
+  vi.restoreAllMocks();
+  const userType = { kind: "PlatformObjectType", id: USER };
+  const userInput = { kind: "object", objectType: USER };
+  const placement = {
+    slot: "assignRolesForm",
+    panel: { manifest: { state: { assigningMember: { type: userInput } }, members: {} } },
+    member: { inputs: { target: { state: "assigningMember" } } },
+    projection: {
+      inputs: { target: userInput },
+      data: { form: { source: { object: { input: "target" } }, read: "form" } },
+      operations: {
+        save: { operation: { kind: "PlatformOperation", id: "platform:User.save" }, target: { input: "target" } },
+      },
+    },
+  };
+  const unavailable = { code: "MANAGEMENT_FORBIDDEN", reason: "你没有执行此管理操作的权限。" };
+  const reader = { owner: viewer, credentials: { ...credentials, locale: "zh-CN" } };
+  let allowed = false;
+  mocks.read.mockImplementation(async (_viewer, reads: JavaPanelRead[]) => ({
+    viewer,
+    results: reads.map(() => ({
+      status: "ready",
+      payload: { "members.save": allowed ? { allowed: true } : { allowed: false, ...unavailable } },
+    })),
+  }));
+
+  const denied = await readRegisteredProjectionOperations(reader, placement as never, { target: null });
+  expect(denied.save?.unavailable).toEqual(unavailable);
+  expect(denied.save?.target).toEqual({ source: "input", input: "target" });
+  expect(mocks.read.mock.lastCall![1]).toEqual([{
+    source: { kind: "direct" },
+    call: { type: roleManagementCall.type, name: roleManagementCall.name, parameters: { operationIds: ["members.save"] } },
+  }]);
+
+  allowed = true;
+  const admitted = await readRegisteredProjectionOperations(reader, placement as never, { target: null });
+  expect(admitted.save).toBeUndefined();
+});
