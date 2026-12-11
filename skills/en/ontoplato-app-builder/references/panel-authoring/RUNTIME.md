@@ -473,6 +473,8 @@ interface PanelOperationHandle {
   readonly operation: ComputedRef<PanelOperationBinding | null>;
   /** Live member operations read state (`loading`, `ready`, `forbidden`, `error`, `empty`). */
   readonly state: ComputedRef<MemberOperationsState>;
+  /** Owner-supplied unavailable reason when the operation is currently disabled, else undefined. */
+  readonly unavailableReason: ComputedRef<string | undefined>;
   /** True while this operation is preparing, awaiting confirmation, or dispatching. */
   readonly running: ComputedRef<boolean>;
   /** True only while the operation is actively dispatching on the server. */

@@ -416,6 +416,20 @@ function structuredRefusalProblems(details: RuntimeJsonObject | undefined): Plat
 
 export class FormSaveCancelled extends Error {}
 
+const formSurfacedErrorKey = Symbol.for("ontomato.panelRuntime.formSurfacedError");
+
+/** Marks an error already rendered on a form or top toast by `ObjectForm` so wrapping triggers do not render it twice. */
+export function markFormSurfacedError(error: unknown): void {
+  if (error !== null && typeof error === "object") {
+    Reflect.set(error, formSurfacedErrorKey, true);
+  }
+}
+
+/** Whether `ObjectForm` has already surfaced this error to the reader. */
+export function isFormSurfacedError(error: unknown): boolean {
+  return error !== null && typeof error === "object" && Reflect.get(error, formSurfacedErrorKey) === true;
+}
+
 export function resolveFormSaveAnswer(
   answer: { readonly decision: "confirm" | "cancel"; readonly response?: import("@ontomato/contracts/panel-agent").PanelHumanOperationDispatchResponse },
   target: PanelFormTarget,

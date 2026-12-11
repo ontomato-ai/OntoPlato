@@ -489,8 +489,8 @@ const components: readonly ComponentMetadata[] = [
     // The button reads no datum: its operation is the projection's, described by its owner as admitted now.
     data: {},
     configProps: [
-      "operation", "type", "plain", "text", "showBatchCount", "icon", "iconOnly", "parameters", "initialValues", "label", "labelKey", "size",
-      "disabled", "hideWhenUnavailable", "showResult", "notifySuccess",
+      "operation", "triggerOnly", "link", "tooltipPlacement", "type", "plain", "text", "showBatchCount", "icon", "iconOnly", "parameters", "initialValues", "label", "labelKey", "size",
+      "disabled", "loading", "hideWhenUnavailable", "showResult", "notifySuccess",
     ],
     parts: [
       { selector: ".sdk-operation-button", description: "Root wrapper of the operation button projection." },

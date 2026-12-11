@@ -116,7 +116,7 @@ public class UserSvcImpl implements UserSvc {
                 .loginCodeEqual(loginCode).active(1).enable(1).build());
         if (users.isEmpty()) return null;
         if (users.size() > 1) {
-            throw new ServiceException("Local account [" + loginCode + "] has multiple valid records; no login state can be issued!");
+            throw GovernanceRefusals.authAccountAmbiguous();
         }
         SysUser user = users.getFirst();
         return new AccountSummary(user.getId(), user.getLoginCode(), user.getUserName());

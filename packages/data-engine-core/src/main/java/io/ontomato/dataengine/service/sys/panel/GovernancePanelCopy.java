@@ -19,8 +19,7 @@ public final class GovernancePanelCopy {
     }
 
     public static GovernancePanelCopy of(String lang) {
-        Locale requested = (lang == null || lang.isBlank()) ? Locale.ENGLISH : Locale.forLanguageTag(lang.replace('_', '-'));
-        Locale matched = matchLocale(requested);
+        Locale matched = resolveLocale(lang);
         ResourceBundle bundle = ResourceBundle.getBundle(
                 "governance_panel",
                 matched,
@@ -28,7 +27,35 @@ public final class GovernancePanelCopy {
         return new GovernancePanelCopy(matched, bundle);
     }
 
-    private static Locale matchLocale(Locale requested) {
+    private static Locale resolveLocale(String lang) {
+        if (lang == null || lang.isBlank()) {
+            return Locale.ENGLISH;
+        }
+        if (lang.indexOf(',') >= 0 || lang.indexOf(';') >= 0) {
+            try {
+                for (Locale.LanguageRange range : Locale.LanguageRange.parse(lang.replace('_', '-'))) {
+                    if (range.getWeight() <= 0.0) {
+                        continue;
+                    }
+                    String tag = range.getRange();
+                    if ("*".equals(tag)) {
+                        return Locale.ENGLISH;
+                    }
+                    Locale matched = matchSupportedLocale(Locale.forLanguageTag(tag));
+                    if (matched != null) {
+                        return matched;
+                    }
+                }
+                return Locale.ENGLISH;
+            } catch (IllegalArgumentException ignored) {
+                // Fall back to single-tag matching below.
+            }
+        }
+        Locale matched = matchSupportedLocale(Locale.forLanguageTag(lang.replace('_', '-')));
+        return matched != null ? matched : Locale.ENGLISH;
+    }
+
+    private static Locale matchSupportedLocale(Locale requested) {
         for (Locale supported : LOCALES) {
             if (supported.equals(requested)) return supported;
         }
@@ -43,7 +70,7 @@ public final class GovernancePanelCopy {
         for (Locale supported : LOCALES) {
             if (supported.getLanguage().equalsIgnoreCase(language)) return supported;
         }
-        return Locale.ENGLISH;
+        return null;
     }
 
     public Locale locale() {
