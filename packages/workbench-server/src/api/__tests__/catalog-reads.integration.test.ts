@@ -326,6 +326,11 @@ beforeAll(async () => {
       restrictionsByPolicy: {},
     });
   });
+  app.post("/java/platform/applications/service/entry-dependencies", (req, res) => {
+    expect(req.header("X-Ontomato-Query-Service-Token")).toBe("governance");
+    expect(req.body).toEqual({ domainId: owner.domainId, entryKeys: [] });
+    res.json({ success: true, data: { entries: [] } });
+  });
   app.post("/java/platform/applications/catalogue/form", (req, res) => {
     const draft = req.body.section === "create";
     const identity = req.body.section === "identity";

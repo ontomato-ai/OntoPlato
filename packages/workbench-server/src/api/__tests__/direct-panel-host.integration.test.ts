@@ -16,6 +16,7 @@ import pg from "pg";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { customerRelationReads } from "@ontomato/contracts/platform-object-types";
 import { appsSdkComponentCatalogSchema } from "@ontomato/contracts/apps-sdk";
+import { initialEntryRootSchema } from "@ontomato/contracts/entry-dependencies";
 import { domainApplicationIconKeys } from "@ontomato/contracts/application-icons";
 import { DOMAIN_COMPONENTS_PATH, domainComponentResponseSchema } from "@ontomato/contracts/domain-components";
 import { PANEL_MEMBER_RENDER_HEADER } from "@ontomato/contracts/panel-host";
@@ -152,6 +153,22 @@ beforeAll(async () => {
         panelIds: [frameOperationContentId, state.operationFrameId], agentIds: [],
       } }] : []),
     ] : [] });
+  app.post("/platform/applications/service/entry-dependencies", (req, res) => {
+    expect(req.header("X-Ontomato-Query-Service-Token")).toBe("fixture-service");
+    expect(req.body.domainId).toBe("pilot");
+    expect(req.body.candidates).toHaveLength(1);
+    const { entryId, roots } = initialEntryRootSchema.parse(req.body.candidates[0]);
+    expect(entryId).toBe("mixed");
+    expect(roots).toMatchObject({
+      panelIds: [codePanelId],
+      agentIds: [],
+      boundPanelRoot: { panelId: codePanelId, inputs: { selectedTask: expect.any(Object) }, alsoUnbound: false },
+    });
+    res.json({ success: true, data: { entries: [{
+      entryKey: entryId,
+      dependencies: [{ objectType: "PANEL", objectKey: codePanelId, verb: "USE" }],
+    }] } });
+  });
   app.post("/product-governance/register", (req, res) => {
     expect(req.header("X-Ontomato-Query-Service-Token")).toBe("fixture-service");
     grants.add(req.body.id);
