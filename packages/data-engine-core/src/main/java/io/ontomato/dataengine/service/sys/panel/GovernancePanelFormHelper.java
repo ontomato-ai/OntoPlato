@@ -91,6 +91,25 @@ final class GovernancePanelFormHelper {
         return control;
     }
 
+    static JSONObject textField(
+            String path,
+            String label,
+            boolean multiline,
+            Integer maxLength,
+            Integer rows,
+            boolean required,
+            boolean readOnly,
+            String readOnlyReason,
+            String help,
+            String section) {
+        JSONObject field = PanelFormFields.textField(
+                path, label, multiline, null, maxLength, required, readOnly,
+                nonBlank(readOnlyReason), nonBlank(help), false);
+        if (rows != null && rows > 0) field.getJSONObject("control").put("rows", rows);
+        if (nonBlank(section) != null) field.put("section", section);
+        return field;
+    }
+
     static JSONObject field(
             String path,
             String label,

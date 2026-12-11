@@ -123,6 +123,7 @@ function mounted(save: (input: PanelFormSaveInput) => Promise<PanelOperationOutc
       },
     },
   };
+  const notices: unknown[] = [];
   const app = createApp(
     defineComponent({
       setup: () => {
@@ -137,7 +138,7 @@ function mounted(save: (input: PanelFormSaveInput) => Promise<PanelOperationOutc
           t: (key: string) => key,
           resources: async () => {},
           expandPageComposer: async () => {},
-          notify: () => { throw new Error("This test tells the reader nothing"); }, readPanelData: async () => { throw new Error("This test reads no member data through the platform"); }, navigate: async () => { throw new Error("This test opens no address"); }, navigateBack: async () => { throw new Error("This test opens no address"); }, currentEntry: computed(() => null), entryMenu: computed(() => null), currentUser: computed(() => null), hasLocalDraft: () => false,
+          notify: (notice) => { notices.push(notice); }, readPanelData: async () => { throw new Error("This test reads no member data through the platform"); }, navigate: async () => { throw new Error("This test opens no address"); }, navigateBack: async () => { throw new Error("This test opens no address"); }, currentEntry: computed(() => null), entryMenu: computed(() => null), currentUser: computed(() => null), hasLocalDraft: () => false,
         });
         provide(projectionKey, slot);
         provide(panelMemberKey, () => member);
@@ -149,7 +150,7 @@ function mounted(save: (input: PanelFormSaveInput) => Promise<PanelOperationOutc
   // The panel host installs Element Plus, so the form draws the same buttons it does there.
   app.use(createI18n({ legacy: false, locale: "en", messages: { en: publicEn } })).use(ElementPlus);
   app.mount(element);
-  return { app, element, form, unregister, instance };
+  return { app, element, form, unregister, instance, notices };
 }
 
 /** What each field holds, by its path: a text's own value, or what a choice shows. */
@@ -229,7 +230,8 @@ describe("the form a panel shows", () => {
     const second = mounted(refused);
     await vi.waitFor(() => expect(second.element.textContent).toContain("Run automated tests"));
     await expect(second.instance.invoke("form.save")).rejects.toThrow(/changed/);
-    await vi.waitFor(() => expect(second.element.textContent).toContain("The task changed"));
+    expect(second.notices).toEqual([{ kind: "error", text: "The task changed; reload it before saving" }]);
+    expect(second.element.querySelector(".sdk-owner-form-refusal")).toBeNull();
     expect(refused).toHaveBeenCalledTimes(1);
 
     app.unmount();

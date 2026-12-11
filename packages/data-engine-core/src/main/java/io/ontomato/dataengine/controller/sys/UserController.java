@@ -33,6 +33,7 @@ import io.ontomato.dataengine.service.sys.bean.PermissionAttributeImport;
 import io.ontomato.dataengine.service.sys.bean.PermissionAttributeSource;
 import io.ontomato.dataengine.service.sys.impl.PermissionAttributeSources;
 import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
+import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
 import io.ontomato.dataengine.config.ControllerConst;
 import io.ontomato.dataengine.service.sys.bean.UserBatchItem;
 import io.ontomato.dataengine.service.sys.bean.UserBatchResult;
@@ -176,7 +177,7 @@ public class UserController {
     /** API Keys belong to a domain membership, so a domain-less superAdmin has none. */
     private static User currentMember() {
         User user = SystemUtils.getCurUser();
-        SystemUtils.assertTrue(!SystemUtils.isEmpty(user.getDomainId()), "API Keys belong to a domain; sign in to a domain first!");
+        if (SystemUtils.isEmpty(user.getDomainId())) throw GovernanceRefusals.domainContextRequired();
         return user;
     }
 

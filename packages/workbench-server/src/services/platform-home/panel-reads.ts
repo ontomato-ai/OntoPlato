@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
 import { dashboardCardPrimaryKey, type DashboardCardKind, type MetricReferenceEntry } from "@ontomato/contracts/dashboard";
+import type { PlatformErrorBody } from "@ontomato/contracts/error-body";
 import { panelAddress } from "@ontomato/contracts/panel-host";
 import type { PanelRecord } from "@ontomato/contracts/panel-projection";
 import { favoriteTargetGroupSchema, type FavoriteTargetGroup, type HomePinnedObject } from "@ontomato/contracts/platform-home";
@@ -9,6 +10,7 @@ import { AGENT_DEFINITION, AGENT_SESSION, APPLICATION, DASHBOARD, DASHBOARD_CARD
 import { findCurrentProduct } from "../../infrastructure/product-current";
 import { resolveLocale, tForLocale } from "../../i18n";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
+import { normalizeErrorBody } from "../../utils/error-normalizer";
 import { HttpError } from "../../utils/errors";
 import { assistantStore } from "../assistant/store";
 import { getOwnedDashboard } from "../dashboard/access";
@@ -18,7 +20,7 @@ import type { ProductOwner } from "../product-governance/service-authentication"
 import { definitionVisibleInRange, panelUseForbidden, type DefinitionVisibilityRange } from "../product-panels/access";
 import { cleanSessionDisplayTitle, formatShortDateTime, sessionOpenPath } from "../assistant/session-display";
 import { APPLICATION_NAVIGATION_READ, applicationNavigationFactsSchema } from "../product-panels/application-catalogue";
-import type { PanelReadRanges } from "../product-panels/java-panel-reads";
+import type { JavaPanelReadResult, PanelReadRanges } from "../product-panels/java-panel-reads";
 import {
   localReadRegistration,
   readyPayload,
@@ -206,37 +208,70 @@ function shouldInclude(group: FavoriteTargetGroup, candidate: FavoriteTargetGrou
   return group === candidate;
 }
 
-type FavoriteObjectTitle = { title: string; available: boolean };
+export type FavoriteObjectResolution =
+  | { kind: "ready"; title: string }
+  | { kind: "unavailable" }
+  | { kind: "error"; rawError: unknown; error: PlatformErrorBody };
+
+function isUnavailableStatus(status: number): boolean {
+  return status === 403 || status === 404;
+}
 
 function favoriteObjectTitle(primaryKey: string, savedTitle?: string, recordLabel?: string) {
   return recordLabel?.trim() || savedTitle?.trim() || primaryKey;
 }
 
-export function resolveFavoriteObjectTitle(primaryKey: string, savedTitle: string | undefined, result: ReturnType<typeof customerRecordFact>): FavoriteObjectTitle {
+export function resolveFavoriteObjectTitle(
+  primaryKey: string,
+  savedTitle: string | undefined,
+  result: ReturnType<typeof customerRecordFact>,
+): FavoriteObjectResolution {
   if (!result.ok) {
-    if (result.error.status === 403 || result.error.status === 404)
-      return { title: favoriteObjectTitle(primaryKey, savedTitle), available: false };
-    throw result.error;
+    if (isUnavailableStatus(result.error.status)) return { kind: "unavailable" };
+    return {
+      kind: "error",
+      rawError: result.error,
+      error: normalizeErrorBody(result.error, { source: "java" }),
+    };
   }
-  return { title: favoriteObjectTitle(primaryKey, savedTitle, result.record.label), available: true };
+  return { kind: "ready", title: favoriteObjectTitle(primaryKey, savedTitle, result.record.label) };
 }
 
 function presentFavoriteObjectRows(
-  objects: readonly HomePinnedObject[], titles: readonly FavoriteObjectTitle[], locale?: string,
+  objects: readonly HomePinnedObject[], resolutions: readonly FavoriteObjectResolution[], locale?: string,
 ): PanelRecord[] {
   const fieldLabels = favoriteFieldLabels(locale);
   const unavailableLabel = favoriteText(locale, "unavailable");
   return objects.map(({ className, primaryKey }, index) => {
-    const { title, available } = titles[index];
-    const label = available ? title : unavailableLabel;
+    const resolved = resolutions[index]!;
     const canMoveUp = index > 0;
     const canMoveDown = index < objects.length - 1;
+    if (resolved.kind === "error") {
+      return {
+        className, primaryKey, label: "", subtitle: className,
+        fields: {
+          className, primaryKey, favorite: true,
+          canMoveUp, canMoveDown, unavailable: false,
+        },
+        fieldLabels,
+        outputs: {
+          openPath: "",
+          favorited: true, canMoveUp, canMoveDown, unavailable: false,
+        },
+        error: resolved.error,
+      };
+    }
+    const available = resolved.kind === "ready";
+    const label = available ? resolved.title : primaryKey;
     return {
       className, primaryKey, label, subtitle: className,
       fields: {
-        className, primaryKey, title: label, favorite: true,
+        className, primaryKey, title: label,
+        ...(!available ? { status: unavailableLabel } : {}),
+        favorite: true,
         canMoveUp, canMoveDown, unavailable: !available,
       },
+      ...(!available ? { tones: { status: "warning" as const } } : {}),
       fieldLabels,
       outputs: {
         openPath: available ? customerObjectOpenPath(className, primaryKey) : "",
@@ -360,7 +395,7 @@ async function planFavoriteList({
     async present(results): Promise<PanelRecord[]> {
       const { payload, visibility } = readyPayload(results[0]!);
       const state = await cache.read("favorite-state", () => readAllFavoriteState(owner)) as Awaited<ReturnType<typeof readAllFavoriteState>>;
-      const titles = objects.map(({ primaryKey, title }, index) =>
+      const objectResolutions = objects.map(({ primaryKey, title }, index) =>
         resolveFavoriteObjectTitle(primaryKey, title, customerRecordFact(results[index + 1]!)));
 
       const { locale } = credentials;
@@ -370,12 +405,12 @@ async function planFavoriteList({
       const fieldLabels = favoriteFieldLabels(locale);
       const rows: PanelRecord[] = [];
 
-      const [catalog, agents, dashboards, sessionsMap] = await Promise.all([
+      const [catalog, agents, dashboards, sessionsById] = await Promise.all([
         needApps ? applicationNavigationFactsSchema.parse(payload) : [],
-        needAgents ? readFavoriteAgents(owner, credentials, visibility) : [],
-        needDashboards ? listDashboards(owner.userId, owner.domainId).catch(() => []) : Promise.resolve([]),
+        needAgents ? readFavoriteAgents(owner, credentials, visibility) : Promise.resolve([]),
+        needDashboards ? listDashboards(owner.userId, owner.domainId) : Promise.resolve([]),
         needSessions && state.pinnedSessions.length > 0
-          ? assistantStore.ownedSessionsByIds(owner, state.pinnedSessions).catch(() => new Map())
+          ? assistantStore.ownedSessionsByIds(owner, state.pinnedSessions)
           : Promise.resolve(new Map()),
       ]);
 
@@ -397,12 +432,13 @@ async function planFavoriteList({
             rows.push({
               className: APPLICATION,
               primaryKey: item.id,
-              label: available ? label : unavailableLabel,
+              label: available ? label : item.id,
               ...(available && description ? { subtitle: description } : {}),
               fields: {
                 className: APPLICATION,
                 primaryKey: item.id,
-                title: available ? label : unavailableLabel,
+                title: available ? label : item.id,
+                ...(!available ? { status: unavailableLabel } : {}),
                 icon: app?.icon ?? "app-window",
                 category: app?.category ?? "",
                 favorite: true,
@@ -410,6 +446,7 @@ async function planFavoriteList({
                 canMoveDown,
                 unavailable: !available,
               },
+              ...(!available ? { tones: { status: "warning" as const } } : {}),
               fieldLabels,
               outputs: {
                 openPath: available ? openPath : "",
@@ -426,18 +463,20 @@ async function planFavoriteList({
             rows.push({
               className: AGENT_DEFINITION,
               primaryKey: item.id,
-              label: available ? agent!.name : unavailableLabel,
+              label: available ? agent!.name : item.id,
               ...(available && agent!.description ? { subtitle: agent!.description } : {}),
               fields: {
                 className: AGENT_DEFINITION,
                 primaryKey: item.id,
-                title: available ? agent!.name : unavailableLabel,
+                title: available ? agent!.name : item.id,
+                ...(!available ? { status: unavailableLabel } : {}),
                 icon: agent?.icon ?? "",
                 favorite: true,
                 canMoveUp,
                 canMoveDown,
                 unavailable: !available,
               },
+              ...(!available ? { tones: { status: "warning" as const } } : {}),
               fieldLabels,
               outputs: {
                 openPath,
@@ -454,23 +493,25 @@ async function planFavoriteList({
       if (needDashboards) {
         const boardsById = new Map(dashboards.map(board => [board.id, board]));
         state.dashboardIds.forEach((dashboardId, index) => {
+          const selectedCardIds = state.dashboardCards[dashboardId] ?? [];
           const board = boardsById.get(dashboardId);
           const available = Boolean(board);
-          const selectedCardIds = state.dashboardCards[dashboardId] ?? [];
           rows.push({
             className: DASHBOARD,
             primaryKey: dashboardId,
-            label: available ? board!.name : unavailableLabel,
+            label: available ? board!.name : dashboardId,
             fields: {
               className: DASHBOARD,
               primaryKey: dashboardId,
-              title: available ? board!.name : unavailableLabel,
+              title: available ? board!.name : dashboardId,
+              ...(!available ? { status: unavailableLabel } : {}),
               selectedCardIds: { kind: "json", value: selectedCardIds },
               favorite: true,
               canMoveUp: index > 0,
               canMoveDown: index < state.dashboardIds.length - 1,
               unavailable: !available,
             },
+            ...(!available ? { tones: { status: "warning" as const } } : {}),
             fieldLabels,
             outputs: {
               openPath: available ? dashboardOpenPath(dashboardId) : "",
@@ -532,9 +573,9 @@ async function planFavoriteList({
 
       if (needSessions) {
         state.pinnedSessions.forEach((sessionId, index) => {
-          const session = sessionsMap.get(sessionId);
+          const session = sessionsById.get(sessionId);
           const available = Boolean(session);
-          const displayTitle = available ? cleanSessionDisplayTitle(session!.title, untitledSession) : unavailableLabel;
+          const displayTitle = available ? cleanSessionDisplayTitle(session!.title, untitledSession) : sessionId;
           const subtitle = available
             ? [session!.agentName, formatShortDateTime(session!.updatedAt, language)].filter(Boolean).join(" · ")
             : "";
@@ -547,6 +588,7 @@ async function planFavoriteList({
               className: AGENT_SESSION,
               primaryKey: sessionId,
               title: displayTitle,
+              ...(!available ? { status: unavailableLabel } : {}),
               agentId: session?.agentId ?? "",
               agentName: session?.agentName ?? "",
               updatedAt: session?.updatedAt ?? "",
@@ -555,6 +597,7 @@ async function planFavoriteList({
               canMoveDown: index < state.pinnedSessions.length - 1,
               unavailable: !available,
             },
+            ...(!available ? { tones: { status: "warning" as const } } : {}),
             fieldLabels,
             outputs: {
               openPath: available ? sessionOpenPath(session!.agentId, sessionId) : "",
@@ -568,7 +611,7 @@ async function planFavoriteList({
       }
 
       if (needObjects) {
-        rows.push(...presentFavoriteObjectRows(objects, titles, locale));
+        rows.push(...presentFavoriteObjectRows(objects, objectResolutions, locale));
       }
 
       return rows;

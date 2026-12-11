@@ -39,7 +39,6 @@ export {
   type DisplayView,
 } from "./conversation-display";
 export { artifactReferenceKey, openArtifactForReference } from "./artifact-trail";
-export { latestReportPathInConversation, resolveShortcutPrompt } from "./shortcuts";
 export { useAgentNav, type AgentNav, type AgentNavOptions } from "./useAgentNav";
 export { useSessionRunFeed, type SessionRunFeedOptions } from "./useSessionRunFeed";
 export {

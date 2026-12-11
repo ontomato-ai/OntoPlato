@@ -477,6 +477,16 @@ test("panel records carry optional className and strongly typed field values", a
     },
   };
   assert.deepEqual(panelRecordSchema.parse(record), record);
+  const erroredRecord = {
+    primaryKey: "k-err",
+    className: "Order",
+    label: "",
+    fields: { className: "Order", primaryKey: "k-err", unavailable: false },
+    error: { code: "CUSTOMER_OBJECT_READ_FAILED", correlationId: "req-1", detail: "Upstream timeout" },
+  };
+  assert.deepEqual(panelRecordSchema.parse(erroredRecord), erroredRecord);
+  assert.equal(panelRecordSchema.safeParse({ ...erroredRecord, error: { code: "" } }).success, false);
+  assert.equal(panelRecordSchema.safeParse({ ...erroredRecord, error: { code: "ERR", extra: true } }).success, false);
 
   // Empty values must omit the key rather than carrying null or undefined; non-finite numbers are rejected.
   assert.equal(panelRecordFieldValueSchema.safeParse(null).success, false);

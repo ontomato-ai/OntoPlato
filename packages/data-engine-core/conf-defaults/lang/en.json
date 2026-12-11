@@ -2882,5 +2882,41 @@
   {
     "key": "CoreAssetReferences.objectDetailLabel",
     "value": "Object detail configuration · {panel}"
+  },
+  {
+    "key": "PanelForm.error.valueTooLong",
+    "value": "Must be at most {max} characters."
+  },
+  {
+    "key": "Action.trialMissingSampleData",
+    "value": "The sandbox has no sample data for object type \"{0}\". Expand \"Custom sample data (JSON)\" in the trial form to provide sample records and try again."
+  },
+  {
+    "key": "Action.trialMissingSampleDataGeneric",
+    "value": "The sandbox has no sample data for the objects this action accesses. Expand \"Custom sample data (JSON)\" in the trial form to provide sample records and try again."
+  },
+  {
+    "key": "panels.action.trial.fields.output",
+    "value": "Return value"
+  },
+  {
+    "key": "panels.action.trial.fields.technicalDetail",
+    "value": "Technical details"
+  },
+  {
+    "key": "panels.action.trial.completedNoOutput",
+    "value": "Action completed with no extra return value."
+  },
+  {
+    "key": "panels.action.trial.outputRowCount",
+    "value": "Returned {0} items (expand technical details to inspect)."
+  },
+  {
+    "key": "panels.action.trial.executionFailed",
+    "value": "Sandbox trial execution failed (code: ACTION_TRIAL_EXECUTION_FAILED). Expand technical details below for the raw error."
+  },
+  {
+    "key": "panels.action.trial.technicalDetailToggle",
+    "value": "View raw details"
   }
 ]

@@ -7,7 +7,7 @@ import { panelAuthoringManifestSchema } from "@ontomato/contracts/panel-authorin
 import type { ProductPanelReadRequest } from "@ontomato/contracts/panel-host";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import { platformObjectTypes } from "@ontomato/contracts/platform-object-types";
-import { RESET_HOME_PANEL } from "@ontomato/contracts/platform-object-identifiers";
+import { REMOVE_FAVORITE, RESET_HOME_PANEL } from "@ontomato/contracts/platform-object-identifiers";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
@@ -42,7 +42,12 @@ const objectTypes = Object.fromEntries(
     platformTypeTableEntrySchema.parse({
       ...entry,
       operations: entry.operations?.map((id) => ({
-        id, kind: "action", effect: "write", batch: false, inputSchema: {}, target: { source: "none" },
+        id,
+        kind: "action",
+        effect: "write",
+        batch: false,
+        inputSchema: {},
+        target: id === RESET_HOME_PANEL ? { source: "none" } : { source: "input", input: "target" },
       })),
     }),
   ]),
@@ -97,7 +102,11 @@ afterEach(() => {
   useApplicationCatalog().applications.value = [];
 });
 
-async function openCustomHome() {
+async function openCustomHome(options?: {
+  pinnedObjectRows?: unknown[];
+  onRemoveFavorite?: (body: unknown) => void;
+}) {
+  let pinnedRows = options?.pinnedObjectRows ? [...options.pinnedObjectRows] : null;
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: use.path, component: PanelApplicationRoute, props: { applicationId: "home", use } }],
@@ -117,13 +126,23 @@ async function openCustomHome() {
     if (path === "/api/product-panels/read") {
       const body = request.body as ProductPanelReadRequest;
       if ("operations" in body) {
-        if (body.memberPath[0]?.member !== "homeActions") return Response.json({ status: "ready", value: {} });
-        return Response.json({
-          status: "ready",
-          value: {
-            resetHome: { kind: "action", handlerRef: RESET_HOME_PANEL, effect: "write", batch: false, label: "Restore default personal workspace", target: { source: "none" }, inputSchema: {}, resultSchema: {} },
-          },
-        });
+        if (body.memberPath[0]?.member === "homeActions") {
+          return Response.json({
+            status: "ready",
+            value: {
+              resetHome: { kind: "action", handlerRef: RESET_HOME_PANEL, effect: "write", batch: false, label: "Restore default personal workspace", target: { source: "none" }, inputSchema: {}, resultSchema: {} },
+            },
+          });
+        }
+        if (body.memberPath[0]?.member === "pinnedObjects") {
+          return Response.json({
+            status: "ready",
+            value: {
+              unfavorite: { kind: "action", handlerRef: REMOVE_FAVORITE, effect: "write", batch: false, label: "Remove", target: { source: "row" }, inputSchema: {}, resultSchema: {} },
+            },
+          });
+        }
+        return Response.json({ status: "ready", value: {} });
       }
       if ((body as DataReadRequest).memberPath[0]?.member === "homeStatus") {
         return Response.json({
@@ -131,13 +150,36 @@ async function openCustomHome() {
           value: { primaryKey: "my-copy", className: "platform:ProductPanel", label: "My workspace", fields: {}, outputs: { isCustomHome: true, panelId: "my-copy", unavailable: false } },
         });
       }
+      if ((body as DataReadRequest).memberPath[0]?.member === "pinnedObjects" && pinnedRows) {
+        return Response.json(pinnedRows.length > 0 ? { status: "ready", value: pinnedRows } : { status: "empty" });
+      }
       return Response.json({ status: "empty" });
     }
     const preparation = { intentId: INTENT, operationId: "homeActions.resetHome", label: "Restore", confirmation: { kind: "none" } };
-    if (path === "/api/panel-operations/intents") return Response.json(preparation);
+    if (path === "/api/panel-operations/intents") {
+      const body = request.body as { operationId?: string; call?: { target?: { primaryKey?: string } } };
+      if (body.operationId === "pinnedObjects.unfavorite") {
+        options?.onRemoveFavorite?.(body);
+        if (pinnedRows && body.call?.target?.primaryKey) {
+          const targetKey = body.call.target.primaryKey;
+          pinnedRows = pinnedRows.filter((row) => (row as { primaryKey?: string }).primaryKey !== targetKey);
+        }
+        return Response.json({ intentId: INTENT, operationId: body.operationId, label: "Remove", confirmation: { kind: "none" } });
+      }
+      return Response.json(preparation);
+    }
     if (request.method === "GET" && path === `/api/panel-operation-intents/${INTENT}`) return Response.json(preparation);
-    if (path === `/api/panel-operations/intents/${INTENT}/dispatch`)
+    if (path === `/api/panel-operations/intents/${INTENT}/dispatch`) {
+      const lastIntent = [...sent].reverse().find((req) => req.path === "/api/panel-operations/intents")?.body as { operationId?: string } | undefined;
+      if (lastIntent?.operationId === "pinnedObjects.unfavorite") {
+        return Response.json({
+          kind: "dispatched",
+          intentId: INTENT,
+          outcome: { kind: "success", data: { favorited: false }, affected: { objects: [], objectTypes: ["platform:Favorite"] } },
+        });
+      }
       return Response.json({ kind: "dispatched", intentId: INTENT, outcome: { kind: "success", data: { homePanelId: null }, affected: { objects: [], objectTypes: ["platform:ProductPanel"] } } });
+    }
     return nothingAt(request);
   }, router);
   useApplicationCatalog().applications.value = [{
@@ -173,4 +215,79 @@ it("restores the default workspace on a custom home with an empty reset call", a
   expect((intent.body as { call: unknown }).call).toEqual({ target: null, input: {} });
   await until(() => document.body.textContent?.includes("Default personal workspace restored."), "the success notice");
   expect(sent.filter((request) => request.path === `/api/panel-operations/intents/${INTENT}/dispatch`)).toHaveLength(1);
+});
+
+it("renders healthy, 403/404 unavailable (by primaryKey and removable), and per-row error favorites together", async () => {
+  const removedTargets: unknown[] = [];
+  const { element } = await openCustomHome({
+    pinnedObjectRows: [
+      {
+        className: "Customer",
+        primaryKey: "cust-ok",
+        label: "Acme Corp",
+        subtitle: "Customer",
+        fields: { className: "Customer", primaryKey: "cust-ok", title: "Acme Corp", favorite: true, canMoveUp: false, canMoveDown: true, unavailable: false },
+        outputs: { openPath: "/home/object-detail?selected=Customer~cust-ok", favorited: true, canMoveUp: false, canMoveDown: true, unavailable: false },
+      },
+      {
+        className: "Order",
+        primaryKey: "ord-deleted-404",
+        label: "ord-deleted-404",
+        subtitle: "Order",
+        fields: { className: "Order", primaryKey: "ord-deleted-404", title: "ord-deleted-404", status: "Unavailable", favorite: true, canMoveUp: true, canMoveDown: true, unavailable: true },
+        tones: { status: "warning" },
+        outputs: { openPath: "", favorited: true, canMoveUp: true, canMoveDown: true, unavailable: true },
+      },
+      {
+        className: "Invoice",
+        primaryKey: "inv-500",
+        label: "",
+        subtitle: "Invoice",
+        fields: { className: "Invoice", primaryKey: "inv-500", favorite: true, canMoveUp: true, canMoveDown: false, unavailable: false },
+        outputs: { openPath: "", favorited: true, canMoveUp: true, canMoveDown: false, unavailable: false },
+        error: { code: "CUSTOMER_OBJECT_READ_FAILED", correlationId: "req-fav-500", detail: "HTTP 500: upstream query timeout" },
+      },
+    ],
+    onRemoveFavorite: (body) => removedTargets.push(body),
+  });
+
+  const rows = await until(() => {
+    const found = element.querySelectorAll<HTMLLIElement>(".sdk-object-list-row");
+    return found.length === 3 ? found : null;
+  }, "three pinned object rows");
+
+  // Row 0: healthy object displays normally with Ask agent action
+  expect(rows[0]!.textContent).toContain("Acme Corp");
+  expect(rows[0]!.querySelector("[data-error-display]")).toBeNull();
+  expect(rows[0]!.querySelector('[data-local-action="askObject"]')).toBeTruthy();
+
+  // Row 1: 403/404 unavailable shows primaryKey + Unavailable badge and direct Remove button
+  expect(rows[1]!.textContent).toContain("ord-deleted-404");
+  expect(rows[1]!.textContent).toContain("Unavailable");
+  expect(rows[1]!.querySelector("[data-error-display]")).toBeNull();
+  expect(rows[1]!.querySelector('[data-local-action="askObject"]')).toBeNull();
+  const removeUnavailableBtn = rows[1]!.querySelector<HTMLButtonElement>('[data-operation="unfavorite"]');
+  expect(removeUnavailableBtn).toBeTruthy();
+
+  // Row 2: 500/timeout error renders shared ErrorDisplay inside only that row (not swallowed into primaryKey)
+  const rowErrorDisplay = rows[2]!.querySelector<HTMLElement>("[data-error-display]");
+  expect(rowErrorDisplay).toBeTruthy();
+  expect(rowErrorDisplay!.dataset.errorCode).toBe("CUSTOMER_OBJECT_READ_FAILED");
+  expect(rowErrorDisplay!.dataset.errorTier).toBe("fallback");
+  expect(rowErrorDisplay!.textContent).toContain("CUSTOMER_OBJECT_READ_FAILED");
+  expect(rowErrorDisplay!.textContent).toContain("req-fav-500");
+  expect(rowErrorDisplay!.textContent).not.toContain("HTTP 500: upstream query timeout");
+  const detailsToggle = rowErrorDisplay!.querySelector<HTMLButtonElement>("[data-error-details-toggle]");
+  expect(detailsToggle).toBeTruthy();
+  detailsToggle!.click();
+  await until(() => rowErrorDisplay!.querySelector("[data-error-detail-body]")?.textContent?.includes("HTTP 500: upstream query timeout"), "expanded technical details");
+  expect(rows[2]!.querySelector('[data-operation="unfavorite"]')).toBeTruthy();
+
+  // Removing the 403/404 unavailable item dispatches favorites.remove with its real identity
+  removeUnavailableBtn!.click();
+  await until(() => removedTargets.length === 1, "unfavorite intent for unavailable item");
+  expect(removedTargets[0]).toMatchObject({
+    operationId: "pinnedObjects.unfavorite",
+    call: { target: { kind: "object", objectType: "Order", primaryKey: "ord-deleted-404" } },
+  });
 });

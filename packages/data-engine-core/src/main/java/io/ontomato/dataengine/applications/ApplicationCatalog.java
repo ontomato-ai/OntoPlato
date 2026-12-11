@@ -1537,7 +1537,8 @@ public class ApplicationCatalog {
     }
     static void validate(Declaration d) {
         if (d == null || !validLocalizedNames(d.names())
-            || d.descriptions() == null || d.icon() == null || d.groups() == null) throw bad("Invalid application declaration");
+            || d.descriptions() == null || d.icon() == null || d.icon().length() > ApplicationCatalogueForm.ICON_MAX_LENGTH
+            || d.groups() == null) throw bad("Invalid application declaration");
         Set<String> groups = new HashSet<>();
         for (var group : d.groups()) {
             if (group.key() == null || !validLocalizedNames(group.names()) || !groups.add(group.key())) throw bad("Invalid application group");

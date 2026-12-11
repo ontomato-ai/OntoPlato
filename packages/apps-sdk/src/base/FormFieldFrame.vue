@@ -4,7 +4,7 @@ import { useI18n } from "vue-i18n";
 import { ElButton } from "element-plus/es/components/button/index";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelFormField } from "@ontomato/contracts/panel-projection";
-import { cloneJsonValue, jsonValuesEqual, schemaMaxLength, valueAt } from "@ontomato/panel-runtime/core/form-values";
+import { cloneJsonValue, jsonValuesEqual, valueAt } from "@ontomato/panel-runtime/core/form-values";
 import { SdkFormItem } from "../ui/SdkFormItem";
 import { formControlsKey } from "./form-controls";
 
@@ -18,6 +18,8 @@ const props = withDefaults(defineProps<{
   field: PanelFormField;
   path: string;
   error?: string;
+  /** Shows `error` immediately before user touch (used for field-level data read failures outside form validation). */
+  immediateError?: boolean;
   changed?: boolean;
   disabled?: boolean;
   fieldClass?: string;
@@ -26,7 +28,7 @@ const props = withDefaults(defineProps<{
   /** Value writer when drawn outside `ObjectForm`. */
   onSet?: (value: RuntimeJsonValue) => void;
   onFieldBlur?: () => void;
-}>(), { error: undefined, changed: false, disabled: false, fieldClass: "", value: undefined, onSet: undefined });
+}>(), { error: undefined, immediateError: false, changed: false, disabled: false, fieldClass: "", value: undefined, onSet: undefined });
 
 const controls = inject(formControlsKey, null);
 const { t } = useI18n();
@@ -58,15 +60,13 @@ const atDefault = computed(() =>
   && jsonValuesEqual(currentValue.value, props.field.defaultValue),
 );
 const resetDisabled = computed(() => props.disabled || props.field.readOnly || (controls?.busy.value ?? false) || atDefault.value);
-const fieldMaxLength = computed(() => (
-  props.field.control.kind === "text"
-    ? (props.field.control.maxLength ?? schemaMaxLength(props.field.valueSchema))
-    : undefined
-));
 const fieldSubmitted = computed(() => controls?.submitted?.value);
 const fieldTouched = computed(() => {
-  if (!controls?.isTouched) return undefined;
-  return controls.isTouched(props.path) || controls.hasInvalid(props.path);
+  if (props.immediateError) return true;
+  if (!controls?.isTouched) return true;
+  return controls.isTouched(props.path)
+    || controls.hasInvalid(props.path)
+    || (controls.hasImmediateError?.(props.path) ?? false);
 });
 
 function fieldFocusOut(event: FocusEvent) {
@@ -106,10 +106,8 @@ function resetToDefault() {
       <SdkFormItem
         class="sdk-form-row-control-item"
         :error="error"
-        :max-length="fieldMaxLength"
         :touched="fieldTouched"
         :submitted="fieldSubmitted"
-        :diagnostic="Boolean(error)"
         :required="field.required && showRequiredMark"
         :aria-label="field.label"
       >
@@ -146,10 +144,8 @@ function resetToDefault() {
     :label="field.label"
     :required="field.required && showRequiredMark"
     :error="error"
-    :max-length="fieldMaxLength"
     :touched="fieldTouched"
     :submitted="fieldSubmitted"
-    :diagnostic="Boolean(error)"
     @focusout="fieldFocusOut"
     :data-field="path"
   >

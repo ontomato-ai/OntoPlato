@@ -11,6 +11,8 @@ import java.util.Map;
 
 /** The owner's form description for a Function: its read or write fields follow its operation. */
 public final class FunctionForm {
+  public static final int NAME_MAX_LENGTH = 255;
+
   private FunctionForm() {}
 
   private static final List<String> PARAMETER_TYPES =
@@ -76,11 +78,12 @@ public final class FunctionForm {
     boolean product = Function.OPERATION_PRODUCT.equals(operation);
     JSONArray fields = new JSONArray();
     fields.add(
-        PanelFormFields.field(
+        PanelFormFields.textField(
             "/name",
             text(langService, lang, "PanelForm.name"),
-            PanelFormFields.text(false),
-            PanelFormFields.schema("string"),
+            false,
+            null,
+            NAME_MAX_LENGTH,
             true,
             readOnlyReason != null,
             readOnlyReason,
@@ -110,7 +113,7 @@ public final class FunctionForm {
             operationControl,
             JSONObject.of("type", "string", "enum", operationEnum),
             false,
-            operationReason != null,
+            readOnlyReason != null || existing,
             operationReason,
             null,
             true));
@@ -185,8 +188,14 @@ public final class FunctionForm {
 
   /** The field errors of an incoming draft, empty when the owner accepts it; nothing is saved. */
   public static List<ObjectNode> fieldErrors(JSONObject values) {
+    return fieldErrors(values, null, null);
+  }
+
+  /** The field errors of an incoming draft, localized to {@code lang} when provided. */
+  public static List<ObjectNode> fieldErrors(JSONObject values, String lang, LangService langService) {
     PanelFormErrors errors = new PanelFormErrors();
-    errors.requiredString(values, "name", "/name");
+    String name = errors.requiredString(values, "name", "/name");
+    errors.maxLength(name, NAME_MAX_LENGTH, "/name", langService, lang);
     errors.optionalString(values, "description", "/description");
     Object rawOperation = values.get("operation");
     String operation = null;
@@ -256,6 +265,18 @@ public final class FunctionForm {
         errors.invalidOption(base + "/type", expected);
       errors.stringArray(parameter, "classNames", base + "/classNames");
     }
+  }
+
+  public static void requireValidLengths(
+      Function function, String fieldPrefix, String lang, LangService langService) {
+    if (function == null) return;
+    PanelFormFields.requireMaxLength(
+        function.getName(),
+        NAME_MAX_LENGTH,
+        "FUNCTION_NAME_TOO_LONG",
+        fieldPrefix + "/name",
+        langService,
+        lang);
   }
 
   public static void requireValidParametersForOperation(Function function, String fieldPrefix) {
@@ -397,7 +418,7 @@ public final class FunctionForm {
   private static JSONObject save() {
     JSONObject properties = new JSONObject();
     properties.put("id", PanelFormFields.schema("string"));
-    properties.put("name", JSONObject.of("type", "string", "minLength", 1));
+    properties.put("name", PanelFormFields.stringSchema(1, NAME_MAX_LENGTH));
     properties.put("description", PanelFormFields.schema("string"));
     properties.put(
         "operation",

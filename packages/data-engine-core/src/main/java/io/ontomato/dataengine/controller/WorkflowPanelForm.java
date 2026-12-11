@@ -25,7 +25,9 @@ import java.util.Objects;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
-final class WorkflowPanelForm {
+public final class WorkflowPanelForm {
+    public static final int NAME_MAX_LENGTH = 255;
+    public static final int RUN_CLASS_NAME_MAX_LENGTH = 255;
     private static final String FIXED = "fixed";
     private static final String DRAFT_07 = "http://json-schema.org/draft-07/schema#";
     private static final List<String> SCOPES = Arrays.stream(GrantScope.Kind.values()).map(Enum::name).toList();
@@ -48,7 +50,7 @@ final class WorkflowPanelForm {
         this.readOnly = readOnly;
     }
 
-    static JSONObject describe(LangService langService, String locale, JSONObject facts, Workflow workflow,
+    public static JSONObject describe(LangService langService, String locale, JSONObject facts, Workflow workflow,
                                Map<String, Object> values) {
         boolean readOnly = workflow != null;
         JSONObject current;
@@ -193,17 +195,21 @@ final class WorkflowPanelForm {
                 "invocationChoice", INVOCATION_MANUAL, "actorPolicy", JSONObject.of("mode", MODE_NONE));
 
         JSONArray contractFields = new JSONArray();
-        for (String name : CONTRACT_FIELDS) contractFields.add(textField(name, name));
+        for (String name : CONTRACT_FIELDS) {
+            contractFields.add("className".equals(name)
+                    ? textField(name, name, RUN_CLASS_NAME_MAX_LENGTH)
+                    : textField(name, name));
+        }
         contractFields.add(field("statusOpen", PanelFormFields.stringArray(), optional(statusOpenSchema())));
         JSONObject contract = PanelFormFields.object(contractFields,
                 JSONObject.of("className", "", "statusOpen", new JSONArray()));
 
         return JSONArray.of(
-                field("name", "name", PanelFormFields.text(false, text("namePlaceholder")), nonemptyText(),
-                        true, null, false),
+                field("name", "name", PanelFormFields.text(false, text("namePlaceholder")),
+                        nonemptyText(NAME_MAX_LENGTH), true, null, false),
                 field("description", multiline(2), optional(nullableType("string"))),
                 field("runContract", contract, optional(nullable(contractSchema(
-                        nullableType("string"), "#/anyOf/1/anyOf/0/properties/className")))),
+                        nullableStringWithMax(RUN_CLASS_NAME_MAX_LENGTH), "#/anyOf/1/anyOf/0/properties/className")))),
                 field("steps", PanelFormFields.objectArray(itemFields, defaultStep, null),
                         stepsSchema(nullableType("string"), "#/items/properties/name")));
     }
@@ -236,6 +242,20 @@ final class WorkflowPanelForm {
 
     private JSONObject textField(String name, String label) {
         return field(name, label, PanelFormFields.text(false), optional(nullableType("string")), false, null, false);
+    }
+
+    private JSONObject textField(String name, String label, int maxLength) {
+        return field(name, label, PanelFormFields.text(false),
+                optional(nullableStringWithMax(maxLength)), false, null, false);
+    }
+
+    public static void requireValidLengths(Workflow workflow, String lang, LangService langService) {
+        if (workflow == null) return;
+        PanelFormFields.requireMaxLength(
+                workflow.getName(), NAME_MAX_LENGTH, "WORKFLOW_NAME_TOO_LONG", "/name", langService, lang);
+        PanelFormFields.requireMaxLength(
+                workflow.getRunClassName(), RUN_CLASS_NAME_MAX_LENGTH,
+                "WORKFLOW_RUN_CLASS_NAME_TOO_LONG", "/runContract/className", langService, lang);
     }
 
     private JSONObject field(String name, JSONObject control, JSONObject valueSchema) {
@@ -329,10 +349,10 @@ final class WorkflowPanelForm {
         JSONObject steps = stepsSchema(ref(descriptionRef), descriptionRef);
         steps.put("default", new JSONArray());
         JSONObject properties = JSONObject.of(
-                "name", nonemptyText(),
+                "name", nonemptyText(NAME_MAX_LENGTH),
                 "description", nullableType("string"),
-                "runClassName", ref(descriptionRef),
-                "runContract", nullable(contractSchema(ref(descriptionRef), descriptionRef)),
+                "runClassName", nullableStringWithMax(RUN_CLASS_NAME_MAX_LENGTH),
+                "runContract", nullable(contractSchema(nullableStringWithMax(RUN_CLASS_NAME_MAX_LENGTH), descriptionRef)),
                 "temporary", nullableType("boolean"),
                 "caseFormSchema", nullable(jsonObjectSchema("#/properties/caseFormSchema/anyOf/0/additionalProperties")),
                 "id", nonemptyText(),
@@ -391,6 +411,14 @@ final class WorkflowPanelForm {
 
     private static JSONObject nonemptyText() {
         return JSONObject.of("type", "string", "minLength", 1);
+    }
+
+    private static JSONObject nonemptyText(int maxLength) {
+        return JSONObject.of("type", "string", "minLength", 1, "maxLength", maxLength);
+    }
+
+    private static JSONObject nullableStringWithMax(int maxLength) {
+        return JSONObject.of("type", JSONArray.of("string", "null"), "maxLength", maxLength);
     }
 
     private static JSONObject nullableType(String type) {

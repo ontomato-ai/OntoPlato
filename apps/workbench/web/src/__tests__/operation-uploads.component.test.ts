@@ -5,6 +5,7 @@ import type { PanelOwnerOperationDescriptor } from "@ontomato/contracts/panel-op
 import type { PanelUploadReceipt } from "@ontomato/contracts/panel-upload";
 import {
   buildOperationInput,
+  operationInputDescription,
   operationInputFields,
   wrapActionOperationInput,
 } from "@ontomato/panel-runtime/core/operation-input-schema";
@@ -114,6 +115,143 @@ describe("operation upload schema & shared staging", () => {
       ok: true,
       value: { sample: "o-1", parameters: "{}", files: { doc } },
     });
+  });
+
+  it("extracts nested typed /parameters/* fields, root purpose description, and collapsible sample for actions.trial", () => {
+    const trialSchema = {
+      type: "object",
+      description: "Run this action once in an isolated sandbox without changing real data.",
+      required: ["parameters"],
+      properties: {
+        parameters: {
+          type: "object",
+          required: ["order_id", "count", "tags"],
+          properties: {
+            order_id: { type: "string", title: "order_id", description: "Target order ID" },
+            count: { type: "number", title: "count", description: "Batch size" },
+            tags: { type: "array", items: { type: "string" }, title: "tags" },
+          },
+        },
+        files: {
+          type: "object",
+          properties: {
+            doc: { title: "doc", description: "Source PDF" },
+          },
+        },
+        sample: {
+          type: "string",
+          format: "textarea",
+          contentMediaType: "application/json",
+          title: "Custom sample data (JSON)",
+          description: "Provide sample records if needed.",
+          "x-collapsible": true,
+        },
+      },
+    };
+    const uploads = [{ input: "/files/doc", maxBytes: 1024 * 1024 }];
+    expect(operationInputDescription(trialSchema)).toBe(
+      "Run this action once in an isolated sandbox without changing real data.",
+    );
+
+    const fields = operationInputFields(trialSchema, new Set(), [], uploads);
+    expect(fields.map(field => ({
+      name: field.name,
+      kind: field.kind,
+      required: field.required,
+      collapsible: field.collapsible ?? false,
+      inputPointer: field.inputPointer,
+    }))).toEqual([
+      { name: "/parameters/order_id", kind: "text", required: true, collapsible: false, inputPointer: "/parameters/order_id" },
+      { name: "/parameters/count", kind: "number", required: true, collapsible: false, inputPointer: "/parameters/count" },
+      { name: "/parameters/tags", kind: "string-array", required: true, collapsible: false, inputPointer: "/parameters/tags" },
+      { name: "/files/doc", kind: "file", required: false, collapsible: false, inputPointer: "/files/doc" },
+      { name: "sample", kind: "json-object", required: false, collapsible: true, inputPointer: undefined },
+    ]);
+
+    const doc = new File(["hello"], "sample.txt", { type: "text/plain" });
+    // Blank optional collapsible sample is omitted so server defaults apply.
+    const built = buildOperationInput(fields, {
+      "/parameters/order_id": "WO-1",
+      "/parameters/count": "3.5",
+      "/parameters/tags": "urgent\nfield",
+      "/files/doc": doc,
+      sample: "",
+    });
+    expect(built).toEqual({
+      ok: true,
+      value: {
+        parameters: { order_id: "WO-1", count: 3.5, tags: ["urgent", "field"] },
+        files: { doc },
+      },
+    });
+
+    // Invalid JSON in collapsible sample produces a json-object validation issue.
+    const invalidSample = buildOperationInput(fields, {
+      "/parameters/order_id": "WO-1",
+      "/parameters/count": "3",
+      "/parameters/tags": "a",
+      "/files/doc": null,
+      sample: "{not-json",
+    });
+    expect(invalidSample.ok).toBe(false);
+    if (!invalidSample.ok) {
+      expect(invalidSample.issues).toEqual([{ kind: "json-object", field: fields[4]! }]);
+    }
+  });
+});
+
+describe("OperationInputDialog purpose intro and collapsible fields", () => {
+  it("renders root purpose text, keeps x-collapsible fields collapsed by default, and auto-expands on validation error", async () => {
+    const trialSchema = {
+      type: "object",
+      description: "Run this action once in an isolated sandbox without changing real data.",
+      properties: {
+        sample: {
+          type: "string",
+          format: "textarea",
+          contentMediaType: "application/json",
+          title: "Custom sample data (JSON)",
+          description: "Provide sample records here.",
+          "x-collapsible": true,
+        },
+      },
+    };
+    const fields = operationInputFields(trialSchema);
+    const wrapper = mount(OperationInputDialog, {
+      props: {
+        modelValue: true,
+        title: "Run sandbox trial",
+        description: operationInputDescription(trialSchema),
+        fields,
+      },
+      global: {
+        plugins: [workbenchI18n()],
+        stubs: {
+          ElDialog: {
+            props: ["modelValue", "title"],
+            template: "<div v-if='modelValue' class='stub-dialog'><slot /><slot name='footer' /></div>",
+          },
+        },
+      },
+    });
+
+    expect(wrapper.find(".sdk-operation-input-intro").text()).toBe(
+      "Run this action once in an isolated sandbox without changing real data.",
+    );
+    const toggle = wrapper.get(".sdk-operation-input-collapsible-toggle");
+    expect(toggle.attributes("aria-expanded")).toBe("false");
+    expect(wrapper.find("textarea").exists()).toBe(false);
+
+    // Submitting with collapsed empty sample succeeds immediately with {}.
+    const confirmBtn = wrapper.findAll("button").find(btn => btn.text().trim() === "Confirm")!;
+    await confirmBtn.trigger("click");
+    expect(wrapper.emitted("confirm")?.[0]?.[0]).toEqual({});
+
+    // Expanding reveals the textarea and help copy.
+    await toggle.trigger("click");
+    expect(toggle.attributes("aria-expanded")).toBe("true");
+    expect(wrapper.find("textarea").exists()).toBe(true);
+    expect(wrapper.find(".sdk-operation-input-help").text()).toBe("Provide sample records here.");
   });
 });
 

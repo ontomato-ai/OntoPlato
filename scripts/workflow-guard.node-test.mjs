@@ -2,10 +2,18 @@
 // credentials, and a self-hosted runner must never pick up a pull request (anyone can
 // open one and run code on it).
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import {
+  CONTRACTS_PACKAGE,
+  DEDICATED_TEST_PACKAGES,
+  SCRIPT_TEST_ONLY_PACKAGES,
+  WEB_TEST_PACKAGE,
+  catchAllPackageExclusions,
+  ciNodeTestMatrix,
+} from "./ci-node-tests.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const github = join(root, ".github");
@@ -25,6 +33,40 @@ const INTERNAL = [
   /\bGITLAB_[A-Z_]+/,
   /\bNAS_[A-Z_]+/,
 ];
+
+function parseWorkflowJobs(text) {
+  const jobsSection = text.split(/^jobs:\s*$/m)[1] ?? "";
+  const jobs = new Map();
+  let currentName = null;
+  let currentLines = [];
+  for (const line of jobsSection.split(/\r?\n/)) {
+    const match = line.match(/^ {2}([a-zA-Z0-9_-]+):\s*$/);
+    if (match) {
+      if (currentName) jobs.set(currentName, currentLines.join("\n"));
+      currentName = match[1];
+      currentLines = [];
+    } else if (currentName) {
+      currentLines.push(line);
+    }
+  }
+  if (currentName) jobs.set(currentName, currentLines.join("\n"));
+  return jobs;
+}
+
+function listWorkspacePackages() {
+  const pkgs = [];
+  for (const parent of ["packages", "apps"]) {
+    const dir = join(root, parent);
+    if (!existsSync(dir)) continue;
+    for (const name of readdirSync(dir)) {
+      const pkgPath = join(dir, name, "package.json");
+      if (existsSync(pkgPath)) {
+        pkgs.push(JSON.parse(readFileSync(pkgPath, "utf8")));
+      }
+    }
+  }
+  return pkgs;
+}
 
 test("workflow files name no internal hosts or credentials", () => {
   for (const file of files(github)) {
@@ -55,7 +97,66 @@ test("images workflow keeps BuildKit cache in a dedicated package and read-only 
   assert.match(registry, /BUILD_CACHE_REF="\$\{BUILD_CACHE_REPO\}:\$\{target\}-\$\{arch\}"/);
 });
 
-test("pr-checks workflow covers develop, release/*, and main pull requests", () => {
+test("images workflow publishes develop without waiting on checks while gating tags on tag-guard and dual-arch builds", () => {
+  const workflow = readFileSync(join(github, "workflows", "images.yml"), "utf8");
+  const jobs = parseWorkflowJobs(workflow);
+
+  assert.ok(!jobs.has("checks"), "images.yml must not run checks; post-merge checks belong in pr-checks.yml");
+  const buildJob = jobs.get("build") ?? "";
+  assert.match(buildJob, /^\s*needs:\s*\[tag-guard\]/m);
+  assert.match(buildJob, /arch:\s*amd64/);
+  assert.match(buildJob, /arch:\s*arm64/);
+
+  const indexJob = jobs.get("index") ?? "";
+  assert.match(indexJob, /^\s*needs:\s*\[tag-guard,\s*build\]/m);
+  assert.doesNotMatch(indexJob, /\bchecks\b/, "index must not wait on checks");
+  assert.match(indexJob, /github\.ref_type == 'tag' && needs\.tag-guard\.result == 'success' && needs\.tag-guard\.outputs\.publish == 'true'/);
+});
+
+test("pr-checks workflow covers required branches and exposes the aggregate checks gate", () => {
   const workflow = readFileSync(join(github, "workflows", "pr-checks.yml"), "utf8");
-  assert.match(workflow, /branches:\s*\["develop",\s*"release\/\*",\s*"main"\]/);
+  assert.match(workflow, /pull_request:\s*\n\s*branches:\s*\["develop",\s*"release\/\*",\s*"main"\]/);
+  assert.match(workflow, /push:\s*\n\s*branches:\s*\["develop"\]/);
+
+  const jobs = parseWorkflowJobs(workflow);
+  const checksGate = jobs.get("checks");
+  assert.ok(checksGate, "pr-checks.yml must keep the aggregate 'checks' gate required by branch protection");
+  assert.match(checksGate, /^\s*if:\s*always\(\)/m);
+  assert.match(checksGate, /^\s*needs:\s*\[[^\]]+\]/m);
+});
+
+test("CI node test shards cover every workspace test package without silent gaps", () => {
+  const workspacePkgs = listWorkspacePackages();
+  const matrix = ciNodeTestMatrix();
+  const phases = new Set(matrix.map((entry) => entry.phase));
+
+  // Union of packages covered by CI shards:
+  // 1. packages phase: contracts + all workspace packages not in catchAllPackageExclusions(true)
+  // 2. dedicated package phases: DEDICATED_TEST_PACKAGES
+  // 3. web phase: WEB_TEST_PACKAGE (test:web)
+  // 4. script-tests: SCRIPT_TEST_ONLY_PACKAGES
+  const excludedFromCatchAll = new Set(catchAllPackageExclusions(true));
+  const coveredTestPkgs = new Set([
+    ...(phases.has("packages") ? [CONTRACTS_PACKAGE] : []),
+    ...SCRIPT_TEST_ONLY_PACKAGES,
+  ]);
+  for (const pkg of DEDICATED_TEST_PACKAGES) {
+    assert.ok(phases.has(pkg), `Dedicated test package '${pkg}' missing from ciNodeTestMatrix()`);
+    coveredTestPkgs.add(pkg);
+  }
+  for (const pkg of workspacePkgs) {
+    if (pkg.scripts?.test && !excludedFromCatchAll.has(pkg.name) && phases.has("packages")) {
+      coveredTestPkgs.add(pkg.name);
+    }
+  }
+
+  for (const pkg of workspacePkgs) {
+    if (pkg.scripts?.test) {
+      assert.ok(coveredTestPkgs.has(pkg.name), `Workspace package '${pkg.name}' has a test script not covered by CI shards`);
+    }
+    if (pkg.scripts?.["test:web"]) {
+      assert.equal(pkg.name, WEB_TEST_PACKAGE, `Unexpected package '${pkg.name}' declaring test:web`);
+      assert.ok(phases.has("web"), "Web test shard missing from ciNodeTestMatrix()");
+    }
+  }
 });

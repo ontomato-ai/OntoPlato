@@ -285,6 +285,7 @@ public class WorkflowController {
         try {
             User user = SystemUtils.getCurUser();
             Workflow workflow = parse(param);
+            WorkflowPanelForm.requireValidLengths(workflow, LocaleContextHolder.getLocale().toLanguageTag(), langService);
             workflow.setDomainId(user.getDomainId());
             // The author comes from the request context, not the body. The DAO keeps the first value, so
             // editing a draft later does not reassign authorship.
@@ -292,6 +293,8 @@ public class WorkflowController {
             Workflow saved = workflowService.save(workflow);
             ret.put("success", true);
             ret.put("data", render(saved));
+        } catch (OwnerRefusal e) {
+            e.writeTo(ret);
         } catch (IllegalArgumentException e) {
             log.error(e.getMessage(), e);
             ret.put("success", false);

@@ -161,7 +161,10 @@ final class BusinessKnowledgePanelOperations {
     }
 
     static JSONObject writeReceipt(JSONObject reply, String code) {
-        if (!reply.getBooleanValue("success")) return reply.fluentPut("code", code);
+        if (!reply.getBooleanValue("success")) {
+            reply.putIfAbsent("code", code);
+            return reply;
+        }
         reply.putIfAbsent("data", of());
         return reply;
     }

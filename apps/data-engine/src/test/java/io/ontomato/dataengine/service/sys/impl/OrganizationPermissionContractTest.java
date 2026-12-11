@@ -12,6 +12,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 import io.ontomato.dataengine.core.exception.ServiceException;
+import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.dao.sys.*;
 import io.ontomato.dataengine.service.sys.OrganizationSvc.GrantDraft;
 import io.ontomato.dataengine.service.sys.OrganizationSvc.GrantRecipient;
@@ -171,7 +172,7 @@ class OrganizationPermissionContractTest {
                 () -> new GrantDraft(null, members("bSales"), Set.of(), Set.of(subtree("sales"))),
                 () -> new GrantDraft(before.original(), before.recipient(), Set.of(), Set.of(positionScope("unknown"))));
         for (Supplier<GrantDraft> draft : foreign) {
-            assertThrows(ServiceException.class, () -> w.organization.saveGrant(draft.get(), "A"));
+            assertThrows(OwnerRefusal.class, () -> w.organization.saveGrant(draft.get(), "A"));
             assertEquals(stored, Set.copyOf(w.scopes.records()));
         }
     }
@@ -256,7 +257,7 @@ class OrganizationPermissionContractTest {
         // Roles alone, without shared data, are a valid grant; nothing at all is not.
         w.grantTo(holders(head), Set.of("vip"));
         assertEquals(Set.of("hq", "VIP"), rows(w, "boss"));
-        assertThrows(ServiceException.class, () -> w.organization.saveGrant(
+        assertThrows(OwnerRefusal.class, () -> w.organization.saveGrant(
                 new GrantDraft(holders(head), holders(head), Set.of(), Set.of()), "A"));
     }
 
@@ -270,13 +271,17 @@ class OrganizationPermissionContractTest {
         for (GrantDraft draft : List.of(
                 new GrantDraft(null, holders(head), Set.of(), Set.of(subtree("east"))),
                 new GrantDraft(members("east"), holders(head), Set.of(), Set.of(subtree("east"))),
-                new GrantDraft(holders(head), holders(w.positionId("Deputy head")), Set.of(), Set.of(subtree("east"))),
+                new GrantDraft(holders(head), holders(w.positionId("Deputy head")), Set.of(), Set.of(subtree("east"))))) {
+            assertThrows(OwnerRefusal.class, () -> w.organization.saveGrant(draft, "A"), draft.toString());
+            assertEquals(stored, Set.copyOf(w.scopes.records()), draft.toString());
+        }
+        for (GrantDraft draft : List.of(
                 new GrantDraft(holders(head), holders(head), null, Set.of(subtree("east"))),
                 new GrantDraft(holders(head), holders(head), Set.of(), null))) {
             assertThrows(ServiceException.class, () -> w.organization.saveGrant(draft, "A"), draft.toString());
             assertEquals(stored, Set.copyOf(w.scopes.records()), draft.toString());
         }
-        assertThrows(ServiceException.class, () -> w.organization.deleteGrant(members("east"), "A"));
+        assertThrows(OwnerRefusal.class, () -> w.organization.deleteGrant(members("east"), "A"));
     }
 
     @Test
@@ -288,7 +293,7 @@ class OrganizationPermissionContractTest {
         w.grantTo(members("sales"), Set.of(), organizationOnly("empty"), positionScope(emptyLead), positionScope(clerk));
         w.organization.savePosition(new PositionDraft(clerk, "sales", "Clerk", "", Set.of()), "A");
         // Independent position deletion still refuses while referenced by another grant.
-        assertThrows(ServiceException.class, () -> w.organization.deletePosition(clerk, "A"));
+        assertThrows(OwnerRefusal.class, () -> w.organization.deletePosition(clerk, "A"));
 
         // Deleting an organization cascades its positions and clears external scopes referencing them without leaving dangling scopes.
         w.organization.deleteOrgUnit("empty", "A");
@@ -300,7 +305,7 @@ class OrganizationPermissionContractTest {
         w.organization.deletePosition(clerk, "A");
 
         // A member scope may only name a current member of that organization.
-        assertThrows(ServiceException.class, () -> w.grantTo(members("sales"), Set.of(), member("sales", "emp2")));
+        assertThrows(OwnerRefusal.class, () -> w.grantTo(members("sales"), Set.of(), member("sales", "emp2")));
     }
 
     @Test
@@ -314,12 +319,12 @@ class OrganizationPermissionContractTest {
         Set<SysOrgGrantScope> scopes = Set.copyOf(w.scopes.records());
 
         // Still held by boss.
-        assertThrows(ServiceException.class, () -> w.organization.deletePosition(head, "A"));
+        assertThrows(OwnerRefusal.class, () -> w.organization.deletePosition(head, "A"));
         w.organization.savePosition(new PositionDraft(head, "sales", "Head", "", Set.of()), "A");
         // Still named by the deputy's grant.
         w.grantTo(holders(deputy), Set.of(), subtree("sales"), positionScope(head));
         Set<SysOrgGrantScope> shared = Set.copyOf(w.scopes.records());
-        assertThrows(ServiceException.class, () -> w.organization.deletePosition(head, "A"));
+        assertThrows(OwnerRefusal.class, () -> w.organization.deletePosition(head, "A"));
         assertEquals(roles, Set.copyOf(w.grants.records()));
         assertEquals(shared, Set.copyOf(w.scopes.records()));
 
@@ -336,7 +341,7 @@ class OrganizationPermissionContractTest {
     void membershipsAreEqualAndLeavingOneKeepsTheOthers() throws Exception {
         OrganizationWorld w = OrganizationWorld.staffed();
         w.join("boss", "ops");
-        assertThrows(ServiceException.class, () -> w.join("bUser", "sales"));
+        assertThrows(OwnerRefusal.class, () -> w.join("bUser", "sales"));
         String opsLead = w.position("ops", "Ops lead", Set.of("boss"));
         // Joining again keeps the one membership and the positions held there.
         w.join("boss", "ops");
@@ -361,16 +366,16 @@ class OrganizationPermissionContractTest {
         w.organization.removeMembership("boss", "ops", "A");
         assertTrue(w.memberships.records().stream().noneMatch(m -> m.getUserId().equals("boss")));
         assertTrue(w.assignments.records().stream().noneMatch(a -> a.getUserId().equals("boss")));
-        assertThrows(ServiceException.class, () -> w.organization.removeMembership("boss", "ops", "A"));
+        assertThrows(OwnerRefusal.class, () -> w.organization.removeMembership("boss", "ops", "A"));
     }
 
     @Test
     void assigneesMustAlreadyBelongToThePositionsOrganization() throws Exception {
         OrganizationWorld w = OrganizationWorld.staffed();
-        assertThrows(ServiceException.class, () -> w.position("sales", "Analyst", Set.of("opsEmp")));
-        assertThrows(ServiceException.class, () -> w.position("sales", "Analyst", Set.of("bUser")));
+        assertThrows(OwnerRefusal.class, () -> w.position("sales", "Analyst", Set.of("opsEmp")));
+        assertThrows(OwnerRefusal.class, () -> w.position("sales", "Analyst", Set.of("bUser")));
         // emp2 belongs to the descendant East only, which is not membership of Sales itself.
-        assertThrows(ServiceException.class, () -> w.position("sales", "Analyst", Set.of("emp2")));
+        assertThrows(OwnerRefusal.class, () -> w.position("sales", "Analyst", Set.of("emp2")));
         assertTrue(w.positions.records().stream().noneMatch(p -> p.getName().equals("Analyst")));
 
         w.join("opsEmp", "sales");
@@ -379,7 +384,7 @@ class OrganizationPermissionContractTest {
         assertTrue(w.view("opsEmp").effectiveRoles().stream().anyMatch(role -> "vip".equals(role.getId())));
 
         // Every save checks every holder, the ones already assigned included.
-        assertThrows(ServiceException.class, () -> w.organization.savePosition(
+        assertThrows(OwnerRefusal.class, () -> w.organization.savePosition(
                 new PositionDraft(analyst, "sales", "Analyst", "", Set.of("opsEmp", "emp2")), "A"));
         w.organization.savePosition(new PositionDraft(analyst, "sales", "Analyst", "", Set.of()), "A");
         assertTrue(w.assignments.records().stream().noneMatch(a -> a.getPositionId().equals(analyst)));

@@ -5,12 +5,12 @@ import { ActionTooltip } from "@ontomato/foundation-ui/overlay";
 import type { AgentSkillShortcut } from "@ontomato/contracts/agent-host";
 import { USER_ATTACHMENT_IMAGE_TYPES, isUserAttachmentImage } from "@ontomato/contracts/user-attachments";
 import type { ShellLabels } from "../types";
-import { pastedImageFile, type AttachmentTray } from "../composer-attachments";
+import { pastedImageFile, type AttachmentTray, type PendingAttachment } from "../composer-attachments";
 import { formatSize } from "../artifacts";
 import { artifactIcon } from "../icons";
 import type { ComposerEntry } from "../page-composer-entry";
-import { resolveShortcutPrompt } from "../shortcuts";
 import { useComposerCollapsed } from "../composer-collapsed";
+import AttachmentThumbnail from "./AttachmentThumbnail.vue";
 import {
   clampComposerFloatPosition,
   composerFloatArea,
@@ -45,9 +45,10 @@ import {
  * beside the send button then, which shows once there is something to send. Only a message still on its way (`sending`)
  * holds the next one back, and the box keeps its text until it can go.
  *
- * Given a `tray`, the box takes files and images for the message: from its attach button, pasted, or dropped on it. They
- * show as cards above the input until the message goes; what the agent cannot use, or what is over the limits, is refused
- * as it is picked, with the reason. Whoever sends the message uploads them and clears the tray.
+ * Given a `tray`, the box takes files and images for the message: from its attach button, pasted, or dropped on it. Images
+ * show as square thumbnails matching sent messages and other files as cards above the input until the message goes; what the
+ * agent cannot use, or what is over the limits, is refused as it is picked, with the reason. Whoever sends the message
+ * uploads them and clears the tray.
  */
 const props = defineProps<{
   busy: boolean;
@@ -65,8 +66,6 @@ const props = defineProps<{
   tray?: AttachmentTray;
   /** Shortcuts declared by the current agent's skills; absent or empty hides the menu. */
   shortcuts?: readonly AgentSkillShortcut[];
-  /** Latest report path in the conversation, substituted into shortcut prompts when referenced. */
-  latestReportPath?: string | null;
   /**
    * A panel's conversation entry asking this box to show (design U18): it opens, takes the entry's text when there is
    * one, and waits for the reader to send. Each new `seq` is one request.
@@ -448,6 +447,10 @@ const notices = computed(() => {
   const refused = current.tray.refusals.map((refusal) => current.labels.refused[refusal.reason](refusal.name));
   return attachNotice.value && attachOff.value ? [current.labels.unavailable, ...refused] : refused;
 });
+const isImageThumbnail = (item: PendingAttachment) => item.image && Boolean(item.preview);
+const showImageAsFileHint = computed(() =>
+  Boolean(attach.value && attachSupport.value && !attachSupport.value.images && attach.value.tray.items.some((item) => item.image)),
+);
 
 function openPicker() {
   if (props.disabled) return;
@@ -547,14 +550,14 @@ function closeShortcutMenu(restoreFocus = false) {
 }
 
 function applyShortcut(shortcut: AgentSkillShortcut) {
-  const resolved = resolveShortcutPrompt(shortcut, props.latestReportPath);
+  const prompt = shortcut.prompt;
   closeShortcutMenu(false);
-  setText(resolved);
+  setText(prompt);
   void nextTick(() => {
     const el = input.value;
     if (!el) return;
     el.focus();
-    el.setSelectionRange(resolved.length, resolved.length);
+    el.setSelectionRange(prompt.length, prompt.length);
   });
 }
 
@@ -610,22 +613,41 @@ defineExpose({ focus: () => input.value?.focus() });
     </div>
     <div v-if="attach && (attach.tray.items.length || notices.length)" class="composer-attachments">
       <ul v-if="attach.tray.items.length" class="attachment-cards">
-        <li v-for="item in attach.tray.items" :key="item.id" class="attachment-card" :class="item.status">
-          <img v-if="item.preview" :src="item.preview" alt="" class="attachment-thumb">
-          <span v-else class="attachment-icon"><component :is="artifactIcon(item.name)" :size="18" aria-hidden="true" /></span>
-          <span class="attachment-text">
-            <span class="attachment-name" :title="item.name">{{ item.name }}</span>
-            <span class="attachment-meta">
-              <template v-if="item.status === 'uploading'">
-                <LoaderCircle :size="12" class="sending-spinner" aria-hidden="true" />{{ attach.labels.uploading }}
-              </template>
-              <template v-else-if="item.status === 'failed'">
-                <CircleAlert :size="12" aria-hidden="true" />{{ attach.labels.failed }}
-              </template>
-              <template v-else-if="item.image && !attachSupport?.images">{{ attach.labels.imageAsFile }}</template>
-              <template v-else>{{ formatSize(item.file.size) }}</template>
+        <li
+          v-for="item in attach.tray.items"
+          :key="item.id"
+          class="attachment-card"
+          :class="[item.status, { image: isImageThumbnail(item) }]"
+        >
+          <template v-if="isImageThumbnail(item)">
+            <AttachmentThumbnail :src="item.preview" :alt="item.name" :title="item.name">
+              <span v-if="item.status === 'uploading' || item.status === 'failed'" class="attachment-thumb-status" :class="item.status">
+                <template v-if="item.status === 'uploading'">
+                  <LoaderCircle :size="16" class="sending-spinner" aria-hidden="true" />
+                  <span class="sr-only">{{ attach.labels.uploading }}</span>
+                </template>
+                <template v-else>
+                  <CircleAlert :size="14" aria-hidden="true" />
+                  <span>{{ attach.labels.failed }}</span>
+                </template>
+              </span>
+            </AttachmentThumbnail>
+          </template>
+          <template v-else>
+            <span class="attachment-icon"><component :is="artifactIcon(item.name)" :size="18" aria-hidden="true" /></span>
+            <span class="attachment-text">
+              <span class="attachment-name" :title="item.name">{{ item.name }}</span>
+              <span class="attachment-meta">
+                <template v-if="item.status === 'uploading'">
+                  <LoaderCircle :size="12" class="sending-spinner" aria-hidden="true" />{{ attach.labels.uploading }}
+                </template>
+                <template v-else-if="item.status === 'failed'">
+                  <CircleAlert :size="12" aria-hidden="true" />{{ attach.labels.failed }}
+                </template>
+                <template v-else>{{ formatSize(item.file.size) }}</template>
+              </span>
             </span>
-          </span>
+          </template>
           <button
             type="button"
             class="attachment-remove"
@@ -638,6 +660,9 @@ defineExpose({ focus: () => input.value?.focus() });
           </button>
         </li>
       </ul>
+      <p v-if="showImageAsFileHint" class="attachment-hint">
+        <CircleAlert :size="13" aria-hidden="true" />{{ attach.labels.imageAsFile }}
+      </p>
       <p v-for="notice in notices" :key="notice" class="attachment-notice" role="alert">
         <CircleAlert :size="13" aria-hidden="true" />{{ notice }}
       </p>
@@ -759,6 +784,7 @@ defineExpose({ focus: () => input.value?.focus() });
 .attachment-cards {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-start;
   gap: var(--spacing-xs);
   margin: 0;
   padding: 0;
@@ -777,19 +803,49 @@ defineExpose({ focus: () => input.value?.focus() });
   background: var(--el-fill-color-lighter);
 }
 .attachment-card.failed { border-color: var(--el-color-danger); }
-.attachment-thumb,
+.attachment-card.image {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.attachment-card.image.failed {
+  --attachment-thumbnail-border: var(--el-color-danger);
+}
 .attachment-icon {
   flex-shrink: 0;
   width: 36px;
   height: 36px;
   border-radius: var(--radius-sm);
-}
-.attachment-thumb { object-fit: cover; }
-.attachment-icon {
   display: grid;
   place-items: center;
   background: var(--el-fill-color);
   color: var(--el-text-color-secondary);
+}
+.attachment-thumb-status {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 20px 6px 6px;
+  background: rgba(15, 23, 42, 0.56);
+  color: #fff;
+  font-size: var(--text-xs);
+  line-height: 1.25;
+  text-align: center;
+}
+.attachment-thumb-status.failed {
+  background: color-mix(in srgb, var(--el-color-danger) 76%, rgba(15, 23, 42, 0.45));
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .attachment-text {
   display: flex;
@@ -831,7 +887,32 @@ defineExpose({ focus: () => input.value?.focus() });
   cursor: pointer;
 }
 .attachment-remove:hover:not(:disabled) { background: var(--el-fill-color); }
+.attachment-remove:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 1px;
+}
 .attachment-remove:disabled { cursor: default; opacity: 0.4; }
+.attachment-card.image .attachment-remove {
+  top: 4px;
+  right: 4px;
+  z-index: 1;
+  width: 20px;
+  height: 20px;
+  background: rgba(15, 23, 42, 0.64);
+  color: #fff;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+.attachment-card.image .attachment-remove:hover:not(:disabled) {
+  background: rgba(15, 23, 42, 0.84);
+}
+.attachment-hint {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  color: var(--el-text-color-secondary);
+  font-size: var(--text-xs);
+}
 .attachment-notice {
   display: flex;
   align-items: center;

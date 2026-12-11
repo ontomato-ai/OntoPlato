@@ -2890,5 +2890,41 @@
   {
     "key": "CoreAssetReferences.objectDetailLabel",
     "value": "Objektdetail-Konfiguration · {panel}"
+  },
+  {
+    "key": "PanelForm.error.valueTooLong",
+    "value": "Darf höchstens {max} Zeichen enthalten."
+  },
+  {
+    "key": "Action.trialMissingSampleData",
+    "value": "In der Sandbox fehlen Beispieldaten für den Objekttyp „{0}“. Klappen Sie im Testformular „Benutzerdefinierte Beispieldaten (JSON)“ auf, fügen Sie einige Beispieldatensätze hinzu und versuchen Sie es erneut."
+  },
+  {
+    "key": "Action.trialMissingSampleDataGeneric",
+    "value": "In der Sandbox fehlen Beispieldaten für die von dieser Aktion verwendeten Objekte. Klappen Sie im Testformular „Benutzerdefinierte Beispieldaten (JSON)“ auf, fügen Sie Beispieldatensätze hinzu und versuchen Sie es erneut."
+  },
+  {
+    "key": "panels.action.trial.fields.output",
+    "value": "Rückgabewert"
+  },
+  {
+    "key": "panels.action.trial.fields.technicalDetail",
+    "value": "Technische Details"
+  },
+  {
+    "key": "panels.action.trial.completedNoOutput",
+    "value": "Aktion ohne zusätzlichen Rückgabewert abgeschlossen."
+  },
+  {
+    "key": "panels.action.trial.outputRowCount",
+    "value": "{0} Einträge zurückgegeben (technische Details aufklappen, um sie anzusehen)."
+  },
+  {
+    "key": "panels.action.trial.executionFailed",
+    "value": "Ausführung des Sandbox-Tests fehlgeschlagen (Fehlercode: ACTION_TRIAL_EXECUTION_FAILED). Klappen Sie unten die technischen Details für die ursprüngliche Fehlermeldung auf."
+  },
+  {
+    "key": "panels.action.trial.technicalDetailToggle",
+    "value": "Rohe technische Details anzeigen"
   }
 ]

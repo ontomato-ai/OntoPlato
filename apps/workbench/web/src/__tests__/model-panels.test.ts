@@ -1037,15 +1037,22 @@ describe("built-in model panels", () => {
       ["running", "refusal", "VECTOR_REBUILD_PAUSE_FAILED", "No vector rebuild is running"],
       ["pending", "failure", "VECTOR_REBUILD_FAILED", "Unable to start vector rebuild"],
       ["running", "failure", "VECTOR_REBUILD_PAUSE_FAILED", "Unable to pause vector rebuild"],
-    ] as const)("says no success when the owner answers a %s press with a %s, only its reason beside the button", async (status, kind, code, message) => {
+    ] as const)("says no success when the owner answers a %s press with a %s", async (status, kind, code, message) => {
       const { button, dispatched } = await openVectorSection("en", status, () => ({ kind, code, message }));
       await vi.waitFor(() => expect(button().disabled).toBe(false));
       const toasts = watchToasts();
       button().click();
-      await vi.waitFor(() => expect(document.querySelector(".mu-vector-actions [role='alert']")?.textContent?.trim()).toBe(message));
-      await new Promise((settle) => setTimeout(settle, 50));
-      toasts.stop();
-      expect(toasts.seen()).toEqual([]);
+      if (kind === "refusal") {
+        await vi.waitFor(() => expect(toasts.seen()).toEqual([{ text: message, tone: "error", repeated: false }]));
+        await new Promise((settle) => setTimeout(settle, 50));
+        toasts.stop();
+        expect(document.querySelector(".mu-vector-actions [role='alert']")).toBeNull();
+      } else {
+        await vi.waitFor(() => expect(document.querySelector(".mu-vector-actions [role='alert']")?.textContent?.trim()).toBe(message));
+        await new Promise((settle) => setTimeout(settle, 50));
+        toasts.stop();
+        expect(toasts.seen()).toEqual([]);
+      }
       expect(dispatched).toHaveLength(1);
     });
 

@@ -1,8 +1,15 @@
+/** Shared logical side length (px) for image attachment thumbnails in both the composer and sent messages. */
+export const ATTACHMENT_THUMBNAIL_SIZE = 96;
+
 /**
  * A square cover thumbnail of an image, rendered with enough backing pixels for the screen's pixel ratio. Drawing it
  * once keeps the small card sharp without sending or keeping a second copy of the source image.
  */
-export async function renderImageThumbnail(source: Blob, size: number, pixelRatio = window.devicePixelRatio || 1): Promise<Blob> {
+export async function renderImageThumbnail(
+  source: Blob,
+  size = ATTACHMENT_THUMBNAIL_SIZE,
+  pixelRatio = window.devicePixelRatio || 1,
+): Promise<Blob> {
   const bitmap = await createImageBitmap(source);
   try {
     const side = Math.max(1, Math.round(size * pixelRatio));

@@ -10,7 +10,9 @@ name: Images
 # One checkout at repository root.
 # Steps live in scripts/registry.sh; this file only decides when and where they run.
 #
-# Checks and builds run side by side; nothing is published until both pass.
+# Post-merge checks run independently in .github/workflows/pr-checks.yml;
+# develop publishes :dev as soon as both architecture builds pass, while release/RC tags
+# publish after tag-guard and both architecture builds pass.
 # Runs of one ref queue behind each other: the running one finishes, and only the
 # newest pending run is kept, so an older commit never overwrites a newer dev image.
 
@@ -32,10 +34,6 @@ env:
   REGISTRY: ghcr.io/ontomato-ai
 
 jobs:
-  checks:
-    if: github.ref_type == 'branch' && !startsWith(github.ref_name, 'ci/') && vars.IMAGES_AUTO_BUILD != 'false'
-    uses: ./.github/workflows/pr-checks.yml
-
   # Release/RC tags must match vX.Y.Z (on main) or vX.Y.Z-rc.N (on release/*)
   # and their public docs must not link to develop. Other v* tags skip publishing.
   tag-guard:
@@ -123,8 +121,8 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
   index:
-    needs: [checks, tag-guard, build]
-    if: ${{ !cancelled() && needs.build.result == 'success' && (github.ref == 'refs/heads/develop' || (github.ref_type == 'tag' && needs.tag-guard.outputs.publish == 'true') || startsWith(github.ref, 'refs/heads/ci/')) && (github.ref_type == 'tag' || startsWith(github.ref, 'refs/heads/ci/') || needs.checks.result == 'success') }}
+    needs: [tag-guard, build]
+    if: ${{ !cancelled() && needs.build.result == 'success' && (github.ref == 'refs/heads/develop' || (github.ref_type == 'tag' && needs.tag-guard.result == 'success' && needs.tag-guard.outputs.publish == 'true') || startsWith(github.ref, 'refs/heads/ci/')) }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5

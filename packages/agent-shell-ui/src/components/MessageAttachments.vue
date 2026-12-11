@@ -5,8 +5,9 @@ import { fileName, formatSize } from "../artifacts";
 import { artifactReferenceKey, openArtifactForReference } from "../artifact-trail";
 import { shellContextKey } from "../context";
 import { artifactIcon } from "../icons";
-import { renderImageThumbnail } from "../image-thumbnail";
+import { ATTACHMENT_THUMBNAIL_SIZE, renderImageThumbnail } from "../image-thumbnail";
 import type { SentAttachment } from "../view";
+import AttachmentThumbnail from "./AttachmentThumbnail.vue";
 
 /**
  * The files a message of the reader's carried, above its text: an image as its thumbnail, any other file as a card with
@@ -24,7 +25,7 @@ watch(() => props.files, (files) => {
     thumbnails[artifact.path] = "";
     void shell.readArtifact(artifact).then(async (blob) => {
       try {
-        thumbnails[artifact.path] = URL.createObjectURL(await renderImageThumbnail(blob, 96));
+        thumbnails[artifact.path] = URL.createObjectURL(await renderImageThumbnail(blob, ATTACHMENT_THUMBNAIL_SIZE));
       } catch {
         delete thumbnails[artifact.path];
       }
@@ -50,9 +51,11 @@ function open(file: SentAttachment) {
         :aria-pressed="shell.openArtifactKey.value === key(file)"
         @click="open(file)"
       >
-        <template v-if="isUserAttachmentImage(file.artifact.mediaType)">
-          <img v-if="thumbnails[file.artifact.path]" :src="thumbnails[file.artifact.path]" :alt="file.name">
-        </template>
+        <AttachmentThumbnail
+          v-if="isUserAttachmentImage(file.artifact.mediaType)"
+          :src="thumbnails[file.artifact.path]"
+          :alt="file.name"
+        />
         <template v-else>
           <span class="message-attachment-icon"><component :is="artifactIcon(file.artifact.path)" :size="18" aria-hidden="true" /></span>
           <span class="message-attachment-text">
@@ -100,16 +103,14 @@ function open(file: SentAttachment) {
   outline-offset: 2px;
 }
 .message-attachment.image {
-  width: 96px;
-  height: 96px;
   padding: 0;
-  overflow: hidden;
-  background: var(--el-fill-color-light);
+  border: 0;
+  background: transparent;
+  line-height: 0;
 }
-.message-attachment.image img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+.message-attachment.image:hover,
+.message-attachment.image.active {
+  --attachment-thumbnail-border: var(--el-color-primary);
 }
 .message-attachment-icon {
   display: grid;

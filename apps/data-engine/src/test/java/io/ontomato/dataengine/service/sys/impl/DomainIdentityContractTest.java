@@ -28,6 +28,7 @@ import io.ontomato.dataengine.controller.sys.SSOController;
 import io.ontomato.dataengine.controller.sys.UserController;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.core.exception.ServiceException;
+import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.core.utils.UserEncryptUtil;
 import io.ontomato.dataengine.dao.sys.*;
 import io.ontomato.dataengine.service.AdminService;
@@ -181,11 +182,11 @@ public class DomainIdentityContractTest {
         assertEquals("A", saved.getDomainId());
         assertEquals(0, saved.getIsAdmin());
         String originalPassword = f.userDao.getById(saved.getId()).getLoginPasswd();
-        assertThrows(ServiceException.class, () -> f.userSvc.addMember("only-b", Set.of("role-b"), "A"));
+        assertThrows(OwnerRefusal.class, () -> f.userSvc.addMember("only-b", Set.of("role-b"), "A"));
         assertNull(f.memberships.get("only-b", "A"));
         UserInfo rejected = f.userSvc.getUserInfoPage(1, 20, "New", "A").getData().getFirst();
         rejected.setUserName("Must not be written"); rejected.setRoles(List.of(f.roleDao.getById("role-b")));
-        assertThrows(ServiceException.class, () -> f.userSvc.saveOrUpdate(rejected));
+        assertThrows(OwnerRefusal.class, () -> f.userSvc.saveOrUpdate(rejected));
         assertEquals("New", f.userDao.getById(saved.getId()).getUserName());
         assertEquals(List.of("role-a"), f.roleSvc.getUserRoles(Set.of(saved.getId()), "A").get(saved.getId())
                 .stream().map(SysRole::getId).toList());
@@ -201,10 +202,10 @@ public class DomainIdentityContractTest {
                 .stream().map(SysRole::getId).toList());
         f.userSvc.resetUserPasswdByAdmin(saved.getId(), UserEncryptUtil.encrypt("changed"), "A");
         assertNotNull(f.userSvc.getUserByLoginCodeAndPassword("new-user", UserEncryptUtil.dbPasswdEnc("changed")));
-        assertThrows(ServiceException.class, () -> f.userSvc.resetUserPasswdByAdmin("only-b", UserEncryptUtil.encrypt("x"), "A"));
-        assertThrows(ServiceException.class, () -> f.userSvc.deleteByIds(Set.of("admin-a"), "A"));
-        assertThrows(ServiceException.class, () -> f.userSvc.deleteGlobalByIds(Set.of("alice")));
-        assertThrows(ServiceException.class, () -> f.userSvc.searchGlobalAccounts("alice", 1, 20));
+        assertThrows(OwnerRefusal.class, () -> f.userSvc.resetUserPasswdByAdmin("only-b", UserEncryptUtil.encrypt("x"), "A"));
+        assertThrows(OwnerRefusal.class, () -> f.userSvc.deleteByIds(Set.of("admin-a"), "A"));
+        assertThrows(OwnerRefusal.class, () -> f.userSvc.deleteGlobalByIds(Set.of("alice")));
+        assertThrows(OwnerRefusal.class, () -> f.userSvc.searchGlobalAccounts("alice", 1, 20));
         f.userSvc.deleteByIds(Set.of("alice"), "A");
         assertEquals(List.of("ob"), f.orgMembers.records().stream().map(SysOrgMembership::getId).toList());
         assertEquals(Map.of("code", List.of("b")), f.userSvc.getPermissionAttributes(Set.of("alice"), "B").get("alice"));
@@ -220,22 +221,22 @@ public class DomainIdentityContractTest {
         String aPassword = f.userDao.getById("admin-a").getLoginPasswd();
         f.login("admin-b", "B");
         assertEquals("admin-a", controller.findAccount(Map.of("loginCode", "admin-a")).getData().id());
-        assertThrows(ServiceException.class, () -> controller.addMember(
+        assertThrows(OwnerRefusal.class, () -> controller.addMember(
                 new UserController.AddMember("admin-a", Set.of("role-b"))));
-        assertThrows(ServiceException.class, () -> f.memberships.add("admin-a", "B", true));
+        assertThrows(OwnerRefusal.class, () -> f.memberships.add("admin-a", "B", true));
         assertNull(f.memberships.get("admin-a", "B"));
         assertEquals(Map.of(), f.roleSvc.getUserRoles(Set.of("admin-a"), "B"));
         UserInfo edit = SystemUtils.copy(f.userDao.getById("admin-a"), UserInfo.class);
         edit.setUserName("Cross-domain change"); edit.setDomainId("A");
         edit.setRoles(List.of(f.roleDao.getById("role-b")));
-        assertThrows(ServiceException.class, () -> controller.saveOrUpdate(null, null, edit));
-        assertThrows(ServiceException.class, () -> controller.resetUserPasswdByAdmin(null, null,
+        assertThrows(OwnerRefusal.class, () -> controller.saveOrUpdate(null, null, edit));
+        assertThrows(OwnerRefusal.class, () -> controller.resetUserPasswdByAdmin(null, null,
                 new UserController.ResetPwd("admin-a", UserEncryptUtil.encrypt("forbidden"))));
         assertEquals("admin-a", f.userDao.getById("admin-a").getUserName());
         assertEquals(aPassword, f.userDao.getById("admin-a").getLoginPasswd());
         assertEquals("A", SaTokenSession.getUserByToken(aToken).getDomainId());
         assertEquals(1, ((UserDetail) SaTokenSession.getUserByToken(aToken)).getIsAdmin());
-        assertThrows(ServiceException.class, () -> controller.addMember(
+        assertThrows(OwnerRefusal.class, () -> controller.addMember(
                 new UserController.AddMember("superAdmin", Set.of("role-b"))));
         assertNull(f.memberships.get("superAdmin", "B"));
 
@@ -280,7 +281,7 @@ public class DomainIdentityContractTest {
         f.login("alice", "A");
         assertTrue(StpUtil.hasRole("superAdmin"));
         assertEquals(0, ((UserDetail) SystemUtils.getCurUser()).getIsAdmin());
-        assertThrows(ServiceException.class, () -> f.userSvc.deleteGlobalByIds(Set.of("only-b")));
+        assertThrows(OwnerRefusal.class, () -> f.userSvc.deleteGlobalByIds(Set.of("only-b")));
         assertThrows(ServiceException.class,
                 () -> f.domainSvc.create("Denied", "", "denied", UserEncryptUtil.encrypt("denied-pw")));
         assertThrows(ServiceException.class, () -> f.domainSvc.update("A", "Denied", ""));
@@ -338,8 +339,8 @@ public class DomainIdentityContractTest {
         f.domainSvc.update("A", "Updated A", "");
         assertEquals("Updated A", ((UserDetail) SaTokenSession.getUserByToken(aToken)).getDomainName());
         f.userSvc.resetUserPasswdByAdmin("superAdmin", UserEncryptUtil.encrypt("new-password"), null);
-        assertThrows(ServiceException.class, () -> f.userSvc.deleteGlobalByIds(Set.of("superAdmin")));
-        assertThrows(ServiceException.class, () -> f.userSvc.deleteGlobalByIds(Set.of("admin-a")));
+        assertThrows(OwnerRefusal.class, () -> f.userSvc.deleteGlobalByIds(Set.of("superAdmin")));
+        assertThrows(OwnerRefusal.class, () -> f.userSvc.deleteGlobalByIds(Set.of("admin-a")));
         f.domainSvc.delete("A");
         assertNotNull(f.userDao.getById("alice")); assertNotNull(f.userDao.getById("admin-a"));
         assertNull(SaTokenSession.getUserByToken(aToken));
@@ -362,8 +363,8 @@ public class DomainIdentityContractTest {
 
         // Only the domainless superAdmin may list global accounts.
         f.login("admin-a", "A");
-        assertThrows(ServiceException.class, () -> f.userSvc.searchGlobalAccounts("", 1, 20));
-        assertThrows(ServiceException.class, () -> f.userSvc.resetUserPasswdByAdmin("only-b", UserEncryptUtil.encrypt("x"), "A"));
+        assertThrows(OwnerRefusal.class, () -> f.userSvc.searchGlobalAccounts("", 1, 20));
+        assertThrows(OwnerRefusal.class, () -> f.userSvc.resetUserPasswdByAdmin("only-b", UserEncryptUtil.encrypt("x"), "A"));
 
         f.login("superAdmin", null);
         // The keyword matches loginCode or userName; superAdmin and deleted accounts never appear.
@@ -385,8 +386,8 @@ public class DomainIdentityContractTest {
         // superAdmin resets the password of a domain's only admin; missing or deleted targets are rejected.
         f.userSvc.resetUserPasswdByAdmin("admin-a", UserEncryptUtil.encrypt("reset-by-platform"), null);
         assertNotNull(f.userSvc.getUserByLoginCodeAndPassword("admin-a", UserEncryptUtil.dbPasswdEnc("reset-by-platform")));
-        assertThrows(ServiceException.class, () -> f.userSvc.resetUserPasswdByAdmin("ghost", UserEncryptUtil.encrypt("x"), null));
-        assertThrows(ServiceException.class, () -> f.userSvc.resetUserPasswdByAdmin("zhang-gone", UserEncryptUtil.encrypt("x"), null));
+        assertThrows(OwnerRefusal.class, () -> f.userSvc.resetUserPasswdByAdmin("ghost", UserEncryptUtil.encrypt("x"), null));
+        assertThrows(OwnerRefusal.class, () -> f.userSvc.resetUserPasswdByAdmin("zhang-gone", UserEncryptUtil.encrypt("x"), null));
     }
 
     static Set<String> domainIds(List<DomainMembershipSvc.DomainOption> domains) {

@@ -1,4 +1,5 @@
 import {
+  homeBuiltAppOrderSchema,
   homeDashboardCardsSchema,
   homeDashboardsSchema,
   homeFavoritesSchema,
@@ -51,16 +52,19 @@ export const platformHomeStore = {
   /** Missing preferences are an empty selection; only a first save creates the row. */
   async preferences(
     owner: PlatformHomeOwner,
-  ): Promise<Pick<HomeState, "favorites" | "dashboardIds">> {
+  ): Promise<Pick<HomeState, "favorites" | "dashboardIds" | "builtAppOrder">> {
     const result = await db().query(
-      `SELECT favorites, dashboard_ids FROM ${table("platform_home_preferences")} WHERE domain_id=$1 AND user_id=$2`,
+      `SELECT favorites, dashboard_ids, built_app_order FROM ${table("platform_home_preferences")} WHERE domain_id=$1 AND user_id=$2`,
       [owner.domainId, owner.userId],
     );
-    if (!result.rowCount) return { favorites: [], dashboardIds: [] };
+    if (!result.rowCount) return { favorites: [], dashboardIds: [], builtAppOrder: [] };
     return {
       favorites: homeFavoritesSchema.shape.items.parse(result.rows[0].favorites),
       dashboardIds: homeDashboardsSchema.shape.ids.parse(
         result.rows[0].dashboard_ids,
+      ),
+      builtAppOrder: homeBuiltAppOrderSchema.shape.ids.parse(
+        result.rows[0].built_app_order ?? [],
       ),
     };
   },
@@ -84,6 +88,17 @@ export const platformHomeStore = {
        VALUES ($1, $2, $3::jsonb)
        ON CONFLICT (domain_id, user_id) DO UPDATE SET dashboard_ids=EXCLUDED.dashboard_ids`,
       [owner.domainId, owner.userId, JSON.stringify(dashboardIds)],
+    );
+  },
+  async saveBuiltAppOrder(
+    owner: PlatformHomeOwner,
+    builtAppOrder: HomeState["builtAppOrder"],
+  ): Promise<void> {
+    await db().query(
+      `INSERT INTO ${table("platform_home_preferences")} (domain_id, user_id, built_app_order)
+       VALUES ($1, $2, $3::jsonb)
+       ON CONFLICT (domain_id, user_id) DO UPDATE SET built_app_order=EXCLUDED.built_app_order`,
+      [owner.domainId, owner.userId, JSON.stringify(builtAppOrder)],
     );
   },
   async pinnedObjects(

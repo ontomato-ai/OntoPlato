@@ -10,6 +10,8 @@ import java.util.List;
 
 /** The owner's form description for an Action: its target, its write Function and its publication status. */
 public final class ActionForm {
+  public static final int NAME_MAX_LENGTH = 255;
+
   private ActionForm() {}
 
   private static final List<String> STATUSES =
@@ -55,11 +57,12 @@ public final class ActionForm {
     String codeReason = readOnlyReason != null ? readOnlyReason : codeReadOnlyReason;
     JSONArray fields = new JSONArray();
     fields.add(
-        PanelFormFields.field(
+        PanelFormFields.textField(
             "/name",
             text(langService, lang, "PanelForm.name"),
-            PanelFormFields.text(false),
-            PanelFormFields.schema("string"),
+            false,
+            null,
+            NAME_MAX_LENGTH,
             true,
             readOnlyReason != null,
             readOnlyReason,
@@ -91,11 +94,12 @@ public final class ActionForm {
     }
     fields.add(targetField(values, classOptions, readOnlyReason, lang, langService));
     fields.add(
-        PanelFormFields.field(
+        PanelFormFields.textField(
             "/function/name",
             text(langService, lang, "PanelForm.functionName"),
-            PanelFormFields.text(false),
-            PanelFormFields.schema("string"),
+            false,
+            null,
+            FunctionForm.NAME_MAX_LENGTH,
             true,
             readOnlyReason != null,
             readOnlyReason,
@@ -143,8 +147,14 @@ public final class ActionForm {
 
   /** The field errors of an incoming draft, empty when the owner accepts it; nothing is saved. */
   public static List<ObjectNode> fieldErrors(JSONObject values) {
+    return fieldErrors(values, null, null);
+  }
+
+  /** The field errors of an incoming draft, localized to {@code lang} when provided. */
+  public static List<ObjectNode> fieldErrors(JSONObject values, String lang, LangService langService) {
     PanelFormErrors errors = new PanelFormErrors();
-    errors.requiredString(values, "name", "/name");
+    String name = errors.requiredString(values, "name", "/name");
+    errors.maxLength(name, NAME_MAX_LENGTH, "/name", langService, lang);
     errors.optionalString(values, "description", "/description");
     Object status = values.get("status");
     if (status != null && !(status instanceof String text && isStoredStatus(text)))
@@ -156,6 +166,8 @@ public final class ActionForm {
     }
     JSONObject function = errors.requiredObject(values, "function", "/function");
     if (function != null) {
+      String functionName = errors.optionalString(function, "name", "/function/name");
+      errors.maxLength(functionName, FunctionForm.NAME_MAX_LENGTH, "/function/name", langService, lang);
       if (!Function.OPERATION_WRITE.equals(function.get("operation")))
         errors.invalidOption("/function/operation", "expected OPERATION_WRITE");
       errors.objectField(function, "returnDef", "/function/returnDef");
@@ -170,6 +182,13 @@ public final class ActionForm {
       errors.invalidObject("/function", error);
     }
     return errors.list();
+  }
+
+  public static void requireValidLengths(Action action, String lang, LangService langService) {
+    if (action == null) return;
+    PanelFormFields.requireMaxLength(
+        action.getName(), NAME_MAX_LENGTH, "ACTION_NAME_TOO_LONG", "/name", langService, lang);
+    FunctionForm.requireValidLengths(action.getFunction(), "/function", lang, langService);
   }
 
   private static JSONObject targetField(
@@ -254,7 +273,7 @@ public final class ActionForm {
   private static JSONObject save() {
     JSONObject properties = new JSONObject();
     properties.put("id", PanelFormFields.schema("string"));
-    properties.put("name", JSONObject.of("type", "string", "minLength", 1));
+    properties.put("name", PanelFormFields.stringSchema(1, NAME_MAX_LENGTH));
     properties.put("description", PanelFormFields.schema("string"));
     properties.put("coauthorIds", PanelFormFields.arraySchema(PanelFormFields.schema("string")));
     properties.put("target", nullableObject());

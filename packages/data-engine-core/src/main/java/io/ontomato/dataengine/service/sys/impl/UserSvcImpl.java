@@ -38,6 +38,7 @@ import lombok.RequiredArgsConstructor;
 import io.ontomato.dataengine.util.SaTokenSession;
 import io.ontomato.dataengine.service.sys.bean.UserDetailFactory;
 import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
+import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
 
 @Service
 @RequiredArgsConstructor
@@ -138,7 +139,7 @@ public class UserSvcImpl implements UserSvc {
     }
 
     private void joinDomain(String userId, String domainId) {
-        SystemUtils.assertTrue(memberships.get(userId, domainId) == null, "The user is already a member of this domain!");
+        if (memberships.get(userId, domainId) != null) throw GovernanceRefusals.userAlreadyDomainMember();
         memberships.add(userId, domainId, false);
     }
 
@@ -164,14 +165,14 @@ public class UserSvcImpl implements UserSvc {
             SystemUtils.assertParamNotEmpty(info.getUserName(), "userName");
             SystemUtils.assertParamNotEmpty(info.getLoginCode(), "loginCode");
             SystemUtils.assertParamNotEmpty(info.getDomainId(), "domainId");
-            SystemUtils.assertNotEmpty(memberships.domainDao.getById(info.getDomainId()), "Domain not found!");
+            if (memberships.domainDao.getById(info.getDomainId()) == null) throw GovernanceRefusals.domainNotFound();
             Set<String> roleIds = info.getRoles() == null ? Set.of() : info.getRoles().stream()
                     .map(SysRole::getId).filter(Objects::nonNull).collect(Collectors.toSet());
             roleSvc.validateRoleIds(roleIds, info.getDomainId());
             String id = info.getId();
             synchronized (userDao) {
                 SysUser duplicate = account(info.getLoginCode());
-                SystemUtils.assertTrue(duplicate == null || Objects.equals(id, duplicate.getId()), "Account already exists!");
+                if (duplicate != null && !Objects.equals(id, duplicate.getId())) throw GovernanceRefusals.userLoginCodeExists();
                 if (SystemUtils.isEmpty(id)) {
                     SystemUtils.assertParamNotEmpty(info.getLoginPasswd(), "loginPasswd");
                     SysUser user = SystemUtils.copy(info, SysUser.class);
@@ -185,7 +186,7 @@ public class UserSvcImpl implements UserSvc {
                     memberships.require(id, info.getDomainId());
                     SysUser user = userDao.getById(id);
                     if (!Objects.equals(user.getLoginCode(), info.getLoginCode())) {
-                        SystemUtils.assertTrue(!builtIn(id), "The administrator login account cannot be modified!");
+                        if (builtIn(id)) throw GovernanceRefusals.userBuiltinLoginCodeProtected();
                     }
                     user.setLoginCode(info.getLoginCode());
                     user.setUserName(info.getUserName());
@@ -212,7 +213,7 @@ public class UserSvcImpl implements UserSvc {
         try {
             SystemUtils.assertParamNotEmpty(domainId, "domainId");
             SystemUtils.assertTrue(items != null && !items.isEmpty(), "No users to import!");
-            SystemUtils.assertNotEmpty(memberships.domainDao.getById(domainId), "Domain not found!");
+            if (memberships.domainDao.getById(domainId) == null) throw GovernanceRefusals.domainNotFound();
             Set<String> seen = new LinkedHashSet<>();
             for (int i = 0; i < items.size(); i++) {
                 UserBatchItem item = items.get(i);
@@ -257,12 +258,15 @@ public class UserSvcImpl implements UserSvc {
             return new PendingUserWrite(item, null, true);
         }
         SysUser existing = rows.getFirst();
-        SystemUtils.assertTrue(!SystemUtils.SUPER_ADMIN.equals(existing.getId()),
-                "The built-in system account cannot be imported: " + item.loginCode() + "!");
-        SystemUtils.assertTrue(Objects.equals(1, existing.getActive()),
-                "User does not exist or was deleted: " + item.loginCode() + "!");
-        SystemUtils.assertTrue(Objects.equals(1, existing.getEnable()),
-                "User is disabled and cannot be re-enabled by import: " + item.loginCode() + "!");
+        if (SystemUtils.SUPER_ADMIN.equals(existing.getId())) {
+            throw GovernanceRefusals.userBuiltinImportForbidden(item.loginCode());
+        }
+        if (!Objects.equals(1, existing.getActive())) {
+            throw GovernanceRefusals.userDeletedImportForbidden(item.loginCode());
+        }
+        if (!Objects.equals(1, existing.getEnable())) {
+            throw GovernanceRefusals.userDisabledImportForbidden(item.loginCode());
+        }
         return new PendingUserWrite(item, existing, false);
     }
 
@@ -314,7 +318,7 @@ public class UserSvcImpl implements UserSvc {
         try {
             SystemUtils.assertParamNotEmpty(domainId, "domainId");
             SystemUtils.assertTrue(userIds != null && !userIds.isEmpty(), "No members to issue API Keys for!");
-            SystemUtils.assertNotEmpty(memberships.domainDao.getById(domainId), "Domain not found!");
+            if (memberships.domainDao.getById(domainId) == null) throw GovernanceRefusals.domainNotFound();
             Set<String> seen = new LinkedHashSet<>();
             for (int i = 0; i < userIds.size(); i++) {
                 String userId = userIds.get(i);
@@ -359,10 +363,8 @@ public class UserSvcImpl implements UserSvc {
             UserSvc.requireSuperAdmin();
             SystemUtils.assertTrue(!SystemUtils.isEmpty(userId), "userId must not be empty!");
             SysUser target = userDao.getById(userId);
-            SystemUtils.assertTrue(target != null && Objects.equals(1, target.getActive()), "User not found!");
-            if (!enabled) {
-                SystemUtils.assertTrue(!builtIn(userId), "The built-in system account cannot be disabled!");
-            }
+            if (target == null || !Objects.equals(1, target.getActive())) throw GovernanceRefusals.userNotFound();
+            if (!enabled && builtIn(userId)) throw GovernanceRefusals.userBuiltinDisableProtected();
             SysUser update = new SysUser();
             update.setEnable(enabled ? 1 : 0);
             userDao.updateSelective(userId, update);
@@ -379,7 +381,7 @@ public class UserSvcImpl implements UserSvc {
                 DomainMembershipSvc.lockMembers(jdbcTemplate, userIds, domainId);
                 for (String id : userIds) {
                     SysDomainMembership member = memberships.require(id, domainId);
-                    SystemUtils.assertTrue(!Objects.equals(1, member.getIsAdmin()), "The built-in domain admin cannot be removed from this domain!");
+                    if (Objects.equals(1, member.getIsAdmin())) throw GovernanceRefusals.userBuiltinAdminProtected();
                 }
                 removeFromDomain(userIds, domainId);
             });
@@ -443,8 +445,8 @@ public class UserSvcImpl implements UserSvc {
             transactions.executeWithoutResult(status -> {
                 platformEvents.lockStream();
                 for (String id : userIds) {
-                    SystemUtils.assertNotEmpty(userDao.getById(id), "User not found!");
-                    SystemUtils.assertTrue(!builtIn(id), "The built-in system account cannot be deleted!");
+                    if (userDao.getById(id) == null) throw GovernanceRefusals.userNotFound();
+                    if (builtIn(id)) throw GovernanceRefusals.userBuiltinDeleteProtected();
                 }
                 // Disabled accounts are deleted too, so cleanup does not go through the enabled-member check.
                 List<SysDomainMembership> rows = membershipDao.queryList(
@@ -482,7 +484,7 @@ public class UserSvcImpl implements UserSvc {
         if (domainId == null) {
             UserSvc.requireSuperAdmin();
             SysUser target = userDao.getById(userId);
-            SystemUtils.assertTrue(target != null && Objects.equals(1, target.getActive()), "User not found!");
+            if (target == null || !Objects.equals(1, target.getActive())) throw GovernanceRefusals.userNotFound();
         } else {
             memberships.require(userId, domainId);
         }
@@ -529,8 +531,9 @@ public class UserSvcImpl implements UserSvc {
     @Override
     public void deleteApiKey(String userId, String domainId, String keyId) {
         SysApiKey key = SystemUtils.isEmpty(keyId) ? null : apiKeyDao.getById(keyId);
-        SystemUtils.assertTrue(key != null && key.getUserId().equals(userId) && key.getDomainId().equals(domainId),
-                "API Key not found!");
+        if (key == null || !key.getUserId().equals(userId) || !key.getDomainId().equals(domainId)) {
+            throw GovernanceRefusals.userApiKeyNotFound();
+        }
         apiKeyDao.deleteById(keyId);
     }
 
@@ -556,7 +559,7 @@ public class UserSvcImpl implements UserSvc {
 
     private static String apiKeyName(String name) {
         String trimmed = name == null ? "" : name.trim();
-        SystemUtils.assertTrue(!trimmed.isEmpty() && trimmed.length() <= 64, "API Key name must be 1 to 64 characters!");
+        if (trimmed.isEmpty() || trimmed.length() > 64) throw GovernanceRefusals.userApiKeyNameInvalid();
         return trimmed;
     }
 
@@ -691,9 +694,8 @@ public class UserSvcImpl implements UserSvc {
     /** A trimmed, non-empty, non-reserved user attribute name. */
     static String attributeName(String raw) {
         String name = attributeValue(raw);
-        SystemUtils.assertTrue(!name.isEmpty(), "Permission attr_name must not be empty!");
-        SystemUtils.assertTrue(!ParameterizedRowPermissionSvc.reservedCustomName(name),
-                "Permission attr_name is reserved: " + name);
+        if (name.isEmpty()) throw GovernanceRefusals.userAttrNameRequired();
+        if (ParameterizedRowPermissionSvc.reservedCustomName(name)) throw GovernanceRefusals.userAttrNameReserved();
         return name;
     }
 
@@ -707,7 +709,7 @@ public class UserSvcImpl implements UserSvc {
         for (Map.Entry<String, List<String>> entry : attributes.entrySet()) {
             String name = attributeName(entry.getKey());
             SystemUtils.assertTrue(entry.getValue() != null, "Permission attribute values must be a list: " + name);
-            SystemUtils.assertTrue(!result.containsKey(name), "Duplicate permission attribute: " + name);
+            if (result.containsKey(name)) throw GovernanceRefusals.userAttrNameDuplicate(name);
             result.put(name, entry.getValue().stream().map(UserSvcImpl::attributeValue)
                     .filter(value -> !value.isEmpty()).collect(Collectors.toCollection(LinkedHashSet::new)));
         }
@@ -720,7 +722,7 @@ public class UserSvcImpl implements UserSvc {
         List<PermissionAttributeSource> sources = attributeSources.list(domainId);
         if (sources.isEmpty()) return List.of();
         SysUser user = userDao.getById(userId);
-        SystemUtils.assertTrue(user != null, "User does not exist: " + userId);
+        if (user == null) throw GovernanceRefusals.userNotFound();
         List<String> readable = sources.stream().filter(valueReadable).map(PermissionAttributeSource::attrName).toList();
         Map<String, List<String>> values = attributeSources.values(List.of(user), domainId, readable, new DerivedAttributeReads())
                 .getOrDefault(userId, Map.of());

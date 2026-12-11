@@ -8,7 +8,7 @@ import {
   type UserAttachment,
 } from "@ontomato/contracts/user-attachments";
 import { randomId } from "@ontomato/contracts/random-id";
-import { renderImageThumbnail } from "./image-thumbnail";
+import { ATTACHMENT_THUMBNAIL_SIZE, renderImageThumbnail } from "./image-thumbnail";
 
 /**
  * The files the reader attaches to the message being written (requirement "files and images in a conversation"): picked,
@@ -136,7 +136,7 @@ export function createAttachmentTray(support: () => AgentAttachmentSupport | nul
     if (image) {
       // The thumbnail is only a card image: a file the browser cannot draw here still goes to the agent as a file.
       try {
-        preview = URL.createObjectURL(await renderImageThumbnail(ready.file, 36));
+        preview = URL.createObjectURL(await renderImageThumbnail(ready.file, ATTACHMENT_THUMBNAIL_SIZE));
       } catch {
         preview = null;
       }

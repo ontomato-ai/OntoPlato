@@ -16,6 +16,7 @@ import io.ontomato.dataengine.dao.sys.SysPostDao;
 import io.ontomato.dataengine.service.sys.PostPermissionSvc;
 import io.ontomato.dataengine.service.authorization.PolicyTypes;
 import io.ontomato.dataengine.service.sys.bean.permission.FieldPermission;
+import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
 import io.ontomato.dataengine.util.SystemUtils;
 import lombok.RequiredArgsConstructor;
 
@@ -67,7 +68,7 @@ public class PostPermissionSvcImpl implements PostPermissionSvc {
         if (post != null && !post.getDomainId().equals(domainId)) {
         	post = null;
         }
-        SystemUtils.assertNotEmpty(post, "Position not found!");
+        if (post == null) throw GovernanceRefusals.policyNotFound();
 
         dataPermissionDao.deleteByCdt(CSysDataPermission.builder().postIdEqual(postId).build());
     }
@@ -118,7 +119,7 @@ public class PostPermissionSvcImpl implements PostPermissionSvc {
     private void requireDataPolicy(String policyId, String domainId) {
         SysPost policy = postDao.getById(policyId);
         if (policy == null || !domainId.equals(policy.getDomainId()))
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Policy not found: post_id " + policyId);
+            throw GovernanceRefusals.policyNotFound();
         if (!Objects.equals(PolicyTypes.BUSINESS_DATA, policy.getPostType()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "post_id requires a business data policy: " + policyId);
     }

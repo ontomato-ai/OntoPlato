@@ -220,6 +220,10 @@ class FunctionFormTest {
     assertTrue(operation.getBooleanValue("refreshOnChange"));
     assertTrue(operation.getBooleanValue("readOnly"));
     assertEquals("PanelForm.readOnly.operation", operation.getString("readOnlyReason"));
+    // Even if a caller omits operationReadOnlyReason, an existing Function's operation stays read-only.
+    JSONObject withoutReason = FunctionForm.describe(
+        FunctionForm.defaultValues(), List.of(), true, null, null, "en", langService);
+    assertTrue(field(withoutReason, "/operation").getBooleanValue("readOnly"));
     JSONObject files = field(form, "/files");
     assertEquals("code-files", files.getJSONObject("control").getString("kind"));
     assertTrue(files.getBooleanValue("required"));

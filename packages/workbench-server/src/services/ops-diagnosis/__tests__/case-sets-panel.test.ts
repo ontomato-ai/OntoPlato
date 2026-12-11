@@ -27,11 +27,6 @@ import { diagnosisOperationText } from "../operation-locales";
 const mocks = vi.hoisted(() => ({
   assertManagement: vi.fn(),
   autotestDataDir: "",
-  intentSource: "human" as "human" | "agent-page",
-}));
-
-vi.mock("../../product-panels/operation-store", () => ({
-  panelOperationStore: { get: async () => ({ kind: "current", intent: { source: { kind: mocks.intentSource } } }) },
 }));
 
 vi.mock("../../../identity/management", () => ({ assertManagement: mocks.assertManagement }));
@@ -75,7 +70,6 @@ beforeEach(() => {
   tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "ops-case-sets-panel-"));
   mocks.autotestDataDir = path.join(tempRoot, "autotest");
   mocks.assertManagement.mockReset().mockResolvedValue(undefined);
-  mocks.intentSource = "human";
 });
 
 afterEach(() => {
@@ -274,15 +268,70 @@ describe("AutotestCaseSet panel reads and operations", () => {
       { name: "Bad JSON", format: "auto", content: "[{\"caseId\": \"1\"" },
       "intent-bad-json",
     );
-    expect(badJson.kind).toBe("refusal");
+    expect(badJson).toMatchObject({
+      kind: "refusal",
+      code: "CASE_SET_IMPORT_INVALID_JSON",
+      message: "Import content is not valid JSON.",
+      details: {
+        problem: {
+          code: "CASE_SET_IMPORT_INVALID_JSON",
+          message: "Import content is not valid JSON.",
+          detail: expect.any(String),
+        },
+      },
+    });
 
-    const badCsv = await importOp.execute(
-      host,
+    const badCsvZh = await importOp.execute(
+      makeHost("domain-a", "zh-CN"),
       null,
       { name: "Bad CSV", format: "csv", content: "caseId,answer\n1,42" },
       "intent-bad-csv",
     );
-    expect(badCsv.kind).toBe("refusal");
+    expect(badCsvZh).toMatchObject({
+      kind: "refusal",
+      code: "CASE_SET_IMPORT_CSV_MISSING_QUESTION_COLUMN",
+      message: "CSV 表头必须包含 question 列。",
+      details: {
+        problem: {
+          code: "CASE_SET_IMPORT_CSV_MISSING_QUESTION_COLUMN",
+          message: "CSV 表头必须包含 question 列。",
+        },
+      },
+    });
+
+    // Cover remaining InvalidCaseSetImport reason codes in zh-CN and en (R20).
+    const cases: ReadonlyArray<{ format: "auto" | "json" | "csv"; content: string; code: string; zh: string; en: string }> = [
+      { format: "csv", content: 'question\n"unterminated', code: "CASE_SET_IMPORT_CSV_UNTERMINATED_QUOTE", zh: "未闭合的引号", en: "not closed" },
+      { format: "csv", content: "question\n", code: "CASE_SET_IMPORT_CSV_MISSING_ROWS", zh: "至少一行", en: "at least one case row" },
+      { format: "auto", content: "   ", code: "CASE_SET_IMPORT_EMPTY_CONTENT", zh: "不能为空", en: "empty" },
+      { format: "json", content: '{"notCases": true}', code: "CASE_SET_IMPORT_INVALID_SHAPE", zh: "cases 数组", en: "cases array" },
+      { format: "json", content: JSON.stringify([{ caseId: "c1", question: "   " }]), code: "CASE_SET_IMPORT_NO_VALID_CASES", zh: "未找到有效的测试用例", en: "No valid cases" },
+    ];
+    for (const item of cases) {
+      const zhRefusal = await importOp.execute(makeHost("domain-a", "zh-CN"), null, { name: "Set", format: item.format, content: item.content }, "intent-zh");
+      expect(zhRefusal).toMatchObject({
+        kind: "refusal",
+        code: item.code,
+        message: expect.stringContaining(item.zh),
+        details: { problem: { code: item.code, message: expect.stringContaining(item.zh) } },
+      });
+      const enRefusal = await importOp.execute(makeHost("domain-a", "en"), null, { name: "Set", format: item.format, content: item.content }, "intent-en");
+      expect(enRefusal).toMatchObject({
+        kind: "refusal",
+        code: item.code,
+        message: expect.stringContaining(item.en),
+        details: { problem: { code: item.code, message: expect.stringContaining(item.en) } },
+      });
+    }
+
+    const tooMany = JSON.stringify(Array.from({ length: 10_001 }, (_, i) => ({ caseId: `c${i}`, question: "Q" })));
+    const tooManyZh = await importOp.execute(makeHost("domain-a", "zh-CN"), null, { name: "TooMany", format: "json", content: tooMany }, "intent-many");
+    expect(tooManyZh).toMatchObject({
+      kind: "refusal",
+      code: "CASE_SET_IMPORT_TOO_MANY_CASES",
+      message: expect.stringContaining("10001"),
+      details: { problem: { code: "CASE_SET_IMPORT_TOO_MANY_CASES", params: { count: 10_001, max: 10_000 } } },
+    });
   });
 
   it("validates save rules (non-empty name, unique valid caseId, non-empty question, default judgment) and supports partial save", async () => {
@@ -483,17 +532,16 @@ describe("AutotestCaseSet panel reads and operations", () => {
     expect(schemaFor({ create: false, change: true }).properties).not.toHaveProperty("newCaseSetName");
   });
 
-  it("refuses to add a case for an agent beside the page", async () => {
-    mocks.intentSource = "agent-page";
+  it("allows adding a case consistently without querying panelOperationStore for agent-page callers", async () => {
     const host = makeHost("domain-a");
     const created = await globalWrite(CREATE_AUTOTEST_CASE_SET).execute(host, null, { name: "Regression" }, "intent-create");
     const id = (created as Extract<typeof created, { kind: "success" }>).created!.primaryKey;
 
-    const refused = await globalWrite(ADD_AUTOTEST_CASE).execute(host, null,
+    const added = await globalWrite(ADD_AUTOTEST_CASE).execute(host, null,
       { caseSetId: id, question: "Which region grew most?", judgment: "Names the region" }, "intent-agent");
 
-    expect(refused).toMatchObject({ kind: "refusal", code: "FORBIDDEN" });
-    expect(getCaseSet(id, "domain-a")!.cases).toEqual([]);
+    expect(added).toMatchObject({ kind: "success", data: { id, caseId: "case-1", caseCount: 1 } });
+    expect(getCaseSet(id, "domain-a")!.cases).toHaveLength(1);
   });
 
   it("admits creating and editing case sets by the reader's own create and change rights", async () => {
@@ -635,7 +683,7 @@ describe("AutotestCaseSet panel reads and operations", () => {
     const created = await createOp.execute(zhHost, null, { name: overlong }, "intent-overlong-create");
     expect(created).toMatchObject({
       kind: "refusal",
-      code: "INVALID_AUTOTEST_CASE_SET",
+      code: "FIELD_VALIDATION_FAILED",
       errors: [expect.objectContaining({ field: "/name", code: "value_too_long", message: expect.stringContaining("200") })],
     });
 
@@ -648,7 +696,7 @@ describe("AutotestCaseSet panel reads and operations", () => {
     );
     expect(imported).toMatchObject({
       kind: "refusal",
-      code: "INVALID_AUTOTEST_CASE_SET",
+      code: "FIELD_VALIDATION_FAILED",
       errors: [expect.objectContaining({ field: "/name", code: "value_too_long", message: expect.stringContaining("200") })],
     });
 
