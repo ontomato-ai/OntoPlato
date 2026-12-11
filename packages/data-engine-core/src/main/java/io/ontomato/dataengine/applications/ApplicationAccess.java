@@ -114,7 +114,7 @@ public class ApplicationAccess {
         }
         var result = new LinkedHashMap<String, EntryAdmission>();
         for (var use : uses) {
-            if (use.isDetailEntry()) {
+            if (use.hasDetailOf()) {
                 var owner = useById.get(use.detailOf());
                 String ownerName = owner == null ? use.detailOf() : owner.displayName(copy.locale());
                 if (ownerName == null || ownerName.isBlank()) ownerName = use.detailOf();
