@@ -195,6 +195,11 @@ public class AuthorizationPolicyGovernanceController {
         return R.ok(matches);
     }
 
+    /** Returns every declared detail entry ({@code appId/useId}) visible in {@code domainId} from the catalog owner. */
+    public Set<String> detailEntryIds(String domainId) {
+        return catalog.detailEntryIds(domainId);
+    }
+
     @PostMapping("/graph-facts")
     public GraphFacts graphFacts(HttpServletRequest request) {
         var domainId = actor(request).domainId();
