@@ -436,7 +436,7 @@
               </div>
             </div>
             <div class="ot-detail-list-host">
-              <projection v-if="detailClassName" slot="relations" :values="{ rowOpenEntryPath: '/ontology/relations/detail' }" @choose="openRelation">
+              <projection v-if="detailClassName" slot="relations" @choose="openRelation">
                 <template #empty>
                   <sdk-empty :description="t('ot.noRelations')" :image-size="72"></sdk-empty>
                 </template>
