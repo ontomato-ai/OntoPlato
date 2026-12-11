@@ -76,19 +76,17 @@ class ManagementOperationsLabelCatalogTest {
 
         var catalog = CONTEXT.getBean(ManagementOperations.class);
         var operations = catalog.list();
-        var groups = catalog.groups();
         var copy = GovernancePanelCopy.of(language);
         var renderedGroups = operationCatalog(catalog, copy).groups();
-        assertEquals(groups.size(), renderedGroups.size());
-        for (int index = 0; index < groups.size(); index++) {
-            var group = groups.get(index);
-            var rendered = renderedGroups.get(index);
-            assertEquals(group.groupId(), rendered.id());
-            assertEquals(requiredLabel(labels, GROUP_KEY_PREFIX + group.groupId()), rendered.label());
-            assertEquals(labels.getProperty(GROUP_DESC_KEY_PREFIX + group.groupId()), rendered.description());
-            assertEquals(group.operations().size(), rendered.operations().size());
-            for (int opIndex = 0; opIndex < group.operations().size(); opIndex++) {
-                var operation = group.operations().get(opIndex);
+        var groupsById = operations.stream().collect(Collectors.groupingBy(ManagementOperations.Operation::group));
+        assertEquals(groupsById.size(), renderedGroups.size());
+        for (var rendered : renderedGroups) {
+            var group = groupsById.get(rendered.id());
+            assertEquals(requiredLabel(labels, GROUP_KEY_PREFIX + rendered.id()), rendered.label());
+            assertEquals(labels.getProperty(GROUP_DESC_KEY_PREFIX + rendered.id()), rendered.description());
+            assertEquals(group.size(), rendered.operations().size());
+            for (int opIndex = 0; opIndex < group.size(); opIndex++) {
+                var operation = group.get(opIndex);
                 var item = rendered.operations().get(opIndex);
                 assertEquals(operation.id(), item.id());
                 assertEquals(requiredLabel(labels, OPERATION_KEY_PREFIX + operation.id()), item.label());
@@ -128,7 +126,6 @@ class ManagementOperationsLabelCatalogTest {
         var constructor = GovernancePanelCopy.class.getDeclaredConstructor(Locale.class, ResourceBundle.class);
         var copy = BeanUtils.instantiateClass(constructor, Locale.ENGLISH, bundle);
         var catalog = CONTEXT.getBean(ManagementOperations.class);
-        var groups = catalog.groups();
         var operations = catalog.list().stream()
                 .filter(operation -> publicOperationIds.contains(operation.id()))
                 .toList();

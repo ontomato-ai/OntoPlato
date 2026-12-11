@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import io.ontomato.dataengine.service.authorization.ObjectSave;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.applications.ApplicationCatalog;
@@ -95,6 +96,7 @@ public class ModelSettingsController {
 
   private JSONObject success(Object data) { return JSONObject.of("success", true, "data", data); }
 
+  @ManagementEndpoint(value = READ, enforced = false)
   @GetMapping("/model-settings")
   @Owned
   public Object read() throws Exception {
@@ -172,12 +174,14 @@ public class ModelSettingsController {
     });
   }
 
+  @ManagementEndpoint(value = DISCOVER, enforced = false)
   @PostMapping("/model-settings/discover")
   @Owned
   public Object discover(@RequestBody JSONObject body) throws Exception {
     return success(runtime.json(management.require(DISCOVER).getDomainId(), "model-discovery", "/v1/models/discover", "POST", body, null));
   }
 
+  @ManagementEndpoint(value = CHANGE, enforced = false)
   @PostMapping("/model-settings/save")
   @Owned
   public Object save(@RequestBody JSONObject body) throws Exception {
@@ -198,6 +202,7 @@ public class ModelSettingsController {
     return runtime.json(domain, "model-options", "/v1/models/options", "GET", null, null);
   }
 
+  @ManagementEndpoint(value = TEST, enforced = false)
   @PostMapping("/model-settings/test")
   @Owned
   public DeferredResult<Object> test(@RequestBody JSONObject body) {
@@ -216,6 +221,7 @@ public class ModelSettingsController {
     return result;
   }
 
+  @ManagementEndpoint(value = AGENTS_READ, enforced = false)
   @GetMapping("/ontology/ai/agent-models")
   @Owned
   public Object agents(HttpServletRequest request) {
@@ -439,6 +445,7 @@ public class ModelSettingsController {
     return new AgentDefinitionFacts(target, new OwnerFacts((String) ownerId, DefinitionState.PUBLISHED));
   }
 
+  @ManagementEndpoint(value = AGENTS_READ, enforced = false)
   @GetMapping("/ontology/ai/agent-models/{id}")
   @Owned
   public Object agent(@PathVariable String id, HttpServletRequest request) {
@@ -450,6 +457,7 @@ public class ModelSettingsController {
     return success(readVisibleRetriever(subject));
   }
 
+  @ManagementEndpoint(value = AGENTS_CHANGE, enforced = false)
   @PutMapping("/ontology/ai/agent-models/{id}")
   @Owned
   public Object agent(@PathVariable String id, @RequestBody JSONObject body, HttpServletRequest request) throws Exception {

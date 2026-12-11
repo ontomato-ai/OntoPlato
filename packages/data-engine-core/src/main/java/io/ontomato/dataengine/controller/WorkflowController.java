@@ -311,6 +311,7 @@ public class WorkflowController {
         return save(WorkflowPanelForm.definitionForSave(values));
     }
 
+    @ManagementEndpoint(value = CHANGE, enforced = false)
     @PostMapping("/workflow/activate")
     @ResponseBody
     public JSONObject activate(@RequestBody JSONObject param) {
@@ -329,6 +330,7 @@ public class WorkflowController {
         return ret;
     }
 
+    @ManagementEndpoint(value = CHANGE, enforced = false)
     @PostMapping("/workflow/deactivate")
     @ResponseBody
     public JSONObject deactivate(@RequestBody JSONObject param) {
@@ -499,6 +501,7 @@ public class WorkflowController {
      * write-only from the product's side. An operator asking what a published revision approved needs
      * this view; it is also what lets the cross-layer graph draw role-to-capability edges.</p>
      */
+    @ManagementEndpoint(value = READ, enforced = false)
     @PostMapping("/workflow/grants")
     @ResponseBody
     public JSONObject grants(@RequestBody(required = false) JSONObject param) {

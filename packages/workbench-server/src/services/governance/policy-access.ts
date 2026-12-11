@@ -139,7 +139,6 @@ export function readAuthorizationGraphFacts(viewer: AssistantCredentials): Promi
 type ItemKey = z.infer<typeof itemKeySchema> & { missingTarget?: boolean; presetKind?: string };
 type PolicyGrant = z.infer<typeof policyGrantSchema>;
 type EntryRootsResult = z.infer<typeof entryRootsResultSchema>;
-type WorkflowStep = z.infer<typeof workflowStepSchema>;
 type WorkbenchObjects = Awaited<ReturnType<typeof readPolicyWorkbenchObjects>>;
 interface InspectionInput {
   subjectId: string;
@@ -236,8 +235,6 @@ export interface PolicyEntryAccessObject {
   grantedTier: "USE" | "VIEW" | "EDIT" | "EXECUTE" | null;
   grantable: boolean;
   missing: boolean;
-  workflowAuthorized?: boolean;
-  workflowSteps?: WorkflowStep[];
   restriction?: string;
   missingTarget?: boolean;
   existingScopes?: z.infer<typeof scope>[];
@@ -292,14 +289,8 @@ function computePolicyEntryAccess(
   );
 
   const entries: PolicyEntryAccessItem[] = context.entries.map(entry => {
-    const directMap = context.entryObjects.get(entry.entryId) ?? new Map<string, ItemKey>();
-    const wfStepsMap = new Map<string, WorkflowStep[]>();
-    const allItems = new Map<string, ItemKey>(directMap);
-    for (const [key, [step]] of wfStepsMap) {
-      if (!allItems.has(key)) allItems.set(key, { kind: "ACTION", id: step.actionId, verb: "EXECUTE" });
-    }
-    const entryObjects: PolicyEntryAccessObject[] = [...allItems]
-      .map(([key, item]) => {
+    const direct = context.entryObjects.get(entry.entryId) ?? new Map<string, ItemKey>();
+    const entryObjects: PolicyEntryAccessObject[] = [...direct.values()].map(item => {
       const existing = matchingExistingGrants(existingGrants, item);
       const alreadyGranted = existing.length > 0;
       const tiers = ["EDIT", "VIEW", "USE", "EXECUTE"] as const;
@@ -307,10 +298,8 @@ function computePolicyEntryAccess(
         grant.kind === item.kind && grant.id === item.id && grant.verb === verb
           && (item.kind !== "ACTION" || verb === "EXECUTE"),
       )) ?? null;
-      const workflowSteps = wfStepsMap.get(key);
-      const workflowAuthorized = Boolean(workflowSteps?.length);
       const restriction = grantRestrictions[item.verb];
-      const grantable = !item.missingTarget && !restriction && !workflowAuthorized && directMap.has(key);
+      const grantable = !item.missingTarget && !restriction;
       const missing = !alreadyGranted && (grantable || Boolean(item.missingTarget));
       const action = executeAction(item) ? actions.get(item.id) : undefined;
       const missingPreset = item.missingTarget && Object.values(presetAgentDefinitions).find(agent => agent.kind === item.presetKind);
@@ -322,7 +311,6 @@ function computePolicyEntryAccess(
         grantable,
         missing,
         ...(restriction ? { restriction } : {}),
-        ...(workflowAuthorized ? { workflowAuthorized: true, workflowSteps } : {}),
         ...(executeAction(item) ? { existingScopes: existing.flatMap(grant => grant.scope ? [grant.scope] : []) } : {}),
         ...(grantable && executeAction(item) ? {
           requiresScope: true,
@@ -332,7 +320,7 @@ function computePolicyEntryAccess(
         } : {}),
       };
     });
-    const usedCount = entryObjects.filter(obj => !obj.workflowAuthorized).length;
+    const usedCount = entryObjects.length;
     const missingObjects = entryObjects.filter(obj => obj.missing);
     return {
       entryId: entry.entryId,

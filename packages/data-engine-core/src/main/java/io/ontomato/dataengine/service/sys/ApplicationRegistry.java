@@ -2,15 +2,17 @@ package io.ontomato.dataengine.service.sys;
 
 import com.fasterxml.jackson.core.StreamReadFeature;
 import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectReader;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import io.ontomato.dataengine.applications.ApplicationCatalog.Declaration;
 import io.ontomato.dataengine.applications.ApplicationPanelUse;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 /** Built-in application presentation. */
@@ -22,20 +24,20 @@ public class ApplicationRegistry {
             .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .build().readerFor(BuiltinExtension.class);
 
-    private record BuiltinExtension(JsonNode names, JsonNode descriptions, List<ApplicationPanelUse> panelUses) {}
+    private record BuiltinExtension(Map<String, String> names, Map<String, String> descriptions,
+                                    List<ApplicationPanelUse> panelUses) {}
 
-    private final JdbcTemplate jdbc;
-
-    public ApplicationRegistry(JdbcTemplate jdbc) {
-        this.jdbc = jdbc;
-    }
-
-    public void applyBuiltinPresentation(String applicationId) {
+    public Declaration extendBuiltinDeclaration(String applicationId, Declaration declaration) {
         var extension = builtinExtension(applicationId);
-        if (extension != null) {
-            jdbc.update("UPDATE sys_application SET names=names || ?::jsonb,descriptions=descriptions || ?::jsonb WHERE id=?",
-                    extension.names().toString(), extension.descriptions().toString(), applicationId);
-        }
+        if (extension == null) return declaration;
+        var names = new LinkedHashMap<>(declaration.names());
+        names.putAll(extension.names());
+        var descriptions = new LinkedHashMap<>(declaration.descriptions());
+        descriptions.putAll(extension.descriptions());
+        var uses = new ArrayList<>(declaration.panelUses());
+        if (extension.panelUses() != null) uses.addAll(extension.panelUses());
+        return new Declaration(names, descriptions, declaration.icon(), declaration.groups(),
+                declaration.includePlatformAgentsInChat(), uses);
     }
 
     private static BuiltinExtension builtinExtension(String applicationId) {
@@ -46,12 +48,6 @@ public class ApplicationRegistry {
         } catch (IOException error) {
             throw new UncheckedIOException(error);
         }
-    }
-
-    /** Entries contributed to a built-in application in the product catalogue. */
-    public List<ApplicationPanelUse> builtinEntries(String applicationId) {
-        var extension = builtinExtension(applicationId);
-        return extension == null || extension.panelUses() == null ? List.of() : extension.panelUses();
     }
 
 }

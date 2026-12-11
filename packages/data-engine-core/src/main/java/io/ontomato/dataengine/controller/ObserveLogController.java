@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import io.ontomato.dataengine.core.bean.R;
 import io.ontomato.dataengine.dao.SessionRegistryDao;
 import io.ontomato.dataengine.dao.SessionRegistryEntry;
@@ -148,6 +149,7 @@ public class ObserveLogController {
     return item;
   }
 
+  @ManagementEndpoint(value = READ, enforced = false)
   @GetMapping
   @Owned
   public ResponseEntity<?> logs(@RequestParam MultiValueMap<String, String> query) {

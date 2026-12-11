@@ -2,26 +2,29 @@ package io.ontomato.dataengine.service.sys;
 
 import io.ontomato.dataengine.applications.ApplicationPanelUse;
 import java.util.List;
+import java.util.Map;
+import io.ontomato.dataengine.applications.ApplicationCatalog.Declaration;
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.mock;
 
 /** Verifies entries contributed to built-in applications. */
 class ApplicationRegistryBuiltinEntriesTest {
+    private static final Declaration BASE = new Declaration(Map.of("en", "Base name"), Map.of(), "grid",
+            List.of(), List.of());
+
 
     @Test
     void settingsHasNoAdditionalBuiltinEntries() {
-        var registry = new ApplicationRegistry(mock(JdbcTemplate.class));
-        assertTrue(registry.builtinEntries("settings").isEmpty());
-        assertTrue(registry.builtinEntries("nonexistent-app").isEmpty());
+        var registry = new ApplicationRegistry();
+        assertTrue(registry.extendBuiltinDeclaration("settings", BASE).panelUses().isEmpty());
+        assertTrue(registry.extendBuiltinDeclaration("nonexistent-app", BASE).panelUses().isEmpty());
     }
 
     @Test
     void loadsGovernancePanelEntriesForOntology() {
-        var registry = new ApplicationRegistry(mock(JdbcTemplate.class));
-        var entries = registry.builtinEntries("ontology");
+        var registry = new ApplicationRegistry();
+        var entries = registry.extendBuiltinDeclaration("ontology", BASE).panelUses();
         assertEquals(8, entries.size());
 
         assertDoesNotThrow(() -> ApplicationPanelUse.validate(entries, true));

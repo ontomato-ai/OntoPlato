@@ -22,18 +22,14 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 class ProductApplicationAccessTest {
-    @Test void declarationAppliesPresentationOnlyToBuiltinApplications() {
+    @Test void extendsBuiltInPresentationBeforePersistingTheDeclaration() {
         var registry = mock(ApplicationRegistry.class);
         var entryPolicies = mock(ApplicationEntryPolicies.class);
         var access = new ApplicationAccess(mock(UserSvc.class), registry, entryPolicies, mock(JdbcAuthorizationStore.class), null);
         var declaration = mock(ApplicationCatalog.Declaration.class);
-        var app = JSONObject.of("id", "app-example", "domainId", "domain", "ownerUserId", "author",
-                "kind", "product", "entry", JSONObject.of("renderer", "panels"));
-        access.declare(app, declaration, true);
-        access.declare(app, declaration, false);
-        access.declare(JSONObject.of("id", "builtin"), declaration, true);
-        verify(registry).applyBuiltinPresentation("builtin");
-        verifyNoMoreInteractions(registry);
+        var presentation = mock(ApplicationCatalog.Declaration.class);
+        when(registry.extendBuiltinDeclaration("builtin", declaration)).thenReturn(presentation);
+        assertSame(presentation, access.extendBuiltinDeclaration("builtin", declaration));
         verifyNoInteractions(entryPolicies);
     }
     @Test void newDomainSeparatesPublicOrdinaryAndRestrictedEntryPolicies() {

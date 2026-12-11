@@ -14,23 +14,36 @@ import org.springframework.stereotype.Component;
 
 @Component
 final class WorkbenchManagementOperations implements ManagementOperations.Contributor {
-    private record Declaration(String id, String name, String access, String group, Map<String, String> routes, java.util.List<String> endpoints) {}
+    private record Declaration(String id, String name, String access, String group, Map<String, String> routes, java.util.List<String> endpoints, boolean registeredByJava) {}
 
     private final Map<String, ManagementOperations.Operation> operations;
+    private final Map<String, java.util.List<String>> javaEndpoints;
 
     WorkbenchManagementOperations(ObjectMapper mapper) throws IOException {
         try (var input = new ClassPathResource("ontology-contracts/workbench-management-operations.json").getInputStream()) {
             var declarations = mapper.readValue(input, new TypeReference<Map<String, Declaration>>() {});
-            operations = declarations.entrySet().stream().collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> {
+            javaEndpoints = declarations.values().stream().filter(Declaration::registeredByJava)
+                    .collect(Collectors.toUnmodifiableMap(Declaration::id, WorkbenchManagementOperations::endpoints));
+            operations = declarations.entrySet().stream().filter(entry -> !entry.getValue().registeredByJava())
+                    .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> {
                 var declaration = entry.getValue();
                 var access = ManagementOperations.Access.valueOf(declaration.access().toUpperCase(Locale.ROOT));
-                var endpoints = new java.util.ArrayList<String>();
-                if (declaration.routes() != null) endpoints.addAll(declaration.routes().values());
-                if (declaration.endpoints() != null) endpoints.addAll(declaration.endpoints());
                 String group = declaration.group() == null ? declaration.id().split("\\.", 2)[0] : declaration.group();
-                return new ManagementOperations.Operation(declaration.id(), declaration.name(), access, group, endpoints);
+                return new ManagementOperations.Operation(declaration.id(), declaration.name(), access, group, endpoints(declaration));
             }));
         }
+    }
+
+    private static java.util.List<String> endpoints(Declaration declaration) {
+        var endpoints = new java.util.ArrayList<String>();
+        if (declaration.routes() != null) endpoints.addAll(declaration.routes().values());
+        if (declaration.endpoints() != null) endpoints.addAll(declaration.endpoints());
+        return java.util.List.copyOf(endpoints);
+    }
+
+    @Override
+    public Map<String, java.util.List<String>> referencedEndpoints() {
+        return javaEndpoints;
     }
 
     @Bean

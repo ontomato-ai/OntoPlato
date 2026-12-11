@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { entryDependencySchema, type EntryRoots, type InitialEntryRoot } from "@ontomato/contracts/entry-dependencies";
+import { entryDependencySchema, type InitialEntryRoot } from "@ontomato/contracts/entry-dependencies";
 import { config } from "../../config/application";
 import { environment } from "../../config/environment";
 import { backendPost } from "../../utils/backend-client";
@@ -25,8 +25,4 @@ export function readRegisteredEntryDependencies(domainId: string, entryKeys: str
 
 export function readCandidateEntryDependencies(domainId: string, candidates: InitialEntryRoot[]) {
   return read(domainId, { candidates });
-}
-
-export async function verifyBoundEntryDependencies(domainId: string, entryId: string, roots: EntryRoots) {
-  await readCandidateEntryDependencies(domainId, [{ entryId, roots }]);
 }

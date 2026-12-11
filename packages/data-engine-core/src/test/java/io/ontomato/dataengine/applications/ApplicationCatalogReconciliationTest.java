@@ -50,6 +50,7 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
         new ApplicationCatalogUpgrade(jdbc).afterPropertiesSet();
         new io.ontomato.dataengine.service.PlatformEvents(jdbc).initialize();
         access = mock(ApplicationAccess.class);
+        when(access.extendBuiltinDeclaration(anyString(), any())).thenAnswer(call -> call.getArgument(1));
         identity = mock(SaTokenIdentityService.class);
         when(identity.workbenchSubjectId(any())).thenAnswer(call ->
             call.getArgument(0, io.ontomato.dataengine.core.bean.User.class).getId());
@@ -108,9 +109,10 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
         upgrade.afterPropertiesSet();
         upgrade.afterPropertiesSet();
 
-        var roots = catalog.affectedEntryRoots(null, Set.of("panel-upgrade", "builtin-product-skills-library"));
-        assertTrue(roots.stream().anyMatch(row -> row.entryId().equals("app-upgrade/browse") && "domain".equals(row.domainId())));
-        assertTrue(roots.stream().anyMatch(row -> row.entryId().equals("ontology/ontology-skills") && row.domainId() == null));
+        var roots = ApplicationEntryEvents.rootsInDomain(catalog, "domain", null);
+        assertTrue(roots.get("app-upgrade/browse").panelIds().contains("panel-upgrade"));
+        assertTrue(roots.get("ontology/ontology-skills").panelIds().contains("builtin-product-skills-library"));
+        assertFalse(ApplicationEntryEvents.rootsInDomain(catalog, "another-domain", null).containsKey("app-upgrade/browse"));
         assertEquals("panel-upgrade", catalog.panelReadRegistrations("domain").apply("app-upgrade", "browse").use().panelId());
     }
 
@@ -351,10 +353,10 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
             .andExpect(status().isOk()).andExpect(jsonPath("$.data.use.id").value("other"));
         http.perform(get("/platform/applications/" + id + "/panel-uses"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.data.panelUses[*].id").value(org.hamcrest.Matchers.contains("other")));
-        var roots = catalog.affectedEntryRoots("trial-domain", java.util.Set.of("trial-panel"));
-        assertTrue(roots.stream().anyMatch(entry -> entry.entryId().equals(id + "/other")));
+        var roots = ApplicationEntryEvents.rootsInDomain(catalog, "trial-domain", null);
+        assertTrue(roots.containsKey(id + "/other"));
         assertFalse(catalog.ownsEntry("trial-domain", id + "/trial"));
-        assertFalse(roots.stream().anyMatch(entry -> entry.entryId().equals(id + "/trial")));
+        assertFalse(roots.containsKey(id + "/trial"));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM sys_application WHERE id='app-new-trial'", Integer.class));
     }
 
@@ -873,7 +875,13 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
         var editionAuth = new ApplicationPanelUse("authorization", "authorization", null,
             "/settings/system-config/authorization",
             null, Map.of("en", "License"), null, null, "system-settings", "key-round", ApplicationPanelUse.NATIVE_KIND);
-        when(access.builtinEntries("settings")).thenReturn(List.of(editionAuth));
+        when(access.extendBuiltinDeclaration(eq("settings"), any())).thenAnswer(call -> {
+            var declaration = call.getArgument(1, ApplicationCatalog.Declaration.class);
+            var uses = new java.util.ArrayList<>(declaration.panelUses());
+            uses.add(editionAuth);
+            return new ApplicationCatalog.Declaration(declaration.names(), declaration.descriptions(),
+                    declaration.icon(), declaration.groups(), declaration.includePlatformAgentsInChat(), uses);
+        });
 
         var settings = ApplicationCatalogUpgrade.Builtins.readDeclaration(new ClassPathResource("applications/settings.json"));
         catalog.builtins("data-engine", List.of(settings));

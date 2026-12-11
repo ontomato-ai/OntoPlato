@@ -83,6 +83,9 @@ public record DomainConfigPackage(String sourceDomain, boolean backup, List<Memb
             throw invalid("en".equals(locale.getLanguage())
                     ? "Version 2 configuration packages must be exported again with the new version."
                     : "不支持导入 v2 配置包，请用新版重新导出。");
+        if (integerEquals(version, 3) || integerEquals(version, 4)) {
+            throw invalid(GovernancePanelCopy.of(locale.toLanguageTag()).get("domainConfig.error.legacyManagementPolicyOperation"));
+        }
         if (!integerEquals(version, VERSION))
             throw invalid("Unsupported configuration package format version");
         if (!source.isMissingNode() && (!source.isTextual() || source.textValue().isBlank()))

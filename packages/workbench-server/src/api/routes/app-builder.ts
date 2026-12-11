@@ -1,3 +1,4 @@
+import { workbenchManagement, workbenchRoutePath } from "@ontomato/contracts/workbench-management";
 import { assertAppBuilderAccess } from "../../services/app-builder/access";
 import { Router } from "express";
 import { hostedAppIdSchema, workspaceImportSchema } from "@ontomato/contracts/workspaces";
@@ -15,7 +16,7 @@ appBuilderRouter.get("/app-builder/type-table", wrap(async (req, res) => {
   res.json(await readPanelTypeTable(owner, credentials));
 }));
 /** `panel register <application dir>`: the CLI hands its source tree to the application's builder project to publish. */
-appBuilderRouter.post("/app-builder/projects/:appId/publish-source", wrap(async (req, res) => {
+appBuilderRouter.post(workbenchRoutePath(workbenchManagement.applicationSave.routes.publish, "/api"), wrap(async (req, res) => {
   const { owner, credentials } = context(req);
   await assertAppBuilderAccess(credentials);
   const appId = hostedAppIdSchema.parse(req.params.appId);

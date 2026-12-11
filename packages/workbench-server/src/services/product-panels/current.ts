@@ -49,7 +49,7 @@ import { validateProjectionComponent } from "./component-catalogue";
 import { panelDefinition, projectionDefinition } from "./render-definitions";
 import { declaredProjectionAgents } from "./projection-conversation-targets";
 import { storedPanelAuthoringDefinition } from "./stored-panel-definition";
-import { verifyBoundEntryDependencies } from "./entry-dependencies";
+import { readCandidateEntryDependencies } from "./entry-dependencies";
 
 type CurrentDefinition = ProductPanelInput | ProductProjectionInput;
 
@@ -503,11 +503,14 @@ async function validateApplicationReferences(client: PoolClient,
       }
     }
     if (domainId !== null && use.inputs && Object.keys(use.inputs).length) {
-      await verifyBoundEntryDependencies(domainId, use.id, {
-        panelIds: [use.panelId],
-        agentIds: [],
-        boundPanelRoot: { panelId: use.panelId, inputs: use.inputs, alsoUnbound: false },
-      });
+      await readCandidateEntryDependencies(domainId, [{
+        entryId: use.id,
+        roots: {
+          panelIds: [use.panelId],
+          agentIds: [],
+          boundPanelRoot: { panelId: use.panelId, inputs: use.inputs, alsoUnbound: false },
+        },
+      }]);
     }
 
     const { defaultAgent } = use;

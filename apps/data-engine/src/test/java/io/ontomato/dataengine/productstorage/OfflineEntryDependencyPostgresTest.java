@@ -57,7 +57,7 @@ class OfflineEntryDependencyPostgresTest {
             new GovernedProductStorageSchema(jdbc).createTables();
             var objects = new GovernedProductStore(jdbc, json);
             var grants = new JdbcAuthorizationStore(jdbc, members);
-            var access = new ApplicationAccess(null, new ApplicationRegistry(jdbc), null, grants, null);
+            var access = new ApplicationAccess(null, new ApplicationRegistry(), null, grants, null);
             var catalog = new ApplicationCatalog(jdbc, transactions, access, "{}", new ApplicationIconCatalog(json),
                     mock(SaTokenIdentityService.class), mock(MemberPrincipalDirectory.class), null, null);
             var dependencies = new GovernedEntryDependencies(catalog, objects, new BuiltinProductCatalog(json), json);
@@ -67,7 +67,18 @@ class OfflineEntryDependencyPostgresTest {
             assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM sys_application", Integer.class));
             assertTrue(dependencies.readRegistered(domain, entry).isEmpty());
 
-            new ApplicationCatalogUpgrade.Builtins(catalog).reconcile();
+            var builtins = new ApplicationCatalogUpgrade.Builtins(catalog);
+            builtins.reconcile();
+            jdbc.update("UPDATE sys_application SET updated_at = TIMESTAMPTZ '2000-01-01 00:00:00+00' WHERE id = 'browser'");
+            var updatedAt = jdbc.queryForObject("SELECT updated_at FROM sys_application WHERE id = 'browser'",
+                    java.time.OffsetDateTime.class);
+            builtins.reconcile();
+            assertEquals(updatedAt, jdbc.queryForObject("SELECT updated_at FROM sys_application WHERE id = 'browser'",
+                    java.time.OffsetDateTime.class));
+            jdbc.update("UPDATE sys_application SET names = '{}'::jsonb WHERE id = 'browser'");
+            builtins.reconcile();
+            assertTrue(jdbc.queryForObject("SELECT updated_at FROM sys_application WHERE id = 'browser'",
+                    java.time.OffsetDateTime.class).isAfter(updatedAt));
             // Use the same domain-kind lookup as the offline conversion for the pre-existing preset row.
             String presetId = "domain-regular-agent";
             objects.insert(new Key(domain, ProductStorageTypes.Kind.AGENT, presetId), null, "Assistant", "ACTIVE",

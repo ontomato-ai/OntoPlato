@@ -18,6 +18,7 @@ import io.ontomato.dataengine.service.authorization.AuthorizationService.ObjectA
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -379,6 +380,22 @@ public class AuthorizationPolicies {
         return new SubjectAttribution(context.roles().administrator(), policies);
     }
 
+    private static final List<String> GROUP_DISPLAY_ORDER = List.of(
+            "members", "member-api-keys", "roles", "authorization", "organization",
+            "ontology-model", "business-knowledge", "workflow", "trigger", "programs", "skills",
+            "applications", "product-assets", "capability-assets", "object-details",
+            "episteme", "knowledge-governance",
+            "mcp", "published-mcp",
+            "feedback", "diagnostics", "ops", "live-logs", "audit-logs", "system-monitoring",
+            "settings", "platform", "test-environment", "production-environment");
+
+    private static final Comparator<String> GROUP_ORDER = Comparator
+            .comparingInt((String id) -> {
+                int idx = GROUP_DISPLAY_ORDER.indexOf(id);
+                return idx >= 0 ? idx : Integer.MAX_VALUE;
+            })
+            .thenComparing(Comparator.naturalOrder());
+
     public ManagementOperationCatalog managementOperationCatalog(GovernancePanelCopy copy) {
         var endpoints = new LinkedHashMap<String, Set<String>>();
         mappings.getHandlerMethods().forEach((mapping, method) -> {
@@ -392,17 +409,24 @@ public class AuthorizationPolicies {
             }
         });
         for (var declaration : io.ontomato.dataengine.paneloperations.PanelOperationCatalog.declarations()) {
+            String path = "read".equals(declaration.operation().get("effect"))
+                    ? "POST /api/panel-operations/read"
+                    : "POST /api/panel-operations/intents/:intentId/dispatch";
             for (var operation : declaration.requiredManagement()) {
                 endpoints.computeIfAbsent(operation, ignored -> new LinkedHashSet<>())
-                        .add("POST /api/panels/operations (" + declaration.operation().get("id") + ")");
+                        .add(path + " (" + declaration.operation().get("id") + ")");
             }
         }
-        return new ManagementOperationCatalog(operations.groups().stream().map(group -> {
-            String description = copy.getOrDefault("policy.opGroupDesc." + group.groupId(), "");
-            return new ManagementGroupItem(group.groupId(),
-                    copy.getOrDefault("policy.opGroup." + group.groupId(), group.groupId()),
-                    description.isBlank() ? null : description,
-                    group.operations().stream().map(operation -> {
+        var grouped = new java.util.TreeMap<String, List<ManagementOperations.Operation>>(GROUP_ORDER);
+        for (var operation : operations.list()) {
+            grouped.computeIfAbsent(operation.group(), ignored -> new ArrayList<>()).add(operation);
+        }
+        return new ManagementOperationCatalog(grouped.entrySet().stream().map(group -> {
+            String id = group.getKey();
+            String description = copy.getOrDefault("policy.opGroupDesc." + id, "");
+            return new ManagementGroupItem(id,
+                    copy.getOrDefault("policy.opGroup." + id, id), description.isBlank() ? null : description,
+                    group.getValue().stream().map(operation -> {
                         var paths = new LinkedHashSet<>(operation.endpoints());
                         paths.addAll(endpoints.getOrDefault(operation.id(), Set.of()));
                         return new ManagementOperationItem(operation.id(),

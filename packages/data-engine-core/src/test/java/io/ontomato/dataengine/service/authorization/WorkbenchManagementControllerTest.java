@@ -36,7 +36,7 @@ class WorkbenchManagementControllerTest {
         var subjects = mock(AuthorizationSubjects.class);
         var policies = mock(JdbcAuthorizationStore.class);
         var mapper = new ObjectMapper();
-        var operations = new ManagementOperations(List.of(new WorkbenchManagementOperations(mapper)));
+        var operations = new ManagementOperations(List.of(new WorkbenchManagementOperations(mapper), new ObjectSave()));
         when(subjects.resolveRoles("domain-a", "canonical-user-a")).thenReturn(
             new RoleResolution(Set.of("reader"), Set.of("reader"), List.of(), Set.of(), Map.of(), false));
         when(policies.policies("domain-a", Set.of("reader"))).thenReturn(

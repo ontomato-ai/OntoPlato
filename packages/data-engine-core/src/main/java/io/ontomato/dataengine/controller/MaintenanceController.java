@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.service.MaintenanceService;
 import io.ontomato.dataengine.service.authorization.ManagementOperations;
@@ -31,6 +32,7 @@ public class MaintenanceController {
     @Autowired
     MaintenanceService maintenanceService;
 
+    @ManagementEndpoint(value = READ, enforced = false)
     @GetMapping("/getserviceinfo")
     @ResponseBody
     @Owned

@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
@@ -998,6 +999,7 @@ public class BusinessConfigController {
         return JSONObject.of("classDefs", classes, "relationshipDefs", relationships);
     }
 
+	@ManagementEndpoint(value = DIAGNOSTIC_READ, enforced = false)
 	@GetMapping("/businessConfig/getConfigAndDesc")
     @ResponseBody
     @Owned

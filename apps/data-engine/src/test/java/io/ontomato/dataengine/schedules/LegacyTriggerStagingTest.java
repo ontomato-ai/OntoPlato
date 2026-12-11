@@ -215,7 +215,8 @@ class LegacyTriggerStagingTest {
         assertTrue(result.blocked());
         assertTrue(result.blockers().stream().anyMatch(msg -> msg.contains("work_item-51829473") && msg.contains("d2")));
         // Must NOT perform any fallback grant write.
-        assertTrue(authStore.policyCreateGrants("d2", java.util.Set.of("member-post-d2"), java.util.Set.of(Kind.TRIGGER)).isEmpty());
+        assertTrue(!authStore.managementOperations("d2", java.util.Set.of("member-post-d2")).contains(
+                io.ontomato.dataengine.service.authorization.ObjectSave.TRIGGER));
         // Source tables must remain untouched when blocked.
         assertTrue(LegacyTriggerStaging.tableExists(engineDb, "write_task"));
         assertTrue(LegacyTriggerStaging.tableExists(workbenchDb, "analysis_schedule_rules"));

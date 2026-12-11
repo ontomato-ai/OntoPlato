@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.applications;
 
+import io.ontomato.dataengine.service.authorization.ObjectSave;
+import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import com.alibaba.fastjson2.JSONObject;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -252,6 +254,7 @@ public class ApplicationController {
         return R.of(catalog.catalogueForm(body, current(), locale));
     }
 
+    @ManagementEndpoint(value = ObjectSave.APPLICATION, enforced = false)
     @PostMapping(ApplicationPanelOperations.INTERNAL_WRITE + "/prepare")
     public JSONObject preparePanelOperation(@PathVariable String operation, @RequestBody ApplicationPanelOperations.Call call,
             HttpServletRequest request, Locale locale) {
@@ -308,6 +311,7 @@ public class ApplicationController {
 
     public record SourcePublication(PanelRegistration registration, ApplicationPanelReferences.ValidatedReferences validation) {}
 
+    @ManagementEndpoint(value = ObjectSave.APPLICATION, enforced = false)
     @PostMapping("/internal/platform/applications/{id}/source-publication")
     public R<JSONObject> prepareSourcePublication(@PathVariable String id, @RequestBody PanelRegistration body,
             @RequestParam(defaultValue = "false") boolean create, HttpServletRequest request) {
@@ -322,6 +326,7 @@ public class ApplicationController {
         return R.of(catalog.candidateEntryResolution(id, body, entryId, current()));
     }
 
+    @ManagementEndpoint(value = ObjectSave.APPLICATION, enforced = false)
     @PutMapping("/internal/platform/applications/{id}/source-publication")
     public R<JSONObject> publishValidatedSource(@PathVariable String id, @RequestBody SourcePublication body,
             @RequestParam(defaultValue = "false") boolean create, HttpServletRequest request) {

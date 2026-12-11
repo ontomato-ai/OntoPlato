@@ -194,8 +194,8 @@ class PermissionPolicyGovernancePanelSvcTest {
         post.setPostType(PolicyTypes.MANAGEMENT);
         store.grantManagementOperation(DOMAIN, POST, AuthorizationPolicies.CHANGE);
         var management = owner.form(reader, POST, null, null, COPY);
-        assertEquals(JSONObject.of("authorization", "CHANGE"),
-                management.getJSONObject("values").getJSONObject("managementGroups"));
+        assertEquals(List.of(AuthorizationPolicies.CHANGE),
+                management.getJSONObject("values").getList("managementOperations", String.class));
 
         post.setPostType(PolicyTypes.OBJECT);
         setupDataCatalog();
@@ -615,10 +615,10 @@ class PermissionPolicyGovernancePanelSvcTest {
     void triggerPolicyAuthoringUsesUseEditLadderAndRejectsStandaloneView() {
         var errors = new ArrayList<com.fasterxml.jackson.databind.node.ObjectNode>();
         var grants = objectForm.mergeObjectGrantChanges(DOMAIN, POST, List.of(), JSONObject.of(
-                "createKinds", List.of("TRIGGER"),
+
                 "triggerGrants", JSONObject.of("editor-only", "edit", "operator", "use")), errors, COPY);
         assertTrue(errors.isEmpty());
-        assertEquals(Set.of("editor-only:EDIT", "operator:USE", ":CREATE"), grants.stream()
+        assertEquals(Set.of("editor-only:EDIT", "operator:USE"), grants.stream()
                 .filter(grant -> grant.target().kind() == Kind.TRIGGER)
                 .map(grant -> grant.target().id() + ":" + grant.verb())
                 .collect(java.util.stream.Collectors.toSet()));
@@ -791,7 +791,7 @@ class PermissionPolicyGovernancePanelSvcTest {
                 "metricGrants", JSONObject.of("metric-1", "edit"),
                 "readFunctionGrants", JSONObject.of("fn-1", "use"),
                 "agentGrants", JSONObject.of("agent-1", "use", "agent-2", "view", "agent-3", "edit"),
-                "createKinds", List.of("AGENT", "PANEL", "APPLICATION", "WORKFLOW", "TRIGGER"),
+
                 "actionGrants", List.of(
                         JSONObject.of("actionId", "act-all", "scopeKind", "all"),
                         JSONObject.of("actionId", "act-scoped", "scopeKind", "assigned_to_self", "className", CLASS, "field", "assignee")),
@@ -847,8 +847,6 @@ class PermissionPolicyGovernancePanelSvcTest {
         assertFalse(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.AGENT, "agent-3"), Verb.VIEW, null)));
         assertTrue(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.AGENT, "agent-3"), Verb.EDIT, null)));
 
-        // Single createKinds checklist covers all creatable kinds including WORKFLOW
-
         // Edit-only dimensions
         assertTrue(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.APPLICATION, "app-1"), Verb.EDIT, null)));
         assertTrue(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.ACTION, "act-scoped"), Verb.EDIT, null)));
@@ -880,7 +878,6 @@ class PermissionPolicyGovernancePanelSvcTest {
         assertEquals("use", values.getJSONObject("agentGrants").getString("agent-1"));
         assertEquals("view", values.getJSONObject("agentGrants").getString("agent-2"));
         assertEquals("edit", values.getJSONObject("agentGrants").getString("agent-3"));
-        assertEquals(List.of("AGENT", "APPLICATION", "PANEL", "TRIGGER", "WORKFLOW"), values.getList("createKinds", String.class));
         assertEquals("edit", values.getJSONObject("applicationGrants").getString("app-1"));
         assertEquals("edit", values.getJSONObject("actionEditGrants").getString("act-scoped"));
         assertEquals("edit", values.getJSONObject("workflowGrants").getString("wf-resign"));
@@ -913,10 +910,7 @@ class PermissionPolicyGovernancePanelSvcTest {
         assertTrue(afterPartialSave.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.PANEL, "panel-1"), Verb.EDIT, null)));
         assertTrue(afterPartialSave.contains(legacyTriggerView));
 
-        // Updating createKinds replaces creation grants while keeping object instance grants intact
-
-
-        // Unknown create kind is refused, not dropped
+        // The removed creation field is refused.
         assertEquals("/createKinds", field(assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor,
                 JSONObject.of("id", POST, "createKinds", List.of("SKILL"), "submittedFields", List.of("/createKinds")), COPY))));
 
@@ -1411,7 +1405,7 @@ class PermissionPolicyGovernancePanelSvcTest {
         String zhNotice = zhForm.getJSONObject("values").getString("grantRestrictionNotice");
         assertEquals("当前策略不可授予查看、编辑权限，仅提供允许授予的权限档位。", zhNotice);
 
-        // Vocabulary strips restricted VIEW and EDIT verbs while preserving USE, EXECUTE, ENTER, CREATE.
+        // Vocabulary strips restricted VIEW and EDIT verbs while preserving USE, EXECUTE and ENTER.
         Map<String, JSONObject> vocabByKind = new LinkedHashMap<>();
         for (Object tab : zhForm.getJSONObject("values").getJSONArray("grantVocabulary")) {
             for (Object kindObj : ((JSONObject) tab).getJSONArray("kinds")) {
@@ -1421,10 +1415,10 @@ class PermissionPolicyGovernancePanelSvcTest {
         }
         assertEquals(List.of("USE"), vocabByKind.get("PANEL").getList("verbs", String.class));
         assertEquals(List.of("USE"), vocabByKind.get("AGENT").getList("verbs", String.class));
-        assertEquals(List.of("CREATE"), vocabByKind.get("APPLICATION").getList("verbs", String.class));
+        assertEquals(List.of(), vocabByKind.get("APPLICATION").getList("verbs", String.class));
         assertEquals(List.of("EXECUTE"), vocabByKind.get("ACTION").getList("verbs", String.class));
-        assertEquals(List.of("CREATE"), vocabByKind.get("WORKFLOW").getList("verbs", String.class));
-        assertEquals(List.of("CREATE"), vocabByKind.get("WRITE_FUNCTION").getList("verbs", String.class));
+        assertEquals(List.of(), vocabByKind.get("WORKFLOW").getList("verbs", String.class));
+        assertEquals(List.of(), vocabByKind.get("WRITE_FUNCTION").getList("verbs", String.class));
         assertEquals(List.of("USE"), vocabByKind.get("TRIGGER").getList("verbs", String.class));
 
         // Product & capability matrices offering USE drop EDIT / VIEW tiers and explain the restriction.
@@ -1472,7 +1466,6 @@ class PermissionPolicyGovernancePanelSvcTest {
         assertEquals(0, owner.objectGrantCandidates(actor, POST, "writeFunctionGrants", null, null, workbenchCatalog, COPY).getIntValue("total"));
         assertEquals(1, owner.objectGrantCandidates(actor, POST, "panelGrants", null, null, workbenchCatalog, COPY).getIntValue("total"));
         assertEquals(1, owner.objectGrantCandidates(actor, POST, "actionGrants", null, null, workbenchCatalog, COPY).getIntValue("total"));
-        assertTrue(owner.objectGrantCandidates(actor, POST, "createKinds", null, null, workbenchCatalog, COPY).getIntValue("total") > 0);
 
         // Submitting a restricted tier is refused at form validation with a localized field error.
         assertEquals("/panelGrants", field(assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor, JSONObject.of(
@@ -1493,12 +1486,11 @@ class PermissionPolicyGovernancePanelSvcTest {
                 "id", POST,
                 "panelGrants", JSONObject.of("panel-1", "use"),
                 "agentGrants", JSONObject.of("agent-1", "use"),
-                "createKinds", List.of("PANEL"),
+
                 "submittedFields", List.of("/panelGrants", "/agentGrants")), COPY);
         assertEquals(Set.of(
                 new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.PANEL, "panel-1"), Verb.USE, null),
-                new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.AGENT, "agent-1"), Verb.USE, null),
-                new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.PANEL, "invalid"), Verb.EDIT, null)),
+                new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.AGENT, "agent-1"), Verb.USE, null)),
                 store.objectGrants.get(POST));
 
         // Regular object policy (no restrictions) offers single-tier ladder options and no restriction notice.
@@ -1733,6 +1725,9 @@ class PermissionPolicyGovernancePanelSvcTest {
         public void revokeObject(ObjectGrant grant) {
             objectGrants.getOrDefault(grant.policyId(), Set.of()).remove(grant);
         }
+
+        @Override
+        public void requireManagementPolicy(String domainId, String policyId) {}
 
         @Override
         public void grantManagementOperation(String domainId, String policyId, String operationId) {

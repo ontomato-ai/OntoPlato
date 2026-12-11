@@ -1,3 +1,4 @@
+import { workbenchManagement, workbenchRoutePath } from "@ontomato/contracts/workbench-management";
 import { agentChainStatusSchema } from "@ontomato/contracts/agent-channel";
 import { panelFormRequestSchema } from "@ontomato/contracts/panel-projection";
 import { validateBody } from "../middleware/validate";
@@ -119,7 +120,7 @@ router.get(
   }),
 );
 router.post(
-  "/agent-definitions",
+  workbenchRoutePath(workbenchManagement.agentSave.routes.create, "/api/assistant"),
   wrapDefinitionWrite(async (req, res) => {
     res
       .status(201)
@@ -142,7 +143,7 @@ router.post(
   }),
 );
 router.post(
-  "/agent-definitions/validate",
+  workbenchRoutePath(workbenchManagement.agentSave.routes.validate, "/api/assistant"),
   wrap(async (req, res) => {
     const c = context(req);
     await validateAgentDefinition(assistantAgentValidationSchema.parse(req.body), c.owner, c.credentials);
@@ -150,7 +151,7 @@ router.post(
   }),
 );
 router.put(
-  "/agent-definitions/:agentId",
+  workbenchRoutePath(workbenchManagement.agentSave.routes.save, "/api/assistant"),
   wrapDefinitionWrite(async (req, res) => {
     res.json(
       await saveAgentDefinition(

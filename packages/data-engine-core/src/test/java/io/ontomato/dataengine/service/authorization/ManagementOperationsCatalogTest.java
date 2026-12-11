@@ -2,12 +2,10 @@ package io.ontomato.dataengine.service.authorization;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.ontomato.dataengine.service.authorization.ManagementOperations.Access;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -18,7 +16,7 @@ import org.springframework.core.type.filter.AssignableTypeFilter;
 
 class ManagementOperationsCatalogTest {
     @Test
-    void everyRegisteredOperationHasANameAndGroupAndGroupsDeclareActualLevels() {
+    void everyRegisteredOperationHasOneNamedCatalogueGroup() {
         try (var context = new AnnotationConfigApplicationContext()) {
             var scanner = new ClassPathBeanDefinitionScanner(context, false);
             scanner.addIncludeFilter(new AssignableTypeFilter(ManagementOperations.Contributor.class));
@@ -31,23 +29,18 @@ class ManagementOperationsCatalogTest {
 
             var catalog = context.getBean(ManagementOperations.class);
             var operations = catalog.list();
-            var groups = catalog.groups();
+            var owner = new AuthorizationPolicies(null, catalog, null, null, null, null, null, null);
+            org.springframework.test.util.ReflectionTestUtils.setField(owner, "mappings",
+                    mock(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class));
+            var groups = owner.managementOperationCatalog(
+                    io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy.of("en")).groups();
             assertFalse(operations.isEmpty(), "Management operation catalog is empty");
             assertFalse(groups.isEmpty(), "Management function group catalog is empty");
             for (var operation : operations) {
                 assertFalse(operation.name().isBlank(), operation.id() + " has no name");
                 assertFalse(operation.group().isBlank(), operation.id() + " has no group");
             }
-            int groupedCount = 0;
-            for (var group : groups) {
-                assertFalse(group.groupId().isBlank());
-                assertFalse(group.operations().isEmpty(), group.groupId() + " has no operations");
-                var actualLevels = group.operations().stream()
-                        .map(ManagementOperations.Operation::access)
-                        .collect(Collectors.toSet());
-                assertEquals(actualLevels, Set.copyOf(group.levels()), group.groupId() + " levels mismatch");
-                groupedCount += group.operationCount();
-            }
+            int groupedCount = groups.stream().mapToInt(group -> group.operations().size()).sum();
             assertEquals(operations.size(), groupedCount);
 
             var byGroup = operations.stream().collect(Collectors.groupingBy(
@@ -77,26 +70,11 @@ class ManagementOperationsCatalogTest {
             assertTrue(settingsIds.size() > 0);
             assertEquals(settingsIds, byGroup.get("settings"));
 
-            for (String readOnlyGroup : List.of("published-mcp", "live-logs", "audit-logs", "system-monitoring")) {
-                var group = catalog.requireGroup(readOnlyGroup);
-                assertEquals(List.of(Access.READ), group.levels(), readOnlyGroup);
-                assertTrue(group.supportsRead(), readOnlyGroup);
-                assertFalse(group.supportsChange(), readOnlyGroup);
-                assertThrows(IllegalArgumentException.class, () -> catalog.requireGroupGrant(readOnlyGroup, Access.CHANGE));
-            }
-            var memberApiKeys = catalog.requireGroup("member-api-keys");
-            assertEquals(List.of(Access.CHANGE), memberApiKeys.levels());
-            assertFalse(memberApiKeys.supportsRead());
-            assertTrue(memberApiKeys.supportsChange());
-            assertThrows(IllegalArgumentException.class, () -> catalog.requireGroupGrant("member-api-keys", Access.READ));
-
-            var orderedGroupIds = groups.stream().map(ManagementOperations.Group::groupId).toList();
-            assertEquals(orderedGroupIds.indexOf("members") + 1, orderedGroupIds.indexOf("member-api-keys"),
+            var order = groups.stream().map(AuthorizationPolicies.ManagementGroupItem::id).toList();
+            assertEquals(order.indexOf("members") + 1, order.indexOf("member-api-keys"),
                     "member-api-keys must appear immediately after members");
-            assertThrows(IllegalArgumentException.class, () -> catalog.requireGroup("records"));
+            assertFalse(order.contains("records"));
 
-            var authorization = catalog.requireGroup("authorization");
-            assertEquals(List.of(Access.READ, Access.CHANGE), authorization.levels());
         }
     }
 }

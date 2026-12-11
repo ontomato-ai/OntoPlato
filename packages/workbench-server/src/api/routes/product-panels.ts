@@ -1,3 +1,4 @@
+import { workbenchManagement, workbenchRoutePath } from "@ontomato/contracts/workbench-management";
 import { hasActivePresentationForRun, isLivePresentationEligibleRun } from "../../services/agent-host/presentation";
 import { randomUUID } from "node:crypto";
 import {
@@ -189,7 +190,7 @@ productPanelsRouter.get("/:id", wrap(async (req, res) => {
   ]);
   res.type("json").send(renderPanelJson(panel, projections, domainComponents, applicationAssets));
 }));
-productPanelsRouter.put("/:id", wrap(async (req, res) => {
+productPanelsRouter.put(workbenchRoutePath(workbenchManagement.panelSave.routes.save, "/api/product-panels"), wrap(async (req, res) => {
   const c = context(req), { id } = domainProductIdParamsSchema.parse(req.params);
   const { revision, publicationAccess, ...input } = parseRegistration(registerProductPanelRequestSchema, req.body, `Panel '${id}'`);
   const panel = await saveCurrentPanel(c.owner, c.credentials, id, input, revision, publicationAccess);
@@ -243,7 +244,7 @@ productProjectionsRouter.get("/:id", wrap(async (req, res) => {
     : undefined;
   res.type("json").send(`{${renderProjectionFields(projection, domainComponent)}}`);
 }));
-productProjectionsRouter.put("/:id", wrap(async (req, res) => {
+productProjectionsRouter.put(workbenchRoutePath(workbenchManagement.projectionSave.routes.save, "/api/product-projections"), wrap(async (req, res) => {
   const c = context(req), { id } = domainProductIdParamsSchema.parse(req.params);
   const branch = req.body?.componentId === METRIC_CHART_COMPONENT ? 1 : 0;
   const request = parseRegistration(registerProductProjectionRequestSchema, req.body, `Projection '${id}'`, branch);

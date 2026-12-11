@@ -37,10 +37,6 @@ export const entryRootsSchema = z.object({
 });
 export type EntryRoots = z.infer<typeof entryRootsSchema>;
 
-export interface ReadAffectedEntryRootsRequest {
-  domainId: string | null;
-  panelIds: string[];
-}
 export const initialEntryRootSchema = z.object({ entryId: id, roots: entryRootsSchema }).strict();
 export type InitialEntryRoot = z.infer<typeof initialEntryRootSchema>;
 export const initialEntryCandidateSchema = z.object({
@@ -58,10 +54,6 @@ export const initialEntryOpeningResultSchema = z.object({
   granted: z.array(id),
   notGranted: z.array(id),
 }).strict();
-
-export const affectedEntryRootSchema = z.object({ entryId: id, roots: entryRootsSchema, domainId: id.nullish() });
-export const affectedEntryRootsSchema = z.array(affectedEntryRootSchema);
-export type AffectedEntryRoot = z.infer<typeof affectedEntryRootSchema>;
 
 export const applicationEntryRootsChangedSchema = z.object({
   type: z.literal("application.entry-roots.changed"),

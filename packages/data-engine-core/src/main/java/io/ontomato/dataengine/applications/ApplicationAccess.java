@@ -52,16 +52,9 @@ public class ApplicationAccess {
         return keyed != null && keyed.isEnable() ? keyed : null;
     }
 
-    public List<ApplicationPanelUse> builtinEntries(String applicationId) {
-        return registry.builtinEntries(applicationId);
-    }
-
-    public void declare(JSONObject app, ApplicationCatalog.Declaration declaration, boolean created) {
-        var domainId = app.getString("domainId");
-        var applicationId = app.getString("id");
-        if (domainId == null) {
-            registry.applyBuiltinPresentation(applicationId);
-        }
+    public ApplicationCatalog.Declaration extendBuiltinDeclaration(String applicationId,
+            ApplicationCatalog.Declaration declaration) {
+        return registry.extendBuiltinDeclaration(applicationId, declaration);
     }
 
     public void retire(JSONObject app) {

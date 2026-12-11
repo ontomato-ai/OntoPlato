@@ -40,6 +40,9 @@ final class EntryAuthorizationFixture {
                 && allowed.test(subject.identity(), entry.target().id());
             return new Decision(admitted, admitted ? null : "ENTRY_FORBIDDEN", admitted ? null : "Entry denied");
         });
+        when(authorization.decide(any(), org.mockito.ArgumentMatchers.eq(
+            io.ontomato.dataengine.service.authorization.ObjectSave.request(Kind.APPLICATION))))
+            .thenReturn(new Decision(true, null, null));
         when(authorization.decide(any(), any(ObjectAccess.class))).thenReturn(new Decision(false, "OBJECT_FORBIDDEN", "Edit denied"));
         when(authorization.readObjectRanges(any(), org.mockito.ArgumentMatchers.eq(Kind.PANEL), any()))
             .thenReturn(Map.of(Verb.USE, new ObjectVisibilityRange(null, Set.of(), true)));

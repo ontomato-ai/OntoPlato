@@ -23,8 +23,6 @@ public final class ApplicationEntryEvents {
         static final Roots EMPTY = new Roots(List.of(), List.of(), null);
     }
 
-    public record EntryRoots(String entryId, Roots roots, String domainId) {}
-
     public record Event(String type, String sequence, String occurredAt, String domainId, String actorId,
                         String entryId, Roots before, Roots after) implements PlatformEvents.PlatformEvent {}
 

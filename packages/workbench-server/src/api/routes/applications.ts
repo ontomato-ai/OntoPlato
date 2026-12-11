@@ -1,3 +1,4 @@
+import { workbenchManagement, workbenchRoutePath } from "@ontomato/contracts/workbench-management";
 import { Router } from "express";
 import { z } from "zod";
 import { applicationCatalogueCreateSchema } from "@ontomato/contracts/application-catalogue";
@@ -18,7 +19,7 @@ const createQuerySchema = z.enum(["true", "false"]).default("false");
 
 export const applicationsRouter = Router();
 
-applicationsRouter.put("/:id/panel-uses", wrap(async (req, res) => {
+applicationsRouter.put(workbenchRoutePath(workbenchManagement.applicationSave.routes.register, "/api/platform/applications"), wrap(async (req, res) => {
   const { owner, credentials } = context(req);
   const { id } = paramsSchema.parse(req.params);
   const create = createQuerySchema.parse(req.query.create) === "true";

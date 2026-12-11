@@ -89,7 +89,7 @@ class PlatformIdentityIntegrationTest {
     @BeforeEach void database() {
         jdbc = database.open();
         transactions = new TransactionTemplate(new DataSourceTransactionManager(database.dataSource()));
-        registry = new ApplicationRegistry(jdbc);
+        registry = new ApplicationRegistry();
         platformEvents = new PlatformEvents(jdbc);
         jdbc.execute(AbsJdbcBaseDao.get(SysUser.class).ddl());
         jdbc.execute(AbsJdbcBaseDao.get(SysDomainMembership.class).ddl());

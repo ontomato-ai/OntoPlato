@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 
 import com.alibaba.fastjson2.JSONObject;
@@ -18,6 +19,7 @@ public class KnowledgeGovernanceController {
   public KnowledgeGovernanceController(KnowledgeGovernanceService governance,OntologyAgentAccess access) {
     this.governance=governance;this.access=access;
   }
+  @ManagementEndpoint(value = "knowledge-governance.window.open", enforced = false)
   @PostMapping("/platform-windows")
   public Object register(@RequestBody java.util.Map<String,Object> input,HttpServletRequest request) {
     access.service(request);
@@ -28,17 +30,25 @@ public class KnowledgeGovernanceController {
   public void closePlatform(@PathVariable String run,HttpServletRequest request) {
     governance.closePlatform(AgentJson.id(run),access.serviceDomain(request));
   }
+  @ManagementEndpoint(value = "knowledge-governance.window.open", enforced = false)
   @PostMapping("/skill-runs")
   @ResponseStatus(HttpStatus.CREATED)
   public Object begin(@RequestHeader("Idempotency-Key") String key,@RequestBody JSONObject input,
       HttpServletRequest request) throws Exception {
     return governance.begin(AgentJson.id(key),input,access.authenticated(request));
   }
+  @ManagementEndpoint(value = "knowledge-governance.window.close", enforced = false)
   @PostMapping("/{id}/skill-runs/{run}/close")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void close(@PathVariable String id,@PathVariable String run,HttpServletRequest request) throws Exception {
     governance.closeExternal(AgentJson.id(id),AgentJson.id(run),access.authenticated(request).owner());
   }
+  @ManagementEndpoint(value = {
+      "knowledge-governance.input.read", "knowledge-governance.knowledge.read",
+      "knowledge-governance.ontology.read", "knowledge-governance.work-record.read",
+      "knowledge-governance.history.search", "knowledge-governance.history.read",
+      "knowledge-governance.evidence.read", "knowledge-governance.turn-artifacts.collect",
+      "knowledge-governance.work-record.update", "knowledge-governance.knowledge.import"}, enforced = false)
   @PostMapping("/{id}/runs/{run}/actions/{action}")
   public Object action(@PathVariable String id,@PathVariable String run,@PathVariable String action,
       @RequestBody JSONObject input,@RequestHeader(value="Accept-Language",defaultValue="en") String language,

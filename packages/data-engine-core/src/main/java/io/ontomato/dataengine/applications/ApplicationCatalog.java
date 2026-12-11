@@ -1441,12 +1441,10 @@ public class ApplicationCatalog {
             lockCatalog();
             for (var d : declarations) {
                 validateId(d.id());
-                var raw = d.declaration();
+                var raw = access.extendBuiltinDeclaration(d.id(), d.declaration());
                 validate(raw);
-                var mergedUses = new ArrayList<>(raw.panelUses());
-                mergedUses.addAll(access.builtinEntries(d.id()));
                 var declaration = new Declaration(raw.names(), raw.descriptions(), raw.icon(), raw.groups(),
-                    raw.includePlatformAgentsInChat(), ApplicationPanelUse.canonical(mergedUses, true));
+                    raw.includePlatformAgentsInChat(), ApplicationPanelUse.canonical(raw.panelUses(), true));
                 if (!List.of("native","link").contains(d.kind()) || !List.of("top","apps","bottom").contains(d.rail())
                     || d.category() == null || !List.of("business","build","admin").contains(d.category()))
                     throw bad("Invalid built-in application");
@@ -1471,7 +1469,6 @@ public class ApplicationCatalog {
                 validateMappings(d.id(), null, d.entry(), declaration.panelUses());
                 var panelSettings = d.framePanelId() != null ? JSONObject.of("framePanelId", d.framePanelId()) : new JSONObject();
                 save(d.id(), null, service, null, d.kind(), d.rail(), d.category(), d.sort(), d.entry(), d.scheduleAdapter(), null, declaration, panelSettings, d.allowsStandalone());
-                access.declare(require(d.id()), declaration, old.isEmpty());
             }
             var apps = all();
             new BuiltinPageKeys(apps).reportConflicts(apps,
@@ -1514,8 +1511,6 @@ public class ApplicationCatalog {
             var entryKey = old.map(app -> app.getJSONObject("entry").getString("entryKey")).orElse(LEGACY_ENTRY_KEY);
             save(id, user.getDomainId(), "data-engine", owner, "connected", "apps", "business", 100,
                 JSONObject.of("path", path, "entryKey", entryKey), null, null, declaration, new JSONObject(), allowStandalone);
-            var application = require(id);
-            access.declare(application, declaration, old.isEmpty());
             return JSONObject.of("applicationId", id, "entryPath", path);
         });
     }
@@ -1535,6 +1530,16 @@ public class ApplicationCatalog {
             names=excluded.names,descriptions=excluded.descriptions,icon=excluded.icon,rail=excluded.rail,category=excluded.category,sort=excluded.sort,
             entry=excluded.entry,schedule_adapter=excluded.schedule_adapter,
             release_id=excluded.release_id,groups=excluded.groups,entry_path=excluded.entry_path,panel_uses=excluded.panel_uses,panel_settings=excluded.panel_settings,allow_standalone=excluded.allow_standalone,include_platform_agents_in_chat=excluded.include_platform_agents_in_chat,updated_at=now()
+            WHERE sys_application.domain_id IS NOT NULL OR
+                (sys_application.names, sys_application.descriptions, sys_application.icon, sys_application.rail,
+                 sys_application.category, sys_application.sort, sys_application.entry, sys_application.schedule_adapter,
+                 sys_application.release_id, sys_application.groups, sys_application.entry_path, sys_application.panel_uses,
+                 sys_application.panel_settings, sys_application.allow_standalone, sys_application.include_platform_agents_in_chat)
+                IS DISTINCT FROM
+                (excluded.names, excluded.descriptions, excluded.icon, excluded.rail,
+                 excluded.category, excluded.sort, excluded.entry, excluded.schedule_adapter,
+                 excluded.release_id, excluded.groups, excluded.entry_path, excluded.panel_uses,
+                 excluded.panel_settings, excluded.allow_standalone, excluded.include_platform_agents_in_chat)
             """, id,domain,service,owner,kind,JSON.toJSONString(d.names()),JSON.toJSONString(d.descriptions()),d.icon(),rail,category,sort,
             entry.toJSONString(),adapter,releaseId,JSON.toJSONString(d.groups()),entry.getString("path"),JSON.toJSONString(d.panelUses(), JSONWriter.Feature.WriteMapNullValue),panelSettings.toJSONString(),allowStandalone,d.includePlatformAgentsInChat());
     }
@@ -1623,17 +1628,6 @@ public class ApplicationCatalog {
 
     private static Map<String, String> applicationNames(JSONObject app) {
         return app.getObject("names", new TypeReference<Map<String, String>>() {});
-    }
-
-    public List<ApplicationEntryEvents.EntryRoots> affectedEntryRoots(String domainId, Set<String> panelIds) {
-        var applications = domainId == null ? all() : applicationsInDomain(domainId);
-        var pageKeys = new BuiltinPageKeys(applications);
-        return applications.stream()
-            .filter(ApplicationCatalog::hasPanelUseRegistration)
-            .flatMap(app -> ApplicationEntryEvents.roots(app, pageKeys.activeUses(app)).entrySet().stream()
-                .filter(entry -> entry.getValue().panelIds().stream().anyMatch(panelIds::contains))
-                .map(entry -> new ApplicationEntryEvents.EntryRoots(entry.getKey(), entry.getValue(), app.getString("domainId"))))
-            .toList();
     }
 
     public boolean ownsEntry(String domainId, String entryId) {
@@ -1970,7 +1964,6 @@ public class ApplicationCatalog {
                     "product", old == null ? "apps" : old.getString("rail"), old == null ? "business" : old.getString("category"),
                     old == null ? 100 : old.getIntValue("sort"), entry, null, null, declaration, settings.json(), allowStandalone);
                 stored = require(id);
-                access.declare(stored, declaration, old == null);
             }
             if (old != null) {
                 var removed = old.getList("panelUses", ApplicationPanelUse.class).stream().map(ApplicationPanelUse::id)

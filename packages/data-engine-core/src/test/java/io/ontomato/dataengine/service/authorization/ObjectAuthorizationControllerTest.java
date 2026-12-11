@@ -115,7 +115,7 @@ class ObjectAuthorizationControllerTest {
     @Test
     void resolvesOnceAndIgnoresClaimedUserId() throws Exception {
         objectPolicy();
-        when(store.managementOperations("domain", Set.of("policy"))).thenReturn(Set.of("agents.save"));
+        when(store.managementOperations("domain", Set.of("test-save-policy"))).thenReturn(Set.of("agents.save"));
         http.perform(rpc(DECIDE_BATCH, """
                 {"userId":"other","requests":[{"target":%s,"verb":"VIEW","ownerFacts":%s},
                  {"save":"AGENT"},{"target":%s,"verb":"EDIT","ownerFacts":%s}]}
@@ -187,16 +187,16 @@ class ObjectAuthorizationControllerTest {
         when(principals.principalNames(eq("domain"), anyList())).thenReturn(Map.of("user", "Alice"));
 
         var set = """
-                {"kind":"AGENT","id":"agent","action":"setPolicyGrant","policyId":"chosen","level":"VIEW","ownerFacts":%s,"fixedDistribution":false}
+                {"kind":"AGENT","id":"agent","action":"setPolicyGrant","policyId":"chosen","level":"VIEW","ownerFacts":%s}
                 """.formatted(AUTHOR);
         http.perform(rpc(CHANGE, set)).andExpect(status().isForbidden());
         roles(true);
-        // Workbench-owned kinds require ownerFacts and refuse fixedDistribution
+        // Workbench-owned kinds require owner facts and built-in panels cannot be granted EDIT.
         http.perform(rpc(CHANGE, """
                 {"kind":"AGENT","id":"agent","action":"setPolicyGrant","policyId":"chosen","level":"VIEW"}
                 """)).andExpect(status().isBadRequest());
         http.perform(rpc(CHANGE, """
-                {"kind":"AGENT","id":"agent","action":"setPolicyGrant","policyId":"chosen","level":"VIEW","ownerFacts":%s,"fixedDistribution":true}
+                {"kind":"PANEL","id":"builtin-product-frame","action":"setPolicyGrant","policyId":"chosen","level":"EDIT","ownerFacts":%s}
                 """.formatted(AUTHOR))).andExpect(status().isBadRequest());
         http.perform(rpc(CHANGE, set)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.policyId").value("chosen"))
@@ -204,13 +204,13 @@ class ObjectAuthorizationControllerTest {
         verify(store).replaceObjectLevel("chosen", AGENT, Verb.VIEW);
 
         var remove = """
-                {"kind":"AGENT","id":"agent","action":"removePolicyGrant","policyId":"chosen","ownerFacts":%s,"fixedDistribution":false}
+                {"kind":"AGENT","id":"agent","action":"removePolicyGrant","policyId":"chosen","ownerFacts":%s}
                 """.formatted(AUTHOR);
         http.perform(rpc(CHANGE, remove)).andExpect(status().isOk());
         verify(store).replaceObjectLevel("chosen", AGENT, null);
 
         var closeDomain = """
-                {"kind":"AGENT","id":"agent","action":"setDomainWide","enabled":false,"ownerFacts":%s,"fixedDistribution":false}
+                {"kind":"AGENT","id":"agent","action":"setDomainWide","enabled":false,"ownerFacts":%s}
                 """.formatted(AUTHOR);
         http.perform(rpc(CHANGE, closeDomain)).andExpect(status().isOk());
         verify(store).replaceObjectLevel("default", AGENT, null);
@@ -228,7 +228,7 @@ class ObjectAuthorizationControllerTest {
         when(subjects.organizationRoleUsers("domain", Set.of("r1"))).thenReturn(Map.of("r1", Set.of("u2", "u3")));
 
         http.perform(rpc(DETAIL, """
-                {"kind":"AGENT","id":"agent","name":"Sales Agent","ownerFacts":%s,"fixedDistribution":false}
+                {"kind":"AGENT","id":"agent","name":"Sales Agent","ownerFacts":%s}
                 """.formatted(AUTHOR))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.canManage").value(true))
                 .andExpect(jsonPath("$.domainWide.enabled").value(true))
@@ -243,14 +243,13 @@ class ObjectAuthorizationControllerTest {
                 .andExpect(jsonPath("$.kinds").isArray())
                 .andExpect(jsonPath("$.categories.object").exists());
 
-        // Platform built-in fixedDistribution is expressed distinctly and NOT counted as domain-wide enabled.
+        // Built-in metadata is available to governance, while use still requires a grant.
         http.perform(rpc(SUMMARIES, """
-                {"items":[{"kind":"PANEL","id":"builtin-panel","name":"System Panel","ownerFacts":%s,"fixedDistribution":true}]}
+                {"items":[{"kind":"PANEL","id":"builtin-product-panel","name":"System Panel","ownerFacts":%s}]}
                 """.formatted(OTHER))).andExpect(status().isOk())
-                .andExpect(jsonPath("$.items[0].fixedDistribution").value(true))
-                .andExpect(jsonPath("$.items[0].domainWide.supported").value(false))
-                .andExpect(jsonPath("$.items[0].domainWide.enabled").value(false))
-                .andExpect(jsonPath("$.items[0].domainWide.statusLabel").value("Platform built-in"));
+                .andExpect(jsonPath("$.items[0].myPermission.hasAccess").value(false))
+                .andExpect(jsonPath("$.items[0].domainWide.supported").value(true))
+                .andExpect(jsonPath("$.items[0].domainWide.enabled").value(false));
     }
 
     @Test
@@ -363,7 +362,7 @@ class ObjectAuthorizationControllerTest {
 
         var panel = new ObjectTarget("domain", Kind.PANEL, "panel");
         var facts = new OwnerFacts("other", DefinitionState.PUBLISHED);
-        Map<String, Object> detailInput = Map.of("kind", "PANEL", "id", "panel", "name", "Sales", "ownerFacts", facts, "fixedDistribution", false);
+        Map<String, Object> detailInput = Map.of("kind", "PANEL", "id", "panel", "name", "Sales", "ownerFacts", facts);
         assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class,
                 () -> detailRead.handler().read(subject, detailInput)).getStatusCode());
 
@@ -387,7 +386,7 @@ class ObjectAuthorizationControllerTest {
     @Test
     void skillEditorAccessUsesAgentCreateForDraftAndEditForAnExistingTarget() throws Exception {
         objectPolicy();
-        when(store.managementOperations("domain", Set.of("policy"))).thenReturn(Set.of("agents.save"));
+        when(store.managementOperations("domain", Set.of("test-save-policy"))).thenReturn(Set.of("agents.save"));
         http.perform(rpc(SKILL_EDITOR_ACCESS, "{\"agentTarget\":\"draft\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.allowed").value(true));
@@ -448,7 +447,8 @@ class ObjectAuthorizationControllerTest {
         when(subjects.resolveRoles("domain", "user")).thenReturn(
                 new RoleResolution(Set.of("test-role"), Set.of("test-role"), List.of(), Set.of(), Map.of(), false));
         when(store.policies("domain", Set.of("test-role")))
-                .thenReturn(List.of(new PolicyRef("test-role", "test-object-policy", PolicyKind.OBJECT)));
+                .thenReturn(List.of(new PolicyRef("test-role", "test-object-policy", PolicyKind.OBJECT),
+                        new PolicyRef("test-role", "test-save-policy", PolicyKind.MANAGEMENT)));
     }
 
     private void grant(ObjectTarget target, Verb verb, boolean allowed) {
