@@ -29,11 +29,17 @@ const props = withDefaults(
     fields: readonly OperationInputField[];
     /** Optional initial field values keyed by parameter name, overriding schema defaults when opened. */
     initialValues?: Readonly<Record<string, unknown>>;
+    /** Field-level errors returned by the owner after submission, keyed by parameter name. */
+    serverErrors?: Readonly<Record<string, string>>;
+    /** Whether to close immediately on valid client submit (set false when caller keeps dialog open on server refusal). */
+    autoClose?: boolean;
     busy?: boolean;
   }>(),
   {
     title: "",
     initialValues: undefined,
+    serverErrors: undefined,
+    autoClose: true,
     busy: false,
   },
 );
@@ -123,6 +129,17 @@ watch(
   { immediate: true },
 );
 
+watch(
+  () => props.serverErrors,
+  (next) => {
+    if (!props.modelValue || !next) return;
+    for (const [name, message] of Object.entries(next)) {
+      if (message) fieldErrors[name] = message;
+    }
+  },
+  { deep: true },
+);
+
 function clearError(name: string) {
   if (Object.hasOwn(fieldErrors, name)) delete fieldErrors[name];
 }
@@ -150,7 +167,7 @@ function submit() {
     }
     return;
   }
-  emit("update:modelValue", false);
+  if (props.autoClose) emit("update:modelValue", false);
   emit("confirm", built.value);
 }
 </script>

@@ -109,7 +109,6 @@ await mountPanel({
       executionError.value = error instanceof Error && error.message
         ? error.message
         : t("panel.executeFailed");
-      notify({ kind: "error", text: t("panel.executeFailed") });
     }
 
     async function resetDraft() {

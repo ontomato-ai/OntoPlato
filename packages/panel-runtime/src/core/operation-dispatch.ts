@@ -213,6 +213,7 @@ export interface OperationRunner {
   readonly named: ShallowRef<PanelWriteResult["named"]>;
   readonly outcome: ComputedRef<OperationOutcome | null>;
   readonly inputDialogOpen: Ref<boolean>;
+  readonly inputFieldErrors: Ref<Readonly<Record<string, string>>>;
   readonly pendingOperation: Ref<string | null>;
   readonly pendingDescriptor: ShallowRef<PanelOwnerOperationDescriptor | null>;
   readonly pendingInputFields: ComputedRef<readonly OperationInputField[]>;
@@ -274,6 +275,7 @@ export function useOperationRunner(options: {
   const lastResponse = shallowRef<PanelHumanOperationDispatchResponse | null>(null);
   const named = shallowRef<PanelWriteResult["named"]>([]);
   const inputDialogOpen = ref(false);
+  const inputFieldErrors = ref<Readonly<Record<string, string>>>({});
   const pendingOperation = ref<string | null>(null);
   const pendingDescriptor = shallowRef<PanelOwnerOperationDescriptor | null>(null);
 
@@ -287,8 +289,29 @@ export function useOperationRunner(options: {
   );
   const said = (single: SingleOperationOutcome) => formatOperationOutcome(single, options.t);
 
+  function extractInputFieldErrors(
+    response: PanelHumanOperationDispatchResponse | null,
+    fields: readonly OperationInputField[],
+  ): Record<string, string> {
+    if (!response || response.kind !== "dispatched" || response.outcome?.kind !== "refusal") return {};
+    const refusalErrors = response.outcome.errors;
+    if (!refusalErrors?.length || fields.length === 0) return {};
+    const matched: Record<string, string> = {};
+    for (const issue of refusalErrors) {
+      const normalized = issue.field.startsWith("/") ? issue.field.slice(1) : issue.field;
+      const targetField = fields.find(
+        (field) => field.name === normalized || field.inputPointer === issue.field,
+      );
+      if (targetField && !(targetField.name in matched)) {
+        matched[targetField.name] = issue.message;
+      }
+    }
+    return matched;
+  }
+
   function reset() {
     inputDialogOpen.value = false;
+    inputFieldErrors.value = {};
     pendingOperation.value = null;
     pendingDescriptor.value = null;
     failure.value = null;
@@ -304,6 +327,7 @@ export function useOperationRunner(options: {
     const fields = resolveOperationInputFields(panel, slot, operationName, descriptor);
     if (fields.length > 0) {
       failure.value = null;
+      inputFieldErrors.value = {};
       pendingOperation.value = operationName;
       pendingDescriptor.value = descriptor;
       inputDialogOpen.value = true;
@@ -316,7 +340,17 @@ export function useOperationRunner(options: {
     const operationName = pendingOperation.value;
     const descriptor = pendingDescriptor.value;
     if (!operationName || !descriptor) return;
+    inputFieldErrors.value = {};
+    const fields = pendingInputFields.value;
     await run(operationName, descriptor, providedInput);
+    const fieldErrors = extractInputFieldErrors(receipt.value, fields);
+    if (Object.keys(fieldErrors).length > 0) {
+      inputFieldErrors.value = fieldErrors;
+      receipt.value = null;
+      inputDialogOpen.value = true;
+      return;
+    }
+    inputDialogOpen.value = false;
   }
 
   async function execute(
@@ -611,6 +645,7 @@ export function useOperationRunner(options: {
     named,
     outcome,
     inputDialogOpen,
+    inputFieldErrors,
     pendingOperation,
     pendingDescriptor,
     pendingInputFields,

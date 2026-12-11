@@ -505,7 +505,7 @@
   },
   {
     "key": "panels.objectDetail.classTableNotFound",
-    "value": "資料來源中不存在該物件類型對應的表或檢視表。"
+    "value": "資料來源中尚不存在該物件類型對應的實體表或檢視表。請在資料來源中建立實體表，或將該物件類型繫結至已有的表或檢視表。"
   },
   {
     "key": "panels.objectDetail.classColumnNotFound",
@@ -525,7 +525,7 @@
   },
   {
     "key": "panels.objectDetail.classForbidden",
-    "value": "目前帳號沒有檢視該物件類型的權限。"
+    "value": "你還沒有這個物件類型的業務資料權限，請聯絡管理員在業務資料策略中授權。"
   },
   {
     "key": "panels.objectDetail.classReadFailed",
@@ -713,7 +713,7 @@
   },
   {
     "key": "Data.dataPermission.noPermission",
-    "value": "您沒有資料權限"
+    "value": "你還沒有這個物件類型的業務資料權限，請聯絡管理員在業務資料策略中授權。"
   },
   {
     "key": "Data.object.notExist",

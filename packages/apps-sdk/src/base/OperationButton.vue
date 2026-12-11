@@ -146,6 +146,7 @@ const {
   outcome,
   named,
   inputDialogOpen,
+  inputFieldErrors,
   said,
   trigger,
   confirmInput,
@@ -479,6 +480,8 @@ onBeforeUnmount(unregisterAction);
         :title="descriptor?.label"
         :fields="inputFields"
         :initial-values="initialValues"
+        :server-errors="inputFieldErrors"
+        :auto-close="false"
         :busy="running"
         @confirm="confirmInput"
       ></operation-input-dialog>

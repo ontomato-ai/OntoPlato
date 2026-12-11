@@ -2611,6 +2611,11 @@
         },
         {
           "targetKind": "PROJECTION",
+          "targetId": "builtin-product-9d3e5b21-4c7a-4e8f-b120-7a9c3e5f1018",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
           "targetId": "builtin-product-bd41906e-dd59-4813-8dac-b2bf2c7313e8",
           "usage": "member.projection"
         }
@@ -8032,6 +8037,23 @@
         {
           "targetKind": "COMPONENT",
           "targetId": "@ontomato/sdk:ObjectTextReader",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:TurnEvidence",
+          "usage": "projection.object-type"
+        }
+      ]
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-9d3e5b21-4c7a-4e8f-b120-7a9c3e5f1018",
+      "name": "Session turns",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectList",
           "usage": "projection.component"
         },
         {

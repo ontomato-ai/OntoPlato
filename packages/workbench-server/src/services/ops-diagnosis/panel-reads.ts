@@ -16,7 +16,7 @@ import {
 } from "@ontomato/contracts/platform-object-types";
 import type { PanelFormDescription, PanelFormValues, PanelRecord } from "@ontomato/contracts/panel-projection";
 import { tForLocale } from "../../i18n";
-import { parseTurnKey } from "../../logging/log-context";
+import { buildTurnKey, parseTurnKey } from "../../logging/log-context";
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
 import { questionText, type AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import {
@@ -124,11 +124,13 @@ const opsKnowledgeReadApproval = z.literal(workbenchManagement.opsKnowledgeRead.
 export function turnEvidenceReads(owner: ProductOwner, locale: string | undefined) {
   async function requireTurnManifest(turnKey: string, includeCollecting = false): Promise<WorkspaceManifest> {
     const domainId = owner.domainId;
-    if (!parseTurnKey(turnKey)) throw new HttpError(400, "Invalid turnKey");
+    if (!parseTurnKey(turnKey)) {
+      throw new HttpError(400, diagnosisOperationText(locale, "panels.ops.errors.invalidTurnKey"));
+    }
     const collecting = includeCollecting ? getCollectingTurnWorkspace(turnKey) : undefined;
     const manifest = collecting ?? loadManifest(turnKey);
     if (!manifest || manifest.domainId !== domainId) {
-      throw new HttpError(404, "Turn workspace not found");
+      throw new HttpError(404, diagnosisOperationText(locale, "panels.ops.errors.turnWorkspaceNotFound"), "NOT_FOUND");
     }
     return manifest;
   }
@@ -206,6 +208,72 @@ export function turnEvidenceReads(owner: ProductOwner, locale: string | undefine
       });
     },
 
+    async sessionTurns(sessionId: string): Promise<PanelRecord[]> {
+      const trimmed = sessionId.trim();
+      if (!trimmed) return [];
+      const domainId = owner.domainId;
+      let session;
+      try {
+        session = await assistantStore.domainSession(trimmed, domainId);
+      } catch (error) {
+        const pgCode = typeof error === "object" && error !== null && "code" in error ? (error as { code?: unknown }).code : undefined;
+        if ((error instanceof HttpError && error.status === 404) || pgCode === "22P02") {
+          throw new HttpError(404, diagnosisOperationText(locale, "panels.ops.errors.sessionNotFound"), "NOT_FOUND");
+        }
+        throw error;
+      }
+      const turns = await assistantStore.turns(session.id);
+      if (turns.length === 0) return [];
+      const questions = new Map<string, string>();
+      try {
+        const runs = await new RuntimeClient(domainId).runMessages(turns.map((turn) => turn.id));
+        for (const run of runs) {
+          const text = questionText(run.messages).replace(/\s+/g, " ").trim();
+          if (text) questions.set(run.runId, text);
+        }
+      } catch {
+        // Runtime history may be unavailable or pruned for older runs; still list the session's turns.
+      }
+      return [...turns]
+        .sort((a, b) => b.request_seq - a.request_seq)
+        .map((turn) => {
+          const turnKey = buildTurnKey(session.id, turn.request_seq);
+          const existing = getCollectingTurnWorkspace(turnKey) ?? loadManifest(turnKey);
+          const collected = Boolean(existing && existing.domainId === domainId);
+          const status = collected ? (existing?.status || "ready") : "uncollected";
+          const statusLabel = collected
+            ? localizedStatusLabel(status, locale)
+            : diagnosisOperationText(locale, "panels.ops.turnEvidence.notCollected");
+          const tone = collected ? statusTone(status) : "info";
+          const question = questions.get(turn.id) || existing?.question?.replace(/\s+/g, " ").trim() || turnKey;
+          return {
+            className: TURN_EVIDENCE,
+            primaryKey: turnKey,
+            label: question,
+            subtitle: turnKey,
+            fields: {
+              turnKey,
+              sessionId: session.id,
+              requestSeq: turn.request_seq,
+              question,
+              status,
+              statusLabel,
+              collected,
+              createdAt: turn.created_at instanceof Date ? turn.created_at.toISOString() : String(turn.created_at ?? ""),
+            },
+            fieldLabels: {
+              turnKey: diagnosisOperationText(locale, "panels.ops.fields.turnKey"),
+              question: tForLocale(locale, "panels.ops.fields.question"),
+              statusLabel: tForLocale(locale, "panels.ops.fields.status"),
+              createdAt: tForLocale(locale, "panels.ops.fields.createdAt"),
+            },
+            tones: {
+              statusLabel: tone,
+            },
+          };
+        });
+    },
+
     async record(turnKey: string): Promise<PanelRecord> {
       const manifest = await requireTurnManifest(turnKey, true);
       const keptKeys = await getArtifactRetentionSnapshot();
@@ -277,7 +345,7 @@ export function turnEvidenceReads(owner: ProductOwner, locale: string | undefine
       await requireTurnManifest(turnKey);
       const safePath = assertValidRelativeFilePath(filePath);
       const preview = await readWorkspaceFilePreview(turnKey, safePath);
-      if (!preview) throw new HttpError(404, "Artifact file not found");
+      if (!preview) throw new HttpError(404, diagnosisOperationText(locale, "panels.ops.errors.artifactFileNotFound"), "NOT_FOUND");
       const name = path.posix.basename(safePath);
       return {
         className: TURN_EVIDENCE,
@@ -390,7 +458,7 @@ export const opsDiagnosisDataReadRegistrations: RegisteredDataReadRegistration[]
       });
     },
   })),
-  ...(["list", "record", "evidenceRuns", "evidenceGaps", "files", "file"] as const).map(method =>
+  ...(["list", "sessionTurns", "record", "evidenceRuns", "evidenceGaps", "files", "file"] as const).map(method =>
     ownerReadRegistration(TURN_EVIDENCE, method, context => ({
       call: defaultRegisteredJavaCall(context),
       present(payload: unknown) {
@@ -399,6 +467,7 @@ export const opsDiagnosisDataReadRegistrations: RegisteredDataReadRegistration[]
         const key = context.selection.primaryKey!;
         switch (method) {
           case "list": return reads.list({ search: context.params.search as string | undefined });
+          case "sessionTurns": return reads.sessionTurns(context.params.sessionId as string);
           case "record": return reads.record(key);
           case "evidenceRuns": return reads.evidenceRuns(key);
           case "evidenceGaps": return reads.evidenceGaps(key);

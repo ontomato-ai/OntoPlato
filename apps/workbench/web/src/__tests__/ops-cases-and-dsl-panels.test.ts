@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { h } from "vue";
+import { h, ref } from "vue";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import { EditorView } from "../../../../../packages/foundation-ui/node_modules/@codemirror/view";
 import { appsSdkComponentCatalogEntrySchema } from "@ontomato/contracts/apps-sdk";
@@ -18,6 +18,8 @@ import {
   platformObjectTypes,
 } from "@ontomato/contracts/platform-object-types";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
+import { ElMessage } from "element-plus/es/components/message/index";
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
@@ -715,5 +717,102 @@ describe("ops-dsl-console builtin panel (D6-4, D6-5, D6-6)", () => {
       const banner = reloaded.element.querySelector<HTMLElement>("[data-draft-banner]");
       expect(banner?.dataset.draftBanner).toBe("restored");
     });
+  });
+
+  it("compiles all 8 locales of ops-autotest-cases and opens Import dialog with file chooser without crashing (L17)", async () => {
+    const locales = ["en", "zh-CN", "zh-TW", "ja", "de", "fr", "it", "ar"] as const;
+    for (const locale of locales) {
+      const t = createPanelText(casesSource.content.messages, ref(locale), "en");
+      const placeholder = t("import.contentPlaceholder");
+      expect(placeholder).toContain('[{"caseId": "case-1", "question": "..."}]');
+    }
+
+    const readHandler = () => Response.json({ status: "ready", value: [] });
+    const opened = await openBuiltPanel(casesUse, builtCases, { read: readHandler });
+    const importBtn = await vi.waitFor(() => {
+      const btn = Array.from(opened.element.querySelectorAll<HTMLButtonElement>("button"))
+        .find((el) => el.textContent?.trim() === "Import");
+      expect(btn).toBeDefined();
+      return btn!;
+    });
+    importBtn.click();
+
+    await vi.waitFor(() => {
+      const fileInput = document.body.querySelector<HTMLInputElement>("input.ops-cases-file-input[type='file']");
+      expect(fileInput).not.toBeNull();
+      expect(document.body.querySelector(".ops-cases-import-code")).not.toBeNull();
+      expect(opened.element.querySelector(".panel-host-error")).toBeNull();
+    });
+  });
+
+  it("renders only inline alert without duplicate toast when DSL execution fails with an error (L12)", async () => {
+    const messageSpy = vi.spyOn(ElMessage, "error");
+    const executeDescriptor: PanelOwnerOperationDescriptor = {
+      kind: "action",
+      handlerRef: EXECUTE_DSL_QUERY,
+      label: "Execute DSL",
+      effect: "read",
+      target: { source: "draft", slot: "dslForm" },
+      inputSchema: {},
+      resultSchema: {},
+      batch: false,
+      resultSections: [
+        { id: "table", label: "Data table", kind: "records", emptyText: "No data" },
+        { id: "mql", label: "MQL Statement", kind: "code", language: "javascript", emptyText: "No MQL" },
+        { id: "raw", label: "Raw response", kind: "json", emptyText: "No response" },
+      ],
+    };
+    const readHandler = (req: ProductPanelReadRequest) => {
+      const slot = req.memberPath.at(-1)!.member;
+      if ("operations" in req && req.operations) {
+        if (slot === "executeDsl") {
+          return Response.json({ status: "ready", value: { execute: executeDescriptor } });
+        }
+        return Response.json({ status: "ready", value: {} });
+      }
+      const dataName = "dataName" in req ? req.dataName : undefined;
+      if (slot === "dslForm" && dataName === "form") {
+        return Response.json({
+          status: "ready",
+          value: {
+            values: { dsl: "{" },
+            fields: [{
+              path: "/dsl",
+              label: "DSL",
+              required: true,
+              readOnly: false,
+              valueSchema: { type: "string" },
+              defaultValue: "{",
+              control: { kind: "code", language: "json" },
+            }],
+            errors: [],
+            save: { method: "POST", path: "/panel-operations/read", bodySchema: {} },
+          },
+        });
+      }
+      return Response.json({ status: "ready", value: {} });
+    };
+    const readOpHandler = (sent: Sent) => {
+      if (sent.path === "/api/panel-operations/descriptor") {
+        return Response.json(executeDescriptor);
+      }
+      if (sent.path !== "/api/panel-operations/read") return undefined;
+      return Response.json({ error: { message: "Invalid DSL JSON: unexpected end" } }, { status: 400 });
+    };
+
+    const opened = await openBuiltPanel(dslUse, builtDsl, { read: readHandler, readOp: readOpHandler });
+    const executeBtn = await vi.waitFor(() => {
+      const btn = opened.element.querySelector<HTMLButtonElement>(".ops-dsl-execute-slot button");
+      expect(btn).not.toBeNull();
+      expect(btn!.disabled).toBe(false);
+      return btn!;
+    });
+    executeBtn.click();
+
+    await vi.waitFor(() => {
+      const alert = opened.element.querySelector<HTMLElement>(".ops-dsl-error");
+      expect(alert?.textContent).toContain("Invalid DSL JSON");
+    });
+    expect(messageSpy).not.toHaveBeenCalled();
   });
 });

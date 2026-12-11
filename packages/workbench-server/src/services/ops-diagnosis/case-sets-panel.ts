@@ -33,6 +33,7 @@ import { diagnosisOperationText } from "./operation-locales";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import {
   addCase,
+  CASE_SET_NAME_MAX_LENGTH,
   createEmptyCaseSet,
   deleteCaseSet,
   getCaseSet,
@@ -68,7 +69,11 @@ const SAVE_AUTOTEST_CASE_SET = `${AUTOTEST_CASE_SET}.save`;
 const emptySchema = z.object({}).strict();
 
 const createCaseSetInputSchema = z.object({
-  name: z.string().trim().min(1),
+  name: z.string().trim().min(1).max(CASE_SET_NAME_MAX_LENGTH),
+}).strict();
+
+const createCaseSetRuntimeInputSchema = z.object({
+  name: z.string(),
 }).strict();
 
 const createCaseSetResultSchema = z.object({
@@ -77,7 +82,13 @@ const createCaseSetResultSchema = z.object({
 }).strict();
 
 const importCaseSetInputSchema = z.object({
-  name: z.string().trim().min(1),
+  name: z.string().trim().min(1).max(CASE_SET_NAME_MAX_LENGTH),
+  content: z.string().min(1),
+  format: z.enum(["auto", "json", "csv"]).optional(),
+}).strict();
+
+const importCaseSetRuntimeInputSchema = z.object({
+  name: z.string(),
   content: z.string().min(1),
   format: z.enum(["auto", "json", "csv"]).optional(),
 }).strict();
@@ -123,9 +134,38 @@ const editableCaseSchema = z.object({
 }).strict();
 
 const caseSetFormValuesSchema = z.object({
-  name: z.string().trim().min(1),
+  name: z.string().trim().min(1).max(CASE_SET_NAME_MAX_LENGTH),
   cases: z.array(editableCaseSchema),
 }).strict();
+
+function validateCaseSetName(
+  rawName: unknown,
+  field: string,
+  locale: string | undefined,
+): { name: string; error?: FormFieldError } {
+  const name = typeof rawName === "string" ? rawName.trim() : "";
+  if (!name) {
+    return {
+      name,
+      error: {
+        field,
+        code: "required",
+        message: diagnosisOperationText(locale, "panels.ops.caseSets.errors.nameRequired"),
+      },
+    };
+  }
+  if (name.length > CASE_SET_NAME_MAX_LENGTH) {
+    return {
+      name,
+      error: {
+        field,
+        code: "value_too_long",
+        message: diagnosisOperationText(locale, "panels.ops.caseSets.errors.nameTooLong", { max: CASE_SET_NAME_MAX_LENGTH }),
+      },
+    };
+  }
+  return { name };
+}
 
 function defaultJudgmentText(locale?: string): string {
   try {
@@ -161,13 +201,9 @@ function validateAndNormalizeCaseSetDraft(
   const errors: FormFieldError[] = [];
   const fallbackJudgment = defaultJudgmentText(locale);
 
-  const name = typeof raw.name === "string" ? raw.name.trim() : "";
-  if (!name) {
-    errors.push({
-      field: "/name",
-      code: "required",
-      message: diagnosisOperationText(locale, "panels.ops.caseSets.errors.nameRequired"),
-    });
+  const { name, error: nameError } = validateCaseSetName(raw.name, "/name", locale);
+  if (nameError) {
+    errors.push(nameError);
   }
 
   const normalizedCases: TestCase[] = [];
@@ -180,7 +216,8 @@ function validateAndNormalizeCaseSetDraft(
     return { name, cases: normalizedCases, errors };
   }
 
-  const seenCaseIds = new Set<string>();
+  const firstCaseIdIndex = new Map<string, number>();
+  const duplicateMarkedIndices = new Set<number>();
   const caseField = (index: number, key?: string) => {
     if (editMode === "json") return "/cases";
     return key ? `/cases/${index}/${key}` : `/cases/${index}`;
@@ -217,14 +254,24 @@ function validateAndNormalizeCaseSetDraft(
         code: "invalid_format",
         message: diagnosisOperationText(locale, "panels.ops.caseSets.errors.caseIdInvalid", { index }),
       });
-    } else if (seenCaseIds.has(caseId)) {
+    } else if (firstCaseIdIndex.has(caseId)) {
+      const firstIndex = firstCaseIdIndex.get(caseId)!;
+      if (editMode === "form" && !duplicateMarkedIndices.has(firstIndex)) {
+        duplicateMarkedIndices.add(firstIndex);
+        errors.push({
+          field: caseField(firstIndex, "caseId"),
+          code: "already_exists",
+          message: diagnosisOperationText(locale, "panels.ops.caseSets.errors.caseIdDuplicate", { caseId, index: firstIndex + 1 }),
+        });
+      }
+      duplicateMarkedIndices.add(i);
       errors.push({
         field: caseField(i, "caseId"),
         code: "already_exists",
         message: diagnosisOperationText(locale, "panels.ops.caseSets.errors.caseIdDuplicate", { caseId, index }),
       });
     } else {
-      seenCaseIds.add(caseId);
+      firstCaseIdIndex.set(caseId, i);
     }
 
     if (!question) {
@@ -355,7 +402,7 @@ function buildCaseSetFormDescription(
       label: diagnosisOperationText(locale, "panels.ops.caseSets.fields.name"),
       required: true,
       readOnly: false,
-      valueSchema: cachedZodToRuntimeJsonSchema(z.string().trim().min(1)),
+      valueSchema: cachedZodToRuntimeJsonSchema(z.string().trim().min(1).max(CASE_SET_NAME_MAX_LENGTH)),
       control: {
         kind: "text",
         placeholder: tForLocale(locale, "panels.ops.caseSets.fields.namePlaceholder"),
@@ -502,6 +549,7 @@ const addCaseInputForm: PanelOperationInputForm = {
           newCaseSetName: {
             type: "string", title: diagnosisOperationText(locale, "panels.ops.caseSets.fields.newCaseSetName"),
             description: diagnosisOperationText(locale, "panels.ops.caseSets.fields.newCaseSetNameHint"),
+            maxLength: CASE_SET_NAME_MAX_LENGTH,
           },
         }),
         question: { ...text("panels.ops.fields.question", "textarea"), minLength: 1 },
@@ -527,7 +575,15 @@ function addCaseErrors(input: AddCaseInput, locale?: string): FormFieldError[] {
   const errors: FormFieldError[] = [];
   const required = (field: string, key: string) =>
     errors.push({ field, code: "required", message: diagnosisOperationText(locale, `panels.ops.caseSets.errors.${key}`) });
-  if (Boolean(input.newCaseSetName?.trim()) === Boolean(input.caseSetId)) required("/caseSetId", "caseSetChoice");
+  const trimmedNewName = input.newCaseSetName?.trim() ?? "";
+  if (Boolean(trimmedNewName) === Boolean(input.caseSetId)) required("/caseSetId", "caseSetChoice");
+  if (trimmedNewName.length > CASE_SET_NAME_MAX_LENGTH) {
+    errors.push({
+      field: "/newCaseSetName",
+      code: "value_too_long",
+      message: diagnosisOperationText(locale, "panels.ops.caseSets.errors.nameTooLong", { max: CASE_SET_NAME_MAX_LENGTH }),
+    });
+  }
   if (!input.question.trim()) required("/question", "newCaseQuestionRequired");
   if (!input.judgment.trim()) required("/judgment", "newCaseJudgmentRequired");
   return errors;
@@ -555,17 +611,25 @@ const inspectCaseSetDeletion: PanelImpactInspector["inspect"] = async (host, cal
   };
 };
 
-async function createCaseSet({ executor: { owner, credentials } }: PanelOperationHost, _target: PanelRecordTarget,
-  input: Record<string, unknown>) {
+async function createCaseSet({ executor: { owner, credentials }, locale }: PanelOperationHost, _target: PanelRecordTarget,
+  input: Record<string, unknown>): Promise<PanelOwnerReceipt> {
   await assertManagement(workbenchManagement.opsCaseSetsCreate, owner, credentials);
-  const { id, name } = createEmptyCaseSet((input as z.infer<typeof createCaseSetInputSchema>).name, owner.domainId);
-  return { id, name };
+  const { name, error } = validateCaseSetName((input as z.infer<typeof createCaseSetRuntimeInputSchema>).name, "/name", locale);
+  if (error) {
+    return { kind: "refusal", code: "INVALID_AUTOTEST_CASE_SET", message: error.message, errors: [error] };
+  }
+  const created = createEmptyCaseSet(name, owner.domainId);
+  return { kind: "success", data: { id: created.id, name: created.name } };
 }
 
 async function importCaseSetDraft({ executor: { owner, credentials }, locale }: PanelOperationHost, _target: PanelRecordTarget,
   input: Record<string, unknown>): Promise<PanelOwnerReceipt> {
   await assertManagement(workbenchManagement.opsCaseSetsImport, owner, credentials);
-  const { name, content, format } = input as z.infer<typeof importCaseSetInputSchema>;
+  const { name: rawName, content, format } = input as z.infer<typeof importCaseSetRuntimeInputSchema>;
+  const { name, error } = validateCaseSetName(rawName, "/name", locale);
+  if (error) {
+    return { kind: "refusal", code: "INVALID_AUTOTEST_CASE_SET", message: error.message, errors: [error] };
+  }
   try {
     const payload = parseCaseSetImportPayload(content, format ?? "auto");
     const { caseSet, warnings } = importCaseSet(name, payload, owner.domainId);
@@ -660,7 +724,7 @@ export const caseSetOperationOwner: OperationOwner = {
       kind: "action", target: { source: "none" }, permission: workbenchManagement.opsCaseSetsCreate.id,
       inputSchema: schema(createCaseSetInputSchema), resultSchema: schema(createCaseSetResultSchema),
       fields: { name: caseSetNameField },
-      call: { name: "createCaseSet", refusalCode: "CREATE_CASE_SET_REFUSED" },
+      call: { name: "createCaseSet", response: "ownerReceipt", refusalCode: "CREATE_CASE_SET_REFUSED" },
       availability: { kind: "owner", plan: "createCaseSet" },
       result: {
         ...caseSetRefresh, created: savedCaseSet,
@@ -715,8 +779,8 @@ export const caseSetOperationOwner: OperationOwner = {
   inputForms: { [ADD_AUTOTEST_CASE]: addCaseInputForm },
   inputSchemas: {
     [ADD_AUTOTEST_CASE]: addCaseInputSchema,
-    [CREATE_AUTOTEST_CASE_SET]: createCaseSetInputSchema,
-    [IMPORT_AUTOTEST_CASE_SET]: importCaseSetInputSchema,
+    [CREATE_AUTOTEST_CASE_SET]: createCaseSetRuntimeInputSchema,
+    [IMPORT_AUTOTEST_CASE_SET]: importCaseSetRuntimeInputSchema,
     [SAVE_AUTOTEST_CASE_SET]: saveCaseSetInputSchema,
   },
   calls: {

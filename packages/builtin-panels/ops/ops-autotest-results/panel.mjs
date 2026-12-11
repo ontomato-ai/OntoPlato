@@ -10,13 +10,13 @@ const DEFAULT_CASE_DETAIL_PATH = "/ops/autotest/case";
 const VALID_VERDICTS = new Set(["all", "correct", "wrong", "abnormal"]);
 
 /*
- * Built-in automatic test results panel: frameless 280px run list with inline retention/delete
- * row actions, compact single-row run summary header, verdict filter, platform-scheduled auto-reread
- * settlement sync, and 6-column verdict-highlighted case results table navigating to case artifacts.
+ * Built-in automatic test results panel: frameless 280px run list, compact single-row run summary header
+ * with retention/download/delete actions, verdict filter, platform-scheduled auto-reread settlement sync,
+ * and 6-column verdict-highlighted case results table navigating to case artifacts.
  */
 await mountPanel({
   setup() {
-    const { instance, navigate, notify, t } = usePanelContext();
+    const { instance, navigate, t } = usePanelContext();
     const values = instance.state.values;
 
     const selected = computed(() => values.value.selected ?? null);
@@ -92,27 +92,9 @@ await mountPanel({
       void navigate(panelAddress(caseDetailPath.value, { selected: primaryKey })).catch(() => undefined);
     }
 
-    function onKeepDone(outcome) {
-      if (outcome?.kind !== "success") return;
-      notify({ kind: "success", text: t("notice.kept") });
-    }
-
-    function onUnkeepDone(outcome) {
-      if (outcome?.kind !== "success") return;
-      notify({ kind: "success", text: t("notice.unkept") });
-    }
-
     function onDeleteDone(outcome) {
       if (outcome?.kind !== "success") return;
       instance.state.setState({ selected: null, verdict: "all" });
-      notify({ kind: "success", text: t("notice.deleted") });
-    }
-
-    function onRunRowOperationDone(operationName, outcome, rowRef) {
-      if (outcome?.kind !== "success") return;
-      if (operationName === "delete" && rowRef?.primaryKey && rowRef.primaryKey === selectedKey.value) {
-        instance.state.setState({ selected: null, verdict: "all" });
-      }
     }
 
     return {
@@ -123,10 +105,7 @@ await mountPanel({
       refresh,
       clearSelection,
       openCaseArtifact,
-      onKeepDone,
-      onUnkeepDone,
       onDeleteDone,
-      onRunRowOperationDone,
     };
   },
 });
