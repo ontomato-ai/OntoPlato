@@ -278,3 +278,23 @@ it("keeps the latest log window in arrival order when an append crosses the buff
     );
   });
 });
+
+it("clears the displayed log buffer when filter keyword changes without relying on client-side secondary filtering", async () => {
+  const { left, active, stream } = await connectBoth();
+  stream.append("workbenchLogs", "ontomato", 11, ["stale line before filter change"]);
+  await vi.waitFor(() => expect(lines(left).map(line => line.textContent)).toEqual(["[INFO] [ontomato] stale line before filter change"]));
+
+  const leftInput = left.querySelector<HTMLInputElement>(".keyword-input input")!;
+  leftInput.value = "needle";
+  leftInput.dispatchEvent(new Event("input", { bubbles: true }));
+  leftInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+
+  await vi.waitFor(() => {
+    const read = active()[0]?.reads.find(item => item.memberPath[0]?.member === "workbenchLogs");
+    expect(read?.runtimeParams?.keyword).toBe("needle");
+  });
+  expect(lines(left)).toHaveLength(0);
+
+  active()[0]!.append("workbenchLogs", "ontomato", 12, ["server-filtered result"]);
+  await vi.waitFor(() => expect(lines(left).map(line => line.textContent)).toEqual(["[INFO] [ontomato] server-filtered result"]));
+});

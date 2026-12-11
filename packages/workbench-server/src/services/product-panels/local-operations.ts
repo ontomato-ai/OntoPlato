@@ -3,6 +3,7 @@ import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values
 import { panelFormTargetSchema, panelObjectIdentitySchema } from "@ontomato/contracts/panel-manifest";
 import { tForLocale } from "../../i18n";
 import { HttpError } from "../../utils/errors";
+import { zodIssuesToFieldErrors } from "../../utils/zod-field-errors";
 import { cachedZodToRuntimeJsonSchema } from "../../utils/zod-json-schema";
 import type {
   PanelImpactInspector,
@@ -82,4 +83,26 @@ export function codeRefusal(fallbackCode: string) {
     code: error.code ?? fallbackCode,
     message: error.message,
   });
+}
+
+export function parseLocalInput<T>(
+  schema: z.ZodType<T>,
+  input: unknown,
+  locale?: string,
+): { ok: true; data: T } | { ok: false; refusal: Extract<SinglePanelOperationOutcome, { kind: "refusal" }> } {
+  const parsed = schema.safeParse(input);
+  if (parsed.success) return { ok: true, data: parsed.data };
+  const isFieldConstraintOnly = parsed.error.issues.length > 0 && parsed.error.issues.every((issue) =>
+    issue.path.length > 0
+    && (issue.code === z.ZodIssueCode.too_small
+      || issue.code === z.ZodIssueCode.too_big
+      || issue.code === z.ZodIssueCode.invalid_string),
+  );
+  if (isFieldConstraintOnly) {
+    const errors = zodIssuesToFieldErrors(parsed.error.issues, { locale, input });
+    if (errors.length > 0) {
+      return { ok: false, refusal: { kind: "refusal", code: "FIELD_VALIDATION_FAILED", message: errors[0]!.message, errors } };
+    }
+  }
+  throw parsed.error;
 }

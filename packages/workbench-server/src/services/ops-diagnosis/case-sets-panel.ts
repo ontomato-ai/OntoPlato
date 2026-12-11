@@ -5,7 +5,6 @@ import {
   type RegisteredDataReadRegistration,
 } from "../product-panels/registered-data-read";
 import type { JavaPanelReadResult } from "../product-panels/java-panel-reads";
-import { panelOperationStore } from "../product-panels/operation-store";
 import { workbenchManagement, type WorkbenchManagementOperation } from "@ontomato/contracts/workbench-management";
 import { assertManagement } from "../../identity/management";
 import { z } from "zod";
@@ -35,6 +34,7 @@ import {
   describeSchemaFields,
   doneMessage,
   inspectImpact,
+  parseLocalInput,
   runWithHttpRefusal,
   selectedTargetSchema,
   targetIdentity,
@@ -43,6 +43,7 @@ import type { AssistantCredentials } from "../../platform/agent-runtime/runtime"
 import {
   addCase,
   CASE_SET_NAME_MAX_LENGTH,
+  caseSetImportProblem,
   createEmptyCaseSet,
   deleteCaseSet,
   getCaseSet,
@@ -78,12 +79,10 @@ const SAVE_AUTOTEST_CASE_SET = `${AUTOTEST_CASE_SET}.save`;
 
 const emptySchema = z.object({}).strict();
 
-const createCaseSetInputSchema = z.object({
-  name: z.string().trim().min(1).max(CASE_SET_NAME_MAX_LENGTH),
-}).strict();
+const caseSetNameSchema = z.string().trim().min(1).max(CASE_SET_NAME_MAX_LENGTH);
 
-const createCaseSetRuntimeInputSchema = z.object({
-  name: z.string(),
+const createCaseSetInputSchema = z.object({
+  name: caseSetNameSchema,
 }).strict();
 
 const createCaseSetResultSchema = z.object({
@@ -92,13 +91,7 @@ const createCaseSetResultSchema = z.object({
 }).strict();
 
 const importCaseSetInputSchema = z.object({
-  name: z.string().trim().min(1).max(CASE_SET_NAME_MAX_LENGTH),
-  content: z.string().min(1),
-  format: z.enum(["auto", "json", "csv"]).optional(),
-}).strict();
-
-const importCaseSetRuntimeInputSchema = z.object({
-  name: z.string(),
+  name: caseSetNameSchema,
   content: z.string().min(1),
   format: z.enum(["auto", "json", "csv"]).optional(),
 }).strict();
@@ -144,7 +137,7 @@ const editableCaseSchema = z.object({
 }).strict();
 
 const caseSetFormValuesSchema = z.object({
-  name: z.string().trim().min(1).max(CASE_SET_NAME_MAX_LENGTH),
+  name: caseSetNameSchema,
   cases: z.array(editableCaseSchema),
 }).strict();
 
@@ -412,7 +405,7 @@ function buildCaseSetFormDescription(
       label: tForLocale(locale, "panels.ops.caseSets.fields.name"),
       required: true,
       readOnly: false,
-      valueSchema: cachedZodToRuntimeJsonSchema(z.string().trim().min(1).max(CASE_SET_NAME_MAX_LENGTH)),
+      valueSchema: cachedZodToRuntimeJsonSchema(caseSetNameSchema),
       control: {
         kind: "text",
         placeholder: tForLocale(locale, "panels.ops.caseSets.fields.namePlaceholder"),
@@ -621,13 +614,10 @@ const inspectCaseSetDeletion: PanelImpactInspector["inspect"] = async (host, cal
   };
 };
 
-async function createCaseSet({ executor: { owner, credentials }, locale }: PanelOperationHost,
+async function createCaseSet({ executor: { owner, credentials } }: PanelOperationHost,
   input: Record<string, unknown>): Promise<PanelOwnerReceipt> {
   await assertManagement(workbenchManagement.opsCaseSetsCreate, owner, credentials);
-  const { name, error } = validateCaseSetName((input as z.infer<typeof createCaseSetRuntimeInputSchema>).name, "/name", locale);
-  if (error) {
-    return { kind: "refusal", code: "INVALID_AUTOTEST_CASE_SET", message: error.message, errors: [error] };
-  }
+  const { name } = input as z.infer<typeof createCaseSetInputSchema>;
   const created = createEmptyCaseSet(name, owner.domainId);
   return { kind: "success", data: { id: created.id, name: created.name } };
 }
@@ -635,11 +625,7 @@ async function createCaseSet({ executor: { owner, credentials }, locale }: Panel
 async function importCaseSetDraft({ executor: { owner, credentials }, locale }: PanelOperationHost,
   input: Record<string, unknown>): Promise<PanelOwnerReceipt> {
   await assertManagement(workbenchManagement.opsCaseSetsImport, owner, credentials);
-  const { name: rawName, content, format } = input as z.infer<typeof importCaseSetRuntimeInputSchema>;
-  const { name, error } = validateCaseSetName(rawName, "/name", locale);
-  if (error) {
-    return { kind: "refusal", code: "INVALID_AUTOTEST_CASE_SET", message: error.message, errors: [error] };
-  }
+  const { name, content, format } = input as z.infer<typeof importCaseSetInputSchema>;
   try {
     const payload = parseCaseSetImportPayload(content, format ?? "auto");
     const { caseSet, warnings } = importCaseSet(name, payload, owner.domainId);
@@ -650,7 +636,8 @@ async function importCaseSetDraft({ executor: { owner, credentials }, locale }: 
     return { kind: "success", data: { id: caseSet.id, name: caseSet.name, caseCount, warnings }, message };
   } catch (error) {
     if (!(error instanceof InvalidCaseSetImport)) throw error;
-    return { kind: "refusal", code: "INVALID_CASE_SET_IMPORT", message: error.message };
+    const problem = caseSetImportProblem(error, locale);
+    return { kind: "refusal", code: problem.code, message: problem.message!, details: { problem } };
   }
 }
 
@@ -686,12 +673,7 @@ async function removeCaseSet(host: PanelOperationHost, { primaryKey }: PanelReco
 }
 
 async function appendCase(host: PanelOperationHost,
-  input: Record<string, unknown>, intentId: string): Promise<PanelOwnerReceipt> {
-  // Adding a question to a test case set is the reader's own step.
-  const record = await panelOperationStore.get(host.initiator.owner, intentId);
-  if (record.kind === "current" && record.intent.source.kind === "agent-page") {
-    return { kind: "refusal", code: "FORBIDDEN", message: tForLocale(host.locale, "panels.ops.caseSets.errors.readerAddsCases") };
-  }
+  input: Record<string, unknown>): Promise<PanelOwnerReceipt> {
   const draft = input as AddCaseInput;
   const errors = addCaseErrors(draft, host.locale);
   if (errors.length > 0) return { kind: "refusal", code: "INVALID_AUTOTEST_CASE", message: errors[0]!.message, errors };
@@ -742,11 +724,13 @@ export const caseSetOperations: readonly PanelWriteServerOperation[] = [
     managementPermissions: [workbenchManagement.opsCaseSetsCreate.id],
     availability: createCaseSetAvailability,
     describeLocalInputSchema: (locale?: string) => describeSchemaFields(createCaseSetInputSchema, { name: caseSetNameField }, locale),
-    inputSchema: createCaseSetRuntimeInputSchema,
+    inputSchema: createCaseSetInputSchema,
     resultSchema: createCaseSetResultSchema,
     execute(host: PanelOperationHost, _target: null, input: Record<string, unknown>) {
       return runWithHttpRefusal(async () => {
-        const receipt = await createCaseSet(host, createCaseSetRuntimeInputSchema.parse(input));
+        const parsed = parseLocalInput(createCaseSetInputSchema, input, host.locale);
+        if (!parsed.ok) return parsed.refusal;
+        const receipt = await createCaseSet(host, parsed.data);
         if (receipt.kind !== "success") return receipt;
         const data = createCaseSetResultSchema.parse(receipt.data);
         const created = { objectType: AUTOTEST_CASE_SET, primaryKey: data.id };
@@ -777,11 +761,13 @@ export const caseSetOperations: readonly PanelWriteServerOperation[] = [
         titleKey: "panels.ops.caseSets.fields.importContent", descriptionKey: "panels.ops.caseSets.fields.importContentHint", format: "textarea",
       },
     }, locale),
-    inputSchema: importCaseSetRuntimeInputSchema,
+    inputSchema: importCaseSetInputSchema,
     resultSchema: importCaseSetResultSchema,
     execute(host: PanelOperationHost, _target: null, input: Record<string, unknown>) {
       return runWithHttpRefusal(async () => {
-        const receipt = await importCaseSetDraft(host, importCaseSetRuntimeInputSchema.parse(input));
+        const parsed = parseLocalInput(importCaseSetInputSchema, input, host.locale);
+        if (!parsed.ok) return parsed.refusal;
+        const receipt = await importCaseSetDraft(host, parsed.data);
         if (receipt.kind !== "success") return receipt;
         const data = importCaseSetResultSchema.parse(receipt.data);
         const created = { objectType: AUTOTEST_CASE_SET, primaryKey: data.id };
@@ -837,9 +823,11 @@ export const caseSetOperations: readonly PanelWriteServerOperation[] = [
     inputForm: addCaseInputForm,
     inputSchema: addCaseInputSchema,
     resultSchema: addCaseResultSchema,
-    execute(host: PanelOperationHost, _target: null, input: Record<string, unknown>, intentId: string) {
+    execute(host: PanelOperationHost, _target: null, input: Record<string, unknown>) {
       return runWithHttpRefusal(async () => {
-        const receipt = await appendCase(host, addCaseInputSchema.parse(input), intentId);
+        const parsed = parseLocalInput(addCaseInputSchema, input, host.locale);
+        if (!parsed.ok) return parsed.refusal;
+        const receipt = await appendCase(host, parsed.data);
         if (receipt.kind !== "success") return receipt;
         const { id, name, caseId, caseCount, createdCaseSetId } = receipt.data;
         const data = addCaseResultSchema.parse({ id, name, caseId, caseCount });

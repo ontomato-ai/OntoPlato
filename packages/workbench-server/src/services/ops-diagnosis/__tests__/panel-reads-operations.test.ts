@@ -1053,12 +1053,19 @@ describe("Observe and Autotest panel owner reads and operations", () => {
       message: expect.stringContaining("未找到对应的会话"),
     });
 
-    // Runtime history failure degrades gracefully to cached question / turnKey.
-    runMessagesSpy.mockRejectedValueOnce(new Error("runtime pruned"));
-    const fallbackRows = await enAdapter.sessionTurns(sessionId);
-    expect(fallbackRows.map((row) => row.label)).toEqual([
-      `turn.${sessionId}.2`,
-      "Cached first question",
+    // Runtime history failure propagates directly instead of being swallowed into cached question / turnKey.
+    runMessagesSpy.mockRejectedValueOnce(new Error("runtime unavailable"));
+    await expect(enAdapter.sessionTurns(sessionId)).rejects.toThrow("runtime unavailable");
+
+    // Empty runtime messages produce an empty question rather than substituting turnKey or cached manifest text.
+    runMessagesSpy.mockResolvedValueOnce([
+      { runId: "run-1", messages: [] },
+      { runId: "run-2", messages: [] },
+    ] as unknown as RuntimeRunMessages);
+    const emptyRows = await enAdapter.sessionTurns(sessionId);
+    expect(emptyRows.map((row) => ({ key: row.primaryKey, label: row.label, question: row.fields.question }))).toEqual([
+      { key: `turn.${sessionId}.2`, label: "", question: "" },
+      { key: `turn.${sessionId}.1`, label: "", question: "" },
     ]);
 
     domainSessionSpy.mockRestore();
@@ -1066,15 +1073,17 @@ describe("Observe and Autotest panel owner reads and operations", () => {
     runMessagesSpy.mockRestore();
   });
 
-  it("removes duplicated row actions from ops-turn-evidence and ops-autotest-results left lists and keeps sessionTurns wired", () => {
+  it("removes duplicated row actions from ops-turn-evidence and ops-autotest-results left lists and keeps sessionTurns wired without pickedSessionTurn state", () => {
     const turnDesc = JSON.parse(fs.readFileSync(path.resolve(builtinPanelDir("ops-turn-evidence"), "panel.json"), "utf8"));
     expect(Object.keys(turnDesc.manifest.members.turns.operations)).toEqual(["build"]);
     expect(turnDesc.manifest.members.turns.config.rowActions).toBeUndefined();
+    expect(turnDesc.manifest.state).not.toHaveProperty("pickedSessionTurn");
     expect(turnDesc.manifest.members.sessionTurns).toMatchObject({
       component: "ObjectList",
       type: TURN_EVIDENCE,
       data: { rows: { read: "sessionTurns", params: { sessionId: { state: "sessionId" } } } },
     });
+    expect(turnDesc.manifest.members.sessionTurns.state).toBeUndefined();
 
     const resultsDesc = JSON.parse(fs.readFileSync(path.resolve(builtinPanelDir("ops-autotest-results"), "panel.json"), "utf8"));
     expect(resultsDesc.manifest.members.runs.operations).toBeUndefined();

@@ -637,33 +637,11 @@ function updateSelectedCaseField(fieldKey: TestcaseFieldKey, nextValue: string) 
     i === idx ? { ...item, [fieldKey]: nextValue } : item
   ));
   isEditingJson.value = false;
-  // Clear field error on the edited field once modified; when caseId changes, also clear stale
-  // duplicate-ID errors on other cases whose ID is no longer duplicated.
+  // Clear the edited field's own error once modified; server validation remains the sole authority for uniqueness.
   const errorPath = `/cases/${idx}/${fieldKey}`;
-  const nextErrors = { ...errors.value };
-  let errorsChanged = false;
-  if (errorPath in nextErrors) {
+  if (errorPath in errors.value) {
+    const nextErrors = { ...errors.value };
     delete nextErrors[errorPath];
-    errorsChanged = true;
-  }
-  if (fieldKey === "caseId") {
-    const counts = new Map<string, number>();
-    for (const item of nextCases) {
-      const id = item.caseId.trim();
-      if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
-    }
-    for (const path of Object.keys(nextErrors)) {
-      const match = /^\/cases\/(\d+)\/caseId$/.exec(path);
-      if (!match) continue;
-      const otherIdx = Number(match[1]);
-      const otherId = nextCases[otherIdx]?.caseId.trim() ?? "";
-      if (otherId && (counts.get(otherId) ?? 0) <= 1) {
-        delete nextErrors[path];
-        errorsChanged = true;
-      }
-    }
-  }
-  if (errorsChanged) {
     errors.value = nextErrors;
   }
   commitCasesMutation(nextCases, { syncJson: true });
