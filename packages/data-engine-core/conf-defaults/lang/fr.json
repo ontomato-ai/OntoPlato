@@ -1961,7 +1961,7 @@
   },
   {
     "key": "Admin.form.fromclass",
-    "value": "Type source"
+    "value": "Objet source"
   },
   {
     "key": "Admin.form.fromField",
@@ -1969,7 +1969,7 @@
   },
   {
     "key": "Admin.form.toclass",
-    "value": "Type cible"
+    "value": "Objet cible"
   },
   {
     "key": "Admin.form.toField",

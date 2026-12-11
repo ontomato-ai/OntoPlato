@@ -350,6 +350,23 @@ it("keeps selections, stored values and field errors on registered definition sa
   expect(await handler.execute(host, target, input, uuid(92))).toEqual({
     kind: "refusal", code: "INVALID_REQUEST", message: "Invalid name", errors,
   });
+
+  // Creating an agent with a blank name must not fail draftInput in English during prepare; execute returns a localized field-level refusal on /name.
+  const draftTarget = { kind: "draft" as const, objectType: AGENT_DEFINITION };
+  const blankDraftInput = {
+    values: {
+      name: "   ", description: "", icon: null, enabled: true, modelSelection: { modelId: null },
+      systemPrompt: "", skills: [], enabledMcpServiceIds: [],
+    },
+  };
+  expect(handler.draftInput(blankDraftInput, draftTarget)).toEqual(blankDraftInput.values);
+  const zhHost = { ...host, locale: "zh-CN" };
+  expect(await handler.execute(zhHost, draftTarget, blankDraftInput, uuid(93))).toEqual({
+    kind: "refusal",
+    code: "INVALID_REQUEST",
+    message: "此项必填。",
+    errors: [{ field: "/name", code: "required", message: "此项必填。" }],
+  });
 });
 
 it.each(["human", "agent confirmed", "agent automatic"] as const)("uses the frozen AgentDefinition creation intent for %s", async source => {
@@ -1186,7 +1203,7 @@ it.each([false, true])("dispatches the registered application delete with its fr
   expect(intents.get(prepared.intentId)).toMatchObject({ basis: { products: candidates } });
   expect(deleteApp).not.toHaveBeenCalled();
   expect(await dispatchHumanPanelOperation(owner, credentials, prepared.intentId, undefined, agent ? undefined : false))
-    .toMatchObject({ kind: "dispatched", outcome: { kind: "success", data: {} } });
+    .toMatchObject({ kind: "dispatched", outcome: { kind: "success", data: {}, message: "Application deleted." } });
   expect(deleteApp).toHaveBeenCalledWith(owner, credentials, primaryKey);
   expect(inspect).toHaveBeenCalledOnce();
   if (agent) {

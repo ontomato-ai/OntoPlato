@@ -1110,9 +1110,10 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
           }
           const effectiveState = computed<MemberDataState>(() => {
             if (addressPending.value && hasTarget) return { status: "loading" };
-            const hasTargetData = state.value.status === "ready"
-              || ((state.value.status === "error" || state.value.status === "loading") && state.value.previous !== undefined);
-            if (hasTarget && hasTargetData && datumTargetKeyOf() !== loadedTargetKey.value) {
+            // Any non-loading state (including error/forbidden/empty without `previous`) or a loading state carrying
+            // `previous` belongs to `loadedTargetKey`, never to a newly selected target before its read starts.
+            const hasStaleTargetState = state.value.status !== "loading" || state.value.previous !== undefined;
+            if (hasTarget && hasStaleTargetState && datumTargetKeyOf() !== loadedTargetKey.value) {
               return awaitsInputs(projection, entryData, placement, inputs(), ownForDatum(), ignoreImplicitParams)
                 ? { status: "awaiting" }
                 : { status: "loading" };
@@ -1139,7 +1140,7 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
                   instance.setMemberOutput(member, outputName, valid ? (raw as RuntimeJsonValue) : null);
                 }
               },
-              { immediate: true },
+              { immediate: true, flush: "sync" },
             );
           }
           onScopeDispose(() => {

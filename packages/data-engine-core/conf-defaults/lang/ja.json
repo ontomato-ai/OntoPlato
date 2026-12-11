@@ -1957,11 +1957,11 @@
   },
   {
     "key": "Admin.form.relationship",
-    "value": "リレーション名"
+    "value": "関係タイプ名"
   },
   {
     "key": "Admin.form.fromclass",
-    "value": "ソースタイプ"
+    "value": "ソースオブジェクト"
   },
   {
     "key": "Admin.form.fromField",
@@ -1969,7 +1969,7 @@
   },
   {
     "key": "Admin.form.toclass",
-    "value": "ターゲットタイプ"
+    "value": "ターゲットオブジェクト"
   },
   {
     "key": "Admin.form.toField",
@@ -1981,7 +1981,7 @@
   },
   {
     "key": "Admin.form.relationDesc",
-    "value": "関係の説明"
+    "value": "関係タイプの説明"
   },
   {
     "key": "Admin.form.selectFromclass",

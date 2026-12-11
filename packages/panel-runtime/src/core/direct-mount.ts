@@ -1,6 +1,6 @@
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { DomainComponentRuntime } from "@ontomato/contracts/domain-components";
-import { effectScope, h, ref, type Component, type Ref, type VNode, type Slots } from "vue";
+import { effectScope, h, ref, watch, type Component, type Ref, type VNode, type Slots } from "vue";
 import type { PanelManifest, PanelMemberPath } from "@ontomato/contracts/panel-manifest";
 import type { ProductPanelNestedReadRequest } from "@ontomato/contracts/panel-host";
 import type { DirectPanelMount as HostDirectPanelMount, DirectPanelRun } from "./direct-host";
@@ -155,6 +155,13 @@ export function mountDirectPanel(options: DirectPanelMountOptions): DirectPanelM
         operations: run.operations,
         failed: run.failed,
       },
+    });
+    // Re-read server-localized panel data, operations, and forms when the shell switches language.
+    // Hidden/kept panels mark themselves stale via `panelRun` and re-read when activated again.
+    watch(options.locale, (next, previous) => {
+      if (previous !== undefined && next !== previous) {
+        panelRun.objectChanged(null);
+      }
     });
     // Every member the panel declares is held from the start, drawn or not: its operations are listed and its
     // read-only outputs are available, whether or not a layout or a template places it.

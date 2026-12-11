@@ -200,7 +200,6 @@ const ApplicationDetailPanel = {
 
     async function onDeleteDone(outcome) {
       if (outcome?.kind !== "success") return;
-      notify({ kind: "success", text: t("notify.deleted") });
       if (selectedKey.value) instance.state.set("selected", null);
       await nextTick();
       void navigateBack(CATALOG_PATH);

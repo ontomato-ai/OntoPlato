@@ -1013,7 +1013,7 @@
   },
   {
     "key": "Admin.form.fromclass",
-    "value": "Source type"
+    "value": "Source object"
   },
   {
     "key": "Admin.form.fromField",
@@ -1021,7 +1021,7 @@
   },
   {
     "key": "Admin.form.toclass",
-    "value": "Target type"
+    "value": "Target object"
   },
   {
     "key": "Admin.form.toField",
@@ -1033,7 +1033,7 @@
   },
   {
     "key": "Admin.form.relationDesc",
-    "value": "Relation description"
+    "value": "Relationship description"
   },
   {
     "key": "Admin.form.selectFromclass",
