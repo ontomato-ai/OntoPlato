@@ -1416,6 +1416,7 @@ export const zhTW = {
   "panels.skill.importExists": "已有名為 {skill} 的技能。",
   "panels.skill.invalidPackage": "這個檔案不是有效的技能包：{reason}",
   "panels.skill.export": "匯出",
+  "panels.skill.downloadFile": "下載檔案",
   "panels.skill.deleted": "技能「{name}」已刪除",
   "panels.confirmation.deleteSkillImpact": "這項操作會刪除所選技能，並清理 {count} 個智慧體對它的參照。",
   "panels.confirmation.overwriteSkillImpact": "將以上傳的技能包覆蓋現有技能 {skill}。",
