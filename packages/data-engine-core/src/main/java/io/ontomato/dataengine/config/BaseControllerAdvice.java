@@ -34,6 +34,7 @@ import io.ontomato.dataengine.core.exception.CoreException;
 import io.ontomato.dataengine.logging.ServiceLogContext;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Denied;
+import io.ontomato.dataengine.service.identityplugin.IdentityPluginException;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -160,6 +161,22 @@ public class BaseControllerAdvice implements ResponseBodyAdvice<Object> {
     public ResponseEntity<Map<String, Object>> managementDenied(Denied exception) {
         var body = new LinkedHashMap<String, Object>();
         body.put("code", exception.code());
+        String message = exception.getReason();
+        if (message != null && !message.isBlank()) {
+            body.put("message", message);
+        }
+        String correlationId = ServiceLogContext.capture().get("correlationId");
+        if (correlationId != null && !correlationId.isBlank()) {
+            body.put("correlationId", correlationId);
+        }
+        return ResponseEntity.status(exception.getStatusCode()).body(body);
+    }
+
+    @ExceptionHandler(IdentityPluginException.class)
+    public ResponseEntity<Map<String, Object>> identityPluginFailure(IdentityPluginException exception) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("success", false);
+        body.put("code", exception.errorCode());
         String message = exception.getReason();
         if (message != null && !message.isBlank()) {
             body.put("message", message);

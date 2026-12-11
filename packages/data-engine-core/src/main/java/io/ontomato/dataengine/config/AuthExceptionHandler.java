@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 
 import com.alibaba.fastjson2.JSON;
 import io.ontomato.dataengine.core.bean.R;
+import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
 
 import cn.dev33.satoken.exception.NotPermissionException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -28,7 +29,7 @@ public class AuthExceptionHandler {
         log.error(exception.getMessage(), exception);
         int stateCode = HttpStatus.FORBIDDEN.value();
         int realCode = HttpStatus.FORBIDDEN.value();
-        String message = "You do not have permission for this operation.";
+        String message = GovernanceRefusals.currentCopy().get("auth.error.forbidden");
         response.setCharacterEncoding(StandardCharsets.UTF_8.toString());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setStatus(stateCode);

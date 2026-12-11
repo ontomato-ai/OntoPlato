@@ -76,7 +76,8 @@ public class DomainIdentityContractTest {
     private static void loginAndCredentialDomains() throws Exception {
         Fixture f = new Fixture();
         f.request(null, "/sso/doLogin");
-        assertThrows(ServiceException.class, () -> f.loginResponse("alice", "wrong", "A"));
+        var badCredentials = assertThrows(OwnerRefusal.class, () -> f.loginResponse("alice", "wrong", "A"));
+        assertEquals("AUTH_INVALID_CREDENTIALS", badCredentials.code());
         assertFalse(StpUtil.isLogin());
         // An unavailable chosen domain returns the current choices instead of an error.
         var unavailable = f.loginResponse("alice", "pw", "C");
@@ -84,7 +85,8 @@ public class DomainIdentityContractTest {
         assertNull(unavailable.tk());
         assertEquals(Set.of("A", "B"), domainIds(unavailable.domains()));
         assertFalse(StpUtil.isLogin());
-        assertThrows(ServiceException.class, () -> f.loginResponse("superAdmin", "pw", "C"));
+        var forbiddenDomain = assertThrows(OwnerRefusal.class, () -> f.loginResponse("superAdmin", "pw", "C"));
+        assertEquals("AUTH_DOMAIN_NOT_AUTHORIZED", forbiddenDomain.code());
         assertFalse(StpUtil.isLogin());
         var choose = f.loginResponse("alice", "pw", null);
         assertTrue(choose.requiresDomainSelection());

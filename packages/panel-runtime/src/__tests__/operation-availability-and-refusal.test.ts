@@ -1,4 +1,4 @@
-import { defineComponent, h, nextTick, provide, ref } from "vue";
+import { defineComponent, h, nextTick, ref } from "vue";
 import { flushPromises, mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
@@ -79,13 +79,6 @@ describe("useOperationAvailabilityMap and usePanelOperation.unavailableReason", 
     let observedMap!: ReturnType<typeof useOperationAvailabilityMap>;
     let observedOp!: ReturnType<typeof usePanelOperation>;
 
-    const Harness = defineComponent({
-      setup() {
-        provide(panelContextKey, fakePanel);
-        provide(directMountKey, fakeDirectMount);
-        return () => h(Child);
-      },
-    });
     const Child = defineComponent({
       setup() {
         observedMap = useOperationAvailabilityMap(["assignRolesForm.save"]);
@@ -94,7 +87,14 @@ describe("useOperationAvailabilityMap and usePanelOperation.unavailableReason", 
       },
     });
 
-    const wrapper = mount(Harness);
+    const wrapper = mount(Child, {
+      global: {
+        provide: {
+          [panelContextKey as symbol]: fakePanel,
+          [directMountKey as symbol]: fakeDirectMount,
+        },
+      },
+    });
     await flushPromises();
     await nextTick();
 

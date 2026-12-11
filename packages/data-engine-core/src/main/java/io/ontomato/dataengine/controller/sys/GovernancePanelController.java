@@ -435,7 +435,7 @@ public class GovernancePanelController {
 
     private User curUser() {
         User user = SystemUtils.getCurUser();
-        SystemUtils.assertNotEmpty(user, "Credentials have expired!");
+        SystemUtils.assertNotEmpty(user, GovernanceRefusals.currentCopy().get("auth.error.credentialExpired"));
         return user;
     }
 
