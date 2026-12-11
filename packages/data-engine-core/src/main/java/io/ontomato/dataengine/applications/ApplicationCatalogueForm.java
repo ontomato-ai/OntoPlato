@@ -274,12 +274,10 @@ public final class ApplicationCatalogueForm {
         if (!(values.get("icon") instanceof String icon)) {
             errors.requiredString(values, "icon", prefix + "/icon");
         } else if (icon.length() > ICON_MAX_LENGTH) {
-            errors.valueTooLong(prefix + "/icon", valueTooLongMessage(bundle, ICON_MAX_LENGTH));
+            errors.valueTooLong(
+                    prefix + "/icon",
+                    PanelFormFields.valueTooLongMessage(bundle.getLocale().toLanguageTag(), ICON_MAX_LENGTH));
         }
-    }
-
-    private static String valueTooLongMessage(ResourceBundle bundle, int maxLength) {
-        return bundle.getString("error.valueTooLong").replace("{max}", Integer.toString(maxLength));
     }
 
     private static void validateNames(JSONObject values, String path, PanelFormErrors errors) {

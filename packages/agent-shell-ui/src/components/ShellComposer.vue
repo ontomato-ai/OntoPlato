@@ -9,7 +9,6 @@ import { pastedImageFile, type AttachmentTray, type PendingAttachment } from "..
 import { formatSize } from "../artifacts";
 import { artifactIcon } from "../icons";
 import type { ComposerEntry } from "../page-composer-entry";
-import { resolveShortcutPrompt } from "../shortcuts";
 import { useComposerCollapsed } from "../composer-collapsed";
 import AttachmentThumbnail from "./AttachmentThumbnail.vue";
 import {
@@ -67,8 +66,6 @@ const props = defineProps<{
   tray?: AttachmentTray;
   /** Shortcuts declared by the current agent's skills; absent or empty hides the menu. */
   shortcuts?: readonly AgentSkillShortcut[];
-  /** Latest report path in the conversation, substituted into shortcut prompts when referenced. */
-  latestReportPath?: string | null;
   /**
    * A panel's conversation entry asking this box to show (design U18): it opens, takes the entry's text when there is
    * one, and waits for the reader to send. Each new `seq` is one request.
@@ -553,14 +550,14 @@ function closeShortcutMenu(restoreFocus = false) {
 }
 
 function applyShortcut(shortcut: AgentSkillShortcut) {
-  const resolved = resolveShortcutPrompt(shortcut, props.latestReportPath);
+  const prompt = shortcut.prompt;
   closeShortcutMenu(false);
-  setText(resolved);
+  setText(prompt);
   void nextTick(() => {
     const el = input.value;
     if (!el) return;
     el.focus();
-    el.setSelectionRange(resolved.length, resolved.length);
+    el.setSelectionRange(prompt.length, prompt.length);
   });
 }
 

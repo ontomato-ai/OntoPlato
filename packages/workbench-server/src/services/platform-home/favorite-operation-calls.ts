@@ -65,7 +65,8 @@ async function resolveTargetNameAndVerify(
   }
   const record = await readCustomerRecord(owner, credentials, objectType, primaryKey);
   const resolved = resolveFavoriteObjectTitle(primaryKey, suppliedTitle, record);
-  if (!resolved.available) {
+  if (resolved.kind === "error") throw resolved.rawError;
+  if (resolved.kind === "unavailable") {
     throw new HttpError(404, platformHomeOperationText(language, "panels.favorite.objectUnavailable"), "NOT_FOUND");
   }
   return suppliedTitle?.trim() || resolved.title;
