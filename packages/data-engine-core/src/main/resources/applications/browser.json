@@ -60,7 +60,6 @@
           "ar": "تفاصيل الكائن"
         },
         "inMenu": false,
-        "detailOf": "browser-data",
         "pageKey": "browser-object-detail",
         "panelId": "builtin-product-object-detail",
         "defaultAgent": { "kind": "preset", "agentKind": "regular" },

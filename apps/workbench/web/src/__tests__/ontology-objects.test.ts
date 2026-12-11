@@ -733,6 +733,7 @@ function mountObjectsRoute(
           entry: { path: "/ontology", renderer: "panels" },
           scheduleAdapter: null,
           releaseId: null,
+          entryPaths: [use.path, "/browser/data", "/browser/data/warehouse", "/ontology/relations/detail", "/ontology/panels"],
           panelUses: [use],
         },
       ];

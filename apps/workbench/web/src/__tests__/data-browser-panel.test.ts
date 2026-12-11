@@ -566,6 +566,7 @@ function mountBrowserRoute(options: HarnessOptions = {}) {
       names: { en: "Object browser" },
       descriptions: { en: "Browse objects" },
       icon: "objects",
+      entryPaths: ["/browser/data", "/browser/views", "/ontology/panels"],
       panelUses: [dataBrowserUse],
     },
   ];

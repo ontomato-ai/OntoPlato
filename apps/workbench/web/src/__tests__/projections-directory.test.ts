@@ -965,6 +965,7 @@ async function mountProjectionsApp(options: MountOptions = {}) {
       entry: { path: "/ontology", renderer: "panels" },
       scheduleAdapter: null,
       releaseId: null,
+      entryPaths: [catalogUse.path, detailUse.path, "/ontology/panels/detail", "/ontology/applications/detail"],
       panelUses: [catalogUse, detailUse],
     },
   ];

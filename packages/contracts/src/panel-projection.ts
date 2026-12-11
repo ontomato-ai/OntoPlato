@@ -165,6 +165,7 @@ export const panelObjectListRowActionItemSchema = z.discriminatedUnion("kind", [
     kind: z.literal("local"),
     id: z.string().min(1),
     to: z.string().min(1).optional(),
+    openEntryPath: z.string().min(1).optional(),
     ...rowActionBaseFields,
   }).strict(),
   z.object({

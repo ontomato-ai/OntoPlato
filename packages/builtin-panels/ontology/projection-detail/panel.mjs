@@ -2,7 +2,7 @@ import { computed, nextTick, reactive, ref, watch } from "vue";
 import {
   mountPanel,
   panelAddress,
-  useCanOpenEntry,
+  provideEntryTargets,
   usePanelBack,
   usePanelContext,
   usePanelFormDraft,
@@ -45,8 +45,17 @@ const ProjectionDetailPanel = {
   setup() {
     const ctx = usePanelContext();
     const { instance, navigate, navigateBack, notify, t } = ctx;
-    const canOpenEntry = useCanOpenEntry();
-    const canOpenPanelDetail = computed(() => canOpenEntry(PANELS_PAGE));
+    provideEntryTargets({
+      [PROJECTION_TYPE]: PROJECTIONS_DETAIL_PAGE,
+      [PANEL_TYPE]: PANELS_PAGE,
+      [APPLICATION_TYPE]: APPLICATIONS_DETAIL_PAGE,
+      [SDK_COMPONENT_TYPE]: COMPONENTS_PAGE,
+      [ONTOLOGY_TYPE]: CAPABILITY_MAP,
+      [OBJECT_TYPE]: OBJECTS_PAGE,
+      [RELATIONSHIP_TYPE]: RELATIONS_PAGE,
+      [ACTION_TYPE]: ACTIONS_PAGE,
+      [METRIC_VIEW_TYPE]: METRICS_PAGE,
+    });
     const values = instance.state.values;
 
     const selected = computed(() => values.value.selected ?? null);
@@ -543,7 +552,7 @@ const ProjectionDetailPanel = {
     }
 
     function onChoosePanel(item) {
-      if (!canOpenPanelDetail.value || !item?.primaryKey) return;
+      if (!item?.primaryKey) return;
       void goTo(panelAddress(PANELS_PAGE, { selected: item.primaryKey }));
     }
 
@@ -646,7 +655,6 @@ const ProjectionDetailPanel = {
       openCopy,
       onCopyDone,
       onMoreCommand,
-      canOpenPanelDetail,
       onChoosePanel,
       onNavigateReference,
       onOpenAssetGraph,

@@ -173,7 +173,8 @@ import {
 } from "./record-field";
 import { textHighlightSegments } from "./text-highlight";
 import { useDataStateLabels } from "@ontomato/panel-runtime/core/data-state-labels";
-import { useEntryOpenable } from "./entry-navigation";
+import EntryLink from "./EntryLink.vue";
+import { childReferenceTarget, useEntryOpenable } from "./entry-navigation";
 import StatusDot from "./StatusDot.vue";
 
 type ObjectListSelection = ObjectListRef | PanelChildObjectIdentity;
@@ -629,7 +630,7 @@ const { t, te, locale } = useI18n();
 const slot = useProjectionSlot();
 const panel = usePanelContext();
 const member = useMember();
-const { canOpen, canOpenReference } = useEntryOpenable();
+const { canOpen } = useEntryOpenable();
 const objectType = projectionElement(slot.projection).id;
 
 const datum = member.projection.data.rows;
@@ -3287,31 +3288,13 @@ function clearChecked() {
   setChecked([]);
 }
 
-function hasLocalNavigateOutput(columnKey: string): boolean {
-  const outputs = placement.outputs;
-  return Boolean(outputs?.[columnKey] || outputs?.navigate);
-}
-
-function canOpenListReference(reference: PlatformFieldReference, columnKey: string): boolean {
-  return hasLocalNavigateOutput(columnKey) || canOpenReference(reference);
-}
-
-function canOpenListChildReference(reference: PlatformChildFieldReference, columnKey: string): boolean {
-  return hasLocalNavigateOutput(columnKey) || canOpenReference({
-    className: reference.parent.objectType,
-    primaryKey: reference.parent.primaryKey,
-  });
-}
-
 function navigateTo(reference: PlatformFieldReference, columnKey: string) {
-  if (!canOpenListReference(reference, columnKey)) return;
   const output = placement.outputs?.[columnKey] ? columnKey : "navigate";
   void panel.instance.output(member.key, output, { className: reference.className, primaryKey: reference.primaryKey });
   emit("navigate", reference, columnKey);
 }
 
 function navigateToChild(reference: PlatformChildFieldReference, columnKey: string) {
-  if (!canOpenListChildReference(reference, columnKey)) return;
   emit("navigate-child", {
     parent: reference.parent,
     collection: reference.collection,
@@ -3891,6 +3874,7 @@ function resolvedRowActionsFor(row: PlatformObjectRecord): readonly ResolvedRowA
       });
       return;
     }
+    if (item.openEntryPath && !canOpen(item.openEntryPath)) return;
     const localState = props.localRowActionAvailability?.[item.id];
     const localReason = localState?.reason?.trim() || undefined;
     const localDisabled = Boolean(localState?.disabled) || Boolean(localReason);
@@ -5137,54 +5121,40 @@ defineExpose({
                         @navigate="(ref) => navigateTo(ref, column.key)"
                         @navigate-child="(ref) => navigateToChild(ref, column.key)"
                       />
-                      <button
-                        v-else-if="column.kind !== 'text' && referenceField(entry.row, column.key) && canOpenListReference(toFieldReference(referenceField(entry.row, column.key)!), column.key)"
-                        type="button"
-                        class="sdk-object-ref-link"
-                        @click.stop="navigateTo(toFieldReference(referenceField(entry.row, column.key)!), column.key)"
-                      >
-                        <template v-for="(part, index) in textSegmentsFor(entry.row, column.key, referenceDisplayLabel(referenceField(entry.row, column.key)!))" :key="index">
-                          <mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template>
-                        </template>
-                      </button>
-                      <span
+                      <EntryLink
                         v-else-if="column.kind !== 'text' && referenceField(entry.row, column.key)"
-                        class="sdk-object-ref-text"
+                        :reference="toFieldReference(referenceField(entry.row, column.key)!)"
+                        :member-key="member.key"
+                        :field-key="column.key"
+                        stop-propagation
+                        @navigate="navigateTo(toFieldReference(referenceField(entry.row, column.key)!), column.key)"
                       >
                         <template v-for="(part, index) in textSegmentsFor(entry.row, column.key, referenceDisplayLabel(referenceField(entry.row, column.key)!))" :key="index">
                           <mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template>
                         </template>
-                      </span>
+                      </EntryLink>
                       <span v-else-if="Array.isArray(rawRecordField(entry.row, column.key)) || column.kind === 'tags'" class="sdk-object-list-item-tags">
                         <template v-for="(item, itemIndex) in recordFieldArrayItems(entry.row, column.key)" :key="itemIndex">
-                          <button
-                            v-if="isRecordChildReference(item) && canOpenListChildReference(toChildFieldReference(item), column.key)"
-                            type="button"
-                            class="sdk-object-ref-link"
-                            @click.stop="navigateToChild(toChildFieldReference(item), column.key)"
+                          <EntryLink
+                            v-if="isRecordChildReference(item)"
+                            :reference="childReferenceTarget(toChildFieldReference(item))"
+                            :member-key="member.key"
+                            :field-key="column.key"
+                            stop-propagation
+                            @navigate="navigateToChild(toChildFieldReference(item), column.key)"
                           >
                             {{ childReferenceDisplayLabel(item) }}
-                          </button>
-                          <span
-                            v-else-if="isRecordChildReference(item)"
-                            class="sdk-object-ref-text"
-                          >
-                            {{ childReferenceDisplayLabel(item) }}
-                          </span>
-                          <button
-                            v-else-if="isRecordReference(item) && canOpenListReference(toFieldReference(item), column.key)"
-                            type="button"
-                            class="sdk-object-ref-link"
-                            @click.stop="navigateTo(toFieldReference(item), column.key)"
-                          >
-                            {{ referenceDisplayLabel(item) }}
-                          </button>
-                          <span
+                          </EntryLink>
+                          <EntryLink
                             v-else-if="isRecordReference(item)"
-                            class="sdk-object-ref-text"
+                            :reference="toFieldReference(item)"
+                            :member-key="member.key"
+                            :field-key="column.key"
+                            stop-propagation
+                            @navigate="navigateTo(toFieldReference(item), column.key)"
                           >
                             {{ referenceDisplayLabel(item) }}
-                          </span>
+                          </EntryLink>
                           <span
                             v-else
                             class="sdk-object-list-tag"
@@ -5269,54 +5239,40 @@ defineExpose({
                       @navigate="(ref) => navigateTo(ref, column.key)"
                       @navigate-child="(ref) => navigateToChild(ref, column.key)"
                     />
-                    <button
-                      v-else-if="column.kind !== 'text' && referenceField(entry.row, column.key) && canOpenListReference(toFieldReference(referenceField(entry.row, column.key)!), column.key)"
-                      type="button"
-                      class="sdk-object-ref-link"
-                      @click.stop="navigateTo(toFieldReference(referenceField(entry.row, column.key)!), column.key)"
-                    >
-                      <template v-for="(part, index) in textSegmentsFor(entry.row, column.key, referenceDisplayLabel(referenceField(entry.row, column.key)!))" :key="index">
-                        <mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template>
-                      </template>
-                    </button>
-                    <span
+                    <EntryLink
                       v-else-if="column.kind !== 'text' && referenceField(entry.row, column.key)"
-                      class="sdk-object-ref-text"
+                      :reference="toFieldReference(referenceField(entry.row, column.key)!)"
+                      :member-key="member.key"
+                      :field-key="column.key"
+                      stop-propagation
+                      @navigate="navigateTo(toFieldReference(referenceField(entry.row, column.key)!), column.key)"
                     >
                       <template v-for="(part, index) in textSegmentsFor(entry.row, column.key, referenceDisplayLabel(referenceField(entry.row, column.key)!))" :key="index">
                         <mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template>
                       </template>
-                    </span>
+                    </EntryLink>
                     <span v-else-if="Array.isArray(rawRecordField(entry.row, column.key)) || column.kind === 'tags'" class="sdk-object-list-item-tags">
                       <template v-for="(item, itemIndex) in recordFieldArrayItems(entry.row, column.key)" :key="itemIndex">
-                        <button
-                          v-if="isRecordChildReference(item) && canOpenListChildReference(toChildFieldReference(item), column.key)"
-                          type="button"
-                          class="sdk-object-ref-link"
-                          @click.stop="navigateToChild(toChildFieldReference(item), column.key)"
+                        <EntryLink
+                          v-if="isRecordChildReference(item)"
+                          :reference="childReferenceTarget(toChildFieldReference(item))"
+                          :member-key="member.key"
+                          :field-key="column.key"
+                          stop-propagation
+                          @navigate="navigateToChild(toChildFieldReference(item), column.key)"
                         >
                           {{ childReferenceDisplayLabel(item) }}
-                        </button>
-                        <span
-                          v-else-if="isRecordChildReference(item)"
-                          class="sdk-object-ref-text"
-                        >
-                          {{ childReferenceDisplayLabel(item) }}
-                        </span>
-                        <button
-                          v-else-if="isRecordReference(item) && canOpenListReference(toFieldReference(item), column.key)"
-                          type="button"
-                          class="sdk-object-ref-link"
-                          @click.stop="navigateTo(toFieldReference(item), column.key)"
-                        >
-                          {{ referenceDisplayLabel(item) }}
-                        </button>
-                        <span
+                        </EntryLink>
+                        <EntryLink
                           v-else-if="isRecordReference(item)"
-                          class="sdk-object-ref-text"
+                          :reference="toFieldReference(item)"
+                          :member-key="member.key"
+                          :field-key="column.key"
+                          stop-propagation
+                          @navigate="navigateTo(toFieldReference(item), column.key)"
                         >
                           {{ referenceDisplayLabel(item) }}
-                        </span>
+                        </EntryLink>
                         <span
                           v-else
                           class="sdk-object-list-tag"
@@ -6045,54 +6001,40 @@ defineExpose({
                       @navigate="(ref) => navigateTo(ref, column.key)"
                       @navigate-child="(ref) => navigateToChild(ref, column.key)"
                     />
-                    <button
-                      v-else-if="column.kind !== 'text' && referenceField(entry.row, column.key) && canOpenListReference(toFieldReference(referenceField(entry.row, column.key)!), column.key)"
-                      type="button"
-                      class="sdk-object-ref-link"
-                      @click.stop="navigateTo(toFieldReference(referenceField(entry.row, column.key)!), column.key)"
-                    >
-                      <template v-for="(part, index) in textSegmentsFor(entry.row, column.key, referenceDisplayLabel(referenceField(entry.row, column.key)!))" :key="index">
-                        <mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template>
-                      </template>
-                    </button>
-                    <span
+                    <EntryLink
                       v-else-if="column.kind !== 'text' && referenceField(entry.row, column.key)"
-                      class="sdk-object-ref-text"
+                      :reference="toFieldReference(referenceField(entry.row, column.key)!)"
+                      :member-key="member.key"
+                      :field-key="column.key"
+                      stop-propagation
+                      @navigate="navigateTo(toFieldReference(referenceField(entry.row, column.key)!), column.key)"
                     >
                       <template v-for="(part, index) in textSegmentsFor(entry.row, column.key, referenceDisplayLabel(referenceField(entry.row, column.key)!))" :key="index">
                         <mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template>
                       </template>
-                    </span>
+                    </EntryLink>
                     <span v-else-if="Array.isArray(rawRecordField(entry.row, column.key)) || column.kind === 'tags'" class="sdk-object-list-item-tags">
                       <template v-for="(item, itemIndex) in recordFieldArrayItems(entry.row, column.key)" :key="itemIndex">
-                        <button
-                          v-if="isRecordChildReference(item) && canOpenListChildReference(toChildFieldReference(item), column.key)"
-                          type="button"
-                          class="sdk-object-ref-link"
-                          @click.stop="navigateToChild(toChildFieldReference(item), column.key)"
+                        <EntryLink
+                          v-if="isRecordChildReference(item)"
+                          :reference="childReferenceTarget(toChildFieldReference(item))"
+                          :member-key="member.key"
+                          :field-key="column.key"
+                          stop-propagation
+                          @navigate="navigateToChild(toChildFieldReference(item), column.key)"
                         >
                           {{ childReferenceDisplayLabel(item) }}
-                        </button>
-                        <span
-                          v-else-if="isRecordChildReference(item)"
-                          class="sdk-object-ref-text"
-                        >
-                          {{ childReferenceDisplayLabel(item) }}
-                        </span>
-                        <button
-                          v-else-if="isRecordReference(item) && canOpenListReference(toFieldReference(item), column.key)"
-                          type="button"
-                          class="sdk-object-ref-link"
-                          @click.stop="navigateTo(toFieldReference(item), column.key)"
-                        >
-                          {{ referenceDisplayLabel(item) }}
-                        </button>
-                        <span
+                        </EntryLink>
+                        <EntryLink
                           v-else-if="isRecordReference(item)"
-                          class="sdk-object-ref-text"
+                          :reference="toFieldReference(item)"
+                          :member-key="member.key"
+                          :field-key="column.key"
+                          stop-propagation
+                          @navigate="navigateTo(toFieldReference(item), column.key)"
                         >
                           {{ referenceDisplayLabel(item) }}
-                        </span>
+                        </EntryLink>
                         <span
                           v-else
                           class="sdk-object-list-tag"
@@ -6152,34 +6094,26 @@ defineExpose({
               </dl>
               <div v-if="tagsField && recordFieldArrayItems(entry.row, tagsField).length" class="sdk-object-list-card-tags">
                 <template v-for="(item, itemIndex) in recordFieldArrayItems(entry.row, tagsField)" :key="itemIndex">
-                  <button
-                    v-if="isRecordChildReference(item) && canOpenListChildReference(toChildFieldReference(item), tagsField)"
-                    type="button"
-                    class="sdk-object-ref-link"
-                    @click.stop="navigateToChild(toChildFieldReference(item), tagsField)"
+                  <EntryLink
+                    v-if="isRecordChildReference(item)"
+                    :reference="childReferenceTarget(toChildFieldReference(item))"
+                    :member-key="member.key"
+                    :field-key="tagsField"
+                    stop-propagation
+                    @navigate="navigateToChild(toChildFieldReference(item), tagsField)"
                   >
                     {{ childReferenceDisplayLabel(item) }}
-                  </button>
-                  <span
-                    v-else-if="isRecordChildReference(item)"
-                    class="sdk-object-ref-text"
-                  >
-                    {{ childReferenceDisplayLabel(item) }}
-                  </span>
-                  <button
-                    v-else-if="isRecordReference(item) && canOpenListReference(toFieldReference(item), tagsField)"
-                    type="button"
-                    class="sdk-object-ref-link"
-                    @click.stop="navigateTo(toFieldReference(item), tagsField)"
-                  >
-                    {{ referenceDisplayLabel(item) }}
-                  </button>
-                  <span
+                  </EntryLink>
+                  <EntryLink
                     v-else-if="isRecordReference(item)"
-                    class="sdk-object-ref-text"
+                    :reference="toFieldReference(item)"
+                    :member-key="member.key"
+                    :field-key="tagsField"
+                    stop-propagation
+                    @navigate="navigateTo(toFieldReference(item), tagsField)"
                   >
                     {{ referenceDisplayLabel(item) }}
-                  </span>
+                  </EntryLink>
                   <span
                     v-else
                     class="sdk-object-list-tag"
@@ -6479,38 +6413,28 @@ defineExpose({
                   </span>
                   <span v-if="tagsField && recordFieldArrayItems(entry.row, tagsField).length" class="sdk-object-list-item-tags">
                     <template v-for="(item, itemIndex) in recordFieldArrayItems(entry.row, tagsField)" :key="itemIndex">
-                      <span
-                        v-if="isRecordChildReference(item) && canOpenListChildReference(toChildFieldReference(item), tagsField)"
-                        role="link"
-                        tabindex="0"
-                        class="sdk-object-ref-link"
-                        @click.stop="navigateToChild(toChildFieldReference(item), tagsField)"
-                        @keydown.enter.stop.prevent="navigateToChild(toChildFieldReference(item), tagsField)"
+                      <EntryLink
+                        v-if="isRecordChildReference(item)"
+                        :reference="childReferenceTarget(toChildFieldReference(item))"
+                        :member-key="member.key"
+                        :field-key="tagsField"
+                        inline-element="span"
+                        stop-propagation
+                        @navigate="navigateToChild(toChildFieldReference(item), tagsField)"
                       >
                         {{ childReferenceDisplayLabel(item) }}
-                      </span>
-                      <span
-                        v-else-if="isRecordChildReference(item)"
-                        class="sdk-object-ref-text"
-                      >
-                        {{ childReferenceDisplayLabel(item) }}
-                      </span>
-                      <span
-                        v-else-if="isRecordReference(item) && canOpenListReference(toFieldReference(item), tagsField)"
-                        role="link"
-                        tabindex="0"
-                        class="sdk-object-ref-link"
-                        @click.stop="navigateTo(toFieldReference(item), tagsField)"
-                        @keydown.enter.stop.prevent="navigateTo(toFieldReference(item), tagsField)"
-                      >
-                        {{ referenceDisplayLabel(item) }}
-                      </span>
-                      <span
+                      </EntryLink>
+                      <EntryLink
                         v-else-if="isRecordReference(item)"
-                        class="sdk-object-ref-text"
+                        :reference="toFieldReference(item)"
+                        :member-key="member.key"
+                        :field-key="tagsField"
+                        inline-element="span"
+                        stop-propagation
+                        @navigate="navigateTo(toFieldReference(item), tagsField)"
                       >
                         {{ referenceDisplayLabel(item) }}
-                      </span>
+                      </EntryLink>
                       <span
                         v-else
                         class="sdk-object-list-tag"

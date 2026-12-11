@@ -9434,9 +9434,6 @@
             "pageComposer" : {
               "type" : "string",
               "enum" : [ "bottom", "none" ]
-            },
-            "detailOf" : {
-              "$ref" : "#/properties/entry/properties/id"
             }
           },
           "required" : [ "id", "pageKey", "panelId", "path", "names" ],
@@ -9612,9 +9609,6 @@
             "pageComposer" : {
               "type" : "string",
               "enum" : [ "bottom", "none" ]
-            },
-            "detailOf" : {
-              "$ref" : "#/properties/entryId"
             }
           },
           "required" : [ "id", "pageKey", "panelId", "path", "names" ],
