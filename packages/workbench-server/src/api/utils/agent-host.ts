@@ -47,7 +47,6 @@ export const wrap =
                 : "Service unavailable",
           ...(e instanceof HttpError && e.params !== undefined ? { params: e.params } : {}),
           ...(e instanceof HttpError && e.fieldErrors !== undefined ? { fieldErrors: e.fieldErrors } : {}),
-          correlationId,
         },
         // What a refusal names beyond its message (the fields a form submission gets wrong), for the page to say in words.
         ...(e instanceof HttpError && e.details !== undefined ? { details: e.details } : {}),
