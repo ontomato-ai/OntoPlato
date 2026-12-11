@@ -1,7 +1,7 @@
 import type { RouteLocation } from "vue-router";
 import { panelAddress } from "@ontomato/contracts/panel-host";
 import type { PanelStateValue } from "@ontomato/contracts/panel-manifest";
-import { ACTION, AGENT_DEFINITION, FUNCTION, METRIC_VIEW, RELATIONSHIP, SKILL } from "@ontomato/contracts/platform-object-types";
+import { ACTION, AGENT_DEFINITION, AUTOTEST_RUN, FUNCTION, METRIC_VIEW, RELATIONSHIP, SKILL } from "@ontomato/contracts/platform-object-types";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 
 /*
@@ -102,6 +102,19 @@ export const DETAIL_SELECTIONS: readonly DetailSelection[] = [
       const taskId = query.get("taskId");
       if (!taskId) return null;
       return { selectedTask: taskId };
+    },
+  },
+  // Automatic test results: scheduled autotest result links and bookmarks carrying `?runId=` select that run.
+  {
+    path: platformRoutes.results.path,
+    use: platformRoutes.results.path,
+    consumeQuery: ["runId"],
+    state: (_params, query): Record<string, PanelStateValue> | null => {
+      const runId = query.get("runId")?.trim();
+      if (!runId) return null;
+      const prefix = `${AUTOTEST_RUN}~`;
+      const primaryKey = runId.startsWith(prefix) ? runId.slice(prefix.length).trim() : runId;
+      return primaryKey ? { selected: primaryKey } : null;
     },
   },
   // The visual modeling page: the graph's "go to modeling" carries the class or relation to select.

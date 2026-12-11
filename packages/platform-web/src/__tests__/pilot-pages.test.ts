@@ -44,4 +44,20 @@ describe("pages opened without the platform catalog", () => {
     expect(pilotPageResolver(vi.fn())("/dashboards?dashboardId=saved-board")).toBeNull();
     expect(pilotPageResolver(vi.fn())("/schedules")).toBeNull();
   });
+
+  it("converts /ops/results?runId= into canonical selected state when opened beside a conversation", () => {
+    catalog.owner = { id: "operations", prefix: "/ops", panelUses: undefined };
+    catalog.entry = "operations";
+    const navigate = vi.fn();
+    const page = pilotPageResolver(navigate)("/ops/results?runId=run-older&verdict=wrong");
+    expect(page).toMatchObject({
+      id: "panel-application",
+      instance: "/ops/results",
+      props: {
+        applicationId: "operations",
+        address: "/ops/results?verdict=wrong&selected=run-older",
+        navigate,
+      },
+    });
+  });
 });
