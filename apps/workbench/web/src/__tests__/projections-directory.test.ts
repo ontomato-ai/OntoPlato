@@ -806,13 +806,11 @@ async function mountProjectionsApp(options: MountOptions = {}) {
             id: fixture.id,
             name: fixture.name,
             canManage: fixture.canGrant,
-            fixedDistribution: false,
             kindDescriptor: {
               kind: "PROJECTION",
               label: "Projection",
               action: false,
               supportsDomainWide: true,
-              creatable: true,
               levels: [
                 { id: "USE", label: "Use" },
                 { id: "EDIT", label: "Edit" },
@@ -828,7 +826,6 @@ async function mountProjectionsApp(options: MountOptions = {}) {
               hint: null,
             },
             authorRow: { authors: [{ id: "u-1", name: "Alice" }], levelLabel: "Edit", userCount: 1 },
-            platformBuiltinRow: null,
             policies: level
               ? [{
                   policyId: policy.primaryKey,

@@ -606,13 +606,11 @@ async function mountPanelsApp(options: HarnessOptions = {}) {
             id: key,
             name: `Panel ${key}`,
             canManage: true,
-            fixedDistribution: false,
             kindDescriptor: {
               kind: "PANEL",
               label: "Panel",
               action: false,
               supportsDomainWide: true,
-              creatable: true,
               levels: [
                 { id: "USE", label: "Use" },
                 { id: "EDIT", label: "Edit" },
@@ -628,7 +626,6 @@ async function mountPanelsApp(options: HarnessOptions = {}) {
               hint: null,
             },
             authorRow: { authors: [{ id: "u-1", name: "Alice" }], levelLabel: "Edit", userCount: 1 },
-            platformBuiltinRow: null,
             policies: [],
             candidatePolicies: [{ id: "pol-1", name: "Analysts", roles: [{ id: "r-1", name: "Analyst" }], affectedUserCount: 4 }],
             scopes: [],
