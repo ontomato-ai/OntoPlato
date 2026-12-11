@@ -9,6 +9,7 @@ const SDK_UI_OVERRIDES = new Map([
   ["SdkButton", { path: resolve(HERE, "src/ui/SdkButton.ts").replace(/\\/g, "/"), exportName: "SdkButton" }],
   ["SdkDialog", { path: resolve(HERE, "src/ui/SdkDialog.ts").replace(/\\/g, "/"), exportName: "SdkDialog" }],
   ["SdkDrawer", { path: resolve(HERE, "src/ui/SdkDrawer.ts").replace(/\\/g, "/"), exportName: "SdkDrawer" }],
+  ["SdkFormItem", { path: resolve(HERE, "src/ui/SdkFormItem.ts").replace(/\\/g, "/"), exportName: "SdkFormItem" }],
 ]);
 
 /** Generate lazy loaders for the SDK UI primitives declared in the single mapping table. */

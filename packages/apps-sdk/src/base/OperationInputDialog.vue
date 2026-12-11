@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, inject, reactive, watch } from "vue";
+import { computed, inject, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElButton } from "element-plus/es/components/button/index";
 import { ElDialog } from "element-plus/es/components/dialog/index";
-import { ElForm, ElFormItem } from "element-plus/es/components/form/index";
+import { ElForm } from "element-plus/es/components/form/index";
 import { ElInput } from "element-plus/es/components/input/index";
 import { ElOption, ElSelect } from "element-plus/es/components/select/index";
 import { ElSwitch } from "element-plus/es/components/switch/index";
+import { SdkFormItem } from "../ui/SdkFormItem";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { panelUploadExtensions, panelUploadSize } from "@ontomato/contracts/panel-upload";
 import { panelContextKey } from "@ontomato/panel-runtime/core/context";
@@ -129,15 +130,25 @@ watch(
   { immediate: true },
 );
 
+const submittedAttempt = ref(false);
+
 watch(
   () => props.serverErrors,
   (next) => {
     if (!props.modelValue || !next) return;
+    submittedAttempt.value = true;
     for (const [name, message] of Object.entries(next)) {
       if (message) fieldErrors[name] = message;
     }
   },
   { deep: true },
+);
+
+watch(
+  () => props.modelValue,
+  (open) => {
+    if (open) submittedAttempt.value = false;
+  },
 );
 
 function clearError(name: string) {
@@ -150,6 +161,7 @@ function close() {
 }
 
 function submit() {
+  submittedAttempt.value = true;
   for (const key of Object.keys(fieldErrors)) delete fieldErrors[key];
   const activeFileErrors = Object.entries(fileValidationErrors);
   if (activeFileErrors.length > 0) {
@@ -185,12 +197,13 @@ function submit() {
     @update:model-value="emit('update:modelValue', $event)"
   >
     <el-form label-position="top" @submit.prevent="submit">
-      <el-form-item
+      <SdkFormItem
         v-for="field in fields"
         :key="field.name"
         :label="field.label"
         :required="field.required"
         :error="fieldErrors[field.name]"
+        :submitted="submittedAttempt"
         :data-input-field="field.name"
       >
         <div v-if="field.kind === 'file'" class="sdk-operation-input-file">
@@ -271,7 +284,7 @@ function submit() {
           @update:model-value="(value) => { draft[field.name] = value; clearError(field.name); }"
         ></el-input>
         <p v-if="field.description" class="sdk-operation-input-help">{{ field.description }}</p>
-      </el-form-item>
+      </SdkFormItem>
     </el-form>
     <template #footer>
       <div class="sdk-operation-input-footer">

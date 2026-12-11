@@ -18,6 +18,32 @@ body {
   outline-offset: 2px;
 }
 
+/* Suppress browser-native search clear decorations globally so clearable search inputs show a single clear control. */
+input[type="search"]::-webkit-search-decoration,
+input[type="search"]::-webkit-search-cancel-button,
+input[type="search"]::-webkit-search-results-button,
+input[type="search"]::-webkit-search-results-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+input[type="search"]::-ms-clear,
+input[type="search"]::-ms-reveal {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* Form item validation messages stay in normal flow below the field, wrap cleanly, and never overlap the next field. */
+.sdk-form-item > .el-form-item__content > .el-form-item__error {
+  position: static;
+  width: 100%;
+  padding-top: var(--spacing-xs);
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .el-overlay {
   background-color: var(--el-overlay-color-lighter);
 }
