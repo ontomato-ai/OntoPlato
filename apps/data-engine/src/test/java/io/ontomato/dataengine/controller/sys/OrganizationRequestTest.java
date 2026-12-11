@@ -21,6 +21,7 @@ import com.alibaba.fastjson2.JSON;
 
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.core.exception.ServiceException;
+import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.dao.sys.SysOrgGrantScope;
 import io.ontomato.dataengine.dao.sys.SysOrgPositionAssignment;
 import io.ontomato.dataengine.dao.sys.SysOrgRoleGrant;
@@ -164,12 +165,15 @@ class OrganizationRequestTest {
 
         Map<String, Integer> before = memberships("emp2");
         for (String body : List.of("[]", "[{\"userId\":\"emp2\"}]", "[{\"orgIds\":[]}]",
-                "[{\"userId\":\"emp2\",\"orgIds\":[]},{\"userId\":\"emp2\",\"orgIds\":[]}]",
-                "[{\"userId\":\"bUser\",\"orgIds\":[]}]")) {
+                "[{\"userId\":\"emp2\",\"orgIds\":[]},{\"userId\":\"emp2\",\"orgIds\":[]}]")) {
             Exception error = assertThrows(Exception.class, () -> post("/organization/membership/replace", body));
             assertInstanceOf(ServiceException.class, error.getCause(), body);
             assertEquals(before, memberships("emp2"), body);
         }
+        String foreignUserBody = "[{\"userId\":\"bUser\",\"orgIds\":[]}]";
+        Exception foreignError = assertThrows(Exception.class, () -> post("/organization/membership/replace", foreignUserBody));
+        assertInstanceOf(OwnerRefusal.class, foreignError.getCause(), foreignUserBody);
+        assertEquals(before, memberships("emp2"), foreignUserBody);
     }
 
     @Test
@@ -183,7 +187,7 @@ class OrganizationRequestTest {
         post("/organization/membership/lock", emp1 + ",\"locked\":true}");
         assertEquals(Map.of("sales", 1), memberships("emp1"));
         Exception error = assertThrows(Exception.class, () -> post("/organization/membership/remove", emp1 + "}"));
-        assertInstanceOf(ServiceException.class, error.getCause());
+        assertInstanceOf(OwnerRefusal.class, error.getCause());
         // A request without the value is never read as "unlock".
         assertThrows(Exception.class, () -> post("/organization/membership/lock", emp1 + "}"));
         assertEquals(Map.of("sales", 1), memberships("emp1"));

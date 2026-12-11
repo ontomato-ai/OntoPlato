@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 
 import io.ontomato.dataengine.service.OrganizationScope;
 import io.ontomato.dataengine.service.sys.OrganizationSvc;
+import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
 
 /**
  * Decides whether this subject may assign work to that one.
@@ -56,7 +57,7 @@ public class MemberAssignmentAuthority {
         if (authorization != null && authorization.grantRootsByRole() != null)
             authorization.grantRootsByRole().values().forEach(roots::addAll);
         if (roots.isEmpty())
-            return Decision.deny("the assigner holds no organizational grant, so it cannot assign work in this domain");
+            return Decision.deny(GovernanceRefusals.currentCopy().get("org.assign.error.assignerNoGrant"));
 
         // The subtree, not the unit alone: a leader assigns within their department and everything under it.
         var covered = new LinkedHashSet<>(
@@ -66,10 +67,10 @@ public class MemberAssignmentAuthority {
                 ? List.<String>of()
                 : targets.getOrDefault(to, Map.of()).getOrDefault(OrganizationScope.SELF_ORGANIZATION, List.of());
         if (codes.isEmpty())
-            return Decision.deny("the assignee belongs to no organization in this domain");
+            return Decision.deny(GovernanceRefusals.currentCopy().get("org.assign.error.assigneeNoOrg"));
         for (var code : codes) {
             if (covered.contains(code)) return Decision.ALLOW;
         }
-        return Decision.deny("the assignee is outside the assigner's organization scope");
+        return Decision.deny(GovernanceRefusals.currentCopy().get("org.assign.error.assigneeOutsideScope"));
     }
 }

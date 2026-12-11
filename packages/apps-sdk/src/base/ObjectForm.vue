@@ -2667,7 +2667,7 @@ async function write(
         }
         takeSavedFields(refusalReason);
         if (
-          refusalReason.code === "MANAGEMENT_FORBIDDEN"
+          Boolean(refusalReason.code)
           && Object.keys(refusalReason.fields).length === 0
           && refusalReason.details.length === 0
         ) {

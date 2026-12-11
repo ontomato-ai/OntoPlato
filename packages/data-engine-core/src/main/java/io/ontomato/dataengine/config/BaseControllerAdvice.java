@@ -28,9 +28,11 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
 
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.core.bean.R;
 import io.ontomato.dataengine.core.exception.CoreException;
 import io.ontomato.dataengine.logging.ServiceLogContext;
+import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Denied;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -167,6 +169,17 @@ public class BaseControllerAdvice implements ResponseBodyAdvice<Object> {
             body.put("correlationId", correlationId);
         }
         return ResponseEntity.status(exception.getStatusCode()).body(body);
+    }
+
+    @ExceptionHandler(OwnerRefusal.class)
+    public ResponseEntity<JSONObject> ownerRefusal(OwnerRefusal refusal) {
+        JSONObject body = new JSONObject();
+        refusal.writeTo(body);
+        String correlationId = ServiceLogContext.capture().get("correlationId");
+        if (correlationId != null && !correlationId.isBlank()) {
+            body.put("correlationId", correlationId);
+        }
+        return ResponseEntity.ok(body);
     }
 
     // /** Unified exception wrapping **/

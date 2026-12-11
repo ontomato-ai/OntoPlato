@@ -63,6 +63,7 @@ import io.ontomato.dataengine.service.sys.OrganizationSvc;
 import io.ontomato.dataengine.service.sys.bean.OrganizationRoleGrantView;
 import io.ontomato.dataengine.service.sys.bean.OrganizationShareView;
 import io.ontomato.dataengine.service.sys.bean.OrganizationSnapshot;
+import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
 import io.ontomato.dataengine.util.SystemUtils;
 
 import lombok.RequiredArgsConstructor;
@@ -375,20 +376,22 @@ public class OrganizationSvcImpl implements OrganizationSvc {
         List<SysOrgUnit> units = units(unit.getDomainId());
         for (SysOrgUnit existing : units) {
             if (Objects.equals(existing.getId(), unit.getId())) continue;
-            SystemUtils.assertTrue(!savesCode || !code.equals(existing.getCode()), "Organization code is already in use: " + code);
-            SystemUtils.assertTrue(!SystemUtils.ROOT_PARENT_ID.equals(unit.getParentId())
-                    || !SystemUtils.ROOT_PARENT_ID.equals(existing.getParentId()),
-                    "Each domain can maintain only one organization tree!");
+            if (savesCode && code.equals(existing.getCode())) throw GovernanceRefusals.orgUnitCodeExists(code);
+            if (SystemUtils.ROOT_PARENT_ID.equals(unit.getParentId())
+                    && SystemUtils.ROOT_PARENT_ID.equals(existing.getParentId())) {
+                throw GovernanceRefusals.orgUnitSingleRoot();
+            }
         }
         if (SystemUtils.ROOT_PARENT_ID.equals(unit.getParentId())) return;
         Map<String, SysOrgUnit> byId = units.stream().collect(Collectors.toMap(SysOrgUnit::getId, value -> value));
         Set<String> visited = new HashSet<>();
         String current = unit.getParentId();
         while (!SystemUtils.ROOT_PARENT_ID.equals(current)) {
-            SystemUtils.assertTrue(visited.add(current) && !Objects.equals(current, unit.getId()),
-                    "Organization parent_id creates a circular relationship: " + current);
+            if (!visited.add(current) || Objects.equals(current, unit.getId())) {
+                throw GovernanceRefusals.orgUnitParentCycle();
+            }
             SysOrgUnit parent = byId.get(current);
-            SystemUtils.assertNotEmpty(parent, "Parent organization not found in the domain: " + current);
+            if (parent == null) throw GovernanceRefusals.orgUnitParentNotFound();
             current = parent.getParentId();
         }
     }
@@ -523,7 +526,7 @@ public class OrganizationSvcImpl implements OrganizationSvc {
         SystemUtils.assertParamNotEmpty(orgId, "orgId");
         OrgGraph graph = graph(domainId);
         SysOrgUnit root = graph.byId().get(orgId);
-        SystemUtils.assertNotEmpty(root, "Organization not found in the domain: " + orgId);
+        if (root == null) throw GovernanceRefusals.orgUnitNotFound();
         List<String> postOrder = new ArrayList<>();
         collectSubtreePostOrder(orgId, graph, postOrder);
         return new SubtreeDeleteScope(root, List.copyOf(postOrder), Set.copyOf(postOrder));
@@ -574,7 +577,7 @@ public class OrganizationSvcImpl implements OrganizationSvc {
     public void removeMembership(String userId, String orgId, String domainId) {
         write(() -> {
             SysOrgMembership membership = requireMembership(userId, orgId, domainId);
-            SystemUtils.assertTrue(!locked(membership), "The membership is locked; unlock it before removing it!");
+            if (locked(membership)) throw GovernanceRefusals.orgMembershipLocked();
             end(membership);
         });
     }
@@ -594,7 +597,7 @@ public class OrganizationSvcImpl implements OrganizationSvc {
         requireOrg(orgId, domainId);
         SysOrgMembership membership = membershipDao.queryList(CSysOrgMembership.builder()
                 .domainIdEqual(domainId).userIdEqual(userId).orgIdEqual(orgId).build()).stream().findFirst().orElse(null);
-        SystemUtils.assertNotEmpty(membership, "The user is not a member of this organization!");
+        if (membership == null) throw GovernanceRefusals.orgMembershipNotFound();
         return membership;
     }
 
@@ -613,8 +616,9 @@ public class OrganizationSvcImpl implements OrganizationSvc {
             if (!SystemUtils.isEmpty(draft.id())) {
                 lockRows("sys_org_position", Set.of(draft.id()));
                 SysOrgPosition stored = requirePosition(draft.id(), domainId);
-                SystemUtils.assertTrue(Objects.equals(stored.getOrgId(), draft.orgId()),
-                        "An organization position cannot be moved to another organization!");
+                if (!Objects.equals(stored.getOrgId(), draft.orgId())) {
+                    throw GovernanceRefusals.orgPositionCannotMove();
+                }
             }
             Set<String> assigneeIds = cleanIds(draft.assigneeIds());
             // Holding the assignees' locks until commit keeps a concurrent removal from the organization
@@ -652,7 +656,8 @@ public class OrganizationSvcImpl implements OrganizationSvc {
         String domainId = row.getDomainId();
         SysOrgPosition position = requirePosition(row.getPositionId(), domainId);
         requireDomainMember(row.getUserId(), domainId);
-        requireMembers(Set.of(row.getUserId()), position.getOrgId(), domainId);
+        SystemUtils.assertTrue(hasMembership(row.getUserId(), position.getOrgId(), domainId),
+                "Users [" + row.getUserId() + "] do not belong to organization " + position.getOrgId());
         SystemUtils.assertIsEmpty(assignmentDao.queryList(1, 1, CSysOrgPositionAssignment.builder()
                 .domainIdEqual(domainId).positionIdEqual(row.getPositionId()).userIdEqual(row.getUserId()).build()),
                 "Duplicate position assignment for user_id " + row.getUserId() + " and position_id " + row.getPositionId());
@@ -695,8 +700,7 @@ public class OrganizationSvcImpl implements OrganizationSvc {
                 int before = ended.size() + added.size();
                 for (SysOrgMembership row : stored.getOrDefault(item.userId(), List.of())) {
                     if (missing.remove(row.getOrgId())) continue;
-                    SystemUtils.assertTrue(!locked(row), "The membership of user " + item.userId() + " in organization "
-                            + row.getOrgId() + " is locked; keep it in the list or unlock it first!");
+                    if (locked(row)) throw GovernanceRefusals.orgMembershipLocked();
                     ended.add(row);
                 }
                 missing.forEach(orgId -> added.add(SysOrgMembership.builder().domainId(domainId)
@@ -714,16 +718,17 @@ public class OrganizationSvcImpl implements OrganizationSvc {
         write(() -> {
             lockRows("sys_org_position", Set.of(positionId));
             requirePosition(positionId, domainId);
-            SystemUtils.assertIsEmpty(assignmentDao.queryList(1, 1,
-                    CSysOrgPositionAssignment.builder().domainIdEqual(domainId).positionIdEqual(positionId).build()),
-                    "The position has assignees and cannot be deleted!");
+            if (!assignmentDao.queryList(1, 1,
+                    CSysOrgPositionAssignment.builder().domainIdEqual(domainId).positionIdEqual(positionId).build()).isEmpty()) {
+                throw GovernanceRefusals.orgPositionHasAssignees();
+            }
             // The position's own grant goes with it, even when it shares the position itself; a scope of another
             // grant naming the position still refuses.
             GrantRecipient holders = new GrantRecipient(POSITION, positionId);
-            SystemUtils.assertTrue(scopeDao.queryList(CSysOrgGrantScope.builder().domainIdEqual(domainId)
+            boolean referencedExternally = scopeDao.queryList(CSysOrgGrantScope.builder().domainIdEqual(domainId)
                     .targetIdEqual(positionId).build()).stream()
-                    .allMatch(scope -> holders.equals(new GrantRecipient(scope.getGrantType(), scope.getSourceId()))),
-                    "The position is shared by an organization grant and cannot be deleted; remove it from that grant first!");
+                    .anyMatch(scope -> !holders.equals(new GrantRecipient(scope.getGrantType(), scope.getSourceId())));
+            if (referencedExternally) throw GovernanceRefusals.orgPositionReferencedByScope();
             removeGrant(holders, domainId);
             positionDao.deleteById(positionId);
         });
@@ -742,8 +747,7 @@ public class OrganizationSvcImpl implements OrganizationSvc {
             if (original != null) requireRecipientShape(original);
             Set<String> roleIds = cleanIds(draft.roleIds());
             Set<GrantScope> scopes = new LinkedHashSet<>(draft.scopes());
-            SystemUtils.assertTrue(!roleIds.isEmpty() || !scopes.isEmpty(),
-                    "Choose at least one role or shared data scope; delete the grant to remove it!");
+            if (roleIds.isEmpty() && scopes.isEmpty()) throw GovernanceRefusals.orgGrantEmpty();
 
             // Locks in a fixed order (organizations, positions, members) serialize writes of the original and the
             // new recipient's grant, and keep a referenced fact from being deleted, or a member from leaving the
@@ -767,12 +771,12 @@ public class OrganizationSvcImpl implements OrganizationSvc {
             requirePositions(positionIds, domainId);
             requireGrantRoles(roleIds, domainId);
             if (original == null || !original.equals(recipient)) {
-                SystemUtils.assertTrue(!hasGrant(recipient.sourceId(), recipient.grantType(), domainId),
-                        "This recipient already has an organization grant; edit that grant instead!");
+                if (hasGrant(recipient.sourceId(), recipient.grantType(), domainId)) {
+                    throw GovernanceRefusals.orgGrantAlreadyExists();
+                }
             }
-            if (original != null) {
-                SystemUtils.assertTrue(hasGrant(original.sourceId(), original.grantType(), domainId),
-                        "The organization grant was changed or removed meanwhile; reload and try again!");
+            if (original != null && !hasGrant(original.sourceId(), original.grantType(), domainId)) {
+                throw GovernanceRefusals.orgGrantNotFound();
             }
             // A member scope the original grant already has may stay after the member left the organization; it
             // counts again only after rejoining. A newly added member scope must name a current member.
@@ -863,8 +867,9 @@ public class OrganizationSvcImpl implements OrganizationSvc {
             requireDomain(domainId);
             requireRecipientShape(recipient);
             lockRows(POSITION.equals(recipient.grantType()) ? "sys_org_position" : "sys_org_unit", Set.of(recipient.sourceId()));
-            SystemUtils.assertTrue(hasGrant(recipient.sourceId(), recipient.grantType(), domainId),
-                    "The organization grant was changed or removed meanwhile; reload and try again!");
+            if (!hasGrant(recipient.sourceId(), recipient.grantType(), domainId)) {
+                throw GovernanceRefusals.orgGrantNotFound();
+            }
             removeGrant(recipient, domainId);
         });
     }
@@ -1226,8 +1231,10 @@ public class OrganizationSvcImpl implements OrganizationSvc {
      * before any unit, position or user lock.
      */
     private void lockTree(String domainId) {
-        SystemUtils.assertTrue(!jdbcTemplate.queryForList("SELECT id FROM sys_domain WHERE id = ? FOR UPDATE",
-                String.class, domainId).isEmpty(), "Domain not found: " + domainId);
+        if (jdbcTemplate.queryForList("SELECT id FROM sys_domain WHERE id = ? FOR UPDATE",
+                String.class, domainId).isEmpty()) {
+            throw GovernanceRefusals.domainNotFound();
+        }
     }
 
     /**
@@ -1267,9 +1274,7 @@ public class OrganizationSvcImpl implements OrganizationSvc {
         Set<String> members = membershipDao.queryList(CSysOrgMembership.builder()
                 .domainIdEqual(domainId).orgIdEqual(orgId).userIds(userIds).build()).stream()
                 .map(SysOrgMembership::getUserId).collect(Collectors.toSet());
-        SystemUtils.assertTrue(members.containsAll(userIds),
-                "Users " + userIds.stream().filter(userId -> !members.contains(userId)).toList()
-                        + " do not belong to organization " + orgId);
+        if (!members.containsAll(userIds)) throw GovernanceRefusals.orgMembershipNotFound();
     }
 
     private List<SysRole> validRoles(Collection<String> roleIds, String domainId) {
@@ -1277,7 +1282,7 @@ public class OrganizationSvcImpl implements OrganizationSvc {
         if (selected.isEmpty()) return List.of();
         List<SysRole> valid = roleDao.getByIds(selected).stream()
                 .filter(role -> Objects.equals(domainId, role.getDomainId())).toList();
-        SystemUtils.assertTrue(valid.size() == selected.size(), "Role not found in the domain among role IDs " + selected);
+        if (valid.size() != selected.size()) throw GovernanceRefusals.roleNotFound();
         return valid;
     }
 
@@ -1294,14 +1299,13 @@ public class OrganizationSvcImpl implements OrganizationSvc {
     }
 
     private void requireDomainMember(String userId, String domainId) {
-        SystemUtils.assertTrue(domainMemberships.get(userId, domainId) != null,
-                "user_id does not belong to the domain: " + userId);
+        if (domainMemberships.get(userId, domainId) == null) throw GovernanceRefusals.memberNotInDomain();
     }
 
     private void requireActiveUsers(Collection<String> userIds) {
         if (userIds.isEmpty()) return;
         long active = userDao.getByIds(userIds).stream().filter(DomainMembershipSvc::active).count();
-        SystemUtils.assertTrue(active == userIds.size(), "User account not found or disabled among user IDs " + userIds);
+        if (active != userIds.size()) throw GovernanceRefusals.memberNotInDomain();
     }
 
     private void requireOrgs(Collection<String> orgIds, String domainId) {
@@ -1310,8 +1314,7 @@ public class OrganizationSvcImpl implements OrganizationSvc {
         Set<String> valid = unitDao.getByIds(selected).stream()
                 .filter(org -> Objects.equals(domainId, org.getDomainId()))
                 .map(SysOrgUnit::getId).collect(Collectors.toSet());
-        SystemUtils.assertTrue(valid.size() == selected.size(),
-                "Organizations not found in the domain: " + selected.stream().filter(id -> !valid.contains(id)).toList());
+        if (valid.size() != selected.size()) throw GovernanceRefusals.orgUnitNotFound();
     }
 
     private void requirePositions(Collection<String> positionIds, String domainId) {
@@ -1319,7 +1322,7 @@ public class OrganizationSvcImpl implements OrganizationSvc {
         if (selected.isEmpty()) return;
         long valid = positionDao.getByIds(selected).stream()
                 .filter(position -> Objects.equals(domainId, position.getDomainId())).count();
-        SystemUtils.assertTrue(valid == selected.size(), "Position not found in the domain among position IDs " + selected);
+        if (valid != selected.size()) throw GovernanceRefusals.orgPositionNotFound();
     }
 
     private SysUser requireUser(String userId, String domainId) {
@@ -1331,16 +1334,14 @@ public class OrganizationSvcImpl implements OrganizationSvc {
     private SysOrgUnit requireOrg(String orgId, String domainId) {
         SystemUtils.assertParamNotEmpty(orgId, "orgId");
         SysOrgUnit unit = unitDao.getById(orgId);
-        SystemUtils.assertTrue(unit != null && Objects.equals(domainId, unit.getDomainId()),
-                "Organization not found in the domain: " + orgId);
+        if (unit == null || !Objects.equals(domainId, unit.getDomainId())) throw GovernanceRefusals.orgUnitNotFound();
         return unit;
     }
 
     private SysOrgPosition requirePosition(String positionId, String domainId) {
         SystemUtils.assertParamNotEmpty(positionId, "positionId");
         SysOrgPosition position = positionDao.getById(positionId);
-        SystemUtils.assertTrue(position != null && Objects.equals(domainId, position.getDomainId()),
-                "Organization position not found in the domain: " + positionId);
+        if (position == null || !Objects.equals(domainId, position.getDomainId())) throw GovernanceRefusals.orgPositionNotFound();
         return position;
     }
 

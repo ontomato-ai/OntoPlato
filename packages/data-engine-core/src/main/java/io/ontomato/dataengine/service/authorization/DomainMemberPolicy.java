@@ -23,6 +23,7 @@ import io.ontomato.dataengine.service.authorization.AuthorizationTypes.PolicyKin
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.PolicyRef;
 import io.ontomato.dataengine.service.sys.PostSvc;
 import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
+import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
 import io.ontomato.dataengine.util.SystemUtils;
 import lombok.RequiredArgsConstructor;
 
@@ -82,7 +83,7 @@ public class DomainMemberPolicy {
     }
 
     public static void requireAssignable(SysRole role) {
-        SystemUtils.assertTrue(!isReservedRole(role), "The domain member role is managed by the domain lifecycle");
+        if (isReservedRole(role)) throw GovernanceRefusals.roleDomainMemberProtected();
     }
 
     public static void validateExplicitMemberLink(SysRole role, SysRoleUserRlt link) {
@@ -115,15 +116,17 @@ public class DomainMemberPolicy {
     }
 
     public void requirePolicyTypeOnEdit(SysPost policy, Integer requestedType) {
-        SystemUtils.assertTrue(Objects.equals(policy.getPostType(), requestedType)
-                || !isReservedPolicy(policy.getDomainId(), policy.getId()),
-                "The domain member policy must remain an object policy");
+        if (!Objects.equals(policy.getPostType(), requestedType)
+                && isReservedPolicy(policy.getDomainId(), policy.getId())) {
+            throw GovernanceRefusals.policyTypeImmutable();
+        }
     }
 
     public void requirePolicyNameOnEdit(SysPost policy, String requestedName) {
-        SystemUtils.assertTrue(Objects.equals(policy.getPostName(), requestedName)
-                || !isReservedPolicy(policy.getDomainId(), policy.getId()),
-                "The domain member policy cannot be renamed");
+        if (!Objects.equals(policy.getPostName(), requestedName)
+                && isReservedPolicy(policy.getDomainId(), policy.getId())) {
+            throw GovernanceRefusals.policyDomainMemberRenameProtected();
+        }
     }
 
     public static void create(String domainId, SysRoleDao roles, PostSvc policies, SysRolePostRltDao links) {

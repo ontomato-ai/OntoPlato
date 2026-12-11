@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.controller.sys;
 
+import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
 import io.ontomato.dataengine.util.SaTokenSession;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
@@ -14,7 +15,7 @@ final class CredentialDelivery {
         // The callback replaces this marker on every outgoing request. Its presence only restricts delivery.
         if (request.getHeader(AGENT_EXECUTION_HEADER) != null) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Generated credentials can only be delivered to the person performing the operation");
+                    GovernanceRefusals.currentCopy().get("user.error.credentialHumanOnly"));
         }
     }
 
@@ -23,7 +24,7 @@ final class CredentialDelivery {
         requireHuman(request);
         if (!SaTokenSession.isInteractiveLogin()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Credentials can only be created from an interactive login");
+                    GovernanceRefusals.currentCopy().get("user.error.credentialInteractiveRequired"));
         }
     }
 }

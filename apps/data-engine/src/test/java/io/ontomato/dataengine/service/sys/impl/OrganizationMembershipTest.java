@@ -14,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import io.ontomato.dataengine.core.exception.ServiceException;
+import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.dao.sys.SysOrgMembership;
 import io.ontomato.dataengine.dao.sys.SysOrgPositionAssignment;
 import io.ontomato.dataengine.service.sys.OrganizationSvc.PositionDraft;
@@ -99,7 +100,7 @@ class OrganizationMembershipTest {
         holders(head, "sales", "Head", "emp1");
         lock("emp1", "sales", true);
 
-        assertThrows(ServiceException.class, () -> w.organization.removeMembership("emp1", "sales", "A"));
+        assertThrows(OwnerRefusal.class, () -> w.organization.removeMembership("emp1", "sales", "A"));
         assertEquals(Map.of("sales", "locked", "ops", "unlocked"), memberships("emp1"));
         assertEquals(Set.of("Clerk", "Head"), positions("emp1"));
 
@@ -107,16 +108,16 @@ class OrganizationMembershipTest {
         w.organization.removeMembership("emp1", "sales", "A");
         assertEquals(Map.of("ops", "unlocked"), memberships("emp1"));
         assertEquals(Set.of(), positions("emp1"));
-        assertThrows(ServiceException.class, () -> w.organization.removeMembership("emp1", "sales", "A"));
+        assertThrows(OwnerRefusal.class, () -> w.organization.removeMembership("emp1", "sales", "A"));
     }
 
     @Test
     void onlyAnExistingMembershipOfTheDomainCanBeLocked() {
-        assertThrows(ServiceException.class, () -> lock("emp1", "sales", true));
+        assertThrows(OwnerRefusal.class, () -> lock("emp1", "sales", true));
         assertThrows(ServiceException.class, () -> lock("emp1", null, true));
-        assertThrows(ServiceException.class, () -> lock("bUser", "sales", true));
+        assertThrows(OwnerRefusal.class, () -> lock("bUser", "sales", true));
         w.join("emp1", "sales");
-        assertThrows(ServiceException.class, () -> w.organization.setMembershipLocked("emp1", "sales", true, "B"));
+        assertThrows(OwnerRefusal.class, () -> w.organization.setMembershipLocked("emp1", "sales", true, "B"));
         assertEquals(Map.of("sales", "unlocked"), memberships("emp1"));
     }
 
@@ -145,9 +146,9 @@ class OrganizationMembershipTest {
         w.join("emp2", "east");
         List<String> before = facts();
         // A valid first user does not survive the refusal of the second.
-        assertThrows(ServiceException.class, () -> w.organization.replaceMemberships(List.of(
+        assertThrows(OwnerRefusal.class, () -> w.organization.replaceMemberships(List.of(
                 new UserMemberships("emp2", List.of("ops")), new UserMemberships("emp1", List.of("east"))), "A"));
-        assertThrows(ServiceException.class, () -> replace("emp1"));
+        assertThrows(OwnerRefusal.class, () -> replace("emp1"));
         assertEquals(before, facts());
     }
 
@@ -171,13 +172,18 @@ class OrganizationMembershipTest {
         w.join("emp2", "east");
         holders(eastHead, "east", "East head", "emp2");
         List<String> before = facts();
-        List<List<UserMemberships>> invalid = List.of(
+        List<List<UserMemberships>> invalidShape = List.of(
                 List.of(),
                 Arrays.asList((UserMemberships) null),
                 List.of(new UserMemberships(" ", List.of("sales"))),
                 List.of(new UserMemberships("emp1", null)),
                 List.of(new UserMemberships("emp1", Arrays.asList("sales", " "))),
-                List.of(new UserMemberships("emp1", List.of("sales")), new UserMemberships("emp1", List.of())),
+                List.of(new UserMemberships("emp1", List.of("sales")), new UserMemberships("emp1", List.of())));
+        for (List<UserMemberships> batch : invalidShape) {
+            assertThrows(ServiceException.class, () -> w.organization.replaceMemberships(batch, "A"), batch::toString);
+            assertEquals(before, facts(), batch::toString);
+        }
+        List<List<UserMemberships>> refusedTargets = List.of(
                 // Another domain's user and organization; an unknown user and organization.
                 List.of(new UserMemberships("bUser", List.of("sales"))),
                 List.of(new UserMemberships("emp1", List.of("bSales"))),
@@ -185,8 +191,8 @@ class OrganizationMembershipTest {
                 List.of(new UserMemberships("emp1", List.of("nowhere"))),
                 // A valid first item does not survive an invalid second one.
                 List.of(new UserMemberships("emp2", List.of()), new UserMemberships("emp1", List.of("bSales"))));
-        for (List<UserMemberships> batch : invalid) {
-            assertThrows(ServiceException.class, () -> w.organization.replaceMemberships(batch, "A"), batch::toString);
+        for (List<UserMemberships> batch : refusedTargets) {
+            assertThrows(OwnerRefusal.class, () -> w.organization.replaceMemberships(batch, "A"), batch::toString);
             assertEquals(before, facts(), batch::toString);
         }
         assertThrows(ServiceException.class, () -> w.organization.replaceMemberships(null, "A"));
@@ -198,7 +204,7 @@ class OrganizationMembershipTest {
         replace("emp1", "sales");
         assertThrows(ServiceException.class, () -> w.organization.savePosition(
                 new PositionDraft(clerk, "sales", "Clerk", "", null), "A"));
-        assertThrows(ServiceException.class, () -> holders(clerk, "sales", "Clerk", "emp2"));
+        assertThrows(OwnerRefusal.class, () -> holders(clerk, "sales", "Clerk", "emp2"));
         holders(clerk, "sales", "Clerk", "emp1");
         assertEquals(Set.of("Clerk"), positions("emp1"));
         holders(clerk, "sales", "Clerk");

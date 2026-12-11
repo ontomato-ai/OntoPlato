@@ -5,10 +5,12 @@ import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.config.ControllerConst;
 import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.logging.ServiceLogContext;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
+import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
 import io.ontomato.dataengine.service.sys.panel.OrganizationGovernancePanelSvc;
 import io.ontomato.dataengine.service.sys.panel.PermissionAttributeGovernancePanelSvc;
 import io.ontomato.dataengine.service.sys.panel.PermissionPolicyGovernancePanelSvc;
@@ -425,6 +427,10 @@ public class GovernancePanelController {
             ret.put("success", true);
         } catch (OwnerRefusal e) {
             e.writeTo(ret);
+            String correlationId = ServiceLogContext.capture().get("correlationId");
+            if (correlationId != null && !correlationId.isBlank()) {
+                ret.put("correlationId", correlationId);
+            }
         } catch (ResponseStatusException e) {
             String code = e.getStatusCode().value() == HttpStatus.FORBIDDEN.value()
                     ? "FORBIDDEN"
@@ -453,7 +459,7 @@ public class GovernancePanelController {
 
     private User domainUser() {
         User user = curUser();
-        SystemUtils.assertNotEmpty(user.getDomainId(), "Domain context is required!");
+        if (SystemUtils.isEmpty(user.getDomainId())) throw GovernanceRefusals.domainContextRequired();
         return user;
     }
 
