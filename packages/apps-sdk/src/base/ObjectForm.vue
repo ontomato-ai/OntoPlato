@@ -946,10 +946,13 @@ function fail(reason: unknown, retry: () => void) {
 let unmounted = false;
 onMounted(() => {
   mounted = true;
+  observeDomVisibility();
   load(target.value);
 });
 onBeforeUnmount(() => {
   unmounted = true;
+  visibilityObserver?.disconnect();
+  visibilityObserver = null;
   latestRead += 1;
   askNext = null;
   flushAutoPendingWaiters();
@@ -1982,6 +1985,54 @@ const formObjectLabel = computed<string | null>(() => {
 });
 
 useMemberOutput("label", () => (description.value ? formObjectLabel.value : null));
+const formElement = ref<HTMLElement | null>(null);
+const domVisible = ref(true);
+let visibilityObserver: MutationObserver | null = null;
+
+function isElementDisplayed(el: HTMLElement | null): boolean {
+  if (!el) return true;
+  let current: HTMLElement | null = el;
+  while (current) {
+    if (current.hidden) return false;
+    if (current.style.display === "none") return false;
+    if (current.isConnected && typeof getComputedStyle === "function" && getComputedStyle(current).display === "none") {
+      return false;
+    }
+    current = current.parentElement;
+  }
+  return true;
+}
+
+function syncDomVisibility() {
+  domVisible.value = isElementDisplayed(formElement.value);
+}
+
+function observeDomVisibility() {
+  visibilityObserver?.disconnect();
+  visibilityObserver = null;
+  syncDomVisibility();
+  const el = formElement.value;
+  if (!el || typeof MutationObserver !== "function") return;
+  const observer = new MutationObserver(syncDomVisibility);
+  let current: HTMLElement | null = el;
+  while (current && current !== document.documentElement) {
+    observer.observe(current, { attributes: true, attributeFilter: ["style", "class", "hidden"] });
+    current = current.parentElement;
+  }
+  visibilityObserver = observer;
+}
+
+const hasCustomLayout = computed(() => Boolean(slots.default));
+const activeGroupHasEditableFields = computed(() => {
+  if (hasCustomLayout.value) return true;
+  if ((effectivePresentation.value === "tabs" || effectivePresentation.value === "steps") && resolvedGroups.value.length > 0) {
+    const activeFields = activeGroupObject.value?.fields ?? [];
+    return activeFields.some((field) => !field.readOnly);
+  }
+  return true;
+});
+const formVisible = computed(() => domVisible.value && activeGroupHasEditableFields.value);
+
 useMemberOutput("dirty", () => dirty.value || autoPending.value);
 useMemberOutput("draft", () => (description.value ? prunedValues.value : null));
 
@@ -1996,6 +2047,7 @@ useProjectionForm({
     dirtyFields,
     submitting,
     canSubmit,
+    visible: formVisible,
     set,
     setFromControl,
     blurFromControl,
@@ -2443,7 +2495,6 @@ const refusalFoot = computed(() => {
   if (!footFields.length && !said.length && !problems.length) return null;
   return { title: refusal.value.message, fields: footFields, hiddenFields, said, problems };
 });
-const formElement = ref<HTMLElement | null>(null);
 /** Takes the reader to the first field, in the form's order, that the refusal's messages are on. */
 async function showFirstRefused() {
   const hidden = new Set(refusalFoot.value?.hiddenFields ?? []);
@@ -2944,8 +2995,6 @@ const resolvedSubmitLabel = computed(() => {
 
 const prevStepLabel = computed(() => (te("platform.formPrevStep") ? t("platform.formPrevStep") : "Previous"));
 const nextStepLabel = computed(() => (te("platform.formNextStep") ? t("platform.formNextStep") : "Next"));
-
-const hasCustomLayout = computed(() => Boolean(slots.default));
 
 const slotScope = computed<ObjectFormSlotScope>(() => ({
   groups: resolvedGroups.value,

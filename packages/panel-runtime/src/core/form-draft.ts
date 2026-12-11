@@ -21,10 +21,10 @@ export interface PanelFormDraftControls extends PageHeaderDraft {
 }
 
 /**
- * Binds one `ObjectForm` slot to `<page-header :draft="draft">`: returns `null` while the form slot is absent with no
- * stashed draft (or `when` is false), and otherwise exposes the header's draft controls and `refreshDraft()` wired
- * straight to `instance.forms`. When a dirty form is temporarily hidden (for example on another tab), the header
- * continues to display its unsaved indicator and Discard action until the form is remounted, saved, or discarded.
+ * Binds one `ObjectForm` slot to `<page-header :draft="draft">`: returns `null` when `when` is false, when the form
+ * slot is absent with no stashed draft, or when the form is not visible in the current view and has no unsaved edits.
+ * Whenever the form is visible in the current view or holds unsaved edits (including while hidden on another tab or
+ * stashed after unmount), exposes the header's draft controls and `refreshDraft()` wired straight to `instance.forms`.
  */
 export function usePanelFormDraft(
   slot: MaybeRefOrGetter<string | null | undefined>,
@@ -39,8 +39,11 @@ export function usePanelFormDraft(
     if (!slotName) return null;
     const handle = instance.forms.handle(slotName);
     if (handle) {
+      const dirty = handle.dirty.value;
+      const visible = handle.visible ? handle.visible.value : true;
+      if (!visible && !dirty) return null;
       return {
-        dirty: handle.dirty.value,
+        dirty,
         saving: handle.submitting.value,
         canSave: handle.canSubmit.value,
         refreshDraft: () => handle.refreshDraft(),
