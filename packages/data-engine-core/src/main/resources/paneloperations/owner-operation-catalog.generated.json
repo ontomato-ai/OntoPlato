@@ -3471,10 +3471,8 @@
     "create" : true,
     "request" : {
       "path" : "/internal/panel/business-knowledge/save",
-      "failureCode" : "KNOWLEDGE_SAVE_REFUSED",
-      "failureKey" : "panels.knowledge.saveRefused",
       "body" : "call",
-      "validationErrorStatus" : 400
+      "response" : "ownerReceipt"
     },
     "result" : {
       "objectTypes" : [ "platform:BusinessKnowledge" ],
@@ -3524,19 +3522,11 @@
     },
     "doneKey" : "panels.knowledge.approved",
     "request" : {
-      "path" : "/admin/editBussinessKnowledge",
-      "failureCode" : "KNOWLEDGE_APPROVE_REFUSED",
-      "failureKey" : "panels.knowledge.approveRefused",
-      "refusalCode" : "KNOWLEDGE_APPROVE_REFUSED",
-      "prepare" : {
-        "path" : "/internal/panel/business-knowledge/prepare-approval",
-        "failureCode" : "KNOWLEDGE_UNAVAILABLE",
-        "failureKey" : "panels.knowledge.readUnavailable",
-        "httpErrors" : "ownerRead"
-      }
+      "path" : "/internal/panel/business-knowledge/approve",
+      "body" : "call",
+      "response" : "ownerReceipt"
     },
     "result" : {
-      "value" : { },
       "objects" : [ {
         "from" : "target"
       } ],
@@ -3586,8 +3576,7 @@
       "path" : "/admin/delBussinessKnowledge",
       "failureCode" : "KNOWLEDGE_DELETE_REFUSED",
       "failureKey" : "panels.knowledge.deleteRefused",
-      "targetField" : "knowledgeID",
-      "refusalCode" : "KNOWLEDGE_DELETE_REFUSED"
+      "targetField" : "knowledgeID"
     },
     "result" : {
       "value" : { },
