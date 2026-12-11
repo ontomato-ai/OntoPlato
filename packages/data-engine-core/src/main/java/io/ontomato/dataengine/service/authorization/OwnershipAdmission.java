@@ -14,7 +14,8 @@ final class OwnershipAdmission {
     }
 
     static boolean authorAllowed(Kind kind, Verb verb, boolean approvedSandbox) {
-        if (kind == Kind.ACTION) return verb == Verb.EDIT || verb == Verb.EXECUTE && approvedSandbox;
+        // An action's author always reads and edits it; using or executing it waits for publication or an approved sandbox.
+        if (kind == Kind.ACTION) return verb == Verb.VIEW || verb == Verb.EDIT || verb == Verb.EXECUTE && approvedSandbox;
         return verb == Verb.USE || verb == Verb.VIEW || verb == Verb.EDIT;
     }
 }
