@@ -236,11 +236,6 @@ await mountPanel({
       notify({ kind: "success", text: t("connections.saved") });
     }
 
-    function onConnectionDeleted(outcome) {
-      if (outcome?.kind !== "success") return;
-      notify({ kind: "success", text: t("connections.deleted") });
-    }
-
     function onModelSaved() {
       closeModelDialog();
       notify({ kind: "success", text: t("models.saved") });
@@ -300,7 +295,6 @@ await mountPanel({
       closeModelDialog,
       onConnectionCreated,
       onConnectionSaved,
-      onConnectionDeleted,
       onModelSaved,
       onModelRowAction,
       formatModelTestResult,
