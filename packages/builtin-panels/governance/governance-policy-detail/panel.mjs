@@ -40,10 +40,6 @@ function escapePointer(segment) {
   return String(segment).replaceAll("~", "~0").replaceAll("/", "~1");
 }
 
-function unescapePointer(segment) {
-  return String(segment).replaceAll("~1", "/").replaceAll("~0", "~");
-}
-
 function countGrantedMatrixRows(map) {
   return Object.values(map).filter((tier) => tier !== "none").length;
 }
