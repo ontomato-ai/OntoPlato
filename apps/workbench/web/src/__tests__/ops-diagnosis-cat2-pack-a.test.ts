@@ -22,6 +22,7 @@ import {
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
+import { DETAIL_SELECTIONS, detailSelectionGuard } from "../../../../../packages/platform-web/src/detail-selection";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
 import knowledgeSource from "../../../../../packages/builtin-panels/ops/ops-knowledge/panel.json";
 import knowledgeHtml from "../../../../../packages/builtin-panels/ops/ops-knowledge/panel.html?raw";
@@ -171,6 +172,7 @@ async function openBuiltPanel(
       },
     ],
   });
+  router.beforeEach(detailSelectionGuard(DETAIL_SELECTIONS));
 
   const readCalls: ProductPanelReadRequest[] = [];
   installPlatform(async (sent: Sent) => {
@@ -689,5 +691,149 @@ describe("E3-A Category 2 Pack A built-in panels", () => {
     expect(recordReads).toBe(settledRecordReads);
     expect(resultsReads).toBe(settledResultsReads);
     expect(listReads).toBe(settledListReads);
+  });
+
+  it("ops-autotest-results: opening /ops/results?runId=<historical> keeps the historical run selected instead of falling back to the latest run", async () => {
+    const runs = [
+      { runId: "run-latest", caseSetName: "Latest suite", question: "Latest question" },
+      { runId: "run-older", caseSetName: "Historical suite", question: "Historical question" },
+    ];
+    const runById = new Map(runs.map((run) => [run.runId, run]));
+
+    function createReadHandler() {
+      return (req: ProductPanelReadRequest) => {
+        if ("operations" in req) return Response.json({ status: "ready", value: {} });
+        if (req.dataName === "rows" && !req.inputs.target) {
+          return Response.json({
+            status: "ready",
+            value: runs.map((run) => ({
+              className: AUTOTEST_RUN,
+              primaryKey: run.runId,
+              label: run.caseSetName,
+              subtitle: run.runId,
+              fields: {
+                runId: run.runId,
+                caseSetName: run.caseSetName,
+                status: "completed",
+                statusLabel: "Completed",
+                active: false,
+                kept: false,
+                summaryLine: "1/1",
+              },
+              tones: { statusLabel: "success" },
+            })),
+          });
+        }
+        const target = req.inputs.target as { primaryKey?: string } | undefined;
+        const targetId = target?.primaryKey ?? "";
+        const matched = runById.get(targetId);
+        if (!matched) {
+          return Response.json({ status: "error", message: "Test run not found" });
+        }
+        if (req.dataName === "record") {
+          return Response.json({
+            status: "ready",
+            value: {
+              className: AUTOTEST_RUN,
+              primaryKey: matched.runId,
+              label: matched.caseSetName,
+              subtitle: matched.runId,
+              fields: {
+                runId: matched.runId,
+                caseSetName: matched.caseSetName,
+                status: "completed",
+                statusLabel: "Completed",
+                active: false,
+                kept: false,
+                total: 1,
+                correct: 1,
+                wrong: 0,
+                abnormal: 0,
+                accuracyRate: "100.0%",
+                avgDuration: "1.0s",
+              },
+              tones: { statusLabel: "success" },
+              outputs: { status: "completed", active: false, kept: false },
+            },
+          });
+        }
+        if (req.dataName === "rows" && target) {
+          return Response.json({
+            status: "ready",
+            value: [{
+              className: AUTOTEST_CASE_ARTIFACT,
+              primaryKey: `${matched.runId}::c1`,
+              label: "c1",
+              fields: {
+                caseId: "c1",
+                question: matched.question,
+                status: "success",
+                statusLabel: "Success",
+                verdict: "correct",
+                verdictLabel: "Correct",
+                reason: "",
+                durationText: "1.0s",
+              },
+              tones: { statusLabel: "success", verdictLabel: "success" },
+            }],
+          });
+        }
+        return Response.json({ status: "empty" });
+      };
+    }
+
+    // 1. Opening ?runId=run-older converts to canonical ?selected=run-older and keeps run-older selected.
+    const older = await openBuiltPanel(resultsUse, builtResults, {
+      initialPath: "/ops/results?runId=run-older",
+      read: createReadHandler(),
+    });
+    await vi.waitFor(() => {
+      expect(older.root.querySelector(".ops-results-run-id")?.textContent?.trim()).toBe("run-older");
+      expect(older.root.querySelector(".ops-results-table-wrap")?.textContent).toContain("Historical question");
+    });
+    expect(older.router.currentRoute.value.fullPath).toBe("/ops/results?selected=run-older");
+    expect(older.root.querySelector(".ops-results-aside [aria-selected='true']")?.textContent).toContain("Historical suite");
+
+    // Switching back to run-latest and then navigating via ?runId=run-older selects run-older again.
+    await older.router.push("/ops/results?selected=run-latest");
+    await vi.waitFor(() => {
+      expect(older.root.querySelector(".ops-results-run-id")?.textContent?.trim()).toBe("run-latest");
+    });
+    await older.router.push("/ops/results?runId=run-older");
+    await vi.waitFor(() => {
+      expect(older.root.querySelector(".ops-results-run-id")?.textContent?.trim()).toBe("run-older");
+      expect(older.root.querySelector(".ops-results-table-wrap")?.textContent).toContain("Historical question");
+    });
+    expect(older.router.currentRoute.value.fullPath).toBe("/ops/results?selected=run-older");
+
+    const resetMounted = () => {
+      unmount?.();
+      unmount = null;
+    };
+    resetMounted();
+
+    // 2. Bare /ops/results still defaults to the latest run via ObjectList fallbackToFirst.
+    const bare = await openBuiltPanel(resultsUse, builtResults, {
+      initialPath: "/ops/results",
+      read: createReadHandler(),
+    });
+    await vi.waitFor(() => {
+      expect(bare.root.querySelector(".ops-results-run-id")?.textContent?.trim()).toBe("run-latest");
+      expect(bare.root.querySelector(".ops-results-table-wrap")?.textContent).toContain("Latest question");
+    });
+    expect(bare.router.currentRoute.value.fullPath).toBe("/ops/results?selected=run-latest");
+
+    resetMounted();
+
+    // 3. Non-existent ?runId=run-missing stays on run-missing and surfaces the owner error without overwriting with run-latest.
+    const missing = await openBuiltPanel(resultsUse, builtResults, {
+      initialPath: "/ops/results?runId=run-missing",
+      read: createReadHandler(),
+    });
+    await vi.waitFor(() => {
+      expect(missing.root.querySelector(".ops-results-run-id")?.textContent?.trim()).toBe("run-missing");
+      expect(missing.root.querySelector(".ops-results-table-wrap")?.textContent).toContain("Test run not found");
+    });
+    expect(missing.router.currentRoute.value.fullPath).toBe("/ops/results?selected=run-missing");
   });
 });

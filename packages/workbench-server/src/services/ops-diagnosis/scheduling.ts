@@ -29,7 +29,7 @@ function batchState(input: PlatformScheduleExecutionStatusRequest): PlatformSche
   const active = getActiveRun()?.runId === batchId;
   const state = emptyExecution(active ? "running" : meta.status === "completed" ? "completed" : "failed");
   state.handle = { batchId };
-  state.resultLink = { appId: "operations", path: `/ops/results?runId=${batchId}` };
+  state.resultLink = { appId: "operations", path: `/ops/results?selected=${encodeURIComponent(batchId)}` };
   state.resultSummary = `${meta.summary.correct}/${meta.summary.total} passed; ${meta.summary.wrong} wrong; ${meta.summary.abnormal} abnormal`;
   if (state.status === "failed") state.error = {
     code: meta.status === "running" || meta.status === "stopping" ? "interrupted" : meta.status === "cancelled" ? "cancelled" : "run_failed",

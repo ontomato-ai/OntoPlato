@@ -130,7 +130,7 @@
     {
       "name":"autotest-start", "method":"POST", "path":"/api/platform/schedule-applications/operations/runs", "status":202,
       "request":{"taskId":"10000000-0000-4000-8000-000000000003","runId":"30000000-0000-4000-8000-000000000006","appId":"operations","title":"每夜问数回归","content":{"operation":"autotest","caseSetId":"set-regression"},"formRevision":"autotest-v1","timeZone":"Asia/Shanghai","locale":"zh-CN","trigger":"manual","scheduledAt":null,"admittedAt":"2026-11-06T02:03:00Z"},
-      "response":{"status":"running","handle":{"batchId":"run-30000000-0000-4000-8000-000000000006"},"resultLink":{"appId":"operations","path":"/ops/results?runId=run-30000000-0000-4000-8000-000000000006"},"resultSummary":null,"result":null,"spendTime":null,"error":null,"pause":null,"executionDetails":null}
+      "response":{"status":"running","handle":{"batchId":"run-30000000-0000-4000-8000-000000000006"},"resultLink":{"appId":"operations","path":"/ops/results?selected=run-30000000-0000-4000-8000-000000000006"},"resultSummary":null,"result":null,"spendTime":null,"error":null,"pause":null,"executionDetails":null}
     },
     {
       "name":"inspection-start", "method":"POST", "path":"/api/platform/schedule-applications/operations/runs", "status":202,
