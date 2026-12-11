@@ -13,6 +13,7 @@ import { BackendResponseError, backendPost } from "../../utils/backend-client";
 import { normalizeErrorBody } from "../../utils/error-normalizer";
 import { config } from "../../config/application";
 import { HttpError } from "../../utils/errors";
+import { zodIssuesToFieldErrors } from "../../utils/zod-field-errors";
 import { objectDecisionSchema } from "../product-governance/authorization";
 import { productDefinitionOwnerHeaders } from "../product-governance/service-authentication";
 import { pollReExplainJob, reExplainResultSchema } from "../metric-function/re-explain-job";
@@ -812,8 +813,30 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
   const runWrite = async (host: PanelOperationHost, target: PanelOperationTarget | null, input: Record<string, unknown>,
     intentId: string, option?: boolean, prepared?: z.infer<typeof preparedWriteSchema>, basis?: RuntimeJsonValue) => {
     // Uploaded inputs have already been validated as references and resolved against the staging store.
-    const normalized = operation.call && uploads?.length ? input : nativeInput ? inputSchema.parse(input)
-      : operation.trimInput ? normalizeInput(input as RuntimeJsonObject, operation.trimInput) : input;
+    let normalized = input;
+    if (!(operation.call && uploads?.length)) {
+      if (nativeInput) {
+        const parsed = inputSchema.safeParse(input);
+        if (!parsed.success) {
+          const isFieldConstraintOnly = parsed.error.issues.length > 0 && parsed.error.issues.every((issue) =>
+            issue.path.length > 0
+            && (issue.code === z.ZodIssueCode.too_small
+              || issue.code === z.ZodIssueCode.too_big
+              || issue.code === z.ZodIssueCode.invalid_string),
+          );
+          if (isFieldConstraintOnly) {
+            const errors = zodIssuesToFieldErrors(parsed.error.issues, { locale: host.locale, input });
+            if (errors.length > 0) {
+              return { kind: "refusal" as const, code: "FIELD_VALIDATION_FAILED", message: errors[0]!.message, errors };
+            }
+          }
+          throw parsed.error;
+        }
+        normalized = parsed.data;
+      } else if (operation.trimInput) {
+        normalized = normalizeInput(input as RuntimeJsonObject, operation.trimInput);
+      }
+    }
     return (await executeDeclaredWrite(operation, host, target, normalized, resultSchema, option, intentId, prepared, basis)).outcome;
   };
   const write = {
