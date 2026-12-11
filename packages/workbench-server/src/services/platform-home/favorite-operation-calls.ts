@@ -9,8 +9,6 @@ import { getOwnedDashboard } from "../dashboard/access";
 import { readCustomerRecord } from "../ontology-model/customer-reads";
 import { cleanSessionDisplayTitle } from "../assistant/session-display";
 import { applicationCatalogueClient } from "../product-panels/application-catalogue";
-import type { OwnerOperationCalls } from "../product-panels/owner-operation";
-import { platformHomeOperationText } from "./operation-locales";
 import type { PanelOperationHost, PanelRecordTarget } from "../product-panels/server-operations";
 import { isExcludedFavoriteApplication, resolveFavoriteObjectTitle } from "./panel-reads";
 import { addFavoriteTarget, moveFavoriteTarget, platformHomeTargetLabel, removeFavoriteTarget } from "./service";
@@ -25,7 +23,7 @@ async function resolveTargetNameAndVerify(
   const language = resolveLocale(host.locale ?? credentials.locale);
   if (objectType === APPLICATION) {
     if (isExcludedFavoriteApplication(primaryKey)) {
-      throw new HttpError(400, platformHomeOperationText(language, "panels.productCatalog.favoriteNotAllowed"), "FAVORITE_NOT_ALLOWED");
+      throw new HttpError(400, tForLocale(language, "panels.productCatalog.favoriteNotAllowed"), "FAVORITE_NOT_ALLOWED");
     }
     const apps = await applicationCatalogueClient(credentials).navigation();
     const app = apps.find(entry => entry.id === primaryKey);
@@ -54,35 +52,38 @@ async function resolveTargetNameAndVerify(
       const match = group.metrics.find(c => c.id === cardId) ?? group.charts.find(c => c.id === cardId);
       if (match) return match.name;
     }
-    throw new HttpError(404, platformHomeOperationText(language, "panels.favorite.cardNotFound"), "NOT_FOUND");
+    throw new HttpError(404, tForLocale(language, "panels.favorite.cardNotFound"), "NOT_FOUND");
   }
   if (objectType === AGENT_SESSION) {
     const session = await assistantStore.session(primaryKey, owner);
     return cleanSessionDisplayTitle(session.title, tForLocale(language, "panels.agentSession.untitled"));
   }
   if (objectType.startsWith("platform:")) {
-    throw new HttpError(400, platformHomeOperationText(language, "panels.favorite.unsupportedType", { objectType }), "FAVORITE_TYPE_UNSUPPORTED");
+    throw new HttpError(400, tForLocale(language, "panels.favorite.unsupportedType", { objectType }), "FAVORITE_TYPE_UNSUPPORTED");
   }
   const record = await readCustomerRecord(owner, credentials, objectType, primaryKey);
   const resolved = resolveFavoriteObjectTitle(primaryKey, suppliedTitle, record);
   if (resolved.kind === "error") throw resolved.rawError;
   if (resolved.kind === "unavailable") {
-    throw new HttpError(404, platformHomeOperationText(language, "panels.favorite.objectUnavailable"), "NOT_FOUND");
+    throw new HttpError(404, tForLocale(language, "panels.favorite.objectUnavailable"), "NOT_FOUND");
   }
   return suppliedTitle?.trim() || resolved.title;
 }
 
-export const favoriteOperationCalls: OwnerOperationCalls = {
-  writes: {
-    async addFavorite(host, target: PanelRecordTarget, input) {
-      const title = await resolveTargetNameAndVerify(host, target.objectType, target.primaryKey, input.title as string | undefined);
-      await addFavoriteTarget(host.executor.owner, { ...target, title }, host.locale);
-    },
-    removeFavorite: (host, target: PanelRecordTarget) => removeFavoriteTarget(host.executor.owner, target, host.locale),
-    moveFavorite: (host, target: PanelRecordTarget, input) => moveFavoriteTarget(host.executor.owner, target, input.direction as FavoriteMoveDirection, host.locale),
-  },
-  labels: {
-    favoriteLabel: (host, target) => platformHomeTargetLabel(target.primaryKey,
-      () => resolveTargetNameAndVerify(host, target.objectType, target.primaryKey)),
-  },
-};
+export async function addFavorite(host: PanelOperationHost, target: PanelRecordTarget, title?: string) {
+  const resolvedTitle = await resolveTargetNameAndVerify(host, target.objectType, target.primaryKey, title);
+  await addFavoriteTarget(host.executor.owner, { ...target, title: resolvedTitle }, host.locale);
+}
+
+export function removeFavorite(host: PanelOperationHost, target: PanelRecordTarget) {
+  return removeFavoriteTarget(host.executor.owner, target, host.locale);
+}
+
+export function moveFavorite(host: PanelOperationHost, target: PanelRecordTarget, direction: FavoriteMoveDirection) {
+  return moveFavoriteTarget(host.executor.owner, target, direction, host.locale);
+}
+
+export function favoriteLabel(host: PanelOperationHost, target: PanelRecordTarget) {
+  return platformHomeTargetLabel(target.primaryKey,
+    () => resolveTargetNameAndVerify(host, target.objectType, target.primaryKey));
+}

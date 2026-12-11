@@ -164,7 +164,7 @@ it("refuses a list whose owner cannot answer the requested row operation", async
     { status: "error", code: "PANEL_OPERATION_READ_UNAVAILABLE", error: "The owner read does not carry row operations" },
   ] }));
   const [refused] = await plan.runPreparedDataReads(credentials, await plan.prepareRegisteredDataReads(credentials, [dataRead]));
-  expect(refused).toMatchObject({ status: "error", code: "PANEL_OPERATION_READ_UNAVAILABLE" });
+  expect(refused).toMatchObject({ status: "error", error: expect.objectContaining({ code: "PANEL_OPERATION_READ_UNAVAILABLE" }) });
   expect(refused).not.toHaveProperty("rowOperations");
 });
 
@@ -173,7 +173,7 @@ it("does not substitute a missing owner conclusion", async () => {
   prepareRoleQuery();
   mocks.read.mockImplementationOnce(async () => ({ viewer, results: [{ status: "ready", payload: { rows, total: rows.length } }, roleManagementAllowed] }));
   const [answer] = await plan.runPreparedDataReads(credentials, await plan.prepareRegisteredDataReads(credentials, [dataRead]));
-  expect(answer).toMatchObject({ status: "error", code: "PANEL_READ_OWNER_RESPONSE_INVALID" });
+  expect(answer).toMatchObject({ status: "error", error: expect.objectContaining({ code: "PANEL_READ_OWNER_RESPONSE_INVALID" }) });
 });
 
 it("describes the real member submits with the owner's localized refusal and the independent API key grant", async () => {

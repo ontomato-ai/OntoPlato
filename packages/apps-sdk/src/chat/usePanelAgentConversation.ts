@@ -46,7 +46,7 @@ function targetId(value: RuntimeJsonValue | undefined, type: string) {
 }
 
 export function memberReadError(state: MemberDataState, fallback: string) {
-  if (state.status === "error") return state.message || fallback;
+  if (state.status === "error") return state.error.message || fallback;
   if (state.status === "forbidden") return state.reason || fallback;
   return fallback;
 }

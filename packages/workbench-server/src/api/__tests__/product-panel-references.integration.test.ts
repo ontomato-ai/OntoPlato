@@ -397,7 +397,7 @@ it("reads a selected nested panel or projection and freezes its actual publisher
   const unknownDatum = { source, memberPath: [detail, { member: "components" }], dataName: "components.rows", inputs: {} };
   const unknown = await request("POST", "product-panels/read", "nested-reader", unknownDatum);
   expect(await unknown.json()).toEqual({
-    status: "error", message: 'Member "components" does not declare dataName "components.rows". Declared data names: ["rows"].',
+    status: "error", error: expect.objectContaining({ message: 'Member "components" does not declare dataName "components.rows". Declared data names: ["rows"].' }),
   });
 
   const unreadable = await request("POST", "product-panels/read", "nested-reader", {
@@ -414,7 +414,7 @@ it("reads a selected nested panel or projection and freezes its actual publisher
   const outside = await request("POST", "product-panels/read", "nested-reader", { source, memberPath: [{
     ...componentChoice, selection: { stateValue: { className: PRODUCT_PROJECTION, primaryKey: remove }, target: { projectionId: remove } },
   }], dataName: "rows", inputs: {} });
-  expect(await outside.json()).toMatchObject({ status: "error", message: expect.stringContaining("outside this member's candidates") });
+  expect(await outside.json()).toMatchObject({ status: "error", error: { message: expect.stringContaining("outside this member's candidates") } });
 
   fakeStorage.seed({
     domainId: "test-domain",

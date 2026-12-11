@@ -171,7 +171,7 @@ it("draws loading, empty, forbidden and error states through DataState for both 
 
   // Forbidden on list, error on summary
   resolveRows({ status: "forbidden" });
-  resolveRecord({ status: "error", message: "Schedule backend timed out" });
+  resolveRecord({ status: "error", error: { code: "PANEL_READ_FAILED", message: "Schedule backend timed out" } });
   await vi.waitFor(() => {
     expect(element.querySelector(".sdk-object-list [data-state='forbidden']")?.textContent).toContain("You do not have access to this");
     expect(element.querySelector(".sdk-object-summary [role='alert']")?.textContent).toBe("Schedule backend timed out");
@@ -369,7 +369,7 @@ it("renders ObjectList dot status style and ObjectSummary article layout with ce
           tags: { tags: ["Business"] },
         }]);
       }
-      if (missingRecord) return { status: "error", message: "Not found" };
+      if (missingRecord) return { status: "error", error: { code: "PANEL_READ_FAILED", message: "Not found" } };
       if (emptyBody) return ready({
         primaryKey: "t-1",
         label: "Refund policy",

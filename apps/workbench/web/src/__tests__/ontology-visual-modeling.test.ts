@@ -480,14 +480,14 @@ function mountVisualModeling(options: {
         const found = sampleNodes.find((item) => item.primaryKey === key);
         return found
           ? Response.json({ status: "ready", value: found })
-          : Response.json({ status: "error", message: "Not found" });
+          : Response.json({ status: "error", error: { code: "PANEL_READ_FAILED", message: "Not found" } });
       }
       if (member === "edgeHeader" && body.dataName === "record") {
         const key = (body.inputs.target as { primaryKey?: string } | undefined)?.primaryKey ?? "";
         const found = sampleEdges.find((item) => item.primaryKey === key);
         return found
           ? Response.json({ status: "ready", value: found })
-          : Response.json({ status: "error", message: "Not found" });
+          : Response.json({ status: "error", error: { code: "PANEL_READ_FAILED", message: "Not found" } });
       }
       if (member === "attributes" && body.dataName === "rows") {
         const cls = body.inputs.className;
@@ -870,7 +870,7 @@ describe("ontology-visual-modeling builtin panel", () => {
       },
       onRead: (body) => {
         if (body.memberPath[0]?.member === "nodeHeader" && body.dataName === "record" && failing) {
-          return Response.json({ status: "error", message: "Temporary read failure" });
+          return Response.json({ status: "error", error: { code: "PANEL_READ_FAILED", message: "Temporary read failure" } });
         }
         return undefined;
       },

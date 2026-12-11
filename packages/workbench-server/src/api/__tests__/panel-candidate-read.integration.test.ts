@@ -176,7 +176,7 @@ it("reads an authored candidate member live", async () => {
 
 it("refuses a missing member, an off-workspace caller and a projection without use", async () => {
   expect(await readCandidate("invented")).toEqual({ status: "forbidden", reason: expect.stringMatching(/\S/u) });
-  expect(await readCandidate("result", "bob")).toMatchObject({ status: "error", message: "Workspace not found" });
+  expect(await readCandidate("result", "bob")).toMatchObject({ status: "error", error: { message: "Workspace not found" } });
   canUseProjection = false;
   expect(await readCandidate()).toEqual({ status: "forbidden", reason: expect.stringMatching(/\S/u) });
   expect(ownerReads).toBe(0);

@@ -41,6 +41,7 @@ function buildBaseHeaders(extraHeaders: Record<string, string> = {}): Record<str
 
 interface ApiErrorPayload extends Partial<Omit<HttpErrorResponse, "error">> {
   error?: unknown;
+  code?: string;
   message?: string;
   msg?: string;
   [key: string]: unknown;
@@ -57,23 +58,22 @@ export class ApiRequestError extends Error {
   }
 
   get code(): string | undefined {
+    const body = this.problem;
+    if (body) return body.code;
     const nested = this.payload.error;
-    return this.problem?.code ?? this.payload.code ?? (nested && typeof nested === "object" && "code" in nested && typeof nested.code === "string" ? nested.code : undefined);
+    return this.payload.code ?? (nested && typeof nested === "object" && "code" in nested && typeof nested.code === "string" ? nested.code : undefined);
   }
 
-  /** Unified error body contract when provided by the Workbench boundary. */
+  /** Unified error body contract returned by the Workbench HTTP boundary (`{ success: false, error: PlatformErrorBody }`). */
   get problem(): PlatformErrorBody | undefined {
-    const direct = parsePlatformErrorBody(this.payload.problem);
-    if (direct) return direct;
-    const topLevel = parsePlatformErrorBody(this.payload);
-    return topLevel ?? undefined;
+    return parsePlatformErrorBody(this.payload.error) ?? undefined;
   }
 }
 
 /** Only human-readable strings reach UI errors; structured envelopes are never coerced to text. */
 function errorMessage(payload: ApiErrorPayload, fallback: string): string {
-  const problem = parsePlatformErrorBody(payload.problem) ?? parsePlatformErrorBody(payload);
-  if (problem?.message) return problem.message;
+  const problem = parsePlatformErrorBody(payload.error);
+  if (problem) return problem.message ?? fallback;
   const nested = payload.error;
   const nestedMessage = nested && typeof nested === "object" && "message" in nested ? nested.message : undefined;
   return [nestedMessage, nested, payload.message, payload.msg].find(
@@ -81,16 +81,10 @@ function errorMessage(payload: ApiErrorPayload, fallback: string): string {
   ) ?? fallback;
 }
 
-function formatErrorDetails(details: unknown): string {
-  if (!Array.isArray(details)) return "";
-  return details
-    .map((detail) => {
-      if (!detail || typeof detail !== "object") return "";
-      const record = detail as Record<string, unknown>;
-      const field = typeof record.field === "string" ? record.field : "";
-      const message = typeof record.message === "string" ? record.message : "";
-      return [field, message].filter(Boolean).join(": ");
-    })
+function formatFieldErrors(fieldErrors: PlatformErrorBody["fieldErrors"]): string {
+  if (!fieldErrors?.length) return "";
+  return fieldErrors
+    .map((item) => [item.field, item.message ?? item.code].filter(Boolean).join(": "))
     .filter(Boolean)
     .join(workbenchErrorPunctuation.listSeparator);
 }
@@ -101,9 +95,10 @@ async function createApiRequestError(res: Response, _path: string): Promise<ApiR
     const contentType = res.headers.get("content-type") || "";
     if (contentType.includes("application/json")) {
       const payload = (await res.json()) as ApiErrorPayload;
+      const problem = parsePlatformErrorBody(payload.error);
       const message = errorMessage(payload, fallback);
-      const details = formatErrorDetails(payload.details);
-      return new ApiRequestError(details ? `${message}${workbenchErrorPunctuation.detailSeparator}${details}` : message, res.status, payload);
+      const fieldSummary = formatFieldErrors(problem?.fieldErrors);
+      return new ApiRequestError(fieldSummary ? `${message}${workbenchErrorPunctuation.detailSeparator}${fieldSummary}` : message, res.status, payload);
     }
     const text = (await res.text()).trim();
     return new ApiRequestError(text || fallback, res.status);

@@ -73,7 +73,7 @@ export class RuntimeClient {
     // Only idempotent admission requests are retried after a lost transport response.
     for (let attempt = 0; ; attempt++) {
       const started = performance.now();
-      let outcome = "success";
+      let outcome: "success" | "failure" | "cancelled" = "success";
       try {
         const response = await fetch(
           environment.agentRuntime().url.replace(/\/$/, "") + path,
@@ -108,7 +108,7 @@ export class RuntimeClient {
         throw error;
       } finally {
         if (!path.startsWith("/v1/logs")) withServiceLogContext({ correlationId: this.correlationId, domainId: this.domainId, userId: this.userId }, () =>
-          logger.info("runtime call completed", { kind: "downstream", target: "agent-runtime", durationMs: Math.floor(performance.now() - started), outcome }));
+          logger.downstream({ message: "runtime call completed", target: "agent-runtime", durationMs: Math.floor(performance.now() - started), outcome }));
       }
     }
   }

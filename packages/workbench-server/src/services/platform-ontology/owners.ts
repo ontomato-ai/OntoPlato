@@ -1207,10 +1207,9 @@ export class PlatformOntologyOwnerReaders {
   private parseProductProjection(row: { id: string; definition: unknown }): RawProductProjection | undefined {
     const parsed = (isBuiltinProductId(row.id) ? builtinProductProjectionInputSchema : productProjectionInputSchema).safeParse(row.definition);
     if (!parsed.success) {
-      logger.warn("skipping invalid product projection definition in platform ontology query", {
-        domainId: this.owner.domainId,
-        projectionId: row.id,
-      });
+      logger.warn(
+        `skipping invalid product projection definition in platform ontology query domainId=${this.owner.domainId} projectionId=${row.id}`,
+      );
       return;
     }
     const def = parsed.data;
@@ -1261,10 +1260,9 @@ export class PlatformOntologyOwnerReaders {
     for (const row of rows) {
       const parsed = (isBuiltinProductId(row.id) ? builtinProductPanelInputSchema : productPanelInputSchema).safeParse(row.definition);
       if (!parsed.success) {
-        logger.warn("skipping invalid product panel definition in platform ontology query", {
-          domainId: this.owner.domainId,
-          panelId: row.id,
-        });
+        logger.warn(
+          `skipping invalid product panel definition in platform ontology query domainId=${this.owner.domainId} panelId=${row.id}`,
+        );
         continue;
       }
       panels.push({

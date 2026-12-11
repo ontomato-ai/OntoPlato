@@ -5,6 +5,7 @@ import type { PlatformReadDeclaration } from "@ontomato/contracts/platform-read-
 import { ZodError } from "zod";
 import type { AssistantCredentials } from "../../utils/assistant-credentials";
 import { HttpError } from "../../utils/errors";
+import { normalizeErrorBody } from "../../utils/error-normalizer";
 import { requireFormFieldNames } from "../../utils/form-field-names";
 import type { ProductOwner } from "../product-governance/service-authentication";
 import { createLogger } from "../../logging/logger";
@@ -49,16 +50,25 @@ function refusal(error: unknown): ProductPanelReadResponse {
   if (error.code === "PANEL_DATA_NAME_UNKNOWN") return panelMemberReadRefusal(error)!;
   return error.status === 403
     ? { status: "forbidden", reason: error.message }
-    : { status: "error", message: error.message, ...(error.code && { code: error.code }) };
+    : { status: "error", error: normalizeErrorBody(error, { status: error.status, source: "workbench" }) };
 }
 
 function preparationFailure(error: unknown, directResolution = false): ProductPanelReadResponse {
   if (error instanceof ZodError || error instanceof URIError)
-    return { status: "error", message: error.message, code: "PANEL_READ_INPUT_INVALID" };
+    return {
+      status: "error",
+      error: normalizeErrorBody(
+        new HttpError(400, error.message, "PANEL_READ_INPUT_INVALID"),
+        { status: 400, source: "workbench", treatAsTechnical: error instanceof URIError },
+      ),
+    };
   if (error instanceof HttpError) return refusal(error);
   if (directResolution) {
     logger.error("Candidate panel batch item failed", error instanceof Error ? error : undefined);
-    return { status: "error", message: "Service unavailable" };
+    return {
+      status: "error",
+      error: normalizeErrorBody(error, { status: 503, source: "workbench", treatAsTechnical: true }),
+    };
   }
   return refusal(error);
 }
@@ -154,7 +164,17 @@ export async function prepareRegisteredDataReads(
       const registration = registrationFor(selection);
       const resultShape = platformReadResultShapes.get(declaration.result);
       if (!resultShape) {
-        return { ok: false as const, result: { status: "error" as const, message: `Read result '${declaration.result}' has no owner-declared shape`, code: "PANEL_READ_RESULT_UNDECLARED" }, read: path() };
+        return {
+          ok: false as const,
+          result: {
+            status: "error" as const,
+            error: normalizeErrorBody(
+              new HttpError(500, `Read result '${declaration.result}' has no owner-declared shape`, "PANEL_READ_RESULT_UNDECLARED"),
+              { status: 500, source: "workbench", treatAsTechnical: true },
+            ),
+          },
+          read: path(),
+        };
       }
       const rows = declaration.result === "panelRecordList" || declaration.result === "panelRecordQuery"
         ? await planRowOperations(boundProjectionOperations(placement.projection), inputs,
@@ -187,8 +207,14 @@ export async function prepareRegisteredDataReads(
 function presentationFailure(error: unknown): ProductPanelReadResponse {
   if (error instanceof RegisteredDataReadFailure) return error.response;
   if (error instanceof ZodError) {
-    logger.warn("Panel read owner response failed schema validation", { issues: error.issues });
-    return { status: "error", message: "Invalid response from the panel read owner", code: "PANEL_READ_OWNER_RESPONSE_INVALID" };
+    logger.warn(`Panel read owner response failed schema validation issueCount=${error.issues.length}`);
+    return {
+      status: "error",
+      error: normalizeErrorBody(
+        new HttpError(502, "Invalid response from the panel read owner", "PANEL_READ_OWNER_RESPONSE_INVALID"),
+        { status: 502, source: "workbench", treatAsTechnical: true },
+      ),
+    };
   }
   if (error instanceof SyntaxError) return panelMemberReadRefusal(error)!;
   if (error instanceof HttpError) return refusal(error);
@@ -281,8 +307,18 @@ export async function admitPreparedDataReads(
       }
       return plan.result;
     }
-    if (plan.kind !== "data") return { status: "error", message: "Continuous reads are data reads", code: "PANEL_LIVE_READ_UNAVAILABLE" };
-    if (!plan.reads.length) return { status: "error", message: "Continuous read has no admission item", code: "PANEL_LIVE_READ_UNAVAILABLE" };
+    if (plan.kind !== "data") {
+      return {
+        status: "error",
+        error: normalizeErrorBody(new HttpError(400, "Continuous reads are data reads", "PANEL_LIVE_READ_UNAVAILABLE"), { status: 400, source: "workbench" }),
+      };
+    }
+    if (!plan.reads.length) {
+      return {
+        status: "error",
+        error: normalizeErrorBody(new HttpError(400, "Continuous read has no admission item", "PANEL_LIVE_READ_UNAVAILABLE"), { status: 400, source: "workbench" }),
+      };
+    }
     try {
       readyPayload(results[index++]!);
       return { status: "ready", value: null };

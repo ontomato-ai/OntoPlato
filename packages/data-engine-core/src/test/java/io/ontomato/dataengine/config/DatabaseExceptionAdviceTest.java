@@ -17,16 +17,16 @@ import java.sql.SQLException;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.annotation.AnnotationAwareOrderComparator;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.jdbc.BadSqlGrammarException;
-import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-class BaseControllerAdviceDatabaseErrorTest {
+class DatabaseExceptionAdviceTest {
 
   private static final String SQL_SNIPPET =
       "INSERT INTO business_knowledge (id, title, content) VALUES (?, ?, ?)";
@@ -53,13 +53,38 @@ class BaseControllerAdviceDatabaseErrorTest {
     String coreWrappedSql() {
       throw new CoreException("Update failed", new SQLException(PG_ERROR, "22001"));
     }
+
+    @GetMapping("/test/non-db-error")
+    String nonDbError() {
+      throw new IllegalArgumentException("Invalid display name");
+    }
   }
 
   private MockMvc mvc() {
+    // Register in reverse order to verify @Order places DatabaseExceptionAdvice strictly ahead of all other advices.
     return MockMvcBuilders.standaloneSetup(new FailingController())
-        .setControllerAdvice(new BaseControllerAdvice())
+        .setControllerAdvice(
+            new BaseControllerAdvice(),
+            new OntologyQueryErrors(),
+            new OntologyAgentErrors((language, key) -> key),
+            new ApplicationErrors(),
+            new DatabaseExceptionAdvice())
         .setMessageConverters(new MappingJackson2HttpMessageConverter())
         .build();
+  }
+
+  @Test
+  void databaseExceptionAdviceHasStrictHighestPrecedenceOverScopedAdvices() {
+    var dbAdvice = new DatabaseExceptionAdvice();
+    var appAdvice = new ApplicationErrors();
+    var agentAdvice = new OntologyAgentErrors((language, key) -> key);
+    var queryAdvice = new OntologyQueryErrors();
+    var baseAdvice = new BaseControllerAdvice();
+    var comparator = AnnotationAwareOrderComparator.INSTANCE;
+    assertEquals(-1, Integer.signum(comparator.compare(dbAdvice, appAdvice)));
+    assertEquals(-1, Integer.signum(comparator.compare(dbAdvice, agentAdvice)));
+    assertEquals(-1, Integer.signum(comparator.compare(dbAdvice, queryAdvice)));
+    assertEquals(-1, Integer.signum(comparator.compare(dbAdvice, baseAdvice)));
   }
 
   @Test
@@ -94,22 +119,11 @@ class BaseControllerAdviceDatabaseErrorTest {
   }
 
   @Test
-  void scopedControllerAdvicesSanitizeDatabaseExceptionsToDatabaseError() {
-    var request = new MockHttpServletRequest("POST", "/ontology/query/knowledge/search");
-    request.addHeader("X-Correlation-Id", "corr-scoped-1");
-    var exception = new RuntimeException("query failed", new SQLException(PG_ERROR, "22001"));
-
-    var queryResponse = new OntologyQueryErrors().failure(exception, request);
-    assertEquals(500, queryResponse.getStatusCode().value());
-    assertSanitizedBody(JSON.toJSONString(queryResponse.getBody()), Set.of("code", "correlationId"));
-
-    var agentResponse = new OntologyAgentErrors((language, key) -> key).failure(exception, request);
-    assertEquals(500, agentResponse.getStatusCode().value());
-    assertSanitizedBody(JSON.toJSONString(agentResponse.getBody()), Set.of("code", "correlationId"));
-
-    var appResponse = new ApplicationErrors().error(exception, request);
-    assertEquals(500, appResponse.getStatusCode().value());
-    assertSanitizedBody(JSON.toJSONString(appResponse.getBody()), Set.of("code", "correlationId"));
+  void nonDatabaseExceptionStillFallsThroughToExistingAdvice() throws Exception {
+    mvc().perform(get("/test/non-db-error"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.success").value(false))
+        .andExpect(jsonPath("$.message").value("Invalid display name"));
   }
 
   private static void assertSanitizedBody(String rawBody, Set<String> expectedKeys) {

@@ -169,7 +169,7 @@ const resolved = computed<ResolvedSource>(() => {
       raw: undefined,
       record: null,
       fieldKey: props.field,
-      notice: current.message || translate("platform.dataUnreachable"),
+      notice: current.error.message || translate("platform.dataUnreachable"),
     };
   }
 

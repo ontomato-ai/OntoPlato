@@ -225,8 +225,8 @@ export async function installRegisteredPanelDependencies() {
             await removePanelDependencies(client, domainId, panelId);
             runWithLogContext({ domainId }, () => {
               logger.warn(
-                `Skipped registered panel '${panelId}' in domain '${domainId}' during startup dependency compilation: ${error.message}`,
-                { name: error.name, code: error.code },
+                `Skipped registered panel '${panelId}' in domain '${domainId}' during startup dependency compilation code=${error.code ?? "none"}`,
+                error,
               );
             });
           }
@@ -252,8 +252,8 @@ export async function installRegisteredPanelDependencies() {
           await deleteBoundEntryDependencies(client, scope, entryId);
           runWithLogContext({ domainId }, () => {
             logger.warn(
-              `Skipped bound registered panel '${boundPanelRoot.panelId}' for entry '${entryId}' in domain '${domainId}' during startup dependency compilation: ${error.message}`,
-              { name: error.name, code: error.code },
+              `Skipped bound registered panel '${boundPanelRoot.panelId}' for entry '${entryId}' in domain '${domainId}' during startup dependency compilation code=${error.code ?? "none"}`,
+              error,
             );
           });
         }

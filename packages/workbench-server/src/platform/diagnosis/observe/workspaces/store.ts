@@ -135,7 +135,7 @@ export function listWorkspaceEntries(): WorkspaceStoreEntry[] {
       if (manifest) workspaces.push({ workspaceId: entry.name, manifest });
     } catch (error) {
       if (error instanceof SyntaxError) {
-        logger.warn("Skipping corrupted workspace manifest", { workspaceId: entry.name, error: error.message });
+        logger.warn(`Skipping corrupted workspace manifest workspaceId=${entry.name}`, error);
         continue;
       }
       throw error;
@@ -154,11 +154,13 @@ export function deleteWorkspace(workspaceId: string): boolean {
 
   try {
     fs.rmSync(dir, { recursive: true, force: true });
-    logger.info("Workspace deleted", { workspaceId });
+    logger.info(`Workspace deleted workspaceId=${workspaceId}`);
     return true;
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    logger.error("Failed to delete workspace", { workspaceId, error: msg });
+    logger.error(
+      `Failed to delete workspace workspaceId=${workspaceId}`,
+      error instanceof Error ? error : new Error(String(error)),
+    );
     return false;
   }
 }

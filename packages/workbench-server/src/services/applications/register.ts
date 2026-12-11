@@ -51,7 +51,10 @@ export async function registerWorkbenchApplications(
       return;
     } catch (error) {
       lastError = error;
-      logger.warn("Waiting for platform application registration", { error: error instanceof Error ? error.message : String(error) });
+      logger.warn(
+        "Waiting for platform application registration",
+        error instanceof Error ? error : new Error(String(error)),
+      );
     }
     await sleep(Math.max(0, Math.min(delay, deadline - Date.now())));
     delay = Math.min(delay * 2, 5_000);

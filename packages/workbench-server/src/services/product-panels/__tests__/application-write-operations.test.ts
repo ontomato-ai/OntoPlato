@@ -5,7 +5,7 @@ import { AuthFailedError, BackendResponseError } from "../../../utils/backend-cl
 import { HttpError } from "../../../utils/errors";
 import { applicationPanelWriteOperation } from "../application-write-operations";
 import { declaredServerOperation } from "../declared-operation-executor";
-import { operationTextFor, type DeclaredOperation, type OperationOwner } from "../owner-operation";
+import { catalogTextFor, type DeclaredOperation, type OperationOwner } from "../owner-operation";
 import { ownerOperationCatalog } from "../owner-operation-catalog";
 import type { PanelOperationHost, PanelWriteServerOperation } from "../server-operations";
 
@@ -26,7 +26,7 @@ vi.mock("../../governance/policy-access", () => ({
 const specialWrites = new Map([["applicationPanelWrite", applicationPanelWriteOperation]]);
 const catalogOwner: OperationOwner = {
   operations: ownerOperationCatalog.operations,
-  text: operationTextFor(ownerOperationCatalog.locales),
+  text: catalogTextFor(ownerOperationCatalog.locales),
 };
 
 function specialApplicationOperation(id: string): PanelWriteServerOperation {

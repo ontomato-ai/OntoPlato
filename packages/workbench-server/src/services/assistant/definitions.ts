@@ -1,4 +1,4 @@
-import { agentDefinitionOperationText } from "./definition-operation-locales";
+import { tForLocale as agentDefinitionOperationText } from "../../i18n";
 import { z } from "zod";
 import type { AgentRef } from "@ontomato/contracts/agent-channel";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";

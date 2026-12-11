@@ -8,15 +8,20 @@ import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import { InvalidSkillPackageError } from "../../core/skills/manifest";
 import { skillWriteRestriction } from "../../core/skills/types";
 import { HttpError } from "../../utils/errors";
-import { cachedZodToRuntimeJsonSchema } from "../../utils/zod-json-schema";
+import { tForLocale as text } from "../../i18n";
 import { objectDecisionSchema, type Decision } from "../product-governance/authorization";
-import type { OperationOwner } from "../product-panels/owner-operation";
+import {
+  doneMessage,
+  inspectImpact,
+  runWithHttpRefusal,
+  selectedTargetSchema,
+  targetIdentity,
+} from "../product-panels/local-operations";
 import { readyPayload } from "../product-panels/registered-data-read";
 import type {
-  PanelImpactInspector, PanelOperationActor, PanelOperationAvailability, PanelOperationHost, PanelRecordTarget,
+  PanelImpactInspector, PanelOperationActor, PanelOperationAvailability, PanelOperationHost, PanelRecordTarget, PanelServerOperation,
 } from "../product-panels/server-operations";
 import type { PanelUploadedFile } from "../product-panels/upload-store";
-import { skillOperationText as text } from "./panel-operation-locales";
 
 const empty = z.object({}).strict();
 const importInput = z.object({
@@ -24,7 +29,7 @@ const importInput = z.object({
   overwrite: z.boolean().optional(),
 }).strict();
 const importResult = z.object({ id: z.string(), title: z.string() }).strict();
-const inputSchemas = { [IMPORT_SKILL]: importInput, [DELETE_SKILL]: empty };
+const selectedSkillTarget = selectedTargetSchema(SKILL);
 const loadSkillManager = async () => (await import("./skill-manager")).skillManager;
 
 function readOnlyReason(restriction: Exclude<SkillWriteRestriction, null>, locale?: string) {
@@ -132,97 +137,101 @@ function importRefusal(error: HttpError, { executor: { credentials: { locale } }
   return writeRefusal(error, locale, "SKILL_IMPORT_REFUSED");
 }
 
-const jsonSchema = (schema: z.ZodTypeAny) => cachedZodToRuntimeJsonSchema(schema, { effectStrategy: "input" });
-const skillAction = { objectType: SKILL, kind: "action", batch: false } as const;
-const selectedSkill = { source: "input", input: "skill" } as const;
-
-export const skillOperationOwner: OperationOwner = {
-  operations: [
-    {
-      ...skillAction,
-      id: IMPORT_SKILL,
-      effect: "write",
-      target: { source: "none" },
-      uploads: [{ input: "/file", accept: [{ mime: "application/zip", extension: ".zip" }], maxBytes: 20 * 1024 * 1024 }],
-      permission: workbenchManagement.skillLibraryChange.id,
-      labelKey: "panels.skill.import",
-      inputSchema: jsonSchema(importInput),
-      resultSchema: jsonSchema(importResult),
-      call: { name: "importSkill", refusal: "importSkill" },
-      impact: { call: "importSkill" },
-      result: {
-        objects: [{ from: "data.id", objectType: SKILL }], objectTypes: [SKILL],
-        message: { key: "panels.skill.imported", params: { skill: { from: "data.title" } } },
-      },
-    },
-    {
-      ...skillAction,
-      id: DELETE_SKILL,
-      effect: "write",
-      target: selectedSkill,
-      permission: workbenchManagement.skillLibraryChange.id,
-      labelKey: "panels.skill.delete",
-      inputSchema: jsonSchema(empty),
-      resultSchema: jsonSchema(empty),
-      call: { name: "deleteSkill", refusal: "deleteSkill" },
-      targetLabelCall: "skillId",
-      doneKey: "panels.skill.deleted",
-      availability: { kind: "owner", plan: "deleteSkill" },
-      impact: { call: "deleteSkill" },
-      result: {
-        fields: [],
-        objects: [{ from: "target" }, { from: "data.agentIds", objectType: AGENT_DEFINITION }],
-        objectTypes: "affected",
-        removed: [{ from: "target" }],
-      },
-    },
-    {
-      ...skillAction,
-      id: EXPORT_SKILL,
-      effect: "read",
-      target: selectedSkill,
-      permission: workbenchManagement.skillLibraryRead.id,
-      labelKey: "panels.skill.export",
-      inputSchema: jsonSchema(empty),
-      resultSchema: jsonSchema(panelDownloadReceiptSchema),
-      call: { name: "exportSkill" },
-    },
-  ],
-  text,
-  inputSchemas,
-  calls: {
-    writes: {
-      async importSkill({ executor: { owner, credentials } }, _target: null, input) {
+export const skillOperations: readonly PanelServerOperation[] = [
+  {
+    handlerRef: IMPORT_SKILL,
+    binding: { kind: "PlatformOperation", id: IMPORT_SKILL },
+    labelKey: "panels.skill.import",
+    kind: "action",
+    effect: "write",
+    batch: false,
+    targetType: SKILL,
+    targetSchema: z.null(),
+    uploads: [{ input: "/file", accept: [{ mime: "application/zip", extension: ".zip" }], maxBytes: 20 * 1024 * 1024 }],
+    managementPermissions: [workbenchManagement.skillLibraryChange.id],
+    inputSchema: importInput,
+    resultSchema: importResult,
+    inspectImpact: inspectImpact(IMPORT_SKILL, inspectImport),
+    execute(host: PanelOperationHost, _target: null, input: Record<string, unknown>) {
+      return runWithHttpRefusal(async () => {
+        const { owner, credentials } = host.executor;
         const { file, overwrite } = input as ImportedSkillInput;
         const manager = await loadSkillManager();
+        let data: z.infer<typeof importResult>;
         try {
           const { id, title } = await manager.importSkill(owner.domainId, file.bytes, credentials, overwrite === true, owner.userId);
-          return { id, title };
+          data = importResult.parse({ id, title });
         } catch (error) {
           if (error instanceof InvalidSkillPackageError) throw new HttpError(error.status, error.message, error.code);
           throw error;
         }
-      },
-      async deleteSkill({ executor }, { primaryKey }: PanelRecordTarget) {
-        const { affectedAgents } = await (await loadSkillManager()).deleteSkill(
-          executor.owner.domainId, primaryKey, await referenceAccess(executor),
-        );
-        return { agentIds: affectedAgents.map(agent => agent.id) };
-      },
-    },
-    reads: {
-      async exportSkill({ executor: { owner, credentials } }, call) {
-        const { primaryKey } = call.target as PanelRecordTarget;
-        const bytes = await (await loadSkillManager()).exportSkill(owner.domainId, primaryKey, credentials);
-        return { kind: "file", bytes: new Uint8Array(bytes), suggestedName: `${primaryKey}.zip`, mime: "application/zip" };
-      },
-    },
-    labels: { skillId: async (_host, { primaryKey }) => primaryKey },
-    availability: { deleteSkill: deleteAvailability },
-    impacts: { importSkill: inspectImport, deleteSkill: inspectDelete },
-    refusals: {
-      importSkill: importRefusal,
-      deleteSkill: (error, { executor }) => writeRefusal(error, executor.credentials.locale, "SKILL_DELETE_REFUSED"),
+        const locale = host.locale ?? credentials.locale;
+        return {
+          kind: "success",
+          data,
+          message: text(locale, "panels.skill.imported", { skill: data.title }),
+          affected: { objects: [{ objectType: SKILL, primaryKey: data.id }], objectTypes: [SKILL] },
+        };
+      }, error => importRefusal(error, host));
     },
   },
-};
+  {
+    handlerRef: DELETE_SKILL,
+    binding: { kind: "PlatformOperation", id: DELETE_SKILL },
+    labelKey: "panels.skill.delete",
+    kind: "action",
+    effect: "write",
+    batch: false,
+    targetType: SKILL,
+    targetInput: "skill",
+    targetSchema: selectedSkillTarget,
+    targetLabel: async (_host, { primaryKey }) => primaryKey,
+    done: doneMessage("panels.skill.deleted"),
+    managementPermissions: [workbenchManagement.skillLibraryChange.id],
+    availability: deleteAvailability,
+    inspectImpact: inspectImpact(DELETE_SKILL, inspectDelete),
+    inputSchema: empty,
+    resultSchema: empty,
+    execute(host, target) {
+      return runWithHttpRefusal(async () => {
+        const recordTarget = target as PanelRecordTarget;
+        const { affectedAgents } = await (await loadSkillManager()).deleteSkill(
+          host.executor.owner.domainId, recordTarget.primaryKey, await referenceAccess(host.executor),
+        );
+        const removed = targetIdentity(recordTarget);
+        const objects = [
+          removed,
+          ...affectedAgents.map(agent => ({ objectType: AGENT_DEFINITION, primaryKey: agent.id })),
+        ];
+        return {
+          kind: "success",
+          data: {},
+          affected: {
+            objects,
+            objectTypes: [...new Set(objects.map(item => item.objectType))],
+            removed: [removed],
+          },
+        };
+      }, error => writeRefusal(error, host.executor.credentials.locale, "SKILL_DELETE_REFUSED"));
+    },
+  },
+  {
+    handlerRef: EXPORT_SKILL,
+    binding: { kind: "PlatformOperation", id: EXPORT_SKILL },
+    labelKey: "panels.skill.export",
+    kind: "action",
+    effect: "read",
+    batch: false,
+    target: { source: "input", input: "skill" },
+    targetType: SKILL,
+    targetSchema: selectedSkillTarget,
+    managementPermissions: [workbenchManagement.skillLibraryRead.id],
+    inputSchema: empty,
+    resultSchema: panelDownloadReceiptSchema,
+    async execute({ executor: { owner, credentials } }, call) {
+      const { primaryKey } = call.target as PanelRecordTarget;
+      const bytes = await (await loadSkillManager()).exportSkill(owner.domainId, primaryKey, credentials);
+      return { kind: "file", bytes: new Uint8Array(bytes), suggestedName: `${primaryKey}.zip`, mime: "application/zip" };
+    },
+  },
+];

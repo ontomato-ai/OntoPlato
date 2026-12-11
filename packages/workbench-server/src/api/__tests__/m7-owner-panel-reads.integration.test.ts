@@ -605,7 +605,7 @@ it("serves feedback, governance, and skill library reads plus skills.delete over
   });
   expect(await read("feedbackDetail", "record", {
     record: { className: FEEDBACK_RECORD, primaryKey: "not-a-uuid" },
-  })).toEqual({ status: "error", message: "Invalid feedback ID" });
+  })).toEqual({ status: "error", error: expect.objectContaining({ message: "Invalid feedback ID" }) });
 
   managementOperations.delete(workbenchManagement.feedbackRead.id);
   expect(await read("feedbackList", "rows", {})).toEqual({ status: "forbidden", reason: expect.stringMatching(/\S/u) });

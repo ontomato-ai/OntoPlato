@@ -520,7 +520,7 @@ describe("metric and function panel server operations", () => {
 
     expect((await refusalsOf(remove, [functionTarget], () => ready({ reason: null }))).refusals).toEqual([undefined]);
     await expect(refusalsOf(remove, [functionTarget], () => ({ status: "error", code: "FUNCTION_NOT_FOUND", error: "Function not found" })))
-      .rejects.toMatchObject({ response: { status: "error", code: "FUNCTION_NOT_FOUND" } });
+      .rejects.toMatchObject({ response: { status: "error", error: { code: "FUNCTION_NOT_FOUND" } } });
   });
 
   it("gets the function delete confirmation and its referencing projection from the owner", async () => {

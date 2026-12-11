@@ -313,7 +313,7 @@ function createOperationHandle(
 
   const operationsState = computed<MemberOperationsState>(() => {
     if (directMount) {
-      if (memberLoadError.value !== null) return { status: "error", message: memberLoadError.value };
+      if (memberLoadError.value !== null) return { status: "error", error: { code: "MEMBER_LOAD_FAILED", message: memberLoadError.value } };
       if (memberContext.value) return memberContext.value.operations.value;
       return { status: "loading" };
     }
