@@ -42,7 +42,7 @@ public final class ApplicationPanelOperations {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final JsonNode SCHEMAS = schemas();
     private static final Pattern POINTER = Pattern.compile("^(?:/(?:[^~/]|~[01])*)+$");
-    private static final Set<String> SINGLE_ENTRY_FIELDS = Set.of("id", "pageKey", "panelId", "path", "groupKey", "inputs", "defaultAgent", "detailOf");
+    private static final Set<String> SINGLE_ENTRY_FIELDS = Set.of("id", "pageKey", "panelId", "path", "groupKey", "inputs", "defaultAgent");
     private static final Set<String> ENTRY_FIELDS = Set.of("entry", "panelUses", "framePanelId", "theme", "delivery");
 
     private ApplicationPanelOperations() {}
@@ -82,7 +82,7 @@ public final class ApplicationPanelOperations {
         ObjectNode entry = SCHEMAS.at("/addEntry/properties/entry").deepCopy();
         var id = JSON.createObjectNode().put("$ref", "#/properties/entryId");
         var fields = (ObjectNode) entry.get("properties");
-        for (var field : List.of("id", "pageKey", "panelId", "detailOf")) fields.set(field, id);
+        for (var field : List.of("id", "pageKey", "panelId")) fields.set(field, id);
         ((ObjectNode) fields.at("/inputs/additionalProperties/anyOf/0/properties")).set("frameState", id);
         ((ObjectNode) schema.get("properties")).set("entry", entry);
         ((ArrayNode) schema.get("required")).add("entry");

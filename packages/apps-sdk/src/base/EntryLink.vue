@@ -35,6 +35,20 @@ const props = withDefaults(
     disabled?: boolean;
     /** Calls `event.stopPropagation()` on click (useful inside clickable rows or cards). */
     stopPropagation?: boolean;
+    /** Enclosing panel member slot key used to detect local in-panel navigate outputs. */
+    memberKey?: string | null;
+    /** Optional field/column key used with `memberKey` to detect field-specific navigate outputs. */
+    fieldKey?: string | null;
+    /** Optional override class for the interactive link element (used by `TypedValue`). */
+    linkClass?: string;
+    /** Optional override class for the degraded plain-text element (used by `TypedValue`). */
+    textClass?: string;
+    /** Optional semantic `data-tone` attribute for the interactive link element. */
+    linkTone?: string;
+    /** Optional semantic `data-tone` attribute for the degraded plain-text element. */
+    textTone?: string;
+    /** Element used for inline `@navigate` links (`"span"` avoids nesting a `<button>` inside a clickable row). */
+    inlineElement?: "button" | "span";
   }>(),
   {
     to: undefined,
@@ -48,6 +62,13 @@ const props = withDefaults(
     hideWhenUnavailable: false,
     disabled: false,
     stopPropagation: false,
+    memberKey: undefined,
+    fieldKey: undefined,
+    linkClass: undefined,
+    textClass: undefined,
+    linkTone: undefined,
+    textTone: undefined,
+    inlineElement: "button",
   },
 );
 
@@ -61,9 +82,10 @@ const { panel, canOpen, resolveReferenceTarget, canOpenReference } = useEntryOpe
 
 const EXTERNAL_PROTOCOL = /^(?:https?:|mailto:|tel:)/i;
 
+const directTo = computed<string>(() => (typeof props.to === "string" ? props.to.trim() : ""));
+
 const resolvedAddress = computed<string | null>(() => {
-  const direct = typeof props.to === "string" ? props.to.trim() : "";
-  if (direct) return direct;
+  if (directTo.value) return directTo.value;
   if (!props.reference) return null;
   const basePath = resolveReferenceTarget(props.reference, props.targetPath);
   if (!basePath) return null;
@@ -74,11 +96,21 @@ const resolvedAddress = computed<string | null>(() => {
 });
 
 const isOpenable = computed<boolean>(() => {
-  const direct = typeof props.to === "string" ? props.to.trim() : "";
-  if (direct) return canOpen(direct);
-  if (props.reference) return canOpenReference(props.reference, props.targetPath);
+  if (directTo.value) return canOpen(directTo.value);
+  if (props.reference) {
+    if (!hasNavigateListener() && !resolvedAddress.value) return false;
+    return canOpenReference(props.reference, {
+      targetPath: props.targetPath,
+      memberKey: props.memberKey,
+      fieldKey: props.fieldKey,
+    });
+  }
   return false;
 });
+
+const renderAsAnchor = computed<boolean>(
+  () => isOpenable.value && props.appearance === "link" && Boolean(linkHref.value) && (Boolean(directTo.value) || !hasNavigateListener()),
+);
 
 const isInteractive = computed<boolean>(() => isOpenable.value && !props.disabled);
 
@@ -116,7 +148,7 @@ function handleAnchorClick(event: MouseEvent): void {
   handleClick(event);
 }
 
-function handleClick(event: MouseEvent): void {
+function handleClick(event: MouseEvent | KeyboardEvent): void {
   if (!isInteractive.value) return;
   if (props.stopPropagation) event.stopPropagation();
   const payload = props.reference ?? resolvedAddress.value;
@@ -141,29 +173,46 @@ function handleClick(event: MouseEvent): void {
 
 <template>
   <a
-    v-if="isOpenable && appearance === 'link' && linkHref"
+    v-if="renderAsAnchor"
     :href="linkHref"
-    class="sdk-entry-link sdk-object-ref-link"
-    :target="EXTERNAL_PROTOCOL.test(linkHref) ? '_blank' : undefined"
-    :rel="EXTERNAL_PROTOCOL.test(linkHref) ? 'noopener noreferrer' : undefined"
+    :class="linkClass ?? ['sdk-entry-link', 'sdk-object-ref-link']"
+    :data-tone="linkTone"
+    :target="linkHref && EXTERNAL_PROTOCOL.test(linkHref) ? '_blank' : undefined"
+    :rel="linkHref && EXTERNAL_PROTOCOL.test(linkHref) ? 'noopener noreferrer' : undefined"
     @click="handleAnchorClick"
   >
     <slot>{{ displayLabel }}</slot>
   </a>
+  <span
+    v-else-if="isOpenable && appearance === 'link' && inlineElement === 'span'"
+    role="link"
+    tabindex="0"
+    :class="linkClass ?? ['sdk-entry-link', 'sdk-object-ref-link']"
+    :data-tone="linkTone"
+    @click="handleClick"
+    @keydown.enter.prevent="handleClick"
+  >
+    <slot>{{ displayLabel }}</slot>
+  </span>
   <button
     v-else-if="isOpenable"
     type="button"
     :class="
       appearance === 'button'
         ? ['sdk-entry-link-button', `is-${buttonType}`, `is-size-${buttonSize}`]
-        : ['sdk-entry-link', 'sdk-object-ref-link']
+        : (linkClass ?? ['sdk-entry-link', 'sdk-object-ref-link'])
     "
+    :data-tone="appearance === 'link' ? linkTone : undefined"
     :disabled="disabled"
     @click="handleClick"
   >
     <slot>{{ displayLabel }}</slot>
   </button>
-  <span v-else-if="!hideWhenUnavailable" class="sdk-entry-link-text">
+  <span
+    v-else-if="!hideWhenUnavailable"
+    :class="textClass ?? ['sdk-entry-link-text', 'sdk-object-ref-text']"
+    :data-tone="textTone"
+  >
     <slot>{{ displayLabel }}</slot>
   </span>
 </template>

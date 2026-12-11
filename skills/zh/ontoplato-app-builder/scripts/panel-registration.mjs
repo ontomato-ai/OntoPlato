@@ -121,32 +121,10 @@ export function checkApplicationReferences(input, checks) {
     const path = head === "uses" ? ["panelUses", ...issue.path.slice(1)] : (issue.path ?? []);
     throw new Error(registrationIssues([{ ...issue, path }])[0]);
   }
-  const byId = new Map(input.panelUses.map(use => [use.id, use]));
-  for (let index = 0; index < input.panelUses.length; index++) {
-    const use = input.panelUses[index];
-    if (use.detailOf === undefined) continue;
-    if (typeof use.detailOf !== "string" || !use.detailOf.trim() || use.detailOf.includes("/")) {
-      throw new Error(`panelUses[${index}].detailOf '${use.detailOf}' must identify an entry in the same application`);
-    }
-    if (use.detailOf === use.id) {
-      throw new Error(`panelUses[${index}].detailOf cannot reference itself ('${use.id}')`);
-    }
-    const owner = byId.get(use.detailOf);
-    if (!owner) {
-      throw new Error(`panelUses[${index}].detailOf '${use.detailOf}' is not the id of an entry in panelUses (${[...byId.keys()].join(", ")})`);
-    }
-    if (owner.detailOf !== undefined) {
-      throw new Error(`panelUses[${index}].detailOf '${use.detailOf}' cannot chain to another detail entry`);
-    }
-  }
   const entryIds = input.panelUses.map(use => use.id);
-  const grantableEntryIds = input.panelUses.filter(use => !use.detailOf).map(use => use.id);
   for (const [index, entryId] of (input.initialOpenEntryIds ?? []).entries()) {
     if (!entryIds.includes(entryId)) {
       throw new Error(`initialOpenEntryIds[${index}] '${entryId}' is not the id of an entry in panelUses (${entryIds.join(", ")})`);
-    }
-    if (!grantableEntryIds.includes(entryId)) {
-      throw new Error(`initialOpenEntryIds[${index}] '${entryId}' declares detailOf and follows its owning list entry; list only grantable entries (${grantableEntryIds.join(", ")})`);
     }
   }
 }
@@ -159,7 +137,7 @@ export function panelRegistrationRecords({ projections = [], panels = [], applic
         requireApplicationId(id);
         if (input.declaration == null) throw new Error("Application creation requires declaration");
         if (input.initialOpenEntryIds == null) {
-          throw new Error("Application creation requires initialOpenEntryIds: list the panelUses ids of grantable (non-detail) entries to open to this domain's members; detail entries with detailOf follow their owning list entry automatically. They take effect only when the application is first created");
+          throw new Error("Application creation requires initialOpenEntryIds: list the panelUses ids of every entry to open to this domain's members, including detail entries with inMenu: false. They take effect only when the application is first created");
         }
         const parsed = checks.applicationCatalogueCreateSchema?.safeParse(input);
         if (parsed?.success === false) throw new Error(registrationIssues(parsed.error.issues).join("\n"));

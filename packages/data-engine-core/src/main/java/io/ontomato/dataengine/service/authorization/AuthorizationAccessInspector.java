@@ -5,7 +5,6 @@ import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.workflow.GrantScope;
 import io.ontomato.dataengine.bean.workflow.Workflow;
@@ -77,25 +76,16 @@ public class AuthorizationAccessInspector {
     private final WorkflowDao workflows;
     private final MemberCapabilityGrantLookup capabilityGrants;
     private final ActionDao actions;
-    private final ApplicationCatalog catalog;
 
-    @org.springframework.beans.factory.annotation.Autowired
     public AuthorizationAccessInspector(AuthorizationService authorization, JdbcAuthorizationStore store,
             AuthorizationPolicies policies, WorkflowDao workflows,
-            MemberCapabilityGrantLookup capabilityGrants, ActionDao actions, ApplicationCatalog catalog) {
+            MemberCapabilityGrantLookup capabilityGrants, ActionDao actions) {
         this.authorization = authorization;
         this.store = store;
         this.policies = policies;
         this.workflows = workflows;
         this.capabilityGrants = capabilityGrants;
         this.actions = actions;
-        this.catalog = catalog;
-    }
-
-    public AuthorizationAccessInspector(AuthorizationService authorization, JdbcAuthorizationStore store,
-            AuthorizationPolicies policies, WorkflowDao workflows,
-            MemberCapabilityGrantLookup capabilityGrants, ActionDao actions) {
-        this(authorization, store, policies, workflows, capabilityGrants, actions, null);
     }
 
     public InspectResult inspectAccess(SubjectContext caller, InspectRequest request, GovernancePanelCopy copy) {
@@ -168,13 +158,10 @@ public class AuthorizationAccessInspector {
     }
 
     private ItemResult inspectEntry(SubjectContext subject, ObjectTarget target, InspectionLabels labels) {
-        var authTarget = catalog != null
-                ? catalog.resolveEntryAuthorizationTarget(target.domainId(), target.id())
-                : target;
-        var decision = authorization.decide(subject, new Entry(authTarget));
+        var decision = authorization.decide(subject, new Entry(target));
         var sources = new ArrayList<Source>();
         if (decision.allowed()) {
-            sources.addAll(policySources(subject, authTarget, Verb.ENTER, labels));
+            sources.addAll(policySources(subject, target, Verb.ENTER, labels));
         }
         return itemResult(new InspectItem(Kind.ENTRY, target.id(), Verb.ENTER, null, false), decision, sources, null, null, labels.copy());
     }

@@ -55,7 +55,6 @@ export { default as AppMenu } from "../base/AppMenu.vue";
 export type { AppMenuGroup, AppMenuIcon, AppMenuItem } from "@ontomato/panel-runtime/core/app-menu-types";
 export { default as EntryLink } from "../base/EntryLink.vue";
 export {
-  DEFAULT_OBJECT_ENTRY_PATHS,
   isEntryAddressOpenable,
   provideEntryTargets,
   resolveReferenceEntryPath,

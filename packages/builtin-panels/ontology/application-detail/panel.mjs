@@ -2,7 +2,7 @@ import { computed, nextTick, ref, watch } from "vue";
 import {
   mountPanel,
   panelAddress,
-  useCanOpenEntry,
+  provideEntryTargets,
   usePanelContext,
   usePanelFormDraft,
   usePanelOutput,
@@ -16,24 +16,11 @@ const CATALOG_PATH = "/ontology/applications";
 const ApplicationDetailPanel = {
   setup() {
     const { instance, navigate, navigateBack, notify, t } = usePanelContext();
-    const canOpenEntry = useCanOpenEntry();
-    const canOpenPanelDetail = computed(() => canOpenEntry("/ontology/panels/detail"));
-    const usedPanelRowActions = computed(() =>
-      canOpenPanelDetail.value
-        ? {
-            maxVisible: 1,
-            items: [
-              {
-                kind: "local",
-                id: "openPanel",
-                labelKey: "assets.openPanelShort",
-                tone: "primary",
-                when: { field: "accessible", equals: true },
-              },
-            ],
-          }
-        : { maxVisible: 0, items: [] },
-    );
+    provideEntryTargets({
+      [PANEL]: "/ontology/panels/detail",
+      [PROJECTION]: "/ontology/projections/detail",
+      [APPLICATION]: "/ontology/applications/detail",
+    });
     const values = instance.state.values;
 
     const selected = computed(() => values.value.selected ?? null);
@@ -257,7 +244,7 @@ const ApplicationDetailPanel = {
     }
 
     function onUsedPanelRowAction({ id, ref: rowRef }) {
-      if (id === "openPanel" && rowRef?.primaryKey && canOpenPanelDetail.value) {
+      if (id === "openPanel" && rowRef?.primaryKey) {
         openPanelCatalogue(rowRef.primaryKey);
       }
     }
@@ -350,7 +337,6 @@ const ApplicationDetailPanel = {
       openCopyDialog,
       closeCopyDialog,
       onCopied,
-      usedPanelRowActions,
       onUsedPanelRowAction,
       openPanelCatalogue,
       onNavigateReference,
