@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { runtimeJsonObjectSchema, runtimeJsonValueSchema, type RuntimeJsonValue } from "./agent-runtime-values";
+import { platformErrorBodySchema } from "./error-body";
 import {
   findPanelFormOption, formFieldErrorSchema, panelFormOptionSchema, panelFormOptionValueSchema,
 } from "./form-fields";
@@ -166,6 +167,11 @@ export const panelRecordSchema = z.object({
    * The runtime publishes only keys explicitly declared in the read's `outputs` contract.
    */
   outputs: z.record(panelRecordFieldScalarSchema.nullable()).optional(),
+  /**
+   * Optional per-row read failure in the unified `@ontomato/contracts/error-body` format.
+   * Present when a batch read failed to load this individual record without failing sibling rows.
+   */
+  error: platformErrorBodySchema.optional(),
 }).strict();
 
 export type PanelRecord = z.infer<typeof panelRecordSchema>;

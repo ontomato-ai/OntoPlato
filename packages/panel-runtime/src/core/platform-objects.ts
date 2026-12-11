@@ -1,5 +1,6 @@
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { chartProjectionTemplateSchema, DashboardMetricOutput } from "@ontomato/contracts/dashboard";
+import type { PlatformErrorBody } from "@ontomato/contracts/error-body";
 import {
   panelFormTargetSchema,
   type PanelFormTarget,
@@ -80,6 +81,8 @@ export interface PlatformObjectRecord {
   highlights?: Readonly<Record<string, readonly TextHighlightRange[]>>;
   /** Optional owner-declared scalar read-only outputs for this record (for example navigation paths). */
   outputs?: Readonly<Record<string, string | number | boolean | null>>;
+  /** Optional per-row read failure in the unified `@ontomato/contracts/error-body` format. */
+  readonly error?: PlatformErrorBody;
 }
 
 /** Pagination input passed to a resource adapter's `query` port (offset/limit or cursor). */
