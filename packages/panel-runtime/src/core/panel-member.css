@@ -16,6 +16,11 @@
   flex: 1 1 auto;
   width: 100%;
 }
+:where(.sdk-panel-member:has(> .sdk-reference-picker)),
+:where(.sdk-reference-picker) {
+  align-self: stretch;
+  width: 100%;
+}
 :where(.sdk-current-entry-slot) {
   display: flex;
   flex: 1 1 auto;
