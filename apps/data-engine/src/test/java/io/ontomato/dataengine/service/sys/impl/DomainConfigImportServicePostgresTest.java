@@ -424,7 +424,7 @@ class DomainConfigImportServicePostgresTest {
 
         String reservedRoleId = jdbc.queryForObject(
                 "SELECT id FROM sys_role WHERE domain_id = ? AND role_type = ?", String.class, DOMAIN, DomainMemberPolicy.ROLE_TYPE);
-        assertParityRefusal("sys_org_role_grant", "sys_org_role_grant row 2", "domain member role", bundle ->
+        assertParityRefusal("sys_org_role_grant", "sys_org_role_grant row 2", "ROLE_DOMAIN_MEMBER_PROTECTED", bundle ->
                 tables(bundle).withArray("sys_org_role_grant").addObject()
                         .put("id", "bad-org-role-grant")
                         .put("domain_id", DOMAIN)
