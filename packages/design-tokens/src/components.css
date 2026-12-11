@@ -23,6 +23,7 @@ input[type="search"]::-webkit-search-decoration,
 input[type="search"]::-webkit-search-cancel-button,
 input[type="search"]::-webkit-search-results-button,
 input[type="search"]::-webkit-search-results-decoration {
+  display: none;
   -webkit-appearance: none;
   appearance: none;
 }
@@ -259,16 +260,6 @@ html:root :is(.el-dialog__headerbtn, .el-message-box__headerbtn, .el-drawer__clo
 .el-input--small {
   --el-input-height: var(--control-height-sm);
   font-size: var(--text-sm);
-}
-.el-input .el-input__inner[type="search"]::-webkit-search-cancel-button {
-  display: none;
-  -webkit-appearance: none;
-  appearance: none;
-}
-.el-input .el-input__inner[type="search"]::-ms-clear {
-  display: none;
-  width: 0;
-  height: 0;
 }
 .el-select--small {
   --el-select-input-font-size: var(--text-sm);
