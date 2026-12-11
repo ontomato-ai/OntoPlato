@@ -43,19 +43,18 @@ public class AuthorizationSchemaUpgrade implements DataEngineMigration {
                     FOREIGN KEY (domain_id, policy_id) REFERENCES sys_post(domain_id, id) ON DELETE CASCADE
                 )
                 """);
-        ensureManagementPolicyGroupTable(jdbc);
+        ensureManagementPolicyOperationTable(jdbc);
         jdbc.queryForList("SELECT id FROM sys_domain", String.class)
                 .forEach(domainId -> DomainMemberPolicy.create(domainId, roles, policies, links));
     }
 
-    static void ensureManagementPolicyGroupTable(JdbcTemplate jdbc) {
+    static void ensureManagementPolicyOperationTable(JdbcTemplate jdbc) {
         jdbc.execute("""
-                CREATE TABLE IF NOT EXISTS management_policy_group (
+                CREATE TABLE IF NOT EXISTS management_policy_operation (
                     domain_id varchar(64) NOT NULL REFERENCES sys_domain(id) ON DELETE CASCADE,
                     policy_id varchar(64) NOT NULL,
-                    group_id text NOT NULL,
-                    access text NOT NULL CHECK (access IN ('READ', 'CHANGE')),
-                    PRIMARY KEY (domain_id, policy_id, group_id),
+                    operation_id text NOT NULL,
+                    PRIMARY KEY (domain_id, policy_id, operation_id),
                     FOREIGN KEY (domain_id, policy_id) REFERENCES sys_post(domain_id, id) ON DELETE CASCADE
                 )
                 """);

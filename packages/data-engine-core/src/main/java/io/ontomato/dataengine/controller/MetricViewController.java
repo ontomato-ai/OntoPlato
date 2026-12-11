@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.service.authorization.ObjectSave;
+import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
 import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Asset;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
@@ -112,6 +114,7 @@ public class MetricViewController {
 	@Autowired
 	private ObjectMapper objectMapper;
 	
+	@ManagementEndpoint(value = ObjectSave.METRIC, enforced = false)
 	@PostMapping("/metricView/generateFromNatureLanguage")
     @ResponseBody
     public JSONObject generateFromNatureLanguage(@RequestHeader(ControllerConst.LANG_HEADER_KEY) String lang, @RequestBody JSONObject param) {
@@ -164,6 +167,7 @@ public class MetricViewController {
 		return values;
 	}
 
+	@ManagementEndpoint(value = ObjectSave.METRIC, enforced = false)
 	@PostMapping("/metricView/save")
     @ResponseBody
     public JSONObject save(@RequestHeader(ControllerConst.LANG_HEADER_KEY) String lang, @RequestBody JSONObject param) {
@@ -229,6 +233,7 @@ public class MetricViewController {
 		return ret;
 	}
 
+	@ManagementEndpoint(value = ObjectSave.METRIC, enforced = false)
 	@PostMapping(MetricViewPanelOperations.SAVE_PATH)
 	public ResponseEntity<JSONObject> savePanel(@RequestHeader(ControllerConst.LANG_HEADER_KEY) String lang,
 			@RequestBody JSONObject call) {

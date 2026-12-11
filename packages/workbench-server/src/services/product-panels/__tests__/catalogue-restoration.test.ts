@@ -58,7 +58,7 @@ vi.mock("../current", async (importOriginal) => ({
 }));
 
 const owner = { domainId: "domain", userId: "reader" };
-const view = { fixed: false, all: true, authorId: null, objectIds: [] };
+const view = { all: true, authorId: null, objectIds: [] };
 const viewer = { token: "reader-token", locale: "en" };
 
 beforeAll(() => {
@@ -235,8 +235,8 @@ it("maps projection summaries and details to standard PanelRecord records with o
       kindLabel: "Projection",
       id: sampleProjection.id,
       name: sampleProjection.name,
-      fixedDistribution: false,
-      domainWide: { supported: true, enabled: true, fixedDistribution: false, level: "USE", levelLabel: "Use", statusLabel: "Yes" },
+
+      domainWide: { supported: true, enabled: true, level: "USE", levelLabel: "Use", statusLabel: "Yes" },
       myPermission: { hasAccess: true, level: "EDIT", levelLabel: "Edit" },
     },
   }));
@@ -277,8 +277,8 @@ it("maps projection summaries and details to standard PanelRecord records with o
     kindLabel: "Projection",
     id: sampleProjection.id,
     name: sampleProjection.name,
-    fixedDistribution: true,
-    domainWide: { supported: true, enabled: true, fixedDistribution: true, level: "USE", levelLabel: "Platform built-in", statusLabel: "Yes" },
+
+    domainWide: { supported: true, enabled: true, level: "USE", levelLabel: "Use", statusLabel: "Yes" },
     myPermission: { hasAccess: true, level: "USE", levelLabel: "Use" },
   }]);
   const adapter = createProductProjectionReadAdapter(owner, viewer);
@@ -288,7 +288,7 @@ it("maps projection summaries and details to standard PanelRecord records with o
     nextCursor: "cursor-2",
     rows: [expect.objectContaining({
       primaryKey: "proj-sample",
-      fields: expect.objectContaining({ owner: "Platform", domainWide: "Platform built-in", myPermission: "Use" }),
+      fields: expect.objectContaining({ owner: "Platform", domainWide: "Yes", myPermission: "Use" }),
     })],
   });
 
@@ -298,8 +298,8 @@ it("maps projection summaries and details to standard PanelRecord records with o
     kindLabel: "Projection",
     id: sampleProjection.id,
     name: sampleProjection.name,
-    fixedDistribution: false,
-    domainWide: { supported: true, enabled: true, fixedDistribution: false, level: "USE", levelLabel: "Use", statusLabel: "Yes" },
+
+    domainWide: { supported: true, enabled: true, level: "USE", levelLabel: "Use", statusLabel: "Yes" },
     myPermission: { hasAccess: true, level: "EDIT", levelLabel: "Edit" },
   }]);
   vi.mocked(readPrincipalDirectory).mockResolvedValue({

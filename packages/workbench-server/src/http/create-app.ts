@@ -290,12 +290,11 @@ export async function startWorkbench(
   await migrateProductObjectsToJavaStorage();
   const { migrateAgentsAndSkillsToJavaStorage } = await import("../services/assistant/migrate-agents-and-skills-to-java");
   await migrateAgentsAndSkillsToJavaStorage();
-  const { registerBuiltinProducts, installRegisteredPanelDependencies } = await import("../services/product-panels/builtin-products");
+  const { registerBuiltinProducts } = await import("../services/product-panels/builtin-products");
   await registerBuiltinProducts();
   // Production images carry the apps SDK next to the web pages; development serves neither from a build.
   startModelMigration();
   getWorkbenchLogStore();
-  await installRegisteredPanelDependencies();
   const { initializeExistingDomainPresetAgents } = await import("../services/assistant/preset-initialization");
   await initializeExistingDomainPresetAgents();
   const { startWorkbenchPlatformEvents } = await import("../services/admin/platform-event-consumer");

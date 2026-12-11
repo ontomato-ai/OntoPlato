@@ -74,10 +74,8 @@ public class GovernedProductGraph {
             var record = row.record();
             panels.add(new Panel(record.id(), record.name(), record.revision(), row.template(), false, record.references()));
         });
-        if (panelRange.fixed()) {
-            builtins.list(Kind.PANEL).forEach(item ->
-                    panels.add(new Panel(item.id(), item.name(), null, item.template(), true, item.references())));
-        }
+        builtins.list(Kind.PANEL).stream().filter(item -> panelRange.admits(item.id(), null))
+                .forEach(item -> panels.add(new Panel(item.id(), item.name(), null, item.template(), true, item.references())));
         var panelIds = new LinkedHashSet<String>();
         panels.forEach(panel -> panelIds.add(panel.id()));
         var candidates = applications.productGraphCandidates(subject, panelIds);
@@ -87,10 +85,8 @@ public class GovernedProductGraph {
                 .filter(row -> visible(row, Kind.PROJECTION, projectionRange))
                 .forEach(row -> projections.add(new Projection(row.id(), row.name(), row.revision(),
                         shared.contains(row.id()), false, row.references())));
-        if (projectionRange.fixed()) {
-            builtins.list(Kind.PROJECTION).forEach(item ->
-                    projections.add(new Projection(item.id(), item.name(), null, false, true, item.references())));
-        }
+        builtins.list(Kind.PROJECTION).stream().filter(item -> projectionRange.admits(item.id(), null))
+                .forEach(item -> projections.add(new Projection(item.id(), item.name(), null, false, true, item.references())));
 
         var edges = new ArrayList<Reference>();
         panels.forEach(panel -> edges.addAll(panel.references()));
@@ -118,7 +114,7 @@ public class GovernedProductGraph {
     }
 
     private static boolean visible(StoredRecord row, Kind kind, ObjectVisibilityRange range) {
-        return row.kind() == kind && range != null && range.admits(false, row.id(), row.ownerId());
+        return row.kind() == kind && range != null && range.admits(row.id(), row.ownerId());
     }
 
     private static Set<String> targets(List<Reference> edges, TargetKind kind) {

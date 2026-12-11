@@ -26,10 +26,12 @@ public class ManagementEndpointConfig implements WebMvcConfigurer {
             public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
                 if (handler instanceof HandlerMethod method) {
                     var operation = method.getMethodAnnotation(ManagementEndpoint.class);
-                    if (operation != null) {
+                    if (operation != null && operation.enforced()) {
                         var access = authorization.getObject();
-                        if (operation.systemAdministrator()) access.requireSystemOrDomain(operation.value());
-                        else access.require(operation.value());
+                        for (String id : operation.value()) {
+                            if (operation.systemAdministrator()) access.requireSystemOrDomain(id);
+                            else access.require(id);
+                        }
                     }
                 }
                 return true;

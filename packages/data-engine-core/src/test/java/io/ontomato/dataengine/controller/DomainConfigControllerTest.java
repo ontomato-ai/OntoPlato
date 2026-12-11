@@ -45,11 +45,10 @@ class DomainConfigControllerTest {
     private final ObjectMapper json = new ObjectMapper();
     private final AuthorizationPolicies policyOwner = new AuthorizationPolicies(
             null,
-            new ManagementOperations(List.of(() -> List.of(
-                    new ManagementOperations.Operation("skills.library.read", "Read skills", ManagementOperations.Access.READ),
-                    new ManagementOperations.Operation("skills.library.change", "Change skills", ManagementOperations.Access.CHANGE),
-                    new ManagementOperations.Operation("records.audit.read", "Read audit", ManagementOperations.Access.READ),
-                    new ManagementOperations.Operation("records.monitoring.read", "Read monitoring", ManagementOperations.Access.READ)))),
+            new ManagementOperations(List.of(new AuditLogController.Operations(), new MaintenanceController.Operations(),
+                    () -> List.of(
+                            new ManagementOperations.Operation("skills.library.read", "Read skills", ManagementOperations.Access.READ),
+                            new ManagementOperations.Operation("skills.library.change", "Change skills", ManagementOperations.Access.CHANGE)))),
             null, null, null, null, null, null);
     private final AuthorizationPolicyGovernanceController policies = new AuthorizationPolicyGovernanceController(
             null, identity, null, policyOwner, null, null, null, null, null, null);
@@ -121,7 +120,7 @@ class DomainConfigControllerTest {
     }
 
     @Test
-    void preflightAcceptsCreateGrantsWithEmptyTargetKeys() throws Exception {
+    void preflightRejectsRemovedCreateGrants() throws Exception {
         administrator();
         var request = releaseRequest();
         var tables = (ObjectNode) request.path("bundle").path("tables");
@@ -133,10 +132,9 @@ class DomainConfigControllerTest {
         try (var sa = mockStatic(StpUtil.class)) {
             sa.when(StpUtil::getTokenValue).thenReturn("session");
             mvc.perform(post("/domain-config/preflight").contentType(MediaType.APPLICATION_JSON)
-                    .content(request.toString())).andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
+                    .content(request.toString())).andExpect(status().isBadRequest());
         }
-        verify(transactions).executeWithoutResult(any());
-        verifyNoInteractions(jdbc);
+        verifyNoInteractions(transactions, jdbc);
     }
 
     @Test
@@ -246,6 +244,7 @@ class DomainConfigControllerTest {
     void preflightRejectsLegacyManagementPolicyOperationPackagesInSupportedLocales() throws Exception {
         administrator();
         var request = releaseRequest();
+        ((ObjectNode) request.path("bundle")).put("formatVersion", 4);
         var tables = (ObjectNode) request.path("bundle").path("tables");
         tables.remove("management_policy_group");
         tables.putArray("management_policy_operation");
@@ -273,14 +272,14 @@ class DomainConfigControllerTest {
     private ObjectNode releaseRequest() {
         var request = json.createObjectNode().put("targetDomainId", "target");
         var bundle = request.putObject("bundle").put("format", "ontomato-domain-config")
-                .put("formatVersion", 4).put("kind", "release").put("sourceProductVersion", "5.0.0");
+                .put("formatVersion", 5).put("kind", "release").put("sourceProductVersion", "5.0.0");
         bundle.putObject("domain").put("id", "source");
         bundle.putArray("users").addObject().put("id", "source-admin").put("loginCode", "source-admin").put("isAdmin", 1);
         var tables = bundle.putObject("tables");
         for (String table : List.of("json_rule", "function", "action", "metric_view", "metric_view_binding", "knowledgeindex", "sys_post",
                 "sys_role", "sys_org_unit", "sys_org_membership", "sys_org_position", "sys_org_position_assignment",
                 "sys_org_role_grant", "sys_org_grant_scope", "sys_user_permission_attr", "sys_permission_attr_source", "sys_data_permission",
-                "management_policy_group", "object_policy_grant", "sys_role_post_rlt", "sys_role_user_rlt")) {
+                "management_policy_operation", "object_policy_grant", "sys_role_post_rlt", "sys_role_user_rlt")) {
             tables.putArray(table);
         }
         request.set("expectedTables", tables.deepCopy());

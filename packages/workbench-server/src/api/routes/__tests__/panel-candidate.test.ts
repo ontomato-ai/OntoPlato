@@ -106,6 +106,10 @@ beforeAll(async () => {
     res.json(objectDecisions(req.body, request => {
       if (!("target" in request)) return false;
       const { target, ownerFacts, verb } = request;
+      if (target.kind === "COMPONENT") {
+        expect(target).toEqual({ id: "@ontomato/sdk:ObjectForm", domainId: scope.domainId, kind: "COMPONENT" });
+        return verb === "USE" && req.header("tk") === "alice";
+      }
       expect(target).toEqual({ id: projectionId, domainId: scope.domainId, kind: "PROJECTION" });
       expect(ownerFacts).toEqual({ ownerId: "settings-owner", state: "PUBLISHED" });
       if (verb === "USE") calls.push(`grant:${req.header("tk")}:use:${target.id}`);

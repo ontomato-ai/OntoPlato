@@ -17,11 +17,10 @@ export interface ObjectDefinition {
   target: { domainId: string; kind: ObjectKind; id: string };
   ownerFacts: { ownerId: string | null; state: "DRAFT" | "PUBLISHED" };
 }
-export type ObjectDecisionRequest = (ObjectDefinition & { verb: ObjectVerb }) | { create: ObjectKind };
+export type ObjectDecisionRequest = (ObjectDefinition & { verb: ObjectVerb }) | { save: ObjectKind };
 
-type CatalogueObjectKind = Extract<ObjectKind, "PANEL" | "PROJECTION" | "AGENT">;
+type CatalogueObjectKind = Extract<ObjectKind, "PANEL" | "PROJECTION" | "COMPONENT" | "AGENT">;
 export const objectVisibilityRangeSchema = z.object({
-  fixed: z.boolean(),
   authorId: z.string().nullable(),
   objectIds: z.array(z.string()),
   all: z.boolean(),
@@ -113,7 +112,6 @@ export interface ObjectPermissionSummaryTargetInput {
   id: string;
   name?: string;
   ownerFacts?: { ownerId: string | null; state: "DRAFT" | "PUBLISHED"; coauthorIds?: string[] };
-  fixedDistribution?: boolean;
 }
 
 export async function readObjectPermissionSummaries(

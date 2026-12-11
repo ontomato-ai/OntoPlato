@@ -1,3 +1,4 @@
+import { workbenchManagement, workbenchRoutePath } from "@ontomato/contracts/workbench-management";
 import path from "node:path";
 import { NextFunction, Request, Response, Router } from "express";
 import multer from "multer";
@@ -30,7 +31,7 @@ function referenceAccess(request: AuthenticatedRequest, domainId: string) {
 
 // Read-only endpoints — authenticated by the shared /api boundary.
 router.get(
-  "/",
+  workbenchRoutePath(workbenchManagement.skillLibraryRead.routes.list, "/api/skills"),
   asyncHandler(async (req: Request, res: Response) => {
     const domainId = (req as AuthenticatedRequest).domainId;
     const catalogue = domainId ? await skillManager.getAllSkills(domainId, credentialsFromRequest(req as AuthenticatedRequest)) : { skills: [] };
@@ -39,7 +40,7 @@ router.get(
 );
 
 router.get(
-  "/search",
+  workbenchRoutePath(workbenchManagement.skillLibraryRead.routes.search, "/api/skills"),
   asyncHandler(async (req: Request, res: Response) => {
     const domainId = (req as AuthenticatedRequest).domainId;
     const query = String(req.query.q || "").trim();
@@ -49,7 +50,7 @@ router.get(
 );
 
 router.get(
-  "/:id/references",
+  workbenchRoutePath(workbenchManagement.skillLibraryRead.routes.references, "/api/skills"),
   asyncHandler(async (req: Request, res: Response) => {
     const request = req as AuthenticatedRequest;
     const { domainId } = request;
@@ -61,7 +62,7 @@ router.get(
 );
 
 router.get(
-  "/:id/files",
+  workbenchRoutePath(workbenchManagement.skillLibraryRead.routes.files, "/api/skills"),
   asyncHandler(async (req: Request, res: Response) => {
     const domainId = (req as AuthenticatedRequest).domainId;
     const files = domainId ? await skillManager.listSkillFiles(domainId, req.params.id, credentialsFromRequest(req as AuthenticatedRequest)) : [];
@@ -70,7 +71,7 @@ router.get(
 );
 
 router.get(
-  "/:id/file",
+  workbenchRoutePath(workbenchManagement.skillLibraryRead.routes.file, "/api/skills"),
   requireDomain,
   asyncHandler(async (req: Request, res: Response) => {
     const requestedPath = String(req.query.path ?? "");
@@ -91,7 +92,7 @@ router.get(
 );
 
 router.get(
-  "/:id/export",
+  workbenchRoutePath(workbenchManagement.skillLibraryRead.routes.export, "/api/skills"),
   asyncHandler(async (req: Request, res: Response) => {
     const domainId = (req as AuthenticatedRequest).domainId;
     if (!domainId) {
@@ -107,7 +108,7 @@ router.get(
 
 // Write endpoints — authenticated by the shared /api boundary and require a domain.
 router.delete(
-  "/:id",
+  workbenchRoutePath(workbenchManagement.skillLibraryChange.routes.delete, "/api/skills"),
   requireDomain,
   asyncHandler(async (req: Request, res: Response) => {
     const request = req as AuthenticatedRequest;
@@ -122,7 +123,7 @@ router.delete(
 );
 
 router.post(
-  "/import",
+  workbenchRoutePath(workbenchManagement.skillLibraryChange.routes.import, "/api/skills"),
   requireDomain,
   upload.single("file"),
   asyncHandler(async (req: Request, res: Response) => {

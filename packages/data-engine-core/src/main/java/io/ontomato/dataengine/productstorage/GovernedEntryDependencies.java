@@ -9,15 +9,16 @@ import com.fasterxml.jackson.databind.node.TextNode;
 import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.applications.ApplicationEntryEvents;
 import io.ontomato.dataengine.applications.ApplicationEntryEvents.Roots;
+import io.ontomato.dataengine.applications.ApplicationPanelReferences.InitialEntryRoot;
 import io.ontomato.dataengine.service.BuiltinProductIds;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,10 +27,21 @@ import org.springframework.web.server.ResponseStatusException;
 /** Computes the permission dependencies of an entry from its declared roots and expanded product definitions. */
 @Service
 public class GovernedEntryDependencies {
-    public record Dependency(String objectType, String objectKey, String verb) {}
-    public record Entry(String entryKey, Roots roots,
-                        @JsonInclude(JsonInclude.Include.NON_NULL) List<Dependency> dependencies) {}
+    public record Dependency(String objectType, String objectKey, String verb,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String presetKind,
+            @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean missingTarget) {
+        Dependency(String objectType, String objectKey, String verb) {
+            this(objectType, objectKey, verb, null, false);
+        }
 
+        Dependency unresolved() {
+            return new Dependency(objectType, objectKey, verb, presetKind, true);
+        }
+    }
+    public record Entry(String entryKey, Roots roots,
+                        List<Dependency> dependencies) {}
+
+    public static final String OBJECT_DETAIL_PREFIX = "object-detail:";
     private static final String METRIC_VIEW = "platform:MetricView";
     private static final Set<String> ROW_CONVERSATION_COMPONENTS =
             Set.of("@ontomato/sdk:ObjectList", "@ontomato/sdk:GroupedGrid");
@@ -44,7 +56,7 @@ public class GovernedEntryDependencies {
     private final ObjectMapper json;
 
     GovernedEntryDependencies(ApplicationCatalog applications, GovernedProductStore store,
-                              @Lazy BuiltinProductCatalog builtins, ObjectMapper json) {
+                              BuiltinProductCatalog builtins, ObjectMapper json) {
         this.applications = applications;
         this.store = store;
         this.builtins = builtins;
@@ -53,13 +65,71 @@ public class GovernedEntryDependencies {
 
     @Transactional(readOnly = true)
     public List<Entry> read(String domainId, String entryKey) {
-        var entries = ApplicationEntryEvents.rootsInDomain(applications, domainId, entryKey);
+        var entries = registeredRoots(domainId, entryKey == null ? Set.of() : Set.of(entryKey));
         if (entryKey != null && entries.isEmpty())
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Entry not found");
-        return entries.entrySet().stream()
-                .map(entry -> new Entry(entry.getKey(), entry.getValue(), entryKey == null ? null
-                        : compile(entry.getValue(), target -> definition(domainId, target))))
-                .toList();
+        return compileEntries(domainId, entries);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Entry> readRegistered(String domainId, Set<String> entryKeys) {
+        return compileEntries(domainId, registeredRoots(domainId, entryKeys));
+    }
+
+    @Transactional(readOnly = true)
+    public List<Entry> readCandidates(String domainId, List<InitialEntryRoot> candidates) {
+        var roots = new LinkedHashMap<String, Roots>();
+        for (var entry : candidates) roots.put(entry.entryId(), entry.roots());
+        return compileEntries(domainId, roots);
+    }
+
+    private Map<String, Roots> registeredRoots(String domainId, Set<String> entryKeys) {
+        var roots = new LinkedHashMap<String, Roots>();
+        ApplicationEntryEvents.rootsInDomain(applications, domainId, null).forEach((id, root) -> {
+            if (entryKeys.isEmpty() || entryKeys.contains(id)) roots.put(id, root);
+        });
+        if (entryKeys.isEmpty() || entryKeys.stream().anyMatch(id -> id.startsWith(OBJECT_DETAIL_PREFIX))) {
+            var mappings = store.list(new ListInput(domainId, false, Kind.OBJECT_DETAIL, null, null,
+                    null, true, false, null));
+            for (var mapping : mappings.items()) {
+                var key = OBJECT_DETAIL_PREFIX + mapping.id();
+                if (entryKeys.isEmpty() || entryKeys.contains(key)) {
+                    var panel = mapping.definition().required("panelId").asText();
+                    roots.put(key, new Roots(List.of(panel), List.of(), null));
+                }
+            }
+        }
+        return roots;
+    }
+
+    private List<Entry> compileEntries(String domainId, Map<String, Roots> entries) {
+        var compiled = entries.entrySet().stream().map(entry -> new Entry(entry.getKey(), entry.getValue(),
+                compile(entry.getValue(), target -> definition(domainId, target)))).toList();
+        var kinds = compiled.stream().flatMap(entry -> entry.dependencies().stream())
+                .map(Dependency::presetKind).filter(java.util.Objects::nonNull).distinct().toList();
+        if (kinds.isEmpty()) return compiled;
+        var presets = new HashMap<String, String>();
+        var orderedPresets = store.presetAgents(domainId, kinds).stream()
+                .sorted(Comparator.comparingInt((StoredRecord row) -> row.definition().path("sortOrder").asInt())
+                        .thenComparing(StoredRecord::name).thenComparing(StoredRecord::id)).toList();
+        for (var row : orderedPresets) {
+            presets.putIfAbsent(row.definition().required("kind").asText(), row.id());
+        }
+        return compiled.stream().map(entry -> {
+            var dependencies = new LinkedHashMap<List<String>, Dependency>();
+            for (var dependency : entry.dependencies()) {
+                var kind = dependency.presetKind();
+                var resolved = dependency;
+                if (kind != null) {
+                    var id = presets.get(kind);
+                    resolved = id == null ? dependency.unresolved()
+                            : new Dependency(dependency.objectType(), id, dependency.verb(), kind, false);
+                }
+                var key = List.of(resolved.objectType(), resolved.objectKey(), resolved.verb());
+                dependencies.merge(key, resolved, (left, right) -> left.presetKind() == null ? right : left);
+            }
+            return new Entry(entry.entryKey(), entry.roots(), dependencies.values().stream().sorted(ORDER).toList());
+        }).toList();
     }
 
     private JsonNode definition(String domainId, Target target) {
@@ -73,7 +143,10 @@ public class GovernedEntryDependencies {
 
     private List<Dependency> compile(Roots roots, Function<Target, JsonNode> definitions) {
         var compilation = new Compilation(definitions);
-        roots.agentIds().forEach(id -> compilation.use("AGENT", id));
+        roots.agentIds().forEach(id -> {
+            if (id.startsWith("preset:")) compilation.presetAgent(id.substring("preset:".length()));
+            else compilation.use("AGENT", id);
+        });
         var bound = roots.boundPanelRoot();
         for (var id : roots.panelIds()) {
             if (bound == null || bound.alsoUnbound() || !bound.panelId().equals(id))
@@ -101,12 +174,15 @@ public class GovernedEntryDependencies {
         }
 
         void include(Kind kind, String id, Map<String, JsonNode> inputs) {
+            var dependency = new Dependency(kind.name(), id, "USE");
+            var definition = definitions.apply(new Target(kind, id));
+            if (definition == null) {
+                dependencies.add(dependency.unresolved());
+                return;
+            }
             if (kind == Kind.PANEL && !activePanels.add(id))
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Panel reference cycle: " + id);
-            var definition = definitions.apply(new Target(kind, id));
-            if (definition == null)
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unavailable " + kind + ": " + id);
-            use(kind.name(), id);
+            dependencies.add(dependency);
             if (kind == Kind.PANEL) {
                 panel(definition.required("manifest"), inputs);
                 activePanels.remove(id);
@@ -185,10 +261,14 @@ public class GovernedEntryDependencies {
             });
         }
 
+        void presetAgent(String kind) {
+            dependencies.add(new Dependency("AGENT", "preset:" + kind, "USE", kind, false));
+        }
+
         private void agent(JsonNode target) {
             switch (target.path("kind").asText()) {
                 case "id" -> use("AGENT", target.required("id").asText());
-                case "preset" -> use("AGENT", "preset:" + target.required("agentKind").asText());
+                case "preset" -> presetAgent(target.required("agentKind").asText());
                 default -> { } // The entry root supplies the page-default agent.
             }
         }

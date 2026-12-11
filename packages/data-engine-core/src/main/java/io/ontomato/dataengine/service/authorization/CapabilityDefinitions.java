@@ -58,6 +58,11 @@ public class CapabilityDefinitions {
         if (!decision.allowed()) throw new Denied(decision);
     }
 
+    public void requireSave(SubjectContext subject, Kind kind, ObjectAccess existing) {
+        require(subject, ObjectSave.request(kind));
+        if (existing != null) require(subject, existing);
+    }
+
     public Decision decide(SubjectContext subject, Request request) {
         return authorization.decide(subject.asJavaUser(), request);
     }

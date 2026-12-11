@@ -468,14 +468,14 @@ test("declares unified objectPermissions reads for all object types and a panel-
     id: "sales",
     name: "Sales",
     canManage: true,
-    fixedDistribution: false,
+
     kindDescriptor: {
       kind: "PANEL",
       label: "Panel",
       levels: [{ id: "USE", label: "Use" }, { id: "EDIT", label: "Edit" }],
       action: false,
       supportsDomainWide: true,
-      creatable: true,
+
     },
     scopes: [{ id: "all", label: "All" }],
     labels: { tabTitle: "Permissions" },

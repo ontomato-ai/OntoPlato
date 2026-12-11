@@ -196,7 +196,7 @@ describe("domain component authorization", () => {
 
   beforeEach(() => { vi.resetAllMocks(); });
 
-  it("checks CREATE and assigns the selected publication access only on registration", async () => {
+  it("checks the save operation and assigns the selected publication access only on registration", async () => {
     const publicationAccess = { kind: "policy" as const, policyId: "policy" };
     const createRequest = registerDomainComponentRequestSchema.parse({ ...definition, publicationAccess });
     const nowIso = row.createdAt.toISOString();
@@ -219,7 +219,7 @@ describe("domain component authorization", () => {
     mocks.getStoredProduct.mockResolvedValue(storedRecord(1));
 
     await expect(registerDomainComponent(owner, credentials, createRequest)).resolves.toMatchObject({ revision: 1 });
-    expect(mocks.requireObject).toHaveBeenCalledWith({ create: "COMPONENT" }, credentials);
+    expect(mocks.requireObject).toHaveBeenCalledWith({ save: "COMPONENT" }, credentials);
     expect(mocks.upsertStoredProduct).toHaveBeenNthCalledWith(1, expect.objectContaining({
       domainId: owner.domainId,
       kind: "COMPONENT",

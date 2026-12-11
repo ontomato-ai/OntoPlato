@@ -6,8 +6,8 @@ import { isDomainComponentId } from "@ontomato/contracts/product-record-id";
 import type { PoolClient } from "pg";
 import type { CurrentProductRow } from "../../infrastructure/product-current";
 import {
-  countDomainComponentsInRange, countVisibleDomainComponents, domainComponentForProjection, domainComponentRecord,
-  listDomainComponentsInRange, listVisibleDomainComponents,
+  countDomainComponentsInRange, domainComponentForProjection, domainComponentRecord,
+  listDomainComponentsInRange,
 } from "../domain-components/store";
 import {
   APPS_SDK_COMPONENT_GROUPS,
@@ -26,7 +26,7 @@ import { tForLocale } from "../../i18n";
 import { HttpError } from "../../utils/errors";
 import { readCurrentAppSdkComponents } from "../app-builder/sdk";
 import { listComponentPackages, readComponentPackage } from "../component-packages/store";
-import { requireAllowed } from "../product-governance/authorization";
+import { readObjectRanges, requireAllowed } from "../product-governance/authorization";
 import { currentDefinitionAccess, definitionVisibleInRange, requireCurrentDefinitionUse, type DefinitionVisibilityRange } from "./access";
 import { contributedPanelReadResultShapes } from "./read-result-shape-catalogue";
 import { localReadRegistration, type RegisteredDataReadRegistration, type RegisteredLocalDataRead } from "./registered-data-read";
@@ -80,7 +80,7 @@ export async function readPanelComponentCatalogue(): Promise<PanelComponentCatal
   return parsed;
 }
 
-async function readReleasedAuthorComponents() {
+export async function readReleasedAuthorComponents() {
   const [{ components }, deployed] = await Promise.all([readPanelComponentCatalogue(), listComponentPackages()]);
   const definitions = new Map<string, AuthorComponentEntry>();
   for (const [componentId, declaration] of components) {
@@ -97,17 +97,18 @@ async function readReleasedAuthorComponents() {
   return definitions;
 }
 
-export function readAuthorComponentCatalogue(owner: ProductOwner, viewer: AssistantCredentials, range?: DefinitionVisibilityRange) {
-  return range ? readAuthorComponentCatalogueInRange(owner.domainId, range)
-    : collectAuthorComponents(listVisibleDomainComponents(owner.domainId, viewer, false));
+export async function readAuthorComponentCatalogue(owner: ProductOwner, viewer: AssistantCredentials, range?: DefinitionVisibilityRange) {
+  const effective = range ?? (await readObjectRanges("COMPONENT", ["USE"], viewer)).USE;
+  return readAuthorComponentCatalogueInRange(owner.domainId, effective);
 }
 
-export function readAuthorComponentCatalogueInRange(domainId: string, range: DefinitionVisibilityRange) {
-  return collectAuthorComponents(listDomainComponentsInRange(domainId, range));
-}
-
-async function collectAuthorComponents(domainComponents: ReturnType<typeof listDomainComponentsInRange>) {
-  const [definitions, registered] = await Promise.all([readReleasedAuthorComponents(), domainComponents]);
+export async function readAuthorComponentCatalogueInRange(domainId: string, range: DefinitionVisibilityRange) {
+  const [released, registered] = await Promise.all([
+    readReleasedAuthorComponents(), listDomainComponentsInRange(domainId, range),
+  ]);
+  const definitions = new Map([...released].filter(([id]) =>
+    definitionVisibleInRange({ id, domainId: null, ownerId: null }, range, domainId),
+  ));
   for (const { declaration, name } of registered) definitions.set(declaration.componentId, { declaration, label: name });
   return definitions;
 }
@@ -130,7 +131,16 @@ async function requireSdkComponentEntry(
     }
   } else {
     const entry = (await readReleasedAuthorComponents()).get(componentId);
-    if (entry) return entry;
+    if (entry) {
+      const target = { id: componentId, domainId: null, ownerId: null };
+      if (range) {
+        if (!definitionVisibleInRange(target, range, owner.domainId))
+          throw new HttpError(403, tForLocale(viewer.locale, "panels.sdkComponent.notFound", { componentId }), "OBJECT_FORBIDDEN");
+      } else {
+        await requireCurrentDefinitionUse("component", target, owner.domainId, viewer);
+      }
+      return entry;
+    }
   }
   throw new HttpError(404, tForLocale(viewer.locale, "panels.sdkComponent.notFound", { componentId }), "SDK_COMPONENT_NOT_FOUND");
 }
@@ -191,17 +201,18 @@ function summarizeBindsElement(bindsElement: readonly string[] | undefined): str
 }
 
 export async function countSdkComponents(owner: ProductOwner, viewer: AssistantCredentials) {
-  const [released, domainCount] = await Promise.all([
-    readReleasedAuthorComponents(), countVisibleDomainComponents(owner.domainId, viewer),
-  ]);
-  return { rows: [], total: released.size + domainCount };
+  const { USE } = await readObjectRanges("COMPONENT", ["USE"], viewer);
+  return countSdkComponentsInRange(owner.domainId, USE);
 }
 
 export async function countSdkComponentsInRange(domainId: string, range: DefinitionVisibilityRange) {
   const [released, domainCount] = await Promise.all([
     readReleasedAuthorComponents(), countDomainComponentsInRange(domainId, range),
   ]);
-  return { rows: [], total: released.size + domainCount };
+  const available = [...released.keys()].filter(id =>
+    definitionVisibleInRange({ id, domainId: null, ownerId: null }, range, domainId),
+  );
+  return { rows: [], total: available.length + domainCount };
 }
 
 export async function listSdkComponents(

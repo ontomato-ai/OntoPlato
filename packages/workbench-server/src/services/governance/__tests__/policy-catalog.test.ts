@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 
 const queryMock = vi.fn();
 const channelAgentsMock = vi.fn();
+vi.mock("../../product-panels/component-catalogue", () => ({
+  readReleasedAuthorComponents: async () => new Map([["@ontomato/sdk:ObjectList", { label: "Object list" }]]),
+}));
 const listStoredProductsMock = vi.fn();
 
 vi.mock("../../../infrastructure/postgres", () => ({
@@ -106,7 +109,7 @@ describe("loadPolicyWorkbenchCatalog", () => {
     expect(channelAgentsMock).toHaveBeenCalledWith("d1");
   });
 
-  it("switches preset agent names to English when requested locale is en and localizes distribution presets", async () => {
+  it("uses stored preset IDs and includes SDK components in the full catalogue", async () => {
     listStoredProductsMock.mockResolvedValue({ items: [], total: 0, nextCursor: null });
     channelAgentsMock.mockResolvedValueOnce([
       { id: "agent-regular", kind: "regular", name: "Assistant", description: "Ask questions about your data" },
@@ -115,17 +118,11 @@ describe("loadPolicyWorkbenchCatalog", () => {
     const { catalog: enCatalog } = await readPolicyWorkbenchObjects("d1", "en", true);
     expect(enCatalog.agents).toEqual([
       { id: "agent-regular", label: "Assistant", description: "Ask questions about your data" },
-      { id: "preset:regular", label: "Assistant" },
-      { id: "preset:analysis", label: "Analyst" },
-      { id: "preset:knowledge-governance", label: "Knowledge governance" },
     ]);
 
     channelAgentsMock.mockResolvedValueOnce([]);
     const { catalog: zhCatalog } = await readPolicyWorkbenchObjects("d1", "zh-CN", true);
-    expect(zhCatalog.agents).toEqual([
-      { id: "preset:regular", label: "智能助手" },
-      { id: "preset:analysis", label: "分析助手" },
-      { id: "preset:knowledge-governance", label: "知识治理" },
-    ]);
+    expect(zhCatalog.agents).toEqual([]);
+    expect(zhCatalog.components).toContainEqual({ id: "@ontomato/sdk:ObjectList", label: "Object list" });
   });
 });

@@ -79,8 +79,10 @@ beforeAll(async () => {
   }] }));
   mountCurrentProductDecisions(app, {
     prefix: "/java", token: "fixture-service", domain: "domain",
-    allow: ({ target, ownerFacts, verb }, caller) =>
-      target.id === projectionId && ownerFacts.ownerId === "alice" && caller === "alice" && (verb === "EDIT" || canUseProjection),
+    kinds: ["PANEL", "PROJECTION", "COMPONENT"],
+    allow: ({ target, ownerFacts, verb }, caller) => caller === "alice" && (target.kind === "COMPONENT"
+      ? target.id === "@ontomato/sdk:ObjectSummary" && verb === "USE"
+      : target.id === projectionId && ownerFacts.ownerId === "alice" && (verb === "EDIT" || canUseProjection)),
   });
   app.post("/java/product-governance/register", (req, res) => {
     expect(req.header("X-Ontomato-Query-Service-Token")).toBe("fixture-service");

@@ -81,7 +81,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     transactions = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
     credentials = new UserCredentials(jdbc, identity, "test-seal");
     var definitions = new CapabilityDefinitions(new AuthorizationService(subjects, policy,
-        new ManagementOperations(List.of(new PlatformTasks.Operations())), null, null), identities);
+        new ManagementOperations(List.of(new PlatformTasks.Operations(), new io.ontomato.dataengine.service.authorization.ObjectSave())), null, null), identities);
     when(actionAccess.standalone(any(), any(), any())).thenReturn(MemberCapabilityGrantLookup.Admission.ALL);
     var capabilities = new TriggerCapabilities(actions, actionAccess, mock(io.ontomato.dataengine.service.WorkflowService.class), definitions, "http://unused", "praxis-test-token");
     var action = new Action();
@@ -109,8 +109,8 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     when(policy.policies(anyString(), eq(Set.of("schedule-role")))).thenReturn(List.of(
         new PolicyRef("schedule-role", "schedule-create", PolicyKind.OBJECT),
         new PolicyRef("schedule-role", "schedule-management", PolicyKind.MANAGEMENT)));
-    when(policy.objectGrants(any(), eq(Verb.CREATE), eq(Set.of("schedule-create"))))
-        .thenAnswer(call -> List.of(new ObjectGrant("schedule-create", call.getArgument(0), Verb.CREATE, null)));
+    when(policy.managementOperations(anyString(), eq(Set.of("schedule-management"))))
+        .thenReturn(Set.of(io.ontomato.dataengine.service.authorization.ObjectSave.TRIGGER));
     when(identity.interactiveLogin()).thenReturn(true);
     when(identity.issueKey(alice)).thenReturn("alice-key");
     when(identity.issueKey(bob)).thenReturn("bob-key");
@@ -248,7 +248,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
   void altersTargetAndRetainsSnapshotWhileManualDispatchUsesClicker() throws Exception {
     var body = appInput().put("executorId", "bob");
     var key = UUID.randomUUID();
-    when(policy.managementGroups("sales", Set.of("schedule-management"))).thenReturn(Map.of("trigger", ManagementOperations.Access.CHANGE));
+    when(policy.managementOperations("sales", Set.of("schedule-management"))).thenReturn(Set.of("trigger.lifecycle.change", io.ontomato.dataengine.service.authorization.ObjectSave.TRIGGER));
     var created = tasks.create(key, body, "en", false).task();
     assertEquals("PENDING_REVIEW", created.path("status").asText());
     String id = key.toString();
@@ -276,7 +276,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     String id = key.toString();
     var publish = object("revision", 1, "status", "PUBLISHED");
     assertThrows(CapabilityDefinitions.Denied.class, () -> tasks.status(id, publish, "en"));
-    when(policy.managementGroups("sales", Set.of("schedule-management"))).thenReturn(Map.of("trigger", ManagementOperations.Access.CHANGE));
+    when(policy.managementOperations("sales", Set.of("schedule-management"))).thenReturn(Set.of("trigger.lifecycle.change", io.ontomato.dataengine.service.authorization.ObjectSave.TRIGGER));
     var published = tasks.status(id, publish, "en");
     assertEquals("alice", published.path("reviewedBy").asText());
     assertTrue(published.path("pause").isNull());
@@ -748,7 +748,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     bobPermission.setFullData(true);
     when(permissions.getDataPermission("bob", "sales")).thenReturn(bobPermission);
     when(identity.dataPermission("sales", "bob")).thenReturn(bobPermission);
-    when(policy.managementGroups("sales", Set.of("schedule-management"))).thenReturn(Map.of("trigger", ManagementOperations.Access.CHANGE));
+    when(policy.managementOperations("sales", Set.of("schedule-management"))).thenReturn(Set.of("trigger.lifecycle.change", io.ontomato.dataengine.service.authorization.ObjectSave.TRIGGER));
     var target = new ObjectTarget("sales", Kind.ACTION, "a");
     when(subjects.resolveRoles("sales", "bob")).thenReturn(
         new RoleResolution(Set.of("poster"), Set.of("poster"), List.of(), Set.of(), Map.of(), false));
@@ -756,7 +756,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     when(policy.objectGrants(target, Verb.EXECUTE, Set.of("posting")))
         .thenReturn(List.of(new ObjectGrant("posting", target, Verb.EXECUTE, GrantScope.ALL)));
     var authorization = new AuthorizationService(subjects, policy,
-        new ManagementOperations(List.of(new PlatformTasks.Operations())), null, null);
+        new ManagementOperations(List.of(new PlatformTasks.Operations(), new io.ontomato.dataengine.service.authorization.ObjectSave())), null, null);
     var definitions = new CapabilityDefinitions(authorization, identities);
     var actionAccess = new ActionAuthorization(authorization, mock(AdminService.class));
     var programs = new ABCProgramServiceImpl();

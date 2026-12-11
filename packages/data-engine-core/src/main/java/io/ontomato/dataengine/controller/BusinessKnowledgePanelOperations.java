@@ -73,7 +73,7 @@ final class BusinessKnowledgePanelOperations {
     private static JSONObject operation(String id, String label, String kind, boolean batch, JSONObject target,
             JSONObject input, JSONObject output) {
         return of("id", id, "objectType", TYPE, "labelKey", COPY + label, "kind", kind, "effect", "write",
-                "target", target, "batch", batch, "permission", AdminController.Operations.KNOWLEDGE_CHANGE,
+                "target", target, "batch", batch, "requiredManagement", AdminController.Operations.KNOWLEDGE_CHANGE,
                 "inputSchema", input, "resultSchema", output);
     }
 

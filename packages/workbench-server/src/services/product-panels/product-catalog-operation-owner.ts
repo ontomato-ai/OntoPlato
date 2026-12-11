@@ -1,3 +1,4 @@
+import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import { z } from "zod";
 import { runtimeJsonObjectSchema } from "@ontomato/contracts/agent-runtime-values";
 import { panelFormSaveInputSchema, type PanelFormSaveInput } from "@ontomato/contracts/panel-projection";
@@ -151,6 +152,7 @@ function buildProductOperations(product: (typeof products)[number]): PanelWriteS
   const saveId = `${objectType}.save`;
   const copyId = `${collection}.copy`;
   const deleteId = `${collection}.delete`;
+  const savePermission = kind === "panel" ? workbenchManagement.panelSave : workbenchManagement.projectionSave;
 
   return [
     {
@@ -159,6 +161,7 @@ function buildProductOperations(product: (typeof products)[number]): PanelWriteS
       labelKey: "panels.productCatalog.save",
       kind: "form.save",
       effect: "write",
+      managementPermissions: [savePermission.id],
       batch: false,
       targetType: objectType,
       targetSchema,

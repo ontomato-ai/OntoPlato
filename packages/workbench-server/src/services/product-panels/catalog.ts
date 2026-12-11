@@ -46,7 +46,6 @@ import {
   productInUse,
   productInUseRefusal,
 } from "./used-by";
-import { removePanelDependencies } from "./entry-dependency-store";
 
 const cursorSchema = z.discriminatedUnion("sort", [
   z.object({ sort: z.literal("name"), key: z.string().nullable(), id: productCurrentIdParamsSchema.shape.id }).strict(),
@@ -552,7 +551,6 @@ export async function deleteCurrentProduct(
 
   await transaction(async client => {
     await lockProducts(client, owner);
-    await removePanelDependencies(client, domainId, id);
   });
   closeDeletedDefinitionStreams(domainId, { kind, id });
   for (const projectionId of deletedProjectionIds) {

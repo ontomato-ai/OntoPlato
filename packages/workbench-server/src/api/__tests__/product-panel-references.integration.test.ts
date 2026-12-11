@@ -134,18 +134,25 @@ beforeAll(async () => {
       frames: [],
     }),
   });
+  const componentUseIds = ["@ontomato/sdk:ObjectSummary", "@ontomato/sdk:PanelData", "@ontomato/sdk:OperationButton", "@ontomato/sdk:ObjectList"];
   mountCurrentProductDecisions(app, {
     token: "fixture-service", domain: "test-domain",
-    allow: ({ target, ownerFacts, verb }, caller) =>
-      verb !== "VIEW" && granted(caller, target.id, verb === "EDIT" ? "edit" : "use", ownerFacts.ownerId),
+    kinds: ["PANEL", "PROJECTION", "COMPONENT"],
+    allow: ({ target, ownerFacts, verb }, caller) => target.kind === "COMPONENT"
+      ? Boolean(caller) && verb === "USE" && componentUseIds.includes(target.id)
+      : verb !== "VIEW" && granted(caller, target.id, verb === "EDIT" ? "edit" : "use", ownerFacts.ownerId),
   });
   app.post("/authorization/objects/read-ranges", (req, res) => {
     expect(req.header("X-Ontomato-Query-Service-Token")).toBe("fixture-service");
     expect(["PANEL", "PROJECTION", "COMPONENT"]).toContain(req.body.kind);
     const caller = req.get("tk");
     const { verbs } = req.body as { verbs: ("USE" | "VIEW" | "EDIT")[] };
+    if (req.body.kind === "COMPONENT") {
+      expect(verbs).toEqual(["USE"]);
+      res.json({ ranges: { USE: { authorId: null, objectIds: caller ? componentUseIds : [], all: false } } });
+      return;
+    }
     res.json({ ranges: Object.fromEntries(verbs.map(verb => [verb, {
-      fixed: verb !== "EDIT" && caller === "author",
       authorId: verb === "USE" ? null : caller ?? null,
       objectIds: [...grants.keys()].filter(id => verb === "VIEW"
         ? granted(caller, id, "use") || granted(caller, id, "edit")

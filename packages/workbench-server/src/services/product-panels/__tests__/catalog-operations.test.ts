@@ -12,9 +12,9 @@ const applicationRecord = vi.hoisted(() => vi.fn());
 const javaReads = vi.hoisted(() => ({ answer: (() => ({})) as () => object, items: [] as unknown[] }));
 vi.mock("../java-panel-reads", async importOriginal => ({
   ...await importOriginal<typeof import("../java-panel-reads")>(),
-  readViaJava: async (viewer: unknown, reads: unknown[]) => {
+  readViaJava: async (viewer: unknown, reads: { call?: Parameters<typeof allowManagementRead>[0] }[]) => {
     javaReads.items.push(reads);
-    return { viewer, results: reads.map(() => javaReads.answer()) };
+    return { viewer, results: reads.map(({ call }) => allowManagementRead(call) ?? javaReads.answer()) };
   },
 }));
 vi.mock("../application-catalogue", async importOriginal => {
@@ -63,7 +63,7 @@ import type { PanelOperationHost } from "../server-operations";
 import { HttpError } from "../../../utils/errors";
 
 
-const { readRegisteredProjectionOperations } = await import("./registered-operations-fixture");
+const { allowManagementRead, readRegisteredProjectionOperations } = await import("./registered-operations-fixture");
 
 beforeEach(() => {
   applicationRecord.mockReset();

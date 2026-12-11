@@ -179,7 +179,8 @@ public class BaseConfiguration implements WebMvcConfigurer {
         registry.addInterceptor(new SaInterceptor(handler -> {
             if (!(handler instanceof HandlerMethod method)
                     || !method.getBeanType().getName().startsWith("io.ontomato.dataengine.")) return;
-            if (!method.hasMethodAnnotation(ManagementEndpoint.class)
+            var operation = method.getMethodAnnotation(ManagementEndpoint.class);
+            if ((operation == null || !operation.enforced())
                     && !method.hasMethodAnnotation(Owned.class)
                     && !method.getBeanType().isAnnotationPresent(Owned.class)) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The handler has no registered access rule");

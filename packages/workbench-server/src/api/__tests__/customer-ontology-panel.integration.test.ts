@@ -120,7 +120,7 @@ const neighborsOf = (relationshipId: string, params: object) => ({
   componentId: "@ontomato/sdk:ObjectRelations",
   data: { neighbors: { source: { type: { kind: "Relationship", id: relationshipId } }, read: "neighbors", params } },
 });
-const projections: Record<string, object> = {
+const projections = {
   people: { componentId: "@ontomato/sdk:ObjectList", data: { rows: {
     source: { type: { kind: "ObjectType", id: "person" } }, read: "query",
     params: { search: { literal: "a" }, page: { literal: { number: 1, size: 2 } } },
@@ -160,8 +160,11 @@ beforeAll(async () => {
     ? [{ entryId: `${use.applicationId}/${use.useId}`, roots: { panelIds: [panelId], agentIds: [] } }] : [] });
   mountCurrentProductDecisions(app, {
     token: "fixture-service", domain: "facts",
+    kinds: ["PANEL", "PROJECTION", "COMPONENT"],
     allow: (request, caller) => caller === "fact-reader" &&
-      (request.ownerFacts.ownerId === "reader" || (request.verb === "USE" && request.ownerFacts.ownerId === null)),
+      (request.target.kind === "COMPONENT"
+        ? request.verb === "USE" && Object.values(projections).some(({ componentId }) => componentId === request.target.id)
+        : request.ownerFacts.ownerId === "reader" || (request.verb === "USE" && request.ownerFacts.ownerId === null)),
   });
   app.post("/product-governance/register", (req, res) => { resourceIds.add(req.body.id); res.json({ success: true }); });
   app.post("/product-governance/check", (req, res) => res.json({ allowed: resourceIds.has(req.body.id) }));

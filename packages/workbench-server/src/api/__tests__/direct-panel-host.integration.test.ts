@@ -16,6 +16,7 @@ import pg from "pg";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { customerRelationReads } from "@ontomato/contracts/platform-object-types";
 import { appsSdkComponentCatalogSchema } from "@ontomato/contracts/apps-sdk";
+import { initialEntryRootSchema } from "@ontomato/contracts/entry-dependencies";
 import { domainApplicationIconKeys } from "@ontomato/contracts/application-icons";
 import { DOMAIN_COMPONENTS_PATH, domainComponentResponseSchema } from "@ontomato/contracts/domain-components";
 import { PANEL_MEMBER_RENDER_HEADER } from "@ontomato/contracts/panel-host";
@@ -31,7 +32,8 @@ import {
 } from "@ontomato/contracts/product-panels";
 import { panelOperationDescriptorResponseSchema } from "@ontomato/contracts/panel-agent";
 import { platformTypeTableResponseSchema } from "@ontomato/contracts/platform-type-table";
-import { isBuiltinProductId } from "@ontomato/contracts/product-record-id";
+import { isBuiltinProductId, isDomainComponentId } from "@ontomato/contracts/product-record-id";
+import { listBuiltinProducts } from "../../infrastructure/builtin-product-registry";
 import { panelManifestSchema, type PanelManifest } from "@ontomato/contracts/panel-manifest";
 import {
   panelDefinitionSnapshotSchema, productDefinitionStreamFrameSchema, productDefinitionStreamRequestSchema,
@@ -82,6 +84,7 @@ let contentRoot: string;
 let cataloguePath: string;
 const grants = new Set<string>();
 const readerUseGrants = new Set<string>();
+const builtinUseGrants = new Set<string>();
 const fakeStorage = createFakeJavaProductStorage();
 let domainComponentReaderCanUse = false;
 const scheduledRun = scheduleExamples.runs.find(example => example.name === "agents-running")!.response;
@@ -109,6 +112,8 @@ beforeAll(async () => {
   await ensureAssistantSchema(state.pool);
   contentRoot = await mkdtemp(path.join(os.tmpdir(), "direct-panel-host-"));
   cataloguePath = await writeBundledAppSdkFixture(contentRoot);
+  const sdkCatalogue = appsSdkComponentCatalogSchema.parse(JSON.parse(await readFile(cataloguePath, "utf8")));
+  const sdkUseGrants = sdkCatalogue.components.map(({ componentId }) => `@ontomato/sdk:${componentId}`);
   const publicSkillsRoot = path.join(contentRoot, "public-skills");
   const operatorDir = path.join(publicSkillsRoot, "ontoplato-page-operator");
   await mkdir(operatorDir, { recursive: true });
@@ -148,6 +153,22 @@ beforeAll(async () => {
         panelIds: [frameOperationContentId, state.operationFrameId], agentIds: [],
       } }] : []),
     ] : [] });
+  app.post("/platform/applications/service/entry-dependencies", (req, res) => {
+    expect(req.header("X-Ontomato-Query-Service-Token")).toBe("fixture-service");
+    expect(req.body.domainId).toBe("pilot");
+    expect(req.body.candidates).toHaveLength(1);
+    const { entryId, roots } = initialEntryRootSchema.parse(req.body.candidates[0]);
+    expect(entryId).toBe("mixed");
+    expect(roots).toMatchObject({
+      panelIds: [codePanelId],
+      agentIds: [],
+      boundPanelRoot: { panelId: codePanelId, inputs: { selectedTask: expect.any(Object) }, alsoUnbound: false },
+    });
+    res.json({ success: true, data: { entries: [{
+      entryKey: entryId,
+      dependencies: [{ objectType: "PANEL", objectKey: codePanelId, verb: "USE" }],
+    }] } });
+  });
   app.post("/product-governance/register", (req, res) => {
     expect(req.header("X-Ontomato-Query-Service-Token")).toBe("fixture-service");
     grants.add(req.body.id);
@@ -170,23 +191,29 @@ beforeAll(async () => {
     }
     res.json({ success: true, data: { id: token === "host-reader" ? "reader" : token, domainId, roles: [] } });
   });
-  const hasBuiltinEntry = (token?: string) => token === "host-reader" || token === "another-domain-reader";
   const allowed = (id: string, verb: string, token?: string) => isBuiltinProductId(id)
-    ? (hasBuiltinEntry(token) || token === "host-no-entry") && verb === "use"
+    ? token === "host-reader" && verb === "use" && builtinUseGrants.has(id)
     : (token === "host-reader" && grants.has(id)) ||
       (token === "domain-component-reader" && id === "domain-component-projection" && verb === "use");
   app.post("/authorization/objects/decide-batch", (req, res) => {
     expect(req.header("X-Ontomato-Query-Service-Token")).toBe("fixture-service");
     const tk = req.header("tk");
     const decisions = req.body.requests.map((request: ObjectDecisionRequest) => {
-      if ("create" in request) return decision(tk === "host-reader");
+      if ("save" in request) return decision(tk === "host-reader");
       const { target, ownerFacts, verb } = request;
       if (!tk || target.domainId !== callerDomains.get(tk)) return decision(false);
       expect(ownerFacts.state).toBe("PUBLISHED");
-      if ((target.kind === "PANEL" || target.kind === "PROJECTION") && isBuiltinProductId(target.id))
-        return decision(verb === "USE");
-      if (target.kind === "COMPONENT" && tk === "domain-component-reader")
-        return decision(domainComponentReaderCanUse && verb === "USE");
+      if (target.kind === "COMPONENT") {
+        if (isDomainComponentId(target.id)) {
+          return decision(tk === "domain-component-reader"
+            ? domainComponentReaderCanUse && verb === "USE"
+            : tk === "host-reader" && ownerFacts.ownerId === "reader");
+        }
+        return decision(tk === "host-reader" && verb === "USE" && sdkUseGrants.includes(target.id));
+      }
+      if (isBuiltinProductId(target.id)) {
+        return decision((verb === "USE" || verb === "VIEW") && allowed(target.id, "use", tk));
+      }
       const isOwner = tk === "host-reader" && ownerFacts.ownerId === "reader";
       const explicitUse = tk === "host-reader" && verb === "USE" && readerUseGrants.has(target.id);
       return decision(isOwner || explicitUse || allowed(target.id, verb.toLowerCase(), tk));
@@ -202,10 +229,15 @@ beforeAll(async () => {
     expect(["PANEL", "PROJECTION", "COMPONENT"]).toContain(req.body.kind);
     const caller = req.get("tk");
     const { verbs } = req.body as { verbs: ("USE" | "EDIT")[] };
+    if (req.body.kind === "COMPONENT") {
+      expect(verbs).toEqual(["USE"]);
+      const reader = caller === "host-reader";
+      res.json({ ranges: { USE: { authorId: reader ? "reader" : null, objectIds: reader ? sdkUseGrants : [], all: false } } });
+      return;
+    }
     res.json({ ranges: Object.fromEntries(verbs.map(verb => [verb, {
-      fixed: verb === "USE" && callerDomains.has(caller ?? ""),
       authorId: caller === "host-reader" ? "reader" : null,
-      objectIds: caller === "host-reader" ? [...new Set([...grants, ...(verb === "USE" ? readerUseGrants : [])])]
+      objectIds: caller === "host-reader" ? [...new Set([...grants, ...(verb === "EDIT" ? [] : [...readerUseGrants, ...builtinUseGrants])])]
         : caller === "domain-component-reader" && verb === "USE" ? ["domain-component-projection"] : [],
       all: false,
     }])) });
@@ -368,6 +400,9 @@ it("registers the shipped ontology catalogues, previews and application forms", 
     await symlink(builtinPanelDir(catalogue), path.join(bundle, catalogue));
   }
   await registerBuiltinProducts(bundle);
+  for (const kind of ["panel", "projection"] as const) {
+    for (const { id } of listBuiltinProducts(kind)) builtinUseGrants.add(id);
+  }
   const settingsResponse = await request("GET", "product-panels/builtin-product-agent-settings");
   expect(settingsResponse.status).toBe(200);
   const { panel: settings } = productPanelResponseSchema.parse(await settingsResponse.json());

@@ -30,5 +30,5 @@ export function agentInVisibilityRange(agent: AgentAccessFacts, range: ObjectVis
 }
 
 export function requireAgentCreation(credentials: AssistantCredentials) {
-  return requireObject({ create: "AGENT" }, credentials);
+  return requireObject({ save: "AGENT" }, credentials);
 }

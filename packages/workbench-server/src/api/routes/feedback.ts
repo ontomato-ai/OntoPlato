@@ -6,7 +6,7 @@ import { Request, Response, Router } from "express";
 import { credentialsFromRequest, type AuthenticatedRequest } from "../../utils/request-identity";
 import { listFeedback } from "../../services/admin/feedback-store";
 import { exportFeedback, feedbackExportTimeZone } from "../../services/admin/feedback-export";
-import { workbenchManagement } from "@ontomato/contracts/workbench-management";
+import { workbenchManagement, workbenchRoutePath } from "@ontomato/contracts/workbench-management";
 import { requireManagement } from "../../identity/management";
 import { asyncHandler, buildAttachmentContentDisposition } from "../utils/http";
 import { HttpError } from "../../utils/errors";
@@ -28,7 +28,7 @@ function feedbackId(value: string): string {
 }
 
 router.get(
-  "/export",
+  workbenchRoutePath(workbenchManagement.feedbackExport.routes.export, "/api/feedback"),
   requireManagement(workbenchManagement.feedbackExport),
   asyncHandler(async (req: Request, res: Response) => {
     const identity = req as AuthenticatedRequest;
@@ -51,7 +51,7 @@ router.get(
 );
 
 router.get(
-  "/",
+  workbenchRoutePath(workbenchManagement.feedbackRead.routes.list, "/api/feedback"),
   requireManagement(workbenchManagement.feedbackRead),
   asyncHandler(async (req: Request, res: Response) => {
     const sourceType = normalizeSourceType(req.query.sourceType);
@@ -115,7 +115,7 @@ router.get(
 );
 
 router.get(
-  "/:id",
+  workbenchRoutePath(workbenchManagement.feedbackRead.routes.record, "/api/feedback"),
   requireManagement(workbenchManagement.feedbackRead),
   asyncHandler(async (req: Request, res: Response) => {
     const identity = req as AuthenticatedRequest;

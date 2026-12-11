@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.service.authorization.ObjectSave;
 import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 
@@ -279,6 +280,7 @@ public class WorkflowController {
         return null;
     }
 
+    @ManagementEndpoint(value = ObjectSave.WORKFLOW, enforced = false)
     @PostMapping("/workflow/save")
     @ResponseBody
     public JSONObject save(@RequestBody JSONObject param) {
@@ -304,6 +306,7 @@ public class WorkflowController {
         return ret;
     }
 
+    @ManagementEndpoint(value = ObjectSave.WORKFLOW, enforced = false)
     @PostMapping(WorkflowPanelOperations.SAVE_PATH)
     public ResponseEntity<JSONObject> savePanel(@RequestBody JSONObject values) {
         var locale = LocaleContextHolder.getLocale();
@@ -322,6 +325,7 @@ public class WorkflowController {
         return ResponseEntity.ok(WorkflowPanelOperations.saveReceipt(save(definition), locale));
     }
 
+    @ManagementEndpoint(value = CHANGE, enforced = false)
     @PostMapping("/workflow/activate")
     @ResponseBody
     public JSONObject activate(@RequestBody JSONObject param) {
@@ -341,6 +345,7 @@ public class WorkflowController {
         return ret;
     }
 
+    @ManagementEndpoint(value = CHANGE, enforced = false)
     @PostMapping("/workflow/deactivate")
     @ResponseBody
     public JSONObject deactivate(@RequestBody JSONObject param) {
@@ -498,7 +503,7 @@ public class WorkflowController {
                 JSONObject item = new JSONObject();
                 item.put("roleId", role.roleId());
                 item.put("roleCode", role.roleCode());
-                item.put("managementGroups", JSONArray.from(role.managementGroups()));
+                item.put("managementOperations", JSONArray.from(role.managementOperations()));
                 item.put("canCreateWorkflow", role.canCreateWorkflow());
                 item.put("managementRole", role.managementRole());
                 data.add(item);
@@ -520,6 +525,7 @@ public class WorkflowController {
      * write-only from the product's side. An operator asking what a published revision approved needs
      * this view; it is also what lets the cross-layer graph draw role-to-capability edges.</p>
      */
+    @ManagementEndpoint(value = READ, enforced = false)
     @PostMapping("/workflow/grants")
     @ResponseBody
     public JSONObject grants(@RequestBody(required = false) JSONObject param) {

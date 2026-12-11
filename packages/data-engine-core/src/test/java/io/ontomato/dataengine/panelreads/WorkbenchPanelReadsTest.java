@@ -832,7 +832,7 @@ class WorkbenchPanelReadsTest {
         when(dataPermissions.getDataPermission("u", "d")).thenReturn(permission);
         when(handler.read(same(subject), any())).thenReturn("own facts");
         when(authorization.readObjectRanges(subject, Kind.PANEL, Set.of(Verb.USE)))
-            .thenReturn(Map.of(Verb.USE, new ObjectVisibilityRange(true, "u", Set.of("panel"), false)));
+            .thenReturn(Map.of(Verb.USE, new ObjectVisibilityRange("u", Set.of("panel"), false)));
         when(relationship.read(eq(subject.withLiveDataPermission(permission)), any(), any())).thenAnswer(call ->
             call.<io.ontomato.dataengine.service.ExecutionTarget>getArgument(2).classNames());
         when(customerCreate.read(eq(subject.withLiveDataPermission(permission)), any(), any())).thenAnswer(call ->
@@ -1305,7 +1305,7 @@ class WorkbenchPanelReadsTest {
         when(applications.openPanelEntry("/ontology", null, null, subject)).thenReturn(JSONObject.of(
             "use", REGISTRATION.use(), "framePanelId", "frame", "allowStandalone", false));
         when(authorization.readObjectRanges(subject, Kind.PANEL, Set.of(Verb.USE))).thenReturn(
-            Map.of(Verb.USE, new AuthorizationService.ObjectVisibilityRange(true, "u", Set.of("extra"), false)));
+            Map.of(Verb.USE, new AuthorizationService.ObjectVisibilityRange("u", Set.of("extra"), false)));
         http.perform(request("""
                 {"kind":"open","entry":{"path":"/ontology"},"visibleKinds":[{"kind":"PANEL","verbs":["USE"]}]}
                 """))

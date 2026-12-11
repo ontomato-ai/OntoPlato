@@ -13,10 +13,9 @@ import {
  * Built-in governance member detail panel: full-width detail entry with unsaved-edit guarded back
  * navigation, header quick operations (password reset, API key lifecycle, domain removal), a profile
  * tab, a roles-and-organization tab, and an effective-permissions tab. That last tab opens with the
- * entry access check of this member and then draws what he holds in the six categories the permission
- * pages share — entries, system interfaces, product-layer objects, capability-layer objects, business
- * data, and the work his roles take in workflow steps — one category at a time, each row naming the
- * roles and policies its right comes from.
+ * entry access check of this member and then draws what he holds in the five categories the permission
+ * pages share — entries, interfaces, objects, business data, and the work his roles take in workflow
+ * steps — one category at a time, each row naming the roles and policies its right comes from.
  */
 
 /** The order the permission pages show the categories in; the page opens on the first one. */
@@ -40,7 +39,6 @@ const DISTRIBUTION_RULES = new Set([
   "entry_entitlement",
   "object_entitlement",
   "unrestricted_standalone_actions",
-  "builtin_asset",
 ]);
 const DECISION_REASON_CODES = new Set([
   "ENTRY_FORBIDDEN",

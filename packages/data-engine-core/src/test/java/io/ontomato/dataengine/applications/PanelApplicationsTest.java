@@ -44,6 +44,7 @@ class PanelApplicationsTest {
         when(user.getId()).thenReturn("author"); when(user.getDomainId()).thenReturn("domain");
         when(user.isEnable()).thenReturn(true);
         when(registrant.getCurrentUser()).thenReturn(user);
+        when(access.extendBuiltinDeclaration(anyString(), any())).thenAnswer(call -> call.getArgument(1));
         when(tx.execute(any())).thenAnswer(call -> ((TransactionCallback<?>)call.getArgument(0)).doInTransaction(null));
 
 
@@ -281,7 +282,7 @@ class PanelApplicationsTest {
             JSONObject.of("renderer", "panels", "path", "/ontology"), null, declaration)));
 
         var declared = ArgumentCaptor.forClass(ApplicationCatalog.Declaration.class);
-        verify(access).declare(any(), declared.capture(), eq(true));
+        verify(access).extendBuiltinDeclaration(eq("ontology"), declared.capture());
         assertEquals(false, declared.getValue().includePlatformAgentsInChat());
     }
 
@@ -384,9 +385,6 @@ class PanelApplicationsTest {
         assertEquals("/applications/app-panel-a/schedules-a", savedUse.getString("path"));
         assertEquals("preferred-agent", savedUse.getJSONObject("defaultAgent").getString("id"));
         assertEquals("任务", savedUse.getJSONObject("names").getString("zh-CN"));
-        var declaration = ArgumentCaptor.forClass(ApplicationCatalog.Declaration.class);
-        verify(access).declare(any(), declaration.capture(), eq(true));
-        assertEquals(false, declaration.getValue().includePlatformAgentsInChat());
         var sql = ArgumentCaptor.forClass(String.class);
         var args = ArgumentCaptor.forClass(Object[].class);
         verify(db).update(sql.capture(), args.capture());
@@ -412,7 +410,6 @@ class PanelApplicationsTest {
         publish("app-panel-a", body(List.of(use("schedules-a", null)), false), user);
         verify(db).update(argThat((String sql) -> sql.startsWith("UPDATE sys_application SET entry=")
             && !sql.contains("include_platform_agents_in_chat")), any(Object[].class));
-        verify(access, never()).declare(any(), any(), anyBoolean());
         verify(access, never()).initialOpenEntries(any(), anySet(), anyList());
     }
 

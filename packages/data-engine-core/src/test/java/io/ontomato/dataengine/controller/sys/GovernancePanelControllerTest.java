@@ -123,8 +123,8 @@ class GovernancePanelControllerTest {
                     .content("""
                             {
                               "id": "p1",
-                              "values": {"managementGroups": {"authorization": "READ"}},
-                              "submittedFields": ["/managementGroups"]
+                              "values": {"managementOperations": ["authorization.policies.read"]},
+                              "submittedFields": ["/managementOperations"]
                             }
                             """))
                     .andExpect(status().isOk())
@@ -203,13 +203,13 @@ class GovernancePanelControllerTest {
     }
 
     @Test
-    void memberApiKeyManagementFollowsMemberApiKeysGroupAcrossPanelAndDirectEndpoints() throws Exception {
+    void memberApiKeysRequireTheirOperationsAcrossPanelAndDirectEndpoints() throws Exception {
         User caller = mock(User.class);
         when(caller.getId()).thenReturn("u-operator");
         when(caller.getDomainId()).thenReturn("d1");
         when(caller.isEnable()).thenReturn(true);
 
-        var granted = new AtomicReference<Map<String, ManagementOperations.Access>>(Map.of());
+        var granted = new AtomicReference<Set<String>>(Set.of());
         var identity = mock(SaTokenIdentityService.class);
         when(identity.getCurrentUser()).thenReturn(caller);
         when(identity.workbenchSubjectId(caller)).thenReturn("u-operator");
@@ -220,7 +220,7 @@ class GovernancePanelControllerTest {
         var store = mock(JdbcAuthorizationStore.class);
         when(store.policies("d1", Set.of("r-operator"))).thenReturn(List.of(
                 new PolicyRef("r-operator", "p-mgmt", PolicyKind.MANAGEMENT)));
-        when(store.managementGroups("d1", Set.of("p-mgmt"))).thenAnswer(invocation -> granted.get());
+        when(store.managementOperations("d1", Set.of("p-mgmt"))).thenAnswer(invocation -> granted.get());
         var authorization = new AuthorizationService(subjects, store, operations,
                 mock(MemberCapabilityGrantLookup.class), mock(UserPermissionSvc.class));
         var access = new ManagementRequestAccess(identity, authorization, operations);
@@ -282,10 +282,8 @@ class GovernancePanelControllerTest {
             current.when(SystemUtils::getCurUser).thenReturn(caller);
             session.when(SaTokenSession::isInteractiveLogin).thenReturn(true);
 
-            // Non-admin with members:READ + member-api-keys:CHANGE can inspect, batch-issue, and revoke on both paths.
-            granted.set(Map.of(
-                    "members", ManagementOperations.Access.READ,
-                    "member-api-keys", ManagementOperations.Access.CHANGE));
+            granted.set(Set.of(UserController.Operations.API_KEYS_INSPECT,
+                    UserController.Operations.API_KEYS_ISSUE_BATCH, UserController.Operations.API_KEY_REVOKE));
             mvc.perform(post("/panel/governance/users/api-key/batch/inspect")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("""
@@ -357,9 +355,9 @@ class GovernancePanelControllerTest {
             verify(userSvc, times(2)).issueApiKeyBatch(List.of("u-target"), false, "d1");
             verify(userSvc, times(2)).revokeApiKeys("u-target", "d1");
 
-            // Non-admin with members:CHANGE only (without member-api-keys) is rejected on both panel and direct paths.
+            // Member maintenance alone does not authorize API-key operations.
             session.when(SaTokenSession::isInteractiveLogin).thenReturn(true);
-            granted.set(Map.of("members", ManagementOperations.Access.CHANGE));
+            granted.set(Set.of("members.add", "members.save"));
             mvc.perform(post("/panel/governance/users/issue-api-key-batch")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("""

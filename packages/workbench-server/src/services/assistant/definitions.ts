@@ -262,8 +262,8 @@ export async function validateAgentDefinition(
   credentials: AssistantCredentials,
 ) {
   const old = "id" in draft.target ? await readAgentDefinitionRow(draft.target.id, owner) : null;
+  await requireAgentCreation(credentials);
   if (old) await requireAgent(old, "EDIT", credentials);
-  else await requireAgentCreation(credentials);
   await checkedDefinition(draft.form, owner, credentials, old?.execution_user_id ?? null, old?.skills ?? [], undefined, old?.delegation_targets ?? null);
 }
 export async function saveAgentDefinition(
@@ -304,6 +304,7 @@ export async function saveAgentDefinitionSnapshot(
   selection?: AgentDefinitionSkillSelection,
 ) {
   const locale = credentials.locale;
+  await requireAgentCreation(credentials);
   return withDomainSkills(owner.domainId, async () => {
     const access = selection ?? { credentials, view: await readAssistantSkillView(owner.domainId, credentials) };
     const agent = await readAgentDefinitionRow(id, owner);

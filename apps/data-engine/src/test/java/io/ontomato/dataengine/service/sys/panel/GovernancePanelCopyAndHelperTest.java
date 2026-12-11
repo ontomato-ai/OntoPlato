@@ -95,7 +95,7 @@ class GovernancePanelCopyAndHelperTest {
     }
 
     @Test
-    void effectiveManagementGroupRowsResolveTheirFieldLabelsInEveryLocale() {
+    void effectiveManagementOperationRowsResolveTheirFieldLabelsInEveryLocale() {
         var users = mock(SysUserDao.class);
         var memberships = mock(SysDomainMembershipDao.class);
         var policies = mock(AuthorizationPolicies.class);
@@ -108,35 +108,35 @@ class GovernancePanelCopyAndHelperTest {
         user.setActive(1);
         when(users.getById("u1")).thenReturn(user);
         when(memberships.queryList(any())).thenReturn(List.of(new SysDomainMembership()));
-        var group = new ManagementOperations.Group(
-                "authorization",
-                List.of(ManagementOperations.Access.READ, ManagementOperations.Access.CHANGE),
-                List.of(
-                        new ManagementOperations.Operation(AuthorizationPolicies.READ, "Read policies", ManagementOperations.Access.READ),
-                        new ManagementOperations.Operation(AuthorizationPolicies.CHANGE, "Change policies", ManagementOperations.Access.CHANGE)));
-        when(policies.managementGroups()).thenReturn(List.of(group));
+        when(policies.managementOperationCatalog(any())).thenAnswer(call -> {
+            GovernancePanelCopy copy = call.getArgument(0);
+            var operation = new AuthorizationPolicies.ManagementOperationItem(AuthorizationPolicies.READ,
+                    copy.get("policy.op." + AuthorizationPolicies.READ), ManagementOperations.Access.READ,
+                    copy.get("policy.access.read"), List.of());
+            return new AuthorizationPolicies.ManagementOperationCatalog(List.of(
+                    new AuthorizationPolicies.ManagementGroupItem("authorization",
+                            copy.get("policy.opGroup.authorization"), null, List.of(operation))));
+        });
         when(policies.subjectPolicyGrants("d1", "u1")).thenReturn(new AuthorizationPolicies.SubjectPolicyGrants(
-                List.of(new io.ontomato.dataengine.service.authorization.AuthorizationTypes.ManagementGroupGrant(
-                        "authorization", ManagementOperations.Access.READ)),
-                List.of()));
+                List.of(AuthorizationPolicies.READ), List.of()));
 
         for (String tag : SUPPORTED_LOCALES) {
             var copy = GovernancePanelCopy.of(tag);
             var rows = service.effectiveManagementGroups("d1", "u1", copy);
             assertEquals(1, rows.size(), tag);
             var row = rows.getFirst();
-            assertEquals("authorization", row.getString("primaryKey"), tag);
+            assertEquals(AuthorizationPolicies.READ, row.getString("primaryKey"), tag);
             assertEquals(JSONObject.of(
-                    "id", "authorization",
-                    "name", copy.get("policy.opGroup.authorization"),
+                    "id", AuthorizationPolicies.READ,
+                    "name", copy.get("policy.op." + AuthorizationPolicies.READ),
                     "access", copy.get("policy.access.read"),
-                    "operationCount", 2),
+                    "group", copy.get("policy.opGroup.authorization")),
                     row.getJSONObject("fields"), tag);
             assertEquals(Map.of(
                     "id", copy.get("user.effective.field.id"),
                     "name", copy.get("user.effective.field.name"),
                     "access", copy.get("user.effective.field.access"),
-                    "operationCount", copy.get("user.effective.field.operationCount")),
+                    "group", copy.get("user.effective.field.group")),
                     row.get("fieldLabels"), tag);
         }
     }
@@ -185,7 +185,7 @@ class GovernancePanelCopyAndHelperTest {
         for (var endpoint : endpoints) {
             var operation = AnnotatedElementUtils.findMergedAnnotation(endpoint, ManagementEndpoint.class);
             assertNotNull(operation, () -> "Missing management operation for " + endpoint.getName());
-            assertFalse(operation.value().isBlank(), () -> "Empty management operation for " + endpoint.getName());
+            assertFalse(operation.value().length == 0, () -> "Empty management operation for " + endpoint.getName());
         }
     }
 

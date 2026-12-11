@@ -60,6 +60,7 @@ describe("applicationPanelWrite special panel operations", () => {
   });
 
   it("completes an identity-only save directly from /prepare without local validation or /commit", async () => {
+    expect(saveOperation.managementPermissions).toEqual(["applications.save"]);
     mocks.request.mockResolvedValueOnce(Response.json({
       kind: "completed",
       receipt: { kind: "success", data: { id: "app-orders" } },

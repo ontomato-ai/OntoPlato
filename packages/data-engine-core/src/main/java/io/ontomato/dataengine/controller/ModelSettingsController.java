@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
+import io.ontomato.dataengine.service.authorization.ObjectSave;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
@@ -10,7 +12,6 @@ import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
-import io.ontomato.dataengine.service.authorization.AuthorizationService.Create;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.ObjectAccess;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.DefinitionState;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
@@ -95,6 +96,7 @@ public class ModelSettingsController {
 
   private JSONObject success(Object data) { return JSONObject.of("success", true, "data", data); }
 
+  @ManagementEndpoint(value = READ, enforced = false)
   @GetMapping("/model-settings")
   @Owned
   public Object read() throws Exception {
@@ -172,12 +174,14 @@ public class ModelSettingsController {
     });
   }
 
+  @ManagementEndpoint(value = DISCOVER, enforced = false)
   @PostMapping("/model-settings/discover")
   @Owned
   public Object discover(@RequestBody JSONObject body) throws Exception {
     return success(runtime.json(management.require(DISCOVER).getDomainId(), "model-discovery", "/v1/models/discover", "POST", body, null));
   }
 
+  @ManagementEndpoint(value = CHANGE, enforced = false)
   @PostMapping("/model-settings/save")
   @Owned
   public Object save(@RequestBody JSONObject body) throws Exception {
@@ -198,6 +202,7 @@ public class ModelSettingsController {
     return runtime.json(domain, "model-options", "/v1/models/options", "GET", null, null);
   }
 
+  @ManagementEndpoint(value = TEST, enforced = false)
   @PostMapping("/model-settings/test")
   @Owned
   public DeferredResult<Object> test(@RequestBody JSONObject body) {
@@ -216,6 +221,7 @@ public class ModelSettingsController {
     return result;
   }
 
+  @ManagementEndpoint(value = AGENTS_READ, enforced = false)
   @GetMapping("/ontology/ai/agent-models")
   @Owned
   public Object agents(HttpServletRequest request) {
@@ -340,7 +346,7 @@ public class ModelSettingsController {
   WorkbenchPanelRead agentDefinitionPanelCreateForm(AuthorizationService authorization, AuthorizationPolicies policies,
       AgentExecutionSettings execution, ChatModelChoices choices) {
     return new WorkbenchPanelRead("platform:AgentDefinition", "createForm", (subject, parameters) -> {
-      var create = authorization.decide(subject, new Create(Kind.AGENT));
+      var create = authorization.decide(subject, ObjectSave.request(Kind.AGENT));
       if (!create.allowed()) throw new AgentHttpException(403, create.code(), create.reason());
       var copy = GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag());
       var facts = JSONObject.of("canSetExecutionUser", subject.roles().administrator(),
@@ -439,6 +445,7 @@ public class ModelSettingsController {
     return new AgentDefinitionFacts(target, new OwnerFacts((String) ownerId, DefinitionState.PUBLISHED));
   }
 
+  @ManagementEndpoint(value = AGENTS_READ, enforced = false)
   @GetMapping("/ontology/ai/agent-models/{id}")
   @Owned
   public Object agent(@PathVariable String id, HttpServletRequest request) {
@@ -450,6 +457,7 @@ public class ModelSettingsController {
     return success(readVisibleRetriever(subject));
   }
 
+  @ManagementEndpoint(value = AGENTS_CHANGE, enforced = false)
   @PutMapping("/ontology/ai/agent-models/{id}")
   @Owned
   public Object agent(@PathVariable String id, @RequestBody JSONObject body, HttpServletRequest request) throws Exception {

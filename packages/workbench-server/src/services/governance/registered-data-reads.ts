@@ -60,7 +60,7 @@ export const governanceDataReadRegistrations: RegisteredDataReadRegistration[] =
     type: PERMISSION_POLICY, name: "objectGrantCandidates",
     parameters: withPrimaryKey(selection, {
       ...params,
-      workbenchCatalog: await loadPolicyWorkbenchCatalog(owner.domainId, credentials.locale),
+      workbenchCatalog: await loadPolicyWorkbenchCatalog(owner.domainId, credentials.locale, true),
     }),
   })),
   {
@@ -74,7 +74,7 @@ export const governanceDataReadRegistrations: RegisteredDataReadRegistration[] =
             parameters: withPrimaryKey(selection, {
               ...params,
               workbenchCatalog: await cache.read("governance-workbench-catalog",
-                () => loadPolicyWorkbenchCatalog(owner.domainId, credentials.locale)),
+                () => loadPolicyWorkbenchCatalog(owner.domainId, credentials.locale, true)),
             }),
           },
         }],

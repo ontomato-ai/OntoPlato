@@ -14,9 +14,6 @@ export interface WorkbenchDomainTableSpec {
 /**
  * Single source of truth for every workbench-server table's domain ownership.
  * Ordered child-before-parent for foreign-key-safe deletion in one transaction.
- * Note: product_panel_entry_dependencies and product_bound_entry_panel_dependencies store
- * global built-in rows under domain_id = ''; deleting WHERE domain_id = $1 with a validated
- * non-empty domainId preserves those built-in rows.
  */
 export const WORKBENCH_DOMAIN_TABLES: readonly WorkbenchDomainTableSpec[] = [
   {
@@ -50,14 +47,6 @@ export const WORKBENCH_DOMAIN_TABLES: readonly WorkbenchDomainTableSpec[] = [
   },
   { table: "product_home", deleteSql: (t) => `DELETE FROM ${t("product_home")} WHERE domain_id=$1` },
   { table: "product_user_overlays", deleteSql: (t) => `DELETE FROM ${t("product_user_overlays")} WHERE domain_id=$1` },
-  {
-    table: "product_panel_entry_dependencies",
-    deleteSql: (t) => `DELETE FROM ${t("product_panel_entry_dependencies")} WHERE domain_id=$1`,
-  },
-  {
-    table: "product_bound_entry_panel_dependencies",
-    deleteSql: (t) => `DELETE FROM ${t("product_bound_entry_panel_dependencies")} WHERE domain_id=$1`,
-  },
   { table: "panel_operation_intents", deleteSql: (t) => `DELETE FROM ${t("panel_operation_intents")} WHERE domain_id=$1` },
   {
     table: "panel_operation_settings",

@@ -5,7 +5,6 @@ import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.sys.ApplicationRegistry;
 import io.ontomato.dataengine.service.sys.UserSvc;
 import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
-import io.ontomato.dataengine.service.authorization.ApplicationEntryPolicies;
 import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.EntryContentCandidates;
@@ -31,15 +30,13 @@ public class ApplicationAccess {
 
     private final UserSvc users;
     private final ApplicationRegistry registry;
-    private final ApplicationEntryPolicies entryPolicies;
     private final JdbcAuthorizationStore authorizationStore;
     private final AuthorizationPolicies policies;
 
     public ApplicationAccess(UserSvc users, ApplicationRegistry registry,
-            ApplicationEntryPolicies entryPolicies, JdbcAuthorizationStore authorizationStore, AuthorizationPolicies policies) {
+            JdbcAuthorizationStore authorizationStore, AuthorizationPolicies policies) {
         this.users = users;
         this.registry = registry;
-        this.entryPolicies = entryPolicies;
         this.authorizationStore = authorizationStore;
         this.policies = policies;
     }
@@ -52,16 +49,9 @@ public class ApplicationAccess {
         return keyed != null && keyed.isEnable() ? keyed : null;
     }
 
-    public List<ApplicationPanelUse> builtinEntries(String applicationId) {
-        return registry.builtinEntries(applicationId);
-    }
-
-    public void declare(JSONObject app, ApplicationCatalog.Declaration declaration, boolean created) {
-        var domainId = app.getString("domainId");
-        var applicationId = app.getString("id");
-        if (domainId == null) {
-            registry.applyBuiltinPresentation(applicationId);
-        }
+    public ApplicationCatalog.Declaration extendBuiltinDeclaration(String applicationId,
+            ApplicationCatalog.Declaration declaration) {
+        return registry.extendBuiltinDeclaration(applicationId, declaration);
     }
 
     public void retire(JSONObject app) {
@@ -75,7 +65,7 @@ public class ApplicationAccess {
     }
 
     public void retireEntries(String domainId, Set<String> targetKeys) {
-        entryPolicies.retireEntries(domainId, targetKeys);
+        authorizationStore.retireEntries(domainId, targetKeys);
     }
 
     public boolean canReadPolicies(SubjectContext subject) {

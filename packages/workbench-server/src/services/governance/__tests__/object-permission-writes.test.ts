@@ -52,22 +52,28 @@ describe("governanceCompositeWriteOperations permissionPolicies.changeObjectPerm
     throw new Error("Expected untargeted action operation");
   }
 
-  it("refuses fixed-distribution platform panels without calling Java authorization", async () => {
+  it("sends a built-in panel USE grant to the Java policy owner", async () => {
+    const id = "builtin-product-panel";
     vi.mocked(loadCurrentProduct).mockResolvedValueOnce({
       domainId: null,
       ownerId: null,
       definition: { name: "Builtin Panel" },
     } as never);
+    const grant = { kind: "PANEL", id, action: "setPolicyGrant", policyId: "pol-1", level: "USE" };
+    vi.mocked(backendPost).mockResolvedValueOnce({
+      text: JSON.stringify({ kind: "PANEL", id, action: grant.action, policyId: grant.policyId, changed: true }),
+    } as never);
 
-    await expect(
-      operation.execute(host, null, {
-        kind: "PANEL",
-        id: "builtin-panel",
-        action: "setDomainWide",
-        enabled: true,
-      }, "intent-1"),
-    ).resolves.toMatchObject({ kind: "refusal", code: "OBJECT_PERMISSION_CHANGE_REFUSED" });
-    expect(backendPost).not.toHaveBeenCalled();
+    await expect(operation.execute(host, null, grant, "intent-1")).resolves.toMatchObject({
+      kind: "success",
+      data: { id, changed: true },
+    });
+    expect(backendPost).toHaveBeenCalledWith(
+      "permissionPolicies.changeObjectPermission",
+      expect.stringContaining("/authorization/objects/change"),
+      { ...grant, ownerFacts: { ownerId: null, state: "PUBLISHED" } },
+      expect.any(Object),
+    );
   });
 
   it("refuses missing or cross-domain agents without calling Java authorization", async () => {
@@ -85,7 +91,7 @@ describe("governanceCompositeWriteOperations permissionPolicies.changeObjectPerm
     expect(backendPost).not.toHaveBeenCalled();
   });
 
-  it("attaches resolved ownerFacts and fixedDistribution=false for valid domain panels", async () => {
+  it("attaches resolved ownerFacts for valid domain panels", async () => {
     vi.mocked(loadCurrentProduct).mockResolvedValueOnce({
       domainId: "domain-a",
       ownerId: "author-1",
@@ -126,7 +132,6 @@ describe("governanceCompositeWriteOperations permissionPolicies.changeObjectPerm
         kind: "PANEL",
         id: "panel-sales",
         ownerFacts: { ownerId: "author-1", state: "PUBLISHED" },
-        fixedDistribution: false,
       }),
       expect.any(Object),
     );

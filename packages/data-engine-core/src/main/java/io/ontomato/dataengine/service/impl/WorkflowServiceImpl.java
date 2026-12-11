@@ -36,7 +36,6 @@ import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
 import io.ontomato.dataengine.service.sys.impl.MemberWorkflowGrantSink;
 import io.ontomato.dataengine.service.WorkflowService;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
-import io.ontomato.dataengine.service.authorization.AuthorizationService.Create;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
@@ -102,8 +101,8 @@ public class WorkflowServiceImpl implements WorkflowService {
         Workflow previous = workflow.getId() == null ? null
                 : workflows.queryByIdForUpdate(workflow.getId(), workflow.getDomainId());
         var subject = definitions.current();
-        definitions.require(subject, previous == null ? new Create(Kind.WORKFLOW)
-                : CapabilityDefinitions.access(previous, Verb.EDIT));
+        definitions.requireSave(subject, Kind.WORKFLOW,
+                previous == null ? null : CapabilityDefinitions.access(previous, Verb.EDIT));
         validate(workflow, workflow.getDomainId(), false);
         return previous == null ? workflows.insertDraft(workflow) : workflows.updateDraft(workflow);
     }

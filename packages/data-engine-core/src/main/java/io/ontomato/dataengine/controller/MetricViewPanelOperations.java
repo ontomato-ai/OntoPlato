@@ -46,6 +46,7 @@ public final class MetricViewPanelOperations {
         saveInput.getJSONObject("properties").putAll(of("publicationAccess", publicationAccess(), "explanationRef", key()));
         var save = operation(TYPE + ".save", "save", "form.save", "write", false, draft, saveInput, saved)
                 .fluentPut("create", true)
+                .fluentPut("requiredManagement", io.ontomato.dataengine.service.authorization.ObjectSave.METRIC)
                 .fluentPut("trimInput", List.of("/publicationAccess/policyId"))
                 .fluentPut("request", of("path", SAVE_PATH, "body", "call", "response", "ownerReceipt"))
                 .fluentPut("result", of("objects", List.of(savedId), "objectTypes", related));
@@ -91,7 +92,7 @@ public final class MetricViewPanelOperations {
     private static JSONObject operation(String id, String name, String kind, String effect, boolean batch,
                                         JSONObject target, JSONObject input, JSONObject result) {
         return of("id", id, "objectType", TYPE, "labelKey", COPY + "operations." + name, "kind", kind,
-                "effect", effect, "batch", batch, "target", target, "permission", List.of(),
+                "effect", effect, "batch", batch, "target", target, "requiredManagement", List.of(),
                 "inputSchema", input, "resultSchema", result);
     }
 

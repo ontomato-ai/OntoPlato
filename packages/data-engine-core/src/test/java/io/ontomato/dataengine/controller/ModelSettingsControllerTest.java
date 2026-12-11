@@ -199,7 +199,7 @@ class ModelSettingsControllerTest {
     modelOptions();
     var roles = new RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), true);
     var admin = new SubjectContext(viewer, roles, Map.of(), Set.of(), Set.of());
-    var createGate = new Create(Kind.AGENT);
+    var createGate = io.ontomato.dataengine.service.authorization.ObjectSave.request(Kind.AGENT);
     var policies = mock(io.ontomato.dataengine.service.authorization.AuthorizationPolicies.class);
     var create = controller.agentDefinitionPanelCreateForm(authorization, policies, mock(AgentExecutionSettings.class), choices);
     when(authorization.decide(admin, createGate)).thenReturn(new Decision(true, null, null))
@@ -259,7 +259,7 @@ class ModelSettingsControllerTest {
     var admin = new SubjectContext(viewer, roles, Map.of(), Set.of(), Set.of());
     var executions = mock(AgentExecutionIdentity.class);
     var settings = new AgentExecutionSettings(executions, null, null);
-    when(authorization.decide(admin, new Create(Kind.AGENT))).thenReturn(new Decision(true, null, null));
+    when(authorization.decide(admin, io.ontomato.dataengine.service.authorization.ObjectSave.request(Kind.AGENT))).thenReturn(new Decision(true, null, null));
     when(executions.requireTarget("verified-domain", "invalid"))
         .thenThrow(new AgentHttpException(403, "EXECUTION_USER_INVALID", "Member no longer active"));
     var read = controller.agentDefinitionPanelCreateForm(authorization,

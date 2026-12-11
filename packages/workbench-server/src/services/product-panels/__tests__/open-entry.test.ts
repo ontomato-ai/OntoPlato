@@ -27,7 +27,7 @@ const entry = {
   applicationId: "app-test", use, framePanelId: "frame", allowStandalone: false,
   menu: { groups: [], panelUses: [use], singleEntry: false },
 };
-const range = (objectIds: string[]) => ({ USE: { fixed: false, authorId: null, objectIds, all: false } });
+const range = (objectIds: string[]) => ({ USE: { authorId: null, objectIds, all: false } });
 const visibility = { PROJECTION: range(["shared"]), COMPONENT: range([]) };
 
 beforeEach(() => {

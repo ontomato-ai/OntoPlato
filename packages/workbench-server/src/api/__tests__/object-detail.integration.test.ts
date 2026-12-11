@@ -21,7 +21,6 @@ import { transaction } from "../../infrastructure/postgres-transaction";
 import { HttpError } from "../../utils/errors";
 import { classesUsingDetailPanel, resolveObjectDetail } from "../../services/product-panels/object-detail";
 import { clearObjectDetail, setObjectDetail } from "../../services/product-panels/object-detail-write";
-import { compileRegisteredPanelRoots } from "../../services/product-panels/entry-dependency-store";
 
 const state = vi.hoisted(() => ({
   pool: undefined as pg.Pool | undefined,
@@ -105,7 +104,6 @@ beforeEach(async () => {
   state.requireGrant.mockReset();
   state.requireGrant.mockResolvedValue(undefined);
   fakeStorage.clear();
-  await state.pool!.query(`TRUNCATE "${state.schema}".product_panel_entry_dependencies`);
 });
 
 async function addPanel(id: string, definition: Record<string, unknown> = panel) {
@@ -117,7 +115,6 @@ async function mapClass(className: string, panelId: string, domainId = owner.dom
 }
 
 async function mapInstalledClass(className: string, panelId: string) {
-  await transaction(client => compileRegisteredPanelRoots(client, owner.domainId, [panelId]));
   await mapClass(className, panelId);
 }
 

@@ -39,7 +39,6 @@ const state = vi.hoisted(() => ({
   schema: "",
   use: ["one", "two", "catalogue-panel", "catalogue-data"],
   edit: ["one", "catalogue-data"],
-  fixed: false,
   editAuthorId: null as string | null,
 }));
 vi.mock("../../infrastructure/postgres", () => ({
@@ -193,8 +192,10 @@ beforeAll(async () => {
   });
   mountCurrentProductDecisions(app, {
     prefix: "/java", token: "governance", domain: owner.domainId,
+    kinds: ["PANEL", "PROJECTION", "COMPONENT"],
     allow: ({ target, verb }, caller) => [viewer.token, "executor"].includes(caller ?? "") &&
-      (verb === "USE" ? state.use : state.edit).includes(target.id),
+      (target.kind === "COMPONENT" ? verb === "USE" && target.id === "@ontomato/sdk:PanelData"
+        : (verb === "USE" ? state.use : state.edit).includes(target.id)),
   });
   app.post("/java/authorization/objects/read-ranges", (req, res) => {
     expect(req.header("X-Ontomato-Query-Service-Token")).toBe("governance");
@@ -202,7 +203,6 @@ beforeAll(async () => {
     expect(["PANEL", "PROJECTION"]).toContain(req.body.kind);
     const { verbs } = req.body as { verbs: ("USE" | "VIEW" | "EDIT")[] };
     res.json({ ranges: Object.fromEntries(verbs.map(verb => [verb, {
-      fixed: verb !== "EDIT" && state.fixed,
       authorId: verb === "USE" ? null : state.editAuthorId,
       objectIds: verb === "VIEW" ? [...new Set([...state.use, ...state.edit])] : verb === "USE" ? state.use : state.edit,
       all: false,
@@ -219,34 +219,30 @@ beforeAll(async () => {
       kind: "PANEL" | "PROJECTION";
       id: string;
       name?: string;
-      fixedDistribution?: boolean;
     }>;
     res.json({
       items: items.map(item => {
         const shared = item.id === "one";
         const canEdit = state.edit.includes(item.id);
         const canUse = state.use.includes(item.id) || canEdit;
-        const fixed = Boolean(item.fixedDistribution);
         return {
           kind: item.kind,
           kindLabel: item.kind === "PROJECTION" ? "Projection" : "Panel",
           id: item.id,
           name: item.name ?? item.id,
-          fixedDistribution: fixed,
           domainWide: {
-            supported: !fixed,
-            enabled: !fixed && shared,
-            fixedDistribution: fixed,
-            level: !fixed && shared ? "USE" : null,
-            levelLabel: !fixed && shared ? "Use" : null,
+            supported: true,
+            enabled: shared,
+            level: shared ? "USE" : null,
+            levelLabel: shared ? "Use" : null,
             scope: null,
             scopeLabel: null,
-            statusLabel: fixed ? "Platform built-in (fixed)" : shared ? "Use" : "Not open",
+            statusLabel: shared ? "Use" : "Not open",
           },
           myPermission: {
-            hasAccess: fixed || canUse || canEdit,
-            level: canEdit ? "EDIT" : (fixed || canUse) ? "USE" : null,
-            levelLabel: canEdit ? "Edit" : (fixed || canUse) ? "Use" : "None",
+            hasAccess: canUse,
+            level: canEdit ? "EDIT" : canUse ? "USE" : null,
+            levelLabel: canEdit ? "Edit" : canUse ? "Use" : "None",
             executeScopes: null,
             edit: null,
           },
@@ -256,12 +252,11 @@ beforeAll(async () => {
   });
   app.post("/java/authorization/objects/detail", (req, res) => {
     expect(req.header("tk")).toBe(viewer.token);
-    const { kind, id, name, ownerFacts, fixedDistribution } = req.body as {
+    const { kind, id, name, ownerFacts } = req.body as {
       kind: "PANEL" | "PROJECTION";
       id: string;
       name?: string;
       ownerFacts: { ownerId: string | null; state: string };
-      fixedDistribution?: boolean;
     };
     expect(ownerFacts.state).toBe("PUBLISHED");
     if (!state.edit.includes(id)) {
@@ -276,14 +271,12 @@ beforeAll(async () => {
       id,
       name: name ?? id,
       canManage: true,
-      fixedDistribution: Boolean(fixedDistribution),
       kindDescriptor: {
         kind,
         label: kindLabel,
         levels: [{ id: "USE", label: "Use" }, { id: "EDIT", label: "Edit" }],
         action: false,
         supportsDomainWide: true,
-        creatable: true,
       },
       scopes: [],
       labels: {},
@@ -299,7 +292,6 @@ beforeAll(async () => {
         hint: null,
       },
       authorRow: null,
-      platformBuiltinRow: null,
       policies: [{
         policyId: "editors",
         policyName: "Editors",
@@ -333,6 +325,11 @@ beforeAll(async () => {
       grantsByPolicy: {},
       restrictionsByPolicy: {},
     });
+  });
+  app.post("/java/platform/applications/service/entry-dependencies", (req, res) => {
+    expect(req.header("X-Ontomato-Query-Service-Token")).toBe("governance");
+    expect(req.body).toEqual({ domainId: owner.domainId, entryKeys: [] });
+    res.json({ success: true, data: { entries: [] } });
   });
   app.post("/java/platform/applications/catalogue/form", (req, res) => {
     const draft = req.body.section === "create";
@@ -503,9 +500,8 @@ it("reports an unreadable panel beside healthy results without losing its stored
   });
   state.use.push(id);
   try {
-    const { registerBuiltinProducts, installRegisteredPanelDependencies } = await import("../../services/product-panels/builtin-products");
+    const { registerBuiltinProducts } = await import("../../services/product-panels/builtin-products");
     await registerBuiltinProducts();
-    await installRegisteredPanelDependencies();
     const response = await fetch(`${base}/api/product-panels?q=directory&sort=name&limit=1`);
     expect(response.status).toBe(200);
     const first = await response.json();
@@ -789,9 +785,9 @@ it("filters panel templates in PostgreSQL before scanning cursor pages", async (
   expect(second.nextCursor).toBeUndefined();
 });
 
-it("merges fixed and current-domain management rows while the picker uses only USE", async () => {
+it("lists granted built-in and domain panels while the picker uses only USE", async () => {
   const { listCurrentProducts } = await import("../../services/product-panels/catalog");
-  const fixed = "builtin-product-range-panel";
+  const builtin = "builtin-product-range-panel";
   const authored = "range-author-panel";
   const used = "range-reader-panel";
   const editGrant = "range-editor-panel";
@@ -803,7 +799,7 @@ it("merges fixed and current-domain management rows while the picker uses only U
   const nextProjections = new Map<string, BuiltinProductProjectionInput>(
     [...previousRegistry.projections.entries()].map(([projId, row]) => [projId, row.definition as unknown as BuiltinProductProjectionInput]),
   );
-  nextPanels.set(fixed, { ...definition("Range check A"), visibility: "platform" } as unknown as BuiltinProductPanelInput);
+  nextPanels.set(builtin, { ...definition("Range check A"), visibility: "platform" } as unknown as BuiltinProductPanelInput);
   setBuiltinProductsRegistry(nextPanels, nextProjections, previousRegistry.loadedAt ?? new Date());
   const seededPanels: Array<[string, string, string, string]> = [
     [owner.domainId, authored, owner.userId, "Range check A"],
@@ -822,19 +818,18 @@ it("merges fixed and current-domain management rows while the picker uses only U
     expect(await listCurrentProducts(owner, viewer, "panel", { ...input, limit: 10 })).toMatchObject({
       items: [{ id: authored }, { id: used }, { id: editGrant }], total: 3,
     });
-    state.fixed = true;
+    state.use.push(builtin);
     const first = await listCurrentProducts(owner, viewer, "panel", input);
-    expect(first).toMatchObject({ items: [{ id: fixed, editable: false }], total: 4, nextCursor: expect.any(String) });
+    expect(first).toMatchObject({ items: [{ id: builtin, editable: false }], total: 4, nextCursor: expect.any(String) });
     expect(await listCurrentProducts(owner, viewer, "panel", { ...input, limit: 10, cursor: first.nextCursor! })).toMatchObject({
       items: [{ id: authored, editable: true }, { id: used, editable: false }, { id: editGrant, editable: true }], total: 4,
     });
     const picker = await createProductPanelReadAdapter(owner, viewer).options(input.q);
     expect(picker.total).toBe(2);
-    expect(picker.options.map(option => option.primaryKey).sort()).toEqual([fixed, used]);
+    expect(picker.options.map(option => option.primaryKey).sort()).toEqual([builtin, used]);
   } finally {
-    state.fixed = false;
+    state.use = state.use.filter(id => id !== builtin && id !== used);
     state.editAuthorId = null;
-    state.use.pop();
     state.edit.pop();
     if (previousRegistry.loaded) {
       const restoredPanels = new Map<string, BuiltinProductPanelInput>(
@@ -935,79 +930,4 @@ it("filters projections in PostgreSQL by componentId and bound objectType before
   expect(facets.objectTypes).toEqual(expect.arrayContaining([TRIGGER, "Student"]));
   expect(facets.componentIds).not.toContain("@ontomato/sdk:HiddenFixture");
   expect(facets.objectTypes).not.toContain("HiddenFixture");
-});
-
-it("completes startup when a registered panel references a deleted projection, installs sibling dependencies, and refuses opening the broken panel", async () => {
-  const brokenId = "broken-startup-panel";
-  const missingProjection = "builtin-product-deleted-projection";
-  fakeStorage.seed({
-    domainId: owner.domainId,
-    kind: "PANEL",
-    id: brokenId,
-    ownerId: owner.userId,
-    definition: {
-      name: "Broken startup panel", description: "", visibility: "domain",
-      content: { ...content, html: '<div id="app"><projection slot="missing"></projection></div>' },
-      manifest: {
-        state: {},
-        members: { missing: { target: { projectionId: missingProjection } } },
-      },
-    },
-  });
-  await state.pool!.query(`INSERT INTO "${state.schema}".product_panel_entry_dependencies (domain_id,panel_id,dependencies)
-    VALUES ($1,$2,$3::jsonb)`, [owner.domainId, brokenId, JSON.stringify([
-    { objectType: "PANEL", objectKey: brokenId, verb: "USE" },
-    { objectType: "PROJECTION", objectKey: missingProjection, verb: "USE" },
-  ])]);
-  await state.pool!.query(`DELETE FROM "${state.schema}".product_panel_entry_dependencies WHERE domain_id=$1 AND panel_id='catalogue-panel'`, [owner.domainId]);
-  state.use.push(brokenId);
-  extraDependencyEntries.push({
-    entryId: `${applicationId}/broken-startup`,
-    domainId: owner.domainId,
-    roots: { panelIds: [brokenId], agentIds: [] },
-  });
-  try {
-    const { installRegisteredPanelDependencies } = await import("../../services/product-panels/builtin-products");
-    await expect(installRegisteredPanelDependencies()).resolves.toBeUndefined();
-
-    const { rows: brokenDeps } = await state.pool!.query(
-      `SELECT panel_id FROM "${state.schema}".product_panel_entry_dependencies WHERE domain_id=$1 AND panel_id=$2`,
-      [owner.domainId, brokenId],
-    );
-    expect(brokenDeps).toEqual([]);
-
-    const { rows: healthyDeps } = await state.pool!.query<{ dependencies: Array<{ objectType: string; objectKey: string }> }>(
-      `SELECT dependencies FROM "${state.schema}".product_panel_entry_dependencies WHERE domain_id=$1 AND panel_id='catalogue-panel'`,
-      [owner.domainId],
-    );
-    expect(healthyDeps).toHaveLength(1);
-    expect(healthyDeps[0]!.dependencies).toEqual(expect.arrayContaining([
-      expect.objectContaining({ objectType: "PANEL", objectKey: "catalogue-panel" }),
-      expect.objectContaining({ objectType: "PROJECTION", objectKey: "catalogue-data" }),
-    ]));
-
-    const brokenSnapshot = await fetch(`${base}/api/product-panels/${brokenId}/snapshot`);
-    expect(brokenSnapshot.status).toBe(404);
-    expect(await brokenSnapshot.json()).toMatchObject({
-      error: { code: "PRODUCT_UNAVAILABLE", message: `Projection '${missingProjection}' does not exist` },
-    });
-
-    const brokenOpen = await fetch(`${base}/api/product-panels/${brokenId}?includeProjections=1`);
-    expect(brokenOpen.status).toBe(200);
-    expect(await brokenOpen.json()).toMatchObject({
-      panel: { id: brokenId },
-      projections: {
-        [missingProjection]: { status: "unavailable", httpStatus: 404, message: "Current product definition not found" },
-      },
-    });
-
-    const healthySnapshot = await fetch(`${base}/api/product-panels/catalogue-panel/snapshot`);
-    expect(healthySnapshot.status).toBe(200);
-  } finally {
-    extraDependencyEntries.length = 0;
-    const idx = state.use.indexOf(brokenId);
-    if (idx >= 0) state.use.splice(idx, 1);
-    await state.pool!.query(`DELETE FROM "${state.schema}".product_panel_entry_dependencies WHERE domain_id=$1 AND panel_id=$2`, [owner.domainId, brokenId]);
-    fakeStorage.deleteRaw(owner.domainId, "PANEL", brokenId);
-  }
 });

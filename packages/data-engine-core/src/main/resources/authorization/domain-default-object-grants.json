@@ -158,25 +158,5 @@
         "app-builder/app-builder"
       ]
     }
-  },
-  "createKinds": {
-    "domain": [
-      "AGENT",
-      "METRIC",
-      "TRIGGER"
-    ],
-    "admin": [
-      "ACTION",
-      "AGENT",
-      "APPLICATION",
-      "COMPONENT",
-      "METRIC",
-      "PANEL",
-      "PROJECTION",
-      "READ_FUNCTION",
-      "TRIGGER",
-      "WORKFLOW",
-      "WRITE_FUNCTION"
-    ]
   }
 }

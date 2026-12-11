@@ -1,3 +1,4 @@
+import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import { z } from "zod";
 import { agentHostCreateSessionResponseSchema, agentHostCreateSessionSchema, agentHostErrorSchema } from "@ontomato/contracts/agent-host";
 import { runtimeIdSchema, runtimeJsonObjectSchema } from "@ontomato/contracts/agent-runtime-values";
@@ -207,6 +208,7 @@ export const agentDefinitionOperations: readonly PanelWriteServerOperation[] = [
     labelKey: "panels.agentDefinition.save",
     kind: "form.save",
     effect: "write",
+    managementPermissions: [workbenchManagement.agentSave.id],
     batch: false,
     create: true,
     targetType: AGENT_DEFINITION,

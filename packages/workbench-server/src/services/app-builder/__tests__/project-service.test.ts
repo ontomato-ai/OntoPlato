@@ -33,6 +33,10 @@ import {
 } from "../project-service";
 import { decodeFileText, parseApplicationSource, serializeApplicationSource, type ApplicationSourceManifest } from "../source-codec";
 
+vi.mock("../../product-panels/component-catalogue", async original => ({
+  ...(await original<typeof import("../../product-panels/component-catalogue")>()),
+  readReleasedAuthorComponents: async () => new Map(),
+}));
 vi.mock("../../skills/registry-manager", () => ({ skillRegistryManager: {} }));
 vi.mock("../../../infrastructure/postgres", async original => ({
   ...await original<typeof import("../../../infrastructure/postgres")>(),
@@ -428,6 +432,13 @@ beforeEach(() => {
         };
       });
       return answer({ records });
+    }
+    if (url.pathname.endsWith("/entry-dependencies")) {
+      const { candidates } = values as { candidates: Array<{ entryId: string; roots: { panelIds: string[] } }> };
+      return answer({ success: true, data: { entries: candidates.map(({ entryId, roots }) => ({
+        entryKey: entryId,
+        dependencies: roots.panelIds.map(objectKey => ({ objectType: "PANEL", objectKey, verb: "USE" })),
+      })) } });
     }
     const id = url.pathname.split("/").at(-2)!;
     const registration = values as ApplicationSourceManifest;

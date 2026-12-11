@@ -274,6 +274,7 @@ export const applicationWriteOperations: readonly PanelWriteServerOperation[] = 
     create: true,
     targetType: APPLICATION,
     targetSchema: formTargetSchema(APPLICATION),
+    managementPermissions: ["applications.save"],
     inputSchema: panelFormSaveInputSchema,
     resultSchema: savedApplicationIdSchema,
     draftInput: defaultDraftInput,

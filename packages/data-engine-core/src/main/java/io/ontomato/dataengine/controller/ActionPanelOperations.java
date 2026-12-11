@@ -58,6 +58,7 @@ public final class ActionPanelOperations {
     private static JSONObject save() {
         return operation(TYPE + ".save", "save", "form.save", DRAFT, PanelOperationSchemas.formSaveInput(), SAVED_ID)
                 .fluentPut("create", true)
+                .fluentPut("requiredManagement", io.ontomato.dataengine.service.authorization.ObjectSave.ACTION)
                 .fluentPut("formErrorKeys", of("draft", COPY + "draftIdPresent", "existing", COPY + "targetIdMismatch"))
                 .fluentPut("request", request("/action/save", "ACTION_SAVE_FAILED", "saveFailed"))
                 .fluentPut("result", of("objects", List.of(of("from", "data.id", "objectType", TYPE)),
@@ -146,7 +147,7 @@ public final class ActionPanelOperations {
         var result = schema(of("sandboxCapability", of("type", "object", "properties", capability,
                 "required", List.copyOf(capability.keySet()), "additionalProperties", false)), List.of("sandboxCapability"), false);
         return operation("actions.checkSandboxPermission", "checkSandboxPermission", "action", of("source", "none"), EMPTY, result)
-                .fluentPut("permission", BusinessConfigController.CONNECTIONS_PROBE)
+                .fluentPut("requiredManagement", BusinessConfigController.CONNECTIONS_PROBE)
                 .fluentPut("request", of("path", "/businessConfig/checkSandboxPermission", "body", "input", "response", "ownerReceipt"))
                 .fluentPut("result", of("objects", List.of(), "objectTypes", List.of(TYPE, "platform:DataAdapterConfig")));
     }
@@ -290,7 +291,7 @@ public final class ActionPanelOperations {
     private static JSONObject operation(String id, String verb, String kind, JSONObject target,
                                         JSONObject input, JSONObject result) {
         return of("id", id, "objectType", TYPE, "labelKey", COPY + "operations." + verb,
-                "kind", kind, "effect", "write", "batch", false, "target", target, "permission", List.of(),
+                "kind", kind, "effect", "write", "batch", false, "target", target, "requiredManagement", List.of(),
                 "inputSchema", input, "resultSchema", result);
     }
 

@@ -16,7 +16,7 @@ import { getPostgresPool, getSchemaName, qualifiedTable } from "../../infrastruc
 import { migrateStoredProducts } from "../../infrastructure/product-storage-client";
 import { createLogger } from "../../logging/logger";
 import { panelDefinitionProblem } from "./definition-diagnostics";
-import { storedPanelAuthoringDefinition } from "./entry-dependency-compiler";
+import { storedPanelAuthoringDefinition } from "./stored-panel-definition";
 
 export const PRODUCT_STORAGE_MIGRATION_VERSION = "20261210-migrate-product-objects-to-java";
 const PRODUCT_STORAGE_MIGRATION_NAME = "migrate governed product objects to Java unified storage";

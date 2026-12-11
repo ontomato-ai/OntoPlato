@@ -19,7 +19,6 @@ import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore.Owner;
 import io.ontomato.dataengine.service.agent.OntologyGenerationService;
-import io.ontomato.dataengine.service.authorization.AuthorizationService.Create;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import java.util.List;
@@ -144,7 +143,7 @@ class MetricSettlementServiceTest {
     assertEquals("Active Staff By College", settled.getString("name"));
     assertTrue(promptCaptor.getValue().contains("outputs/main.py"),
         "Settlement prompt must explicitly show outputs/ prefix for filePaths");
-    verify(definitions).require(any(), eq(new Create(Kind.METRIC)));
+    verify(definitions).require(any(), eq(io.ontomato.dataengine.service.authorization.ObjectSave.request(Kind.METRIC)));
     verify(metrics).saveAdoptedCandidate(any(), eq(user), eq("zh-CN"));
     verify(delivered).close();
   }
@@ -152,7 +151,7 @@ class MetricSettlementServiceTest {
   @Test
   void failsFastBeforeModelWhenMetricCreatePermissionIsDenied() {
     doThrow(new AgentHttpException(403, "CREATE_FORBIDDEN", "Create forbidden"))
-        .when(definitions).require(any(), eq(new Create(Kind.METRIC)));
+        .when(definitions).require(any(), eq(io.ontomato.dataengine.service.authorization.ObjectSave.request(Kind.METRIC)));
 
     JSONObject input = JSONObject.of(
         "question", "Count active staff by college",

@@ -38,7 +38,7 @@ import type { AssistantOwner } from "../assistant/store";
 import { applicationAssetsStore, type ApplicationAssetRecord } from "../application-assets/store";
 import { assertPanelAssetReferencesExist, decodeWorkspaceFileBytes, type PanelAssetCheckTarget } from "../application-assets/validate";
 import { readInitialEntryCandidates } from "../governance/policy-access";
-import { storedPanelAuthoringDefinition } from "../product-panels/entry-dependency-compiler";
+import { storedPanelAuthoringDefinition } from "../product-panels/stored-panel-definition";
 import { applicationCatalogueClient } from "../product-panels/application-catalogue";
 import {
   publishCurrentProductChanges,
@@ -49,7 +49,6 @@ import {
 } from "../product-panels/current";
 import { currentDefinition } from "../product-panels/access";
 import { requireObject } from "../product-governance/authorization";
-import { updatePanelDependencies } from "../product-panels/entry-dependency-store";
 import { validateCurrentProductReferences } from "../product-panels/references";
 import { assertAppBuilderAccess } from "./access";
 import { readAdmittedLiveApplicationSnapshot, readBuilderApplicationMetadata, readLiveApplicationSnapshot, type LiveSnapshotResult } from "./live-snapshot";
@@ -955,7 +954,7 @@ async function applyPanelSourceToPlatform(
       if (existing) {
         await requireObject({ ...currentDefinition("projection", existing, domainId), verb: "EDIT" }, credentials);
       } else {
-        await requireObject({ create: "PROJECTION" }, credentials);
+        await requireObject({ save: "PROJECTION" }, credentials);
       }
       let effectiveInput: ProductProjectionInput;
       if (existing && existing.definition.componentId === METRIC_CHART_COMPONENT) {
@@ -1012,7 +1011,7 @@ async function applyPanelSourceToPlatform(
       if (existing) {
         await requireObject({ ...currentDefinition("panel", existing, domainId), verb: "EDIT" }, credentials);
       } else {
-        await requireObject({ create: "PANEL" }, credentials);
+        await requireObject({ save: "PANEL" }, credentials);
       }
       pendingPanels.set(id, input);
       batchItems.push({
@@ -1045,9 +1044,6 @@ async function applyPanelSourceToPlatform(
         const first = changes[0]!;
         translateStorageWriteConflict(error, first.kind, first.id);
       }
-      for (const change of changes) {
-        await updatePanelDependencies(client, domainId, change.kind, change.id);
-      }
     }
 
     await applicationAssetsStore.replaceAll(domainId, appId, assets, client);
@@ -1055,7 +1051,7 @@ async function applyPanelSourceToPlatform(
     // Java's normal callback uses a different connection and cannot read these pending writes.
     await validateApplicationPanelReferences({ ...references, registrant: credentials }, credentials.locale, client);
     const candidates = references.initialOpenEntries
-      ? await readInitialEntryCandidates(domainId, references.initialOpenEntries, credentials.locale, client)
+      ? await readInitialEntryCandidates(domainId, references.initialOpenEntries, credentials.locale)
       : [];
     const openingAccess = await java.publishSource(appId, prepared, candidates);
 

@@ -226,6 +226,7 @@ public class RoleSvcImpl implements RoleSvc {
     @Override
     public void restoreRolePosts(String domainId, List<SysRolePostRlt> links) {
         Map<String, Set<String>> policiesByRole = new HashMap<>();
+        Map<String, List<Integer>> typesByRole = new HashMap<>();
         Map<String, SysRole> roles = roleDao.queryList(CSysRole.builder().domainIdEqual(domainId).build())
                 .stream().collect(Collectors.toMap(SysRole::getId, role -> role));
         StoredConfigurationRows.forEach(links, link -> {
@@ -236,13 +237,12 @@ public class RoleSvcImpl implements RoleSvc {
             Set<String> bound = policiesByRole.computeIfAbsent(role.getId(), id -> new HashSet<>());
             SystemUtils.assertTrue(bound.add(link.getPostId()), "Duplicate role_id/post_id in link " + link.getId()
                     + ": " + role.getId() + "/" + link.getPostId());
-            DomainMemberPolicy.validatePolicyLink(role, policy);
-            DomainMemberPolicy.validateLinkCount(role, bound.size(), link.getId());
+            typesByRole.computeIfAbsent(role.getId(), ignored -> new ArrayList<>()).add(link.getPostType());
             SystemUtils.assertTrue(rolePostDao.getById(link.getId()) == null, "Role-policy link id already exists: " + link.getId());
             rolePostDao.insertStoredRow(link);
         });
         roles.values().stream().filter(DomainMemberPolicy::isReservedRole).forEach(role ->
-                DomainMemberPolicy.validateLinkCount(role, policiesByRole.getOrDefault(role.getId(), Set.of()).size(), role.getId()));
+                DomainMemberPolicy.validateLinks(role, typesByRole.getOrDefault(role.getId(), List.of())));
     }
 
     private static void validateRolePost(SysRolePostRlt link, SysPost policy, String domainId) {

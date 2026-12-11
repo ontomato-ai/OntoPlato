@@ -59,6 +59,7 @@ vi.mock("../../../utils/request-identity", async original => ({
 const reader = { userId: "reader", domainId: "domain-a" };
 const source = { kind: "frame", applicationId: "operations", useId: "live-logs" } as const;
 const panelId = "live-log-panel";
+const logComponentId = "@ontomato/sdk:ServiceLogColumn";
 const projections = {
   workbench: { id: "workbench-log-column", source: "workbench" },
   backend: { id: "backend-log-column", source: "backend" },
@@ -180,7 +181,7 @@ beforeEach(() => {
           domainId, kind, id: projection.id, ownerId: "author", name: base.name, status: "ACTIVE",
           revision: 1, storageVersion: "1", createdAt: time.toISOString(), updatedAt: time.toISOString(),
           definition: {
-            ...base, componentId: "@ontomato/sdk:ServiceLogColumn", config: {}, inputs: {}, outputs: {},
+            ...base, componentId: logComponentId, config: {}, inputs: {}, outputs: {},
             data: { lines: projection === projections.append ? {
               source: { type: { kind: "PlatformObjectType", id: appendType } },
               read: "tail", params: { term: { literal: "backend" } },
@@ -198,7 +199,7 @@ beforeEach(() => {
     if (url.endsWith("/authorization/objects/decide-batch")) {
       return { text: JSON.stringify(objectDecisions(body, request =>
         "target" in request && request.verb === "USE"
-          && (request.target.id === projections.backend.id || request.target.id === projections.append.id),
+          && [projections.backend.id, projections.append.id, logComponentId].includes(request.target.id),
       )) };
     }
     if (url.endsWith("/internal/workbench-management/require")) {

@@ -150,7 +150,7 @@ class DataEngineStartupAssemblyTest {
                                 assertTrue(interceptor.preHandle(request, response, handler));
                             }
                         }
-                        if (operation != null) operations.require(operation.value());
+                        if (operation != null) java.util.Arrays.stream(operation.value()).forEach(operations::require);
                     }, endpoint);
                 }
             }));

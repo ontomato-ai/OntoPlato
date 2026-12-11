@@ -53,7 +53,7 @@ class AuthorizationServiceTest {
     }
 
     @Test
-    void managementGroupsDecideByGroupAndAccessLevelAndDoNotCrossGrant() {
+    void managementGrantsAreIndependentAndAdministratorsCanUseAllOperations() {
         var actor = new VerifiedIdentity("domain", "user", CredentialLimit.UNRESTRICTED);
         var admin = authorization.resolveSubject(actor);
         assertTrue(authorization.decide(admin, new Management(AuthorizationPolicies.READ)).allowed());
@@ -63,23 +63,19 @@ class AuthorizationServiceTest {
                 new RoleResolution(Set.of("role"), Set.of("role"), List.of(), Set.of(), Map.of(), false));
         when(store.policies("domain", Set.of("role"))).thenReturn(
                 List.of(new PolicyRef("role", "operations", PolicyKind.MANAGEMENT)));
-        when(store.managementGroups("domain", Set.of("operations"))).thenReturn(
-                Map.of("authorization", ManagementOperations.Access.READ));
+        when(store.managementOperations("domain", Set.of("operations"))).thenReturn(
+                Set.of(AuthorizationPolicies.READ));
 
         var reader = authorization.resolveSubject(actor);
         assertTrue(authorization.decide(reader, new Management(AuthorizationPolicies.READ)).allowed());
         assertFalse(authorization.decide(reader, new Management(AuthorizationPolicies.CHANGE)).allowed());
         assertFalse(authorization.decide(reader, new Management("records.audit.read")).allowed());
 
-        // CHANGE on a mixed group also satisfies READ in the same group, without granting other groups.
-        when(store.managementGroups("domain", Set.of("operations"))).thenReturn(
-                Map.of(
-                        "authorization", ManagementOperations.Access.CHANGE,
-                        "records", ManagementOperations.Access.READ,
-                        "test-environment", ManagementOperations.Access.CHANGE));
+        when(store.managementOperations("domain", Set.of("operations"))).thenReturn(
+                Set.of(AuthorizationPolicies.CHANGE, "records.audit.read", "test-environment.publish"));
 
         var editor = authorization.resolveSubject(actor);
-        assertTrue(authorization.decide(editor, new Management(AuthorizationPolicies.READ)).allowed());
+        assertFalse(authorization.decide(editor, new Management(AuthorizationPolicies.READ)).allowed());
         assertTrue(authorization.decide(editor, new Management(AuthorizationPolicies.CHANGE)).allowed());
         assertTrue(authorization.decide(editor, new Management("records.audit.read")).allowed());
         assertTrue(authorization.decide(editor, new Management("test-environment.publish")).allowed());
@@ -155,8 +151,8 @@ class AuthorizationServiceTest {
 
         var ranges = authorization.readObjectRanges(ctx, Kind.PROJECTION, verbs);
         // EDIT satisfies USE on read through ladder expansion.
-        assertEquals(new ObjectVisibilityRange(true, "user", Set.of("use", "edit"), false), ranges.get(Verb.USE));
-        assertEquals(new ObjectVisibilityRange(false, "user", Set.of("edit"), false), ranges.get(Verb.EDIT));
+        assertEquals(new ObjectVisibilityRange("user", Set.of("use", "edit"), false), ranges.get(Verb.USE));
+        assertEquals(new ObjectVisibilityRange("user", Set.of("edit"), false), ranges.get(Verb.EDIT));
         verify(store).objectKeysByVerb("domain", Kind.PROJECTION, verbs, Set.of("policy"));
         verify(store, never()).objectGrants(any(), any(), any());
         assertTrue(authorization.decide(ctx, new ObjectAccess(use, Verb.USE, published)).allowed());
@@ -176,7 +172,7 @@ class AuthorizationServiceTest {
         var ctx = authorization.resolveSubject(new VerifiedIdentity("domain", "user", point::equals));
 
         assertTrue(authorization.decide(ctx, point).allowed());
-        assertEquals(Map.of(Verb.USE, new ObjectVisibilityRange(false, null, Set.of(), false)),
+        assertEquals(Map.of(Verb.USE, new ObjectVisibilityRange(null, Set.of(), false)),
                 authorization.readObjectRanges(ctx, Kind.PANEL, Set.of(Verb.USE)));
         verify(store, never()).objectKeysByVerb(any(), any(), any(), any());
     }
@@ -241,21 +237,21 @@ class AuthorizationServiceTest {
     }
 
     @Test
-    void objectVisibilityRangeAdmitsBuiltinByFixedFlagAndDomainObjectsByAllGrantOrAuthor() {
-        var restricted = new ObjectVisibilityRange(false, "author-1", Set.of("granted-1"), false);
-        assertFalse(restricted.admits(true, "builtin-product-any", null));
-        assertFalse(restricted.admits(true, "granted-1", "author-1"));
-        assertTrue(restricted.admits(false, "granted-1", "other"));
-        assertTrue(restricted.admits(false, "unlisted", "author-1"));
-        assertFalse(restricted.admits(false, "unlisted", "other"));
-        assertFalse(restricted.admits(false, "unlisted", null));
+    void objectVisibilityRangeAdmitsBuiltinsOnlyWhenTheyHaveAccess() {
+        var restricted = new ObjectVisibilityRange("author-1", Set.of("granted-1", "builtin-product-granted"), false);
+        assertFalse(restricted.admits("builtin-product-any", null));
+        assertTrue(restricted.admits("builtin-product-granted", null));
+        assertTrue(restricted.admits("granted-1", "other"));
+        assertTrue(restricted.admits("unlisted", "author-1"));
+        assertFalse(restricted.admits("unlisted", "other"));
+        assertFalse(restricted.admits("unlisted", null));
 
-        var fixedOnly = new ObjectVisibilityRange(true, null, Set.of(), false);
-        assertTrue(fixedOnly.admits(true, "builtin-product-any", null));
-        assertFalse(fixedOnly.admits(false, "domain-1", null));
+        var empty = new ObjectVisibilityRange(null, Set.of(), false);
+        assertFalse(empty.admits("builtin-product-any", null));
+        assertFalse(empty.admits("domain-1", null));
 
-        var allDomain = new ObjectVisibilityRange(false, null, Set.of(), true);
-        assertFalse(allDomain.admits(true, "builtin-product-any", null));
-        assertTrue(allDomain.admits(false, "any-domain-object", "other"));
+        var allDomain = new ObjectVisibilityRange(null, Set.of(), true);
+        assertTrue(allDomain.admits("builtin-product-any", null));
+        assertTrue(allDomain.admits("any-domain-object", "other"));
     }
 }

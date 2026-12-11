@@ -1,6 +1,6 @@
 import type { HttpResponse } from "@ontomato/contracts/http";
 import type { ArtifactRetention, ArtifactType } from "@ontomato/contracts/observe";
-import { workbenchManagement } from "@ontomato/contracts/workbench-management";
+import { workbenchManagement, workbenchRoutePath } from "@ontomato/contracts/workbench-management";
 import { Request, Response, Router } from "express";
 import { createLogger } from "../../logging/logger";
 import { loadRunMeta } from "./autotest/results/store";
@@ -20,7 +20,7 @@ const retentionOperations = {
 } satisfies Record<ArtifactType, unknown>;
 
 router.put(
-  "/:artifactType/:artifactId",
+  workbenchRoutePath(workbenchManagement.opsTurnEvidenceRetention.routes.update, "/api/observe/retention"),
   requireManagement(req => {
     const { artifactType } = req.params;
     if (!isArtifactType(artifactType)) throw new HttpError(400, "Invalid artifact type");

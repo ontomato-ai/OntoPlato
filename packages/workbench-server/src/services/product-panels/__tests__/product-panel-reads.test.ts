@@ -137,16 +137,15 @@ beforeEach(() => {
   backendPostMock.mockResolvedValue({
     text: JSON.stringify({ options: [{ id: "user-1", name: "Alice Chen", kind: "member" }] }),
   });
-  readObjectPermissionSummariesMock.mockImplementation(async (items: Array<{ kind: string; id: string; name?: string; fixedDistribution?: boolean }>) =>
+  readObjectPermissionSummariesMock.mockImplementation(async (items: Array<{ kind: string; id: string; name?: string }>) =>
     items.map(item => ({
       kind: item.kind,
       kindLabel: item.kind === "PANEL" ? "Panel" : "Projection",
       id: item.id,
       name: item.name ?? item.id,
-      fixedDistribution: Boolean(item.fixedDistribution),
-      domainWide: item.fixedDistribution
-        ? { supported: true, enabled: true, fixedDistribution: true, level: "USE", levelLabel: "Platform built-in", statusLabel: "Yes" }
-        : { supported: true, enabled: item.id === "orders-panel", fixedDistribution: false, level: item.id === "orders-panel" ? "USE" : null, levelLabel: item.id === "orders-panel" ? "Use" : null, statusLabel: item.id === "orders-panel" ? "Yes" : "No" },
+      domainWide: { supported: true, enabled: item.id === "orders-panel",
+        level: item.id === "orders-panel" ? "USE" : null,
+        levelLabel: item.id === "orders-panel" ? "Use" : null, statusLabel: item.id === "orders-panel" ? "Yes" : "No" },
       myPermission: { hasAccess: true, level: item.id === "orders-panel" ? "EDIT" : "USE", levelLabel: item.id === "orders-panel" ? "Edit" : "Use" },
     })),
   );
@@ -237,12 +236,12 @@ describe("createProductPanelReadAdapter", () => {
       primaryKey: "builtin-product-home",
       fields: {
         owner: "Platform",
-        domainWide: "Platform built-in",
+        domainWide: "No",
         myPermission: "Use",
         template: "Ordinary",
         isTemplate: false,
       },
-      tones: { domainWide: "info", myPermission: "info", template: "default" },
+      tones: { domainWide: "default", myPermission: "info", template: "default" },
     });
     expect(result.rows[2].fields.owner).toBe("");
   });
@@ -443,7 +442,7 @@ describe("createProductPanelReadAdapter", () => {
       template: true,
     });
 
-    const ranges = { VIEW: { fixed: true, authorId: null, objectIds: [], all: true }, EDIT: { fixed: false, authorId: "u", objectIds: [], all: false } };
+    const ranges = { VIEW: { authorId: null, objectIds: [], all: true }, EDIT: { authorId: "u", objectIds: [], all: false } };
     const deleteRefusal = async () => (await refusalsOf(deleteOp!, [{ kind: "object", objectType: PRODUCT_PANEL, primaryKey: "orders-panel" }],
       () => ready(undefined, { PANEL: ranges }), { context: { ...actor, locale: "en" } })).refusals[0];
     readCataloguePanelInRangesMock.mockResolvedValueOnce({ panel: { ...samplePanel, editable: false } });

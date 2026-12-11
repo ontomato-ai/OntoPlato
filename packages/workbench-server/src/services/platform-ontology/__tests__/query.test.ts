@@ -584,7 +584,7 @@ describe("platform-ontology composite query", () => {
       if (url.endsWith("/authorization/objects/read-ranges")) {
         const { kind } = body as { kind: "PANEL" | "PROJECTION" };
         return { ...okJson(null), text: JSON.stringify({ ranges: {
-          USE: { fixed: true, authorId: null, all: false, objectIds: kind === "PROJECTION" ? projectionIds : panelIds },
+          USE: { authorId: null, all: false, objectIds: kind === "PROJECTION" ? projectionIds : panelIds },
         } }) };
       }
       expect(body).toEqual({ countOnly: true });
@@ -652,7 +652,7 @@ describe("platform-ontology composite query", () => {
       prepareRegisteredOntologyRead({ kind: "platform", typeId, method }, owner, credentials);
 
     const plan = await planRead(ONTOLOGY_TYPE, "counts");
-    const range = { fixed: true, all: false, authorId: null, objectIds: ["permitted-panel"] };
+    const range = { all: false, authorId: null, objectIds: ["permitted-panel"] };
     setBuiltinProductsRegistry(new Map([["builtin-product-one", {
       name: "Builtin", description: "", visibility: "platform",
       content: { html: "<div/>" }, manifest: { state: {}, members: {} },
@@ -686,7 +686,7 @@ describe("platform-ontology composite query", () => {
     expect(cells.get(ORG_UNIT)).toMatchObject({ status: "refused", reason: "Organization directory refused" });
     expect(cells.get(APPLICATION)).toMatchObject({ status: "failed", reason: "Application owner unavailable" });
     expect(cells.get(ACTION)).toMatchObject({ status: "failed" });
-    expect(cells.get(PRODUCT_PANEL)).toMatchObject({ status: "ok", count: 2 });
+    expect(cells.get(PRODUCT_PANEL)).toMatchObject({ status: "ok", count: 1 });
     expect(cells.get(PRODUCT_PROJECTION)).toMatchObject({ status: "failed", reason: "Missing PROJECTION/USE visibility fact" });
     expect(cells.get(SKILL), cells.get(SKILL)?.reason).toMatchObject({ status: "ok", count: 4 });
     expect(countAssistantSkills).toHaveBeenCalledOnce();
@@ -753,7 +753,7 @@ describe("platform-ontology composite query", () => {
       });
       const results = plan.facts.map(({ call, visibleKinds }): JavaPanelReadResult => {
         if (visibleKinds) return { status: "ready", visibility: { PANEL: { USE: {
-          fixed: false, all: false, objectIds: [toId], authorId: null,
+          all: false, objectIds: [toId], authorId: null,
         } } } };
         if (call?.name === "governanceCenter") return {
           status: "ready", payload: { names: [{ id: node.primaryKey, name: outgoing ? fromName : toName }], emptyDirectory: false },
@@ -1124,7 +1124,7 @@ describe("platform-ontology composite query", () => {
       agent("admitted", "user-1"), agent("blocked", "user-1"), agent("builder", "user-1", "app-builder"),
       agent("legacy", "admin"), agent("direct", "system"), agent("unset", null),
     ];
-    const range = { fixed: false, all: false, authorId: null, objectIds: ["admitted", "legacy", "direct", "builder", "unset"] };
+    const range = { all: false, authorId: null, objectIds: ["admitted", "legacy", "direct", "builder", "unset"] };
     storageGetMock.mockImplementation(async (domainId: string, kind: GovernedProductKind, id: string) => {
       expect(domainId).toBe(owner.domainId);
       expect(kind).toBe("AGENT");
@@ -1277,7 +1277,7 @@ describe("platform-ontology composite query", () => {
       data: { entry: { source: { object: { literal: knowledgeNode } }, read: "record", params: {} } },
     });
     const all = [configured, alternative, chart, mixed, sharedProducts, knowledgeProjection];
-    const range = { fixed: false, all: false, authorId: null, objectIds: all.map(row => row.id) };
+    const range = { all: false, authorId: null, objectIds: all.map(row => row.id) };
     seedProductStorage([], all);
     const selection = { kind: "platform", typeId: ONTOLOGY_TYPE, method: "neighbors" } as const;
     const relationKind = "projection.binds-target";
@@ -1441,7 +1441,7 @@ describe("platform-ontology composite query", () => {
     const prepare = async (node: typeof user | typeof projection, viewer = owner) =>
       (await prepareRegisteredOntologyRead(selection, viewer, credentials, { node, relationKinds: [relationKind] }))!;
     const admitted: JavaPanelReadResult = { status: "ready", visibility: { PROJECTION: { USE: {
-      fixed: false, all: false, authorId: null, objectIds: [row.id],
+      all: false, authorId: null, objectIds: [row.id],
     } } } };
     const member = { status: "ready", payload: {
       names: [{ id: user.primaryKey, name: "Alice", loginCode: "alice" }], emptyDirectory: false,
@@ -1502,7 +1502,7 @@ describe("platform-ontology composite query", () => {
       projection("different-sdk", "@ontomato/sdk:ObjectForm"),
       projection("outside-sdk", unpublishedInSdk),
     ];
-    const range = { fixed: true, all: false, authorId: null, objectIds: ["admitted", "different-sdk", "outside-sdk"] };
+    const range = { all: false, authorId: null, objectIds: ["admitted", builtin, "different-sdk", "outside-sdk"] };
     seedProductStorage([], rows);
     storageListMock.mockClear();
     const relationKind = "projection.uses-component";
@@ -1595,10 +1595,10 @@ describe("platform-ontology composite query", () => {
     ];
     const projectionRows = [projectionRow(projection, "platform"), ...["placement-projection", "panel-only-use", "other-projection"]
       .map(id => projectionRow(id, "domain"))];
-    const panelRange = { fixed: true, all: false, objectIds: [
-      "root", "parent", "unrelated", "child", "panel-only-use", "tab-candidate", "detail", "missing",
+    const panelRange = { all: false, objectIds: [
+      "root", "parent", "unrelated", "child", "panel-only-use", "tab-candidate", "detail", "missing", fixedChild,
     ], authorId: null };
-    const projectionRange = { fixed: true, all: false, objectIds: ["placement-projection", "other-projection"], authorId: null };
+    const projectionRange = { all: false, objectIds: ["placement-projection", "other-projection", projection], authorId: null };
     seedProductStorage(panelRows, projectionRows);
     storageListMock.mockClear();
     vi.mocked(listObjectDetailPanelMappings).mockResolvedValue([
@@ -1935,7 +1935,7 @@ describe("platform-ontology composite query", () => {
         },
       ],
     });
-    const range = { fixed: false, all: false, authorId: null, objectIds: [] };
+    const range = { all: false, authorId: null, objectIds: [] };
     const buildResults = (skillResult: JavaPanelReadResult): JavaPanelReadResult[] => plan.facts.map(({ call, visibleKinds }): JavaPanelReadResult => {
       if (visibleKinds) {
         const [{ kind, verbs: [verb] }] = visibleKinds;
@@ -2160,44 +2160,26 @@ describe("platform-ontology composite query", () => {
     expect(backendPost).not.toHaveBeenCalled();
   });
 
-  it("finds visible policies by creatable type using only the selected CREATE facts", async () => {
-    const functionLabel = tForLocale(credentials.locale, platformObjectTypes[FUNCTION].labelKey!);
+  it("searches visible policies through the owner directory", async () => {
     const plan = (await prepareRegisteredOntologyRead({ kind: "platform", typeId: ONTOLOGY_TYPE, method: "instanceSearch" },
-      owner, credentials, { className: PERMISSION_POLICY, search: functionLabel, page: { number: 1, size: 20 } }))!;
-    expect(plan.facts).toEqual([
-      { call: { type: PERMISSION_POLICY, name: "instanceDirectory", parameters: {} } },
-      { call: { type: PERMISSION_POLICY, name: "instanceCreateKinds", parameters: {
-        targetKinds: ["PANEL", "PROJECTION", "COMPONENT", "AGENT", "METRIC", "READ_FUNCTION", "WRITE_FUNCTION", "WORKFLOW", "TRIGGER"],
-      } } },
-    ]);
+      owner, credentials, { className: PERMISSION_POLICY, search: "Operations", page: { number: 1, size: 20 } }))!;
+    expect(plan.facts).toEqual([{ call: { type: PERMISSION_POLICY, name: "instanceDirectory", parameters: {} } }]);
     const page = panelReadResultSchemas.panelRecordQuery.parse(await plan.present(owner, [
       { status: "ready", payload: [{ id: "ops", name: "Operations" }, { id: "sales", name: "Sales" }] },
-      { status: "ready", payload: [
-        { policyId: "ops", targetKind: "READ_FUNCTION" },
-        { policyId: "ops", targetKind: "WRITE_FUNCTION" },
-        { policyId: "hidden", targetKind: "READ_FUNCTION" },
-        { policyId: "sales", targetKind: "PANEL" },
-      ] },
     ]));
     expect(page).toMatchObject({ total: 1, hasMore: false, rows: [{
       className: PERMISSION_POLICY, primaryKey: "ops", label: "Operations",
     }] });
-    expect(String(page.rows[0].fields.detail).split(functionLabel)).toHaveLength(2);
+    expect(page.rows[0].fields).not.toHaveProperty("detail");
     expect(backendGet).not.toHaveBeenCalled();
     expect(backendPost).not.toHaveBeenCalled();
   });
 
-  it("keeps policy directory denial separate from an unavailable CREATE description", async () => {
+  it("preserves policy directory denials when searching", async () => {
     const plan = (await prepareRegisteredOntologyRead({ kind: "platform", typeId: ONTOLOGY_TYPE, method: "instanceSearch" },
       owner, credentials, { className: PERMISSION_POLICY, search: "Operations" }))!;
-    const directory = { status: "ready", payload: [{ id: "ops", name: "Operations" }] } as const;
-    const grants = { status: "ready", payload: [{ policyId: "ops", targetKind: "PANEL" }] } as const;
-    await expect(plan.present(owner, [{ status: "forbidden", error: "Policy directory refused" }, grants]))
-      .rejects.toMatchObject({ status: 403 });
-    const page = panelReadResultSchemas.panelRecordQuery.parse(await plan.present(owner,
-      [directory, { status: "error", error: "CREATE read unavailable" }]));
-    expect(page).toMatchObject({ total: 1, rows: [{ primaryKey: "ops", label: "Operations" }] });
-    expect(page.rows[0].fields).not.toHaveProperty("detail");
+    await expect(plan.present(owner, [{ status: "forbidden", error: "Policy directory refused" }]))
+      .rejects.toMatchObject({ status: 403, message: "Policy directory refused" });
     expect(backendPost).not.toHaveBeenCalled();
   });
 
@@ -2243,7 +2225,7 @@ describe("platform-ontology composite query", () => {
     const scope = { visibleKinds: [{ kind, verbs: [verb] }] };
     const marks = { call: { type: ONTOLOGY_TYPE, name: "domainSharedUse", parameters: { kind } } };
     expect(plan.facts).toEqual([scope, marks]);
-    const range = { fixed: false, all: false, authorId: null, objectIds: ["readable"] };
+    const range = { all: false, authorId: null, objectIds: ["readable"] };
     storageListMock.mockImplementation(async (req: ProductStorageListRequest) => {
       expect(req.domainId).toBe(owner.domainId);
       expect(req.kind).toBe(kind);
@@ -3693,7 +3675,7 @@ describe("platform-ontology composite query", () => {
       }),
     );
 
-    expect(policyCenter.node.detail).toBe("可新建: 流程");
+    expect(policyCenter.node.detail).toBeUndefined();
     expect(policyCenter.edges.map((edge) => `${edge.relationKind}:${edge.to.primaryKey}`).sort()).toEqual([
       "permission-policy.can-enter-application:app-1",
       "permission-policy.can-execute-action:act-1",
@@ -3846,8 +3828,7 @@ describe("platform-ontology composite query", () => {
     const objectRelation = "permission-policy.can-use-object";
     const objectPlan = async (node: typeof policy, options = {}) =>
       (await prepareRegisteredOntologyRead(selection, owner, credentials, { node, relationKinds: [objectRelation], ...options }))!;
-    const objectPolicy = { policyId: "pol-1", targetKind: "WORKFLOW" };
-    const policyLabels = { status: "ready", payload: { names: [policyName], createKinds: [objectPolicy] } } as const;
+    const policyLabels = { status: "ready", payload: { names: [policyName] } } as const;
     const objects = await objectPlan(policy);
     expect(objects.facts[0].call?.parameters).toEqual({ ...policy, direction: "outgoing", targetKinds: [
       "PANEL", "PROJECTION", "COMPONENT", "AGENT", "METRIC", "READ_FUNCTION", "WRITE_FUNCTION", "WORKFLOW", "TRIGGER",
@@ -3878,7 +3859,7 @@ describe("platform-ontology composite query", () => {
       readGrant, writeGrant, { ...writeGrant, targetKey: "fn-2" }, { ...writeGrant, targetKey: "", verb: "CREATE" },
     ] } as const;
     await expect(fnPlan.present(owner, [functionEdges, policyReply, policyLabels, fnLabel])).resolves.toMatchObject({
-      node: { detail: "可新建: 流程" }, total: 2, nextOffset: 1,
+      total: 2, nextOffset: 1,
       edges: [{ to: fn, authorization: { verb: "EDIT" } }], neighbors: [{ ...fn, label: fnName.name }],
     });
     await expect(fnPlan.present(owner, [functionEdges, policyReply, policyLabels, { status: "error", error: "Names unavailable" }]))
@@ -3889,12 +3870,12 @@ describe("platform-ontology composite query", () => {
     expect(objectReverse.facts.map(({ call }) => call?.name)).toEqual([objectRelation, "functionCenter", "objectGrantPolicies"]);
     await expect(objectReverse.present(owner, [functionEdges, fnLabel, policyLabels])).resolves.toMatchObject({
       node: { label: fnName.name }, total: 1, edges: [{ direction: "incoming", authorization: { verb: "EDIT" } }],
-      neighbors: [{ ...policy, label: policyName.name, detail: "可新建: 流程" }],
+      neighbors: [{ ...policy, label: policyName.name }],
     });
     await expect(objectReverse.present(owner, [functionEdges, fnLabel, { status: "forbidden", error: "Policy names denied" }]))
       .resolves.toMatchObject({ neighbors: [{ label: "pol-1" }], relations: [{ status: "ok", edgeCount: 1 }] });
 
-    const nodeRange = { fixed: false, all: false, authorId: null, objectIds: ["one", "two", "unrelated"] };
+    const nodeRange = { all: false, authorId: null, objectIds: ["one", "two", "unrelated"] };
     const panelPlan = await objectPlan(policy, { targetClass: PRODUCT_PANEL, limit: 1 });
     const panelGrants = { status: "ready", payload: ["one", "two"].map(targetKey => ({
       ...readGrant, targetKind: "PANEL", targetKey, verb: "USE",

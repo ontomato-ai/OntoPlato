@@ -48,7 +48,7 @@ final class DataAdapterPanelOperations {
                 "id", "dataAdapters.checkSandboxPermission", "objectType", OBJECT_TYPE,
                 "labelKey", COPY + "operations.checkSandboxPermission", "kind", "action", "effect", "write", "batch", false,
                 "target", JSONObject.of("source", "input", "input", "config"), "targetKey", target,
-                "targetLabelKey", COPY + "sandbox.title", "permission", BusinessConfigController.CONNECTIONS_PROBE,
+                "targetLabelKey", COPY + "sandbox.title", "requiredManagement", BusinessConfigController.CONNECTIONS_PROBE,
                 "inputSchema", schema(new JSONObject(), List.of()), "resultSchema", sandboxResultSchema(),
                 "request", JSONObject.of("path", PROBE_PATH, "body", "input", "response", "ownerReceipt"),
                 "result", JSONObject.of("objects", List.of(), "objectTypes", AFFECTED_TYPES));
@@ -56,7 +56,7 @@ final class DataAdapterPanelOperations {
                 "id", "dataAdapters.testConnection", "objectType", OBJECT_TYPE,
                 "labelKey", COPY + "operations.testConnection", "kind", "action", "effect", "read", "batch", false,
                 "target", JSONObject.of("source", "draft"), "targetKey", target, "readTarget", "optionalObject",
-                "permission", List.of(BusinessConfigController.CONNECTIONS_READ, BusinessConfigController.CONNECTIONS_TEST),
+                "requiredManagement", List.of(BusinessConfigController.CONNECTIONS_READ, BusinessConfigController.CONNECTIONS_TEST),
                 "inputSchema", schema(JSONObject.of(
                         "draft", PanelOperationSchemas.runtimeObject("#/properties/draft/additionalProperties"),
                         "parameters", JSONObject.of("$ref", "#/properties/draft"),
@@ -76,7 +76,7 @@ final class DataAdapterPanelOperations {
         return new Declaration(JSONObject.of(
                 "id", OBJECT_TYPE + "." + name, "objectType", OBJECT_TYPE, "labelKey", COPY + "operations." + name,
                 "kind", "form.save", "effect", "write", "batch", false, "target", JSONObject.of("source", "draft"),
-                "targetKey", target, "permission", permission, "inputSchema", PanelOperationSchemas.formSaveInput(),
+                "targetKey", target, "requiredManagement", permission, "inputSchema", PanelOperationSchemas.formSaveInput(),
                 "resultSchema", schema(JSONObject.of("sandboxCapability", sandboxCapabilitySchema(),
                         "adapterMode", JSONObject.of("type", "string")), List.of("adapterMode")),
                 "request", JSONObject.of("path", path, "body", "input", "response", "ownerReceipt", "authErrors", "forbiddenHttpError"),

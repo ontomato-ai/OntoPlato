@@ -9,6 +9,7 @@ import java.lang.annotation.Target;
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)
 public @interface ManagementEndpoint {
-    String value();
+    String[] value();
+    boolean enforced() default true;
     boolean systemAdministrator() default false;
 }

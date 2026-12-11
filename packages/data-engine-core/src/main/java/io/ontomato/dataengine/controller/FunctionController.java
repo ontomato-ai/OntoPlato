@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
+import io.ontomato.dataengine.service.authorization.ObjectSave;
 import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
 import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Asset;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
@@ -10,7 +12,6 @@ import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Selection;
 import io.ontomato.dataengine.service.MetricViewForm;
 import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
-import io.ontomato.dataengine.service.authorization.AuthorizationService.Create;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import static io.ontomato.dataengine.service.authorization.CapabilityDefinitions.access;
@@ -126,6 +127,7 @@ public class FunctionController {
 		return values;
 	}
 
+	@ManagementEndpoint(value = {ObjectSave.READ_FUNCTION, ObjectSave.WRITE_FUNCTION}, enforced = false)
 	@PostMapping("/function/save")
     @ResponseBody
     public JSONObject save(@RequestHeader(ControllerConst.LANG_HEADER_KEY) String lang, @RequestBody JSONObject param) {
@@ -165,6 +167,7 @@ public class FunctionController {
 		return ret;
 	}
 
+	@ManagementEndpoint(value = {ObjectSave.READ_FUNCTION, ObjectSave.WRITE_FUNCTION}, enforced = false)
 	@PostMapping(FunctionPanelOperations.PATH + "/save")
 	public ResponseEntity<JSONObject> savePanelFunction(
 			@RequestHeader(ControllerConst.LANG_HEADER_KEY) String lang,
@@ -193,6 +196,7 @@ public class FunctionController {
 		}
 	}
 
+	@ManagementEndpoint(value = {ObjectSave.READ_FUNCTION, ObjectSave.WRITE_FUNCTION, ObjectSave.METRIC}, enforced = false)
 	@PostMapping(FunctionPanelOperations.PATH + "/explain-draft")
 	public ResponseEntity<JSONObject> explainPanelFunctionDraft(
 			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, defaultValue = "en") String lang,
@@ -277,7 +281,7 @@ public class FunctionController {
 		String kind = target.getString("kind");
 		if ("metric".equals(kind) && Function.OPERATION_READ.equals(operation)) {
 			if (id == null) {
-				definitions.require(subject, new Create(Kind.METRIC));
+				definitions.require(subject, ObjectSave.request(Kind.METRIC));
 			} else {
 				var metric = metricViewService.queryById(id, domain);
 				if (metric == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Metric view not found");
@@ -285,7 +289,7 @@ public class FunctionController {
 			}
 		} else if ("function".equals(kind)) {
 			if (id == null) {
-				definitions.require(subject, new Create(CapabilityDefinitions.functionKind(operation)));
+				definitions.require(subject, ObjectSave.request(CapabilityDefinitions.functionKind(operation)));
 			} else {
 				var function = functionService.queryById(id);
 				if (function == null || !domain.equals(function.getDomainId()) || !operation.equals(function.getOperation())) {

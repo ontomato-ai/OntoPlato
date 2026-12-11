@@ -42,7 +42,7 @@ public final class TriggerOperationDeclarations {
   public static List<Declaration> declarations() {
     return List.of(
         form(TYPE + ".save", "save", EDIT, SAVE_INPUT, TASK_RESULT),
-        form("triggers.create", "create", CREATE, CREATE_INPUT, TASK_RESULT)
+        form("triggers.create", "create", EDIT, CREATE_INPUT, TASK_RESULT)
             .fluentPut("create", true)
             .fluentPut("formTarget", "draft"),
         action("triggers.runNow", "run-now", "platformSchedules.action.runNow", USE, EMPTY, RUN_RESULT, "data.taskId"),
@@ -84,7 +84,7 @@ public final class TriggerOperationDeclarations {
       Verb permission, JSONObject input, JSONObject result, String changed) {
     return of("id", id, "objectType", TYPE, "kind", kind, "effect", "write", "batch", false,
         "target", target, "labelKey", label,
-        "permission", permission == CREATE ? "TRIGGER:CREATE" : List.of("TRIGGER:VIEW", "TRIGGER:" + permission),
+        "requiredManagement", ("triggers.create".equals(id) || "platform:Trigger.save".equals(id)) ? "trigger.save" : List.of(),
         "inputSchema", input, "resultSchema", result,
         "request", of("path", TriggerPanelOperations.ROUTE + "/" + path, "body", "call", "response", "ownerReceipt"),
         "result", of("objectTypes", List.of(TYPE), "objects", List.of(of("from", changed, "objectType", TYPE))));

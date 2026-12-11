@@ -82,7 +82,7 @@ async function readAvailable(params: Record<string, unknown>) {
   return panelRecordQuerySchema.parse(await plan.present([{
     status: "ready",
     payload: state.catalog,
-    visibility: { AGENT: { USE: { all: true, authorId: null, fixed: false, objectIds: [] } } },
+    visibility: { AGENT: { USE: { all: true, authorId: null, objectIds: [] } } },
   }], context));
 }
 

@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.service.authorization.ObjectSave;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter;
@@ -16,7 +17,6 @@ import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore.Owner;
 import io.ontomato.dataengine.service.agent.OntologyGenerationService;
-import io.ontomato.dataengine.service.authorization.AuthorizationService.Create;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import java.util.ArrayList;
@@ -94,7 +94,7 @@ public class MetricSettlementService {
       default -> throw new IllegalArgumentException("Unsupported dataset recipe: " + kind);
     };
     if (adopt && definitions != null)
-      definitions.require(definitions.subject(user), new Create(Kind.METRIC));
+      definitions.require(definitions.subject(user), ObjectSave.request(Kind.METRIC));
     var task = JSONObject.of("question", question, "source", source,
         "parameters", recipe.getJSONObject("parameters"),
         "calculation", calculation, "outputShape", input.get("outputShape"));
@@ -225,7 +225,7 @@ public class MetricSettlementService {
     JSONObject clientLabels = recipe.getJSONObject("columnLabels");
 
     if (adopt && definitions != null) {
-      definitions.require(definitions.subject(user), new Create(Kind.METRIC));
+      definitions.require(definitions.subject(user), ObjectSave.request(Kind.METRIC));
     }
 
     ServerDatasetRecord server = loadServerDatasetRecord(input.getString("receiptId"), clientHash, user, lang);

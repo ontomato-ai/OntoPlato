@@ -6,7 +6,7 @@ import io.ontomato.dataengine.controller.EntryDependencyController;
 public class PlatformApplicationController {
     public static final String[] SERVICE_PATHS = {
         ApplicationController.PANEL_USES_BY_PANEL,
-        EntryDependencyController.AFFECTED_ROOTS, EntryDependencyController.DEPENDENCIES, EntryDependencyController.EVENTS
+        EntryDependencyController.DEPENDENCIES, EntryDependencyController.EVENTS
     };
     private PlatformApplicationController() {}
 }

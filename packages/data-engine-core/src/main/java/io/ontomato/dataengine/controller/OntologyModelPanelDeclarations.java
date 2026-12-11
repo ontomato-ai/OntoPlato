@@ -65,7 +65,7 @@ public final class OntologyModelPanelDeclarations {
             String path = PATH + "/" + id;
             declaration = of("id", id, "kind", save ? "form.save" : "action", "effect", "write", "batch", false,
                     "objectType", type, "labelKey", LABEL + "operations." + label,
-                    "permission", OntologyModelController.Operations.CHANGE,
+                    "requiredManagement", OntologyModelController.Operations.CHANGE,
                     "target", save ? of("source", "draft") : of("source", "input", "input", target),
                     "inputSchema", save ? PanelOperationSchemas.formSaveInput() : EMPTY,
                     "resultSchema", schema,

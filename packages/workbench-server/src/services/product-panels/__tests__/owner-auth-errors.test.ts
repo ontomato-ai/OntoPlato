@@ -57,7 +57,7 @@ it("leaves malformed authentication bodies and transport errors visible", async 
 it("keeps an ownerReceipt HTTP 403 as a structured refusal by default", async () => {
   const operation: DeclaredOperation = {
     id: "test.operation", objectType: "test:Object", labelKey: "test.label", kind: "action", effect: "write",
-    target: { source: "none" }, batch: false, permission: "test.change",
+    target: { source: "none" }, batch: false, requiredManagement: ["test.change"],
     inputSchema: { type: "object" }, resultSchema: { type: "object" },
     request: { path, response: "ownerReceipt", body: "input" },
   };
@@ -71,7 +71,7 @@ it("keeps an ownerReceipt HTTP 403 as a structured refusal by default", async ()
 it("preserves the Java PlatformErrorBody management refusal on ownerReceipt and add-member receipts", async () => {
   const operation: DeclaredOperation = {
     id: "test.management", objectType: "test:Object", labelKey: "test.label", kind: "action", effect: "write",
-    target: { source: "none" }, batch: false, permission: "test.change",
+    target: { source: "none" }, batch: false, requiredManagement: ["test.change"],
     inputSchema: { type: "object" }, resultSchema: { type: "object" },
     request: { path, response: "ownerReceipt", body: "input" },
   };
@@ -100,7 +100,7 @@ it.each([
 ])("maps non-receipt HTTP $status ($label) on ownerReceipt to OWNER_UNAVAILABLE", async ({ authErrors, status, response }) => {
   const operation: DeclaredOperation = {
     id: "test.receiptAuth", objectType: "test:Object", labelKey: "test.label", kind: "action", effect: "write",
-    target: { source: "none" }, batch: false, permission: "test.change",
+    target: { source: "none" }, batch: false, requiredManagement: ["test.change"],
     inputSchema: { type: "object" }, resultSchema: { type: "object" },
     request: { path, response: "ownerReceipt", body: "input", ...(authErrors && { authErrors }) },
   };

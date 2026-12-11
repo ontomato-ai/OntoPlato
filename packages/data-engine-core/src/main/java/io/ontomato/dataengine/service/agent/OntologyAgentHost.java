@@ -1,10 +1,10 @@
 package io.ontomato.dataengine.service.agent;
 
+import io.ontomato.dataengine.service.authorization.ObjectSave;
 import static io.ontomato.dataengine.service.agent.OntologyAgentStore.*;
 
 import com.alibaba.fastjson2.*;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
-import io.ontomato.dataengine.service.authorization.AuthorizationService.Create;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.CredentialLimit;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.VerifiedIdentity;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
@@ -85,7 +85,7 @@ public class OntologyAgentHost {
     }
     var subject = authorization.resolveSubject(
         new VerifiedIdentity(caller.domainId(), caller.userId(), CredentialLimit.UNRESTRICTED));
-    if (authorization.decide(subject, new Create(Kind.ACTION)).allowed()) {
+    if (authorization.decide(subject, ObjectSave.request(Kind.ACTION)).allowed()) {
       agents.add(labels.localize(ActionCreationService.AGENT, JSONObject.of("id", ActionCreationService.AGENT,
           "name", "Action creation", "description", "Describe a write action in conversation; the agent drafts and tests it",
           "icon", null, "enabled", true, "applicationId", null), language));

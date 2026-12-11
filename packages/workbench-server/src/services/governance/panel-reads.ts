@@ -1,6 +1,9 @@
+import { policyConfigurationValuesSchema, policyEntryTreeSchema, type PolicyEntryTree } from "@ontomato/contracts/policy-configuration";
+import { isBuiltinProductId } from "@ontomato/contracts/product-record-id";
 import { z } from "zod";
 import { panelFormDescriptionSchema, panelOptionListSchema, panelRecordQuerySchema, type PanelOptionList } from "@ontomato/contracts/panel-projection";
 import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
+import { tForLocale } from "../../i18n";
 import { config } from "../../config/application";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { backendPost, buildBackendHeaders } from "../../utils/backend-client";
@@ -47,7 +50,51 @@ export async function presentPolicyForm(payload: unknown, domainId: string, loca
   const { form, entryRoots } = policyFormFacts.parse(payload);
   if (entryRoots === undefined) return form;
   const { entryUsage, entryAccess } = await policyFormEntryFacts(domainId, entryRoots, locale);
-  return { ...form, values: { ...form.values, entryUsage, entryAccess } };
+  const { objectCatalog } = policyConfigurationValuesSchema.required({ objectCatalog: true }).parse(form.values);
+  const catalog = new Map(objectCatalog.map(object => [JSON.stringify([object.kind, object.id]), object]));
+  type EntryTreeApplication = Omit<PolicyEntryTree["applications"][number], "entries"> & { entries: unknown[] };
+  const applications = new Map<string, EntryTreeApplication>();
+  for (const entry of entryAccess.entries) {
+    const application = applications.get(entry.appId) ?? { id: entry.appId, label: entry.appLabel, entries: [] };
+    applications.set(entry.appId, application);
+    application.entries.push({
+      id: entry.entryId,
+      label: entry.label,
+      granted: entry.granted,
+      objects: entry.objects.map(object => {
+        const row = catalog.get(JSON.stringify([object.kind, object.id]));
+        const missing = object.missingTarget && {
+          layer: ["PANEL", "PROJECTION", "COMPONENT"].includes(object.kind) ? "PRODUCT" : "CAPABILITY",
+          kind: object.kind,
+          kindLabel: object.kind,
+          id: object.id,
+          label: object.label,
+          builtin: isBuiltinProductId(object.id) || object.id.startsWith("preset:"),
+          field: "",
+          levels: [],
+        };
+        return {
+          ...(missing || row),
+          requiredVerb: object.verb,
+          grantedTier: object.grantedTier,
+          grantable: object.grantable,
+          gap: !object.alreadyGranted,
+          restriction: object.missingTarget
+            ? tForLocale(locale, "panels.favorite.objectUnavailable") : object.restriction,
+          existingScopes: object.existingScopes,
+          targetClass: object.targetClass,
+          targetKeyField: object.targetKeyField,
+        };
+      }),
+
+    });
+  }
+  const entryTree = policyEntryTreeSchema.parse({
+    canManage: entryAccess.canManage,
+    manageRefusal: entryAccess.manageRefusal,
+    applications: [...applications.values()],
+  });
+  return { ...form, values: { ...form.values, entryUsage, entryTree } };
 }
 
 export async function presentPolicyQuery(payload: unknown, viewer: AssistantCredentials, domainId: string) {

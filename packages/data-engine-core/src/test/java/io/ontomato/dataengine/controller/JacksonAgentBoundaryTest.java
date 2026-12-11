@@ -64,12 +64,12 @@ class JacksonAgentBoundaryTest {
     when(subjects.resolveRoles(caller.domainId(), caller.userId()))
         .thenReturn(new RoleResolution(roles, roles, List.of(), Set.of(), Map.of(), false));
     when(policies.policies(caller.domainId(), roles))
-        .thenReturn(List.of(new PolicyRef("member", policy, PolicyKind.OBJECT)));
-    var createTarget = new ObjectTarget(caller.domainId(), Kind.ACTION, "");
-    when(policies.objectGrants(createTarget, Verb.CREATE, Set.of(policy)))
-        .thenReturn(List.of(new ObjectGrant(policy, createTarget, Verb.CREATE, null)), List.of());
-
-    var authorization = new AuthorizationService(subjects, policies, null, null, null);
+        .thenReturn(List.of(new PolicyRef("member", policy, PolicyKind.MANAGEMENT)));
+    var save = io.ontomato.dataengine.service.authorization.ObjectSave.ACTION;
+    when(policies.managementOperations(caller.domainId(), Set.of(policy))).thenReturn(Set.of(save), Set.of());
+    var operations = new io.ontomato.dataengine.service.authorization.ManagementOperations(
+        List.of(new io.ontomato.dataengine.service.authorization.ObjectSave()));
+    var authorization = new AuthorizationService(subjects, policies, operations, null, null);
     var retrieval = mock(OntologyRetrievalService.class);
     when(retrieval.canUse(caller)).thenReturn(true);
     var labels = mock(OntologyAgentLabels.class);

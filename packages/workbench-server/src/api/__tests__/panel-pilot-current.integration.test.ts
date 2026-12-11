@@ -226,8 +226,8 @@ const pilotOwnerRead: PanelFixtureRead = async (call, owner, viewer) => {
     if (name === "form" && key === RETRIEVAL_AGENT_ID)
       return { retriever: ownerData(await owner.get(`/ontology/ai/agent-models/${RETRIEVAL_AGENT_ID}`)), modelChoices: await modelChoices() };
     if (name === "createForm") {
-      const { decisions: [create] } = await owner.post("/authorization/objects/decide-batch", { requests: [{ create: "AGENT" }] });
-      if (!create.allowed) throw new HttpError(403, create.reason, create.code);
+      const { decisions: [save] } = await owner.post("/authorization/objects/decide-batch", { requests: [{ save: "AGENT" }] });
+      if (!save.allowed) throw new HttpError(403, save.reason, save.code);
       expect(parameters.validation).toBeUndefined();
       expect(parameters.modelSelection).toEqual({ modelId: null });
       const { canSetExecutionUser } = await owner.get("/platform/agent-execution/options");
@@ -441,7 +441,7 @@ beforeAll(async () => {
   app.post("/authorization/objects/decide-batch", (req, res) => {
     expect(req.header("tk")).toBe("pilot-reader");
     res.json(agentObjectDecisions(req.body, request =>
-      "create" in request ? state.allowAgentCreation : request.target.domainId === "pilot" &&
+      "save" in request ? state.allowAgentCreation : request.target.domainId === "pilot" &&
         request.target.id === agentId && allowsAgentVerb(request.verb)));
   });
   app.post("/authorization/objects/read-ranges", (req, res) => {
@@ -450,13 +450,14 @@ beforeAll(async () => {
     const { kind, verbs } = req.body as { kind: string; verbs: string[] };
     if (kind === "COMPONENT") {
       expect(verbs).toEqual(["USE"]);
-      res.json({ ranges: { USE: { fixed: true, authorId: null, objectIds: [], all: false } } });
+      const objectIds = ["@ontomato/sdk:ObjectSummary", "@ontomato/sdk:MarkdownView"];
+      res.json({ ranges: { USE: { authorId: null, objectIds, all: false } } });
       return;
     }
     expect(kind).toBe("AGENT");
     res.json({ ranges: Object.fromEntries(verbs.map(verb => {
       expect(["VIEW", "EDIT", "USE"]).toContain(verb);
-      return [verb, { fixed: false, authorId: null, objectIds: allowsAgentVerb(verb) ? [agentId] : [], all: false }];
+      return [verb, { authorId: null, objectIds: allowsAgentVerb(verb) ? [agentId] : [], all: false }];
     })) });
   });
   app.post("/product-governance/service-authentication", (_req, res) => res.json({ grants: [] }));

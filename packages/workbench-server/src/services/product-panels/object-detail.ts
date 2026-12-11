@@ -7,8 +7,9 @@ import type { ProductOwner } from "../product-governance/service-authentication"
 import { requireCurrentDefinitionUse } from "./access";
 import { tForLocale as objectDetailOperationText } from "../../i18n";
 
-type ObjectDetailResolution = { kind: "configured"; panelId: string } | { kind: "unconfigured" };
 type ObjectDetailPanelMapping = { className: string; panelId: string };
+
+type ObjectDetailResolution = { kind: "configured"; panelId: string } | { kind: "unconfigured" };
 
 export async function findObjectDetailPanelId(domainId: string, className: string): Promise<string | null> {
   const record = await getStoredProduct(domainId, "OBJECT_DETAIL", className);

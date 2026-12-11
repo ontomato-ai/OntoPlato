@@ -76,13 +76,11 @@ describe("ObjectPermissions shared component", () => {
       id: "act-close-order",
       name: "Close Order",
       canManage: true,
-      fixedDistribution: false,
       kindDescriptor: {
         kind: "ACTION",
         label: "Action",
         action: true,
         supportsDomainWide: true,
-        creatable: true,
         levels: [{ id: "EDIT", label: "Edit" }],
       },
       scopes: [
@@ -104,7 +102,6 @@ describe("ObjectPermissions shared component", () => {
         levelLabel: "Edit",
         userCount: 1,
       },
-      platformBuiltinRow: null,
       policies: [
         {
           policyId: "pol-sales",
@@ -177,26 +174,24 @@ describe("ObjectPermissions shared component", () => {
     });
   });
 
-  it("renders fixedDistribution objects as platform built-in without domain-wide row or add button", () => {
+  it("treats built-in objects uniformly with domain-wide and policy controls limited to Use only", () => {
     const detail: ObjectPermissionDetail = {
       kind: "PANEL",
       kindLabel: "Panel",
       id: "builtin-panel",
       name: "System Panel",
       canManage: true,
-      fixedDistribution: true,
       kindDescriptor: {
         kind: "PANEL",
         label: "Panel",
         action: false,
         supportsDomainWide: true,
-        creatable: true,
-        levels: [{ id: "USE", label: "Use" }, { id: "EDIT", label: "Edit" }],
+        levels: [{ id: "USE", label: "Use" }],
       },
       scopes: [],
       labels: BASE_LABELS,
       domainWide: {
-        supported: false,
+        supported: true,
         enabled: false,
         level: null,
         levelLabel: "Not open",
@@ -205,17 +200,35 @@ describe("ObjectPermissions shared component", () => {
         hint: null,
       },
       authorRow: null,
-      platformBuiltinRow: { label: "Platform built-in", levelLabel: "Always available" },
-      policies: [],
-      candidatePolicies: [],
+      policies: [
+        {
+          policyId: "pol-users",
+          policyName: "Standard Users",
+          level: "USE",
+          levelLabel: "Use",
+          execute: false,
+          edit: false,
+          scope: null,
+          roles: [{ id: "r-user", name: "User" }],
+          affectedUserCount: 10,
+          entries: [{ id: "home/welcome", label: "Welcome" }],
+        },
+      ],
+      candidatePolicies: [
+        { id: "pol-ops", name: "Ops Policy", roles: [{ id: "r-ops", name: "Ops" }], affectedUserCount: 3 },
+      ],
       actionTarget: null,
     };
 
     const { container } = mountStandalone(detail);
-    expect(container.textContent).not.toContain("Everyone in domain");
-    expect(container.textContent).toContain("Platform built-in");
-    expect(container.textContent).toContain("Always available");
-    expect(container.querySelector(".sdk-obj-perm-footer")).toBeNull();
+    expect(container.textContent).toContain("Everyone in domain");
+    expect(container.textContent).not.toContain("Platform built-in");
+    expect(container.textContent).not.toContain("Always available");
+    // Domain-wide row exposes Not open / Use; policy row stays single-level Use tag; Add-to-policy button is shown.
+    expect(container.querySelector(".sdk-obj-perm-footer")).not.toBeNull();
+    const policyRow = [...container.querySelectorAll("tbody tr")].at(-1)!;
+    expect(policyRow.querySelector(".sdk-obj-perm-seg")).toBeNull();
+    expect(policyRow.textContent).toContain("Use");
   });
 
   it("renders edit-only objects with domain-wide hint and single-level tag, and hides controls in read-only mode", () => {
@@ -225,13 +238,11 @@ describe("ObjectPermissions shared component", () => {
       id: "app-sales",
       name: "Sales App",
       canManage: false,
-      fixedDistribution: false,
       kindDescriptor: {
         kind: "APPLICATION",
         label: "Application",
         action: false,
         supportsDomainWide: false,
-        creatable: true,
         levels: [{ id: "EDIT", label: "Edit" }],
       },
       scopes: [],
@@ -246,7 +257,6 @@ describe("ObjectPermissions shared component", () => {
         hint: "Edit-only objects cannot be opened to everyone in domain",
       },
       authorRow: null,
-      platformBuiltinRow: { label: "Platform built-in", levelLabel: "Edit" },
       policies: [
         {
           policyId: "pol-admin",
@@ -268,7 +278,7 @@ describe("ObjectPermissions shared component", () => {
     const { container } = mountStandalone(detail);
     expect(container.textContent).toContain("Read-only view");
     expect(container.textContent).toContain("Edit-only objects cannot be opened to everyone in domain");
-    expect(container.textContent).toContain("Platform built-in");
+    expect(container.textContent).not.toContain("Platform built-in");
     expect(container.querySelector(".sdk-obj-perm-seg")).toBeNull();
     expect(container.querySelector(".sdk-obj-perm-footer")).toBeNull();
   });
@@ -280,13 +290,11 @@ describe("ObjectPermissions shared component", () => {
       id: "panel-sales",
       name: "Sales Panel",
       canManage: true,
-      fixedDistribution: false,
       kindDescriptor: {
         kind: "PANEL",
         label: "Panel",
         action: false,
         supportsDomainWide: true,
-        creatable: true,
         levels: [{ id: "USE", label: "Use" }, { id: "EDIT", label: "Edit" }],
       },
       scopes: [],
@@ -305,7 +313,6 @@ describe("ObjectPermissions shared component", () => {
         levelLabel: "Edit",
         userCount: 1,
       },
-      platformBuiltinRow: null,
       policies: [
         {
           policyId: "pol-sales",

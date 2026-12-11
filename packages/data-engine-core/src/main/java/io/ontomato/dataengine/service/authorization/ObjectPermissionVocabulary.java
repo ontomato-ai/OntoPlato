@@ -25,8 +25,7 @@ public final class ObjectPermissionVocabulary {
             Kind kind,
             List<Verb> ladder,
             boolean action,
-            boolean supportsDomainWide,
-            boolean creatable) {
+            boolean supportsDomainWide) {
         public Set<Verb> instanceVerbs() {
             return action ? Set.of(Verb.EXECUTE, Verb.EDIT) : Set.copyOf(ladder);
         }
@@ -47,8 +46,7 @@ public final class ObjectPermissionVocabulary {
             String label,
             List<LevelOption> levels,
             boolean action,
-            boolean supportsDomainWide,
-            boolean creatable) {}
+            boolean supportsDomainWide) {}
 
     public record VocabularyView(
             List<KindDescriptor> kinds,
@@ -61,17 +59,17 @@ public final class ObjectPermissionVocabulary {
             Map<String, String> labels) {}
 
     private static final List<KindSpec> OBJECT_SPECS = List.of(
-            new KindSpec(Kind.PANEL, List.of(Verb.USE, Verb.EDIT), false, true, true),
-            new KindSpec(Kind.PROJECTION, List.of(Verb.USE, Verb.EDIT), false, true, true),
-            new KindSpec(Kind.COMPONENT, List.of(Verb.USE, Verb.EDIT), false, true, true),
-            new KindSpec(Kind.AGENT, List.of(Verb.USE, Verb.VIEW, Verb.EDIT), false, true, true),
-            new KindSpec(Kind.METRIC, List.of(Verb.USE, Verb.EDIT), false, true, true),
-            new KindSpec(Kind.READ_FUNCTION, List.of(Verb.USE, Verb.EDIT), false, true, true),
-            new KindSpec(Kind.TRIGGER, List.of(Verb.USE, Verb.EDIT), false, true, true),
-            new KindSpec(Kind.ACTION, List.of(), true, true, true),
-            new KindSpec(Kind.WORKFLOW, List.of(Verb.EDIT), false, false, true),
-            new KindSpec(Kind.WRITE_FUNCTION, List.of(Verb.EDIT), false, false, true),
-            new KindSpec(Kind.APPLICATION, List.of(Verb.EDIT), false, false, true));
+            new KindSpec(Kind.PANEL, List.of(Verb.USE, Verb.EDIT), false, true),
+            new KindSpec(Kind.PROJECTION, List.of(Verb.USE, Verb.EDIT), false, true),
+            new KindSpec(Kind.COMPONENT, List.of(Verb.USE, Verb.EDIT), false, true),
+            new KindSpec(Kind.AGENT, List.of(Verb.USE, Verb.VIEW, Verb.EDIT), false, true),
+            new KindSpec(Kind.METRIC, List.of(Verb.USE, Verb.EDIT), false, true),
+            new KindSpec(Kind.READ_FUNCTION, List.of(Verb.USE, Verb.EDIT), false, true),
+            new KindSpec(Kind.TRIGGER, List.of(Verb.USE, Verb.EDIT), false, true),
+            new KindSpec(Kind.ACTION, List.of(), true, true),
+            new KindSpec(Kind.WORKFLOW, List.of(Verb.EDIT), false, false),
+            new KindSpec(Kind.WRITE_FUNCTION, List.of(Verb.EDIT), false, false),
+            new KindSpec(Kind.APPLICATION, List.of(Verb.EDIT), false, false));
 
     private static final Map<Kind, KindSpec> SPEC_BY_KIND = indexSpecs();
 
@@ -95,10 +93,6 @@ public final class ObjectPermissionVocabulary {
 
     public static KindSpec spec(Kind kind) {
         return kind == null ? null : SPEC_BY_KIND.get(kind);
-    }
-
-    public static List<Kind> creatableKinds() {
-        return OBJECT_SPECS.stream().filter(KindSpec::creatable).map(KindSpec::kind).toList();
     }
 
     public static boolean isLadderKind(Kind kind) {
@@ -127,7 +121,6 @@ public final class ObjectPermissionVocabulary {
         if (kind == Kind.SKILL) return false;
         var spec = spec(kind);
         if (spec == null) return false;
-        if (verb == Verb.CREATE) return spec.creatable();
         return spec.instanceVerbs().contains(verb);
     }
 
@@ -143,7 +136,7 @@ public final class ObjectPermissionVocabulary {
      */
     public static Set<Verb> satisfyingStoredVerbs(Kind kind, Verb requestedVerb) {
         if (kind == null || requestedVerb == null) return Set.of();
-        if (requestedVerb == Verb.CREATE || requestedVerb == Verb.ENTER || requestedVerb == Verb.EXECUTE) {
+        if (requestedVerb == Verb.ENTER || requestedVerb == Verb.EXECUTE) {
             return validGrantVerb(kind, requestedVerb) ? Set.of(requestedVerb) : Set.of();
         }
         if (isDerivedReadVerb(kind, requestedVerb)) {
@@ -209,19 +202,16 @@ public final class ObjectPermissionVocabulary {
     public static String grantLevelLabel(Kind kind, Collection<Verb> verbs, Collection<GrantScope> scopes, GovernancePanelCopy copy) {
         if (verbs == null || verbs.isEmpty()) return "";
         if (kind == Kind.ENTRY && verbs.contains(Verb.ENTER)) return verbLabel(Verb.ENTER, copy);
-        if (verbs.size() == 1 && verbs.contains(Verb.CREATE)) return verbLabel(Verb.CREATE, copy);
         var spec = spec(kind);
         if (spec != null && spec.action()) {
             var parts = new ArrayList<String>();
             if (verbs.contains(Verb.EXECUTE)) parts.add(actionExecuteLabel(scopes, copy));
             if (verbs.contains(Verb.EDIT)) parts.add(verbLabel(Verb.EDIT, copy));
-            if (verbs.contains(Verb.CREATE)) parts.add(verbLabel(Verb.CREATE, copy));
             return String.join(" · ", parts);
         }
         var parts = new ArrayList<String>();
         var highest = highestLevel(kind, verbs);
         if (highest != null) parts.add(verbLabel(highest, copy));
-        if (verbs.contains(Verb.CREATE)) parts.add(verbLabel(Verb.CREATE, copy));
         return String.join(" · ", parts);
     }
 
@@ -238,7 +228,7 @@ public final class ObjectPermissionVocabulary {
                     .map(v -> new LevelOption(v.name(), verbLabel(v, copy)))
                     .toList();
             kinds.add(new KindDescriptor(spec.kind().name(), kindLabel(spec.kind(), copy), levels,
-                    spec.action(), spec.supportsDomainWide(), spec.creatable()));
+                    spec.action(), spec.supportsDomainWide()));
         }
         var kindLabels = new LinkedHashMap<String, String>();
         for (var kind : Kind.values()) kindLabels.put(kind.name(), kindLabel(kind, copy));

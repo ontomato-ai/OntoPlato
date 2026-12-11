@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.schedules;
 
+import io.ontomato.dataengine.service.authorization.ObjectSave;
+import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import static io.ontomato.dataengine.schedules.ScheduleJson.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -97,6 +99,7 @@ public class PlatformTaskController {
     return object("success", true, "data", object("title", task.get("title")));
   }
 
+  @ManagementEndpoint(value = {ObjectSave.TRIGGER, PlatformTasks.CHANGE}, enforced = false)
   @PostMapping(TriggerPanelOperations.WRITE_PATH)
   public ResponseEntity<ObjectNode> panelWrite(@PathVariable String operation, @RequestBody JsonNode call,
       @RequestHeader(value = "Idempotency-Key", required = false) UUID intentId, Locale locale,
@@ -127,6 +130,7 @@ public class PlatformTaskController {
     return service.form(appId, input, locale.toLanguageTag());
   }
 
+  @ManagementEndpoint(value = {ObjectSave.TRIGGER, PlatformTasks.CHANGE}, enforced = false)
   @PostMapping
   public ResponseEntity<JsonNode> create(
       @RequestHeader("Idempotency-Key") UUID id,
@@ -147,16 +151,19 @@ public class PlatformTaskController {
     return service.detail(id, runId);
   }
 
+  @ManagementEndpoint(value = {ObjectSave.TRIGGER, PlatformTasks.CHANGE}, enforced = false)
   @PutMapping("/{id}")
   public JsonNode update(@PathVariable String id, @RequestBody JsonNode input, Locale locale) {
     return service.update(id, input, locale.toLanguageTag());
   }
 
+  @ManagementEndpoint(value = PlatformTasks.CHANGE, enforced = false)
   @PutMapping("/{id}/enabled")
   public JsonNode enabled(@PathVariable String id, @RequestBody JsonNode input, Locale locale) {
     return service.enabled(id, input, locale.toLanguageTag());
   }
 
+  @ManagementEndpoint(value = PlatformTasks.CHANGE, enforced = false)
   @PutMapping("/{id}/status")
   public JsonNode status(@PathVariable String id, @RequestBody JsonNode input, Locale locale) {
     return service.status(id, input, locale.toLanguageTag());

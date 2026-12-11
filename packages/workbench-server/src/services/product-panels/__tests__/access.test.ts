@@ -17,16 +17,21 @@ beforeEach(() => {
 });
 
 describe("current definition access", () => {
-  it("uses the owner's builtin row without a policy decision or edit admission", async () => {
+  it("checks a built-in row for USE and does not request EDIT", async () => {
     const builtin = { id: "builtin-product-example", domainId: null, ownerId: null };
+    const denied = { allowed: false, code: "OBJECT_FORBIDDEN", reason: "No permission" };
+    vi.mocked(backendPost).mockResolvedValue({ text: JSON.stringify({ decisions: [denied] }) } as Awaited<ReturnType<typeof backendPost>>);
     const access = await currentDefinitionAccess("panel", [builtin], ownerDomain, credentials);
-    expect(access).toEqual({ decisions: [{ allowed: true }], editable: new Set() });
-    expect(backendPost).not.toHaveBeenCalled();
+    expect(access).toEqual({ decisions: [denied], editable: new Set() });
+    expect(backendPost).toHaveBeenCalledWith("object-authorization-decide-batch", expect.any(String), {
+      requests: [{ target: { id: builtin.id, domainId: ownerDomain, kind: "PANEL" },
+        ownerFacts: { ownerId: null, state: "PUBLISHED" }, verb: "USE" }],
+    }, expect.anything());
   });
 
   it("does not infer fixed admission from a domain object's ID", async () => {
     const denied = { allowed: false, code: "OBJECT_FORBIDDEN", reason: "No permission" };
-    vi.mocked(backendPost).mockResolvedValue({ text: JSON.stringify({ decisions: [denied, { allowed: true }] }) } as Awaited<ReturnType<typeof backendPost>>);
+    vi.mocked(backendPost).mockResolvedValue({ text: JSON.stringify({ decisions: [{ allowed: true }, denied, { allowed: true }] }) } as Awaited<ReturnType<typeof backendPost>>);
     const fixed = { id: "builtin-product-fixed", domainId: null, ownerId: null };
     const domain = { id: "builtin-product-domain", domainId: ownerDomain, ownerId: "author" };
     const access = await currentDefinitionAccess("projection", [fixed, domain], ownerDomain, credentials);
@@ -35,7 +40,12 @@ describe("current definition access", () => {
     const ownerFacts = { ownerId: "author", state: "PUBLISHED" };
     expect(backendPost).toHaveBeenCalledTimes(1);
     expect(backendPost).toHaveBeenCalledWith("object-authorization-decide-batch", expect.any(String), {
-      requests: [{ target, ownerFacts, verb: "USE" }, { target, ownerFacts, verb: "EDIT" }],
+      requests: [
+        { target: { id: fixed.id, kind: "PROJECTION", domainId: ownerDomain },
+          ownerFacts: { ownerId: null, state: "PUBLISHED" }, verb: "USE" },
+        { target, ownerFacts, verb: "USE" },
+        { target, ownerFacts, verb: "EDIT" },
+      ],
     }, expect.anything());
   });
 

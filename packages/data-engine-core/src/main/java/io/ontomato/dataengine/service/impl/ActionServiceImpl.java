@@ -251,7 +251,7 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
       JSONObject structuredSpec)
       throws Exception {
     var creator = SystemUtils.getCurUser();
-    authorization.requireCreate(authorization.subject(domainId, creator.getId()));
+    authorization.requireSave(authorization.subject(domainId, creator.getId()));
     String businessId = UUID.randomUUID().toString();
     Map<String, Object> jsonRule = generationService.authorizedRule(adminService.getJSONRule(domainId), domainId);
     List<Map<String, Object>> classDefs = (List<Map<String, Object>>) jsonRule.get("classDef");
@@ -327,13 +327,13 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
     ActionForm.requireValidLengths(action, lang, langService);
     requireActionFunction(action.getFunction(), lang);
     var subject = authorization.subject(owner.domainId(), owner.userId());
-    if (action.getId() == null) authorization.requireCreate(subject);
+    if (action.getId() == null) authorization.requireSave(subject);
     Action saved = store.transaction(() -> {
       Action previous = null;
       if (action.getId() != null) {
         actionDao.lock(action.getId(), action.getDomainId());
         previous = requireOwnedAction(action.getId(), owner.domainId(), lang);
-        authorization.requireEdit(subject, previous);
+        authorization.requireSave(subject, previous);
         if (action.getCoauthorIds() != null && !Objects.equals(action.getCoauthorIds(), previous.getCoauthorIds())
             && !owner.userId().equals(previous.getCreatedBy()))
           throw new ActionAuthorization.Denied("ACTION_COAUTHORS_FORBIDDEN", "Only the author can change coauthors.");
@@ -754,11 +754,11 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
         Supplier<Action> work = () -> {
           if (id != null) actionDao.lock(id, domainId);
           Action previous = id == null ? null : queryById(id);
-          if (previous == null) authorization.requireCreate(subject);
+          if (previous == null) authorization.requireSave(subject);
           else {
             if (!domainId.equals(previous.getDomainId()))
               throw new OwnerRefusal("ACTION_NOT_FOUND", langService.get(lang, "Action.notFound"));
-            authorization.requireEdit(subject, previous);
+            authorization.requireSave(subject, previous);
             var refusal = systemDeletionRefusal(previous, lang);
             if (refusal != null) throw refusal;
           }
@@ -1211,7 +1211,7 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
       authorization.requireEdit(subject, action);
       existing = true;
     } else if ("draft".equals(kind)) {
-      authorization.requireCreate(subject);
+      authorization.requireSave(subject);
       action = ActionForm.defaultValues().to(Action.class);
       action.setDomainId(domainId);
       existing = false;

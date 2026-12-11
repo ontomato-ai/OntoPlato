@@ -11,6 +11,9 @@ import io.ontomato.dataengine.controller.WorkflowPanelOperations;
 import io.ontomato.dataengine.controller.sys.GovernanceOperationDeclarations;
 import io.ontomato.dataengine.schedules.TriggerOperationDeclarations;
 import java.util.List;
+import io.ontomato.dataengine.service.authorization.ManagementOperations;
+import org.springframework.beans.factory.SmartInitializingSingleton;
+import org.springframework.stereotype.Component;
 import java.util.stream.Stream;
 
 /** Collects the declaration lists exported by the Java operation owners. */
@@ -26,5 +29,13 @@ final class PanelOperationOwners {
                 FunctionController.panelOperationDeclarations(), MetricViewPanelOperations.declarations(),
                 ModelSettingsController.panelOperationDeclarations())
                 .flatMap(List::stream).toList();
+    }
+
+    @Component
+    record ValidateManagementRequirements(ManagementOperations operations) implements SmartInitializingSingleton {
+        @Override
+        public void afterSingletonsInstantiated() {
+            declarations().forEach(declaration -> declaration.requiredManagement().forEach(operations::require));
+        }
     }
 }

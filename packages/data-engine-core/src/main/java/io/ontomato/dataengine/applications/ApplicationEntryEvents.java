@@ -2,7 +2,6 @@ package io.ontomato.dataengine.applications;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.fasterxml.jackson.annotation.JsonInclude;
-import io.ontomato.dataengine.service.BuiltinProductIds;
 import io.ontomato.dataengine.service.PlatformEvents;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -23,8 +22,6 @@ public final class ApplicationEntryEvents {
                         @JsonInclude(JsonInclude.Include.NON_NULL) BoundPanelRoot boundPanelRoot) {
         static final Roots EMPTY = new Roots(List.of(), List.of(), null);
     }
-
-    public record EntryRoots(String entryId, Roots roots, String domainId) {}
 
     public record Event(String type, String sequence, String occurredAt, String domainId, String actorId,
                         String entryId, Roots before, Roots after) implements PlatformEvents.PlatformEvent {}
@@ -48,25 +45,22 @@ public final class ApplicationEntryEvents {
 
     static Map<String, Roots> roots(JSONObject app, List<ApplicationPanelUse> entries) {
         var applicationId = app.getString("id");
-        return roots(applicationId, entries, ApplicationCatalog.entryFramePanelId(app));
+        var frame = ApplicationCatalog.admissionFrameId(app);
+        return roots(applicationId, entries, frame);
     }
 
     static Map<String, Roots> roots(String applicationId, List<ApplicationPanelUse> entries, String framePanelId) {
         var result = new LinkedHashMap<String, Roots>();
         for (var entry : entries) {
-            var panels = new LinkedHashSet<String>();
-            if (entry.panelEntry()) {
-                panels.add(entry.panelId());
-                if (framePanelId != null) panels.add(framePanelId);
-            }
-            if (entry.frameConversationEntry()) panels.add(BuiltinProductIds.PLATFORM_CONVERSATION_PANEL_ID);
-            var agents = entry.defaultAgent() != null && "id".equals(entry.defaultAgent().kind())
-                    ? List.of(entry.defaultAgent().id()) : List.<String>of();
-            if (!panels.isEmpty() || !agents.isEmpty()) {
+            var panels = ApplicationCatalog.entryPanels(framePanelId, entry, null);
+            var agent = entry.defaultAgent();
+            var agents = agent == null ? List.<String>of()
+                    : List.of("id".equals(agent.kind()) ? agent.id() : "preset:" + agent.agentKind());
+            if (!panels.ids().isEmpty() || !agents.isEmpty()) {
                 var inputs = entry.inputs();
-                var boundPanel = entry.panelEntry() && inputs != null && !inputs.isEmpty()
-                        ? new BoundPanelRoot(entry.panelId(), inputs, entry.panelId().equals(framePanelId)) : null;
-                result.put(entryId(applicationId, entry.id()), new Roots(List.copyOf(panels), agents, boundPanel));
+                var boundPanel = panels.content() != null && inputs != null && !inputs.isEmpty()
+                        ? new BoundPanelRoot(panels.content(), inputs, panels.content().equals(panels.frame())) : null;
+                result.put(entryId(applicationId, entry.id()), new Roots(panels.ids(), agents, boundPanel));
             }
         }
         return result;

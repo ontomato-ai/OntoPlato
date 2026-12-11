@@ -79,7 +79,7 @@ describe("server-operations schema caching", () => {
 
 describe("declared operation target keys", () => {
   const declaration: DeclaredOperation = {
-    id: "fixture.update", objectType: "platform:Fixture", labelKey: "label", permission: "fixture.update",
+    id: "fixture.update", objectType: "platform:Fixture", labelKey: "label", requiredManagement: ["fixture.update"],
     kind: "action", effect: "write", batch: false, target: { source: "input", input: "item" },
     inputSchema: { type: "object" }, resultSchema: { type: "object" },
   };
