@@ -55,6 +55,7 @@ async function copyTools(repoRoot, context) {
   // Module guards verify staged tools load without running main.
   await import(pathToFileURL(join(context, "tools/workbench/install-runtime.mjs")).href);
   await import(pathToFileURL(join(context, "tools/workbench/stage-app.mjs")).href);
+  await import(pathToFileURL(join(context, "tools/workbench/builtin-panels.mjs")).href);
 }
 
 function assertWorkbenchImage(tag, arch, component, version) {
