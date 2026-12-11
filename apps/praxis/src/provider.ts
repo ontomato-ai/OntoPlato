@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { Agent } from "undici";
 import type { Config, DomainConfig } from "./config.js";
 import type {
   CapabilityDescription,
@@ -16,6 +17,9 @@ import type {
   WorkflowDefinition,
   WorkflowStepExecution,
 } from "./types.js";
+
+// Action execution owns its deadline; the HTTP client's five-minute header timer must not end it early.
+const actionDispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
 
 export type CallerCoordinate =
   | { runId: string; workItemId?: string }
@@ -1180,7 +1184,9 @@ export class OntomatoProvider {
     const form = new FormData();
     form.append("id", id);
     form.append("param", parameters);
-    const response = await fetch(`${this.base}/api/data-query/action/execute`, {
+    // Use the authenticated service route so long Actions do not inherit the public gateway idle timeout.
+    const actionBase = this.config.DATA_QUERY_BASE_URL?.replace(/\/+$/, "") ?? `${this.base}/api/data-query`;
+    const response = await fetch(`${actionBase}/action/execute`, {
       method: "POST",
       headers: {
         ...credentialHeaders(credential),
@@ -1188,7 +1194,8 @@ export class OntomatoProvider {
         ...(execution ? this.caseHeaders(id, parameters, execution, target) : {}),
       },
       body: form,
-    });
+      dispatcher: actionDispatcher,
+    } as RequestInit);
     const text = await response.text();
     let body: { success?: boolean; message?: string; data?: { result?: unknown; error?: string } };
     try {

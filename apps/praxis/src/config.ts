@@ -16,7 +16,7 @@ const schema = z.object({
     blankToUndefined,
     z.string().min(1).default("zh-CN"),
   ),
-  /** Internal data-engine base URL used for /internal/praxis/* and /internal/domains/ids calls. */
+  /** Internal data-engine base URL used for service administration and long-running authenticated Actions. */
   DATA_QUERY_BASE_URL: optionalUrl,
   /** Compatibility mode for single-domain deployments without control.praxis_domain rows. */
   ONTOMATO_DOMAIN_ID: optionalText,
