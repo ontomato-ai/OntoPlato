@@ -76,7 +76,7 @@ import { listAgentExecutionUserRelations, listAgentSkillRelations } from "../../
 import { readAssistantSkillView } from "../../services/assistant/skills";
 import { agentRowFromStoredRecord } from "../../services/assistant/store";
 import type { PanelOperationHost } from "../../services/product-panels/server-operations";
-import { agentDefinitionOperationText } from "../../services/assistant/definition-operation-locales";
+import { tForLocale as agentDefinitionOperationText } from "../../i18n";
 import { panelServerOperation } from "../../services/product-panels/server-operations";
 import { registeredRecordWrite } from "../../services/product-panels/__tests__/registered-operations-fixture";
 import { ready, refusalsOf } from "../../services/product-panels/__tests__/availability-fixture";

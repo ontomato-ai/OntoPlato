@@ -7,27 +7,25 @@ import {
   deleteProductPanelQuerySchema, deleteProductPanelResponseSchema, productCurrentIdParamsSchema,
   registerProductPanelRequestSchema, registerProductProjectionRequestSchema,
 } from "@ontomato/contracts/product-panels";
-import { cachedZodToRuntimeJsonSchema } from "../../utils/zod-json-schema";
+import { tForLocale as productCatalogOperationText } from "../../i18n";
 import { applicationOperationText } from "./application-operation-text";
 import {
   copyCurrentProduct, currentProductUsedBy, deleteCurrentProduct,
   readCataloguePanel, readCataloguePanelInRanges,
 } from "./catalog";
-import { productCatalogOperationText } from "./catalog-operation-locales";
 import { createProductPanelReadAdapter, createProductProjectionReadAdapter } from "./catalog-reads";
 import { formValues, InputRefusal, inputRefusal, writeInput } from "./catalog-form-input";
 import { catalogWriteRefusal } from "./catalog-write-refusal";
 import { readCurrentPanel, readCurrentPanelLabel, readCurrentProjection, requireCurrentProduct, saveCurrentPanel, saveCurrentProjection } from "./current";
-import type { DeclaredOperation, OperationOwner, OwnerOperationCalls } from "./owner-operation";
+import { defaultDraftInput, inspectImpact, runWithHttpRefusal, selectedTargetSchema, targetIdentity } from "./local-operations";
 import { readyPayload } from "./registered-data-read";
-import type { PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelRecordTarget } from "./server-operations";
+import type { PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelRecordTarget, PanelWriteServerOperation } from "./server-operations";
 import { applySubmittedFields } from "./submitted-form-values";
 
 const savedId = productCurrentIdParamsSchema;
 const { revision: updateRevision } = deleteProductCurrentQuerySchema.shape;
 const chartMetadata = registerProductProjectionRequestSchema.options[1].omit({ revision: true }).strip();
 const panelCopyInputSchema = copyProductCurrentRequestSchema.extend({ template: z.boolean().optional() }).strict();
-const schema = (source: z.ZodTypeAny) => cachedZodToRuntimeJsonSchema(source, { effectStrategy: "input" });
 
 type ProductKind = "panel" | "projection";
 type ProductLabel = (actor: PanelOperationHost["initiator"], primaryKey: string) => Promise<string>;
@@ -134,7 +132,7 @@ const removablePanelLabel: ProductLabel = ({ owner, credentials }, id) => readCu
 
 const products = [{
   kind: "panel", objectType: PRODUCT_PANEL, collection: "productPanels",
-  label: panelLabel, deleteLabel: removablePanelLabel, deleteAvailability: "panelDelete",
+  label: panelLabel, deleteLabel: removablePanelLabel, deleteAvailability: panelDeletion,
   copyInput: panelCopyInputSchema, deleteInput: deleteProductPanelQuerySchema, deleteResult: deleteProductPanelResponseSchema,
 }, {
   kind: "projection", objectType: PRODUCT_PROJECTION, collection: "productProjections",
@@ -142,79 +140,104 @@ const products = [{
   copyInput: copyProductCurrentRequestSchema, deleteInput: deleteProductCurrentQuerySchema, deleteResult: deleteProductCurrentResponseSchema,
 }] as const;
 
-type WriteCall = OwnerOperationCalls["writes"][string];
+function catalogRefusal(host: PanelOperationHost) {
+  return (error: Parameters<typeof catalogWriteRefusal>[0]) =>
+    catalogWriteRefusal(error, host.locale ?? host.executor.credentials.locale);
+}
 
-function declareProductOperations(product: (typeof products)[number]) {
+function buildProductOperations(product: (typeof products)[number]): PanelWriteServerOperation[] {
   const { kind, objectType, collection } = product;
+  const targetSchema = selectedTargetSchema(objectType);
   const saveId = `${objectType}.save`;
+  const copyId = `${collection}.copy`;
   const deleteId = `${collection}.delete`;
-  const identity = { objectType, from: "data.id" };
-  const selected = { from: "target" };
-  const affects = (target: typeof selected) => ({ objects: [target], objectTypes: [objectType] });
-  const bind = (id: string, input: z.ZodType<Record<string, unknown>, z.ZodTypeDef, unknown>, write: WriteCall, operation: DeclaredOperation) => ({
-    id, input, write, operation,
-  });
-  function action<Input extends Record<string, unknown>>(
-    name: "copy" | "delete",
-    input: z.ZodType<Input, z.ZodTypeDef, unknown>, result: z.ZodTypeAny,
-    run: (actor: PanelOperationHost["executor"], primaryKey: string, input: Input) => ReturnType<WriteCall>,
-    extra: Pick<DeclaredOperation, "result" | "availability" | "impact">,
-  ) {
-    const id = `${collection}.${name}`;
-    return bind(id, input, ({ executor }, { primaryKey }: PanelRecordTarget, values) => run(executor, primaryKey, values as Input), {
-      id, objectType, kind: "action", effect: "write", batch: false, permission: [],
-      target: { source: "input", input: kind },
-      labelKey: `panels.productCatalog.${name}`,
-      targetLabelCall: name === "delete" ? deleteId : collection,
-      inputSchema: schema(input), resultSchema: schema(result),
-      call: { name: id, refusal: "catalog" },
-      ...extra,
-    });
-  }
 
   return [
-    bind(saveId, panelFormSaveInputSchema, async (host, target: PanelRecordTarget, input) => {
-      try {
-        const data = await saveProduct(kind, host, target, input as PanelFormSaveInput);
-        return { kind: "success", data };
-      } catch (error) {
-        if (!(error instanceof InputRefusal)) throw error;
-        return inputRefusal(error, host.locale ?? host.executor.credentials.locale);
-      }
-    }, {
-      id: saveId, objectType, kind: "form.save", effect: "write", batch: false, permission: [],
-      target: { source: "draft" },
-      labelKey: "panels.productCatalog.save", inputSchema: schema(panelFormSaveInputSchema), resultSchema: schema(savedId),
-      call: { name: saveId, refusal: "catalog", response: "ownerReceipt" },
-      result: affects(identity),
-    }),
-    action("copy", product.copyInput, savedId, async ({ owner, credentials }, primaryKey, input) => {
-      const copied = await copyCurrentProduct(owner, credentials, kind, primaryKey, input);
-      return { id: copied.id };
-    }, { result: affects(identity) }),
-    action("delete", product.deleteInput, product.deleteResult, async ({ owner, credentials }, primaryKey, { revision }) =>
-      deleteCurrentProduct(owner, credentials, kind, primaryKey, revision),
     {
-      result: affects(selected), impact: { call: deleteId },
-      ...("deleteAvailability" in product && { availability: { kind: "owner", plan: product.deleteAvailability } }),
-    }),
+      handlerRef: saveId,
+      binding: { kind: "PlatformObjectType", id: objectType },
+      labelKey: "panels.productCatalog.save",
+      kind: "form.save",
+      effect: "write",
+      batch: false,
+      targetType: objectType,
+      targetSchema,
+      inputSchema: panelFormSaveInputSchema,
+      resultSchema: savedId,
+      draftInput: defaultDraftInput,
+      execute(host, target, input) {
+        return runWithHttpRefusal(async () => {
+          try {
+            const data = savedId.parse(await saveProduct(kind, host, target as PanelRecordTarget, panelFormSaveInputSchema.parse(input)));
+            return {
+              kind: "success",
+              data,
+              affected: { objects: [{ objectType, primaryKey: data.id }], objectTypes: [objectType] },
+            };
+          } catch (error) {
+            if (!(error instanceof InputRefusal)) throw error;
+            return inputRefusal(error, host.locale ?? host.executor.credentials.locale);
+          }
+        }, catalogRefusal(host));
+      },
+    },
+    {
+      handlerRef: copyId,
+      binding: { kind: "PlatformOperation", id: copyId },
+      labelKey: "panels.productCatalog.copy",
+      kind: "action",
+      effect: "write",
+      batch: false,
+      targetType: objectType,
+      targetInput: kind,
+      targetSchema,
+      targetLabel: ({ initiator }, { primaryKey }) => product.label(initiator, primaryKey),
+      inputSchema: product.copyInput,
+      resultSchema: savedId,
+      execute(host, target, input) {
+        return runWithHttpRefusal(async () => {
+          const { owner, credentials } = host.executor;
+          const copied = await copyCurrentProduct(owner, credentials, kind, (target as PanelRecordTarget).primaryKey, product.copyInput.parse(input));
+          const data = savedId.parse({ id: copied.id });
+          return {
+            kind: "success",
+            data,
+            affected: { objects: [{ objectType, primaryKey: data.id }], objectTypes: [objectType] },
+          };
+        }, catalogRefusal(host));
+      },
+    },
+    {
+      handlerRef: deleteId,
+      binding: { kind: "PlatformOperation", id: deleteId },
+      labelKey: "panels.productCatalog.delete",
+      kind: "action",
+      effect: "write",
+      batch: false,
+      targetType: objectType,
+      targetInput: kind,
+      targetSchema,
+      targetLabel: ({ initiator }, { primaryKey }) => product.deleteLabel(initiator, primaryKey),
+      ...("deleteAvailability" in product && { availability: product.deleteAvailability }),
+      inspectImpact: inspectImpact(deleteId, deleteImpact(kind, product.deleteLabel)),
+      inputSchema: product.deleteInput,
+      resultSchema: product.deleteResult,
+      execute(host, target, input) {
+        return runWithHttpRefusal(async () => {
+          const recordTarget = target as PanelRecordTarget;
+          const { revision } = product.deleteInput.parse(input);
+          const data = product.deleteResult.parse(await deleteCurrentProduct(
+            host.executor.owner, host.executor.credentials, kind, recordTarget.primaryKey, revision,
+          ));
+          return {
+            kind: "success",
+            data,
+            affected: { objects: [targetIdentity(recordTarget)], objectTypes: [objectType] },
+          };
+        }, catalogRefusal(host));
+      },
+    },
   ];
 }
 
-const declarations = products.flatMap(declareProductOperations);
-
-export const productCatalogOperationOwner: OperationOwner = {
-  operations: declarations.map(({ operation }) => operation),
-  text: productCatalogOperationText,
-  inputSchemas: Object.fromEntries(declarations.map(({ id, input }) => [id, input as z.ZodType<Record<string, unknown>>])),
-  calls: {
-    writes: Object.fromEntries(declarations.map(({ id, write }) => [id, write])),
-    labels: Object.fromEntries(products.flatMap(({ collection, label, deleteLabel }) => [
-      [collection, ({ initiator }: PanelOperationHost, { primaryKey }: PanelRecordTarget) => label(initiator, primaryKey)],
-      [`${collection}.delete`, ({ initiator }: PanelOperationHost, { primaryKey }: PanelRecordTarget) => deleteLabel(initiator, primaryKey)],
-    ])),
-    impacts: Object.fromEntries(products.map(({ kind, collection, deleteLabel }) => [`${collection}.delete`, deleteImpact(kind, deleteLabel)])),
-    availability: { panelDelete: panelDeletion },
-    refusals: { catalog: (error, host) => catalogWriteRefusal(error, host.locale ?? host.executor.credentials.locale) },
-  },
-};
+export const productCatalogOperations: readonly PanelWriteServerOperation[] = products.flatMap(buildProductOperations);

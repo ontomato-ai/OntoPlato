@@ -30,7 +30,7 @@ import {
 } from "../../infrastructure/product-storage-client";
 import { HttpError } from "../../utils/errors";
 import { withDomainSkills } from "./operations";
-import { skillOperationText } from "./panel-operation-locales";
+import { tForLocale as skillOperationText } from "../../i18n";
 import { readSkillView, type SkillView } from "./view";
 import {
   AgentSkillReferenceCleanupError,

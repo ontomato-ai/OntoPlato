@@ -34,7 +34,7 @@ import { favoriteTargetKey, readFavoriteKeySet } from "../platform-home/service"
 import { requireChartReadRegistration } from "../product-panels/chart-sources";
 import { localReadRegistration, ownerReadRegistration, type RegisteredDataReadRegistration } from "../product-panels/registered-data-read";
 import { getOwnedDashboard } from "./access";
-import { dashboardOperationText } from "./panel-operation-locales";
+import { tForLocale as dashboardOperationText } from "../../i18n";
 import { createDashboardCardReadSource } from "./chart-sources";
 import { ownedCard, requireMatchingOutput } from "./metric-data";
 import { metricCall } from "./panel-chart-read-plan";
