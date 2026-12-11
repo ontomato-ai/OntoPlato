@@ -1,4 +1,4 @@
-import { diagnosisOperationText } from "./operation-locales";
+import { tForLocale as diagnosisOperationText } from "../../i18n";
 import {
   defaultRegisteredJavaCall, ownerReadRegistration,
   type RegisteredDataReadRegistration,

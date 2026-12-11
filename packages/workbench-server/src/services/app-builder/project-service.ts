@@ -64,7 +64,7 @@ import {
   sha256Canonical,
   type ApplicationLiveFingerprint, type ApplicationSourceManifest, type DriftReport,
 } from "./source-codec";
-import { builderOperationText } from "./project-operation-locales";
+import { tForLocale as builderOperationText } from "../../i18n";
 import { threeWayMergeFiles } from "./three-way-merge";
 
 const PREFERRED_FILES = [APPLICATION_SOURCE_FILE, "panel.json", "panel.html"];

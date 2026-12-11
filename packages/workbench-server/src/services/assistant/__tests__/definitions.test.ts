@@ -56,7 +56,7 @@ import {
   deleteAgentDefinition,
   saveAgentDefinition,
 } from "../definitions";
-import { agentDefinitionOperationOwner } from "../definition-operation-owner";
+import { agentDefinitionOperations } from "../definition-operation-owner";
 
 const owner = { domainId: "dom-1", userId: "user-1" };
 const credentials = { token: "user-token", locale: "en" };
@@ -289,15 +289,16 @@ describe("agent definitions via Java unified storage", () => {
       },
     };
 
+    const deleteOp = agentDefinitionOperations.find(op => op.handlerRef === DELETE_AGENT)!;
     const target = { kind: "object" as const, objectType: "platform:AgentDefinition", primaryKey: agentId };
-    const impact = await agentDefinitionOperationOwner.calls!.impacts!.deleteDefinition!(host, [{ target, input: {} }]);
+    const impact = await deleteOp.inspectImpact!.inspect(host, [{ target, input: {} }]);
     expect(impact).toEqual({
       summary: "该智能体仍被以下投影引用，无法删除：Sales Overview。",
       objects: [{ target: { objectType: PRODUCT_PROJECTION, primaryKey: "sales-overview-proj" }, label: "Sales Overview" }],
       total: 1,
     });
 
-    const receipt = await agentDefinitionOperationOwner.calls!.writes.deleteDefinition(host, target, {}, DELETE_AGENT);
+    const receipt = await deleteOp.execute(host, target as never, {}, DELETE_AGENT);
     expect(receipt).toEqual({
       kind: "refusal",
       code: "OBJECT_IN_USE",
