@@ -61,6 +61,9 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class PermissionPolicyObjectForm {
+    static final String MANAGEMENT_OPERATIONS_FIELD = "managementOperations";
+    static final String MANAGEMENT_OPERATION_CATALOG = "managementOperationCatalog";
+    static final String OBJECT_CATALOG = "objectCatalog";
     static final String MANAGEMENT_GROUPS_FIELD = "managementGroups";
     static final String MANAGEMENT_GROUP_CATALOG = "managementGroupCatalog";
     static final String ENTRIES_FIELD = "entryIds";
