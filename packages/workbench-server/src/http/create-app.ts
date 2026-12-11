@@ -295,8 +295,6 @@ export async function startWorkbench(
   // Production images carry the apps SDK next to the web pages; development serves neither from a build.
   startModelMigration();
   getWorkbenchLogStore();
-  const { registerApplications } = await import("../services/applications/register");
-  await registerApplications();
   await installRegisteredPanelDependencies();
   const { initializeExistingDomainPresetAgents } = await import("../services/assistant/preset-initialization");
   await initializeExistingDomainPresetAgents();

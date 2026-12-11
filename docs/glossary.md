@@ -8,7 +8,7 @@ This glossary is the canonical Chinese ↔ English terminology reference for `do
 2. **Authoritative UI locale sources**:
    - `packages/data-engine-core/conf-defaults/lang/en.json` (and `zh-CN.json`)
    - `packages/data-engine-core/src/main/resources/applications/*.json` (built-in application and menu entry names)
-   - `packages/workbench-server/src/services/applications/builtins.ts` & `packages/workbench-server/src/i18n/locales/en.ts`
+   - `packages/data-engine-core/src/main/resources/applications/` & `packages/workbench-server/src/i18n/locales/en.ts`
    - `packages/platform-core/src/locales/base/en.ts` & `overrides/en.ts`
    - `packages/platform-core/src/locales/base/platform-schedules-en.ts` & `packages/contracts/resources/schedule-run-lang/en.json`
    - `packages/platform-core/src/ontology-i18n/locales/en.ts`

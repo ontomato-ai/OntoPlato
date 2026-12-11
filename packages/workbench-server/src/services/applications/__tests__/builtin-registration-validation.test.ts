@@ -1,8 +1,10 @@
 import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { isApplicationPanelUse, isFrameConversationEntry } from "@ontomato/contracts/product-panels";
+import { readBuiltinApplications } from "./fixtures";
 import { listBuiltinPanels } from "@ontomato/builtin-panels";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, it, vi } from "vitest";
 import { components } from "../../../../../apps-sdk/src/catalogue";
 
 const { query } = vi.hoisted(() => ({ query: vi.fn() }));
@@ -25,8 +27,7 @@ vi.mock("../../app-builder/sdk", () => ({
 
 
 const { registerBuiltinProducts } = await import("../../product-panels/builtin-products");
-const { validateBuiltinApplicationReferences } = await import("../register");
-const { workbenchApplications } = await import("../builtins");
+const { validateApplicationPanelReferences } = await import("../../product-panels/current");
 
 async function stageShippedPanels() {
   const bundle = await mkdtemp(path.join(os.tmpdir(), "builtin-startup-validation-"));
@@ -46,12 +47,23 @@ beforeEach(() => {
   query.mockResolvedValue({ rows: [] });
 });
 
-it("validates the shipped built-in application registration chain without an ops frame", async () => {
+it("validates the shipped built-in application frame and conversation references", async () => {
   const bundle = await stageShippedPanels();
   try {
     await registerBuiltinProducts(bundle);
 
-    await expect(validateBuiltinApplicationReferences(workbenchApplications)).resolves.toBeUndefined();
+    for (const { declaration, framePanelId } of readBuiltinApplications()) {
+      const entries = declaration.panelUses ?? [];
+      const frameConversationEntryIds = entries.filter(isFrameConversationEntry).map(entry => entry.id);
+      if (framePanelId === undefined && !frameConversationEntryIds.length) continue;
+      await validateApplicationPanelReferences({
+        domainId: null,
+        framePanelId,
+        frameConversationEntryIds,
+        uses: entries.filter(isApplicationPanelUse).map(({ id, panelId, pageComposer }) => ({ id, panelId, pageComposer })),
+        delivery: { panels: [], projections: [] },
+      });
+    }
   } finally {
     await rm(bundle, { recursive: true, force: true });
   }

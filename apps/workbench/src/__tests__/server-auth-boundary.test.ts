@@ -11,7 +11,7 @@ import { createWorkbenchApp } from "@ontomato/workbench-server/http/create-app";
 import { DomainSkillRegistryManager, skillRegistryManager } from "@ontomato/workbench-server/services/skills/registry-manager";
 import { skillManager } from "@ontomato/workbench-server/services/skills/skill-manager";
 import * as observeQuery from "@ontomato/workbench-server/platform/diagnosis/observe/service-logs";
-import { workbenchApplications } from "@ontomato/workbench-server/services/applications/builtins";
+import { readBuiltinApplication } from "@ontomato/workbench-server/services/applications/__tests__/fixtures";
 import { syncRuntimeDefaultResources } from "@ontomato/workbench-server/platform/runtime-defaults";
 import { runtimeRoot } from "@ontomato/workbench-server/content/layout";
 import { resetBuiltinProductsRegistry, setBuiltinProductsRegistry } from "@ontomato/workbench-server/infrastructure/builtin-product-registry";
@@ -116,7 +116,7 @@ function getResource(pathAndQuery: string) {
   return realFetch(`${baseUrl}/api/skills/resources/executable/visualization/custom-runtime/${pathAndQuery}`);
 }
 
-const operationsApplication = workbenchApplications.find(application => application.id === "operations");
+const operationsApplication = readBuiltinApplication("operations");
 const liveLogUse = operationsApplication?.declaration.panelUses?.find(use => use.id === "ops-live-logs");
 if (!operationsApplication || !liveLogUse) throw new Error("The operations live-log entry is not registered");
 
