@@ -38,4 +38,4 @@ await mountPanel({
 });
 ```
 
-- **全宽目录 → 全宽详情。** 使用[双入口模板](../../templates/two-entry-catalog-detail/README.md)。详情入口按[应用源码结构](../../../GUIDE.md#应用源码结构)声明：设 `inMenu: false` 后同样要列入首次发布的 `initialOpenEntryIds`。
+- **全宽目录 → 全宽详情。** 使用[双入口模板](../../templates/two-entry-catalog-detail/README.md)。详情入口按[应用源码结构](../../../GUIDE.md#应用源码结构)声明：设 `inMenu: false` 并用 `detailOf` 指向所属目录入口，首次发布的 `initialOpenEntryIds` 只列目录入口。

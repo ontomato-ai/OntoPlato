@@ -77,11 +77,13 @@ public class PolicyEntryRoots {
         requireRead(ctx);
         var domainId = ctx.identity().domainId();
         var entries = PolicyEntryCatalog.list(catalog, domainId, entryIds, locale);
+        var detailEntries = catalog.detailEntryIds(domainId);
         var targetPolicyId = policyId == null || policyId.isBlank() ? null : policyId;
         var existing = List.<ExistingGrant>of();
         var roles = Set.<String>of();
         if (targetPolicyId != null) {
             existing = policies.listObjectGrants(ctx, targetPolicyId).stream()
+                    .filter(grant -> grant.target().kind() != Kind.ENTRY || !detailEntries.contains(grant.target().id()))
                     .map(grant -> new ExistingGrant(grant.policyId(), grant.target().kind(),
                             grant.target().id(), grant.verb(), grant.scope()))
                     .toList();
@@ -95,6 +97,7 @@ public class PolicyEntryRoots {
             var batchGrants = store.policyObjectGrants(domainId, policyIds);
             for (var pid : policyIds) {
                 var list = batchGrants.getOrDefault(pid, List.of()).stream()
+                        .filter(grant -> grant.target().kind() != Kind.ENTRY || !detailEntries.contains(grant.target().id()))
                         .map(grant -> new ExistingGrant(grant.policyId(), grant.target().kind(),
                                 grant.target().id(), grant.verb(), grant.scope()))
                         .toList();

@@ -152,11 +152,66 @@ class ApplicationCatalogEntryOpenabilityTest {
         assertEquals("data-governance", nav.getFirst().getString("id"));
     }
 
+    @Test
+    void detailEntryFollowsOwningListGrantAndBlocksBothWhenListIsRevoked() {
+        var list = panelUse("list", "panel-list", "/applications/app-demo/list", "main");
+        var detail = new ApplicationPanelUse("detail", "detail", "panel-detail", "/applications/app-demo/detail",
+            null, Map.of("en", "Detail"), null, null, null, null, null, null, false, "list");
+        var app = domainApp("app-demo", "frame-ok", List.of(list, detail),
+            List.of(new ApplicationCatalog.Group("main", Map.of("en", "Main"), 1)));
+        var panels = Map.of(
+            "frame-ok", new PanelFacts("frame-ok", DOMAIN, "author"),
+            "panel-list", new PanelFacts("panel-list", DOMAIN, "author"),
+            "panel-detail", new PanelFacts("panel-detail", DOMAIN, "author"));
+        var panelRange = new ObjectVisibilityRange(true, READER, Set.of("frame-ok", "panel-list", "panel-detail"), false);
+        var user = new QueryAccessService.GrantUser(READER, DOMAIN);
+        var subject = subjectOf(READER);
+
+        // Granting ONLY the list entry opens both list and detail, while keeping detail out of the menu.
+        var listGrantedCatalog = catalogWithEntries(List.of(app), panels, panelRange, Set.of("app-demo/list"));
+        assertEquals(List.of(list.path(), detail.path()), listGrantedCatalog.visible(user).getFirst().getList("entryPaths", String.class));
+        var openedList = listGrantedCatalog.openPanelEntry(list.path(), null, null, subject);
+        assertEquals(list, openedList.getObject("use", ApplicationPanelUse.class));
+        assertEquals(List.of(list), ((ApplicationCatalog.EntryMenu) openedList.get("menu")).panelUses());
+        assertEquals(detail, listGrantedCatalog.openPanelEntry(detail.path(), null, null, subject).getObject("use", ApplicationPanelUse.class));
+        assertEquals(detail, listGrantedCatalog.resolveEntry(detail.path(), user).getObject("use", ApplicationPanelUse.class));
+        assertTrue(listGrantedCatalog.admitOpenableEntry("app-demo", "list", subject).allowed());
+        assertTrue(listGrantedCatalog.admitOpenableEntry("app-demo", "detail", subject).allowed());
+
+        // Revoking the list entry blocks BOTH list and detail, even if a stale detail grant exists.
+        var listRevokedCatalog = catalogWithEntries(List.of(app), panels, panelRange, Set.of("app-demo/detail"));
+        assertTrue(listRevokedCatalog.visible(user).isEmpty());
+        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class,
+            () -> listRevokedCatalog.openPanelEntry(list.path(), null, null, subject)).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class,
+            () -> listRevokedCatalog.openPanelEntry(detail.path(), null, null, subject)).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class,
+            () -> listRevokedCatalog.resolveEntry(detail.path(), user)).getStatusCode());
+        assertFalse(listRevokedCatalog.admitOpenableEntry("app-demo", "list", subject).allowed());
+        assertFalse(listRevokedCatalog.admitOpenableEntry("app-demo", "detail", subject).allowed());
+    }
+
     private static ApplicationCatalog catalogWith(
             List<JSONObject> apps,
             Map<String, PanelFacts> existingPanels,
             ObjectVisibilityRange panelUseRange) {
-        var authorization = EntryAuthorizationFixture.allowEntries();
+        return catalogWithAuthorization(apps, existingPanels, panelUseRange, EntryAuthorizationFixture.allowEntries());
+    }
+
+    private static ApplicationCatalog catalogWithEntries(
+            List<JSONObject> apps,
+            Map<String, PanelFacts> existingPanels,
+            ObjectVisibilityRange panelUseRange,
+            Set<String> allowedEntries) {
+        return catalogWithAuthorization(apps, existingPanels, panelUseRange,
+            EntryAuthorizationFixture.entries((actor, key) -> allowedEntries.contains(key)));
+    }
+
+    private static ApplicationCatalog catalogWithAuthorization(
+            List<JSONObject> apps,
+            Map<String, PanelFacts> existingPanels,
+            ObjectVisibilityRange panelUseRange,
+            AuthorizationService authorization) {
         when(authorization.readObjectRanges(any(), eq(Kind.PANEL), any()))
             .thenReturn(Map.of(Verb.USE, panelUseRange));
         PanelLookup lookup = (domainId, ids) -> {

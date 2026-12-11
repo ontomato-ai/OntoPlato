@@ -22,7 +22,10 @@ export function productApplicationCatalog(granted: readonly string[]) {
     const entries = applicationCatalogSchema.element.shape.panelUses.parse([
       ...(app.panelUses ?? []), ...(extension?.panelUses ?? []),
     ])!;
-    const panelUses = entries.filter(use => keys.has(`${app.id}/${use.id}`));
+    const panelUses = entries.filter(use => {
+      const authUseId = "detailOf" in use && typeof use.detailOf === "string" && use.detailOf ? use.detailOf : use.id;
+      return keys.has(`${app.id}/${authUseId}`);
+    });
     const entryPaths = entries.length ? panelUses.map(use => use.path)
       : keys.has(`${app.id}/${app.entry.entryKey}`) ? [app.entry.path] : [];
     if (!entryPaths.length) return [];

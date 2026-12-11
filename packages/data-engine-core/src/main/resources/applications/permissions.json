@@ -67,6 +67,7 @@
           "ar": "تفاصيل العضو"
         },
         "inMenu": false,
+        "detailOf": "permissions-members",
         "pageKey": "permissions-member-detail",
         "panelId": "builtin-product-governance-member-detail",
         "path": "/permissions/members/detail",
@@ -148,6 +149,7 @@
           "ar": "تفاصيل الدور"
         },
         "inMenu": false,
+        "detailOf": "permissions-roles",
         "pageKey": "permissions-role-detail",
         "panelId": "builtin-product-governance-role-detail",
         "path": "/permissions/roles/detail",
@@ -201,6 +203,7 @@
           "ar": "تفاصيل سياسة الصلاحيات"
         },
         "inMenu": false,
+        "detailOf": "permissions-policies",
         "pageKey": "permissions-policy-detail",
         "panelId": "builtin-product-governance-policy-detail",
         "path": "/permissions/policies/detail",

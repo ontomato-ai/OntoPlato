@@ -64,6 +64,8 @@ export const applicationPanelUseSchema = z.object({
   groupKey: applicationMetadataSchema.shape.groups.element.shape.key.optional(),
   /** Suppresses the host's bottom floating PageComposer when set to `"none"` (e.g. page renders an inline composer). */
   pageComposer: applicationPanelPageComposerSchema.optional(),
+  /** Owning list entry use ID within the same application; authorization follows that list entry's ENTER grant. */
+  detailOf: id.refine(value => !value.includes("/"), "detailOf must identify an entry in the same application").optional(),
 }).strict();
 
 export type ApplicationPanelUse = z.infer<typeof applicationPanelUseSchema>;

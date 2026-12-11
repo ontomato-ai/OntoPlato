@@ -43,7 +43,9 @@ function readStoredApplicationSource(source: unknown): ApplicationSourceManifest
     const { permissions: _permissions, ...metadata } = declaration;
     // Stored sources without an application qualifier used domain admission when first published.
     const open = entryAccess === undefined || entryAccess.includes("domain-member");
-    const initialOpenEntryIds = panelUses.filter(use => open && "kind" in use.access).map(use => use.id);
+    const initialOpenEntryIds = panelUses
+      .filter(use => open && "kind" in use.access && !(typeof use.detailOf === "string" && use.detailOf.trim()))
+      .map(use => use.id);
     return applicationSourceManifestSchema.parse({
       ...legacy, initialOpenEntryIds, declaration: metadata,
       panelUses: panelUses.map(({ access: _access, ...use }) => use),

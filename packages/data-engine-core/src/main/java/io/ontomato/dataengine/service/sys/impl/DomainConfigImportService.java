@@ -310,11 +310,27 @@ public class DomainConfigImportService {
                         release ? "(SELECT count(*) FROM release_object_grants WHERE excluded_reason IS NOT NULL)" : "0",
                         release ? RELEASE_EXCLUDED_GRANT_DETAILS_SQL : "'[]'::jsonb");
         JsonNode result = json.readTree(jdbc.queryForObject(sql, String.class, domain));
+        filterDetailEntryGrants(result, domain);
         if (release && hasVectorRows(result.path("tables"))
                 && vectors.status(domain).getState() != VectorRebuildStatus.State.READY)
             throw invalid("Source vectors are not ready; finish the vector rebuild before exporting a release");
         enrichExcludedReasons(result, release, locale);
         return result;
+    }
+
+    private void filterDetailEntryGrants(JsonNode result, String domain) {
+        if (!(result instanceof ObjectNode root)) return;
+        JsonNode grantsNode = root.path("tables").path(OBJECT_POLICY_GRANT.key());
+        if (!(grantsNode instanceof ArrayNode grants) || grants.isEmpty()) return;
+        Set<String> detailEntries = registrations == null ? Set.of() : registrations.detailEntryIds(domain);
+        if (detailEntries == null || detailEntries.isEmpty()) return;
+        for (int i = grants.size() - 1; i >= 0; i--) {
+            JsonNode row = grants.get(i);
+            if ("ENTRY".equals(row.path("target_kind").asText())
+                    && detailEntries.contains(row.path("target_key").asText())) {
+                grants.remove(i);
+            }
+        }
     }
 
     private static void enrichExcludedReasons(JsonNode result, boolean release, Locale locale) {

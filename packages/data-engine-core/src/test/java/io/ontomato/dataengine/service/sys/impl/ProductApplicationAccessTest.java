@@ -58,7 +58,7 @@ class ProductApplicationAccessTest {
         verify(store).grantObject(new ObjectGrant("default", new ObjectTarget("domain", Kind.ENTRY, "home/home"), Verb.ENTER, null));
         verify(store).grantObject(new ObjectGrant("default", new ObjectTarget("domain", Kind.ENTRY, "agents/agents"), Verb.ENTER, null));
         verify(store).grantObject(new ObjectGrant("default", new ObjectTarget("domain", Kind.ENTRY, "agents/agents-agent-settings"), Verb.ENTER, null));
-        verify(store).grantObject(new ObjectGrant("default", new ObjectTarget("domain", Kind.ENTRY, "agents/agents-agent-detail"), Verb.ENTER, null));
+        verify(store, never()).grantObject(new ObjectGrant("default", new ObjectTarget("domain", Kind.ENTRY, "agents/agents-agent-detail"), Verb.ENTER, null));
         for (Kind kind : List.of(Kind.AGENT, Kind.METRIC, Kind.TRIGGER)) {
             verify(store).grantObject(new ObjectGrant("default", new ObjectTarget("domain", kind, ""), Verb.CREATE, null));
         }

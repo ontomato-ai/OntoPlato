@@ -5858,7 +5858,7 @@ it("reads only the verified viewer's pinned objects in one batch and keeps unava
   expect(await runPreparedDataReads(credentials, prepared)).toMatchObject([
     { status: "ready", value: [
       { primaryKey: "c/1", label: "Current name", outputs: {
-        openPath: "/browser/views/Customer?key=c%2F1&from=workspace", canMoveUp: false, canMoveDown: true, unavailable: false,
+        openPath: "/home/object-detail?selected=Customer~c%2F1", canMoveUp: false, canMoveDown: true, unavailable: false,
       } },
       ...pinned.slice(1).map(({ primaryKey }, index) => ({
         primaryKey, label: unavailable, outputs: {

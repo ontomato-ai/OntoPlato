@@ -71,5 +71,5 @@ await mountPanel({
 
 - **Full-width catalog → full-width detail.** Use the
   [two-entry template](../../templates/two-entry-catalog-detail/README.md). Declare the detail entry as in
-  [Application source](../../../GUIDE.md#application-source): with `inMenu: false` it still has to be listed in the
-  first publish's `initialOpenEntryIds`.
+  [Application source](../../../GUIDE.md#application-source): set `inMenu: false` and `detailOf` pointing to its
+  owning catalog entry, and list only the catalog entry in the first publish's `initialOpenEntryIds`.

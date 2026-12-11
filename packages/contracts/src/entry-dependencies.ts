@@ -28,10 +28,16 @@ const boundPanelRootSchema = z.object({
 }).strict();
 export type BoundPanelRoot = z.infer<typeof boundPanelRootSchema>;
 
+const boundEntryRootSchema = boundPanelRootSchema.extend({
+  entryId: id,
+}).strict();
+export type BoundEntryRoot = z.infer<typeof boundEntryRootSchema>;
+
 export const entryRootsSchema = z.object({
   panelIds: z.array(id),
   agentIds: z.array(id),
   boundPanelRoot: boundPanelRootSchema.nullish(),
+  detailBoundRoots: z.array(boundEntryRootSchema).optional(),
 });
 export type EntryRoots = z.infer<typeof entryRootsSchema>;
 
