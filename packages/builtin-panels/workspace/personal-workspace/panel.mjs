@@ -2,6 +2,7 @@ import { computed, ref } from "vue";
 import {
   appIcon,
   mountPanel,
+  useCanOpenEntry,
   usePanelContext,
   usePanelOperation,
   usePanelOutput,
@@ -371,13 +372,15 @@ await mountPanel({
       }
     }
 
+    const canOpenEntry = useCanOpenEntry();
+
     function openPath(path) {
       if (!path) return;
       void navigate(path);
     }
 
     function blockHeaderLinks(itemId) {
-      return BLOCK_HEADER_LINKS[itemId] ?? [];
+      return (BLOCK_HEADER_LINKS[itemId] ?? []).filter((link) => canOpenEntry(link.path));
     }
 
     function setOpenMode(field, mode) {
@@ -497,6 +500,7 @@ await mountPanel({
       refreshAll,
       runResetHome,
       openPath,
+      canOpenEntry,
       blockHeaderLinks,
       setOpenMode,
       applyPreset,

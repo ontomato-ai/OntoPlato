@@ -8,9 +8,14 @@ import static org.mockito.Mockito.when;
 
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.productstorage.PanelLookup;
+import io.ontomato.dataengine.productstorage.PanelLookup.PanelFacts;
+import io.ontomato.dataengine.service.BuiltinProductIds;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.*;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -36,7 +41,21 @@ final class EntryAuthorizationFixture {
             return new Decision(admitted, admitted ? null : "ENTRY_FORBIDDEN", admitted ? null : "Entry denied");
         });
         when(authorization.decide(any(), any(ObjectAccess.class))).thenReturn(new Decision(false, "OBJECT_FORBIDDEN", "Edit denied"));
+        when(authorization.readObjectRanges(any(), org.mockito.ArgumentMatchers.eq(Kind.PANEL), any()))
+            .thenReturn(Map.of(Verb.USE, new ObjectVisibilityRange(true, null, Set.of(), true)));
         return authorization;
+    }
+
+    static PanelLookup allPanelsPresent() {
+        return (domainId, panelIds) -> {
+            var result = new HashMap<String, PanelFacts>(panelIds.size());
+            for (var id : panelIds) {
+                if (id != null && !id.isBlank()) {
+                    result.put(id, new PanelFacts(id, BuiltinProductIds.isReserved(id) ? null : domainId, null));
+                }
+            }
+            return result;
+        };
     }
 
     static void allowEdit(AuthorizationService authorization, User user, JSONObject app) {

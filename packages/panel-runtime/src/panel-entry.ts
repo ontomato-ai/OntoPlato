@@ -21,7 +21,10 @@ export { mountPanel, Projection } from "./core/panel-api";
 export { useProjectionSlot, useProjectionForm } from "./core/context";
 export { registerHandler, handlerFor, registeredHandlers, type RegisteredHandler } from "./core/handlers";
 export {
+  provideEntryTargets,
+  useCanOpenEntry,
   usePanelContext,
+  type EntryTargetMap,
   type PanelBackHandlerRegistration,
   type PanelContext,
   type PanelCurrentUser,

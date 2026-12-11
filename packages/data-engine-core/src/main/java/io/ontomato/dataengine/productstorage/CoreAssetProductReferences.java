@@ -60,8 +60,7 @@ public class CoreAssetProductReferences {
 
     private record Source(Kind kind, Product product, String ownerId) {
         boolean visible(ObjectVisibilityRange range) {
-            return product.builtin() || range.all() || range.objectIds().contains(product.id())
-                    || ownerId.equals(range.authorId());
+            return range != null && range.admits(product.builtin(), product.id(), ownerId);
         }
 
         static Source stored(StoredRecord row) {

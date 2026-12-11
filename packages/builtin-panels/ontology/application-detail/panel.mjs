@@ -285,11 +285,14 @@ const ApplicationDetailPanel = {
       return "";
     }
 
-    function openEntryPolicyGrants() {
-      const target = domainPolicyId.value
+    const entryPolicyGrantsPath = computed(() =>
+      domainPolicyId.value
         ? panelAddress("/permissions/policies/detail", { selected: domainPolicyId.value, tab: "entry" })
-        : "/permissions/policies";
-      void navigate(target);
+        : "/permissions/policies",
+    );
+
+    function openEntryPolicyGrants() {
+      void navigate(entryPolicyGrantsPath.value);
     }
 
     function openAllPolicies() {
@@ -312,6 +315,7 @@ const ApplicationDetailPanel = {
       canEditEntries,
       canCopy,
       openPath,
+      entryPolicyGrantsPath,
       canReadPolicies,
       domainPolicyId,
       entryTotal,

@@ -316,8 +316,13 @@ await mountPanel({
       configureViewDialog.value = false;
       void navigate("/ontology/panels").catch(() => undefined);
     };
-    const browseData = () =>
-      void navigate(`/browser/data/${encodeURIComponent(selectedKey.value)}`).catch(() => undefined);
+    const browseDataAddress = computed(() =>
+      selectedKey.value ? `/browser/data/${encodeURIComponent(selectedKey.value)}` : "",
+    );
+    const browseData = () => {
+      if (!browseDataAddress.value) return;
+      void navigate(browseDataAddress.value).catch(() => undefined);
+    };
     const openRelation = reference => {
       if (!reference?.primaryKey) return;
       void navigate(panelAddress("/ontology/relations/detail", { selected: reference.primaryKey })).catch(() => undefined);
@@ -361,6 +366,7 @@ await mountPanel({
       handleConfigureViewClose,
       configureView,
       openPanelsDirectory,
+      browseDataAddress,
       browseData,
       openRelation,
     };

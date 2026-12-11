@@ -57,7 +57,8 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
 
         icons = new ApplicationIconCatalog(new ObjectMapper());
         catalog = new ApplicationCatalog(jdbc,
-            new TransactionTemplate(new DataSourceTransactionManager(dataSource)), access, "{}", icons, identity, grants, authorization);
+            new TransactionTemplate(new DataSourceTransactionManager(dataSource)), access, "{}", icons, identity, grants,
+            authorization, EntryAuthorizationFixture.allPanelsPresent());
         http = MockMvcBuilders.standaloneSetup(new ApplicationController(catalog, identity,
             new WorkbenchServiceAuthentication("test-service")))
             .setControllerAdvice(new ApplicationErrors())
@@ -352,7 +353,8 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
 
     @Test void aBuiltinEntryResolvesTheSamePanelForTwoDomainsWithoutGrantRows() throws Exception {
         var actualCatalog = new ApplicationCatalog(jdbc,
-            new TransactionTemplate(new DataSourceTransactionManager(dataSource)), access, "{}", icons, identity, grants, authorization);
+            new TransactionTemplate(new DataSourceTransactionManager(dataSource)), access, "{}", icons, identity, grants,
+            authorization, EntryAuthorizationFixture.allPanelsPresent());
         actualCatalog.builtins("data-engine", List.of(builtInBrowser("builtin-product-browser")));
         var first = new QueryAccessService.GrantUser("one", "domain-one");
         var second = new QueryAccessService.GrantUser("two", "domain-two");

@@ -29,6 +29,14 @@ public final class AuthorizationService {
     public record PublishedObjectRead(Kind kind, Verb verb) implements Request {}
     public record ObjectVisibilityRange(boolean fixed, String authorId, Set<String> objectIds, boolean all) {
         private static final ObjectVisibilityRange EMPTY = new ObjectVisibilityRange(false, null, Set.of(), false);
+
+        /** Single owner rule for whether an object or built-in product falls inside this visibility range. */
+        public boolean admits(boolean builtin, String objectId, String ownerId) {
+            if (builtin) return fixed;
+            return all
+                    || (objectId != null && objectIds != null && objectIds.contains(objectId))
+                    || (authorId != null && authorId.equals(ownerId));
+        }
     }
     public record Create(Kind kind) implements Request {}
     public record Management(String operationId) implements Request {}

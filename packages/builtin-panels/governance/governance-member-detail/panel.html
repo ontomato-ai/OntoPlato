@@ -601,7 +601,9 @@
 
         <projection slot="effectiveSourceBanner">
           <template #actions>
-            <sdk-button size="small" @click="goToPolicies">{{ t('permissions.goToPolicies') }}</sdk-button>
+            <entry-link appearance="button" button-size="small" :to="policiesPath" hide-when-unavailable @navigate="goToPolicies">
+              {{ t('permissions.goToPolicies') }}
+            </entry-link>
           </template>
         </projection>
 

@@ -193,47 +193,7 @@
               "minWidth": 200,
               "wrap": true
             }
-          ],
-          "rowActions": {
-            "labelKey": "common.operation",
-            "minWidth": 220,
-            "maxVisible": 3,
-            "items": [
-              {
-                "kind": "local",
-                "id": "viewPermissions",
-                "labelKey": "members.viewPermissions"
-              },
-              {
-                "kind": "operation",
-                "operation": "lockMember",
-                "labelKey": "members.lock",
-                "when": {
-                  "field": "locked",
-                  "equals": false
-                }
-              },
-              {
-                "kind": "operation",
-                "operation": "unlockMember",
-                "labelKey": "members.unlock",
-                "when": {
-                  "field": "locked",
-                  "equals": true
-                }
-              },
-              {
-                "kind": "operation",
-                "operation": "removeMember",
-                "labelKey": "members.remove",
-                "tone": "danger",
-                "when": {
-                  "field": "locked",
-                  "equals": false
-                }
-              }
-            ]
-          }
+          ]
         },
         "name": "Direct organization members",
         "description": "Direct members of the selected organization unit, their lock state, held positions, and membership actions",

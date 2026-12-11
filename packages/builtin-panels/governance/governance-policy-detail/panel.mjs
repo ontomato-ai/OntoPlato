@@ -331,22 +331,22 @@ await mountPanel({
       return row.tierOptions.filter((option) => option.value !== "none");
     }
 
-    const inspectHref = computed(() =>
+    const inspectAddress = computed(() =>
       selectedKey.value
-        ? `#${panelAddress(state.values.value.membersPath, { inspectPolicy: selectedKey.value })}`
-        : `#${state.values.value.membersPath}`,
+        ? panelAddress(state.values.value.membersPath, { inspectPolicy: selectedKey.value })
+        : state.values.value.membersPath,
     );
 
     // Derived user attributes are defined on their own page; only who may define them is sent there.
     const userAttributeSaveOp = usePanelOperation("userAttributeAccess", "save", { entry: false });
-    const userAttributesHref = computed(() => {
+    const userAttributesAddress = computed(() => {
       const path = state.values.value.userAttributesPath;
       const descriptor = userAttributeSaveOp.state.value.status === "ready" ? userAttributeSaveOp.state.value.value?.save : null;
-      return path && descriptor && !descriptor.unavailable ? `#${path}` : "";
+      return path && descriptor && !descriptor.unavailable ? path : "";
     });
 
-    function roleDetailHref(roleId) {
-      return `#${panelAddress(state.values.value.roleDetailPath, { selected: roleId })}`;
+    function roleDetailAddress(roleId) {
+      return panelAddress(state.values.value.roleDetailPath, { selected: roleId });
     }
 
     // -------------------------------------------------------------------------
@@ -1379,8 +1379,8 @@ await mountPanel({
       fillingEntryId,
       fillEntryGap,
       editableTierOptions,
-      inspectHref,
-      userAttributesHref,
+      inspectAddress,
+      userAttributesAddress,
       hasDataPermissions,
       dataClasses,
       classSearch,
@@ -1405,7 +1405,7 @@ await mountPanel({
       visibleFieldCount,
       rowRuleSummary,
       goBack,
-      roleDetailHref,
+      roleDetailAddress,
       retry,
       onSaved,
       scopeKindOptions,
