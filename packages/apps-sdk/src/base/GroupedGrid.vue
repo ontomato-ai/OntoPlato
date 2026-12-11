@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch }
 import { useI18n } from "vue-i18n";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { randomId } from "@ontomato/contracts/random-id";
+import type { PanelHumanOperationDispatchResponse } from "@ontomato/contracts/panel-agent";
 import type { PanelConversationEntry } from "@ontomato/contracts/panel-conversation-entry";
 import type { PanelRowOperationAvailability, PanelRowOperationsMap } from "@ontomato/contracts/panel-host";
 import type { PanelOwnerOperationDescriptor } from "@ontomato/contracts/panel-operations";
@@ -69,6 +70,7 @@ import type {
 } from "@ontomato/panel-runtime/core/object-list-types";
 import ObjectListRowActions, { type ResolvedRowActionItem } from "./ObjectListRowActions.vue";
 import {
+  extractOperationInputFieldErrors,
   formatOperationOutcome,
   resolveOperationInputFields,
 } from "@ontomato/panel-runtime/core/operation-dispatch";
@@ -908,6 +910,7 @@ function resolvedRowActionsFor(row: PlatformObjectRecord): readonly ResolvedRowA
 }
 
 const rowOpRunning = ref(false);
+const pendingInputFieldErrors = ref<Readonly<Record<string, string>>>({});
 const pendingInputDialog = shallowRef<{
   row: PlatformObjectRecord;
   operation: string;
@@ -951,6 +954,7 @@ async function dispatchRowOperation(
   const missingFields = allFields.filter((field) => allowedKeys.has(field.name) && !suppliedKeys.has(field.name));
   if (missingFields.length > 0) {
     const effectivePrefill = prefillOverride !== undefined ? prefillOverride : configuredRowActionPrefill(operation);
+    pendingInputFieldErrors.value = {};
     pendingInputDialog.value = {
       row,
       operation,
@@ -972,11 +976,11 @@ async function executeRowOperation(
   descriptor: PanelOwnerOperationDescriptor,
   boundInput: Record<string, RuntimeJsonValue>,
   providedInput: Record<string, unknown>,
-) {
+): Promise<{ receipt?: PanelHumanOperationDispatchResponse; error?: unknown } | undefined> {
   const binding = member.projection.operations?.[operation];
-  if (!binding) return;
+  if (!binding) return undefined;
   const target = resolveRowOperationTarget(binding, row, rowObjectType, member.inputs.value);
-  if (target === undefined) return;
+  if (target === undefined) return undefined;
   const operationId = panel.instance.operationIdOf(slot.slot, operation);
   const operationKey = descriptor.handlerRef ?? operationId;
   if (
@@ -984,7 +988,7 @@ async function executeRowOperation(
     && target?.kind === "object"
     && panel.instance.isObjectWriteInFlight?.(target, operationKey)
   ) {
-    return;
+    return undefined;
   }
   const rawInput: Record<string, unknown> = isActionValuesEnvelope(descriptor.inputSchema)
     ? wrapActionOperationInput(descriptor.inputSchema, boundInput, providedInput)
@@ -1004,14 +1008,14 @@ async function executeRowOperation(
     });
     if (descriptor.effect === "read") {
       await panel.instance.readOperation(operationId, { target, input });
-      return;
+      return {};
     }
     const answer = await panel.instance.writeOperation(
       operationId,
       { call: { target, input } },
       { handlerRef: descriptor.handlerRef },
     );
-    if (answer.decision === "cancel" || !answer.response) return;
+    if (answer.decision === "cancel" || !answer.response) return {};
     const outcome = answer.response.kind === "dispatched" ? answer.response.outcome : undefined;
     if (outcome?.kind === "success") {
       panel.notify({ kind: "success", text: formatOperationOutcome(outcome, t) });
@@ -1021,9 +1025,11 @@ async function executeRowOperation(
         message: formatOperationOutcome(outcome, t),
       };
     }
+    return { receipt: answer.response };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     lastOpNotice.value = { tone: "danger", message };
+    return { error };
   } finally {
     rowOpRunning.value = false;
   }
@@ -1032,11 +1038,22 @@ async function executeRowOperation(
 async function submitPendingInputDialog(values: Record<string, unknown>) {
   const pending = pendingInputDialog.value;
   if (!pending) return;
-  pendingInputDialog.value = null;
-  await executeRowOperation(pending.row, pending.operation, pending.descriptor, pending.boundInput, {
+  pendingInputFieldErrors.value = {};
+  const result = await executeRowOperation(pending.row, pending.operation, pending.descriptor, pending.boundInput, {
     ...values,
     ...pending.extraInput,
   });
+  const fieldErrors = extractOperationInputFieldErrors(
+    result?.receipt ?? null,
+    result?.error ?? null,
+    pending.fields,
+  );
+  if (Object.keys(fieldErrors).length > 0) {
+    pendingInputFieldErrors.value = fieldErrors;
+    lastOpNotice.value = null;
+    return;
+  }
+  pendingInputDialog.value = null;
 }
 
 function resolveConversationTarget(action: ResolvedRowActionItem): PanelConversationEntry["target"] {
@@ -1747,8 +1764,9 @@ const gridCssVars = computed(() => ({
       :title="pendingInputDialog.descriptor.label || pendingInputDialog.operation"
       :fields="pendingInputDialog.fields"
       :initial-values="pendingInputDialog.initialValues"
+      :server-errors="pendingInputFieldErrors"
       :busy="rowOpRunning"
-      @update:model-value="(open) => { if (!open) pendingInputDialog = null; }"
+      @update:model-value="(open) => { if (!open) { pendingInputDialog = null; pendingInputFieldErrors = {}; } }"
       @confirm="submitPendingInputDialog"
     />
   </div>

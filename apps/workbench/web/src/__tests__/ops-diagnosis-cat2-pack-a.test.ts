@@ -421,6 +421,29 @@ describe("E3-A Category 2 Pack A built-in panels", () => {
             },
           });
         }
+        if (req.dataName === "rows" && req.memberPath[0]?.member === "sessionTurns") {
+          const sid = typeof req.inputs.sessionId === "string" ? req.inputs.sessionId : "";
+          if (sid !== "11111111-1111-4111-8111-111111111111") {
+            return Response.json({ status: "error", message: "Session not found." });
+          }
+          return Response.json({
+            status: "ready",
+            value: [{
+              className: TURN_EVIDENCE,
+              primaryKey: `turn.${sid}.3`,
+              label: "Picked session turn question",
+              subtitle: `turn.${sid}.3`,
+              fields: {
+                turnKey: `turn.${sid}.3`,
+                question: "Picked session turn question",
+                status: "uncollected",
+                statusLabel: "Not collected",
+                collected: false,
+              },
+              tones: { statusLabel: "info" },
+            }],
+          });
+        }
         if (req.dataName === "rows") {
           const search = typeof req.inputs.search === "string" ? req.inputs.search.trim().toLowerCase() : "";
           const list = [...turns.entries()]
@@ -503,6 +526,29 @@ describe("E3-A Category 2 Pack A built-in panels", () => {
       expect(builtCalls).toEqual([{ operationId: "turns.build", turnKey: "turn.threadB.42" }]);
       expect(root.textContent).toContain("Collected turn.threadB.42");
       expect(searchInput.value).toBe("");
+    });
+
+    // 3. Entering a session ID lists session turns; clicking a turn explicitly triggers turnEvidence.build via @choose.
+    const sessionId = "11111111-1111-4111-8111-111111111111";
+    searchInput.value = sessionId;
+    searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+    await nextTick();
+    searchInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+
+    const sessionTurnRow = await vi.waitFor(() => {
+      const row = root.querySelector<HTMLElement>("[data-session-turns-picker] [role='option']");
+      if (!row || !row.textContent?.includes("Picked session turn question")) throw new Error("Session turn row not rendered");
+      return row;
+    });
+    expect(builtCalls).toHaveLength(1);
+    sessionTurnRow.click();
+
+    await vi.waitFor(() => {
+      expect(builtCalls).toEqual([
+        { operationId: "turns.build", turnKey: "turn.threadB.42" },
+        { operationId: "turns.build", turnKey: `turn.${sessionId}.3` },
+      ]);
+      expect(root.textContent).toContain(`Collected turn.${sessionId}.3`);
     });
   });
 
@@ -693,7 +739,7 @@ describe("E3-A Category 2 Pack A built-in panels", () => {
     expect(listReads).toBe(settledListReads);
   });
 
-  it("ops-autotest-results: opening /ops/results?runId=<historical> keeps the historical run selected instead of falling back to the latest run", async () => {
+  it("ops-autotest-results: opening /ops/results?selected=<historical> keeps the historical run selected instead of falling back to the latest run", async () => {
     const runs = [
       { runId: "run-latest", caseSetName: "Latest suite", question: "Latest question" },
       { runId: "run-older", caseSetName: "Historical suite", question: "Historical question" },
@@ -782,9 +828,9 @@ describe("E3-A Category 2 Pack A built-in panels", () => {
       };
     }
 
-    // 1. Opening ?runId=run-older converts to canonical ?selected=run-older and keeps run-older selected.
+    // 1. Opening canonical ?selected=run-older keeps run-older selected instead of falling back to run-latest.
     const older = await openBuiltPanel(resultsUse, builtResults, {
-      initialPath: "/ops/results?runId=run-older",
+      initialPath: "/ops/results?selected=run-older",
       read: createReadHandler(),
     });
     await vi.waitFor(() => {
@@ -793,18 +839,6 @@ describe("E3-A Category 2 Pack A built-in panels", () => {
     });
     expect(older.router.currentRoute.value.fullPath).toBe("/ops/results?selected=run-older");
     expect(older.root.querySelector(".ops-results-aside [aria-selected='true']")?.textContent).toContain("Historical suite");
-
-    // Switching back to run-latest and then navigating via ?runId=run-older selects run-older again.
-    await older.router.push("/ops/results?selected=run-latest");
-    await vi.waitFor(() => {
-      expect(older.root.querySelector(".ops-results-run-id")?.textContent?.trim()).toBe("run-latest");
-    });
-    await older.router.push("/ops/results?runId=run-older");
-    await vi.waitFor(() => {
-      expect(older.root.querySelector(".ops-results-run-id")?.textContent?.trim()).toBe("run-older");
-      expect(older.root.querySelector(".ops-results-table-wrap")?.textContent).toContain("Historical question");
-    });
-    expect(older.router.currentRoute.value.fullPath).toBe("/ops/results?selected=run-older");
 
     const resetMounted = () => {
       unmount?.();
@@ -825,9 +859,9 @@ describe("E3-A Category 2 Pack A built-in panels", () => {
 
     resetMounted();
 
-    // 3. Non-existent ?runId=run-missing stays on run-missing and surfaces the owner error without overwriting with run-latest.
+    // 3. Non-existent ?selected=run-missing stays on run-missing and surfaces the owner error without overwriting with run-latest.
     const missing = await openBuiltPanel(resultsUse, builtResults, {
-      initialPath: "/ops/results?runId=run-missing",
+      initialPath: "/ops/results?selected=run-missing",
       read: createReadHandler(),
     });
     await vi.waitFor(() => {

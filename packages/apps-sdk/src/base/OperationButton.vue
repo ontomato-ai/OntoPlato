@@ -481,7 +481,6 @@ onBeforeUnmount(unregisterAction);
         :fields="inputFields"
         :initial-values="initialValues"
         :server-errors="inputFieldErrors"
-        :auto-close="false"
         :busy="running"
         @confirm="confirmInput"
       ></operation-input-dialog>

@@ -291,7 +291,7 @@
             @click="clearSessionTurns"
           >×</button>
         </div>
-        <projection slot="sessionTurns" class="ops-turn-session-picker-list"></projection>
+        <projection slot="sessionTurns" class="ops-turn-session-picker-list" @choose="onChooseSessionTurn"></projection>
       </div>
       <projection
         slot="turns"
