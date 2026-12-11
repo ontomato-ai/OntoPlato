@@ -4,6 +4,8 @@ import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.Declaration;
 import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.LabelSource;
 import io.ontomato.dataengine.paneloperations.PanelOperationSchemas;
+import io.ontomato.dataengine.service.OwnerFieldRefusal;
+import io.ontomato.dataengine.service.OwnerRefusal;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -19,7 +21,6 @@ import static com.alibaba.fastjson2.JSONObject.of;
 final class BusinessKnowledgePanelOperations {
     static final String PATH = "/internal/panel/business-knowledge";
     static final String REFUSAL_READ = "approvalRefusals";
-    static final String EDIT_PATH = "/admin/editBussinessKnowledge";
     static final String DELETE_PATH = "/admin/delBussinessKnowledge";
     static final String COPY_BUNDLE = "business_knowledge_panel";
     static final String COPY = "panels.knowledge.";
@@ -44,8 +45,7 @@ final class BusinessKnowledgePanelOperations {
         var save = operation(TYPE + ".save", "save", "form.save", false, of("source", "draft"), PanelOperationSchemas.formSaveInput(),
                 schema(of("id", of("type", "string", "minLength", 1)), true))
                 .fluentPut("create", true)
-                .fluentPut("request", request(PATH + "/save", SAVE_REFUSED, "saveRefused")
-                        .fluentPut("body", "call").fluentPut("validationErrorStatus", 400))
+                .fluentPut("request", of("path", PATH + "/save", "body", "call", "response", "ownerReceipt"))
                 .fluentPut("result", of("objectTypes", List.of(TYPE), "objects",
                         List.of(of("from", "target", "optional", true),
                                 of("from", "data.id", "objectType", TYPE, "optional", true))));
@@ -54,11 +54,8 @@ final class BusinessKnowledgePanelOperations {
                 .fluentPut("record", record)
                 .fluentPut("availability", of("kind", "refusals", "read", REFUSAL_READ))
                 .fluentPut("doneKey", COPY + "approved")
-                .fluentPut("request", request(EDIT_PATH, APPROVE_REFUSED, "approveRefused")
-                        .fluentPut("refusalCode", APPROVE_REFUSED)
-                        .fluentPut("prepare", of("path", PATH + "/prepare-approval",
-                                "failureCode", UNAVAILABLE, "failureKey", COPY + "readUnavailable", "httpErrors", "ownerRead")))
-                .fluentPut("result", of("value", of(), "objects", List.of(target), "objectTypes", List.of(TYPE)));
+                .fluentPut("request", of("path", PATH + "/approve", "body", "call", "response", "ownerReceipt"))
+                .fluentPut("result", of("objects", List.of(target), "objectTypes", List.of(TYPE)));
         var delete = operation(DELETE, "delete", "action", true, selected, empty, empty)
                 .fluentPut("record", record)
                 .fluentPut("doneKey", COPY + "deleted")
@@ -66,7 +63,7 @@ final class BusinessKnowledgePanelOperations {
                         "failureCode", UNAVAILABLE, "failureKey", COPY + "readUnavailable", "failureStatus", 404,
                         "httpErrors", "ownerRead"))
                 .fluentPut("request", request(DELETE_PATH, DELETE_REFUSED, "deleteRefused")
-                        .fluentPut("targetField", "knowledgeID").fluentPut("refusalCode", DELETE_REFUSED))
+                        .fluentPut("targetField", "knowledgeID"))
                 .fluentPut("result", of("value", of(), "objects", List.of(target), "objectTypes", List.of(TYPE), "removed", List.of(target)));
         var labels = new LabelSource(COPY_BUNDLE, COPY);
         return List.of(new Declaration(save, labels), new Declaration(approve, labels),
@@ -124,6 +121,7 @@ final class BusinessKnowledgePanelOperations {
     record Submission(Map<String, Object> values, List<String> submittedFields) {}
 
     record SaveCall(Target target, Submission input) {}
+    record ApproveCall(Target target, Map<String, Object> input) {}
     record SelectedCall(Target target) {}
     record SelectedCalls(List<SelectedCall> calls) {
         List<String> ids() {
@@ -150,22 +148,23 @@ final class BusinessKnowledgePanelOperations {
         return values;
     }
 
-    static JSONObject approvalValues(JSONObject entry) {
-        var values = new JSONObject(entry).fluentPut("status", 1);
-        if (values.get("knowledgeTags") == null) values.put("knowledgeTags", List.of());
-        return values;
-    }
-
     static JSONObject refusal(String code, String message) {
         return JSONObject.of("success", false, "code", code, "message", message);
     }
 
-    static JSONObject writeReceipt(JSONObject reply, String code) {
-        if (!reply.getBooleanValue("success")) {
-            reply.putIfAbsent("code", code);
-            return reply;
+    static JSONObject ownerSuccess(JSONObject data) {
+        return of("kind", "success", "data", data == null ? of() : data);
+    }
+
+    static JSONObject ownerRefusal(String code, String message) {
+        return of("kind", "refusal", "code", code, "message", message);
+    }
+
+    static JSONObject ownerRefusal(OwnerRefusal refusal) {
+        var receipt = ownerRefusal(refusal.code(), refusal.getMessage());
+        if (refusal instanceof OwnerFieldRefusal fieldRefusal) {
+            receipt.put("errors", fieldRefusal.errors());
         }
-        reply.putIfAbsent("data", of());
-        return reply;
+        return receipt;
     }
 }

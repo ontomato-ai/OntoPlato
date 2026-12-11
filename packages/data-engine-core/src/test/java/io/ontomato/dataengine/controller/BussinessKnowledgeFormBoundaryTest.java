@@ -154,22 +154,47 @@ class BussinessKnowledgeFormBoundaryTest {
 				"knowledgeText", "Within 14 days", "knowledgeTags", List.of("Updated"), "status", 1),
 				"submittedFields", List.of("/knowledgeText", "/knowledgeTags/0"));
 		mvc.perform(save.content(JSONObject.of("target", selected, "input", input).toJSONString()))
-				.andExpect(status().isOk()).andExpect(jsonPath("$.data").isEmpty());
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.kind").value("success"))
+				.andExpect(jsonPath("$.data").isEmpty());
 		verify(knowledge).editBussinessKnowledge("k1", "Refund rule", "Within 14 days", 0, List.of("Updated"), user);
 
 		input.put("submittedFields", List.of("/knowledgeID"));
 		mvc.perform(save.content(JSONObject.of("target", selected, "input", input).toJSONString()))
-				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("TARGET_ID_MISMATCH"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.kind").value("refusal"))
+				.andExpect(jsonPath("$.code").value("TARGET_ID_MISMATCH"))
 				.andExpect(jsonPath("$.message").value("The values name another entry"));
 
 		var draft = JSONObject.of("kind", "draft");
 		var draftInput = JSONObject.of("values", JSONObject.of("knowledgeID", "", "knowledgeText", "Within 30 days"));
 		mvc.perform(save.content(JSONObject.of("target", draft, "input", draftInput).toJSONString()))
-				.andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value("k-new"));
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.kind").value("success"))
+				.andExpect(jsonPath("$.data.id").value("k-new"));
 		draftInput.getJSONObject("values").put("knowledgeID", "k1");
 		mvc.perform(save.content(JSONObject.of("target", draft, "input", draftInput).toJSONString()))
-				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("TARGET_ID_MISMATCH"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.kind").value("refusal"))
+				.andExpect(jsonPath("$.code").value("TARGET_ID_MISMATCH"))
 				.andExpect(jsonPath("$.message").value("A new entry cannot carry a knowledge id"));
+
+		var overlongInput = JSONObject.of("values", JSONObject.of("knowledgeTitle", "a".repeat(501),
+				"knowledgeText", "Within 30 days"));
+		mvc.perform(save.content(JSONObject.of("target", draft, "input", overlongInput).toJSONString()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.kind").value("refusal"))
+				.andExpect(jsonPath("$.code").value("KNOWLEDGE_TITLE_TOO_LONG"))
+				.andExpect(jsonPath("$.errors[0].field").value("/knowledgeTitle"))
+				.andExpect(jsonPath("$.errors[0].code").value("value_too_long"));
+
+		var approve = post(BusinessKnowledgePanelOperations.PATH + "/approve").header("Accept-Language", "en")
+				.contentType(MediaType.APPLICATION_JSON);
+		mvc.perform(approve.content(JSONObject.of("target", selected, "input", JSONObject.of()).toJSONString()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.kind").value("success"))
+				.andExpect(jsonPath("$.data").isEmpty());
+		verify(knowledge).editBussinessKnowledge("k1", "Refund rule", "Within 7 days", 1, List.of("Business"), user);
 	}
 
 	@Test
@@ -184,7 +209,8 @@ class BussinessKnowledgeFormBoundaryTest {
 				new InvalidCall("/save", "{\"target\":{\"kind\":\"draft\"},\"input\":{\"values\":{},\"submittedFields\":[\"invalid\"]}}",
 						"需要提供有效的已提交字段指针"),
 				new InvalidCall("/record", "{}", "需要提供业务知识 ID"),
-				new InvalidCall("/prepare-approval", "{\"calls\":[]}", "需要提供针对所选业务知识的调用"),
+				new InvalidCall("/approve", "{}", "需要指定业务知识目标"),
+				new InvalidCall("/approve", "{\"target\":{\"kind\":\"draft\"},\"input\":{}}", "需要指定业务知识目标"),
 				new InvalidCall("/inspect-delete", "{\"calls\":[{\"target\":{\"kind\":\"draft\"}}]}", "需要指定业务知识目标"));
 		for (var item : cases) {
 			mvc.perform(post(BusinessKnowledgePanelOperations.PATH + item.path())
