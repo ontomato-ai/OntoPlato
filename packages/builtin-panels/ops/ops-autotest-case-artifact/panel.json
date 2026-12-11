@@ -120,7 +120,8 @@
                 }
               }
             ]
-          }
+          },
+          "rowOpenEntryPath": "/ops/results"
         },
         "name": "Test runs",
         "description": "Compact list of automatic test runs keeping run-list navigation context visible while inspecting a case artifact.",
