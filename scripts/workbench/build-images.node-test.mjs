@@ -487,11 +487,13 @@ test("only formal CI tags select the base SDK version", () => {
 test("the panel bundle contains the panels referenced by the built-in entry declarations", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "builtin-panel-bundle-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
+  const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
   const owner = join(root, "packages/builtin-panels");
   const panelFolder = join(owner, "ontology/catalogue");
   const javaDirectory = join(root, "packages/data-engine-core/src/main/resources/applications");
   mkdirSync(panelFolder, { recursive: true });
   mkdirSync(javaDirectory, { recursive: true });
+  copyFileSync(join(repoRoot, "packages/builtin-panels/index.mjs"), join(owner, "index.mjs"));
   const panelId = "builtin-product-catalogue";
   const registration = { panels: [{ id: panelId }] };
   writeFileSync(join(panelFolder, "registration.json"), JSON.stringify(registration));
@@ -602,4 +604,44 @@ test("every shipped builtin panel and application entry passes stageBuiltinPanel
   assert.ok(summary.panels >= 18, `Expected at least 18 staged builtin panels, got ${summary.panels}`);
   assert.ok(summary.applications >= 1, `Expected built-in applications, got ${summary.applications}`);
   assert.ok(summary.draftOps >= 1, `Expected real draftReadOperationIds, got ${summary.draftOps}`);
+});
+
+test("staged builtin-panels.mjs runs from an isolated /tmp/tools/workbench layout outside the workspace", async (t) => {
+  const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+  const stagedTools = mkdtempSync(join(tmpdir(), "staged-workbench-tools-"));
+  const workspaceRoot = mkdtempSync(join(tmpdir(), "staged-workbench-workspace-"));
+  t.after(() => {
+    rmSync(stagedTools, { recursive: true, force: true });
+    rmSync(workspaceRoot, { recursive: true, force: true });
+  });
+
+  const toolScript = join(stagedTools, "tools/workbench/builtin-panels.mjs");
+  mkdirSync(dirname(toolScript), { recursive: true });
+  copyFileSync(join(repoRoot, "scripts/workbench/builtin-panels.mjs"), toolScript);
+
+  const owner = join(workspaceRoot, "packages/builtin-panels");
+  const panelFolder = join(owner, "ontology/isolated");
+  mkdirSync(panelFolder, { recursive: true });
+  copyFileSync(join(repoRoot, "packages/builtin-panels/index.mjs"), join(owner, "index.mjs"));
+  writeFileSync(join(panelFolder, "registration.json"), JSON.stringify({ panels: [{ id: "builtin-product-isolated" }] }));
+  writeFileSync(join(panelFolder, "panel.json"), JSON.stringify({ manifest: { state: {}, members: {} } }));
+  writeFileSync(join(panelFolder, "panel.html"), '<div id="app"></div>');
+  writeFileSync(join(panelFolder, "panel.mjs"), 'import { mountPanel } from "@ontomato/sdk/panel";');
+
+  const { stageBuiltinPanels: stagedStageBuiltinPanels } = await import(pathToFileURL(toolScript).href);
+  const outDir = join(workspaceRoot, "dist/builtin-panels");
+  await stagedStageBuiltinPanels({
+    directory: outDir,
+    members: [{ name: "@ontomato/builtin-panels", absolute: owner }],
+    applications: [],
+    checks: {
+      builtinApplicationPanelUseSchema: { safeParse: () => ({ success: true }) },
+      builtinNativeEntrySchema: { safeParse: () => ({ success: true }) },
+      builtinProductIdSchema: { safeParse: data => ({ success: true, data }) },
+      panelAuthoringManifestSchema: { safeParse: data => ({ success: true, data }) },
+    },
+    checkSource: checkBuiltinPanelSource,
+  });
+
+  assert.deepEqual(JSON.parse(readFileSync(join(outDir, "index.json"), "utf8")), ["ontology/isolated"]);
 });
