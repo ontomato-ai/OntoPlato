@@ -1,6 +1,7 @@
-import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { builtinPanelDir, listBuiltinPanels } from "@ontomato/builtin-panels";
 import type { PoolClient } from "pg";
 import { describe, expect, it, vi } from "vitest";
 import { components } from "../../../../../apps-sdk/src/catalogue";
@@ -32,18 +33,27 @@ vi.mock("../../app-builder/sdk", () => ({
 }));
 
 
-const { readBuiltinProducts, registerBuiltinProducts } = await import("../builtin-products");
+const {
+  getBuiltinProduct,
+  getBuiltinProducts,
+  hasBuiltinProduct,
+  isBuiltinProductRegistered,
+  listBuiltinProducts,
+  loadBuiltinProductsRegistry,
+  readBuiltinProducts,
+  readBuiltinProductsRegistry,
+  registerBuiltinProducts,
+} = await import("../builtin-products");
 const { compileRegisteredPanelRoots } = await import("../entry-dependency-store");
 
 describe("readBuiltinProducts", () => {
   it("accepts the conversation workbench bindings to the shipped schedules panel", async () => {
-    const schedulesRoot = path.resolve(__dirname, "../../../../../platform-schedules/resources/builtin-panels");
     const bundle = await mkdtemp(path.join(tmpdir(), "builtin-schedules-"));
     const parent = path.join(bundle, "conversation-workbench");
     try {
       await mkdir(parent);
       for (const directory of ["schedules", "scheduled-task-run-detail"]) {
-        await symlink(path.join(schedulesRoot, directory), path.join(bundle, directory));
+        await symlink(builtinPanelDir(directory), path.join(bundle, directory));
       }
       await writeFile(path.join(bundle, "index.json"), JSON.stringify(["conversation-workbench", "schedules", "scheduled-task-run-detail"]));
       await writeFile(path.join(parent, "registration.json"), JSON.stringify({
@@ -116,12 +126,30 @@ describe("readBuiltinProducts", () => {
       await writeFile(file, JSON.stringify(candidates));
       const component = components.find(({ componentId }) => componentId === "ObjectList");
       expect(component?.data?.supplement?.required).toBe(false);
-      await registerBuiltinProducts(bundle);
-      const [, params] = query.mock.calls.find(([, args]) => Array.isArray(args?.[0]) && args[0].includes(formalId))!;
-      const [ids, definitions] = params as [string[], string[]];
+      query.mockClear();
+      const registry = await registerBuiltinProducts(bundle);
+      expect(query).not.toHaveBeenCalled();
+      expect(registry.loaded).toBe(true);
+      expect(readBuiltinProductsRegistry()).toBe(registry);
+      expect(hasBuiltinProduct("panel", "builtin-product-reader")).toBe(true);
+      expect(isBuiltinProductRegistered("panel", "builtin-product-owner")).toBe(true);
+      expect(hasBuiltinProduct("panel", "builtin-product-missing")).toBe(false);
+      expect(listBuiltinProducts("panel").map(row => row.id)).toEqual([
+        "builtin-product-owner",
+        "builtin-product-reader",
+      ]);
+      const fetched = getBuiltinProducts("projection", [shortId, formalId, "builtin-product-missing"]);
+      expect([...fetched.keys()].sort()).toEqual([formalId, shortId]);
       for (const id of [shortId, formalId]) {
-        expect(JSON.parse(definitions[ids.indexOf(id)]).data).toEqual(formal.data);
+        const row = getBuiltinProduct("projection", id);
+        expect(row).toBeDefined();
+        expect(row!.domainId).toBeNull();
+        expect(row!.ownerId).toBeNull();
+        expect(row!.revision).toBe(1);
+        expect(row!.storageVersion).toMatch(/^[0-9a-f]{64}$/u);
+        expect(row!.definition.data).toEqual(formal.data);
       }
+      expect(await loadBuiltinProductsRegistry()).toBe(registry);
 
       await writeFile(file, JSON.stringify([candidates[0]]));
       await expect(readBuiltinProducts(bundle)).rejects.toThrow(new RegExp(formalId));
@@ -141,35 +169,31 @@ describe("readBuiltinProducts", () => {
       panelId: "builtin-product-ops-live-logs",
       path: "/ops/live-logs",
     });
-    const assets = path.resolve(__dirname, "../../../../../platform-admin/resources/builtin-panels/ops-live-logs");
+    const assets = builtinPanelDir("ops-live-logs");
     const bundle = await mkdtemp(path.join(tmpdir(), "builtin-live-logs-"));
-    const firstQuery = query.mock.calls.length;
+    query.mockClear();
     try {
       await symlink(assets, path.join(bundle, "ops-live-logs"));
       await writeFile(path.join(bundle, "index.json"), JSON.stringify(["ops-live-logs"]));
       await registerBuiltinProducts(bundle);
+      expect(query).not.toHaveBeenCalled();
 
-      const written = new Map<string, unknown>();
-      for (const [, params] of query.mock.calls.slice(firstQuery)) {
-        const [ids, definitions] = params ?? [];
-        if (!Array.isArray(ids) || !Array.isArray(definitions)) continue;
-        ids.forEach((id: string, index) => written.set(id, JSON.parse(definitions[index])));
-      }
       const workbench = "builtin-product-ops-live-logs-workbench";
       const backend = "builtin-product-ops-live-logs-backend";
-      expect(written.get("builtin-product-ops-live-logs")).toMatchObject({
+      expect(getBuiltinProduct("panel", "builtin-product-ops-live-logs")?.definition).toMatchObject({
         manifest: { members: {
           workbenchLogs: { target: { projectionId: workbench } },
           backendLogs: { target: { projectionId: backend } },
         } },
       });
       for (const [id, source] of [[workbench, "workbench"], [backend, "backend"]]) {
-        expect(written.get(id!)).toMatchObject({
+        expect(getBuiltinProduct("projection", id!)?.definition).toMatchObject({
           componentId: "@ontomato/sdk:ServiceLogColumn",
           config: { source },
           data: { lines: { read: source === "workbench" ? "workbenchLines" : "backendLines", source: { type: { kind: "PlatformObjectType", id: SERVICE_LOG } } } },
         });
       }
+      expect(listBuiltinProducts("projection").map(row => row.id)).toEqual([backend, workbench]);
     } finally {
       await rm(bundle, { recursive: true, force: true });
     }
@@ -177,28 +201,18 @@ describe("readBuiltinProducts", () => {
 
   it("loads and validates every shipped builtin panel and platform projection against startup schemas", async () => {
     const packagesRoot = path.resolve(__dirname, "../../../../..");
-    const roots = [
-      path.join(packagesRoot, "ontology-manager/resources/builtin-panels"),
-      path.join(packagesRoot, "platform-schedules/resources/builtin-panels"),
-      path.join(packagesRoot, "platform-admin/resources/builtin-panels"),
-      path.join(packagesRoot, "platform-shell/resources/builtin-panels"),
-      path.join(packagesRoot, "workbench-ui/resources/builtin-panels"),
-    ];
-
     const bundle = await mkdtemp(path.join(tmpdir(), "builtin-products-test-"));
     try {
       const entries: string[] = [];
-      for (const root of roots) {
-        for (const dirent of await readdir(root, { withFileTypes: true })) {
-          if (!dirent.isDirectory()) continue;
-          const relative = `${path.basename(path.resolve(root, "../.."))}-${dirent.name}`;
-          await symlink(path.join(root, dirent.name), path.join(bundle, relative));
-          entries.push(relative);
-        }
+      for (const panel of listBuiltinPanels()) {
+        const relative = `${panel.domain}-${panel.name}`;
+        await symlink(panel.dir, path.join(bundle, relative));
+        entries.push(relative);
       }
       await writeFile(path.join(bundle, "index.json"), JSON.stringify(entries));
 
       const { panels, projections } = await readBuiltinProducts(bundle);
+      await registerBuiltinProducts(bundle);
 
       expect(panels.size).toBe(entries.length);
       expect(projections.size).toBeGreaterThan(0);
@@ -206,19 +220,8 @@ describe("readBuiltinProducts", () => {
       // Compile every shipped builtin panel through the startup dependency compiler so CI
       // catches broken builtin references before startup can fail on them.
       const compiledDependencies = new Map<string, unknown[]>();
-      const now = new Date();
       const builtinClient = {
         query: async (sql: string, params?: unknown[]) => {
-          if (sql.includes("builtin_product_panels")) {
-            const id = params?.[0] as string;
-            const definition = panels.get(id);
-            return { rows: definition ? [{ id, domainId: null, ownerId: null, definition, revision: 1, createdAt: now, updatedAt: now }] : [] };
-          }
-          if (sql.includes("builtin_product_projections")) {
-            const id = params?.[0] as string;
-            const definition = projections.get(id);
-            return { rows: definition ? [{ id, domainId: null, ownerId: null, definition, revision: 1, createdAt: now, updatedAt: now }] : [] };
-          }
           if (sql.includes("product_panel_entry_dependencies")) {
             const [, panelId, serialized] = params as [string, string, string];
             compiledDependencies.set(panelId, JSON.parse(serialized) as unknown[]);
@@ -257,51 +260,45 @@ describe("readBuiltinProducts", () => {
       expect(agentDetail.manifest.state.selected?.external).toBe(true);
       expect(agentDetail.manifest.state).toHaveProperty("catalogPath");
       expect(agentDetail.manifest.state.tab?.deepLink).toBe(true);
-      expect(agentDetail.manifest.state.grantDialog?.deepLink).toBe(false);
+      expect(agentDetail.manifest.state).not.toHaveProperty("grantDialog");
+      expect(agentDetail.manifest.state).not.toHaveProperty("grantPolicy");
       expect(agentDetail.manifest.members).toHaveProperty("header");
       expect(agentDetail.manifest.members).toHaveProperty("form");
       expect(agentDetail.manifest.members).toHaveProperty("remove");
-      expect(agentDetail.manifest.members).toHaveProperty("grantsList");
-      expect(agentDetail.manifest.members).toHaveProperty("shareStatusDesc");
-      expect(agentDetail.manifest.members).toHaveProperty("shareEnable");
-      expect(agentDetail.manifest.members).toHaveProperty("shareDisable");
-      const agentProjection = (slot: string) => {
-        const member = agentDetail.manifest.members[slot];
-        if (member && "target" in member && "projectionId" in member.target) {
-          return projections.get(member.target.projectionId);
-        }
-      };
-      expect(agentDetail.manifest.state.grantPolicy?.type).toEqual({ kind: "object", objectType: PERMISSION_POLICY });
-      expect(agentProjection("policyPicker")).toMatchObject({
-        componentId: "@ontomato/sdk:ReferencePicker",
-        data: {
-          options: { source: { type: { id: PERMISSION_POLICY } }, read: "objectPolicyOptions" },
-          selected: { source: { type: { id: PERMISSION_POLICY } }, read: "resolve" },
-        },
-      });
-      for (const detailId of ["builtin-product-ontology-panel-detail", "builtin-product-ontology-projection-detail"]) {
+      expect(agentDetail.manifest.members).toHaveProperty("permissions");
+      expect(agentDetail.manifest.members).not.toHaveProperty("grantsList");
+      expect(agentDetail.manifest.members).not.toHaveProperty("shareStatusDesc");
+      expect(agentDetail.manifest.members).not.toHaveProperty("shareEnable");
+      expect(agentDetail.manifest.members).not.toHaveProperty("shareDisable");
+      for (const detailId of [
+        "builtin-product-agent-detail",
+        "builtin-product-ontology-panel-detail",
+        "builtin-product-ontology-projection-detail",
+        "builtin-product-ontology-metric-view-detail",
+        "builtin-product-ontology-function-detail",
+        "builtin-product-ontology-action-detail",
+        "builtin-product-sdk-components",
+        "builtin-product-ontology-application-detail",
+        "builtin-product-ontology-workflows",
+        "builtin-product-scheduled-tasks",
+      ]) {
         const detail = panels.get(detailId)!;
-        const member = detail.manifest.members.policyPicker;
-        const picker = member && "target" in member && "projectionId" in member.target
+        const member = detail.manifest.members.permissions;
+        const permissionProjection = member && "target" in member && "projectionId" in member.target
           ? projections.get(member.target.projectionId)
           : undefined;
-        expect(picker).toMatchObject({
-          componentId: "@ontomato/sdk:ReferencePicker",
+        expect(permissionProjection, `${detailId} permissions projection`).toMatchObject({
+          componentId: "@ontomato/sdk:ObjectPermissions",
           data: {
-            options: { source: { type: { id: PERMISSION_POLICY } }, read: "objectPolicyOptions" },
-            selected: { source: { type: { id: PERMISSION_POLICY } }, read: "resolve" },
+            detail: { read: "objectPermissions" },
+          },
+          operations: {
+            change: {
+              operation: { kind: "PlatformOperation", id: "permissionPolicies.changeObjectPermission" },
+            },
           },
         });
       }
-      expect(agentProjection("grantSubmit")?.operations).toMatchObject({
-        grant: {
-          operation: { kind: "PlatformOperation", id: "agents.grant" },
-          params: { policyId: { input: "policyId" }, verb: { input: "verb" } },
-        },
-      });
-      expect(agentProjection("grantsList")?.operations?.revoke).toMatchObject({
-        operation: { kind: "PlatformOperation", id: "agents.revoke" },
-      });
       expect(agentDetail.manifest.members).not.toHaveProperty("userPicker");
       expect(agentDetail.manifest.members).not.toHaveProperty("rolePicker");
       expect(agentDetail.content.html).not.toContain('v-if="detailReady" #actions');
@@ -399,10 +396,10 @@ describe("readBuiltinProducts", () => {
       const projectionsCatalogPanel = panels.get("builtin-product-ontology-projections");
       expect(projectionsCatalogPanel).toBeDefined();
       expect(projectionsCatalogPanel!.manifest.members).toHaveProperty("catalogue");
-      expect(projectionsCatalogPanel!.manifest.members).toHaveProperty("createForm");
+      expect(projectionsCatalogPanel!.manifest.members).not.toHaveProperty("createForm");
       expect(projectionsCatalogPanel!.manifest.members).not.toHaveProperty("deleteProjection");
       expect(projectionsCatalogPanel!.manifest.state).not.toHaveProperty("selected");
-      expect(projectionsCatalogPanel!.manifest.state.creating?.deepLink).not.toBe(true);
+      expect(projectionsCatalogPanel!.manifest.state).not.toHaveProperty("creating");
 
       const projectionDetailPanel = panels.get("builtin-product-ontology-projection-detail");
       expect(projectionDetailPanel).toBeDefined();
@@ -429,15 +426,25 @@ describe("readBuiltinProducts", () => {
       expect(panelsCatalog).toBeDefined();
       expect(panelDetail).toBeDefined();
       expect(panelsCatalog!.manifest.state).not.toHaveProperty("selected");
-      expect(panelsCatalog!.manifest.state.creating?.deepLink).not.toBe(true);
+      expect(panelsCatalog!.manifest.state).not.toHaveProperty("creating");
       expect(panelsCatalog!.manifest.members).toHaveProperty("catalogue");
       expect(panelsCatalog!.manifest.members).toHaveProperty("unavailableList");
-      expect(panelsCatalog!.manifest.members).toHaveProperty("createForm");
+      expect(panelsCatalog!.manifest.members).not.toHaveProperty("createForm");
       expect(panelDetail!.manifest.state.selected?.deepLink).toBe(true);
       expect(panelDetail!.manifest.state.detailMode?.deepLink).toBe(true);
       expect(panelDetail!.manifest.members).toHaveProperty("headerTitle");
       expect(panelDetail!.manifest.members).toHaveProperty("form");
       expect(panelDetail!.manifest.members).toHaveProperty("deletePanel");
+
+      const applicationsCatalog = panels.get("builtin-product-ontology-applications");
+      expect(applicationsCatalog).toBeDefined();
+      expect(applicationsCatalog!.manifest.state).not.toHaveProperty("creating");
+      expect(applicationsCatalog!.manifest.members).not.toHaveProperty("createForm");
+      expect(applicationsCatalog!.manifest.members).toHaveProperty("copyForm");
+      expect(panels.get("builtin-product-ontology-actions")!.manifest.members).not.toHaveProperty("newAction");
+      expect(panels.get("builtin-product-ontology-action-detail")!.manifest.state).not.toHaveProperty("creating");
+      expect(panels.get("builtin-product-ontology-metric-view-detail")!.manifest.state).not.toHaveProperty("mode");
+      expect(panels.get("builtin-product-ontology-function-detail")!.manifest.state).not.toHaveProperty("mode");
 
       const dashboardsPanel = panels.get("builtin-product-dashboards");
       expect(dashboardsPanel).toBeDefined();
@@ -554,30 +561,16 @@ describe("readBuiltinProducts", () => {
       const { checkBuiltinPanelSource } = await import(
         path.resolve(repoRoot, "skills/en/ontoplato-app-builder/scripts/panel-check.mjs")
       );
-      await checkBuiltinPanelSource(
-        path.join(packagesRoot, "platform-shell/resources/builtin-panels/application-gallery"),
-        { ...panelCheck, draftReadOperationIds: [] },
-      );
-      await checkBuiltinPanelSource(
-        path.join(packagesRoot, "platform-shell/resources/builtin-panels/personal-workspace"),
-        { ...panelCheck, draftReadOperationIds: [] },
-      );
-      await checkBuiltinPanelSource(
-        path.join(packagesRoot, "platform-schedules/resources/builtin-panels/scheduled-task-run-detail"),
-        { ...panelCheck, draftReadOperationIds: [] },
-      );
-      await checkBuiltinPanelSource(
-        path.join(packagesRoot, "ontology-manager/resources/builtin-panels/projections"),
-        { ...panelCheck, draftReadOperationIds: [] },
-      );
-      await checkBuiltinPanelSource(
-        path.join(packagesRoot, "ontology-manager/resources/builtin-panels/projection-detail"),
-        { ...panelCheck, draftReadOperationIds: [] },
-      );
-      await checkBuiltinPanelSource(
-        path.join(packagesRoot, "ontology-manager/resources/builtin-panels/agent-detail"),
-        { ...panelCheck, draftReadOperationIds: [] },
-      );
+      for (const panelName of [
+        "application-gallery",
+        "personal-workspace",
+        "scheduled-task-run-detail",
+        "projections",
+        "projection-detail",
+        "agent-detail",
+      ]) {
+        await checkBuiltinPanelSource(builtinPanelDir(panelName), { ...panelCheck, draftReadOperationIds: [] });
+      }
       expect(projectionsCatalogPanel!.content.module).not.toContain("usePanelData");
       expect(projectionDetailPanel!.content.module).not.toContain("usePanelData");
     } finally {
@@ -586,17 +579,13 @@ describe("readBuiltinProducts", () => {
   });
 
   it("makes the capability map a shell that names neither half's projection nor its members", async () => {
-    const packagesRoot = path.resolve(__dirname, "../../../../..");
     const bundle = await mkdtemp(path.join(tmpdir(), "builtin-capability-map-"));
     try {
       const entries: string[] = [];
-      for (const root of [path.join(packagesRoot, "ontology-manager/resources/builtin-panels")]) {
-        for (const dirent of await readdir(root, { withFileTypes: true })) {
-          if (!dirent.isDirectory()) continue;
-          const relative = `ontology-manager-${dirent.name}`;
-          await symlink(path.join(root, dirent.name), path.join(bundle, relative));
-          entries.push(relative);
-        }
+      for (const panel of listBuiltinPanels().filter(entry => entry.domain === "ontology")) {
+        const relative = `${panel.domain}-${panel.name}`;
+        await symlink(panel.dir, path.join(bundle, relative));
+        entries.push(relative);
       }
       await writeFile(path.join(bundle, "index.json"), JSON.stringify(entries));
       const { panels, projections } = await readBuiltinProducts(bundle);

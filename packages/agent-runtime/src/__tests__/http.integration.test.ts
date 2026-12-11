@@ -470,6 +470,37 @@ describe("standard runtime real HTTP/PG/processes", () => {
     expect((await settle(stale.id)).run.stopReason).toBe("stop");
     expect(mcpCalls).toHaveLength(2);
   });
+  it("searches only the message text of the named runs in the caller's scope", async () => {
+    const named = await run(await session(), "MCP search Question");
+    const done = await settle(named.id);
+    expect(done.run.stopReason, logs).toBe("stop");
+    await settle((await run(await session(), "MCP search question")).id);
+    const question = done.messages.find(({ message }) => message.role === "user")!;
+    const answer = done.messages.find(({ id }) => id === done.run.answerMessageId)!;
+    expect(answer.message).toMatchObject({
+      content: expect.arrayContaining([expect.objectContaining({ type: "text", text: "No external tools" })]),
+    });
+    const search = async (text: string, extra: Record<string, string> = {}) => {
+      const found = await api("/v1/runs/messages/search", { runIds: [named.id], text }, extra);
+      expect(found.status).toBe(200);
+      return found.body as { firstUserMessageRunIds: string[]; messageIds: string[] };
+    };
+
+    expect(await search("search question")).toEqual({ firstUserMessageRunIds: [named.id], messageIds: [question.id] });
+    const answered = await search("EXTERNAL tools");
+    expect(answered.firstUserMessageRunIds).toEqual([]);
+    expect(answered.messageIds).toContain(answer.id);
+    // Key names and structural values of the stored message JSON are not its text.
+    for (const structure of ["role", "type", "text", "stopReason", "assistant"]) {
+      const found = await search(structure);
+      expect(found.firstUserMessageRunIds).toEqual([]);
+      expect(found.messageIds).not.toContain(question.id);
+      expect(found.messageIds).not.toContain(answer.id);
+    }
+    const foreignScopes: Record<string, string>[] = [{ "x-domain-id": "other-domain" }, { authorization: "Bearer other-host" }];
+    for (const foreign of foreignScopes)
+      expect(await search("search question", foreign)).toEqual({ firstUserMessageRunIds: [], messageIds: [] });
+  });
   it("runs the ordinary skill via PI bash, preserves reasoning_content and immutable files", async () => {
     const replacement = await api("/v1/skills", {
       skill,

@@ -86,6 +86,19 @@ public class EpistemeGovernance {
             .findFirst()
             .orElseThrow(() -> new IllegalArgumentException("A domain administrator role is required for installation"));
 
+        installForRole(domainId, role);
+    }
+
+    /** Bootstrap grants belong only to existing domain administrator roles. */
+    public void initializeAdministrators(String domainId) {
+        var administrators = roles.queryList(CSysRole.builder().domainIdEqual(domainId).build()).stream()
+                .filter(role -> Integer.valueOf(1).equals(role.getRoleType()))
+                .map(io.ontomato.dataengine.dao.sys.SysRole::getId).toList();
+        if (administrators.isEmpty()) throw new IllegalArgumentException("A domain administrator role is required");
+        for (String role : administrators) installForRole(domainId, role);
+    }
+
+    private void installForRole(String domainId, String role) {
         var existingOperators = posts.queryList(CSysPost.builder()
                 .domainIdEqual(domainId).postNameEqual(OPERATOR_POLICY_NAME).postType(PolicyTypes.OBJECT).build());
         String operatorPolicy;

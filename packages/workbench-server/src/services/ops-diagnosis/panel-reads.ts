@@ -1,3 +1,4 @@
+import { diagnosisOperationText } from "./operation-locales";
 import {
   defaultRegisteredJavaCall, ownerReadRegistration,
   type RegisteredDataReadRegistration,
@@ -16,7 +17,8 @@ import {
 import type { PanelFormDescription, PanelFormValues, PanelRecord } from "@ontomato/contracts/panel-projection";
 import { tForLocale } from "../../i18n";
 import { parseTurnKey } from "../../logging/log-context";
-import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
+import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
+import { questionText, type AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import {
   KnowledgeNotFoundError,
   KnowledgePathError,
@@ -32,6 +34,7 @@ import {
 import { getCollectingTurnWorkspace, listCollectingTurnWorkspaces } from "../../platform/diagnosis/observe/workspaces/builder";
 import { listWorkspaces, loadManifest } from "../../platform/diagnosis/observe/workspaces/store";
 import { HttpError } from "../../utils/errors";
+import { assistantStore } from "../assistant/store";
 import type { ProductOwner } from "../product-governance/service-authentication";
 import {
   artifactEvidenceGaps,
@@ -130,6 +133,18 @@ export function turnEvidenceReads(owner: ProductOwner, locale: string | undefine
     return manifest;
   }
 
+  /**
+   * The Turn's question as its conversation holds it: the first user message of the Turn's run, read from the runtime
+   * as a feedback record's user input is. A workspace outlives the conversation it was collected from.
+   */
+  async function turnQuestion(turnKey: string): Promise<string> {
+    const { threadId, requestSeq } = parseTurnKey(turnKey)!;
+    const turn = (await assistantStore.turns(threadId)).find((t) => t.request_seq === requestSeq);
+    if (!turn) return "";
+    const [run] = await new RuntimeClient(owner.domainId).runMessages([turn.id]);
+    return questionText(run!.messages);
+  }
+
   return {
     async list(params: { search?: string } = {}): Promise<PanelRecord[]> {
       const domainId = owner.domainId;
@@ -176,7 +191,7 @@ export function turnEvidenceReads(owner: ProductOwner, locale: string | undefine
             hasEvidence: Boolean(item.evidence),
           },
           fieldLabels: {
-            turnKey: tForLocale(locale, "panels.ops.fields.turnKey"),
+            turnKey: diagnosisOperationText(locale, "panels.ops.fields.turnKey"),
             question: tForLocale(locale, "panels.ops.fields.question"),
             statusLabel: tForLocale(locale, "panels.ops.fields.status"),
             keptLabel: tForLocale(locale, "panels.ops.fields.retention"),
@@ -199,7 +214,8 @@ export function turnEvidenceReads(owner: ProductOwner, locale: string | undefine
       const hasEvidence = Boolean(manifest.evidence);
       const status = manifest.status || "ready";
       const tone = statusTone(status);
-      const question = manifest.question?.replace(/\s+/g, " ").trim() || key;
+      const asked = await turnQuestion(turnKey);
+      const question = asked.replace(/\s+/g, " ").trim() || key;
       return {
         className: TURN_EVIDENCE,
         primaryKey: key,
@@ -224,7 +240,7 @@ export function turnEvidenceReads(owner: ProductOwner, locale: string | undefine
           gapCount: manifest.evidence?.gaps.length ?? 0,
         },
         fieldLabels: {
-          turnKey: tForLocale(locale, "panels.ops.fields.turnKey"),
+          turnKey: diagnosisOperationText(locale, "panels.ops.fields.turnKey"),
           statusLabel: tForLocale(locale, "panels.ops.fields.status"),
           keptLabel: tForLocale(locale, "panels.ops.fields.retention"),
           createdAt: tForLocale(locale, "panels.ops.fields.createdAt"),
@@ -235,7 +251,7 @@ export function turnEvidenceReads(owner: ProductOwner, locale: string | undefine
           hasEvidence: hasEvidence ? "info" : "warning",
           ...(kept ? { keptLabel: "info" as const } : {}),
         },
-        outputs: { status, kept, hasEvidence },
+        outputs: { status, kept, hasEvidence, question: asked },
       };
     },
 

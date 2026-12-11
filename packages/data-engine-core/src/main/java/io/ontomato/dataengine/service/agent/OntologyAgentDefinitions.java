@@ -174,16 +174,34 @@ public class OntologyAgentDefinitions {
     return definition;
   }
 
+  /** The platform skills every retriever run carries, in the order its runs publish them; each is loaded at the start. */
+  public static final List<Map<String, Object>> RETRIEVER_SKILLS = List.of(RuntimeCodeClient.SKILL, DATASET_SKILL);
+
+  /** The retriever's instructions, as its runs are given them. */
+  public String retrieverSystemPrompt(String language) {
+    return prompt(language, "data-retrieval", "system") + "\n\n"
+        + JSON.parseObject(resource("ontology-contracts/agent-artifact-markdown-prompt.json"), String.class);
+  }
+
+  /**
+   * What the retriever runs with, for showing it: the platform defines it, so the agent page shows it read-only. It
+   * delegates to no other agent.
+   */
+  public JSONObject retrieverDefinition(String language) {
+    var shown = RETRIEVER_SKILLS.stream().map(skill -> {
+      var preloaded = new LinkedHashMap<String, Object>(skill);
+      preloaded.put("preload", true);
+      return preloaded;
+    }).toList();
+    return JSONObject.of("systemPrompt", retrieverSystemPrompt(language), "skills", shown, "delegationTargets", List.of());
+  }
+
   public JSONObject definition(String domain, String language, long remainingMs, List<SkillVersion> skills) {
-    String markdown =
-        JSON.parseObject(
-            resource("ontology-contracts/agent-artifact-markdown-prompt.json"), String.class);
-    var definition = baseDefinition(domain, remainingMs, preload(preload(skills, DATASET_SKILL), RuntimeCodeClient.SKILL));
+    var loaded = skills;
+    for (var skill : RETRIEVER_SKILLS) loaded = preload(loaded, skill);
+    var definition = baseDefinition(domain, remainingMs, loaded);
     definition.put("agentId", OntologyAgentStore.RETRIEVER);
-    definition.put(
-        "systemPrompt",
-        prompt(language, "data-retrieval", "system") + "\n\n"
-            + markdown);
+    definition.put("systemPrompt", retrieverSystemPrompt(language));
     definition.putAll(models.selection(domain, OntologyAgentStore.RETRIEVER));
     return definition;
   }

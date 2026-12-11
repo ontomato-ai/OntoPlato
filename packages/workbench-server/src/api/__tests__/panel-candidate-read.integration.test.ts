@@ -11,6 +11,7 @@ import express from "express";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { writeBundledAppSdkFixture } from "../../__tests__/fixtures/bundled-app-sdk";
+import { createFakeJavaProductStorage } from "../../__tests__/fixtures/java-product-storage";
 import { config } from "../../config/application";
 import { overrideContentPaths } from "../../content/layout";
 import { en } from "../../i18n/locales/en";
@@ -49,6 +50,8 @@ beforeAll(async () => {
   const { productPanelsRouter, productProjectionsRouter } = await import("../routes/product-panels");
   const app = express();
   app.use(express.json());
+  const fakeStorage = createFakeJavaProductStorage();
+  fakeStorage.mount(app, { prefix: "/java", token: "fixture-service" });
   const runtime = express.Router();
   runtime.use((req, res, next) => {
     expect(req.header("authorization")).toBe("Bearer runtime-service");

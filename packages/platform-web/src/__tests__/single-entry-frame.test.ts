@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, createRouter } from "vue-router";
-import type { DirectPanelRun, PlatformPreferences, PlatformShellLabels } from "@ontomato/platform-shell";
+import type { PlatformPreferences, PlatformShellLabels } from "@ontomato/platform-shell";
+import type { DirectPanelRun } from "@ontomato/panel-runtime";
 import type { CatalogApplication } from "@ontomato/contracts/platform-identity";
 import { appDeclarations } from "../partition";
 import { catalogPartition } from "../native-layouts";
@@ -12,8 +13,8 @@ import type { PlatformAppDeclaration } from "../apps";
 
 const capturedMenus: Array<{ applicationId: string; singleEntry: boolean; title?: string }> = [];
 
-vi.mock("@ontomato/platform-shell", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@ontomato/platform-shell")>();
+vi.mock("@ontomato/panel-runtime", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@ontomato/panel-runtime")>();
   return {
     ...actual,
     PanelHost: defineComponent({
@@ -37,14 +38,11 @@ vi.mock("@ontomato/platform-shell", async (importOriginal) => {
         return () => h("div", { class: "mock-frame-host" });
       },
     }),
+    framePanelHost: (_appId: string, _use: unknown, framePanelId: string) => ({ kind: "frame", framePanelId }),
+    builtinFramePanelHost: (_appId: string, framePanelId: string) => ({ kind: "frame", framePanelId }),
+    cachedApplicationFrameManifest: () => null,
   };
 });
-
-vi.mock("../panel-host", () => ({
-  framePanelHost: (_appId: string, _use: unknown, framePanelId: string) => ({ kind: "frame", framePanelId }),
-  builtinFramePanelHost: (_appId: string, framePanelId: string) => ({ kind: "frame", framePanelId }),
-  cachedApplicationFrameManifest: () => null,
-}));
 
 const PlatformLayout = (await import("../PlatformLayout.vue")).default;
 
@@ -88,7 +86,7 @@ describe("singleEntry application frame behavior", () => {
       [
         {
           id: "operations",
-          label: "Operations diagnosis",
+          label: "Quality diagnosis",
           icon: "activity",
           category: "admin",
           prefix: "/ops",
@@ -146,7 +144,7 @@ describe("singleEntry application frame behavior", () => {
     const apps: PlatformAppDeclaration[] = [
       {
         id: "operations",
-        label: "Operations diagnosis",
+        label: "Quality diagnosis",
         icon: "activity",
         category: "admin",
         prefix: "/ops",
@@ -189,7 +187,7 @@ describe("singleEntry application frame behavior", () => {
     expect(capturedMenus.at(-1)).toEqual({
       applicationId: "operations",
       singleEntry: false,
-      title: "Operations diagnosis",
+      title: "Quality diagnosis",
     });
     // Multi-entry frame shows sub-page title in the right-hand page header.
     expect(wrapper.find(".platform-page-header").text()).toContain("User feedback");

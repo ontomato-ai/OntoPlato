@@ -20,6 +20,7 @@ Keep the following boundaries in mind when modeling:
 
 - **Primary key constraints**: every object type must have exactly one enabled `varchar` primary key attribute, and its name must match an actual underlying field (M3 single-item modeling and primary key switching additionally require the primary key to be `id`). If any existing object type in the model has an invalid primary key, saving a single model edit is rejected until the non-compliant class is fixed.
 - **Model-only changes**: for all data sources, ontology edits modify only the model definition and never create tables or alter schemas in the underlying data source.
+- **Product references** block deletion of actions, metric views, functions, and object types. They also block taking actions and metric views offline. The delete confirmation lists the affected panels and projections you can view and counts any hidden references. Clear the references in the affected panels or projections, or remove the binding in **Object Detail Configuration**, before retrying.
 - **Cascading delete protection**: deleting an object type also deletes any relationship whose endpoints include that class; attributes currently used as join fields by a relationship cannot be deleted.
 
 <a name="connect-and-verify"></a>

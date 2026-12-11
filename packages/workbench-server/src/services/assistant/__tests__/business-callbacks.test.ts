@@ -53,6 +53,8 @@ import { prepareAnalystRun, type AssistantPreparation } from "../prepare";
 import { prepareAppBuilderRun } from "../../app-builder/prepare";
 import { executionBusinessCallbacks } from "../execution-callback";
 import { unwrapCallbackCredential } from "../../agent-runtime/callback-credential";
+import { skillRegistryManager } from "../../../core/skills/registry/manager";
+import type { RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 
 const sessionId = "11111111-1111-4111-8111-111111111111";
 const runId = "22222222-2222-4222-8222-222222222222";
@@ -93,10 +95,10 @@ beforeEach(() => {
     pageControl: true,
     currentPage: null,
   });
-  mocks.publishPlatform.mockImplementation(async (refs: unknown[]) => ({
-    skills: refs.map((skill) => ({ skill, digest })),
-    callbacks: new Set(["page-control"]),
-  }));
+  mocks.publishPlatform.mockImplementation(async (refs: RuntimeSkillRef[], locale?: string) => {
+    const declared = new Map((await skillRegistryManager.publicSkills(locale)).map(meta => [meta.id, meta.config.callbacks]));
+    return { skills: refs.map((skill) => ({ skill, digest })), callbacks: new Set(refs.flatMap(ref => declared.get(ref.name) ?? [])) };
+  });
   mocks.overview.mockResolvedValue("Ontology");
 });
 
@@ -150,6 +152,7 @@ async function assertNarrowedCallbacks(callbacks: RuntimeBusinessCallbacks) {
     governance: "",
     knowledgeSubmit: "",
     knowledge: "",
+    diagnosisEvidence: "/health",
   };
   for (const [key, entry] of Object.entries(callbacks) as [keyof RuntimeBusinessCallbacks, NonNullable<RuntimeBusinessCallbacks[keyof RuntimeBusinessCallbacks]>][]) {
     const declaredPrefix = new URL(entry.baseUrl).pathname;
@@ -197,7 +200,7 @@ it("uses initiator credentials inside businessCallbacks for execution-user runs 
   expect(JSON.stringify(run)).not.toContain("human-secret");
 });
 
-it("adds the governance callback only when a loaded skill declares governance, and ignores host-unsupported diagnosis-evidence", async () => {
+it("adds the governance and diagnosis evidence callbacks only when a loaded skill declares them", async () => {
   mocks.skills.mockResolvedValue({
     skills: [{ skill: analyst, digest }],
     callbacks: new Set(["retrieval", "page-control", "governance", "diagnosis-evidence"]),
@@ -208,6 +211,7 @@ it("adds the governance callback only when a loaded skill declares governance, a
   expect(run).not.toHaveProperty("environment");
   expect(Object.keys(run.businessCallbacks ?? {}).sort()).toEqual([
     "authoring",
+    "diagnosisEvidence",
     "governance",
     "knowledge",
     "ontology",
@@ -216,13 +220,17 @@ it("adds the governance callback only when a loaded skill declares governance, a
     "workbench",
   ]);
   expect(run.businessCallbacks?.governance?.baseUrl).toBe(`http://workbench.test/api/assistant/sessions/${sessionId}/governance-window`);
+  expect(run.businessCallbacks?.diagnosisEvidence?.baseUrl).toBe("http://workbench.test/api/observe/evidence");
   await assertNarrowedCallbacks(run.businessCallbacks!);
 });
 
-it("declares workbench, ontology, authoring and panel callbacks for app-builder runs without credentials in environment", async () => {
+it("wires app-builder runs by their skills' declarations, as any agent: every platform skill and the callbacks they name", async () => {
   const prep = basePreparation(null);
   prep.a.kind = "app-builder";
   const run = runtimeStartRunRequestSchema.parse(await prepareAppBuilderRun(prep));
+  // The catalogue goes to publishing, which loads the skills the run can serve (served-skills.test.ts).
+  expect(mocks.publishPlatform.mock.calls[0]?.[0].map((ref: RuntimeSkillRef) => ref.name))
+    .toEqual((await skillRegistryManager.publicSkills("en")).map(meta => meta.id));
   expect(run).not.toHaveProperty("environment");
   expect(run.definition.skills).toContainEqual(expect.objectContaining({
     skill: { namespace: { kind: "provider", provider: "platform" }, name: "ontoplato-app-builder" },
@@ -233,12 +241,21 @@ it("declares workbench, ontology, authoring and panel callbacks for app-builder 
   expect(run.definition.skills).toContainEqual(expect.objectContaining({
     skill: { namespace: { kind: "provider", provider: "platform" }, name: "ontoplato-page-operator" },
   }));
+  // Retrieval and knowledge submission reach their run routes, and the run's retrieval scope is opened for the turn.
   expect(Object.keys(run.businessCallbacks ?? {}).sort()).toEqual([
     "authoring",
+    "diagnosisEvidence",
+    "governance",
+    "knowledge",
+    "knowledgeSubmit",
     "ontology",
     "panelOperations",
+    "retrieval",
     "workbench",
   ]);
+  expect(run.businessCallbacks?.retrieval?.baseUrl).toBe(`http://workbench.test/api/assistant/executions/${runId}/retrieval`);
+  expect(run.businessCallbacks?.knowledgeSubmit?.baseUrl).toBe(`http://workbench.test/api/assistant/executions/${runId}/knowledge-submit`);
+  expect(mocks.record).toHaveBeenCalledWith(runId, prep.owner, runId);
   await assertNarrowedCallbacks(run.businessCallbacks!);
 });
 
@@ -358,6 +375,58 @@ it("keeps platform-mode URLs from page.mjs, dashboard-skill and app-builder insi
       { kind: "workbench", method: "GET", targetPath: `/api/assistant/executions/${runId}/workbench/apps-sdk/current/sdk.json`, tk: "session-placeholder-token" },
       { kind: "workbench", method: "DELETE", targetPath: `/api/assistant/executions/${runId}/workbench/api/product-panels/panel-1`, tk: "session-placeholder-token" },
       { kind: "ontology", method: "DELETE", targetPath: `/api/assistant/executions/${runId}/ontology/platform/applications/app-1`, tk: "session-placeholder-token" },
+    ]);
+  } finally {
+    await new Promise<void>((resolve, reject) => relayServer.close(err => err ? reject(err) : resolve()));
+  }
+});
+
+it("lets the knowledge-submit and query skills call their callbacks from an app-builder run", async () => {
+  const prep = basePreparation(null);
+  prep.a.kind = "app-builder";
+  const callbacks = runtimeStartRunRequestSchema.parse(await prepareAppBuilderRun(prep)).businessCallbacks!;
+  const reached: { kind: string; targetPath: string; body: unknown }[] = [];
+  // Stands in for the runtime: forwards a skill's call on its declared channel to the run's own callback route.
+  const relay = express();
+  relay.use(express.json());
+  relay.post("/session/business/:kind", async (req, res) => {
+    const declaration = callbacks[req.params.kind as "knowledgeSubmit" | "retrieval"]!;
+    const targetPath = new URL(declaration.baseUrl).pathname;
+    const unwrapped = await callWithCredential(targetPath, declaration.credential);
+    expect(unwrapped.status).toBe(200);
+    reached.push({ kind: req.params.kind, targetPath, body: req.body });
+    res.json(req.params.kind === "retrieval" ? { id: "retrieval-1", runId: "retrieval-run-1" } : { id: "knowledge-1" });
+  });
+  const relayServer = relay.listen(0, "127.0.0.1");
+  await new Promise<void>(resolve => relayServer.once("listening", resolve));
+  const business = `http://127.0.0.1:${(relayServer.address() as AddressInfo).port}/session/business`;
+  try {
+    const env = {
+      PATH: process.env.PATH ?? "",
+      ONTOMATO_EXECUTION_CALLBACK: "session-placeholder-token",
+      ONTOMATO_RUN_ID: runId,
+      ONTOMATO_KNOWLEDGE_SUBMIT_URL: `${business}/knowledgeSubmit`,
+      ONTOMATO_RETRIEVAL_CALLBACK_URL: `${business}/retrieval`,
+    };
+    const submitScript = path.resolve(workbenchServerResourceRoot, "../../skills/en/ontoplato-knowledge-submit/scripts/submit.mjs");
+    const submission = { title: "Gross margin", text: "Revenue minus cost, over revenue.", quote: "use this definition" };
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn(process.execPath, [submitScript, "submit", JSON.stringify(submission)], { env });
+      let stderr = "";
+      child.stderr.on("data", chunk => { stderr += chunk; });
+      child.on("close", code => code === 0 ? resolve() : reject(new Error(`submit.mjs exited ${code}: ${stderr}`)));
+    });
+    // The query skill opens a retrieval on the same channel the way its script does (`operation: "begin"`).
+    const begin = await fetch(`${business}/retrieval`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "X-Ontomato-Callback-Credential": env.ONTOMATO_EXECUTION_CALLBACK },
+      body: JSON.stringify({ operation: "begin", key: "k1", input: { question: "Revenue by month" } }),
+    });
+    expect(begin.status).toBe(200);
+    expect(reached).toEqual([
+      { kind: "knowledgeSubmit", targetPath: `/api/assistant/executions/${runId}/knowledge-submit`, body: submission },
+      { kind: "retrieval", targetPath: `/api/assistant/executions/${runId}/retrieval`,
+        body: { operation: "begin", key: "k1", input: { question: "Revenue by month" } } },
     ]);
   } finally {
     await new Promise<void>((resolve, reject) => relayServer.close(err => err ? reject(err) : resolve()));

@@ -2,15 +2,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { computed, createApp, h, nextTick, ref } from "vue";
 import { createI18n } from "vue-i18n";
 import ElementPlus from "element-plus";
-import publicEn from "@ontomato/workbench-ui/locales/en";
+import publicEn from "@ontomato/platform-core/locales/en";
 import { definePanel, type DirectPanelManifest } from "@ontomato/contracts/panel-manifest";
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
 import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
-import { ATTRIBUTE, FUNCTION, OBJECT_TYPE } from "@ontomato/contracts/platform-object-types";
-import { PanelFormAdapters, type PanelFormAdapter, type PanelFormHandle } from "../../../../../packages/apps-sdk/src/panel/forms";
-import { createPanelInstance } from "../../../../../packages/apps-sdk/src/panel/instance";
-import { mountDirectPanel } from "../../../../../packages/apps-sdk/src/panel/direct-mount";
-import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
+import { AGENT_DEFINITION, ATTRIBUTE, FUNCTION, OBJECT_TYPE } from "@ontomato/contracts/platform-object-types";
+import { PanelFormAdapters, type PanelFormAdapter, type PanelFormHandle } from "@ontomato/panel-runtime/core/forms";
+import { createPanelInstance } from "@ontomato/panel-runtime/core/instance";
+import { mountDirectPanel } from "@ontomato/panel-runtime/core/direct-mount";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
 import { directRun, noOperations } from "./panel-frame";
 
 const record = {
@@ -353,7 +353,7 @@ describe("mounted ObjectForm discarding on affected.removed", () => {
       name: "Function",
       componentId: "@ontomato/sdk:ObjectForm",
       inputs: {
-        fn: { kind: "object", objectType: FUNCTION },
+        fn: { kind: "object", objectType: AGENT_DEFINITION },
         values: { kind: "json" },
         changedField: { kind: "scalar", type: "string" },
       },
@@ -366,18 +366,18 @@ describe("mounted ObjectForm discarding on affected.removed", () => {
           params: { values: { input: "values" }, changedField: { input: "changedField" } },
         },
         createForm: {
-          source: { type: { kind: "PlatformObjectType", id: FUNCTION } },
+          source: { type: { kind: "PlatformObjectType", id: AGENT_DEFINITION } },
           read: "createForm",
           params: { values: { input: "values" }, changedField: { input: "changedField" } },
         },
       },
       operations: {
-        save: { operation: { kind: "PlatformOperation", id: `${FUNCTION}.save` }, target: { input: "fn" } },
+        save: { operation: { kind: "PlatformOperation", id: `${AGENT_DEFINITION}.save` }, target: { input: "fn" } },
       },
     };
     const manifest: DirectPanelManifest = {
       state: {
-        fn: { type: { kind: "object", objectType: FUNCTION }, personal: false, deepLink: true, external: false },
+        fn: { type: { kind: "object", objectType: AGENT_DEFINITION }, personal: false, deepLink: true, external: false },
       },
       members: {
         form: { target: { projectionId: dualProjection.id }, inputs: { fn: { state: "fn" } } },
@@ -390,7 +390,7 @@ describe("mounted ObjectForm discarding on affected.removed", () => {
         pageKey: "fns",
         url: () => "/fns",
         label: () => "Functions",
-        initial: { fn: { className: FUNCTION, primaryKey: "fn-1" } },
+        initial: { fn: { className: AGENT_DEFINITION, primaryKey: "fn-1" } },
       }),
       messages: {},
       locale: ref("en"),
@@ -403,7 +403,7 @@ describe("mounted ObjectForm discarding on affected.removed", () => {
       confirmOperation: noOperations.confirmOperation,
       read: async (request): Promise<ProductPanelReadResponse> =>
         request.operations
-          ? { status: "ready", value: { save: saveOperation(FUNCTION, "fn") } as never }
+          ? { status: "ready", value: { save: saveOperation(AGENT_DEFINITION, "fn") } as never }
           : {
               status: "ready",
               value: {
@@ -432,9 +432,9 @@ describe("mounted ObjectForm discarding on affected.removed", () => {
     });
 
     mount.refresh(null, {
-      objects: [{ objectType: FUNCTION, primaryKey: "fn-1" }],
-      objectTypes: [FUNCTION],
-      removed: [{ objectType: FUNCTION, primaryKey: "fn-1" }],
+      objects: [{ objectType: AGENT_DEFINITION, primaryKey: "fn-1" }],
+      objectTypes: [AGENT_DEFINITION],
+      removed: [{ objectType: AGENT_DEFINITION, primaryKey: "fn-1" }],
     });
     await nextTick();
     await nextTick();

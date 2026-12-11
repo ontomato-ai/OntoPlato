@@ -13,14 +13,14 @@ import {
   ROLE,
   USER,
 } from "@ontomato/contracts/platform-object-types";
-import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { installWorkbenchI18n, workbenchI18n } from "@ontomato/platform-core/i18n";
 import { panelModuleFor, type DirectPanelMount } from "@ontomato/apps-sdk/direct";
-import { codedPanelTarget } from "../../../../../../packages/platform-shell/src/panel-host";
+import { codedPanelTarget } from "@ontomato/panel-runtime";
 import { components as sdkComponents } from "../../../../../../packages/apps-sdk/src/catalogue";
-import { runPanelModule, useTemplateCompiler } from "../../../../../../packages/platform-web/src/panel-module";
-import memberDetailPanelSource from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-member-detail/panel.json";
-import memberDetailPanelHtml from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-member-detail/panel.html?raw";
-import memberDetailPanelModule from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-member-detail/panel.mjs?raw";
+import { runPanelModule, useTemplateCompiler } from "@ontomato/panel-runtime";
+import memberDetailPanelSource from "../../../../../../packages/builtin-panels/governance/governance-member-detail/panel.json";
+import memberDetailPanelHtml from "../../../../../../packages/builtin-panels/governance/governance-member-detail/panel.html?raw";
+import memberDetailPanelModule from "../../../../../../packages/builtin-panels/governance/governance-member-detail/panel.mjs?raw";
 
 const STAMP = "2026-11-27T00:00:00.000Z";
 
@@ -55,7 +55,10 @@ function buildExpandedPanel(panelSource: { manifest: { state: Record<string, unk
     const typed = def as { id: string; name?: string; description?: string };
     const { projection, placement } = panelCheck.expandPanelAuthoringMember(member, def as never, {
       state: state as never,
-      components: sdkComponents as never,
+      // The built catalogue declares OperationButton's `operation` config, from which expansion names the local operation.
+      components: sdkComponents.map((component) => component.componentId === "OperationButton"
+        ? { ...component, config: [{ name: "operation", type: "string", required: true, description: "Operation local name" }] }
+        : component) as never,
       typeTable: { objectTypes: typeEntries } as never,
     });
     projections.set(typed.id, {
@@ -99,7 +102,10 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-async function mountMemberDetailPanel() {
+async function mountMemberDetailPanel(options?: {
+  /** Answers the member's removal the way the platform host does: what the owner reports changed reaches the page first. */
+  removeOutcome?: (intentId: string) => Record<string, unknown>;
+}) {
   const { manifest, projections } = buildExpandedPanel(memberDetailPanelSource as never);
   const navigateMock = vi.fn().mockResolvedValue(undefined);
   const notifyMock = vi.fn();
@@ -140,7 +146,7 @@ async function mountMemberDetailPanel() {
           category: "流程步骤",
           object: "报销审批",
           permission: "1. 财务审核",
-          scope: "全部",
+          scope: "全部数据",
           sources: [
             { kind: "reference", className: ROLE, primaryKey: "r-analyst", label: "业务分析师" },
           ],
@@ -196,13 +202,32 @@ async function mountMemberDetailPanel() {
     translate: (key, params) => workbenchI18n().global.t(key, params ?? {}),
     navigate: navigateMock,
     expandPageComposer: () => {},
-    confirmOperation: async () => ({ decision: "cancel" as const }),
+    confirmOperation: async (
+      preparation: { intentId: string; operationId: string },
+      hooks?: { onDispatched?: (response: never) => void },
+    ) => {
+      if (preparation.operationId !== "removeBtn.remove" || !options?.removeOutcome) return { decision: "cancel" as const };
+      const outcome = options.removeOutcome(preparation.intentId);
+      const response = { kind: "dispatched" as const, intentId: preparation.intentId, outcome };
+      hooks?.onDispatched?.(response as never);
+      if (outcome.affected) mounted?.refresh(null, outcome.affected as never);
+      return { decision: "confirm" as const, response } as never;
+    },
     readProjection: async (id) => projections.get(id) as never,
     nested: async () => {
       throw new Error("No nested panels");
     },
     requests: {
       async request(path: string, init?: { method?: string; body?: string }) {
+        if (path === "/panel-operations/intents" && init?.method === "POST") {
+          const payload = JSON.parse(init.body ?? "{}") as { operationId: string };
+          return new Response(JSON.stringify({
+            intentId: "00000000-0000-4000-8000-000000000001",
+            operationId: payload.operationId,
+            label: payload.operationId,
+            confirmation: { kind: "none" },
+          }), { status: 200, headers: { "Content-Type": "application/json" } });
+        }
         if (path === "/panel-operations/read" && init?.method === "POST") {
           const payload = JSON.parse(init.body ?? "{}") as { operationId: string };
           readOpCalls.push(payload.operationId);
@@ -238,6 +263,14 @@ async function mountMemberDetailPanel() {
               kind: "json",
               value: {
                 entries: [{ entryId: "app/home", label: "Home (/home)" }],
+                scopes: [
+                  { id: "all", label: "全部数据" },
+                  { id: "initiated_by_self", label: "本人发起" },
+                  { id: "assigned_to_self", label: "分配给本人" },
+                  { id: "self_organization", label: "所在组织" },
+                  { id: "self_subtree", label: "所在组织及下级" },
+                  { id: "self_descendants", label: "仅下级组织" },
+                ],
                 fillPolicies: [],
                 canManage: false,
                 preselectedPolicyId: null,
@@ -260,6 +293,14 @@ async function mountMemberDetailPanel() {
               accessContext: { handlerRef: READ_MEMBER_ACCESS_CONTEXT, label: "读取成员访问选项", kind: "action", effect: "read", batch: false, target: { source: "input", input: "member" }, inputSchema: { type: "object", properties: {} }, resultSchema: { type: "object" } },
               inspectAccess: { handlerRef: INSPECT_MEMBER_ACCESS, label: "检查成员访问", kind: "action", effect: "read", batch: false, target: { source: "input", input: "member" }, inputSchema: { type: "object", properties: {} }, resultSchema: { type: "object" } },
               grantAccess: { handlerRef: GRANT_MEMBER_ACCESS, label: "补齐缺失权限", kind: "action", effect: "write", batch: false, target: { source: "none" }, inputSchema: { type: "object", properties: {} }, resultSchema: { type: "object" } },
+            } as never,
+          };
+        }
+        if (slot === "removeBtn") {
+          return {
+            status: "ready",
+            value: {
+              remove: { handlerRef: "users.remove", label: "移除成员", kind: "action", effect: "write", batch: false, target: { source: "input", input: "member" }, inputSchema: { type: "object", properties: {} }, resultSchema: { type: "object" } },
             } as never,
           };
         }
@@ -472,4 +513,42 @@ describe("governance-member-detail built-in panel component", () => {
     expect(element.textContent).not.toContain("You do not have the required permission for this object.");
     expect(element.textContent).not.toContain("You are not allowed to enter this application entry.");
   }, 20_000);
+
+  it("returns to the member catalog once its own removal removes the member, and stays when another member is removed", async () => {
+    const removal = (removedId: string) => () => {
+      const removed = { objectType: USER, primaryKey: removedId };
+      return { kind: "success", message: "已移除成员", data: { removed: true }, affected: { objects: [removed], objectTypes: [USER], removed: [removed] } };
+    };
+    for (const [removedId, expected] of [["u-other", false], ["u-alice", true]] as const) {
+      const { element, mounted, navigateMock, releaseAccessOps } = await mountMemberDetailPanel({ removeOutcome: removal(removedId) });
+      try {
+        releaseAccessOps();
+        let more: HTMLButtonElement | undefined;
+        await vi.waitFor(() => {
+          more = element.querySelector<HTMLButtonElement>(".member-detail-actions button") ?? undefined;
+          expect(more).toBeDefined();
+        }, { timeout: 15_000 });
+        more!.click();
+        let remove: HTMLButtonElement | undefined;
+        await vi.waitFor(() => {
+          remove = [...document.querySelectorAll<HTMLButtonElement>(".member-detail-more-menu button")]
+            .find((button) => button.textContent?.includes("移除成员") && !button.disabled);
+          expect(remove).toBeDefined();
+        });
+        remove!.click();
+        await flushPromises();
+        await Vue.nextTick();
+        if (expected) {
+          await vi.waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/permissions/members"));
+          expect(mounted.instance.state.values.value.selected).toBeNull();
+        } else {
+          expect(navigateMock).not.toHaveBeenCalled();
+          expect(mounted.instance.state.values.value.selected).toEqual({ className: USER, primaryKey: "u-alice" });
+        }
+      } finally {
+        mounted.dispose();
+        document.body.innerHTML = "";
+      }
+    }
+  }, 40_000);
 });

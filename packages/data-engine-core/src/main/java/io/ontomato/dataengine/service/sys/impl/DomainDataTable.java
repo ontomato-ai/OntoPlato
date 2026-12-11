@@ -46,7 +46,7 @@ public enum DomainDataTable {
     SYS_USER_PERMISSION_ATTR(SysUserPermissionAttr.class),
     SYS_PERMISSION_ATTR_SOURCE(SysPermissionAttrSource.class),
     SYS_DATA_PERMISSION(SysDataPermission.class),
-    MANAGEMENT_POLICY_OPERATION("domain_id policy_id operation_id"),
+    MANAGEMENT_POLICY_GROUP("domain_id policy_id group_id access"),
     OBJECT_POLICY_GRANT("domain_id policy_id target_kind target_key verb", "", "", "", "scope"),
     SYS_ROLE_POST_RLT(SysRolePostRlt.class),
     SYS_ROLE_USER_RLT(SysRoleUserRlt.class),
@@ -56,6 +56,8 @@ public enum DomainDataTable {
     SYS_DOMAIN_MEMBERSHIP,
     SYS_API_KEY,
     SYS_APPLICATION,
+    GOVERNED_PRODUCT_REFERENCE,
+    GOVERNED_PRODUCT_OBJECT,
     BUSINESS_CONFIG,
     VECTOR_REBUILD_STATE,
     AUDIT_LOG,
@@ -117,7 +119,7 @@ public enum DomainDataTable {
             // Authorization, policies, roles, organization, and membership
             PENDING_POLICY_GRANT,
             OBJECT_POLICY_GRANT,
-            MANAGEMENT_POLICY_OPERATION,
+            MANAGEMENT_POLICY_GROUP,
             SYS_DATA_PERMISSION,
             SYS_ROLE_POST_RLT,
             SYS_ROLE_USER_RLT,
@@ -136,6 +138,8 @@ public enum DomainDataTable {
             // Applications and entry dependency publication state
             ENTRY_DEPENDENCY_PUBLICATION_CURSOR,
             SYS_APPLICATION,
+            GOVERNED_PRODUCT_REFERENCE,
+            GOVERNED_PRODUCT_OBJECT,
             // Schedules and triggers (including optional legacy staging tables)
             TRIGGER_RUN,
             TRIGGER_SOURCE_SECRET,
@@ -274,7 +278,7 @@ public enum DomainDataTable {
 
     List<String> keys() {
         return switch (this) {
-            case MANAGEMENT_POLICY_OPERATION -> List.of("policy_id", "operation_id");
+            case MANAGEMENT_POLICY_GROUP -> List.of("policy_id", "group_id");
             case OBJECT_POLICY_GRANT -> List.of("policy_id", "target_kind", "target_key", "verb", "scope");
             default -> List.of(id());
         };

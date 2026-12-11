@@ -18,18 +18,22 @@ import { mountCurrentProductDecisions } from "../../__tests__/fixtures/product-g
 import { z } from "zod";
 import { panelReadResultSchemas } from "@ontomato/contracts/panel-operations";
 import { panelManifestSchema } from "@ontomato/contracts/panel-manifest";
+import { ensureAssistantSchema } from "../../infrastructure/postgres-migrations/20261028-assistant/schema";
 import { ensurePanelOperationsSchema } from "../../infrastructure/postgres-migrations/20261118-panel-operations/schema";
 import { ensureDomainComponentsSchema } from "../../infrastructure/postgres-migrations/20261122-domain-components/schema";
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
-import { en } from "../../i18n/locales/en";
 import { overrideContentPaths } from "../../content/layout";
 import { config } from "../../config/application";
 import { createProductPanelReadAdapter, createProductProjectionReadAdapter } from "../../services/product-panels/catalog-reads";
 import { readCurrentProjection } from "../../services/product-panels/current";
 import { mountEntryDependencyOwner } from "../../__tests__/fixtures/entry-dependency-owner";
-import type { applicationCatalogueClient } from "../../services/product-panels/application-catalogue";
+import { createFakeJavaProductStorage } from "../../__tests__/fixtures/java-product-storage";
+import {
+  readBuiltinProductsRegistry, resetBuiltinProductsRegistry, setBuiltinProductsRegistry,
+} from "../../infrastructure/builtin-product-registry";
+import type { BuiltinProductPanelInput, BuiltinProductProjectionInput } from "@ontomato/contracts/product-panels";
+import { operationHost } from "../../services/product-panels/operation-host";
 
-type OpeningAccess = Awaited<ReturnType<ReturnType<typeof applicationCatalogueClient>["create"]>>;
 
 const state = vi.hoisted(() => ({
   pool: undefined as pg.Pool | undefined,
@@ -54,6 +58,7 @@ if (!database) throw new Error("Set RUNTIME_TEST_DATABASE_URL to a disposable Po
 const owner = { domainId: "domain", userId: "viewer" };
 const viewer = { token: "viewer-session" };
 const previousQueryUrl = config.dataQuery.baseUrl;
+const fakeStorage = createFakeJavaProductStorage();
 let server: Server;
 let root: string;
 let base: string;
@@ -83,58 +88,75 @@ beforeAll(async () => {
   state.schema = `m2_catalogue_${randomUUID().replaceAll("-", "")}`;
   state.pool = new pg.Pool({ connectionString: database });
   await state.pool.query(`CREATE SCHEMA "${state.schema}"`);
+  await ensureAssistantSchema(state.pool);
   await ensureProductPanelsSchema(state.pool);
   await ensureDomainComponentsSchema(state.pool);
   await ensurePanelOperationsSchema(state.pool);
+  fakeStorage.clear();
   for (const [id, name, ownerId] of [["one", "Alpha directory", "viewer"], ["two", "Beta directory", "author"], ["hidden", "Hidden directory", "author"]]) {
-    await state.pool.query(`INSERT INTO "${state.schema}".product_panels (domain_id,id,owner_id,definition)
-      VALUES ($1,$2,$3,$4)`, [owner.domainId, id, ownerId, {
+    fakeStorage.seed({
+      domainId: owner.domainId,
+      kind: "PANEL",
+      id,
+      ownerId,
+      definition: {
         name, content, manifest, description: "", visibility: "private", ...(id !== "hidden" && { template: true }),
-      }]);
+      },
+    });
   }
 
-  await state.pool.query(`INSERT INTO "${state.schema}".product_panels (domain_id,id,owner_id,definition)
-    VALUES ($1,'catalogue-panel',$2,$3)`, [owner.domainId, owner.userId, {
-    name: "Aardvark catalogue host", description: "", visibility: "domain",
-    content: { ...content, html: '<div id="app"><projection slot="list"></projection></div>' },
-    manifest: {
-      ...manifest,
-      state: { application: { type: { kind: "object", objectType: APPLICATION },
-        deepLink: false, external: false, personal: false, default: null } },
-      members: { list: { target: { projectionId: "catalogue-data" }, inputs: { application: { state: "application" } } } },
+  fakeStorage.seed({
+    domainId: owner.domainId,
+    kind: "PANEL",
+    id: "catalogue-panel",
+    ownerId: owner.userId,
+    definition: {
+      name: "Aardvark catalogue host", description: "", visibility: "domain",
+      content: { ...content, html: '<div id="app"><projection slot="list"></projection></div>' },
+      manifest: {
+        ...manifest,
+        state: { application: { type: { kind: "object", objectType: APPLICATION },
+          deepLink: false, external: false, personal: false, default: null } },
+        members: { list: { target: { projectionId: "catalogue-data" }, inputs: { application: { state: "application" } } } },
+      },
     },
-  }]);
-  await state.pool.query(`INSERT INTO "${state.schema}".product_projections (domain_id,id,owner_id,definition)
-    VALUES ($1,'catalogue-data',$2,$3)`, [owner.domainId, owner.userId, {
-    name: "Catalogue data", description: "", visibility: "domain", componentId: "@ontomato/sdk:PanelData",
-    inputs: {
-      application: { kind: "object", objectType: APPLICATION },
-      panel: { kind: "object", objectType: PRODUCT_PANEL },
-      projection: { kind: "object", objectType: PRODUCT_PROJECTION },
-      cursor: { kind: "scalar", type: "string" },
-      section: { kind: "scalar", type: "string" },
-      values: { kind: "json" },
-      changedField: { kind: "scalar", type: "string" },
+  });
+  fakeStorage.seed({
+    domainId: owner.domainId,
+    kind: "PROJECTION",
+    id: "catalogue-data",
+    ownerId: owner.userId,
+    definition: {
+      name: "Catalogue data", description: "", visibility: "domain", componentId: "@ontomato/sdk:PanelData",
+      inputs: {
+        application: { kind: "object", objectType: APPLICATION },
+        panel: { kind: "object", objectType: PRODUCT_PANEL },
+        projection: { kind: "object", objectType: PRODUCT_PROJECTION },
+        cursor: { kind: "scalar", type: "string" },
+        section: { kind: "scalar", type: "string" },
+        values: { kind: "json" },
+        changedField: { kind: "scalar", type: "string" },
+      },
+      operations: { save: { operation: { kind: "PlatformOperation", id: `${APPLICATION}.save` }, target: { input: "application" } } },
+      outputs: {}, config: { drawing: { color: "blue", width: 400 } },
+      data: {
+        listing: { source: { type: { kind: "PlatformObjectType", id: PRODUCT_PANEL } }, read: "query",
+          params: { search: { literal: "directory" }, sort: { literal: "name" }, size: { literal: 1 } } },
+        templates: { source: { type: { kind: "PlatformObjectType", id: PRODUCT_PANEL } }, read: "query",
+          params: { sort: { literal: "name" }, size: { literal: 1 }, cursor: { input: "cursor" } } },
+        panelPermissions: { source: { object: { input: "panel" } }, read: "objectPermissions", params: {} },
+        projectionPermissions: { source: { object: { input: "projection" } }, read: "objectPermissions", params: {} },
+        apps: { source: { type: { kind: "PlatformObjectType", id: APPLICATION } }, read: "query",
+          params: { search: { literal: "App" }, scope: { literal: "visible" }, size: { literal: 4 } } },
+        appRecord: { source: { object: { literal: { className: APPLICATION, primaryKey: applicationId } } }, read: "record", params: {} },
+        appEntries: { source: { object: { literal: { className: APPLICATION, primaryKey: applicationId } } }, read: "entries", params: {} },
+        appCopy: { source: { object: { input: "application" } }, read: "form",
+          params: { section: { literal: "entry" }, entryId: { literal: "__copy__" }, values: { input: "values" }, changedField: { input: "changedField" } } },
+        appForm: { source: { object: { input: "application" } }, read: "form",
+          params: { section: { input: "section" }, values: { input: "values" }, changedField: { input: "changedField" } } },
+      },
     },
-    operations: { save: { operation: { kind: "PlatformOperation", id: `${APPLICATION}.save` }, target: { input: "application" } } },
-    outputs: {}, config: { drawing: { color: "blue", width: 400 } },
-    data: {
-      listing: { source: { type: { kind: "PlatformObjectType", id: PRODUCT_PANEL } }, read: "query",
-        params: { search: { literal: "directory" }, sort: { literal: "name" }, size: { literal: 1 } } },
-      templates: { source: { type: { kind: "PlatformObjectType", id: PRODUCT_PANEL } }, read: "query",
-        params: { sort: { literal: "name" }, size: { literal: 1 }, cursor: { input: "cursor" } } },
-      panelGrants: { source: { object: { input: "panel" } }, read: "grants", params: {} },
-      projectionGrants: { source: { object: { input: "projection" } }, read: "grants", params: {} },
-      apps: { source: { type: { kind: "PlatformObjectType", id: APPLICATION } }, read: "query",
-        params: { search: { literal: "App" }, scope: { literal: "visible" }, size: { literal: 4 } } },
-      appRecord: { source: { object: { literal: { className: APPLICATION, primaryKey: applicationId } } }, read: "record", params: {} },
-      appEntries: { source: { object: { literal: { className: APPLICATION, primaryKey: applicationId } } }, read: "entries", params: {} },
-      appDraft: { source: { type: { kind: "PlatformObjectType", id: APPLICATION } }, read: "createForm",
-        params: { values: { input: "values" }, changedField: { input: "changedField" } } },
-      appForm: { source: { object: { input: "application" } }, read: "form",
-        params: { section: { input: "section" }, values: { input: "values" }, changedField: { input: "changedField" } } },
-    },
-  }]);
+  });
 
   root = await mkdtemp(join(tmpdir(), "m2-catalogue-"));
   await writeBundledAppSdkFixture(root);
@@ -142,6 +164,7 @@ beforeAll(async () => {
   const { productPanelsRouter, panelOperationsRouter } = await import("../routes/product-panels");
   const app = express();
   app.use(express.json());
+  fakeStorage.mount(app, { prefix: "/java", token: "governance" });
   mountEntryDependencyOwner(app, { prefix: "/java", token: "governance", entries: domain => domain === null || domain === owner.domainId
     ? [
       ...entryValues.panelUses.map(use => ({
@@ -191,22 +214,133 @@ beforeAll(async () => {
     expect([viewer.token, "executor"]).toContain(req.header("tk"));
     res.json({ options: [] });
   });
-  app.post("/java/authorization/objects/product-access", (req, res) => {
+  app.post("/java/authorization/objects/summaries", (req, res) => {
+    expect(req.header("X-Ontomato-Query-Service-Token")).toBe("governance");
+    expect([viewer.token, "executor"]).toContain(req.header("tk"));
+    const items = req.body.items as Array<{
+      kind: "PANEL" | "PROJECTION";
+      id: string;
+      name?: string;
+      fixedDistribution?: boolean;
+    }>;
+    res.json({
+      items: items.map(item => {
+        const shared = item.id === "one";
+        const canEdit = state.edit.includes(item.id);
+        const canUse = state.use.includes(item.id) || canEdit;
+        const fixed = Boolean(item.fixedDistribution);
+        return {
+          kind: item.kind,
+          kindLabel: item.kind === "PROJECTION" ? "Projection" : "Panel",
+          id: item.id,
+          name: item.name ?? item.id,
+          fixedDistribution: fixed,
+          domainWide: {
+            supported: !fixed,
+            enabled: !fixed && shared,
+            fixedDistribution: fixed,
+            level: !fixed && shared ? "USE" : null,
+            levelLabel: !fixed && shared ? "Use" : null,
+            scope: null,
+            scopeLabel: null,
+            statusLabel: fixed ? "Platform built-in (fixed)" : shared ? "Use" : "Not open",
+          },
+          myPermission: {
+            hasAccess: fixed || canUse || canEdit,
+            level: canEdit ? "EDIT" : (fixed || canUse) ? "USE" : null,
+            levelLabel: canEdit ? "Edit" : (fixed || canUse) ? "Use" : "None",
+            executeScopes: null,
+            edit: null,
+          },
+        };
+      }),
+    });
+  });
+  app.post("/java/authorization/objects/detail", (req, res) => {
     expect(req.header("tk")).toBe(viewer.token);
-    const { target, ownerFacts } = req.body;
-    expect(target.domainId).toBe(owner.domainId);
+    const { kind, id, name, ownerFacts, fixedDistribution } = req.body as {
+      kind: "PANEL" | "PROJECTION";
+      id: string;
+      name?: string;
+      ownerFacts: { ownerId: string | null; state: string };
+      fixedDistribution?: boolean;
+    };
     expect(ownerFacts.state).toBe("PUBLISHED");
-    if (!state.edit.includes(target.id)) {
+    if (!state.edit.includes(id)) {
       res.status(403).json({ success: false, message: "Edit grant required" });
       return;
     }
-    res.json({ shared: target.id === "one", grants: [{ policyId: "editors", name: "Editors", verb: "EDIT" }] });
+    const shared = id === "one";
+    const kindLabel = kind === "PROJECTION" ? "Projection" : "Panel";
+    res.json({
+      kind,
+      kindLabel,
+      id,
+      name: name ?? id,
+      canManage: true,
+      fixedDistribution: Boolean(fixedDistribution),
+      kindDescriptor: {
+        kind,
+        label: kindLabel,
+        levels: [{ id: "USE", label: "Use" }, { id: "EDIT", label: "Edit" }],
+        action: false,
+        supportsDomainWide: true,
+        creatable: true,
+      },
+      scopes: [],
+      labels: {},
+      domainWide: {
+        supported: true,
+        enabled: shared,
+        level: shared ? "USE" : null,
+        levelLabel: shared ? "Use" : "Not open",
+        scope: null,
+        scopes: null,
+        scopeLabel: null,
+        affectedUserCount: shared ? 5 : 0,
+        hint: null,
+      },
+      authorRow: null,
+      platformBuiltinRow: null,
+      policies: [{
+        policyId: "editors",
+        policyName: "Editors",
+        level: "EDIT",
+        levelLabel: "Edit",
+        execute: null,
+        scope: null,
+        scopes: null,
+        scopeLabel: null,
+        edit: null,
+        roles: [],
+        affectedUserCount: 1,
+        entries: [],
+      }],
+      candidatePolicies: [],
+      actionTarget: null,
+    });
+  });
+  app.post("/java/authorization/policies/entry-roots", (req, res) => {
+    expect(req.header("X-Ontomato-Query-Service-Token")).toBe("governance");
+    expect([viewer.token, "executor"]).toContain(req.header("tk"));
+    res.json({
+      entries: [],
+      existingGrants: [],
+      targetPolicyRoleIds: [],
+      grantRestrictions: {},
+      publishedActions: [],
+      workflowStepActions: [],
+      canManage: true,
+      manageRefusal: null,
+      grantsByPolicy: {},
+      restrictionsByPolicy: {},
+    });
   });
   app.post("/java/platform/applications/catalogue/form", (req, res) => {
     const draft = req.body.section === "create";
     const identity = req.body.section === "identity";
     expect(req.header("tk")).toBe(draft ? viewer.token : "executor");
-    expect(req.body.target.kind).toBe(draft ? "draft" : "object");
+    expect(req.body.target.kind).toBe("object");
     const current = draft ? initialCreateValues : identity ? identityValues : entryValues;
     const values = req.body.mergeCurrentValues ? { ...current, ...req.body.values } : req.body.values;
     formReads.push({ ...req.body, ...(values !== undefined && { values }) });
@@ -217,23 +351,28 @@ beforeAll(async () => {
         bodySchema: {} },
     } });
   });
-  app.put(["/java/platform/applications/:id/panel-uses", "/java/platform/applications/:id/identity"], (req, res) => {
-    if (req.query.create === "true") {
-      if (createdApplications.has(req.params.id)) {
-        res.status(409).json({ success: false, message: "Application already exists" });
-        return;
-      }
-      createdApplications.add(req.params.id);
-    }
-    writes.push({ path: req.originalUrl, actor: req.header("tk"), body: req.body });
-    if (req.query.create === "true") {
-      const data: { openingAccess: OpeningAccess } = {
-        openingAccess: { granted: ["Reports"], pending: ["Borrowed metric"] },
-      };
-      res.json({ success: true, data });
+  app.post("/java/internal/platform/applications/panel-operation/:operation/prepare", (req, res) => {
+    expect(req.header("X-Ontomato-Query-Service-Token")).toBe("governance");
+    const { target, input } = req.body;
+    const values = input?.values && typeof input.values === "object" ? input.values : {};
+    const created = target.kind === "draft"
+      || ("declaration" in values && "entry" in values && "initialOpenEntryIds" in values);
+    const id = created ? (target.kind === "draft" ? target.id : undefined) ?? values.id : target.primaryKey;
+    if (created && createdApplications.has(id)) {
+      res.status(409).json({ kind: "refusal", code: "PRODUCT_WRITE_REFUSED", message: "Application already exists" });
       return;
     }
-    res.json({ success: true });
+    if (created) createdApplications.add(id);
+    writes.push({ path: req.originalUrl, actor: req.header("tk"), body: req.body });
+    res.json({
+      kind: "completed",
+      receipt: {
+        kind: "success",
+        data: req.params.operation === "save"
+          ? { id, ...(created && { createdId: id }) } : {},
+        ...(created && { message: "Shared with domain members: Reports. These items need an administrator’s approval: Borrowed metric." }),
+      },
+    });
   });
   const authenticate: express.RequestHandler = (req, _res, next) => {
     Object.assign(req, owner, { token: req.header("tk") ?? viewer.token });
@@ -280,7 +419,7 @@ it("keeps members and editable form values with their current authorized panel",
     primaryKey: "one",
     className: PRODUCT_PANEL,
     label: "Alpha directory",
-    outputs: { canEdit: true, canGrant: true, canDelete: true, isBuiltin: false, revision: 1 },
+    outputs: { canEdit: true, canViewPermissions: true, canDelete: true, isBuiltin: false, revision: 1 },
   });
   expect(z.record(panelManifestSchema.innerType().shape.members).readonly().parse(await adapter.members("one"))).toEqual(manifest.members);
   const sourceFiles = panelReadResultSchemas.panelRecordList.parse(await adapter.sourceFiles("one"));
@@ -354,11 +493,16 @@ it("dispatches catalogue query through the real panel HTTP path to PostgreSQL", 
 
 it("reports an unreadable panel beside healthy results without losing its stored references", async () => {
   const id = "legacy-directory";
-  await state.pool!.query(`INSERT INTO "${state.schema}".product_panels (domain_id,id,owner_id,definition)
-    VALUES ($1,$2,$3,$4)`, [owner.domainId, id, owner.userId, {
-    name: "A legacy directory", description: "", visibility: "private", content,
-    manifest: { state: {}, events: {}, members: { child: { target: { panelId: "one" } } } },
-  }]);
+  fakeStorage.seed({
+    domainId: owner.domainId,
+    kind: "PANEL",
+    id,
+    ownerId: owner.userId,
+    definition: {
+      name: "A legacy directory", description: "", visibility: "private", content,
+      manifest: { state: {}, events: {}, members: { child: { target: { panelId: "one" } } } },
+    },
+  });
   state.use.push(id);
   try {
     const { registerBuiltinProducts, installRegisteredPanelDependencies } = await import("../../services/product-panels/builtin-products");
@@ -378,7 +522,7 @@ it("reports an unreadable panel beside healthy results without losing its stored
     expect(await findPanelUsers(owner.domainId, "panel", "one")).toEqual([{ id, name: "A legacy directory" }]);
   } finally {
     state.use.splice(state.use.indexOf(id), 1);
-    await state.pool!.query(`DELETE FROM "${state.schema}".product_panels WHERE id=$1`, [id]);
+    fakeStorage.deleteRaw(owner.domainId, "PANEL", id);
   }
 });
 
@@ -391,8 +535,7 @@ it("traverses named and then unnamed raw rows by ID without changing the catalog
     { id: "null-name-a", definition: baseDefinition },
   ];
   for (const { id, definition } of records) {
-    await state.pool!.query(`INSERT INTO "${state.schema}".product_panels (domain_id,id,owner_id,definition)
-      VALUES ($1,$2,$3,$4)`, [owner.domainId, id, owner.userId, definition]);
+    fakeStorage.seed({ domainId: owner.domainId, kind: "PANEL", id, ownerId: owner.userId, definition });
     state.use.push(id);
   }
   try {
@@ -407,7 +550,7 @@ it("traverses named and then unnamed raw rows by ID without changing the catalog
   } finally {
     const ids = records.map(record => record.id);
     state.use = state.use.filter(id => !ids.includes(id));
-    await state.pool!.query(`DELETE FROM "${state.schema}".product_panels WHERE domain_id=$1 AND id=ANY($2::text[])`, [owner.domainId, ids]);
+    for (const id of ids) fakeStorage.deleteRaw(owner.domainId, "PANEL", id);
   }
 });
 
@@ -415,9 +558,14 @@ it("pages rows sharing one update time by ID so each row appears exactly once an
   const description = "Shared update time cursor fixture";
   const ids = ["same-time-d", "same-time-a", "same-time-g", "same-time-c", "same-time-f", "same-time-b", "same-time-e"];
   for (const id of ids) {
-    await state.pool!.query(`INSERT INTO "${state.schema}".product_panels (domain_id,id,owner_id,definition,updated_at)
-      VALUES ($1,$2,$3,$4,'2026-01-01T00:00:00.123456Z')`, [owner.domainId, id, owner.userId,
-      { name: id, description, visibility: "private", content, manifest }]);
+    fakeStorage.seed({
+      domainId: owner.domainId,
+      kind: "PANEL",
+      id,
+      ownerId: owner.userId,
+      updatedAt: "2026-01-01T00:00:00.123456Z",
+      definition: { name: id, description, visibility: "private", content, manifest },
+    });
     state.use.push(id);
   }
   try {
@@ -439,11 +587,11 @@ it("pages rows sharing one update time by ID so each row appears exactly once an
     expect(pages.at(-1)!.nextCursor).toBeNull();
   } finally {
     state.use = state.use.filter(id => !ids.includes(id));
-    await state.pool!.query(`DELETE FROM "${state.schema}".product_panels WHERE domain_id=$1 AND id=ANY($2::text[])`, [owner.domainId, ids]);
+    for (const id of ids) fakeStorage.deleteRaw(owner.domainId, "PANEL", id);
   }
 });
 
-it("dispatches application reads from current PostgreSQL records and preserves the complete table when an executor changes it", async () => {
+it("reads only visible application entries and submits entry changes under the executor identity", async () => {
   expect(await readCatalogue("apps")).toMatchObject({
     rows: [{ primaryKey: applicationId, className: APPLICATION, fields: { canMaintain: false, entryCount: 1 } }],
   });
@@ -456,8 +604,7 @@ it("dispatches application reads from current PostgreSQL records and preserves t
 
   const actor = { owner, credentials: viewer };
   const executor = { owner, credentials: { token: "executor" } };
-  const unusedRequest = async () => { throw new Error("The application owner has its own HTTP client"); };
-  const host = { initiator: actor, executor, request: unusedRequest, requestWorkbench: unusedRequest };
+  const host = operationHost(actor, undefined, executor);
   const { panelServerOperation } = await import("../../services/product-panels/server-operations");
   const add = panelServerOperation("applications.addEntry");
   if (add.effect !== "write" || add.kind !== "action" || add.targetInput === undefined) throw new Error("Expected a targeted action");
@@ -465,8 +612,8 @@ it("dispatches application reads from current PostgreSQL records and preserves t
   await expect(add.execute(host, { kind: "object", objectType: APPLICATION, primaryKey: applicationId }, { entry: added }, "add"))
     .resolves.toMatchObject({ kind: "success" });
   expect(writes.at(-1)).toEqual({
-    path: `/java/platform/applications/${applicationId}/panel-uses`, actor: "executor",
-    body: { ...entryValues, panelUses: [publicUse, hiddenUse, added] },
+    path: "/java/internal/platform/applications/panel-operation/addEntry/prepare", actor: "executor",
+    body: { target: { kind: "object", objectType: APPLICATION, primaryKey: applicationId }, input: { entry: added } },
   });
 });
 
@@ -503,11 +650,10 @@ it("updates only the submitted projection configuration field in PostgreSQL", as
   }));
 });
 
-it.each(["identity", "entries"] as const)("submits only the changed application %s field without losing owner values", async section => {
+it.each(["identity", "entries"] as const)("sends the submitted application %s pointers to the Java owner", async section => {
   const actor = { owner, credentials: viewer };
   const executor = { owner, credentials: { token: "executor" } };
-  const unusedRequest = async () => { throw new Error("The application owner has its own HTTP client"); };
-  const host = { initiator: actor, executor, request: unusedRequest, requestWorkbench: unusedRequest };
+  const host = operationHost(actor, undefined, executor);
   const { panelServerOperation } = await import("../../services/product-panels/server-operations");
   const save = panelServerOperation(`${APPLICATION}.save`);
   if (save.effect !== "write" || save.kind !== "form.save") throw new Error("Expected a form save");
@@ -519,10 +665,8 @@ it.each(["identity", "entries"] as const)("submits only the changed application 
 
   await expect(save.execute(host, target, input, `partial-${section}`)).resolves.toMatchObject({ kind: "success" });
   expect(writes.at(-1)).toEqual({
-    path: `/java/platform/applications/${applicationId}/${section === "identity" ? "identity" : "panel-uses"}`, actor: "executor",
-    body: section === "identity"
-      ? { ...identityValues, names: { ...identityValues.names, en: "Renamed" } }
-      : { ...entryValues, panelUses: [{ ...publicUse, path }, hiddenUse] },
+    path: "/java/internal/platform/applications/panel-operation/save/prepare", actor: "executor",
+    body: { target, input },
   });
 });
 
@@ -539,30 +683,32 @@ async function submitApplicationForm(target: { kind: "draft" } | { kind: "object
   return dispatched.json();
 }
 
-it("reuses the allocated draft ID and dispatches a create-only application save through the panel", async () => {
-  const initial = panelReadResultSchemas.panelFormDescription.parse(await readCatalogue("appDraft"));
-  expect(formReads.at(-1)).toMatchObject({ section: "create", target: { kind: "draft" } });
-  expect(formReads.at(-1)).not.toHaveProperty("target.id");
+it("reuses the allocated copy draft ID and dispatches a copy-create application save through the panel", async () => {
+  const application = { className: APPLICATION, primaryKey: applicationId };
+  const target = { kind: "object" as const, objectType: APPLICATION, primaryKey: applicationId };
+  const initial = panelReadResultSchemas.panelFormDescription.parse(await readCatalogue("appCopy", { application }));
+  expect(formReads.at(-1)).toMatchObject({ section: "create", target });
   expect(initial.values.id).toBe(draftId);
 
   const values = { ...initial.values, entry: { ...initialCreateValues.entry, path: `${initialCreateValues.entry.path}/edited` } };
   const refreshed = panelReadResultSchemas.panelFormDescription.parse(
-    await readCatalogue("appDraft", { values, changedField: "/entry/path" }),
+    await readCatalogue("appCopy", { application, values, changedField: "/entry/path" }),
   );
-  expect(formReads.at(-1)).toMatchObject({ section: "create", target: { kind: "draft", id: draftId }, changedField: "/entry/path" });
+  expect(formReads.at(-1)).toMatchObject({ section: "create", target, changedField: "/entry/path" });
   expect(formReads.at(-1)).not.toHaveProperty("values.id");
   expect(refreshed).toMatchObject({ values, save: { path: initial.save.path } });
 
   const args = { values: initial.values, submittedFields: ["/declaration/names"] };
-  const dispatched = await submitApplicationForm({ kind: "draft" }, args);
+  const dispatched = await submitApplicationForm(target, args);
   expect(dispatched).toMatchObject({ kind: "dispatched", outcome: { kind: "success", data: { id: draftId } } });
   expect(dispatched.outcome.message).toContain("Reports");
   expect(dispatched.outcome.message).toContain("Borrowed metric");
   expect(writes.at(-1)).toEqual({
-    path: `/java/platform/applications/${draftId}/panel-uses?create=true`, actor: viewer.token, body: initialCreateValues,
+    path: "/java/internal/platform/applications/panel-operation/save/prepare", actor: viewer.token,
+    body: { target, input: args },
   });
   const writesAfterCreation = writes.length;
-  expect(await submitApplicationForm({ kind: "draft" }, args)).toMatchObject({ outcome: { kind: "refusal" } });
+  expect(await submitApplicationForm(target, args)).toMatchObject({ outcome: { kind: "refusal" } });
   expect(writes).toHaveLength(writesAfterCreation);
 });
 
@@ -578,8 +724,8 @@ it("reads both edit forms for the selected application and accepts only the subm
     values: { names: { en: "Renamed", fr: "Stale form name" } }, submittedFields: ["/names/en"],
   }, "executor")).toMatchObject({ outcome: { kind: "success" } });
   expect(writes.at(-1)).toEqual({
-    path: `/java/platform/applications/${applicationId}/identity`, actor: "executor",
-    body: { ...identityValues, names: { ...identityValues.names, en: "Renamed" } },
+    path: "/java/internal/platform/applications/panel-operation/save/prepare", actor: "executor",
+    body: { target, input: { values: { names: { en: "Renamed", fr: "Stale form name" } }, submittedFields: ["/names/en"] } },
   });
 
   const entries = panelReadResultSchemas.panelFormDescription.parse(
@@ -592,8 +738,8 @@ it("reads both edit forms for the selected application and accepts only the subm
     values: { panelUses: [{ path }] }, submittedFields: ["/panelUses/0/path"],
   }, "executor")).toMatchObject({ outcome: { kind: "success" } });
   expect(writes.at(-1)).toEqual({
-    path: `/java/platform/applications/${applicationId}/panel-uses`, actor: "executor",
-    body: { ...entryValues, panelUses: [{ ...publicUse, path }, hiddenUse] },
+    path: "/java/internal/platform/applications/panel-operation/save/prepare", actor: "executor",
+    body: { target, input: { values: { panelUses: [{ path }] }, submittedFields: ["/panelUses/0/path"] } },
   });
 
   const reads = formReads.length;
@@ -617,16 +763,23 @@ it("checks partial application drafts against Java's current identity and entry 
   expect(writes).toHaveLength(writesBefore);
 });
 
-it("requires edit for grant reads and derives domain sharing from the owner Grants", async () => {
-  expect(await readCatalogueResult("panelGrants", { panel: { className: PRODUCT_PANEL, primaryKey: "two" } }))
+it("requires edit for object permission detail reads and returns unified domain-wide and policy rows", async () => {
+  expect(await readCatalogueResult("panelPermissions", { panel: { className: PRODUCT_PANEL, primaryKey: "two" } }))
     .toEqual({ status: "forbidden", reason: expect.stringMatching(/\S/u) });
-  expect(await readCatalogue("panelGrants", { panel: { className: PRODUCT_PANEL, primaryKey: "one" } })).toEqual({
-    grants: [{ policyId: "editors", name: "Editors", verb: "EDIT" }],
-    shared: true,
+  expect(await readCatalogue("panelPermissions", { panel: { className: PRODUCT_PANEL, primaryKey: "one" } })).toMatchObject({
+    kind: "PANEL",
+    id: "one",
+    domainWide: { enabled: true, level: "USE" },
+    policies: [expect.objectContaining({ policyId: "editors", policyName: "Editors", level: "EDIT" })],
   });
-  expect(await readCatalogue("projectionGrants", {
+  expect(await readCatalogue("projectionPermissions", {
     projection: { className: PRODUCT_PROJECTION, primaryKey: "catalogue-data" },
-  })).toEqual({ grants: [{ policyId: "editors", name: "Editors", verb: "EDIT" }], shared: false });
+  })).toMatchObject({
+    kind: "PROJECTION",
+    id: "catalogue-data",
+    domainWide: { enabled: false, level: null },
+    policies: [expect.objectContaining({ policyId: "editors", policyName: "Editors", level: "EDIT" })],
+  });
 });
 
 it("filters panel templates in PostgreSQL before scanning cursor pages", async () => {
@@ -645,17 +798,23 @@ it("merges fixed and current-domain management rows while the picker uses only U
   const used = "range-reader-panel";
   const editGrant = "range-editor-panel";
   const definition = (name: string) => ({ name, description: "", visibility: "private", content, manifest });
-  await state.pool!.query(`INSERT INTO "${state.schema}".builtin_product_panels (id,definition) VALUES ($1,$2)`, [
-    fixed, { ...definition("Range check A"), visibility: "platform" },
-  ]);
-  for (const [domain, id, author, name] of [
+  const previousRegistry = readBuiltinProductsRegistry();
+  const nextPanels = new Map<string, BuiltinProductPanelInput>(
+    [...previousRegistry.panels.entries()].map(([panelId, row]) => [panelId, row.definition as unknown as BuiltinProductPanelInput]),
+  );
+  const nextProjections = new Map<string, BuiltinProductProjectionInput>(
+    [...previousRegistry.projections.entries()].map(([projId, row]) => [projId, row.definition as unknown as BuiltinProductProjectionInput]),
+  );
+  nextPanels.set(fixed, { ...definition("Range check A"), visibility: "platform" } as unknown as BuiltinProductPanelInput);
+  setBuiltinProductsRegistry(nextPanels, nextProjections, previousRegistry.loadedAt ?? new Date());
+  const seededPanels: Array<[string, string, string, string]> = [
     [owner.domainId, authored, owner.userId, "Range check A"],
     [owner.domainId, used, "another-author", "Range check C"],
     [owner.domainId, editGrant, "another-author", "Range check D"],
     ["other-domain", used, owner.userId, "Range check other domain"],
-  ]) {
-    await state.pool!.query(`INSERT INTO "${state.schema}".product_panels (domain_id,id,owner_id,definition)
-      VALUES ($1,$2,$3,$4)`, [domain, id, author, definition(name)]);
+  ];
+  for (const [domain, id, author, name] of seededPanels) {
+    fakeStorage.seed({ domainId: domain, kind: "PANEL", id, ownerId: author, definition: definition(name) });
   }
   state.use.push(used);
   state.edit.push(editGrant);
@@ -679,8 +838,15 @@ it("merges fixed and current-domain management rows while the picker uses only U
     state.editAuthorId = null;
     state.use.pop();
     state.edit.pop();
-    await state.pool!.query(`DELETE FROM "${state.schema}".builtin_product_panels WHERE id=$1`, [fixed]);
-    await state.pool!.query(`DELETE FROM "${state.schema}".product_panels WHERE id=ANY($1::text[])`, [[authored, used, editGrant]]);
+    if (previousRegistry.loaded) {
+      const restoredPanels = new Map<string, BuiltinProductPanelInput>(
+        [...previousRegistry.panels.entries()].map(([panelId, row]) => [panelId, row.definition as unknown as BuiltinProductPanelInput]),
+      );
+      setBuiltinProductsRegistry(restoredPanels, nextProjections, previousRegistry.loadedAt ?? new Date());
+    } else {
+      resetBuiltinProductsRegistry();
+    }
+    for (const [domain, id] of seededPanels) fakeStorage.deleteRaw(domain, "PANEL", id);
   }
 });
 
@@ -689,10 +855,13 @@ it("filters projections in PostgreSQL by componentId and bound objectType before
   const { TRIGGER } = await import("@ontomato/contracts/platform-object-types");
 
   const seedProjection = async (id: string, definition: Record<string, unknown>, hasUse = true) => {
-    await state.pool!.query(
-      `INSERT INTO "${state.schema}".product_projections (domain_id,id,owner_id,definition) VALUES ($1,$2,$3,$4)`,
-      [owner.domainId, id, owner.userId, { visibility: "domain", inputs: {}, outputs: {}, config: {}, data: {}, ...definition }],
-    );
+    fakeStorage.seed({
+      domainId: owner.domainId,
+      kind: "PROJECTION",
+      id,
+      ownerId: owner.userId,
+      definition: { visibility: "domain", inputs: {}, outputs: {}, config: {}, data: {}, ...definition },
+    });
     if (hasUse) state.use.push(id);
   };
   await seedProjection("filter-sched-list", {
@@ -773,15 +942,20 @@ it("filters projections in PostgreSQL by componentId and bound objectType before
 it("completes startup when a registered panel references a deleted projection, installs sibling dependencies, and refuses opening the broken panel", async () => {
   const brokenId = "broken-startup-panel";
   const missingProjection = "builtin-product-deleted-projection";
-  await state.pool!.query(`INSERT INTO "${state.schema}".product_panels (domain_id,id,owner_id,definition)
-    VALUES ($1,$2,$3,$4)`, [owner.domainId, brokenId, owner.userId, {
-    name: "Broken startup panel", description: "", visibility: "domain",
-    content: { ...content, html: '<div id="app"><projection slot="missing"></projection></div>' },
-    manifest: {
-      state: {},
-      members: { missing: { target: { projectionId: missingProjection } } },
+  fakeStorage.seed({
+    domainId: owner.domainId,
+    kind: "PANEL",
+    id: brokenId,
+    ownerId: owner.userId,
+    definition: {
+      name: "Broken startup panel", description: "", visibility: "domain",
+      content: { ...content, html: '<div id="app"><projection slot="missing"></projection></div>' },
+      manifest: {
+        state: {},
+        members: { missing: { target: { projectionId: missingProjection } } },
+      },
     },
-  }]);
+  });
   await state.pool!.query(`INSERT INTO "${state.schema}".product_panel_entry_dependencies (domain_id,panel_id,dependencies)
     VALUES ($1,$2,$3::jsonb)`, [owner.domainId, brokenId, JSON.stringify([
     { objectType: "PANEL", objectKey: brokenId, verb: "USE" },
@@ -836,6 +1010,6 @@ it("completes startup when a registered panel references a deleted projection, i
     const idx = state.use.indexOf(brokenId);
     if (idx >= 0) state.use.splice(idx, 1);
     await state.pool!.query(`DELETE FROM "${state.schema}".product_panel_entry_dependencies WHERE domain_id=$1 AND panel_id=$2`, [owner.domainId, brokenId]);
-    await state.pool!.query(`DELETE FROM "${state.schema}".product_panels WHERE domain_id=$1 AND id=$2`, [owner.domainId, brokenId]);
+    fakeStorage.deleteRaw(owner.domainId, "PANEL", brokenId);
   }
 });

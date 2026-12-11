@@ -1781,7 +1781,11 @@
   },
   {
     "key": "PanelForm.publicationAccess.invalidKind",
-    "value": "Access scope must be domain or policy"
+    "value": "Access scope must be self, domain, or policy"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyForbidden",
+    "value": "Only members with policy management permission can choose a specific policy"
   },
   {
     "key": "PanelForm.publicationAccess.policyRequired",
@@ -2392,42 +2396,6 @@
     "value": "{name} · {endpoint}"
   },
   {
-    "key": "panels.productCatalog.grantView",
-    "value": "View"
-  },
-  {
-    "key": "panels.productCatalog.application.grantDomain",
-    "value": "Domain members"
-  },
-  {
-    "key": "panels.productCatalog.application.grantVerb",
-    "value": "Permission"
-  },
-  {
-    "key": "panels.productCatalog.application.grantUse",
-    "value": "Use"
-  },
-  {
-    "key": "panels.productCatalog.application.grantEdit",
-    "value": "Maintain"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantDomain",
-    "value": "Domain members"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantVerb",
-    "value": "Permission"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantUse",
-    "value": "Use"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantEdit",
-    "value": "Edit"
-  },
-  {
     "key": "panels.workflow.fields.name",
     "value": "Workflow name"
   },
@@ -2862,5 +2830,57 @@
   {
     "key": "Episteme.errors.EPISTEME_PROCESSING_FAILED",
     "value": "Document processing failed"
+  },
+  {
+    "key": "CoreAssetReferences.actionDelete",
+    "value": "Cannot delete this action while it is referenced."
+  },
+  {
+    "key": "CoreAssetReferences.actionOffline",
+    "value": "Cannot take this action offline while it is referenced."
+  },
+  {
+    "key": "CoreAssetReferences.metricViewDelete",
+    "value": "Cannot delete this metric view while it is referenced."
+  },
+  {
+    "key": "CoreAssetReferences.metricViewOffline",
+    "value": "Cannot take this metric view offline while it is referenced."
+  },
+  {
+    "key": "CoreAssetReferences.functionDelete",
+    "value": "Cannot delete this function while it is referenced."
+  },
+  {
+    "key": "CoreAssetReferences.objectTypeDelete",
+    "value": "Cannot delete this object type while it is referenced."
+  },
+  {
+    "key": "CoreAssetReferences.panels",
+    "value": "Panels: {names}."
+  },
+  {
+    "key": "CoreAssetReferences.projections",
+    "value": "Projections: {names}."
+  },
+  {
+    "key": "CoreAssetReferences.objectDetails",
+    "value": "Object detail configurations: {names}."
+  },
+  {
+    "key": "CoreAssetReferences.hidden",
+    "value": "You do not have permission to view {count} additional references."
+  },
+  {
+    "key": "CoreAssetReferences.clearProducts",
+    "value": "Remove the references in the affected panels or projections first."
+  },
+  {
+    "key": "CoreAssetReferences.clearObjectDetails",
+    "value": "Remove the binding in Object Detail Configuration first."
+  },
+  {
+    "key": "CoreAssetReferences.objectDetailLabel",
+    "value": "Object detail configuration · {panel}"
   }
 ]

@@ -5,13 +5,15 @@ import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { platformSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import { runtimeStartRunRequestSchema } from "@ontomato/contracts/agent-runtime";
 import { codeLimitsSchema } from "@ontomato/contracts/agent-runtime-code";
+import type { StoredProductRecord } from "@ontomato/contracts/java-product-storage";
 import { overrideContentPaths } from "../../../content/layout";
-import { en } from "../../../i18n/locales/en";
 
 const mocks = vi.hoisted(() => ({
   requirePanelEntry: vi.fn(),
   publishSkill: vi.fn(),
   publishSkillPackage: vi.fn(),
+  listStoredProducts: vi.fn(),
+  getStoredProducts: vi.fn(),
 }));
 
 vi.mock("../../product-panels/application-use", () => ({ requirePanelEntry: mocks.requirePanelEntry }));
@@ -19,6 +21,10 @@ vi.mock("../../agent-runtime/skills", async (original) => ({
   ...await original<typeof import("../../agent-runtime/skills")>(),
   publishSkill: mocks.publishSkill,
   publishSkillPackage: mocks.publishSkillPackage,
+}));
+vi.mock("../../../infrastructure/product-storage-client", () => ({
+  listStoredProducts: mocks.listStoredProducts,
+  getStoredProducts: mocks.getStoredProducts,
 }));
 
 function writeSkill(root: string, name: string, description: string, heading: string, config?: Record<string, unknown>) {
@@ -42,17 +48,38 @@ writeSkill(enRoot, "ontoplato-page-operator", "Operate pages", "Page Operator", 
 writeSkill(enRoot, "ontoplato-query", "Query ontology", "Ontology Query", { callbacks: ["retrieval"] });
 writeSkill(enRoot, "ontoplato-knowledge-submit", "Submit knowledge", "Knowledge Submit", { callbacks: ["knowledge-submit"] });
 writeSkill(enRoot, "ontoplato-knowledge-governance", "Govern knowledge", "Knowledge Governance", { callbacks: ["governance"] });
-writeSkill(enRoot, "ontoplato-ops-diagnosis", "Diagnose operations", "Ops Diagnosis", {
+writeSkill(enRoot, "ontoplato-ops-diagnosis", "Diagnose operations", "Quality Diagnosis", {
   callbacks: ["diagnosis-evidence"],
   selectionScope: "system-only",
 });
 writeSkill(zhRoot, "ontoplato-page-operator", "操作页面", "页面操作", { callbacks: ["page-control"] });
 
 const domainId = "domain";
-const domainSkillsDir = path.join(runtimeRoot, "data", "domain-skills", domainId);
-writeSkill(domainSkillsDir, "custom-governor", "Custom domain governor", "Custom Governor", {
-  callbacks: ["governance", "page-control"],
-});
+const customGovernorRecord: StoredProductRecord = {
+  domainId,
+  kind: "SKILL",
+  id: "custom-governor",
+  ownerId: "user-1",
+  name: "Custom Governor",
+  status: "ACTIVE",
+  revision: 1,
+  storageVersion: "v1",
+  createdAt: "2026-12-11T00:00:00.000Z",
+  updatedAt: "2026-12-11T00:00:00.000Z",
+  definition: {
+    files: [
+      {
+        path: "SKILL.md",
+        content: "---\nname: custom-governor\ndescription: Custom domain governor\n---\n# Custom Governor\n\nBody.\n",
+      },
+      {
+        path: "ontoplato.json",
+        content: JSON.stringify({ callbacks: ["governance", "page-control"] }),
+      },
+    ],
+  },
+  references: [],
+};
 
 overrideContentPaths({
   runtimeRoot,
@@ -85,6 +112,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.publishSkill.mockImplementation(async (_root: string, skill: unknown) => ({ skill, digest: "a".repeat(64) }));
   mocks.publishSkillPackage.mockImplementation(async (pkg: { skill: unknown }) => ({ skill: pkg.skill, digest: "b".repeat(64) }));
+  mocks.listStoredProducts.mockResolvedValue({ items: [customGovernorRecord], total: 1, nextCursor: null });
+  mocks.getStoredProducts.mockResolvedValue(new Map([["custom-governor", customGovernorRecord]]));
 });
 
 it("gives page control to a custom agent only when a selected skill declares page-control", async () => {

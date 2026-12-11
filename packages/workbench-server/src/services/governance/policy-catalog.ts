@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
-import { getPostgresPool, qualifiedTable as t } from "../../infrastructure/postgres";
-import { currentProductRows } from "../../infrastructure/product-current";
+import { getPostgresPool } from "../../infrastructure/postgres";
+import { listCurrentProductRows, storedRecordToCurrentProductRow } from "../../infrastructure/product-current";
+import { listStoredProducts } from "../../infrastructure/product-storage-client";
 import { assistantDescription, assistantName } from "../assistant/labels";
 import { isPresetAgentKind, presetAgentDefinitions } from "../assistant/preset-definitions";
 import { assistantStore } from "../assistant/store";
@@ -9,6 +10,8 @@ export interface PolicyCatalogOption {
   id: string;
   label: string;
   description?: string;
+  ownerId?: string | null;
+  fixedDistribution?: boolean;
 }
 
 export interface PolicyWorkbenchCatalog {
@@ -60,33 +63,38 @@ function descriptionText(definition: Record<string, unknown>): string | undefine
 export async function loadPolicyWorkbenchCatalog(
   domainId: string,
   locale?: string,
+  includeDistribution = false,
 ): Promise<PolicyWorkbenchCatalog> {
-  return (await readPolicyWorkbenchObjects(domainId, locale)).catalog;
+  return (await readPolicyWorkbenchObjects(domainId, locale, includeDistribution)).catalog;
 }
 
-type ProductCatalogRow = { id: string; definition: Record<string, unknown>; owner_id: string | null };
+type ProductCatalogRow = { id: string; definition: Record<string, unknown>; ownerId: string | null; fixed?: boolean };
 
-export async function readPolicyWorkbenchObjects(domainId: string, locale?: string, includeDistribution = false,
+export async function readPolicyWorkbenchObjects(
+  domainId: string,
+  locale?: string,
+  includeDistribution = false,
   client: Pick<PoolClient, "query"> = getPostgresPool(),
 ) {
-  const productRows = (kind: "panel" | "projection") => client.query<ProductCatalogRow & { fixed: boolean }>(
-    `SELECT id, definition, owner_id, domain_id IS NULL AS fixed
-     FROM ${currentProductRows(kind, { domainWhere: "p.domain_id = $1", includeBuiltins: includeDistribution })} AS products
-     ORDER BY id ASC`, [domainId],
-  );
-  const [panelRows, projectionRows, componentRows, agents] = await Promise.all([
-    productRows("panel"),
-    productRows("projection"),
-    client.query<ProductCatalogRow>(
-      `SELECT id, definition, owner_id FROM ${t("domain_components")}
-       WHERE domain_id = $1
-       ORDER BY id ASC`,
-      [domainId],
-    ),
+  const [panelRows, projectionRows, componentResponse, agents] = await Promise.all([
+    listCurrentProductRows(domainId, "panel", { includeBuiltins: includeDistribution, includeDefinition: true }),
+    listCurrentProductRows(domainId, "projection", { includeBuiltins: includeDistribution, includeDefinition: true }),
+    listStoredProducts({ domainId, allDomains: false, kind: "COMPONENT", includeDefinition: true }),
     assistantStore.channelAgents(domainId, client),
   ]);
 
-  const toOptions = (rows: { id: string; definition: Record<string, unknown> }[]): PolicyCatalogOption[] =>
+  const panelsList: ProductCatalogRow[] = panelRows
+    .map(row => ({ id: row.id, definition: row.definition, ownerId: row.ownerId, fixed: row.domainId === null }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+  const projectionsList: ProductCatalogRow[] = projectionRows
+    .map(row => ({ id: row.id, definition: row.definition, ownerId: row.ownerId, fixed: row.domainId === null }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+  const componentsList: ProductCatalogRow[] = componentResponse.items
+    .map(storedRecordToCurrentProductRow)
+    .map(row => ({ id: row.id, definition: row.definition, ownerId: row.ownerId, fixed: false }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+
+  const toOptions = (rows: ProductCatalogRow[]): PolicyCatalogOption[] =>
     rows
       .map(row => {
         const def = row.definition && typeof row.definition === "object" ? row.definition : {};
@@ -95,14 +103,16 @@ export async function readPolicyWorkbenchObjects(domainId: string, locale?: stri
           id: row.id,
           label: localizedName(def, row.id, locale),
           ...(desc ? { description: desc } : {}),
+          ...(row.ownerId ? { ownerId: row.ownerId } : {}),
+          ...(row.fixed ? { fixedDistribution: true } : {}),
         };
       })
       .sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
 
   const catalog: PolicyWorkbenchCatalog = {
-    panels: toOptions(panelRows.rows),
-    projections: toOptions(projectionRows.rows),
-    components: toOptions(componentRows.rows),
+    panels: toOptions(panelsList),
+    projections: toOptions(projectionsList),
+    components: toOptions(componentsList),
     agents: agents.map(agent => {
       const label = assistantName({ kind: agent.kind, name: agent.name ?? "" }, locale).trim() || agent.id;
       const description = assistantDescription({ kind: agent.kind, description: agent.description ?? "" }, locale).trim();
@@ -110,13 +120,14 @@ export async function readPolicyWorkbenchObjects(domainId: string, locale?: stri
         id: agent.id,
         label,
         ...(description ? { description } : {}),
+        ...(agent.owner_id ? { ownerId: agent.owner_id } : {}),
       };
     }),
   };
   const ownerIds = {
-    PANEL: new Map(panelRows.rows.map(row => [row.id, row.owner_id])),
-    PROJECTION: new Map(projectionRows.rows.map(row => [row.id, row.owner_id])),
-    COMPONENT: new Map(componentRows.rows.map(row => [row.id, row.owner_id])),
+    PANEL: new Map(panelsList.map(row => [row.id, row.ownerId])),
+    PROJECTION: new Map(projectionsList.map(row => [row.id, row.ownerId])),
+    COMPONENT: new Map(componentsList.map(row => [row.id, row.ownerId])),
     AGENT: new Map(agents.map(agent => [agent.id, agent.owner_id])),
   };
   const presetAgentIds = new Set<string>();
@@ -129,8 +140,8 @@ export async function readPolicyWorkbenchObjects(domainId: string, locale?: stri
     if (isPresetAgentKind(agent.kind)) presetAgentIds.add(agent.id);
   }
   const fixedProductIds = {
-    PANEL: new Set(panelRows.rows.filter(row => row.fixed).map(row => row.id)),
-    PROJECTION: new Set(projectionRows.rows.filter(row => row.fixed).map(row => row.id)),
+    PANEL: new Set(panelsList.filter(row => row.fixed).map(row => row.id)),
+    PROJECTION: new Set(projectionsList.filter(row => row.fixed).map(row => row.id)),
   };
   return { catalog, ownerIds, presetAgentIds, fixedProductIds };
 }

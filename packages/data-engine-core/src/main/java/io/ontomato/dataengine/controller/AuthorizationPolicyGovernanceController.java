@@ -27,6 +27,7 @@ import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import io.ontomato.dataengine.service.authorization.PolicyEntryRoots;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
+import io.ontomato.dataengine.service.authorization.ObjectPermissionVocabulary;
 import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Arrays;
@@ -52,25 +53,43 @@ import org.springframework.web.server.ResponseStatusException;
 @Owned
 @RequestMapping("/authorization/policies")
 public class AuthorizationPolicyGovernanceController {
-    public record EntryRootsRequest(String policyId, Set<String> entryIds) {}
+    public record EntryRootsRequest(String policyId, Set<String> policyIds, Set<String> entryIds) {
+        public EntryRootsRequest(String policyId, Set<String> entryIds) {
+            this(policyId, Set.of(), entryIds);
+        }
+    }
     public record GrantItem(Kind kind, String id, Verb verb, GrantScope scope) {}
-    public record GrantEntriesRequest(String policyId, List<String> entryIds, List<GrantItem> acceptedObjects) {}
+    public record GrantEntriesRequest(String policyId, List<String> entryIds, List<GrantItem> acceptedObjects,
+                                      String requireGrantedEntryId) {}
     public record GrantEntriesResult(String policyId, int grantedEntryCount, int grantedObjectCount) {}
-    public record RevokeEntriesResult(String policyId, int revokedEntryCount, int revokedObjectCount) {}
-    public record PolicyRequest(String policyId) {}
-    public record PendingItem(long id, String source, String changeKey, String actorId, String entryId,
-                              Kind kind, String targetId, Verb verb, GrantScope scope) {}
-    public record PendingResult(String policyId, boolean canManage, Set<String> targetPolicyRoleIds,
-                                List<PendingItem> items) {}
-    public record Resolution(Long id, Boolean confirm, GrantScope scope) {}
-    public record ResolvePendingRequest(String policyId, List<Resolution> resolutions) {}
-    public record ResolvePendingResult(String policyId, int resolvedCount) {}
-    public record PolicyGrantFact(String policyId, Kind targetKind, String targetKey, Verb verb, GrantScope scope) {}
+    public record PolicyGrantFact(String policyId, Kind targetKind, String targetKey, Verb verb, GrantScope scope,
+                                  String levelLabel, String scopeLabel) {
+        public PolicyGrantFact {
+            if (levelLabel == null || levelLabel.isBlank()) {
+                throw new IllegalArgumentException("PolicyGrantFact.levelLabel is required");
+            }
+        }
+    }
     public record GraphFacts(List<PolicyRef> rolePolicies, String domainPolicyId,
+                             Map<String, String> policyNames, Map<String, String> roleNames,
+                             Map<String, String> kindLabels, Map<String, String> verbLabels,
+                             Map<String, String> scopeLabels, String domainWideLabel,
                              List<ApplicationCatalog.VisibleEntry> entries,
                              List<PolicyGrantFact> policyGrants) {}
-    public record ProductGraphGrant(String policyId, Kind targetKind, String targetKey, Verb verb) {}
+    public record ProductGraphGrant(String policyId, Kind targetKind, String targetKey, Verb verb,
+                                    String levelLabel) {
+        public ProductGraphGrant {
+            if (levelLabel == null || levelLabel.isBlank()) {
+                throw new IllegalArgumentException("ProductGraphGrant.levelLabel is required");
+            }
+        }
+    }
     public record ProductGraphAuthorization(List<PolicyRef> rolePolicies,
+                                            String domainPolicyId,
+                                            Map<String, String> policyNames,
+                                            Map<String, String> roleNames,
+                                            Map<String, Set<String>> domainSharedByKind,
+                                            String domainWideLabel,
                                             List<ApplicationCatalog.VisibleEntry> entries,
                                             List<ProductGraphGrant> policyGrants) {}
 
@@ -105,6 +124,7 @@ public class AuthorizationPolicyGovernanceController {
     public PolicyEntryRoots.EntryRootsResult entryRoots(HttpServletRequest request, @RequestBody EntryRootsRequest input, Locale locale) {
         var ctx = authorization.resolveSubject(actor(request));
         return entryRoots.read(ctx, input.policyId(),
+                input.policyIds() == null ? Set.of() : input.policyIds(),
                 input.entryIds() == null ? Set.of() : input.entryIds(), locale);
     }
 
@@ -126,65 +146,12 @@ public class AuthorizationPolicyGovernanceController {
                 throw badRequest(copy.get("panels.governance.policy.error.acceptedObjectRequired"));
             return new ObjectGrant(policyId, new ObjectTarget(domainId, item.kind(), item.id()), item.verb(), item.scope());
         }).distinct().toList();
-        policies.grantEntries(ctx, policyId, entries, grants, copy);
+        if (entries.isEmpty() && blank(input.requireGrantedEntryId())) {
+            throw badRequest(copy.get("panels.governance.policy.error.entryIdRequired"));
+        }
+        policies.grantEntries(ctx, policyId, entries, grants,
+                blank(input.requireGrantedEntryId()) ? null : input.requireGrantedEntryId().trim(), copy);
         return new GrantEntriesResult(policyId, entries.size(), grants.size());
-    }
-
-    @Transactional
-    @PostMapping("/entries:revoke")
-    public RevokeEntriesResult revokeEntries(HttpServletRequest request, @RequestBody GrantEntriesRequest input) {
-        var ctx = authorization.resolveSubject(actor(request));
-        var copy = copy(request);
-        var policyId = requirePolicyId(input.policyId(), copy);
-        if (input.entryIds() == null || input.acceptedObjects() == null)
-            throw badRequest(copy.get("panels.governance.policy.error.revokeInputsRequired"));
-
-        var domainId = ctx.identity().domainId();
-        var entries = input.entryIds().stream().map(id -> {
-            if (blank(id)) throw badRequest(copy.get("panels.governance.policy.error.entryIdRequired"));
-            return new ObjectTarget(domainId, Kind.ENTRY, id);
-        }).distinct().toList();
-        var grants = input.acceptedObjects().stream().map(item -> {
-            if (item == null || item.kind() == null || item.kind() == Kind.ENTRY || item.verb() == null || item.id() == null)
-                throw badRequest(copy.get("panels.governance.policy.error.removedObjectRequired"));
-            return new ObjectGrant(policyId, new ObjectTarget(domainId, item.kind(), item.id()), item.verb(), item.scope());
-        }).distinct().toList();
-        policies.revokeEntries(ctx, policyId, entries, grants, copy);
-        return new RevokeEntriesResult(policyId, entries.size(), grants.size());
-    }
-
-    @PostMapping("/pending:list")
-    public PendingResult listPending(HttpServletRequest request, @RequestBody PolicyRequest input) {
-        var ctx = authorization.resolveSubject(actor(request));
-        var copy = copy(request);
-        var policyId = requirePolicyId(input.policyId(), copy);
-        var items = policies.listPending(ctx, policyId).stream().map(item -> {
-            var grant = item.grant();
-            return new PendingItem(item.id(), item.source(), item.changeKey(), item.actorId(),
-                    item.entry() == null ? null : item.entry().id(), grant.target().kind(), grant.target().id(),
-                    grant.verb(), grant.scope());
-        }).toList();
-        var roles = policies.policyRoleIds(ctx, policyId);
-        var canManage = authorization.decide(ctx, new Management(AuthorizationPolicies.CHANGE)).allowed();
-        return new PendingResult(policyId, canManage, roles, items);
-    }
-
-    @Transactional
-    @PostMapping("/pending:resolve")
-    public ResolvePendingResult resolvePending(HttpServletRequest request, @RequestBody ResolvePendingRequest input) {
-        var ctx = authorization.resolveSubject(actor(request));
-        var copy = copy(request);
-        var policyId = requirePolicyId(input.policyId(), copy);
-        if (input.resolutions() == null || input.resolutions().isEmpty())
-            throw badRequest(copy.get("panels.governance.policy.error.pendingResolutionRequired"));
-        for (var resolution : input.resolutions()) {
-            if (resolution == null || resolution.id() == null || resolution.id() <= 0 || resolution.confirm() == null)
-                throw badRequest(copy.get("panels.governance.policy.error.pendingResolutionInvalid"));
-        }
-        for (var resolution : input.resolutions()) {
-            policies.resolvePending(ctx, policyId, resolution.id(), resolution.confirm(), resolution.scope(), copy);
-        }
-        return new ResolvePendingResult(policyId, input.resolutions().size());
     }
 
     @PostMapping("/access:inspect")
@@ -224,14 +191,72 @@ public class AuthorizationPolicyGovernanceController {
     @PostMapping("/graph-facts")
     public GraphFacts graphFacts(HttpServletRequest request) {
         var domainId = actor(request).domainId();
-        var policyGrants = store.domainObjectGrants(domainId).stream()
-                .map(AuthorizationPolicyGovernanceController::policyGrantFact).toList();
+        var copy = copy(request);
+        var vocab = ObjectPermissionVocabulary.describe(copy);
+        var policyGrants = unifiedPolicyGrantFacts(store.domainObjectGrants(domainId), copy);
         return new GraphFacts(store.domainRolePolicies(domainId), store.domainPolicy(domainId).policyId(),
+                store.domainObjectPolicyNames(domainId), store.domainRoleNames(domainId),
+                vocab.kindLabels(), vocab.verbLabels(), vocab.scopeLabels(),
+                copy.get("objectPerm.domainWide"),
                 catalog.visibleEntries(identity.getCurrentUser()), policyGrants);
     }
 
-    static PolicyGrantFact policyGrantFact(ObjectGrant grant) {
-        return new PolicyGrantFact(grant.policyId(), grant.target().kind(), grant.target().id(), grant.verb(), grant.scope());
+    /**
+     * Projects raw stored grant rows onto unified owner graph facts: highest recognized tier per
+     * ladder object, action execute scopes and edit, ignoring unrecognized legacy rows.
+     */
+    static List<PolicyGrantFact> unifiedPolicyGrantFacts(List<ObjectGrant> rawGrants, GovernancePanelCopy copy) {
+        record Key(String policyId, Kind kind, String targetId) {}
+        var grouped = new java.util.LinkedHashMap<Key, java.util.List<ObjectGrant>>();
+        for (var grant : rawGrants) {
+            var kind = grant.target().kind();
+            if (!ObjectPermissionVocabulary.validGrantVerb(kind, grant.verb())) continue;
+            grouped.computeIfAbsent(new Key(grant.policyId(), kind, grant.target().id()), ignored -> new java.util.ArrayList<>())
+                    .add(grant);
+        }
+        var facts = new java.util.ArrayList<PolicyGrantFact>(grouped.size());
+        for (var entry : grouped.entrySet()) {
+            var key = entry.getKey();
+            var grants = entry.getValue();
+            if (key.kind() == Kind.ENTRY) {
+                if (grants.stream().anyMatch(g -> g.verb() == Verb.ENTER)) {
+                    facts.add(policyGrantFact(new ObjectGrant(key.policyId(), new ObjectTarget("", Kind.ENTRY, key.targetId()), Verb.ENTER, null), copy));
+                }
+                continue;
+            }
+            if (key.kind() == Kind.ACTION) {
+                if (grants.stream().anyMatch(g -> g.verb() == Verb.EDIT)) {
+                    facts.add(policyGrantFact(new ObjectGrant(key.policyId(), new ObjectTarget("", Kind.ACTION, key.targetId()), Verb.EDIT, null), copy));
+                }
+                for (var g : grants) {
+                    if (g.verb() == Verb.EXECUTE && g.scope() != null) {
+                        facts.add(policyGrantFact(g, copy));
+                    }
+                }
+                if (grants.stream().anyMatch(g -> g.verb() == Verb.CREATE)) {
+                    facts.add(policyGrantFact(new ObjectGrant(key.policyId(), new ObjectTarget("", Kind.ACTION, key.targetId()), Verb.CREATE, null), copy));
+                }
+                continue;
+            }
+            var verbs = grants.stream().map(ObjectGrant::verb).collect(Collectors.toSet());
+            var highest = ObjectPermissionVocabulary.highestLevel(key.kind(), verbs);
+            if (highest != null) {
+                facts.add(policyGrantFact(new ObjectGrant(key.policyId(), new ObjectTarget("", key.kind(), key.targetId()), highest, null), copy));
+            }
+            if (verbs.contains(Verb.CREATE)) {
+                facts.add(policyGrantFact(new ObjectGrant(key.policyId(), new ObjectTarget("", key.kind(), key.targetId()), Verb.CREATE, null), copy));
+            }
+        }
+        return facts;
+    }
+
+    static PolicyGrantFact policyGrantFact(ObjectGrant grant, GovernancePanelCopy copy) {
+        String levelLabel = ObjectPermissionVocabulary.grantLevelLabel(
+                grant.target().kind(), Set.of(grant.verb()),
+                grant.scope() == null ? List.of() : List.of(grant.scope()), copy);
+        String scopeLabel = grant.scope() == null ? null : ObjectPermissionVocabulary.scopeLabel(grant.scope(), copy);
+        return new PolicyGrantFact(grant.policyId(), grant.target().kind(), grant.target().id(),
+                grant.verb(), grant.scope(), levelLabel, scopeLabel);
     }
 
     @Bean
@@ -240,9 +265,10 @@ public class AuthorizationPolicyGovernanceController {
         return new WorkbenchPanelRead("platform:OntologyType", "permission-policy.can-enter-application", (subject, parameters) -> {
             var scope = OntologyNeighborScope.parse(parameters, "platform:PermissionPolicy", "platform:Application");
             var domain = subject.identity().domainId();
+            var copy = GovernancePanelCopy.of(org.springframework.context.i18n.LocaleContextHolder.getLocale().toLanguageTag());
             var grants = scope.outgoing() ? store.policyEntryGrants(domain, scope.centerId())
                     : store.applicationEntryGrants(domain, scope.centerId());
-            return grants.stream().map(AuthorizationPolicyGovernanceController::policyGrantFact).toList();
+            return unifiedPolicyGrantFacts(grants, copy);
         });
     }
 
@@ -252,9 +278,10 @@ public class AuthorizationPolicyGovernanceController {
         return new WorkbenchPanelRead("platform:OntologyType", "permission-policy.can-execute-action", (subject, parameters) -> {
             var scope = OntologyNeighborScope.parse(parameters, "platform:PermissionPolicy", "platform:Action");
             var domain = subject.identity().domainId();
+            var copy = GovernancePanelCopy.of(org.springframework.context.i18n.LocaleContextHolder.getLocale().toLanguageTag());
             var grants = scope.outgoing() ? store.policyActionGrants(domain, scope.centerId())
                     : store.actionPolicyGrants(domain, scope.centerId());
-            return grants.stream().map(AuthorizationPolicyGovernanceController::policyGrantFact).toList();
+            return unifiedPolicyGrantFacts(grants, copy);
         });
     }
 
@@ -296,24 +323,46 @@ public class AuthorizationPolicyGovernanceController {
             List<ApplicationCatalog.ProductGraphCandidate> directoryCandidates) {
         // The registered read boundary verifies the service, ordinary viewer and placement.
         var domain = subject.identity().domainId();
+        var copy = GovernancePanelCopy.of(org.springframework.context.i18n.LocaleContextHolder.getLocale().toLanguageTag());
+        String domainPolicyId = store.domainPolicy(domain).policyId();
+        var domainGrants = store.domainObjectGrants(domain);
+        var domainSharedByKind = new java.util.LinkedHashMap<String, Set<String>>();
+        for (var grant : domainGrants) {
+            var kind = grant.target().kind();
+            if (!domainPolicyId.equals(grant.policyId()) || grant.verb() == Verb.CREATE) continue;
+            if (!ObjectPermissionVocabulary.supportsDomainWide(kind)) continue;
+            boolean validDomainGrant = kind == Kind.ACTION
+                    ? grant.verb() == Verb.EXECUTE && grant.scope() != null
+                    : ObjectPermissionVocabulary.highestLevel(kind, List.of(grant.verb())) != null;
+            if (!validDomainGrant) continue;
+            domainSharedByKind.computeIfAbsent(kind.name(), ignored -> new LinkedHashSet<>())
+                    .add(grant.target().id());
+        }
         var candidates = directoryCandidates.stream().filter(ApplicationCatalog.ProductGraphCandidate::canMaintain).toList();
-        if (candidates.isEmpty()) return new ProductGraphAuthorization(List.of(), List.of(), List.of());
+        if (candidates.isEmpty()) {
+            return new ProductGraphAuthorization(List.of(), domainPolicyId, Map.of(), Map.of(),
+                    domainSharedByKind, copy.get("objectPerm.domainWide"), List.of(), List.of());
+        }
         var appIds = candidates.stream().map(ApplicationCatalog.ProductGraphCandidate::id).collect(Collectors.toSet());
         var entries = candidates.stream().flatMap(candidate -> candidate.maintainableEntries().stream()).toList();
         var entryIds = entries.stream().map(ApplicationCatalog.VisibleEntry::id).collect(Collectors.toSet());
-        var entryVerbs = Set.of(Verb.ENTER, Verb.USE, Verb.VIEW, Verb.EDIT);
-        var grants = store.domainObjectGrants(domain).stream().filter(grant -> {
+        var relevantRaw = domainGrants.stream().filter(grant -> {
             var target = grant.target();
             return (target.kind() == Kind.APPLICATION && grant.verb() == Verb.EDIT && appIds.contains(target.id()))
-                || (target.kind() == Kind.ENTRY && entryVerbs.contains(grant.verb())
-                    && entryIds.contains(target.id()));
-        }).map(grant -> new ProductGraphGrant(grant.policyId(), grant.target().kind(), grant.target().id(), grant.verb())).toList();
+                || (target.kind() == Kind.ENTRY && grant.verb() == Verb.ENTER && entryIds.contains(target.id()));
+        }).toList();
+        var grants = unifiedPolicyGrantFacts(relevantRaw, copy).stream()
+                .map(fact -> new ProductGraphGrant(fact.policyId(), fact.targetKind(), fact.targetKey(), fact.verb(), fact.levelLabel()))
+                .toList();
         var policyIds = grants.stream().map(ProductGraphGrant::policyId).collect(Collectors.toSet());
         var roles = store.domainRolePolicies(domain).stream()
             .filter(role -> role.kind() == PolicyKind.OBJECT && policyIds.contains(role.policyId())).toList();
         var grantedEntries = grants.stream().filter(grant -> grant.targetKind() == Kind.ENTRY)
             .map(ProductGraphGrant::targetKey).collect(Collectors.toSet());
-        return new ProductGraphAuthorization(roles, entries.stream().filter(entry -> grantedEntries.contains(entry.id())).toList(), grants);
+        return new ProductGraphAuthorization(roles, domainPolicyId,
+                store.domainObjectPolicyNames(domain), store.domainRoleNames(domain),
+                domainSharedByKind, copy.get("objectPerm.domainWide"),
+                entries.stream().filter(entry -> grantedEntries.contains(entry.id())).toList(), grants);
     }
 
     @Bean
@@ -342,23 +391,27 @@ public class AuthorizationPolicyGovernanceController {
     @Bean
     WorkbenchPanelRead ontologyDomainSharedProducts() {
         return new WorkbenchPanelRead("platform:OntologyType", "domainSharedUse", (subject, parameters) -> {
-            var kind = switch (parameters.get("kind")) {
-                case String value when value.equals("PANEL") -> Kind.PANEL;
-                case String value when value.equals("AGENT") -> Kind.AGENT;
-                case null, default -> throw badRequest("Expected PANEL or AGENT");
-            };
+            if (!(parameters.get("kind") instanceof String rawKind) || rawKind.isBlank())
+                throw badRequest("Expected a valid object kind");
+            Kind kind;
+            try {
+                kind = Kind.valueOf(rawKind);
+            } catch (IllegalArgumentException ex) {
+                throw badRequest("Unknown object kind: " + rawKind);
+            }
+            if (!ObjectPermissionVocabulary.supportsDomainWide(kind)) {
+                return Set.of();
+            }
             var domain = subject.identity().domainId();
             var policy = store.domainPolicy(domain).policyId();
-            if (kind == Kind.PANEL && parameters.containsKey("ids")) {
-                return ontologyEndpointIds(parameters.get("ids")).stream()
-                        .filter(id -> !store.objectGrants(new ObjectTarget(domain, kind, id), Verb.USE, Set.of(policy)).isEmpty())
-                        .collect(Collectors.toSet());
+            if (parameters.containsKey("ids")) {
+                var requestedIds = ontologyEndpointIds(parameters.get("ids"));
+                return store.policyUseKeys(domain, policy, kind, requestedIds);
             }
-            if (kind == Kind.AGENT && parameters.containsKey("ids")) {
-                return store.policyUseKeys(domain, policy, kind, ontologyEndpointIds(parameters.get("ids")));
-            }
-            return store.objectKeysByVerb(domain, kind, Set.of(Verb.USE), Set.of(policy))
-                .getOrDefault(Verb.USE, Set.of());
+            var verb = kind == Kind.ACTION ? Verb.EXECUTE : Verb.USE;
+            var storedVerbs = ObjectPermissionVocabulary.satisfyingStoredVerbs(kind, verb);
+            return store.objectKeysByVerb(domain, kind, storedVerbs, Set.of(policy)).values().stream()
+                    .flatMap(Set::stream).collect(Collectors.toSet());
         });
     }
 

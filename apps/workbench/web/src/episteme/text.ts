@@ -1,6 +1,13 @@
 import { useI18n } from "vue-i18n";
 
 const messages = {
+  evolutionActive: ["已启用", "Active"], evolutionPaused: ["已暂停", "Paused"], evolutionSynced: ["已同步", "Synced"], evolutionUnchanged: ["无变化", "Unchanged"], evolutionFailed: ["失败", "Failed"], evolutionPublish: ["版本生效", "Version published"], evolutionOffline: ["文档下线", "Document offline"], evolutionBaseline: ["建立模型基线", "Establish model baseline"], evolutionModelChanged: ["模型结构已变化", "Model structure changed"], evolutionIndexPending: ["等待重建索引", "Index rebuild pending"],
+  knowledgeEvolution: ["知识变化与同步", "Knowledge changes and sync"], notifications: ["变化通知", "Notifications"], subscriptions: ["订阅", "Subscriptions"], syncSources: ["同步来源", "Sync sources"], reextraction: ["重新抽取", "Re-extraction"],
+  changeKind: ["变化类型", "Change type"], changeTime: ["变化时间", "Changed at"], markRead: ["标记已读", "Mark as read"], alreadyRead: ["已读", "Read"], connector: ["连接器", "Connector"], addSource: ["添加来源", "Add source"], syncNow: ["立即同步", "Sync now"], pauseSource: ["暂停", "Pause"], resumeSource: ["启用", "Resume"], sourceItem: ["来源条目", "Source item"], syncError: ["错误", "Error"],
+  evolutionLoadFailed: ["部分治理数据加载失败，请检查权限后重试。", "Some governance data could not be loaded. Check your permissions and retry."], primitivePending: ["核对能力类型、草稿内容与原文后确认，可导出带来源的审阅稿，交由对应能力工作台编辑和发布。", "Review the capability kind, draft and evidence, then confirm and export a sourced handoff for editing and publishing in the capability workbench."], exportPrimitive: ["导出能力审阅稿", "Export reviewed proposal"], subscriptionScope: ["订阅范围", "Subscription scope"], definitionParameters: ["Definition 参数（JSON）", "Definition parameters (JSON)"], addSubscription: ["添加订阅", "Add subscription"], reextractHint: ["模型变化后，核对可能受影响的文档并发起重新抽取。", "Review potentially affected documents after model changes and start re-extraction."], reextractNow: ["重新抽取", "Re-extract"],
+  bootstrapProposal: ["语料冷启动", "Bootstrap from corpus"], bootstrapDocuments: ["选择至少两份生效文档", "Select at least two active documents"],
+  primitiveProposal: ["能力草稿提案", "Capability draft proposals"], primitiveDraft: ["草稿内容", "Draft content"], approvePrimitive: ["提交草稿审批", "Submit draft for approval"],
+  primitiveDefinition: ["Definition 草稿", "Definition draft"], primitiveMetric: ["Metric View 草稿", "Metric View draft"], primitiveWorkflow: ["Workflow 草稿", "Workflow draft"], primitiveSkill: ["Skill 草稿", "Skill draft"],
   evaluationConfig: ["模型与解析配置", "Model and parser configuration"],
   recorded: ["已记录", "Recorded"],
   backfillInstances: ["从来源生成实例提案", "Propose instances from sources"],
@@ -50,6 +57,9 @@ const messages = {
   unowned: ["无人负责", "Unowned"], expired: ["到期复审", "Review overdue"], isolated: ["未关联对象", "No linked objects"], duplicate: ["重复文档", "Duplicate source"], unsupported: ["采纳事实证据失效", "Adopted fact lost evidence"], conflict: ["声称冲突", "Conflicting claims"],
   noHealthIssues: ["当前范围未发现体检问题", "No issues found in this scope"], feedbackComment: ["反馈内容", "Feedback"], query: ["问题", "Question"], resolved: ["已处理", "Resolved"], pendingFeedback: ["待处理", "Pending"], resolveFeedback: ["标记已处理", "Resolve"], noFeedback: ["暂无反馈", "No feedback"], occurrences: ["出现次数", "Occurrences"], noGaps: ["暂无已记录的无答案问题", "No recorded unanswered questions"],
   versionScope: ["检索版本", "Search versions"], currentVersions: ["当前版本", "Current versions"], historicalVersions: ["历史版本", "Historical versions"], allVersions: ["全部版本", "All versions"],
+  showContext: ["展开上下文", "Show context"], hideContext: ["收起上下文", "Hide context"],
+  context: ["上下文", "Context"], precedingContext: ["前文", "Before"], followingContext: ["后文", "After"],
+  openSource: ["查看原文", "View source"], citationUnavailable: ["此引用段落在所选版本中不可用，请查看原文或核对访问权限。", "This passage is unavailable in the selected version. View the source or check your access."],
   readingView: ["阅读视图", "Reading view"], citedPassages: ["证据段落", "Evidence passages"], openLibrary: ["在知识库中打开", "Open in knowledge base"],
   chooseProperty: ["请选择属性", "Choose a property"],
   processingCancelled: ["已取消", "Cancelled"], processingHint: ["文档会在后台完成解析和入库，你可以继续使用其他页面。", "Documents are processed in the background. You can continue working on other pages."],
@@ -101,7 +111,7 @@ const messages = {
   results: ["条结果", "results"], sourceDocument: ["来源文档", "Source document"],
   addTerm: ["新建术语", "New term"], editTerm: ["编辑术语", "Edit term"], term: ["术语 / 别名", "Term / alias"],
   termKind: ["关联类型", "Link kind"], termTarget: ["关联目标", "Linked target"], language: ["语言", "Language"],
-  object: ["对象", "Object"], objectType: ["对象类型", "Object type"], attribute: ["属性", "Property"],
+  object: ["对象", "Object"], objectType: ["对象类型", "Object type"], attribute: ["属性", "Property"], predicate: ["属性或关系", "Property or relationship"],
   filterTerms: ["搜索术语或关联目标", "Search terms or targets"], emptyTerms: ["暂无术语", "No terms yet"],
   emptyTermsHint: ["添加业务别名，让检索和对象关联理解你的用语", "Add business aliases to improve search and object linking"],
   lookup: ["查看关联知识", "Find related knowledge"], chooseObject: ["选择要查看的业务对象", "Choose a business object"],
@@ -129,6 +139,17 @@ const messages = {
   noPassages: ["此版本暂无知识段落", "No passages in this version"], advanced: ["更多筛选", "More filters"],
   selectedFiles: ["个文件", "files selected"], notPublished: ["尚未发布", "Not published"],
   records: ["条术语", "terms"], emptyResultHint: ["试试其他关键词，或调整筛选条件", "Try another keyword or adjust the filters"],
+  graph: ["文档图谱", "Document graph"],
+  backToGraph: ["返回文档图谱", "Back to document graph"],
+  graphDescription: ["纵览文档之间的联系，从共同提及的对象追溯原文依据", "Explore document connections and trace shared object mentions to their sources"],
+  localGraph: ["文档关系", "Document connections"],
+  localGraphHint: ["选择对象，发现共同提到它的当前有效文档；选择另一份文档，核对两处原文。", "Select an object to discover current effective documents mentioning it; select a document to compare both sources."],
+  noConfirmedLinks: ["此版本暂无已确认的对象提及", "No confirmed object mentions in this version"],
+  linkedObjects: ["个对象", "objects"], relatedDocuments: ["份相关文档", "related documents"],
+  connectionEvidence: ["关联依据", "Connection evidence"],
+  noRelatedDocuments: ["没有其他符合条件的有效文档", "No other matching effective documents"],
+  reviewLink: ["核对这次挂载", "Review this link"],
+  linkScopeHint: ["请核对原句、对象类型及标识。确认只修改这次提及；别名需另行添加。", "Check the quotation, object type, and identifier. Confirmation updates only this mention; add aliases separately."],
 } as const;
 
 export type EpistemeTextKey = keyof typeof messages;

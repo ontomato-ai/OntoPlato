@@ -16,8 +16,7 @@ import {
 import { config } from "../../config/application";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import { assertManagement } from "../../identity/management";
-import { getPostgresPool } from "../../infrastructure/postgres";
-import { currentProductRows, findCurrentProduct, type CurrentProductKind, type CurrentProductRow } from "../../infrastructure/product-current";
+import { findCurrentProduct, listCurrentProductRows, type CurrentProductKind, type CurrentProductRow } from "../../infrastructure/product-current";
 import { isBuiltinProductId } from "@ontomato/contracts/product-record-id";
 import { createLogger } from "../../logging/logger";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
@@ -29,7 +28,7 @@ import { listAgentDefinitionNodes, listAgentExecutionUserRelations, listAgentSki
 import { assistantSkillCatalog, countAssistantSkills } from "../assistant/skills";
 import { countPublishedDefinitions, listPublishedDefinitions, type PublishedDefinitionSelection } from "../business-definitions/definitions";
 import type { ProductOwner } from "../product-governance/service-authentication";
-import { countCurrentDefinitionsInRange, countUsableCurrentDefinitions, currentProductVisibility, usableCurrentDefinitionIds, type DefinitionVisibilityRange } from "../product-panels/access";
+import { countCurrentDefinitionsInRange, countUsableCurrentDefinitions, currentProductVisibility, listVisibleCurrentProducts, usableCurrentDefinitionIds, type DefinitionVisibilityRange } from "../product-panels/access";
 import type { ObjectKind, ObjectVerb } from "../product-governance/authorization";
 import { readPanelComponentCatalogue } from "../product-panels/component-catalogue";
 import { readViaJava, stableJson, type JavaPanelRead, type JavaPanelReadResult } from "../product-panels/java-panel-reads";
@@ -185,6 +184,7 @@ export interface RawGrant {
   stepNo?: number | null;
   activatedByWorkflowVersion?: string | null;
   scope?: RawGrantScope | null;
+  scopeLabel?: string | null;
   inForce: boolean;
 }
 
@@ -284,50 +284,75 @@ export type ProjectionBindingSource = {
   projection: RawProductProjection;
 };
 
-function projectionBindingCandidates(target: PlatformOntologyNodeRef, values: unknown[]) {
+function matchesProjectionBindingTarget(definition: Record<string, unknown>, target: PlatformOntologyNodeRef): boolean {
   const { className, primaryKey } = target;
-  const key = `$${values.push(primaryKey)}::text`;
-  const type = `$${values.push(className)}::text`;
-  const path = (expr: string) =>
-    `jsonb_path_exists(definition, '${expr}', jsonb_build_object('key', ${key}, 'type', ${type}))`;
-  const literal = path("$.data.*.source.object.literal ? (@.className == $type && @.primaryKey == $key)");
-  const typeSource = (kind: string) => path(`$.data.*.source.type ? (@.kind == "${kind}" && @.id == $key)`);
+  const data = asRecord(definition.data);
+  const inputs = asRecord(definition.inputs);
+  const operations = asRecord(definition.operations);
+
+  const hasLiteral = (matchClassName: string, matchKey?: string): boolean => {
+    if (!data) return false;
+    for (const raw of Object.values(data)) {
+      const lit = asRecord(asRecord(asRecord(asRecord(raw)?.source)?.object)?.literal);
+      if (!lit) continue;
+      if (lit.className === matchClassName && (matchKey === undefined || lit.primaryKey === matchKey)) return true;
+    }
+    return false;
+  };
+  const hasTypeSource = (kind: string, id: string): boolean => {
+    if (!data) return false;
+    for (const raw of Object.values(data)) {
+      const typeSource = asRecord(asRecord(asRecord(raw)?.source)?.type);
+      if (typeSource?.kind === kind && typeSource.id === id) return true;
+    }
+    return false;
+  };
+
+  if (hasLiteral(className, primaryKey)) return true;
+
   if (className === ONTOLOGY_TYPE || className === OBJECT_TYPE) {
     const platform = className === ONTOLOGY_TYPE;
     const isPlatformType = Object.hasOwn(platformObjectTypes, primaryKey);
-    const candidates = [literal, typeSource(platform ? "PlatformObjectType" : "ObjectType")];
-    if (!platform && !isPlatformType) {
-      candidates.push(path("$.data.*.source.object.literal ? (@.className == $key)"));
-    }
+    if (hasTypeSource(platform ? "PlatformObjectType" : "ObjectType", primaryKey)) return true;
+    if (!platform && !isPlatformType && hasLiteral(primaryKey)) return true;
     if (platform || !isPlatformType) {
-      const port = "definition->'inputs'->(binding.value#>>'{source,object,input}')";
-      const portMatches = [`(${port}->>'kind' = 'object' AND ${port}->>'objectType' = ${key})`];
       if (platform) {
-        const layer = `$${values.push(resolveNodeLayer(target))}::text`;
-        portMatches.push(`(${port}->>'kind' = 'object-union' AND (
-          ${port}->'objectTypes' @> jsonb_build_array(${key}) OR ${port}->'layers' @> jsonb_build_array(${layer})
-        ))`);
-        const operationIds = [...PLATFORM_OPERATION_OWNER_MAP].flatMap(([id, owner]) => owner === primaryKey ? [id] : []);
-        if (operationIds.length) {
-          const ops = `$${values.push(operationIds)}::text[]`;
-          candidates.push(`EXISTS (
-            SELECT 1 FROM jsonb_path_query(definition, '$.operations.*.operation ? (@.kind == "PlatformOperation")') AS op(value)
-            WHERE op.value->>'id' = ANY(${ops})
-          )`);
+        const operationIds = new Set([...PLATFORM_OPERATION_OWNER_MAP].flatMap(([id, owner]) => owner === primaryKey ? [id] : []));
+        if (operationIds.size && operations) {
+          for (const raw of Object.values(operations)) {
+            const op = asRecord(asRecord(raw)?.operation);
+            if (op?.kind === "PlatformOperation" && typeof op.id === "string" && operationIds.has(op.id)) return true;
+          }
         }
       }
-      candidates.push(`EXISTS (
-        SELECT 1 FROM jsonb_path_query(definition, '$.data.*') AS binding(value)
-        WHERE ${portMatches.join(" OR ")}
-      )`);
+      if (data && inputs) {
+        const layer = platform ? resolveNodeLayer(target) : undefined;
+        for (const raw of Object.values(data)) {
+          const inputName = asRecord(asRecord(asRecord(raw)?.source)?.object)?.input;
+          if (typeof inputName !== "string") continue;
+          const port = asRecord(inputs[inputName]);
+          if (!port) continue;
+          if (port.kind === "object" && port.objectType === primaryKey) return true;
+          if (platform && port.kind === "object-union") {
+            if (Array.isArray(port.objectTypes) && port.objectTypes.includes(primaryKey)) return true;
+            if (layer && Array.isArray(port.layers) && port.layers.includes(layer)) return true;
+          }
+        }
+      }
     }
-    return `(${candidates.join(" OR ")})`;
+    return false;
   }
+
   switch (className) {
-    case RELATIONSHIP: return `(${literal} OR ${typeSource("Relationship")})`;
-    case ACTION: return `(${literal} OR ${path('$.operations.*.operation ? (@.kind == "Action" && @.id == $key)')})`;
-    case METRIC_VIEW: return `(${literal} OR definition->>'metricId' = ${key})`;
-    default: return literal;
+    case RELATIONSHIP: return hasTypeSource("Relationship", primaryKey);
+    case ACTION:
+      if (!operations) return false;
+      return Object.values(operations).some(raw => {
+        const op = asRecord(asRecord(raw)?.operation);
+        return op?.kind === "Action" && op.id === primaryKey;
+      });
+    case METRIC_VIEW: return definition.metricId === primaryKey;
+    default: return false;
   }
 }
 
@@ -574,6 +599,7 @@ function parseGrant(row: Record<string, unknown>, inForce = row.inForce === true
     stepNo: typeof row.stepNo === "number" ? row.stepNo : null,
     activatedByWorkflowVersion: asString(row.activatedByWorkflowVersion) ?? null,
     scope: kind ? { kind, className: asString(scope?.className), field: asString(scope?.field) } : null,
+    scopeLabel: asString(row.scopeLabel) ?? null,
     inForce,
   };
 }
@@ -1153,20 +1179,27 @@ export class PlatformOntologyOwnerReaders {
   ): Promise<OwnerReadResult<RawProductProjection[]>> {
     const domainId = this.owner.domainId;
     if (range) {
-      const { source, values } = currentProductVisibility("projection", domainId, range);
-      const componentId = selection?.componentId;
-      const where = selection?.bindingTarget ? projectionBindingCandidates(selection.bindingTarget, values)
-        : componentId === undefined ? "TRUE" : `definition->>'componentId'=$${values.push(componentId)}`;
-      return this.projectionDefinitions(source, where, values, selection?.ids);
+      return this.memo(`node:product-projections:${JSON.stringify([range, selection])}`, async () => {
+        const rows = await listVisibleCurrentProducts(currentProductVisibility("projection", domainId, range), {
+          ids: selection?.ids,
+          includeDefinition: true,
+        });
+        rows.sort((left, right) => left.id.localeCompare(right.id));
+        const filtered = rows.filter(row => {
+          if (selection?.bindingTarget) return matchesProjectionBindingTarget(row.definition, selection.bindingTarget);
+          if (selection?.componentId !== undefined) return row.definition.componentId === selection.componentId;
+          return true;
+        });
+        return filtered.flatMap(row => this.parseProductProjection(row) ?? []);
+      });
     }
     const grantRes = await this.grantedUseIds();
     if (!grantRes.ok) return grantRes;
-    return this.projectionDefinitions(currentProductRows("projection"), "(domain_id IS NULL OR domain_id=$1)", [domainId], [...grantRes.data]);
-  }
-
-  private projectionDefinitions(source: string, where: string, values: readonly unknown[], ids?: readonly string[]) {
-    return this.memo(`node:product-projections:${JSON.stringify([source, where, values, ids])}`, async () => {
-      const { rows } = await this.productDefinitionRows<{ id: string; definition: unknown }>("id, definition", source, where, values, ids);
+    const ids = [...grantRes.data];
+    return this.memo(`node:product-projections:granted:${JSON.stringify(ids)}`, async () => {
+      if (!ids.length) return [];
+      const rows = await listCurrentProductRows(domainId, "projection", { includeBuiltins: true, ids, includeDefinition: true });
+      rows.sort((left, right) => left.id.localeCompare(right.id));
       return rows.flatMap(row => this.parseProductProjection(row) ?? []);
     });
   }
@@ -1194,59 +1227,59 @@ export class PlatformOntologyOwnerReaders {
   async productPanels(scope?: { ids?: readonly string[]; range: DefinitionVisibilityRange }): Promise<OwnerReadResult<RawProductPanel[]>> {
     const domainId = this.owner.domainId;
     if (scope) {
-      const { source, values } = currentProductVisibility("panel", domainId, scope.range);
-      return this.panelDefinitions(source, "TRUE", values, scope.ids);
+      return this.memo(`node:product-panels:${JSON.stringify(scope)}`, async () => {
+        const rows = await listVisibleCurrentProducts(currentProductVisibility("panel", domainId, scope.range), {
+          ids: scope.ids,
+          includeDefinition: true,
+        });
+        return this.parsePanelRows(rows);
+      });
     }
     const grantRes = await this.grantedUseIds();
     if (!grantRes.ok) return grantRes;
-    return this.panelDefinitions(currentProductRows("panel"), "(domain_id IS NULL OR domain_id=$1)", [domainId], [...grantRes.data]);
+    const ids = [...grantRes.data];
+    return this.memo(`node:product-panels:granted:${JSON.stringify(ids)}`, async () => {
+      if (!ids.length) return [];
+      const rows = await listCurrentProductRows(domainId, "panel", { includeBuiltins: true, ids, includeDefinition: true });
+      return this.parsePanelRows(rows);
+    });
   }
 
   productDefinitionIdsInRange(kind: CurrentProductKind, range: DefinitionVisibilityRange, ids: readonly string[]) {
-    const { source, values } = currentProductVisibility(kind, this.owner.domainId, range);
     return this.readOwner(async () => {
-      const { rows } = await this.productDefinitionRows<{ id: string }>("id", source, "TRUE", values, ids);
+      const rows = await listVisibleCurrentProducts(currentProductVisibility(kind, this.owner.domainId, range), {
+        ids,
+        includeDefinition: false,
+      });
       return new Set(rows.map(row => row.id));
     });
   }
 
-  private productDefinitionRows<T extends { id: string }>(
-    columns: "id" | "id, definition", source: string, where: string, values: readonly unknown[], ids?: readonly string[],
-  ) {
-    const selectedIds = ids === undefined ? "" : ` AND id=ANY($${values.length + 1}::text[])`;
-    return getPostgresPool().query<T>(
-      `SELECT ${columns} FROM ${source} AS definitions WHERE ${where}${selectedIds} ORDER BY id`,
-      ids === undefined ? [...values] : [...values, ids],
-    );
-  }
-
-  private panelDefinitions(source: string, where: string, values: readonly unknown[], ids?: readonly string[]) {
-    return this.memo(`node:product-panels:${JSON.stringify([source, where, values, ids])}`, async () => {
-      const { rows } = await this.productDefinitionRows<{ id: string; definition: unknown }>("id, definition", source, where, values, ids);
-      const panels: RawProductPanel[] = [];
-      for (const row of rows) {
-        const parsed = (isBuiltinProductId(row.id) ? builtinProductPanelInputSchema : productPanelInputSchema).safeParse(row.definition);
-        if (!parsed.success) {
-          logger.warn("skipping invalid product panel definition in platform ontology query", {
-            domainId: this.owner.domainId,
-            panelId: row.id,
-          });
-          continue;
-        }
-        panels.push({
-          id: row.id,
-          name: parsed.data.name || row.id,
-          description: parsed.data.description,
-          definition: parsed.data,
+  private parsePanelRows(rows: CurrentProductRow[]): RawProductPanel[] {
+    rows.sort((left, right) => left.id.localeCompare(right.id));
+    const panels: RawProductPanel[] = [];
+    for (const row of rows) {
+      const parsed = (isBuiltinProductId(row.id) ? builtinProductPanelInputSchema : productPanelInputSchema).safeParse(row.definition);
+      if (!parsed.success) {
+        logger.warn("skipping invalid product panel definition in platform ontology query", {
+          domainId: this.owner.domainId,
+          panelId: row.id,
         });
+        continue;
       }
-      return panels;
-    });
+      panels.push({
+        id: row.id,
+        name: parsed.data.name || row.id,
+        description: parsed.data.description,
+        definition: parsed.data,
+      });
+    }
+    return panels;
   }
 
   objectDetailPanelMappings(): Promise<OwnerReadResult<ReadonlyMap<string, string>>> {
     return this.memo("node:object-detail-panels", async () => {
-      const mappings = await listObjectDetailPanelMappings(this.owner.domainId, getPostgresPool());
+      const mappings = await listObjectDetailPanelMappings(this.owner.domainId);
       return new Map(mappings.map(({ className, panelId }) => [className, panelId]));
     });
   }

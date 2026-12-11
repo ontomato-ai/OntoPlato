@@ -4,37 +4,54 @@ import static io.ontomato.dataengine.schedules.ScheduleJson.object;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
+import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.alibaba.fastjson2.JSON;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Product;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.References;
 import io.ontomato.dataengine.service.FormFields;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.OntologyModelException;
 import io.ontomato.dataengine.service.OntologyModelService;
+import io.ontomato.dataengine.service.OntologyModelService.AttributeCreate;
+import io.ontomato.dataengine.service.OntologyModelService.AttributeOption;
 import io.ontomato.dataengine.service.OntologyModelService.AttributeUpdate;
+import io.ontomato.dataengine.service.OntologyModelService.AttributeView;
 import io.ontomato.dataengine.service.OntologyModelService.ClassDeletion;
 import io.ontomato.dataengine.service.OntologyModelService.FormDescription;
 import io.ontomato.dataengine.service.OntologyModelService.FormRequest;
@@ -43,6 +60,10 @@ import io.ontomato.dataengine.service.OntologyModelService.FormTarget;
 import io.ontomato.dataengine.service.OntologyModelService.ObjectTypeCreate;
 import io.ontomato.dataengine.service.OntologyModelService.ObjectTypeUpdate;
 import io.ontomato.dataengine.service.OntologyModelService.ObjectTypeView;
+import io.ontomato.dataengine.service.OntologyModelService.RelationshipCreate;
+import io.ontomato.dataengine.service.OntologyModelService.RelationshipUpdate;
+import io.ontomato.dataengine.service.OntologyModelService.RelationshipView;
+import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
 import io.ontomato.dataengine.service.agent.AgentExecutionScope;
 import io.ontomato.dataengine.service.agent.OntologyAgentAccess;
 import io.ontomato.dataengine.util.SpringBeanUtil;
@@ -57,6 +78,7 @@ class OntologyModelControllerTest {
 	private final OntologyModelController controller =
 			new OntologyModelController(new AgentExecutionScope(mock(OntologyAgentAccess.class)));
 	private final OntologyModelService service = mock(OntologyModelService.class);
+	private final CoreAssetProductReferences products = mock(CoreAssetProductReferences.class);
 	private final User user = mock(User.class);
 
 	@BeforeEach
@@ -310,6 +332,291 @@ class OntologyModelControllerTest {
 		assertEquals("change", JSON.parseObject(attrResponse.getContentAsString())
 				.getJSONArray("fields").getJSONObject(0).getString("submitOn"));
 		verify(service).attributeInlineForm(any(), eq(DOMAIN), eq("en"));
+	}
+
+	@Test
+	void panelAttributeSaveKeepsUnsubmittedValuesAndConfirmsOnlyAnActualReplacement() throws Exception {
+		var oldKey = new AttributeView("Device", "id", "ID", "int", "", true, false, true);
+		var selected = new AttributeView("Device", "size", "Size", "int", "Stored description", true, false, false,
+				List.of(new AttributeOption(1, "Small", null)));
+		when(service.attributes("Device", DOMAIN, "en")).thenReturn(List.of(oldKey, selected));
+		when(service.objectType("Device", DOMAIN, "en"))
+				.thenReturn(new ObjectTypeView("Device", "Device display", "", 2, 0, 1, Map.of(), List.of()));
+		when(service.updateAttribute(eq("Device"), eq("size"), any(), eq(user), eq("en"))).thenReturn(selected);
+		var access = mock(ManagementRequestAccess.class);
+		var target = object("kind", "object", "objectType", "platform:Attribute", "primaryKey", "[\"Device\",\"size\"]");
+		var ordinaryEdit = object("target", target, "input", object(
+				"values", object("showName", "Large", "primaryKey", true, "options", List.of()),
+				"submittedFields", List.of("/showName")));
+		assertTrue(panel(access, "platform:Attribute.save/impact", object("calls", List.of(ordinaryEdit)), 200).get("data").isNull());
+		verify(access, never()).require(OntologyModelController.Operations.READ);
+		var saved = panel(access, "platform:Attribute.save/write", ordinaryEdit, 200).get("data");
+		assertEquals("Small", saved.at("/value/options/0/label").asText());
+		var update = ArgumentCaptor.forClass(AttributeUpdate.class);
+		verify(service).updateAttribute(eq("Device"), eq("size"), update.capture(), eq(user), eq("en"));
+		assertEquals("Large", update.getValue().showName());
+		assertEquals("Stored description", update.getValue().attrDesc());
+		assertNull(update.getValue().options());
+		assertNull(update.getValue().primaryKey());
+
+		var replace = object("target", target, "input", object("values", object("primaryKey", true, "options", List.of()),
+				"submittedFields", List.of("/primaryKey", "/options")));
+		var impact = panel(access, "platform:Attribute.save/impact", object("calls", List.of(replace)), 200).get("data");
+		assertEquals(2, impact.get("total").asInt());
+		assertEquals("[\"Device\",\"size\"]", impact.at("/objects/0/target/primaryKey").asText());
+		assertEquals("[\"Device\",\"id\"]", impact.at("/objects/1/target/primaryKey").asText());
+		var changed = panel(access, "platform:Attribute.save/write", replace, 200).get("data");
+		verify(service).updateAttribute("Device", "size", new AttributeUpdate("Size", "Stored description", true, false,
+				true, List.of()), user, "en");
+		assertEquals("[\"Device\",\"id\"]", changed.at("/changed/2/primaryKey").asText());
+		when(service.attributes("Device", DOMAIN, "en")).thenReturn(List.of(
+				new AttributeView("Device", "size", "Size", "int", "", true, false, true)));
+		assertTrue(panel(access, "platform:Attribute.save/impact", object("calls", List.of(replace)), 200).get("data").isNull());
+	}
+
+	@Test
+	void panelObjectTypeDeleteShowsReferencedProductsAndPassesThroughConflict() throws Exception {
+		var access = mock(ManagementRequestAccess.class);
+		var target = object("kind", "object", "objectType", "platform:ObjectType", "primaryKey", "Device");
+		var call = object("target", target, "input", Map.of());
+		var detail = new Product("detail", "Device details", false);
+		var references = new References(List.of(detail), List.of(new Product("projection", "Devices", true)),
+				List.of(detail), 2, true, true);
+		when(service.objectType("Device", DOMAIN, "en"))
+				.thenReturn(new ObjectTypeView("Device", "Device", "", 2, 0, 0, Map.of(), List.of()));
+		when(service.deletionImpact("Device", user, "en"))
+				.thenReturn(new OntologyModelService.DeletionImpact(List.of(), references));
+		when(products.detailLabel(detail, "en")).thenReturn("Object detail configuration · Device details (detail)");
+		when(products.guidance(references, "en")).thenReturn("Two hidden references. Clear Object Detail Configuration.");
+		when(service.deleteObjectType("Device", user, "en")).thenThrow(
+				OntologyModelException.conflict("OBJECT_TYPE_IN_USE", "Clear Object Detail Configuration", references.details()));
+
+		var impact = panel(access, "objectTypes.delete/impact", object("calls", List.of(call)), 200).get("data");
+		assertEquals(5, impact.get("total").asInt());
+		assertTrue(impact.get("summary").asText().contains("Two hidden references"));
+		assertEquals("platform:ProductPanel", impact.at("/objects/1/target/objectType").asText());
+		assertEquals("Object detail configuration · Device details (detail)", impact.at("/objects/1/label").asText());
+		assertEquals("platform:ProductProjection", impact.at("/objects/2/target/objectType").asText());
+		var refusal = panel(access, "objectTypes.delete/write", call, 409);
+		assertEquals("refusal", refusal.get("kind").asText());
+		assertEquals("OBJECT_TYPE_IN_USE", refusal.get("code").asText());
+		assertEquals(2, refusal.at("/details/hiddenCount").asInt());
+	}
+
+	@Test
+	void panelObjectTypeDeletePreservesReadAdmissionAndReportsCascadingRelationships() throws Exception {
+		var access = mock(ManagementRequestAccess.class);
+		var target = object("kind", "object", "objectType", "platform:ObjectType", "primaryKey", "Device");
+		var call = object("target", target, "input", Map.of());
+		var impactBody = object("calls", List.of(call));
+		when(service.objectType("Device", DOMAIN, "en"))
+				.thenReturn(new ObjectTypeView("Device", "Device display", "", 2, 0, 1, Map.of(), List.of()));
+		when(service.deletionImpact("Device", user, "en")).thenReturn(new OntologyModelService.DeletionImpact(
+				List.of(new RelationshipView("owns", "Device", "Site", "Owns", "site_id", "id", "", "")), References.EMPTY));
+		when(service.deleteObjectType("Device", user, "en")).thenReturn(new ClassDeletion(List.of("owns")));
+		var impact = panel(access, "objectTypes.delete/impact", impactBody, 200).get("data");
+		assertEquals(2, impact.get("total").asInt());
+		assertEquals("owns", impact.at("/objects/1/target/primaryKey").asText());
+		var deleted = panel(access, "objectTypes.delete/write", call, 200).get("data");
+		assertEquals("owns", deleted.at("/value/relationships/0").asText());
+		assertEquals(deleted.at("/changed"), deleted.at("/removed"));
+		assertEquals("platform:Relationship", deleted.at("/removed/1/objectType").asText());
+		doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN)).when(access).require(OntologyModelController.Operations.READ);
+		assertEquals("FORBIDDEN", panel(access, "objectTypes.delete/impact", impactBody, 403).at("/error/code").asText());
+		assertEquals("Device", panel(access, "objectTypes.delete/label", object("id", "Device"), 200).at("/data/label").asText());
+	}
+
+	@Test
+	void panelObjectTypeSaveUsesTheDraftIdentityAndTheSelectedIdentity() throws Exception {
+		var access = mock(ManagementRequestAccess.class);
+		var view = new ObjectTypeView("Device", "Device display", "Stored", 2, 0, 1, Map.of(), List.of());
+		when(service.objectType("Device", DOMAIN, "en")).thenReturn(view);
+		when(service.createObjectType(any(), eq(user), eq("en"))).thenReturn(view);
+		when(service.updateObjectType(eq("Device"), any(), eq(user), eq("en"))).thenReturn(view);
+		var draft = object("target", object("kind", "draft"), "input", object(
+				"values", object("className", "Device", "primaryKeyName", "id", "showName", "Device display")));
+		var created = panel(access, "platform:ObjectType.save/write", draft, 200).get("data");
+		verify(service).createObjectType(new ObjectTypeCreate("Device", "id", "Device display", null), user, "en");
+		assertEquals("Device", created.at("/created/primaryKey").asText());
+		assertEquals("Device", created.at("/changed/0/primaryKey").asText());
+		var edit = object("target", object("kind", "object", "objectType", "platform:ObjectType", "primaryKey", "Device"),
+				"input", object("values", object("className", "Site", "showName", "New"), "submittedFields", List.of("/showName")));
+		assertTrue(panel(access, "platform:ObjectType.save/write", edit, 200).at("/data/created").isMissingNode());
+		verify(service).updateObjectType("Device", new ObjectTypeUpdate("New", "Stored"), user, "en");
+	}
+
+	@Test
+	void panelAttributeDraftAndPrimaryKeyActionReportTheOldAndNewKeys() throws Exception {
+		var access = mock(ManagementRequestAccess.class);
+		var options = List.of(new AttributeOption(1, "Small", "info"));
+		var oldKey = new AttributeView("Device", "id", "ID", "int", "", true, false, true);
+		var next = new AttributeView("Device", "size", "Size", "int", "", true, false, true, options);
+		when(service.objectType("Device", DOMAIN, "en"))
+				.thenReturn(new ObjectTypeView("Device", "Device display", "", 1, 0, 1, Map.of(), List.of()));
+		when(service.attributes("Device", DOMAIN, "en")).thenReturn(List.of(oldKey));
+		when(service.createAttribute(eq("Device"), any(), eq(user), eq("en"))).thenReturn(next);
+		var call = object("target", object("kind", "draft"), "input", object(
+				"values", object("className", "Device", "name", "size", "showName", "Size", "type", "int",
+						"primaryKey", true, "options", options)));
+		var preview = panel(access, "platform:Attribute.save/impact", object("calls", List.of(call)), 200).get("data");
+		assertEquals("[\"Device\",\"id\"]", preview.at("/objects/1/target/primaryKey").asText());
+		var saved = panel(access, "platform:Attribute.save/write", call, 200).get("data");
+		assertEquals("[\"Device\",\"size\"]", saved.at("/created/primaryKey").asText());
+		assertEquals("[\"Device\",\"id\"]", saved.at("/changed/2/primaryKey").asText());
+		verify(service).createAttribute("Device", new AttributeCreate("size", "Size", "int", null, null, null, true, options),
+				user, "en");
+
+		when(service.setPrimaryKey("Device", "size", user, "en")).thenReturn(List.of(next,
+				new AttributeView("Device", "id", "ID", "int", "", true, false, false)));
+		var selected = object("target", object("kind", "object", "objectType", "platform:Attribute",
+				"primaryKey", "[\"Device\",\"size\"]"), "input", object());
+		var result = panel(access, "attributes.setPrimaryKey/write", selected, 200).get("data");
+		assertTrue(result.at("/value/attributes/0/primaryKey").asBoolean());
+		assertFalse(result.at("/value/attributes/1/primaryKey").asBoolean());
+		assertEquals("Device", result.at("/changed/2/primaryKey").asText());
+	}
+
+	@Test
+	void panelRelationshipUsesStoredEndpointsAndAttributeDeletePreservesTheOwnerRefusal() throws Exception {
+		var access = mock(ManagementRequestAccess.class);
+		var relation = new RelationshipView("owns", "Device", "Site", "Owns", "site_id", "id", "", "");
+		when(service.relationship("owns", DOMAIN, "en")).thenReturn(relation);
+		when(service.createRelationship(any(), eq(user), eq("en"))).thenReturn(relation);
+		when(service.updateRelationship(eq("owns"), any(), eq(user), eq("en"))).thenReturn(relation);
+		var draft = object("target", object("kind", "draft"), "input", object("values",
+				object("relationship", "owns", "fromclass", "Device", "toclass", "Site",
+						"desc", "Owns", "fromField", "site_id", "toField", "id")));
+		var created = panel(access, "platform:Relationship.save/write", draft, 200).get("data");
+		verify(service).createRelationship(new RelationshipCreate("owns", "Device", "Site", "Owns", "site_id", "id"), user, "en");
+		assertEquals("Site", created.at("/changed/2/primaryKey").asText());
+
+		var target = object("kind", "object", "objectType", "platform:Relationship", "primaryKey", "owns");
+		var edit = object("target", target, "input", object("values", object("relationship", "runs", "desc", "Updated"),
+				"submittedFields", List.of("/desc")));
+		panel(access, "platform:Relationship.save/write", edit, 200);
+		verify(service).updateRelationship("owns", new RelationshipUpdate("Updated", "site_id", "id"), user, "en");
+		var deleted = panel(access, "relationships.delete/write", object("target", target, "input", object()), 200);
+		assertEquals("owns", deleted.at("/data/removed/0/primaryKey").asText());
+		assertEquals("Site", deleted.at("/data/changed/2/primaryKey").asText());
+
+		var attribute = object("target", object("kind", "object", "objectType", "platform:Attribute",
+				"primaryKey", "[\"Device\",\"site_id\"]"), "input", object());
+		doThrow(OntologyModelException.conflict("ATTRIBUTE_IN_USE", "Attribute is used by relationships: owns",
+				Map.of("relationships", List.of("owns")))).when(service).deleteAttribute("Device", "site_id", user, "en");
+		var refusal = panel(access, "attributes.delete/write", attribute, 409);
+		assertEquals("refusal", refusal.get("kind").asText());
+		assertEquals("ATTRIBUTE_IN_USE", refusal.get("code").asText());
+		assertEquals("owns", refusal.at("/details/relationships/0").asText());
+	}
+
+	@Test
+	void panelWriteProjectsFieldErrorsAndPreservesKnownOwnerFailures() throws Exception {
+		var access = mock(ManagementRequestAccess.class);
+		var call = object("target", object("kind", "draft"), "input", object("values", object("className", "Device")));
+		when(service.createObjectType(any(), eq(user), eq("en")))
+				.thenThrow(OntologyModelException.validation(
+						List.of(FormFields.error("/values/showName", "required", "A display name is required")),
+						"Some fields are invalid"))
+				.thenThrow(new OntologyModelException(503, "MODEL_UNAVAILABLE", "Model unavailable", Map.of()));
+		var refusal = panel(access, "platform:ObjectType.save/write", call, 422);
+		assertEquals("refusal", refusal.get("kind").asText());
+		assertEquals("/showName", refusal.at("/errors/0/field").asText());
+		var failure = panel(access, "platform:ObjectType.save/write", call, 503);
+		assertEquals("failure", failure.get("kind").asText());
+		assertEquals("MODEL_UNAVAILABLE", failure.at("/details/code").asText());
+	}
+
+	@Test
+	void panelMissingAttributeEditKeepsTheFieldNameAndUsesTheRequestLanguage() throws Exception {
+		var access = mock(ManagementRequestAccess.class);
+		var selected = object("kind", "object", "objectType", "platform:Attribute",
+				"primaryKey", "[\"Device\",\"site_id\"]");
+		var call = object("target", selected, "input", object("values", object("showName", "Site"),
+				"submittedFields", List.of("/showName")));
+		var messages = Map.of("en", "Attribute site_id not found", "zh-CN", "属性 site_id 不存在");
+		for (var entry : messages.entrySet()) {
+			when(service.attributes("Device", DOMAIN, entry.getKey())).thenReturn(List.of());
+			var refusal = panel(access, "platform:Attribute.save/write", call, entry.getKey(), 404);
+			assertEquals("refusal", refusal.at("/kind").asText());
+			assertEquals("ATTRIBUTE_NOT_FOUND", refusal.at("/code").asText());
+			assertEquals(entry.getValue(), refusal.at("/message").asText());
+		}
+	}
+
+	@Test
+	void panelMissingPrimaryKeyImpactUsesTheRequestLanguage() throws Exception {
+		var access = mock(ManagementRequestAccess.class);
+		var target = object("kind", "object", "objectType", "platform:Attribute",
+				"primaryKey", "[\"Device\",\"site_id\"]");
+		var body = object("calls", List.of(object("target", target, "input", object())));
+		var messages = Map.of("en", "Attribute not found", "zh-TW", "屬性不存在");
+		for (var entry : messages.entrySet()) {
+			String lang = entry.getKey();
+			when(service.objectType("Device", DOMAIN, lang)).thenReturn(
+					new ObjectTypeView("Device", "Device", "", 0, 0, 0, Map.of(), List.of()));
+			when(service.attributes("Device", DOMAIN, lang)).thenReturn(List.of());
+			var error = panel(access, "attributes.setPrimaryKey/impact", body, lang, 404);
+			assertEquals("ATTRIBUTE_NOT_FOUND", error.at("/error/code").asText());
+			assertEquals(entry.getValue(), error.at("/error/message").asText());
+		}
+	}
+
+	@Test
+	void panelLocalizesGenericInvalidRequestsAndKeepsExplicitOwnerReasons() throws Exception {
+		var access = mock(ManagementRequestAccess.class);
+		var unknown = panel(access, "unknown/label", object("id", "Device"), "fr", 404);
+		assertEquals("NOT_FOUND", unknown.at("/error/code").asText());
+		assertEquals("Requête invalide", unknown.at("/error/message").asText());
+
+		var invalid = panel(access, "platform:ObjectType.save/write", object("target", object("kind", "draft")), "fr", 400);
+		assertEquals("INVALID_REQUEST", invalid.at("/code").asText());
+		assertEquals("Requête invalide", invalid.at("/message").asText());
+		assertEquals("Requête invalide", invalid.at("/details/message").asText());
+
+		when(service.createObjectType(any(), eq(user), eq("fr"))).thenThrow(
+				new OntologyModelException(400, "INVALID_REQUEST", "Nom réservé", Map.of("className", "Device")));
+		var call = object("target", object("kind", "draft"), "input", object("values", object("className", "Device")));
+		var refused = panel(access, "platform:ObjectType.save/write", call, "fr", 400);
+		assertEquals("INVALID_REQUEST", refused.at("/code").asText());
+		assertEquals("Nom réservé", refused.at("/message").asText());
+		assertEquals("Device", refused.at("/details/className").asText());
+	}
+
+	@Test
+	void panelErrorBundlesCarryAllMessagesAndKeepTheFieldPlaceholder() throws Exception {
+		String prefix = "ontologyModel.panelErrors.";
+		var placeholder = Pattern.compile("\\{(\\w+)\\}");
+		for (var locale : List.of("", "_zh_CN", "_zh_TW", "_ar", "_fr", "_de", "_it", "_ja")) {
+			var copy = new Properties();
+			try (var reader = new InputStreamReader(getClass().getResourceAsStream(
+					"/ontology_model_panel" + locale + ".properties"), StandardCharsets.UTF_8)) {
+				copy.load(reader);
+			}
+			for (var key : List.of("attributeNotFound", "namedAttributeNotFound", "invalidRequest")) {
+				String message = copy.getProperty(prefix + key, "");
+				assertFalse(message.isBlank(), locale + " " + key);
+				var names = placeholder.matcher(message).results().map(match -> match.group(1)).toList();
+				assertEquals("namedAttributeNotFound".equals(key) ? List.of("name") : List.of(), names, locale + " " + key);
+			}
+		}
+	}
+
+	private JsonNode panel(ManagementRequestAccess access, String operation, ObjectNode body, int expectedStatus)
+			throws Exception {
+		return panel(access, operation, body, "en", expectedStatus);
+	}
+
+	private JsonNode panel(ManagementRequestAccess access, String operation, ObjectNode body, String lang, int expectedStatus)
+			throws Exception {
+		var converter = new MappingJackson2HttpMessageConverter();
+		var mapper = converter.getObjectMapper();
+		var boundary = MockMvcBuilders.standaloneSetup(new OntologyModelPanelOperations(controller, access, mapper, products))
+				.setMessageConverters(converter).build();
+		var response = boundary.perform(post(OntologyModelPanelDeclarations.PATH + "/" + operation)
+				.header("Accept-Language", lang)
+				.contentType(MediaType.APPLICATION_JSON).content(body.toString()))
+				.andExpect(status().is(expectedStatus)).andReturn().getResponse();
+		return mapper.readTree(response.getContentAsByteArray());
 	}
 
 	private MockMvc mvc() {

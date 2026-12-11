@@ -1,17 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { mount } from "@vue/test-utils";
 import { afterEach, expect, it, vi } from "vitest";
 import { shallowRef } from "vue";
-import { PanelHost } from "@ontomato/platform-shell";
+import { PanelHost } from "@ontomato/panel-runtime";
 import type { AgentHostSessionRunFrame } from "@ontomato/contracts/agent-host";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { useConversationDisplay, type ShellFeedbackPort } from "@ontomato/agent-shell-ui";
 import { AGENT_DEFINITION, AGENT_SESSION, DIAGNOSE_AGENT_SESSION_TURN } from "@ontomato/contracts/platform-object-identifiers";
 import { applicationPanelUseSchema, productPanelResponseSchema, type ApplicationOpenResponse } from "@ontomato/contracts/product-panels";
 import { workbenchApplications } from "../../../workbench-server/src/services/applications/builtins";
-import { workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 import { installPlatform, nothingAt } from "./panel-frame";
 import { resetApplicationCatalog } from "../catalog";
 import NativeConversationPanel from "../pages/NativeConversationPanel.vue";
@@ -31,7 +32,7 @@ afterEach(() => {
 async function mountDiagnosis(mode: "success" | "unavailable" | "refusal", options: {
   twoReplies?: boolean; duplicateButton?: boolean; confirmPageAction?: boolean;
 } = {}) {
-  const directory = join(__dirname, "../../../workbench-ui/resources/builtin-panels/agents-conversation");
+  const directory = builtinPanelDir("agents-conversation");
   const read = (name: string) => readFileSync(join(directory, name), "utf8");
   const metadata = { domainId: null, ownerId: null, editable: false, revision: 1, createdAt: date, updatedAt: date };
   const panel = { ...JSON.parse(read("registration.json")).panels[0].input, ...JSON.parse(read("panel.json")),
@@ -165,7 +166,7 @@ it("dispatches the registered diagnosis for this reply once and navigates with o
   expect((chat.intents()[0]?.body as { call: { input: unknown } }).call.input).toEqual({ runId: chat.runId });
   chat.finish();
   await vi.waitFor(() => expect(chat.router.currentRoute.value.path).toBe(chat.diagnosisPath));
-  expect(chat.router.currentRoute.value.query).toEqual({ "frame.sessionId": chat.diagnosisId });
+  expect(chat.router.currentRoute.value.query).toEqual({ sessionId: chat.diagnosisId });
   expect(chat.sent.some(request => request.method === "POST" && request.path.startsWith("/api/assistant/sessions"))).toBe(false);
 });
 

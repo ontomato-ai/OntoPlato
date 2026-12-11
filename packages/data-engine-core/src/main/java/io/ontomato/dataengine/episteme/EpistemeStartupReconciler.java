@@ -25,11 +25,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Reconciles Episteme per-domain schemas, ontology models, native Actions, existing operator/read
- * policies, and workflows on every startup for domains that already have Episteme installed.
+ * policies, and workflows on every startup, installing the built-in application for new domains.
  *
  * <p>Runs after one-shot {@link io.ontomato.dataengine.migration.DataEngineMigrationRunner}, serializes
- * multi-replica startups with a PostgreSQL transaction advisory lock per domain, skips domains without
- * Episteme installed, performs zero writes on already-aligned domains, and isolates single-domain
+ * multi-replica startups with a PostgreSQL transaction advisory lock, performs zero
+ * writes on already-aligned domains, and isolates single-domain
  * failures so one broken domain never blocks other domains or application startup.</p>
  */
 @Slf4j
@@ -89,22 +89,24 @@ public class EpistemeStartupReconciler implements ApplicationRunner {
         }
         for (String domainId : domainIds) {
             try {
-                if (!schema.isInstalled(domainId)) {
-                    log.debug("Episteme startup reconciliation skipped uninstalled domain {}", domainId);
-                    continue;
-                }
-                transactions.executeWithoutResult(status -> {
-                    jdbc.execute("SELECT pg_advisory_xact_lock(" + LOCK_KEY + ")");
-                    if (!schema.isInstalled(domainId)) {
-                        log.debug("Episteme startup reconciliation skipped uninstalled domain {}", domainId);
-                        return;
-                    }
-                    reconcileInstalledDomain(domainId);
-                });
+                initializeDomain(domainId);
             } catch (Exception error) {
                 log.error("Episteme startup reconciliation failed for domain {}", domainId, error);
             }
         }
+    }
+
+    /** Also called after a new domain's configuration, model, and administrator have been created. */
+    public void initializeDomain(String domainId) {
+        transactions.executeWithoutResult(status -> {
+            jdbc.execute("SELECT pg_advisory_xact_lock(" + LOCK_KEY + ")");
+            if (!schema.isInstalled(domainId)) {
+                schema.install(domainId);
+                governance.initializeAdministrators(domainId);
+                schema.initializeDefaultSpace(domainId, resolveActorUserId(domainId));
+            }
+            reconcileInstalledDomain(domainId);
+        });
     }
 
     void reconcileInstalledDomain(String domainId) {
@@ -114,6 +116,9 @@ public class EpistemeStartupReconciler implements ApplicationRunner {
         }
 
         String actorUserId = resolveActorUserId(domainId);
+        if (drift.missingTables().contains("episteme_space")) {
+            schema.initializeDefaultSpace(domainId, actorUserId);
+        }
         EpistemeActions.ReconcileResult actionResult = actions.reconcile(domainId, actorUserId);
         EpistemeGovernance.ReconcileResult governanceResult =
                 governance.reconcile(domainId, drift.newlyAddedColumnsByTable());

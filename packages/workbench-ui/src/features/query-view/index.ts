@@ -1,1 +1,0 @@
-export { queryViewApi } from "./api";

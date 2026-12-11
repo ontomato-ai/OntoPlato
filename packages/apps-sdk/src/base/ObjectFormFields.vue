@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, watchEffect } from "vue";
 import type { PanelFormField } from "@ontomato/contracts/panel-projection";
 import FormAdvancedSection from "./FormAdvancedSection.vue";
 import FormFieldPlace from "./FormFieldPlace.vue";
-import { useFormFieldsContext, type FormFieldPlacement } from "./object-form-types";
+import { useFormFieldsContext, type FormFieldPlacement } from "@ontomato/panel-runtime/core/object-form-types";
 
 /**
  * Renders a chosen slice of an enclosing `ObjectForm`'s fields inside any panel-authored card, tab pane, or wizard step

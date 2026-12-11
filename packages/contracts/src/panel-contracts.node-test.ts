@@ -10,12 +10,14 @@ import {
   APPROVE_KNOWLEDGE, BUSINESS_KNOWLEDGE, DELETE_KNOWLEDGE, DELETE_SKILL, EXPORT_FEEDBACK, EXPORT_SKILL,
   FEEDBACK_RECORD, IMPORT_SKILL, SKILL,
 } from "./panel-client-requests";
+import { DIAGNOSE_FEEDBACK } from "./platform-object-identifiers";
 import {
   classifyPanelOperationOutcome,
   createPanelHumanOperationIntentRequestSchema,
   dispatchPanelHumanOperationIntentRequestSchema, inspectPanelOperationImpactRequestSchema,
   isPanelHumanOperationIntent, panelHumanOperationDispatchResponseSchema, panelHumanOperationPreparationSchema,
   panelOperationOutcomeSchema,
+  panelOwnerReceiptSchema,
   panelOperationDescriptorResponseSchema, panelOperationRefSchema,
   panelWriteOperationSnapshotSchema, readPanelOperationRequestSchema, readPanelOperationResponseSchema, readStoredPanelOperationIntent,
 } from "./panel-agent";
@@ -59,11 +61,10 @@ import {
   platformOntologySchemaResponseSchema, platformOntologyStartResponseSchema,
 } from "./platform-ontology";
 import {
-  APPLICATION_PANEL_USE, DEFINITION, DELETE_PERMISSION_POLICY, GRANT_POLICY_ENTRIES, INSPECT_POLICY_ACCESS,
-  PREVIEW_POLICY_ENTRY_REVOKE, REVOKE_POLICY_ENTRIES,
-  LIST_PENDING_POLICY_GRANTS, LIST_PENDING_POLICY_GRANTS_SUMMARY, ONTOLOGY_RELATION_KIND, ONTOLOGY_TYPE, ORG_GRANT, ORG_MEMBERSHIP, ORG_POSITION, ORG_UNIT,
-  PERMISSION_POLICY, PREVIEW_POLICY_ENTRY_GRANT, PRODUCT_PROJECTION,
-  RESOLVE_PENDING_POLICY_GRANT, ROLE, USER as ONTOLOGY_USER,
+  APPLICATION_PANEL_USE, DEFINITION, DELETE_PERMISSION_POLICY, FILL_POLICY_ENTRY_GAPS, INSPECT_POLICY_ACCESS,
+  ONTOLOGY_RELATION_KIND, ONTOLOGY_TYPE, ORG_GRANT, ORG_MEMBERSHIP, ORG_POSITION, ORG_UNIT,
+  PERMISSION_POLICY, PRODUCT_PROJECTION,
+  CHANGE_OBJECT_PERMISSION, ROLE, USER as ONTOLOGY_USER,
   platformObjectTypes, platformOntologyLayers, platformRelationGroups, platformRelationKinds,
 } from "./platform-object-types";
 import {
@@ -852,7 +853,7 @@ test("feedback, governance records and the skill library read through their owne
   assert.deepEqual(required(FEEDBACK_RECORD, "counts"), ["by"]);
   assert.deepEqual(required(SKILL, "file"), ["path"]);
   assert.deepEqual(platformObjectTypes[SKILL].operations, [IMPORT_SKILL, DELETE_SKILL, EXPORT_SKILL]);
-  assert.deepEqual(platformObjectTypes[FEEDBACK_RECORD].operations, [EXPORT_FEEDBACK]);
+  assert.deepEqual(platformObjectTypes[FEEDBACK_RECORD].operations, [EXPORT_FEEDBACK, DIAGNOSE_FEEDBACK]);
 });
 
 test("permission policy describes and saves all grants through its owner form", () => {
@@ -862,9 +863,7 @@ test("permission policy describes and saves all grants through its owner form", 
   ]);
   assert.deepEqual(policy.operations, [
     `${PERMISSION_POLICY}.save`, DELETE_PERMISSION_POLICY,
-    PREVIEW_POLICY_ENTRY_GRANT, GRANT_POLICY_ENTRIES, REVOKE_POLICY_ENTRIES, PREVIEW_POLICY_ENTRY_REVOKE,
-    LIST_PENDING_POLICY_GRANTS, LIST_PENDING_POLICY_GRANTS_SUMMARY,
-    RESOLVE_PENDING_POLICY_GRANT, INSPECT_POLICY_ACCESS,
+    FILL_POLICY_ENTRY_GAPS, CHANGE_OBJECT_PERMISSION, INSPECT_POLICY_ACCESS,
   ]);
 });
 
@@ -894,6 +893,21 @@ test("model reads and operations use their owner's fixed signatures", async () =
       data: {}, operations: { perform: { operation: platformOperation(operation) } },
     });
     assert.equal(projection.operations?.perform.operation.id, operation);
+  }
+});
+
+test("core asset deletion impact carries visible product identities and a localized hidden count", () => {
+  for (const objectType of [ACTION, METRIC_VIEW, FUNCTION, OBJECT_TYPE]) {
+    const impact = {
+      summary: "Deletion will be refused. You do not have permission to view 2 additional references.",
+      total: 5,
+      objects: [
+        { target: { objectType, primaryKey: "asset" }, label: "Selected asset" },
+        { target: { objectType: "platform:ProductPanel", primaryKey: "panel" }, label: "Details (panel)" },
+        { target: { objectType: "platform:ProductProjection", primaryKey: "projection" }, label: "Rows (projection)" },
+      ],
+    };
+    assert.deepEqual(panelOperationImpactSchema.parse(impact), impact);
   }
 });
 
@@ -1643,6 +1657,24 @@ test("write refusals carry typed field errors directly in the operation outcome"
   assert.deepEqual(panelOperationOutcomeSchema.parse(batch), batch);
 });
 
+test("HTTP owner refusals and failures preserve acknowledged form fields", () => {
+  const base = { code: "OBJECT_FORBIDDEN", message: "Edit permission is required" };
+  const errors = [{ field: "/taskSelections/retrieval", code: "invalid_option", message: base.message }];
+  for (const kind of ["refusal", "failure"]) {
+    const previous = { kind, ...base, errors };
+    const partial = { ...previous, savedFields: { "/defaultSelection": { modelId: "chat" } } };
+    assert.deepEqual(panelOwnerReceiptSchema.parse(previous), previous);
+    assert.deepEqual(panelOwnerReceiptSchema.parse(partial), partial);
+    const affected = { objects: [], objectTypes: [] };
+    assert.equal(panelOwnerReceiptSchema.safeParse({ ...partial, affected }).success, false);
+    assert.deepEqual(panelOperationOutcomeSchema.parse({ ...partial, affected }), { ...partial, affected });
+    assert.equal(panelOwnerReceiptSchema.safeParse({ ...previous, savedFields: { defaultSelection: "chat" } }).success, false);
+  }
+  const success = { kind: "success", data: { id: "trigger-1" }, message: "Started" };
+  assert.deepEqual(panelOwnerReceiptSchema.parse(success), success);
+  assert.equal(panelOwnerReceiptSchema.safeParse({ ...success, savedFields: { "/enabled": true } }).success, false);
+});
+
 test("model form reads and save refusals preserve format and duplicate name errors", () => {
   const errors = [
     { field: "/className", code: "invalid_format", message: "Use a valid class name" },
@@ -2063,7 +2095,7 @@ test("Workflow definition reads and writes use exact binding requests", () => {
   assert.equal(reads.count.result, "panelRecordQuery");
   assert.equal(reads.record.result, "panelRecord");
   assert.equal(reads.form.result, "panelFormDescription");
-  assert.equal(reads.createForm.result, "panelFormDescription");
+  assert.equal(reads.createForm, undefined);
   for (const name of ["grantCaseScopedSteps", "grantInForce", "grantSuperseded", "grantDirect"] as const) {
     assert.equal(reads[name].source, "object");
     assert.equal(reads[name].result, "panelRecordList");
@@ -2625,6 +2657,19 @@ test("a declared child collection carries its parent-scoped selection across pan
   };
   assert.deepEqual(pageSelectionSchema.parse(selection), selection);
   assert.equal(pageSelectionSchema.safeParse({ kind: selection.kind, id: selection.id, label: selection.label }).success, false);
+});
+
+test("a detail page declares where it leaves for once the object it is about is removed", () => {
+  const selected = { type: { kind: "object", objectType: METRIC_VIEW }, deepLink: true, leaveWhenRemoved: "catalogPath" };
+  const catalogPath = { type: { kind: "scalar", type: "string" }, external: true, default: "" };
+  assert.equal(panelManifestSchema.parse({ state: { selected, catalogPath }, members: {} }).state.selected.leaveWhenRemoved, "catalogPath");
+  // Only a field holding one object leaves, and only for a declared string address.
+  assert.equal(panelStateFieldSchema.safeParse({ ...catalogPath, leaveWhenRemoved: "catalogPath" }).success, false);
+  assert.equal(panelManifestSchema.safeParse({ state: { selected }, members: {} }).success, false);
+  assert.equal(panelManifestSchema.safeParse({
+    state: { selected, catalogPath: { type: { kind: "scalar", type: "number" } } },
+    members: {},
+  }).success, false);
 });
 
 test("typed list state supports both object collections and string arrays, including deep-link state", () => {

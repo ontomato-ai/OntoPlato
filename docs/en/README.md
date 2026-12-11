@@ -48,7 +48,7 @@ Page navigation, skill documentation, and interface references all use the terms
 | Agent Builder | 智能体构建 | [Agents and skills](capabilities/agents-and-skills.md#configure-agents-skills-and-mcp) |
 | App builder | 应用构建 | [Apps and workbench](capabilities/apps-and-workbench.md#find-app-building-and-sdk-references) |
 | Ontology manager | 本体管理器 | [Model and data](capabilities/model-and-data.md) |
-| Operations diagnosis | 运维诊断 | [Agents and skills](capabilities/agents-and-skills.md#diagnose-a-run) |
+| Quality diagnosis | 质量诊断 | [Agents and skills](capabilities/agents-and-skills.md#diagnose-a-run) |
 | Permissions | 权限管理 | [Identity and access](capabilities/identity-and-access.md) |
 | System settings | 系统设置 | [Configure OntoPlato](deployment/configuration.md) |
 | Ontology, object type, attribute, relation type | 本体、对象类型、属性、关系类型 | [Model and data](capabilities/model-and-data.md) |

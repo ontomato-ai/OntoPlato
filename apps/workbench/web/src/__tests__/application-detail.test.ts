@@ -13,12 +13,12 @@ import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values"
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import source from "../../../../../packages/ontology-manager/resources/builtin-panels/application-detail/panel.json";
-import html from "../../../../../packages/ontology-manager/resources/builtin-panels/application-detail/panel.html?raw";
-import module from "../../../../../packages/ontology-manager/resources/builtin-panels/application-detail/panel.mjs?raw";
-import catalogSource from "../../../../../packages/ontology-manager/resources/builtin-panels/applications/panel.json";
-import catalogHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/applications/panel.html?raw";
-import catalogModule from "../../../../../packages/ontology-manager/resources/builtin-panels/applications/panel.mjs?raw";
+import source from "../../../../../packages/builtin-panels/ontology/application-detail/panel.json";
+import html from "../../../../../packages/builtin-panels/ontology/application-detail/panel.html?raw";
+import module from "../../../../../packages/builtin-panels/ontology/application-detail/panel.mjs?raw";
+import catalogSource from "../../../../../packages/builtin-panels/ontology/applications/panel.json";
+import catalogHtml from "../../../../../packages/builtin-panels/ontology/applications/panel.html?raw";
+import catalogModule from "../../../../../packages/builtin-panels/ontology/applications/panel.mjs?raw";
 import {
   sentPanelReadItems,
   installPlatform,
@@ -47,13 +47,14 @@ const objectTypes = Object.fromEntries(
       ...entry,
       operations: entry.operations?.map((id) => {
         const form = id.endsWith(".save") || id.endsWith(".create");
+        const untargeted = id === "permissionPolicies.changeObjectPermission";
         return {
           id,
           kind: form ? "form.save" : "action",
           effect: "write",
           batch: false,
           inputSchema: {},
-          target: form ? { source: "draft" } : { source: "input", input: "target" },
+          target: form ? { source: "draft" } : untargeted ? { source: "none" } : { source: "input", input: "target" },
         };
       }),
     }),
@@ -694,13 +695,13 @@ describe("application-detail panel regressions (#2 nullable totals, #4 cross-app
                   primaryKey: "agents",
                   className: APPLICATION,
                   label: "Agents Platform",
-                  fields: { id: "agents", source: "Built in", sourceKind: "builtin", canCopy: false, entryCount: 1, maintenance: "Read only", owner: "Platform" },
+                  fields: { id: "agents", source: "Built in", sourceKind: "builtin", canCopy: false, entryCount: 1, myPermission: "None", owner: "Platform" },
                 },
                 {
                   primaryKey: "app-custom",
                   className: APPLICATION,
                   label: "Custom App",
-                  fields: { id: "app-custom", source: "Domain", sourceKind: "domain", canCopy: true, entryCount: 1, maintenance: "Can maintain", owner: "Alice" },
+                  fields: { id: "app-custom", source: "Domain", sourceKind: "domain", canCopy: true, entryCount: 1, myPermission: "Edit", owner: "Alice" },
                 },
               ],
               total: 2,

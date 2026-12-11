@@ -6,7 +6,7 @@ import DailyRotateFile from "winston-daily-rotate-file";
 import Transport from "winston-transport";
 import { serviceLogFormat as format, type ServiceLogEvent } from "@ontomato/contracts/service-logging";
 import { getServiceLogContext } from "./context";
-import { normalizeEvent, formatLine, exceptionStack } from "./format";
+import { normalizeEvent, formatLine, formatExtraDetails, exceptionStack } from "./format";
 import type { ServiceLogStore } from "./postgres";
 
 export * from "./context";
@@ -15,8 +15,49 @@ export * from "./postgres";
 export type { ServiceLogEvent, ServiceLogContext, ServiceLogPage } from "@ontomato/contracts/service-logging";
 
 const EVENT = Symbol("serviceLogEvent"), LOCAL = Symbol("localLogOnly");
+const CONTRACT_BASE_KEYS = new Set<string>(["level", "message", "module", "kind"]);
 type Info = winston.Logform.TransformableInfo & { [EVENT]?: ServiceLogEvent & { line: string }; [LOCAL]?: boolean };
 const policy = format.defaults.postgres;
+
+function isPlainDetailObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value) && !(value instanceof Error);
+}
+
+function collectExtraDetails(
+  info: Info,
+  kind: "app" | "http" | "downstream",
+  exception: Error | undefined,
+): Array<[string, unknown]> {
+  const metadata = info as Record<string, unknown>;
+  const splat = info[Symbol.for("splat")] as unknown[] | undefined;
+  const consumed = new Set<string>(CONTRACT_BASE_KEYS);
+  if (kind === "http") for (const key of format.httpFields) consumed.add(key);
+  if (kind === "downstream") for (const key of format.downstreamFields) consumed.add(key);
+  if (metadata.error instanceof Error || typeof metadata.error === "string") consumed.add("error");
+  if (typeof metadata.code === "string") consumed.add("code");
+  if (typeof info.name === "string") consumed.add("name");
+  if (typeof info.stack === "string") consumed.add("stack");
+
+  const directExceptionKeys = new Set<string>(
+    exception && (info instanceof Error || splat?.[0] === exception) ? Object.keys(exception) : [],
+  );
+
+  const extras = new Map<string, unknown>();
+  for (const [key, value] of Object.entries(metadata)) {
+    if (value === undefined || consumed.has(key) || directExceptionKeys.has(key)) continue;
+    extras.set(key, value);
+  }
+  if (Array.isArray(splat)) {
+    for (const entry of splat) {
+      if (!isPlainDetailObject(entry)) continue;
+      for (const [key, value] of Object.entries(entry)) {
+        if (value === undefined || consumed.has(key)) continue;
+        extras.set(key, value);
+      }
+    }
+  }
+  return [...extras.entries()];
+}
 
 /** Winston owns fan-out and file I/O; this transport owns only the best-effort PG queue. */
 class PostgresTransport extends Transport {
@@ -78,14 +119,19 @@ export function createServiceLogging(service: string) {
       const context = getServiceLogContext();
       const exception = info instanceof Error ? info : info.error instanceof Error ? info.error : (info[Symbol.for("splat")] as unknown[] | undefined)?.find((value) => value instanceof Error) as Error | undefined;
       const metadata = info as Record<string, unknown>;
+      const kind = metadata.kind === "http" || metadata.kind === "downstream" ? metadata.kind : "app";
+      const kindFields = kind === "http" ? format.httpFields : kind === "downstream" ? format.downstreamFields : [];
+      const baseMessage = typeof info.message === "string" ? info.message : "event";
+      const extraDetails = formatExtraDetails(collectExtraDetails(info, kind, exception));
+      const message = extraDetails ? (baseMessage ? `${baseMessage}${format.separator}${extraDetails}` : extraDetails) : baseMessage;
       const event = normalizeEvent({
         id: randomUUID(), time: new Date().toISOString(), level: info.level.toUpperCase(),
         service, module: typeof metadata.module === "string" ? metadata.module : "app", instanceId,
         correlationId: context.correlationId ?? null, domainId: context.domainId ?? null,
         userId: context.userId ?? null, runId: context.runId ?? null, sessionId: context.sessionId ?? null,
-        kind: metadata.kind === "http" || metadata.kind === "downstream" ? metadata.kind : "app",
-        message: typeof info.message === "string" ? info.message : "event",
-        ...Object.fromEntries([...format.httpFields, ...format.downstreamFields].filter((key) => metadata[key] !== undefined)
+        kind,
+        message,
+        ...Object.fromEntries(kindFields.filter((key) => metadata[key] !== undefined)
           .map((key) => [key, metadata[key]])),
         errorName: exception?.name ?? (typeof info.name === "string" ? info.name : typeof metadata.error === "string" ? "Error" : null),
         errorCode: typeof metadata.code === "string" ? metadata.code : null,

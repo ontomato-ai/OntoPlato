@@ -19,7 +19,7 @@ import { mountAppsSdkStatic } from "../api/routes/apps-sdk";
 import { startModelMigration, stopModelMigration } from "../platform/agent-runtime/model-migration";
 import { browserEventsPath } from "@ontomato/contracts/browser-events";
 import { browserEventsRouter } from "../api/routes/browser-events";
-import assistantRouter, { assistantInternalRouter, assistantQualityRouter } from "../api/routes/assistant";
+import assistantRouter, { assistantQualityRouter } from "../api/routes/assistant";
 import { scheduleApplicationsRouter, scheduleExecutionStatus } from "../api/routes/schedule-applications";
 import { startAssistantReconciliation } from "../services/assistant/service";
 import { registerAssistantSkills } from "../services/assistant/skills";
@@ -56,13 +56,13 @@ import preferencesRouter from "../api/routes/preferences";
 import personalWorkspaceRouter from "../api/routes/personal-workspace";
 import { objectDetailsRouter } from "../api/routes/object-details";
 import {businessDefinitionsRouter,definitionTriggersRouter} from "../api/routes/business-definitions";
-import { createChartProjectionsRouter, productPanelOpeningRouter, productPanelsRouter, productProjectionsRouter, productPanelsInternalRouter, panelOperationsRouter } from "../api/routes/product-panels";
+import { createChartProjectionsRouter, productPanelOpeningRouter, productPanelsRouter, productProjectionsRouter, panelOperationsRouter } from "../api/routes/product-panels";
 import { createProductPanelReadRouter } from "../api/routes/product-panel-data";
 import { dashboardChartSources } from "../services/dashboard/chart-sources";
 import { installDashboardChartProjectionReferences } from "../services/dashboard/projection-references";
 import { createChartProjectionService, deleteChartProjectionsForDashboards, findChartProjectionsForCards } from "../services/product-panels/chart-sources";
 import { platformOntologyRouter } from "../api/routes/platform-ontology";
-import { policyRegistrationRouter } from "../api/routes/policy-registration";
+import { applicationsRouter } from "../api/routes/applications";
 import {installPlatformObjectProviders} from '../services/product-assets/platform-object-builtins';
 import platformHomeRouter from "../api/routes/platform-home";
 import queryHistoryRouter from "../api/routes/query-history";
@@ -206,8 +206,7 @@ export function createWorkbenchApp(): Express {
   mountComponentPackageAssets(app);
   app.use(unwrapCallbackCredential);
   app.use(["/api/observe/logs", "/api/observe/runtime-logs"], serviceLogAuthResponse);
-  app.use("/internal/assistant", governanceStatusRouter, assistantInternalRouter, assistantQualityRouter);
-  app.use("/internal/product-panels", productPanelsInternalRouter);
+  app.use("/internal/assistant", governanceStatusRouter, assistantQualityRouter);
   app.use("/internal/agent-channel", agentChannelRouter);
   app.post("/internal/schedule-applications/:appId/runs/status", scheduleExecutionStatus);
   app.use("/api/product-panels", productPanelOpeningRouter);
@@ -238,6 +237,7 @@ export function createWorkbenchApp(): Express {
   app.use("/api/analysis-tasks", analysisTasksRouter);
   app.use(assistantExecutionMountPath, assistantExecutionRouter);
   app.use("/api/assistant", assistantRouter);
+  app.use("/api/platform/applications", applicationsRouter);
   app.use("/api/platform/schedule-applications", scheduleApplicationsRouter);
   app.use("/api/platform/home", platformHomeRouter);
   app.use("/api/dashboards", dashboardsRouter);
@@ -254,7 +254,6 @@ export function createWorkbenchApp(): Express {
   app.use("/api/product-projections", createChartProjectionsRouter(createChartProjectionService(dashboardChartSources)));
   app.use("/api/product-projections", productProjectionsRouter);
   app.use("/api/platform-ontology", platformOntologyRouter);
-  app.use("/api/platform/governance", policyRegistrationRouter);
   app.use("/api/memories", memoriesRouter);
 
   app.use("/api/skills", skillsRouter);
@@ -284,6 +283,10 @@ export async function startWorkbench(
   await syncRuntimeDefaultResources();
   syncDefaultPrompts();
   await initializeConnection();
+  const { migrateProductObjectsToJavaStorage } = await import("../services/product-panels/migrate-to-java-storage");
+  await migrateProductObjectsToJavaStorage();
+  const { migrateAgentsAndSkillsToJavaStorage } = await import("../services/assistant/migrate-agents-and-skills-to-java");
+  await migrateAgentsAndSkillsToJavaStorage();
   const { registerBuiltinProducts, installRegisteredPanelDependencies } = await import("../services/product-panels/builtin-products");
   await registerBuiltinProducts();
   // Production images carry the apps SDK next to the web pages; development serves neither from a build.

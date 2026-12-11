@@ -21,7 +21,7 @@
    - `workspaceId`：工作区 UUID，或字面量 `"none"`。
 
    无论用户发起还是定时来源的会话，行的 `primaryKey` 都是对话会话 ID。用 `@choose` 接行激活，并把该键写入对话的 `sessionId` 状态。常用行字段有 `title`、`agentId`、`agentName`、`agentKind`、`origin`、`workspaceId`、`createdAt`、`updatedAt`、`favorite`、`status`、`running`、`runningStatus` 与 `latestRun`。属主输出 `openPath` 是平台对话外壳的地址；内嵌工作台通常直接使用会话标识，而不跳转过去。
-3. **对话中心** —— 一个 `AgentChat` 投影。在 `conversationEntry` 中声明其初始选择。`agentTarget` 与 `sessionTarget` 接到所选对象，`agentId` 与 `sessionId` 接到它们的深链键，`artifact` 接到预览的选中项。在应用入口上设 `"pageComposer": "none"`。对话自己持有平台会话历史，面板不得重复。打开跨助手的历史会话时，对话会发出 `update:agentId`。只有应用提供内置的 PDF、仪表盘或 PPT 后续动作时才开启 `config.resultActions`。
+3. **对话中心** —— 一个 `AgentChat` 投影。在 `conversationEntry` 中声明其初始选择。`agentTarget` 与 `sessionTarget` 接到所选对象，`agentId` 与 `sessionId` 接到它们的深链键，`artifact` 接到预览的选中项。在应用入口上设 `"pageComposer": "none"`。对话自己持有平台会话历史，面板不得重复。打开跨助手的历史会话时，对话会发出 `update:agentId`。当前助手所带技能在 `ontoplato.json` 中声明的快捷指令会自动出现在输入框菜单中，点击只填入输入框而不直接发送。
 4. **对话旁的产物预览** —— 一个 `AgentArtifactPreview` 投影，其 `artifact` 输入与输出接到与对话 `artifact` 端口相同的面板状态。对话中的产物卡片发出可序列化的 `{ sessionId, runId, path, title? }` 目标；预览经已登录读者的对话宿主解析内容。
 5. **定时任务创建** —— 嵌套平台定时任务面板 `builtin-product-scheduled-tasks` 并绑定其公开状态。这样复用属主真实的新建表单、校验、权限检查与结果处理，而不是复制它们。
 
@@ -317,9 +317,9 @@ await mountPanel({
 
 <a id="conversation-result-actions"></a>
 
-## 会话结果动作
+## 报告预览与后续动作
 
-`AgentChat` 自带针对回复的 PDF、仪表盘与 PPT 交付动作行。用 `config: { "resultActions": true }` 开启，并在对话投影上针对 `sessionTarget` 声明 `downloadReportPdf` 与 `createReportDashboard`；未声明时，该控件改为经对话的 `send` 操作请求一次新运行。应用自有按钮调用投影 ref 的 `component.requestArtifactAction(message)`。只有需要额外或不同的呈现时，才自定义 `AgentArtifactPreview` 或 `AgentChat` 的 `#artifact-actions` 插槽：它会替换宿主的产物动作组件，因此不要把宿主按钮抄进去。详见 `sdk read docs/components/AgentChat.md`。
+要在报告预览（`outputs/reports/.../report.md`）标题栏提供“下载 PDF”和“生成看板”，在 `AgentArtifactPreview` 投影上声明 `sessionTarget` 输入，并针对 `sessionTarget` 声明 `downloadReportPdf` 与 `createReportDashboard` 两个平台操作；非报告文件预览时不显示。技能级快捷指令（例如制作 PPT）由对应技能在 `ontoplato.json` 中声明，自动出现在携带该技能的助手输入框菜单中。应用自有按钮调用对话投影 ref 的 `component.requestArtifactAction(message)`。只有需要额外或不同的呈现时，才自定义 `AgentArtifactPreview` 或 `AgentChat` 的 `#artifact-actions` 插槽：它会替换宿主的产物动作组件，因此不要把宿主按钮抄进去。详见 `sdk read docs/components/AgentArtifactPreview.md` 与 `sdk read docs/components/AgentChat.md`。
 
 自定义 PPT 流程需要暂存封面文件时，把 `agentSessions.stageFile` 绑定到 `FileUploadControl` 投影，并在 `@uploaded` 中读取 `response.outcome.data.path`。这些报告写入只在正式发布的宿主中执行，候选预览中不能执行。
 

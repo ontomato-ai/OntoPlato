@@ -1,4 +1,5 @@
 import { chartProjectionTemplateSchema, dashboardMetricOutputSchema, type DashboardMetricOutput as MetricOutput } from "../dashboard";
+import { objectPermissionDetailShape } from "../object-policy-access";
 import { sdkGenericPanelReadResultShapes as sdkResults } from "../panel-operations";
 import {
   CREATE_DASHBOARD, CREATE_DASHBOARD_GROUP, DASHBOARD, DASHBOARD_CARD, DELETE_DASHBOARD,
@@ -55,7 +56,9 @@ export const metricAndDashboardTypes: Readonly<Record<string, OwnerObjectDeclara
         },
         result: sdkResults.panelRecordQuery,
       },
-      ...modelReads,
+      record: modelReads.record,
+      form: modelReads.form,
+      objectPermissions: { source: "object", parameterMode: "fixed", params: {}, result: objectPermissionDetailShape },
       annotatedExplanation: { source: "object", parameterMode: "fixed", params: {}, result: actionAnnotatedCodeShape },
       result: metricResultRead,
     },
@@ -140,7 +143,7 @@ export const metricAndDashboardTypes: Readonly<Record<string, OwnerObjectDeclara
         params: { search: "keyword", operation: "functionOperation", cursor: "cursor", size: "size" },
         result: sdkResults.panelRecordQuery,
       },
-      ...modelReads,
+      form: modelReads.form,
       record: {
         ...modelReads.record,
         outputs: {
@@ -149,6 +152,7 @@ export const metricAndDashboardTypes: Readonly<Record<string, OwnerObjectDeclara
         },
       },
       annotatedExplanation: { source: "object", parameterMode: "fixed", params: {}, result: actionAnnotatedCodeShape },
+      objectPermissions: { source: "object", parameterMode: "fixed", params: {}, result: objectPermissionDetailShape },
     },
     operations: [`${FUNCTION}.save`, DELETE_FUNCTION, RE_EXPLAIN_FUNCTION, EXPLAIN_FUNCTION_DRAFT],
   },

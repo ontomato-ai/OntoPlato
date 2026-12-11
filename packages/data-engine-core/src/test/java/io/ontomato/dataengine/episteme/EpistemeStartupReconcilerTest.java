@@ -9,6 +9,7 @@ import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.FunctionDao;
 import io.ontomato.dataengine.dao.sys.*;
+import io.ontomato.dataengine.migration.DataEngineMigrationRunner;
 import io.ontomato.dataengine.service.AdminService;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -17,6 +18,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.AnnotationAwareOrderComparator;
+import org.springframework.core.annotation.OrderUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
@@ -41,7 +46,7 @@ class EpistemeStartupReconcilerTest {
     }
 
     @Test
-    void reconcilesDriftedInstalledDomainAndSkipsUninstalledDomain() {
+    void installsFreshDomainAndReconcilesExistingDomain() {
         var domains = mock(SysDomainDao.class);
         var roles = mock(SysRoleDao.class);
         var roleUsers = mock(SysRoleUserRltDao.class);
@@ -55,6 +60,14 @@ class EpistemeStartupReconcilerTest {
         when(domains.queryList(any())).thenReturn(List.of(domain("uninstalled"), domain("installed")));
         when(schema.isInstalled("uninstalled")).thenReturn(false);
         when(schema.isInstalled("installed")).thenReturn(true);
+        when(schema.inspectDrift("uninstalled")).thenReturn(new EpistemeSchema.Drift(
+                false, List.of(), Map.of(), false, false));
+        when(actions.reconcile("uninstalled", "admin-u1")).thenReturn(
+                new EpistemeActions.ReconcileResult(Map.of("register", "a2"), List.of("register"), List.of()));
+        when(governance.reconcile("uninstalled", Map.of())).thenReturn(
+                new EpistemeGovernance.ReconcileResult(0, List.of()));
+        when(workflow.reconcile("uninstalled", "admin-u1", Set.of())).thenReturn(
+                new EpistemeWorkflow.ReconcileResult("wf-2", true, List.of()));
 
         var newlyAdded = Map.of("episteme_passage", Set.of("kind", "structure_json"));
         when(schema.inspectDrift("installed")).thenReturn(new EpistemeSchema.Drift(
@@ -76,15 +89,13 @@ class EpistemeStartupReconcilerTest {
                 domains, roles, roleUsers, schema, actions, governance, workflow, jdbc, tx);
         reconciler.reconcileAllDomains();
 
-        // Uninstalled domain is never touched.
-        verify(schema, never()).inspectDrift("uninstalled");
-        verify(schema, never()).install("uninstalled");
-        verify(actions, never()).reconcile(eq("uninstalled"), anyString());
-        verify(governance, never()).reconcile(eq("uninstalled"), any());
-        verify(workflow, never()).reconcile(eq("uninstalled"), anyString(), any());
+        // First deployment prepares resources, administrator grants, and an empty space.
+        verify(schema).install("uninstalled");
+        verify(governance).initializeAdministrators("uninstalled");
+        verify(schema).initializeDefaultSpace("uninstalled", "admin-u1");
+        verify(actions).reconcile("uninstalled", "admin-u1");
+        verify(workflow).reconcile("uninstalled", "admin-u1", Set.of());
 
-        // Installed domain acquires advisory lock and runs all reconcilers via canonical definitions.
-        verify(jdbc).execute("SELECT pg_advisory_xact_lock(" + EpistemeStartupReconciler.LOCK_KEY + ")");
         verify(schema).install("installed");
         verify(actions).reconcile("installed", "admin-u1");
         verify(governance).reconcile("installed", newlyAdded);
@@ -120,6 +131,8 @@ class EpistemeStartupReconcilerTest {
         reconciler.reconcileAllDomains();
 
         verify(schema, never()).install(anyString());
+        verify(governance, never()).initializeAdministrators(anyString());
+        verify(schema, never()).initializeDefaultSpace(anyString(), anyString());
         verify(actions).reconcile("aligned", "system");
         verify(governance).reconcile("aligned", Map.of());
         verify(workflow).reconcile("aligned", "system", Set.of());
@@ -214,5 +227,31 @@ class EpistemeStartupReconcilerTest {
                 EpistemeSchema.TABLES.keySet(),
                 Set.copyOf(storedActions.get(EpistemeActions.actionId(domain, "register"))
                         .getFunction().getFrozenWriteClasses()));
+    }
+
+    @Test
+    void runsAfterDataEngineMigrationRunnerInSpringOrder() {
+        int migrationOrder = OrderUtils.getOrder(DataEngineMigrationRunner.class, Ordered.LOWEST_PRECEDENCE);
+        int reconcilerOrder = OrderUtils.getOrder(EpistemeStartupReconciler.class, Ordered.LOWEST_PRECEDENCE);
+        assertTrue(
+                migrationOrder < reconcilerOrder,
+                "DataEngineMigrationRunner order (" + migrationOrder
+                        + ") must be strictly less than EpistemeStartupReconciler order (" + reconcilerOrder + ")");
+
+        var migrationRunner = new DataEngineMigrationRunner();
+        var reconciler = new EpistemeStartupReconciler(
+                mock(SysDomainDao.class),
+                mock(SysRoleDao.class),
+                mock(SysRoleUserRltDao.class),
+                mock(EpistemeSchema.class),
+                mock(EpistemeActions.class),
+                mock(EpistemeGovernance.class),
+                mock(EpistemeWorkflow.class),
+                mock(JdbcTemplate.class),
+                immediateTransactions());
+        List<ApplicationRunner> runners = new ArrayList<>(List.of(reconciler, migrationRunner));
+        AnnotationAwareOrderComparator.sort(runners);
+        assertSame(migrationRunner, runners.get(0));
+        assertSame(reconciler, runners.get(1));
     }
 }

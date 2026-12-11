@@ -120,12 +120,14 @@ class RoleAndUserGovernancePanelTest {
             workflowDao, tasks, adminService, new OntologyAgentLabels(mock(LangService.class))));
     private final UserPermissionSvc userPermissionSvc = mock(UserPermissionSvc.class);
     private final AuthorizationPolicies authorizationPolicies = mock(AuthorizationPolicies.class);
+    private final io.ontomato.dataengine.service.authorization.ObjectPermissionService objectPermissionService =
+            mock(io.ontomato.dataengine.service.authorization.ObjectPermissionService.class);
 
     private final RoleGovernancePanelSvc rolePanelSvc = new RoleGovernancePanelSvc(
             roleSvc, roleDao, roleUserDao, rolePostDao, orgRoleGrantDao,
             membershipDao, userDao, postDao, transactions, managementOperations,
             workflowStepGrantDao, workflowDao, authorizationStore, dataPermissionDao,
-            objectForm, adminService);
+            objectForm, adminService, objectPermissionService);
 
     private final UserGovernancePanelSvc userPanelSvc = new UserGovernancePanelSvc(
             userSvc, roleSvc, userPermissionSvc, authorizationPolicies,
@@ -208,7 +210,7 @@ class RoleAndUserGovernancePanelTest {
     }
 
     @Test
-    void domainAdminRolePresentsFixedManagementOperationsAsReadOnlyAndReservedRoleIsReadOnly() {
+    void domainAdminRolePresentsFixedManagementGroupsAsReadOnlyAndReservedRoleIsReadOnly() {
         when(roleSvc.getRoleUsers("r-admin", DOMAIN)).thenReturn(List.of());
         when(roleSvc.getRolePosts("r-admin", DOMAIN)).thenReturn(List.of());
 
@@ -216,22 +218,21 @@ class RoleAndUserGovernancePanelTest {
         JSONObject nameField = fieldByPath(adminForm.getJSONArray("fields"), "/roleName");
         assertTrue(nameField.getBooleanValue("readOnly"));
 
-        JSONObject fixedOpsField = fieldByPath(adminForm.getJSONArray("fields"), "/fixedManagementOperations");
-        assertTrue(fixedOpsField.getBooleanValue("readOnly"));
-        assertEquals(COPY.get("role.readonly.adminFixedManagement"), fixedOpsField.getString("readOnlyReason"));
+        JSONObject fixedGroupsField = fieldByPath(adminForm.getJSONArray("fields"), "/fixedManagementGroups");
+        assertTrue(fixedGroupsField.getBooleanValue("readOnly"));
+        assertEquals(COPY.get("role.readonly.adminFixedManagement"), fixedGroupsField.getString("readOnlyReason"));
         assertEquals(
-                List.of(AuthorizationPolicies.CHANGE, AuthorizationPolicies.READ),
-                adminForm.getJSONObject("values").getList("fixedManagementOperations", String.class));
+                List.of("authorization"),
+                adminForm.getJSONObject("values").getList("fixedManagementGroups", String.class));
 
-        JSONArray options = fixedOpsField.getJSONObject("control").getJSONArray("options");
-        assertEquals(2, options.size());
-        assertEquals(List.of(COPY.get("policy.opGroup.authorization")),
-                options.getJSONObject(0).getList("groupPath", String.class));
+        JSONArray options = fixedGroupsField.getJSONObject("control").getJSONArray("options");
+        assertEquals(1, options.size());
+        assertEquals(COPY.get("policy.opGroup.authorization"), options.getJSONObject(0).getString("label"));
 
-        // record() exposes fixedManagementOperationCount
+        // record() exposes fixedManagementGroupCount
         when(orgRoleGrantDao.queryList(any())).thenReturn(List.of());
         JSONObject adminRecord = rolePanelSvc.record(DOMAIN, "r-admin", COPY);
-        assertEquals(2, adminRecord.getJSONObject("fields").getIntValue("fixedManagementOperationCount"));
+        assertEquals(1, adminRecord.getJSONObject("fields").getIntValue("fixedManagementGroupCount"));
 
         // Reserved domain_member role form is completely read-only and cannot be saved or deleted
         when(roleSvc.getRoleUsers("r-member", DOMAIN)).thenReturn(List.of());
@@ -287,7 +288,8 @@ class RoleAndUserGovernancePanelTest {
         assertEquals("报销审批", first.getString("label"));
         assertEquals("报销审批", first.getJSONObject("fields").getString("workflowName"));
         assertEquals("1. 部门领导审批", first.getJSONObject("fields").getString("step"));
-        assertEquals(COPY.get("policy.scope.self_organization"), first.getJSONObject("fields").getString("scope"));
+        assertEquals(COPY.get("policy.scope.self_organization") + " (Employee.orgId)",
+                first.getJSONObject("fields").getString("scope"));
         assertEquals("2. 财务复核", steps.getJSONObject(1).getJSONObject("fields").getString("step"));
         assertEquals(COPY.get("policy.scope.all"), steps.getJSONObject(1).getJSONObject("fields").getString("scope"));
     }
@@ -451,7 +453,7 @@ class RoleAndUserGovernancePanelTest {
                 SysRolePostRlt.builder().roleId("r-analyst").postId("p-obj").build()));
         when(roleDao.getByIds(any())).thenReturn(List.of(adminRole));
         when(dataPermissionDao.queryList(any())).thenReturn(List.of(dataRule("p-data")));
-        when(authorizationStore.countManagementOperationsByPolicy(eq(DOMAIN), any())).thenReturn(Map.of("p-mgmt", 12L));
+        when(authorizationStore.countManagementGroupsByPolicy(eq(DOMAIN), any())).thenReturn(Map.of("p-mgmt", 12L));
         when(authorizationStore.policyObjectGrants(DOMAIN, "p-obj")).thenReturn(List.of(
                 new AuthorizationTypes.ObjectGrant("p-obj", new AuthorizationTypes.ObjectTarget(DOMAIN, AuthorizationTypes.Kind.ENTRY, "e-1"), AuthorizationTypes.Verb.USE, null),
                 new AuthorizationTypes.ObjectGrant("p-obj", new AuthorizationTypes.ObjectTarget(DOMAIN, AuthorizationTypes.Kind.PANEL, "pan-1"), AuthorizationTypes.Verb.USE, null),
@@ -613,7 +615,7 @@ class RoleAndUserGovernancePanelTest {
                 dataPermission, List.of(), Map.of(), Map.of(), Map.of()));
         when(authorizationPolicies.subjectAttribution(DOMAIN, member)).thenReturn(
                 new AuthorizationTypes.SubjectAttribution(false, List.of(new AuthorizationTypes.PolicyAttribution(
-                        "p-trigger", List.of("r-analyst"), Set.of(), List.of(grant)))));
+                        "p-trigger", List.of("r-analyst"), Map.of(), List.of(grant)))));
 
         var trigger = mock(Trigger.class);
         when(trigger.id()).thenReturn("trigger-nightly");
@@ -623,16 +625,16 @@ class RoleAndUserGovernancePanelTest {
         when(definitions.canRead(eq(VIEWER), any())).thenReturn(true);
 
         try (var worker = Executors.newSingleThreadExecutor()) {
-            for (String category : new String[] {"capabilityObject", null}) {
+            for (String category : new String[] {"object", null}) {
                 var roleRows = worker.submit(
                         () -> rolePanelSvc.effectiveAccess(VIEWER, "r-analyst", category, null, COPY)).get();
                 var memberRows = worker.submit(
                         () -> userPanelSvc.effectiveAccess(VIEWER, member, category, null, COPY)).get();
                 for (var rows : List.of(roleRows, memberRows)) {
                     var row = rows.stream().map(JSONObject.class::cast)
-                            .filter(record -> "capabilityObject:TRIGGER:trigger-nightly".equals(record.getString("primaryKey")))
+                            .filter(record -> "object:TRIGGER:trigger-nightly".equals(record.getString("primaryKey")))
                             .findFirst().orElseThrow();
-                    assertEquals("Nightly Sync", row.getJSONObject("fields").getString("object"));
+                    assertEquals(COPY.get("policy.kind.trigger") + " · Nightly Sync", row.getJSONObject("fields").getString("object"));
                 }
             }
         }
@@ -669,8 +671,8 @@ class RoleAndUserGovernancePanelTest {
         when(authorizationStore.policies(DOMAIN, Set.of("r-admin"))).thenReturn(List.of());
         when(authorizationStore.policies(DOMAIN, Set.of("r-member"))).thenReturn(List.of(
                 new AuthorizationTypes.PolicyRef("r-member", "p-member-default", AuthorizationTypes.PolicyKind.OBJECT)));
-        when(authorizationStore.managementOperations(DOMAIN, Set.of("p-mgmt")))
-                .thenReturn(Set.of(AuthorizationPolicies.READ));
+        when(authorizationStore.managementGroups(DOMAIN, Set.of("p-mgmt")))
+                .thenReturn(Map.of("authorization", ManagementOperations.Access.READ));
         when(authorizationStore.policyObjectGrants(DOMAIN, "p-obj"))
                 .thenReturn(List.of(entryGrant, panelGrant, actionGrant));
         when(authorizationStore.policyObjectGrants(DOMAIN, "p-member-default"))
@@ -709,13 +711,12 @@ class RoleAndUserGovernancePanelTest {
                 new WorkflowStepGrantDao.Entry(grant("wf-1", 1, "r-analyst", new GrantScope(GrantScope.Kind.all, null, null)), true)));
         when(workflowDao.queryActiveById("wf-1", DOMAIN)).thenReturn(wf);
 
-        // 1. Regular role: all 6 categories + counts + category filter + clickable role/policy references.
+        // 1. Regular role: all 5 categories + counts + category filter + clickable role/policy references.
         JSONObject roleCounts = rolePanelSvc.effectiveAccessCounts(DOMAIN, "r-analyst", COPY);
         JSONObject outputs = roleCounts.getJSONObject("outputs");
         assertEquals(1L, outputs.getLongValue("entryCount"));
         assertEquals(1L, outputs.getLongValue("systemInterfaceCount"));
-        assertEquals(1L, outputs.getLongValue("productObjectCount"));
-        assertEquals(1L, outputs.getLongValue("capabilityObjectCount"));
+        assertEquals(2L, outputs.getLongValue("objectCount"));
         assertEquals(1L, outputs.getLongValue("businessDataCount"));
         assertEquals(1L, outputs.getLongValue("workflowStepCount"));
         assertEquals(6L, outputs.getLongValue("totalCount"));
@@ -737,10 +738,17 @@ class RoleAndUserGovernancePanelTest {
         doReturn("Named Orders Panel").when(objectForm).objectName(
                 eq(VIEWER), eq(AuthorizationTypes.Kind.PANEL), eq("panel-1"), eq(catalog), any());
         JSONArray unfiltered = rolePanelSvc.effectiveAccess(VIEWER, "r-analyst", null, catalog, COPY);
-        assertTrue(unfiltered.stream().anyMatch(row -> ((JSONObject) row).getString("label").equals("Named Orders Panel")));
+        assertTrue(unfiltered.stream().anyMatch(row -> ((JSONObject) row).getString("label").contains("Named Orders Panel")));
         assertEquals(unfiltered, rolePanelSvc.effectiveAccess(VIEWER, "r-analyst", "", catalog, COPY));
         assertEquals(rolePanelSvc.effectiveAccess(VIEWER, "r-analyst", null, null, COPY),
                 rolePanelSvc.effectiveAccess(VIEWER, "r-analyst", " ", catalog, COPY));
+
+        JSONArray interfaceRows = rolePanelSvc.effectiveAccess(VIEWER, "r-analyst", "systemInterface", null, COPY);
+        assertEquals(1, interfaceRows.size());
+        assertEquals(COPY.get("policy.opGroup.authorization"),
+                interfaceRows.getJSONObject(0).getJSONObject("fields").getString("object"));
+        assertEquals(COPY.get("policy.access.read"),
+                interfaceRows.getJSONObject(0).getJSONObject("fields").getString("permission"));
 
         JSONArray businessRows = rolePanelSvc.effectiveAccess(VIEWER, "r-analyst", "businessData", null, COPY);
         assertEquals(1, businessRows.size());
@@ -761,13 +769,17 @@ class RoleAndUserGovernancePanelTest {
         assertEquals(1, reservedEntries.size());
         assertEquals("Workspace /workspace", reservedEntries.getJSONObject(0).getJSONObject("fields").getString("object"));
 
-        // 3. Admin role holds every management operation directly from the role (no policy ref).
+        // 3. Admin role holds every management function group directly from the role (no policy ref).
         JSONObject adminCounts = rolePanelSvc.effectiveAccessCounts(DOMAIN, "r-admin", COPY);
-        assertEquals(2L, adminCounts.getJSONObject("outputs").getLongValue("systemInterfaceCount"));
-        JSONArray adminOps = rolePanelSvc.effectiveAccess(VIEWER, "r-admin", "systemInterface", null, COPY);
-        assertEquals(2, adminOps.size());
-        assertEquals(1, adminOps.getJSONObject(0).getJSONObject("fields").getJSONArray("sources").size());
-        assertEquals("r-admin", adminOps.getJSONObject(0).getJSONObject("fields").getJSONArray("sources").getJSONObject(0).getString("primaryKey"));
+        assertEquals(1L, adminCounts.getJSONObject("outputs").getLongValue("systemInterfaceCount"));
+        JSONArray adminGroups = rolePanelSvc.effectiveAccess(VIEWER, "r-admin", "systemInterface", null, COPY);
+        assertEquals(1, adminGroups.size());
+        assertEquals(COPY.get("policy.opGroup.authorization"),
+                adminGroups.getJSONObject(0).getJSONObject("fields").getString("object"));
+        assertEquals(COPY.get("policy.access.readAndChange"),
+                adminGroups.getJSONObject(0).getJSONObject("fields").getString("permission"));
+        assertEquals(1, adminGroups.getJSONObject(0).getJSONObject("fields").getJSONArray("sources").size());
+        assertEquals("r-admin", adminGroups.getJSONObject(0).getJSONObject("fields").getJSONArray("sources").getJSONObject(0).getString("primaryKey"));
 
         // 4. Member delegates to the exact same owner, combining regular + reserved roles.
         SysUser alice = user("u-alice", "alice", "Alice");
@@ -785,18 +797,64 @@ class RoleAndUserGovernancePanelTest {
         when(userPermissionSvc.getEffectivePermissionView("u-alice", DOMAIN)).thenReturn(effectiveView);
         when(authorizationPolicies.subjectAttribution(DOMAIN, "u-alice")).thenReturn(
                 new AuthorizationTypes.SubjectAttribution(false, List.of(
-                        new AuthorizationTypes.PolicyAttribution("p-obj", List.of("r-analyst"), Set.of(), List.of(entryGrant, panelGrant)),
-                        new AuthorizationTypes.PolicyAttribution("p-member-default", List.of("r-member"), Set.of(), List.of(memberEntryGrant)))));
+                        new AuthorizationTypes.PolicyAttribution("p-obj", List.of("r-analyst"), Map.of(), List.of(entryGrant, panelGrant)),
+                        new AuthorizationTypes.PolicyAttribution("p-member-default", List.of("r-member"), Map.of(), List.of(memberEntryGrant)))));
 
         JSONObject memberCounts = userPanelSvc.effectiveAccessCounts(DOMAIN, "u-alice", COPY);
         assertEquals(2L, memberCounts.getJSONObject("outputs").getLongValue("entryCount"));
-        assertEquals(1L, memberCounts.getJSONObject("outputs").getLongValue("productObjectCount"));
+        assertEquals(1L, memberCounts.getJSONObject("outputs").getLongValue("objectCount"));
         assertEquals(1L, memberCounts.getJSONObject("outputs").getLongValue("businessDataCount"));
         assertEquals(1L, memberCounts.getJSONObject("outputs").getLongValue("workflowStepCount"));
         assertEquals(5L, memberCounts.getJSONObject("outputs").getLongValue("totalCount"));
 
         JSONArray memberEntries = userPanelSvc.effectiveAccess(VIEWER, "u-alice", "entry", null, COPY);
         assertEquals(2, memberEntries.size());
+        // Reserved domain-member policy source renders as localized domain-wide label.
+        JSONArray memberObjects = userPanelSvc.effectiveAccess(VIEWER, "u-alice", "object",
+                JSONObject.of("panels", List.of(
+                        Map.of("id", "panel-authored", "label", "My Panel", "ownerId", "u-alice"),
+                        Map.of("id", "panel-builtin", "label", "Builtin Panel", "fixedDistribution", true))),
+                COPY);
+        assertTrue(memberObjects.stream().anyMatch(row -> {
+            var fields = ((JSONObject) row).getJSONObject("fields");
+            return fields.getString("object").contains("My Panel")
+                    && fields.getJSONArray("sources").contains(COPY.get("objectPerm.author"));
+        }));
+        assertTrue(memberObjects.stream().anyMatch(row -> {
+            var fields = ((JSONObject) row).getJSONObject("fields");
+            return fields.getString("object").contains("Builtin Panel")
+                    && fields.getString("permission").equals(COPY.get("objectPerm.platformBuiltinLevel"))
+                    && fields.getJSONArray("sources").contains(COPY.get("objectPerm.platformBuiltin"));
+        }));
+
+        // 5. Legacy TRIGGER/VIEW rows are ignored in role & member counts/rows, and member effective access
+        //    drops org-scoped ACTION/EXECUTE when the member has no applicable organization roots.
+        var legacyTriggerView = new AuthorizationTypes.ObjectGrant(
+                "p-obj", new AuthorizationTypes.ObjectTarget(DOMAIN, AuthorizationTypes.Kind.TRIGGER, "tr-legacy"),
+                AuthorizationTypes.Verb.VIEW, null);
+        var orgActionGrant = new AuthorizationTypes.ObjectGrant(
+                "p-obj", new AuthorizationTypes.ObjectTarget(DOMAIN, AuthorizationTypes.Kind.ACTION, "act-org"),
+                AuthorizationTypes.Verb.EXECUTE,
+                new io.ontomato.dataengine.bean.workflow.GrantScope(
+                        io.ontomato.dataengine.bean.workflow.GrantScope.Kind.self_organization, "Order", "dept"));
+        when(authorizationPolicies.subjectAttribution(DOMAIN, "u-alice")).thenReturn(
+                new AuthorizationTypes.SubjectAttribution(false, List.of(
+                        new AuthorizationTypes.PolicyAttribution("p-obj", List.of("r-analyst"), Map.of(),
+                                List.of(entryGrant, panelGrant, legacyTriggerView, orgActionGrant)),
+                        new AuthorizationTypes.PolicyAttribution("p-member-default", List.of("r-member"), Map.of(),
+                                List.of(memberEntryGrant)))));
+        when(objectPermissionService.resolveMemberSubject(DOMAIN, "u-alice")).thenReturn(
+                new SubjectContext(
+                        new VerifiedIdentity(DOMAIN, "u-alice", CredentialLimit.UNRESTRICTED),
+                        new AuthorizationTypes.RoleResolution(
+                                Set.of("r-analyst"), Set.of("r-analyst"), List.of(), Set.of(), Map.of(), false),
+                        Map.of(), Set.of(), Set.of()));
+        when(objectPermissionService.isActionScopeApplicable(any(), any(), any(), eq(orgActionGrant.scope()))).thenReturn(false);
+
+        JSONObject memberCountsAfter = userPanelSvc.effectiveAccessCounts(DOMAIN, "u-alice", COPY);
+        assertEquals(1L, memberCountsAfter.getJSONObject("outputs").getLongValue("objectCount"));
+        JSONArray memberObjectsAfter = userPanelSvc.effectiveAccess(VIEWER, "u-alice", "object", null, COPY);
+        assertEquals(1, memberObjectsAfter.size());
     }
 
     private static JSONObject fieldByPath(JSONArray fields, String path) {

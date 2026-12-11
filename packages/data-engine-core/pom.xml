@@ -128,7 +128,7 @@
     <build><resources>
         <resource><directory>src/main/resources</directory></resource>
         <resource><directory>../contracts/src</directory><includes><include>service-logging-format.json</include><include>service-logging-fixtures.json</include></includes></resource>
-        <resource><directory>../contracts/src</directory><targetPath>ontology-contracts</targetPath><includes><include>agent-artifact-markdown-prompt.json</include><include>agent-visibility-prompt.json</include><include>query-subgraph.schema.json</include><include>authoring.java.schema.json</include></includes></resource>
+        <resource><directory>../contracts/src</directory><targetPath>ontology-contracts</targetPath><includes><include>agent-artifact-markdown-prompt.json</include><include>agent-visibility-prompt.json</include><include>query-subgraph.schema.json</include><include>authoring.java.schema.json</include><include>trigger-operation-schemas.json</include></includes></resource>
         <resource><directory>../contracts/src</directory><targetPath>ontology-contracts</targetPath><includes><include>workbench-management-operations.json</include><include>fixed-product-access.json</include></includes></resource>
         <resource><directory>../contracts/src</directory><targetPath>ontology-contracts</targetPath><includes><include>model-reasoning-levels.json</include></includes></resource>
         <resource><directory>../contracts</directory><targetPath>ontology-contracts</targetPath><includes><include>query-subgraph.md</include><include>function-package.md</include><include>examples/query-subgraphs.json</include></includes></resource>
@@ -137,6 +137,15 @@
         <configuration><annotationProcessorPaths combine.children="append"><path>
             <groupId>org.apache.logging.log4j</groupId><artifactId>log4j-core</artifactId><version>${log4j2.version}</version>
         </path></annotationProcessorPaths></configuration>
+    </plugin>
+    <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+            <additionalClasspathElements>
+                <additionalClasspathElement>${project.basedir}/../contracts/resources</additionalClasspathElement>
+            </additionalClasspathElements>
+        </configuration>
     </plugin>
     <plugin>
         <groupId>org.codehaus.mojo</groupId>
@@ -159,6 +168,9 @@
                 <id>export-panel-operation-catalog</id>
                 <configuration>
                     <mainClass>io.ontomato.dataengine.paneloperations.PanelOperationCatalog</mainClass>
+                    <additionalClasspathElements>
+                        <additionalClasspathElement>${project.basedir}/../contracts/resources</additionalClasspathElement>
+                    </additionalClasspathElements>
                     <arguments>
                         <argument>export</argument>
                         <argument>${panel-operation-catalog}</argument>
@@ -195,6 +207,9 @@
                                 <goals><goal>java</goal></goals>
                                 <configuration>
                                     <mainClass>io.ontomato.dataengine.paneloperations.PanelOperationCatalog</mainClass>
+                                    <additionalClasspathElements>
+                                        <additionalClasspathElement>${project.basedir}/../contracts/resources</additionalClasspathElement>
+                                    </additionalClasspathElements>
                                     <arguments>
                                         <argument>check</argument>
                                         <argument>${panel-operation-catalog}</argument>

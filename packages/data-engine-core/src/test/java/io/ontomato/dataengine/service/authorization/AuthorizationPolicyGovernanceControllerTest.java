@@ -24,6 +24,8 @@ import io.ontomato.dataengine.config.ManagementEndpointConfig;
 import io.ontomato.dataengine.controller.AuthorizationPolicyGovernanceController;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.ActionDao;
+import io.ontomato.dataengine.dao.FunctionDao;
+import io.ontomato.dataengine.dao.MetricViewDao;
 import io.ontomato.dataengine.dao.WorkflowDao;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
 import io.ontomato.dataengine.schedules.TaskStore;
@@ -65,6 +67,8 @@ class AuthorizationPolicyGovernanceControllerTest {
     private final WorkflowDao workflows = mock(WorkflowDao.class);
     private final TaskStore triggers = mock(TaskStore.class);
     private final ActionDao actions = mock(ActionDao.class);
+    private final MetricViewDao metrics = mock(MetricViewDao.class);
+    private final FunctionDao functions = mock(FunctionDao.class);
     private final AdminService admin = mock(AdminService.class);
     private final User user = mock(User.class);
     private MockMvc http;
@@ -80,7 +84,7 @@ class AuthorizationPolicyGovernanceControllerTest {
         authorization = new AuthorizationService(subjects, store, operations, grants, mock(UserPermissionSvc.class));
         policies = new AuthorizationPolicies(store, operations, authorization, actions, admin, null, null, null);
         var inspector = new AuthorizationAccessInspector(authorization, store, policies, workflows, grants, actions);
-        entryRoots = new PolicyEntryRoots(authorization, policies, inspector, catalog, store, actions);
+        entryRoots = new PolicyEntryRoots(authorization, policies, inspector, catalog, store, actions, metrics, functions);
         controller = new AuthorizationPolicyGovernanceController(new WorkbenchServiceAuthentication("workbench"),
                 identity, authorization, policies, inspector, catalog, store, entryRoots, workflows, triggers);
         var beans = new DefaultListableBeanFactory();
@@ -155,10 +159,19 @@ class AuthorizationPolicyGovernanceControllerTest {
         var visibleRole = new PolicyRef("reader", "object", PolicyKind.OBJECT);
         when(store.domainRolePolicies("domain")).thenReturn(List.of(visibleRole,
                 new PolicyRef("other", "hidden", PolicyKind.OBJECT)));
-        assertEquals(new AuthorizationPolicyGovernanceController.ProductGraphAuthorization(List.of(visibleRole), List.of(entry), List.of(
-                new AuthorizationPolicyGovernanceController.ProductGraphGrant("object", Kind.APPLICATION, "app", Verb.EDIT),
-                new AuthorizationPolicyGovernanceController.ProductGraphGrant("object", Kind.ENTRY, "app/main", Verb.ENTER))),
-                controller.productGraphAuthorization(subject, candidates));
+        when(store.domainPolicy("domain")).thenReturn(new PolicyRef("member", "default", PolicyKind.OBJECT));
+        when(store.domainObjectPolicyNames("domain")).thenReturn(Map.of("object", "Object Policy"));
+        when(store.domainRoleNames("domain")).thenReturn(Map.of("reader", "Reader Role"));
+        var graph = controller.productGraphAuthorization(subject, candidates);
+        assertEquals("default", graph.domainPolicyId());
+        assertEquals(Map.of("object", "Object Policy"), graph.policyNames());
+        assertEquals(Map.of("reader", "Reader Role"), graph.roleNames());
+        assertEquals(List.of(visibleRole), graph.rolePolicies());
+        assertEquals(List.of(entry), graph.entries());
+        assertEquals(List.of(
+                new AuthorizationPolicyGovernanceController.ProductGraphGrant("object", Kind.APPLICATION, "app", Verb.EDIT, "Edit"),
+                new AuthorizationPolicyGovernanceController.ProductGraphGrant("object", Kind.ENTRY, "app/main", Verb.ENTER, "Enter")),
+                graph.policyGrants());
         verifyNoInteractions(identity, catalog);
     }
 
@@ -194,21 +207,11 @@ class AuthorizationPolicyGovernanceControllerTest {
     void passesTheRequestLocaleToPolicyBusinessRulesAndAccessInspection() throws Exception {
         permissions(true, true);
         var french = GovernancePanelCopy.of("fr");
-        var pending = new PendingGrant(7, "publication", "change", "author", ENTRY, grant(ACTION, Verb.EXECUTE, SELF));
-        when(store.pendingGrant("domain", "selected", 7)).thenReturn(pending);
-        String resolution = """
-                {"policyId":"selected","resolutions":[{"id":7,"confirm":true,"scope":{"kind":"all"}}]}
-                """;
 
-        http.perform(rpc("pending:resolve", resolution).header(ControllerConst.LANG_HEADER_KEY, "fr"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value(400))
-                .andExpect(jsonPath("$.message").value(french.get("panels.governance.policy.error.pendingScopeMismatch")));
         http.perform(rpc("access:inspect", "{}").header(ControllerConst.LANG_HEADER_KEY, "fr"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400))
                 .andExpect(jsonPath("$.message").value(french.get("panels.governance.policy.error.inspectSubjectAndEntryRequired")));
-        verify(store, never()).resolvePendingGrant(any(), any(), anyLong(), anyBoolean(), any());
     }
 
     @Test
@@ -329,8 +332,8 @@ class AuthorizationPolicyGovernanceControllerTest {
         var grant = new ObjectGrant("selected", target, Verb.EXECUTE, scope);
         policies.validateRestoredObjectGrant(grant, PolicyTypes.OBJECT);
         assertThrows(ResponseStatusException.class, () -> policies.validateRestoredObjectGrant(grant, PolicyTypes.BUSINESS_DATA));
-        assertThrows(ResponseStatusException.class, () -> policies.validateRestoredManagementOperation(AuthorizationPolicies.READ, PolicyTypes.BUSINESS_DATA));
-        assertThrows(IllegalArgumentException.class, () -> policies.validateRestoredManagementOperation("unregistered", PolicyTypes.MANAGEMENT));
+        assertThrows(ResponseStatusException.class, () -> policies.validateRestoredManagementGroup("authorization", "READ", PolicyTypes.BUSINESS_DATA));
+        assertThrows(IllegalArgumentException.class, () -> policies.validateRestoredManagementGroup("unregistered", "READ", PolicyTypes.MANAGEMENT));
         for (Kind kind : List.of(Kind.PANEL, Kind.SKILL)) {
             var invalid = new ObjectGrant("selected", new ObjectTarget(domain, kind, "unapproved"), Verb.VIEW, null);
             assertThrows(ResponseStatusException.class, () -> policies.validateRestoredObjectGrant(invalid, PolicyTypes.OBJECT));
@@ -370,61 +373,6 @@ class AuthorizationPolicyGovernanceControllerTest {
         verify(store).grantObject(grant(ENTRY, Verb.ENTER, null));
         verify(store).grantObject(grant(ACTION, Verb.EXECUTE, SELF));
         verify(store).grantObject(grant(new ObjectTarget("domain", Kind.ACTION, "approve-all"), Verb.EXECUTE, GrantScope.ALL));
-    }
-
-    @Test
-    void revokesEntriesAndAcceptedObjectsAtomically() throws Exception {
-        var body = """
-                {"policyId":"selected","entryIds":["app/main"],"acceptedObjects":[
-                  {"kind":"PANEL","id":"panel-1","verb":"USE","scope":null}]}
-                """;
-        http.perform(rpc("entries:revoke", body)).andExpect(status().isForbidden());
-        verify(store, never()).revokeObject(any());
-
-        permissions(true, true);
-        http.perform(rpc("entries:revoke", body)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.revokedEntryCount").value(1))
-                .andExpect(jsonPath("$.revokedObjectCount").value(1));
-        verify(store).revokeObject(grant(ENTRY, Verb.ENTER, null));
-        verify(store).revokeObject(grant(new ObjectTarget("domain", Kind.PANEL, "panel-1"), Verb.USE, null));
-    }
-
-    @Test
-    void listsPendingForReadersAndRequiresChangeToConfirmOrIgnore() throws Exception {
-        permissions(true, false);
-        var pending = new PendingGrant(7, "publication", "change", "author", ENTRY, grant(ACTION, Verb.EXECUTE, null));
-        var agent = new ObjectTarget("domain", Kind.AGENT, "agent");
-        var firstPublication = new PendingGrant(8, "first-publication", "agent", "author", null, grant(agent, Verb.USE, null));
-        when(store.pendingGrants("domain", "selected")).thenReturn(List.of(pending, firstPublication));
-        when(store.policyRoleIds("domain", "selected")).thenReturn(Set.of("reviewer"));
-        when(store.pendingGrant("domain", "selected", 7)).thenReturn(pending);
-        when(actions.queryById("approve")).thenReturn(new Object[]{action("approve", Action.STATUS_PUBLISHED), null});
-        when(admin.getJSONRule("domain")).thenReturn(Map.of("classDef",
-                List.of(Map.of("className", "Order", "attrs", List.of(Map.of("name", "assignee"))))));
-
-        http.perform(rpc("pending:list", "{\"policyId\":\"selected\"}")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.canManage").value(false))
-                .andExpect(jsonPath("$.targetPolicyRoleIds[0]").value("reviewer"))
-                .andExpect(jsonPath("$.items[0].entryId").value("app/main"))
-                .andExpect(jsonPath("$.items[0].targetId").value("approve"))
-                .andExpect(jsonPath("$.items[0].source").value("publication"))
-                .andExpect(jsonPath("$.items[1].entryId").value(nullValue()));
-
-        var resolutions = """
-                {"policyId":"selected","resolutions":[
-                 {"id":7,"confirm":true,"scope":{"kind":"assigned_to_self","className":"Order","field":"assignee"}},
-                 {"id":8,"confirm":false}]}
-                """;
-        http.perform(rpc("pending:resolve", resolutions)).andExpect(status().isForbidden());
-        permissions(true, true);
-        http.perform(rpc("pending:resolve", resolutions.replace(",\"confirm\":false", "")))
-                .andExpect(status().isBadRequest());
-        verify(store, never()).resolvePendingGrant(any(), any(), anyLong(), anyBoolean(), any());
-
-        http.perform(rpc("pending:resolve", resolutions)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.resolvedCount").value(2));
-        verify(store).resolvePendingGrant("domain", "selected", 7, true, SELF);
-        verify(store).resolvePendingGrant("domain", "selected", 8, false, null);
     }
 
     @Test
@@ -503,7 +451,8 @@ class AuthorizationPolicyGovernanceControllerTest {
         var bean = (WorkbenchPanelRead) ReflectionTestUtils.invokeMethod(controller, "ontologyPolicyEntryGrants");
         var policyType = "platform:PermissionPolicy";
         var appType = "platform:Application";
-        var point = new AuthorizationPolicyGovernanceController.PolicyGrantFact("selected", Kind.ENTRY, "app/main", Verb.ENTER, null);
+        var point = new AuthorizationPolicyGovernanceController.PolicyGrantFact(
+                "selected", Kind.ENTRY, "app/main", Verb.ENTER, null, "Enter", null);
         when(store.policyEntryGrants("domain", "selected")).thenReturn(List.of(grant(ENTRY, Verb.ENTER, null)));
         when(store.applicationEntryGrants("domain", "app")).thenReturn(List.of(grant(ENTRY, Verb.ENTER, null)));
         assertEquals(List.of(point), bean.handler().read(subject, Map.of("className", policyType, "primaryKey", "selected",
@@ -517,8 +466,9 @@ class AuthorizationPolicyGovernanceControllerTest {
         var actionType = "platform:Action";
         var actionGrants = List.of(grant(ACTION, Verb.EDIT, null), grant(ACTION, Verb.EXECUTE, SELF));
         var actionFacts = List.of(
-                new AuthorizationPolicyGovernanceController.PolicyGrantFact("selected", Kind.ACTION, "approve", Verb.EDIT, null),
-                new AuthorizationPolicyGovernanceController.PolicyGrantFact("selected", Kind.ACTION, "approve", Verb.EXECUTE, SELF));
+                new AuthorizationPolicyGovernanceController.PolicyGrantFact("selected", Kind.ACTION, "approve", Verb.EDIT, null, "Edit", null),
+                new AuthorizationPolicyGovernanceController.PolicyGrantFact("selected", Kind.ACTION, "approve", Verb.EXECUTE, SELF,
+                        "Execute (Assigned to self (Order.assignee))", "Assigned to self (Order.assignee)"));
         when(store.policyActionGrants("domain", "selected")).thenReturn(actionGrants);
         when(store.actionPolicyGrants("domain", "approve")).thenReturn(actionGrants);
         assertEquals(actionFacts, actionsRead.handler().read(subject, Map.of("className", policyType, "primaryKey", "selected",
@@ -535,10 +485,10 @@ class AuthorizationPolicyGovernanceControllerTest {
         when(subjects.resolveRoles("domain", "operator")).thenReturn(roles(Set.of("operator-role")));
         when(store.policies("domain", Set.of("operator-role")))
                 .thenReturn(List.of(new PolicyRef("operator-role", "operator-policy", PolicyKind.MANAGEMENT)));
-        var operations = new java.util.HashSet<String>();
-        if (read) operations.add(AuthorizationPolicies.READ);
-        if (change) operations.add(AuthorizationPolicies.CHANGE);
-        when(store.managementOperations("domain", Set.of("operator-policy"))).thenReturn(operations);
+        Map<String, ManagementOperations.Access> groups = change
+                ? Map.of("authorization", ManagementOperations.Access.CHANGE)
+                : read ? Map.of("authorization", ManagementOperations.Access.READ) : Map.of();
+        when(store.managementGroups("domain", Set.of("operator-policy"))).thenReturn(groups);
     }
 
     private static RoleResolution roles(Set<String> ids) {

@@ -8,10 +8,10 @@ import { pilotPageKey, platformPageAccessKey, provideUnsavedChanges } from "@ont
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import { panelAddress, panelAddressState } from "@ontomato/contracts/panel-host";
 import type { ApplicationPanelUse } from "@ontomato/contracts/product-panels";
-import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
-import { BusinessWorkbench } from "@ontomato/workbench-ui/features/workbench";
+import { installWorkbenchI18n, workbenchI18n } from "@ontomato/platform-core/i18n";
+import { BusinessWorkbench } from "@ontomato/platform-web/features/workbench";
 import { pilotPageResolver } from "../pilot-pages";
-import { displayOf } from "../../../workbench-ui/src/features/workbench/__tests__/shell";
+import { displayOf } from "../features/workbench/__tests__/shell";
 
 /*
  * A panel application's page beside the conversation (overall design 3.4, "the same PanelHost full, beside a
@@ -35,17 +35,6 @@ const uses: ApplicationPanelUse[] = [
     pageKey: "panels-trial-a-tasks",
   },
 ];
-vi.mock("../panel-host", () => ({
-  // Java's resolve-entry, answered from the test's use relations: the one at the asked address, with the menu.
-  resolveApplicationEntry: async ({ path }: { path: string }) => {
-    const use = uses.find((candidate) => candidate.path.replace(/^#/, "") === path || candidate.path === path);
-    if (!use) throw new Error(`No entry at ${path}`);
-    return { applicationId: path.split("/")[2], use, menu: { singleEntry: uses.length <= 1, groups: [], panelUses: uses } };
-  },
-  platformPanelHost: (_applicationId: string, use: ApplicationPanelUse) => ({ use }),
-  onPanelReadDenied: () => () => {},
-}));
-
 /** Every panel instance mounted, with the state it opened at. */
 const instances: { initial: Record<string, unknown>; report: () => void; dirty: (value: boolean) => void }[] = [];
 /** A frame that has not reported yet: it mounts, and says what it shows only when this is called. */
@@ -57,8 +46,16 @@ const contextOf = (address: string, primaryKey: string | null) => ({
   selection: primaryKey ? [{ kind: SCHEDULED_TASK, id: primaryKey, label: `Task ${primaryKey}` }] : [],
 });
 
-vi.mock("@ontomato/platform-shell", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@ontomato/platform-shell")>()),
+vi.mock("@ontomato/panel-runtime", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@ontomato/panel-runtime")>()),
+  // Java's resolve-entry, answered from the test's use relations: the one at the asked address, with the menu.
+  resolveApplicationEntry: async ({ path }: { path: string }) => {
+    const use = uses.find((candidate) => candidate.path.replace(/^#/, "") === path || candidate.path === path);
+    if (!use) throw new Error(`No entry at ${path}`);
+    return { applicationId: path.split("/")[2], use, menu: { singleEntry: uses.length <= 1, groups: [], panelUses: uses } };
+  },
+  platformPanelHost: (_applicationId: string, use: ApplicationPanelUse) => ({ use }),
+  onPanelReadDenied: () => () => {},
   // Stands in for the frame: it reports what the reader looks at, and a selection as the address it is now at.
   PanelHost: defineComponent({
     props: { port: Object, address: String, initial: { type: Object, default: () => ({}) }, labels: Object },
@@ -88,9 +85,9 @@ vi.mock("@ontomato/agent-shell-ui", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@ontomato/agent-shell-ui")>()),
   useSessionRunFeed: () => {},
 }));
-vi.mock("../../../workbench-ui/src/features/workbench/api", () => ({ getWorkbenchAppearance: async () => null }));
-vi.mock("../../../workbench-ui/src/features/workbench/assistant-host", async () => {
-  const { assistantHostDouble } = await import("../../../workbench-ui/src/features/workbench/__tests__/host-double");
+vi.mock("../features/workbench/api", () => ({ getWorkbenchAppearance: async () => null }));
+vi.mock("@ontomato/platform-core/assistant-host", async () => {
+  const { assistantHostDouble } = await import("../features/workbench/__tests__/host-double");
   return {
     createAssistantClient: () => assistantHostDouble({ agents: [agent] }),
     createAssistantFeedback: () => undefined,

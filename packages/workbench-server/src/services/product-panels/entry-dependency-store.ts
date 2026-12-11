@@ -1,4 +1,4 @@
-import type { BoundPanelRoot, EntryDependency, EntryDependencyChangeRequest } from "@ontomato/contracts/entry-dependencies";
+import type { BoundPanelRoot, EntryDependency } from "@ontomato/contracts/entry-dependencies";
 import { isBuiltinProductId } from "@ontomato/contracts/product-record-id";
 import type { PoolClient } from "pg";
 import { qualifiedTable as t } from "../../infrastructure/postgres";
@@ -10,16 +10,8 @@ const boundTable = () => t("product_bound_entry_panel_dependencies");
 type QueryClient = Pick<PoolClient, "query">;
 export type DependencyMap = Map<string, CompiledEntryDependencies>;
 export const emptyEntryDependencies: CompiledEntryDependencies = { dependencies: [] };
-type Change = { panelId: string; before: EntryDependency[]; after: EntryDependency[] };
 type BoundInputRoot = Pick<BoundPanelRoot, "panelId" | "inputs">;
 type BoundEntryDependencies = BoundInputRoot & { entryId: string } & CompiledEntryDependencies;
-type BoundChange = BoundInputRoot & Change & { entryId: string };
-export type EntryDependencyPublication = {
-  source: Omit<EntryDependencyChangeRequest["source"], "sequence"> & { id: string };
-  panels: Change[];
-  boundPanels?: BoundChange[];
-  detail?: { before: string | null; after: string | null };
-};
 
 export function sameDependencies(before: EntryDependency[], after: EntryDependency[]): boolean {
   return before.length === after.length && before.every((item, index) => dependencyKey(item) === dependencyKey(after[index]));
@@ -27,10 +19,6 @@ export function sameDependencies(before: EntryDependency[], after: EntryDependen
 
 function changed(before: CompiledEntryDependencies, after: CompiledEntryDependencies) {
   return !sameDependencies(before.dependencies, after.dependencies);
-}
-
-function change(panelId: string, before: CompiledEntryDependencies, after: CompiledEntryDependencies): Change {
-  return { panelId, before: before.dependencies, after: after.dependencies };
 }
 
 function saveDependencies(client: QueryClient, domainId: string, panelId: string, facts: CompiledEntryDependencies) {
@@ -42,7 +30,9 @@ function saveDependencies(client: QueryClient, domainId: string, panelId: string
 export async function readCompiledPanelDependencies(client: QueryClient, domainId: string, panelIds: string[]): Promise<DependencyMap> {
   if (!panelIds.length) return new Map();
   const { rows } = await client.query<{ panel_id: string } & CompiledEntryDependencies>(
-    `SELECT panel_id,dependencies FROM ${table()} WHERE domain_id IN ($1,'') AND panel_id=ANY($2::text[])`, [domainId, panelIds],
+    `SELECT panel_id,dependencies FROM ${table()}
+     WHERE domain_id IN ($1,'') AND panel_id=ANY($2::text[])
+     ORDER BY CASE WHEN domain_id='' THEN 1 ELSE 0 END ASC`, [domainId, panelIds],
   );
   return new Map(rows.map(({ panel_id, ...facts }) => [panel_id, facts]));
 }
@@ -56,7 +46,8 @@ export async function readBoundEntryDependencies(client: QueryClient, domainId: 
   if (!entryIds.length) return new Map<string, BoundEntryDependencies>();
   const { rows } = await client.query<BoundEntryDependencies>(
     `SELECT entry_id AS "entryId",panel_id AS "panelId",inputs,dependencies FROM ${boundTable()}
-     WHERE domain_id=$1 AND entry_id=ANY($2::text[])`, [domainId, entryIds],
+     WHERE domain_id IN ($1,'') AND entry_id=ANY($2::text[])
+     ORDER BY CASE WHEN domain_id='' THEN 1 ELSE 0 END ASC`, [domainId, entryIds],
   );
   return new Map(rows.map(row => [row.entryId, row]));
 }
@@ -74,13 +65,8 @@ export async function deleteBoundEntryDependencies(client: QueryClient, domainId
   await client.query(`DELETE FROM ${boundTable()} WHERE domain_id=$1 AND entry_id=$2`, [domainId, entryId]);
 }
 
-export async function queueDependencyPublication(client: QueryClient, domainId: string, change: EntryDependencyPublication) {
-  await client.query(`INSERT INTO ${t("product_publication_outbox")} (domain_id,dependency_change) VALUES ($1,$2::jsonb)`,
-  [domainId, JSON.stringify(change)]);
-}
-
 export async function updatePanelDependencies(
-  client: PoolClient, domainId: string, actorId: string, kind: CurrentProductKind, id: string,
+  client: PoolClient, domainId: string, kind: CurrentProductKind, id: string,
 ) {
   const reference = { objectType: kind === "panel" ? "PANEL" : "PROJECTION", objectKey: id };
   const match = JSON.stringify([reference]);
@@ -95,40 +81,24 @@ export async function updatePanelDependencies(
   const previous = new Map(rows.map(({ panel_id, ...facts }) => [panel_id, facts]));
   if (kind === "panel" && !previous.has(id)) previous.set(id, emptyEntryDependencies);
   const compile = entryDependencyCompiler(client, domainId);
-  const panels: Change[] = [];
   for (const [panelId, before] of previous) {
     const after = await compile(panelId);
     if (!changed(before, after)) continue;
     await saveDependencies(client, domainId, panelId, after);
-    panels.push(change(panelId, before, after));
   }
-  const boundPanels: BoundChange[] = [];
   for (const { entryId, panelId, inputs, ...before } of boundRows) {
     const after = await compile(panelId, inputs);
     if (!changed(before, after)) continue;
     await saveBoundEntryDependencies(client, domainId, entryId, { panelId, inputs }, after);
-    boundPanels.push({ entryId, inputs, ...change(panelId, before, after) });
-  }
-  if (panels.length || boundPanels.length) {
-    await queueDependencyPublication(client, domainId, { source: { kind: "panel", id, actorId }, panels, boundPanels });
   }
 }
 
-export async function removePanelDependencies(client: PoolClient, domainId: string, actorId: string, panelId: string) {
-  const { rows } = await client.query<CompiledEntryDependencies>(
-    `DELETE FROM ${table()} WHERE domain_id=$1 AND panel_id=$2 RETURNING dependencies`, [domainId, panelId],
-  );
-  const { rows: boundRows } = await client.query<BoundEntryDependencies>(
-    `DELETE FROM ${boundTable()} WHERE domain_id=$1 AND dependencies @> $2::jsonb
-     RETURNING entry_id AS "entryId",panel_id AS "panelId",inputs,dependencies`,
+export async function removePanelDependencies(client: PoolClient, domainId: string, panelId: string) {
+  await client.query(`DELETE FROM ${table()} WHERE domain_id=$1 AND panel_id=$2`, [domainId, panelId]);
+  await client.query(
+    `DELETE FROM ${boundTable()} WHERE domain_id=$1 AND dependencies @> $2::jsonb`,
     [domainId, JSON.stringify([{ objectType: "PANEL", objectKey: panelId }])],
   );
-  if (rows.length || boundRows.length) await queueDependencyPublication(client, domainId, {
-    source: { kind: "panel", id: panelId, actorId },
-    panels: rows.map(before => change(panelId, before, emptyEntryDependencies)),
-    boundPanels: boundRows.map(({ entryId, panelId, inputs, ...before }) =>
-      ({ entryId, inputs, ...change(panelId, before, emptyEntryDependencies) })),
-  });
 }
 
 export async function compileRegisteredPanelRoots(client: PoolClient, domainId: string | null, panelIds: Iterable<string>) {

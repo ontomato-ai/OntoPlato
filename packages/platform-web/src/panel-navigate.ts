@@ -2,7 +2,8 @@ import { nextTick } from "vue";
 import { ElMessage } from "element-plus";
 import type { Router } from "vue-router";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
-import { workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
+import { PanelNavigationRefused } from "@ontomato/apps-sdk/direct";
 import { readAndServePanelEntries, servePanelEntries } from "./panel-entries";
 
 type ApplicationAddressOpener = (address: string, options: { beside: boolean }) => boolean;
@@ -22,10 +23,11 @@ export function installPanelApplicationOpener(opener: ApplicationAddressOpener |
 
 /**
  * Where a panel's code goes when it asks to open an address (big main's ruling, 2026-11-21): a page of the platform,
- * opened by the router at the panel's own address, or by the conversation's display (`beside`) when the panel is shown
- * beside a conversation. An address the platform has no page for — none exists, or the reader's edition does not
- * register it — moves nothing: the reader is told on the page, and the call is refused with the same reason. Without
- * this, such an address landed on the start page, or nothing happened at all.
+ * opened by the router at the panel's own address, or by the conversation (`beside`) when the panel is shown beside a
+ * conversation — its display for a page it shows beside itself, the router for any other address, such as a
+ * conversation entry with a session. An address the platform has no page for — none exists, or the reader's edition
+ * does not register it — moves nothing: the reader is told on the page, and the call is refused with the same reason.
+ * Without this, such an address landed on the start page, or nothing happened at all.
  *
  * A page that opened and then refuses the reader says so itself, as it does for any address. The reader keeping a page
  * with unsaved changes is the reader's own choice, and nothing is said.
@@ -41,7 +43,7 @@ export function panelNavigator(router: Router, beside?: (address: string) => voi
     // Asked before the owning application's entry table was read: load it once, and only then call the address absent.
     const opened = !served() ? await readAndServePanelEntries(router, address) : null;
     if (!served()) {
-      const reason = new Error(workbenchI18n().global.t("platform.panelAddressUnavailable", { address }));
+      const reason = new PanelNavigationRefused(workbenchI18n().global.t("platform.panelAddressUnavailable", { address }));
       ElMessage.error(reason.message);
       throw reason;
     }

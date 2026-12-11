@@ -1,42 +1,63 @@
 import type { ProductPanelCatalogQuery, ProductProjectionCatalogQuery } from "@ontomato/contracts/product-catalog-query";
 import { z } from "zod";
-import type { PoolClient } from "pg";
 import { panelPlacementSchema } from "@ontomato/contracts/panel-manifest";
-import { METRIC_VIEW } from "@ontomato/contracts/platform-object-types";
 import {
-  platformLayerOfObjectType, platformOperationsOwnedByType, productCurrentIdParamsSchema,
+  productCurrentIdParamsSchema,
   productPanelSchema, productPanelInputSchema, productProjectionInputSchema, projectionBoundObjectTypes,
   type ProductCatalogQuery, type ProductPanel, type ProductPanelUsedBy, type ProductProjectionUsedBy, type ProductVisibility,
 } from "@ontomato/contracts/product-panels";
+import { isBuiltinProductId } from "@ontomato/contracts/product-record-id";
 import {
-  currentProductColumns, currentProductRecord, currentProductRows, currentProductTables, findCurrentProduct, findCurrentProducts,
-  type CurrentProductKind, type CurrentProductRow,
+  currentProductRecord,
+  findCurrentProduct,
+  findCurrentProducts,
+  listCurrentProductRows,
+  toGovernedKind,
+  type CurrentProductKind,
+  type CurrentProductRow,
 } from "../../infrastructure/product-current";
-import { getPostgresPool, qualifiedTable as t } from "../../infrastructure/postgres";
+import {
+  deleteStoredProduct,
+  parseProductStorageConflict,
+  readStoredProductUsedBy,
+} from "../../infrastructure/product-storage-client";
 import { transaction } from "../../infrastructure/postgres-transaction";
 import { lockProducts } from "../../infrastructure/product-write-lock";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { HttpError } from "../../utils/errors";
 import type { ProductOwner } from "../product-governance/service-authentication";
-import type { ChangeProductObjectGrant } from "@ontomato/contracts/object-policy-access";
 import {
-  changeProductObjectAccess, objectVisibilitySql, readProductObjectAccess, retireObject, setProductDomainUse,
-} from "../product-governance/authorization";
-import { currentDefinition, currentDefinitionAccess, currentProductVisibility, definitionVisibleInRange, readCurrentProductVisibility, type DefinitionVisibilityRange, type ProductUseRanges } from "./access";
+  currentDefinition,
+  currentDefinitionAccess,
+  currentProductVisibility,
+  definitionVisibleInRange,
+  listVisibleCurrentProducts,
+  readCurrentProductVisibility,
+  type CurrentProductVisibility,
+  type DefinitionVisibilityRange,
+  type ProductUseRanges,
+} from "./access";
 import { insertCurrentProduct, loadCurrentProduct, readPanelManagementAccess, requireCurrentProduct, requireOrdinaryProjection } from "./current";
 import { panelDefinitionProblem } from "./definition-diagnostics";
 import { closeDeletedDefinitionStreams, notifyProductDefinitionChanged } from "./definition-stream";
-import { findPanelUsers, panelReferenceDefinitionSchema, standaloneProjectionFilter } from "./references";
-import { panelsUsingProjection, panelUsers, productInUse, productInUseRefusal } from "./used-by";
+import { findPersonalPlacementPanelUsers, panelReferenceDefinitionSchema, standaloneProjectionFilter } from "./references";
+import {
+  panelsUsingProjection,
+  panelUsers,
+  presentStorageUsedByConflict,
+  productInUse,
+  productInUseRefusal,
+} from "./used-by";
 import { removePanelDependencies } from "./entry-dependency-store";
-import { deliverEntryDependencyPublications } from "./entry-dependency-publication";
 
 const cursorSchema = z.discriminatedUnion("sort", [
   z.object({ sort: z.literal("name"), key: z.string().nullable(), id: productCurrentIdParamsSchema.shape.id }).strict(),
   z.object({ sort: z.literal("updated"), key: z.string().datetime({ offset: true }), id: productCurrentIdParamsSchema.shape.id }).strict(),
 ]);
 
-function readCursor(input: ProductCatalogQuery) {
+type ParsedCursor = z.infer<typeof cursorSchema>;
+
+function readCursor(input: ProductCatalogQuery): ParsedCursor | null {
   if (input.cursor === undefined) return null;
   try {
     const cursor = cursorSchema.parse(JSON.parse(Buffer.from(input.cursor, "base64url").toString("utf8")));
@@ -47,21 +68,82 @@ function readCursor(input: ProductCatalogQuery) {
   throw new HttpError(400, "Invalid catalog cursor", "INVALID_REQUEST");
 }
 
-interface SummaryRow {
-  id: string;
-  ownerId: string | null;
-  name: string;
-  description: string;
-  visibility: ProductVisibility;
-  revision: number;
-  updatedAt: Date;
-  sortKey: string | null;
-  editable: boolean;
-  componentId?: string;
-  template?: boolean | null;
-  definition: CurrentProductRow["definition"];
-  domainId: CurrentProductRow["domainId"];
-  createdAt: Date;
+function compareCodePoint(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+function stringField(def: Record<string, unknown>, key: string): string | null {
+  return typeof def[key] === "string" ? (def[key] as string) : null;
+}
+
+function templateField(def: Record<string, unknown>): boolean | null {
+  return typeof def.template === "boolean" ? def.template : null;
+}
+
+function sortKeyOf(row: CurrentProductRow, sort: ProductCatalogQuery["sort"]): string | null {
+  if (sort === "updated") return row.updatedAt.toISOString();
+  const name = stringField(row.definition, "name");
+  return name === null ? null : name.toLowerCase();
+}
+
+function compareCatalogRows(left: CurrentProductRow, right: CurrentProductRow, sort: ProductCatalogQuery["sort"]): number {
+  if (sort === "updated") {
+    return (right.updatedAt.getTime() - left.updatedAt.getTime()) || compareCodePoint(right.id, left.id);
+  }
+  const leftKey = sortKeyOf(left, "name");
+  const rightKey = sortKeyOf(right, "name");
+  const nullDiff = (leftKey === null ? 1 : 0) - (rightKey === null ? 1 : 0);
+  if (nullDiff !== 0) return nullDiff;
+  return compareCodePoint(leftKey ?? "", rightKey ?? "") || compareCodePoint(left.id, right.id);
+}
+
+function isAfterCursor(row: CurrentProductRow, cursor: ParsedCursor | null): boolean {
+  if (cursor === null) return true;
+  if (cursor.sort === "updated") {
+    const cursorTime = Date.parse(cursor.key);
+    const rowTime = row.updatedAt.getTime();
+    if (rowTime !== cursorTime) return rowTime < cursorTime;
+    return compareCodePoint(row.id, cursor.id) < 0;
+  }
+  const rowKey = sortKeyOf(row, "name");
+  const rowNull = rowKey === null ? 1 : 0;
+  const cursorNull = cursor.key === null ? 1 : 0;
+  if (rowNull !== cursorNull) return rowNull > cursorNull;
+  const keyDiff = compareCodePoint(rowKey ?? "", cursor.key ?? "");
+  if (keyDiff !== 0) return keyDiff > 0;
+  return compareCodePoint(row.id, cursor.id) > 0;
+}
+
+type CatalogueInput = ProductPanelCatalogQuery & Pick<ProductProjectionCatalogQuery, "componentId" | "objectType" | "standaloneOnly">;
+type AuthorSearch = readonly string[] | "pending";
+
+function matchesCatalogueFilters(
+  row: CurrentProductRow,
+  kind: CurrentProductKind,
+  ownerId: string,
+  input: CatalogueInput,
+  matchingAuthors?: AuthorSearch,
+): boolean {
+  const def = row.definition;
+  if (kind === "panel" && input.template !== undefined) {
+    if (Boolean(def.template) !== input.template) return false;
+  }
+  if (input.scope !== "all") {
+    const isMine = row.ownerId === ownerId;
+    if (input.scope === "mine" ? !isMine : isMine) return false;
+  }
+  if (matchingAuthors !== "pending" && input.q.length > 0) {
+    const needle = input.q.toLowerCase();
+    const name = stringField(def, "name")?.toLowerCase() ?? "";
+    const description = stringField(def, "description")?.toLowerCase() ?? "";
+    const authorMatch = matchingAuthors !== undefined && row.ownerId !== null && matchingAuthors.includes(row.ownerId);
+    if (!name.includes(needle) && !description.includes(needle) && !authorMatch) return false;
+  }
+  if (kind === "projection") {
+    if (input.componentId !== undefined && stringField(def, "componentId") !== input.componentId) return false;
+    if (input.objectType !== undefined && !projectionBoundObjectTypes(def).includes(input.objectType)) return false;
+  }
+  return true;
 }
 
 export function cataloguePanel(row: CurrentProductRow, editable: boolean) {
@@ -111,44 +193,29 @@ export async function listUnavailablePanels(owner: ProductOwner, credentials: As
   return readUnavailablePanels(await readCurrentProductVisibility("panel", owner.domainId, credentials, true));
 }
 
-export async function readUnavailablePanels({ source, values, editPredicate }: Awaited<ReturnType<typeof readCurrentProductVisibility>>) {
-  const { rows } = await getPostgresPool().query<CurrentProductRow & { editable: boolean }>(
-    `SELECT ${currentProductColumns},${editPredicate(values)} AS editable FROM ${source} AS p ORDER BY id`,
-    values,
-  );
-  return rows.flatMap(({ editable, ...row }) => {
+export async function readUnavailablePanels(visibility: CurrentProductVisibility) {
+  const rows = await listVisibleCurrentProducts(visibility, { includeDefinition: true });
+  rows.sort((left, right) => compareCodePoint(left.id, right.id));
+  return rows.flatMap(row => {
+    const editable = visibility.editRange !== undefined
+      && row.domainId !== null
+      && definitionVisibleInRange(row, visibility.editRange, visibility.domainId);
     const { unavailable } = cataloguePanel(row, editable);
     return unavailable ? [unavailable] : [];
   });
-}
-
-function inputPortMatchesObjectTypeSql(inputExpr: string, typeParam: string, layerParam: string): string {
-  return `(
-    jsonb_typeof(${inputExpr}) = 'object' AND (
-      (${inputExpr}->>'kind' = 'object' AND ${inputExpr}->>'objectType' = ${typeParam})
-      OR (${inputExpr}->>'kind' = 'child-object' AND ${inputExpr}->>'parentType' = ${typeParam})
-      OR (${inputExpr}->>'kind' = 'list' AND jsonb_typeof(${inputExpr}->'items') = 'object' AND ${inputExpr}->'items'->>'kind' = 'object' AND ${inputExpr}->'items'->>'objectType' = ${typeParam})
-      OR (${inputExpr}->>'kind' = 'object-union' AND (
-        (jsonb_typeof(${inputExpr}->'objectTypes') = 'array' AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(${inputExpr}->'objectTypes') AS ot(v) WHERE ot.v = ${typeParam}))
-        OR (${layerParam} IS NOT NULL AND jsonb_typeof(${inputExpr}->'layers') = 'array' AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(${inputExpr}->'layers') AS ly(v) WHERE ly.v = ${layerParam}))
-      ))
-    )
-  )`;
 }
 
 export async function listProjectionFilterFacets(owner: ProductOwner, credentials: AssistantCredentials) {
   return readProjectionFilterFacets(await readCurrentProductVisibility("projection", owner.domainId, credentials, false));
 }
 
-export async function readProjectionFilterFacets({ source, values }: Awaited<ReturnType<typeof readCurrentProductVisibility>>) {
-  const { rows } = await getPostgresPool().query<{ componentId: string | null; definition: CurrentProductRow["definition"] }>(
-    `SELECT definition->>'componentId' AS "componentId", definition FROM ${source} AS p`,
-    values,
-  );
+export async function readProjectionFilterFacets(visibility: CurrentProductVisibility) {
+  const rows = await listVisibleCurrentProducts(visibility, { includeDefinition: true });
   const componentIds = new Set<string>();
   const objectTypes = new Set<string>();
   for (const row of rows) {
-    if (row.componentId) componentIds.add(row.componentId);
+    const componentId = stringField(row.definition, "componentId");
+    if (componentId) componentIds.add(componentId);
     for (const objectType of projectionBoundObjectTypes(row.definition)) objectTypes.add(objectType);
   }
   return { componentIds: [...componentIds].sort(), objectTypes: [...objectTypes].sort() };
@@ -210,68 +277,30 @@ export async function readScopedProjectionSummaries(
   domainId: string, ids: readonly string[], range: DefinitionVisibilityRange,
 ): Promise<Map<string, { name: string; description: string | null; componentId: string | null }>> {
   if (!ids.length) return new Map();
-  const values: unknown[] = [domainId, ids];
-  const use = objectVisibilitySql(range, { id: "p.id", ownerId: "p.owner_id" }, values);
-  const source = currentProductRows("projection", { domainWhere: `p.domain_id=$1 AND (${use})`, includeBuiltins: range.fixed });
-  const { rows } = await getPostgresPool().query<{ id: string; name: string | null; description: string | null; componentId: string | null }>(
-    `SELECT p.id, definition->>'name' AS name, definition->>'description' AS description,
-      definition->>'componentId' AS "componentId" FROM ${source} AS p
-      WHERE p.id = ANY($2::text[]) AND (definition->>'name' IS NOT NULL OR definition->>'description' IS NOT NULL)`, values,
-  );
-  return new Map(rows.map(({ id, name, description, componentId }) => [id, { name: name || id, description, componentId }]));
-}
-
-type CatalogueInput = ProductPanelCatalogQuery & Pick<ProductProjectionCatalogQuery, "componentId" | "objectType" | "standaloneOnly">;
-type AuthorSearch = readonly string[] | "pending";
-
-function catalogueFilters(kind: CurrentProductKind, ownerId: string, input: CatalogueInput, values: unknown[], matchingAuthors?: AuthorSearch) {
-  const [scope, user] = [input.scope, ownerId].map(value => `$${values.push(value)}`);
-  const search = matchingAuthors === "pending" ? undefined : `$${values.push(input.q)}`;
-  const template = `$${values.push(kind === "panel" ? input.template ?? null : null)}`;
-  const projectionFilter = kind === "projection" ? projectionFilterSql(input, values) : "";
-  const authors = matchingAuthors !== undefined && matchingAuthors !== "pending"
-    ? ` OR p.owner_id = ANY($${values.push(matchingAuthors)}::text[])` : "";
-  const textMatch = search === undefined ? "" : `AND (strpos(lower(definition->>'name'),lower(${search}))>0 OR strpos(lower(definition->>'description'),lower(${search}))>0${authors})`;
-  return `WHERE (${template}::boolean IS NULL OR COALESCE(definition->'template', 'false'::jsonb) = to_jsonb(${template}::boolean))
-       AND (${scope}='all' OR COALESCE(owner_id=${user},false)=(${scope}='mine'))
-       ${textMatch}
-       ${projectionFilter}`;
-}
-
-function catalogueOrder(sort: ProductCatalogQuery["sort"]) {
-  const updated = sort === "updated";
-  const order = updated ? "updated_at" : "lower(definition->>'name')";
-  const afterCondition = (cursor: ReturnType<typeof readCursor>, values: unknown[]) => {
-    const [key, id] = [cursor?.key ?? null, cursor?.id ?? null].map(value => `$${values.push(value)}`);
-    // A missing stored name sorts after every named row, with ID breaking ties within the null group.
-    const compare = updated
-      ? `(${order},p.id) < (${key}::timestamptz,${id}::text)`
-      : `(${order} IS NULL,COALESCE(${order},''),p.id) > (${key}::text IS NULL,COALESCE(${key}::text,''),${id}::text)`;
-    return `${id}::text IS NULL OR ${compare}`;
-  };
-  return {
-    orderBy: updated ? `${order} DESC,p.id DESC` : `${order} ASC NULLS LAST,p.id ASC`,
-    // PostgreSQL provides the exact timestamp key, including sub-millisecond precision.
-    cursorKey: updated ? "to_jsonb(updated_at)#>>'{}'" : order,
-    afterCondition,
-    after(cursor: ReturnType<typeof readCursor>, values: unknown[]) {
-      return `AND (${afterCondition(cursor, values)})`;
-    },
-  };
+  const rows = await findCurrentProducts(domainId, "projection", ids);
+  const summaries = new Map<string, { name: string; description: string | null; componentId: string | null }>();
+  for (const row of rows.values()) {
+    if (!definitionVisibleInRange(row, range, domainId)) continue;
+    const name = stringField(row.definition, "name");
+    const description = stringField(row.definition, "description");
+    if (name === null && description === null) continue;
+    const componentId = stringField(row.definition, "componentId");
+    summaries.set(row.id, { name: name || row.id, description, componentId });
+  }
+  return summaries;
 }
 
 export async function catalogueAuthorCandidates(owner: ProductOwner, kind: CurrentProductKind, input: CatalogueInput, includeAuthorSearch: boolean) {
   const cursor = readCursor(input);
-  const values: unknown[] = [owner.domainId];
-  const source = currentProductRows(kind, { domainWhere: "p.domain_id=$1", includeBuiltins: false });
-  // A text miss can still match a visible author. Keep that arm open until the identity owner answers.
-  const filter = catalogueFilters(kind, owner.userId, input, values, includeAuthorSearch ? "pending" : undefined);
-  const after = catalogueOrder(input.sort).after(cursor, values);
-  const { rows } = await getPostgresPool().query<{ ownerId: string }>(
-    `SELECT DISTINCT p.owner_id AS "ownerId" FROM ${source} AS p
-       ${filter} ${after} AND p.owner_id IS NOT NULL AND p.owner_id<>''`, values,
-  );
-  return rows.map(row => row.ownerId);
+  const rows = await listCurrentProductRows(owner.domainId, kind, { includeBuiltins: false, includeDefinition: true });
+  const authors = new Set<string>();
+  for (const row of rows) {
+    if (!row.ownerId) continue;
+    if (!matchesCatalogueFilters(row, kind, owner.userId, input, includeAuthorSearch ? "pending" : undefined)) continue;
+    if (!isAfterCursor(row, cursor)) continue;
+    authors.add(row.ownerId);
+  }
+  return [...authors];
 }
 
 export async function listCurrentProducts(owner: ProductOwner, credentials: AssistantCredentials,
@@ -307,60 +336,38 @@ export function listPanelPickerInRange(
 }
 
 async function cataloguePage(
-  owner: ProductOwner, kind: CurrentProductKind, input: CatalogueInput,
-  { source, values: filterValues, editPredicate }: ReturnType<typeof currentProductVisibility>, cursor: ReturnType<typeof readCursor>,
-  matchingAuthors?: readonly string[], picker?: { offset: number },
+  owner: ProductOwner,
+  kind: CurrentProductKind,
+  input: CatalogueInput,
+  visibility: CurrentProductVisibility,
+  cursor: ParsedCursor | null,
+  matchingAuthors?: readonly string[],
+  picker?: { offset: number },
   standalone?: (id: string, definition: unknown) => Promise<boolean>,
 ) {
   const panelCatalog = kind === "panel";
   const projectionCatalog = kind === "projection";
-  const { orderBy, cursorKey, after, afterCondition } = catalogueOrder(input.sort);
-  const kindColumn = projectionCatalog ? `,definition->>'componentId' AS "componentId",definition`
-    : `,definition,definition->'template' AS template,domain_id AS "domainId",created_at AS "createdAt"`;
-  const whereFilter = catalogueFilters(kind, owner.userId, input, filterValues, matchingAuthors);
-  const pageValues = [...filterValues];
-  const editable = editPredicate(pageValues);
-  const pool = getPostgresPool();
-  let rows: SummaryRow[];
-  let total: number;
+  const allRows = await listVisibleCurrentProducts(visibility, { includeDefinition: true });
+  const filtered = allRows
+    .filter(row => matchesCatalogueFilters(row, kind, owner.userId, input, matchingAuthors))
+    .sort((left, right) => compareCatalogRows(left, right, input.sort));
+
+  let matched: CurrentProductRow[];
   if (standalone) {
-    const afterExpr = afterCondition(cursor, pageValues);
-    const { rows: candidates } = await pool.query<SummaryRow & { afterCursor: boolean }>(
-      `SELECT id,owner_id AS "ownerId",definition->>'name' AS name,definition->>'description' AS description,
-         definition->>'visibility' AS visibility,revision,updated_at AS "updatedAt",${cursorKey} AS "sortKey",
-         ${editable} AS editable${kindColumn},(${afterExpr}) AS "afterCursor"
-       FROM ${source} AS p
-       ${whereFilter}
-       ORDER BY ${orderBy}`,
-      pageValues,
-    );
-    // Whether a projection needs outside input is decided by the save-time member check, so the page is cut after filtering.
-    const kept: typeof candidates = [];
-    for (const row of candidates) {
-      if (await standalone(row.id, row.definition)) kept.push(row);
+    matched = [];
+    for (const row of filtered) {
+      if (await standalone(row.id, row.definition)) matched.push(row);
     }
-    total = kept.length;
-    const offset = picker?.offset ?? 0;
-    rows = kept.filter(row => row.afterCursor).slice(offset, offset + input.limit + 1).map(({ afterCursor: _afterCursor, ...row }) => row);
   } else {
-    const afterCursor = after(cursor, pageValues);
-    const [limit, offset] = [input.limit + 1, picker?.offset ?? 0].map(value => `$${pageValues.push(value)}`);
-    const [{ rows: fetched }, { rows: [count] }] = await Promise.all([
-      pool.query<SummaryRow>(
-        `SELECT id,owner_id AS "ownerId",definition->>'name' AS name,definition->>'description' AS description,
-           definition->>'visibility' AS visibility,revision,updated_at AS "updatedAt",${cursorKey} AS "sortKey",
-           ${editable} AS editable${kindColumn}
-         FROM ${source} AS p
-         ${whereFilter}
-         ${afterCursor}
-         ORDER BY ${orderBy} LIMIT ${limit} OFFSET ${offset}`,
-        pageValues,
-      ),
-      pool.query<{ total: number }>(`SELECT COUNT(*)::int AS total FROM ${source} AS p ${whereFilter}`, filterValues),
-    ]);
-    rows = fetched;
-    total = count.total;
+    matched = filtered;
   }
+
+  const total = matched.length;
+  const offset = picker?.offset ?? 0;
+  const rows = matched
+    .filter(row => isAfterCursor(row, cursor))
+    .slice(offset, offset + input.limit + 1);
+
   const unavailableItems: { id: string; reason: string; revision?: number }[] = [];
   type ListedProductItem = {
     id: string;
@@ -376,65 +383,38 @@ async function cataloguePage(
     objectTypes?: string[];
     memberCount?: number;
   };
-  const items = rows.slice(0, input.limit).flatMap<ListedProductItem>(({ sortKey: _sortKey, definition, domainId, createdAt, updatedAt, template, editable, ...row }) => {
-    const summary = { ...row, ...(template == null ? {} : { template }), updatedAt: updatedAt.toISOString(), editable };
+  const items = rows.slice(0, input.limit).flatMap<ListedProductItem>(row => {
+    const editable = visibility.editRange !== undefined
+      && row.domainId !== null
+      && definitionVisibleInRange(row, visibility.editRange, visibility.domainId);
+    const def = row.definition;
+    const template = panelCatalog ? templateField(def) : null;
+    const componentId = projectionCatalog ? (stringField(def, "componentId") ?? undefined) : undefined;
+    const summary: ListedProductItem = {
+      id: row.id,
+      ownerId: row.ownerId,
+      name: stringField(def, "name") ?? "",
+      description: stringField(def, "description") ?? "",
+      visibility: (stringField(def, "visibility") ?? "private") as ProductVisibility,
+      revision: row.revision,
+      updatedAt: row.updatedAt.toISOString(),
+      editable,
+      ...(componentId !== undefined ? { componentId } : {}),
+      ...(template === null ? {} : { template }),
+    };
     if (!panelCatalog) {
-      return [{ ...summary, objectTypes: projectionBoundObjectTypes(definition) }];
+      return [{ ...summary, objectTypes: projectionBoundObjectTypes(def) }];
     }
-    const { panel, unavailable } = cataloguePanel({ ...row, definition, domainId, createdAt, updatedAt }, editable);
+    const { panel, unavailable } = cataloguePanel(row, editable);
     if (!unavailable && panel) return [{ ...summary, memberCount: Object.keys(panel.manifest.members).length }];
     if (unavailable) unavailableItems.push(unavailable);
     return [];
   });
   const last = rows[input.limit - 1];
   const nextCursor = rows.length > input.limit
-    ? Buffer.from(JSON.stringify({ sort: input.sort, key: last.sortKey, id: last.id })).toString("base64url") : null;
+    ? Buffer.from(JSON.stringify({ sort: input.sort, key: sortKeyOf(last, input.sort), id: last.id })).toString("base64url")
+    : null;
   return { items, nextCursor, total, ...(unavailableItems.length > 0 && { unavailableItems }) };
-}
-
-function projectionFilterSql(input: Pick<ProductProjectionCatalogQuery, "componentId" | "objectType">, values: unknown[]) {
-  const { objectType } = input;
-  const [component, type, layer, platformOps] = [
-    input.componentId ?? null, objectType ?? null, objectType ? platformLayerOfObjectType(objectType) : null,
-    objectType ? platformOperationsOwnedByType(objectType) : [],
-  ].map(value => `$${values.push(value)}`);
-  return `AND (${component}::text IS NULL OR definition->>'componentId' = ${component}::text)
-       AND (
-         ${type}::text IS NULL
-         OR EXISTS (
-           SELECT 1
-           FROM jsonb_each(CASE WHEN jsonb_typeof(definition->'data') = 'object' THEN definition->'data' ELSE '{}'::jsonb END) AS d(k, v)
-           WHERE jsonb_typeof(v) = 'object' AND jsonb_typeof(v->'source') = 'object' AND (
-             v->'source'->'type'->>'id' = ${type}::text
-             OR v->'source'->'object'->'literal'->>'className' = ${type}::text
-             OR (
-               jsonb_typeof(definition->'inputs') = 'object'
-               AND jsonb_typeof(v->'source'->'object') = 'object'
-               AND v->'source'->'object'->>'input' IS NOT NULL
-               AND ${inputPortMatchesObjectTypeSql("definition->'inputs'->(v->'source'->'object'->>'input')", `${type}::text`, `${layer}::text`)}
-             )
-           )
-         )
-         OR EXISTS (
-           SELECT 1
-           FROM jsonb_each(CASE WHEN jsonb_typeof(definition->'operations') = 'object' THEN definition->'operations' ELSE '{}'::jsonb END) AS o(k, v)
-           WHERE jsonb_typeof(v) = 'object' AND (
-             v->'target'->'literal'->>'className' = ${type}::text
-             OR (
-               jsonb_typeof(definition->'inputs') = 'object'
-               AND jsonb_typeof(v->'target') = 'object'
-               AND v->'target'->>'input' IS NOT NULL
-               AND ${inputPortMatchesObjectTypeSql("definition->'inputs'->(v->'target'->>'input')", `${type}::text`, `${layer}::text`)}
-             )
-             OR (
-               jsonb_typeof(v->'operation') = 'object'
-               AND v->'operation'->>'kind' = 'PlatformOperation'
-               AND v->'operation'->>'id' = ANY(${platformOps}::text[])
-             )
-           )
-         )
-         OR (${type}::text = '${METRIC_VIEW}' AND COALESCE(definition->>'metricId', '') <> '')
-       )`;
 }
 
 export async function currentProductUsedBy(owner: ProductOwner, credentials: AssistantCredentials,
@@ -462,54 +442,159 @@ function panelProjectionIds(definition: unknown) {
   return [...ids];
 }
 
-async function removeCurrentProduct(client: PoolClient, owner: ProductOwner, credentials: AssistantCredentials, kind: CurrentProductKind, row: CurrentProductRow) {
-  await retireObject(currentDefinition(kind, row, owner.domainId), credentials);
-  await client.query(`DELETE FROM ${t(currentProductTables[kind])} WHERE domain_id=$1 AND id=$2`, [owner.domainId, row.id]);
+async function deleteThroughJavaStorage(
+  owner: ProductOwner,
+  credentials: AssistantCredentials,
+  kind: CurrentProductKind,
+  id: string,
+  expectedRevision: number | undefined,
+  cascadeExclusiveProjections: boolean,
+) {
+  try {
+    return await deleteStoredProduct({
+      domainId: owner.domainId,
+      kind: toGovernedKind(kind),
+      id,
+      expectedRevision: expectedRevision ?? null,
+      cascadeExclusiveProjections,
+      enforceUserAuthorization: true,
+    }, credentials);
+  } catch (error) {
+    const conflict = parseProductStorageConflict(error);
+    if (conflict?.kind === "OBJECT_NOT_FOUND") {
+      throw new HttpError(404, "Current product definition not found", "PRODUCT_UNAVAILABLE");
+    }
+    if (conflict?.kind === "REVISION_CONFLICT") {
+      throw new HttpError(409, "Definition changed; reload before deleting", "PRODUCT_CONFLICT");
+    }
+    if (conflict?.kind === "OBJECT_IN_USE") {
+      const usage = await presentStorageUsedByConflict(
+        owner.domainId, kind, id, conflict.error.usedBy, credentials, kind === "panel" ? id : undefined,
+      );
+      throw productInUseRefusal(kind, usage, credentials.locale);
+    }
+    throw error;
+  }
 }
 
-export async function deleteCurrentProduct(owner: ProductOwner, credentials: AssistantCredentials, kind: CurrentProductKind, id: string, revision: number | undefined) {
-  const cleanup = await transaction(async client => {
-    await lockProducts(client, owner);
-    const { domainId } = owner;
-    const current = await requireCurrentProduct(owner, credentials, kind, id, "edit", client);
-    if (revision !== undefined && current.revision !== revision)
-      throw new HttpError(409, "Definition changed; reload before deleting", "PRODUCT_CONFLICT");
-    if (kind === "projection") {
-      const usage = await panelsUsingProjection(domainId, id, credentials, client);
-      if (productInUse(usage)) throw productInUseRefusal(kind, usage, credentials.locale);
-      await removeCurrentProduct(client, owner, credentials, kind, current);
-      return;
-    }
-    const usage = await panelUsers(domainId, id, credentials, client, id);
-    if (productInUse(usage)) throw productInUseRefusal(kind, usage, credentials.locale);
+export type DeleteCurrentProductResult =
+  | { success: true }
+  | { success: true; deletedProjectionIds: string[]; retainedProjectionIdsWithoutEdit: string[] };
 
-    const { rows: candidates } = await client.query<CurrentProductRow>(
-      `SELECT ${currentProductColumns} FROM ${t(currentProductTables.projection)} WHERE domain_id=$1 AND id=ANY($2::text[]) ORDER BY id`,
-      [domainId, panelProjectionIds(current.definition)],
+export async function deleteCurrentProduct(
+  owner: ProductOwner, credentials: AssistantCredentials, kind: CurrentProductKind, id: string,
+  revision: number | undefined, confirmedProjectionIds?: ReadonlySet<string>,
+): Promise<DeleteCurrentProductResult> {
+  const { domainId } = owner;
+  if (isBuiltinProductId(id)) {
+    await loadCurrentProduct(domainId, kind, id);
+    throw new HttpError(403, "Platform definitions are read-only", "OBJECT_FORBIDDEN");
+  }
+  const current = await requireCurrentProduct(owner, credentials, kind, id, "edit");
+  if (revision !== undefined && current.revision !== revision) {
+    throw new HttpError(409, "Definition changed; reload before deleting", "PRODUCT_CONFLICT");
+  }
+
+  // Personal placements stay in Node `user_preferences`, so check them before delegating delete to Java.
+  const personalUsers = await findPersonalPlacementPanelUsers(domainId, kind, id, undefined, kind === "panel" ? id : undefined);
+  if (personalUsers.length > 0) {
+    const usage = kind === "projection"
+      ? await panelsUsingProjection(domainId, id, credentials)
+      : await panelUsers(domainId, id, credentials, undefined, id);
+    if (productInUse(usage)) throw productInUseRefusal(kind, usage, credentials.locale);
+  }
+
+  const candidateProjectionIds = kind === "panel"
+    ? panelProjectionIds(current.definition).filter(projectionId =>
+        !isBuiltinProductId(projectionId) && (confirmedProjectionIds === undefined || confirmedProjectionIds.has(projectionId)))
+    : [];
+
+  // Personal placements live in Node `user_preferences`, outside Java's reference graph.
+  // Avoid Java blind-cascading any projection that is still referenced by another panel's personal placement.
+  const personallyUsedProjectionIds = new Set<string>();
+  if (candidateProjectionIds.length > 0) {
+    const personalChecks = await Promise.all(
+      candidateProjectionIds.map(async projectionId => ({
+        projectionId,
+        users: await findPersonalPlacementPanelUsers(domainId, "projection", projectionId, undefined, id),
+      })),
     );
-    const deletedProjectionIds: string[] = [];
-    const retainedProjectionIdsWithoutEdit: string[] = [];
-    if (candidates.length) {
-      const { editable } = await currentDefinitionAccess("projection", candidates, domainId, credentials);
-      for (const projection of candidates) {
-        const users = await findPanelUsers(domainId, "projection", projection.id, client, id);
-        if (users.length) continue;
-        if (editable.has(projection.id)) {
-          await removeCurrentProduct(client, owner, credentials, "projection", projection);
-          deletedProjectionIds.push(projection.id);
-        } else retainedProjectionIdsWithoutEdit.push(projection.id);
+    for (const check of personalChecks) {
+      if (check.users.length > 0) personallyUsedProjectionIds.add(check.projectionId);
+    }
+  }
+  const cascadeInJava = kind === "panel" && confirmedProjectionIds === undefined && personallyUsedProjectionIds.size === 0;
+
+  const deleted = await deleteThroughJavaStorage(
+    owner,
+    credentials,
+    kind,
+    id,
+    revision,
+    cascadeInJava,
+  );
+
+  if (kind === "projection") {
+    closeDeletedDefinitionStreams(domainId, { kind, id });
+    return { success: true as const };
+  }
+
+  const deletedProjectionIds = deleted.deleted
+    .filter(item => item.kind === "PROJECTION")
+    .map(item => item.id);
+  const deletedSet = new Set(deletedProjectionIds);
+  const retainedProjectionIdsWithoutEdit: string[] = [];
+
+  // Identify exclusive candidate projections that remained because either caller lacked EDIT,
+  // application deletion gated confirmation, or another panel's personal placement required Node-side filtering.
+  const remainingCandidates = candidateProjectionIds
+    .filter(projectionId => !deletedSet.has(projectionId) && !personallyUsedProjectionIds.has(projectionId))
+    .sort();
+  if (remainingCandidates.length > 0) {
+    const remainingRows = await findCurrentProducts(domainId, "projection", remainingCandidates);
+    const available = [...remainingRows.values()];
+    const { editable } = available.length
+      ? await currentDefinitionAccess("projection", available, domainId, credentials)
+      : { editable: new Set<string>() };
+
+    for (const projectionId of remainingCandidates) {
+      if (!remainingRows.has(projectionId)) continue;
+      if (!cascadeInJava && editable.has(projectionId)) {
+        // Cascade was deferred to Node; try deleting this candidate projection now that the panel is gone.
+        try {
+          await deleteStoredProduct({
+            domainId,
+            kind: "PROJECTION",
+            id: projectionId,
+            expectedRevision: null,
+            enforceUserAuthorization: true,
+          }, credentials);
+          deletedProjectionIds.push(projectionId);
+          continue;
+        } catch (error) {
+          const conflict = parseProductStorageConflict(error);
+          if (conflict?.kind === "OBJECT_IN_USE" || conflict?.kind === "OBJECT_NOT_FOUND") continue;
+          throw error;
+        }
+      }
+      if (!editable.has(projectionId)) {
+        const usedBy = await readStoredProductUsedBy({ domainId, targetKind: "PROJECTION", targetId: projectionId, allDomains: false });
+        if (usedBy.panels.length === 0) {
+          retainedProjectionIdsWithoutEdit.push(projectionId);
+        }
       }
     }
-    await removeCurrentProduct(client, owner, credentials, kind, current);
-    await removePanelDependencies(client, domainId, owner.userId, id);
-    return { deletedProjectionIds, retainedProjectionIdsWithoutEdit };
+  }
+
+  await transaction(async client => {
+    await lockProducts(client, owner);
+    await removePanelDependencies(client, domainId, id);
   });
-  closeDeletedDefinitionStreams(owner.domainId, { kind, id });
-  if (!cleanup) return { success: true as const };
-  for (const projectionId of cleanup.deletedProjectionIds)
-    closeDeletedDefinitionStreams(owner.domainId, { kind: "projection", id: projectionId });
-  await deliverEntryDependencyPublications(owner.domainId);
-  return { success: true as const, ...cleanup };
+  closeDeletedDefinitionStreams(domainId, { kind, id });
+  for (const projectionId of deletedProjectionIds) {
+    closeDeletedDefinitionStreams(domainId, { kind: "projection", id: projectionId });
+  }
+  return { success: true as const, deletedProjectionIds, retainedProjectionIdsWithoutEdit };
 }
 
 export async function copyCurrentProduct(owner: ProductOwner, credentials: AssistantCredentials, kind: CurrentProductKind, sourceId: string,
@@ -530,7 +615,6 @@ export async function copyCurrentProduct(owner: ProductOwner, credentials: Assis
     return insertCurrentProduct(client, owner, credentials, kind, copy.id, input);
   });
   await notifyProductDefinitionChanged({ kind: "definition-changed", domainId: owner.domainId, target: { kind, id: copy.id } });
-  await deliverEntryDependencyPublications(owner.domainId);
   return currentProductRecord(row, true);
 }
 
@@ -538,18 +622,4 @@ export async function catalogueObject(owner: ProductOwner, kind: CurrentProductK
   const row = await loadCurrentProduct(owner.domainId, kind, id);
   if (row.domainId === null) throw new HttpError(403, "Platform definitions are read-only", "OBJECT_FORBIDDEN");
   return currentDefinition(kind, row, owner.domainId);
-}
-
-export async function currentProductGrants(owner: ProductOwner, credentials: AssistantCredentials, kind: CurrentProductKind, id: string) {
-  return readProductObjectAccess(await catalogueObject(owner, kind, id), credentials);
-}
-
-export async function changeCurrentProductGrant(owner: ProductOwner, credentials: AssistantCredentials, kind: CurrentProductKind, id: string,
-  grant: ChangeProductObjectGrant) {
-  return changeProductObjectAccess(await catalogueObject(owner, kind, id), grant, credentials);
-}
-
-export async function changeCurrentProductDomainGrant(owner: ProductOwner, credentials: AssistantCredentials, kind: CurrentProductKind, id: string, shared: boolean) {
-  await setProductDomainUse(await catalogueObject(owner, kind, id), shared, credentials);
-  return { success: true as const };
 }

@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.References;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -162,7 +163,7 @@ public interface OntologyModelService {
 		}
 	}
 
-	record DeletionImpact(List<RelationshipView> relationships) {
+	record DeletionImpact(List<RelationshipView> relationships, References productReferences) {
 	}
 
 	record ClassDeletion(List<String> relationships) {

@@ -11,14 +11,13 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run --exclude '**/*.integration.test.ts'",
     "pretest:integration": "pnpm --filter @ontomato/skill-scripts build",
-    "test:integration": "vitest run src/services/ops-diagnosis/__tests__/runtime-http.integration.test.ts src/api/__tests__/agent-definitions.integration.test.ts src/api/__tests__/panel-human-operations.integration.test.ts src/api/__tests__/object-actions.integration.test.ts src/api/__tests__/panel-pilot-current.integration.test.ts src/api/__tests__/panel-candidate-read.integration.test.ts src/api/__tests__/direct-panel-host.integration.test.ts src/api/__tests__/product-panel-references.integration.test.ts src/api/__tests__/chart-sources.integration.test.ts src/api/__tests__/knowledge-panel-reads.integration.test.ts src/api/__tests__/ontology-model-panel.integration.test.ts src/api/__tests__/customer-ontology-panel.integration.test.ts src/api/__tests__/object-detail.integration.test.ts src/api/__tests__/catalog-reads.integration.test.ts src/api/__tests__/platform-home.integration.test.ts src/services/assistant/__tests__/scope-facts.integration.test.ts src/services/assistant/__tests__/channel-prepare.integration.test.ts src/services/admin/__tests__/platform-events.integration.test.ts",
+    "test:integration": "vitest run src/services/ops-diagnosis/__tests__/runtime-http.integration.test.ts src/api/__tests__/agent-definitions.integration.test.ts src/api/__tests__/panel-human-operations.integration.test.ts src/api/__tests__/object-actions.integration.test.ts src/api/__tests__/panel-pilot-current.integration.test.ts src/api/__tests__/panel-candidate-read.integration.test.ts src/api/__tests__/direct-panel-host.integration.test.ts src/api/__tests__/product-panel-references.integration.test.ts src/api/__tests__/chart-sources.integration.test.ts src/api/__tests__/knowledge-panel-reads.integration.test.ts src/api/__tests__/ontology-model-panel.integration.test.ts src/api/__tests__/customer-ontology-panel.integration.test.ts src/api/__tests__/object-detail.integration.test.ts src/api/__tests__/catalog-reads.integration.test.ts src/api/__tests__/platform-home.integration.test.ts src/services/assistant/__tests__/scope-facts.integration.test.ts src/services/assistant/__tests__/channel-prepare.integration.test.ts src/services/admin/__tests__/platform-events.integration.test.ts src/offline-upgrade/__tests__/agents-and-skills.integration.test.ts",
     "test:wire": "vitest run src/services/assistant/__tests__/ontology-wire.integration.test.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.29.0",
     "@ontomato/contracts": "workspace:*",
     "@ontomato/design-tokens": "workspace:*",
-    "@ontomato/platform-schedules": "workspace:*",
     "@ontomato/markdown": "workspace:*",
     "adm-zip": "0.5.17",
     "ajv": "8.18.0",
@@ -38,6 +37,7 @@
     "@ontomato/service-logging": "workspace:*"
   },
   "devDependencies": {
+    "@ontomato/builtin-panels": "workspace:*",
     "@types/adm-zip": "0.5.8",
     "@types/archiver": "7.0.0",
     "@types/cors": "2.8.19",

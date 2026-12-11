@@ -98,21 +98,28 @@ class JdbcAuthorizationStoreTest {
     }
 
     @Test
-    void replacesLevelsInOnePolicyWithExactVerbRowsAndKeepsOtherPolicies() {
+    void replacesLevelsInOnePolicyWithSingleExplicitVerbRowAndKeepsOtherPolicies() {
         var use = new ObjectGrant("default", agent, Verb.USE, null);
         store.grantObject(use);
         replace("editors", Verb.EDIT);
-        for (var verb : List.of(Verb.USE, Verb.VIEW, Verb.EDIT))
-            assertEquals(List.of(new ObjectGrant("editors", agent, verb, null)), store.objectGrants(agent, verb, Set.of("editors")));
-        assertEquals(List.of(new AgentPolicyGrant("default", "Members", Verb.USE),
-                new AgentPolicyGrant("editors", "Editors", Verb.EDIT)), store.agentPolicyGrants(agent));
+        assertEquals(List.of(new ObjectGrant("editors", agent, Verb.EDIT, null)),
+                store.objectGrants(agent, Verb.EDIT, Set.of("editors")));
+        assertTrue(store.objectGrants(agent, Verb.USE, Set.of("editors")).isEmpty());
+        assertEquals(List.of(new ObjectGrant("editors", agent, Verb.EDIT, null)),
+                store.objectGrantsForVerbs(agent, Set.of(Verb.USE, Verb.VIEW, Verb.EDIT), Set.of("editors")));
+        assertEquals(List.of(
+                new NamedObjectGrant("editors", "Editors", agent, Verb.EDIT, null),
+                new NamedObjectGrant("default", DomainMemberPolicy.displayName(true, null), agent, Verb.USE, null)),
+                store.namedObjectGrants(agent));
 
         replace("editors", Verb.VIEW);
         assertTrue(store.objectGrants(agent, Verb.EDIT, Set.of("editors")).isEmpty());
-        assertFalse(store.objectGrants(agent, Verb.VIEW, Set.of("editors")).isEmpty());
+        assertEquals(List.of(new ObjectGrant("editors", agent, Verb.VIEW, null)),
+                store.objectGrants(agent, Verb.VIEW, Set.of("editors")));
 
         replace("editors", null);
-        assertEquals(List.of(new AgentPolicyGrant("default", "Members", Verb.USE)), store.agentPolicyGrants(agent));
+        assertEquals(List.of(new NamedObjectGrant("default", DomainMemberPolicy.displayName(true, null), agent, Verb.USE, null)),
+                store.namedObjectGrants(agent));
     }
 
     @Test
@@ -124,9 +131,10 @@ class JdbcAuthorizationStoreTest {
         assertThrows(ResponseStatusException.class, () -> store.grantObject(new ObjectGrant(policyId, agent, Verb.EDIT, null)));
         assertThrows(ResponseStatusException.class, () -> replace("foreign", Verb.EDIT));
         assertThrows(ResponseStatusException.class, () -> replace("management", Verb.EDIT));
-        assertEquals(List.of(new AgentPolicyGrant(policyId, "Members", Verb.USE)), store.agentPolicyGrants(agent));
+        assertEquals(List.of(new NamedObjectGrant(policyId, DomainMemberPolicy.displayName(true, null), agent, Verb.USE, null)),
+                store.namedObjectGrants(agent));
         store.revokeObject(use);
-        assertTrue(store.agentPolicyGrants(agent).isEmpty());
+        assertTrue(store.namedObjectGrants(agent).isEmpty());
     }
 
     @Test
@@ -159,6 +167,6 @@ class JdbcAuthorizationStoreTest {
     }
 
     private void replace(String policy, Verb level) {
-        transactions.executeWithoutResult(ignored -> store.replaceAgentLevel(policy, agent, level));
+        transactions.executeWithoutResult(ignored -> store.replaceObjectLevel(policy, agent, level));
     }
 }

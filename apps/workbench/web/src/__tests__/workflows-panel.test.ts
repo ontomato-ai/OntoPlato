@@ -22,9 +22,9 @@ import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import source from "../../../../../packages/ontology-manager/resources/builtin-panels/workflows/panel.json";
-import html from "../../../../../packages/ontology-manager/resources/builtin-panels/workflows/panel.html?raw";
-import module from "../../../../../packages/ontology-manager/resources/builtin-panels/workflows/panel.mjs?raw";
+import source from "../../../../../packages/builtin-panels/ontology/workflows/panel.json";
+import html from "../../../../../packages/builtin-panels/ontology/workflows/panel.html?raw";
+import module from "../../../../../packages/builtin-panels/ontology/workflows/panel.mjs?raw";
 import {
   installPlatform,
   leaveFrame,
@@ -99,7 +99,24 @@ const members = Object.fromEntries(
     if (!("component" in definition)) throw new Error(`Expected authored projection for ${name}`);
     const { projection, placement } = expandPanelAuthoringMember(name, definition, {
       state: manifest.state,
-      typeTable: { objectTypes: { [WORKFLOW]: workflowTypeEntry } },
+      typeTable: {
+        objectTypes: {
+          [WORKFLOW]: workflowTypeEntry,
+          "platform:PermissionPolicy": platformTypeTableEntrySchema.parse({
+            ...platformObjectTypes["platform:PermissionPolicy"],
+            operations: [
+              {
+                id: "permissionPolicies.changeObjectPermission",
+                kind: "action",
+                effect: "write",
+                batch: false,
+                inputSchema: { type: "object" },
+                target: { source: "none" },
+              },
+            ],
+          }),
+        },
+      },
       components: catalogue,
     });
     projections.set(definition.id!, {
@@ -232,6 +249,23 @@ function mountWorkflowsRoute(onRead: (body: DataReadRequest) => Response | Promi
     if (path === "/api/product-panels/read") {
       const body = request.body as ProductPanelReadRequest;
       if ("operations" in body) {
+        if (body.memberPath[0]?.member === "permissions") {
+          return Response.json(productPanelOperationsReadResponseSchema.parse({
+            status: "ready",
+            value: {
+              change: {
+                kind: "action",
+                handlerRef: "permissionPolicies.changeObjectPermission",
+                label: "Change permission",
+                effect: "write",
+                target: { source: "none" },
+                inputSchema: {},
+                resultSchema: {},
+                batch: false,
+              },
+            },
+          }));
+        }
         const publish = {
           kind: "action",
           handlerRef: "workflows.activate",
@@ -552,7 +586,8 @@ describe("workflows builtin panel effective grants modal", () => {
       expect(document.body.textContent).toContain("Published workflow description");
     });
     expect(document.body.querySelector("[data-workflow-draft-actions]")).toBeNull();
-    document.body.querySelector<HTMLButtonElement>(".el-dialog__footer button")?.click();
+    document.body.querySelector("[data-workflow-graph]")!.closest(".el-dialog")!
+      .querySelector<HTMLButtonElement>(".el-dialog__headerbtn")!.click();
     await vi.waitFor(() => {
       expect(document.body.querySelector("[data-workflow-graph]")).toBeNull();
     });
@@ -660,7 +695,7 @@ describe("workflows builtin panel effective grants modal", () => {
     expect(nodeDetail?.textContent).toContain("Selector");
     expect(document.body.textContent).not.toContain("Workflow details");
     const nodeDialog = document.body.querySelector("[data-workflow-node-detail]")?.closest(".el-dialog");
-    nodeDialog?.querySelector<HTMLButtonElement>(".el-dialog__footer button")?.click();
+    nodeDialog!.querySelector<HTMLButtonElement>(".el-dialog__headerbtn")!.click();
     await vi.waitFor(() => {
       expect(document.body.querySelector("[data-workflow-node-detail]")).toBeNull();
     });

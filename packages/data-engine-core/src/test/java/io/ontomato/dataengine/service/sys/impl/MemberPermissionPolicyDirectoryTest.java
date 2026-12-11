@@ -5,6 +5,9 @@ import static org.mockito.Mockito.*;
 import static io.ontomato.dataengine.service.OntologyNeighborFacts.ID_PADDING;
 
 import io.ontomato.dataengine.service.sys.impl.MemberPermissionPolicyDirectory.*;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes.PolicyKind;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes.PolicyRef;
+import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
 import io.ontomato.dataengine.service.authorization.PolicyTypes;
 import java.sql.ResultSet;
 import java.util.List;
@@ -37,7 +40,9 @@ class MemberPermissionPolicyDirectoryTest {
             eq(PolicyTypes.BUSINESS_DATA), anyString())).thenAnswer(call ->
             List.of(call.<RowMapper<?>>getArgument(1).mapRow(row, 0)));
 
-        var directory = new MemberPermissionPolicyDirectory(db);
+        var domainMemberPolicy = mock(DomainMemberPolicy.class);
+        when(domainMemberPolicy.require("domain")).thenReturn(new PolicyRef("dm-role", "dm-policy", PolicyKind.OBJECT));
+        var directory = new MemberPermissionPolicyDirectory(db, domainMemberPolicy);
         assertEquals(List.of(new Policy("post", "Data", 2, true, "0")), directory.listPolicies("domain"));
         assertEquals(List.of(new RolePolicy("role", "post")), directory.listRolePolicies("domain"));
         assertEquals(List.of(new PolicyDataPermission("post", "Orders")), directory.listPolicyDataPermissions("domain"));

@@ -2,6 +2,8 @@
 
 本体增强知识库在 OntoPlato 域内提供文档接入、本体关联、证据检索和对象知识投影；本文列出实现边界及本地验收方法。
 
+本体增强知识库是默认内置应用。系统启动时为尚未安装的数据域自动安装知识模型、Action、工作流和默认空知识空间，并赋予已有域管理员角色入口与操作权限；没有全数据读取权限的管理员会获得仅覆盖知识库类的读取策略。运行中创建的新数据域同样自动初始化，无需在页面手动安装。已安装数据域继续执行资源对账，保留已有空间、文档和角色授权，不会在重启时恢复管理员主动删除的策略。普通成员仍需按角色授权；部署不会自动导入演示文档。
+
 ## 组件与存储
 
 | 组件 | 位置 | 职责 |
@@ -10,7 +12,7 @@
 | 协议适配 | `packages/workbench-server/src/services/episteme/` | 文件解析编排、Definition 范围、重排和能力目录 |
 | 本地解析器 | `packages/workbench-server/resources/episteme/` | Poppler、Tesseract、LibreOffice 和 Office XML 解析 |
 | 工作台 | `apps/workbench/web/src/episteme/` | 上传、检索、阅读、高亮、版本比较、审阅和术语维护 |
-| 对象投影 | `packages/ontology-manager/resources/builtin-panels/object-detail/projections.json` | 可嵌入对象视图的相关知识；使用已注册的 `instanceKnowledge` 读取 |
+| 对象投影 | `packages/builtin-panels/ontology/object-detail/projections.json` | 可嵌入对象视图的相关知识；使用已注册的 `instanceKnowledge` 读取 |
 
 安装在当前域的平台 PostgreSQL 中建立独立 schema，并由知识库独立托管自身对象类的存储路由，不改写域的业务数据源配置，也不向业务配置写入平台数据库凭据。原文件按字节保存，版本以 SHA-256 去重；更新已有文档必须显式提供 `document_id`。同名文件不自动覆盖。
 
@@ -32,6 +34,8 @@
 | `GET /api/episteme/versions/:id/source` | 授权原文件；添加 `page` 获得 PDF、Office 或图片预览 |
 | `POST /api/episteme/actions/:operation` | 按当前调用者权限执行知识 Action |
 | `POST /api/episteme/object-knowledge` | 对象的挂载段落、文档声称和属性段落引用 |
+| `POST /api/episteme/object-backlinks` | 按对象返回当前有效版本的已确认提及；有审阅权限时另含候选提及，附原句、上下文和版本 |
+| `POST /api/episteme/document-links` | 返回指定文档版本中已确认提及的可读对象及原文依据 |
 | `POST /mcp/episteme` | Streamable HTTP MCP；每次按调用者权限生成能力清单 |
 
 上传元数据包含 `space_id`、`title`、可选 `document_id`、`document_type`、`owner_id`、`labels`、`effective_from`、`effective_to`、`review_at` 和 `activate`。生效文档超过有效期或复审日期后进入待复审列表，责任人在文档库看到提醒，并可更新复审日期。时间采用 ISO 8601；`activate: false` 将已处理版本保留为草稿。新版本上传一次只接受一个文件。
@@ -76,6 +80,18 @@ MCP 能力包括 `search_knowledge`、`get_passage`、`get_document`、`get_obje
 
 页头的**文档处理任务**在独立侧栏中展示，任务历史不再挤占阅读器或表格。对象知识、术语编辑、提及审阅共用类下拉和对象搜索；属性术语可选择该类的既有属性。弹窗和任务侧栏独立滚动，窄窗口下控件自动换行。
 
+### 反向链接与文档关系
+
+对象知识页的「反向链接」按当前对象的类型和标识读取当前有效版本的原文。普通读者看到「已确认提及」；拥有 `review` Action 权限的审阅者另见「候选提及」，可通过「核对挂载」核对原句、修改目标对象或驳回。两类提及分开计数，文档和段落均按当前读者权限筛选。结果按来源文档分组，可折叠、按文档名称排序、按类型和原文筛选；每页显示 10 个文档分组。证据卡片统一显示版本、生效状态及位置，可单独或统一展开上下文，并高亮本次提及的准确位置。
+
+确认或纠正挂载只影响这次提及，不自动把原词加入术语表，也不采纳文档声称为业务事实。「加入别名」是独立操作，需要 `save-term` Action 权限并在术语表单中保存；已有术语不会因本次行为调整而删除。选择同名对象时应核对类型、标识和可见属性。
+
+阅读器的「文档关系」以当前阅读版本为起点，默认仅展示已确认提及的对象；选择一个对象后，展开同一空间中共同提到它的其他当前有效文档。选择文档可并列核对来源文档和相关文档的原文依据，再打开相应版本。连线表示「提及」，不代表两份文档互相引用，也不表示业务事实。关系视图使用完整阅读区，可在关系图和列表间切换，并保留当前选择。对象支持按名称、类型和标识搜索，相关文档支持类型计数和原文筛选；每列每页显示 8 项，可翻页访问全部可读结果。悬停或聚焦对象会高亮连接；连线支持鼠标及键盘操作，点击相关文档的连线可定位到关联依据。窄屏下节点纵向排列，证据分栏自动堆叠。筛选或切换版本后，不再展示已离开当前结果的文档证据。
+
+交互参考 Obsidian 官方的 [Backlinks](https://help.obsidian.md/plugins/backlinks)、[Graph view](https://help.obsidian.md/plugins/graph) 和 [Page preview](https://help.obsidian.md/plugins/page-preview)，同时保留致知的权限、版本与事实边界。
+
+`object-backlinks` 请求包含 `space_id`、`class_name`、`object_id`；`document-links` 请求包含 `document_id` 和可选 `version_id`。响应中的 `quoteStart` 和 `quoteEnd` 是原段落字符串中的 UTF-16 起止偏移（结束位置不包含在内），用于准确高亮重复出现的词。历史引用保留 `versionId`，即使对应段落已不可读，也不会改为展示当前版本作为该引用的依据。候选面板仅列出现有抽取产生的待确认提及，不扫描或创建新的提及。笔记编辑、个人空间、专题画板和 Markdown 库导出尚未提供。
+
 ## P1：问答、结构化证据与知识治理
 
 结构化表格保留在段落的 `kind=table`、`structure_json` 中，包括列标题、数据行和原始行位置。每条非空数据行同时形成 `kind=table_row` 证据。Office、HTML、Markdown 与列位置对齐的 PDF 表格可在阅读器中查看；复杂合并单元格、无稳定列位置的 PDF 仍需核对原文。
@@ -101,6 +117,16 @@ SDK 的 `createKnowledgeClient` 使用调用方已有的认证 JSON transport，
 采纳只接受当前证据支持的已确认声称。采纳台并列展示当前业务值、文档声称和出处；冲突不会覆盖业务值。服务端配置 `EPISTEME_ADOPTION_ACTIONS` JSON 数组，按域、类和谓词匹配已发布业务 Action。每项包括 `domain`、`class_name`、`predicate`、`action_id`、`key_parameter`、`value_parameter`、`labels`；创建实例使用 `predicate=__create__`。目标 Action 的冻结写入类必须匹配，目标分类必须覆盖来源标签，并用当前采纳人的凭据执行。需要审批的目标还须配置 `workflow_id`，待其 Praxis 审批完成后继续；目标步骤必须是 `execute`，拒绝后不执行该业务写入。`twoKeys` 在调用业务 Action 前检查两个不同审批人。来源下线只标记证据失效，不回滚业务事实。
 
 模式提案至少引用两份独立文档，展示最相近的现有模式和不复用原因。确认后通过独立人工审批 Action 调用既有模型管理服务，并再次检查模型变更权限。新增类型使用本域已管理的 PostgreSQL 源；属性的存储创建限于该源管理的新类型，现有业务源须先由其拥有者准备字段。批准的新类型可从原证据生成实例提案，仍须身份审阅和业务 Action 采纳。
+
+## P2 能力
+
+管理员可通过 `EPISTEME_CONNECTORS` 配置 JSON 数组，每项为 `{"id":"shared","kind":"directory","root":"/path/to/documents"}` 或 `{"id":"website","kind":"web","url":"https://docs.example.com/page","filename":"page.html"}`。空间中创建来源后，由来源所有者手动同步；同步沿用文档入库与发布流程，保留来源文件对应的文档和版本，逐项报告失败。目录限制文件数量和大小，跳过符号链接；网页不跟随重定向。移除来源文件不会自动下线文档。协作文档支持 Confluence：配置 `{"id":"collaboration","kind":"confluence","url":"https://wiki.example.com/wiki","page_ids":["123"],"authorization_env":"EPISTEME_CONNECTOR_WIKI_AUTH"}`，对应环境变量保存完整 Authorization 值，仅服务端读取，不返回给浏览器。同步按来源串行执行；同页更新沿用文档身份。定时同步尚未提供。
+
+知识治理提供空间、对象和 Definition 范围的订阅以及站内已读回执，读取时重新检查当前权限和 Definition 范围。模型快照可列出可能受 ontomap 变化影响的文档，并通过入库工作流发起重新抽取；执行者需要完整的当前段落和抽取记录访问权限。开启模式共建后，可以从多份文档提出空模型的初始类型、属性和关系，也可以提出有出处的 Definition、Metric View、Workflow 和 Skill 候选并人工审阅；确认后可导出带提案编号、审阅人和文档/版本/段落引用的 JSON 审阅稿；导出重新检查当前证据和读取权限，交由对应能力工作台编辑及发布。审阅稿不会自动创建或发布可执行能力。
+
+P2 隔离域验收已实际覆盖：目录来源首次同步后保持文档身份并生成不可变新版本；内容未变时去重；暂停来源后拒绝同步。空间订阅会生成站内通知和已读回执。合成模式提案通过 Praxis 人工审批后进入受影响文档重抽取计划，重抽取完成后待办清空。重启对账还发现并修复了历史审批工作流缺少可执行步骤投影的问题。
+
+空模型提案的依赖排序逻辑由服务端测试覆盖。端到端冷启动验收仍未通过：另一个已配置嵌入模型的 test 域中，合成文档可以发布，但冷启动批次请求被拒绝，模式提案请求返回 `KNOWLEDGE_MODEL_INVALID`；该部署还提供了 P2 界面，却没有连接器、通知和重抽取计划 API 路由。应在部署了当前 P2 服务端路由且模型能返回符合要求的提案结构后重验。P2 能力升格目前提供带证据的已审阅提案，由对应能力工作台继续编辑和发布。
 
 ## 本地验收
 

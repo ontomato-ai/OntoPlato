@@ -1,0 +1,1133 @@
+{
+  "manifest": {
+    "state": {
+      "selected": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:ProductProjection"
+        },
+        "deepLink": true
+      },
+      "tab": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true,
+        "default": "overview"
+      },
+      "detailMode": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true,
+        "default": "view"
+      },
+      "copyDialog": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        },
+        "default": false
+      },
+      "copyId": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
+      "copyName": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
+      "deleteRevision": {
+        "type": {
+          "kind": "scalar",
+          "type": "number"
+        }
+      },
+      "bindingObjectType": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:ObjectType"
+        }
+      },
+      "bindingMetric": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:MetricView"
+        }
+      },
+      "bindingAction": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:Action"
+        }
+      }
+    },
+    "members": {
+      "headerTitle": {
+        "component": "ObjectHeader",
+        "target": "selected",
+        "data": {
+          "record": "record"
+        },
+        "config": {
+          "statusField": "access"
+        },
+        "name": "投影详情 · 标题",
+        "description": "选中投影的名称、说明、范围状态与权限输出。",
+        "id": "builtin-product-87a05575-afe2-445b-b636-848f71fd1a42"
+      },
+      "summary": {
+        "component": "ObjectSummary",
+        "target": "selected",
+        "data": {
+          "record": "record"
+        },
+        "config": {
+          "showTitle": false,
+          "fields": [
+            "id",
+            "component",
+            "projectionKind",
+            "access",
+            "owner",
+            "revision",
+            "updatedAt"
+          ],
+          "timeFields": [
+            "updatedAt"
+          ],
+          "timeFormat": "datetime",
+          "copyableFields": [
+            "id"
+          ]
+        },
+        "name": "投影详情 · 摘要",
+        "description": "选中投影的基础属性摘要。",
+        "id": "builtin-product-7b2e740b-9dd4-4a27-87bf-23111fe0be42"
+      },
+      "definitionSummary": {
+        "component": "ObjectSummary",
+        "target": "selected",
+        "data": {
+          "record": "record"
+        },
+        "config": {
+          "showTitle": false,
+          "fields": [
+            "definitionJson"
+          ],
+          "copyableFields": [
+            "definitionJson"
+          ]
+        },
+        "name": "投影详情 · 完整定义",
+        "description": "选中投影的完整 JSON 定义。",
+        "id": "builtin-product-482074f0-a535-4106-8ec1-d20eeff593c8"
+      },
+      "previewStage": {
+        "component": "GroupedGrid",
+        "config": {
+          "columns": 12,
+          "rowHeight": 120,
+          "gap": 0,
+          "itemSurface": "bare",
+          "rowSizing": "auto",
+          "itemHeaderDivider": "none",
+          "editable": false,
+          "showGroupHeaders": false,
+          "showItemHeaders": false,
+          "groups": [
+            {
+              "id": "preview",
+              "titleKey": "section.preview"
+            }
+          ],
+          "items": [
+            {
+              "id": "preview",
+              "titleKey": "section.preview",
+              "groupId": "preview",
+              "colSpan": 12,
+              "rowSpan": 1
+            }
+          ]
+        },
+        "name": "投影详情 · 预览容器",
+        "description": "承载动态预览槽位并为其提供合法插槽作用域以传入临时预览输入。",
+        "id": "builtin-product-d92e3b10-5c41-4e7a-8b12-6f4012a3d001"
+      },
+      "preview": {
+        "target": {
+          "fromState": "selected",
+          "candidates": {
+            "rule": "usable"
+          }
+        }
+      },
+      "dataList": {
+        "component": "ObjectList",
+        "target": "selected",
+        "data": {
+          "rows": "dataRows"
+        },
+        "config": {
+          "layout": "table",
+          "searchable": false,
+          "showFooter": false,
+          "fallbackToFirst": false,
+          "emptyText": "data.empty",
+          "columns": [
+            {
+              "key": "label",
+              "labelKey": "data.colName",
+              "width": 110
+            },
+            {
+              "key": "source",
+              "labelKey": "data.colSource",
+              "kind": "reference",
+              "minWidth": 160
+            },
+            {
+              "key": "read",
+              "labelKey": "data.colRead",
+              "width": 110
+            },
+            {
+              "key": "params",
+              "labelKey": "data.colParams",
+              "minWidth": 160,
+              "wrap": true
+            }
+          ]
+        },
+        "name": "投影详情 · 数据绑定",
+        "description": "选中投影声明的数据来处、读法与参数绑定。",
+        "id": "builtin-product-1448ea2c-8752-4bb6-a92b-54d0ad090968"
+      },
+      "configList": {
+        "component": "ObjectList",
+        "target": "selected",
+        "data": {
+          "rows": "configRows"
+        },
+        "config": {
+          "layout": "table",
+          "searchable": false,
+          "showFooter": false,
+          "fallbackToFirst": false,
+          "emptyText": "config.empty",
+          "columns": [
+            {
+              "key": "label",
+              "labelKey": "config.colKey",
+              "width": 150
+            },
+            {
+              "key": "value",
+              "labelKey": "config.colValue",
+              "minWidth": 180,
+              "wrap": true
+            }
+          ]
+        },
+        "name": "投影详情 · 组件配置",
+        "description": "选中投影的组件配置项。",
+        "id": "builtin-product-43bff5e9-3784-46ed-97dc-c3ddf76e060e"
+      },
+      "inputsList": {
+        "component": "ObjectList",
+        "target": "selected",
+        "data": {
+          "rows": "inputRows"
+        },
+        "config": {
+          "layout": "table",
+          "searchable": false,
+          "showFooter": false,
+          "fallbackToFirst": false,
+          "emptyText": "io.noInputs",
+          "columns": [
+            {
+              "key": "label",
+              "labelKey": "io.colName",
+              "width": 140
+            },
+            {
+              "key": "portType",
+              "labelKey": "io.colType",
+              "minWidth": 160,
+              "wrap": true
+            }
+          ]
+        },
+        "name": "投影详情 · 输入端口",
+        "description": "选中投影声明的输入端口。",
+        "id": "builtin-product-6eaa0a48-da3b-4f58-9a93-bba1e9c80d5e"
+      },
+      "outputsList": {
+        "component": "ObjectList",
+        "target": "selected",
+        "data": {
+          "rows": "outputRows"
+        },
+        "config": {
+          "layout": "table",
+          "searchable": false,
+          "showFooter": false,
+          "fallbackToFirst": false,
+          "emptyText": "io.noOutputs",
+          "columns": [
+            {
+              "key": "label",
+              "labelKey": "io.colName",
+              "width": 140
+            },
+            {
+              "key": "portType",
+              "labelKey": "io.colType",
+              "minWidth": 160,
+              "wrap": true
+            }
+          ]
+        },
+        "name": "投影详情 · 输出端口",
+        "description": "选中投影声明的输出端口。",
+        "id": "builtin-product-7191d86a-26b7-417e-b919-6ab9f6f88187"
+      },
+      "operationsList": {
+        "component": "ObjectList",
+        "target": "selected",
+        "data": {
+          "rows": "operationRows"
+        },
+        "config": {
+          "layout": "table",
+          "searchable": false,
+          "showFooter": false,
+          "fallbackToFirst": false,
+          "emptyText": "operations.empty",
+          "columns": [
+            {
+              "key": "label",
+              "labelKey": "operations.colName",
+              "width": 110
+            },
+            {
+              "key": "operation",
+              "labelKey": "operations.colOperation",
+              "kind": "reference",
+              "minWidth": 180
+            },
+            {
+              "key": "target",
+              "labelKey": "operations.colTarget",
+              "minWidth": 140,
+              "wrap": true
+            }
+          ]
+        },
+        "name": "投影详情 · 操作绑定",
+        "description": "选中投影登记的属主操作与目标。",
+        "id": "builtin-product-17b68c98-eb1f-4802-8dde-25fe381c6f28"
+      },
+      "usedByList": {
+        "component": "ObjectList",
+        "target": "selected",
+        "data": {
+          "rows": "usedByRows"
+        },
+        "config": {
+          "layout": "table",
+          "searchable": false,
+          "showFooter": false,
+          "fallbackToFirst": false,
+          "emptyText": "usedBy.empty",
+          "columns": [
+            {
+              "key": "panel",
+              "labelKey": "usedBy.colPanel",
+              "kind": "reference",
+              "minWidth": 180
+            },
+            {
+              "key": "id",
+              "labelKey": "usedBy.colId",
+              "minWidth": 180
+            }
+          ]
+        },
+        "name": "投影详情 · 使用方",
+        "description": "哪些面板把这条投影放在自己的页面里。",
+        "id": "builtin-product-707daca5-7c05-4777-886e-5de4fbea3863"
+      },
+      "referenceGraph": {
+        "component": "ProductAssetGraph",
+        "target": "selected",
+        "data": {
+          "graph": "referenceGraph"
+        },
+        "name": "投影详情 · 局部引用图",
+        "description": "展示当前投影的本体依赖与使用方面板关系，并支持弹层放大与点击跳转。",
+        "id": "builtin-product-8a3f6d21-4e7c-4b9a-91d2-3c5e7a8b1041"
+      },
+      "permissions": {
+        "component": "ObjectPermissions",
+        "target": "selected",
+        "data": {
+          "detail": "objectPermissions"
+        },
+        "operations": {
+          "change": {
+            "operation": "permissionPolicies.changeObjectPermission",
+            "type": "platform:PermissionPolicy"
+          }
+        },
+        "name": "投影详情 · 权限",
+        "description": "集中查看与管理选中投影的本域全员状态与关联对象策略。",
+        "id": "builtin-product-aec2d2d9-fa6d-4c44-b550-4ec7ef78538e"
+      },
+      "copySubmit": {
+        "component": "OperationButton",
+        "target": "selected",
+        "operation": "productProjections.copy",
+        "operationParams": {
+          "id": {
+            "state": "copyId"
+          },
+          "name": {
+            "state": "copyName"
+          }
+        },
+        "config": {
+          "type": "primary",
+          "labelKey": "action.copy"
+        },
+        "id": "builtin-product-c6bc8af4-6e29-48bb-bb88-1fce8a602fc2"
+      },
+      "deleteProjection": {
+        "component": "PanelData",
+        "target": "selected",
+        "operation": "productProjections.delete",
+        "operationParams": {
+          "revision": {
+            "state": "deleteRevision"
+          }
+        },
+        "name": "投影详情 · 删除",
+        "description": "删除当前选中的投影，由宿主按属主影响分析弹窗确认。",
+        "id": "builtin-product-ab2d6a0a-9521-4af3-9473-1046256d29d0"
+      },
+      "form": {
+        "component": "ObjectForm",
+        "target": "selected",
+        "data": {
+          "form": "form"
+        },
+        "operation": "platform:ProductProjection.save",
+        "config": {
+          "actions": "none"
+        },
+        "name": "投影详情 · 编辑表单",
+        "description": "属主的投影编辑表单：只改这次提交的字段。",
+        "id": "builtin-product-e1d60d5e-a8d0-4158-ba0e-8b6d85f47b2e"
+      },
+      "bindingObjectTypePicker": {
+        "component": "ReferencePicker",
+        "type": "platform:ObjectType",
+        "data": {
+          "rows": "list"
+        },
+        "state": {
+          "selected": "bindingObjectType"
+        },
+        "config": {
+          "placeholderKey": "binding.pickObjectType",
+          "clearable": true,
+          "size": "small"
+        },
+        "name": "投影详情 · 对象类绑定选择",
+        "description": "按发布名称选择要绑定到投影数据的对象类。",
+        "id": "builtin-product-d92e3b10-5c41-4e7a-8b12-6f4012a3d002"
+      },
+      "bindingMetricPicker": {
+        "component": "ReferencePicker",
+        "type": "platform:MetricView",
+        "data": {
+          "rows": "query"
+        },
+        "state": {
+          "selected": "bindingMetric"
+        },
+        "config": {
+          "placeholderKey": "binding.pickMetric",
+          "clearable": true,
+          "size": "small"
+        },
+        "name": "投影详情 · 指标视图绑定选择",
+        "description": "按发布名称选择要绑定到投影数据的指标视图。",
+        "id": "builtin-product-d92e3b10-5c41-4e7a-8b12-6f4012a3d003"
+      },
+      "bindingActionPicker": {
+        "component": "ReferencePicker",
+        "type": "platform:Action",
+        "data": {
+          "rows": "list"
+        },
+        "state": {
+          "selected": "bindingAction"
+        },
+        "config": {
+          "placeholderKey": "binding.pickAction",
+          "clearable": true,
+          "size": "small"
+        },
+        "name": "投影详情 · 行动绑定选择",
+        "description": "按发布名称选择要绑定到投影操作的行动。",
+        "id": "builtin-product-d92e3b10-5c41-4e7a-8b12-6f4012a3d004"
+      }
+    }
+  },
+  "content": {
+    "messages": {
+      "zh-CN": {
+        "panel.name": "投影详情",
+        "panel.description": "检索、维护、复制和授权本体投影",
+        "action.refresh": "刷新",
+        "action.edit": "编辑",
+        "action.copy": "复制",
+        "action.delete": "删除",
+        "action.cancel": "取消",
+        "action.close": "关闭",
+        "action.retry": "重试",
+        "action.openClass": "查看所属类",
+        "detail.loading": "正在读取这条投影…",
+        "detail.forbidden": "你没有这条投影的使用授权。",
+        "detail.missing": "这条投影已不可用。",
+        "detail.chartHint": "图投影由看板源卡登记，沿用原图的规则：不能复制、不能改绑组件与指标；编辑只改名称、说明与初始范围，删除在这里做。",
+        "form.editTitle": "编辑投影",
+        "form.partialHint": "只改这次提交的字段",
+        "tab.overview": "概览与预览",
+        "tab.definition": "定义与绑定",
+        "tab.usage": "使用方",
+        "tab.permissions": "权限",
+        "section.summary": "基本信息",
+        "section.preview": "原位预览",
+        "preview.primaryKeyPlaceholder": "输入对象主键（{objectType}）",
+        "preview.classNamePlaceholder": "输入对象类名",
+        "preview.valuePlaceholder": "输入端口值（{port}）",
+        "preview.apply": "查看",
+        "preview.clear": "清空",
+        "preview.invalidJson": "端口 {port} 的 JSON 格式不正确",
+        "binding.kindObjectType": "对象类",
+        "binding.kindMetric": "指标视图",
+        "binding.pickObjectType": "按名称查找对象类",
+        "binding.pickMetric": "按名称查找指标视图",
+        "binding.pickAction": "按名称查找发布行动",
+        "binding.datumKey": "数据槽位名",
+        "binding.opKey": "操作槽位名",
+        "binding.manualId": "或输入已知 ID",
+        "binding.apply": "写入绑定",
+        "binding.showJson": "JSON 高级编辑",
+        "binding.hideJson": "收起 JSON",
+        "binding.invalidJson": "JSON 格式不正确",
+        "section.data": "来处与读法",
+        "section.config": "组件配置",
+        "section.inputs": "输入端口",
+        "section.outputs": "输出端口",
+        "section.operations": "属主登记的操作",
+        "section.usedBy": "被哪些面板使用",
+        "section.referenceGraph": "资产引用关系图",
+        "source.definition": "完整定义",
+        "data.colName": "数据",
+        "data.colSource": "来处",
+        "data.colRead": "读法",
+        "data.colParams": "参数从哪来",
+        "data.empty": "这条投影不读数据",
+        "config.colKey": "配置项",
+        "config.colValue": "配置值",
+        "config.empty": "未设置额外配置项",
+        "io.colName": "端口名",
+        "io.colType": "端口类型",
+        "io.noInputs": "没有输入",
+        "io.noOutputs": "没有输出",
+        "operations.colName": "名称",
+        "operations.colOperation": "操作",
+        "operations.colTarget": "目标",
+        "operations.empty": "这条投影不登记操作",
+        "usedBy.colPanel": "面板",
+        "usedBy.colId": "标识",
+        "usedBy.empty": "没有面板在用它，删除不会被拦。",
+        "usedBy.count": "{count} 个面板",
+        "usedBy.hiddenHint": "另有 {count} 个面板用它，你没有这些面板的使用授权。",
+        "copy.title": "复制投影",
+        "copy.nameLabel": "新名称",
+        "copy.idLabel": "新标识",
+        "copy.defaultName": "{name} 副本",
+        "notify.saved": "已保存",
+        "action.back": "返回投影",
+        "action.more": "更多",
+        "notify.deleted": "已删除投影"
+      },
+      "en": {
+        "panel.name": "Projection Detail",
+        "panel.description": "Search, maintain, copy, and share ontology projections",
+        "action.refresh": "Refresh",
+        "action.edit": "Edit",
+        "action.copy": "Copy",
+        "action.delete": "Delete",
+        "action.cancel": "Cancel",
+        "action.close": "Close",
+        "action.retry": "Retry",
+        "action.openClass": "View object type",
+        "detail.loading": "Loading projection…",
+        "detail.forbidden": "You do not have permission to use this projection.",
+        "detail.missing": "This projection is no longer available.",
+        "detail.chartHint": "Chart projections are registered from dashboard source cards: they cannot be copied or rebound to another component or metric; editing updates only name, description, and initial scope.",
+        "form.editTitle": "Edit projection",
+        "form.partialHint": "Only changed fields are submitted",
+        "tab.overview": "Overview & preview",
+        "tab.definition": "Definition & bindings",
+        "tab.usage": "Used by",
+        "tab.permissions": "Permissions",
+        "section.summary": "Basics",
+        "section.preview": "Inline preview",
+        "preview.primaryKeyPlaceholder": "Enter primary key ({objectType})",
+        "preview.classNamePlaceholder": "Enter class name",
+        "preview.valuePlaceholder": "Enter value ({port})",
+        "preview.apply": "View",
+        "preview.clear": "Clear",
+        "preview.invalidJson": "Invalid JSON for port {port}",
+        "binding.kindObjectType": "Object type",
+        "binding.kindMetric": "Metric view",
+        "binding.pickObjectType": "Find object type by name",
+        "binding.pickMetric": "Find metric view by name",
+        "binding.pickAction": "Find published action by name",
+        "binding.datumKey": "Datum key",
+        "binding.opKey": "Operation key",
+        "binding.manualId": "Or enter known ID",
+        "binding.apply": "Apply binding",
+        "binding.showJson": "Advanced JSON",
+        "binding.hideJson": "Hide JSON",
+        "binding.invalidJson": "Invalid JSON format",
+        "section.data": "Data sources & reads",
+        "section.config": "Component configuration",
+        "section.inputs": "Inputs",
+        "section.outputs": "Outputs",
+        "section.operations": "Registered operations",
+        "section.usedBy": "Used by panels",
+        "section.referenceGraph": "Asset reference graph",
+        "source.definition": "Full definition",
+        "data.colName": "Datum",
+        "data.colSource": "Source",
+        "data.colRead": "Read",
+        "data.colParams": "Parameters",
+        "data.empty": "This projection reads no data",
+        "config.colKey": "Key",
+        "config.colValue": "Value",
+        "config.empty": "No configuration entries",
+        "io.colName": "Port",
+        "io.colType": "Type",
+        "io.noInputs": "No inputs",
+        "io.noOutputs": "No outputs",
+        "operations.colName": "Name",
+        "operations.colOperation": "Operation",
+        "operations.colTarget": "Target",
+        "operations.empty": "This projection registers no operations",
+        "usedBy.colPanel": "Panel",
+        "usedBy.colId": "ID",
+        "usedBy.empty": "No panels use this projection; deletion will not be blocked.",
+        "usedBy.count": "{count} panels",
+        "usedBy.hiddenHint": "{count} additional panel(s) use this projection without your access.",
+        "copy.title": "Copy projection",
+        "copy.nameLabel": "New name",
+        "copy.idLabel": "New ID",
+        "copy.defaultName": "{name} copy",
+        "notify.saved": "Saved.",
+        "action.back": "Back to projections",
+        "action.more": "More",
+        "notify.deleted": "Projection deleted."
+      },
+      "zh-TW": {
+        "panel.name": "投影詳情",
+        "panel.description": "檢索、維護、複製與授權本體投影",
+        "action.refresh": "重新整理",
+        "action.edit": "編輯",
+        "action.copy": "複製",
+        "action.delete": "刪除",
+        "action.cancel": "取消",
+        "action.close": "關閉",
+        "action.retry": "重試",
+        "action.openClass": "檢視所屬類",
+        "detail.loading": "正在讀取這條投影…",
+        "detail.forbidden": "你沒有這條投影的使用授權。",
+        "detail.missing": "這條投影已不可用。",
+        "detail.chartHint": "圖投影由看板源卡登記，沿用原圖規則：不能複製、不能改綁元件與指標；編輯僅改名稱、說明與初始範圍。",
+        "form.editTitle": "編輯投影",
+        "form.partialHint": "僅提交本次修改的欄位",
+        "tab.overview": "概覽與預覽",
+        "tab.definition": "定義與綁定",
+        "tab.usage": "使用方",
+        "tab.permissions": "權限",
+        "section.summary": "基本資訊",
+        "section.preview": "原位預覽",
+        "preview.primaryKeyPlaceholder": "輸入物件主鍵（{objectType}）",
+        "preview.classNamePlaceholder": "輸入物件類名",
+        "preview.valuePlaceholder": "輸入埠值（{port}）",
+        "preview.apply": "檢視",
+        "preview.clear": "清除",
+        "preview.invalidJson": "埠 {port} 的 JSON 格式不正確",
+        "binding.kindObjectType": "物件類",
+        "binding.kindMetric": "指標檢視",
+        "binding.pickObjectType": "依名稱查找物件類",
+        "binding.pickMetric": "依名稱查找指標檢視",
+        "binding.pickAction": "依名稱查找發佈行動",
+        "binding.datumKey": "資料槽位名",
+        "binding.opKey": "操作槽位名",
+        "binding.manualId": "或輸入已知 ID",
+        "binding.apply": "寫入綁定",
+        "binding.showJson": "JSON 進階編輯",
+        "binding.hideJson": "收合 JSON",
+        "binding.invalidJson": "JSON 格式不正確",
+        "section.data": "來源與讀法",
+        "section.config": "元件設定",
+        "section.inputs": "輸入埠",
+        "section.outputs": "輸出埠",
+        "section.operations": "屬主登記的操作",
+        "section.usedBy": "被哪些面板使用",
+        "section.referenceGraph": "資產引用關係圖",
+        "source.definition": "完整定義",
+        "data.colName": "資料",
+        "data.colSource": "來源",
+        "data.colRead": "讀法",
+        "data.colParams": "參數來源",
+        "data.empty": "這條投影不讀資料",
+        "config.colKey": "設定項",
+        "config.colValue": "設定值",
+        "config.empty": "未設定額外設定項",
+        "io.colName": "埠名",
+        "io.colType": "埠類型",
+        "io.noInputs": "沒有輸入",
+        "io.noOutputs": "沒有輸出",
+        "operations.colName": "名稱",
+        "operations.colOperation": "操作",
+        "operations.colTarget": "目標",
+        "operations.empty": "這條投影不登記操作",
+        "usedBy.colPanel": "面板",
+        "usedBy.colId": "識別碼",
+        "usedBy.empty": "沒有面板在使用它，刪除不會被攔截。",
+        "usedBy.count": "{count} 個面板",
+        "usedBy.hiddenHint": "另有 {count} 個面板使用它，你沒有這些面板的使用授權。",
+        "copy.title": "複製投影",
+        "copy.nameLabel": "新名稱",
+        "copy.idLabel": "新識別碼",
+        "copy.defaultName": "{name} 副本",
+        "notify.saved": "已儲存",
+        "action.back": "返回投影",
+        "action.more": "更多",
+        "notify.deleted": "已刪除投影"
+      },
+      "ja": {
+        "panel.name": "プロジェクション詳細",
+        "panel.description": "オントロジープロジェクションの検索・保守・複製・権限管理",
+        "action.refresh": "更新",
+        "action.edit": "編集",
+        "action.copy": "複製",
+        "action.delete": "削除",
+        "action.cancel": "キャンセル",
+        "action.close": "閉じる",
+        "action.retry": "再試行",
+        "action.openClass": "所属クラスを表示",
+        "detail.loading": "プロジェクションを読み込んでいます…",
+        "detail.forbidden": "このプロジェクションの使用権限がありません。",
+        "detail.missing": "このプロジェクションは利用できません。",
+        "detail.chartHint": "チャートプロジェクションはダッシュボードのソースカードから登録されます。複製やコンポーネント・指標の変更はできません。",
+        "form.editTitle": "プロジェクションを編集",
+        "form.partialHint": "変更したフィールドのみ送信されます",
+        "tab.overview": "概要とプレビュー",
+        "tab.definition": "定義とバインド",
+        "tab.usage": "使用パネル",
+        "tab.permissions": "権限",
+        "section.summary": "基本情報",
+        "section.preview": "インラインプレビュー",
+        "preview.primaryKeyPlaceholder": "主キーを入力（{objectType}）",
+        "preview.classNamePlaceholder": "オブジェクトタイプ名を入力",
+        "preview.valuePlaceholder": "値を入力（{port}）",
+        "preview.apply": "表示",
+        "preview.clear": "クリア",
+        "preview.invalidJson": "ポート {port} の JSON 形式が正しくありません",
+        "binding.kindObjectType": "オブジェクトタイプ",
+        "binding.kindMetric": "指標ビュー",
+        "binding.pickObjectType": "名前でオブジェクトタイプを検索",
+        "binding.pickMetric": "名前で指標ビューを検索",
+        "binding.pickAction": "名前で公開済みアクションを検索",
+        "binding.datumKey": "データスロット名",
+        "binding.opKey": "操作スロット名",
+        "binding.manualId": "または既知の ID を入力",
+        "binding.apply": "バインドを適用",
+        "binding.showJson": "JSON 詳細編集",
+        "binding.hideJson": "JSON を閉じる",
+        "binding.invalidJson": "JSON 形式が正しくありません",
+        "section.data": "データソースと読み取り",
+        "section.config": "コンポーネント設定",
+        "section.inputs": "入力",
+        "section.outputs": "出力",
+        "section.operations": "登録された操作",
+        "section.usedBy": "使用しているパネル",
+        "section.referenceGraph": "アセット参照グラフ",
+        "source.definition": "完全な定義",
+        "data.colName": "データ",
+        "data.colSource": "ソース",
+        "data.colRead": "読み取り",
+        "data.colParams": "パラメーター",
+        "data.empty": "このプロジェクションはデータを読み取りません",
+        "config.colKey": "キー",
+        "config.colValue": "値",
+        "config.empty": "設定項目はありません",
+        "io.colName": "ポート名",
+        "io.colType": "型",
+        "io.noInputs": "入力なし",
+        "io.noOutputs": "出力なし",
+        "operations.colName": "名前",
+        "operations.colOperation": "操作",
+        "operations.colTarget": "対象",
+        "operations.empty": "登録された操作はありません",
+        "usedBy.colPanel": "パネル",
+        "usedBy.colId": "ID",
+        "usedBy.empty": "このプロジェクションを使用しているパネルはありません。",
+        "usedBy.count": "{count} 件のパネル",
+        "usedBy.hiddenHint": "他にアクセス権のない {count} 件のパネルが使用しています。",
+        "copy.title": "プロジェクションを複製",
+        "copy.nameLabel": "新しい名前",
+        "copy.idLabel": "新しい ID",
+        "copy.defaultName": "{name} のコピー",
+        "notify.saved": "保存しました。",
+        "action.back": "プロジェクション一覧へ",
+        "action.more": "その他",
+        "notify.deleted": "プロジェクションを削除しました。"
+      },
+      "ar": {
+        "panel.name": "تفاصيل الإسقاط",
+        "panel.description": "البحث عن إسقاطات الأنطولوجيا وصيانتها ونسخها ومشاركتها",
+        "action.refresh": "تحديث",
+        "action.edit": "تعديل",
+        "action.copy": "نسخ",
+        "action.delete": "حذف",
+        "action.cancel": "إلغاء",
+        "action.close": "إغلاق",
+        "action.retry": "إعادة المحاولة",
+        "action.openClass": "عرض نوع الكائن",
+        "detail.loading": "جارٍ تحميل الإسقاط…",
+        "detail.forbidden": "ليست لديك صلاحية استخدام هذا الإسقاط.",
+        "detail.missing": "لم يعد هذا الإسقاط متاحاً.",
+        "detail.chartHint": "يتم تسجيل إسقاطات المخططات من بطاقات لوحة المعلومات ولا يمكن نسخها أو تغيير مكوّنها.",
+        "form.editTitle": "تعديل الإسقاط",
+        "form.partialHint": "تُرسل الحقول المعدّلة فقط",
+        "tab.overview": "نظرة عامة ومعاينة",
+        "tab.definition": "التعريف والارتباطات",
+        "tab.usage": "المستخدمون",
+        "tab.permissions": "الصلاحيات",
+        "section.summary": "المعلومات الأساسية",
+        "section.preview": "معاينة مباشرة",
+        "preview.primaryKeyPlaceholder": "أدخل المفتاح الأساسي ({objectType})",
+        "preview.classNamePlaceholder": "أدخل اسم نوع الكائن",
+        "preview.valuePlaceholder": "أدخل القيمة ({port})",
+        "preview.apply": "عرض",
+        "preview.clear": "مسح",
+        "preview.invalidJson": "تنسيق JSON غير صالح للمنفذ {port}",
+        "binding.kindObjectType": "نوع الكائن",
+        "binding.kindMetric": "عرض المقياس",
+        "binding.pickObjectType": "ابحث عن نوع الكائن بالاسم",
+        "binding.pickMetric": "ابحث عن عرض المقياس بالاسم",
+        "binding.pickAction": "ابحث عن إجراء منشور بالاسم",
+        "binding.datumKey": "مفتاح البيان",
+        "binding.opKey": "مفتاح العملية",
+        "binding.manualId": "أو أدخل معرّفًا معروفًا",
+        "binding.apply": "تطبيق الارتباط",
+        "binding.showJson": "تحرير JSON المتقدم",
+        "binding.hideJson": "إخفاء JSON",
+        "binding.invalidJson": "تنسيق JSON غير صالح",
+        "section.data": "مصادر البيانات والقراءات",
+        "section.config": "إعدادات المكوّن",
+        "section.inputs": "المدخلات",
+        "section.outputs": "المخرجات",
+        "section.operations": "العمليات المسجلة",
+        "section.usedBy": "اللوحات المستخدمة",
+        "section.referenceGraph": "مخطط مراجع الأصول",
+        "source.definition": "التعريف الكامل",
+        "data.colName": "البيان",
+        "data.colSource": "المصدر",
+        "data.colRead": "القراءة",
+        "data.colParams": "المعاملات",
+        "data.empty": "لا يقرأ هذا الإسقاط أي بيانات",
+        "config.colKey": "المفتاح",
+        "config.colValue": "القيمة",
+        "config.empty": "لا توجد إعدادات إضافية",
+        "io.colName": "المنفذ",
+        "io.colType": "النوع",
+        "io.noInputs": "لا توجد مدخلات",
+        "io.noOutputs": "لا توجد مخرجات",
+        "operations.colName": "الاسم",
+        "operations.colOperation": "العملية",
+        "operations.colTarget": "الهدف",
+        "operations.empty": "لا يسجّل هذا الإسقاط عمليات",
+        "usedBy.colPanel": "اللوحة",
+        "usedBy.colId": "المعرّف",
+        "usedBy.empty": "لا تستخدم أي لوحة هذا الإسقاط.",
+        "usedBy.count": "{count} لوحة",
+        "usedBy.hiddenHint": "تستخدم {count} لوحة إضافية هذا الإسقاط دون صلاحية عرض لديك.",
+        "copy.title": "نسخ الإسقاط",
+        "copy.nameLabel": "الاسم الجديد",
+        "copy.idLabel": "المعرّف الجديد",
+        "copy.defaultName": "نسخة من {name}",
+        "notify.saved": "تم الحفظ.",
+        "action.back": "العودة إلى الإسقاطات",
+        "action.more": "المزيد",
+        "notify.deleted": "تم حذف الإسقاط."
+      },
+      "fr": {
+        "panel.name": "Détails de la projection",
+        "panel.description": "Rechercher, maintenir, copier et partager les projections d'ontologie",
+        "action.refresh": "Actualiser",
+        "action.edit": "Modifier",
+        "action.copy": "Copier",
+        "action.delete": "Supprimer",
+        "action.cancel": "Annuler",
+        "action.close": "Fermer",
+        "action.retry": "Réessayer",
+        "action.openClass": "Voir le type d'objet",
+        "detail.loading": "Chargement de la projection…",
+        "detail.forbidden": "Vous n'avez pas l'autorisation d'utiliser cette projection.",
+        "detail.missing": "Cette projection n'est plus disponible.",
+        "detail.chartHint": "Les projections de graphique proviennent d'une carte source : elles ne peuvent pas être copiées ni réassociées.",
+        "form.editTitle": "Modifier la projection",
+        "form.partialHint": "Seuls les champs modifiés sont soumis",
+        "tab.overview": "Aperçu",
+        "tab.definition": "Définition et liaisons",
+        "tab.usage": "Utilisé par",
+        "tab.permissions": "Autorisations",
+        "section.summary": "Informations générales",
+        "section.preview": "Aperçu intégré",
+        "preview.primaryKeyPlaceholder": "Saisissez la clé primaire ({objectType})",
+        "preview.classNamePlaceholder": "Saisissez le nom du type d'objet",
+        "preview.valuePlaceholder": "Saisissez la valeur ({port})",
+        "preview.apply": "Afficher",
+        "preview.clear": "Effacer",
+        "preview.invalidJson": "JSON invalide pour le port {port}",
+        "binding.kindObjectType": "Type d'objet",
+        "binding.kindMetric": "Vue d'indicateur",
+        "binding.pickObjectType": "Rechercher un type d'objet par nom",
+        "binding.pickMetric": "Rechercher une vue d'indicateur par nom",
+        "binding.pickAction": "Rechercher une action publiée par nom",
+        "binding.datumKey": "Clé de donnée",
+        "binding.opKey": "Clé d'opération",
+        "binding.manualId": "Ou saisissez un ID connu",
+        "binding.apply": "Appliquer la liaison",
+        "binding.showJson": "JSON avancé",
+        "binding.hideJson": "Masquer le JSON",
+        "binding.invalidJson": "Format JSON invalide",
+        "section.data": "Sources de données et lectures",
+        "section.config": "Configuration du composant",
+        "section.inputs": "Entrées",
+        "section.outputs": "Sorties",
+        "section.operations": "Opérations enregistrées",
+        "section.usedBy": "Panneaux utilisateurs",
+        "section.referenceGraph": "Graphe de références",
+        "source.definition": "Définition complète",
+        "data.colName": "Donnée",
+        "data.colSource": "Source",
+        "data.colRead": "Lecture",
+        "data.colParams": "Paramètres",
+        "data.empty": "Cette projection ne lit aucune donnée",
+        "config.colKey": "Clé",
+        "config.colValue": "Valeur",
+        "config.empty": "Aucune option de configuration",
+        "io.colName": "Port",
+        "io.colType": "Type",
+        "io.noInputs": "Aucune entrée",
+        "io.noOutputs": "Aucune sortie",
+        "operations.colName": "Nom",
+        "operations.colOperation": "Opération",
+        "operations.colTarget": "Cible",
+        "operations.empty": "Cette projection n'enregistre aucune opération",
+        "usedBy.colPanel": "Panneau",
+        "usedBy.colId": "Identifiant",
+        "usedBy.empty": "Aucun panneau n'utilise cette projection.",
+        "usedBy.count": "{count} panneaux",
+        "usedBy.hiddenHint": "{count} autre(s) panneau(x) l'utilisent sans accès visible.",
+        "copy.title": "Copier la projection",
+        "copy.nameLabel": "Nouveau nom",
+        "copy.idLabel": "Nouvel identifiant",
+        "copy.defaultName": "{name} (copie)",
+        "notify.saved": "Enregistré.",
+        "action.back": "Retour aux projections",
+        "action.more": "Plus",
+        "notify.deleted": "Projection supprimée."
+      },
+      "de": {
+        "panel.name": "Projektionsdetails",
+        "panel.description": "Ontologie-Projektionen suchen, pflegen, kopieren und freigeben",
+        "action.refresh": "Aktualisieren",
+        "action.edit": "Bearbeiten",
+        "action.copy": "Kopieren",
+        "action.delete": "Löschen",
+        "action.cancel": "Abbrechen",
+        "action.close": "Schließen",
+        "action.retry": "Erneut versuchen",
+        "action.openClass": "Objekttyp anzeigen",
+        "detail.loading": "Projektion wird geladen…",
+        "detail.forbidden": "Sie haben keine Berechtigung, diese Projektion zu verwenden.",
+        "detail.missing": "Diese Projektion ist nicht mehr verfügbar.",
+        "detail.chartHint": "Diagramm-Projektionen stammen aus Dashboard-Karten und können weder kopiert noch neu gebunden werden.",
+        "form.editTitle": "Projektion bearbeiten",
+        "form.partialHint": "Nur geänderte Felder werden übermittelt",
+        "tab.overview": "Übersicht & Vorschau",
+        "tab.definition": "Definition & Bindungen",
+        "tab.usage": "Verwendet von",
+        "tab.permissions": "Berechtigungen",
+        "section.summary": "Grunddaten",
+        "section.preview": "Direktvorschau",
+        "preview.primaryKeyPlaceholder": "Primärschlüssel eingeben ({objectType})",
+        "preview.classNamePlaceholder": "Objekttypnamen eingeben",
+        "preview.valuePlaceholder": "Wert eingeben ({port})",
+        "preview.apply": "Anzeigen",
+        "preview.clear": "Leeren",
+        "preview.invalidJson": "Ungültiges JSON für Port {port}",
+        "binding.kindObjectType": "Objekttyp",
+        "binding.kindMetric": "Kennzahlansicht",
+        "binding.pickObjectType": "Objekttyp nach Name suchen",
+        "binding.pickMetric": "Kennzahlansicht nach Name suchen",
+        "binding.pickAction": "Veröffentlichte Aktion nach Name suchen",
+        "binding.datumKey": "Datum-Schlüssel",
+        "binding.opKey": "Operationsschlüssel",
+        "binding.manualId": "Oder bekannte ID eingeben",
+        "binding.apply": "Bindung anwenden",
+        "binding.showJson": "Erweitertes JSON",
+        "binding.hideJson": "JSON ausblenden",
+        "binding.invalidJson": "Ungültiges JSON-Format",
+        "section.data": "Datenquellen & Lesevorgänge",
+        "section.config": "Komponentenkonfiguration",
+        "section.inputs": "Eingänge",
+        "section.outputs": "Ausgänge",
+        "section.operations": "Registrierte Operationen",
+        "section.usedBy": "Verwendende Panels",
+        "section.referenceGraph": "Asset-Referenzgraph",
+        "source.definition": "Vollständige Definition",
+        "data.colName": "Datum",
+        "data.colSource": "Quelle",
+        "data.colRead": "Lesen",
+        "data.colParams": "Parameter",
+        "data.empty": "Diese Projektion liest keine Daten",
+        "config.colKey": "Schlüssel",
+        "config.colValue": "Wert",
+        "config.empty": "Keine Konfigurationseinträge",
+        "io.colName": "Port",
+        "io.colType": "Typ",
+        "io.noInputs": "Keine Eingänge",
+        "io.noOutputs": "Keine Ausgänge",
+        "operations.colName": "Name",
+        "operations.colOperation": "Operation",
+        "operations.colTarget": "Ziel",
+        "operations.empty": "Keine Operationen registriert",
+        "usedBy.colPanel": "Panel",
+        "usedBy.colId": "ID",
+        "usedBy.empty": "Keine Panels verwenden diese Projektion.",
+        "usedBy.count": "{count} Panels",
+        "usedBy.hiddenHint": "{count} weitere Panels ohne Zugriffsberechtigung verwenden diese Projektion.",
+        "copy.title": "Projektion kopieren",
+        "copy.nameLabel": "Neuer Name",
+        "copy.idLabel": "Neue ID",
+        "copy.defaultName": "{name} Kopie",
+        "notify.saved": "Gespeichert.",
+        "action.back": "Zurück zu Projektionen",
+        "action.more": "Mehr",
+        "notify.deleted": "Projektion gelöscht."
+      },
+      "it": {
+        "panel.name": "Dettagli proiezione",
+        "panel.description": "Cerca, gestisci, copia e condividi le proiezioni di ontologia",
+        "action.refresh": "Aggiorna",
+        "action.edit": "Modifica",
+        "action.copy": "Copia",
+        "action.delete": "Elimina",
+        "action.cancel": "Annulla",
+        "action.close": "Chiudi",
+        "action.retry": "Riprova",
+        "action.openClass": "Visualizza tipo di oggetto",
+        "detail.loading": "Caricamento proiezione…",
+        "detail.forbidden": "Non hai il permesso di usare questa proiezione.",
+        "detail.missing": "Questa proiezione non è più disponibile.",
+        "detail.chartHint": "Le proiezioni grafico derivano da una scheda dashboard e non possono essere copiate o riassegnate.",
+        "form.editTitle": "Modifica proiezione",
+        "form.partialHint": "Vengono inviati solo i campi modificati",
+        "tab.overview": "Panoramica e anteprima",
+        "tab.definition": "Definizione e binding",
+        "tab.usage": "Usata da",
+        "tab.permissions": "Autorizzazioni",
+        "section.summary": "Informazioni di base",
+        "section.preview": "Anteprima integrata",
+        "preview.primaryKeyPlaceholder": "Inserisci la chiave primaria ({objectType})",
+        "preview.classNamePlaceholder": "Inserisci il nome del tipo di oggetto",
+        "preview.valuePlaceholder": "Inserisci il valore ({port})",
+        "preview.apply": "Visualizza",
+        "preview.clear": "Svuota",
+        "preview.invalidJson": "JSON non valido per la porta {port}",
+        "binding.kindObjectType": "Tipo di oggetto",
+        "binding.kindMetric": "Vista metrica",
+        "binding.pickObjectType": "Cerca tipo di oggetto per nome",
+        "binding.pickMetric": "Cerca vista metrica per nome",
+        "binding.pickAction": "Cerca azione pubblicata per nome",
+        "binding.datumKey": "Chiave del dato",
+        "binding.opKey": "Chiave dell'operazione",
+        "binding.manualId": "Oppure inserisci un ID noto",
+        "binding.apply": "Applica binding",
+        "binding.showJson": "JSON avanzato",
+        "binding.hideJson": "Nascondi JSON",
+        "binding.invalidJson": "Formato JSON non valido",
+        "section.data": "Origini dati e letture",
+        "section.config": "Configurazione componente",
+        "section.inputs": "Input",
+        "section.outputs": "Output",
+        "section.operations": "Operazioni registrate",
+        "section.usedBy": "Pannelli utilizzatori",
+        "section.referenceGraph": "Grafo dei riferimenti",
+        "source.definition": "Definizione completa",
+        "data.colName": "Dato",
+        "data.colSource": "Origine",
+        "data.colRead": "Lettura",
+        "data.colParams": "Parametri",
+        "data.empty": "Questa proiezione non legge dati",
+        "config.colKey": "Chiave",
+        "config.colValue": "Valore",
+        "config.empty": "Nessuna configurazione",
+        "io.colName": "Porta",
+        "io.colType": "Tipo",
+        "io.noInputs": "Nessun input",
+        "io.noOutputs": "Nessun output",
+        "operations.colName": "Nome",
+        "operations.colOperation": "Operazione",
+        "operations.colTarget": "Destinazione",
+        "operations.empty": "Nessuna operazione registrata",
+        "usedBy.colPanel": "Pannello",
+        "usedBy.colId": "ID",
+        "usedBy.empty": "Nessun pannello utilizza questa proiezione.",
+        "usedBy.count": "{count} pannelli",
+        "usedBy.hiddenHint": "Altri {count} pannelli la utilizzano senza autorizzazione di visualizzazione.",
+        "copy.title": "Copia proiezione",
+        "copy.nameLabel": "Nuovo nome",
+        "copy.idLabel": "Nuovo ID",
+        "copy.defaultName": "{name} copia",
+        "notify.saved": "Salvato.",
+        "action.back": "Torna alle proiezioni",
+        "action.more": "Altro",
+        "notify.deleted": "Proiezione eliminata."
+      }
+    }
+  }
+}

@@ -4,7 +4,7 @@ description: Diagnose an OntoPlato Q&A or service fault using authorized read-on
 compatibility: Requires Node.js 24+ and credentials with read-only operations evidence access.
 ---
 
-# Ops Diagnosis
+# Quality Diagnosis
 
 Start with the user's reported symptom and expected result. Resolve a supplied assistant run (`assistant-run`), turn key (`turn`), or automated test case (`autotest-case`) before selecting logs. A successful answer is not evidence of business correctness; ask for the expected definition or result whenever it is missing.
 

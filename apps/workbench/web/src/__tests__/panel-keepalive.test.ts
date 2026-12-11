@@ -4,9 +4,10 @@ import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import ElementPlus from "element-plus";
 import { panelAddress, panelAddressState } from "@ontomato/contracts/panel-host";
 import type { ProductDefinitionTarget } from "@ontomato/contracts/product-subscriptions";
-import { PanelHost, provideUnsavedChanges } from "@ontomato/platform-shell";
+import { provideUnsavedChanges } from "@ontomato/platform-shell";
+import { PanelHost } from "@ontomato/panel-runtime";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import { panelAuthorDefinitions, panelHostPaths, platformPanelHost } from "../../../../../packages/platform-web/src/panel-host";
+import { panelAuthorDefinitions, panelHostPaths, platformPanelHost } from "@ontomato/panel-runtime";
 import {
   sentPanelReadItems,
   ignoreChanges, installPlatform, leaveFrame, manifestP, manifestQ, mountPlatformPage, nothingAt, panelAnswer, panelRecord,

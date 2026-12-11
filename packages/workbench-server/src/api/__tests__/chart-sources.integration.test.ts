@@ -17,12 +17,14 @@ import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { writeBundledAppSdkFixture } from "../../__tests__/fixtures/bundled-app-sdk";
 import { mountEntryDependencyOwner } from "../../__tests__/fixtures/entry-dependency-owner";
+import { createFakeJavaProductStorage } from "../../__tests__/fixtures/java-product-storage";
 import { mountCurrentProductDecisions } from "../../__tests__/fixtures/product-grant-check";
 import { config } from "../../config/application";
 import { overrideContentPaths } from "../../content/layout";
 import { en } from "../../i18n/locales/en";
 import pg from "pg";
 import { ensureCoreSchemaBaseline } from "../../infrastructure/postgres-migrations/20260827-core-schema-baseline/schema";
+import { ensureAssistantSchema } from "../../infrastructure/postgres-migrations/20261028-assistant/schema";
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
 import { getOwnedDashboard } from "../../services/dashboard/access";
 import { dashboardChartSources } from "../../services/dashboard/chart-sources";
@@ -78,12 +80,14 @@ let base: string;
 let server: Server;
 let root: string;
 const previousQueryUrl = config.dataQuery.baseUrl;
+const fakeStorage = createFakeJavaProductStorage();
 
 beforeAll(async () => {
   state.schema = `chart_sources_${randomUUID().replaceAll("-", "")}`;
   state.pool = new pg.Pool({ connectionString: database });
   await state.pool.query(`CREATE SCHEMA "${state.schema}"`);
   await ensureCoreSchemaBaseline(state.pool);
+  await ensureAssistantSchema(state.pool);
   await ensureProductPanelsSchema(state.pool);
 
   root = await mkdtemp(join(tmpdir(), "chart-sources-"));
@@ -93,6 +97,22 @@ beforeAll(async () => {
   const { createChartProjectionsRouter, productPanelsRouter, productProjectionsRouter } = await import("../routes/product-panels");
   const app = express();
   app.use(express.json());
+  fakeStorage.mount(app, {
+    prefix: "/java",
+    token: "governance",
+    onUpsert: (_req, { created, record, firstPublication }) => {
+      if (created && firstPublication && firstPublication.access !== "private") {
+        publications.push(record.id);
+      }
+    },
+    onDelete: (_req, deleted) => {
+      for (const item of deleted) retired.push(item.id);
+    },
+    canEdit: (req, record) => {
+      const caller = req.header("tk");
+      return caller === record.ownerId || (caller === "bob" && bobEdit);
+    },
+  });
   mountEntryDependencyOwner(app, { prefix: "/java", token: "governance", entries: domain => domain === "domain"
     ? [{ entryId: "chart-pilot/chart", roots: { panelIds: ["chart-pilot"], agentIds: [] } }] : [] });
   mountCurrentProductDecisions(app, {
@@ -107,7 +127,7 @@ beforeAll(async () => {
     expect(req.header("X-Ontomato-Query-Service-Token")).toBe("governance");
     expect(req.body).toMatchObject({ target: { domainId: "domain" }, ownerFacts: { ownerId: "alice", state: "DRAFT" } });
     publications.push(req.body.target.id);
-    res.json({ status: "granted" });
+    res.json({ granted: true });
   });
   app.post("/java/authorization/objects/retire", (req, res) => {
     expect(req.header("X-Ontomato-Query-Service-Token")).toBe("governance");
@@ -175,8 +195,8 @@ beforeEach(async () => {
   aliceUse = true;
   bobDeniedUse = undefined;
   bobEdit = false;
-  await state.pool!.query(`TRUNCATE ${table("dashboards")}, ${table("product_panels")}, ${table("product_projections")},
-    ${table("product_panel_entry_dependencies")}, ${table("product_publication_outbox")}`);
+  fakeStorage.clear();
+  await state.pool!.query(`TRUNCATE ${table("dashboards")}, ${table("product_panel_entry_dependencies")}`);
   await createDashboard({
     id: source.dashboardId, ownerId: "alice", domainId: "domain", name: "Board",
     groups: [
@@ -215,9 +235,7 @@ it("registers the owner's chart once with the source binding, private access and
       },
     },
   });
-  const { rows: [{ definition }] } = await state.pool!.query(
-    `SELECT definition FROM ${table("product_projections")} WHERE domain_id='domain' AND id=$1`, [first.id],
-  );
+  const definition = fakeStorage.get("domain", "PROJECTION", first.id)?.definition;
   expect(first).not.toHaveProperty("chartSource");
   expect(definition).not.toHaveProperty("chartSource");
   expect(first.inputs).toEqual({ year: { kind: "scalar", type: "number" }, subject: { kind: "object", objectType: "/Department" } });
@@ -344,24 +362,19 @@ it("allows moving a registered chart to a different group with the same card ID"
 
 it("removes only the projections of the account's deleted dashboards and reports the removed chart", async () => {
   const projection = await register();
-  const { rows: [{ definition }] } = await state.pool!.query(
-    `SELECT definition FROM ${table("product_projections")} WHERE domain_id='domain' AND id=$1`, [projection.id],
-  );
+  const definition = fakeStorage.get("domain", "PROJECTION", projection.id)!.definition!;
   const otherBoard = { ...source, dashboardId: source.dashboardId + "/other" };
   const otherCard = { object: { literal: { className: DASHBOARD_CARD, primaryKey: dashboardCardPrimaryKey(otherBoard) } } };
   const otherDefinition = {
     ...definition,
     data: Object.fromEntries(Object.entries(projection.data).map(([name, datum]) => [name, { ...datum, source: otherCard }])),
   };
-  await state.pool!.query(
-    `INSERT INTO ${table("product_projections")} (domain_id, id, owner_id, definition)
-     VALUES ('another-domain', 'other-domain-chart', 'alice', $1), ('domain', 'other-board-chart', 'alice', $2)`,
-    [definition, otherDefinition],
-  );
+  fakeStorage.seed({ domainId: "another-domain", kind: "PROJECTION", id: "other-domain-chart", ownerId: "alice", definition });
+  fakeStorage.seed({ domainId: "domain", kind: "PROJECTION", id: "other-board-chart", ownerId: "alice", definition: otherDefinition });
   await deleteUserDashboards("alice");
   expect((await state.pool!.query(`SELECT id FROM ${table("dashboards")}`)).rows).toEqual([]);
-  const remaining = await state.pool!.query(`SELECT id FROM ${table("product_projections")} ORDER BY id`);
-  expect(remaining.rows).toEqual([{ id: "other-board-chart" }, { id: "other-domain-chart" }]);
+  const remaining = fakeStorage.list({ kind: "PROJECTION" }).map(row => row.id).sort();
+  expect(remaining).toEqual(["other-board-chart", "other-domain-chart"]);
   const missing = await request(chartProjectionSourcePath(projection.id), "GET", undefined, "bob");
   expect(missing.status).toBe(404);
   expect(await missing.json()).toMatchObject({ error: { code: "PRODUCT_UNAVAILABLE" } });
@@ -444,11 +457,13 @@ it("rejects both chart reads after the source metric changes and preserves the r
 it("refuses to read a registered chart whose template and result reference different cards", async () => {
   const projection = await registerChartPanel(2028);
   const otherKey = dashboardCardPrimaryKey({ ...source, cardId: "other-card" });
-  await state.pool!.query(
-    `UPDATE ${table("product_projections")}
-     SET definition=jsonb_set(definition, '{data,result,source,object,literal,primaryKey}', to_jsonb($2::text))
-     WHERE domain_id='domain' AND id=$1`, [projection.id, otherKey],
-  );
+  fakeStorage.updateRaw("domain", "PROJECTION", projection.id, current => {
+    const def = structuredClone(current.definition!) as {
+      data: { result: { source: { object: { literal: { primaryKey: string } } } } };
+    };
+    def.data.result.source.object.literal.primaryKey = otherKey;
+    return { definition: def };
+  });
 
   const template = await request(chartProjectionSourcePath(projection.id), "GET", undefined, "bob");
   expect(template.status).toBe(409);

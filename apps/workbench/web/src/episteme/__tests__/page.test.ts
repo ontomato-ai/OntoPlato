@@ -5,10 +5,12 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import ElementPlus from "element-plus";
 import EpistemePage from "../EpistemePage.vue";
 import ObjectPicker from "../ObjectPicker.vue";
+import KnowledgeConversation from "../KnowledgeConversation.vue";
+import KnowledgeWorkspaceNav from "../KnowledgeWorkspaceNav.vue";
 
 vi.mock("@ontomato/platform-auth", () => ({ getToken: () => null, getApiKey: () => null, getUserInfo: () => ({ userId: "reader" }) }));
 vi.mock("@ontomato/platform-web", () => ({ readRuntimeConfig: () => ({ apiBase: "/api" }) }));
-vi.mock("@ontomato/workbench-ui/features/episteme", () => ({ ObjectKnowledge: { props: ["objectId"], template: '<div data-lookup-result>{{ objectId }}</div>' } }));
+vi.mock("../knowledge", async importOriginal => ({ ...await importOriginal<Record<string, unknown>>(), ObjectBacklinks: { template: "<div />" }, KnowledgeEvidence: { template: "<div />" }, ObjectKnowledge: { props: ["objectId"], template: '<div data-lookup-result>{{ objectId }}</div>' } }));
 const doc = { id: "doc-1", title: "Inspection guide", space_id: "space-1", document_type: "manual", state: "active", owner_id: "reader", revision: 1, current_version_id: "v1" };
 const requests: { path: string; options?: RequestInit }[] = [];
 let mockDocumentPayload: Record<string, unknown> | undefined;
@@ -28,6 +30,7 @@ beforeEach(() => {
       : path.includes("/documents?") ? [doc]
       : path.endsWith("/documents/doc-1") ? (mockDocumentPayload ?? { document: doc, versions: [{ id: "v1", version_no: 1, filename: "guide.md", parse_revision: 1, processing_state: "indexed" }], passages: [{ id: "p1", document_id: "doc-1", version_id: "v1", parse_revision: 1, ordinal: 1, text: "Inspect the pump weekly.", location: '{"startLine":1,"endLine":2}', heading_path: '["Inspection"]' }], mentions: [{ id: "m1", passage_id: "p1", target_class: "Pump", target_id: "P-1", state: "proposed" }], assertions: [] })
       : path.endsWith("/object-options") ? { items: [] }
+      : path.endsWith("/object-types") ? [{ name: "Pump", label: "Pump", properties: [], predicates: [{ name: "model", label: "Model" }] }]
       : path.endsWith("/search") ? [{ id: "p1", document_id: "doc-1", text: "Inspect the pump weekly.", location: "{}" }]
       : [];
     return { ok: true, json: async () => value };
@@ -35,7 +38,7 @@ beforeEach(() => {
 });
 afterEach(() => { wrapper?.unmount(); wrapper = undefined; document.body.innerHTML = ""; vi.unstubAllGlobals(); });
 
-async function render(path = "/episteme", locale = "en") {
+async function render(path = "/episteme?view=documents", locale = "en") {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/episteme", component: EpistemePage }] });
   await router.push(path); await router.isReady();
   wrapper = mount(EpistemePage, { attachTo: document.body, global: { plugins: [router, ElementPlus, createI18n({ legacy: false, locale, messages: { [locale]: {} } })] } });
@@ -45,6 +48,29 @@ async function render(path = "/episteme", locale = "en") {
 function button(label: string) { return wrapper!.findAll("button").find(item => item.text().trim() === label)!; }
 
 describe("Episteme user workflows", () => {
+  it("keeps the inquiry draft while opening a workspace and returning home", async () => {
+    const router = await render("/episteme");
+    const chat = wrapper!.getComponent(KnowledgeConversation);
+    await chat.get("textarea").setValue("Check the inspection evidence");
+    expect(wrapper!.find(".page-body").exists()).toBe(false);
+    wrapper!.getComponent(KnowledgeWorkspaceNav).vm.$emit("navigate", "documents");
+    await flushPromises();
+    expect(router.currentRoute.value.query.view).toBe("documents");
+    expect(wrapper!.get(".document-title").text()).toBe("Inspection guide");
+    expect(chat.get("form").isVisible()).toBe(false);
+    await chat.get('button[aria-label="Open knowledge inquiry"]').trigger("click");
+    expect(chat.get("form").isVisible()).toBe(true);
+    expect((chat.get("textarea").element as HTMLTextAreaElement).value).toBe("Check the inspection evidence");
+    wrapper!.getComponent(KnowledgeWorkspaceNav).vm.$emit("navigate", "search");
+    await flushPromises();
+    expect(chat.get("form").isVisible()).toBe(false);
+    await wrapper!.get('button[aria-label="Return to inquiry"]').trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.query.view).toBeUndefined();
+    expect(chat.get("form").isVisible()).toBe(true);
+    expect((chat.get("textarea").element as HTMLTextAreaElement).value).toBe("Check the inspection evidence");
+  });
+
   it("opens deep-linked source passages and returns to the document library", async () => {
     const router = await render("/episteme?documentId=doc-1&passageId=p1");
     expect(wrapper!.get("button.passage-heading").attributes("aria-pressed")).toBe("true");
@@ -55,7 +81,7 @@ describe("Episteme user workflows", () => {
   });
 
   it("submits list uploads only as new documents without an upload-destination selector", async () => {
-    await render("/episteme", "zh-CN");
+    await render("/episteme?view=documents", "zh-CN");
     await button("上传文档").trigger("click"); await flushPromises();
     const dialog = document.querySelector(".episteme-dialog")!;
     expect(dialog.textContent).not.toContain("入库方式");
@@ -114,7 +140,7 @@ describe("Episteme user workflows", () => {
     expect((button("发布版本").element as HTMLButtonElement).disabled).toBe(true);
 
     // Switch to v2 (failed): shows 处理失败 + localized reason, publish remains disabled.
-    const select = wrapper!.getComponent({ name: "ElSelect" });
+    const select = wrapper!.get(".reader-toolbar").getComponent({ name: "ElSelect" });
     select.vm.$emit("update:modelValue", "v2");
     await flushPromises();
     expect(wrapper!.get(".reader-toolbar").text()).toContain("处理失败");
@@ -180,12 +206,17 @@ describe("Episteme user workflows", () => {
 
   it("opens the cited passage in place and keeps search filters and results after closing", async () => {
     const router = await render("/episteme?view=search");
+    await button("Filters").trigger("click"); await flushPromises();
+    wrapper!.findComponent(ObjectPicker).vm.$emit("update:className", "Pump"); await flushPromises();
+    const predicate = wrapper!.findAllComponents({ name: "ElSelect" }).find(item => item.element.closest(".el-form-item")?.textContent?.includes("Property or relationship"));
+    expect(predicate).toBeDefined();
+    await predicate!.setValue("model"); await flushPromises();
     await wrapper!.find(".search-line input").setValue("pump inspection");
     await wrapper!.find("form.search-form").trigger("submit"); await flushPromises();
-    expect(JSON.parse(String(requests.find(item => item.path.endsWith("/search"))?.options?.body))).toMatchObject({ query: "pump inspection", state: "active", mode: "hybrid" });
+    expect(JSON.parse(String(requests.find(item => item.path.endsWith("/search"))?.options?.body))).toMatchObject({ query: "pump inspection", state: "active", mode: "hybrid", predicate: "model" });
     await wrapper!.find("button.result-title").trigger("click"); await flushPromises();
     expect(router.currentRoute.value.fullPath).toBe("/episteme?view=search");
-    expect(wrapper!.get(".el-drawer .passage-heading").attributes("aria-pressed")).toBe("true");
+    expect(wrapper!.get(".el-drawer .citation-focus").text()).toBe("Inspect the pump weekly.");
     await wrapper!.get(".el-drawer__close-btn").trigger("click"); await flushPromises();
     expect((wrapper!.get(".search-line input").element as HTMLInputElement).value).toBe("pump inspection");
     expect(wrapper!.get(".search-results").text()).toContain("Inspect the pump weekly.");

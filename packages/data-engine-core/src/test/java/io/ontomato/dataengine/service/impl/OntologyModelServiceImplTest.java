@@ -45,6 +45,9 @@ import io.ontomato.dataengine.dataAdapter.ClassNameRejection;
 import io.ontomato.dataengine.dataAdapter.DataAdapter;
 import io.ontomato.dataengine.dataAdapter.DataAdapterProvider;
 import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Asset;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.References;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
 import io.ontomato.dataengine.schedules.ScheduleJson;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.LangService;
@@ -65,6 +68,7 @@ import io.ontomato.dataengine.service.OntologyModelService.RelationshipUpdate;
  * field that failed, and the existing primary-key and join-field rules stay where the owner checks them.
  */
 class OntologyModelServiceImplTest {
+	private final CoreAssetProductReferences products = mock(CoreAssetProductReferences.class);
 
 	private static final String RULE = """
 			{"datasetdesc":"","classlist":["Device","Site"],"relationship_rule":{
@@ -116,6 +120,8 @@ class OntologyModelServiceImplTest {
 		ReflectionTestUtils.setField(service, "adminService", adminService);
 		ReflectionTestUtils.setField(service, "dataAdapterRegistry", registry);
 		ReflectionTestUtils.setField(service, "businessConfigService", businessConfigService);
+		ReflectionTestUtils.setField(service, "productReferences", products);
+		when(products.find(eq(user), eq(Asset.OBJECT_TYPE), anyString())).thenReturn(References.EMPTY);
 		ReflectionTestUtils.setField(service, "langService", langService);
 		ReflectionTestUtils.setField(service, "auditLogDao", auditLogDao);
 	}
@@ -621,6 +627,22 @@ class OntologyModelServiceImplTest {
 						.map(attr -> attr.get("name")).toList());
 		verify(jsonRuleDao, times(1)).save(any(), eq("d1"));
 		verify(auditLogDao, times(1)).save(any(AuditLog.class), eq("d1"));
+	}
+
+	@Test
+	void productReferencesRefuseDeletionBeforeSavingTheModel() {
+		var references = new References(List.of(), List.of(), List.of(), 1, false, true);
+		when(products.find(user, Asset.OBJECT_TYPE, "Device")).thenReturn(references);
+		when(products.refusal(references, Asset.OBJECT_TYPE, "en", false)).thenReturn("Clear Object Detail Configuration");
+		assertEquals(references, service.deletionImpact("Device", user, "en").productReferences());
+
+		var refusal = assertThrows(OntologyModelException.class, () -> service.deleteObjectType("Device", user, "en"));
+		assertEquals(409, refusal.status());
+		assertEquals("OBJECT_TYPE_IN_USE", refusal.code());
+		assertEquals(1, refusal.details().get("hiddenCount"));
+		assertEquals("Clear Object Detail Configuration", refusal.getMessage());
+		verify(jsonRuleDao, never()).save(any(), anyString());
+		verifyNoInteractions(auditLogDao);
 	}
 
 	@Test

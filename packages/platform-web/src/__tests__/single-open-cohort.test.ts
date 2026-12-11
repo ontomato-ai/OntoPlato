@@ -6,12 +6,13 @@ import en from "element-plus/es/locale/lang/en";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import type { ApplicationOpenResponse, ApplicationPanelUse, ProductPanel } from "@ontomato/contracts/product-panels";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
-import { provideApplicationFrame, type PanelHostPort } from "@ontomato/platform-shell";
-import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { provideApplicationFrame } from "@ontomato/platform-shell";
+import { type PanelHostPort } from "@ontomato/panel-runtime";
+import { installWorkbenchI18n, workbenchI18n } from "@ontomato/platform-core/i18n";
 import PlatformLayout from "../PlatformLayout.vue";
 import PanelApplicationRoute from "../pages/PanelApplicationRoute.vue";
 import { resetApplicationCatalog, useApplicationCatalog } from "../catalog";
-import { clearPanelDefinitionCache } from "../panel-definition-cache";
+import { clearPanelDefinitionCache } from "@ontomato/panel-runtime";
 import { installCatalogueEntryGuard } from "../entry-access";
 import { panelEntryGuard, unknownAddressRoute } from "../panel-entries";
 import type { PlatformAppDeclaration } from "../apps";
@@ -37,13 +38,13 @@ vi.mock("@ontomato/foundation-ui/visibility", () => ({
   },
 }));
 
-vi.mock("@ontomato/workbench-ui/features/workbench/assistant-host", async (importOriginal) => ({
-  ...await importOriginal<typeof import("@ontomato/workbench-ui/features/workbench/assistant-host")>(),
+vi.mock("@ontomato/platform-core/assistant-host", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@ontomato/platform-core/assistant-host")>(),
   createAssistantClient: () => ({ sessionRuns: { subscribe: vi.fn(), detach: vi.fn() } }),
 }));
 
-vi.mock("@ontomato/platform-shell", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@ontomato/platform-shell")>()),
+vi.mock("@ontomato/panel-runtime", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@ontomato/panel-runtime")>()),
   PanelHost: defineComponent({
     name: "SourceCallingPanelHost",
     props: {

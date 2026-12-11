@@ -1,12 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ZodNull } from "zod";
 import { ACTION, CHECK_ACTION_SANDBOX_PERMISSION, DELETE_ACTION, FUNCTION, RE_EXPLAIN_ACTION, SET_ACTION_STATUS, TRIAL_ACTION } from "@ontomato/contracts/panel-client-requests";
-import { DATA_ADAPTER_CONFIG } from "@ontomato/contracts/platform-object-types";
-import { en } from "../../../i18n/locales/en";
-import { describeServerOperation, operationDeclaration, type PanelOperationHost } from "../../product-panels/server-operations";
-import { inputSchemaOf, ready, refusalsOf } from "../../product-panels/__tests__/availability-fixture";
-import { reExplainPollOptions } from "../../metric-function/panel-operations";
-import { m6ServerOperations } from "../panel-operations";
+import { CHECK_DATA_ADAPTER_SANDBOX_PERMISSION, DATA_ADAPTER_CONFIG } from "@ontomato/contracts/platform-object-types";
+import { supportedLocales } from "../../../i18n";
+import { ownerOperationCatalog } from "../../product-panels/owner-operation-catalog";
+import { describeServerOperation, operationDeclaration, panelServerOperation, panelServerOperationLabel, type PanelBatchCalls, type PanelOperationHost, type PanelOperationTarget } from "../../product-panels/server-operations";
+import { inputSchemaOf, ready, readerContext, refusalsOf } from "../../product-panels/__tests__/availability-fixture";
+import { reExplainPollOptions } from "../../metric-function/re-explain-job";
 
 vi.mock("../../assistant/skills", () => ({}));
 
@@ -16,20 +15,31 @@ vi.mock("../../assistant/skills", () => ({}));
  * answer each group received.
  */
 
-// The impact description reads its localized summary through the installed English pack.
+const checkPermission = (() => {
+  const handler = panelServerOperation(CHECK_ACTION_SANDBOX_PERMISSION);
+  if (handler.effect !== "write" || handler.kind !== "action" || handler.targetInput !== undefined) throw new Error("Expected an untargeted write");
+  return { ...handler, execute: (host: PanelOperationHost) => handler.execute(host, null, {}, "intent") };
+})();
 
-type M6Operation = (typeof m6ServerOperations)[number];
-const checkPermission = m6ServerOperations.find((item): item is Extract<M6Operation, { targetSchema: ZodNull }> =>
-  item.handlerRef === CHECK_ACTION_SANDBOX_PERMISSION)!;
-const write = (handlerRef: string) =>
-  m6ServerOperations.find((item): item is Extract<M6Operation, { effect: "write" }> =>
-    item.effect === "write" && item.handlerRef === handlerRef)!;
-const action = (handlerRef: string) =>
-  m6ServerOperations.find((item): item is Extract<M6Operation, { effect: "write"; kind: "action"; batch: false }> =>
-    item.effect === "write" && item.kind === "action" && item.batch === false && item.handlerRef === handlerRef)!;
-const batchAction = (handlerRef: string) =>
-  m6ServerOperations.find((item): item is Extract<M6Operation, { effect: "write"; kind: "action"; batch: true }> =>
-    item.effect === "write" && item.kind === "action" && item.batch === true && item.handlerRef === handlerRef)!;
+const write = (id: string) => {
+  const handler = panelServerOperation(id);
+  if (handler.effect !== "write" || (handler.kind === "action" && handler.targetInput === undefined)) throw new Error("Expected a targeted write");
+  return { ...handler, execute: (host: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>) =>
+    handler.execute(host, target, input, "intent") };
+};
+
+const action = (id: string) => {
+  const handler = write(id);
+  if (handler.kind !== "action" || handler.batch) throw new Error("Expected a single action");
+  return handler;
+};
+
+const batchAction = (id: string) => {
+  const handler = write(id);
+  if (handler.kind !== "action" || !handler.batch) throw new Error("Expected a batch action");
+  return { ...handler, executeBatch: (host: PanelOperationHost, calls: readonly PanelBatchCalls[number][]) =>
+    handler.executeBatch(host, calls, "intent") };
+};
 
 function hostWith(answer: (path: string, init: NonNullable<Parameters<typeof fetch>[1]>) => Response) {
   const sent: { path: string; init: NonNullable<Parameters<typeof fetch>[1]> }[] = [];
@@ -50,6 +60,30 @@ function hostWith(answer: (path: string, init: NonNullable<Parameters<typeof fet
 
 const actionTarget = { kind: "object" as const, objectType: ACTION, primaryKey: "a1" };
 const secondAction = { kind: "object" as const, objectType: ACTION, primaryKey: "a2" };
+
+describe("Action operation owner locales", () => {
+  const english = Object.entries(ownerOperationCatalog.locales.en).filter(([key]) =>
+    key.startsWith("panels.action.") || /^panels\.confirmation\.(delete|publish)ActionImpact$/.test(key));
+  const placeholders = (message: string) => (message.match(/\{\w+\}/g) ?? []).sort();
+  const errorCopy = /(?:Failed|Interrupted|Timeout|draftIdPresent|targetIdMismatch)$/;
+
+  it.each(supportedLocales())("supplies Action operation copy and placeholders in %s", locale => {
+    const messages = ownerOperationCatalog.locales[locale];
+    expect(english.length).toBeGreaterThan(0);
+    for (const [key, value] of english) {
+      const translation = messages[key];
+      expect(typeof translation, key).toBe("string");
+      expect(translation.trim(), key).not.toBe("");
+      expect(placeholders(translation), key).toEqual(placeholders(value));
+      if (locale !== "en" && errorCopy.test(key)) expect(translation, key).not.toBe(value);
+    }
+    for (const operation of ownerOperationCatalog.operations) {
+      if (operation.objectType === ACTION) {
+        expect(panelServerOperationLabel(panelServerOperation(operation.id), locale)).toBe(messages[operation.labelKey]);
+      }
+    }
+  });
+});
 
 describe("action panel server operations", () => {
   it("runs the same trial for textarea JSON and agent objects and preserves a failed trial receipt", async () => {
@@ -94,29 +128,26 @@ describe("action panel server operations", () => {
   it("declares dynamic trial uploads from owner trialInput facts and submits multipart files to /action/trial", async () => {
     const trial = action(TRIAL_ACTION);
     expect(trial.inputForm?.readsForTarget?.(actionTarget)).toEqual([
-      { call: { type: ACTION, name: "trialInput", parameters: { primaryKey: "a1" } } },
+      { call: { type: ACTION, name: "trialInputDescription", parameters: { primaryKey: "a1" } } },
     ]);
     const factWithFiles = ready({
-      parameters: [
-        { name: "note", type: "TYPE_STRING", description: "Note" },
-        { name: "doc", type: "TYPE_FILE", description: "Source PDF" },
-      ],
-      maxFileBytes: 10 * 1024 * 1024,
+      inputSchema: { type: "object", properties: {
+        files: { type: "object", properties: { doc: { title: "doc", description: "Source PDF" }, table: { title: "table" } } },
+      } },
+      uploads: [{ input: "/files/doc", maxBytes: 10 * 1024 * 1024 }, { input: "/files/table", maxBytes: 10 * 1024 * 1024 }],
     });
-    const schemaWithFiles = trial.inputForm!.schema([factWithFiles], "en");
+    const schemaWithFiles = trial.inputForm!.schema([factWithFiles], readerContext);
     expect((schemaWithFiles.properties as Record<string, unknown>).files).toMatchObject({
       type: "object",
-      properties: { doc: { title: "doc", description: "Source PDF" } },
+      properties: { doc: { title: "doc", description: "Source PDF" }, table: { title: "table" } },
     });
     expect(trial.inputForm!.uploads?.([factWithFiles])).toEqual([
       { input: "/files/doc", maxBytes: 10 * 1024 * 1024 },
+      { input: "/files/table", maxBytes: 10 * 1024 * 1024 },
     ]);
 
-    const factWithoutFiles = ready({
-      parameters: [{ name: "note", type: "TYPE_STRING" }],
-      maxFileBytes: 10 * 1024 * 1024,
-    });
-    expect((trial.inputForm!.schema([factWithoutFiles], "en").properties as Record<string, unknown>).files).toBeUndefined();
+    const factWithoutFiles = ready({ inputSchema: { type: "object", properties: {} } });
+    expect((trial.inputForm!.schema([factWithoutFiles], readerContext).properties as Record<string, unknown>).files).toBeUndefined();
     expect(trial.inputForm!.uploads?.([factWithoutFiles])).toBeUndefined();
 
     const receipt = {
@@ -126,10 +157,13 @@ describe("action panel server operations", () => {
     };
     const { host, sent } = hostWith(() => Response.json({ success: true, data: receipt }));
     const bytes = Buffer.from("%PDF-trial");
+    const rows = Buffer.from("id,status\na1,pending");
     await expect(trial.execute(host, actionTarget, {
       sample: "{}",
       parameters: "{\"note\":\"ok\"}",
-      files: { doc: { name: "trial.pdf", mime: "application/pdf", size: bytes.length, bytes } },
+      files: { doc: { name: "trial.pdf", mime: "application/pdf", size: bytes.length, bytes },
+        table: { name: "rows.csv", mime: "text/csv", size: rows.length, bytes: rows },
+        unstaged: { kind: "upload", uploadId: "84c443da-3f66-4a7c-ac39-0a0dce42ec1d" } },
     })).resolves.toMatchObject({ kind: "success", data: receipt });
     expect(sent).toHaveLength(1);
     expect(sent[0]!.path).toBe("/api/data-query/action/trial");
@@ -137,10 +171,10 @@ describe("action panel server operations", () => {
     expect(body).toBeInstanceOf(FormData);
     expect(body.get("id")).toBe("a1");
     expect(JSON.parse(String(body.get("parameters")))).toEqual({ note: "ok" });
-    expect(JSON.parse(String(body.get("fileMap")))).toEqual({ doc: 0 });
-    const uploaded = body.getAll("file")[0] as File;
-    expect(uploaded.name).toBe("trial.pdf");
-    expect(Buffer.from(await uploaded.arrayBuffer())).toEqual(bytes);
+    expect(JSON.parse(String(body.get("fileMap")))).toEqual({ doc: 0, table: 1 });
+    const uploaded = body.getAll("file") as File[];
+    expect(uploaded.map(file => file.name)).toEqual(["trial.pdf", "rows.csv"]);
+    expect(await Promise.all(uploaded.map(async file => Buffer.from(await file.arrayBuffer())))).toEqual([bytes, rows]);
   });
 
   it("checks sandbox permission with an empty POST and invalidates both panels", async () => {
@@ -166,30 +200,33 @@ describe("action panel server operations", () => {
     });
   });
 
+  it("uses the same localized owner failure when either panel receives an unclassified sandbox failure", async () => {
+    const { host } = hostWith(() => Response.json({ success: false }));
+    const localized = { ...host, locale: "fr" };
+    const actionResult = await checkPermission.execute(localized);
+    const adapter = action(CHECK_DATA_ADAPTER_SANDBOX_PERMISSION);
+    expect(actionResult).toMatchObject({ kind: "failure", code: "SANDBOX_CHECK_FAILED", message: expect.any(String) });
+    expect(await adapter.execute(localized, { kind: "object", objectType: DATA_ADAPTER_CONFIG, primaryKey: "domain" }, {}))
+      .toEqual(actionResult);
+  });
+
   it.each([
     { locale: "en", title: "Status", labels: ["Pending review", "Published", "Disabled"] },
     { locale: "zh-CN", title: "状态", labels: ["待审核", "已发布", "已停用"] },
   ])("describes status with the Action form labels for $locale and keeps the accepted codes", async ({ locale, title, labels }) => {
     const operation = batchAction(SET_ACTION_STATUS);
     const declaration = operationDeclaration(operation);
-    const options = operation.inputSchema.shape.status.options.map((value, index) => ({
-      value, label: labels[index], description: null, disabled: false, disabledReason: null,
-    }));
-    const form = {
-      fields: [{
-        path: "/status", label: title, required: false, readOnly: false,
-        valueSchema: { type: "string", enum: options.map(option => option.value) },
-        control: { kind: "select", options },
-      }],
-      errors: [],
-      values: {},
-      save: { method: "POST", path: "/api/data-query/action/save", bodySchema: {} },
-    };
+    const options = ["PENDING_REVIEW", "PUBLISHED", "UNUSED"].map((value, index) => ({ value, label: labels[index] }));
+    const form = { inputSchema: {
+      type: "object", required: ["status"],
+      properties: { status: { title, enum: options.map(option => option.value),
+        oneOf: options.map(option => ({ const: option.value, title: option.label })) } },
+    } };
     const reads: unknown[] = [];
-    const inputSchema = inputSchemaOf(operation.inputForm, item => { reads.push(item); return ready(form); }, locale);
+    const inputSchema = inputSchemaOf(operation.inputForm!, item => { reads.push(item); return ready(form); }, { ...readerContext, locale });
     const descriptor = await describeServerOperation(operation, locale, undefined, undefined, inputSchema);
 
-    expect(reads).toEqual([{ call: { type: ACTION, name: "createForm", parameters: {} } }]);
+    expect(reads).toEqual([{ call: { type: ACTION, name: "setStatusInputDescription", parameters: {} } }]);
     expect(descriptor.inputSchema).toMatchObject({
       required: ["status"],
       properties: { status: {
@@ -216,14 +253,32 @@ describe("action panel server operations", () => {
     expect(JSON.parse(String(sent[0]?.init.body))).toEqual(values);
   });
 
-  it("rejects an explicit id on a new action before saving it", async () => {
+  it("rejects a draft ID or a mismatched action ID with the Chinese owner message before saving", async () => {
     const operation = write(`${ACTION}.save`);
     const { host, sent } = hostWith(() => Response.json({ success: true, data: { id: "a-new" } }));
-
-    await expect(operation.execute(host, { kind: "draft" }, {
+    const locale = "zh-CN";
+    const text = ownerOperationCatalog.locales[locale];
+    await expect(operation.execute({ ...host, locale }, { kind: "draft" }, {
       values: { name: "Approve order", id: null },
-    })).rejects.toMatchObject({ code: "TARGET_ID_MISMATCH" });
+    })).rejects.toMatchObject({ code: "TARGET_ID_MISMATCH", message: text["panels.action.draftIdPresent"] });
+    await expect(operation.execute({ ...host, locale }, actionTarget, {
+      values: { name: "Approve order", id: secondAction.primaryKey },
+    })).rejects.toMatchObject({ code: "TARGET_ID_MISMATCH", message: text["panels.action.targetIdMismatch"] });
     expect(sent).toHaveLength(0);
+  });
+
+  it("uses the Chinese owner read fallback and keeps a message supplied by the owner", async () => {
+    const operation = action(DELETE_ACTION);
+    const locale = "zh-CN";
+    const text = ownerOperationCatalog.locales[locale];
+    const missing = hostWith(() => Response.json({ success: false }));
+    await expect(operation.targetLabel!({ ...missing.host, locale }, actionTarget))
+      .rejects.toMatchObject({ code: "ACTION_UNAVAILABLE", message: text["panels.action.targetReadFailed"] });
+
+    const message = "Owner-provided reason";
+    const refused = hostWith(() => Response.json({ success: false, message }));
+    await expect(operation.targetLabel!({ ...refused.host, locale }, actionTarget))
+      .rejects.toMatchObject({ code: "ACTION_UNAVAILABLE", message });
   });
 
   it("accepts action and draft targets for form saves", () => {
@@ -290,17 +345,21 @@ describe("action panel server operations", () => {
       .toEqual({ kind: "refusal", code: "ACTION_PUBLISHED_FROZEN", message, errors });
   });
 
-  it("describes the delete impact with the target names", async () => {
+  it("gets the action delete confirmation and visible product references from the owner", async () => {
     const operation = action(DELETE_ACTION);
-    const { host, sent } = hostWith(() => Response.json({ success: true, data: { name: "Approve order" } }));
-
-    expect(await operation.inspectImpact!.inspect({ ...host, locale: "en" }, [{ target: actionTarget, input: {} }])).toEqual({
-      summary: "This deletes the selected action with its definition and code explanation, and removes its backing write function if nothing else references it. The owner refuses a system action or one a scheduled task runs.",
-      objects: [{ target: { objectType: ACTION, primaryKey: "a1" }, label: "Approve order" }],
-      total: 1,
-    });
-    expect(sent[0]?.path).toBe("/api/data-query/action/queryById");
-    expect(JSON.parse(String(sent[0]?.init.body))).toEqual({ id: "a1" });
+    const calls = [{ target: actionTarget, input: {} }];
+    const impact = {
+      summary: "Deletion will be refused until all references are removed. You do not have permission to view 2 additional references.",
+      objects: [
+        { target: { objectType: ACTION, primaryKey: "a1" }, label: "Approve order" },
+        { target: { objectType: "platform:ProductPanel", primaryKey: "orders" }, label: "Orders (orders)" },
+      ],
+      total: 4,
+    };
+    const { host, sent } = hostWith(() => Response.json({ success: true, data: impact }));
+    await expect(operation.inspectImpact!.inspect({ ...host, locale: "en" }, calls)).resolves.toEqual(impact);
+    expect(sent[0]?.path).toBe("/api/data-query/action/panel/delete/inspect");
+    expect(JSON.parse(String(sent[0]?.init.body))).toEqual({ calls });
   });
 
   it("shows the owner's write scope, trial and missing explanation in the publication review", async () => {
@@ -308,21 +367,20 @@ describe("action panel server operations", () => {
     const writeScope = "This action will only write: Order";
     const trial = "Recorded trial result";
     const explanation = "Missing explanation";
+    const summary = "Publication freezes the list: This action will only write.";
+    const label = ["Approve order", writeScope, trial, explanation].join(" · ");
     const { host, sent } = hostWith(() => Response.json({ success: true, data: {
-      name: "Approve order", writeScopeSummaryLabel: writeScope,
-      sandboxTrialLabel: trial, explanationMissingLabel: explanation,
+      summary, objects: [{ target: { objectType: ACTION, primaryKey: "a1" }, label }], total: 1,
     } }));
-
-    const impact = await operation.inspectImpact.inspect({ ...host, locale: "en" }, [
-      { target: actionTarget, input: { status: "PUBLISHED" } },
-    ]);
-
-    expect(impact?.summary).toContain("This action will only write");
-    expect(impact?.summary).toContain("freezes");
-    expect(impact?.objects[0]?.label).toContain(writeScope);
-    expect(impact?.objects[0]?.label).toContain(trial);
-    expect(impact?.objects[0]?.label).toContain(explanation);
-    expect(sent[0]?.path).toBe("/api/data-query/action/queryById");
+    const calls = [{ target: actionTarget, input: { status: "PUBLISHED" } }];
+    const impact = await operation.inspectImpact!.inspect(host, calls);
+    expect(impact).toEqual({ summary, objects: [{ target: { objectType: ACTION, primaryKey: "a1" }, label }], total: 1 });
+    expect(sent[0]?.path).toBe("/api/data-query/action/panel/setStatus/inspect");
+    expect(JSON.parse(String(sent[0]?.init.body))).toEqual({ calls });
+    const withoutPublication = hostWith(() => { throw new Error("An unpublished status has no publication preview"); });
+    await expect(operation.inspectImpact!.inspect(withoutPublication.host, [
+      { target: actionTarget, input: { status: "UNUSED" } },
+    ])).resolves.toBeNull();
   });
 
   it("reads the system-action delete reason from its owner", async () => {
@@ -357,9 +415,9 @@ describe("action panel server operations", () => {
     const operation = batchAction(SET_ACTION_STATUS);
     const thirdAction = { kind: "object" as const, objectType: ACTION, primaryKey: "a3" };
     const answered = hostWith(() => Response.json({ success: true, data: { items: [
-      { id: "a1", outcome: "success", data: { id: "a1", status: "PUBLISHED" } },
-      { id: "a2", outcome: "refusal", code: "ACTION_SYSTEM", error: { message: "Cannot modify a system Action" } },
       { id: "a3", outcome: "failure", error: { message: "database unavailable" } },
+      { id: "a2", outcome: "refusal", code: "ACTION_SYSTEM", error: { message: "Cannot modify a system Action" } },
+      { id: "a1", outcome: "success", data: { id: "a1", status: "PUBLISHED" } },
     ] } }));
 
     const outcome = await operation.executeBatch(answered.host, [
@@ -516,11 +574,24 @@ describe("action panel server operations", () => {
           },
         });
       });
-      expect(await operation.execute(failed.host, actionTarget, {})).toEqual({
+      const locale = "zh-CN";
+      expect(await operation.execute({ ...failed.host, locale }, actionTarget, {})).toEqual({
         kind: "failure",
         code: "ACTION_REEXPLAIN_FAILED",
         message: "Model timed out",
       });
+
+      for (const [status, code, key] of [
+        ["failed", "ACTION_REEXPLAIN_FAILED", "reExplainJobFailed"],
+        ["interrupted", "ACTION_REEXPLAIN_INTERRUPTED", "reExplainInterrupted"],
+      ]) {
+        const { host } = hostWith(path => Response.json({ success: true, data: {
+          jobId: "job-terminal", status: path.endsWith("/action/re-explain") ? "running" : status,
+        } }));
+        await expect(operation.execute({ ...host, locale }, actionTarget, {})).resolves.toEqual({
+          kind: "failure", code, message: ownerOperationCatalog.locales[locale][`panels.action.${key}`],
+        });
+      }
     } finally {
       reExplainPollOptions.intervalMs = originalInterval;
     }

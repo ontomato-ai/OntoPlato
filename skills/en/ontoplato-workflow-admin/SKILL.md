@@ -106,7 +106,7 @@ See [Business DB and Praxis Ledger `multiSource`](references/praxis-multisource.
 Workflow steps connect to the platform permission model via roles and organizational scopes (for full org-tree, member, position, role, policy, row/field permission, API Key, and identity-sync configuration, see `ontoplato-permission`):
 
 - **Three policy types (`PolicyTypes`)**:
-  - `postType=1`: **Management operation policy** — grants view/change on platform management operations;
+  - `postType=1`: **Interface permission policy** — grants `READ` or `CHANGE` per owner-declared function group;
   - `postType=2`: **Business data policy** — configures row/field data permissions on domain classes (`fullData=1` grants full business data access);
   - `postType=3`: **Entry & object policy** — grants access to entrypoints and their associated panels, projections, components, agents, Actions, and metrics.
 - **Role-to-step binding**: each step's `roleCode` must match an existing domain role (`roleName`) that has at least one effective member (assigned directly via `role-members` or via org grants `grant-save` targeting `organization`, `subtree`, or `position`). Use `roleType=0` for normal business roles; do not casually create admin roles (`roleType=1`).
@@ -372,7 +372,7 @@ Switch to `ontoplato-workflow-operator` using real step-role accounts to verify:
 | `schema-overview / capability-map` | Ontology overview and conceptual capability map |
 | `object-type-* / attribute-* / relationship-*` | Fact-layer object types, attributes, and relationships |
 | `knowledge-search` | Search business knowledge (writes via `ontoplato-knowledge-governance`) |
-| `metric-* / function-*` | MetricViews and Functions; first publish a MetricView with `metric-set-status <id> PUBLISHED --access domain\|policy:<policyId>`, where the user decides the audience (the whole domain or one authorization policy); later publications omit `--access` |
+| `metric-* / function-*` | MetricViews and Functions; first publish a MetricView with `metric-set-status <id> PUBLISHED [--access self\|domain\|policy:<policyId>]` (defaults to `self`; `policy:<policyId>` requires `authorization.policies.change`); later publications omit `--access` |
 | `skills / skill-files / skill-import / skill-export / skill-delete` | Domain skill packages |
 | `business-config / datasource-multi / praxis-multisource-save / praxis-multisource-check` | Business config and dual-source ledger routing |
 | `subjects / users / org-* / member-* / position-* / grant-* / roles / role-* / posts / post-* / management-catalog / data-permission-*` | Governance shortcuts (full guide in `ontoplato-permission`) |

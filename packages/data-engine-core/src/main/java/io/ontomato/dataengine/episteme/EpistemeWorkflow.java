@@ -113,26 +113,48 @@ public class EpistemeWorkflow {
         String action = EpistemeActions.actionId(domainId, operation);
         var previous = workflows.queryActiveById(id, domainId);
         if (previous != null) {
-            if (previous.getSteps().size() != 1 || !action.equals(previous.getSteps().getFirst().getActionId()))
+            if (!isManagedApproval(previous, operation, action))
                 throw new IllegalArgumentException("Extension workflow ID is already in use");
-            return false;
+            if (approvalDefinition(domainId, roleName, operation).equals(previous.getDefinition())) return false;
         }
         var workflow = new Workflow();
         workflow.setId(id); workflow.setDomainId(domainId);
         workflow.setName("本体增强知识库·" + EpistemeLabels.operation(operation));
         workflow.setCreatedBy(actorUserId); workflow.setStatus(Workflow.STATUS_DRAFT);
         workflow.setRunClassName(operation.equals("adopt-claim") ? "episteme_assertion" : "episteme_proposal");
-        var step = new WorkflowStep();
-        step.setStepNo(1); step.setName(EpistemeLabels.operation(operation));
-        step.setActionId(action); step.setRoleCode(roleName);
-        step.setActionType(WorkflowStep.ACTION_TYPE_APPROVE); step.setScope(GrantScope.Kind.all);
-        step.setCaseScoped(true);
-        workflow.setSteps(List.of(step));
+        workflow.setDefinition(approvalDefinition(domainId, roleName, operation));
+        workflow.setSteps(WorkflowDao.parseDefinitionSteps(workflow.getDefinition()));
         var draft = workflows.queryById(id, domainId);
         if (draft == null) definitions.insertDraft(workflow);
-        else throw new IllegalArgumentException("Extension workflow draft ID is already in use");
+        else {
+            if (!isManagedApproval(draft, operation, action))
+                throw new IllegalArgumentException("Extension workflow draft ID is already in use");
+            definitions.updateDraft(workflow);
+        }
         workflows.activate(id, domainId, actorUserId);
         return true;
+    }
+
+    private static boolean isManagedApproval(Workflow workflow, String operation, String action) {
+        var steps = workflow.getSteps();
+        if (steps != null && !steps.isEmpty())
+            return steps.size() == 1 && action.equals(steps.getFirst().getActionId());
+        // Legacy published approvals lost their step projection when no v2 definition was stored.
+        return (workflow.getDefinition() == null || workflow.getDefinition().isEmpty())
+            && ("本体增强知识库·" + EpistemeLabels.operation(operation)).equals(workflow.getName())
+            && (operation.equals("adopt-claim") ? "episteme_assertion" : "episteme_proposal").equals(workflow.getRunClassName());
+    }
+
+    /** Canonical human task graphs are required by the execution projection. */
+    static JSONObject approvalDefinition(String domain, String role, String operation) {
+        var actor = JSONObject.of("expansion", JSONObject.of("kind", "none"), "multiplicity", "single",
+            "eligible", JSONObject.of("kind", "role", "roleCode", role), "dispatch", "claim",
+            "selector", JSONObject.of("kind", "none"), "timing", "onClaim");
+        var node = JSONObject.of("kind", "task", "id", "s1", "name", EpistemeLabels.operation(operation),
+            "capability", "action:" + EpistemeActions.actionId(domain, operation), "performer", "human", "actor", actor,
+            "invocationMode", "manual", "executionIdentity", "actor", "startPolicy", "onEnter", "completionPolicy", "all",
+            "authorization", JSONObject.of("roleCode", role, "scope", "all"), "input", new JSONObject(), "caseScoped", true);
+        return JSONObject.of("schema", V2_SCHEMA, "startNode", "s1", "nodes", JSONArray.of(node), "transitions", new JSONArray());
     }
 
     private boolean installIngestionForRole(String domainId, String actorUserId, String roleName) {

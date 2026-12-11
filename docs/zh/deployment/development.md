@@ -5,7 +5,7 @@
 ## 仓库目录结构
 
 - `apps/`：最终应用入口（`workbench`、`data-engine`、`agent-runtime`、`gateway`、`praxis`）。
-- `packages/`：共享的 TypeScript、Vue 与 Java 包（`workbench-server`、`workbench-ui`、`data-engine-core`、含 `m3` 在内的 `data-adapters/*`、`apps-sdk`、`contracts`、`platform-auth`、`skill-scripts` 及 UI/治理包）。
+- `packages/`：共享的 TypeScript、Vue 与 Java 包（服务端 `workbench-server`、`agent-runtime`、`data-engine-core`、含 `m3` 在内的 `data-adapters/*`、`skill-scripts`，以及按层拆分的前端与产品层包 `contracts`、`design-tokens`、`markdown`、`platform-auth`、`platform-core`、`foundation-ui`、`agent-shell-ui`、`panel-runtime`、`apps-sdk`、`platform-shell`、`platform-web`、`builtin-panels`、`platform-admin`）。
 - `applications/`：内置应用源文件（`data-agent`）。
 - `skills/`：全部 20 个中英文内置 `ontoplato-*` 技能（`skills/zh/` 与 `skills/en/`）。
 - `deploy/`：公开 Docker Compose 编排、`.env.example`、`initdb.sh`、`prepare-env.py` 与 `runtime_policy.py`。

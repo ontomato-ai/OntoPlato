@@ -2,11 +2,16 @@ package io.ontomato.dataengine.schedules;
 
 import static io.ontomato.dataengine.schedules.ScheduleJson.parse;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 import io.ontomato.dataengine.schedules.TriggerUpgrade.TaskKey;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 class TriggerUpgradeReferencesTest {
   @Test
@@ -35,6 +40,27 @@ class TriggerUpgradeReferencesTest {
                     "detail":{"data":{"record":"runRecord"},"description":"schedules.runNow"}}}
         """), data);
     assertTrue(issues.isEmpty());
+  }
+
+  @Test
+  void rewritesGovernedDefinitionsAndEdgesInTheCatalogPhase() {
+    var db = mock(JdbcTemplate.class);
+    when(db.queryForObject(anyString(), eq(Boolean.class), eq("sys_application"), anyString())).thenReturn(false);
+    when(db.queryForObject(anyString(), eq(Boolean.class), eq("governed_product_object"))).thenReturn(true);
+    when(db.queryForList(anyString(), eq("builtin-product-ontology-triggers"), eq("platform:ScheduledTask")))
+        .thenReturn(List.of(Map.of("domain_id", "d", "kind", "OBJECT_DETAIL", "id", "Detail",
+            "definition", "{\"panelId\":\"builtin-product-ontology-triggers\"}", "has_legacy_edges", true)));
+    var issues = new ArrayList<String>();
+    var updates = new TriggerUpgradeReferences(mock(DataSource.class)).catalog(db, Map.of(), issues);
+
+    assertTrue(issues.isEmpty());
+    verify(db, never()).update(anyString(), any(Object[].class));
+    updates.run();
+    verify(db).update(contains("UPDATE governed_product_object"),
+        eq("{\"panelId\":\"builtin-product-scheduled-tasks\"}"), eq("d"), eq("OBJECT_DETAIL"), eq("Detail"));
+    verify(db).update(contains("INSERT INTO governed_product_reference"), eq("d"), eq("OBJECT_DETAIL"), eq("Detail"),
+        eq("builtin-product-ontology-triggers"), eq("platform:ScheduledTask"), eq("builtin-product-scheduled-tasks"),
+        eq("platform:Trigger"));
   }
 
   @Test

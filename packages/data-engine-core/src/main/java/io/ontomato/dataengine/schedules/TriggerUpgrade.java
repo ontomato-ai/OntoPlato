@@ -222,7 +222,7 @@ public final class TriggerUpgrade {
       verify(definitionCounts, runCounts);
       catalog.run();
       db.execute("DROP TABLE IF EXISTS ontology_schedule_reference,platform_task_run,platform_task,platform_task_import,trigger_upgrade_source");
-      // Commit product references first. If this fails, the source transaction still has its original IDs on rerun.
+      // Commit home preferences before retiring the original task IDs.
       references.workbench(taskIds, true);
     } else {
       references.workbench(taskIds, false);

@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { ArrowUp, CircleAlert, GripHorizontal, LoaderCircle, MessageSquare, Minus, Paperclip, Send, Square, X } from "lucide-vue-next";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { ArrowUp, CircleAlert, GripHorizontal, LoaderCircle, MessageSquare, Minus, Paperclip, Send, Square, X, Zap } from "lucide-vue-next";
 import { ActionTooltip } from "@ontomato/foundation-ui/overlay";
-import { USER_ATTACHMENT_IMAGE_TYPES } from "@ontomato/contracts/user-attachments";
+import type { AgentSkillShortcut } from "@ontomato/contracts/agent-host";
+import { USER_ATTACHMENT_IMAGE_TYPES, isUserAttachmentImage } from "@ontomato/contracts/user-attachments";
 import type { ShellLabels } from "../types";
-import type { AttachmentTray } from "../composer-attachments";
+import { pastedImageFile, type AttachmentTray } from "../composer-attachments";
 import { formatSize } from "../artifacts";
 import { artifactIcon } from "../icons";
 import type { ComposerEntry } from "../page-composer-entry";
+import { resolveShortcutPrompt } from "../shortcuts";
 import { useComposerCollapsed } from "../composer-collapsed";
 import {
   clampComposerFloatPosition,
@@ -58,9 +60,13 @@ const props = defineProps<{
   /** The box floats over a page (a page's foot, a full page beside the conversation) rather than standing under a conversation. */
   floating?: boolean;
   /** A floating box also names its fold and its round button; a conversation's box has neither. */
-  labels: Pick<ShellLabels, "placeholder" | "send" | "stop"> & Partial<Pick<ShellLabels, "collapseComposer" | "expandComposer" | "attachments">>;
+  labels: Pick<ShellLabels, "placeholder" | "send" | "stop"> & Partial<Pick<ShellLabels, "collapseComposer" | "expandComposer" | "attachments" | "shortcuts">>;
   /** The files the message carries; without it the box takes text only. */
   tray?: AttachmentTray;
+  /** Shortcuts declared by the current agent's skills; absent or empty hides the menu. */
+  shortcuts?: readonly AgentSkillShortcut[];
+  /** Latest report path in the conversation, substituted into shortcut prompts when referenced. */
+  latestReportPath?: string | null;
   /**
    * A panel's conversation entry asking this box to show (design U18): it opens, takes the entry's text when there is
    * one, and waits for the reader to send. Each new `seq` is one request.
@@ -387,6 +393,7 @@ onBeforeUnmount(() => {
   composerPlacementSizer.disconnect();
   composerBoxSizer.disconnect();
   finishComposerDrag();
+  closeShortcutMenu();
   window.removeEventListener("resize", syncFloatingPositions);
 });
 
@@ -448,7 +455,7 @@ function openPicker() {
   if (!attachOff.value) picker.value?.click();
 }
 
-function addFiles(files: FileList | null | undefined) {
+function addFiles(files: FileList | readonly File[] | null | undefined) {
   if (!attach.value || !files?.length || props.disabled) return;
   attachNotice.value = attachOff.value;
   void attach.value.tray.add([...files]);
@@ -465,7 +472,8 @@ function pasted(event: ClipboardEvent) {
   const files = event.clipboardData?.files;
   if (!attach.value || !files?.length) return;
   event.preventDefault();
-  addFiles(files);
+  const labels = attach.value.labels;
+  addFiles([...files].map((file) => isUserAttachmentImage(file.type) ? pastedImageFile(file, labels.pastedImageName) : file));
 }
 
 const carriesFiles = (event: DragEvent) => Boolean(attach.value && event.dataTransfer?.types.includes("Files"));
@@ -480,6 +488,79 @@ function dropped(event: DragEvent) {
   event.preventDefault();
   addFiles(event.dataTransfer?.files);
 }
+
+/** Skill shortcut menu: opens in the top layer so the composer's overflow clipping never cuts it off. */
+const visibleShortcuts = computed(() => props.shortcuts ?? []);
+const shortcutMenuOpen = ref(false);
+const shortcutRoot = ref<HTMLElement | null>(null);
+const shortcutTrigger = ref<HTMLButtonElement | null>(null);
+const shortcutPopup = ref<HTMLElement | null>(null);
+const shortcutPopupStyle = ref<Record<string, string>>({});
+
+function onShortcutDocumentPointer(event: PointerEvent) {
+  const target = event.target as Node | null;
+  if (!target) return;
+  if (shortcutRoot.value?.contains(target) || shortcutPopup.value?.contains(target)) return;
+  closeShortcutMenu();
+}
+
+function positionShortcutMenu() {
+  const trigger = shortcutTrigger.value?.getBoundingClientRect();
+  if (!trigger) return;
+  const width = Math.min(260, window.innerWidth - 32);
+  const gap = 6;
+  const above = trigger.top - gap - 16;
+  const below = window.innerHeight - trigger.bottom - gap - 16;
+  const opensUp = above >= 100 || above >= below;
+  shortcutPopupStyle.value = {
+    left: `${Math.max(16, Math.min(trigger.left, window.innerWidth - width - 16))}px`,
+    ...(opensUp
+      ? { bottom: `${window.innerHeight - trigger.top + gap}px`, maxHeight: `${Math.max(80, above)}px` }
+      : { top: `${trigger.bottom + gap}px`, maxHeight: `${Math.max(80, below)}px` }),
+    minWidth: `${Math.min(180, width)}px`,
+    maxWidth: `${width}px`,
+  };
+}
+
+async function openShortcutMenu() {
+  if (props.disabled || !visibleShortcuts.value.length) return;
+  shortcutMenuOpen.value = true;
+  positionShortcutMenu();
+  await nextTick();
+  if (!shortcutMenuOpen.value) return;
+  if (shortcutPopup.value && !shortcutPopup.value.matches(":popover-open")) {
+    shortcutPopup.value.showPopover?.();
+  }
+  document.addEventListener("pointerdown", onShortcutDocumentPointer);
+  window.addEventListener("resize", positionShortcutMenu);
+  document.addEventListener("scroll", positionShortcutMenu, true);
+}
+
+function closeShortcutMenu(restoreFocus = false) {
+  if (!shortcutMenuOpen.value) return;
+  if (restoreFocus) shortcutTrigger.value?.focus();
+  shortcutPopup.value?.hidePopover?.();
+  shortcutMenuOpen.value = false;
+  document.removeEventListener("pointerdown", onShortcutDocumentPointer);
+  window.removeEventListener("resize", positionShortcutMenu);
+  document.removeEventListener("scroll", positionShortcutMenu, true);
+}
+
+function applyShortcut(shortcut: AgentSkillShortcut) {
+  const resolved = resolveShortcutPrompt(shortcut, props.latestReportPath);
+  closeShortcutMenu(false);
+  setText(resolved);
+  void nextTick(() => {
+    const el = input.value;
+    if (!el) return;
+    el.focus();
+    el.setSelectionRange(resolved.length, resolved.length);
+  });
+}
+
+watch(visibleShortcuts, (list) => {
+  if (!list.length) closeShortcutMenu();
+});
 
 defineExpose({ focus: () => input.value?.focus() });
 </script>
@@ -590,6 +671,44 @@ defineExpose({ focus: () => input.value?.focus() });
             <Paperclip :size="16" aria-hidden="true" />
           </button>
         </template>
+        <div v-if="visibleShortcuts.length" ref="shortcutRoot" class="composer-shortcuts">
+          <button
+            ref="shortcutTrigger"
+            type="button"
+            class="composer-shortcuts-trigger"
+            aria-haspopup="menu"
+            :aria-expanded="shortcutMenuOpen"
+            :aria-label="labels.shortcuts ?? 'Shortcuts'"
+            :title="labels.shortcuts ?? 'Shortcuts'"
+            :disabled="disabled"
+            @click="shortcutMenuOpen ? closeShortcutMenu() : openShortcutMenu()"
+            @keydown.escape.stop="closeShortcutMenu(true)"
+          >
+            <Zap :size="14" aria-hidden="true" />
+            <span class="composer-shortcuts-label">{{ labels.shortcuts ?? "Shortcuts" }}</span>
+          </button>
+          <ul
+            v-if="shortcutMenuOpen"
+            ref="shortcutPopup"
+            popover="manual"
+            :style="shortcutPopupStyle"
+            class="composer-shortcuts-menu"
+            role="menu"
+            :aria-label="labels.shortcuts ?? 'Shortcuts'"
+            @keydown.escape.stop="closeShortcutMenu(true)"
+          >
+            <li v-for="shortcut in visibleShortcuts" :key="shortcut.id" role="none">
+              <button
+                type="button"
+                class="composer-shortcut-item"
+                role="menuitem"
+                @click="applyShortcut(shortcut)"
+              >
+                {{ shortcut.label }}
+              </button>
+            </li>
+          </ul>
+        </div>
         <template v-if="!floating">
           <div v-if="$slots.agent" class="composer-agent"><slot name="agent" /></div>
           <div v-if="$slots.tools" class="composer-tools"><slot name="tools" /></div>
@@ -738,6 +857,85 @@ defineExpose({ focus: () => input.value?.focus() });
 .composer-attach:focus-visible {
   outline: 2px solid var(--el-color-primary);
   outline-offset: 2px;
+}
+.composer-shortcuts {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.composer-shortcuts-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: var(--control-height-sm);
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--el-text-color-secondary);
+  font: inherit;
+  font-size: var(--text-xs);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.composer-shortcuts-trigger:hover:not(:disabled),
+.composer-shortcuts-trigger[aria-expanded="true"] {
+  background: var(--el-fill-color);
+  color: var(--el-text-color-primary);
+}
+.composer-shortcuts-trigger:disabled {
+  color: var(--el-text-color-disabled);
+  cursor: not-allowed;
+}
+.composer-shortcuts-trigger:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 2px;
+}
+.composer-shortcuts-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: var(--spacing-xs);
+  overflow-y: auto;
+  box-sizing: border-box;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--radius-md);
+  background: var(--el-bg-color-overlay);
+  box-shadow: var(--elevation-overlay);
+}
+.composer-shortcut-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 7px 10px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--el-text-color-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  text-align: start;
+  cursor: pointer;
+}
+.composer-shortcut-item:hover {
+  background: var(--shell-panel-hover, var(--el-fill-color-light));
+}
+.composer-shortcut-item:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: -2px;
+}
+@container shell-composer (max-width: 320px) {
+  .composer-shortcuts-label {
+    display: none;
+  }
 }
 .composer.dropping { border-color: var(--el-color-primary); border-style: dashed; }
 .sending-spinner { animation: composer-spin 1s linear infinite; }

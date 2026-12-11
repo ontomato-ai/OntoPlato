@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { panelFormDescriptionSchema, panelOptionListSchema, type PanelOptionList } from "@ontomato/contracts/panel-projection";
+import { panelFormDescriptionSchema, panelOptionListSchema, panelRecordQuerySchema, type PanelOptionList } from "@ontomato/contracts/panel-projection";
 import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import { config } from "../../config/application";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
@@ -8,7 +8,7 @@ import { HttpError } from "../../utils/errors";
 import type { ProductOwner } from "../product-governance/service-authentication";
 import { ownerEnvelopeSchema, ownerWriteFailure } from "../product-panels/data-query-operations";
 import type { OwnerReadResult } from "../platform-ontology/owners";
-import { listPolicyEntries, policyObjectEntryUsage, readPolicyChangePermission } from "./policy-access";
+import { listPolicyEntriesWithAccess, policyFormEntryFacts, readPolicyListEntryGaps } from "./policy-access";
 
 /*
  * The governance owner access that panel operations still need outside the registered reads: policy-form entry usage
@@ -43,11 +43,39 @@ function governanceOwner(viewer: AssistantCredentials) {
 
 const policyFormFacts = z.object({ form: panelFormDescriptionSchema, entryRoots: z.unknown().optional() });
 
-export async function presentPolicyForm(payload: unknown, domainId: string) {
+export async function presentPolicyForm(payload: unknown, domainId: string, locale?: string) {
   const { form, entryRoots } = policyFormFacts.parse(payload);
   if (entryRoots === undefined) return form;
-  const entryUsage = await policyObjectEntryUsage(domainId, entryRoots);
-  return { ...form, values: { ...form.values, entryUsage } };
+  const { entryUsage, entryAccess } = await policyFormEntryFacts(domainId, entryRoots, locale);
+  return { ...form, values: { ...form.values, entryUsage, entryAccess } };
+}
+
+export async function presentPolicyQuery(payload: unknown, viewer: AssistantCredentials, domainId: string) {
+  const page = panelRecordQuerySchema.parse(payload);
+  const objectPolicyIds = page.rows
+    .filter(row => row.fields.postType === ENTRY_AND_OBJECT_POLICY_TYPE)
+    .map(row => row.primaryKey);
+  if (!objectPolicyIds.length) return page;
+  const gapsByPolicy = await readPolicyListEntryGaps(viewer, domainId, objectPolicyIds);
+  return {
+    ...page,
+    rows: page.rows.map(row => {
+      const entryGaps = gapsByPolicy.get(row.primaryKey);
+      if (!entryGaps) return row;
+      const existingSummary = row.fields.permissionSummary;
+      const summaryValue = existingSummary && typeof existingSummary === "object" && "kind" in existingSummary && existingSummary.kind === "json"
+        && existingSummary.value && typeof existingSummary.value === "object" && !Array.isArray(existingSummary.value)
+        ? { ...existingSummary.value, entryGaps }
+        : { entryGaps };
+      return {
+        ...row,
+        fields: {
+          ...row.fields,
+          permissionSummary: { kind: "json" as const, value: summaryValue },
+        },
+      };
+    }),
+  };
 }
 
 export function createGovernanceReadAdapters(viewer: AssistantCredentials) {
@@ -85,8 +113,8 @@ export async function readMemberAccessContext(
   // is placed.
   const { PlatformOntologyOwnerReaders } = await import("../platform-ontology/owners");
   const readers = new PlatformOntologyOwnerReaders(owner, viewer);
-  const [entries, subjects, rolePolicies, policies, roleAccess, roleOptions] = await Promise.all([
-    listPolicyEntries(viewer),
+  const [{ entries, canManage, scopes }, subjects, rolePolicies, policies, roleAccess, roleOptions] = await Promise.all([
+    listPolicyEntriesWithAccess(viewer),
     readers.subjects().then(ownerData),
     readers.rolePolicies().then(ownerData),
     readers.permissionPolicies().then(ownerData),
@@ -123,10 +151,11 @@ export async function readMemberAccessContext(
   return {
     subjectId,
     entries,
+    scopes,
     fillPolicies,
     roleLabels,
     policyLabels,
-    canManage: candidates.length > 0 && await readPolicyChangePermission(viewer, candidates[0]!.id),
+    canManage: candidates.length > 0 && canManage,
     preselectedPolicyId: preselected ? inspectingPolicyId ?? null : null,
   };
 }

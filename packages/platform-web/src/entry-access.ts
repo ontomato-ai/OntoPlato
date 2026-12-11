@@ -1,11 +1,11 @@
 import { panelUsePath } from "@ontomato/contracts/panel-host";
 import type { ApplicationOpenResponse } from "@ontomato/contracts/product-panels";
 import type { PlatformAccess } from "@ontomato/platform-admin";
-import { ApiRequestError } from "@ontomato/workbench-ui";
+import { ApiRequestError } from "@ontomato/platform-core";
 import { computed } from "vue";
 import { useApplicationCatalog } from "./catalog";
 import { routeEntryPath, routeOpenedEntry } from "./panel-entries";
-import { resolveApplicationEntry } from "./panel-host";
+import { resolveApplicationEntry } from "@ontomato/panel-runtime";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import type { Router } from "vue-router";
 

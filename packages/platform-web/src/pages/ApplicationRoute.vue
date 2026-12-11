@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch, onBeforeUnmount } from "vue";
-import { apiUrl,nodeApiRequest } from "@ontomato/workbench-ui";
+import { apiUrl, nodeApiRequest } from "@ontomato/platform-core";
 import { useRoute } from "vue-router";
 import { registerLiveFrame } from "../app-host";
 const route = useRoute();

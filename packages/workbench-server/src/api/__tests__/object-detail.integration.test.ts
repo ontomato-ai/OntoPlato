@@ -14,6 +14,7 @@ import { objectDetailsRouter } from "../routes/object-details";
 
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { mountEntryDependencyOwner } from "../../__tests__/fixtures/entry-dependency-owner";
+import { createFakeJavaProductStorage } from "../../__tests__/fixtures/java-product-storage";
 import { config } from "../../config/application";
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
 import { transaction } from "../../infrastructure/postgres-transaction";
@@ -56,6 +57,7 @@ if (!database) throw new Error("Set RUNTIME_TEST_DATABASE_URL to a disposable Po
 let server: Server;
 let base: string;
 const previousQueryUrl = config.dataQuery.baseUrl;
+const fakeStorage = createFakeJavaProductStorage();
 const owner = { domainId: "domain", userId: "editor" };
 const credentials = { token: "caller" };
 const panel = {
@@ -76,6 +78,7 @@ beforeAll(async () => {
 
   const app = express();
   app.use(express.json());
+  fakeStorage.mount(app, { token: "fixture-service" });
   mountEntryDependencyOwner(app, { token: "fixture-service", entries: () => [] });
   app.use("/api/object-details", (req, _res, next) => {
     Object.assign(req, owner, credentials);
@@ -101,18 +104,16 @@ beforeEach(async () => {
   state.assertPermission.mockReset();
   state.requireGrant.mockReset();
   state.requireGrant.mockResolvedValue(undefined);
-  await state.pool!.query(`TRUNCATE "${state.schema}".product_panels, "${state.schema}".product_object_details,
-    "${state.schema}".product_panel_entry_dependencies, "${state.schema}".product_publication_outbox`);
+  fakeStorage.clear();
+  await state.pool!.query(`TRUNCATE "${state.schema}".product_panel_entry_dependencies`);
 });
 
-async function addPanel(id: string, definition: object = panel) {
-  await state.pool!.query(`INSERT INTO "${state.schema}".product_panels (domain_id,id,owner_id,definition)
-    VALUES ($1,$2,$3,$4)`, [owner.domainId, id, owner.userId, definition]);
+async function addPanel(id: string, definition: Record<string, unknown> = panel) {
+  fakeStorage.seed({ domainId: owner.domainId, kind: "PANEL", id, ownerId: owner.userId, definition });
 }
 
 async function mapClass(className: string, panelId: string, domainId = owner.domainId) {
-  await state.pool!.query(`INSERT INTO "${state.schema}".product_object_details (domain_id,class_name,panel_id,updated_by)
-    VALUES ($1,$2,$3,$4)`, [domainId, className, panelId, owner.userId]);
+  fakeStorage.seed({ domainId, kind: "OBJECT_DETAIL", id: className, ownerId: owner.userId, name: className, definition: { panelId } });
 }
 
 async function mapInstalledClass(className: string, panelId: string) {

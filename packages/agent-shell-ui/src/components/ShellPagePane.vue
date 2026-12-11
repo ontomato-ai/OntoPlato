@@ -93,8 +93,8 @@ const paneStyle = computed(() => (props.view === "side" ? { "--panel-width": `${
 /*
  * Full pages are continuous workspaces, not conversation cards: flat on the application's own area like the
  * conversation they replace, with no surface, line, radius or shadow of their own, so in dark mode the area stays the
- * darkest band. Only the detached side panel has a rounded, raised boundary. Keep the same page geometry in both modes;
- * the header uses the data density.
+ * darkest band. Docked side pages share that continuous surface with one separator; only mobile overlays own a
+ * rounded boundary. Keep the same page geometry in both modes; the header uses the data density.
  */
 .page-pane {
   position: relative;
@@ -117,10 +117,12 @@ const paneStyle = computed(() => (props.view === "side" ? { "--panel-width": `${
 .page-pane.side {
   width: var(--panel-width);
   flex-shrink: 0;
-  border: 1px solid var(--el-border-color);
-  border-radius: var(--radius-md);
+  box-sizing: border-box;
+  border: 0;
+  border-inline-start: 1px solid var(--el-border-color);
+  border-radius: 0;
   background: var(--el-bg-color);
-  box-shadow: var(--elevation-panel);
+  box-shadow: none;
 }
 .pane-resize {
   position: absolute;
@@ -250,6 +252,8 @@ const paneStyle = computed(() => (props.view === "side" ? { "--panel-width": `${
     bottom: var(--shell-conversation-gutter);
     height: auto;
     width: min(var(--panel-width), calc(100vw - 2 * var(--shell-conversation-gutter)));
+    border: 1px solid var(--el-border-color);
+    border-radius: var(--radius-md);
     box-shadow: var(--elevation-modal);
   }
   .pane-resize {

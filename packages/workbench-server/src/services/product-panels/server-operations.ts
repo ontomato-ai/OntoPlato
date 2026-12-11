@@ -18,30 +18,25 @@ import type { AssistantSkillView } from "../assistant/skills";
 import type { AssistantOwner } from "../assistant/store";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import type { OntologyElementRef } from "@ontomato/contracts/product-panels";
-import { dataAdaptersServerOperations } from "../admin/data-adapters-panel";
-import { generalSettingsOperations } from "../admin/general-settings-panel";
-import { modelSettingsServerOperations } from "../admin/model-settings-panel";
-import { externalMcpServerOperations } from "../mcp/external-mcp-panel";
-import { feedbackExportOperation } from "../admin/feedback-panel-reads";
-import { m6ServerOperations } from "../action/panel-operations";
-import { workflowServerOperations } from "../workflow/panel-operations";
-import { agentDefinitionOperations } from "./agent-definition-operations";
-import { m7ServerOperations } from "../business-knowledge/panel-operations";
-import { m5ServerOperations } from "../metric-function/panel-operations";
-import { objectDetailOperations } from "./object-detail-operations";
-import { agentSessionServerOperations } from "./agent-session-panel";
-import { favoriteServerOperations } from "./favorite-panel";
-import { ontologyModelServerOperations } from "../ontology-model/model-operations";
-import { scheduledTaskServerOperations } from "../scheduling/panel-operations";
+import { externalMcpOperationOwner } from "../mcp/external-mcp-panel";
+import { feedbackExportOwner } from "../admin/feedback-export-operation";
+import { agentDefinitionOperationOwner } from "../assistant/definition-operation-owner";
+import { objectDetailOperationOwner } from "./object-detail-operation-owner";
+import { agentSessionOperationOwner } from "../assistant/session-operation-owner";
+import { platformHomeOperationOwner } from "../platform-home/panel-operations";
 import { ownerOperationCatalog } from "./owner-operation-catalog";
-import { declaredServerOperation, operationText } from "./declared-operation-executor";
-import type { DeclaredOperation } from "./owner-operation";
+import { deletePublishedApplicationOperation } from "./application-delete-operation";
+import { applicationPanelWriteOperation } from "./application-write-operations";
+import { declaredServerOperation, type SpecialWrite } from "./declared-operation-executor";
+import { operationTextFor, type BoundOperation, type OperationOwner } from "./owner-operation";
 import { governanceCompositeReads } from "../governance/composite-operation-reads";
-import { opsDiagnosisServerOperations } from "../ops-diagnosis/panel-operations";
-import { applicationBuilderServerOperations } from "../app-builder/application-panel-operations";
-import { dashboardServerOperations } from "../dashboard/panel-operations";
-import { skillExportOperation, skillServerOperations } from "../skills/panel-operations";
-import { productCatalogServerOperations } from "./catalog-operations";
+import { governanceCompositeWrites } from "../governance/object-permission-reads";
+import { diagnosisOperationOwner } from "../ops-diagnosis/panel-operations";
+import { caseSetOperationOwner } from "../ops-diagnosis/case-sets-panel";
+import { builderProjectOperationOwner } from "../app-builder/project-operations";
+import { dashboardOperationOwner } from "../dashboard/panel-operations";
+import { skillOperationOwner } from "../skills/panel-operation-owner";
+import { productCatalogOperationOwner } from "./product-catalog-operation-owner";
 import { HttpError } from "../../utils/errors";
 import { cachedZodToJsonSchema, cachedZodToRuntimeJsonSchema, deepFreeze } from "../../utils/zod-json-schema";
 import { tForLocale } from "../../i18n";
@@ -72,7 +67,7 @@ export interface PanelOperationHost {
   skillView?: AssistantSkillView;
   locale?: string;
   requestWorkbench(path: string, init: NonNullable<Parameters<typeof fetch>[1]>): Promise<Response>;
-  request(path: string, init: NonNullable<Parameters<typeof fetch>[1]>): Promise<Response>;
+  request(path: string, init: NonNullable<Parameters<typeof fetch>[1]>, as?: "initiator"): Promise<Response>;
 }
 
 /** A record an operation's availability is decided for, or null for an operation without a target. */
@@ -122,15 +117,18 @@ export interface PanelOperationAvailability<Shared = unknown, Facts = unknown> {
   }): PanelOperationRefusal | undefined;
 }
 
-/** An input schema (and optional dynamic upload slots) derived from owner facts. */
+/**
+ * An input schema (and optional dynamic upload slots) derived from owner facts and the reader they are read for, so an
+ * owner can offer the reader's own domain's choices in the language the reader reads.
+ */
 export interface PanelOperationInputForm {
   reads: readonly RegisteredDataReadItem[];
   readsForTarget?(target: PanelRecordTarget): readonly RegisteredDataReadItem[];
-  schema(results: readonly JavaPanelReadResult[], locale?: string): PanelOwnerOperationDescriptor["inputSchema"];
+  schema(results: readonly JavaPanelReadResult[], reader: PanelOperationFactsContext): PanelOwnerOperationDescriptor["inputSchema"];
   uploads?(results: readonly JavaPanelReadResult[]): PanelOwnerOperationDescriptor["uploads"];
 }
 interface OperationInputDescription {
-  declared?: DeclaredOperation;
+  declared?: BoundOperation;
   secretFields?: readonly string[];
   describeLocalInputSchema?(locale?: string): PanelOwnerOperationDescriptor["inputSchema"];
   /** The input schema as owner facts give it; the platform reads them with the operation's availability. */
@@ -254,30 +252,33 @@ export interface PanelReadServerOperation extends OperationInputDescription {
 
 export type PanelServerOperation = PanelWriteServerOperation | PanelReadServerOperation;
 
-/** Each feature branch adds one entry for its owner's descriptor module. The coordinator owns this structure. */
+const operationOwners: OperationOwner[] = [
+  agentSessionOperationOwner,
+  agentDefinitionOperationOwner,
+  {
+    operations: ownerOperationCatalog.operations,
+    text: operationTextFor(ownerOperationCatalog.locales),
+    calls: { labels: {}, writes: governanceCompositeWrites },
+  },
+  platformHomeOperationOwner,
+  builderProjectOperationOwner,
+  dashboardOperationOwner,
+  productCatalogOperationOwner,
+  objectDetailOperationOwner,
+  feedbackExportOwner,
+  diagnosisOperationOwner,
+  caseSetOperationOwner,
+  externalMcpOperationOwner,
+  skillOperationOwner,
+];
+
+const specialWrites = new Map<string, SpecialWrite>([
+  ["deletePublishedApplication", deletePublishedApplicationOperation],
+  ["applicationPanelWrite", applicationPanelWriteOperation],
+]);
+
 const registrations: readonly PanelServerOperation[] = [
-  ...scheduledTaskServerOperations,
-  ...agentDefinitionOperations,
-  ...dataAdaptersServerOperations,
-  ...generalSettingsOperations,
-  ...modelSettingsServerOperations,
-  ...externalMcpServerOperations,
-  ...m5ServerOperations,
-  ...m6ServerOperations,
-  ...workflowServerOperations,
-  ...m7ServerOperations,
-  ...skillServerOperations,
-  feedbackExportOperation,
-  skillExportOperation,
-  ...ontologyModelServerOperations,
-  ...objectDetailOperations,
-  ...favoriteServerOperations,
-  ...agentSessionServerOperations,
-  ...productCatalogServerOperations,
-  ...ownerOperationCatalog.operations.map(operation => declaredServerOperation(operation, governanceCompositeReads)),
-  ...opsDiagnosisServerOperations,
-  ...dashboardServerOperations,
-  ...applicationBuilderServerOperations,
+  ...operationOwners.flatMap(owner => owner.operations.map(operation => declaredServerOperation(operation, owner, governanceCompositeReads, specialWrites))),
 ];
 const jsonSchema = (schema: z.ZodTypeAny) => cachedZodToJsonSchema(schema, { effectStrategy: "input" });
 const runtimeJsonSchema = (schema: z.ZodTypeAny) => cachedZodToRuntimeJsonSchema(schema, { effectStrategy: "input" });
@@ -313,7 +314,7 @@ function requireDeclaredUploadInputs(handler: PanelServerOperation) {
   if (!uploads?.length) return;
   if (handler.batch)
     throw new Error(`Owner operation '${handler.handlerRef}' cannot declare an upload for a batch`);
-  const rootSchema = jsonSchema(handler.inputSchema);
+  const rootSchema = handler.declared?.inputSchema ?? jsonSchema(handler.inputSchema);
   for (const upload of uploads) {
     if (!schemaHasPointer(rootSchema, upload.input))
       throw new Error(`Owner operation '${handler.handlerRef}' declares upload input '${upload.input}' outside its input schema`);
@@ -362,7 +363,7 @@ function requirePanelOperationLabelKey(handler: PanelServerOperation) {
 
 export function panelServerOperationLabel(handler: PanelServerOperation, locale?: string): string {
   const key = requirePanelOperationLabelKey(handler);
-  const label = handler.declared ? operationText(locale, key) : tForLocale(locale, key);
+  const label = handler.declared ? handler.declared.text(locale, key) : tForLocale(locale, key);
   if (!label.trim() || label === key) throw new Error(`Owner operation '${handler.handlerRef}' has no label for '${key}'`);
   return label;
 }

@@ -27,10 +27,7 @@ import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.function.Parameter;
 import io.ontomato.dataengine.bean.function.ReturnDef;
 import io.ontomato.dataengine.bean.metricView.MetricView;
-import io.ontomato.dataengine.controller.ActionController;
 import io.ontomato.dataengine.controller.AgentExecutionController;
-import io.ontomato.dataengine.controller.AuthorizationPolicyGovernanceController;
-import io.ontomato.dataengine.controller.OntologyModelPanelReads;
 import io.ontomato.dataengine.controller.ObserveLogController;
 import io.ontomato.dataengine.dao.SessionRegistryDao;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.ObjectVisibilityRange;
@@ -125,9 +122,6 @@ class WorkbenchPanelReadsTest {
     private final AdminService metricModel = mock(AdminService.class);
     private final MetricViewService metrics = mock(MetricViewService.class);
     private final OntologyQueryService ontology = new OntologyQueryService(metricModel, null, metrics, null);
-    private final AuthorizationPolicyGovernanceController graphGrants = mock(AuthorizationPolicyGovernanceController.class);
-    private final OntologyModelPanelReads graphModel = mock(OntologyModelPanelReads.class);
-    private final ActionController graphAction = mock(ActionController.class);
     private final WorkbenchPanelRead.Handler handler = mock(WorkbenchPanelRead.Handler.class);
     private final WorkbenchPanelRead.RowOperationsHandler rowAware = mock(WorkbenchPanelRead.RowOperationsHandler.class);
     private final WorkbenchPanelRead.AdmissionHandler appendAdmission = mock(WorkbenchPanelRead.AdmissionHandler.class);
@@ -173,8 +167,6 @@ class WorkbenchPanelReadsTest {
                 new WorkbenchPanelRead("example:rows", "query", rowAware),
                 WorkbenchPanelRead.append("example:appends", "tail", appendAdmission, appendReader),
                 backendLogRead(serviceLogStore),
-                new WorkbenchProductGraphRead(applications, authorization, graphGrants,
-                    graphModel, graphAction, ontology, executor),
                 userOptions, userResolve,
                 WorkbenchPanelRead.liveData("customer:ObjectType", "query", customer),
                 WorkbenchPanelRead.callerScopedLiveData("customer:Relationship", "neighbors", relationship),
@@ -709,18 +701,17 @@ class WorkbenchPanelReadsTest {
     }
 
     @Test
-    void queryAndProductGraphRegistrationTypesRejectRowOperationsBeforeAnyOwnerRead() throws Exception {
+    void queryRegistrationTypesRejectRowOperationsBeforeAnyOwnerRead() throws Exception {
         authenticated();
 
         http.perform(request(batch(
                 directRowOperationRead("example:type", "query"),
                 directRowOperationRead("platform:MetricView", "parameterForm"),
-                directRowOperationRead("platform:MetricView", "result"),
-                directRowOperationRead("platform:ObjectType", "productGraph"))))
+                directRowOperationRead("platform:MetricView", "result"))))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.results[*].status", org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is("error"))))
             .andExpect(jsonPath("$.results[*].code", org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is("PANEL_OPERATION_READ_UNAVAILABLE"))));
-        verifyNoInteractions(handler, metricForm, metricResult, graphGrants, graphModel, graphAction);
+        verifyNoInteractions(handler, metricForm, metricResult);
         verify(identity, never()).requireQueryAccess("u", "d");
         verifyNoInteractions(dataPermissions);
     }
@@ -961,107 +952,6 @@ class WorkbenchPanelReadsTest {
             .andExpect(jsonPath("$.results[1].status").value("ready"))
             .andExpect(jsonPath("$.results[1].payload.ok").value(true));
         verify(relationship).read(any(), any(), argThat(target -> target.expiresAt() == null && target.classNames().equals(List.of("org"))));
-    }
-
-    @Test
-    void productGraphOnlyCapturesQueryAccessForMetricsAndKeepsItsFailureLocal() throws Exception {
-        authenticated();
-        var requestThread = Thread.currentThread();
-        var range = new ObjectVisibilityRange(false, null, Set.of(), false);
-        when(authorization.readObjectRanges(same(subject), any(), eq(Set.of(Verb.USE))))
-            .thenReturn(Map.of(Verb.USE, range));
-        when(graphModel.productGraphLabel(subject, "org")).thenAnswer(call -> {
-            assertNotSame(requestThread, Thread.currentThread());
-            return "Organization";
-        });
-        doAnswer(call -> {
-            assertSame(requestThread, Thread.currentThread());
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Query access denied");
-        }).when(identity).requireQueryAccess("u", "d");
-        var graph = directRead("platform:ObjectType", "productGraph").replace("\"parameters\":{}", """
-            "parameters":{"panelIds":[],"projectionIds":[],"objectTypes":["org"],"actions":[],"metrics":[]}
-            """);
-
-        http.perform(request(batch(graph)))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.results[0].payload.objectTypes.org.payload").value("Organization"))
-            .andExpect(jsonPath("$.results[0].payload.metrics").isEmpty());
-        verify(identity, never()).requireQueryAccess("u", "d");
-
-        var withMetrics = graph.replace("\"metrics\":[]", "\"metrics\":[\"first\",\"second\"]");
-        http.perform(request(batch(withMetrics, withMetrics)))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.results[*].status", org.hamcrest.Matchers.contains("ready", "ready")))
-            .andExpect(jsonPath("$.results[*].payload.objectTypes.org.payload",
-                org.hamcrest.Matchers.contains("Organization", "Organization")))
-            .andExpect(jsonPath("$.results[*].payload.metrics.*.status",
-                org.hamcrest.Matchers.contains("forbidden", "forbidden", "forbidden", "forbidden")));
-        verify(identity).requireQueryAccess("u", "d");
-        verifyNoInteractions(metrics);
-    }
-
-    @Test
-    void productGraphRejectsAppendBeforeParsingReferences() throws Exception {
-        authenticated();
-        var append = directRead("platform:ObjectType", "productGraph")
-            .replace("\"parameters\":{}", "\"parameters\":{},\"action\":\"append\"");
-        http.perform(request(batch(append)))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.results[0].code").value("PANEL_LIVE_READ_UNSUPPORTED"));
-        verify(identity, never()).requireQueryAccess("u", "d");
-        verifyNoInteractions(graphModel, graphAction, graphGrants);
-    }
-
-    @Test
-    void productGraphKeepsIndependentOwnerFactsWithAndWithoutCallerScope() throws Exception {
-        metricAccess();
-        stubMetric("org");
-        stubMetric("person");
-        when(metricModel.getJSONRule("d")).thenReturn(Map.of("classDef", List.of(
-            JSONObject.of("className", "org", "attrs", List.of(JSONObject.of("name", "id", "enable", true))),
-            JSONObject.of("className", "person", "attrs", List.of(JSONObject.of("name", "id", "enable", true))))));
-        var range = new ObjectVisibilityRange(false, null, Set.of("panel", "outside"), false);
-        when(authorization.readObjectRanges(same(subject), any(), eq(Set.of(Verb.USE))))
-            .thenReturn(Map.of(Verb.USE, range));
-        var candidates = List.of(new ApplicationCatalog.ProductGraphCandidate("app", true, JSONObject.of("id", "app"), List.of()));
-        when(applications.productGraphCandidates(same(subject), eq(Set.of("panel")))).thenReturn(candidates);
-        when(graphGrants.productGraphAuthorization(same(subject), same(candidates)))
-            .thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Read denied"));
-        when(graphModel.productGraphLabel(subject, "org")).thenReturn("Organization");
-        when(graphAction.productGraphLabel(subject, "approve")).thenReturn("Approve");
-        when(graphAction.productGraphLabel(subject, "hidden"))
-            .thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Action definition denied"));
-        when(callers.serviceCaller(CALLER, "d")).thenReturn(caller("u", List.of("org"), Instant.now().plusSeconds(60)));
-        var requestThread = Thread.currentThread();
-        when(identity.getCurrentCredentialExpiresAt()).thenAnswer(call -> {
-            assertSame(requestThread, Thread.currentThread());
-            return null;
-        });
-        String item = directRead("platform:ObjectType", "productGraph")
-            .replace("\"parameters\":{}", """
-                "parameters":{"panelIds":["panel"],"projectionIds":[],"objectTypes":["org"],"actions":["approve","hidden"],"metrics":["org","person"]}
-                """);
-
-        for (boolean scoped : List.of(false, true)) {
-            clearInvocations(applications, graphGrants, identity);
-            var req = request(batch(item));
-            if (scoped) req.header(AgentExecutionScope.CALLER_HEADER, CALLER);
-            http.perform(req).andExpect(status().isOk())
-                .andExpect(jsonPath("$.results[0].status").value("ready"))
-                .andExpect(jsonPath("$.results[0].payload.panels.payload.objectIds[0]").value("panel"))
-                .andExpect(jsonPath("$.results[0].payload.panels.payload.objectIds.length()").value(1))
-                .andExpect(jsonPath("$.results[0].payload.applications.payload[0].id").value("app"))
-                .andExpect(jsonPath("$.results[0].payload.authorization.status").value("forbidden"))
-                .andExpect(jsonPath("$.results[0].payload.objectTypes.org.payload").value("Organization"))
-                .andExpect(jsonPath("$.results[0].payload.actions.approve.payload").value("Approve"))
-                .andExpect(jsonPath("$.results[0].payload.actions.hidden.status").value("forbidden"))
-                .andExpect(jsonPath("$.results[0].payload.metrics.org.payload").value("org"))
-                .andExpect(jsonPath("$.results[0].payload.metrics.person.status").value(scoped ? "forbidden" : "ready"));
-            verify(applications).productGraphCandidates(subject, Set.of("panel"));
-            verify(graphGrants).productGraphAuthorization(subject, candidates);
-            verify(identity).getCurrentCredentialExpiresAt();
-        }
-        verify(callers).serviceCaller(CALLER, "d");
     }
 
     @Test

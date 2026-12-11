@@ -1,6 +1,7 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { builtinPanelFile } from "@ontomato/builtin-panels";
 import { writeBundledAppSdkFixture } from "../../../__tests__/fixtures/bundled-app-sdk";
 import { overrideContentPaths } from "../../../content/layout";
 import { en } from "../../../i18n/locales/en";
@@ -10,12 +11,14 @@ import { productPanelInputSchema, registerProductPanelRequestSchema, registerPro
 import type { EntryDependency } from "@ontomato/contracts/entry-dependencies";
 import { panelManifestSchema } from "@ontomato/contracts/panel-manifest";
 import type { PanelConversationEntry } from "@ontomato/contracts/panel-conversation-entry";
-import { CLEAR_OBJECT_DETAIL_PANEL, METRIC_VIEW, PRODUCT_PROJECTION, SKILL } from "@ontomato/contracts/platform-object-types";
+import { ACTION, AGENT_DEFINITION, CLEAR_OBJECT_DETAIL_PANEL, FUNCTION, METRIC_VIEW, PRODUCT_PROJECTION, SKILL, WORKFLOW } from "@ontomato/contracts/platform-object-types";
 import type { PoolClient } from "pg";
 import { objectDecisions } from "../../../__tests__/fixtures/agent-object-decisions";
+import { clearProductStorageCache } from "../../../infrastructure/product-storage-client";
+import { BackendResponseError } from "../../../utils/backend-client";
 import type { ObjectDecisionRequest } from "../../product-governance/authorization";
 const mocks = vi.hoisted(() => ({
-  query: vi.fn(), backendGet: vi.fn(), decide: vi.fn(), publish: vi.fn(), notify: vi.fn(), edits: [] as string[],
+  query: vi.fn(), backendGet: vi.fn(), storageGet: vi.fn(), decide: vi.fn(), publish: vi.fn(), notify: vi.fn(), edits: [] as string[],
 }));
 vi.mock("../../../infrastructure/postgres", () => ({ getPostgresPool: () => ({ query: mocks.query }), qualifiedTable: (name: string) => name }));
 vi.mock("../../../infrastructure/postgres-transaction", () => ({ transaction: (action: (client: { query: typeof mocks.query }) => unknown) => action({ query: mocks.query }) }));
@@ -23,22 +26,133 @@ vi.mock("../../../config/environment", async original => {
   const { environment } = await original<typeof import("../../../config/environment")>();
   return { environment: { ...environment, agentRuntime: () => ({ ...environment.agentRuntime(), queryServiceToken: "fixture" }) } };
 });
-vi.mock("../../../utils/backend-client", async original => ({
-  ...await original<typeof import("../../../utils/backend-client")>(),
-  backendGet: mocks.backendGet,
-  backendPost: async (endpoint: string, _url: string, body: { requests: ObjectDecisionRequest[] }) => {
-    if (endpoint === "object-authorization-decide-batch")
-      return { text: JSON.stringify(objectDecisions(body, mocks.decide)) };
-    if (endpoint === "object-authorization-first-publication") {
-      mocks.publish(body);
-      return { text: JSON.stringify({ status: "granted" }) };
-    }
-    throw new Error(`Unexpected backend endpoint: ${endpoint}`);
-  },
-}));
+vi.mock("../../../utils/backend-client", async original => {
+  const actual = await original<typeof import("../../../utils/backend-client")>();
+  const toStorageRecord = (kind: "PANEL" | "PROJECTION", row: CurrentProductRow) => ({
+    domainId: row.domainId ?? "domain",
+    kind,
+    id: row.id,
+    ownerId: row.ownerId ?? "author",
+    name: typeof row.definition.name === "string" ? row.definition.name : "",
+    status: "ACTIVE",
+    revision: row.revision,
+    storageVersion: String(row.revision),
+    definition: row.definition,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  });
+  return {
+    ...actual,
+    backendGet: mocks.backendGet,
+    backendPost: async (endpoint: string, _url: string, body: Record<string, unknown>) => {
+      if (endpoint === "object-authorization-decide-batch")
+        return { text: JSON.stringify(objectDecisions(body as { requests: ObjectDecisionRequest[] }, mocks.decide)) };
+      if (endpoint === "product-storage-get") {
+        mocks.storageGet(body);
+        const domainId = String(body.domainId);
+        const kind = body.kind as "PANEL" | "PROJECTION" | "AGENT";
+        const ids = (body.ids as string[]) ?? [];
+        if (kind === "AGENT") {
+          const items = ids
+            .filter(id => agentDomains.get(id) === domainId)
+            .map(id => ({
+              domainId,
+              kind: "AGENT" as const,
+              id,
+              ownerId: "author",
+              name: id,
+              status: "ACTIVE" as const,
+              revision: 1,
+              storageVersion: "1",
+              definition: { kind: "regular", name: id },
+              createdAt: new Date(0).toISOString(),
+              updatedAt: new Date(0).toISOString(),
+            }));
+          return { text: JSON.stringify({ items, unchangedIds: [] }) };
+        }
+        const prefix = kind === "PANEL" ? "panel" : "projection";
+        const known = (body.knownRevisions as Record<string, { revision: number; storageVersion: string }> | undefined) ?? {};
+        const items: ReturnType<typeof toStorageRecord>[] = [];
+        const unchangedIds: string[] = [];
+        for (const id of ids) {
+          const row = rows.get(`${prefix}:${id}`);
+          if (!row || row.domainId !== domainId) continue;
+          const k = known[id];
+          if (k && k.revision === row.revision && k.storageVersion === String(row.revision)) unchangedIds.push(id);
+          else items.push(toStorageRecord(kind, row));
+        }
+        return { text: JSON.stringify({ items, unchangedIds }) };
+      }
+      if (endpoint === "product-storage-list") {
+        const domainId = String(body.domainId ?? "");
+        const allDomains = Boolean(body.allDomains);
+        const kind = body.kind as "PANEL" | "PROJECTION" | "OBJECT_DETAIL" | "COMPONENT";
+        if (kind !== "PANEL" && kind !== "PROJECTION") return { text: JSON.stringify({ items: [], total: 0, nextCursor: null }) };
+        const prefix = kind === "PANEL" ? "panel:" : "projection:";
+        const ids = body.ids as string[] | undefined;
+        const ownerIds = body.ownerIds as string[] | undefined;
+        const items: ReturnType<typeof toStorageRecord>[] = [];
+        for (const [key, row] of rows.entries()) {
+          if (!key.startsWith(prefix)) continue;
+          if (!allDomains && row.domainId !== domainId) continue;
+          if (ids && !ids.includes(row.id)) continue;
+          if (ownerIds && !ownerIds.includes(row.ownerId ?? "")) continue;
+          items.push(toStorageRecord(kind, row));
+        }
+        return { text: JSON.stringify({ items, total: items.length, nextCursor: null }) };
+      }
+      if (endpoint === "product-storage-upsert") {
+        const domainId = String(body.domainId);
+        const kind = body.kind as "PANEL" | "PROJECTION";
+        const prefix = kind === "PANEL" ? "panel" : "projection";
+        const otherPrefix = kind === "PANEL" ? "projection" : "panel";
+        const id = String(body.id);
+        const other = rows.get(`${otherPrefix}:${id}`);
+        if (other && other.domainId === domainId) {
+          throw new actual.BackendResponseError(409, JSON.stringify({
+            code: "ID_CONFLICT", message: `ID '${id}' already exists in another kind`,
+          }));
+        }
+        const key = `${prefix}:${id}`;
+        const existing = rows.get(key);
+        const expectedRevision = body.expectedRevision as number | null | undefined;
+        if (expectedRevision !== null && expectedRevision !== undefined && (existing?.revision ?? 0) !== expectedRevision) {
+          throw new actual.BackendResponseError(409, JSON.stringify({
+            code: "REVISION_CONFLICT", message: "Revision mismatch",
+          }));
+        }
+        const now = new Date();
+        if (!existing) {
+          const created: CurrentProductRow = {
+            id, domainId, ownerId: String(body.ownerId), definition: body.definition as Record<string, unknown>,
+            revision: 1, createdAt: now, updatedAt: now,
+          };
+          rows.set(key, created);
+          mocks.edits.push(id);
+          if (body.firstPublication) {
+            mocks.publish({
+              target: { id, domainId, kind },
+              ownerFacts: { ownerId: String(body.ownerId), state: "DRAFT" },
+              firstPublication: body.firstPublication,
+            });
+          }
+          return { text: JSON.stringify({ created: true, record: toStorageRecord(kind, created) }) };
+        }
+        const updated: CurrentProductRow = {
+          ...existing,
+          definition: body.definition as Record<string, unknown>,
+          revision: existing.revision + 1,
+          updatedAt: now,
+        };
+        rows.set(key, updated);
+        return { text: JSON.stringify({ created: false, record: toStorageRecord(kind, updated) }) };
+      }
+      throw new Error(`Unexpected backend endpoint: ${endpoint}`);
+    },
+  };
+});
 vi.mock("../../app-builder/access", () => ({ assertAppBuilderAccess: async () => undefined }));
 vi.mock("../definition-stream", () => ({ notifyProductDefinitionChanged: mocks.notify }));
-vi.mock("../entry-dependency-publication", () => ({ deliverEntryDependencyPublications: vi.fn() }));
 import { readCurrentPanel, readCurrentProjection, readCurrentProjectionRecords, saveCurrentPanel, saveCurrentProjection, validateApplicationPanelReferences } from "../current";
 import type { CurrentProductRow } from "../../../infrastructure/product-current";
 import { entryDependencyCompiler } from "../entry-dependency-compiler";
@@ -143,7 +257,7 @@ beforeAll(async () => {
 afterAll(() => rm(runtimeRoot, { recursive: true }));
 
 beforeEach(() => {
-  vi.resetAllMocks(); mocks.edits = []; rows = new Map();
+  vi.resetAllMocks(); clearProductStorageCache(); mocks.edits = []; rows = new Map();
   dependencies = new Map();
   boundDependencies = new Map();
   agentDomains = new Map();
@@ -154,10 +268,6 @@ beforeEach(() => {
     if (sql.includes("FROM application_assets")) {
       const [domainId, appId] = args as [string, string];
       return { rows: applicationAssetRows.get(`${domainId}:${appId}`) ?? [] };
-    }
-    if (sql.includes("FROM assistant_agents WHERE id=$1 AND domain_id=$2")) {
-      const [id, domainId] = args as [string, string];
-      return { rows: agentDomains.get(id) === domainId ? [{ id }] : [] };
     }
     if (sql.startsWith("SELECT panel_id,dependencies")) {
       const [reference] = JSON.parse(String(args[1])) as Pick<EntryDependency, "objectType" | "objectKey">[];
@@ -183,36 +293,6 @@ beforeEach(() => {
       });
       return { rows: [] };
     }
-    if (sql.startsWith("INSERT INTO product_publication_outbox")) return { rows: [] };
-    const kind = sql.includes("product_panels") ? "panel" : "projection";
-    const key = `${kind}:${args[1]}`;
-    if (sql.startsWith("SELECT id,definition")) return { rows: [...rows.entries()]
-      .filter(([key]) => key.startsWith("panel:"))
-      .map(([, row]) => ({ id: row.id, definition: row.definition })) };
-    if (sql.startsWith("SELECT id,domain_id") && sql.includes("ANY")) {
-      const stored = (args[1] as string[]).map(id => rows.get(`${kind}:${id}`));
-      return { rows: stored.filter(row => row?.domainId === args[0]) };
-    }
-    if (sql.startsWith("SELECT id,domain_id")) {
-      const stored = rows.get(key);
-      return { rows: stored?.domainId === args[0] ? [stored] : [] };
-    }
-    if (sql.startsWith("SELECT id FROM") && sql.includes("ANY")) return { rows: (args[1] as string[]).filter(id => rows.has(`panel:${id}`)).map(id => ({ id })) };
-    if (sql.startsWith("SELECT id FROM")) {
-      const stored = rows.get(key);
-      return { rows: stored && stored.domainId === args[0] ? [{ id: stored.id }] : [] };
-    }
-    if (sql.startsWith("INSERT INTO product_") && !rows.has(key)) {
-      const row = { id: String(args[1]), domainId: String(args[0]), ownerId: String(args[2]), definition: JSON.parse(String(args[3])),
-        revision: 1, createdAt: new Date(), updatedAt: new Date() };
-      rows.set(key, row); mocks.edits.push(row.id); return { rows: [row] };
-    }
-    if (sql.startsWith("UPDATE product_")) {
-      const row = rows.get(key);
-      if (!row || row.revision !== args[3]) return { rows: [] };
-      const updated = { ...row, definition: JSON.parse(String(args[2])), revision: row.revision + 1, updatedAt: new Date() };
-      rows.set(key, updated); return { rows: [updated] };
-    }
     return { rows: [] };
   });
 });
@@ -221,10 +301,10 @@ it("registers source text without executing it, uses current definitions and nev
   await seedProjection();
   const { revision, ...input } = panel();
   const saved = await saveCurrentPanel(owner, credentials, "p", input, revision, { kind: "domain" });
-  expect(mocks.publish).toHaveBeenCalledTimes(1);
   expect(mocks.publish).toHaveBeenCalledWith({
     target: { id: "p", domainId: owner.domainId, kind: "PANEL" },
-    ownerFacts: { ownerId: owner.userId, state: "DRAFT" }, access: { kind: "domain" },
+    ownerFacts: { ownerId: owner.userId, state: "DRAFT" },
+    firstPublication: { access: "domain", policyId: null },
   });
   expect(saved.content).toEqual(input.content);
   const updated = registerProductProjectionRequestSchema.parse({ ...projection(), revision: 1, config: { fields: ["name", "status"] } });
@@ -241,8 +321,8 @@ it("recompiles the upper closure without inheriting a child default through a pe
   const { revision, ...input } = panel();
   const metricProjection = {
     revision: 0, name: "Metric", description: "", visibility: "domain",
-    componentId: "@ontomato/sdk:ObjectSummary", inputs: { metric: type }, outputs: {}, config: { fields: ["name"] },
-    data: { record: { source: { object: { input: "metric" } }, read: "record", params: {} } },
+    componentId: "@ontomato/sdk:MetricCard", inputs: { metric: type }, outputs: {}, config: { label: "Total" },
+    data: { result: { source: { object: { input: "metric" } }, read: "result", params: {} } },
   } as const;
   for (const id of ["selected-metric", "other-metric"])
     await saveCurrentProjection(owner, credentials, id, registerProductProjectionRequestSchema.parse(metricProjection));
@@ -271,7 +351,7 @@ it("recompiles the upper closure without inheriting a child default through a pe
   const metricDependencies = (id: string) => dependencies.get(id)?.filter(item => item.objectType === "METRIC");
   await saveCurrentPanel(owner, credentials, "child", child, revision);
   await saveCurrentPanel(owner, credentials, "parent", parent, revision);
-  expect(metricDependencies("parent")).toEqual([{ objectType: "METRIC", objectKey: "child-default", verb: "VIEW" }]);
+  expect(metricDependencies("parent")).toEqual([{ objectType: "METRIC", objectKey: "child-default", verb: "USE" }]);
 
   await saveCurrentPanel(owner, credentials, "parent", {
     ...parent, manifest: {
@@ -279,35 +359,77 @@ it("recompiles the upper closure without inheriting a child default through a pe
     },
   }, 1);
   expect(metricDependencies("parent")).toEqual([]);
-  expect(metricDependencies("child")).toEqual([{ objectType: "METRIC", objectKey: "child-default", verb: "VIEW" }]);
+  expect(metricDependencies("child")).toEqual([{ objectType: "METRIC", objectKey: "child-default", verb: "USE" }]);
 
   await saveCurrentProjection(owner, credentials, "other-metric", registerProductProjectionRequestSchema.parse({
     ...metricProjection, revision: 1,
-    data: { record: { source: { object: { literal: metric("projection-fixed") } }, read: "record", params: {} } },
+    data: { result: { source: { object: { literal: metric("projection-fixed") } }, read: "result", params: {} } },
   }));
-  expect(metricDependencies("parent")).toEqual([{ objectType: "METRIC", objectKey: "projection-fixed", verb: "VIEW" }]);
+  expect(metricDependencies("parent")).toEqual([{ objectType: "METRIC", objectKey: "projection-fixed", verb: "USE" }]);
 });
 
-it("does not publish a grant change when a projection adds a skill library read", async () => {
+it("emits no entry dependency grants for definition-only reads of functions, metrics, agents, actions, or workflows", async () => {
+  const client = { query: mocks.query } as unknown as PoolClient;
+  rows.set("projection:def-only", {
+    kind: "projection", id: "def-only", domainId: owner.domainId, ownerId: owner.userId, revision: 1,
+    createdAt: new Date(), updatedAt: new Date(),
+    definition: {
+      name: "Def only", description: "", visibility: "domain",
+      componentId: "@ontomato/sdk:MetricCard", inputs: {}, outputs: {}, config: { label: "Total" },
+      data: {
+        fnDef: { source: { object: { literal: { className: FUNCTION, primaryKey: "fn-1" } } }, read: "record", params: {} },
+        metricDef: { source: { object: { literal: { className: METRIC_VIEW, primaryKey: "m-def" } } }, read: "record", params: {} },
+        metricRun: { source: { object: { literal: { className: METRIC_VIEW, primaryKey: "m-run" } } }, read: "result", params: {} },
+        agentDef: { source: { object: { literal: { className: AGENT_DEFINITION, primaryKey: "ag-1" } } }, read: "record", params: {} },
+        actionDef: { source: { object: { literal: { className: ACTION, primaryKey: "act-def" } } }, read: "record", params: {} },
+        workflowDef: { source: { object: { literal: { className: WORKFLOW, primaryKey: "wf-def" } } }, read: "record", params: {} },
+      },
+      operations: {
+        run: { operation: { kind: "Action", id: "act-run" } },
+      },
+    },
+  } as CurrentProductRow);
+  const { revision: _rev, ...input } = panel();
+  rows.set("panel:def-panel", {
+    kind: "panel", id: "def-panel", domainId: owner.domainId, ownerId: owner.userId, revision: 1,
+    createdAt: new Date(), updatedAt: new Date(),
+    definition: productPanelInputSchema.parse({
+      ...input,
+      manifest: {
+        state: {},
+        members: { summary: { target: { projectionId: "def-only" } } },
+      },
+    }),
+  } as CurrentProductRow);
+  const compile = entryDependencyCompiler(client, owner.domainId);
+  const { dependencies: compiled } = await compile("def-panel");
+  expect(compiled).toContainEqual({ objectType: "METRIC", objectKey: "m-run", verb: "USE" });
+  expect(compiled).toContainEqual({ objectType: "ACTION", objectKey: "act-run", verb: "EXECUTE" });
+  expect(compiled.some(d => ["fn-1", "m-def", "ag-1", "act-def", "wf-def"].includes(d.objectKey))).toBe(false);
+});
+
+it("leaves compiled dependencies unchanged when a projection adds a skill library read", async () => {
   await seedProjection();
   const { revision, ...input } = panel();
   await saveCurrentPanel(owner, credentials, "p", input, revision);
   const original = dependencies.get("p");
-  const queued = () => mocks.query.mock.calls.filter(([sql]) => sql.startsWith("INSERT INTO product_publication_outbox")).length;
-  const count = queued();
   await saveCurrentProjection(owner, credentials, "x", registerProductProjectionRequestSchema.parse({
     ...projection(), revision: 1,
     data: { record: { source: { object: { literal: { className: SKILL, primaryKey: "stored-skill" } } }, read: "record", params: {} } },
   }));
   expect(dependencies.get("p")).toEqual(original);
-  expect(queued()).toBe(count);
 });
 
-it("publishes a bound entry change even when the projection leaves the unbound closure unchanged", async () => {
+it("updates bound entry dependencies even when the projection leaves the unbound closure unchanged", async () => {
   const metric = (primaryKey: string) => ({ className: METRIC_VIEW, primaryKey });
   const type = { kind: "object", objectType: METRIC_VIEW } as const;
-  const view = { ...projection(), inputs: { metric: type },
-    data: { record: { source: { object: { input: "metric" } }, read: "record", params: {} } } };
+  const view = {
+    ...projection(),
+    componentId: "@ontomato/sdk:MetricCard",
+    config: { label: "Total" },
+    inputs: { metric: type },
+    data: { result: { source: { object: { input: "metric" } }, read: "result", params: {} } },
+  };
   await saveCurrentProjection(owner, credentials, "metric-projection", registerProductProjectionRequestSchema.parse(view));
   const { revision, ...input } = panel();
   await saveCurrentPanel(owner, credentials, "metric-panel", productPanelInputSchema.parse({
@@ -327,19 +449,15 @@ it("publishes a bound entry change even when the projection leaves the unbound c
 
   await saveCurrentProjection(owner, credentials, "metric-projection", registerProductProjectionRequestSchema.parse({
     ...view, revision: 1,
-    data: { record: { source: { object: { literal: metric("panel-default") } }, read: "record", params: {} } },
+    data: { result: { source: { object: { literal: metric("panel-default") } }, read: "result", params: {} } },
   }));
 
-  const publications = mocks.query.mock.calls.filter(([sql]) => sql.startsWith("INSERT INTO product_publication_outbox"));
   const after = boundDependencies.get(entryId)!.dependencies;
   expect(dependencies.get(panelId)).toBe(unbound);
-  expect(before.dependencies).toContainEqual({ objectType: "METRIC", objectKey: "entry-metric", verb: "VIEW" });
+  expect(before.dependencies).toContainEqual({ objectType: "METRIC", objectKey: "entry-metric", verb: "USE" });
   expect(after.filter(({ objectType }) => objectType === "METRIC")).toEqual([
-    { objectType: "METRIC", objectKey: "panel-default", verb: "VIEW" },
+    { objectType: "METRIC", objectKey: "panel-default", verb: "USE" },
   ]);
-  expect(JSON.parse(String(publications.at(-1)![1][1]))).toMatchObject({
-    panels: [], boundPanels: [{ entryId, panelId, inputs, before: before.dependencies, after }],
-  });
 });
 
 it("excludes placement targets from a nested closure while the parent controls that state field", async () => {
@@ -409,6 +527,7 @@ it.each(["ObjectList", "GroupedGrid"])("checks and compiles the declared row con
 it("requires current use/edit grants, preserves the owner for delegated edits and compares the current revision", async () => {
   await seedProjection();
   const { revision, ...input } = panel(); await saveCurrentPanel(owner, credentials, "p", input, revision);
+  mocks.publish.mockClear();
   const editor = { ...owner, userId: "editor" };
   expect((await saveCurrentPanel(editor, credentials, "p", { ...input, visibility: "private", content: { html: "updated", module: "export {}" } }, 1)).ownerId).toBe("author");
   expect(mocks.publish).not.toHaveBeenCalled();
@@ -470,9 +589,8 @@ it("batches USE for the unique declared roots and frame before checking their st
 });
 
 it("requires pageComposer: 'none' on any application entry mounting an AgentChat projection (direct or nested)", async () => {
-  const file = new URL("../../../../../workbench-ui/resources/builtin-panels/agents-conversation/projections.json", import.meta.url);
-  const [chat] = JSON.parse(await readFile(file, "utf8"));
-  const { manifest } = JSON.parse(await readFile(new URL("panel.json", file), "utf8"));
+  const [chat] = JSON.parse(await readFile(builtinPanelFile("agents-conversation", "projections.json"), "utf8"));
+  const { manifest } = JSON.parse(await readFile(builtinPanelFile("agents-conversation", "panel.json"), "utf8"));
   const chatManifest = panelManifestSchema.parse({
     state: manifest.state,
     members: { chat: { ...manifest.members.chat, target: { projectionId: "chat-proj" } } },
@@ -575,13 +693,13 @@ it("batches grant checks, database reads, and edit-grant checks in readCurrentPr
   await saveCurrentProjection(owner, credentials, "y", projection());
   await saveCurrentProjection(owner, credentials, "denied", projection());
   rows.set("projection:foreign", { ...rows.get("projection:x")!, id: "foreign", domainId: "other-domain" });
-  mocks.query.mockClear();
+  mocks.storageGet.mockClear();
   mocks.decide.mockClear();
   mocks.decide.mockImplementation((request: ObjectDecisionRequest) => "target" in request && request.target.id !== "denied");
 
   const results = await readCurrentProjectionRecords(owner, credentials, ["x", "y", "x", "denied", "missing", "foreign"]);
-  expect(mocks.query).toHaveBeenCalledTimes(1);
-  expect(mocks.query.mock.invocationCallOrder[0]).toBeLessThan(mocks.decide.mock.invocationCallOrder[0]);
+  expect(mocks.storageGet).toHaveBeenCalledTimes(1);
+  expect(mocks.storageGet.mock.invocationCallOrder[0]).toBeLessThan(mocks.decide.mock.invocationCallOrder[0]);
   expect(mocks.decide.mock.calls.map(([request]) => request)).toEqual(
     ["USE", "EDIT"].flatMap(verb => ["x", "y", "denied"].map(id => ({
       target: { id, domainId: owner.domainId, kind: "PROJECTION" },

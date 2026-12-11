@@ -31,9 +31,6 @@ import io.ontomato.dataengine.dao.sys.SysRole;
 import io.ontomato.dataengine.dao.sys.SysRoleDao;
 import io.ontomato.dataengine.dao.sys.SysRolePostRlt;
 import io.ontomato.dataengine.dao.sys.SysRolePostRltDao;
-import io.ontomato.dataengine.dao.sys.CSysRoleUserRlt;
-import io.ontomato.dataengine.dao.sys.SysRoleUserRlt;
-import io.ontomato.dataengine.dao.sys.SysRoleUserRltDao;
 import io.ontomato.dataengine.dao.sys.WorkflowStepGrantDao;
 import io.ontomato.dataengine.service.PanelFormFields;
 import io.ontomato.dataengine.service.sys.impl.MemberPermissionPolicyDirectory;
@@ -45,6 +42,8 @@ import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectGra
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
 import io.ontomato.dataengine.service.authorization.ManagementOperations;
+import io.ontomato.dataengine.service.authorization.ObjectPermissionService;
+import io.ontomato.dataengine.service.authorization.ObjectPermissionVocabulary;
 import io.ontomato.dataengine.service.authorization.PolicyTypeLabels;
 import io.ontomato.dataengine.service.authorization.PolicyTypes;
 import io.ontomato.dataengine.service.sys.PostSvc;
@@ -78,6 +77,8 @@ public class PermissionPolicyGovernancePanelSvc {
 
     private static final Set<String> BASIC_FIELDS = Set.of("postName", "postType", "postDesc");
     private static final Set<String> BASIC_POINTERS = Set.of("/postName", "/postType", "/postDesc");
+    private static final Pattern MANAGEMENT_GROUP_POINTER = Pattern.compile(
+            "/" + PermissionPolicyObjectForm.MANAGEMENT_GROUPS_FIELD + "(?:/[^/]+)?");
     private static final Pattern DATA_FIELD_POINTER = Pattern.compile(
             "/dataPermissions(?:/[^/]+(?:/(?:fieldPermissions|rowPermission))?)?");
     private static final Pattern ACTION_GRANT_POINTER = Pattern.compile(
@@ -97,17 +98,20 @@ public class PermissionPolicyGovernancePanelSvc {
     private final SysPostDao postDao;
     private final SysRoleDao roleDao;
     private final SysRolePostRltDao rolePostDao;
-    private final SysRoleUserRltDao roleUserDao;
     private final SysDataPermissionDao dataPermissionDao;
     private final WorkflowStepGrantDao workflowStepGrantDao;
     private final ActionDao actionDao;
     private final MemberPermissionPolicyDirectory policyDirectory;
+    private final ObjectPermissionService objectPermissionService;
 
     public JSONObject options(String domainId, GovernancePanelCopy copy) {
         List<SysPost> policies = domainPolicies(domainId);
+        Set<String> reserved = reservedPolicyIdsFor(domainId, policies.stream().map(SysPost::getId).toList());
         JSONArray opts = new JSONArray();
         for (SysPost post : policies) {
-            opts.add(panelOption(post.getId(), post.getId(), post.getPostName(), typeLabel(post.getPostType(), copy), null));
+            opts.add(panelOption(post.getId(), post.getId(),
+                    DomainMemberPolicy.displayName(reserved.contains(post.getId()), post.getPostName(), copy),
+                    typeLabel(post.getPostType(), copy), null));
         }
         return optionList(opts, opts.size());
     }
@@ -132,11 +136,14 @@ public class PermissionPolicyGovernancePanelSvc {
         Map<String, SysPost> byId = postDao.getByIds(ids).stream()
                 .filter(p -> Objects.equals(domainId, p.getDomainId()))
                 .collect(Collectors.toMap(SysPost::getId, p -> p));
+        Set<String> reserved = reservedPolicyIdsFor(domainId, byId.keySet());
         JSONArray opts = new JSONArray();
         for (String id : ids) {
             SysPost post = byId.get(id);
             if (post != null) {
-                opts.add(panelOption(post.getId(), post.getId(), post.getPostName(), typeLabel(post.getPostType(), copy), null));
+                opts.add(panelOption(post.getId(), post.getId(),
+                        DomainMemberPolicy.displayName(reserved.contains(post.getId()), post.getPostName(), copy),
+                        typeLabel(post.getPostType(), copy), null));
             }
         }
         return optionList(opts, opts.size());
@@ -180,43 +187,23 @@ public class PermissionPolicyGovernancePanelSvc {
                 .collect(Collectors.groupingBy(SysRolePostRlt::getPostId, Collectors.counting()));
 
         var counts = permissionCounts(domainId, pageIds);
-        String defaultPolicyId = defaultObjectPolicyId(domainId);
+        Set<String> reservedIds = reservedPolicyIdsFor(domainId, allPolicies.stream().map(SysPost::getId).toList());
         Map<String, String> labels = fieldLabels(copy);
         JSONArray rows = new JSONArray();
         for (SysPostInfo post : page.getData()) {
+            SysPost parent = byId.get(post.getParentId());
             rows.add(toRecord(
                     post,
-                    byId.get(post.getParentId()),
+                    parent,
+                    parent != null && reservedIds.contains(parent.getId()),
                     roleCounts.getOrDefault(post.getId(), 0L).intValue(),
                     childCounts.getOrDefault(post.getId(), 0L).intValue(),
-                    Objects.equals(defaultPolicyId, post.getId()),
+                    reservedIds.contains(post.getId()),
                     null,
                     null,
                     counts, labels, copy));
         }
         return new QueryPage(recordQuery(rows, page.getTotalRows()), pageIds, childCounts);
-    }
-
-    /** Pending grants across the domain, grouped by the policy that carries them, for the list page header. */
-    public JSONObject pendingSummary(String domainId, GovernancePanelCopy copy) {
-        List<SysPost> policies = domainPolicies(domainId);
-        Set<String> ids = policies.stream().map(SysPost::getId).collect(Collectors.toCollection(LinkedHashSet::new));
-        Map<String, Long> counts = ids.isEmpty()
-                ? Map.of()
-                : authorizationStore.countPendingGrantsByPolicy(domainId, ids);
-        long total = 0;
-        JSONArray groups = new JSONArray();
-        for (SysPost post : policies) {
-            long count = counts.getOrDefault(post.getId(), 0L);
-            if (count <= 0) continue;
-            total += count;
-            groups.add(JSONObject.of(
-                    "policyId", post.getId(),
-                    "policyName", Objects.toString(post.getPostName(), post.getId()),
-                    "typeLabel", typeLabel(post.getPostType(), copy),
-                    "count", count));
-        }
-        return JSONObject.of("total", total, "policies", groups);
     }
 
     public JSONObject record(String domainId, String policyId, GovernancePanelCopy copy) {
@@ -232,7 +219,7 @@ public class PermissionPolicyGovernancePanelSvc {
         JSONArray sharedRoles = new JSONArray();
         for (String roleId : roleIds) {
             SysRole role = rolesById.get(roleId);
-            sharedRoles.add(ref(ROLE_TYPE, role.getId(), role.getRoleName()));
+            sharedRoles.add(ref(ROLE_TYPE, role.getId(), DomainMemberPolicy.displayName(DomainMemberPolicy.isReservedRole(role), role.getRoleName(), copy)));
         }
 
         JSONArray workflowStepGrants = policyType(post) == PolicyTypes.OBJECT
@@ -240,9 +227,10 @@ public class PermissionPolicyGovernancePanelSvc {
                 : new JSONArray();
 
         int childCount = postDao.queryList(CSysPost.builder().domainIdEqual(domainId).parentIdEqual(policyId).build()).size();
-        boolean isDefault = domainMemberPolicy != null && domainMemberPolicy.isReservedPolicy(domainId, policyId);
+        boolean isDefault = isReservedPolicy(domainId, policyId);
+        boolean parentReserved = parent != null && isReservedPolicy(domainId, parent.getId());
         return toRecord(
-                post, parent, sharedRoles.size(), childCount, isDefault,
+                post, parent, parentReserved, sharedRoles.size(), childCount, isDefault,
                 sharedRoles, workflowStepGrants, permissionCounts(domainId, Set.of(policyId)),
                 fieldLabels(copy), copy);
     }
@@ -258,17 +246,15 @@ public class PermissionPolicyGovernancePanelSvc {
     }
 
     private record PermissionCounts(
-            Map<String, Long> managementOps,
+            Map<String, Long> managementGroups,
             Map<String, Long> objectGrants,
-            Map<String, Long> pendingGrants,
             Map<String, Long> dataRules) {}
 
     private PermissionCounts permissionCounts(String domainId, Set<String> ids) {
-        if (ids.isEmpty()) return new PermissionCounts(Map.of(), Map.of(), Map.of(), Map.of());
+        if (ids.isEmpty()) return new PermissionCounts(Map.of(), Map.of(), Map.of());
         return new PermissionCounts(
-                authorizationStore.countManagementOperationsByPolicy(domainId, ids),
+                authorizationStore.countManagementGroupsByPolicy(domainId, ids),
                 authorizationStore.countObjectGrantsByPolicy(domainId, ids),
-                authorizationStore.countPendingGrantsByPolicy(domainId, ids),
                 dataPermissionDao.queryList(CSysDataPermission.builder().postIds(ids).build()).stream()
                         .collect(Collectors.groupingBy(SysDataPermission::getPostId, Collectors.counting())));
     }
@@ -288,11 +274,15 @@ public class PermissionPolicyGovernancePanelSvc {
     private JSONObject form(String domainId, Supplier<SubjectContext> subject, String policyId, JSONObject draft,
             JSONObject workbenchCatalog, GovernancePanelCopy copy) {
         SysPost existing = nonBlank(policyId) == null ? null : requirePolicy(domainId, policyId, copy);
-        JSONObject values = basicValues(existing);
+        boolean isDefault = existing != null && isReservedPolicy(domainId, existing.getId());
+        JSONObject values = basicValues(existing, isDefault, copy);
 
         JSONArray fields = JSONArray.of(
-                formField("/postName", copy.get("policy.field.postName"), textControl(false, 100),
-                        JSONObject.of("type", "string", "maxLength", 100), true),                field("/postType", copy.get("policy.field.postType"),
+                field("/postName", copy.get("policy.field.postName"), textControl(false, 100),
+                        JSONObject.of("type", "string", "maxLength", 100), true, isDefault,
+                        isDefault ? copy.get("policy.readonly.domainMemberName") : null,
+                        null, null, null, null, false),
+                field("/postType", copy.get("policy.field.postType"),
                         JSONObject.of("kind", "select", "options", JSONArray.of(
                                 option(PolicyTypes.MANAGEMENT, copy.get("policy.type.management")),
                                 option(PolicyTypes.OBJECT, copy.get("policy.type.object")),
@@ -311,9 +301,9 @@ public class PermissionPolicyGovernancePanelSvc {
         }
         if (existing != null && policyType(existing) == PolicyTypes.MANAGEMENT) {
             SubjectContext ctx = subject.get();
-            List<ManagementOperations.Operation> catalog = authorizationPolicies.managementCatalog();
-            Set<String> savedOps = authorizationPolicies.listManagementOperations(ctx, policyId);
-            objectForm.describeManagementOperations(catalog, savedOps, draft, copy, fields, values);
+            List<ManagementOperations.Group> catalog = authorizationPolicies.managementGroups();
+            Map<String, ManagementOperations.Access> savedGroups = authorizationPolicies.listManagementGroups(ctx, policyId);
+            objectForm.describeManagementGroups(catalog, savedGroups, draft, copy, fields, values);
         } else if (existing != null && policyType(existing) == PolicyTypes.OBJECT) {
             SubjectContext ctx = subject.get();
             List<ObjectGrant> savedGrants = authorizationPolicies.listObjectGrants(ctx, policyId);
@@ -326,23 +316,19 @@ public class PermissionPolicyGovernancePanelSvc {
         if (existing != null) {
             Set<String> roleIds = policyRoleIds(domainId, existing.getId());
             values.put("usageRoleCount", roleIds.size());
-            values.put("usageUserCount", roleIds.isEmpty() ? 0 : roleUserDao
-                    .queryList(CSysRoleUserRlt.builder().roleIds(roleIds).build()).stream()
-                    .map(SysRoleUserRlt::getUserId)
-                    .collect(Collectors.toSet())
-                    .size());
+            values.put("usageUserCount", countAffectedUsers(domainId, roleIds));
             JSONArray usageRoles = new JSONArray();
             Map<String, SysRole> rolesById = policyRolesById(domainId, roleIds);
             for (String roleId : roleIds) {
                 SysRole role = rolesById.get(roleId);
-                usageRoles.add(JSONObject.of("id", role.getId(), "name", role.getRoleName()));
+                usageRoles.add(JSONObject.of("id", role.getId(), "name", DomainMemberPolicy.displayName(DomainMemberPolicy.isReservedRole(role), role.getRoleName(), copy)));
             }
             values.put("usageRoles", usageRoles);
         }
 
         List<ObjectNode> errors = new ArrayList<>();
         if (draft != null) {
-            validateBasic(existing, values, errors, copy);
+            validateBasic(existing, isDefault, values, errors, copy);
         }
 
         JSONObject properties = new JSONObject();
@@ -358,16 +344,12 @@ public class PermissionPolicyGovernancePanelSvc {
         String domainId = actor.getDomainId();
         SysPost existing = requirePolicy(domainId, policyId, copy);
         Set<String> roleIds = policyRoleIds(domainId, existing.getId());
-        int userCount = roleIds.isEmpty() ? 0 : roleUserDao
-                .queryList(CSysRoleUserRlt.builder().roleIds(roleIds).build()).stream()
-                .map(SysRoleUserRlt::getUserId)
-                .collect(Collectors.toSet())
-                .size();
+        int userCount = countAffectedUsers(domainId, roleIds);
         JSONArray roles = new JSONArray();
         Map<String, SysRole> rolesById = policyRolesById(domainId, roleIds);
         for (String roleId : roleIds) {
             SysRole role = rolesById.get(roleId);
-            roles.add(JSONObject.of("id", role.getId(), "name", role.getRoleName()));
+            roles.add(JSONObject.of("id", role.getId(), "name", DomainMemberPolicy.displayName(DomainMemberPolicy.isReservedRole(role), role.getRoleName(), copy)));
         }
         return JSONObject.of(
                 "roleCount", roleIds.size(),
@@ -375,6 +357,11 @@ public class PermissionPolicyGovernancePanelSvc {
                 "roles", roles,
                 "kindLabels", PermissionPolicyGrantVocabulary.kindLabels(copy),
                 "verbLabels", PermissionPolicyGrantVocabulary.verbLabels(copy));
+    }
+
+    private int countAffectedUsers(String domainId, Set<String> roleIds) {
+        if (roleIds.isEmpty()) return 0;
+        return objectPermissionService.countPolicyAffectedUsers(domainId, roleIds);
     }
 
     public JSONObject objectGrantCandidates(
@@ -408,6 +395,7 @@ public class PermissionPolicyGovernancePanelSvc {
         Map<Verb, String> restrictions = authorizationPolicies.objectGrantRestrictions(ctx, policyId);
         JSONArray candidates = objectForm.objectGrantCandidates(
                 ctx, fieldName, savedGrants, restrictions, draft, workbenchCatalog, copy);
+        boolean allKinds = fieldName == null || fieldName.isBlank() || "all".equals(fieldName);
         String needle = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
         JSONArray options = new JSONArray();
         for (int i = 0; i < candidates.size(); i++) {
@@ -415,15 +403,18 @@ public class PermissionPolicyGovernancePanelSvc {
             String id = item.getString("id");
             String label = item.getString("label");
             String description = item.getString("description");
+            String kindLabel = item.getString("kindLabel");
             if (!needle.isEmpty()
                     && !id.toLowerCase(Locale.ROOT).contains(needle)
                     && !label.toLowerCase(Locale.ROOT).contains(needle)
-                    && (description == null || !description.toLowerCase(Locale.ROOT).contains(needle))) continue;
-            JSONObject option = JSONObject.of("primaryKey", id, "value", id, "label", label);
-            if (description != null) option.put("description", description);
-            options.add(option);
+                    && (description == null || !description.toLowerCase(Locale.ROOT).contains(needle))
+                    && (kindLabel == null || !kindLabel.toLowerCase(Locale.ROOT).contains(needle))) continue;
+            String optionDescription = allKinds && nonBlank(kindLabel) != null
+                    ? (nonBlank(description) != null ? kindLabel + " · " + description : kindLabel)
+                    : description;
+            options.add(panelOption(id, id, label, optionDescription, null));
         }
-        return JSONObject.of("options", options, "total", options.size());
+        return optionList(options, options.size());
     }
 
     public JSONObject dataClassCandidates(
@@ -442,36 +433,45 @@ public class PermissionPolicyGovernancePanelSvc {
         String domainId = actor.getDomainId();
         String id = nonBlank(request.getString("id"));
         SysPost existing = id == null ? null : requirePolicy(domainId, id, copy);
+        boolean isDefault = existing != null && isReservedPolicy(domainId, existing.getId());
         List<ObjectNode> errors = new ArrayList<>();
         JSONObject patch = submittedValues(request, existing, errors, copy);
-        JSONObject basic = basicValues(existing);
+        JSONObject basic = basicValues(existing, isDefault, copy);
         for (String key : BASIC_FIELDS) {
             if (patch.containsKey(key)) basic.put(key, patch.get(key));
         }
         boolean saveBasic = existing == null || BASIC_FIELDS.stream().anyMatch(patch::containsKey);
         if (saveBasic) {
-            validateBasic(existing, basic, errors, copy);
+            validateBasic(existing, isDefault, basic, errors, copy);
         }
 
         AuthorizationService.SubjectContext ctx = null;
-        Set<String> managementOps = null;
-        List<ObjectGrant> objectGrants = null;
+        Map<String, ManagementOperations.Access> managementGroups = null;
+        PermissionPolicyObjectForm.ObjectGrantChanges objectGrantChanges = null;
         List<PermissionPolicyDataForm.RuleChange> rules = List.of();
 
-        if (patch.containsKey(PermissionPolicyObjectForm.MANAGEMENT_OPS_FIELD)) {
+        if (patch.containsKey(PermissionPolicyObjectForm.MANAGEMENT_GROUPS_FIELD)) {
             ctx = subjectContext(actor);
-            managementOps = objectForm.parseManagementOperations(
-                    patch.get(PermissionPolicyObjectForm.MANAGEMENT_OPS_FIELD),
-                    authorizationPolicies.managementCatalog(),
+            boolean replaceAll = replacesWholeManagementGroups(request);
+            Map<String, ManagementOperations.Access> currentGroups = replaceAll
+                    ? Map.of()
+                    : authorizationPolicies.listManagementGroups(ctx, id);
+            managementGroups = objectForm.parseManagementGroups(
+                    patch.get(PermissionPolicyObjectForm.MANAGEMENT_GROUPS_FIELD),
+                    authorizationPolicies.managementGroups(),
+                    currentGroups,
+                    replaceAll,
                     errors, copy);
         }
 
-        boolean hasObjectGrantChanges = PermissionPolicyObjectForm.OBJECT_GRANT_FIELDS.stream().anyMatch(patch::containsKey);
+        boolean hasObjectGrantChanges = PermissionPolicyObjectForm.OBJECT_GRANT_FIELDS.stream().anyMatch(patch::containsKey)
+                || request.get("entryCompanionChanges") != null;
         if (hasObjectGrantChanges) {
             ctx = ctx == null ? subjectContext(actor) : ctx;
             List<ObjectGrant> currentGrants = authorizationPolicies.listObjectGrants(ctx, id);
             Map<Verb, String> restrictions = authorizationPolicies.objectGrantRestrictions(ctx, id);
-            objectGrants = objectForm.mergeObjectGrantChanges(domainId, id, currentGrants, restrictions, patch, errors, copy);
+            objectGrantChanges = objectForm.diffObjectGrantChanges(
+                    domainId, id, currentGrants, restrictions, patch, request.get("entryCompanionChanges"), errors, copy);
         }
 
         if (patch.containsKey("dataPermissions")) {
@@ -483,7 +483,7 @@ public class PermissionPolicyGovernancePanelSvc {
             SysPost post = new SysPost();
             post.setId(id);
             post.setDomainId(domainId);
-            post.setPostName(basic.getString("postName").trim());
+            post.setPostName(isDefault ? existing.getPostName() : basic.getString("postName").trim());
             post.setPostDesc(Objects.toString(basic.get("postDesc"), ""));
             post.setPostType(basic.getInteger("postType"));
             // The page carries no parent or sort control: both keep what the row already stores (root and 0 when new).
@@ -491,11 +491,11 @@ public class PermissionPolicyGovernancePanelSvc {
             post.setSort(existing == null || existing.getSort() == null ? 0 : existing.getSort());
             id = postSvc.saveOrUpdate(post, copy.tag());
         }
-        if (managementOps != null) {
-            authorizationPolicies.replaceManagementOperations(ctx, id, managementOps);
+        if (managementGroups != null) {
+            authorizationPolicies.replaceManagementGroups(ctx, id, managementGroups);
         }
-        if (objectGrants != null) {
-            authorizationPolicies.replaceObjectGrants(ctx, id, objectGrants);
+        if (objectGrantChanges != null && !objectGrantChanges.isEmpty()) {
+            authorizationPolicies.applyObjectGrantChanges(ctx, id, objectGrantChanges.toRemove(), objectGrantChanges.toAdd());
         }
         dataForm.save(domainId, rules, copy);
         return JSONObject.of("id", id);
@@ -505,7 +505,9 @@ public class PermissionPolicyGovernancePanelSvc {
         List<String> pointers = new ArrayList<>();
         if (!request.containsKey("submittedFields")) {
             for (String key : request.keySet()) {
-                if (!"id".equals(key)) pointers.add("/" + PanelFormFields.pointer(key));
+                if (!"id".equals(key) && !"entryCompanionChanges".equals(key)) {
+                    pointers.add("/" + PanelFormFields.pointer(key));
+                }
             }
         } else if (request.get("submittedFields") instanceof List<?> submitted) {
             for (Object pointer : submitted) {
@@ -519,15 +521,9 @@ public class PermissionPolicyGovernancePanelSvc {
             errors.add(fieldError("/submittedFields", "invalid_option", copy.get("policy.error.invalidField")));
         }
         List<String> allowed = new ArrayList<>();
-        String entriesPointer = "/" + PermissionPolicyObjectForm.ENTRIES_FIELD;
         for (String pointer : pointers) {
-            // An entry-and-object policy writes entries only through the entry grant; the field itself is a view.
-            if (entriesPointer.equals(pointer) && existing != null && policyType(existing) == PolicyTypes.OBJECT) {
-                errors.add(fieldError(pointer, "invalid_option", copy.get("policy.error.entriesGrantOnly")));
-                continue;
-            }
             boolean appliesToPolicy = existing != null && switch (policyType(existing)) {
-                case PolicyTypes.MANAGEMENT -> pointer.equals("/" + PermissionPolicyObjectForm.MANAGEMENT_OPS_FIELD);
+                case PolicyTypes.MANAGEMENT -> MANAGEMENT_GROUP_POINTER.matcher(pointer).matches();
                 case PolicyTypes.OBJECT -> PermissionPolicyObjectForm.OBJECT_GRANT_POINTERS.contains(pointer)
                         || MATRIX_GRANT_POINTER.matcher(pointer).matches()
                         || ACTION_GRANT_POINTER.matcher(pointer).matches();
@@ -547,23 +543,28 @@ public class PermissionPolicyGovernancePanelSvc {
         return PanelFormFields.withSubmitted(new JSONObject(), request, allowed);
     }
 
-    private static JSONObject basicValues(SysPost existing) {
+    private static JSONObject basicValues(SysPost existing, boolean isDefault, GovernancePanelCopy copy) {
         return existing == null
                 ? JSONObject.of("postName", "", "postType", PolicyTypes.MANAGEMENT, "postDesc", "")
                 : JSONObject.of(
-                        "postName", Objects.toString(existing.getPostName(), ""),
+                        "postName", Objects.toString(DomainMemberPolicy.displayName(isDefault, existing.getPostName(), copy), ""),
                         "postType", policyType(existing),
                         "postDesc", Objects.toString(existing.getPostDesc(), ""));
     }
 
     private void validateBasic(
             SysPost existing,
+            boolean isDefault,
             JSONObject values,
             List<ObjectNode> errors,
             GovernancePanelCopy copy) {
         Object rawName = values.get("postName");
         if (!(rawName instanceof String name) || name.isBlank()) {
             errors.add(fieldError("/postName", "required", copy.get("policy.error.nameRequired")));
+        } else if (isDefault
+                && !Objects.equals(name.trim(), DomainMemberPolicy.domainWideDisplayName(copy))
+                && !Objects.equals(name.trim(), existing.getPostName())) {
+            errors.add(fieldError("/postName", "invalid_option", copy.get("policy.readonly.domainMemberName")));
         } else if (name.length() > 100) {
             errors.add(fieldError("/postName", "invalid_value", copy.format("policy.error.textLength", Map.of("limit", 100))));
         }
@@ -582,9 +583,16 @@ public class PermissionPolicyGovernancePanelSvc {
 
     }
 
+    private static boolean replacesWholeManagementGroups(JSONObject request) {
+        if (!request.containsKey("submittedFields")) return true;
+        if (!(request.get("submittedFields") instanceof List<?> submitted)) return true;
+        String wholePointer = "/" + PermissionPolicyObjectForm.MANAGEMENT_GROUPS_FIELD;
+        return submitted.stream().anyMatch(wholePointer::equals);
+    }
+
     /** A field that carries another policy type's content: the owner refuses it instead of dropping it. */
     private static boolean belongsToOtherType(SysPost existing, String pointer) {
-        boolean managementField = pointer.equals("/" + PermissionPolicyObjectForm.MANAGEMENT_OPS_FIELD);
+        boolean managementField = MANAGEMENT_GROUP_POINTER.matcher(pointer).matches();
         boolean objectField = PermissionPolicyObjectForm.OBJECT_GRANT_POINTERS.contains(pointer)
                 || pointer.equals("/" + PermissionPolicyObjectForm.ENTRIES_FIELD)
                 || MATRIX_GRANT_POINTER.matcher(pointer).matches()
@@ -657,14 +665,29 @@ public class PermissionPolicyGovernancePanelSvc {
             item.put("activeVersion", grant.activeVersion());
             item.put("stepNo", grant.stepNo());
             item.put("roleId", grant.roleId());
-            item.put("roleName", role.getRoleName());
+            item.put("roleName", DomainMemberPolicy.displayName(DomainMemberPolicy.isReservedRole(role), role.getRoleName(), copy));
             item.put("actionId", grant.actionId());
             item.put("actionName", actionNames.getOrDefault(grant.actionId(), grant.actionId()));
             item.put("scopeKind", grant.scope() == null ? "all" : grant.scope().kind().name());
+            item.put("scopeLabel", grant.scope() == null
+                    ? ObjectPermissionVocabulary.scopeKindLabel(io.ontomato.dataengine.bean.workflow.GrantScope.Kind.all, copy)
+                    : ObjectPermissionVocabulary.scopeLabel(grant.scope(), copy));
             item.put("sourceLabel", copy.get("policy.workflowStep.source"));
             result.add(item);
         }
         return result;
+    }
+
+    private boolean isReservedPolicy(String domainId, String policyId) {
+        if (domainMemberPolicy == null || policyId == null) return false;
+        if (domainMemberPolicy.isReservedPolicy(domainId, policyId)) return true;
+        return Objects.equals(defaultObjectPolicyId(domainId), policyId);
+    }
+
+    private Set<String> reservedPolicyIdsFor(String domainId, Collection<String> ids) {
+        String defaultId = defaultObjectPolicyId(domainId);
+        if (defaultId != null) return Set.of(defaultId);
+        return reservedPolicies(domainId, ids);
     }
 
     private Set<String> reservedPolicies(String domainId, Collection<String> ids) {
@@ -700,6 +723,7 @@ public class PermissionPolicyGovernancePanelSvc {
     private JSONObject toRecord(
             SysPost post,
             SysPost parent,
+            boolean parentReserved,
             int roleCount,
             int childCount,
             boolean isDomainMemberDefault,
@@ -708,9 +732,10 @@ public class PermissionPolicyGovernancePanelSvc {
             PermissionCounts counts,
             Map<String, String> labels,
             GovernancePanelCopy copy) {
+        String displayName = Objects.toString(DomainMemberPolicy.displayName(isDomainMemberDefault, post.getPostName(), copy), "");
         JSONObject fields = new JSONObject();
         fields.put("postId", post.getId());
-        fields.put("postName", Objects.toString(post.getPostName(), ""));
+        fields.put("postName", displayName);
         fields.put("postDesc", Objects.toString(post.getPostDesc(), ""));
         int resolvedPostType = policyType(post);
         fields.put("postType", resolvedPostType);
@@ -726,7 +751,8 @@ public class PermissionPolicyGovernancePanelSvc {
         }
         fields.put("parentId", post.getParentId() == null ? SystemUtils.ROOT_PARENT_ID : post.getParentId());
         if (parent != null) {
-            fields.put("parent", ref(POLICY_TYPE, parent.getId(), parent.getPostName()));
+            fields.put("parent", ref(POLICY_TYPE, parent.getId(),
+                    DomainMemberPolicy.displayName(parentReserved, parent.getPostName(), copy)));
         }
         fields.put("sort", post.getSort() == null ? 0 : post.getSort());
         fields.put("fullData", Objects.equals(1, post.getFullData()));
@@ -738,14 +764,12 @@ public class PermissionPolicyGovernancePanelSvc {
         if (workflowStepGrants != null) {
             fields.put("workflowStepGrants", jsonField(workflowStepGrants));
         }
-        long mgmtCount = counts.managementOps().getOrDefault(post.getId(), 0L);
+        long mgmtCount = counts.managementGroups().getOrDefault(post.getId(), 0L);
         long objCount = counts.objectGrants().getOrDefault(post.getId(), 0L);
-        long pendingCount = counts.pendingGrants().getOrDefault(post.getId(), 0L);
         long dataRuleCount = counts.dataRules().getOrDefault(post.getId(), 0L);
         JSONObject summary = JSONObject.of(
-                "managementOpCount", mgmtCount,
+                "managementGroupCount", mgmtCount,
                 "objectGrantCount", objCount,
-                "pendingGrantCount", pendingCount,
                 "dataRuleCount", dataRuleCount);
         fields.putAll(summary);
         fields.put("permissionSummary", jsonField(summary));
@@ -756,7 +780,7 @@ public class PermissionPolicyGovernancePanelSvc {
             tones.put("defaultPolicyBadge", "success");
         }
 
-        return GovernancePanelFormHelper.record(post.getId(), POLICY_TYPE, post.getPostName(), post.getPostDesc(), fields, labels, tones, null);
+        return GovernancePanelFormHelper.record(post.getId(), POLICY_TYPE, displayName, post.getPostDesc(), fields, labels, tones, null);
     }
 
     private Map<String, String> fieldLabels(GovernancePanelCopy copy) {
@@ -768,9 +792,8 @@ public class PermissionPolicyGovernancePanelSvc {
         labels.put("sort", copy.get("policy.field.sort"));
         labels.put("roleCount", copy.get("policy.field.roleCount"));
         labels.put("childCount", copy.get("policy.field.childCount"));
-        labels.put("managementOpCount", copy.get("policy.field.managementOperations"));
+        labels.put("managementGroupCount", copy.get("policy.field.managementGroups"));
         labels.put("objectGrantCount", copy.get("policy.field.objectGrantCount"));
-        labels.put("pendingGrantCount", copy.get("policy.field.pendingGrantCount"));
         labels.put("dataRuleCount", copy.get("policy.field.dataRuleCount"));
         return labels;
     }

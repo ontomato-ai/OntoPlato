@@ -29,7 +29,6 @@ import io.ontomato.dataengine.service.QueryGrantService;
 import io.ontomato.dataengine.service.SandboxPermissionService;
 import io.ontomato.dataengine.service.agent.OntologyAgentModelSettings;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore;
-import io.ontomato.dataengine.service.authorization.EntryDependencyChanges;
 import io.ontomato.dataengine.service.sys.impl.DomainDataTable;
 import io.ontomato.dataengine.test.PostgresTestDatabase;
 import io.ontomato.dataengine.upgrade.AuthorizationSchemaUpgrade;
@@ -146,7 +145,6 @@ class DomainDeletionPostgresTest {
         var agentStore = new OntologyAgentStore(jdbc, new DataSourceTransactionManager(database.dataSource()));
         agentStore.initialize();
         new OntologyAgentModelSettings(jdbc, null).initialize();
-        new EntryDependencyChanges(null, null, transactions, jdbc).run();
 
         // Action drafts, data_sandboxes, query_jobs, reexplain_jobs, governance & action creation tables
         jdbc.execute("""
@@ -258,7 +256,6 @@ class DomainDeletionPostgresTest {
         assertEquals(0, count("SELECT count(*) FROM sys_post WHERE domain_id = ?", victim));
         assertEquals(0, count("SELECT count(*) FROM sys_data_permission WHERE post_id = ?", "post-" + victim));
         assertEquals(0, count("SELECT count(*) FROM object_policy_grant WHERE domain_id = ?", victim));
-        assertEquals(0, count("SELECT count(*) FROM pending_policy_grant WHERE domain_id = ?", victim));
 
         // Dynamic vector tables (short, h_-prefixed, and hashed long) dropped for victim, kept for survivor.
         assertEquals(0, count("SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = ?", "vector-cls-attr-" + victim));
@@ -341,8 +338,7 @@ class DomainDeletionPostgresTest {
         jdbc.update("INSERT INTO sys_role_user_rlt(id, role_id, user_id) VALUES (?, ?, 'u1')", "ru-" + d, "role-" + d);
         jdbc.update("INSERT INTO sys_data_permission(id, post_id, data_type, class_name, permission) VALUES (?, ?, 1, '/c', '{}')", "dp-" + d, "post-" + d);
         jdbc.update("INSERT INTO object_policy_grant(domain_id, policy_id, target_kind, target_key, verb, scope) VALUES (?, ?, 'ACTION', 'a1', 'USE', '{}'::jsonb)", d, "post-" + d);
-        jdbc.update("INSERT INTO management_policy_operation(domain_id, policy_id, operation_id) VALUES (?, ?, 'op.read')", d, "post-" + d);
-        jdbc.update("INSERT INTO pending_policy_grant(domain_id, policy_id, source, change_item_id, actor_id, entry_key, target_kind, target_key, verb, scope) VALUES (?, ?, 'app', 'c1', 'u1', 'e1', 'ACTION', 'a1', 'USE', '{}'::jsonb)", d, "post-" + d);
+        jdbc.update("INSERT INTO management_policy_group(domain_id, policy_id, group_id, access) VALUES (?, ?, 'records', 'READ')", d, "post-" + d);
         jdbc.update("INSERT INTO json_rule(id, content) VALUES (?, '{}')", d);
         jdbc.update("INSERT INTO business_config(id, content) VALUES (?, '{}')", d);
         jdbc.update("INSERT INTO \"function\"(id, name, domain_id) VALUES (?, 'fn', ?)", "fn-" + d, d);
@@ -353,7 +349,6 @@ class DomainDeletionPostgresTest {
         jdbc.update("INSERT INTO vector_rebuild_state(domain_id, status, cleared) VALUES (?, 'READY', true)", d);
         jdbc.update("INSERT INTO audit_log(id, domain_id, bussiness, by_ai, user_id, operation) VALUES (?, ?, 'SCHEMA', false, 'u1', 'CREATE')", "al-" + d, d);
         jdbc.update("INSERT INTO sys_application(id, names, entry_path, sort, groups, domain_id, kind, updated_at) VALUES (?, '{}'::jsonb, '/p', 1, '[]'::jsonb, ?, 'product', now())", "app-" + d, d);
-        jdbc.update("INSERT INTO entry_dependency_publication_cursor(domain_id, source, sequence) VALUES (?, 'app', 1)", d);
         jdbc.update("INSERT INTO workflow(id, name, domain_id) VALUES (?, 'wf', ?)", "wf-" + d, d);
         jdbc.update("INSERT INTO workflow_version(id, workflow_id, domain_id, version) VALUES (?, ?, ?, 1)", "wfv-" + d, "wf-" + d, d);
         jdbc.update("INSERT INTO workflow_event(id, workflow_id, domain_id, version, event) VALUES (?, ?, ?, 1, 'CREATED')", "wfe-" + d, "wf-" + d, d);

@@ -69,6 +69,22 @@ class OntologyAgentDefinitionsTest {
   }
 
   @Test
+  void retrieverDefinitionShowsWhatItsRunsCarry() throws Exception {
+    when(models.selection("domain", OntologyAgentStore.RETRIEVER)).thenReturn(com.alibaba.fastjson2.JSONObject.of("modelId", "chat"));
+    var skills = definitions.publish("zh-CN");
+    var run = definitions.definition("domain", "zh-CN", 60_000, skills);
+    var shown = definitions.retrieverDefinition("zh-CN");
+
+    assertEquals(run.getString("systemPrompt"), shown.getString("systemPrompt"));
+    assertEquals(names(skills), OntologyAgentDefinitions.RETRIEVER_SKILLS.stream().map(skill -> skill.get("name")).toList());
+    // The page shows each skill as the run loads it: at the start.
+    var runSkills = (List<?>) run.get("skills");
+    assertTrue(runSkills.stream().allMatch(skill -> ((SkillVersion) skill).preload()));
+    for (var skill : (List<?>) shown.get("skills")) assertEquals(true, ((Map<?, ?>) skill).get("preload"));
+    assertEquals(List.of(), shown.get("delegationTargets"));
+  }
+
+  @Test
   void retrievalPublishesPlatformQueryAndDataRetrievalForRequestedLanguage() throws Exception {
     var skills = definitions.publish("zh-CN");
 

@@ -6,13 +6,13 @@ import { panelManifestSchema, type PanelManifest } from "@ontomato/contracts/pan
 import type { PanelOwnerOperationDescriptor } from "@ontomato/contracts/panel-operations";
 import type { PanelFormDescription } from "@ontomato/contracts/panel-projection";
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
-import * as platformShell from "@ontomato/platform-shell";
+import * as foundationOverlay from "@ontomato/foundation-ui/overlay";
 import ObjectForm from "../../../apps-sdk/src/base/ObjectForm.vue";
 import ObjectList from "../../../apps-sdk/src/base/ObjectList.vue";
-import { panelContextKey, projectionKey, type PanelContext } from "../../../apps-sdk/src/panel/context";
-import { createPanelInstance, type PanelInstance, type PanelWriteResult } from "../../../apps-sdk/src/panel/instance";
-import { panelMemberKey, type PanelMemberContext } from "../../../apps-sdk/src/panel/member";
-import type { MemberOperationsState } from "../../../apps-sdk/src/panel/member-operations";
+import { panelContextKey, projectionKey, type PanelContext } from "@ontomato/panel-runtime/core/context";
+import { createPanelInstance, type PanelInstance, type PanelWriteResult } from "@ontomato/panel-runtime/core/instance";
+import { panelMemberKey, type PanelMemberContext } from "@ontomato/panel-runtime/core/member";
+import type { MemberOperationsState } from "@ontomato/panel-runtime/core/member-operations";
 
 const objectType = "Customer";
 const refOf = (primaryKey: string) => ({ className: objectType, primaryKey });
@@ -257,7 +257,7 @@ describe("Pack 9: pre-mutation target-change guard in PanelInstance", () => {
       state: { selected: { type: { kind: "object", objectType } } },
       members: { form: { target: { projectionId: "p-form" }, inputs: { target: { state: "selected" } } } },
     });
-    const switchSpy = vi.spyOn(platformShell, "confirmUnsavedSwitch");
+    const switchSpy = vi.spyOn(foundationOverlay, "confirmUnsavedSwitch");
     try {
       const { instance } = makeInstance(manifest, { initial: { selected: refOf("a") } });
       const failingForm = registerSimpleDirtyForm(instance, "form", ["selected"], {

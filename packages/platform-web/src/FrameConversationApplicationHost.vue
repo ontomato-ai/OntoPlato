@@ -4,7 +4,7 @@ import { useI18n } from "vue-i18n";
 import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
 import type { ApplicationEntryMenu, FrameConversationEntry } from "@ontomato/contracts/product-panels";
 import type { ShellFeatureDeclaration } from "@ontomato/agent-shell-ui";
-import { BusinessWorkbench } from "@ontomato/workbench-ui/features/workbench";
+import { BusinessWorkbench } from "./features/workbench";
 import NativeConversationPanel from "./pages/NativeConversationPanel.vue";
 
 /**

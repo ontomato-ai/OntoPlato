@@ -10,21 +10,21 @@
     }
   ],
   "names": {
-    "zh-CN": "运维诊断",
-    "en": "Operations diagnosis",
-    "ja": "運用診断",
-    "ar": "تشخيص العمليات",
-    "zh-TW": "維運診斷",
-    "fr": "Diagnostic d'exploitation",
-    "de": "Betriebsdiagnose",
-    "it": "Diagnosi operativa"
+    "zh-CN": "质量诊断",
+    "en": "Quality diagnosis",
+    "ja": "品質診断",
+    "ar": "تشخيص الجودة",
+    "zh-TW": "品質診斷",
+    "fr": "Diagnostic qualité",
+    "de": "Qualitätsdiagnose",
+    "it": "Diagnostica qualità"
   },
   "descriptions": {
-    "ja": "エージェントとサービスの障害を診断",
-    "ar": "تشخيص أعطال الوكلاء والخدمات",
-    "zh-TW": "診斷智能體與服務故障",
-    "fr": "Diagnostiquer les pannes des agents et des services",
-    "de": "Agenten- und Dienstfehler diagnostizieren",
-    "it": "Diagnostica i guasti di agenti e servizi"
+    "ja": "ユーザーフィードバックとテストからエージェントの誤答や遅延を見つけ、原因を特定して修正を回帰検証",
+    "ar": "رصد إجابات الوكلاء الخاطئة أو البطيئة من ملاحظات المستخدمين والاختبارات، وتحديد السبب والتحقق من الإصلاح",
+    "zh-TW": "從使用者回饋和測試發現智能體答錯或變慢，查清原因並回歸驗證",
+    "fr": "Repérer les réponses d’agent erronées ou lentes via les retours et les tests, en trouver la cause et vérifier la correction",
+    "de": "Falsche oder langsame Agentenantworten aus Nutzerfeedback und Tests erkennen, Ursache finden und Korrektur prüfen",
+    "it": "Individuare risposte errate o lente degli agenti da feedback e test, trovarne la causa e verificare la correzione"
   }
 }

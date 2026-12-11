@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import type { VNode } from "vue";
 import type { PanelHumanOperationConfirmation } from "@ontomato/contracts/panel-agent";
-import { installWorkbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { installWorkbenchI18n } from "@ontomato/platform-core/i18n";
 
 const dialog = vi.hoisted(() => ({
   message: undefined as VNode | undefined,
@@ -15,13 +15,17 @@ vi.mock("@ontomato/platform-shell", async original => ({
     return dialog.decide(message);
   },
 }));
-const requests = vi.hoisted(() => ({ bodies: [] as unknown[], confirmation: { kind: "none" } as PanelHumanOperationConfirmation }));
-vi.mock("@ontomato/workbench-ui", async original => ({
+const requests = vi.hoisted(() => ({
+  bodies: [] as unknown[],
+  confirmation: { kind: "none" } as PanelHumanOperationConfirmation,
+  outcome: { kind: "success", data: {} } as Record<string, unknown>,
+}));
+vi.mock("@ontomato/platform-core", async original => ({
   ...await original<object>(),
   nodeApiRequest: async (path: string, init?: RequestInit) => {
     if (path.includes("/dispatch")) {
       requests.bodies.push(JSON.parse(String(init?.body)));
-      return Response.json({ kind: "dispatched", intentId, outcome: { kind: "success", data: {} } });
+      return Response.json({ kind: "dispatched", intentId, outcome: requests.outcome });
     }
     return Response.json({ intentId, operationId: "delete", label: "Delete", confirmation: requests.confirmation });
   },
@@ -39,6 +43,7 @@ const withOption: PanelHumanOperationConfirmation = {
 
 beforeEach(() => {
   requests.bodies.length = 0;
+  requests.outcome = { kind: "success", data: {} };
   dialog.message = undefined;
   dialog.decide = async () => true;
 });
@@ -81,4 +86,15 @@ it("sends no answer for a confirmation without an option, and shows no checkbox"
   };
   await confirmPanelIntent(scope, intentId);
   expect(requests.bodies).toEqual([{}]);
+});
+
+it("hands the dispatched answer to the page before the changes it reports reach the page", async () => {
+  requests.confirmation = { kind: "none" };
+  const removed = { objectType: "platform:Role", primaryKey: "role-a" };
+  requests.outcome = { kind: "success", data: {}, affected: { objects: [removed], objectTypes: ["platform:Role"], removed: [removed] } };
+  const heard: string[] = [];
+  await confirmPanelIntent(scope, intentId, () => heard.push("changed"), undefined, {
+    onDispatched: (response) => heard.push(`dispatched:${response.kind}`),
+  });
+  expect(heard).toEqual(["dispatched:dispatched", "changed"]);
 });

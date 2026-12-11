@@ -7,29 +7,22 @@ import * as panelCheck from "@ontomato/contracts/panel-check";
 import { panelFormDescriptionSchema, panelRowOperationKey } from "@ontomato/contracts/panel-projection";
 import {
   DELETE_PERMISSION_POLICY,
-  GRANT_POLICY_ENTRIES,
-  INSPECT_POLICY_ACCESS,
-  LIST_PENDING_POLICY_GRANTS,
-  LIST_PENDING_POLICY_GRANTS_SUMMARY,
+  FILL_POLICY_ENTRY_GAPS,
   PERMISSION_POLICY,
-  PREVIEW_POLICY_ENTRY_GRANT,
-  PREVIEW_POLICY_ENTRY_REVOKE,
-  RESOLVE_PENDING_POLICY_GRANT,
-  REVOKE_POLICY_ENTRIES,
   USER,
   platformObjectTypes,
 } from "@ontomato/contracts/platform-object-types";
-import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { installWorkbenchI18n, workbenchI18n } from "@ontomato/platform-core/i18n";
 import { panelModuleFor, type DirectPanelMount } from "@ontomato/apps-sdk/direct";
-import { codedPanelTarget } from "../../../../../../packages/platform-shell/src/panel-host";
+import { codedPanelTarget } from "@ontomato/panel-runtime";
 import { components as sdkComponents } from "../../../../../../packages/apps-sdk/src/catalogue";
-import { runPanelModule, useTemplateCompiler } from "../../../../../../packages/platform-web/src/panel-module";
-import policiesPanelSource from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-policies/panel.json";
-import policiesPanelHtml from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-policies/panel.html?raw";
-import policiesPanelModule from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-policies/panel.mjs?raw";
-import policyDetailPanelSource from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-policy-detail/panel.json";
-import policyDetailPanelHtml from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-policy-detail/panel.html?raw";
-import policyDetailPanelModule from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-policy-detail/panel.mjs?raw";
+import { runPanelModule, useTemplateCompiler } from "@ontomato/panel-runtime";
+import policiesPanelSource from "../../../../../../packages/builtin-panels/governance/governance-policies/panel.json";
+import policiesPanelHtml from "../../../../../../packages/builtin-panels/governance/governance-policies/panel.html?raw";
+import policiesPanelModule from "../../../../../../packages/builtin-panels/governance/governance-policies/panel.mjs?raw";
+import policyDetailPanelSource from "../../../../../../packages/builtin-panels/governance/governance-policy-detail/panel.json";
+import policyDetailPanelHtml from "../../../../../../packages/builtin-panels/governance/governance-policy-detail/panel.html?raw";
+import policyDetailPanelModule from "../../../../../../packages/builtin-panels/governance/governance-policy-detail/panel.mjs?raw";
 
 /*
  * 治理层「权限策略」双入口内置面板组件级回归测试：
@@ -55,7 +48,7 @@ interface MockPolicy {
   roleCount: number;
   childCount: number;
   deleteUnavailableReason?: string;
-  managementOperationIds: string[];
+  managementGroups: Record<string, "READ" | "CHANGE">;
   entryIds?: string[];
   dataPermissions: Record<string, { fieldPermissions: Record<string, number>; rowPermission: string }>;
 }
@@ -70,7 +63,7 @@ function makeInitialPolicies(): MockPolicy[] {
       roleCount: 3,
       childCount: 2,
       deleteUnavailableReason: "该权限策略下存在子策略，请先移除子策略",
-      managementOperationIds: ["authorization.policies.read"],
+      managementGroups: { authorization: "READ" },
       dataPermissions: {},
     },
     {
@@ -80,7 +73,7 @@ function makeInitialPolicies(): MockPolicy[] {
       postDesc: "按大区限制订单行级权限与客户敏感字段列权",
       roleCount: 2,
       childCount: 0,
-      managementOperationIds: [],
+      managementGroups: {},
       dataPermissions: {
         SalesOrder: {
           fieldPermissions: {
@@ -108,7 +101,7 @@ function makeInitialPolicies(): MockPolicy[] {
       postDesc: "仅用于审计日志查看",
       roleCount: 0,
       childCount: 0,
-      managementOperationIds: ["audit.logs.read"],
+      managementGroups: { records: "READ" },
       dataPermissions: {},
     },
   ];
@@ -120,7 +113,7 @@ function makeInitialPolicies(): MockPolicy[] {
       postDesc: `第 ${i} 条权限策略描述`,
       roleCount: i % 4,
       childCount: 0,
-      managementOperationIds: [],
+      managementGroups: {},
       dataPermissions: {},
     });
   }
@@ -206,18 +199,20 @@ function mockDataClassSummaries(policy: MockPolicy) {
     }));
 }
 
+interface MockManagementGroup {
+  groupId: string;
+  name: string;
+  description?: string;
+  levels: Array<"READ" | "CHANGE">;
+  operationCount: number;
+  operations: Array<{ id: string; name: string; access: "READ" | "CHANGE" }>;
+}
+
 function makeEditFormDescription(
   policy: MockPolicy,
-  managementOpOptions: Array<{
-    value: string;
-    label: string;
-    badge?: string;
-    description?: string;
-    groupPath?: string[];
-    disabled?: boolean;
-    disabledReason?: string | null;
-  }>,
+  managementGroupCatalog: MockManagementGroup[],
   entryOptions: Array<{ value: string; label: string; groupPath?: string[] }> = [],
+  entryAccess?: Record<string, unknown>,
 ) {
   const baseFields: Record<string, unknown>[] = [
     {
@@ -260,19 +255,27 @@ function makeEditFormDescription(
       fields: [
         ...baseFields,
         {
-          path: "/managementOperationIds",
-          label: "管理操作权限",
+          path: "/managementGroups",
+          label: "接口功能组权限",
           control: {
-            kind: "select",
-            multiple: true,
-            presentation: "checklist",
-            options: managementOpOptions.map((o) => ({ description: null, disabled: false, disabledReason: null, ...o })),
-            presets: [
-              { label: "仅查看操作", values: managementOpOptions.filter((o) => o.badge === "查看").map((o) => o.value) },
-              { label: "全部管理操作", values: managementOpOptions.map((o) => o.value) },
+            kind: "choice-matrix",
+            presentation: "table",
+            rowHeader: "功能组",
+            choiceHeader: "权限",
+            options: [
+              { value: "none", label: "无权限", description: null, disabled: false, disabledReason: null },
+              { value: "READ", label: "查看", description: null, disabled: false, disabledReason: null },
+              { value: "CHANGE", label: "更改", description: null, disabled: false, disabledReason: null },
             ],
+            rows: managementGroupCatalog.map((group) => ({
+              key: group.groupId,
+              label: group.name,
+              description: `${group.operationCount} 项操作`,
+              disabled: false,
+              disabledReason: null,
+            })),
           },
-          valueSchema: { type: "array", items: { type: "string" } },
+          valueSchema: { type: "object", additionalProperties: { type: "string" } },
           required: false,
           readOnly: false,
         },
@@ -281,11 +284,8 @@ function makeEditFormDescription(
         postName: policy.postName,
         postType: policy.postType,
         postDesc: policy.postDesc,
-        managementOperationIds: [...policy.managementOperationIds],
-        // The owner also says which column each operation belongs in.
-        managementOpAccess: Object.fromEntries(
-          managementOpOptions.map((o) => [o.value, o.badge === "更改" ? "change" : "read"]),
-        ),
+        managementGroups: { ...policy.managementGroups },
+        managementGroupCatalog: structuredClone(managementGroupCatalog),
         usageRoleCount: policy.roleCount,
         usageUserCount: policy.roleCount * 2,
         usageRoles: Array.from({ length: policy.roleCount }, (_, index) => ({ id: `role-${index + 1}`, name: `角色 ${index + 1}` })),
@@ -328,7 +328,7 @@ function makeEditFormDescription(
           control: { kind: "select", multiple: true, presentation: "checklist", options: entryOptions.map((opt) => ({
             value: opt.value, label: opt.label, description: opt.value, groupPath: opt.groupPath ?? ["销售应用"], disabled: false, disabledReason: null,
           })) },
-          valueSchema: { type: "array", items: { type: "string" } }, required: false, readOnly: true,
+          valueSchema: { type: "array", items: { type: "string" } }, required: false, readOnly: false,
         },
         matrixField("/panelGrants", "面板", [{ key: "p-order", label: "订单面板", description: null, disabled: false, disabledReason: null }]),
         matrixField("/agentGrants", "智能体", [
@@ -347,7 +347,7 @@ function makeEditFormDescription(
             kind: "object-array", presentation: "table", defaultItem: { actionId: "", scopeKind: "all", className: "", field: "" },
             itemFields: [
               actionItemField("/actionId", "Action", { kind: "select", multiple: false, options: actionOptions }),
-              actionItemField("/scopeKind", "范围", { kind: "select", multiple: false, options: [{ value: "all", label: "全部", description: null, disabled: false, disabledReason: null }] }),
+              actionItemField("/scopeKind", "范围", { kind: "select", multiple: false, options: [{ value: "all", label: "全部数据", description: null, disabled: false, disabledReason: null }] }),
               actionItemField("/className", "类", { kind: "text", multiline: false }, false),
               actionItemField("/field", "字段", { kind: "text", multiline: false }, false),
             ],
@@ -356,28 +356,26 @@ function makeEditFormDescription(
         },
         matrixField("/actionEditGrants", "Action 编辑"),
         matrixField("/workflowGrants", "工作流"),
-        selectField("/createKinds", "新建产品层对象", []),
-        selectField("/createCapabilityKinds", "新建能力层对象", []),
-        selectField("/workflowCreate", "新建流程", [{ value: "true", label: "新建流程", description: null, disabled: false, disabledReason: null }]),
+        selectField("/createKinds", "可新建对象类型", []),
       ],
       values: {
         postName: policy.postName, postType: policy.postType, postDesc: policy.postDesc,
         entryIds: [...(policy.entryIds ?? [])], panelGrants: {},
         agentGrants: { "0b3a58e3-e523-40d2-982d-8f8d8ed5f869": "use" },
         actionGrants: [], actionEditGrants: {},
-        workflowGrants: {}, createKinds: [], createCapabilityKinds: [], workflowCreate: [],
+        workflowGrants: {}, createKinds: [],
         grantVocabulary: [
-          { key: "entry", label: "入口", hint: "入口只能通过「加入口」带出后写入", kinds: [{ kind: "ENTRY", label: "入口", field: "/entryIds", verbs: ["ENTER"] }] },
-          { key: "product", label: "产品层对象", hint: "", kinds: [
+          { key: "entry", label: "入口", hint: "勾选入口会自动带出所需对象", kinds: [{ kind: "ENTRY", label: "入口", field: "/entryIds", verbs: ["ENTER"] }] },
+          { key: "object", label: "对象", hint: "", kinds: [
             { kind: "PANEL", label: "面板", field: "/panelGrants", verbs: ["CREATE", "EDIT", "USE"], creationField: "/createKinds" },
             { kind: "AGENT", label: "智能体", field: "/agentGrants", verbs: ["CREATE", "EDIT", "USE", "VIEW"], creationField: "/createKinds" },
-          ] },
-          { key: "capability", label: "能力层对象", hint: "", kinds: [
-            { kind: "ACTION", label: "动作", field: "/actionGrants", verbs: ["CREATE", "EDIT", "EXECUTE"], creationField: "/createCapabilityKinds" },
-            { kind: "WORKFLOW", label: "工作流", field: "/workflowGrants", verbs: ["CREATE", "EDIT"], creationField: "/workflowCreate" },
+            { kind: "ACTION", label: "动作", field: "/actionGrants", verbs: ["CREATE", "EDIT", "EXECUTE"], creationField: "/createKinds" },
+            { kind: "WORKFLOW", label: "工作流", field: "/workflowGrants", verbs: ["CREATE", "EDIT"], creationField: "/createKinds" },
           ] },
         ],
-        entryUsage: [], usageRoleCount: policy.roleCount, usageUserCount: policy.roleCount * 2, usageRoles,
+        entryUsage: [],
+        entryAccess: entryAccess ?? { policyId: policy.id, canManage: true, manageRefusal: null, targetPolicyRoleIds: [], entries: [] },
+        usageRoleCount: policy.roleCount, usageUserCount: policy.roleCount * 2, usageRoles,
       },
       errors: [],
       save: { method: "POST" as const, path: "/panel/governance/policies/save", bodySchema: { type: "object" } },
@@ -561,7 +559,15 @@ function makeEditFormDescription(
       postType: policy.postType,
       postDesc: policy.postDesc,
       ...(policy.entryIds ? { entryIds: [...policy.entryIds] } : {}),
-      dataPermissions: structuredClone(policy.dataPermissions),
+      dataPermissions: Object.fromEntries(
+        Object.entries(policy.dataPermissions)
+          .filter(
+            ([, entry]) =>
+              entry.rowPermission.trim().length > 0
+              || Object.values(entry.fieldPermissions).some((value) => value !== 0),
+          )
+          .map(([className, entry]) => [className, structuredClone(entry)]),
+      ),
       dataClassSummaries: mockDataClassSummaries(policy),
       usageRoleCount: policy.roleCount,
       usageUserCount: policy.roleCount * 2,
@@ -577,7 +583,7 @@ function makeEditFormDescription(
 }
 
 /** Owner operations that read or write the page itself instead of one target record. */
-const PAGE_LEVEL_OPERATIONS = new Set<string>([LIST_PENDING_POLICY_GRANTS_SUMMARY]);
+const PAGE_LEVEL_OPERATIONS = new Set<string>();
 
 function buildExpandedPanel(panelSource: { manifest: { state: Record<string, unknown>; members: Record<string, unknown> } }) {
   const typeEntries = Object.fromEntries(
@@ -659,7 +665,6 @@ afterEach(() => {
 
 async function mountCatalogPanel(options?: {
   confirmLeaveUnsaved?: () => Promise<boolean>;
-  pendingOperationsReady?: Promise<void>;
 }) {
   const { manifest, projections } = buildExpandedPanel(policiesPanelSource as never);
   const policies = makeInitialPolicies();
@@ -726,7 +731,7 @@ async function mountCatalogPanel(options?: {
           postDesc: String(values.postDesc ?? ""),
           roleCount: 0,
           childCount: 0,
-          managementOperationIds: [],
+          managementGroups: {},
           dataPermissions: {},
         });
         return {
@@ -831,24 +836,6 @@ async function mountCatalogPanel(options?: {
             } as never,
           };
         }
-        if (slot === "policyPending") {
-          await options?.pendingOperationsReady;
-          return {
-            status: "ready",
-            value: {
-              listPendingSummary: {
-                handlerRef: LIST_PENDING_POLICY_GRANTS_SUMMARY,
-                label: "按策略查看待确认授权",
-                kind: "action",
-                effect: "read",
-                batch: false,
-                target: { source: "none" },
-                inputSchema: { type: "object", properties: {} },
-                resultSchema: { type: "object" },
-              },
-            } as never,
-          };
-        }
         return { status: "ready", value: {} as never };
       }
 
@@ -919,47 +906,67 @@ async function mountCatalogPanel(options?: {
 
 async function mountDetailPanel(options: {
   policy: MockPolicy;
-  managementOpOptions?: Array<{
-    value: string;
-    label: string;
-    badge?: string;
-    description?: string;
-    groupPath?: string[];
-  }>;
+  managementGroupCatalog?: MockManagementGroup[];
   entryOptions?: Array<{
     value: string;
     label: string;
     groupPath?: string[];
   }>;
-  previewResponse?: (input: Record<string, unknown>) => Record<string, unknown>;
-  pendingResponse?: () => Record<string, unknown>;
-  inspectResponse?: (input: Record<string, unknown>) => Record<string, unknown>;
+  entryAccess?: Record<string, unknown>;
+  saveOutcome?: (values: Record<string, unknown>) => {
+    kind: "refusal";
+    code: string;
+    message: string;
+    errors?: Array<{
+      field: string;
+      code: "required" | "invalid_option" | "invalid_number" | "invalid_time" | "invalid_array" | "invalid_object" | "value_too_long" | "target_unavailable" | "invalid_format" | "already_exists";
+      message: string;
+    }>;
+  } | null;
   confirmLeaveUnsaved?: () => Promise<boolean>;
 }) {
   const { manifest, projections } = buildExpandedPanel(policyDetailPanelSource as never);
   const policy = structuredClone(options.policy);
-  const managementOpOptions = structuredClone(
-    options.managementOpOptions ?? [
+  const managementGroupCatalog: MockManagementGroup[] = structuredClone(
+    options.managementGroupCatalog ?? [
       {
-        value: "authorization.policies.read",
-        label: "查看权限策略",
-        badge: "查看",
-        description: "authorization.policies.read",
-        groupPath: ["权限治理", "查看"],
+        groupId: "authorization",
+        name: "权限与策略管理",
+        levels: ["READ", "CHANGE"],
+        operationCount: 2,
+        operations: [
+          { id: "authorization.policies.read", name: "查看权限策略", access: "READ" },
+          { id: "authorization.policies.change", name: "更改权限策略", access: "CHANGE" },
+        ],
       },
       {
-        value: "authorization.policies.change",
-        label: "更改权限策略",
-        badge: "更改",
-        description: "authorization.policies.change",
-        groupPath: ["权限治理", "更改"],
+        groupId: "records",
+        name: "日志与监控",
+        levels: ["READ"],
+        operationCount: 1,
+        operations: [
+          { id: "records.audit.read", name: "查看审计日志", access: "READ" },
+        ],
       },
       {
-        value: "audit.logs.read",
-        label: "查看审计日志",
-        badge: "查看",
-        description: "audit.logs.read",
-        groupPath: ["系统审计", "查看"],
+        groupId: "production-environment",
+        name: "生产环境",
+        levels: ["CHANGE"],
+        operationCount: 1,
+        operations: [
+          { id: "production-environment.publish", name: "发布至生产环境", access: "CHANGE" },
+        ],
+      },
+      {
+        groupId: "member-api-keys",
+        name: "成员 API Key 签发与吊销",
+        description: "可以替成员签发、吊销 API Key；拿到 Key 就能以该成员的身份调用接口，请只授给确需的人或服务账号。",
+        levels: ["CHANGE"],
+        operationCount: 2,
+        operations: [
+          { id: "members.api-keys.issue-batch", name: "批量签发 API 密钥", access: "CHANGE" },
+          { id: "members.api-keys.revoke", name: "吊销成员的全部 API 密钥", access: "CHANGE" },
+        ],
       },
     ],
   );
@@ -1017,7 +1024,10 @@ async function mountDetailPanel(options: {
     translate: (key, params) => workbenchI18n().global.t(key, params ?? {}),
     navigate: navigateMock,
     expandPageComposer: () => {},
-    confirmOperation: async (preparation: { intentId: string; operationId: string }) => {
+    confirmOperation: async (
+      preparation: { intentId: string; operationId: string },
+      hooks?: { onDispatched?: (response: never) => void },
+    ) => {
       const last = dispatchedCalls.at(-1);
       const call = (
         last?.invocation as {
@@ -1027,10 +1037,21 @@ async function mountDetailPanel(options: {
 
       if (preparation.operationId.endsWith(".save")) {
         const values = call?.input?.values ?? {};
+        const customOutcome = options.saveOutcome?.(values) ?? null;
+        if (customOutcome) {
+          return {
+            decision: "confirm" as const,
+            response: {
+              kind: "dispatched" as const,
+              intentId: preparation.intentId,
+              outcome: customOutcome,
+            },
+          };
+        }
         if (typeof values.postName === "string") policy.postName = values.postName;
         if (typeof values.postDesc === "string") policy.postDesc = values.postDesc;
-        if (Array.isArray(values.managementOperationIds)) {
-          policy.managementOperationIds = values.managementOperationIds.map(String);
+        if (values.managementGroups && typeof values.managementGroups === "object") {
+          policy.managementGroups = structuredClone(values.managementGroups as MockPolicy["managementGroups"]);
         }
         if (values.dataPermissions && typeof values.dataPermissions === "object") {
           policy.dataPermissions = structuredClone(values.dataPermissions as MockPolicy["dataPermissions"]);
@@ -1046,18 +1067,21 @@ async function mountDetailPanel(options: {
       }
 
       if (preparation.operationId.endsWith(".delete")) {
-        return {
-          decision: "confirm" as const,
-          response: {
-            kind: "dispatched" as const,
-            intentId: preparation.intentId,
-            outcome: { kind: "success" as const, message: "权限策略已删除", data: {} as Record<string, string | boolean> },
-          },
+        // As the platform host does: what the owner reports removed reaches the page before the receipt returns.
+        const removed = { objectType: PERMISSION_POLICY, primaryKey: policy.id };
+        const affected = { objects: [removed], objectTypes: [PERMISSION_POLICY], removed: [removed] };
+        const response = {
+          kind: "dispatched" as const,
+          intentId: preparation.intentId,
+          outcome: { kind: "success" as const, message: "权限策略已删除", data: {} as Record<string, string | boolean>, affected },
         };
+        hooks?.onDispatched?.(response as never);
+        mounted?.refresh(null, affected);
+        return { decision: "confirm" as const, response };
       }
 
-      if (preparation.operationId === "policyAccess.grantEntries") {
-        const input = (call?.input ?? {}) as { entryIds?: string[]; acceptedObjects?: unknown[] };
+      if (preparation.operationId === "policyAccess.fillEntryGaps") {
+        const input = (call?.input ?? {}) as { entryId?: string };
         return {
           decision: "confirm" as const,
           response: {
@@ -1065,50 +1089,11 @@ async function mountDetailPanel(options: {
             intentId: preparation.intentId,
             outcome: {
               kind: "success" as const,
-              message: "写入成功",
+              message: "已补齐",
               data: {
                 policyId: policy.id,
-                grantedEntryCount: Array.isArray(input.entryIds) ? input.entryIds.length : 0,
-                grantedObjectCount: Array.isArray(input.acceptedObjects) ? input.acceptedObjects.length : 0,
-              } as Record<string, string | number>,
-            },
-          },
-        };
-      }
-
-      if (preparation.operationId === "policyAccess.revokeEntries") {
-        const input = (call?.input ?? {}) as { entryIds?: string[]; acceptedObjects?: unknown[] };
-        return {
-          decision: "confirm" as const,
-          response: {
-            kind: "dispatched" as const,
-            intentId: preparation.intentId,
-            outcome: {
-              kind: "success" as const,
-              message: "已移除",
-              data: {
-                policyId: policy.id,
-                revokedEntryCount: Array.isArray(input.entryIds) ? input.entryIds.length : 0,
-                revokedObjectCount: Array.isArray(input.acceptedObjects) ? input.acceptedObjects.length : 0,
-              } as Record<string, string | number>,
-            },
-          },
-        };
-      }
-
-      if (preparation.operationId === "policyAccess.resolvePending") {
-        const input = (call?.input ?? {}) as { resolutions?: unknown[] };
-        return {
-          decision: "confirm" as const,
-          response: {
-            kind: "dispatched" as const,
-            intentId: preparation.intentId,
-            outcome: {
-              kind: "success" as const,
-              message: "已处理",
-              data: {
-                policyId: policy.id,
-                resolvedCount: Array.isArray(input.resolutions) ? input.resolutions.length : 0,
+                entryId: String(input.entryId ?? ""),
+                grantedObjectCount: 2,
               } as Record<string, string | number>,
             },
           },
@@ -1151,47 +1136,8 @@ async function mountDetailPanel(options: {
           };
           const input = payload.call?.input ?? {};
           readOpCalls.push({ operationId: payload.operationId, target: payload.call?.target, input });
-          let value: Record<string, unknown> = {};
-          if (payload.operationId === "policyAccess.previewEntryGrant") {
-            value = options.previewResponse?.(input) ?? {
-              policyId: policy.id,
-              entries: [],
-              candidates: [],
-              existingGrants: [],
-              targetPolicyRoleIds: [],
-              publishedActions: [],
-              summary: { entryCount: 0, candidateCount: 0, grantableCount: 0, defaultSelectedCount: 0 },
-            };
-          } else if (payload.operationId === "policyAccess.objectGrantCandidates") {
-            value = { items: [] };
-          } else if (payload.operationId === "policyAccess.previewEntryRevoke") {
-            value = {
-              policyId: policy.id,
-              entryId: String(input.entryId ?? ""),
-              objects: [],
-              impact: { roleCount: policy.roleCount, userCount: policy.roleCount * 2, roles: [] },
-            };
-          } else if (payload.operationId === "policyAccess.listPending") {
-            value = options.pendingResponse?.() ?? {
-              policyId: policy.id,
-              canManage: true,
-              targetPolicyRoleIds: [],
-              items: [],
-            };
-          } else if (payload.operationId === "policyAccess.inspectAccess") {
-            value = options.inspectResponse?.(input) ?? {
-              subjectId: String(input.subjectId ?? ""),
-              entryId: String(input.entryId ?? ""),
-              targetPolicyId: policy.id,
-              targetPolicyRoleIds: [],
-              subjectRoleIds: [],
-              entry: { kind: "ENTRY", id: String(input.entryId ?? ""), verb: "ENTER", allowed: false, sources: [] },
-              items: [],
-              missingGrantableItems: [],
-            };
-          }
           return new Response(
-            JSON.stringify({ kind: "json", value }),
+            JSON.stringify({ kind: "json", value: {} }),
             { status: 200, headers: { "Content-Type": "application/json" } },
           );
         }
@@ -1242,74 +1188,14 @@ async function mountDetailPanel(options: {
           return {
             status: "ready",
             value: {
-              previewEntryGrant: {
-                handlerRef: PREVIEW_POLICY_ENTRY_GRANT,
-                label: "预览入口带出授权",
-                kind: "action",
-                effect: "read",
-                batch: false,
-                target: { source: "input", input: "target" },
-                inputSchema: { type: "object", properties: { entryIds: { type: "array" } } },
-                resultSchema: { type: "object" },
-              },
-              grantEntries: {
-                handlerRef: GRANT_POLICY_ENTRIES,
-                label: "写入入口与对象授权",
+              fillEntryGaps: {
+                handlerRef: FILL_POLICY_ENTRY_GAPS,
+                label: "补齐入口缺少的对象",
                 kind: "action",
                 effect: "write",
-                batch: false,
-                target: { source: "input", input: "target" },
-                inputSchema: { type: "object", properties: { entryIds: { type: "array" }, acceptedObjects: { type: "array" } } },
-                resultSchema: { type: "object" },
-              },
-              previewEntryRevoke: {
-                handlerRef: PREVIEW_POLICY_ENTRY_REVOKE,
-                label: "预览移除入口",
-                kind: "action",
-                effect: "read",
                 batch: false,
                 target: { source: "input", input: "target" },
                 inputSchema: { type: "object", properties: { entryId: { type: "string" } } },
-                resultSchema: { type: "object" },
-              },
-              revokeEntries: {
-                handlerRef: REVOKE_POLICY_ENTRIES,
-                label: "移除入口授权",
-                kind: "action",
-                effect: "write",
-                batch: false,
-                target: { source: "input", input: "target" },
-                inputSchema: { type: "object", properties: { entryIds: { type: "array" }, acceptedObjects: { type: "array" } } },
-                resultSchema: { type: "object" },
-              },
-              listPending: {
-                handlerRef: LIST_PENDING_POLICY_GRANTS,
-                label: "查看待确认授权",
-                kind: "action",
-                effect: "read",
-                batch: false,
-                target: { source: "input", input: "target" },
-                inputSchema: { type: "object", properties: {} },
-                resultSchema: { type: "object" },
-              },
-              resolvePending: {
-                handlerRef: RESOLVE_PENDING_POLICY_GRANT,
-                label: "处理待确认授权",
-                kind: "action",
-                effect: "write",
-                batch: false,
-                target: { source: "input", input: "target" },
-                inputSchema: { type: "object", properties: { resolutions: { type: "array" } } },
-                resultSchema: { type: "object" },
-              },
-              inspectAccess: {
-                handlerRef: INSPECT_POLICY_ACCESS,
-                label: "检查访问授权",
-                kind: "action",
-                effect: "read",
-                batch: false,
-                target: { source: "input", input: "target" },
-                inputSchema: { type: "object", properties: { subjectId: { type: "string" }, entryId: { type: "string" } } },
                 resultSchema: { type: "object" },
               },
             } as never,
@@ -1356,7 +1242,7 @@ async function mountDetailPanel(options: {
         const inputs = (request.inputs ?? {}) as { draft?: Record<string, unknown> };
         const draft = runtime.draft ?? inputs.draft ?? null;
         formReadCalls.push({ draft: draft ? structuredClone(draft) : null });
-        const desc = makeEditFormDescription(policy, managementOpOptions, options.entryOptions ?? []);
+        const desc = makeEditFormDescription(policy, managementGroupCatalog, options.entryOptions ?? [], options.entryAccess);
         if (draft) {
           desc.values = { ...desc.values, ...draft } as typeof desc.values;
         }
@@ -1391,12 +1277,8 @@ async function mountDetailPanel(options: {
 }
 
 describe("governance-policies catalog panel component", () => {
-  it("keeps the pending entry disabled while loading and opens its dialog once the operation is ready", async () => {
-    let finishPendingOperations!: () => void;
-    const pendingOperationsReady = new Promise<void>((resolve) => {
-      finishPendingOperations = resolve;
-    });
-    const { element, notifyMock } = await mountCatalogPanel({ pendingOperationsReady });
+  it("omits legacy pending button and dialog on catalog page", async () => {
+    const { element } = await mountCatalogPanel();
 
     await vi.waitFor(
       () => {
@@ -1405,21 +1287,8 @@ describe("governance-policies catalog panel component", () => {
       { timeout: 15_000 },
     );
 
-    const pendingEntry = element.querySelector<HTMLButtonElement>('[data-action="open-pending-grants"]')!;
-    expect(pendingEntry.disabled).toBe(true);
-
-    pendingEntry.click();
-    await flushPromises();
+    expect(element.querySelector('[data-action="open-pending-grants"]')).toBeNull();
     expect(document.body.querySelector('[data-dialog="pending-grants"]')).toBeNull();
-    expect(notifyMock.mock.calls.filter(([message]) => (message as { kind?: string })?.kind === "error")).toHaveLength(0);
-
-    finishPendingOperations();
-    await vi.waitFor(() => expect(pendingEntry.disabled).toBe(false));
-
-    pendingEntry.click();
-    await vi.waitFor(() => {
-      expect(document.body.querySelector('[data-dialog="pending-grants"]')).not.toBeNull();
-    });
   }, 20_000);
 
   it("renders 20 rows/page, navigates to detail on row click, and enforces row-level delete availability in overflow menu", async () => {
@@ -1543,51 +1412,79 @@ describe("governance-policies catalog panel component", () => {
 });
 
 describe("governance-policy-detail panel component", () => {
-  it("renders postType=1 single form with owner-grouped management operations, toggles group chips, and saves in one transaction", async () => {
+  it("renders postType=1 single function-group table with level coupling, expandable operations, quick buttons, and saves in one transaction", async () => {
     const initial = makeInitialPolicies()[0]!;
-    const { element, mounted, dispatchedCalls, formReadCalls } = await mountDetailPanel({ policy: initial });
+    const { element, mounted, dispatchedCalls } = await mountDetailPanel({ policy: initial });
 
     await vi.waitFor(() => {
-      expect(element.querySelector('[data-section="management-operations"]')).not.toBeNull();
+      expect(element.querySelector('[data-section="management-groups"]')).not.toBeNull();
     });
     expect(element.querySelector('[data-section="basic"]')).toBeNull();
     expect(element.textContent).toContain('被 3 个角色使用 · 影响 6 人');
     expect(element.querySelector('[data-section="data"]')).toBeNull();
-    expect(element.textContent).toContain("查看权限策略");
-    expect(element.textContent).not.toContain("更改权限策略");
-    expect(element.textContent).toContain("仅查看操作");
 
-    // Duplicate owner-group quick chips bar is removed; presets remain.
-    expect(element.querySelector("[data-op-group]")).toBeNull();
-    expect(element.querySelector("[data-op-presets]")).not.toBeNull();
+    // All function groups render in one table immediately.
+    expect(element.querySelector('[data-op-group-row="authorization"]')).not.toBeNull();
+    expect(element.querySelector('[data-op-group-row="records"]')).not.toBeNull();
+    expect(element.querySelector('[data-op-group-row="production-environment"]')).not.toBeNull();
+    expect(element.querySelector('[data-op-group-row="member-api-keys"]')).not.toBeNull();
+    // Read-only group has no CHANGE checkbox; change-only group has no READ checkbox.
+    expect(element.querySelector('[data-op-group-check="records:CHANGE"]')).toBeNull();
+    expect(element.querySelector('[data-op-group-check="production-environment:READ"]')).toBeNull();
+    expect(element.querySelector('[data-op-group-check="member-api-keys:READ"]')).toBeNull();
+    expect(element.querySelector('[data-op-group-check="member-api-keys:CHANGE"]')).not.toBeNull();
+    // Optional group description renders only for groups that supply one.
+    expect(element.querySelector('[data-op-group-desc="member-api-keys"]')?.textContent?.trim()).toBe(
+      "可以替成员签发、吊销 API Key；拿到 Key 就能以该成员的身份调用接口，请只授给确需的人或服务账号。",
+    );
+    expect(element.querySelector('[data-op-group-desc="authorization"]')).toBeNull();
+    expect(element.querySelector('[data-op-group-desc="records"]')).toBeNull();
 
-    // With "只看已给的" enabled, 0-granted groups ("系统审计") are hidden entirely, and the column header reads "功能".
-    expect(element.querySelector('[data-op-group-table="权限治理"]')).not.toBeNull();
-    expect(element.querySelector('[data-op-group-table="系统审计"]')).toBeNull();
-    expect(
-      element.querySelector('[data-op-group-table="权限治理"] .policy-op-row-head')?.textContent,
-    ).toContain("功能");
-
-    // Uncheck "只看已给的" to reveal all groups including 0-granted "系统审计".
-    element.querySelector<HTMLInputElement>('[data-only-granted-ops] input')!.click();
-    await flushPromises();
+    // Expanding a group reveals its operation names inline.
+    expect(element.querySelector('[data-op-group-details="authorization"]')).toBeNull();
+    element.querySelector<HTMLButtonElement>('[data-op-group-expand="authorization"]')!.click();
     await Vue.nextTick();
-    expect(element.textContent).toContain("更改权限策略");
-    expect(element.querySelector('[data-op-group-table="系统审计"]')).not.toBeNull();
+    const details = element.querySelector('[data-op-group-details="authorization"]')!;
+    expect(details).not.toBeNull();
+    expect(details.textContent).toContain("查看权限策略");
+    expect(details.textContent).toContain("更改权限策略");
 
-    // Edit postName and check "audit.logs.read" directly inside the "系统审计" group table.
+    // Checking CHANGE on a mixed group automatically implies READ; unchecking READ clears both.
     const formHandle = mounted.instance.forms.handle("policyForm")!;
+    element.querySelector<HTMLInputElement>('[data-op-group-check="authorization:CHANGE"] input')!.click();
+    await Vue.nextTick();
+    expect(formHandle.values.value.managementGroups).toEqual({ authorization: "CHANGE" });
+
+    element.querySelector<HTMLInputElement>('[data-op-group-check="authorization:READ"] input')!.click();
+    await Vue.nextTick();
+    expect(formHandle.values.value.managementGroups).toEqual({});
+
+    // "全部只读" grants READ to every group that supports READ (not change-only groups).
+    element.querySelector<HTMLButtonElement>('[data-action="management-all-readonly"]')!.click();
+    await Vue.nextTick();
+    expect(formHandle.values.value.managementGroups).toEqual({
+      authorization: "READ",
+      records: "READ",
+    });
+
+    // "清空" clears all groups.
+    element.querySelector<HTMLButtonElement>('[data-action="management-clear"]')!.click();
+    await Vue.nextTick();
+    expect(formHandle.values.value.managementGroups).toEqual({});
+
+    // Grant authorization:CHANGE and records:READ, rename policy, and save in one transaction.
     formHandle.set("/postName", "平台运营基础策略-已修改");
-    element.querySelector<HTMLInputElement>('[data-op-check="audit.logs.read"] input')!.click();
+    element.querySelector<HTMLInputElement>('[data-op-group-check="authorization:CHANGE"] input')!.click();
+    element.querySelector<HTMLInputElement>('[data-op-group-check="records:READ"] input')!.click();
     await flushPromises();
     await Vue.nextTick();
 
     expect(formHandle.dirty.value).toBe(true);
     expect(formHandle.values.value.postName).toBe("平台运营基础策略-已修改");
-    expect(formHandle.values.value.managementOperationIds).toEqual([
-      "authorization.policies.read",
-      "audit.logs.read",
-    ]);
+    expect(formHandle.values.value.managementGroups).toEqual({
+      authorization: "CHANGE",
+      records: "READ",
+    });
 
     const saveBtn = [...element.querySelectorAll<HTMLButtonElement>(".sdk-page-header button")].find((b) =>
       b.textContent?.includes("Save") || b.textContent?.includes("保存"),
@@ -1604,7 +1501,10 @@ describe("governance-policy-detail panel component", () => {
         input: {
           values: {
             postName: "平台运营基础策略-已修改",
-            managementOperationIds: ["authorization.policies.read", "audit.logs.read"],
+            managementGroups: {
+              authorization: "CHANGE",
+              records: "READ",
+            },
           },
         },
       },
@@ -1730,6 +1630,85 @@ describe("governance-policy-detail panel component", () => {
     expect(mounted.instance.state.values.value.pickedDataClasses).toEqual([]);
   });
 
+  it("marks unconfigured added data classes, surfaces server refusal, allows inline removal, and syncs primary key visibility", async () => {
+    const initial = structuredClone(makeInitialPolicies()[1]!);
+    initial.dataPermissions = {};
+    const { element, mounted, dispatchedCalls } = await mountDetailPanel({
+      policy: initial,
+      saveOutcome: (values) => {
+        const data = (values.dataPermissions ?? {}) as Record<string, { fieldPermissions?: Record<string, number>; rowPermission?: string }>;
+        const empty = Object.entries(data)
+          .filter(([, entry]) => {
+            const hasField = Object.values(entry.fieldPermissions ?? {}).some((v) => v !== 0);
+            return !hasField && !(entry.rowPermission ?? "").trim();
+          })
+          .map(([name]) => (name === "CustomerProfile" ? "客户档案" : name));
+        if (empty.length > 0) {
+          const message = `以下类还没有配置任何字段权限：${empty.join("、")}。请先配置，或把它们移除。`;
+          return {
+            kind: "refusal",
+            code: "POLICY_INVALID_INPUT",
+            message,
+            errors: [{ field: "/dataPermissions", code: "required", message }],
+          };
+        }
+        return null;
+      },
+    });
+    await vi.waitFor(() => expect(element.querySelector('[data-section="data"]')).not.toBeNull());
+
+    // Add both SalesOrder and CustomerProfile
+    [...element.querySelectorAll<HTMLButtonElement>('[data-section="data"] button')].find((button) => button.textContent?.includes("添加类"))!.click();
+    await vi.waitFor(() => expect(document.body.querySelector('[data-picker-option="SalesOrder"]')).not.toBeNull());
+    document.body.querySelector<HTMLElement>('[data-picker-option="SalesOrder"]')!.click();
+    document.body.querySelector<HTMLElement>('[data-picker-option="CustomerProfile"]')!.click();
+    await flushPromises();
+    document.body.querySelector<HTMLButtonElement>("[data-picker-confirm]")!.click();
+    await vi.waitFor(() => expect(document.body.querySelector(".el-drawer")?.textContent).toContain("销售订单"));
+
+    // Both rows show unconfigured badge and inline Remove button
+    const rowOf = (label: string) =>
+      [...element.querySelectorAll<HTMLElement>('[data-section="data"] .policy-data-row')].find((row) =>
+        row.textContent?.includes(label),
+      );
+    expect(rowOf("销售订单")?.querySelector("[data-unconfigured-class]")?.textContent?.trim()).toBe("待配置权限");
+    expect(rowOf("客户档案")?.querySelector("[data-unconfigured-class]")?.textContent?.trim()).toBe("待配置权限");
+    expect(rowOf("客户档案")?.querySelector('[data-remove-class="CustomerProfile"]')).not.toBeNull();
+
+    // Configure one editable field on SalesOrder -> primary key id automatically syncs to visible (1)
+    const formHandle = mounted.instance.forms.handle("policyForm")!;
+    formHandle.set("/dataPermissions/SalesOrder/fieldPermissions", { id: 0, orderNo: 1, amount: 0, "amount.sum": 0 });
+    await flushPromises();
+    await Vue.nextTick();
+    const salesMatrix = (formHandle.values.value.dataPermissions as Record<string, { fieldPermissions: Record<string, number> }>).SalesOrder.fieldPermissions;
+    expect(salesMatrix.id).toBe(1);
+
+    // Save with CustomerProfile still unconfigured -> server refusal message displayed in data section
+    const saveBtn = () =>
+      [...element.querySelectorAll<HTMLButtonElement>(".sdk-page-header button")].find((b) =>
+        b.textContent?.includes("Save") || b.textContent?.includes("保存"),
+      )!;
+    saveBtn().click();
+    await vi.waitFor(() => {
+      expect(element.querySelector("[data-data-permissions-error]")?.textContent).toContain("客户档案");
+    });
+
+    // Remove CustomerProfile inline -> disappears from table, error clears, and saving succeeds with only SalesOrder
+    element.querySelector<HTMLButtonElement>('[data-remove-class="CustomerProfile"]')!.click();
+    await flushPromises();
+    await Vue.nextTick();
+    expect(rowOf("客户档案")).toBeUndefined();
+    expect(element.querySelector("[data-data-permissions-error]")).toBeNull();
+
+    saveBtn().click();
+    await vi.waitFor(() => {
+      expect(dispatchedCalls.filter((c) => c.operationId === "policyForm.save")).toHaveLength(2);
+    });
+    const secondSave = dispatchedCalls.filter((c) => c.operationId === "policyForm.save")[1]!;
+    const savedData = ((secondSave.invocation as { call?: { input?: { values?: { dataPermissions?: Record<string, unknown> } } } }).call?.input?.values?.dataPermissions ?? {});
+    expect(Object.keys(savedData)).toEqual(["SalesOrder"]);
+  });
+
   it("discards unsaved draft and navigates back to catalog immediately after deleting active policy", async () => {
     const initial = makeInitialPolicies()[1]!;
     const confirmLeaveUnsaved = vi.fn<[], Promise<boolean>>().mockResolvedValue(false);
@@ -1770,180 +1749,151 @@ describe("governance-policy-detail panel component", () => {
     expect(confirmLeaveUnsaved).not.toHaveBeenCalled();
   });
 
-  it("previews entry dependencies with distribution/workflow/role impact and writes selected grants with scopes", async () => {
+  it("renders the entry tree with live gaps, one-click fill, companion object draft summary, and exclusive revoke undo", async () => {
     const initial: MockPolicy = {
       ...makeInitialPolicies()[1]!,
       postType: 3,
       entryIds: ["sales/orders"],
     };
-    const { element, readOpCalls, dispatchedCalls } = await mountDetailPanel({
+    const { element, dispatchedCalls } = await mountDetailPanel({
       policy: initial,
       entryOptions: [
         { value: "sales/orders", label: "订单工作台", groupPath: ["销售应用"] },
         { value: "sales/customers", label: "客户档案", groupPath: ["销售应用"] },
+        { value: "sales-2/leads", label: "线索池", groupPath: ["销售应用"] },
       ],
-      previewResponse: () => ({
+      entryAccess: {
         policyId: initial.id,
-        entries: [{ entryId: "sales/orders", appId: "sales", useId: "orders", label: "订单工作台", panelIds: ["p-order"], agentIds: [], entryEntitlement: false }],
-        candidates: [
-          { kind: "PANEL", kindLabel: "面板", id: "p-order", verb: "USE", verbLabel: "使用", label: "订单面板", grantable: true, alreadyGranted: false, defaultSelected: true },
-          { kind: "PANEL", kindLabel: "面板", id: "builtin-header", verb: "USE", verbLabel: "使用", label: "内置头", grantable: false, alreadyGranted: false, defaultSelected: false, fixedByDistribution: true, distributionRule: "builtin_asset" },
-          { kind: "ACTION", kindLabel: "动作", id: "wf-approve", verb: "EXECUTE", verbLabel: "执行", label: "流程审批", grantable: false, alreadyGranted: false, defaultSelected: false, workflowAuthorized: true, workflowSteps: [{ actionId: "wf-approve", workflowId: "wf-1", workflowName: "订单审批流", version: 2, stepNo: 1 }] },
-          { kind: "ACTION", kindLabel: "动作", id: "act-close", verb: "EXECUTE", verbLabel: "执行", label: "关闭订单", grantable: true, alreadyGranted: false, defaultSelected: true, requiresScope: true, defaultScope: { kind: "all" }, existingScopes: [], targetClass: "SalesOrder", targetKeyField: "id" },
+        canManage: true,
+        manageRefusal: null,
+        targetPolicyRoleIds: ["role-sales"],
+        entries: [
+          {
+            entryId: "sales/orders",
+            appId: "sales",
+            useId: "orders",
+            label: "订单工作台",
+            granted: true,
+            usedCount: 2,
+            missingCount: 2,
+            objects: [
+              { kind: "PANEL", id: "p-order", verb: "USE", label: "订单面板", alreadyGranted: false, grantable: true, missing: true },
+              { kind: "ACTION", id: "act-close", verb: "EXECUTE", label: "关闭订单", alreadyGranted: false, grantable: true, missing: true, requiresScope: true, defaultScope: { kind: "all" }, targetClass: "SalesOrder", targetKeyField: "id" },
+            ],
+            missingObjects: [
+              { kind: "PANEL", id: "p-order", verb: "USE", label: "订单面板", alreadyGranted: false, grantable: true, missing: true },
+              { kind: "ACTION", id: "act-close", verb: "EXECUTE", label: "关闭订单", alreadyGranted: false, grantable: true, missing: true },
+            ],
+          },
+          {
+            entryId: "sales/customers",
+            appId: "sales",
+            useId: "customers",
+            label: "客户档案",
+            granted: false,
+            usedCount: 2,
+            missingCount: 2,
+            objects: [
+              { kind: "PANEL", id: "p-already", verb: "USE", label: "已授权面板", alreadyGranted: true, grantable: true, missing: false },
+              { kind: "PANEL", id: "p-order", verb: "USE", label: "订单面板", alreadyGranted: false, grantable: true, missing: true },
+              { kind: "PANEL", id: "builtin-header", verb: "USE", label: "内置头", alreadyGranted: false, grantable: false, missing: false, fixedByDistribution: true },
+              { kind: "ACTION", id: "wf-approve", verb: "EXECUTE", label: "流程审批", alreadyGranted: false, grantable: false, missing: false, workflowAuthorized: true, workflowSteps: [{ actionId: "wf-approve", workflowId: "wf-1", workflowName: "订单审批流", version: 2, stepNo: 1 }] },
+              { kind: "ACTION", id: "act-close", verb: "EXECUTE", label: "关闭订单", alreadyGranted: false, grantable: true, missing: true, requiresScope: true, defaultScope: { kind: "all" }, targetClass: "SalesOrder", targetKeyField: "id" },
+            ],
+            missingObjects: [
+              { kind: "PANEL", id: "p-order", verb: "USE", label: "订单面板", alreadyGranted: false, grantable: true, missing: true },
+              { kind: "ACTION", id: "act-close", verb: "EXECUTE", label: "关闭订单", alreadyGranted: false, grantable: true, missing: true },
+            ],
+          },
+          {
+            entryId: "sales-2/leads",
+            appId: "sales-2",
+            useId: "leads",
+            label: "线索池",
+            granted: false,
+            usedCount: 0,
+            missingCount: 0,
+            objects: [],
+            missingObjects: [],
+          },
         ],
-        existingGrants: [],
-        targetPolicyRoleIds: ["role-sales", "role-lead"],
-        targetPolicyRoles: [
-          { id: "role-sales", name: "销售专员" },
-          { id: "role-lead", name: "销售主管" },
-        ],
-        publishedActions: [],
-        summary: { entryCount: 1, candidateCount: 4, grantableCount: 2, defaultSelectedCount: 2 },
-      }),
+      },
     });
 
     await vi.waitFor(() => {
-      expect(element.querySelector('[data-action="open-entry-grant-preview"]')).not.toBeNull();
+      expect(element.querySelector('[data-entry-tree]')).not.toBeNull();
     });
 
-    // The three underline tabs come from the owner's vocabulary, each showing its count.
-    const tabs = [...element.querySelectorAll<HTMLButtonElement>('[data-grant-tab]')];
-    expect(tabs.map((el) => el.getAttribute("data-grant-tab"))).toEqual(["entry", "product", "capability"]);
-    expect(tabs.map((el) => el.textContent?.replace(/\s+/g, ""))).toEqual(["入口(1)", "产品层对象(1)", "能力层对象(0)"]);
-    expect(element.querySelector('[data-grant-pane="entry"]')).not.toBeNull();
-    expect(element.textContent).toContain("入口只能通过「加入口」带出后写入");
-    expect(element.querySelector('[data-grant-pane="product"]')).toBeNull();
+    // Same-name applications with distinct appIds stay separated in both tree groups and preset chips.
+    expect([...element.querySelectorAll('[data-entry-app-group]')].map((el) => el.getAttribute("data-entry-app-group")))
+      .toEqual(["sales", "sales-2"]);
+    expect([...element.querySelectorAll('[data-entry-app-preset]')].map((el) => el.getAttribute("data-entry-app-preset")))
+      .toEqual(["sales", "sales-2"]);
 
-    element.querySelector<HTMLButtonElement>('[data-grant-tab="product"]')!.click();
+    // No legacy pending or preview buttons exist.
+    expect(element.querySelector('[data-action="open-pending-grants"]')).toBeNull();
+    expect(element.querySelector('[data-action="open-entry-grant-preview"]')).toBeNull();
+
+    // Two underline tabs come from the owner's vocabulary, each showing its count.
+    const tabs = [...element.querySelectorAll<HTMLButtonElement>('[data-grant-tab]')];
+    expect(tabs.map((el) => el.getAttribute("data-grant-tab"))).toEqual(["entry", "object"]);
+    expect(tabs.map((el) => el.textContent?.replace(/\s+/g, ""))).toEqual(["入口(1)", "对象(1)"]);
+    expect(element.querySelector('[data-grant-pane="entry"]')).not.toBeNull();
+
+    // Already-checked entry displays live gap and Fill button.
+    const gapEl = element.querySelector('[data-entry-gap="sales/orders"]')!;
+    expect(gapEl.textContent).toContain("用到 2 个 · 没给 2 个");
+    expect(gapEl.textContent).toContain("订单面板");
+    const fillBtn = element.querySelector<HTMLButtonElement>('[data-entry-fill="sales/orders"]')!;
+    fillBtn.click();
+    await vi.waitFor(() => {
+      expect(dispatchedCalls.some((c) => c.operationId === "policyAccess.fillEntryGaps")).toBe(true);
+    });
+    expect(dispatchedCalls.find((c) => c.operationId === "policyAccess.fillEntryGaps")?.invocation).toMatchObject({
+      call: {
+        target: { kind: "object", objectType: PERMISSION_POLICY, primaryKey: initial.id },
+        input: { entryId: "sales/orders" },
+      },
+    });
+
+    // Checking a new entry brings in companion objects, collapsed by default and expandable.
+    const customerCheckbox = element.querySelector<HTMLInputElement>('[data-entry-check="sales/customers"] input[type="checkbox"]')!;
+    customerCheckbox.click();
     await flushPromises();
     await Vue.nextTick();
-    const productPane = element.querySelector('[data-grant-pane="product"]')!;
-    expect(productPane).not.toBeNull();
-    // Localized kind label "智能体" and deleted object badge + readable explanation from owner
-    expect(productPane.textContent).toContain("智能体");
-    expect(productPane.textContent).not.toContain("Agent");
-    expect(productPane.querySelector("[data-missing-badge]")?.textContent?.trim()).toBe("已不存在");
-    expect(productPane.textContent).toContain("该智能体已不存在");
+    const broughtBar = element.querySelector('[data-section="entry-brought-summary"]')!;
+    expect(broughtBar.textContent).toContain("同时给了 2 个对象");
+    expect(element.querySelector('[data-brought-objects-list]')).toBeNull();
+    element.querySelector<HTMLButtonElement>('[data-action="toggle-brought-objects"]')!.click();
+    await flushPromises();
+    await Vue.nextTick();
+    const broughtList = element.querySelector('[data-brought-objects-list]')!;
+    expect(broughtList.querySelector('[data-brought-object="PANEL:p-already:USE"] [data-tag="already-granted"]')).not.toBeNull();
+    expect(broughtList.querySelector('[data-brought-check="PANEL:p-already:USE"]')).toBeNull();
+    expect(broughtList.querySelector('[data-brought-object="PANEL:builtin-header:USE"] [data-tag="distribution-fixed"]')).not.toBeNull();
+    expect(broughtList.querySelector('[data-brought-object="ACTION:wf-approve:EXECUTE"] [data-tag="workflow-authorized"]')).not.toBeNull();
 
+    // Object tab still displays localized kind label and missing object badge.
+    element.querySelector<HTMLButtonElement>('[data-grant-tab="object"]')!.click();
+    await flushPromises();
+    await Vue.nextTick();
+    const objectPane = element.querySelector('[data-grant-pane="object"]')!;
+    expect(objectPane.textContent).toContain("智能体");
+    expect(objectPane.querySelector("[data-missing-badge]")?.textContent?.trim()).toBe("已不存在");
+
+    // Unchecking a saved entry displays revoke summary with Undo.
     element.querySelector<HTMLButtonElement>('[data-grant-tab="entry"]')!.click();
     await flushPromises();
     await Vue.nextTick();
-
-    element.querySelector<HTMLButtonElement>('[data-action="open-entry-grant-preview"]')!.click();
-    await vi.waitFor(() => {
-      expect(readOpCalls.some((c) => c.operationId === "policyAccess.previewEntryGrant")).toBe(true);
-      expect(document.body.querySelector('[data-preview-role-impact]')).not.toBeNull();
-    });
-
-    const dialog = document.body.querySelector('[data-dialog="entry-grant-preview"]')!;
-    // Entry display name + technical ID secondary caption, role names (not IDs), localized kind & verb labels
-    expect(dialog.textContent).toContain("订单工作台");
-    expect(dialog.textContent).toContain("sales/orders");
-    expect(dialog.textContent).toContain("销售专员, 销售主管");
-    expect(dialog.textContent).not.toContain("role-sales");
-    const firstCandidate = dialog.querySelector('[data-preview-candidate="PANEL:p-order:USE"]')!;
-    expect(firstCandidate.textContent).toContain("面板");
-    expect(firstCandidate.textContent).toContain("使用");
-    expect(firstCandidate.textContent).not.toContain("PANEL");
-    expect(firstCandidate.textContent).not.toContain("USE");
-    expect(dialog.querySelector('[data-preview-candidate="PANEL:builtin-header:USE"] [data-tag="distribution-fixed"]')).not.toBeNull();
-    expect(dialog.querySelector('[data-preview-candidate="PANEL:builtin-header:USE"] [data-preview-check]')).toBeNull();
-    expect(dialog.querySelector('[data-preview-candidate="ACTION:wf-approve:EXECUTE"] [data-tag="workflow-authorized"]')).not.toBeNull();
-    expect(dialog.querySelector('[data-preview-candidate="ACTION:wf-approve:EXECUTE"] [data-preview-check]')).toBeNull();
-
-    document.body.querySelector<HTMLButtonElement>('[data-action="submit-entry-grant-preview"]')!.click();
-    await vi.waitFor(() => {
-      expect(dispatchedCalls.some((c) => c.operationId === "policyAccess.grantEntries")).toBe(true);
-    });
-    const grantCall = dispatchedCalls.find((c) => c.operationId === "policyAccess.grantEntries")!;
-    expect(grantCall.invocation).toMatchObject({
-      call: {
-        target: { kind: "object", objectType: PERMISSION_POLICY, primaryKey: initial.id },
-        input: {
-          entryIds: ["sales/orders"],
-          acceptedObjects: [
-            { kind: "PANEL", id: "p-order", verb: "USE" },
-            { kind: "ACTION", id: "act-close", verb: "EXECUTE", scope: { kind: "all" } },
-          ],
-        },
-      },
-    });
-  });
-
-  it("previews entry removal through the owner read and revokes the entry with checked objects", async () => {
-    const initial: MockPolicy = { ...makeInitialPolicies()[1]!, postType: 3, entryIds: ["sales/orders"] };
-    const { element, readOpCalls, dispatchedCalls } = await mountDetailPanel({
-      policy: initial,
-      entryOptions: [{ value: "sales/orders", label: "订单工作台", groupPath: ["销售应用"] }],
-    });
-
-    await vi.waitFor(() => {
-      expect(element.querySelector(".policy-entry-row button")).not.toBeNull();
-    });
-    element.querySelector<HTMLButtonElement>(".policy-entry-row button")!.click();
-    await vi.waitFor(() => {
-      expect(readOpCalls.some((c) => c.operationId === "policyAccess.previewEntryRevoke")).toBe(true);
-      expect(document.body.textContent).toContain("只有这个入口用到");
-    });
-    expect(readOpCalls.find((c) => c.operationId === "policyAccess.previewEntryRevoke")?.input).toEqual({ entryId: "sales/orders" });
-
-    const confirm = [...document.body.querySelectorAll<HTMLButtonElement>(".el-dialog button")].find((button) =>
-      button.textContent?.includes("移除入口"),
-    )!;
-    confirm.click();
-    await vi.waitFor(() => {
-      expect(dispatchedCalls.some((c) => c.operationId === "policyAccess.revokeEntries")).toBe(true);
-    });
-    expect(dispatchedCalls.find((c) => c.operationId === "policyAccess.revokeEntries")?.invocation).toMatchObject({
-      call: { input: { entryIds: ["sales/orders"], acceptedObjects: [] } },
-    });
-  });
-
-  it("loads pending grants, resolves confirm/ignore, and enforces read-only when canManage is false", async () => {
-    const initial: MockPolicy = { ...makeInitialPolicies()[1]!, postType: 3, entryIds: ["sales/orders"] };
-    let canManage = true;
-    const { element, dispatchedCalls } = await mountDetailPanel({
-      policy: initial,
-      entryOptions: [{ value: "sales/orders", label: "订单工作台", groupPath: ["销售应用"] }],
-      pendingResponse: () => ({
-        policyId: initial.id,
-        canManage,
-        targetPolicyRoleIds: ["role-sales"],
-        targetPolicyRoles: [{ id: "role-sales", name: "销售专员" }],
-        items: [
-          { id: 101, source: "panel", changeKey: "k1", actorId: "admin", entryId: "sales/orders", kind: "PANEL", kindLabel: "面板", targetId: "p-new", label: "新订单面板", verb: "USE", verbLabel: "使用", scope: null },
-          { id: 102, source: "panel", changeKey: "k2", actorId: "admin", entryId: "sales/orders", kind: "PROJECTION", kindLabel: "投影", targetId: "proj-new", label: "新投影", verb: "USE", verbLabel: "使用", scope: null },
-        ],
-      }),
-    });
-
-    // The header carries the entry; its dialog carries the pending work.
-    await vi.waitFor(() => {
-      expect(element.querySelector('[data-action="open-pending-grants"]')?.textContent).toContain("2");
-    });
-    element.querySelector<HTMLButtonElement>('[data-action="open-pending-grants"]')!.click();
-    await vi.waitFor(() => {
-      expect(document.body.querySelector('[data-dialog="pending-grants"] [data-pending-id="101"]')).not.toBeNull();
-    });
-    const dialog = document.body.querySelector('[data-dialog="pending-grants"]')!;
-    expect(dialog.querySelector('[data-pending-roles]')?.textContent).toContain("销售专员");
-    expect(dialog.querySelector('[data-pending-id="101"]')?.textContent).toContain("面板");
-    expect(dialog.querySelector('[data-pending-id="101"]')?.textContent).toContain("使用");
-
-    dialog.querySelector<HTMLButtonElement>('[data-pending-confirm="101"]')!.click();
-    await vi.waitFor(() => {
-      expect(dispatchedCalls.some((c) => c.operationId === "policyAccess.resolvePending")).toBe(true);
-    });
-    expect(dispatchedCalls.at(-1)!.invocation).toMatchObject({
-      call: { input: { resolutions: [{ id: 101, confirm: true }] } },
-    });
-
-    canManage = false;
-    dialog.querySelector<HTMLButtonElement>('[data-action="pending-refresh"]')!.click();
-    await vi.waitFor(() => {
-      expect(document.body.querySelector('[data-dialog="pending-grants"] [data-pending-readonly]')).not.toBeNull();
-    });
-    expect(document.body.querySelector<HTMLButtonElement>('[data-pending-ignore="102"]')?.disabled).toBe(true);
+    const ordersCheckbox = element.querySelector<HTMLInputElement>('[data-entry-check="sales/orders"] input[type="checkbox"]')!;
+    ordersCheckbox.click();
+    await flushPromises();
+    await Vue.nextTick();
+    expect(element.querySelector('[data-section="entry-revoke-summary"]')).not.toBeNull();
+    element.querySelector<HTMLButtonElement>('[data-action="undo-entry-revoke"]')!.click();
+    await flushPromises();
+    await Vue.nextTick();
+    expect(element.querySelector('[data-section="entry-revoke-summary"]')).toBeNull();
   });
 
   it("links checking access to the member page instead of carrying the card itself", async () => {

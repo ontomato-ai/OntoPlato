@@ -54,4 +54,8 @@ public final class AuthorizationSubjects {
     public List<String> organizationCodes(String domainId, Set<String> roots, GrantScope.Kind kind) {
         return organizations.codesFromRoots(roots, OrganizationScope.valueOf(kind.name().toUpperCase(Locale.ROOT)), domainId);
     }
+
+    public Map<String, Set<String>> organizationRoleUsers(String domainId, Set<String> roleIds) {
+        return organizations.roleUsersFromOrganizationGrants(domainId, roleIds);
+    }
 }

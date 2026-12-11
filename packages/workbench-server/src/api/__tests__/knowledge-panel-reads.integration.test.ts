@@ -17,8 +17,8 @@ import { productPanelOperationsReadResponseSchema } from "@ontomato/contracts/pa
 import { productPanelInputSchema, productProjectionInputSchema } from "@ontomato/contracts/product-panels";
 import { writeBundledAppSdkFixture } from "../../__tests__/fixtures/bundled-app-sdk";
 import { mountEntryDependencyOwner } from "../../__tests__/fixtures/entry-dependency-owner";
+import { createFakeJavaProductStorage } from "../../__tests__/fixtures/java-product-storage";
 import { overrideContentPaths } from "../../content/layout";
-import { en } from "../../i18n/locales/en";
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
 
 const state = vi.hoisted(() => ({ pool: undefined as pg.Pool | undefined, schema: "", base: "" }));
@@ -39,6 +39,7 @@ if (!database) throw new Error("Set RUNTIME_TEST_DATABASE_URL to a disposable Po
 let server: Server | undefined;
 let contentRoot: string;
 const resourceIds = new Set<string>();
+const fakeStorage = createFakeJavaProductStorage();
 const ownerWrites: { path: string; body: unknown }[] = [];
 const panelId = "panel-knowledge-m7";
 const knowledgeType = { kind: "object", objectType: BUSINESS_KNOWLEDGE } as const;
@@ -140,7 +141,13 @@ const knowledgeOwnerRead = (allLabel: string): PanelFixtureRead => ({ type, name
     if (parameters.search == null || parameters.search === "evening missing") return ownerRow(key, "Pending review");
     throw new Error(`Unexpected record fixture inputs: ${JSON.stringify(parameters)}`);
   }
-  if (name === "approvalStatuses") return (parameters.ids as string[]).map(id => entries[id]?.status ?? null);
+  if (name === "approvalRefusals") {
+    const [inspection] = parameters.inspections as { name: string; operation: string; ids: string[] }[];
+    expect(inspection).toMatchObject({ name: APPROVE_KNOWLEDGE, operation: APPROVE_KNOWLEDGE });
+    return { [APPROVE_KNOWLEDGE]: inspection.ids.map(id => !entries[id]
+      ? "Business knowledge does not exist or has been deleted."
+      : entries[id].status === 1 ? "This business knowledge entry is already approved." : null) };
+  }
   if (name === "form" || name === "createForm") return {
     ...ownerFormDescription(
       name === "form" ? { kind: "object", primaryKey: String(parameters.primaryKey) } : { kind: "draft" },
@@ -381,6 +388,10 @@ beforeAll(async () => {
   await ensurePanelOperationsSchema(state.pool);
   const app = express();
   app.use(express.json());
+  fakeStorage.mount(app, {
+    token: "fixture-service",
+    onUpsert: (_req, { record }) => { resourceIds.add(record.id); },
+  });
   mountEntryDependencyOwner(app, { token: "fixture-service", entries: domain => domain === "knowledge-domain"
     ? [{ entryId: "app-knowledge/knowledge", roots: { panelIds: [panelId], agentIds: [] } }] : [] });
   mountCurrentProductDecisions(app, {
@@ -415,9 +426,32 @@ beforeAll(async () => {
       },
     });
   });
-  app.post("/admin/getBussinessKnowledge", (req, res) => {
+  const ownerPath = "/internal/panel/business-knowledge";
+  const missing = (id: string) => ({
+    success: false, code: "KNOWLEDGE_UNAVAILABLE", message: `Business knowledge ${id} is not in this domain`,
+  });
+  app.post(ownerPath + "/record", (req, res) => {
     if (req.header("tk") !== "knowledge-reader") { res.sendStatus(403); return; }
-    res.json({ success: true, data: ownerEntries });
+    const entry = entries[req.body.id];
+    res.json(entry ? { success: true, data: { label: entry.knowledgeTitle } } : missing(req.body.id));
+  });
+  app.post(ownerPath + "/inspect-delete", (req, res) => {
+    expect(req.header("tk")).toBe("knowledge-reader");
+    const calls = req.body.calls as { target: { objectType: string; primaryKey: string } }[];
+    const objects = [];
+    for (const { target: { objectType, primaryKey } } of calls) {
+      const entry = entries[primaryKey];
+      if (!entry) { res.json(missing(primaryKey)); return; }
+      objects.push({ target: { objectType, primaryKey }, label: entry.knowledgeTitle });
+    }
+    res.json({ success: true, data: {
+      summary: `This deletes the selected business knowledge (${calls.length} in total).`, objects, total: calls.length,
+    } });
+  });
+  app.post(ownerPath + "/save", (req, res) => {
+    expect(req.header("tk")).toBe("knowledge-reader");
+    ownerWrites.push({ path: ownerPath + "/save", body: req.body });
+    res.json({ success: true, data: {} });
   });
   app.post("/admin/bussinessKnowledge/form", (req, res) => {
     expect(req.header("tk")).toBe("knowledge-reader");
@@ -792,19 +826,20 @@ it("rejects a forged member path, an undeclared operation and an unauthorized ta
   expect(ownerWrites).toEqual([]);
 });
 
-it("saves only the fields the form submitted, so the owner keeps the ones left alone", async () => {
+it("sends the selected target and submitted fields to the save owner", async () => {
+  const call = {
+    target: { kind: "object", objectType: BUSINESS_KNOWLEDGE, primaryKey: "k-2" },
+    input: {
+      values: {
+        knowledgeID: "k-2", knowledgeTitle: "Stale title", knowledgeText: "Returns require a receipt within 30 days",
+        knowledgeTags: [], status: 1,
+      },
+      submittedFields: ["/knowledgeText"],
+    },
+  };
   const prepared = await request("POST", "panel-operations/intents", {
     applicationId: "app-knowledge", useId: "knowledge", operationId: "form.save",
-    call: {
-      target: { kind: "object", objectType: BUSINESS_KNOWLEDGE, primaryKey: "k-2" },
-      input: {
-        values: {
-          knowledgeID: "k-2", knowledgeTitle: "Stale title", knowledgeText: "Returns require a receipt within 30 days",
-          knowledgeTags: [], status: 1,
-        },
-        submittedFields: ["/knowledgeText"],
-      },
-    },
+    call,
   });
   expect(prepared.status, await prepared.clone().text()).toBe(200);
   const { intentId } = await prepared.json();
@@ -812,7 +847,7 @@ it("saves only the fields the form submitted, so the owner keeps the ones left a
   expect(dispatched.status).toBe(200);
   expect(await dispatched.json()).toMatchObject({ kind: "dispatched", outcome: { kind: "success" } });
   expect(ownerWrites).toEqual([
-    { path: "/admin/editBussinessKnowledge", body: { knowledgeID: "k-2", knowledgeText: "Returns require a receipt within 30 days" } },
+    { path: "/internal/panel/business-knowledge/save", body: call },
   ]);
   ownerWrites.length = 0;
 });
@@ -881,9 +916,7 @@ it("checks the operation target at registration and when preparing a button", as
   expect(batch.status, await batch.text()).toBe(200);
 
   // A published definition may predate the registration check.
-  await state.pool!.query(`UPDATE "${state.schema}".product_panels SET definition=$1 WHERE id=$2`, [
-    JSON.stringify(unboundPanel), panelId,
-  ]);
+  fakeStorage.updateRaw("knowledge-domain", "PANEL", panelId, () => ({ definition: unboundPanel }));
   const wrongTarget = await request("POST", "panel-operations/intents", intent);
   expect(wrongTarget.status).toBe(422);
   expect(await wrongTarget.json()).toMatchObject({ error: {

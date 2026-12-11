@@ -1,0 +1,884 @@
+import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import {
+  appIcon,
+  jsonValuesEqual,
+  mountPanel,
+  panelAddress,
+  usePanelContext,
+  usePanelFormDraft,
+  usePanelOperation,
+  usePanelOutput,
+  valueAt,
+} from "@ontomato/sdk/panel";
+
+const DEFAULT_CATALOG_PATH = "/ontology/agents";
+const DEFAULT_CHAT_PATH = "/agents/chat";
+
+function resolvePanelPath(configured, fallback) {
+  return typeof configured === "string" && configured.startsWith("/") ? configured : fallback;
+}
+
+const LIGHT_AVATAR_COLORS = [
+  "#F1EFFF",
+  "#EEF7FF",
+  "#EFFFF8",
+  "#F4F7FE",
+  "#FFF4FB",
+  "#FFF6ED",
+];
+
+const DARK_AVATAR_COLORS = [
+  "#2c2850",
+  "#1d3047",
+  "#173b35",
+  "#252a42",
+  "#40223b",
+  "#42331d",
+];
+
+const AVATAR_ICON_KEYS = [
+  "Brain",
+  "Sparkles",
+  "Activity",
+  "BarChart3",
+  "TrendingUp",
+  "Target",
+  "Database",
+  "Wallet",
+  "Users",
+  "Settings",
+  "MessageSquare",
+];
+
+const AVATAR_APP_ICON_KEYS = {
+  Sparkles: "sparkles",
+  Activity: "activity",
+  BarChart3: "chart-column",
+  Database: "database",
+  Wallet: "wallet",
+  Users: "users",
+  Settings: "settings",
+  MessageSquare: "message-square",
+};
+
+const DEFAULT_AVATAR = { key: "Brain", color: LIGHT_AVATAR_COLORS[0] };
+
+const SECTION_KEYS = ["basics", "model", "prompt", "capabilities", "data", "sharing"];
+const OWNER_SECTION_BY_KEY = {
+  basics: "basics",
+  model: "model",
+  prompt: "prompt",
+  capabilities: "capabilities",
+  data: "data",
+  sharing: "execution",
+};
+
+function parseAgentAvatar(icon) {
+  if (typeof icon !== "string" || !icon.trim()) return DEFAULT_AVATAR;
+  try {
+    const parsed = JSON.parse(icon);
+    if (parsed && typeof parsed.key === "string" && typeof parsed.color === "string") {
+      return { key: parsed.key, color: parsed.color };
+    }
+  } catch {
+    // Fall back to the default avatar when an icon token is absent or malformed.
+  }
+  return DEFAULT_AVATAR;
+}
+
+function avatarColorIndex(color) {
+  return Math.max(0, LIGHT_AVATAR_COLORS.indexOf(color), DARK_AVATAR_COLORS.indexOf(color));
+}
+
+function storedAgentAvatar(key, colorIndex) {
+  const safeIndex = colorIndex >= 0 && colorIndex < LIGHT_AVATAR_COLORS.length ? colorIndex : 0;
+  return JSON.stringify({ key, color: LIGHT_AVATAR_COLORS[safeIndex] });
+}
+
+function runtimeSkillKey(skill) {
+  if (!skill || typeof skill !== "object" || !skill.namespace || typeof skill.name !== "string") return "";
+  const ns = skill.namespace;
+  return JSON.stringify([ns.kind, ns.kind === "provider" ? ns.provider : ns.domainId, skill.name]);
+}
+
+function runtimeSkillFromKey(key) {
+  if (typeof key !== "string") return null;
+  try {
+    const parsed = JSON.parse(key);
+    if (!Array.isArray(parsed) || parsed.length !== 3) return null;
+    const [kind, source, name] = parsed;
+    if (typeof source !== "string" || typeof name !== "string") return null;
+    if (kind === "provider") return { namespace: { kind, provider: source }, name };
+    if (kind === "domain") return { namespace: { kind, domainId: source }, name };
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function avatarAppIconByKey(key) {
+  const mapped = AVATAR_APP_ICON_KEYS[key];
+  return mapped ? appIcon(mapped) : null;
+}
+
+function avatarSvgKeyByKey(key) {
+  if (key === "TrendingUp" || key === "Target") return key;
+  return "Brain";
+}
+
+const AvatarGlyph = {
+  name: "AgentDetailAvatarGlyph",
+  props: {
+    iconKey: { type: String, required: true },
+    size: { type: Number, default: 18 },
+  },
+  setup(props) {
+    return () => {
+      const appGlyph = avatarAppIconByKey(props.iconKey);
+      if (appGlyph) return h(appGlyph, { size: props.size, "aria-hidden": "true" });
+      const attrs = {
+        viewBox: "0 0 24 24",
+        width: props.size,
+        height: props.size,
+        fill: "none",
+        stroke: "currentColor",
+        "stroke-width": 2,
+        "stroke-linecap": "round",
+        "stroke-linejoin": "round",
+        "aria-hidden": "true",
+      };
+      const key = avatarSvgKeyByKey(props.iconKey);
+      if (key === "TrendingUp") {
+        return h("svg", attrs, [
+          h("path", { d: "M16 7h6v6" }),
+          h("path", { d: "m22 7-8.5 8.5-5-5L2 17" }),
+        ]);
+      }
+      if (key === "Target") {
+        return h("svg", attrs, [
+          h("circle", { cx: 12, cy: 12, r: 10 }),
+          h("circle", { cx: 12, cy: 12, r: 6 }),
+          h("circle", { cx: 12, cy: 12, r: 2 }),
+        ]);
+      }
+      return h("svg", attrs, [
+        h("path", { d: "M12 18V5" }),
+        h("path", { d: "M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4" }),
+        h("path", { d: "M17.598 6.5A3 3 0 1 0 12 5a3 3 0 1 0-5.598 1.5" }),
+        h("path", { d: "M17.997 5.125a4 4 0 0 1 2.526 5.77" }),
+        h("path", { d: "M18 18a4 4 0 0 0 2-7.464" }),
+        h("path", { d: "M19.967 17.483A4 4 0 1 1 12 18a4 4 0 1 1-7.967-.517" }),
+        h("path", { d: "M6 18a4 4 0 0 1-2-7.464" }),
+        h("path", { d: "M6.003 5.125a4 4 0 0 0-2.526 5.77" }),
+      ]);
+    };
+  },
+};
+
+/*
+ * Agent detail panel: full-width edit-on-open view for one platform:AgentDefinition.
+ * - Opens via ?selected=<id> from either /ontology/agents/detail or /agents/settings/detail.
+ * - Shows the owner's form as six left-navigated screens, keeps the header avatar and title synced
+ *   with the live draft, and delegates Save/Discard to the page header's draft controls.
+ * - The prompt editor grows with its content up to 420px and its preview replaces it in place;
+ *   skills and external tools use selected tables plus the shared PickerDialog backed by owner reads.
+ * - Readers with `view` only see read-only fields. Editors with grant access manage audience,
+ *   policy access, and the unattended execution identity on the sharing screen.
+ */
+await mountPanel({
+  setup() {
+    const panel = usePanelContext();
+    const { instance, navigate, navigateBack, notify, t } = panel;
+    const state = instance.state;
+    const values = state.values;
+
+    const catalogPath = computed(() => resolvePanelPath(values.value.catalogPath, DEFAULT_CATALOG_PATH));
+    const chatPath = computed(() => resolvePanelPath(values.value.chatPath, DEFAULT_CHAT_PATH));
+
+    const selected = computed(() => values.value.selected ?? null);
+    const creating = computed(() => values.value.creating === true && !selected.value);
+    const formSlot = computed(() => creating.value ? "createForm" : "form");
+    const selectedKey = computed(() => selected.value?.primaryKey ?? "");
+    // The skill catalogue reads name the agent being edited, or `draft` while a new one is created.
+    watch(selectedKey, (key) => state.set("skillTarget", key || "draft"), { immediate: true });
+
+    const activeSection = computed({
+      get: () => {
+        const raw = values.value.tab;
+        if (SECTION_KEYS.includes(raw) && (!creating.value || raw !== "sharing")) return raw;
+        return "basics";
+      },
+      set: (next) => state.set("tab", SECTION_KEYS.includes(next) ? next : "basics"),
+    });
+    const screenRef = ref(null);
+    watch(activeSection, async () => {
+      await nextTick();
+      if (screenRef.value) screenRef.value.scrollTop = 0;
+    });
+    const sections = computed(() => SECTION_KEYS.filter(key => !creating.value || key !== "sharing").map((key) => ({
+      key,
+      label: t(`section.${key}`),
+    })));
+    const activeSectionLabel = computed(() => t(`section.${activeSection.value}`));
+    const activeSectionHint = computed(() =>
+      activeSection.value === "sharing" && agentCategory.value === "system"
+        ? t("sectionHint.sharingSystem")
+        : t(`sectionHint.${activeSection.value}`),
+    );
+    const enabledStatusOptions = computed(() => [
+      { value: "enabled", label: t("form.statusEnabled") },
+      { value: "disabled", label: t("form.statusDisabled") },
+    ]);
+
+    const isDark = ref(
+      typeof document !== "undefined" && document.documentElement.classList.contains("dark"),
+    );
+    let themeObserver = null;
+    onMounted(() => {
+      if (typeof document === "undefined" || typeof MutationObserver === "undefined") return;
+      const sync = () => {
+        isDark.value = document.documentElement.classList.contains("dark");
+      };
+      sync();
+      themeObserver = new MutationObserver(sync);
+      themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    });
+    onBeforeUnmount(() => {
+      themeObserver?.disconnect();
+      themeObserver = null;
+    });
+
+    // Read-only projection outputs published by the selected agent header and form.
+    const headerStatus = usePanelOutput("header", "status");
+    const headerError = usePanelOutput("header", "errorMessage");
+    const agentCategory = usePanelOutput("header", "category");
+    const canEditOutput = usePanelOutput("header", "canEdit");
+    const canViewPermissionsOutput = usePanelOutput("header", "canViewPermissions");
+    const editFormDraftOutput = usePanelOutput("form", "draft");
+    const createFormDraftOutput = usePanelOutput("createForm", "draft");
+    const formDraftOutput = computed(() => creating.value ? createFormDraftOutput.value : editFormDraftOutput.value);
+
+    const recordStatus = computed(() => {
+      if (!selectedKey.value) return "empty";
+      return headerStatus.value ?? "loading";
+    });
+    const detailReady = computed(() => creating.value || (Boolean(selectedKey.value) && recordStatus.value === "ready"));
+    const canEdit = computed(() => creating.value || canEditOutput.value === true);
+    const canViewPermissions = computed(() => canViewPermissionsOutput.value === true);
+
+    const recordErrorText = computed(() => {
+      const message = typeof headerError.value === "string" ? headerError.value.trim() : "";
+      return message || t("detail.loadError");
+    });
+
+    const detailDraft = usePanelFormDraft(formSlot, {
+      when: () => detailReady.value && canEdit.value,
+    });
+
+    const formHandle = computed(() => instance.forms.handle(formSlot.value) ?? null);
+    const dirtyItems = computed(() => {
+      const handle = formHandle.value;
+      if (!handle) return [];
+      return [...handle.dirtyFields.value].map((path) => {
+        const field = handle.fields.value.find((item) => item.path === path || path.startsWith(`${item.path}/`));
+        const ownerSection = field?.section;
+        const section = Object.entries(OWNER_SECTION_BY_KEY).find(([, owner]) => owner === ownerSection)?.[0] ?? "basics";
+        return { path, section, label: field?.label ?? path.replace(/^\//, "") };
+      });
+    });
+    const dirtySectionKeys = computed(() => [...new Set(dirtyItems.value.map((item) => item.section))]);
+
+    const activeSectionFields = computed(() => {
+      const handle = formHandle.value;
+      if (!handle) return [];
+      const ownerSection = OWNER_SECTION_BY_KEY[activeSection.value];
+      return handle.fields.value.filter((field) => field.section === ownerSection);
+    });
+    const activeSectionDefaultFields = computed(() =>
+      activeSectionFields.value.filter((field) => field.defaultValue !== undefined && !field.readOnly),
+    );
+    const activeSectionHasDefaults = computed(() => activeSectionDefaultFields.value.length > 0);
+    const activeSectionAtDefaults = computed(() => {
+      const values = formHandle.value?.values.value ?? null;
+      return activeSectionDefaultFields.value.length > 0
+        && activeSectionDefaultFields.value.every((field) => jsonValuesEqual(valueAt(values, field.path), field.defaultValue));
+    });
+
+    function resetActiveSectionDefaults() {
+      const handle = formHandle.value;
+      if (!handle) return;
+      for (const field of activeSectionDefaultFields.value) {
+        handle.set(field.path, JSON.parse(JSON.stringify(field.defaultValue)));
+      }
+    }
+
+    const hasMemberContext = typeof instance.memberContext === "function";
+    const headerRecordRef = shallowRef(null);
+    const skillsMemberRef = shallowRef(null);
+    const skillOptionsRef = shallowRef(null);
+    const resolvedHeldSkills = shallowRef([]);
+    const toolsMemberRef = shallowRef(null);
+    const toolOptionsRef = shallowRef(null);
+    const resolvedHeldTools = shallowRef([]);
+    const delegationOptionsRef = shallowRef(null);
+    const delegationPickerOptionsRef = shallowRef(null);
+
+    if (hasMemberContext) {
+      let active = true;
+      onBeforeUnmount(() => {
+        active = false;
+      });
+      void instance.memberContext("header").then((member) => {
+        if (!active) return;
+        headerRecordRef.value = member.data.use("record");
+      }).catch(() => undefined);
+      void instance.memberContext("skills").then((member) => {
+        if (!active) return;
+        skillsMemberRef.value = member;
+        skillOptionsRef.value = member.data.use("options");
+      }).catch(() => undefined);
+      void instance.memberContext("tools").then((member) => {
+        if (!active) return;
+        toolsMemberRef.value = member;
+        toolOptionsRef.value = member.data.use("options");
+      }).catch(() => undefined);
+      void instance.memberContext("delegationTargets").then((member) => {
+        if (!active) return;
+        delegationOptionsRef.value = member.data.use("rows");
+      }).catch(() => undefined);
+      void instance.memberContext("delegationPicker").then((member) => {
+        if (!active) return;
+        delegationPickerOptionsRef.value = member.data.use("rows");
+      }).catch(() => undefined);
+    }
+
+    const liveDraftValues = computed(() => {
+      const handle = instance.forms.handle(formSlot.value);
+      const current = handle?.values.value ?? formDraftOutput.value;
+      return current && typeof current === "object" && !Array.isArray(current) ? current : null;
+    });
+
+    const savedHeaderIcon = computed(() => {
+      const current = headerRecordRef.value?.value;
+      if (current?.status !== "ready") return null;
+      const icon = current.value?.fields?.icon;
+      return typeof icon === "string" && icon.trim() ? icon : null;
+    });
+
+    const liveIcon = computed(() => {
+      const draft = liveDraftValues.value;
+      if (draft && Object.hasOwn(draft, "icon")) {
+        return typeof draft.icon === "string" ? draft.icon : null;
+      }
+      return savedHeaderIcon.value;
+    });
+
+    const liveTitle = computed(() => {
+      if (!detailReady.value) return undefined;
+      const draftName = typeof liveDraftValues.value?.name === "string" ? liveDraftValues.value.name.trim() : "";
+      return draftName || undefined;
+    });
+
+    // Data scope mode and its ObjectList synchronization. The form remains the only owner of `/classNames`.
+    const classScopeMode = ref("graph");
+    const classScopeModeOptions = computed(() => [
+      { value: "graph", label: t("scope.modeGraph") },
+      { value: "list", label: t("scope.modeList") },
+    ]);
+
+    // Prompt preview toggle (resets when switching agents).
+    const promptPreview = ref(false);
+    watch(selectedKey, () => {
+      promptPreview.value = false;
+      classScopeMode.value = "graph";
+    });
+
+    // Avatar & color helpers for both the live header avatar and the split-labeled /icon field.
+    const avatarSwatches = computed(() => (isDark.value ? DARK_AVATAR_COLORS : LIGHT_AVATAR_COLORS));
+
+    function avatarStyle(icon) {
+      const idx = avatarColorIndex(parseAgentAvatar(icon).color);
+      return { background: isDark.value ? DARK_AVATAR_COLORS[idx] : LIGHT_AVATAR_COLORS[idx] };
+    }
+
+    function avatarKeyOf(icon) {
+      return parseAgentAvatar(icon).key;
+    }
+
+    function avatarSwatchIndexOf(icon) {
+      return avatarColorIndex(parseAgentAvatar(icon).color);
+    }
+
+    function selectAvatarKey(currentIcon, key, set) {
+      const current = parseAgentAvatar(currentIcon);
+      set(storedAgentAvatar(key, avatarColorIndex(current.color)));
+    }
+
+    function selectAvatarColor(currentIcon, swatchIndex, set) {
+      const current = parseAgentAvatar(currentIcon);
+      set(storedAgentAvatar(current.key, swatchIndex));
+    }
+
+    function selectedClassNames(value) {
+      return Array.isArray(value) ? value.filter((name) => typeof name === "string") : [];
+    }
+
+    function removeClassName(value, name, set) {
+      set(selectedClassNames(value).filter((item) => item !== name));
+    }
+
+    function clearClassNames(set) {
+      set([]);
+    }
+
+    function classRefsFromNames(names) {
+      return names.map((name) => ({ className: "platform:ObjectType", primaryKey: name }));
+    }
+
+    function classNamesOfRefs(refs) {
+      return Array.isArray(refs)
+        ? refs.flatMap((ref) => (ref && typeof ref.primaryKey === "string" ? [ref.primaryKey] : []))
+        : [];
+    }
+
+    function sameStringList(left, right) {
+      return left.length === right.length && left.every((item, index) => item === right[index]);
+    }
+
+    watch(
+      () => JSON.stringify(selectedClassNames(liveDraftValues.value?.classNames)),
+      () => {
+        const names = selectedClassNames(liveDraftValues.value?.classNames);
+        if (!sameStringList(names, classNamesOfRefs(values.value.classChecked))) {
+          state.set("classChecked", classRefsFromNames(names));
+        }
+      },
+      { immediate: true },
+    );
+
+    watch(
+      () => values.value.classChecked,
+      (refs) => {
+        const handle = instance.forms.handle(formSlot.value);
+        if (!handle) return;
+        const names = classNamesOfRefs(refs);
+        const current = selectedClassNames(handle.values.value.classNames);
+        if (sameStringList(names, current)) return;
+        const classField = handle.fields.value.find((field) => field.path === "/classNames");
+        if (!canEdit.value || classField?.readOnly) {
+          state.set("classChecked", classRefsFromNames(current));
+          return;
+        }
+        handle.set("/classNames", names);
+      },
+    );
+
+    // Capability tables and shared picker dialogs. The owner form remains the only writer of both fields.
+    const heldSkillRefs = computed(() => {
+      const raw = liveDraftValues.value?.skills;
+      return Array.isArray(raw) ? raw : [];
+    });
+
+    let skillResolveSeq = 0;
+    watch(
+      [skillsMemberRef, selectedKey, () => JSON.stringify(heldSkillRefs.value)],
+      ([member]) => {
+        const seq = ++skillResolveSeq;
+        const held = heldSkillRefs.value;
+        if (!member || held.length === 0) {
+          resolvedHeldSkills.value = [];
+          return;
+        }
+        void member.data.read("selected", { values: [...held] }).then((result) => {
+          if (seq !== skillResolveSeq) return;
+          if (result.status === "ready" && Array.isArray(result.value?.options)) {
+            resolvedHeldSkills.value = result.value.options;
+          }
+        }).catch(() => undefined);
+      },
+      { immediate: true },
+    );
+
+    const skillOptionsState = computed(() => skillOptionsRef.value?.value ?? null);
+    const skillsLoading = computed(() => !skillOptionsState.value || skillOptionsState.value.status === "loading");
+    const skillsError = computed(() => {
+      const current = skillOptionsState.value;
+      if (!current || (current.status !== "error" && current.status !== "forbidden")) return "";
+      const message = typeof current.message === "string" ? current.message.trim() : "";
+      return message || t("skills.loadError");
+    });
+    const skillCatalogOptions = computed(() => {
+      const current = skillOptionsState.value;
+      return current?.status === "ready" && Array.isArray(current.value?.options)
+        ? current.value.options
+        : [];
+    });
+    const skillDiagnostics = computed(() => {
+      const current = skillOptionsState.value;
+      return current?.status === "ready" && Array.isArray(current.value?.diagnostics)
+        ? current.value.diagnostics
+        : [];
+    });
+    const skillOptionsByKey = computed(() => {
+      const byKey = new Map();
+      for (const option of skillCatalogOptions.value) byKey.set(option.primaryKey, option);
+      for (const option of resolvedHeldSkills.value) byKey.set(option.primaryKey, option);
+      return byKey;
+    });
+
+    function selectedSkillKeys(currentValue) {
+      return (Array.isArray(currentValue) ? currentValue : [])
+        .map((skill) => runtimeSkillKey(skill))
+        .filter(Boolean);
+    }
+
+    function selectedSkillRows(currentValue) {
+      return (Array.isArray(currentValue) ? currentValue : []).flatMap((skill) => {
+        const key = runtimeSkillKey(skill);
+        if (!key) return [];
+        const option = skillOptionsByKey.value.get(key);
+        return [{
+          key,
+          label: option?.label || skill.name || key,
+          description: option?.description || "",
+          unavailable: option?.unavailable ?? null,
+          preload: skill.preload === true,
+        }];
+      });
+    }
+
+    function removeSkill(currentValue, key, set) {
+      set((Array.isArray(currentValue) ? currentValue : []).filter((skill) => runtimeSkillKey(skill) !== key));
+    }
+
+    function setSkillPreload(currentValue, key, preload, set) {
+      set((Array.isArray(currentValue) ? currentValue : []).map((skill) => {
+        if (runtimeSkillKey(skill) !== key) return skill;
+        const next = { ...skill };
+        if (preload) next.preload = true;
+        else delete next.preload;
+        return next;
+      }));
+    }
+
+    function openSkillPicker(currentValue) {
+      state.setState({
+        skillPickerSelected: selectedSkillKeys(currentValue),
+        skillPickerOpen: true,
+      });
+    }
+
+    function onSkillPickerConfirm(keys) {
+      const handle = formHandle.value;
+      if (!handle) return;
+      const byKey = skillOptionsByKey.value;
+      const next = [];
+      for (const key of Array.isArray(keys) ? keys : []) {
+        const option = byKey.get(key);
+        const value = option?.value ?? runtimeSkillFromKey(key);
+        if (value) next.push(value);
+      }
+      handle.set("/skills", next);
+    }
+
+    const heldToolIds = computed(() => {
+      const raw = liveDraftValues.value?.enabledMcpServiceIds;
+      return Array.isArray(raw) ? raw.filter((id) => typeof id === "string") : [];
+    });
+
+    let toolResolveSeq = 0;
+    watch(
+      [toolsMemberRef, selectedKey, () => JSON.stringify(heldToolIds.value)],
+      ([member]) => {
+        const seq = ++toolResolveSeq;
+        const held = heldToolIds.value;
+        if (!member || held.length === 0) {
+          resolvedHeldTools.value = [];
+          return;
+        }
+        void member.data.read("selected", { values: [...held] }).then((result) => {
+          if (seq !== toolResolveSeq) return;
+          if (result.status === "ready" && Array.isArray(result.value?.options)) {
+            resolvedHeldTools.value = result.value.options;
+          }
+        }).catch(() => undefined);
+      },
+      { immediate: true },
+    );
+
+    const toolOptionsState = computed(() => toolOptionsRef.value?.value ?? null);
+    const toolsLoading = computed(() => !toolOptionsState.value || toolOptionsState.value.status === "loading");
+    const toolsError = computed(() => {
+      const current = toolOptionsState.value;
+      if (!current || (current.status !== "error" && current.status !== "forbidden")) return "";
+      const message = typeof current.message === "string" ? current.message.trim() : "";
+      return message || t("tools.loadError");
+    });
+    const toolOptionsByKey = computed(() => {
+      const byKey = new Map();
+      const catalog = toolOptionsState.value;
+      if (catalog?.status === "ready" && Array.isArray(catalog.value?.options)) {
+        for (const option of catalog.value.options) byKey.set(option.primaryKey, option);
+      }
+      for (const option of resolvedHeldTools.value) byKey.set(option.primaryKey, option);
+      return byKey;
+    });
+
+    function selectedToolIds(currentValue) {
+      return Array.isArray(currentValue) ? currentValue.filter((id) => typeof id === "string") : [];
+    }
+
+    function selectedToolRows(currentValue) {
+      return selectedToolIds(currentValue).map((id) => {
+        const option = toolOptionsByKey.value.get(id);
+        return {
+          key: id,
+          label: option?.label || id,
+          description: option?.description || "",
+          unavailable: option?.unavailable ?? null,
+        };
+      });
+    }
+
+    function removeTool(currentValue, key, set) {
+      set(selectedToolIds(currentValue).filter((id) => id !== key));
+    }
+
+    function openToolPicker(currentValue) {
+      state.setState({
+        toolPickerSelected: selectedToolIds(currentValue),
+        toolPickerOpen: true,
+      });
+    }
+
+    function onToolPickerConfirm(keys) {
+      const handle = formHandle.value;
+      if (!handle) return;
+      handle.set("/enabledMcpServiceIds", (Array.isArray(keys) ? keys : []).filter((key) => typeof key === "string"));
+    }
+
+
+    // Delegation targets use owner-projected provider references on the management catalogue rows.
+    const delegationKey = (ref) => ref && typeof ref.providerId === "string" && typeof ref.agentId === "string"
+      ? JSON.stringify({ providerId: ref.providerId, agentId: ref.agentId })
+      : "";
+    const delegationRefs = (value) => (Array.isArray(value) ? value : []).flatMap((ref) => {
+      const key = delegationKey(ref);
+      return key ? [{ providerId: ref.providerId, agentId: ref.agentId }] : [];
+    });
+    const delegationOptionsState = computed(() => delegationOptionsRef.value?.value ?? null);
+    const delegationPickerOptionsState = computed(() => delegationPickerOptionsRef.value?.value ?? null);
+    const readRowsFromState = (current) => {
+      if (current?.status !== "ready") return [];
+      if (Array.isArray(current.value)) return current.value;
+      return Array.isArray(current.value?.rows) ? current.value.rows : [];
+    };
+    const delegationRows = computed(() => {
+      const merged = new Map();
+      for (const row of [...readRowsFromState(delegationOptionsState.value), ...readRowsFromState(delegationPickerOptionsState.value)]) {
+        if (row && typeof row.primaryKey === "string" && !merged.has(row.primaryKey)) merged.set(row.primaryKey, row);
+      }
+      return [...merged.values()];
+    });
+    const delegationLoading = computed(() => !delegationOptionsState.value || delegationOptionsState.value.status === "loading");
+    const delegationError = computed(() => {
+      const current = delegationOptionsState.value;
+      if (!current || (current.status !== "error" && current.status !== "forbidden")) return "";
+      const message = typeof current.message === "string" ? current.message.trim() : "";
+      return message || t("delegation.loadError");
+    });
+    const delegationRefFromRow = (row) => {
+      const fields = row?.fields ?? {};
+      return typeof fields.delegationProviderId === "string" && typeof fields.delegationAgentId === "string"
+        ? { providerId: fields.delegationProviderId, agentId: fields.delegationAgentId }
+        : null;
+    };
+    const delegationRowsByKey = computed(() => {
+      const byKey = new Map();
+      for (const row of delegationRows.value) {
+        const ref = delegationRefFromRow(row);
+        if (ref) byKey.set(delegationKey(ref), row);
+      }
+      return byKey;
+    });
+    const delegationCatalogReady = computed(() => delegationOptionsState.value?.status === "ready");
+    const delegationRowsByPrimaryKey = computed(() => new Map(delegationRows.value.map((row) => [row.primaryKey, row])));
+    const delegationModeOptions = computed(() => [
+      { value: "unlimited", label: t("delegation.modeUnlimited") },
+      { value: "restricted", label: t("delegation.modeRestricted") },
+    ]);
+    const delegationModeValue = (value) => value === null || value === undefined ? "unlimited" : "restricted";
+    function setDelegationMode(currentValue, mode, set) {
+      if (mode === "unlimited") set(null);
+      else if (!Array.isArray(currentValue)) set([]);
+    }
+    function selectedDelegationRows(currentValue) {
+      return delegationRefs(currentValue).map((ref) => {
+        const key = delegationKey(ref);
+        const row = delegationRowsByKey.value.get(key);
+        const fields = row?.fields ?? {};
+        return {
+          key,
+          label: row?.label || ref.agentId,
+          provider: ref.providerId,
+          description: [fields.applicationName, fields.description].filter((part) => typeof part === "string" && part.length > 0).join(" · "),
+          missing: !row && delegationCatalogReady.value,
+          disabled: fields.enabledValue === false,
+        };
+      });
+    }
+    function removeDelegationTarget(currentValue, key, set) {
+      set(delegationRefs(currentValue).filter((ref) => delegationKey(ref) !== key));
+    }
+    function openDelegationPicker(currentValue) {
+      state.setState({
+        delegationPickerSelected: delegationRefs(currentValue).map((ref) =>
+          delegationRowsByKey.value.get(delegationKey(ref))?.primaryKey ?? ref.agentId),
+        delegationPickerOpen: true,
+      });
+    }
+    function onDelegationPickerConfirm(keys) {
+      const handle = formHandle.value;
+      if (!handle) return;
+      const heldByAgentId = new Map(delegationRefs(handle.values.value?.delegationTargets).map((ref) => [ref.agentId, ref]));
+      handle.set("/delegationTargets", (Array.isArray(keys) ? keys : []).flatMap((key) => {
+        const row = delegationRowsByPrimaryKey.value.get(key);
+        const ref = row ? delegationRefFromRow(row) : undefined;
+        if (ref) return [ref];
+        const held = heldByAgentId.get(key);
+        return held ? [held] : [];
+      }));
+    }
+
+    function settledOutcome(receipt) {
+      if (!receipt || receipt.decision !== "confirm") return null;
+      return receipt.response?.kind === "dispatched" ? receipt.response.outcome ?? null : null;
+    }
+
+    async function onRemoveSettled(receipt) {
+      const outcome = settledOutcome(receipt);
+      if (!outcome) return;
+      if (outcome.kind !== "success") {
+        if (outcome.message) {
+          notify({ kind: "error", text: outcome.message });
+        }
+        return;
+      }
+      notify({ kind: "success", text: outcome.message || t("detail.deleted") });
+      if (selectedKey.value) state.set("selected", null);
+      await nextTick();
+      void navigate(catalogPath.value).catch(() => undefined);
+    }
+
+    const removeOp = usePanelOperation("remove", "delete", {
+      available: () => detailReady.value && !creating.value,
+      onSettled: onRemoveSettled,
+    });
+    const deleteDescriptor = computed(() =>
+      removeOp.state.value.status === "ready" ? removeOp.state.value.value?.delete ?? null : null,
+    );
+    const canRunDelete = computed(() =>
+      !creating.value && detailReady.value && Boolean(deleteDescriptor.value) && !deleteDescriptor.value.unavailable,
+    );
+
+    function onMoreCommand(command) {
+      if (command === "delete") void removeOp.run().catch(() => undefined);
+    }
+
+    async function openChat() {
+      if (!selectedKey.value) return;
+      if (detailDraft.value?.dirty) {
+        notify({ kind: "warning", text: t("action.saveBeforeChat") });
+        return;
+      }
+      await navigate(panelAddress(chatPath.value, { agentId: selectedKey.value })).catch(() => undefined);
+    }
+
+    function goBack() {
+      void navigateBack(catalogPath.value);
+    }
+
+    function retry() {
+      instance.refreshObjects();
+    }
+
+    function onSaved(saved) {
+      if (creating.value && saved?.primaryKey) {
+        void navigate(panelAddress(resolvePanelPath(values.value.catalogPath, DEFAULT_CATALOG_PATH) + "/detail", {
+          selected: saved.primaryKey,
+        })).catch(() => undefined);
+        return;
+      }
+      notify({ kind: "success", text: t("detail.saved") });
+    }
+
+    return {
+      t,
+      selectedKey,
+      creating,
+      formSlot,
+      agentCategory,
+      canEdit,
+      canViewPermissions,
+      recordStatus,
+      detailReady,
+      recordErrorText,
+      detailDraft,
+      screenRef,
+      sections,
+      activeSection,
+      activeSectionLabel,
+      activeSectionHint,
+      enabledStatusOptions,
+      dirtySectionKeys,
+      activeSectionHasDefaults,
+      activeSectionAtDefaults,
+      resetActiveSectionDefaults,
+      liveIcon,
+      liveTitle,
+      promptPreview,
+      classScopeMode,
+      classScopeModeOptions,
+      selectedClassNames,
+      removeClassName,
+      clearClassNames,
+      avatarIconKeys: AVATAR_ICON_KEYS,
+      avatarSwatches,
+      avatarStyle,
+      avatarKeyOf,
+      avatarSwatchIndexOf,
+      avatarGlyph: AvatarGlyph,
+      selectAvatarKey,
+      selectAvatarColor,
+      skillsLoading,
+      skillsError,
+      skillDiagnostics,
+      selectedSkillRows,
+      removeSkill,
+      setSkillPreload,
+      openSkillPicker,
+      onSkillPickerConfirm,
+      toolsLoading,
+      toolsError,
+      selectedToolRows,
+      removeTool,
+      openToolPicker,
+      onToolPickerConfirm,
+      delegationLoading,
+      delegationError,
+      delegationModeOptions,
+      delegationModeValue,
+      setDelegationMode,
+      selectedDelegationRows,
+      removeDelegationTarget,
+      openDelegationPicker,
+      onDelegationPickerConfirm,
+      canRunDelete,
+      goBack,
+      openChat,
+      onMoreCommand,
+      retry,
+      onSaved,
+    };
+  },
+});

@@ -14,7 +14,7 @@ const verbs: ReadonlyMap<string, ProductGraph["edges"][number]["relation"]> = ne
 export function appendProductGraphAuthorization(
   graph: ProductGraph,
   editableTargets: readonly EditableGraphTarget[],
-  facts: Pick<AuthorizationGraphFacts, "entries" | "policyGrants" | "rolePolicies">,
+  facts: Pick<AuthorizationGraphFacts, "entries" | "policyGrants" | "rolePolicies"> & Partial<Pick<AuthorizationGraphFacts, "domainPolicyId" | "domainWideLabel" | "policyNames" | "roleNames">>,
   locale?: string,
 ) {
   if (!editableTargets.length) return;
@@ -24,12 +24,30 @@ export function appendProductGraphAuthorization(
   const edges = new Map(graph.edges.map(edge => [JSON.stringify([edge.source, edge.target, edge.relation]), edge]));
   const policies = new Set<string>();
 
-  function addEdge(source: string, target: string, relation: ProductGraph["edges"][number]["relation"], storage: ProductGraph["edges"][number]["storage"]) {
+  function addEdge(
+    source: string,
+    target: string,
+    relation: ProductGraph["edges"][number]["relation"],
+    storage: ProductGraph["edges"][number]["storage"],
+  ) {
     edges.set(JSON.stringify([source, target, relation]), { source, target, relation, storage });
+  }
+  function addAuthorizationEdge(
+    source: string,
+    target: string,
+    relation: ProductGraph["edges"][number]["relation"],
+    label: string,
+  ) {
+    edges.set(JSON.stringify([source, target, relation]), { source, target, relation, storage: "governance", label });
   }
   function addNode(node: ProductGraph["nodes"][number]) {
     if (!nodes.has(node.id)) nodes.set(node.id, node);
   }
+  const policyLabel = (policyId: string) =>
+    policyId === facts.domainPolicyId
+      ? (facts.domainWideLabel ?? facts.policyNames?.[policyId] ?? policyId)
+      : (facts.policyNames?.[policyId] ?? policyId);
+  const roleLabel = (roleId: string) => facts.roleNames?.[roleId] ?? roleId;
 
   for (const grant of facts.policyGrants) {
     const relation = verbs.get(grant.verb);
@@ -48,14 +66,14 @@ export function appendProductGraphAuthorization(
     }
     if (!target || !nodes.has(target)) continue;
     const policy = `policy:${grant.policyId}`;
-    addNode({ id: policy, name: grant.policyId, kind: "policy", category: "principal" });
-    addEdge(policy, target, relation, "governance");
+    addNode({ id: policy, name: policyLabel(grant.policyId), kind: "policy", category: "principal" });
+    addAuthorizationEdge(policy, target, relation, grant.levelLabel);
     policies.add(grant.policyId);
   }
   for (const { roleId, policyId, kind } of facts.rolePolicies) {
     if (kind !== "OBJECT" || !policies.has(policyId)) continue;
     const role = `grant:role:${roleId}`;
-    addNode({ id: role, name: roleId, kind: "role", category: "principal" });
+    addNode({ id: role, name: roleLabel(roleId), kind: "role", category: "principal" });
     addEdge(role, `policy:${policyId}`, "uses-policy", "governance");
   }
   graph.nodes = [...nodes.values()];

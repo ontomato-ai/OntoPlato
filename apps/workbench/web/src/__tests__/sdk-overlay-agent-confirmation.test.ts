@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, h, nextTick, provide, ref } from "vue";
 import { createI18n } from "vue-i18n";
 import ElementPlus from "element-plus";
-import publicEn from "@ontomato/workbench-ui/locales/en";
+import publicEn from "@ontomato/platform-core/locales/en";
 import type { DirectPanelManifest } from "@ontomato/contracts/panel-manifest";
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
 import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
@@ -10,10 +10,10 @@ import type { PanelHumanOperationPreparation } from "@ontomato/contracts/panel-a
 import { APPLICATION, APPLICATION_PUBLISH_BUILDER_SOURCE } from "@ontomato/contracts/platform-object-types";
 import { displayQuestions, shellQuestions } from "../../../../../packages/agent-shell-ui/src/context";
 import { useConversationDisplay } from "../../../../../packages/agent-shell-ui/src/conversation-display";
-import { createDirectPanelInstance, type PanelMemberReadRequest } from "../../../../../packages/apps-sdk/src/panel/direct";
-import { panelContextKey, type PanelContext } from "../../../../../packages/apps-sdk/src/panel/context";
-import PanelMember from "../../../../../packages/apps-sdk/src/panel/PanelMember.vue";
-import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
+import { createDirectPanelInstance, type PanelMemberReadRequest } from "@ontomato/panel-runtime/core/direct";
+import { panelContextKey, type PanelContext } from "@ontomato/panel-runtime/core/context";
+import PanelMember from "@ontomato/panel-runtime/core/PanelMember.vue";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
 import { SdkDrawer } from "../../../../../packages/apps-sdk/src/ui/SdkDrawer";
 import { noOperations } from "./panel-frame";
 
@@ -50,7 +50,7 @@ const publishProjection: DirectProjection = {
   data: {
     createForm: {
       source: { type: { kind: "PlatformObjectType", id: APPLICATION } },
-      read: "createForm",
+      read: "builderCreateForm",
       params: { values: { input: "values" }, changedField: { input: "changedField" } },
     },
   },

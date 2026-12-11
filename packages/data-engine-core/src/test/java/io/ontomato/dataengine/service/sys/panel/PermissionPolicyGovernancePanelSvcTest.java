@@ -3,7 +3,6 @@ package io.ontomato.dataengine.service.sys.panel;
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectGrant;
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectTarget;
-import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.PendingGrant;
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.PolicyKind;
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.PolicyRef;
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.RoleResolution;
@@ -17,11 +16,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -50,8 +51,6 @@ import io.ontomato.dataengine.dao.sys.SysPostDao;
 import io.ontomato.dataengine.dao.sys.SysRole;
 import io.ontomato.dataengine.dao.sys.SysRoleDao;
 import io.ontomato.dataengine.dao.sys.SysRolePostRltDao;
-import io.ontomato.dataengine.dao.sys.SysRoleUserRlt;
-import io.ontomato.dataengine.dao.sys.SysRoleUserRltDao;
 import io.ontomato.dataengine.dao.sys.WorkflowStepGrantDao;
 import io.ontomato.dataengine.schedules.PlatformTasks;
 import io.ontomato.dataengine.schedules.TaskDefinition;
@@ -73,6 +72,7 @@ import io.ontomato.dataengine.service.authorization.AuthorizationSubjects;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
 import io.ontomato.dataengine.service.authorization.ManagementOperations;
+import io.ontomato.dataengine.service.authorization.ObjectPermissionService;
 import io.ontomato.dataengine.service.authorization.PolicyTypes;
 import io.ontomato.dataengine.service.OwnerFieldRefusal;
 import io.ontomato.dataengine.service.sys.PostPermissionSvc;
@@ -117,7 +117,6 @@ class PermissionPolicyGovernancePanelSvcTest {
     private final SysPostDao postDao = mock(SysPostDao.class);
     private final SysRoleDao roleDao = mock(SysRoleDao.class);
     private final SysRolePostRltDao roles = mock(SysRolePostRltDao.class);
-    private final SysRoleUserRltDao roleUsers = mock(SysRoleUserRltDao.class);
     private final SysDataPermissionDao dataDao = mock(SysDataPermissionDao.class);
     private final WorkflowStepGrantDao workflowStepGrantDao = mock(WorkflowStepGrantDao.class);
     private final ActionDao actionDao = mock(ActionDao.class);
@@ -127,6 +126,7 @@ class PermissionPolicyGovernancePanelSvcTest {
     private final PlatformTasks platformTasks = mock(PlatformTasks.class);
     private final AuthorizationSubjects subjects = mock(AuthorizationSubjects.class);
     private final DomainMemberPolicy domainMemberPolicy = mock(DomainMemberPolicy.class);
+    private final ObjectPermissionService objectPermissionService = mock(ObjectPermissionService.class);
     private final LangService langService = mock(LangService.class);
     private final OntologyAgentLabels ontologyAgentLabels = new OntologyAgentLabels(langService);
 
@@ -149,7 +149,8 @@ class PermissionPolicyGovernancePanelSvcTest {
     private PermissionPolicyGovernancePanelSvc ownerWithObjectForm(PermissionPolicyObjectForm form) {
         return new PermissionPolicyGovernancePanelSvc(posts, dataForm, form,
                 authorizationService, authorizationPolicies, store, domainMemberPolicy,
-                postDao, roleDao, roles, roleUsers, dataDao, workflowStepGrantDao, actionDao, mock(MemberPermissionPolicyDirectory.class));
+                postDao, roleDao, roles, dataDao, workflowStepGrantDao, actionDao,
+                mock(MemberPermissionPolicyDirectory.class), objectPermissionService);
     }
 
     private final UserDetail actor = new UserDetail();
@@ -183,16 +184,16 @@ class PermissionPolicyGovernancePanelSvcTest {
     @Test
     void editingPolicyFormsUseTheVerifiedReadersGrantWithoutResolvingRolesAgain() {
         String readPolicy = "reader-policy";
-        store.grantManagement(DOMAIN, readPolicy, AuthorizationPolicies.READ);
+        store.grantManagementGroup(DOMAIN, readPolicy, "authorization", ManagementOperations.Access.READ);
         var reader = new SubjectContext(new VerifiedIdentity(DOMAIN, "reader", CredentialLimit.UNRESTRICTED),
                 new RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), false),
                 Map.of(), Set.of(), Set.of(readPolicy));
 
         post.setPostType(PolicyTypes.MANAGEMENT);
-        store.grantManagement(DOMAIN, POST, AuthorizationPolicies.CHANGE);
+        store.grantManagementGroup(DOMAIN, POST, "authorization", ManagementOperations.Access.CHANGE);
         var management = owner.form(reader, POST, null, null, COPY);
-        assertEquals(List.of(AuthorizationPolicies.CHANGE),
-                management.getJSONObject("values").getList("managementOperationIds", String.class));
+        assertEquals(JSONObject.of("authorization", "CHANGE"),
+                management.getJSONObject("values").getJSONObject("managementGroups"));
 
         post.setPostType(PolicyTypes.OBJECT);
         setupDataCatalog();
@@ -214,7 +215,7 @@ class PermissionPolicyGovernancePanelSvcTest {
         store.objectGrants.put(POST, new LinkedHashSet<>(entryIds.stream()
                 .map(id -> new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.ENTRY, id), Verb.ENTER, null))
                 .toList()));
-        store.grantManagement(DOMAIN, POST, AuthorizationPolicies.READ);
+        store.grantManagementGroup(DOMAIN, POST, "authorization", ManagementOperations.Access.READ);
         var reader = new SubjectContext(new VerifiedIdentity(DOMAIN, "admin", CredentialLimit.UNRESTRICTED),
                 new RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), false),
                 Map.of(), Set.of(), Set.of(POST));
@@ -255,26 +256,20 @@ class PermissionPolicyGovernancePanelSvcTest {
         verifyNoInteractions(applications, grants, admin, users);
 
         post.setPostType(1);
-        store.grantManagement(DOMAIN, POST, AuthorizationPolicies.READ);
+        store.grantManagementGroup(DOMAIN, POST, "authorization", ManagementOperations.Access.READ);
         JSONObject interfaceForm = owner.form(actor, POST,
-                JSONObject.of("postName", "Draft", "managementOperationIds", List.of("authorization.policies.read")), COPY);
-        assertEquals(List.of("/postName", "/postType", "/postDesc", "/managementOperationIds"),
+                JSONObject.of("postName", "Draft", "managementGroups", JSONObject.of("authorization", "READ")), COPY);
+        assertEquals(List.of("/postName", "/postType", "/postDesc", "/managementGroups"),
                 paths(interfaceForm.getJSONArray("fields")));
         assertTrue(interfaceForm.getJSONArray("fields").getJSONObject(1).getBooleanValue("readOnly"));
 
-        JSONObject opsField = interfaceForm.getJSONArray("fields").getJSONObject(3);
-        assertEquals("共 4 项管理操作", opsField.getString("help"));
+        JSONObject groupsField = interfaceForm.getJSONArray("fields").getJSONObject(3);
+        assertEquals("共 3 个功能组、4 项操作", groupsField.getString("help"));
         assertControlsMatchFormContract(interfaceForm.getJSONArray("fields"));
-        JSONObject opsControl = opsField.getJSONObject("control");
-        assertEquals("checklist", opsControl.getString("presentation"));
-        JSONArray presets = opsControl.getJSONArray("presets");
-        assertEquals(3, presets.size());
-        assertEquals(List.of(), presets.getJSONObject(0).getList("values", String.class));
-        assertEquals(List.of(
-                "authorization.policies.change", "authorization.policies.read", "mcp.services.list", "platform.users.manage"),
-                presets.getJSONObject(1).getList("values", String.class));
-        assertEquals(List.of("authorization.policies.read", "mcp.services.list"),
-                presets.getJSONObject(2).getList("values", String.class));
+        JSONObject groupsControl = groupsField.getJSONObject("control");
+        assertEquals("choice-matrix", groupsControl.getString("kind"));
+        assertEquals("table", groupsControl.getString("presentation"));
+        assertEquals(3, groupsControl.getJSONArray("rows").size());
 
         post.setPostType(PolicyTypes.OBJECT);
         setupDataCatalog();
@@ -282,14 +277,13 @@ class PermissionPolicyGovernancePanelSvcTest {
         assertEquals(List.of(
                 "/postName", "/postType", "/postDesc",
                 "/entryIds", "/panelGrants", "/projectionGrants", "/componentGrants", "/agentGrants",
-                "/applicationGrants", "/createKinds",
-                "/actionGrants", "/actionEditGrants", "/metricGrants", "/readFunctionGrants",
-                "/workflowGrants", "/workflowCreate", "/writeFunctionGrants", "/triggerGrants",
-                "/createCapabilityKinds"),
+                "/metricGrants", "/readFunctionGrants", "/triggerGrants",
+                "/actionGrants", "/actionEditGrants", "/workflowGrants", "/writeFunctionGrants",
+                "/applicationGrants", "/createKinds"),
                 paths(objects.getJSONArray("fields")));
-        // Three tabs, and every grantable kind naming the tab it sits in: the page draws no list of its own.
+        // Two tabs (entry + unified object), and every grantable kind naming the tab it sits in.
         JSONArray vocabulary = objects.getJSONObject("values").getJSONArray("grantVocabulary");
-        assertEquals(List.of("entry", "product", "capability"), vocabulary.stream()
+        assertEquals(List.of("entry", "object"), vocabulary.stream()
                 .map(JSONObject.class::cast).map(item -> item.getString("key")).toList());
         Map<String, JSONObject> grantsByKind = new LinkedHashMap<>();
         for (Object tabItem : vocabulary) {
@@ -302,19 +296,21 @@ class PermissionPolicyGovernancePanelSvcTest {
         assertEquals("/entryIds", grantsByKind.get("ENTRY").getString("field"));
         assertEquals(List.of("CREATE", "EDIT", "USE"), grantsByKind.get("PANEL").getList("verbs", String.class));
         assertEquals(List.of("CREATE", "EDIT", "USE", "VIEW"), grantsByKind.get("AGENT").getList("verbs", String.class));
+        assertEquals(List.of("CREATE", "EDIT", "USE"), grantsByKind.get("METRIC").getList("verbs", String.class));
+        assertEquals(List.of("CREATE", "EDIT", "USE"), grantsByKind.get("READ_FUNCTION").getList("verbs", String.class));
         assertEquals(List.of("CREATE", "EDIT"), grantsByKind.get("APPLICATION").getList("verbs", String.class));
         assertEquals(List.of("CREATE", "EDIT", "EXECUTE"), grantsByKind.get("ACTION").getList("verbs", String.class));
         assertEquals(List.of("CREATE", "EDIT"), grantsByKind.get("WORKFLOW").getList("verbs", String.class));
         assertEquals(List.of("CREATE", "EDIT"), grantsByKind.get("WRITE_FUNCTION").getList("verbs", String.class));
-        assertEquals(List.of("CREATE", "EDIT", "USE", "VIEW"), grantsByKind.get("TRIGGER").getList("verbs", String.class));
+        assertEquals(List.of("CREATE", "EDIT", "USE"), grantsByKind.get("TRIGGER").getList("verbs", String.class));
         // Skills are never granted on their own, so the vocabulary leaves them out.
         assertFalse(grantsByKind.containsKey("SKILL"));
         assertEquals(PermissionPolicyGrantVocabulary.Tab.ENTRY.key(),
                 fieldByPath(objects.getJSONArray("fields"), "/entryIds").getString("section"));
-        assertTrue(fieldByPath(objects.getJSONArray("fields"), "/entryIds").getBooleanValue("readOnly"));
-        assertEquals(PermissionPolicyGrantVocabulary.Tab.PRODUCT.key(),
+        assertFalse(fieldByPath(objects.getJSONArray("fields"), "/entryIds").getBooleanValue("readOnly"));
+        assertEquals(PermissionPolicyGrantVocabulary.Tab.OBJECT.key(),
                 fieldByPath(objects.getJSONArray("fields"), "/agentGrants").getString("section"));
-        assertEquals(PermissionPolicyGrantVocabulary.Tab.CAPABILITY.key(),
+        assertEquals(PermissionPolicyGrantVocabulary.Tab.OBJECT.key(),
                 fieldByPath(objects.getJSONArray("fields"), "/workflowGrants").getString("section"));
         JSONObject actionGrantsField = fieldByPath(objects.getJSONArray("fields"), "/actionGrants");
         assertEquals("object-array", actionGrantsField.getJSONObject("control").getString("kind"));
@@ -339,6 +335,7 @@ class PermissionPolicyGovernancePanelSvcTest {
         assertTrue(matrix.getJSONArray("options").stream()
                 .map(JSONObject.class::cast).noneMatch(option -> option.containsKey("visible")));
         assertTrue(matrix.getJSONArray("rows").getJSONObject(0).getBooleanValue("disabled"));
+        assertEquals("主键随类可见。", matrix.getJSONArray("rows").getJSONObject(0).getString("disabledReason"));
         assertEquals("amount.total", matrix.getJSONArray("rows").getJSONObject(2).getString("key"));
         JSONObject row = control(children, 1);
         JSONArray groups = row.getJSONArray("variables");
@@ -352,9 +349,7 @@ class PermissionPolicyGovernancePanelSvcTest {
         assertEquals("组织字段", groups.getJSONObject(2).getString("label"));
         assertEquals("{{org.self}}", groups.getJSONObject(2).getJSONArray("items").getJSONObject(0).getString("value"));
         assertEquals("decimal", groups.getJSONObject(3).getJSONArray("items").getJSONObject(1).getString("badge"));
-        JSONObject defaults = data.getJSONObject("values").getJSONObject("dataPermissions").getJSONObject(CLASS);
-        assertEquals(JSONObject.of("id", 0, "amount", 0, "amount.total", 0), defaults.getJSONObject("fieldPermissions"));
-        assertEquals("", defaults.getString("rowPermission"));
+        assertTrue(data.getJSONObject("values").getJSONObject("dataPermissions").isEmpty());
         assertTrue(data.getJSONObject("values").getJSONArray("dataClassSummaries").isEmpty());
     }
 
@@ -366,10 +361,7 @@ class PermissionPolicyGovernancePanelSvcTest {
         role.setRoleName("Operators");
         role.setDomainId(DOMAIN);
         when(roleDao.getByIds(Set.of("role-1"))).thenReturn(List.of(role));
-        SysRoleUserRlt membership = new SysRoleUserRlt();
-        membership.setRoleId("role-1");
-        membership.setUserId("user-1");
-        when(roleUsers.queryList(any())).thenReturn(List.of(membership));
+        when(objectPermissionService.countPolicyAffectedUsers(DOMAIN, Set.of("role-1"))).thenReturn(1);
 
         JSONObject usage = owner.usage(actor, POST, COPY);
 
@@ -522,7 +514,7 @@ class PermissionPolicyGovernancePanelSvcTest {
     void objectGrantCandidatesUseTheVerifiedSubjectAndKeepTheHttpDraftAndSearchRules() {
         post.setPostType(PolicyTypes.OBJECT);
         String readPolicy = "reader-policy";
-        store.grantManagement(DOMAIN, readPolicy, AuthorizationPolicies.READ);
+        store.grantManagementGroup(DOMAIN, readPolicy, "authorization", ManagementOperations.Access.READ);
         var reader = new SubjectContext(new VerifiedIdentity(DOMAIN, "reader", CredentialLimit.UNRESTRICTED),
                 new RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), false),
                 Map.of(), Set.of(), Set.of(readPolicy));
@@ -534,9 +526,58 @@ class PermissionPolicyGovernancePanelSvcTest {
 
         var candidates = owner.objectGrantCandidates(reader, POST, "panelGrants", draft, " NORTH ", catalog, COPY);
         assertEquals(JSONObject.of("options", JSONArray.of(
-                JSONObject.of("primaryKey", "p-new", "value", "p-new", "label", "North available")), "total", 1), candidates);
+                JSONObject.of("primaryKey", "p-new", "value", "p-new", "label", "North available")),
+                "total", 1), candidates);
         verify(subjects, never()).resolveRoles(any(), any());
         assertEquals(candidates, owner.objectGrantCandidates(actor, POST, "panelGrants", draft, " NORTH ", catalog, COPY));
+    }
+
+    @Test
+    void objectGrantCandidatesReturnOnlyPanelOptionKeysAcrossFields() {
+        post.setPostType(PolicyTypes.OBJECT);
+        setupObjectAndDataCatalogs();
+
+        Set<String> allowedOptionKeys = Set.of("primaryKey", "value", "label", "description");
+        JSONObject workbenchCatalog = JSONObject.of(
+                "panels", JSONArray.of(
+                        JSONObject.of("id", "panel-granted", "label", "Granted Panel"),
+                        JSONObject.of("id", "panel-open", "label", "Open Panel", "description", "Overview")),
+                "projections", JSONArray.of(),
+                "components", JSONArray.of(),
+                "agents", JSONArray.of(JSONObject.of("id", "agent-1", "label", "Analyst Agent", "description", "SQL helper")));
+
+        Map<String, Object> rawDraft = new LinkedHashMap<>();
+        rawDraft.put("panelGrants", Map.of("panel-granted", "use"));
+        rawDraft.put("projectionGrants", Map.of());
+        rawDraft.put("metricGrants", Map.of());
+        rawDraft.put("grantVocabulary", Map.of("tabs", List.of()));
+        JSONObject draft = new JSONObject(rawDraft);
+
+        for (String field : List.of("all", "panelGrants", "agentGrants")) {
+            JSONObject reply = owner.objectGrantCandidates(actor, POST, field, draft, null, workbenchCatalog, COPY);
+            assertEquals(Set.of("options", "total"), reply.keySet());
+            JSONArray options = reply.getJSONArray("options");
+            assertNotNull(options);
+            assertEquals(options.size(), reply.getIntValue("total"));
+            assertTrue(options.size() > 0, "Expected at least one candidate for field=" + field);
+            for (int i = 0; i < options.size(); i++) {
+                JSONObject option = options.getJSONObject(i);
+                assertTrue(allowedOptionKeys.containsAll(option.keySet()),
+                        "Unexpected option keys for field=" + field + ": " + option.keySet());
+                assertNotNull(option.getString("primaryKey"));
+                assertFalse(option.getString("primaryKey").isBlank());
+                assertTrue(option.containsKey("value"));
+                assertNotNull(option.getString("label"));
+                assertFalse(option.getString("label").isBlank());
+            }
+        }
+
+        // In "all" mode, kindLabel is surfaced inside the description field.
+        JSONArray allOptions = owner.objectGrantCandidates(actor, POST, "all", draft, null, workbenchCatalog, COPY)
+                .getJSONArray("options");
+        JSONObject panelOption = allOptions.stream().map(JSONObject.class::cast)
+                .filter(opt -> "panel-open".equals(opt.getString("primaryKey"))).findFirst().orElseThrow();
+        assertEquals(COPY.get("policy.kind.panel") + " · Overview", panelOption.getString("description"));
     }
 
     @Test
@@ -571,16 +612,21 @@ class PermissionPolicyGovernancePanelSvcTest {
     }
 
     @Test
-    void triggerPolicyAuthoringKeepsViewSeparateFromUseAndEdit() {
+    void triggerPolicyAuthoringUsesUseEditLadderAndRejectsStandaloneView() {
         var errors = new ArrayList<com.fasterxml.jackson.databind.node.ObjectNode>();
         var grants = objectForm.mergeObjectGrantChanges(DOMAIN, POST, List.of(), JSONObject.of(
-                "createCapabilityKinds", List.of("TRIGGER"),
-                "triggerGrants", JSONObject.of("viewer-only", "view", "editor-only", "edit", "operator", "use")), errors, COPY);
+                "createKinds", List.of("TRIGGER"),
+                "triggerGrants", JSONObject.of("editor-only", "edit", "operator", "use")), errors, COPY);
         assertTrue(errors.isEmpty());
-        assertEquals(Set.of("viewer-only:VIEW", "editor-only:EDIT", "operator:USE", ":CREATE"), grants.stream()
+        assertEquals(Set.of("editor-only:EDIT", "operator:USE", ":CREATE"), grants.stream()
                 .filter(grant -> grant.target().kind() == Kind.TRIGGER)
                 .map(grant -> grant.target().id() + ":" + grant.verb())
                 .collect(java.util.stream.Collectors.toSet()));
+
+        var viewErrors = new ArrayList<com.fasterxml.jackson.databind.node.ObjectNode>();
+        objectForm.mergeObjectGrantChanges(DOMAIN, POST, List.of(), JSONObject.of(
+                "triggerGrants", JSONObject.of("viewer-only", "view")), viewErrors, COPY);
+        assertFalse(viewErrors.isEmpty());
     }
 
     @Test
@@ -640,8 +686,8 @@ class PermissionPolicyGovernancePanelSvcTest {
         PermissionPolicyGovernancePanelSvc panel = new PermissionPolicyGovernancePanelSvc(
                 realPostSvc, dataForm, objectForm,
                 authorizationService, authorizationPolicies, store, domainMemberPolicy,
-                dao, roleDao, roles, roleUsers, dataDao, workflowStepGrantDao, actionDao,
-                mock(MemberPermissionPolicyDirectory.class));
+                dao, roleDao, roles, dataDao, workflowStepGrantDao, actionDao,
+                mock(MemberPermissionPolicyDirectory.class), objectPermissionService);
 
         // Panel draft read does not self-check name uniqueness.
         JSONObject createForm = panel.form(actor, null,
@@ -665,73 +711,57 @@ class PermissionPolicyGovernancePanelSvcTest {
     }
 
     @Test
-    void readsAndSavesManagementOperationsGroupedByOwnerWithViewAndChangeBadges() {
+    void readsAndSavesManagementGroupsWithActualLevelsAndExpandableOperations() {
         post.setPostType(1);
-        store.grantManagement(DOMAIN, POST, "mcp.services.list");
+        store.grantManagementGroup(DOMAIN, POST, "mcp", ManagementOperations.Access.READ);
 
         JSONObject form = owner.form(actor, POST, null, COPY);
-        JSONObject opsField = fieldByPath(form.getJSONArray("fields"), "/managementOperationIds");
-        JSONArray options = opsField.getJSONObject("control").getJSONArray("options");
+        JSONArray catalog = form.getJSONObject("values").getJSONArray("managementGroupCatalog");
         Map<String, JSONObject> byId = new LinkedHashMap<>();
-        for (int i = 0; i < options.size(); i++) {
-            JSONObject opt = options.getJSONObject(i);
-            byId.put(opt.getString("value"), opt);
+        for (int i = 0; i < catalog.size(); i++) {
+            JSONObject entry = catalog.getJSONObject(i);
+            byId.put(entry.getString("groupId"), entry);
         }
 
-        assertEquals(List.of("权限与策略管理"), byId.get(AuthorizationPolicies.READ).getList("groupPath", String.class));
-        assertEquals("查看", byId.get(AuthorizationPolicies.READ).getString("badge"));
-        assertEquals("更改", byId.get(AuthorizationPolicies.CHANGE).getString("badge"));
-        assertEquals(List.of("平台管理"), byId.get("platform.users.manage").getList("groupPath", String.class));
-        assertEquals("更改", byId.get("platform.users.manage").getString("badge"));
-        assertEquals(List.of("MCP 服务"), byId.get("mcp.services.list").getList("groupPath", String.class));
-        JSONObject access = form.getJSONObject("values").getJSONObject("managementOpAccess");
-        assertEquals("read", access.getString(AuthorizationPolicies.READ));
-        assertEquals("change", access.getString(AuthorizationPolicies.CHANGE));
-        assertEquals("read", access.getString("mcp.services.list"));
-        assertEquals(List.of("mcp.services.list"), form.getJSONObject("values").getList("managementOperationIds", String.class));
+        assertEquals("权限与策略管理", byId.get("authorization").getString("name"));
+        assertEquals(List.of("READ", "CHANGE"), byId.get("authorization").getList("levels", String.class));
+        assertEquals(2, byId.get("authorization").getIntValue("operationCount"));
+        assertEquals("MCP 服务", byId.get("mcp").getString("name"));
+        assertEquals(List.of("READ"), byId.get("mcp").getList("levels", String.class));
+        assertEquals(1, byId.get("mcp").getIntValue("operationCount"));
+        assertEquals("平台管理", byId.get("platform").getString("name"));
+        assertEquals(List.of("CHANGE"), byId.get("platform").getList("levels", String.class));
+        assertEquals(1, byId.get("platform").getIntValue("operationCount"));
+        assertEquals(JSONObject.of("mcp", "READ"), form.getJSONObject("values").getJSONObject("managementGroups"));
 
         JSONObject savePayload = JSONObject.of(
                 "id", POST,
                 "postName", "Renamed Interface Policy",
-                "managementOperationIds", List.of(AuthorizationPolicies.READ, AuthorizationPolicies.CHANGE),
-                "submittedFields", List.of("/postName", "/managementOperationIds"));
+                "managementGroups", JSONObject.of("authorization", "CHANGE"),
+                "submittedFields", List.of("/postName", "/managementGroups"));
         assertEquals(POST, owner.save(actor, savePayload, COPY).getString("id"));
 
-        assertEquals(Set.of(AuthorizationPolicies.READ, AuthorizationPolicies.CHANGE),
-                store.managementOperations(DOMAIN, Set.of(POST)));
+        assertEquals(Map.of("authorization", ManagementOperations.Access.CHANGE),
+                store.managementGroups(DOMAIN, Set.of(POST)));
+
+        // Leaf pointer submission updates only the touched group while keeping existing ones.
+        JSONObject leafSave = JSONObject.of(
+                "id", POST,
+                "managementGroups", JSONObject.of("mcp", "READ"),
+                "submittedFields", List.of("/managementGroups/mcp"));
+        owner.save(actor, leafSave, COPY);
+        assertEquals(Map.of(
+                "authorization", ManagementOperations.Access.CHANGE,
+                "mcp", ManagementOperations.Access.READ),
+                store.managementGroups(DOMAIN, Set.of(POST)));
 
         JSONObject reloaded = owner.form(actor, POST, null, COPY);
-        assertEquals(List.of(AuthorizationPolicies.CHANGE, AuthorizationPolicies.READ),
-                reloaded.getJSONObject("values").getList("managementOperationIds", String.class));
+        assertEquals(JSONObject.of("authorization", "CHANGE", "mcp", "READ"),
+                reloaded.getJSONObject("values").getJSONObject("managementGroups"));
     }
 
     @Test
-    void listsPendingGrantsAcrossTheDomainGroupedByPolicy() {
-        SysPost data = policy("p2", "业务数据策略", "0", 2);
-        data.setPostType(PolicyTypes.BUSINESS_DATA);
-        when(postDao.queryList(any())).thenReturn(List.of(post, data));
-        store.setPendingCounts(Map.of(POST, 3L, "p2", 1L));
-
-        JSONObject summary = owner.pendingSummary(DOMAIN, COPY);
-        assertEquals(4, summary.getIntValue("total"));
-        JSONArray groups = summary.getJSONArray("policies");
-        assertEquals(2, groups.size());
-        // Grouped in the list page's own order: by policy name.
-        assertEquals(POST, groups.getJSONObject(0).getString("policyId"));
-        assertEquals("Policy", groups.getJSONObject(0).getString("policyName"));
-        assertEquals(COPY.get("policy.type.management"), groups.getJSONObject(0).getString("typeLabel"));
-        assertEquals(3, groups.getJSONObject(0).getIntValue("count"));
-        assertEquals("p2", groups.getJSONObject(1).getString("policyId"));
-        assertEquals(COPY.get("policy.type.businessData"), groups.getJSONObject(1).getString("typeLabel"));
-        assertEquals(1, groups.getJSONObject(1).getIntValue("count"));
-
-        store.setPendingCounts(Map.of());
-        assertEquals(0, owner.pendingSummary(DOMAIN, COPY).getIntValue("total"));
-        assertTrue(owner.pendingSummary(DOMAIN, COPY).getJSONArray("policies").isEmpty());
-    }
-
-    @Test
-    void jdbcAuthorizationStorePersistsManagementOperationsInManagementPolicyOperationTable() {
+    void jdbcAuthorizationStorePersistsManagementGroupsInManagementPolicyGroupTable() {
         org.h2.jdbcx.JdbcDataSource dataSource = new org.h2.jdbcx.JdbcDataSource();
         dataSource.setURL("jdbc:h2:mem:mgmt-" + java.util.UUID.randomUUID()
                 + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1");
@@ -744,25 +774,51 @@ class PermissionPolicyGovernancePanelSvcTest {
                 )
                 """);
         jdbc.execute("""
-                CREATE TABLE management_policy_operation (
+                CREATE TABLE management_policy_group (
                     domain_id VARCHAR(64) NOT NULL,
                     policy_id VARCHAR(64) NOT NULL,
-                    operation_id VARCHAR(128) NOT NULL,
-                    PRIMARY KEY (domain_id, policy_id, operation_id)
+                    group_id VARCHAR(128) NOT NULL,
+                    access VARCHAR(16) NOT NULL CHECK (access IN ('READ', 'CHANGE')),
+                    PRIMARY KEY (domain_id, policy_id, group_id)
                 )
                 """);
         jdbc.update("INSERT INTO sys_post (id, domain_id, post_type) VALUES (?, ?, ?)", POST, DOMAIN, 1);
+        jdbc.update("INSERT INTO sys_post (id, domain_id, post_type) VALUES (?, ?, ?)", "p2", DOMAIN, 1);
+        jdbc.update("INSERT INTO management_policy_group (domain_id, policy_id, group_id, access) VALUES (?, ?, 'authorization', 'READ')",
+                DOMAIN, POST);
+        jdbc.update("INSERT INTO management_policy_group (domain_id, policy_id, group_id, access) VALUES (?, ?, 'mcp', 'READ')",
+                DOMAIN, POST);
+        jdbc.update("INSERT INTO management_policy_group (domain_id, policy_id, group_id, access) VALUES (?, 'p2', 'authorization', 'CHANGE')",
+                DOMAIN);
 
         JdbcAuthorizationStore jdbcStore = new JdbcAuthorizationStore(jdbc, mock(DomainMemberPolicy.class));
-        jdbcStore.grantManagement(DOMAIN, POST, AuthorizationPolicies.READ);
-        jdbcStore.grantManagement(DOMAIN, POST, AuthorizationPolicies.CHANGE);
-        assertEquals(Set.of(AuthorizationPolicies.READ, AuthorizationPolicies.CHANGE),
-                jdbcStore.managementOperations(DOMAIN, Set.of(POST)));
-        assertEquals(Map.of(POST, 2L), jdbcStore.countManagementOperationsByPolicy(DOMAIN, Set.of(POST)));
+        assertEquals(Map.of(
+                "authorization", ManagementOperations.Access.READ,
+                "mcp", ManagementOperations.Access.READ),
+                jdbcStore.managementGroups(DOMAIN, Set.of(POST)));
+        assertEquals(Map.of(POST, 2L), jdbcStore.countManagementGroupsByPolicy(DOMAIN, Set.of(POST)));
 
-        jdbcStore.revokeManagement(DOMAIN, POST, AuthorizationPolicies.CHANGE);
-        assertEquals(Set.of(AuthorizationPolicies.READ),
-                jdbcStore.managementOperations(DOMAIN, Set.of(POST)));
+        // Merging multiple policies keeps the highest level per group.
+        assertEquals(Map.of(
+                "authorization", ManagementOperations.Access.CHANGE,
+                "mcp", ManagementOperations.Access.READ),
+                jdbcStore.managementGroups(DOMAIN, Set.of(POST, "p2")));
+
+        jdbcStore.revokeManagementGroup(DOMAIN, POST, "mcp");
+        assertEquals(Map.of("authorization", ManagementOperations.Access.READ),
+                jdbcStore.managementGroups(DOMAIN, Set.of(POST)));
+
+        // Verify grantManagementGroup uses a single PostgreSQL ON CONFLICT DO UPDATE upsert.
+        JdbcTemplate spyJdbc = org.mockito.Mockito.spy(jdbc);
+        org.mockito.ArgumentCaptor<org.springframework.jdbc.core.PreparedStatementCreator> pscCaptor =
+                org.mockito.ArgumentCaptor.forClass(org.springframework.jdbc.core.PreparedStatementCreator.class);
+        org.mockito.Mockito.doReturn(1).when(spyJdbc).update(pscCaptor.capture());
+        new JdbcAuthorizationStore(spyJdbc, mock(DomainMemberPolicy.class))
+                .grantManagementGroup(DOMAIN, POST, "authorization", ManagementOperations.Access.CHANGE);
+        String upsertSql = ((org.springframework.jdbc.core.SqlProvider) pscCaptor.getValue()).getSql();
+        assertTrue(upsertSql.contains(
+                "ON CONFLICT (domain_id, policy_id, group_id) DO UPDATE SET access = EXCLUDED.access"),
+                upsertSql);
     }
 
     @Test
@@ -778,10 +834,14 @@ class PermissionPolicyGovernancePanelSvcTest {
     }
 
     @Test
-    void rejectsUnknownManagementOperationsAndEnforcesAuthorizationPermission() {
+    void rejectsUnknownManagementGroupsUnsupportedLevelsAndEnforcesAuthorizationPermission() {
         post.setPostType(1);
-        assertEquals("/managementOperationIds", field(assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor,
-                JSONObject.of("id", POST, "managementOperationIds", List.of("unknown.op")), COPY))));
+        assertEquals("/managementGroups/unknown", field(assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor,
+                JSONObject.of("id", POST, "managementGroups", JSONObject.of("unknown", "READ")), COPY))));
+        assertEquals("/managementGroups/mcp", field(assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor,
+                JSONObject.of("id", POST, "managementGroups", JSONObject.of("mcp", "CHANGE")), COPY))));
+        assertEquals("/managementGroups/platform", field(assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor,
+                JSONObject.of("id", POST, "managementGroups", JSONObject.of("platform", "READ")), COPY))));
         assertEquals("/postType", field(assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor,
                 JSONObject.of("id", POST, "postType", 2), COPY))));
         assertEquals("/entryIds", field(assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor,
@@ -793,10 +853,10 @@ class PermissionPolicyGovernancePanelSvcTest {
         when(subjects.resolveRoles(DOMAIN, "viewer")).thenReturn(
                 new RoleResolution(Set.of("viewer-role"), Set.of("viewer-role"), List.of(), Set.of(), Map.of(), false));
         store.setPolicies("viewer-role", List.of(new PolicyRef("viewer-role", "mgmt-read", PolicyKind.MANAGEMENT)));
-        store.grantManagement(DOMAIN, "mgmt-read", AuthorizationPolicies.READ);
+        store.grantManagementGroup(DOMAIN, "mgmt-read", "authorization", ManagementOperations.Access.READ);
 
         ResponseStatusException forbidden = assertThrows(ResponseStatusException.class, () -> owner.save(reader,
-                JSONObject.of("id", POST, "managementOperationIds", List.of(AuthorizationPolicies.READ)), COPY));
+                JSONObject.of("id", POST, "managementGroups", JSONObject.of("authorization", "READ")), COPY));
         assertEquals(HttpStatus.FORBIDDEN, forbidden.getStatusCode());
         verify(posts, never()).saveOrUpdate(any());
         verify(posts, never()).saveOrUpdate(any(), any());
@@ -822,28 +882,26 @@ class PermissionPolicyGovernancePanelSvcTest {
 
         JSONObject savePayload = JSONObject.of(
                 "id", POST,
-                "panelGrants", JSONObject.of("panel-1", "use", "panel-2", "use_edit"),
-                "projectionGrants", JSONObject.of("proj-1", "use_edit"),
+                "panelGrants", JSONObject.of("panel-1", "use", "panel-2", "edit"),
+                "projectionGrants", JSONObject.of("proj-1", "edit"),
                 "componentGrants", JSONObject.of("comp-1", "use"),
                 "applicationGrants", JSONObject.of("app-1", "edit"),
-                "metricGrants", JSONObject.of("metric-1", "use_edit"),
+                "metricGrants", JSONObject.of("metric-1", "edit"),
                 "readFunctionGrants", JSONObject.of("fn-1", "use"),
-                "agentGrants", JSONObject.of("agent-1", "use", "agent-2", "use_view", "agent-3", "use_view_edit"),
-                "createKinds", List.of("AGENT", "PANEL", "APPLICATION"),
+                "agentGrants", JSONObject.of("agent-1", "use", "agent-2", "view", "agent-3", "edit"),
+                "createKinds", List.of("AGENT", "PANEL", "APPLICATION", "WORKFLOW", "TRIGGER"),
                 "actionGrants", List.of(
                         JSONObject.of("actionId", "act-all", "scopeKind", "all"),
                         JSONObject.of("actionId", "act-scoped", "scopeKind", "assigned_to_self", "className", CLASS, "field", "assignee")),
                 "actionEditGrants", JSONObject.of("act-scoped", "edit"),
                 "workflowGrants", JSONObject.of("wf-resign", "edit"),
-                "workflowCreate", List.of("true"),
                 "writeFunctionGrants", JSONObject.of("fn-write", "edit"),
                 "triggerGrants", JSONObject.of("trigger-nightly", "edit"),
-                "createCapabilityKinds", List.of("TRIGGER"),
                 "submittedFields", List.of(
                         "/panelGrants", "/projectionGrants", "/componentGrants", "/applicationGrants",
                         "/metricGrants", "/readFunctionGrants", "/agentGrants", "/createKinds",
-                        "/actionGrants", "/actionEditGrants", "/workflowGrants", "/workflowCreate",
-                        "/writeFunctionGrants", "/triggerGrants", "/createCapabilityKinds"));
+                        "/actionGrants", "/actionEditGrants", "/workflowGrants",
+                        "/writeFunctionGrants", "/triggerGrants"));
 
         assertEquals(POST, owner.save(actor, savePayload, COPY).getString("id"));
         verifyNoInteractions(grants); // an object policy never writes business data rules
@@ -855,44 +913,44 @@ class PermissionPolicyGovernancePanelSvcTest {
         assertEquals("/dataPermissions", field(dataRefused));
 
         List<ObjectGrant> stored = store.policyObjectGrants(DOMAIN, POST);
-        // Entries have one writer only: the entry grant operation, not this form.
+        // Submitting /entryIds directly writes entry ENTER grants in the same transaction.
         assertTrue(stored.stream().noneMatch(grant -> grant.target().kind() == Kind.ENTRY));
-        GovernancePanelRefusal entriesRefused = assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor,
-                JSONObject.of("id", POST, "entryIds", List.of("app-1/home"), "submittedFields", List.of("/entryIds")), COPY));
-        assertEquals("/entryIds", field(entriesRefused));
-        assertEquals("POLICY_INVALID_INPUT", entriesRefused.code());
-        assertTrue(entriesRefused.getMessage().contains("加入口"));
+        owner.save(actor, JSONObject.of("id", POST, "entryIds", List.of("app-1/home"), "submittedFields", List.of("/entryIds")), COPY);
+        assertTrue(store.policyObjectGrants(DOMAIN, POST).contains(
+                new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.ENTRY, "app-1/home"), Verb.ENTER, null)));
+        owner.save(actor, JSONObject.of("id", POST, "entryIds", List.of(), "submittedFields", List.of("/entryIds")), COPY);
+        assertTrue(store.policyObjectGrants(DOMAIN, POST).stream().noneMatch(grant -> grant.target().kind() == Kind.ENTRY));
+        GovernancePanelRefusal unknownEntry = assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor,
+                JSONObject.of("id", POST, "entryIds", List.of("app-1/unknown"), "submittedFields", List.of("/entryIds")), COPY));
+        assertEquals("/entryIds", field(unknownEntry));
+        // Single explicit tier stored per object; ladder expands on read.
         assertTrue(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.PANEL, "panel-1"), Verb.USE, null)));
         assertFalse(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.PANEL, "panel-1"), Verb.EDIT, null)));
-        assertTrue(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.PANEL, "panel-2"), Verb.USE, null)));
+        assertFalse(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.PANEL, "panel-2"), Verb.USE, null)));
         assertTrue(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.PANEL, "panel-2"), Verb.EDIT, null)));
-        assertTrue(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.PROJECTION, "proj-1"), Verb.USE, null)));
+        assertFalse(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.PROJECTION, "proj-1"), Verb.USE, null)));
         assertTrue(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.PROJECTION, "proj-1"), Verb.EDIT, null)));
         assertTrue(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.COMPONENT, "comp-1"), Verb.USE, null)));
-        assertTrue(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.METRIC, "metric-1"), Verb.USE, null)));
+        assertFalse(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.METRIC, "metric-1"), Verb.USE, null)));
         assertTrue(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.METRIC, "metric-1"), Verb.EDIT, null)));
         assertTrue(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.READ_FUNCTION, "fn-1"), Verb.USE, null)));
 
-        // Agent 3 tiers: use / use+view / use+view+edit
+        // Agent 3 tiers: single explicit tier stored per agent (USE / VIEW / EDIT)
         assertTrue(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.AGENT, "agent-1"), Verb.USE, null)));
         assertFalse(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.AGENT, "agent-1"), Verb.VIEW, null)));
-        assertTrue(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.AGENT, "agent-2"), Verb.USE, null)));
+        assertFalse(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.AGENT, "agent-2"), Verb.USE, null)));
         assertTrue(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.AGENT, "agent-2"), Verb.VIEW, null)));
         assertFalse(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.AGENT, "agent-2"), Verb.EDIT, null)));
-        assertTrue(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.AGENT, "agent-3"), Verb.USE, null)));
-        assertTrue(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.AGENT, "agent-3"), Verb.VIEW, null)));
+        assertFalse(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.AGENT, "agent-3"), Verb.USE, null)));
+        assertFalse(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.AGENT, "agent-3"), Verb.VIEW, null)));
         assertTrue(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.AGENT, "agent-3"), Verb.EDIT, null)));
 
-        // Create kinds, one field per tab
+        // Single createKinds checklist covers all creatable kinds including WORKFLOW
         assertTrue(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.AGENT, ""), Verb.CREATE, null)));
         assertTrue(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.PANEL, ""), Verb.CREATE, null)));
         assertTrue(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.APPLICATION, ""), Verb.CREATE, null)));
         assertTrue(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.WORKFLOW, ""), Verb.CREATE, null)));
         assertTrue(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.TRIGGER, ""), Verb.CREATE, null)));
-        // Creating a workflow is its own item, never one of the batch creation kinds
-        assertEquals("/createCapabilityKinds", field(assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor,
-                JSONObject.of("id", POST, "createCapabilityKinds", List.of("WORKFLOW"),
-                        "submittedFields", List.of("/createCapabilityKinds")), COPY))));
 
         // Edit-only dimensions
         assertTrue(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.APPLICATION, "app-1"), Verb.EDIT, null)));
@@ -917,20 +975,18 @@ class PermissionPolicyGovernancePanelSvcTest {
         JSONObject values = reloaded.getJSONObject("values");
         assertTrue(values.getList("entryIds", String.class).isEmpty());
         assertEquals("use", values.getJSONObject("panelGrants").getString("panel-1"));
-        assertEquals("use_edit", values.getJSONObject("panelGrants").getString("panel-2"));
-        assertEquals("use_edit", values.getJSONObject("projectionGrants").getString("proj-1"));
+        assertEquals("edit", values.getJSONObject("panelGrants").getString("panel-2"));
+        assertEquals("edit", values.getJSONObject("projectionGrants").getString("proj-1"));
         assertEquals("use", values.getJSONObject("componentGrants").getString("comp-1"));
-        assertEquals("use_edit", values.getJSONObject("metricGrants").getString("metric-1"));
+        assertEquals("edit", values.getJSONObject("metricGrants").getString("metric-1"));
         assertEquals("use", values.getJSONObject("readFunctionGrants").getString("fn-1"));
         assertEquals("use", values.getJSONObject("agentGrants").getString("agent-1"));
-        assertEquals("use_view", values.getJSONObject("agentGrants").getString("agent-2"));
-        assertEquals("use_view_edit", values.getJSONObject("agentGrants").getString("agent-3"));
-        assertEquals(List.of("AGENT", "APPLICATION", "PANEL"), values.getList("createKinds", String.class));
-        assertEquals(List.of("TRIGGER"), values.getList("createCapabilityKinds", String.class));
+        assertEquals("view", values.getJSONObject("agentGrants").getString("agent-2"));
+        assertEquals("edit", values.getJSONObject("agentGrants").getString("agent-3"));
+        assertEquals(List.of("AGENT", "APPLICATION", "PANEL", "TRIGGER", "WORKFLOW"), values.getList("createKinds", String.class));
         assertEquals("edit", values.getJSONObject("applicationGrants").getString("app-1"));
         assertEquals("edit", values.getJSONObject("actionEditGrants").getString("act-scoped"));
         assertEquals("edit", values.getJSONObject("workflowGrants").getString("wf-resign"));
-        assertEquals(List.of("true"), values.getList("workflowCreate", String.class));
         assertEquals("edit", values.getJSONObject("writeFunctionGrants").getString("fn-write"));
         assertEquals("edit", values.getJSONObject("triggerGrants").getString("trigger-nightly"));
         assertEquals(2, values.getJSONArray("actionGrants").size());
@@ -949,21 +1005,32 @@ class PermissionPolicyGovernancePanelSvcTest {
         assertEquals(stored.size(), store.policyObjectGrants(DOMAIN, POST).size());
         post.setPostType(PolicyTypes.OBJECT);
 
-        // Saving one tab's creation kinds keeps the other tab's creation grants
+        // Untouched legacy TRIGGER/VIEW row on the same policy is ignored when saving a changed panel (Item 3).
+        var legacyTriggerView = new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.TRIGGER, "trigger-legacy"), Verb.VIEW, null);
+        store.objectGrants.get(POST).add(legacyTriggerView);
         owner.save(actor, JSONObject.of(
                 "id", POST,
-                "createKinds", List.of("PANEL"),
+                "panelGrants", JSONObject.of("panel-1", "edit", "panel-2", "edit"),
+                "submittedFields", List.of("/panelGrants")), COPY);
+        List<ObjectGrant> afterPartialSave = store.policyObjectGrants(DOMAIN, POST);
+        assertTrue(afterPartialSave.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.PANEL, "panel-1"), Verb.EDIT, null)));
+        assertTrue(afterPartialSave.contains(legacyTriggerView));
+
+        // Updating createKinds replaces creation grants while keeping object instance grants intact
+        owner.save(actor, JSONObject.of(
+                "id", POST,
+                "createKinds", List.of("PANEL", "WORKFLOW"),
                 "submittedFields", List.of("/createKinds")), COPY);
         List<ObjectGrant> afterCreatePatch = store.policyObjectGrants(DOMAIN, POST);
         assertFalse(afterCreatePatch.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.AGENT, ""), Verb.CREATE, null)));
         assertTrue(afterCreatePatch.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.PANEL, ""), Verb.CREATE, null)));
         assertTrue(afterCreatePatch.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.WORKFLOW, ""), Verb.CREATE, null)));
-        assertTrue(afterCreatePatch.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.TRIGGER, ""), Verb.CREATE, null)));
+        assertFalse(afterCreatePatch.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.TRIGGER, ""), Verb.CREATE, null)));
         assertTrue(afterCreatePatch.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.AGENT, "agent-3"), Verb.EDIT, null)));
 
-        // A creation kind the tab does not offer is refused, not dropped
-        assertEquals("/createCapabilityKinds", field(assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor,
-                JSONObject.of("id", POST, "createCapabilityKinds", List.of("PANEL"), "submittedFields", List.of("/createCapabilityKinds")), COPY))));
+        // Unknown create kind is refused, not dropped
+        assertEquals("/createKinds", field(assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor,
+                JSONObject.of("id", POST, "createKinds", List.of("SKILL"), "submittedFields", List.of("/createKinds")), COPY))));
 
         // Action scope validation: missing scopeKind / restricted scope on no-target action
         assertEquals("/actionGrants/0/scopeKind", field(assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor,
@@ -1056,9 +1123,11 @@ class PermissionPolicyGovernancePanelSvcTest {
                 "submittedFields", List.of(CLASS_PATH + "/rowPermission")), COPY);
         verify(grants).deleteDataPermissionById("row", DOMAIN);
 
-        assertEquals(CLASS_PATH + "/fieldPermissions", field(assertThrows(GovernancePanelRefusal.class, () ->
-                owner.save(actor, JSONObject.of("id", POST, "dataPermissions",
-                        JSONObject.of(CLASS, JSONObject.of("fieldPermissions", JSONObject.of("id", 0)))), COPY))));
+        // Caller's submitted primary-key value is ignored: with no granted non-PK fields, the matrix rule is deleted.
+        clearInvocations(grants);
+        owner.save(actor, JSONObject.of("id", POST, "dataPermissions",
+                JSONObject.of(CLASS, JSONObject.of("fieldPermissions", JSONObject.of("id", 0)))), COPY);
+        verify(grants).deleteDataPermissionById("matrix", DOMAIN);
     }
 
     @Test
@@ -1121,6 +1190,125 @@ class PermissionPolicyGovernancePanelSvcTest {
 
         doThrow(new IllegalStateException("DB connection lost")).when(grants).saveOrUpdateDataPermission(any(), eq(DOMAIN));
         assertThrows(IllegalStateException.class, () -> transactional.save(actor, input, COPY));
+    }
+
+    @Test
+    void rejectsUnconfiguredAddedDataClassesWithoutWritingAndSavesOnceRemovedOrConfigured() {
+        post.setPostType(PolicyTypes.BUSINESS_DATA);
+        when(admin.getJSONRule(DOMAIN)).thenReturn(JSONObject.parseObject("""
+                {"classDef":[
+                    {"className":"org","showName":"组织机构","attrs":[{"name":"id","type":"varchar","primaryKey":true},{"name":"name","type":"varchar"}]},
+                    {"className":"person","showName":"教职工","attrs":[{"name":"id","type":"varchar","primaryKey":true},{"name":"name","type":"varchar"}]},
+                    {"className":"tech_duty","showName":"职称变动记录","attrs":[{"name":"id","type":"varchar","primaryKey":true},{"name":"duty","type":"varchar"}]}
+                ]}
+                """));
+        when(users.getPermissionAttributeCatalog(DOMAIN)).thenReturn(new PermissionAttributeCatalog(
+                List.of(), List.of(), List.of(), List.of()));
+        when(grants.getAllDataPermissionByPostId(POST, DOMAIN)).thenReturn(List.of());
+
+        // Add 3 classes, configure only person, leave org and tech_duty all-zero -> refused, naming both, nothing written.
+        JSONObject partial = JSONObject.of(
+                "org", JSONObject.of("fieldPermissions", JSONObject.of("id", 0, "name", 0), "rowPermission", ""),
+                "person", JSONObject.of("fieldPermissions", JSONObject.of("id", 0, "name", 1), "rowPermission", ""),
+                "tech_duty", JSONObject.of("fieldPermissions", JSONObject.of("id", 0, "duty", 0), "rowPermission", ""));
+        GovernancePanelRefusal refused = assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor,
+                JSONObject.of("id", POST, "dataPermissions", partial, "submittedFields", List.of("/dataPermissions")), COPY));
+        assertEquals("/dataPermissions", field(refused));
+        assertTrue(refused.getMessage().contains("组织机构"), refused.getMessage());
+        assertTrue(refused.getMessage().contains("职称变动记录"), refused.getMessage());
+        assertFalse(refused.getMessage().contains("教职工"), refused.getMessage());
+        verify(grants, never()).saveOrUpdateDataPermission(any(), any());
+
+        // Remove the 2 unconfigured classes and save -> succeeds, persisting person with primary key automatically visible.
+        JSONObject onlyPerson = JSONObject.of(
+                "person", JSONObject.of("fieldPermissions", JSONObject.of("id", 0, "name", 1), "rowPermission", ""));
+        owner.save(actor, JSONObject.of("id", POST, "dataPermissions", onlyPerson,
+                "submittedFields", List.of("/dataPermissions")), COPY);
+        ArgumentCaptor<SysDataPermission> savedSingle = ArgumentCaptor.forClass(SysDataPermission.class);
+        verify(grants, times(1)).saveOrUpdateDataPermission(savedSingle.capture(), eq(DOMAIN));
+        assertEquals("person", savedSingle.getValue().getClassName());
+        assertEquals(JSONObject.of("id", 1, "name", 1), JSONObject.parseObject(savedSingle.getValue().getPermission()));
+
+        // Configure all 3 classes and save -> all 3 persisted, each with primary key visible.
+        clearInvocations(grants);
+        JSONObject allThree = JSONObject.of(
+                "org", JSONObject.of("fieldPermissions", JSONObject.of("id", 0, "name", 1), "rowPermission", ""),
+                "person", JSONObject.of("fieldPermissions", JSONObject.of("id", 0, "name", 1), "rowPermission", ""),
+                "tech_duty", JSONObject.of("fieldPermissions", JSONObject.of("id", 0, "duty", 1), "rowPermission", ""));
+        owner.save(actor, JSONObject.of("id", POST, "dataPermissions", allThree,
+                "submittedFields", List.of("/dataPermissions")), COPY);
+        ArgumentCaptor<SysDataPermission> savedAll = ArgumentCaptor.forClass(SysDataPermission.class);
+        verify(grants, times(3)).saveOrUpdateDataPermission(savedAll.capture(), eq(DOMAIN));
+        Map<String, JSONObject> byClass = savedAll.getAllValues().stream()
+                .collect(java.util.stream.Collectors.toMap(SysDataPermission::getClassName,
+                        rule -> JSONObject.parseObject(rule.getPermission())));
+        assertEquals(JSONObject.of("id", 1, "name", 1), byClass.get("org"));
+        assertEquals(JSONObject.of("id", 1, "name", 1), byClass.get("person"));
+        assertEquals(JSONObject.of("id", 1, "duty", 1), byClass.get("tech_duty"));
+    }
+
+    @Test
+    void primaryKeyFollowsClassVisibilityOnDescribeSaveAndQueryPermissions() {
+        post.setPostType(PolicyTypes.BUSINESS_DATA);
+        when(admin.getJSONRule(DOMAIN)).thenReturn(JSONObject.parseObject("""
+                {"classDef":[
+                    {"className":"person","showName":"教职工","attrs":[{"name":"id","type":"varchar","primaryKey":true},{"name":"name","type":"varchar"}]},
+                    {"className":"org","showName":"组织机构","attrs":[{"name":"id","type":"varchar","primaryKey":true},{"name":"name","type":"varchar"}]}
+                ]}
+                """));
+        when(users.getPermissionAttributeCatalog(DOMAIN)).thenReturn(new PermissionAttributeCatalog(
+                List.of(), List.of(), List.of(), List.of()));
+        when(grants.getAllDataPermissionByPostId(POST, DOMAIN)).thenReturn(List.of());
+
+        // Save a new class with one visible field (caller sends id=0) -> server writes id=1 so restricted accounts can read object detail.
+        owner.save(actor, JSONObject.of("id", POST, "dataPermissions", JSONObject.of(
+                "person", JSONObject.of("fieldPermissions", JSONObject.of("id", 0, "name", 1), "rowPermission", "")),
+                "submittedFields", List.of("/dataPermissions")), COPY);
+        ArgumentCaptor<SysDataPermission> saved = ArgumentCaptor.forClass(SysDataPermission.class);
+        verify(grants).saveOrUpdateDataPermission(saved.capture(), eq(DOMAIN));
+        assertEquals(JSONObject.of("id", 1, "name", 1), JSONObject.parseObject(saved.getValue().getPermission()));
+
+        // Verify QueryPermissions: granted class exposes primary key for detail; ungranted class exposes neither class nor primary key.
+        var effective = new io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission();
+        var personFields = new io.ontomato.dataengine.service.sys.bean.permission.FieldPermission("person");
+        personFields.mergePermission(saved.getValue().getPermission());
+        effective.addFieldPermission(personFields);
+        assertTrue(io.ontomato.dataengine.service.QueryPermissions.classAllowed(effective, "person"));
+        assertTrue(io.ontomato.dataengine.service.QueryPermissions.allowed(
+                effective, "person", "id", io.ontomato.dataengine.service.QueryPermissions.Use.DETAIL));
+        assertTrue(io.ontomato.dataengine.service.QueryPermissions.allowed(
+                effective, "person", "name", io.ontomato.dataengine.service.QueryPermissions.Use.DETAIL));
+        assertFalse(io.ontomato.dataengine.service.QueryPermissions.classAllowed(effective, "org"));
+        assertFalse(io.ontomato.dataengine.service.QueryPermissions.allowed(
+                effective, "org", "id", io.ontomato.dataengine.service.QueryPermissions.Use.DETAIL));
+
+        // Clearing all non-PK fields on an already-saved class removes the class's matrix rule (primary key becomes invisible too).
+        SysDataPermission storedMatrix = dataRule("m-person", 2, "{\"id\":1,\"name\":1}");
+        storedMatrix.setClassName("person");
+        when(grants.getAllDataPermissionByPostId(POST, DOMAIN)).thenReturn(List.of(storedMatrix));
+        clearInvocations(grants);
+        owner.save(actor, JSONObject.of("id", POST, "dataPermissions", JSONObject.of(
+                "person", JSONObject.of("fieldPermissions", JSONObject.of("id", 1, "name", 0), "rowPermission", "")),
+                "submittedFields", List.of("/dataPermissions")), COPY);
+        verify(grants).deleteDataPermissionById("m-person", DOMAIN);
+        verify(grants, never()).saveOrUpdateDataPermission(any(), any());
+
+        // Legacy saved matrix missing primary key displays id=1 on form read and writes id=1 when saved once.
+        SysDataPermission legacyMatrix = dataRule("m-legacy", 2, "{\"name\":1}");
+        legacyMatrix.setClassName("person");
+        when(grants.getAllDataPermissionByPostId(POST, DOMAIN)).thenReturn(List.of(legacyMatrix));
+        JSONObject legacyForm = owner.form(actor, POST, null, COPY);
+        assertEquals(JSONObject.of("id", 1, "name", 1),
+                legacyForm.getJSONObject("values").getJSONObject("dataPermissions")
+                        .getJSONObject("person").getJSONObject("fieldPermissions"));
+        assertFalse(legacyForm.getJSONObject("values").getJSONObject("dataPermissions").containsKey("org"));
+
+        // An added-but-unconfigured class staged in draft is excluded from dataClassCandidates until removed.
+        JSONObject withDraftOrg = JSONObject.of("dataPermissions", JSONObject.of(
+                "org", JSONObject.of("fieldPermissions", JSONObject.of("id", 0, "name", 0), "rowPermission", "")));
+        assertTrue(owner.dataClassCandidates(DOMAIN, POST, withDraftOrg, null, COPY).getJSONArray("options").isEmpty());
+        assertEquals(1, owner.dataClassCandidates(DOMAIN, POST, JSONObject.of("dataPermissions", new JSONObject()), null, COPY)
+                .getJSONArray("options").size());
     }
 
     private void setupDataCatalog() {
@@ -1400,13 +1588,13 @@ class PermissionPolicyGovernancePanelSvcTest {
 
         // Submitting a restricted tier is refused at form validation with a localized field error.
         assertEquals("/panelGrants", field(assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor, JSONObject.of(
-                "id", POST, "panelGrants", JSONObject.of("panel-1", "use_edit"),
+                "id", POST, "panelGrants", JSONObject.of("panel-1", "edit"),
                 "submittedFields", List.of("/panelGrants")), COPY))));
         assertEquals("/agentGrants", field(assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor, JSONObject.of(
-                "id", POST, "agentGrants", JSONObject.of("agent-1", "use_view"),
+                "id", POST, "agentGrants", JSONObject.of("agent-1", "view"),
                 "submittedFields", List.of("/agentGrants")), COPY))));
         assertEquals("/triggerGrants", field(assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor, JSONObject.of(
-                "id", POST, "triggerGrants", JSONObject.of("trig-1", "view"),
+                "id", POST, "triggerGrants", JSONObject.of("trig-1", "edit"),
                 "submittedFields", List.of("/triggerGrants")), COPY))));
         assertEquals("/applicationGrants", field(assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor, JSONObject.of(
                 "id", POST, "applicationGrants", JSONObject.of("app-1", "edit"),
@@ -1425,19 +1613,19 @@ class PermissionPolicyGovernancePanelSvcTest {
                 new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.PANEL, ""), Verb.CREATE, null)),
                 store.objectGrants.get(POST));
 
-        // Regular object policy (no restrictions) still offers all tiers and no restriction notice.
+        // Regular object policy (no restrictions) offers single-tier ladder options and no restriction notice.
         store.setObjectGrantRestrictions(POST, Map.of());
         JSONObject regularForm = owner.form(actor, POST, null, workbenchCatalog, COPY);
         assertEquals("", regularForm.getJSONObject("values").getString("grantRestrictionNotice"));
-        assertEquals(List.of("none", "use", "use_edit"),
+        assertEquals(List.of("none", "use", "edit"),
                 fieldByPath(regularForm.getJSONArray("fields"), "/panelGrants")
                         .getJSONObject("control").getJSONArray("options").stream()
                         .map(JSONObject.class::cast).map(opt -> opt.getString("value")).toList());
-        assertEquals(List.of("none", "use", "use_view", "use_view_edit"),
+        assertEquals(List.of("none", "use", "view", "edit"),
                 fieldByPath(regularForm.getJSONArray("fields"), "/agentGrants")
                         .getJSONObject("control").getJSONArray("options").stream()
                         .map(JSONObject.class::cast).map(opt -> opt.getString("value")).toList());
-        assertEquals(List.of("none", "view", "use", "edit", "use_edit"),
+        assertEquals(List.of("none", "use", "edit"),
                 fieldByPath(regularForm.getJSONArray("fields"), "/triggerGrants")
                         .getJSONObject("control").getJSONArray("options").stream()
                         .map(JSONObject.class::cast).map(opt -> opt.getString("value")).toList());
@@ -1475,8 +1663,8 @@ class PermissionPolicyGovernancePanelSvcTest {
                 realStore, managementOperations, authorizationService, actionDao, admin, null, null, null);
         PermissionPolicyGovernancePanelSvc panelOwner = new PermissionPolicyGovernancePanelSvc(
                 posts, dataForm, objectForm, authorizationService, realPolicies, realStore, realMembers,
-                postDao, roleDao, roles, roleUsers, dataDao, workflowStepGrantDao, actionDao,
-                mock(MemberPermissionPolicyDirectory.class));
+                postDao, roleDao, roles, dataDao, workflowStepGrantDao, actionDao,
+                mock(MemberPermissionPolicyDirectory.class), objectPermissionService);
 
         JSONObject result = panelOwner.objectPolicyOptions(DOMAIN, COPY);
         assertEquals(2, result.getIntValue("total"));
@@ -1491,7 +1679,7 @@ class PermissionPolicyGovernancePanelSvcTest {
 
     private static final class InMemoryAuthorizationStore extends JdbcAuthorizationStore {
         private final Map<String, List<PolicyRef>> rolePolicies = new LinkedHashMap<>();
-        private final Map<String, Set<String>> managementOps = new LinkedHashMap<>();
+        private final Map<String, Map<String, ManagementOperations.Access>> managementGroups = new LinkedHashMap<>();
         private final Map<String, Set<ObjectGrant>> objectGrants = new LinkedHashMap<>();
         private final Map<String, Map<Verb, String>> restrictionsByPolicy = new LinkedHashMap<>();
         private Map<String, Long> pendingCounts = Map.of();
@@ -1529,10 +1717,15 @@ class PermissionPolicyGovernancePanelSvcTest {
 
         @Override
         public List<ObjectGrant> objectGrants(ObjectTarget target, Verb verb, Set<String> policyIds) {
+            return objectGrantsForVerbs(target, Set.of(verb), policyIds);
+        }
+
+        @Override
+        public List<ObjectGrant> objectGrantsForVerbs(ObjectTarget target, Set<Verb> verbs, Set<String> policyIds) {
             List<ObjectGrant> out = new ArrayList<>();
             for (String pid : policyIds) {
                 for (ObjectGrant grant : objectGrants.getOrDefault(pid, Set.of())) {
-                    if (grant.target().equals(target) && grant.verb() == verb) out.add(grant);
+                    if (grant.target().equals(target) && verbs.contains(grant.verb())) out.add(grant);
                 }
             }
             return out;
@@ -1599,26 +1792,20 @@ class PermissionPolicyGovernancePanelSvcTest {
         }
 
         @Override
-        public Map<String, Set<String>> domainManagementOperations(String domainId) {
-            return Map.copyOf(managementOps);
-        }
-
-        @Override
-        public Set<String> managementOperations(String domainId, Set<String> policyIds) {
-            Set<String> out = new LinkedHashSet<>();
-            for (String pid : policyIds) {
-                out.addAll(managementOps.getOrDefault(pid, Set.of()));
-            }
-            return Set.copyOf(out);
-        }
-
-        @Override
-        public Set<String> entryPolicies(ObjectTarget entry) {
-            Set<String> out = new LinkedHashSet<>();
-            objectGrants.forEach((pid, set) -> {
-                if (set.stream().anyMatch(g -> g.target().equals(entry) && g.verb() == Verb.ENTER)) out.add(pid);
-            });
+        public Map<String, Map<String, ManagementOperations.Access>> domainManagementGroups(String domainId) {
+            Map<String, Map<String, ManagementOperations.Access>> out = new LinkedHashMap<>();
+            managementGroups.forEach((pid, groups) -> out.put(pid, Map.copyOf(groups)));
             return out;
+        }
+
+        @Override
+        public Map<String, ManagementOperations.Access> managementGroups(String domainId, Set<String> policyIds) {
+            Map<String, ManagementOperations.Access> out = new LinkedHashMap<>();
+            for (String pid : policyIds) {
+                managementGroups.getOrDefault(pid, Map.of())
+                        .forEach((groupId, access) -> out.merge(groupId, access, ManagementOperations.Access::max));
+            }
+            return Map.copyOf(out);
         }
 
         @Override
@@ -1641,21 +1828,11 @@ class PermissionPolicyGovernancePanelSvcTest {
         }
 
         @Override
-        public Map<String, Long> countManagementOperationsByPolicy(String domainId, Set<String> policyIds) {
+        public Map<String, Long> countManagementGroupsByPolicy(String domainId, Set<String> policyIds) {
             Map<String, Long> counts = new LinkedHashMap<>();
             for (String pid : policyIds) {
-                long cnt = managementOps.getOrDefault(pid, Set.of()).size();
+                long cnt = managementGroups.getOrDefault(pid, Map.of()).size();
                 if (cnt > 0) counts.put(pid, cnt);
-            }
-            return counts;
-        }
-
-        @Override
-        public Map<String, Long> countPendingGrantsByPolicy(String domainId, Set<String> policyIds) {
-            Map<String, Long> counts = new LinkedHashMap<>();
-            for (String pid : policyIds) {
-                long count = pendingCounts.getOrDefault(pid, 0L);
-                if (count > 0) counts.put(pid, count);
             }
             return counts;
         }
@@ -1666,24 +1843,27 @@ class PermissionPolicyGovernancePanelSvcTest {
         }
 
         @Override
+        public void replaceObjectLevel(String policyId, ObjectTarget target, Verb level) {
+            var set = objectGrants.computeIfAbsent(policyId, k -> new LinkedHashSet<>());
+            set.removeIf(g -> g.target().equals(target) && g.verb() != Verb.CREATE);
+            if (level != null) {
+                set.add(new ObjectGrant(policyId, target, level, null));
+            }
+        }
+
+        @Override
         public void revokeObject(ObjectGrant grant) {
             objectGrants.getOrDefault(grant.policyId(), Set.of()).remove(grant);
         }
 
         @Override
-        public void grantManagement(String domainId, String policyId, String operationId) {
-            managementOps.computeIfAbsent(policyId, k -> new LinkedHashSet<>()).add(operationId);
+        public void grantManagementGroup(String domainId, String policyId, String groupId, ManagementOperations.Access access) {
+            managementGroups.computeIfAbsent(policyId, k -> new LinkedHashMap<>()).put(groupId, access);
         }
 
         @Override
-        public void revokeManagement(String domainId, String policyId, String operationId) {
-            managementOps.getOrDefault(policyId, Set.of()).remove(operationId);
+        public void revokeManagementGroup(String domainId, String policyId, String groupId) {
+            managementGroups.getOrDefault(policyId, Map.of()).remove(groupId);
         }
-
-        @Override public List<PendingGrant> pendingGrants(String domainId, String policyId) { return List.of(); }
-        @Override public PendingGrant pendingGrant(String domainId, String policyId, long id) { throw new UnsupportedOperationException(); }
-        @Override public void addPendingGrant(PendingGrant pending) {}
-        @Override public void closePendingGrants(ObjectTarget entry, ObjectTarget target, Verb verb, GrantScope scope) {}
-        @Override public void resolvePendingGrant(String domainId, String policyId, long id, boolean confirm, GrantScope scope) {}
     }
 }

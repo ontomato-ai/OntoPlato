@@ -32,7 +32,7 @@ compatibility: Node.js 24+
 - 域 ID、域名、现有全局账号、密码、目标域成员及其 API Key 均保留。按精确 `loginCode` 匹配全局账号：已有则加入目标域，不存在则新建无默认密码的普通账号；源域内置管理员映射到目标域内置管理员，不将源管理员加入目标域，也不复制管理员 Key。
 - 脚本原样上传配置包，由后端根据包原域、`kind` 与当前认证目标域判定模式：
   - **跨域发布（`kind: "release"`）**：包内单 ID 对象（含 `metric_view_binding`）统一生成新 ID 并重写关联，账号 ID 保持不变；外部硬编码引用 Action / Function / MetricView / 指标预设 ID 的调用方需按报告中的 `idMap` 更新。
-  - **同域恢复（`kind: "backup"`）**：仅允许恢复回原域（`domain.id` 须等于目标域），保留原 ID。同编号策略就地更新，备份有而现库缺失的授权恢复，备份后新增的授权移除；带 `retained_asset_target: true` 且目标保留资产已被删除的授权跳过并逐条报告；包内资产引用缺失则整包拒绝。包外待审批授权随保留策略留存，随被删策略级联移除并报告条数。
+  - **同域恢复（`kind: "backup"`）**：仅允许恢复回原域（`domain.id` 须等于目标域），保留原 ID。同编号策略就地更新，备份有而现库缺失的授权恢复，备份后新增的授权移除；带 `retained_asset_target: true` 且目标保留资产已被删除的授权跳过并逐条报告；包内资产引用缺失则整包拒绝。
 - 包外授权须经定义属主确认种类和原键，目标域被替换的 Action / Function 若正被定时任务引用，后端会在修改前停止。仅凭域 API Key 问数的外部集成继续使用原 Key。
 
 ## 连接方式与前置条件
@@ -87,7 +87,7 @@ node <this-skill>/scripts/domain-config.mjs import production.json production-be
 
 ## 结果与回滚
 
-- 成功时打印目标域、各表写入条数（`counts`）、排除资产/授权统计、`authorizationChanges`（含 `removedGrants`、`removedWorkflowGrants`、`removedProductGrants`、`workflowMetrics`、`productFunctions`、`removedPendingGrants`、`preservedGrants`、`restoredGrants`、`skippedGrants` 及可读 `notices`）、备份路径与 `<BACKUP>.result.json` 报告路径（完整 `idMap` 保存在报告文件中）。
+- 成功时打印目标域、各表写入条数（`counts`）、排除资产/授权统计、`authorizationChanges`（含 `removedGrants`、`removedWorkflowGrants`、`removedProductGrants`、`workflowMetrics`、`productFunctions`、`preservedGrants`、`restoredGrants`、`skippedGrants` 及可读 `notices`）、备份路径与 `<BACKUP>.result.json` 报告路径（完整 `idMap` 保存在报告文件中）。
 - 任意表出现未知列、非法字段、引用缺失或事务失败时，整包报错并指明表名与 1 起始行号；配置修改、本次新建账号与入域关系全部回滚，目标域状态不变。
 - HTTP 超时或提交状态不明时立即停止并先回读目标域实际状态，绝不自动重试或自动导入备份。
 - 交付时给出配置包、备份、报告路径及回读核对结果（详见[域迁移验收清单](references/acceptance.md)），不输出密码、token 或 API Key，不把仅导出说成已发布。

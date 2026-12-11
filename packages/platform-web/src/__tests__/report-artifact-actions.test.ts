@@ -1,0 +1,71 @@
+import { describe, expect, it, vi } from "vitest";
+import { defineComponent, h } from "vue";
+import { mount } from "@vue/test-utils";
+import { createI18n } from "vue-i18n";
+import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
+import en from "@ontomato/platform-core/locales/base/en";
+import ReportArtifactActions from "../../../apps-sdk/src/chat/ReportArtifactActions.vue";
+import { panelContextKey } from "@ontomato/panel-runtime/core/context";
+
+const i18n = createI18n({ legacy: false, locale: "en", messages: { en } });
+
+const artifact = (path: string): RuntimeArtifact => ({
+  id: "art-1",
+  sessionId: "sess-1",
+  runId: "run-1",
+  toolCallId: null,
+  path,
+  size: 120,
+  sha256: "a".repeat(64),
+  mediaType: "text/markdown",
+  seq: 1,
+  createdAt: "2026-12-10T00:00:00.000Z",
+});
+
+const OperationButtonStub = defineComponent({
+  name: "OperationButton",
+  props: {
+    operation: { type: String, required: true },
+    label: { type: String, default: "" },
+    parameters: { type: Object, default: undefined },
+  },
+  emits: ["done", "error"],
+  setup(props, { emit }) {
+    return () => h("button", {
+      "data-op": props.operation,
+      type: "button",
+      onClick: () => emit("done", { kind: "success", data: { id: "dash-99", name: "Q4" } }),
+    }, props.label);
+  },
+});
+
+describe("ReportArtifactActions", () => {
+  it("renders report operations only for report.md files and opens the created dashboard", async () => {
+    const navigate = vi.fn(async () => undefined);
+    const notify = vi.fn();
+    const provide = {
+      [panelContextKey as symbol]: {
+        navigate,
+        notify,
+        entryMenu: { value: { panelUses: [{ panelId: "builtin-product-dashboards", path: "/dashboards" }] } },
+      },
+    };
+
+    const nonReport = mount(ReportArtifactActions, {
+      props: { artifact: artifact("outputs/data.dataset.json"), title: "Data", pdfOperation: true, dashboardOperation: true },
+      global: { plugins: [i18n], provide, stubs: { OperationButton: OperationButtonStub } },
+    });
+    expect(nonReport.findAll("button")).toHaveLength(0);
+
+    const report = mount(ReportArtifactActions, {
+      props: { artifact: artifact("outputs/reports/q4/report.md"), title: "Q4 Sales", pdfOperation: true, dashboardOperation: true },
+      global: { plugins: [i18n], provide, stubs: { OperationButton: OperationButtonStub } },
+    });
+    const buttons = report.findAll("button");
+    expect(buttons.map((b) => b.attributes("data-op"))).toEqual(["downloadReportPdf", "createReportDashboard"]);
+
+    await buttons[1]!.trigger("click");
+    expect(notify).toHaveBeenCalledWith({ kind: "success", text: en.conversationResults.dashboardSaved });
+    expect(navigate).toHaveBeenCalledWith("/dashboards?dashboardId=dash-99");
+  });
+});

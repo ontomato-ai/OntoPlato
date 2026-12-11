@@ -16,7 +16,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import cn.dev33.satoken.stp.StpUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.ontomato.dataengine.config.SSOProps;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.sys.SysDomainMembership;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
@@ -45,14 +44,20 @@ class DomainConfigControllerTest {
     private final DomainMembershipSvc memberships = mock(DomainMembershipSvc.class);
     private final ObjectMapper json = new ObjectMapper();
     private final AuthorizationPolicies policyOwner = new AuthorizationPolicies(
-            null, new ManagementOperations(List.of()), null, null, null, null, null, null);
+            null,
+            new ManagementOperations(List.of(() -> List.of(
+                    new ManagementOperations.Operation("skills.library.read", "Read skills", ManagementOperations.Access.READ),
+                    new ManagementOperations.Operation("skills.library.change", "Change skills", ManagementOperations.Access.CHANGE),
+                    new ManagementOperations.Operation("records.audit.read", "Read audit", ManagementOperations.Access.READ),
+                    new ManagementOperations.Operation("records.monitoring.read", "Read monitoring", ManagementOperations.Access.READ)))),
+            null, null, null, null, null, null);
     private final AuthorizationPolicyGovernanceController policies = new AuthorizationPolicyGovernanceController(
             null, identity, null, policyOwner, null, null, null, null, null, null);
     private final DomainConfigImportService imports = new DomainConfigImportService(
             jdbc, transactions, json, null, null, null, vectors, null, policies, policyOwner,
-            null, null, null, null, null, null, null, "http://127.0.0.1:3000");
+            null, null, null, null, null, null, null, null);
     private final MockMvc mvc = MockMvcBuilders
-            .standaloneSetup(new DomainConfigController(identity, memberships, imports, new SSOProps()))
+            .standaloneSetup(new DomainConfigController(identity, memberships, imports))
             .setMessageConverters(new MappingJackson2HttpMessageConverter(json)).build();
 
     @Test
@@ -157,7 +162,7 @@ class DomainConfigControllerTest {
         var tables = (ObjectNode) bundle.path("tables");
         tables.withArray("sys_post").addObject().put("id", "policy").put("domain_id", "source").put("post_type", 3);
         var grant = tables.withArray("object_policy_grant").addObject().put("domain_id", "source").put("policy_id", "policy")
-                .put("target_kind", "METRIC").put("target_key", "removed-metric").put("verb", "VIEW").putNull("scope");
+                .put("target_kind", "METRIC").put("target_key", "removed-metric").put("verb", "USE").putNull("scope");
         try (var sa = mockStatic(StpUtil.class)) {
             sa.when(StpUtil::getTokenValue).thenReturn("session");
             mvc.perform(post("/domain-config/preflight").contentType(MediaType.APPLICATION_JSON)
@@ -237,6 +242,34 @@ class DomainConfigControllerTest {
                         .value("Skipped 20 object grant(s) referencing non-migrated domain-scoped objects (AGENT: 20); those objects stay in their own domains and are not included in the package."));
     }
 
+    @Test
+    void preflightRejectsLegacyManagementPolicyOperationPackagesInSupportedLocales() throws Exception {
+        administrator();
+        var request = releaseRequest();
+        var tables = (ObjectNode) request.path("bundle").path("tables");
+        tables.remove("management_policy_group");
+        tables.putArray("management_policy_operation");
+        try (var sa = mockStatic(StpUtil.class)) {
+            sa.when(StpUtil::getTokenValue).thenReturn("session");
+            mvc.perform(post("/domain-config/preflight").contentType(MediaType.APPLICATION_JSON)
+                    .content(request.toString())).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("配置包来自旧版本，接口权限格式已变更，请在新版本重新导出。"));
+            mvc.perform(post("/domain-config/preflight").contentType(MediaType.APPLICATION_JSON)
+                    .header(HttpHeaders.ACCEPT_LANGUAGE, "en")
+                    .locale(java.util.Locale.ENGLISH)
+                    .content(request.toString())).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value(
+                            "This configuration package is from an older version whose interface permission format has changed. Export it again from the new version."));
+            mvc.perform(post("/domain-config/preflight").contentType(MediaType.APPLICATION_JSON)
+                    .header(HttpHeaders.ACCEPT_LANGUAGE, "ja")
+                    .locale(java.util.Locale.JAPANESE)
+                    .content(request.toString())).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value(
+                            "この構成パッケージは旧バージョンのものであり、インターフェース権限の形式が変更されています。新バージョンから再度エクスポートしてください。"));
+        }
+        verifyNoInteractions(transactions, jdbc);
+    }
+
     private ObjectNode releaseRequest() {
         var request = json.createObjectNode().put("targetDomainId", "target");
         var bundle = request.putObject("bundle").put("format", "ontomato-domain-config")
@@ -247,7 +280,7 @@ class DomainConfigControllerTest {
         for (String table : List.of("json_rule", "function", "action", "metric_view", "metric_view_binding", "knowledgeindex", "sys_post",
                 "sys_role", "sys_org_unit", "sys_org_membership", "sys_org_position", "sys_org_position_assignment",
                 "sys_org_role_grant", "sys_org_grant_scope", "sys_user_permission_attr", "sys_permission_attr_source", "sys_data_permission",
-                "management_policy_operation", "object_policy_grant", "sys_role_post_rlt", "sys_role_user_rlt")) {
+                "management_policy_group", "object_policy_grant", "sys_role_post_rlt", "sys_role_user_rlt")) {
             tables.putArray(table);
         }
         request.set("expectedTables", tables.deepCopy());

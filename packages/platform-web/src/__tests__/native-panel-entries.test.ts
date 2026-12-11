@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { randomUUID } from "node:crypto";
 import { productPanelResponseSchema } from "@ontomato/contracts/product-panels";
-import { workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 import { installPlatform, nothingAt } from "./panel-frame";
 import NativeConversationPanel from "../pages/NativeConversationPanel.vue";
 import { expect, it, vi } from "vitest";
@@ -11,9 +12,10 @@ import { defineComponent, h, shallowRef, type Component, type PropType } from "v
 import { mount } from "@vue/test-utils";
 import { createI18n } from "vue-i18n";
 import { useConversationDisplay } from "@ontomato/agent-shell-ui";
-import { PanelHost, pilotPageKey, platformPageAccessKey } from "@ontomato/platform-shell";
-import { BusinessWorkbench } from "@ontomato/workbench-ui/features/workbench";
-import { ontologyServiceAccessKey, openOntologyServiceAccess } from "../../../workbench-ui/src/app/ontology-service";
+import { pilotPageKey, platformPageAccessKey } from "@ontomato/platform-shell";
+import { PanelHost } from "@ontomato/panel-runtime";
+import { BusinessWorkbench } from "@ontomato/platform-web/features/workbench";
+import { ontologyServiceAccessKey, openOntologyServiceAccess } from "../ontology-service";
 import type { PanelHumanOperationPreparation } from "@ontomato/contracts/panel-agent";
 import type { ProductPanelLiveReadItem } from "@ontomato/contracts/panel-host";
 import ElementPlus, { ElMessageBox } from "element-plus";
@@ -157,6 +159,17 @@ it("does not open chat as its own paired page when the agents catalogue exposes 
   }
 });
 
+it("does not open an application's own conversation entry as a page beside its conversation", () => {
+  try {
+    useApplicationCatalog().applications.value = catalogFixture();
+    const resolve = pilotPageResolver(vi.fn());
+    expect(resolve("/ops/diagnosis?sessionId=example&page=%2Fops%2Ffeedback")).toBeNull();
+    expect(resolve("/ops/feedback")).toMatchObject({ props: { applicationId: "operations", address: "/ops/feedback" } });
+  } finally {
+    resetApplicationCatalog();
+  }
+});
+
 it("mounts the chat panel from the navigation's admitted content without reopening the entry", async () => {
   const native = defineComponent({
     props: { conversationPanel: { type: Object as PropType<Component>, required: true } },
@@ -205,7 +218,7 @@ async function conversationFixture(wholeWorkbench = false) {
   const date = "2026-11-30T00:00:00Z";
   const metadata = { domainId: null, ownerId: null, editable: false, revision: 1, createdAt: date, updatedAt: date };
   function readContent(name: string) {
-    const directory = join(__dirname, "../../../workbench-ui/resources/builtin-panels", name);
+    const directory = builtinPanelDir(name);
     const read = (file: string) => readFileSync(join(directory, file), "utf8");
     const { id, input } = JSON.parse(read("registration.json")).panels[0];
     const panel = { ...input, ...JSON.parse(read("panel.json")), ...metadata,

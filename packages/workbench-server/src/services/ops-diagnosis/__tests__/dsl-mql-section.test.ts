@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { panelReadOperationResultSchema } from "@ontomato/contracts/panel-operations";
 import { EXECUTE_DSL_QUERY } from "@ontomato/contracts/platform-object-types";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
-import { opsDiagnosisReadOperations } from "../panel-operations";
+import { panelServerOperation } from "../../product-panels/server-operations";
 import type {
   PanelOperationHost,
   PanelReadServerOperation,
@@ -23,9 +23,7 @@ vi.mock("../../data-query/dsl-executor", async importOriginal => ({
   executeDslViaBackend: mocks.executeDslViaBackend,
 }));
 
-const executeOp = opsDiagnosisReadOperations.find(
-  (operation) => operation.handlerRef === EXECUTE_DSL_QUERY,
-) as PanelReadServerOperation;
+const executeOp = panelServerOperation(EXECUTE_DSL_QUERY) as PanelReadServerOperation;
 
 function makeHost(locale: string): PanelOperationHost {
   const actor = {
@@ -50,6 +48,13 @@ describe("DSL MQL result section", () => {
   beforeEach(() => {
     mocks.assertManagement.mockReset().mockResolvedValue(undefined);
     mocks.executeDslViaBackend.mockReset();
+  });
+
+  it("keeps native draft reads compatible with omitted, draft, and existing object targets", () => {
+    expect(executeOp.targetSchema.parse(undefined)).toBeUndefined();
+    expect(executeOp.targetSchema.parse({ kind: "draft" })).toEqual({ kind: "draft" });
+    const object = { kind: "object", objectType: "platform:DslQuery", primaryKey: "draft-identity" };
+    expect(executeOp.targetSchema.parse(object)).toEqual(object);
   });
 
   it("produces the MQL code section between the data table and raw response when mqls are present", async () => {

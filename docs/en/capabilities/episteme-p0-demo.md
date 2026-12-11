@@ -2,6 +2,12 @@
 
 Use this procedure to verify all 18 baseline P0 acceptance items for Ontology-enhanced knowledge base (16 numbered requirements plus Terms and the embedded Object knowledge block). Acceptance depends on observable results and traceable records, not on the existence of a page or a presenter declaring success.
 
+## Start in the inquiry workspace
+
+Episteme opens on a knowledge inquiry. Choose a knowledge space in the application column, then enter a complete business question. Numbered citations open the source passage or fact evidence. Documents, Document graph, Knowledge search, Object knowledge, Terms and Knowledge governance remain available from the column. A workspace fills the main area and folds the inquiry into a floating button at the lower right. Open it to ask at the bottom; folding it again preserves the pending answer and draft. Moving between workspaces preserves the current inquiry and unsent draft; changing knowledge space clears the inquiry to avoid mixing scopes.
+
+Question history loads existing readable records and can reopen an individual answer with its citations. Each question runs an independent retrieval; the visible sequence does not automatically supply cross-question context. The composer offers Automatic, Document evidence, Business facts and Documents and facts modes, with a separate version range when searching documents. Use the plus button beside the composer to upload documents, and **Document processing** at the bottom of the column to inspect background progress.
+
 ## Prerequisites and materials
 
 - The instance entry is `<ONTOMATO_URL>/#/episteme` (default local address `http://127.0.0.1:3000/#/episteme`), with the Ontology-enhanced knowledge base package installed. The presenter needs the relevant domain read/write permissions; permission counterexamples use a separate unprivileged test account.
@@ -30,6 +36,19 @@ In **Object knowledge**, select any existing business object type in the current
 
 This quick demonstration verifies the Chinese model, existing business associations, searchable dropdowns, and background processing; it does not replace the complete 18-item acceptance below.
 
+## Document graph: explore global connections
+
+In **Ontology-enhanced knowledge base → Document graph**, select a knowledge space to see documents the current user can read. Node colors represent document types. A line means both documents mention at least one confirmed, readable business object in their current effective versions. Repeated mentions count once; unconfirmed mentions, historical versions and unreadable objects do not create edges. Draft, offline or unconnected documents can still appear as isolated nodes.
+
+- Search documents, filter by document type, or choose **All / Linked / Isolated** in the left explorer. Each row shows its number of connected documents.
+- Select a document node or list row to see its neighbors on the right. **Only nearby documents** limits the graph to one or two hops.
+- Select a line or a connected document, then choose a shared object to inspect both sources. **Open source** opens the exact version and passage; **Back to document graph** returns to the global view.
+- Drag to pan and scroll to zoom; toolbar controls zoom and fit the graph. Double-click a node to open its document. Changing spaces or filters fits the whole graph in the center; zoom in to read labels in dense graphs.
+
+A connection means shared mentions, not direct citations, causality or business facts. The canvas draws at most the strongest 5,000 edges and displays a notice when more exist; filter to narrow the scope. Documents remain searchable in the explorer. `POST /api/episteme/document-graph` accepts `space_id` and returns permission-filtered documents and object mention references without calling a model or changing business data.
+
+The interaction draws on the global view, isolated-node filters and local neighborhoods in [Obsidian Graph view](https://obsidian.md/help/plugins/graph). Episteme grounds every edge in traceable object mentions.
+
 ## Station 1: Ingestion, formats, and source evidence
 
 1. Open **Ontology-enhanced knowledge base → Documents → Upload documents**, select the dedicated space, and upload the 14 files from `formats/` in two batches of at most 10. Set type, owner, the `public` label, effective date, and review date; enable **Publish when processing completes**.
@@ -50,6 +69,8 @@ This quick demonstration verifies the Chinese model, existing business associati
 5. In **Object knowledge**, select the class corresponding to `fixture_pump`, then search by name or identifier and select `P-100`, then click **Find related knowledge**. Inspect passages, document claims, and passage references under `max_hours`; **View source** must return to the same evidence.
 6. Open `P-100` in **Object browser** and verify the embedded related-knowledge block contains the same passage. The standalone Object knowledge page does not replace this embedding check.
 7. Read the business object again: `max_hours` remains null and no business relationship was written automatically. The knowledge domain holds passage identifiers and document claims.
+
+Pending review shows up to 20 items per page. Click an item to expand its editor; only one item is expanded at a time. Object candidates load when the object dropdown opens or a search term is entered. Unsubmitted selections remain when navigating away to another page and back. Confirming or rejecting an item removes it from the pending list.
 
 **Pass:** terms persist, ambiguity is reviewed, L1 follows the ontology, property mounting uses references, business facts remain unchanged, and the embedded block works. Covers F3.1–F3.3, Terms, and the Object knowledge block. Missing objects or either claim type prevents this station from passing.
 

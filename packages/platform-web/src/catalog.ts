@@ -1,8 +1,8 @@
 import { computed, shallowRef } from "vue";
 import { applicationCatalogSchema, navigationApplicationCatalogSchema, isPanelApplication, isPlatformCatalogApplication, type CatalogApplication } from "@ontomato/contracts/platform-identity";
-import { isNativeApplicationEntry } from "@ontomato/contracts/product-panels";
+import { isFrameConversationEntry, isNativeApplicationEntry } from "@ontomato/contracts/product-panels";
 import { panelUsePath } from "@ontomato/contracts/panel-host";
-import { nodeApiRequest } from "@ontomato/workbench-ui";
+import { nodeApiRequest } from "@ontomato/platform-core";
 
 const applications = shallowRef<CatalogApplication[]>([]);
 const details = shallowRef<ReadonlyMap<string, CatalogApplication>>(new Map());
@@ -155,4 +155,10 @@ export function builtinApplicationForPath(path: string): CatalogApplication | nu
 export function panelEntryApplication(path: string): string | null {
   return mergedApplications.value.find((app) => !isPanelApplication(app)
     && (app.panelUses ?? []).some((use) => !isNativeApplicationEntry(use) && panelUsePath(use.path) === path))?.id ?? null;
+}
+
+/** Whether a loaded application registers this address as its own conversation entry (`kind: "frame-conversation"`). */
+export function isConversationEntryPath(path: string): boolean {
+  return mergedApplications.value.some((app) =>
+    (app.panelUses ?? []).some((use) => isFrameConversationEntry(use) && panelUsePath(use.path) === path));
 }

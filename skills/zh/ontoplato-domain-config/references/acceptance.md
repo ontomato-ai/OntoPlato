@@ -18,7 +18,7 @@
 
 - [ ] 已有全局账号按精确 `loginCode` 复用并加入目标域；缺失账号按无默认密码普通账号创建并绑定权限属性；原有 API Key 在迁移和恢复后继续有效。
 - [ ] 组织树、成员保护锁、岗位任职、角色、三类策略、全量数据标记、组织共享范围与用户属性行权限在目标域回读一致，且权限缓存已随事务提交失效。
-- [ ] 查看导入报告中的 `authorizationChanges` 与 `notices`：确认 `removedWorkflowGrants`、`removedProductGrants`、`removedPendingGrants` 及 `skippedGrants` 已按需处理或重新授予。
+- [ ] 查看导入报告中的 `authorizationChanges` 与 `notices`：确认 `removedWorkflowGrants`、`removedProductGrants` 及 `skippedGrants` 已按需处理或重新授予。
 
 ## 4. 同域备份恢复与事务原子性
 

@@ -126,7 +126,7 @@ const knowledgeParameters = z.record(z.unknown());
 export const epistemeSearchSchema = z.object({
   query: z.string().trim().min(1).max(4000), space_id: z.string().min(1),
   mode: z.enum(["keyword", "vector", "hybrid"]).default("hybrid"), limit: z.number().int().min(1).max(50).default(10),
-  object_ids: z.array(z.string()).max(10000).optional(), object_type: z.string().optional(),
+  object_ids: z.array(z.string()).max(10000).optional(), object_type: z.string().optional(), predicate: z.string().trim().min(1).optional(),
   state: z.enum(["active", "draft", "offline"]).default("active"),
   neighborhood: z.boolean().default(false),
   version_scope: z.enum(["current", "history", "all"]).default("current"),
@@ -148,3 +148,49 @@ export const epistemeIngestSchema = epistemeMetadataSchema.extend({
   idempotency_key: id,
 });
 export type EpistemeIngestRequest = z.input<typeof epistemeIngestSchema>;
+
+
+/** A readable source span. Mention confirmation does not adopt a business fact. */
+export interface KnowledgeBacklink {
+  id: string;
+  state: "confirmed" | "proposed";
+  quote: string;
+  quoteStart?: number;
+  quoteEnd?: number;
+  propertyName?: string;
+  documentId: string;
+  documentTitle: string;
+  documentState: string;
+  historical: boolean;
+  documentType?: string;
+  versionId: string;
+  versionNo: number;
+  passageId: string;
+  text: string;
+  location: unknown;
+  context: { id: string; text: string; location: unknown; position: "before" | "after" }[];
+}
+export interface KnowledgeLinkedObject {
+  className: string;
+  objectId: string;
+  label: string;
+  description: string;
+  links: KnowledgeBacklink[];
+}
+export interface KnowledgeBacklinks {
+  object: Omit<KnowledgeLinkedObject, "links">;
+  links: KnowledgeBacklink[];
+  canReview: boolean;
+  canAddAlias: boolean;
+}
+
+/** Current, readable evidence connecting documents through confirmed object mentions. */
+export interface KnowledgeDocumentGraph {
+  documents: { id: string; title: string; documentType: string; state: string }[];
+  objects: {
+    className: string;
+    objectId: string;
+    label: string;
+    mentions: { documentId: string; versionId: string; passageId: string }[];
+  }[];
+}

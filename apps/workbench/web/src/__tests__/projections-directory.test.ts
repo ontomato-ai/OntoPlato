@@ -16,12 +16,12 @@ import { useConversationDisplay } from "../../../../../packages/agent-shell-ui/s
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import catalogSource from "../../../../../packages/ontology-manager/resources/builtin-panels/projections/panel.json";
-import catalogHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/projections/panel.html?raw";
-import catalogModule from "../../../../../packages/ontology-manager/resources/builtin-panels/projections/panel.mjs?raw";
-import detailSource from "../../../../../packages/ontology-manager/resources/builtin-panels/projection-detail/panel.json";
-import detailHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/projection-detail/panel.html?raw";
-import detailModule from "../../../../../packages/ontology-manager/resources/builtin-panels/projection-detail/panel.mjs?raw";
+import catalogSource from "../../../../../packages/builtin-panels/ontology/projections/panel.json";
+import catalogHtml from "../../../../../packages/builtin-panels/ontology/projections/panel.html?raw";
+import catalogModule from "../../../../../packages/builtin-panels/ontology/projections/panel.mjs?raw";
+import detailSource from "../../../../../packages/builtin-panels/ontology/projection-detail/panel.json";
+import detailHtml from "../../../../../packages/builtin-panels/ontology/projection-detail/panel.html?raw";
+import detailModule from "../../../../../packages/builtin-panels/ontology/projection-detail/panel.mjs?raw";
 import {
   installPlatform,
   leaveFrame,
@@ -61,13 +61,14 @@ const objectTypes = Object.fromEntries(
       ...entry,
       operations: entry.operations?.map((id) => {
         const form = id.endsWith(".save") || id.endsWith(".create");
+        const untargeted = id === "permissionPolicies.changeObjectPermission";
         return {
           id,
           kind: form ? "form.save" : "action",
           effect: "write",
           batch: false,
           inputSchema: {},
-          target: form ? { source: "draft" } : { source: "input", input: "target" },
+          target: form ? { source: "draft" } : untargeted ? { source: "none" } : { source: "input", input: "target" },
         };
       }),
     }),
@@ -528,8 +529,17 @@ async function mountProjectionsApp(options: MountOptions = {}) {
         return Response.json({ kind: "dispatched", intentId, outcome });
       }
       const operation = stored.preparation.operationId;
-      if (operation === "shareEnable.share" || operation === "shareDisable.share") {
-        sharedState = operation === "shareEnable.share";
+      if (operation === "permissions.change") {
+        const action = String(stored.input.action ?? "");
+        const objectId = String(stored.input.id ?? "proj-a");
+        if (action === "setDomainWide") {
+          sharedState = stored.input.enabled === true;
+        } else if (action === "setPolicyGrant") {
+          grantedVerbs.clear();
+          grantedVerbs.add(String(stored.input.level ?? "USE"));
+        } else if (action === "removePolicyGrant") {
+          grantedVerbs.clear();
+        }
         return Response.json({
           kind: "dispatched",
           intentId,
@@ -537,20 +547,11 @@ async function mountProjectionsApp(options: MountOptions = {}) {
             kind: "success",
             data: { success: true },
             affected: {
-              objects: [{ objectType: PRODUCT_PROJECTION, primaryKey: stored.targetKey }],
+              objects: [{ objectType: PRODUCT_PROJECTION, primaryKey: objectId }],
               objectTypes: [PRODUCT_PROJECTION],
             },
           },
         });
-      }
-      if (operation === "grantSubmit.grant" || operation === "grantsList.revoke") {
-        const verb = String(stored.input.verb);
-        if (operation === "grantSubmit.grant") grantedVerbs.add(verb);
-        else grantedVerbs.delete(verb);
-        return Response.json({ kind: "dispatched", intentId, outcome: {
-          kind: "success", data: {},
-          affected: { objects: [{ objectType: PRODUCT_PROJECTION, primaryKey: stored.targetKey }], objectTypes: [PRODUCT_PROJECTION] },
-        } });
       }
       return Response.json({ kind: "dispatched", intentId, outcome: { kind: "success", data: {} } });
     }
@@ -609,39 +610,31 @@ async function mountProjectionsApp(options: MountOptions = {}) {
             },
           });
         }
-        if (member === "grantSubmit" || member === "grantsList") {
-          const operation = member === "grantSubmit" ? "grant" : "revoke";
+        if (member === "permissions") {
           return Response.json({
             status: "ready",
             value: {
-              [operation]: {
-                handlerRef: `productProjections.${operation}`,
-                label: operation === "grant" ? "Grant" : "Revoke",
+              change: {
+                handlerRef: "permissionPolicies.changeObjectPermission",
+                label: "Change permission",
                 kind: "action",
                 effect: "write",
                 batch: false,
-                target: { source: "input", input: "target" },
+                target: { source: "none" },
                 inputSchema: {
-                  type: "object", required: ["policyId", "verb"],
-                  properties: { policyId: { type: "string" }, verb: { enum: ["USE", "EDIT"] } },
+                  type: "object",
+                  properties: {
+                    kind: { type: "string" },
+                    id: { type: "string" },
+                    action: { type: "string" },
+                    policyId: { type: ["string", "null"] },
+                    level: { type: ["string", "null"] },
+                    enabled: { type: ["boolean", "null"] },
+                    execute: { type: ["boolean", "null"] },
+                    scope: { type: ["object", "null"] },
+                    edit: { type: ["boolean", "null"] },
+                  },
                 },
-                resultSchema: {},
-              },
-            },
-          });
-        }
-        if (member === "shareEnable" || member === "shareDisable") {
-          return Response.json({
-            status: "ready",
-            value: {
-              share: {
-                handlerRef: "productProjections.share",
-                label: "Share",
-                kind: "action",
-                effect: "write",
-                batch: false,
-                target: { source: "input", input: "target" },
-                inputSchema: { type: "object", properties: { shared: { type: "boolean" } } },
                 resultSchema: {},
               },
             },
@@ -787,7 +780,7 @@ async function mountProjectionsApp(options: MountOptions = {}) {
             fieldLabels: { id: "ID", component: "Component", scope: "Scope", owner: "Owner", revision: "Revision" },
             outputs: {
               canEdit: fixture.canEdit,
-              canGrant: fixture.canGrant,
+              canViewPermissions: fixture.canGrant,
               canDelete: fixture.canDelete,
               canCopy: fixture.canCopy,
               isBuiltin: false,
@@ -800,20 +793,86 @@ async function mountProjectionsApp(options: MountOptions = {}) {
           },
         });
       }
-      if (member === "policyPicker") {
-        return Response.json({ status: "ready", value: body.dataName === "options" ? { options: [policy] } : policy });
-      }
-      if (member === "grantsList") {
-        return Response.json({ status: "ready", value: [
-          ...Array.from(grantedVerbs, verb => ({
-            primaryKey: `${policy.primaryKey}:${verb}`, className: PRODUCT_PROJECTION, label: policy.label,
-            fields: { policyId: policy.primaryKey, verb, verbLabel: verb === "EDIT" ? "Edit" : "Use", revocable: true },
-          })),
-          ...(sharedState ? [{
-            primaryKey: "domain", className: PRODUCT_PROJECTION, label: "Domain",
-            fields: { verb: "USE", verbLabel: "Use", revocable: false },
-          }] : []),
-        ] });
+      if (member === "permissions") {
+        const key = readTargetKey(body);
+        const fixture = FIXTURES[key];
+        if (!fixture) return Response.json({ status: "empty" });
+        const level = Array.from(grantedVerbs)[0];
+        return Response.json({
+          status: "ready",
+          value: {
+            kind: "PROJECTION",
+            kindLabel: "Projection",
+            id: fixture.id,
+            name: fixture.name,
+            canManage: fixture.canGrant,
+            fixedDistribution: false,
+            kindDescriptor: {
+              kind: "PROJECTION",
+              label: "Projection",
+              action: false,
+              supportsDomainWide: true,
+              creatable: true,
+              levels: [
+                { id: "USE", label: "Use" },
+                { id: "EDIT", label: "Edit" },
+              ],
+            },
+            domainWide: {
+              supported: true,
+              enabled: sharedState,
+              level: sharedState ? "USE" : null,
+              levelLabel: sharedState ? "Use" : "Not open",
+              scope: null,
+              affectedUserCount: sharedState ? 8 : 0,
+              hint: null,
+            },
+            authorRow: { authors: [{ id: "u-1", name: "Alice" }], levelLabel: "Edit", userCount: 1 },
+            platformBuiltinRow: null,
+            policies: level
+              ? [{
+                  policyId: policy.primaryKey,
+                  policyName: policy.label,
+                  level,
+                  levelLabel: level === "EDIT" ? "Edit" : "Use",
+                  execute: false,
+                  edit: false,
+                  scope: null,
+                  roles: [{ id: "r-1", name: "Analyst" }],
+                  affectedUserCount: 3,
+                  entries: [],
+                }]
+              : [],
+            candidatePolicies: level ? [] : [{ id: policy.primaryKey, name: policy.label, roles: [{ id: "r-1", name: "Analyst" }], affectedUserCount: 3 }],
+            scopes: [],
+            actionTarget: null,
+            labels: {
+              colAudience: "Audience",
+              colPermission: "Permission",
+              colImpact: "Impact",
+              colActions: "Actions",
+              domainWide: "Everyone in domain",
+              notOpen: "Not open",
+              author: "Author",
+              authorAutomatic: "Automatic",
+              policy: "Policy",
+              addToPolicy: "Add to policy",
+              addToPolicyTitle: "Add {name} to policy",
+              selectPolicy: "Policy",
+              selectPermission: "Permission",
+              remove: "Remove",
+              cancel: "Cancel",
+              confirm: "Confirm",
+              noRoles: "No roles",
+              peopleCount: "{count} people",
+              allPeopleCount: "All {count} people",
+              saved: "Saved",
+              removed: "Removed",
+              domainOpened: "Opened",
+              domainClosed: "Closed",
+            },
+          },
+        });
       }
       if (member === "createForm") {
         return Response.json({ status: "ready", value: formDescription("create", "") });
@@ -1021,8 +1080,8 @@ describe("projections two-entry catalog & detail panels", () => {
     }
     expect(catalogHtml).not.toContain("<sdk-dialog");
     expect(catalogHtml).not.toContain("<object-form-fields");
-    expect(catalogSource.manifest.members.createForm.config.actions).toBe("none");
-    expect(catalogSource.manifest.state.creating).not.toHaveProperty("deepLink", true);
+    expect(catalogSource.manifest.members).not.toHaveProperty("createForm");
+    expect(catalogSource.manifest.state).not.toHaveProperty("creating");
     expect(catalogSource.manifest.state.componentId.deepLink).toBe(true);
     expect(catalogSource.manifest.state.objectType.deepLink).toBe(true);
     expect(detailSource.manifest.state.detailMode.deepLink).toBe(true);
@@ -1120,9 +1179,9 @@ describe("projections two-entry catalog & detail panels", () => {
     const harness = await mountProjectionsApp();
     const { mounted, navigated, observed } = harness;
     try {
-      // Single primary button in catalog page-header.
+      // No manual create primary button in catalog page-header.
       const primaryButtons = mounted.element.querySelectorAll(".sdk-page-header .el-button--primary");
-      expect(primaryButtons.length).toBe(1);
+      expect(primaryButtons.length).toBe(0);
 
       // Click Projection A row -> navigates to detail entry in default view mode.
       const rowA = Array.from(mounted.element.querySelectorAll("tr")).find((tr) => tr.textContent?.includes("Projection A"));
@@ -1166,104 +1225,6 @@ describe("projections two-entry catalog & detail panels", () => {
           && Boolean(findButton(mounted.element, "Edit")),
         "reopening the same projection from catalog opens in view mode",
       );
-    } finally {
-      mounted.app.unmount();
-    }
-  });
-
-  it("switches to full-width create form with all owner fields, guards unsaved Back/Cancel via confirmLeaveUnsaved, and opens created projection in default detail view mode without sessionStorage", async () => {
-    let resolveConfirm: ((ok: boolean) => void) | null = null;
-    const harness = await mountProjectionsApp({
-      confirmLeave: () =>
-        new Promise<boolean>((resolve) => {
-          resolveConfirm = resolve;
-        }),
-    });
-    const { mounted, observed, navigated, savedRequests, dispatchedIntents, confirmLeaveUnsaved } = harness;
-    try {
-      // Open full-width create form from header primary button (no modal dialog).
-      findButton(mounted.element, "New projection")!.click();
-      await waitFor(
-        () =>
-          observed.context?.state?.creating === true
-          && Boolean(mounted.element.querySelector('.proj-create-body .proj-form-wrap [data-field="/name"] input')),
-        "full-width create form mounted",
-      );
-      expect(document.querySelector(".el-dialog")).toBeNull();
-      expect((mounted.element.querySelector<HTMLElement>(".proj-catalog")?.style.display)).toBe("none");
-
-      // Header renders Back to projections and disabled Save driven by usePanelFormDraft("createForm"), without a redundant Cancel button.
-      expect(Boolean(findButton(mounted.element, "Back to projections"))).toBe(true);
-      expect(findButton(mounted.element, "Cancel")).toBeUndefined();
-      expect(findButton(mounted.element, "Save")?.disabled).toBe(true);
-
-      // All owner-declared fields render in full without field slicing.
-      for (const path of ["/name", "/id", "/description", "/visibility", "/componentId", "/data", "/config", "/inputs", "/outputs", "/operations"]) {
-        expect(mounted.element.querySelector(`.proj-create-body [data-field="${path}"]`)).not.toBeNull();
-      }
-
-      // Edit name -> form becomes dirty and header shows Discard + enabled Save (still no duplicate Cancel).
-      setFieldInput(mounted.element, "/name", "Draft Projection");
-      await waitFor(
-        () =>
-          mounted.element.querySelector<HTMLInputElement>('.proj-create-body [data-field="/name"] input')?.value === "Draft Projection"
-          && findButton(mounted.element, "Save")?.disabled === false
-          && Boolean(findButton(mounted.element, "Discard")),
-        "create form name typed and header Discard/Save enabled",
-      );
-      expect(findButton(mounted.element, "Cancel")).toBeUndefined();
-
-      // 1. Clicking Back to projections while dirty asks confirmLeaveUnsaved; declining keeps create form & draft intact.
-      findButton(mounted.element, "Back to projections")!.click();
-      await waitFor(() => confirmLeaveUnsaved.mock.calls.length === 1 && resolveConfirm !== null, "confirmLeaveUnsaved on Back");
-      resolveConfirm!(false);
-      resolveConfirm = null;
-      await new Promise((resolve) => setTimeout(resolve, 40));
-      expect(observed.context?.state?.creating).toBe(true);
-      expect(mounted.element.querySelector<HTMLInputElement>('.proj-create-body [data-field="/name"] input')?.value).toBe("Draft Projection");
-
-      // 2. Clicking Back to projections again and confirming discards draft and returns to catalog.
-      findButton(mounted.element, "Back to projections")!.click();
-      await waitFor(() => confirmLeaveUnsaved.mock.calls.length === 2 && resolveConfirm !== null, "confirmLeaveUnsaved on Back confirm");
-      resolveConfirm!(true);
-      resolveConfirm = null;
-      await waitFor(
-        () =>
-          observed.context?.state?.creating === false
-          && !mounted.element.querySelector(".proj-create-body")
-          && mounted.element.querySelector<HTMLElement>(".proj-catalog")?.style.display !== "none",
-        "returned to catalog after confirming discard",
-      );
-
-      // 4. Assistant remote control `present({ creating: true })` opens full-width create form;
-      // filling name and clicking header Save dispatches createForm.save and navigates to detail view mode with zero sessionStorage writes.
-      await harness.present({ creating: true });
-      await waitFor(
-        () => Boolean(mounted.element.querySelector('.proj-create-body [data-field="/name"] input')),
-        "re-opened full-width create form via present",
-      );
-      setFieldInput(mounted.element, "/name", "Created Projection");
-      await waitFor(() => findButton(mounted.element, "Save")?.disabled === false, "header Save enabled for create");
-      findButton(mounted.element, "Save")!.click();
-
-      await waitFor(
-        () => savedRequests.length === 1,
-        () => `createForm.save dispatched; intents=${JSON.stringify(dispatchedIntents)}, sent=${JSON.stringify(harness.sent.filter((s) => s.path.includes("intents")))}`,
-      );
-      await waitFor(
-        () => navigated.includes(`${DETAIL_PATH}?selected=proj-created`),
-        () => `expected detail navigation, got ${JSON.stringify(navigated)}`,
-      );
-      await waitFor(
-        () =>
-          Boolean(mounted.element.querySelector(".proj-detail-page"))
-          && observed.context?.state?.detailMode === "view"
-          && Boolean(findButton(mounted.element, "Edit")),
-        "created projection opened directly in detail default view mode",
-      );
-      expect(mounted.element.querySelector(".proj-form-wrap")).toBeNull();
-      expect(window.sessionStorage.length).toBe(0);
-      expect(displayUrlOf(harness)).toBe(`${DETAIL_PATH}?selected=proj-created`);
     } finally {
       mounted.app.unmount();
     }
@@ -1374,61 +1335,44 @@ describe("projections two-entry catalog & detail panels", () => {
         "definition tab mounted on demand",
       );
 
-      // 1. Grants tab mounts on demand when authorized and unmounts when switched away or unauthorized.
-      await present({ tab: "grants" });
-      await waitFor(() => mounted.element.querySelector('[data-tab="grants"]') !== null, "grants tab mounted for authorized projection");
-      const grantsPanel = mounted.element.querySelector<HTMLElement>('[data-tab="grants"]')!;
-      expect(grantsPanel.style.display).not.toBe("none");
+      // 1. Permissions tab mounts on demand when authorized and uses unified ObjectPermissions.
+      await present({ tab: "permissions" });
+      await waitFor(() => mounted.element.querySelector('[data-tab="permissions"] .sdk-obj-perm') !== null, "permissions tab mounted for authorized projection");
+      const permsPanel = mounted.element.querySelector<HTMLElement>('[data-tab="permissions"]')!;
+      expect(permsPanel.style.display).not.toBe("none");
+      expect(permsPanel.textContent).toContain("Everyone in domain");
+      expect(permsPanel.textContent).toContain("Analysts");
 
-      // Domain share toggle & add-to-policy dialog work inside grants tab.
-      await waitFor(() => Boolean(findButton(grantsPanel, "Enable domain sharing")), "shareEnable button ready");
-      expect(grantsPanel.textContent).toContain("Add to a policy");
-      expect(grantsPanel.textContent).toContain("This adds the object to an object policy.");
-      const shareBtn = findButton(grantsPanel, "Enable domain sharing");
-      expect(shareBtn).toBeTruthy();
-      shareBtn!.click();
-      await waitFor(() => dispatchedIntents.some((i) => i.operationId === "shareEnable.share"), "shareEnable dispatched");
-      findButton(grantsPanel, "Add to policy")!.click();
-      await waitFor(() => observed.context?.state?.grantDialog === true && Boolean(document.querySelector(".el-dialog")), "add grant dialog opened");
-      findButton(document.querySelector<HTMLElement>(".el-dialog")!, "Cancel")!.click();
-      await waitFor(() => observed.context?.state?.grantDialog === false, "add grant dialog closed");
-
+      // Domain-wide toggle dispatches permissions.change(setDomainWide).
+      const domainUseBtn = [...permsPanel.querySelectorAll<HTMLButtonElement>(".sdk-obj-perm-fixed-row .sdk-obj-perm-seg-btn")]
+        .find((btn) => btn.textContent?.trim() === "Use")!;
+      domainUseBtn.click();
+      await waitFor(() => dispatchedIntents.some((i) => i.operationId === "permissions.change" && i.input.action === "setDomainWide"), "setDomainWide dispatched");
       expect(dispatchedIntents).toContainEqual(expect.objectContaining({
-        operationId: "shareEnable.share", targetKey: "proj-a", input: { shared: true },
-      }));
-      await waitFor(() => Boolean(findButton(grantsPanel, "Disable domain sharing")), "share status refreshed");
-
-      findButton(grantsPanel, "Add to policy")!.click();
-      const pickerSelector = ".el-dialog .sdk-inline-reference-picker-select .el-select__wrapper";
-      await waitFor(() => Boolean(document.querySelector(pickerSelector)), "policy picker ready");
-      // The level choices are the same inline switcher on every detail page.
-      expect([...document.querySelectorAll<HTMLElement>(".el-dialog .el-segmented__item")]
-        .map((option) => option.textContent?.trim())).toEqual(["Use", "Edit"]);
-      document.querySelector<HTMLElement>(pickerSelector)!.click();
-      const options = () => [...document.querySelectorAll<HTMLElement>(".el-select-dropdown__item")];
-      await waitFor(() => options().some(option => option.textContent?.trim() === "Analysts"), "policy option visible");
-      options().find(option => option.textContent?.trim() === "Analysts")!.click();
-      const grantButton = () => findButton(document.querySelector<HTMLElement>(".el-dialog")!, "Add to policy");
-      await waitFor(() => grantButton()?.disabled === false, "grant enabled after policy selection");
-      grantButton()!.click();
-      await waitFor(() => observed.context?.state?.grantDialog === false, "grant submitted");
-      expect(dispatchedIntents).toContainEqual(expect.objectContaining({
-        operationId: "grantSubmit.grant", targetKey: "proj-a", input: { policyId: "analysts", verb: "USE" },
+        operationId: "permissions.change",
+        input: { kind: "PROJECTION", id: "proj-a", action: "setDomainWide", enabled: true },
       }));
 
-      const rows = () => [...grantsPanel.querySelectorAll<HTMLElement>("tbody tr")];
-      const grantRow = (label: string, verb: string) => rows().find(row =>
-        [...row.querySelectorAll("td")].some(cell => cell.textContent?.trim() === label)
-        && [...row.querySelectorAll("td")].some(cell => cell.textContent?.trim() === verb),
-      );
-      await waitFor(() => Boolean(grantRow("Analysts", "Use")), "independent use row added");
-      expect(grantsPanel.textContent).toContain("Remove from policy");
-      expect(findButton(grantRow("Domain", "Use")!, "Remove from policy")).toBeUndefined();
-      findButton(grantRow("Analysts", "Edit")!, "Remove from policy")!.click();
-      await waitFor(() => !grantRow("Analysts", "Edit"), "edit grant revoked");
-      expect(grantRow("Analysts", "Use")).toBeTruthy();
+      // Switch policy level inline to Use -> dispatches permissions.change(setPolicyGrant).
+      const analystRow = [...permsPanel.querySelectorAll<HTMLElement>(".sdk-obj-perm-table tbody tr")]
+        .find((row) => row.textContent?.includes("Analysts"))!;
+      const useLevelBtn = [...analystRow.querySelectorAll<HTMLButtonElement>(".sdk-obj-perm-seg-btn")]
+        .find((btn) => btn.textContent?.trim() === "Use")!;
+      useLevelBtn.click();
+      await waitFor(() => dispatchedIntents.some((i) => i.operationId === "permissions.change" && i.input.action === "setPolicyGrant"), "setPolicyGrant dispatched");
       expect(dispatchedIntents).toContainEqual(expect.objectContaining({
-        operationId: "grantsList.revoke", targetKey: "proj-a", input: { policyId: "analysts", verb: "EDIT" },
+        operationId: "permissions.change",
+        input: { kind: "PROJECTION", id: "proj-a", action: "setPolicyGrant", policyId: "analysts", level: "USE" },
+      }));
+
+      // Remove policy -> dispatches permissions.change(removePolicyGrant).
+      const removeBtn = [...analystRow.querySelectorAll<HTMLButtonElement>("button")]
+        .find((btn) => btn.textContent?.trim() === "Remove")!;
+      removeBtn.click();
+      await waitFor(() => dispatchedIntents.some((i) => i.operationId === "permissions.change" && i.input.action === "removePolicyGrant"), "removePolicyGrant dispatched");
+      expect(dispatchedIntents).toContainEqual(expect.objectContaining({
+        operationId: "permissions.change",
+        input: { kind: "PROJECTION", id: "proj-a", action: "removePolicyGrant", policyId: "analysts" },
       }));
 
 

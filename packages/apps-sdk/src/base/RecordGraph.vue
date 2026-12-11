@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { useFormFieldSlot } from "../panel/slot-context";
+import { useFormFieldSlot } from "@ontomato/panel-runtime/core/slot-context";
 import type { EdgeEndsConfig } from "./object-graph-data";
-import type { ObjectListRef } from "./object-list-types";
+import type { ObjectListRef } from "@ontomato/panel-runtime/core/object-list-types";
 import ObjectGraphCanvas from "./ObjectGraphCanvas.vue";
 import ObjectGraphField from "./ObjectGraphField.vue";
 

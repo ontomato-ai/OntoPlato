@@ -20,12 +20,12 @@ import { useConversationDisplay } from "../../../../../packages/agent-shell-ui/s
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import catalogSource from "../../../../../packages/ontology-manager/resources/builtin-panels/panels/panel.json";
-import catalogHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/panels/panel.html?raw";
-import catalogModule from "../../../../../packages/ontology-manager/resources/builtin-panels/panels/panel.mjs?raw";
-import detailSource from "../../../../../packages/ontology-manager/resources/builtin-panels/panel-detail/panel.json";
-import detailHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/panel-detail/panel.html?raw";
-import detailModule from "../../../../../packages/ontology-manager/resources/builtin-panels/panel-detail/panel.mjs?raw";
+import catalogSource from "../../../../../packages/builtin-panels/ontology/panels/panel.json";
+import catalogHtml from "../../../../../packages/builtin-panels/ontology/panels/panel.html?raw";
+import catalogModule from "../../../../../packages/builtin-panels/ontology/panels/panel.mjs?raw";
+import detailSource from "../../../../../packages/builtin-panels/ontology/panel-detail/panel.json";
+import detailHtml from "../../../../../packages/builtin-panels/ontology/panel-detail/panel.html?raw";
+import detailModule from "../../../../../packages/builtin-panels/ontology/panel-detail/panel.mjs?raw";
 import {
   APPLICATION_ENTRY_PATH,
   installPlatform,
@@ -44,7 +44,6 @@ const RUN = "22222222-2222-4222-8222-222222222222";
 const APP_ID = "ontology";
 const CATALOG_PATH = "/ontology/panels";
 const DETAIL_PATH = "/ontology/panels/detail";
-const OPEN_EDIT_KEY_PREFIX = "ontomato:open-edit:builtin-product-ontology-panel-detail:";
 
 const catalogUse = panelUse(
   "use-ontology-panels",
@@ -67,13 +66,14 @@ const objectTypes = Object.fromEntries(
       ...entry,
       operations: entry.operations?.map((id) => {
         const form = id.endsWith(".save") || id.endsWith(".create");
+        const untargeted = id === "permissionPolicies.changeObjectPermission";
         return {
           id,
           kind: form ? "form.save" : "action",
           effect: "write",
           batch: false,
           inputSchema: {},
-          target: form ? { source: "draft" } : { source: "input", input: "target" },
+          target: form ? { source: "draft" } : untargeted ? { source: "none" } : { source: "input", input: "target" },
         };
       }),
     }),
@@ -455,6 +455,36 @@ async function mountPanelsApp(options: HarnessOptions = {}) {
             },
           });
         }
+        if (member === "permissions") {
+          return Response.json({
+            status: "ready",
+            value: {
+              change: {
+                kind: "action",
+                handlerRef: "permissionPolicies.changeObjectPermission",
+                label: "Change permission",
+                effect: "write",
+                batch: false,
+                target: { source: "none" },
+                inputSchema: {
+                  type: "object",
+                  properties: {
+                    kind: { type: "string" },
+                    id: { type: "string" },
+                    action: { type: "string" },
+                    policyId: { type: ["string", "null"] },
+                    level: { type: ["string", "null"] },
+                    enabled: { type: ["boolean", "null"] },
+                    execute: { type: ["boolean", "null"] },
+                    scope: { type: ["object", "null"] },
+                    edit: { type: ["boolean", "null"] },
+                  },
+                },
+                resultSchema: {},
+              },
+            },
+          });
+        }
         return Response.json({ status: "ready", value: {} });
       }
       reads.push(body);
@@ -563,6 +593,72 @@ async function mountPanelsApp(options: HarnessOptions = {}) {
         return Response.json({
           status: "ready",
           value: options.memberRowsFor ? options.memberRowsFor(key) : [],
+        });
+      }
+      if (member === "permissions") {
+        const key = readTargetKey(body);
+        if (!key) return Response.json({ status: "empty" });
+        return Response.json({
+          status: "ready",
+          value: {
+            kind: "PANEL",
+            kindLabel: "Panel",
+            id: key,
+            name: `Panel ${key}`,
+            canManage: true,
+            fixedDistribution: false,
+            kindDescriptor: {
+              kind: "PANEL",
+              label: "Panel",
+              action: false,
+              supportsDomainWide: true,
+              creatable: true,
+              levels: [
+                { id: "USE", label: "Use" },
+                { id: "EDIT", label: "Edit" },
+              ],
+            },
+            domainWide: {
+              supported: true,
+              enabled: false,
+              level: null,
+              levelLabel: "Not open",
+              scope: null,
+              affectedUserCount: 0,
+              hint: null,
+            },
+            authorRow: { authors: [{ id: "u-1", name: "Alice" }], levelLabel: "Edit", userCount: 1 },
+            platformBuiltinRow: null,
+            policies: [],
+            candidatePolicies: [{ id: "pol-1", name: "Analysts", roles: [{ id: "r-1", name: "Analyst" }], affectedUserCount: 4 }],
+            scopes: [],
+            actionTarget: null,
+            labels: {
+              colAudience: "Audience",
+              colPermission: "Permission",
+              colImpact: "Impact",
+              colActions: "Actions",
+              domainWide: "Everyone in domain",
+              notOpen: "Not open",
+              author: "Author",
+              authorAutomatic: "Automatic",
+              policy: "Policy",
+              addToPolicy: "Add to policy",
+              addToPolicyTitle: "Add {name} to policy",
+              selectPolicy: "Policy",
+              selectPermission: "Permission",
+              remove: "Remove",
+              cancel: "Cancel",
+              confirm: "Confirm",
+              noRoles: "No roles",
+              peopleCount: "{count} people",
+              allPeopleCount: "All {count} people",
+              saved: "Saved",
+              removed: "Removed",
+              domainOpened: "Opened",
+              domainClosed: "Closed",
+            },
+          },
         });
       }
       if (member === "usedByList") {
@@ -823,11 +919,19 @@ describe("panels two-entry architecture (catalog + detail)", () => {
     expect(catalogSource.manifest.members.catalogue.config.showChevron).toBe(true);
     expect(catalogSource.manifest.members.catalogue.config.fallbackToFirst).toBe(false);
     expect(catalogSource.manifest.members.catalogue.config.pageSizes).toContain(100);
-    expect(catalogSource.manifest.state.creating).not.toHaveProperty("deepLink", true);
+    expect(catalogSource.manifest.state).not.toHaveProperty("creating");
+    expect(catalogSource.manifest.members).not.toHaveProperty("createForm");
     expect(detailSource.manifest.state.detailMode.deepLink).toBe(true);
-    expect(detailSource.manifest.members.policyPicker).toMatchObject({
-      component: "ReferencePicker", type: "platform:PermissionPolicy",
-      data: { options: "objectPolicyOptions", selected: "resolve" }, state: { selected: "grantPolicy" },
+    expect(detailSource.manifest.members.permissions).toMatchObject({
+      component: "ObjectPermissions",
+      target: "selected",
+      data: { detail: "objectPermissions" },
+      operations: {
+        change: {
+          operation: "permissionPolicies.changeObjectPermission",
+          type: "platform:PermissionPolicy",
+        },
+      },
     });
     expect(detailSource.manifest.members.overviewSummary.config.fields).not.toContain("objectType");
     expect(detailSource.manifest.members.unavailableSummary.config.fields).not.toContain("objectType");
@@ -838,20 +942,12 @@ describe("panels two-entry architecture (catalog + detail)", () => {
     for (const localeMessages of Object.values(detailSource.content.messages) as Record<string, string>[]) {
       expect(localeMessages["members.keyExists"]).not.toContain("/manifest/members");
     }
-    expect(detailSource.manifest.members.grantSubmit).toMatchObject({
-      target: "selected", operation: "productPanels.grant",
-      operationParams: { policyId: { state: "grantPolicyId" }, verb: { state: "grantVerb" } },
-    });
-    expect(detailSource.manifest.members.grantsList.operations.revoke).toEqual({
-      operation: "productPanels.revoke", target: { state: "selected" },
-      params: { policyId: { rowField: "policyId" }, verb: { rowField: "verb" } },
-    });
     expect(Object.keys(catalogSource.content.messages).sort()).toEqual(["ar", "de", "en", "fr", "it", "ja", "zh-CN", "zh-TW"]);
     expect(Object.keys(detailSource.content.messages).sort()).toEqual(["ar", "de", "en", "fr", "it", "ja", "zh-CN", "zh-TW"]);
   });
 
-  it("renders full-width catalog, navigates to detail on row/unavailable click, and guards create dialog before jumping into detail edit mode", async () => {
-    const { mounted, display, observed, navigated, dispatched } = await mountPanelsApp({
+  it("renders full-width catalog without a manual create button and navigates to detail on row and unavailable clicks", async () => {
+    const { mounted, display, observed, navigated } = await mountPanelsApp({
       unavailableRows: () => [
         {
           primaryKey: "broken-panel",
@@ -863,16 +959,6 @@ describe("panels two-entry architecture (catalog + detail)", () => {
           tones: { reason: "danger" },
         },
       ],
-      dispatchIntent: (operationId) => {
-        if (operationId === "createForm.save") {
-          return {
-            kind: "success",
-            created: { objectType: PRODUCT_PANEL, primaryKey: "new-panel-1" },
-            data: { id: "new-panel-1" },
-          };
-        }
-        return { kind: "success", data: {} };
-      },
     });
 
     try {
@@ -897,88 +983,11 @@ describe("panels two-entry architecture (catalog + detail)", () => {
         "unavailable panel list visible",
       );
 
-      // 1. Open centered create dialog from header primary button.
-      const createBtn = mounted.element.querySelector<HTMLButtonElement>(".sdk-page-header-actions .el-button--primary");
-      expect(createBtn).toBeTruthy();
-      createBtn!.click();
+      // No manual create button or create dialog in catalog.
+      expect(mounted.element.querySelector(".sdk-page-header-actions .el-button--primary")).toBeNull();
+      expect(document.querySelector(".el-dialog .pd-create-body")).toBeNull();
 
-      await waitFor(() => Boolean(document.querySelector(".el-dialog .pd-create-body input")), "create dialog rendered");
-      expect(display.page.value?.address).not.toContain("creating");
-
-      // Only the basic fields, including the initial access choice, are shown — HTML / Module code editors stay in detail edit mode.
-      const dialogText = document.querySelector(".el-dialog .pd-create-body")?.textContent ?? "";
-      expect(dialogText).toContain("Name");
-      expect(dialogText).toContain("ID");
-      expect(dialogText).toContain("Description");
-      expect(dialogText).toContain("Initial access");
-      expect(dialogText).not.toContain("HTML");
-      expect(dialogText).not.toContain("Module");
-
-      // 2. Edit a field to make the dialog dirty, then click X -> unsaved guard asks before closing.
-      const nameInput = [...document.querySelectorAll<HTMLInputElement>(".el-dialog .pd-create-body input")].find(
-        (input) => input.value === "",
-      );
-      expect(nameInput).toBeTruthy();
-      nameInput!.value = "Unsaved Panel";
-      nameInput!.dispatchEvent(new Event("input", { bubbles: true }));
-      await waitFor(() => observed.context?.forms?.some((f) => f.member === "createForm" && f.dirty) === true, "createForm dirty");
-
-      const closeBtn = document.querySelector<HTMLButtonElement>(".el-dialog__headerbtn");
-      expect(closeBtn).toBeTruthy();
-      closeBtn!.click();
-      await clickMessageBoxButton("Cancel");
-      expect(document.querySelector(".el-dialog .pd-create-body")).not.toBeNull();
-      expect(nameInput!.value).toBe("Unsaved Panel");
-
-      // Click X again and discard -> closes dialog cleanly.
-      closeBtn!.click();
-      await clickMessageBoxButton("OK");
-      await waitFor(() => !document.querySelector(".el-dialog .pd-create-body"), "create dialog closed after discard");
-
-      // 3. Re-open create dialog, enter name, submit -> writes one-time sessionStorage key and navigates into detail edit mode.
-      createBtn!.click();
-      await waitFor(() => Boolean(document.querySelector(".el-dialog .pd-create-body input")), "create dialog reopened");
-      const freshNameInput = [...document.querySelectorAll<HTMLInputElement>(".el-dialog .pd-create-body input")].find(
-        (input) => input.value === "",
-      );
-      freshNameInput!.value = "Brand New Panel";
-      freshNameInput!.dispatchEvent(new Event("input", { bubbles: true }));
-
-      const submitBtn = document.querySelector<HTMLButtonElement>(".el-dialog .pd-create-body .el-button--primary");
-      expect(submitBtn).toBeTruthy();
-      await waitFor(() => !submitBtn!.disabled, "create submit button enabled");
-      submitBtn!.click();
-
-      await waitFor(() => dispatched.some((d) => d.operationId === "createForm.save"), "createForm saved");
-      await waitFor(
-        () => navigated.includes(`${DETAIL_PATH}?selected=new-panel-1`),
-        "navigated to new panel detail",
-      );
-
-      // Detail entry consumes one-time sessionStorage key and enters edit mode (with detailMode following the address).
-      await waitFor(
-        () =>
-          Boolean(mounted.element.querySelector(".pd-edit-mode"))
-          && observed.context?.state?.detailMode === "edit"
-          && observed.context?.state?.selected?.primaryKey === "new-panel-1",
-        "newly created panel opened directly in full-width edit mode",
-      );
-      expect(sessionStorage.getItem(`${OPEN_EDIT_KEY_PREFIX}new-panel-1`)).toBeNull();
-      await waitFor(
-        () => display.page.value?.address === `${DETAIL_PATH}?selected=new-panel-1&detailMode=edit`,
-        "detailMode synced to address",
-      );
-
-      // Clicking Back to panels returns to catalog.
-      const backBtn = mounted.element.querySelector<HTMLButtonElement>(".sdk-page-header-back");
-      expect(backBtn).toBeTruthy();
-      backBtn!.click();
-      await waitFor(
-        () => navigated.includes(CATALOG_PATH) && Boolean(mounted.element.querySelector(".pd-catalog")),
-        "returned to catalog",
-      );
-
-      // Clicking a normal catalog row opens detail in default view mode (since no sessionStorage key exists).
+      // Clicking a normal catalog row opens detail in default view mode.
       const panelARow = [...mounted.element.querySelectorAll("tr")].find((row) => row.textContent?.includes("Panel A"));
       expect(panelARow).toBeTruthy();
       panelARow!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -1305,7 +1314,7 @@ describe("panels two-entry architecture (catalog + detail)", () => {
         fields: { id: key, name: `Panel ${key}`, domainShared: false, objectType: PRODUCT_PANEL },
         outputs: {
           canEdit: true,
-          canGrant: true,
+          canViewPermissions: true,
           canDelete: true,
           isBuiltin: false,
           isTemplate: false,
@@ -1371,23 +1380,6 @@ describe("panels two-entry architecture (catalog + detail)", () => {
         },
       ],
       dispatchIntent: () => ({ kind: "success", data: { success: true } }),
-      operationsFor: (member) => {
-        if (member === "shareEnable") {
-          return {
-            share: {
-              kind: "action",
-              handlerRef: "productPanels.share",
-              label: "Share with domain",
-              effect: "write",
-              batch: false,
-              target: { source: "input", input: "target" },
-              inputSchema: { type: "object", properties: { shared: { type: "boolean" } } },
-              resultSchema: {},
-            },
-          };
-        }
-        return {};
-      },
       nestedPanel: (panelId, request) => {
         nestedRequests.push(`${panelId}:${request.path}`);
         if (request.path.endsWith("/snapshot")) return panelSnapshot(nestedPreviewPanel, {}, request);
@@ -1456,31 +1448,27 @@ describe("panels two-entry architecture (catalog + detail)", () => {
         );
       }, "usage tab rendered");
 
-      // Grants tab: the policy shortcut states what it does, and lists what the object is already in.
-      await display.present(presentFrame({ tab: "grants" }, display.page.value!.address));
+      // Permissions tab: unified ObjectPermissions renders audience table and dispatches permissionPolicies.changeObjectPermission.
+      await display.present(presentFrame({ tab: "permissions" }, display.page.value!.address));
       await waitFor(
-        () => Boolean(mounted.element.querySelector('[data-tab="grants"]')?.textContent?.includes("Add to a policy")),
-        "add-to-policy section rendered",
+        () => Boolean(mounted.element.querySelector('[data-tab="permissions"] .sdk-obj-perm')),
+        "unified permissions tab rendered",
       );
-      const grantsSection = mounted.element.querySelector<HTMLElement>('[data-tab="grants"]')!;
-      expect(grantsSection.textContent).toContain("This adds the object to an object policy.");
-      await waitFor(
-        () => Boolean(grantsSection.textContent?.includes("Not in any policy yet")),
-        "empty policy list text rendered",
-      );
+      const permsSection = mounted.element.querySelector<HTMLElement>('[data-tab="permissions"]')!;
+      expect(permsSection.textContent).toContain("Everyone in domain");
+      expect(permsSection.textContent).toContain("Author");
+      expect(permsSection.textContent).toContain("Add to policy");
 
-      // Grants tab: domain sharing toggle dispatches productPanels.share.
-      await waitFor(
-        () => Boolean(mounted.element.querySelector<HTMLButtonElement>('[data-tab="grants"] .pd-share-actions .sdk-operation-button button')),
-        "domain share button rendered",
-      );
-      mounted.element.querySelector<HTMLButtonElement>('[data-tab="grants"] .pd-share-actions .sdk-operation-button button')!.click();
-      await waitFor(() => dispatched.some((d) => d.operationId === "shareEnable.share"), "share dispatched");
+      const domainUseBtn = [...permsSection.querySelectorAll<HTMLButtonElement>(".sdk-obj-perm-fixed-row .sdk-obj-perm-seg-btn")]
+        .find((btn) => btn.textContent?.trim() === "Use")!;
+      expect(domainUseBtn).toBeTruthy();
+      domainUseBtn.click();
+      await waitFor(() => dispatched.some((d) => d.operationId === "permissions.change"), "domain-wide change dispatched");
       expect(dispatched).toContainEqual({
-        operationId: "shareEnable.share",
+        operationId: "permissions.change",
         call: {
-          target: { kind: "object", objectType: PRODUCT_PANEL, primaryKey: "panel-b" },
-          input: { shared: true },
+          target: null,
+          input: { kind: "PANEL", id: "panel-b", action: "setDomainWide", enabled: true },
         },
       });
 

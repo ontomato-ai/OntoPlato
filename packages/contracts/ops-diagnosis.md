@@ -1,4 +1,4 @@
-# Operations diagnosis contract
+# Quality diagnosis contract
 
 Implemented, 2026-10-29.
 Executable reference/query schemas are in [src/ops-diagnosis.ts](src/ops-diagnosis.ts).
@@ -144,8 +144,10 @@ which identity wins. Never print or persist either credential in evidence.
 An explicit environment value
 wins over any external local configuration, following existing standard skills.
 
-In product, `ONTOMATO_TK` is the existing sealed callback capability restricted to
-`/api/observe/evidence/`, run ID and expiry. Scripts forward runtime identity and
+In product, a run whose skills declare `diagnosis-evidence` gets its own `diagnosisEvidence`
+callback, which the runtime exposes as `ONTOMATO_DIAGNOSIS_EVIDENCE_URL`; it does not share the
+`workbench` channel, so the same run can also call the workbench. `ONTOMATO_TK` is the existing
+sealed callback capability restricted to `/api/observe/evidence/`, run ID and expiry. Scripts forward runtime identity and
 correlation headers using the existing header constants. The server unwraps it,
 reauthenticates the caller and authorizes the particular read. No unrestricted
 user credential, runtime service credential or query exploration grant is installed

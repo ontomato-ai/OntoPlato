@@ -1,9 +1,12 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Asset;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Selection;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
@@ -13,6 +16,7 @@ import io.ontomato.dataengine.bean.function.Function;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
@@ -94,6 +99,9 @@ public class MetricViewController {
 	
 	@Autowired
 	private LangService langService;
+
+	@Autowired
+	private CoreAssetProductReferences productReferences;
 
 	@Autowired
 	private BackendSessionEntrance sessionEntrance;
@@ -177,7 +185,7 @@ public class MetricViewController {
 			Selection publication = (rawPublicationAccess != null && MetricView.STATUS_PUBLISHED.equals(metricView.getStatus()))
 					? MetricViewForm.validatePublicationAccess(
 							rawPublicationAccess,
-							() -> authorizationPolicies.objectPolicyCandidates(user.getDomainId()),
+							authorizationPolicies.firstPublicationOptions(definitions.current(), GovernancePanelCopy.of(lang)),
 							lang,
 							langService)
 						.requireSelection()
@@ -219,6 +227,48 @@ public class MetricViewController {
 			ret.put("message", e.getMessage());
 		}
 		return ret;
+	}
+
+	@PostMapping(MetricViewPanelOperations.SAVE_PATH)
+	public ResponseEntity<JSONObject> savePanel(@RequestHeader(ControllerConst.LANG_HEADER_KEY) String lang,
+			@RequestBody JSONObject call) {
+		var target = call.getJSONObject("target");
+		var input = call.getJSONObject("input");
+		var values = input == null ? null : input.getJSONObject("values");
+		if (values == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected form values");
+		String id = MetricViewPanelOperations.targetId(target);
+		if (values.containsKey("id") && (id == null || !id.equals(values.get("id")))) {
+			String key = id == null ? "draftIdPresent" : "targetIdMismatch";
+			return ResponseEntity.badRequest().body(JSONObject.of("success", false, "code", "TARGET_ID_MISMATCH",
+					"message", MetricViewPanelOperations.text(LocaleContextHolder.getLocale(), MetricViewPanelOperations.COPY + key)));
+		}
+		if (id != null) values.put("id", id);
+		for (String field : List.of("submittedFields", "publicationAccess", "explanationRef")) {
+			if (input.containsKey(field)) values.put(field, input.get(field));
+		}
+		if (values.get("explanationRef") == null || "".equals(values.get("explanationRef"))) {
+			values.remove("explanationRef");
+		}
+		return ResponseEntity.ok(save(lang, values));
+	}
+
+	@PostMapping(MetricViewPanelOperations.DELETE_IMPACT_PATH)
+	public JSONObject inspectPanelDelete(@RequestHeader(ControllerConst.LANG_HEADER_KEY) String lang,
+			@RequestBody JSONObject request) {
+		var subject = definitions.subject(SystemUtils.getCurUser());
+		var calls = request.getJSONArray("calls");
+		if (calls == null || calls.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected a metric selection");
+		var metrics = new ArrayList<MetricView>(calls.size());
+		for (int i = 0; i < calls.size(); i++) {
+			String id = MetricViewPanelOperations.selectedId(calls.getJSONObject(i).getJSONObject("target"));
+			MetricView metric = metricViewService.queryById(id, subject.identity().domainId());
+			if (metric == null) return JSONObject.of("success", false, "message", langService.get(lang, "MetricView.notFound"));
+			definitions.requireRead(subject, access(metric, Verb.USE));
+			metrics.add(metric);
+		}
+		var references = productReferences.find(subject, Asset.METRIC_VIEW, metrics.stream().map(MetricView::getId).toList());
+		return JSONObject.of("success", true, "data",
+				MetricViewPanelOperations.deleteImpact(metrics, lang, references, productReferences));
 	}
 	@PostMapping("/metricView/queryById")
     @ResponseBody
@@ -434,11 +484,6 @@ public class MetricViewController {
 	@Bean
 	WorkbenchPanelRead metricViewPanelForm() {
 		return WorkbenchPanelRead.form("platform:MetricView", false, metricViewService::form);
-	}
-
-	@Bean
-	WorkbenchPanelRead metricViewPanelCreateForm() {
-		return WorkbenchPanelRead.form("platform:MetricView", true, metricViewService::form);
 	}
 
 	@Bean
@@ -686,6 +731,29 @@ public class MetricViewController {
             io.ontomato.dataengine.service.ExecutionTarget.failure(ret,e);
 		}
 		return ret;
+	}
+
+	@PostMapping(MetricViewPanelOperations.TEST_PATH)
+	public JSONObject testPanel(@RequestHeader(ControllerConst.LANG_HEADER_KEY) String lang,
+			@RequestBody JSONObject call, jakarta.servlet.http.HttpServletRequest executionRequest) {
+		var response = test(lang, MetricViewPanelOperations.markdownDraft(call), executionRequest);
+		if (response.getBooleanValue("success")) {
+			var content = (MetricViewContent) response.get("data");
+			response.put("data", JSONObject.of("kind", "markdown", "markdown", content.getMd()));
+		}
+		return response;
+	}
+
+	@PostMapping(MetricViewPanelOperations.TEST_EXECUTE_PATH)
+	public JSONObject testExecutePanel(@RequestHeader(ControllerConst.LANG_HEADER_KEY) String lang,
+			@RequestBody JSONObject call, jakarta.servlet.http.HttpServletRequest executionRequest) {
+		var response = testExecute(lang, MetricViewPanelOperations.executionDraft(call), executionRequest);
+		if (!response.getBooleanValue("success")) return response;
+		var result = JSONObject.of("kind", "json", "value", response.get("data"));
+		if (response.getBooleanValue("truncated")) {
+			result.put("truncation", JSONObject.of("rowLimit", response.get("rowLimit"), "hint", response.get("truncationHint")));
+		}
+		return JSONObject.of("success", true, "data", result);
 	}
 
 	private String failureMessage(Exception e) {

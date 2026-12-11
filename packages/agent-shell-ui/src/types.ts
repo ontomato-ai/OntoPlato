@@ -301,6 +301,8 @@ export interface AttachmentLabels {
   unavailable: string;
   /** On an image's card when the agent's model cannot see images. */
   imageAsFile: string;
+  /** The base name a pasted image receives, given its filename-safe local time. */
+  pastedImageName: (time: string) => string;
   remove: string;
   uploading: string;
   failed: string;
@@ -336,6 +338,7 @@ export interface ShellLabels {
   placeholder: string;
   send: string;
   stop: string;
+  shortcuts?: string;
   greeting: string;
   steps: (count: number) => string;
   thinking: string;
@@ -425,6 +428,14 @@ export interface ShellLabels {
   collapse: string;
   loading: string;
   emptyFile: string;
+  /** A plain-text preview shows only the file's first `size` (already formatted). */
+  previewTruncatedText: (size: string) => string;
+  /** A workbook sheet's preview shows only its first `rows` rows and `columns` columns. */
+  previewTruncatedSheet: (rows: number, columns: number) => string;
+  /** Accessible name of a workbook's sheet tabs. */
+  previewSheets: string;
+  /** The legacy .xls format is not previewed; the reader downloads the file. */
+  previewXlsUnsupported: string;
   invalidChart: string;
   /** A timeline event whose date the metric does not give. */
   chartUndated: string;

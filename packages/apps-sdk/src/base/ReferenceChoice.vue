@@ -4,15 +4,15 @@ import { useI18n } from "vue-i18n";
 import { ElButton } from "element-plus/es/components/button/index";
 import { ElOption, ElSelect } from "element-plus/es/components/select/index";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
-import { formFieldAt, usePanelContext, useProjectionSlot } from "../panel/context";
-import { useLocalDraftStore } from "../panel/local-drafts";
-import type { PlatformObjectOption } from "../panel/platform-objects";
+import { formFieldAt, usePanelContext, useProjectionSlot } from "@ontomato/panel-runtime/core/context";
+import { useLocalDraftStore } from "@ontomato/panel-runtime/core/local-drafts";
+import type { PlatformObjectOption } from "@ontomato/panel-runtime/core/platform-objects";
 import type { PanelOptionList } from "@ontomato/contracts/panel-projection";
-import type { MemberDataState } from "../panel/direct";
-import { jsonValuesEqual } from "../panel/form-values";
-import { useMember, useParameterizedMemberData } from "../panel/member";
-import { appIcon } from "@ontomato/platform-shell";
-import { projectionElement } from "../panel/projection-element";
+import type { MemberDataState } from "@ontomato/panel-runtime/core/direct";
+import { jsonValuesEqual } from "@ontomato/panel-runtime/core/form-values";
+import { useMember, useParameterizedMemberData } from "@ontomato/panel-runtime/core/member";
+import { appIcon } from "@ontomato/foundation-ui/icons";
+import { projectionElement } from "@ontomato/panel-runtime/core/projection-element";
 import FormFieldFrame from "./FormFieldFrame.vue";
 
 /**

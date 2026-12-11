@@ -22,7 +22,7 @@ export const applicationTypeDetail = {
     {
       name: "canEditEntries",
       type: "boolean",
-      description: "Whether the current caller has maintenance authority to edit this domain panel application's entry table.",
+      description: "Whether the current caller has Edit permission to edit this domain panel application's entry table.",
     },
     {
       name: "allowStandalone",
@@ -70,5 +70,5 @@ export const applicationTypeDetail = {
     },
   ],
   rules:
-    "The platform maintains built-in applications. The application catalogue is visible to callers who can open an entry or edit the application. Java lists and opens entries based solely on Entry permissions. Workbench checks panel USE when reading a panel and validates USE for referenced panels during registration. Java checks domain identity and assigned paths during registration and requires maintenance authority for edits and deletion.",
+    "The platform maintains built-in applications. The application catalogue is visible to callers who can open an entry or edit the application. Java lists and opens entries based solely on Entry permissions. Workbench checks panel Use permission when reading a panel and validates Use permission for referenced panels during registration. Java checks domain identity and assigned paths during registration and requires Edit permission for edits and deletion.",
 } as const satisfies PlatformTypeDetailDeclaration;

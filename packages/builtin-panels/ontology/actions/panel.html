@@ -1,0 +1,70 @@
+<!--
+  Actions catalog: full-width ObjectList with local keyword search and batch status update. Clicking a row navigates
+  to /ontology/assets/actions/detail.
+-->
+<style>
+  [v-cloak] { display: none; }
+  .ac-page {
+    min-width: 0;
+    container: actions-page / inline-size;
+  }
+  .ac-capability {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--spacing-sm);
+    margin: var(--spacing-md) var(--page-gutter) 0;
+    padding: var(--spacing-sm) var(--spacing-md);
+    border: 1px solid var(--sdk-border-color);
+    border-radius: var(--radius-md);
+  }
+  .ac-capability p {
+    margin: var(--spacing-xs) 0 0;
+    color: var(--sdk-text-color-secondary);
+  }
+  .ac-catalog {
+    min-width: 0;
+    padding: var(--spacing-md) var(--page-gutter) var(--page-content-gap);
+  }
+  .ac-count {
+    color: var(--sdk-text-color-secondary);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+  }
+  .ac-batch-select {
+    width: 9.5rem;
+  }
+</style>
+<div id="app" v-cloak>
+  <section class="ac-page sdk-table-page">
+    <page-header :title="t('pageTitle')" :description="t('pageDescription')"></page-header>
+    <aside v-show="showSandboxNotice" class="ac-capability" aria-live="polite">
+      <div>
+        <projection slot="sandboxCapability"></projection>
+        <p v-if="canCheckSandbox">{{ t('sandbox.probeNote') }}</p>
+      </div>
+      <projection
+        v-if="canCheckSandbox"
+        slot="checkSandboxPermission"
+        :values="{ label: t(sandboxStatus === 'failed' ? 'sandbox.recheck' : 'sandbox.check') }"
+        @done="onSandboxChecked"
+      ></projection>
+    </aside>
+    <div class="ac-catalog sdk-table-page-body">
+      <projection class="sdk-table-page-slot" slot="catalog" @choose="openDetail">
+        <template #status="{ count, loading }">
+          <span v-if="!loading" class="ac-count">{{ t('itemCount', { count }) }}</span>
+        </template>
+        <template #batch-actions>
+          <sdk-select v-model="batchStatus" size="small" class="ac-batch-select" :aria-label="t('batchStatus')">
+            <sdk-option value="PENDING_REVIEW" :label="t('status.PENDING_REVIEW')"></sdk-option>
+            <sdk-option value="PUBLISHED" :label="t('status.PUBLISHED')"></sdk-option>
+            <sdk-option value="UNUSED" :label="t('status.UNUSED')"></sdk-option>
+          </sdk-select>
+          <projection slot="setStatus"></projection>
+        </template>
+      </projection>
+    </div>
+  </section>
+</div>

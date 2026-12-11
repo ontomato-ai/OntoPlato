@@ -13,7 +13,13 @@ const mocks = vi.hoisted(() => ({
   locate: vi.fn(),
   read: vi.fn(),
   query: vi.fn(),
+  listStoredProducts: vi.fn(),
   countAgents: vi.fn(),
+}));
+
+vi.mock("../../../infrastructure/product-storage-client", async original => ({
+  ...await original<typeof import("../../../infrastructure/product-storage-client")>(),
+  listStoredProducts: mocks.listStoredProducts,
 }));
 
 vi.mock("../member-path", async importOriginal => ({
@@ -176,14 +182,19 @@ describe("platform count reads", () => {
     mocks.read.mockImplementation(async () => ({ viewer: owner, results: [
       { status: "ready", visibility: { COMPONENT: { USE: range } } },
     ] }));
-    mocks.query.mockResolvedValueOnce({ rows: [{ total: 3 }] });
+    mocks.listStoredProducts.mockResolvedValueOnce({ items: [], total: 3, nextCursor: null });
 
     try {
       await expect(readType(SDK_COMPONENT)).resolves.toEqual({ status: "ready", value: { rows: [], total: 3 } });
       const item = mocks.read.mock.lastCall![1][0];
       expect(item).not.toHaveProperty("call");
       expect(item.visibleKinds).toEqual([{ kind: "COMPONENT", verbs: ["USE"] }]);
-      expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining("domain_components"), [owner.domainId, range.all, range.objectIds, range.authorId]);
+      expect(mocks.listStoredProducts).toHaveBeenCalledWith(expect.objectContaining({
+        domainId: owner.domainId,
+        kind: "COMPONENT",
+        ids: range.objectIds,
+        includeDefinition: false,
+      }));
     } finally {
       catalogueSpy.mockRestore();
       packageSpy.mockRestore();

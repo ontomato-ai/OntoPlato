@@ -9,6 +9,7 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import com.alibaba.fastjson2.JSONObject;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory;
 import io.ontomato.dataengine.service.QueryAccessService;
 import java.util.List;
@@ -34,7 +35,7 @@ class ApplicationCatalogEntryMenuTest {
 
 
         var catalog = spy(new ApplicationCatalog(mock(JdbcTemplate.class), mock(TransactionTemplate.class), access,
-            "{}", mock(PanelResources.class), grants, authorization));
+            "{}", mock(ApplicationIconCatalog.class), mock(SaTokenIdentityService.class), grants, authorization));
         doReturn(List.of(multi, single, leaf)).when(catalog).all();
 
         var multiMenu = (ApplicationCatalog.EntryMenu) catalog.resolveEntry("multi", first.id(), user).get("menu");
@@ -62,21 +63,21 @@ class ApplicationCatalogEntryMenuTest {
         var conversation = new ApplicationPanelUse("ops-diagnosis", "ops-diagnosis", null, "/ops/diagnosis",
             new DefaultAgentTarget("preset", null, "ops-diagnosis"), Map.of("en", "New chat"), null, null, null, null,
             ApplicationPanelUse.FRAME_CONVERSATION_KIND, null);
-        var grouped = new ApplicationPanelUse("ops-results", "ops-results", "builtin-product-ops-results", "/ops/results", null, Map.of("en", "Test results"), null, null, "autotest", null, null, null);
+        var grouped = new ApplicationPanelUse("ops-results", "ops-results", "builtin-product-ops-results", "/ops/results", null, Map.of("en", "Test results"), null, null, "find-issues", null, null, null);
         var detail = hiddenUse("ops-case-detail");
-        var autotestGroup = new ApplicationCatalog.Group("autotest", Map.of("en", "Automatic tests"), 10);
+        var findIssuesGroup = new ApplicationCatalog.Group("find-issues", Map.of("en", "Find issues"), 10);
         var unusedGroup = new ApplicationCatalog.Group("unused", Map.of("en", "Unused"), 20);
         var app = JSONObject.of(
             "id", "operations",
             "kind", "native",
             "entry", JSONObject.of("path", "/ops", "renderer", "operations"),
-            "names", Map.of("en", "Operations diagnosis"),
-            "groups", List.of(autotestGroup, unusedGroup),
+            "names", Map.of("en", "Quality diagnosis"),
+            "groups", List.of(findIssuesGroup, unusedGroup),
             "panelUses", List.of(conversation, grouped, detail));
 
 
         var catalog = spy(new ApplicationCatalog(mock(JdbcTemplate.class), mock(TransactionTemplate.class), access,
-            "{}", mock(PanelResources.class), grants, authorization));
+            "{}", mock(ApplicationIconCatalog.class), mock(SaTokenIdentityService.class), grants, authorization));
         doReturn(List.of(app)).when(catalog).all();
 
         var fromConversation = (ApplicationCatalog.EntryMenu) catalog.resolveEntry("operations", conversation.id(), user).get("menu");
@@ -84,8 +85,8 @@ class ApplicationCatalogEntryMenuTest {
 
         assertEquals(List.of(conversation, grouped), fromConversation.panelUses());
         assertEquals(List.of(conversation, grouped), fromFeature.panelUses());
-        assertEquals(List.of(autotestGroup), fromConversation.groups());
-        assertEquals(List.of(autotestGroup), fromFeature.groups());
+        assertEquals(List.of(findIssuesGroup), fromConversation.groups());
+        assertEquals(List.of(findIssuesGroup), fromFeature.groups());
         assertFalse(fromConversation.singleEntry());
         assertFalse(fromFeature.singleEntry());
     }
@@ -100,7 +101,7 @@ class ApplicationCatalogEntryMenuTest {
         agents.getJSONObject("entry").put("entryKey", "agents");
         agents.getJSONObject("entry").put("home", "/agents/chat");
         var catalog = spy(new ApplicationCatalog(mock(JdbcTemplate.class), mock(TransactionTemplate.class),
-            mock(ApplicationAccess.class), "{}", mock(PanelResources.class), grants, authorization));
+            mock(ApplicationAccess.class), "{}", mock(ApplicationIconCatalog.class), mock(SaTokenIdentityService.class), grants, authorization));
         doReturn(List.of(agents)).when(catalog).all();
         var chatReader = new QueryAccessService.GrantUser("chat-reader", "domain-a");
         var settingsReader = new QueryAccessService.GrantUser("settings-reader", "domain-a");

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { provide } from "vue";
-import { listBatchReceiptKey, type OperationBatchReceipt } from "./operation-dispatch";
+import { listBatchReceiptKey, type OperationBatchReceipt } from "@ontomato/panel-runtime/core/operation-dispatch";
 
 const props = defineProps<{ publishReceipt: (receipt: OperationBatchReceipt | null) => void }>();
 provide(listBatchReceiptKey, props.publishReceipt);

@@ -28,6 +28,7 @@ import { assistantStore } from "../assistant/store";
 import { platformHomeStore, type PlatformHomeOwner } from "./store";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { HttpError } from "../../utils/errors";
+import { platformHomeOperationText } from "./operation-locales";
 import { readCurrentPanel, requireCurrentProduct } from "../product-panels/current";
 
 const favoriteKey = (item: Pick<HomeItemRef, "kind" | "id">) => `${item.kind}:${item.id}`;
@@ -45,6 +46,16 @@ function reorderList<T>(items: readonly T[], index: number, direction: FavoriteM
   const [moved] = next.splice(index, 1);
   next.splice(targetIndex, 0, moved!);
   return next;
+}
+
+/** An unavailable target can still be identified by its key in a personal workspace operation. */
+export async function platformHomeTargetLabel(primaryKey: string, read: () => Promise<string>): Promise<string> {
+  try {
+    return await read();
+  } catch (error) {
+    if (error instanceof HttpError && (error.status === 403 || error.status === 404)) return primaryKey;
+    throw error;
+  }
 }
 
 export async function readHomePanel(owner: PlatformHomeOwner, credentials: AssistantCredentials) {
@@ -141,6 +152,7 @@ export async function savePinnedObjects(
 export async function addPinnedObject(
   owner: PlatformHomeOwner,
   item: HomePinnedObject,
+  locale?: string,
 ): Promise<HomePinnedObjects> {
   const parsed = homePinnedObjectSchema.parse(item);
   const current = await readPinnedObjects(owner);
@@ -155,7 +167,7 @@ export async function addPinnedObject(
     return { items };
   }
   if (current.length >= 30) {
-    throw new HttpError(400, "Maximum number of favorite objects reached (30).", "FAVORITE_LIMIT_REACHED");
+    throw new HttpError(400, platformHomeOperationText(locale, "panels.favorite.objectLimit"), "FAVORITE_LIMIT_REACHED");
   }
   const items = [...current, parsed];
   await platformHomeStore.savePinnedObjects(owner, items);
@@ -212,6 +224,7 @@ export async function isFavoriteTarget(owner: PlatformHomeOwner, objectType: str
 export async function addFavoriteTarget(
   owner: PlatformHomeOwner,
   target: { objectType: string; primaryKey: string; title?: string },
+  locale?: string,
 ): Promise<void> {
   const { objectType, primaryKey } = target;
   if (objectType === APPLICATION) {
@@ -251,21 +264,22 @@ export async function addFavoriteTarget(
     const current = await platformHomeStore.pinnedSessions(owner);
     if (current.includes(primaryKey)) return;
     if (current.length >= 20) {
-      throw new HttpError(400, "Maximum number of pinned sessions reached (20).", "FAVORITE_LIMIT_REACHED");
+      throw new HttpError(400, platformHomeOperationText(locale, "panels.favorite.sessionLimit"), "FAVORITE_LIMIT_REACHED");
     }
     await platformHomeStore.savePinnedSessions(owner, homePinnedSessionsSchema.parse([...current, primaryKey]));
     return;
   }
   if (objectType.startsWith("platform:")) {
-    throw new HttpError(400, `Type '${objectType}' cannot be added to personal favorites`, "FAVORITE_TYPE_UNSUPPORTED");
+    throw new HttpError(400, platformHomeOperationText(locale, "panels.favorite.unsupportedType", { objectType }), "FAVORITE_TYPE_UNSUPPORTED");
   }
   const title = target.title?.trim() || primaryKey;
-  await addPinnedObject(owner, { className: objectType, primaryKey, title: title.slice(0, 200) });
+  await addPinnedObject(owner, { className: objectType, primaryKey, title: title.slice(0, 200) }, locale);
 }
 
 export async function removeFavoriteTarget(
   owner: PlatformHomeOwner,
   target: { objectType: string; primaryKey: string },
+  locale?: string,
 ): Promise<void> {
   const { objectType, primaryKey } = target;
   if (objectType === APPLICATION) {
@@ -312,7 +326,7 @@ export async function removeFavoriteTarget(
     return;
   }
   if (objectType.startsWith("platform:")) {
-    throw new HttpError(400, `Type '${objectType}' cannot be removed from personal favorites`, "FAVORITE_TYPE_UNSUPPORTED");
+    throw new HttpError(400, platformHomeOperationText(locale, "panels.favorite.unsupportedType", { objectType }), "FAVORITE_TYPE_UNSUPPORTED");
   }
   await removePinnedObject(owner, { className: objectType, primaryKey });
 }
@@ -321,6 +335,7 @@ export async function moveFavoriteTarget(
   owner: PlatformHomeOwner,
   target: { objectType: string; primaryKey: string },
   direction: FavoriteMoveDirection,
+  locale?: string,
 ): Promise<void> {
   const { objectType, primaryKey } = target;
   if (objectType === APPLICATION || objectType === AGENT_DEFINITION) {
@@ -356,7 +371,7 @@ export async function moveFavoriteTarget(
     return;
   }
   if (objectType.startsWith("platform:")) {
-    throw new HttpError(400, `Type '${objectType}' cannot be reordered in personal favorites`, "FAVORITE_TYPE_UNSUPPORTED");
+    throw new HttpError(400, platformHomeOperationText(locale, "panels.favorite.unsupportedType", { objectType }), "FAVORITE_TYPE_UNSUPPORTED");
   }
   const current = await readPinnedObjects(owner);
   const key = pinnedObjectKey({ className: objectType, primaryKey });

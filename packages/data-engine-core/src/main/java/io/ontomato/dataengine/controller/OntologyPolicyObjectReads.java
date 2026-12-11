@@ -15,6 +15,8 @@ import io.ontomato.dataengine.service.authorization.AuthorizationService.Subject
 import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
+import io.ontomato.dataengine.service.authorization.ObjectPermissionVocabulary;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -22,6 +24,7 @@ import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -30,8 +33,11 @@ class OntologyPolicyObjectReads {
     private static final String ONTOLOGY = "platform:OntologyType";
     private static final String POLICY = "platform:PermissionPolicy";
     private static final Set<Kind> KINDS = Set.of(Kind.PANEL, Kind.PROJECTION, Kind.COMPONENT, Kind.AGENT, Kind.METRIC,
-            Kind.READ_FUNCTION, Kind.WRITE_FUNCTION, Kind.WORKFLOW, Kind.TRIGGER);
-    private static final Set<Kind> SHARED_KINDS = Set.of(Kind.PANEL, Kind.AGENT);
+            Kind.READ_FUNCTION, Kind.WRITE_FUNCTION, Kind.WORKFLOW, Kind.TRIGGER, Kind.ACTION, Kind.APPLICATION);
+    private static final Set<Kind> SHARED_KINDS = ObjectPermissionVocabulary.objectSpecs().stream()
+            .filter(ObjectPermissionVocabulary.KindSpec::supportsDomainWide)
+            .map(ObjectPermissionVocabulary.KindSpec::kind)
+            .collect(Collectors.toUnmodifiableSet());
 
     private final JdbcAuthorizationStore store;
 
@@ -42,9 +48,11 @@ class OntologyPolicyObjectReads {
     @Bean
     WorkbenchPanelRead ontologyPolicyObjectGrants() {
         // The registered batch has already verified the service and ordinary domain member.
-        return new WorkbenchPanelRead(ONTOLOGY, "permission-policy.can-use-object", (subject, parameters) ->
-                grants(subject.identity().domainId(), Scope.parse(parameters)).stream()
-                        .map(AuthorizationPolicyGovernanceController::policyGrantFact).toList());
+        return new WorkbenchPanelRead(ONTOLOGY, "permission-policy.can-use-object", (subject, parameters) -> {
+            var copy = GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag());
+            return AuthorizationPolicyGovernanceController.unifiedPolicyGrantFacts(
+                    grants(subject.identity().domainId(), Scope.parse(parameters)), copy);
+        });
     }
 
     record PolicyFacts(List<Name> names, List<AuthorizationPolicyGovernanceController.PolicyCreateKind> createKinds) {}

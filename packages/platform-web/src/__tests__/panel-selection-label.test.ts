@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { builtinPanelFile } from "@ontomato/builtin-panels";
 import { describe, expect, it } from "vitest";
 import { agentHostSendRequestSchema } from "@ontomato/contracts/agent-host";
 import {
@@ -23,12 +24,12 @@ import {
   DASHBOARD,
   OBJECT_TYPE,
 } from "@ontomato/contracts/platform-object-identifiers";
-import { createPanelInstance } from "../../../apps-sdk/src/panel/instance";
+import { createPanelInstance } from "@ontomato/panel-runtime/core/instance";
 import {
   childObjectNameKey,
   objectNameKey,
   panelSelection,
-} from "../../../apps-sdk/src/panel/state";
+} from "@ontomato/panel-runtime/core/state";
 
 const SESSION_ID = "11111111-1111-4111-8111-111111111111";
 const AGENT_ID = "22222222-2222-4222-8222-222222222222";
@@ -40,8 +41,8 @@ const LONG_FIRST_MESSAGE =
   + "Requirements: "
   + "include revenue trends, order fulfillment latency, cohort retention, regional comparisons, and exportable reports. ".repeat(8);
 
-function readStateOnlyManifest(relativePath: string): PanelManifest {
-  const raw = JSON.parse(readFileSync(join(__dirname, "../../../..", relativePath), "utf8")) as {
+function readStateOnlyManifest(filePath: string): PanelManifest {
+  const raw = JSON.parse(readFileSync(filePath, "utf8")) as {
     manifest: { state: PanelManifest["state"] };
   };
   return panelManifestSchema.parse({ state: raw.manifest.state, members: {} });
@@ -217,7 +218,7 @@ describe("panelSelection label formatting", () => {
 
 describe("long conversation titles across panel page paths", () => {
   it("keeps app-builder pageContext valid for both new long-first-message and pre-existing long-title follow-ups", () => {
-    const manifest = readStateOnlyManifest("packages/workbench-ui/resources/builtin-panels/app-builder/panel.json");
+    const manifest = readStateOnlyManifest(builtinPanelFile("app-builder", "panel.json"));
 
     // New conversation: round 1 starts without selectedSession, then binds and names the session after admission.
     const fresh = makeInstance(manifest, "/app-builder", "App Builder", {
@@ -266,7 +267,7 @@ describe("long conversation titles across panel page paths", () => {
   });
 
   it("keeps applications/data-agent workbench pageContext valid for long-title conversations", () => {
-    const manifest = readStateOnlyManifest("applications/data-agent/panels/data-agent-workbench/panel.json");
+    const manifest = readStateOnlyManifest(join(__dirname, "../../../..", "applications/data-agent/panels/data-agent-workbench/panel.json"));
     const singleLineLongTitle = "Analyze monthly revenue across all regions and compare against last year ".repeat(14);
     expect(singleLineLongTitle.length).toBeGreaterThan(800);
 
@@ -294,7 +295,7 @@ describe("long conversation titles across panel page paths", () => {
   });
 
   it("keeps agents-conversation pageContext valid when sessionTarget has a long title", () => {
-    const manifest = readStateOnlyManifest("packages/workbench-ui/resources/builtin-panels/agents-conversation/panel.json");
+    const manifest = readStateOnlyManifest(builtinPanelFile("agents-conversation", "panel.json"));
     const instance = makeInstance(manifest, "/agents/chat", "Conversation", {
       agentTarget: { className: AGENT_DEFINITION, primaryKey: AGENT_ID },
       sessionTarget: { className: AGENT_SESSION, primaryKey: SESSION_ID },

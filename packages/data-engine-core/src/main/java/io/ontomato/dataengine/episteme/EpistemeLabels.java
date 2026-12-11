@@ -6,12 +6,17 @@ import java.util.Map;
 public final class EpistemeLabels {
     private EpistemeLabels() {}
     public static final Map<String, String> CLASSES = Map.ofEntries(
+        Map.entry("episteme_source", "知识同步来源"), Map.entry("episteme_source_item", "来源同步条目"),
+        Map.entry("episteme_subscription", "知识变化订阅"), Map.entry("episteme_change", "知识变化"), Map.entry("episteme_notice", "知识通知回执"),
         Map.entry("episteme_space", "知识空间"), Map.entry("episteme_document", "知识文档"), Map.entry("episteme_version", "文档版本"),
         Map.entry("episteme_passage", "知识段落"), Map.entry("episteme_mention", "对象提及"), Map.entry("episteme_assertion", "文档声称"),
         Map.entry("episteme_extraction", "知识抽取记录"), Map.entry("episteme_term", "业务术语"), Map.entry("episteme_feedback", "知识反馈"),
         Map.entry("episteme_qa", "知识问答记录"), Map.entry("episteme_article", "知识条目"),
         Map.entry("episteme_proposal", "知识提案"), Map.entry("episteme_evaluation", "知识评测题"), Map.entry("episteme_evaluation_run", "知识评测结果"));
     private static final Map<String, String> FIELDS = Map.ofEntries(
+        Map.entry("connector_id", "连接器"), Map.entry("source_id", "同步来源"), Map.entry("external_id", "外部标识"),
+        Map.entry("scope_json", "订阅范围"), Map.entry("object_refs_json", "变化关联对象"), Map.entry("synced_at", "同步时间"),
+        Map.entry("subscription_id", "知识订阅"), Map.entry("change_id", "知识变化"), Map.entry("model_snapshot", "抽取模型快照"),
         Map.entry("image_ref", "原图引用"), Map.entry("image_mime", "图像格式"), Map.entry("description_state", "图像描述状态"),
         Map.entry("fact_sources_json", "业务事实引用"), Map.entry("qa_id", "关联问答"), Map.entry("details_json", "提案内容"), Map.entry("applied_ref", "应用执行引用"),
         Map.entry("kind", "种类"), Map.entry("structure_json", "结构化内容"), Map.entry("origin_assertion_id", "原始声称"), Map.entry("applied_action_ref", "采纳执行记录"), Map.entry("evidence_state", "证据状态"),
@@ -39,6 +44,8 @@ public final class EpistemeLabels {
         Map.entry("query", "检索问题"), Map.entry("helpful", "是否有用"), Map.entry("comment", "反馈内容"));
     public static String field(String key) { return FIELDS.getOrDefault(key, key); }
     public static String operation(String key) { return switch (key) {
+        case "save-source" -> "维护同步来源"; case "save-source-item" -> "登记来源同步";
+        case "save-subscription" -> "维护知识订阅"; case "ack-change" -> "标记知识通知已读";
         case "save-space" -> "维护知识空间"; case "register" -> "登记文档版本"; case "update-document" -> "更新文档信息";
         case "submit-parsed" -> "解析文档与切分段落"; case "submit-extracted" -> "抽取提及与文档声称";
         case "index" -> "构建检索索引"; case "review" -> "审阅知识关联"; case "publish" -> "发布文档版本";

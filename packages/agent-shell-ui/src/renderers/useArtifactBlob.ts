@@ -51,3 +51,26 @@ export function useArtifactUrl(props: ArtifactRendererProps) {
   onBeforeUnmount(revoke);
   return { url, error };
 }
+
+/** Reads a binary artifact's bytes once per identity and exposes load state; parse errors are the caller's. */
+export function useArtifactBytes(props: ArtifactRendererProps) {
+  const bytes = ref<ArrayBuffer | null>(null);
+  const error = ref<string | null>(null);
+  let request = 0;
+  watch(
+    () => props.artifact.id,
+    async () => {
+      const current = ++request;
+      bytes.value = null;
+      error.value = null;
+      try {
+        const value = await (await props.read()).arrayBuffer();
+        if (current === request) bytes.value = value;
+      } catch (cause) {
+        if (current === request) error.value = cause instanceof Error ? cause.message : String(cause);
+      }
+    },
+    { immediate: true },
+  );
+  return { bytes, error };
+}

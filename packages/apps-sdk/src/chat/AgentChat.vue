@@ -21,30 +21,23 @@ import {
   type ShellFeedbackPort,
   type ShellLabels,
 } from "@ontomato/agent-shell-ui";
-import type { AgentHostSession } from "@ontomato/contracts/agent-host";
+import { agentSkillShortcutSchema, type AgentHostSession } from "@ontomato/contracts/agent-host";
 import { agentAttachmentSupportSchema } from "@ontomato/contracts/user-attachments";
 import { panelOperationConfirmationResultSchema } from "@ontomato/contracts/panel-agent";
-import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { DefaultAgent } from "@ontomato/contracts/default-agent";
 import { CLOSED_TARGET, carriedTargetIn, fileContextLine, pageContextLine, samePageAddress } from "@ontomato/contracts/page-context";
 import { panelRecordListSchema } from "@ontomato/contracts/panel-read-values";
-import { useShellLabels } from "@ontomato/workbench-ui/composables/useShellLabels";
-import { panelContextKey } from "../panel/context";
-import { observePanelInvocation, type PanelWriteResult } from "../panel/instance";
-import { panelMemberKey, useMemberData, useMemberOutput, useMemberParam, useMemberRead } from "../panel/member";
+import { useShellLabels } from "@ontomato/platform-core/composables/useShellLabels";
+import { panelContextKey } from "@ontomato/panel-runtime/core/context";
+import { observePanelInvocation, type PanelWriteResult } from "@ontomato/panel-runtime/core/instance";
+import { panelMemberKey, useMemberData, useMemberOutput, useMemberParam } from "@ontomato/panel-runtime/core/member";
 import { memberReadError, usePanelAgentConversation } from "./usePanelAgentConversation";
-
-import { agentSessionRunArtifactsShape } from "@ontomato/contracts/agent-session-read-values";
-import AgentResultActions from "./AgentResultActions.vue";
-import { replyResultPaths } from "./result-actions";
 
 const props = withDefaults(
   defineProps<{
     /** Show the built-in header bar (session/agent title, header actions and New chat action). */
     showHeader?: boolean;
-    /** Offer dashboard, PPT and PDF actions for reply result files. */
-    resultActions?: boolean;
     /** Optional panel message key (`content.messages`) overriding the input placeholder. */
     placeholderKey?: string;
     /** Direct input placeholder; takes precedence over `placeholderKey`. */
@@ -80,7 +73,6 @@ const props = withDefaults(
   }>(),
   {
     showHeader: true,
-    resultActions: false,
     collapsed: false,
     placeholderKey: undefined,
     sessionId: null,
@@ -162,18 +154,6 @@ const activeFeedback = computed(() => props.feedback ?? chatHost?.feedback);
 const hasReads = member && ["candidates", "history", "reply", "taskSnapshot", "taskProcess", "runArtifacts"]
   .every(name => Object.hasOwn(member.projection.data, name));
 const candidateData = hasReads ? useMemberData("candidates") : null;
-const resultArtifactRead = hasReads ? useMemberRead("runArtifacts") : null;
-async function readResultArtifacts(runId: string, text: string, sessionId: string): Promise<RuntimeArtifact[]> {
-  if (artifactPort) {
-    const resolved = await Promise.allSettled(replyResultPaths(text)
-      .map(path => artifactPort.resolveArtifact(sessionId, runId, path)));
-    return resolved.flatMap(result => result.status === "fulfilled" && result.value ? [result.value] : []);
-  }
-  if (!resultArtifactRead) return [];
-  const result = await resultArtifactRead({ runId });
-  if (result.status !== "ready") throw new Error(memberReadError(result, effectiveLabels.value.loadFailed));
-  return agentSessionRunArtifactsShape.schema.parse(result.value);
-}
 
 const draftBinding = member && (Object.hasOwn(member.projection.inputs, "draft") || Object.hasOwn(member.projection.outputs, "draft"))
   ? useMemberParam("draft")
@@ -211,17 +191,25 @@ const candidates = computed(() => {
   const answer = candidateData?.value;
   return answer?.status === "ready" ? panelRecordListSchema.safeParse(answer.value) : null;
 });
-const agents = computed<AgentHostAgent[]>(() => (candidates.value?.data ?? []).map(row => ({
-  id: row.primaryKey,
-  name: row.label,
-  description: row.subtitle ?? "",
-  icon: typeof row.fields.icon === "string" ? row.fields.icon || null : null,
-  enabled: true,
-  applicationId: typeof row.outputs?.applicationId === "string" ? row.outputs.applicationId : null,
-  // What the agent can use a message's files and images for: the composer offers only that. A row's outputs are scalars.
-  attachments: agentAttachmentSupportSchema.parse({ files: row.outputs?.attachmentFiles, images: row.outputs?.attachmentImages }),
-  ...(typeof row.outputs?.kind === "string" ? { kind: row.outputs.kind } : {}),
-})));
+const agents = computed<AgentHostAgent[]>(() => (candidates.value?.data ?? []).map(row => {
+  const rawShortcuts = row.fields.shortcuts;
+  const shortcuts = rawShortcuts && typeof rawShortcuts === "object" && !Array.isArray(rawShortcuts)
+    && "kind" in rawShortcuts && rawShortcuts.kind === "json"
+    ? agentSkillShortcutSchema.array().parse(rawShortcuts.value)
+    : undefined;
+  return {
+    id: row.primaryKey,
+    name: row.label,
+    description: row.subtitle ?? "",
+    icon: typeof row.fields.icon === "string" ? row.fields.icon || null : null,
+    enabled: true,
+    applicationId: typeof row.outputs?.applicationId === "string" ? row.outputs.applicationId : null,
+    // What the agent can use a message's files and images for: the composer offers only that. A row's outputs are scalars.
+    attachments: agentAttachmentSupportSchema.parse({ files: row.outputs?.attachmentFiles, images: row.outputs?.attachmentImages }),
+    ...(shortcuts?.length ? { shortcuts } : {}),
+    ...(typeof row.outputs?.kind === "string" ? { kind: row.outputs.kind } : {}),
+  };
+}));
 const agentRequest = computed<DefaultAgent | null>(() => {
   if (props.agentId) return { kind: "id", id: props.agentId };
   return props.agentKind ? { kind: "preset", agentKind: props.agentKind } : null;
@@ -307,13 +295,22 @@ watch([draftAgentId, currentSessionId, incomingDraft], ([agent, session, text], 
 const activeAgent = computed(() => {
   const id = historyAgentId.value ?? requestedAgentId.value;
   const target = member?.projection.conversationEntry?.target;
-  if (id) return agents.value.find(agent => agent.id === id) ?? null;
-  if (props.sessionApplicationId === undefined && agentRequest.value) return null;
-  const defaultAgent = target?.kind === "page-default"
+  const openingSession = Boolean(currentSessionId.value ?? props.sessionId);
+  const rememberedMissing = Boolean(id && !historyAgentId.value && !agentRequest.value && !openingSession);
+  if (id) {
+    const selected = agents.value.find(agent => agent.id === id) ?? null;
+    if (selected) return selected;
+    if (!rememberedMissing) return null;
+  } else if (agentRequest.value) return null;
+  const pageDefault = target?.kind === "page-default";
+  const defaultAgent = pageDefault
     ? (chatHost?.defaultAgent ?? { kind: "preset" as const, agentKind: "regular" })
     : target;
   if (!defaultAgent) return null;
-  return matchingAgent(defaultAgent);
+  const selectedDefault = matchingAgent(defaultAgent);
+  if (!rememberedMissing) return selectedDefault;
+  if (!pageDefault) return null;
+  return selectedDefault ?? agents.value[0] ?? null;
 });
 const status = computed(() => {
   if (!chat || !artifactPort || chat.accessDenied.value) return "error";
@@ -711,12 +708,7 @@ defineExpose({
           <template v-if="$slots['conversation-empty']" #conversation-empty><slot name="conversation-empty" /></template>
           <template v-if="$slots.input" #input="scope"><slot name="input" v-bind="scope" /></template>
           <template v-if="$slots['composer-context']" #composer-context><slot name="composer-context" /></template>
-          <template v-if="resultActions || $slots['message-actions']" #message-actions="scope">
-            <AgentResultActions v-if="resultActions && scope.sessionId === currentSessionId" :scope="scope"
-              :artifacts="model?.artifacts ?? []" :busy="innerBusy" :load-artifacts="readResultArtifacts"
-              :pdf-operation="Boolean(member?.projection.operations?.downloadReportPdf)"
-              :dashboard-operation="Boolean(member?.projection.operations?.createReportDashboard)"
-              :request="requestArtifactAction" />
+          <template v-if="$slots['message-actions']" #message-actions="scope">
             <slot name="message-actions" v-bind="scope" />
           </template>
           <template v-if="$slots['artifact-link']" #artifact-link="scope"><slot name="artifact-link" v-bind="scope" /></template>

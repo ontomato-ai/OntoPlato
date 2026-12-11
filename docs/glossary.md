@@ -9,29 +9,29 @@ This glossary is the canonical Chinese ↔ English terminology reference for `do
    - `packages/data-engine-core/conf-defaults/lang/en.json` (and `zh-CN.json`)
    - `packages/data-engine-core/src/main/resources/applications/*.json` (built-in application and menu entry names)
    - `packages/workbench-server/src/services/applications/builtins.ts` & `packages/workbench-server/src/i18n/locales/en.ts`
-   - `packages/workbench-ui/src/locales/base/en.ts` & `overrides/en.ts`
+   - `packages/platform-core/src/locales/base/en.ts` & `overrides/en.ts`
+   - `packages/platform-core/src/locales/base/platform-schedules-en.ts` & `packages/contracts/resources/schedule-run-lang/en.json`
+   - `packages/platform-core/src/ontology-i18n/locales/en.ts`
    - `packages/platform-admin/src/locales/en.ts` & `shared/en.ts`
-   - `packages/ontology-manager/src/locales/en.ts` & `packages/ontology-manager/resources/builtin-panels/*/panel.json`
-   - `packages/platform-schedules/src/locales/en.ts` & `resources/schedule-run-lang/en.json`
-   - `packages/platform-shell/resources/builtin-panels/*/panel.json`
+   - `packages/builtin-panels/*/*/panel.json`
 3. **Terms without a UI label**: When a concept has no direct English UI string, mark its source as `Docs convention` below and reuse that wording consistently across all English docs.
 
 ## 1. Navigation and Built-in Applications
 
 | 中文 | English (canonical) | Source | Usage notes |
 | --- | --- | --- | --- |
-| 个人工作台 | Personal workspace | `workbench-server` (`builtins.ts`), `platform-shell` (`personal-workspace`) | Default landing page (`/home`). |
-| 应用广场 | Application gallery | `platform-shell` (`application-gallery/panel.json`) | Sentence case in UI (`gallery`, not `Gallery`). |
-| 智能体平台 | Agent Platform | `workbench-ui` (`base/en.ts`: `app.name`), `conf-defaults/lang/en.json` | Main conversation workspace. |
+| 个人工作台 | Personal workspace | `workbench-server` (`builtins.ts`), `builtin-panels` (`workspace/personal-workspace/panel.json`) | Default landing page (`/home`). |
+| 应用广场 | Application gallery | `builtin-panels` (`workspace/application-gallery/panel.json`) | Sentence case in UI (`gallery`, not `Gallery`). |
+| 智能体平台 | Agent Platform | `platform-core` (`base/en.ts`: `app.name`), `conf-defaults/lang/en.json` | Main conversation workspace. |
 | 仪表盘（看板） | Dashboards | `workbench-server` (`builtins.ts`) | Singular: `dashboard`. |
-| 任务触发 | Task triggers | `applications/ontology.json`, `platform-schedules` (`en.ts`), `workbench-ui` (`base/en.ts`) | Unified replacement for legacy schedules and write tasks. |
-| 对象浏览器 | Object browser | `applications/browser.json`, `workbench-ui` (`base/en.ts`) | Entry `/browser/data`. |
-| 智能体构建 | Agent Builder | `workbench-ui` (`base/en.ts`: `agentBuilder`) | Sidebar entry for configuring agents. |
-| 应用构建 | App builder | `workbench-server` (`builtins.ts`), `workbench-ui` (`base/en.ts`: `appBuilder.title`) | Sentence case in UI. |
-| 本体管理器 | Ontology manager | `applications/ontology.json`, `workbench-ui` (`base/en.ts`) | Four-layer semantic & governance console. |
-| 运维诊断 | Operations diagnosis | `workbench-server` (`builtins.ts`), `workbench-ui` (`base/en.ts`) | Built-in diagnostics app (`/ops`). |
+| 任务触发 | Task triggers | `applications/ontology.json`, `platform-core` (`base/platform-schedules-en.ts`, `base/en.ts`) | Unified replacement for legacy schedules and write tasks. |
+| 对象浏览器 | Object browser | `applications/browser.json`, `platform-core` (`base/en.ts`) | Entry `/browser/data`. |
+| 智能体构建 | Agent Builder | `platform-core` (`base/en.ts`: `agentBuilder`) | Sidebar entry for configuring agents. |
+| 应用构建 | App builder | `workbench-server` (`builtins.ts`), `platform-core` (`base/en.ts`: `appBuilder.title`) | Sentence case in UI. |
+| 本体管理器 | Ontology manager | `applications/ontology.json`, `platform-core` (`base/en.ts`) | Four-layer semantic & governance console. |
+| 质量诊断 | Quality diagnosis | `workbench-server` (`builtins.ts`), `platform-core` (`base/en.ts`) | Built-in diagnostics app (`/ops`). |
 | 权限管理 | Permissions | `applications/permissions.json` | Domain identity, roles, policies, and organization. |
-| 系统设置 | System settings | `applications/settings.json`, `workbench-ui` (`base/en.ts`) | Domain models, connections, general settings, logs. |
+| 系统设置 | System settings | `applications/settings.json`, `platform-core` (`base/en.ts`) | Domain models, connections, general settings, logs. |
 | 超管控制台 | Super Admin Console | `platform-admin` (`en.ts`: `superAdmin.title`) | Platform-level console for `superAdmin` (`#/super-admin`). |
 | 数据治理平台 | Data Governance | `applications/data-governance.json` | External/integrated governance entry when enabled. |
 
@@ -44,17 +44,17 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 事实层 | Facts | `applications/ontology.json` (`groups.facts`) | Layer 1: domain entities, attributes, relations, knowledge. |
 | 本体图谱 | Ontology graph | `applications/ontology.json` (`ontology-playground`) | Graph view of classes and relations. |
 | 对象类型（类） | Object types | `applications/ontology.json` (`ontology-objects`) | Singular: `object type` / `object class`. |
-| 属性 | Attributes | `applications/ontology.json` (`ontology-attributes`) | Singular: `attribute`. (`ontology-manager` legacy locale also uses `Properties`; prefer `Attributes` in docs.) |
+| 属性 | Attributes | `applications/ontology.json` (`ontology-attributes`) | Singular: `attribute`. (`platform-core` ontology i18n also uses `Properties`; prefer `Attributes` in docs.) |
 | 关系类型 | Relation types | `applications/ontology.json` (`ontology-relations`) | Singular: `relation type` / `relationship`. |
-| 业务知识 | Business knowledge | `applications/ontology.json` (`business-knowledge`), `workbench-ui` (`base/en.ts`) | Terminology definitions live here; no separate glossary object. |
+| 业务知识 | Business knowledge | `applications/ontology.json` (`business-knowledge`), `platform-core` (`base/en.ts`) | Terminology definitions live here; no separate glossary object. |
 | 可视化建模 | Visual modeling | `applications/ontology.json` (`ontology-visual-modeling`) | Visual model authoring view. |
 | 能力层 | Capabilities | `applications/ontology.json` (`groups.capabilities`) | Layer 2: metrics, functions, actions, workflows, triggers, skills. |
 | 指标视图（指标） | Metric Views / MetricView | `applications/ontology.json` (`ontology-metric-views`), `conf-defaults/lang/en.json` | Use `Metric Views` for the UI menu item; use `MetricView` or `metric view` for the object/API concept. |
 | 函数 | Functions / Function | `applications/ontology.json` (`ontology-functions`), `conf-defaults/lang/en.json` | Multi-file Python bundle (`main.py`). |
 | 动作 | Actions / Action | `applications/ontology.json` (`ontology-actions`), `conf-defaults/lang/en.json` | Permission-checked write operation on business objects. |
 | 工作流 | Workflows / Workflow | `applications/ontology.json` (`ontology-workflows`) | Multi-step process orchestrating actions and roles. |
-| 技能 | Skill / Skills | `applications/ontology.json` (`ontology-skills`), `workbench-ui` (`base/en.ts`: `nav.skills`) | Navigation label under Capabilities is `Skill`; refer to the collection or concept as `Skills` / `skill`. |
-| 能力图谱 | Capability map | `applications/ontology.json` (`capability-map`) | `ontology-manager/src/locales/en.ts` also capitalizes as `Capability Map`. |
+| 技能 | Skill / Skills | `applications/ontology.json` (`ontology-skills`), `platform-core` (`base/en.ts`: `nav.skills`) | Navigation label under Capabilities is `Skill`; refer to the collection or concept as `Skills` / `skill`. |
+| 能力图谱 | Capability map | `applications/ontology.json` (`capability-map`) | `platform-core` (`ontology-i18n/locales/en.ts`) also capitalizes as `Capability Map`. |
 | 治理层 | Governance | `applications/ontology.json` (`groups.governance`) | Layer 3: shares pages with **Permissions**. |
 | 产品层 | Products | `applications/ontology.json` (`groups.products`) | Layer 4: components, projections, panels, applications, agents. |
 | 基础组件 | Base components | `applications/ontology.json` (`ontology-components`) | SDK UI building blocks. |
@@ -63,7 +63,7 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 应用 | Applications / Application | `applications/ontology.json` (`use-ontology-applications`) | Mounts panels onto routes, menus, and entry policies. |
 | 智能体 | Agents / Agent | `applications/ontology.json` (`ontology-agent-settings`) | Configurable domain or system agents. |
 
-## 3. Permissions, System Settings, Super Admin Console, and Operations Diagnosis
+## 3. Permissions, System Settings, Super Admin Console, and Quality Diagnosis
 
 | 中文 | English (canonical) | Source | Usage notes |
 | --- | --- | --- | --- |
@@ -71,10 +71,10 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 角色 | Roles | `applications/permissions.json` (`permissions-roles`) | Role catalog within a domain. |
 | 权限策略（策略） | Permission policies | `applications/permissions.json` (`permissions-policies`) | Singular: `permission policy`. |
 | 组织架构 | Organization | `applications/permissions.json` (`permissions-organization`) | Organizational tree and positions. |
-| 生效权限 | Effective permissions | `workbench-ui` (`base/en.ts`), `platform-admin` (`en.ts`) | Server-computed final permissions on member detail. |
-| 管理操作 | Management operations | `workbench-ui` (`base/en.ts`: `effectivePermissionsManagementOperations`) | One of the three policy categories (view vs. change). |
-| 入口与对象 | Entry and object permissions | `workbench-ui` (`base/en.ts`: `effectivePermissionsEntryAndObject`) | Policy category covering app entries, metrics, actions, agents, panels, triggers. |
-| 业务数据 / 数据权限 | Data permissions | `workbench-ui` (`base/en.ts`), `platform-admin` (`en.ts`) | Row filters and column permissions per object type. |
+| 生效权限 | Effective permissions | `platform-core` (`base/en.ts`), `platform-admin` (`en.ts`) | Server-computed final permissions on member detail. |
+| 接口权限 / 功能组 | Interface permissions / Function groups | `platform-core` (`base/en.ts`: `effectivePermissionsManagementGroups`) | One of the three policy categories, granted by owner-declared function group (`READ` / `CHANGE`). |
+| 入口与对象 | Entry and object permissions | `platform-core` (`base/en.ts`: `effectivePermissionsEntryAndObject`) | Policy category covering app entries, metrics, actions, agents, panels, triggers. |
+| 业务数据 / 数据权限 | Data permissions | `platform-core` (`base/en.ts`), `platform-admin` (`en.ts`) | Row filters and column permissions per object type. |
 | 模型 | Models | `applications/settings.json` (`groups.models`) | Settings group. |
 | 服务商和模型 | Providers & models | `applications/settings.json` (`model-connections`) | Model provider registration and connectivity test. |
 | 模型用途 | Model usage | `applications/settings.json` (`model-usage`) | Default chat model, embedding model, and vector rebuild. |
@@ -82,19 +82,22 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 连接 | Connections | `applications/settings.json` (`groups.connections`) | Settings group. |
 | 数据适配器 | Data adapters | `applications/settings.json` (`data-adapters`) | Single-source and multi-source datasource setup. |
 | 外部 MCP 服务 | External MCP services | `applications/settings.json` (`external-mcp`) | Third-party MCP servers invoked by platform agents. |
-| 对外 MCP 服务 | Published MCP services | `applications/settings.json` (`published-mcp`), `workbench-ui` (`base/en.ts`) | Platform MCP endpoints (`/mcp/analysis-agents`, `/mcp/ops-agent`). |
+| 对外 MCP 服务 | Published MCP services | `applications/settings.json` (`published-mcp`), `platform-core` (`base/en.ts`) | Platform MCP endpoints (`/mcp/analysis-agents`, `/mcp/ops-agent`). |
 | 日志与监控 | Logs and monitoring | `applications/settings.json` (`groups.records`) | Settings group. |
 | 审计日志 | Audit log | `applications/settings.json` (`audit-log`) | Domain change audit history. |
 | 系统监控 | System monitoring | `applications/settings.json` (`system-monitor`) | Running version, build ID, and process/resource view. |
 | 域 | Domains | `platform-admin` (`en.ts`: `superAdmin.accountDomains`) | Isolated data and governance space; singular: `domain`. |
 | 账号（全局账号） | Accounts / Global accounts | `platform-admin` (`en.ts`: `superAdmin.accountsSection`) | Platform-wide user accounts managed in Super Admin Console. |
 | 身份插件 | Identity Plugins | `platform-admin` (`en.ts`: `superAdmin.identityPluginsSection`) | Use lowercase `identity plugin` in running prose. |
-| Turn 取证 | Turn evidence | `workbench-server` (`builtins.ts`) | Evidence inspection view in Operations diagnosis. |
-| 自动测试 | Automatic tests | `workbench-server` (`builtins.ts`) | Contains **Test Execution** (`测试执行`), **Test results** (`测试结果`), **Test cases** (`测试用例`). |
-| 实时日志 | Live logs | `workbench-server` (`builtins.ts`) | Service log viewer in Operations diagnosis. |
+| Turn 取证 | Turn evidence | `workbench-server` (`builtins.ts`) | Evidence inspection view in Quality diagnosis. |
+| 发现问题 | Find issues | `workbench-server` (`builtins.ts`) | Quality diagnosis sidebar group: **User feedback** (`用户反馈`), **Test results** (`测试结果`). |
+| 查原因 | Find the cause | `workbench-server` (`builtins.ts`) | Quality diagnosis sidebar group: **Turn evidence**, **Operations knowledge**, **Live logs**, **DSL execution**. |
+| 回归验证 | Verify fixes | `workbench-server` (`builtins.ts`) | Quality diagnosis sidebar group: **Test cases** (`测试用例`), **Test Execution** (`测试执行`). |
+| 实时日志 | Live logs | `workbench-server` (`builtins.ts`) | Service log viewer in Quality diagnosis. |
 | DSL 执行 | DSL execution | `workbench-server` (`builtins.ts`) | Direct DSL query diagnostics tool. |
 | 运维知识 | Operations knowledge | `workbench-server` (`builtins.ts`) | Diagnostics knowledge entries. |
 | 用户反馈 | User feedback | `workbench-server` (`builtins.ts`) | Collected conversation feedback entries. |
+| 加入用例 | Add to test cases | `workbench-server` (`services/ops-diagnosis/operation-locales.ts`: `panels.ops.caseSets.actions.addCase`) | Entry on a user feedback record or Turn evidence detail that appends the question to a test case set. |
 
 ## 4. Preset and System Agents
 
@@ -111,20 +114,20 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | --- | --- | --- | --- |
 | 本体 | Ontology | `applications/ontology.json`, `conf-defaults/lang/en.json` | Unified semantic layer of object types, attributes, relations, and capabilities. |
 | 数据源 | Data source | `platform-admin` (`shared/en.ts`: `multiSourceSource`) | External database or search engine bound to an ontology. |
-| Ontomap | Ontomap | `ontology-manager` (`en.ts`: `nav.ontologyGraph`) | Proper noun; do not translate. |
+| Ontomap | Ontomap | `platform-core` (`ontology-i18n/locales/en.ts`: `nav.ontologyGraph`) | Proper noun; do not translate. |
 | 问数 | Data Q&A | Docs convention | Natural-language data questioning in Agent Platform. |
 | 绑定 / 预设参数组 | Binding / Preset parameter set | `conf-defaults/lang/en.json` (`PanelForm.bindings`: `Bindings`) | Pre-configured parameter values attached to a `MetricView` (`metric_view_binding`). |
 | 入口 | Entry | `workbench-server` (`builtins.ts`: `Application entry`) | Route, menu visibility, and access binding of a panel inside an application. |
 | 对象详情 | Object detail | `applications/browser.json` (`browser-object-detail`) | Full-page or drawer view of a single ontology object. |
-| 配置呈现 | Configure presentation | `ontology-manager` (`builtin-panels/object-detail/panel.json`, `data-browser/panel.json`, `ontology-objects/panel.json`) | Button opening the custom detail panel binding dialog. |
+| 配置呈现 | Configure presentation | `builtin-panels` (`ontology/object-detail/panel.json`, `ontology/data-browser/panel.json`, `ontology/ontology-objects/panel.json`) | Button opening the custom detail panel binding dialog. |
 | 可配置对象视图 | Configurable object views | Docs convention | Feature area for binding custom panels to object detail pages. |
-| 加入仪表盘 | Add to dashboard | `workbench-ui` (`base/en.ts`: `addToDashboard`) | Action on a chart or data card in conversation. |
-| 创建仪表盘 | Create Dashboard | `workbench-ui` (`base/en.ts`: `createDashboard`) | Action below an answer to plan a multi-card dashboard. |
-| 诊断此 Turn | Diagnose this Turn | `workbench-server` (`i18n/locales/en.ts`: `panels.ops.actions.diagnoseTurn`) | Wrench button on a reply that opens Operations diagnosis with turn context. |
+| 加入仪表盘 | Add to dashboard | `platform-core` (`base/en.ts`: `addToDashboard`) | Action on a chart or data card in conversation. |
+| 创建仪表盘 | Create Dashboard | `platform-core` (`base/en.ts`: `createDashboard`) | Action below an answer to plan a multi-card dashboard. |
+| 诊断此 Turn | Diagnose this Turn | `workbench-server` (`i18n/locales/en.ts`: `panels.ops.actions.diagnoseTurn`) | Wrench button on a reply that opens Quality diagnosis with turn context. |
 | 吊销全部 API 密钥 | Revoke all API keys | `data-engine-core` (`governance_panel.properties`: `panels.governance.user.operations.revokeApiKey`) | Member detail **More → Revoke all API keys**; revokes every key the member holds in the current domain. |
 | API Key（账号菜单） | API keys | `platform-admin` (`shared/en.ts`: `apiKeys.title`) | Account menu at the bottom-left avatar; members create and delete their own keys here. |
 | 新建 API Key | New API key | `platform-admin` (`shared/en.ts`: `apiKeys.new`) | Button in the account menu's API keys dialog. |
-| 批量生成并导出 API Key | Batch generate & export API keys | `platform-admin` (`builtin-panels/governance-members/panel.json`: `action.batchApiKey`) | Members page batch action for domain administrators. |
+| 批量生成并导出 API Key | Batch generate & export API keys | `builtin-panels` (`governance/governance-members/panel.json`: `action.batchApiKey`) | Members page batch action for domain administrators. |
 | 移出本域 | Remove from domain | `platform-admin` (`en.ts`: `domainAccess.removeMember`) | Revokes domain membership without deleting the global account. |
 | 新建域 | Create Domain | `platform-admin` (`en.ts`: `superAdmin.createDomain`) | Button in **Super Admin Console → Domains**. |
 | 域管理员账号 / 域管理员密码 | Domain Admin Account / Domain Admin Password | `platform-admin` (`en.ts`: `superAdmin.adminLoginCode`, `adminPassword`) | Form fields in the Create Domain dialog. |
@@ -146,7 +149,7 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 中文 | English | Source | Meaning |
 | --- | --- | --- | --- |
 | 本体增强知识库 | Ontology-enhanced knowledge base | `packages/data-engine-core/src/main/resources/applications/episteme.json` | Knowledge application |
-| 相关知识 | Related knowledge | `packages/ontology-manager/resources/builtin-panels/object-detail/panel.json` | Object knowledge projection |
+| 相关知识 | Related knowledge | `packages/builtin-panels/ontology/object-detail/panel.json` | Object knowledge projection |
 | 文档库 | Documents | `apps/workbench/web/src/episteme/text.ts` | Episteme workspace |
 | 知识检索 | Knowledge search | `apps/workbench/web/src/episteme/text.ts` | Episteme workspace |
 | 术语表 | Terms | `apps/workbench/web/src/episteme/text.ts` | Episteme workspace |
@@ -166,3 +169,17 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 知识体检 | Health checks | `apps/workbench/web/src/episteme/text.ts` | Evidence health findings. |
 | 反馈审阅 | Feedback review | `apps/workbench/web/src/episteme/text.ts` | Knowledge feedback review queue. |
 | 知识缺口 | Knowledge gaps | `apps/workbench/web/src/episteme/text.ts` | Aggregated recorded unanswered questions. |
+| 反向链接 | Backlinks | `apps/workbench/web/src/episteme/ObjectBacklinks.vue` | Object-side source mentions. |
+| 已确认提及 | Confirmed mentions | `apps/workbench/web/src/episteme/ObjectBacklinks.vue` | Confirmed source links, not adopted facts. |
+| 候选提及 | Candidate mentions | `apps/workbench/web/src/episteme/ObjectBacklinks.vue` | Existing extraction proposals available to reviewers. |
+| 核对挂载 | Review link | `apps/workbench/web/src/episteme/ObjectBacklinks.vue` | Review one mention and its object identity. |
+| 加入别名 | Add alias | `apps/workbench/web/src/episteme/ObjectBacklinks.vue` | Open a separate term form. |
+| 打开原文 | Open source | `apps/workbench/web/src/episteme/KnowledgeEvidence.vue` | Open the cited passage and version. |
+| 文档图谱 | Document graph | `apps/workbench/web/src/episteme/text.ts` | Global graph of shared confirmed object mentions. |
+| 返回文档图谱 | Back to document graph | `apps/workbench/web/src/episteme/text.ts` | Return from a graph source document. |
+| 文档关系 | Document connections | `apps/workbench/web/src/episteme/text.ts` | Local graph through confirmed object mentions. |
+| 关系图 | Graph | `apps/workbench/web/src/episteme/DocumentLinks.vue` | Local document connection view. |
+| 列表 | List | `apps/workbench/web/src/episteme/DocumentLinks.vue` | Alternative connection view. |
+| 展开上下文 | Show context | `apps/workbench/web/src/episteme/KnowledgeEvidence.vue` | Source text and readable neighbors. |
+| 折叠分组 | Collapse groups | `apps/workbench/web/src/episteme/ObjectBacklinks.vue` | Collapse source document groups. |
+| 展开分组 | Expand groups | `apps/workbench/web/src/episteme/ObjectBacklinks.vue` | Expand source document groups. |

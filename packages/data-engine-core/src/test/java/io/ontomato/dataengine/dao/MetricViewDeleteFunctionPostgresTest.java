@@ -8,6 +8,7 @@ import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.metricView.MetricView;
 import io.ontomato.dataengine.bean.metricView.MetricViewBinding;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.ai.EmbeddingService;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitionTestSupport;
@@ -71,6 +72,7 @@ class MetricViewDeleteFunctionPostgresTest extends PostgresTestDatabase {
         ReflectionTestUtils.setField(service, "functionDao", functionDao);
         ReflectionTestUtils.setField(service, "actionDao", actionDao);
         ReflectionTestUtils.setField(service, "scheduledTasks", scheduledTasks);
+        ReflectionTestUtils.setField(service, "productReferences", mock(CoreAssetProductReferences.class));
         ReflectionTestUtils.setField(service, "langService", langService);
         ReflectionTestUtils.setField(service, "definitions",
                 CapabilityDefinitionTestSupport.allowedDefinitions(DOMAIN, "user-1"));

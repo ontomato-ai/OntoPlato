@@ -2,29 +2,20 @@ import { readFileSync } from "node:fs";
 import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import * as panelCheck from "@ontomato/contracts/panel-check";
 import { builtinApplicationSchema } from "@ontomato/contracts/platform-identity";
 import {
   DELETE_PERMISSION_POLICY,
-  GRANT_POLICY_ENTRIES,
-  LIST_PENDING_POLICY_GRANTS,
-  LIST_PENDING_POLICY_GRANTS_SUMMARY,
+  FILL_POLICY_ENTRY_GAPS,
   PERMISSION_POLICY,
-  PREVIEW_POLICY_ENTRY_GRANT,
-  RESOLVE_PENDING_POLICY_GRANT,
 } from "@ontomato/contracts/platform-object-types";
 
 const repoRoot = resolve(__dirname, "../../../../../..");
-const catalogPanelDir = resolve(
-  repoRoot,
-  "packages/platform-admin/resources/builtin-panels/governance-policies",
-);
-const detailPanelDir = resolve(
-  repoRoot,
-  "packages/platform-admin/resources/builtin-panels/governance-policy-detail",
-);
+const catalogPanelDir = builtinPanelDir("governance-policies");
+const detailPanelDir = builtinPanelDir("governance-policy-detail");
 
 const REQUIRED_LOCALES = ["en", "zh-CN", "zh-TW", "ja", "ar", "fr", "de", "it"] as const;
 
@@ -120,11 +111,7 @@ describe("governance-policies & governance-policy-detail built-in panel contract
       expect.arrayContaining([
         `${PERMISSION_POLICY}.save`,
         DELETE_PERMISSION_POLICY,
-        PREVIEW_POLICY_ENTRY_GRANT,
-        GRANT_POLICY_ENTRIES,
-        LIST_PENDING_POLICY_GRANTS,
-        LIST_PENDING_POLICY_GRANTS_SUMMARY,
-        RESOLVE_PENDING_POLICY_GRANT,
+        FILL_POLICY_ENTRY_GAPS,
       ]),
     );
 
@@ -218,12 +205,14 @@ describe("governance-policies & governance-policy-detail built-in panel contract
     // No parent policy and no sort value on the page; both keep the stored values on save.
     expect(detailHtml).not.toContain("'/parentId'");
     expect(detailHtml).not.toContain("'/sort'");
-    // Management operations: one row per function, one column per access class, set through the form handle.
+    // Management function groups: one row per group, columns for group/op-count/view/change, set through the form handle.
     expect(detailHtml).toContain("data-op-table");
-    expect(detailHtml).toContain("data-op-row");
+    expect(detailHtml).toContain("data-op-group-row");
+    expect(detailHtml).toContain('data-action="management-all-readonly"');
+    expect(detailHtml).toContain('data-action="management-clear"');
     expect(detailHtml).toContain('t("detail.accessView")');
     expect(detailHtml).toContain('t("detail.accessChange")');
-    expect(detailMod).toContain('"/managementOperationIds"');
+    expect(detailMod).toContain('"/managementGroups"');
     expect(detailHtml).not.toContain("'/menuIds'");
     expect(detailHtml).not.toContain("'/apiIds'");
     expect(detailHtml).toContain('slot="defaultPolicyBanner"');
@@ -238,18 +227,20 @@ describe("governance-policies & governance-policy-detail built-in panel contract
     expect(detailHtml).not.toContain('data-section="basic"');
     expect(detailHtml).toContain('detail.usageSummary');
     expect(detailHtml).toContain('detail.draftImpact');
-    expect(detailHtml).toContain('data-action="open-pending-grants"');
+    expect(detailHtml).not.toContain('data-action="open-pending-grants"');
     expect(detailHtml).toContain('data-action="inspect-access-link"');
-    expect(detailHtml).toContain('data-dialog="pending-grants"');
+    expect(detailHtml).not.toContain('data-dialog="pending-grants"');
     expect(detailHtml).not.toContain("'/panelGrants'");
     expect(detailHtml).not.toContain("'/agentGrants'");
-    expect(detailHtml).toContain('data-dialog="entry-grant-preview"');
-    expect(detailHtml).toContain(':model-value="entryPreviewOpen"');
-    expect(detailHtml).toContain(':before-close="closeEntryPreview"');
+    expect(detailHtml).not.toContain('data-dialog="entry-grant-preview"');
+    expect(detailHtml).toContain('data-entry-tree');
+    expect(detailHtml).toContain('data-section="entry-brought-summary"');
+    expect(detailHtml).toContain('data-section="entry-revoke-summary"');
     expect(detailHtml).toContain('class="policy-tablist"');
     expect(detailHtml).not.toContain('<sdk-segmented');
     expect(detailHtml).toContain('data-action="more-actions"');
-    expect(detailHtml).toContain('t("detail.managementFunctionColumn")');
+    expect(detailHtml).toContain('t("detail.managementGroupColumn")');
+    expect(detailHtml).toContain('t("detail.managementOpsColumn")');
     expect(detailHtml).not.toContain('data-op-group=');
     expect(detailHtml).toContain('<sdk-drawer');
     expect(detailHtml).not.toContain("policy-editor-raw-name");
@@ -270,7 +261,7 @@ describe("governance-policies & governance-policy-detail built-in panel contract
     expect(detailDesc.manifest.state.roleDetailPath).toMatchObject({ external: true, default: "" });
     expect(detailDesc.manifest.state.userAttributesPath).toMatchObject({ external: true, default: "" });
     expect(detailRecipes).toContain("catalogPath");
-    expect(detailRecipes).toContain("/managementOperationIds");
+    expect(detailRecipes).toContain("/managementGroups");
 
     // OperationButton & InfoBanner members
     expect(detailDesc.manifest.members.deletePolicy).toMatchObject({
@@ -330,7 +321,7 @@ describe("governance-policies & governance-policy-detail built-in panel contract
 
       expect(panels.has("builtin-product-governance-policies")).toBe(true);
       expect(panels.has("builtin-product-governance-policy-detail")).toBe(true);
-      expect(projections.size).toBe(11);
+      expect(projections.size).toBe(10);
 
       const listProjection = projections.get("builtin-product-7c2f4a19-5d8b-4e36-9a12-300000000001");
       expect(listProjection?.componentId).toBe("@ontomato/sdk:ObjectList");
@@ -345,17 +336,10 @@ describe("governance-policies & governance-policy-detail built-in panel contract
       const policyAccessProjection = projections.get("builtin-product-7c2f4a19-5d8b-4e36-9a12-310000000006");
       expect(policyAccessProjection?.componentId).toBe("@ontomato/sdk:PanelData");
       expect(Object.keys(policyAccessProjection?.operations ?? {}).sort()).toEqual([
-        "grantEntries",
-        "listPending",
-        "previewEntryGrant",
-        "previewEntryRevoke",
-        "resolvePending",
-        "revokeEntries",
+        "fillEntryGaps",
       ]);
 
-      const pendingProjection = projections.get("builtin-product-7c2f4a19-5d8b-4e36-9a12-300000000003");
-      expect(pendingProjection?.componentId).toBe("@ontomato/sdk:PanelData");
-      expect(Object.keys(pendingProjection?.operations ?? {})).toEqual(["listPendingSummary"]);
+      expect(projections.get("builtin-product-7c2f4a19-5d8b-4e36-9a12-300000000003")).toBeUndefined();
     } finally {
       await rm(bundle, { recursive: true, force: true });
     }
@@ -405,12 +389,12 @@ describe("governance-policies & governance-policy-detail built-in panel contract
     expect(detailUse.inMenu).toBe(false);
   }, 30_000);
 
-  it("object picker sends creation field names the owner recognizes", () => {
+  it("object picker lists grantable object kinds and omits edit-only kinds on restricted policies", () => {
     const detailDesc = JSON.parse(readFileSync(resolve(detailPanelDir, "panel.json"), "utf8"));
     expect(detailDesc.manifest.members.objectPicker.data.options.params.field).toEqual({ state: "objectPickerField" });
 
-    const productOptions = pickerKindOptionsFor({
-      key: "product",
+    const allOptions = pickerKindOptionsFor({
+      key: "object",
       kinds: [
         {
           kind: "PANEL",
@@ -418,88 +402,47 @@ describe("governance-policies & governance-policy-detail built-in panel contract
           field: "/panelGrants",
           fieldName: "panelGrants",
           verbs: ["USE", "EDIT", "CREATE"],
+          levels: ["USE", "EDIT"],
+          creationField: "/createKinds",
+        },
+        {
+          kind: "ACTION",
+          label: "Action",
+          field: "/actionGrants",
+          fieldName: "actionGrants",
+          verbs: ["EXECUTE", "EDIT", "CREATE"],
+          levels: ["EDIT"],
+          supportsExecute: true,
           creationField: "/createKinds",
         },
       ],
     });
-    expect(
-      productOptions
-        .filter((option) => option.creationField)
-        .map((option) => [option.creationField, option.value]),
-    ).toEqual([["createKinds", "createKinds"]]);
-
-    const capabilityOptions = pickerKindOptionsFor({
-      key: "capability",
-      kinds: [
-        {
-          kind: "TRIGGER",
-          label: "Trigger",
-          field: "/triggerGrants",
-          fieldName: "triggerGrants",
-          verbs: ["VIEW", "USE", "EDIT", "CREATE"],
-          creationField: "/createCapabilityKinds",
-        },
-        {
-          kind: "WORKFLOW",
-          label: "Workflow",
-          field: "/workflowGrants",
-          fieldName: "workflowGrants",
-          verbs: ["EDIT", "CREATE"],
-          creationField: "/workflowCreate",
-        },
-      ],
-    });
-    expect(
-      capabilityOptions
-        .filter((option) => option.creationField)
-        .map((option) => [option.creationField, option.value]),
-    ).toEqual([
-      ["createCapabilityKinds", "createCapabilityKinds"],
-      ["workflowCreate", "workflowCreate"],
-    ]);
+    expect(allOptions.map((option) => option.value)).toEqual(["all", "panelGrants", "actionGrants"]);
 
     // On a restricted policy (e.g. default member policy where EDIT is disallowed), edit-only kinds
-    // offer only "none" and are omitted from the picker while grantable kinds and creation kinds remain.
-    const restrictedProductOptions = pickerKindOptionsFor(
+    // offer only "none" and are omitted from the picker while grantable kinds remain.
+    const restrictedOptions = pickerKindOptionsFor(
       {
-        key: "product",
+        key: "object",
         kinds: [
-          { kind: "PANEL", label: "Panel", field: "/panelGrants", fieldName: "panelGrants", verbs: ["USE", "CREATE"], creationField: "/createKinds" },
-          { kind: "APPLICATION", label: "Application", field: "/applicationGrants", fieldName: "applicationGrants", verbs: ["CREATE"], creationField: "/createKinds" },
+          { kind: "PANEL", label: "Panel", field: "/panelGrants", fieldName: "panelGrants", verbs: ["USE"], levels: ["USE"], creationField: "/createKinds" },
+          { kind: "APPLICATION", label: "Application", field: "/applicationGrants", fieldName: "applicationGrants", verbs: [], levels: [], creationField: "/createKinds" },
+          { kind: "ACTION", label: "Action", field: "/actionGrants", fieldName: "actionGrants", verbs: ["EXECUTE"], levels: [], supportsExecute: true, creationField: "/createKinds" },
+          { kind: "WORKFLOW", label: "Workflow", field: "/workflowGrants", fieldName: "workflowGrants", verbs: [], levels: [], creationField: "/createKinds" },
+          { kind: "WRITE_FUNCTION", label: "Write Function", field: "/writeFunctionGrants", fieldName: "writeFunctionGrants", verbs: [], levels: [], creationField: "/createKinds" },
+          { kind: "TRIGGER", label: "Trigger", field: "/triggerGrants", fieldName: "triggerGrants", verbs: ["USE"], levels: ["USE"], creationField: "/createKinds" },
         ],
       },
       [
-        { path: "/panelGrants", readOnly: false, control: { options: [{ value: "none" }, { value: "use" }], rows: [] } },
-        { path: "/applicationGrants", readOnly: true, control: { options: [{ value: "none" }], rows: [] } },
-        { path: "/createKinds", readOnly: false, control: { options: [{ value: "PANEL" }, { value: "APPLICATION" }] } },
+        { path: "/objectGrants", readOnly: false },
+        { path: "/createKinds", readOnly: false },
       ],
     );
-    expect(restrictedProductOptions.map((option) => option.value)).toEqual(["panelGrants", "createKinds"]);
-
-    const restrictedCapabilityOptions = pickerKindOptionsFor(
-      {
-        key: "capability",
-        kinds: [
-          { kind: "ACTION", label: "Action", field: "/actionGrants", fieldName: "actionGrants", verbs: ["EXECUTE", "CREATE"], creationField: "/createCapabilityKinds" },
-          { kind: "WORKFLOW", label: "Workflow", field: "/workflowGrants", fieldName: "workflowGrants", verbs: ["CREATE"], creationField: "/workflowCreate" },
-          { kind: "WRITE_FUNCTION", label: "Write Function", field: "/writeFunctionGrants", fieldName: "writeFunctionGrants", verbs: ["CREATE"], creationField: "/createCapabilityKinds" },
-          { kind: "TRIGGER", label: "Trigger", field: "/triggerGrants", fieldName: "triggerGrants", verbs: ["USE", "CREATE"], creationField: "/createCapabilityKinds" },
-        ],
-      },
-      [
-        { path: "/actionGrants", readOnly: false },
-        { path: "/workflowGrants", readOnly: true, control: { options: [{ value: "none" }], rows: [] } },
-        { path: "/writeFunctionGrants", readOnly: true, control: { options: [{ value: "none" }], rows: [] } },
-        { path: "/triggerGrants", readOnly: false, control: { options: [{ value: "none" }, { value: "use" }], rows: [] } },
-        { path: "/createCapabilityKinds", readOnly: false },
-        { path: "/workflowCreate", readOnly: false },
-      ],
-    );
-    expect(restrictedCapabilityOptions.map((option) => option.value)).toEqual([
+    expect(restrictedOptions.map((option) => option.value)).toEqual([
+      "all",
+      "panelGrants",
       "actionGrants",
       "triggerGrants",
-      "createCapabilityKinds",
-      "workflowCreate",
     ]);
   });
 });

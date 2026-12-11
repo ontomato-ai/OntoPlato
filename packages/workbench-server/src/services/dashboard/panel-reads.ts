@@ -34,6 +34,7 @@ import { favoriteTargetKey, readFavoriteKeySet } from "../platform-home/service"
 import { requireChartReadRegistration } from "../product-panels/chart-sources";
 import { localReadRegistration, ownerReadRegistration, type RegisteredDataReadRegistration } from "../product-panels/registered-data-read";
 import { getOwnedDashboard } from "./access";
+import { dashboardOperationText } from "./panel-operation-locales";
 import { createDashboardCardReadSource } from "./chart-sources";
 import { ownedCard, requireMatchingOutput } from "./metric-data";
 import { metricCall } from "./panel-chart-read-plan";
@@ -132,9 +133,9 @@ function dashboardCardRecord(
     label: card.name,
     fields,
     fieldLabels: {
-      name: tForLocale(locale, "panels.dashboard.fields.cardName"),
+      name: dashboardOperationText(locale, "panels.dashboard.fields.cardName"),
       kind: tForLocale(locale, "panels.dashboard.fields.cardKind"),
-      groupTitle: tForLocale(locale, "panels.dashboard.fields.groupTitle"),
+      groupTitle: dashboardOperationText(locale, "panels.dashboard.fields.groupTitle"),
       colSpan: tForLocale(locale, "panels.dashboard.fields.colSpan"),
       rowSpan: tForLocale(locale, "panels.dashboard.fields.rowSpan"),
     },
@@ -159,7 +160,7 @@ export function createDashboardReadAdapter(owner: ProductOwner, viewer: Assistan
         readFavoriteKeySet(owner),
       ]);
       const fieldLabels = {
-        name: tForLocale(locale, "panels.dashboard.fields.name"),
+        name: dashboardOperationText(locale, "panels.dashboard.fields.name"),
         createdAt: tForLocale(locale, "panels.dashboard.fields.createdAt"),
         updatedAt: tForLocale(locale, "panels.dashboard.fields.updatedAt"),
       };
@@ -218,7 +219,7 @@ export function createDashboardReadAdapter(owner: ProductOwner, viewer: Assistan
           },
         },
         fieldLabels: {
-          name: tForLocale(locale, "panels.dashboard.fields.name"),
+          name: dashboardOperationText(locale, "panels.dashboard.fields.name"),
           createdAt: tForLocale(locale, "panels.dashboard.fields.createdAt"),
           updatedAt: tForLocale(locale, "panels.dashboard.fields.updatedAt"),
           groupCount: tForLocale(locale, "panels.dashboard.fields.groupCount"),

@@ -1,6 +1,6 @@
 # 配置
 
-- **适用范围**：运维诊断能读到的当前有效非敏感配置，以及能解释失败阶段的配置依赖；不保存任何环境的当前值。
+- **适用范围**：质量诊断能读到的当前有效非敏感配置，以及能解释失败阶段的配置依赖；不保存任何环境的当前值。
 - **实现来源**：`packages/workbench-server/src/api/routes/ops-diagnosis.ts`、`packages/data-engine-core/src/main/java/io/ontomato/dataengine/controller/BusinessConfigController.java`、`service/impl/BusinessConfigServiceImpl.java`、`config/BusinessConfig.java`。
 
 ## 作用与依赖

@@ -1,6 +1,7 @@
 package io.ontomato.dataengine.service.sys.impl;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -12,6 +13,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.springframework.context.annotation.Lazy;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Service;
 
 import io.ontomato.dataengine.core.bean.Page;
@@ -67,13 +69,21 @@ public class PostSvcImpl implements PostSvc {
 
     @Override
     public Page<SysPostInfo> getPostPage(Integer pageNum, Integer pageSize, String postName, String domainId) {
-        CSysPost cdt = new CSysPost();
-        if (!SystemUtils.isEmpty(postName)) {
-            cdt.setPostName(postName);
-        }
-        cdt.setDomainIdEqual(domainId);
-        Page<SysPost> page = postDao.queryPage(pageNum, pageSize, cdt, "post_name asc");
-        return Page.from(page, this::fill);
+        List<SysPost> all = postDao.queryList(CSysPost.builder().domainIdEqual(domainId).build());
+        String reservedPolicyId = domainMemberPolicy.require(domainId).policyId();
+        GovernancePanelCopy copy = GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag());
+        List<SysPost> matched = all.stream()
+                .filter(post -> DomainMemberPolicy.matchesDisplayName(
+                        Objects.equals(reservedPolicyId, post.getId()), post.getPostName(), postName, copy))
+                .sorted(Comparator.comparing(
+                        post -> DomainMemberPolicy.displayName(Objects.equals(reservedPolicyId, post.getId()), post.getPostName(), copy),
+                        Comparator.nullsLast(String::compareToIgnoreCase)))
+                .toList();
+        int safePage = pageNum == null || pageNum < 1 ? 1 : pageNum;
+        int safeSize = pageSize == null || pageSize < 1 ? 20 : pageSize;
+        int from = Math.min((safePage - 1) * safeSize, matched.size());
+        int to = Math.min(from + safeSize, matched.size());
+        return new Page<>(safePage, safeSize, matched.size(), fill(matched.subList(from, to)));
     }
 
     @Override
@@ -118,6 +128,7 @@ public class PostSvcImpl implements PostSvc {
                 }
                 SystemUtils.assertNotEmpty(oldPost, "Position not found!");
                 domainMemberPolicy.requirePolicyTypeOnEdit(oldPost, post.getPostType());
+                domainMemberPolicy.requirePolicyNameOnEdit(oldPost, post.getPostName());
                 post.setFullData(oldPost.getFullData());
             } else if (!preset || post.getFullData() == null) {
                 post.setFullData(0);

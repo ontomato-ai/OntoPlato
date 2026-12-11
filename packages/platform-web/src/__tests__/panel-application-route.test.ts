@@ -5,8 +5,8 @@ import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import { panelAddressState } from "@ontomato/contracts/panel-host";
 import type { ApplicationPanelUse } from "@ontomato/contracts/product-panels";
 import { pagePaneElementKey } from "@ontomato/agent-shell-ui";
-import { ApiRequestError } from "@ontomato/workbench-ui";
-import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { ApiRequestError } from "@ontomato/platform-core";
+import { installWorkbenchI18n, workbenchI18n } from "@ontomato/platform-core/i18n";
 
 /*
  * The page of a panel application (design 10.3, fourth check): a selection the panel reports is written into the page's
@@ -54,32 +54,29 @@ vi.mock("@ontomato/agent-shell-ui", async (importOriginal) => {
   };
 });
 
-vi.mock("../panel-host", () => ({
-  // Single opening response, answered from the test's use relations with bundled frame/content fields.
-  resolveApplicationEntry: async ({ path }: { path: string }) => {
-    resolveCalls += 1;
-    if (resolveMode === "offline") throw new TypeError("Failed to fetch");
-    if (resolveMode === "forbidden") throw new ApiRequestError("Forbidden", 403);
-    if (resolveMode === "deleted") throw new ApiRequestError(`No entry at ${path}`, 404);
-    const use = uses.find((candidate) => candidate.path.replace(/^#/, "") === path || candidate.path === path);
-    if (!use) throw new ApiRequestError(`No entry at ${path}`, 404);
-    const frame = frameResponses.length ? frameResponses.shift()! : null;
-    return {
-      applicationId: path.split("/")[2], use, framePanelId,
-      allowStandalone: true, frame, content: null,
-      ...(resolutionPageSkill && { pageSkillContext: resolutionPageSkill }),
-      menu: { singleEntry: uses.length <= 1, groups: [], panelUses: uses },
-    };
-  },
-  // The host the route builds is the one for the use relation its address names.
-  platformPanelHost: (_applicationId: string, use: ApplicationPanelUse) => ({ use }),
-  onPanelReadDenied: () => () => {},
-}));
-
-vi.mock("@ontomato/platform-shell", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@ontomato/platform-shell")>();
+vi.mock("@ontomato/panel-runtime", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@ontomato/panel-runtime")>();
   return {
     ...actual,
+    // Single opening response, answered from the test's use relations with bundled frame/content fields.
+    resolveApplicationEntry: async ({ path }: { path: string }) => {
+      resolveCalls += 1;
+      if (resolveMode === "offline") throw new TypeError("Failed to fetch");
+      if (resolveMode === "forbidden") throw new ApiRequestError("Forbidden", 403);
+      if (resolveMode === "deleted") throw new ApiRequestError(`No entry at ${path}`, 404);
+      const use = uses.find((candidate) => candidate.path.replace(/^#/, "") === path || candidate.path === path);
+      if (!use) throw new ApiRequestError(`No entry at ${path}`, 404);
+      const frame = frameResponses.length ? frameResponses.shift()! : null;
+      return {
+        applicationId: path.split("/")[2], use, framePanelId,
+        allowStandalone: true, frame, content: null,
+        ...(resolutionPageSkill && { pageSkillContext: resolutionPageSkill }),
+        menu: { singleEntry: uses.length <= 1, groups: [], panelUses: uses },
+      };
+    },
+    // The host the route builds is the one for the use relation its address names.
+    platformPanelHost: (_applicationId: string, use: ApplicationPanelUse) => ({ use }),
+    onPanelReadDenied: () => () => {},
     // Stands in for the frame: it reports an address the way a panel's own state report does.
     PanelHost: defineComponent({
       props: { port: { type: Object, required: true }, address: { type: String, required: true }, initial: { type: Object, default: () => ({}) }, label: { type: String, default: "" }, labels: Object, frameState: Object, entryInputs: Object },

@@ -1,13 +1,15 @@
 import { expect, it } from "vitest";
 import { platformSkillRef } from "@ontomato/contracts/agent-runtime-skills";
-import { APP_BUILDER, APP_BUILDER_SKILL } from "../definition";
+import { skillRegistryManager } from "../../../core/skills/registry/manager";
+import { APP_BUILDER_SKILL, appBuilderSkills } from "../definition";
 
-it("declares the unified platform skill set for the app-builder system agent", () => {
+it("gives the app-builder system agent every platform skill in the catalogue, without a list of its own", async () => {
   expect(APP_BUILDER_SKILL).toEqual(platformSkillRef("ontoplato-app-builder"));
-  expect(APP_BUILDER.skills).toEqual([
-    platformSkillRef("ontoplato-app-builder"),
-    platformSkillRef("ontoplato-capability-builder"),
-    platformSkillRef("ontoplato-query"),
-    platformSkillRef("ontoplato-page-operator"),
-  ]);
+  for (const locale of ["en", "zh-CN"]) {
+    const catalogue = (await skillRegistryManager.publicSkills(locale)).map(meta => meta.id);
+    expect(catalogue).toEqual(expect.arrayContaining([
+      "ontoplato-app-builder", "ontoplato-capability-builder", "ontoplato-query", "ontoplato-page-operator",
+    ]));
+    expect(await appBuilderSkills(locale)).toEqual(catalogue.map(name => platformSkillRef(name)));
+  }
 });

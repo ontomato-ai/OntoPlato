@@ -62,7 +62,7 @@ When an existing page mixes multiple types, follow the current layout for increm
   - tables (count, column count, and row count);
   - links (same target paths and external URLs, using language-appropriate anchors).
 - **Use exact English UI terminology**: Every UI label, menu path, page title, and button name in `docs/en/` must match the actual English interface string recorded in [`docs/glossary.md`](glossary.md). If a term is not yet in the glossary:
-  1. Look up its exact English string in the product locale sources (`packages/data-engine-core/conf-defaults/lang/en.json`, `packages/data-engine-core/src/main/resources/applications/*.json`, `packages/workbench-server/src/i18n/locales/en.ts`, `packages/workbench-ui/src/locales/base/en.ts`, `packages/platform-admin/src/locales/en.ts`, `packages/ontology-manager/src/locales/en.ts`, `packages/platform-schedules/src/locales/en.ts`).
+  1. Look up its exact English string in the product locale sources (`packages/data-engine-core/conf-defaults/lang/en.json`, `packages/data-engine-core/src/main/resources/applications/*.json`, `packages/workbench-server/src/i18n/locales/en.ts`, `packages/platform-core/src/locales/base/en.ts`, `packages/platform-core/src/locales/base/platform-schedules-en.ts`, `packages/platform-core/src/ontology-i18n/locales/en.ts`, `packages/platform-admin/src/locales/en.ts`, `packages/builtin-panels/*/*/panel.json`).
   2. Add the verified pair to [`docs/glossary.md`](glossary.md) in the same PR.
   3. Only invent a `Docs convention` term when the UI has no corresponding label, and document it in `docs/glossary.md`.
 

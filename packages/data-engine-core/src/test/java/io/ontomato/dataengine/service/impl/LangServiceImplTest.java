@@ -28,7 +28,7 @@ import com.alibaba.fastjson2.JSONObject;
 class LangServiceImplTest {
 
     private static final Path LANG = Path.of("conf-defaults/lang");
-    private static final Path SCHEDULE_RUN_LANG = Path.of("../platform-schedules/resources/schedule-run-lang");
+    private static final Path SCHEDULE_RUN_LANG = Path.of("../contracts/resources/schedule-run-lang");
 
     @TempDir
     Path temp;

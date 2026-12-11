@@ -4,6 +4,8 @@ import com.alibaba.fastjson2.JSONObject;
 import java.util.List;
 
 import static com.alibaba.fastjson2.JSONObject.of;
+import static io.ontomato.dataengine.paneloperations.PanelOperationSchemas.formSaveInput;
+import static io.ontomato.dataengine.paneloperations.PanelOperationSchemas.runtimeObject;
 
 /** JSON Schema shapes shared by the governance operation declarations. */
 final class GovernanceOperationSchemas {
@@ -13,9 +15,7 @@ final class GovernanceOperationSchemas {
     static final JSONObject COUNT = of("type", "integer", "minimum", 0);
     static final JSONObject EMPTY = schema(of());
     static final JSONObject SAVED_ID = object(of("id", ID), true, "id").fluentPut("$schema", DIALECT);
-    static final JSONObject SAVE = schema(of(
-            "values", runtimeObject("#/properties/values/additionalProperties"),
-            "submittedFields", array(of("type", "string", "pattern", "^(?:\\/(?:[^~/]|~[01])*)+$"))), "values");
+    static final JSONObject SAVE = formSaveInput();
     static final JSONObject JSON_RESULT = schema(of(
             "kind", of("type", "string", "const", "json"),
             "value", runtimeObject("#/properties/value/additionalProperties")), "kind", "value");
@@ -44,18 +44,6 @@ final class GovernanceOperationSchemas {
 
     private static JSONObject ref(String pointer) {
         return of("$ref", pointer);
-    }
-
-    private static JSONObject runtimeObject(String valuePointer) {
-        return of("type", "object", "additionalProperties", of("anyOf", List.of(
-                of("type", "null"), BOOLEAN, of("type", "number"), of("type", "string"),
-                array(ref(valuePointer)), of("type", "object", "additionalProperties", ref(valuePointer)))));
-    }
-
-    static JSONObject pendingSummary() {
-        var policy = object(of("policyId", ID, "policyName", ID,
-                "typeLabel", of("type", List.of("string", "null")), "count", COUNT), false, "policyId", "policyName", "count");
-        return schema(of("total", COUNT, "policies", array(policy)), "total", "policies");
     }
 
     static JSONObject membershipResult(boolean includesLock) {
@@ -93,11 +81,51 @@ final class GovernanceOperationSchemas {
         return schema(properties, "entryIds", "acceptedObjects");
     }
 
-    static JSONObject pendingResolutions() {
-        return schema(of("resolutions", array(object(of(
-                "id", of("type", "integer", "exclusiveMinimum", 0), "confirm", BOOLEAN,
-                "scope", grantScope("#/properties/resolutions/items/properties/scope")),
-                false, "id", "confirm"))), "resolutions");
+    static JSONObject fillEntryGapsInput() {
+        var firstId = ref("#/properties/entryId");
+        return schema(of(
+                "entryId", ID,
+                "objects", array(object(of(
+                        "kind", firstId, "id", of("type", "string"), "verb", firstId,
+                        "scope", grantScope("#/properties/objects/items/properties/scope")),
+                        false, "kind", "id", "verb"))),
+                "entryId");
+    }
+
+    static JSONObject fillEntryGapsResult() {
+        return schema(of("policyId", ID, "entryId", ID, "grantedObjectCount", COUNT),
+                "policyId", "entryId", "grantedObjectCount");
+    }
+
+    static JSONObject changeObjectPermissionInput() {
+        var nullableString = of("type", List.of("string", "null"));
+        var nullableBoolean = of("type", List.of("boolean", "null"));
+        return schema(of(
+                "kind", of("type", "string", "enum", List.of(
+                        "PANEL", "PROJECTION", "COMPONENT", "AGENT", "METRIC",
+                        "READ_FUNCTION", "TRIGGER", "ACTION", "WORKFLOW", "WRITE_FUNCTION", "APPLICATION")),
+                "id", ID,
+                "action", of("type", "string", "enum", List.of("setDomainWide", "setPolicyGrant", "removePolicyGrant")),
+                "policyId", nullableString,
+                "level", nullableString,
+                "enabled", nullableBoolean,
+                "execute", nullableBoolean,
+                "scope", grantScope("#/properties/scope"),
+                "scopes", of("anyOf", List.of(
+                        array(grantScope("#/properties/scopes/anyOf/0/items")),
+                        of("type", "null"))),
+                "edit", nullableBoolean),
+                "kind", "id", "action");
+    }
+
+    static JSONObject changeObjectPermissionResult() {
+        return schema(of(
+                "kind", ID,
+                "id", ID,
+                "policyId", ID,
+                "action", ID,
+                "changed", BOOLEAN),
+                "kind", "id", "policyId", "action", "changed");
     }
 
     private static JSONObject grantScope(String scopePointer) {

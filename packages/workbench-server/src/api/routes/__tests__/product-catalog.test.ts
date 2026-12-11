@@ -20,6 +20,8 @@ import { config } from "../../../config/application";
 import { overrideContentPaths } from "../../../content/layout";
 import { en } from "../../../i18n/locales/en";
 import type { CurrentProductRow } from "../../../infrastructure/product-current";
+import { clearProductStorageCache } from "../../../infrastructure/product-storage-client";
+import { storedPanelTargets } from "../../../services/product-panels/references";
 
 const db = vi.hoisted(() => ({ query: vi.fn(), release: vi.fn() }));
 vi.mock("../../../infrastructure/postgres", () => ({
@@ -33,7 +35,7 @@ vi.mock("../../../utils/request-identity", async original => ({
 
 type Verb = "use" | "edit";
 type Grant = { principalKind: "principal" | "role" | "domain"; principalId: string; verb: Verb };
-type Table = "product_panels" | "product_projections";
+type Table = "panels" | "projections";
 type Location = { applicationId: string; names: Record<string, string>; useId: string; path: string };
 const ownerGrant = (principalId: string, verb: Verb): Grant => ({ principalKind: "principal", principalId, verb });
 const projectionDefinition = {
@@ -77,13 +79,6 @@ function allowed(id: string, verb: Verb, caller: string) {
     (grant.principalKind === "domain" || grant.principalKind === "principal" && grant.principalId === caller)) ?? false;
 }
 
-function editGrant(id: string, grant: Grant, remove: boolean) {
-  const existing = grants.get(id)!;
-  const others = existing.filter(item => item.principalId !== grant.principalId ||
-    item.principalKind !== grant.principalKind || item.verb !== grant.verb);
-  grants.set(id, remove ? others : [...others, grant]);
-}
-
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), "catalog-owners-"));
   await writeBundledAppSdkFixture(root);
@@ -96,7 +91,7 @@ beforeAll(async () => {
     expect(req.get("X-Ontomato-Query-Service-Token")).toBe("governance");
     const { target, ownerFacts } = definition;
     expect(target.domainId).toBe("domain");
-    const row = (target.kind === "PANEL" ? records.product_panels : records.product_projections).get(target.id);
+    const row = (target.kind === "PANEL" ? records.panels : records.projections).get(target.id);
     expect(row).toBeDefined();
     expect(ownerFacts).toEqual({ ownerId: row!.ownerId, state });
   }
@@ -116,7 +111,7 @@ beforeAll(async () => {
     expect(req.get("X-Ontomato-Query-Service-Token")).toBe("governance");
     const { kind, verbs } = req.body as { kind: "PANEL" | "PROJECTION"; verbs: ("USE" | "VIEW" | "EDIT")[] };
     const caller = req.get("tk")!;
-    const collection = kind === "PANEL" ? records.product_panels : records.product_projections;
+    const collection = kind === "PANEL" ? records.panels : records.projections;
     res.json({ ranges: Object.fromEntries(verbs.map(verb => [verb, {
       fixed: verb !== "EDIT", authorId: caller, all: false,
       objectIds: [...collection.values()].filter(row => row.ownerId !== caller
@@ -125,7 +120,7 @@ beforeAll(async () => {
   });
   app.post(objectRoute + "/first-publication", (req, res) => {
     checkDefinition(req, req.body, "DRAFT");
-    res.json({ status: "granted" });
+    res.json({ granted: true });
   });
   app.post(objectRoute + "/retire", (req, res) => {
     checkDefinition(req, req.body);
@@ -133,36 +128,137 @@ beforeAll(async () => {
     grants.delete(req.body.target.id);
     res.sendStatus(204);
   });
-  const canEdit: express.RequestHandler = (req, res, next) => {
-    checkDefinition(req, req.body);
-    if (!allowed(req.body.target.id, "edit", req.get("tk")!)) {
-      res.status(403).json({ message: "Product edit grant required" });
-      return;
-    }
-    next();
-  };
-  app.post(objectRoute + "/product-access", canEdit, (req, res) => {
-    const current = grants.get(req.body.target.id) ?? [];
-    res.json({ shared: current.some(grant => grant.principalKind === "domain"),
-      grants: current.filter(grant => grant.principalKind !== "domain").map(grant => ({
-        policyId: grant.principalId, name: grant.principalId, verb: grant.verb.toUpperCase(),
-      })),
-    });
-  });
-  app.post(objectRoute + "/product-grant", canEdit, (req, res) => {
-    const { target, policyId, verb, remove } = req.body;
-    editGrant(target.id, ownerGrant(policyId, verb === "USE" ? "use" : "edit"), remove);
-    res.sendStatus(204);
-  });
-  app.post(objectRoute + "/product-domain-use", canEdit, (req, res) => {
-    editGrant(req.body.target.id, { principalKind: "domain", principalId: "*", verb: "use" }, !req.body.shared);
-    res.sendStatus(204);
-  });
   app.get("/java/platform/applications/panel-uses/by-panel", (req, res) => {
     expect(req.get("X-Ontomato-Query-Service-Token")).toBe("governance");
     expect(req.query.domainId).toBe("domain");
     const panelId = String(req.query.panelId);
     res.json({ success: true, data: { entries: locations.get(panelId) ?? [], frames: frames.get(panelId) ?? [] } });
+  });
+  const toStorageRecord = (kind: "PANEL" | "PROJECTION", row: CurrentProductRow) => ({
+    domainId: row.domainId ?? "domain",
+    kind,
+    id: row.id,
+    ownerId: row.ownerId ?? "alice",
+    name: typeof row.definition.name === "string" ? row.definition.name : "",
+    status: "ACTIVE",
+    revision: row.revision,
+    storageVersion: String(row.revision),
+    definition: row.definition,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  });
+  const computeUsedBy = (kind: "PANEL" | "PROJECTION", id: string, excludePanelId?: string) => {
+    const targetKind = kind === "PANEL" ? "panel" : "projection";
+    const panels = [...records.panels.values()]
+      .filter(row => row.id !== excludePanelId
+        && storedPanelTargets(row.id, row.definition).some(t => t.kind === targetKind && t.id === id))
+      .map(row => ({ domainId: row.domainId ?? "domain", id: row.id, name: String(row.definition.name ?? row.id), builtin: false }));
+    const appMap = new Map<string, { id: string; names: Record<string, string>; entryIds: string[] }>();
+    const appFrames: Array<{ id: string; names: Record<string, string> }> = [];
+    if (kind === "PANEL") {
+      for (const entry of locations.get(id) ?? []) {
+        const existing = appMap.get(entry.applicationId) ?? { id: entry.applicationId, names: entry.names, entryIds: [] };
+        existing.entryIds.push(entry.useId);
+        appMap.set(entry.applicationId, existing);
+      }
+      for (const frame of frames.get(id) ?? []) {
+        appFrames.push({ id: frame.applicationId, names: frame.names });
+      }
+    }
+    return {
+      applications: [...appMap.values()],
+      frames: appFrames,
+      panels,
+      projections: [],
+      objectDetails: [],
+      components: [],
+    };
+  };
+  app.post("/java/internal/product-storage/get", (req, res) => {
+    const { domainId, kind, ids } = req.body as { domainId: string; kind: "PANEL" | "PROJECTION"; ids: string[] };
+    const table: Table = kind === "PANEL" ? "panels" : "projections";
+    const items = ids.flatMap(id => {
+      const row = records[table].get(id);
+      return row && row.domainId === domainId ? [toStorageRecord(kind, row)] : [];
+    });
+    res.json({ items, unchangedIds: [] });
+  });
+  app.post("/java/internal/product-storage/revisions", (req, res) => {
+    const { domainId, targets } = req.body as { domainId: string; targets: Array<{ kind: "PANEL" | "PROJECTION"; id: string }> };
+    const items = targets.flatMap(({ kind, id }) => {
+      const table: Table = kind === "PANEL" ? "panels" : "projections";
+      const row = records[table].get(id);
+      if (!row || row.domainId !== domainId) return [];
+      const { definition: _def, ...revisionItem } = toStorageRecord(kind, row);
+      return [revisionItem];
+    });
+    res.json({ items });
+  });
+  app.post("/java/internal/product-storage/list", (req, res) => {
+    const { domainId, kind, ownerIds, ids } = req.body as {
+      domainId?: string; kind: "PANEL" | "PROJECTION" | "OBJECT_DETAIL" | "COMPONENT"; ownerIds?: string[]; ids?: string[];
+    };
+    if (kind !== "PANEL" && kind !== "PROJECTION") {
+      res.json({ items: [], total: 0, nextCursor: null });
+      return;
+    }
+    const table: Table = kind === "PANEL" ? "panels" : "projections";
+    const items = [...records[table].values()]
+      .filter(row => (!domainId || row.domainId === domainId)
+        && (!ownerIds || ownerIds.includes(row.ownerId ?? ""))
+        && (!ids || ids.includes(row.id)))
+      .map(row => toStorageRecord(kind, row));
+    res.json({ items, total: items.length, nextCursor: null });
+  });
+  app.post("/java/internal/product-storage/references/used-by", (req, res) => {
+    const { targetKind, targetId } = req.body as { targetKind: "PANEL" | "PROJECTION"; targetId: string };
+    res.json(computeUsedBy(targetKind, targetId, targetKind === "PANEL" ? targetId : undefined));
+  });
+  app.post("/java/internal/product-storage/upsert", (req, res) => {
+    const { domainId, kind, id, ownerId, definition, expectedRevision } = req.body as {
+      domainId: string; kind: "PANEL" | "PROJECTION"; id: string; ownerId: string; definition: Record<string, unknown>; expectedRevision?: number | null;
+    };
+    const table: Table = kind === "PANEL" ? "panels" : "projections";
+    const otherTable: Table = kind === "PANEL" ? "projections" : "panels";
+    if (records[otherTable].has(id) || (expectedRevision === 0 && records[table].has(id))) {
+      res.status(409).json({ code: "ID_CONFLICT", message: "ID already exists" });
+      return;
+    }
+    const existing = records[table].get(id);
+    if (expectedRevision !== null && expectedRevision !== undefined && (existing?.revision ?? 0) !== expectedRevision) {
+      res.status(409).json({ code: "REVISION_CONFLICT", message: "Revision mismatch" });
+      return;
+    }
+    const timestamp = new Date("2026-11-20T00:00:00Z");
+    const row: CurrentProductRow = existing
+      ? { ...existing, definition, revision: existing.revision + 1, updatedAt: timestamp }
+      : { id, ownerId, domainId, definition, revision: 1, createdAt: timestamp, updatedAt: timestamp };
+    records[table].set(id, row);
+    res.json({ created: !existing, record: toStorageRecord(kind, row) });
+  });
+  app.post("/java/internal/product-storage/delete", (req, res) => {
+    const { kind, id, expectedRevision } = req.body as {
+      kind: "PANEL" | "PROJECTION"; id: string; expectedRevision?: number | null;
+    };
+    const table: Table = kind === "PANEL" ? "panels" : "projections";
+    const existing = records[table].get(id);
+    if (!existing) {
+      res.status(404).json({ code: "OBJECT_NOT_FOUND", message: "Not found" });
+      return;
+    }
+    if (expectedRevision !== null && expectedRevision !== undefined && existing.revision !== expectedRevision) {
+      res.status(409).json({ code: "REVISION_CONFLICT", message: "Revision mismatch" });
+      return;
+    }
+    const usedBy = computeUsedBy(kind, id, kind === "PANEL" ? id : undefined);
+    if (usedBy.panels.length > 0 || usedBy.objectDetails.length > 0 || usedBy.applications.length > 0 || usedBy.frames.length > 0) {
+      res.status(409).json({ code: "OBJECT_IN_USE", message: "Object in use", usedBy });
+      return;
+    }
+    records[table].delete(id);
+    deregistered.push(id);
+    grants.delete(id);
+    res.json({ deleted: [{ kind, id, revision: existing.revision }] });
   });
   app.use("/api", (req, _res, next) => {
     const caller = req.get("tk");
@@ -195,86 +291,21 @@ function seed(table: Table, id: string, ownerId: string, definition: Record<stri
 }
 
 beforeEach(() => {
-  records = { product_panels: new Map(), product_projections: new Map() };
+  clearProductStorageCache();
+  records = { panels: new Map(), projections: new Map() };
   grants = new Map();
   locations = new Map();
   frames = new Map();
   deregistered = [];
-  db.query.mockReset().mockImplementation((sql: string, values: unknown[] = []) => {
+  db.query.mockReset().mockImplementation((sql: string) => {
     if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql) || sql.includes("pg_advisory_xact_lock"))
       return { rows: [] };
-    if (sql.includes("FROM product_object_details")) return { rows: [] };
-    if (sql.includes("product_bound_entry_panel_dependencies")
+    if (sql.includes("user_preferences")
+      || sql.includes("product_bound_entry_panel_dependencies")
       || sql.startsWith("SELECT panel_id,dependencies")
       || sql.startsWith("INSERT INTO product_panel_entry_dependencies")
-      || sql.startsWith("INSERT INTO product_publication_outbox")
-      || sql.startsWith("SELECT dependency_sequence,dependency_change FROM product_publication_outbox"))
+      || sql.startsWith("DELETE FROM product_panel_entry_dependencies"))
       return { rows: [] };
-    const table = (sql.match(/(?:FROM|INTO) (product_panels|product_projections)/)?.[1]) as Table;
-    const collection = records[table];
-    const id = String(values[1]);
-    if (sql.startsWith("SELECT id,domain_id")) {
-      const ids = Array.isArray(values[1]) ? values[1] : [id];
-      return { rows: ids.flatMap(key => {
-        const row = collection.get(key);
-        return row?.domainId === values[0] ? [row] : [];
-      }) };
-    }
-    if (table === "product_panels" && sql.startsWith("SELECT id,definition FROM")) {
-      return { rows: [...records.product_panels.values()]
-        .filter(row => row.domainId === values[0])
-        .sort((a, b) => a.id.localeCompare(b.id))
-        .map(({ id, definition }) => ({ id, definition })) };
-    }
-    if (sql.includes('AS "sortKey"') || sql.startsWith("SELECT COUNT(*)::int AS total")) {
-      const projectionCatalog = table === "product_projections";
-      const domain = values[0];
-      const filterStart = Number(/\$(\d+)='all'/.exec(sql)![1]) - 1;
-      const [scope, caller, query, template, component, type] = values.slice(filterStart) as
-        [string, string, string, boolean | null, string | null, string | null];
-      const componentId = projectionCatalog ? component : null;
-      const objectType = projectionCatalog ? type : null;
-      const [key, position, limit] = values.slice(-4) as [string | null, string | null, number];
-      const sortByName = sql.includes("ORDER BY lower");
-      const order = sortByName ? 1 : -1;
-      const canEdit = (row: CurrentProductRow) => row.ownerId === caller || allowed(row.id, "edit", caller);
-      const rows = [...collection.values()].filter(row => row.domainId === domain &&
-        (row.ownerId === caller || allowed(row.id, "use", caller) || !projectionCatalog && canEdit(row)))
-        .filter(row => template === null || Boolean(row.definition.template) === template)
-        .filter(row => scope === "all" || (scope === "mine") === (row.ownerId === caller))
-        .filter(row => componentId === null || row.definition.componentId === componentId)
-        .filter(row => objectType === null || projectionBoundObjectTypes(row.definition).includes(objectType))
-        .map(row => ({
-          id: row.id, ownerId: row.ownerId, revision: row.revision, updatedAt: row.updatedAt, editable: canEdit(row),
-          name: String(row.definition.name), description: String(row.definition.description), visibility: row.definition.visibility,
-          ...(sql.includes('AS "componentId"') ? { componentId: row.definition.componentId, definition: row.definition } : {}),
-          ...(sql.includes("AS binding") ? { binding: row.definition.binding ?? null } : {}),
-          // The panel catalogue reads each record's definition to set an unreadable one apart.
-          ...(sql.includes(",definition,") ? {
-            definition: row.definition, domainId: row.domainId, createdAt: row.createdAt,
-            template: row.definition.template ?? null,
-          } : {}),
-          sortKey: sortByName ? String(row.definition.name).toLowerCase() : row.updatedAt.toISOString(),
-        }))
-        .filter(row => [row.name, row.description].some(text => text.toLowerCase().includes(query.toLowerCase())));
-      if (sql.startsWith("SELECT COUNT(*)::int AS total")) return { rows: [{ total: rows.length }] };
-      return { rows: rows
-        .filter(row => key === null || order * (row.sortKey.localeCompare(key) || row.id.localeCompare(position!)) > 0)
-        .sort((a, b) => order * (a.sortKey.localeCompare(b.sortKey) || a.id.localeCompare(b.id))).slice(0, limit) };
-    }
-    if (sql.startsWith("SELECT id FROM") && sql.includes("LIMIT 1"))
-      return { rows: collection.has(id) ? [{ id }] : [] };
-    if (sql.startsWith("INSERT INTO")) {
-      const timestamp = new Date("2026-11-20T00:00:00Z");
-      const row = { id, ownerId: String(values[2]), domainId: String(values[0]), definition: JSON.parse(values[3] as string),
-        revision: 1, createdAt: timestamp, updatedAt: timestamp };
-      collection.set(id, row);
-      return { rows: [row] };
-    }
-    if (sql.startsWith("DELETE FROM")) {
-      collection.delete(id);
-      return { rows: [] };
-    }
     throw new Error(`Unexpected SQL: ${sql}`);
   });
 });
@@ -320,12 +351,12 @@ it("filters projections across the full catalog before paging by componentId and
     componentId: "@ontomato/sdk:ConversationEntry", inputs: {}, outputs: {}, config: {}, data: {},
     conversationEntry: { target: { kind: "page-default" } },
   };
-  seed("product_projections", "p-sched-list", "alice", listScheduled);
-  seed("product_projections", "p-stu-list-a", "alice", listStudentA);
-  seed("product_projections", "p-stu-list-b", "alice", listStudentB);
-  seed("product_projections", "p-stu-form", "alice", formStudent);
-  seed("product_projections", "p-sched-run", "alice", runScheduled);
-  seed("product_projections", "p-chat", "alice", chatOnly);
+  seed("projections", "p-sched-list", "alice", listScheduled);
+  seed("projections", "p-stu-list-a", "alice", listStudentA);
+  seed("projections", "p-stu-list-b", "alice", listStudentB);
+  seed("projections", "p-stu-form", "alice", formStudent);
+  seed("projections", "p-sched-run", "alice", runScheduled);
+  seed("projections", "p-chat", "alice", chatOnly);
 
   const list = async (query: string) => productProjectionListResponseSchema.parse(
     await (await request("product-projections?" + query)).json(),
@@ -388,10 +419,10 @@ it("filters projections across the full catalog before paging by componentId and
 });
 
 it("lists only use grants across mine/shared/all and follows a stable cursor through tied names", async () => {
-  seed("product_projections", "a", "alice", projectionDefinition);
-  seed("product_projections", "b", "bob", { ...projectionDefinition, name: "METRICS" }, [ownerGrant("alice", "use")]);
-  seed("product_projections", "c", "bob", projectionDefinition);
-  seed("product_projections", "d", "alice", { ...projectionDefinition, name: "Unrelated", description: "Other" });
+  seed("projections", "a", "alice", projectionDefinition);
+  seed("projections", "b", "bob", { ...projectionDefinition, name: "METRICS" }, [ownerGrant("alice", "use")]);
+  seed("projections", "c", "bob", projectionDefinition);
+  seed("projections", "d", "alice", { ...projectionDefinition, name: "Unrelated", description: "Other" });
   grants.set("c", [ownerGrant("alice", "edit")]);
   const list = async (query: string) => productProjectionListResponseSchema.parse(
     await (await request("product-projections?" + query)).json(),
@@ -406,7 +437,7 @@ it("lists only use grants across mine/shared/all and follows a stable cursor thr
   expect(second.total).toBe(2);
   expect(second.nextCursor).toBeNull();
 
-  seed("product_panels", "panel", "alice", panelDefinition());
+  seed("panels", "panel", "alice", panelDefinition());
   const panels = await request("product-panels?scope=mine");
   const panelList = productPanelListResponseSchema.parse(await panels.json());
   expect(panelList.items.map(item => item.id)).toEqual(["panel"]);
@@ -414,9 +445,9 @@ it("lists only use grants across mine/shared/all and follows a stable cursor thr
 });
 
 it("rejects delete and lists only the projection's readable using panels, counting the others", async () => {
-  seed("product_projections", "metric", "alice", projectionDefinition);
-  seed("product_panels", "visible", "alice", panelDefinition("metric"));
-  seed("product_panels", "hidden", "bob", { ...panelDefinition("metric"), name: "Private panel" });
+  seed("projections", "metric", "alice", projectionDefinition);
+  seed("panels", "visible", "alice", panelDefinition("metric"));
+  seed("panels", "hidden", "bob", { ...panelDefinition("metric"), name: "Private panel" });
   const path = "product-projections/metric";
   expect((await request(path + "/used-by")).status).toBe(404);
   const denied = await request(path + "?revision=2", "DELETE");
@@ -428,7 +459,7 @@ it("rejects delete and lists only the projection's readable using panels, counti
 });
 
 it("localizes entries using a panel, falling back to English, and returns the same uses on deletion refusal", async () => {
-  seed("product_panels", "panel", "alice", panelDefinition());
+  seed("panels", "panel", "alice", panelDefinition());
   const local = { applicationId: "app-a", path: "/applications/app-a/home", useId: "entry-a" };
   const fallback = { applicationId: "app-b", path: "/applications/app-b/home", useId: "entry-b" };
   locations.set("panel", [
@@ -451,7 +482,7 @@ it("localizes entries using a panel, falling back to English, and returns the sa
 });
 
 it("refuses to delete a panel another application frames its entries with, naming that application", async () => {
-  seed("product_panels", "frame", "alice", panelDefinition());
+  seed("panels", "frame", "alice", panelDefinition());
   frames.set("frame", [{ applicationId: "app-framed", names: { en: "Framed", "zh-CN": "带外框的应用" } }]);
   const path = "product-panels/frame";
   const used = await (await request(path + "/used-by", "GET", undefined, "alice", "zh-CN")).json();
@@ -464,11 +495,11 @@ it("refuses to delete a panel another application frames its entries with, namin
   const refusal = productPanelInUseErrorSchema.parse(await denied.json());
   expect(refusal.details).toEqual(used);
   expect(refusal.error).toBe("面板仍被应用“带外框的应用”的外框使用，不能删除。");
-  expect(records.product_panels.has("frame")).toBe(true);
+  expect(records.panels.has("frame")).toBe(true);
 });
 
 it("requires edit and the current revision, and unregisters a chart projection and closes its author stream", async () => {
-  seed("product_projections", "remove", "alice", chartDefinition, [ownerGrant("bob", "use")]);
+  seed("projections", "remove", "alice", chartDefinition, [ownerGrant("bob", "use")]);
   const path = "product-projections/remove";
   const forbidden = await request(path + "?revision=2", "DELETE", undefined, "bob");
   expect(forbidden.status).toBe(403);
@@ -484,7 +515,7 @@ it("requires edit and the current revision, and unregisters a chart projection a
   expect(new TextDecoder().decode((await reader.read()).value)).toContain('"kind":"snapshot"');
   const deleted = await request(path + "?revision=2", "DELETE");
   expect(await deleted.json()).toEqual({ success: true });
-  expect(records.product_projections.has("remove")).toBe(false);
+  expect(records.projections.has("remove")).toBe(false);
   expect(deregistered).toEqual(["remove"]);
   expect(grants.has("remove")).toBe(false);
   expect((await reader.read()).done).toBe(true);
@@ -492,9 +523,9 @@ it("requires edit and the current revision, and unregisters a chart projection a
 });
 
 it("copies from use alone as a new private record owned by the copier and refuses an existing ID or a source chart", async () => {
-  seed("product_projections", "metric", "bob", projectionDefinition, [ownerGrant("alice", "use")]);
-  seed("product_projections", "chart", "alice", chartDefinition);
-  seed("product_panels", "panel", "bob", panelDefinition("metric"), [ownerGrant("alice", "use")]);
+  seed("projections", "metric", "bob", projectionDefinition, [ownerGrant("alice", "use")]);
+  seed("projections", "chart", "alice", chartDefinition);
+  seed("panels", "panel", "bob", panelDefinition("metric"), [ownerGrant("alice", "use")]);
   const proposed = { id: "copy", name: "My copy" };
   const result = await request("product-projections/metric/copy", "POST", proposed);
   const { projection } = productProjectionResponseSchema.parse(await result.json());
@@ -512,27 +543,5 @@ it("copies from use alone as a new private record owned by the copier and refuse
   const panelCopy = await request("product-panels/panel/copy", "POST", { id: "panel-copy", name: "Panel copy" });
   expect(productPanelResponseSchema.parse(await panelCopy.json()).panel).toMatchObject({
     manifest: panelDefinition("metric").manifest, ownerId: "alice", visibility: "private", revision: 1,
-  });
-});
-
-it("uses Java edit authority for grant reads and changes, with domain sharing reflected in the grant list", async () => {
-  seed("product_panels", "panel", "alice", panelDefinition(), [ownerGrant("bob", "use")]);
-  const path = "product-panels/panel";
-  const grant = { policyId: "carol", verb: "EDIT", remove: false };
-  expect((await request(path + "/grants", "GET", undefined, "bob")).status).toBe(403);
-  expect((await request(path + "/grants", "POST", grant, "bob")).status).toBe(403);
-  await request(path + "/grants", "POST", grant);
-  await request(path + "/domain-grant", "POST", { shared: true });
-  expect(await (await request(path + "/grants")).json()).toMatchObject({
-    shared: true, grants: expect.arrayContaining([{ policyId: "carol", name: "carol", verb: "EDIT" }]),
-  });
-  await request(path + "/grants", "POST", { ...grant, remove: true });
-  await request(path + "/domain-grant", "POST", { shared: false });
-  expect(await (await request(path + "/grants")).json()).toEqual({
-    shared: false, grants: [
-      { policyId: "alice", name: "alice", verb: "USE" },
-      { policyId: "alice", name: "alice", verb: "EDIT" },
-      { policyId: "bob", name: "bob", verb: "USE" },
-    ],
   });
 });

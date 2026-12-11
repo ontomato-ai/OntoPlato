@@ -3,15 +3,18 @@ package io.ontomato.dataengine.controller;
 import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
@@ -19,6 +22,7 @@ import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -44,9 +48,12 @@ import io.ontomato.dataengine.service.WorkflowService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Management;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
+import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.authorization.ManagementOperations;
 import io.ontomato.dataengine.service.authorization.ManagementOperations.Operation;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
+import io.ontomato.dataengine.service.authorization.ObjectPermissionVocabulary;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import io.ontomato.dataengine.util.SystemUtils;
 
 import lombok.extern.slf4j.Slf4j;
@@ -63,11 +70,11 @@ import lombok.extern.slf4j.Slf4j;
 @Owned
 public class WorkflowController {
 
-    private static final String CHANGE = "workflow.lifecycle.change";
+    static final String CHANGE = "workflow.lifecycle.change";
     static final String READ = "workflow.grants.read";
     private static final String ONTOLOGY = "platform:OntologyType";
     private static final String ROLE = "platform:Role";
-    private static final String WORKFLOW = "platform:Workflow";
+    private static final String WORKFLOW = WorkflowPanelOperations.TYPE;
     private static final String ACTION = "platform:Action";
 
     @Component
@@ -108,6 +115,9 @@ public class WorkflowController {
 
     @Autowired
     private MemberAssignmentAuthority assignmentAuthority;
+
+    @Autowired
+    private JdbcAuthorizationStore authorizationStore;
 
     /**
      * May the signed-in caller assign work to another member?
@@ -290,6 +300,11 @@ public class WorkflowController {
         return ret;
     }
 
+    @PostMapping(WorkflowPanelOperations.SAVE_PATH)
+    public JSONObject savePanel(@RequestBody JSONObject values) {
+        return save(WorkflowPanelForm.definitionForSave(values));
+    }
+
     @PostMapping("/workflow/activate")
     @ResponseBody
     public JSONObject activate(@RequestBody JSONObject param) {
@@ -456,7 +471,7 @@ public class WorkflowController {
                 JSONObject item = new JSONObject();
                 item.put("roleId", role.roleId());
                 item.put("roleCode", role.roleCode());
-                item.put("managementOperations", JSONArray.of(role.managementOperations().toArray()));
+                item.put("managementGroups", JSONArray.from(role.managementGroups()));
                 item.put("canCreateWorkflow", role.canCreateWorkflow());
                 item.put("managementRole", role.managementRole());
                 data.add(item);
@@ -512,8 +527,8 @@ public class WorkflowController {
             return countResult(JSONObject.of("total", workflowService.count(param.getString("id"),
                     queryStatus(param), user.getDomainId())));
         }
-        JSONObject ret = new JSONObject();
-        try {
+        return workflowQuery(() -> {
+            JSONObject ret = new JSONObject();
             User user = SystemUtils.getCurUser();
             String id = param.getString("id");
             String status = queryStatus(param);
@@ -547,12 +562,51 @@ public class WorkflowController {
                 ret.put("success", true);
                 ret.put("data", data);
             }
+            return ret;
+        });
+    }
+
+    @PostMapping(WorkflowPanelOperations.IMPACT_PATH)
+    public JSONObject inspectPanelImpact(@PathVariable("verb") String verb, @RequestBody JSONObject param) {
+        var locale = LocaleContextHolder.getLocale();
+        var calls = param.getJSONArray("calls");
+        if (calls == null || calls.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, WorkflowPanelOperations.text(locale, "selectionRequired"));
+        }
+        var ids = new ArrayList<String>(calls.size());
+        for (int i = 0; i < calls.size(); i++) {
+            var call = calls.getJSONObject(i);
+            var target = call == null ? null : call.getJSONObject("target");
+            if (target == null || !(target.get("primaryKey") instanceof String id) || id.isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, WorkflowPanelOperations.text(locale, "selectionRequired"));
+            }
+            ids.add(id);
+        }
+
+        var action = WorkflowPanelOperations.Lifecycle.valueOf(verb.toUpperCase(Locale.ROOT));
+        return workflowQuery(() -> {
+            String domain = SystemUtils.getCurUser().getDomainId();
+            var workflows = new ArrayList<Workflow>(ids.size());
+            for (String id : ids) {
+                Workflow workflow = readWorkflow(id, null, domain);
+                if (workflow == null) {
+                    return JSONObject.of("success", false, "code", WorkflowPanelOperations.NOT_FOUND,
+                            "message", WorkflowPanelOperations.text(locale, "notFound"));
+                }
+                workflows.add(workflow);
+            }
+            Integer count = workflowService.countActiveRuns(workflows.getFirst().getId(), domain);
+            return JSONObject.of("success", true, "data", WorkflowPanelOperations.impact(action, workflows, count, locale));
+        });
+    }
+
+    private JSONObject workflowQuery(Supplier<JSONObject> query) {
+        try {
+            return query.get();
         } catch (Exception e) {
             log.error(e.getMessage(), e);
-            ret.put("success", false);
-            ret.put("message", e.getMessage());
+            return JSONObject.of("success", false, "message", e.getMessage());
         }
-        return ret;
     }
 
     @Bean
@@ -657,13 +711,6 @@ public class WorkflowController {
                     subject, (String) parameters.get("primaryKey"), requestedRevision(parameters));
             return WorkflowPanelForm.describe(langService, panelLocale(), workflowFormFacts(subject), workflow, null);
         });
-    }
-
-    @Bean
-    WorkbenchPanelRead workflowPanelCreateForm() {
-        return new WorkbenchPanelRead(WORKFLOW, "createForm", (subject, parameters) ->
-                WorkflowPanelForm.describe(langService, panelLocale(), workflowFormFacts(subject), null,
-                        (Map<String, Object>) parameters.get("values")));
     }
 
     private JSONObject workflowFormFacts(SubjectContext subject) {
@@ -781,15 +828,18 @@ public class WorkflowController {
     private JSONArray panelGrantRows(SubjectContext subject, Predicate<MemberCapabilityGrantQuery.Grant> includes, String tone) {
         var locale = panelLocale();
         var catalogue = actionNames(subject);
+        Map<String, String> roleNames = authorizationStore.domainRoleNames(subject.identity().domainId());
+        GovernancePanelCopy copy = GovernancePanelCopy.of(locale);
         var grouped = new LinkedHashMap<String, LinkedHashSet<String>>();
         for (var grant : grants.grantsInDomain(subject.identity().domainId())) {
             if (!includes.test(grant)) continue;
             var capability = new java.util.ArrayList<String>();
             capability.add(actionName(catalogue, grant.capabilityId()));
             if (grant.stepNo() != null && grant.stepNo() != 0) capability.add(grant.stepNo().toString());
-            capability.add(panelText(locale, "scope." + grant.scope().kind()));
+            capability.add(ObjectPermissionVocabulary.scopeLabel(grant.scope(), copy));
             if (grant.scope().field() != null) capability.add(grant.scope().field());
-            grouped.computeIfAbsent(panelGrantRole(grant), role -> new LinkedHashSet<>())
+            String roleDisplay = roleNames.getOrDefault(grant.roleId(), panelGrantRole(grant));
+            grouped.computeIfAbsent(roleDisplay, role -> new LinkedHashSet<>())
                     .add(String.join(" · ", capability));
         }
         var labels = panelFieldLabels(locale, "roleCode", "capabilities");
@@ -854,17 +904,21 @@ public class WorkflowController {
     }
 
     private JSONArray grantRows(String domain) {
+        Map<String, String> roleNames = authorizationStore.domainRoleNames(domain);
+        GovernancePanelCopy copy = GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag());
         JSONArray data = new JSONArray();
         for (MemberCapabilityGrantQuery.Grant grant : grants.grantsInDomain(domain)) {
             JSONObject item = new JSONObject();
             item.put("roleId", grant.roleId());
             item.put("roleCode", grant.roleCode());
+            item.put("roleName", roleNames.getOrDefault(grant.roleId(), grant.roleCode()));
             item.put("capabilityKind", grant.capabilityKind());
             item.put("capabilityId", grant.capabilityId());
             item.put("capabilityVersion", grant.capabilityVersion());
             item.put("workflowId", grant.workflowId());
             item.put("stepNo", grant.stepNo());
             item.put("scope", grant.scope());
+            item.put("scopeLabel", grant.scope() == null ? null : ObjectPermissionVocabulary.scopeLabel(grant.scope(), copy));
             item.put("inForce", grant.inForce());
             item.put("activatedByWorkflowVersion", grant.activatedByWorkflowVersion());
             data.add(item);

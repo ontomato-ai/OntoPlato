@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createApp, h, nextTick, ref } from "vue";
 import { createI18n } from "vue-i18n";
 import ElementPlus from "element-plus";
-import publicEn from "@ontomato/workbench-ui/locales/en";
+import publicEn from "@ontomato/platform-core/locales/en";
 import { definePanel, type DirectPanelManifest } from "@ontomato/contracts/panel-manifest";
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
 import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
@@ -19,18 +19,18 @@ import {
   USER,
   WORKFLOW,
 } from "@ontomato/contracts/platform-object-types";
-import { createDirectPanelInstance } from "../../../../../packages/apps-sdk/src/panel/direct";
+import { createDirectPanelInstance } from "@ontomato/panel-runtime/core/direct";
 import {
   buildVirtualGridBands,
   computeScrollTopForIndex,
   computeVirtualWindow,
   VIRTUAL_ROW_THRESHOLD,
 } from "../../../../../packages/apps-sdk/src/base/object-list-virtual";
-import PanelMember from "../../../../../packages/apps-sdk/src/panel/PanelMember.vue";
-import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
+import PanelMember from "@ontomato/panel-runtime/core/PanelMember.vue";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
 import { noOperations } from "./panel-frame";
-import { installWorkbenchI18n } from "@ontomato/workbench-ui/i18n";
-import type { PanelMemberReadRequest } from "../../../../../packages/apps-sdk/src/panel/direct";
+import { installWorkbenchI18n } from "@ontomato/platform-core/i18n";
+import type { PanelMemberReadRequest } from "@ontomato/panel-runtime/core/direct";
 
 /*
  * ObjectList, ObjectSummary and SegmentedControl under the Step 2 zero-config member-parameter contract:

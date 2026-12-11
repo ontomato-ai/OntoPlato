@@ -36,7 +36,7 @@
 | `sdk read components.json` | 当前 SDK 的机器可读组件、界面件与主题变量目录 |
 | `sdk icons` | 当前 SDK 可用于应用的图标列表 |
 | `component list` / `component read <id>` | 列出或读取当前域已登记的自定义组件及其当前修订号 |
-| `component register <dir> [--revision <n>]` | 从 `component.json`、`component.html` 与可选 `component.mjs` 登记或更新域组件（首次登记需提供 `publicationAccess`） |
+| `component register <dir> [--revision <n>]` | 从 `component.json`、`component.html` 与可选 `component.mjs` 登记或更新域组件（首次登记可设 `publicationAccess`，默认 `{"kind":"self"}`） |
 | `panel type <type-id> [--read <name>]` | 查看对象类型读法、参数、`resultSchema` 与操作；`panel type --all` 导出完整类型表供离线校验 |
 | `panel delete application\|panel <id>` | 通过属主删除试制应用或面板 |
 | `panel projections [--q <text>] [--component <id>] [--object-type <typeId>] [--scope all\|mine\|shared] [--sort updated\|name] [--limit <n>] [--cursor <token>]` | 先全量过滤再分页检索已授权投影 |
@@ -47,10 +47,10 @@
 
 ### 自定义域组件
 
-仅在官方组件、样式复写、`config` 与插槽均无法满足时，通过 `node <this-skill>/scripts/ontomato.mjs component register <directory>` 登记单个域组件（自动写入 `domain-component:<uuid>`），在 `panel.json` 的 `manifest.components` 声明并放入官方组件插槽（完整示例见[列表插槽与行操作](references/panel-authoring/recipes/list-slots-and-row-operations.md)）。首次登记须在 `component.json` 设置 `publicationAccess`（`{"kind":"domain"}` 或 `{"kind":"policy","policyId":"..."}`），带 `--revision <n>` 更新时省略。第三方组件包上传目前不对作者开放（`sdk package <name>` 为只读查看）。
+仅在官方组件、样式复写、`config` 与插槽均无法满足时，通过 `node <this-skill>/scripts/ontomato.mjs component register <directory>` 登记单个域组件（自动写入 `domain-component:<uuid>`），在 `panel.json` 的 `manifest.components` 声明并放入官方组件插槽（完整示例见[列表插槽与行操作](references/panel-authoring/recipes/list-slots-and-row-operations.md)）。首次登记可在 `component.json` 设置 `publicationAccess`（默认 `{"kind":"self"}`，可选 `{"kind":"domain"}`，具备「权限与策略管理·更改」时另可选 `{"kind":"policy","policyId":"..."}`），带 `--revision <n>` 更新时省略。第三方组件包上传目前不对作者开放（`sdk package <name>` 为只读查看）。
 
 `component.json` 核心契约（无顶层 `description`，无 `declaration.visibility`）：
-- 顶层含 `name`、`publicationAccess`（仅创建必填）与 `declaration`；HTML/JS 由同目录 `component.html` 与可选 `component.mjs` 读取。
+- 顶层含 `name`、可选 `publicationAccess`（仅创建生效，默认 `{"kind":"self"}`）与 `declaration`；HTML/JS 由同目录 `component.html` 与可选 `component.mjs` 读取。
 - `declaration` 必填 `role`（`"presentation" | "input" | "action"`）、`meaning` 与 `ports`（`{ "props": [], "events": [], "slots": [] }`）；创建时分配 `componentId`，更新时必填。
 - `config`、`operations` 与可选 `bindsElement` 为数组（空时填 `[]`）；`data`、`inputs`、`outputs` 与可选 `readOnlyOutputs` 为对象（插槽专用组件省略 `data`，独立投影组件保留 `data` 至少为 `{}`）。
 - `data.<key>.results` 必须使用 `panel type` 返回的真实结果 ID（如 `"panelRecord"`、`"panelRecordList"`、`"panelRecordQuery"`、`"panelRecordForm"`、`"panelGroupCounts"`、`"panelMetrics"`）。
@@ -96,7 +96,7 @@ assets/
 - `projections/<projectionId>.json` 存放本应用自有投影的完整定义；跨应用复用时在消费方仅引用已登记的面板 ID 或投影 ID，不复制源码。同一个域内面板 ID 和投影 ID 共用一个 ID 空间，面板和投影不能同 ID。
 - 每个入口（`panelUse`）含稳定 `id`、域内唯一 `pageKey`、`panelId`、`path` 与多语言 `names`（必填，菜单、页面目录和权限策略都用它显示）。
 - **进不进菜单和谁能进是两回事。** `inMenu: false` 只让入口不出现在应用菜单，用于详情页这类要带对象、从别的页面跳进来的入口；它照常按地址打开、照常判准入。谁能进入只看权限策略里对该入口的授权，进菜单、应用拥有者、域管理员都不会因此放行。
-- **`initialOpenEntryIds` 只在首次发布（创建应用）时生效**：所列入口向本域全体成员开放。用户要能进的入口都要列入，包括 `inMenu: false` 的详情页；空数组表示全部受限。应用创建后再发布会忽略该字段，之后新增的入口由管理员在权限策略里授权。
+- **`initialOpenEntryIds` 只在首次发布（创建应用）时生效**：所列入口向本域全体成员开放；登记人无权授予的依赖对象不会授予，回执写明实际给了什么与没给什么，之后由管理员在权限策略「入口」页签查看缺口并补上。用户要能进的入口都要列入，包括 `inMenu: false` 的详情页；空数组表示全部受限。应用创建后再发布会忽略该字段，之后新增的入口由管理员在权限策略里授权。
 
 ### 应用静态资源
 
@@ -122,7 +122,7 @@ assets/
 | `distinct-values <class> <attribute> [--like <pattern>] [--limit <n>]` | 在当前用户权限下查询单属性去重值 |
 | `execute-dsl <json or @file>` | 在当前用户权限下按 `ontoplato-query` DSL 规范查询实时数据 |
 | `function list/get/save/delete` | 管理 Function 定义（`OPERATION_READ` / `OPERATION_WRITE`） |
-| `metric-view find/get/generate/save/publish/delete` | 发现、沙箱校验（`generate [--save]`）、保存、发布（首次发布带 `--access domain\|policy:<policyId>`）与删除 MetricView |
+| `metric-view find/get/generate/save/publish/delete` | 发现、沙箱校验（`generate [--save]`）、保存、发布（首次发布可选 `--access self\|domain\|policy:<policyId>`，默认 `self`）与删除 MetricView |
 | `action context` / `action find/get/save/trial/publish/delete/re-explain` | 查看 Python 协议与 helper、保存草稿、沙箱试跑、发布与重解 Action |
 | `metric-view execute <id> [<params>] [--binding <id>]` | 执行指标视图读取数据 |
 | `action execute <id> [<params>] [--file <path> ...]` | 在授权范围内执行业务写动作（文件走 multipart，向量参数用 `{className, attrName, text, fileId, uploadFile}`） |

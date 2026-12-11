@@ -28,6 +28,20 @@ const facts = {
   modelChoices: { options: [] },
   modelAllowed: true,
   reasoningAllowed: true,
+  firstPublicationOptions: {
+    defaultKind: "self" as const,
+    canSelectPolicy: false,
+    fieldLabel: "首次发布访问范围",
+    fieldHelp: "选择创建后允许谁使用",
+    policyFieldLabel: "指定策略",
+    policyFieldPlaceholder: "请选择策略",
+    noPoliciesHelp: "暂无可选策略",
+    options: [
+      { kind: "self" as const, label: "仅自己", description: null, disabled: false, disabledReason: null },
+      { kind: "domain" as const, label: "本域全员", description: null, disabled: false, disabledReason: null },
+    ],
+    policies: [],
+  },
 };
 
 function storedDefinition(overrides: Partial<AssistantAgentDefinition> = {}): AssistantAgentDefinition {
@@ -64,7 +78,7 @@ describe("agent definition form defaultValue rules", () => {
     // Whether a create form offers "Reset to default" is the platform form's decision, not this owner's.
     expect(panelFormDescriptionSchema.parse(form)).toEqual(form);
     expect(Object.fromEntries(form.fields.filter((field) => field.defaultValue !== undefined).map((field) => [field.path, field.defaultValue])))
-      .toEqual({ "/modelSelection": { modelId: null }, "/publicationAccess/kind": "private" });
+      .toEqual({ "/modelSelection": { modelId: null }, "/publicationAccess/kind": "self" });
   });
 
   it("declares only the real follow-domain-default modelSelection default when editing a custom agent", async () => {
