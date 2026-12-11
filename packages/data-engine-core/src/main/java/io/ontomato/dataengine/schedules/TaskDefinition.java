@@ -57,14 +57,13 @@ public record TaskDefinition(
     return null;
   }
 
-  static List<String> frequencyErrors(JsonNode frequency) {
-    var problem = switch (frequency.path("kind").asText()) {
+  static FrequencyBound frequencyBound(JsonNode frequency) {
+    return switch (frequency.path("kind").asText()) {
       case "interval" -> bound(frequency.path("every"), "every", INTERVAL_MAX);
       case "weekly" -> bound(frequency.path("weekday"), "weekday", WEEKDAY_MAX);
       case "monthly" -> bound(frequency.path("day"), "day", MONTH_DAY_MAX);
       default -> null;
     };
-    return problem == null ? List.of() : List.of(problem.field());
   }
 
   static ObjectNode frequencyValueSchema() {

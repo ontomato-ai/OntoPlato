@@ -1,34 +1,39 @@
 package io.ontomato.dataengine.schedules;
 
 import static io.ontomato.dataengine.schedules.ScheduleJson.*;
-import static io.ontomato.dataengine.schedules.TriggerPanelCopy.inputText;
-import static io.ontomato.dataengine.schedules.TriggerPanelCopy.invalidInput;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.fasterxml.jackson.databind.node.TextNode;
+import io.ontomato.dataengine.service.LangService;
+import io.ontomato.dataengine.service.agent.AgentHttpException;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
-import java.util.stream.StreamSupport;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.ErrorResponse;
+import org.springframework.web.bind.ServletRequestBindingException;
+import org.springframework.web.server.ResponseStatusException;
 
 final class TriggerPanelOperations {
   static final String TYPE = "platform:Trigger";
   static final String PATH = "/panel-operation";
   static final String ROUTE = "/platform/triggers" + PATH;
+  static final String RECORD_SUBPATH = PATH + "/record";
+  static final String RECORD_PATH = "/platform/triggers" + RECORD_SUBPATH;
   static final String WRITE_PATH = PATH + "/{operation:create|save|run-now|enabled|status|delete}";
   static final String MAPPING = "/platform/triggers" + WRITE_PATH;
   private static final String COPY = "platformSchedules.panelManagement.";
 
   private TriggerPanelOperations() {}
 
-  static ResponseEntity<ObjectNode> execute(PlatformTasks tasks, String operation, JsonNode call,
+  static ResponseEntity<ObjectNode> execute(PlatformTasks tasks, LangService language, String operation, JsonNode call,
       UUID intentId, Locale locale, boolean preview) {
     String tag = locale.toLanguageTag();
-    var messages = TriggerPanelCopy.messages(TriggerPanelCopy.locale(locale));
-    Function<String, String> text = messages::get;
+    Function<String, String> text = key -> language.get(tag, key);
     panelKeys(call, text, "target", "input");
     var target = call.get("target");
     var input = call.path("input");
@@ -51,7 +56,7 @@ final class TriggerPanelOperations {
       case "save" -> {
         panelKeys(input, text, "values", "revision", "submittedFields");
         var task = tasks.detail(id);
-        PlatformTasks.revision(input, inputText(text, "revision"));
+        PlatformTasks.revision(input, text.apply("platformSchedules.panelInput.revision"));
         var submission = TriggerPanelSubmission.prepare(tasks, task, input, tag, text);
         yield ResponseEntity.ok(object("kind", "success", "data", tasks.update(id, submission.body(), tag)));
       }
@@ -65,71 +70,74 @@ final class TriggerPanelOperations {
               + ("workflow".equals(run.at("/snapshot/targetKind").textValue()) ? "workflowStarted" : status);
           default -> "platformSchedules.runStatus." + status;
         };
-        yield ResponseEntity.accepted().body(object("kind", "success", "data", run,
-            "message", messages.get(key)));
+        yield ResponseEntity.accepted().body(object("kind", "success", "data", run, "message", text.apply(key)));
       }
       case "enabled" -> {
         var task = tasks.enabled(id, input, tag);
-        var message = messages.get(COPY + (input.get("enabled").booleanValue() ? "enabled" : "disabled"));
+        var message = text.apply(COPY + (input.get("enabled").booleanValue() ? "enabled" : "disabled"));
         yield ResponseEntity.ok(object("kind", "success", "data", task, "message", message));
       }
       case "status" -> ResponseEntity.ok(object("kind", "success", "data", tasks.status(id, input, tag)));
       case "delete" -> {
         panelKeys(input, text, "revision");
-        tasks.delete(id, "\"" + PlatformTasks.revision(input, inputText(text, "revision")) + "\"");
+        tasks.delete(id, "\"" + PlatformTasks.revision(input, text.apply("platformSchedules.panelInput.revision")) + "\"");
         yield ResponseEntity.ok(object("kind", "success", "data", object("id", id)));
       }
       default -> throw new IllegalStateException("Unknown trigger panel operation: " + operation);
     };
   }
 
+  static ResponseEntity<ObjectNode> receipt(Exception error, LangService language, Locale locale, boolean save) {
+    String tag = locale.toLanguageTag();
+    if (error instanceof HttpMessageNotReadableException || error instanceof TypeMismatchException) {
+      return ResponseEntity.badRequest().body(object("kind", "refusal", "code", "INVALID_REQUEST",
+          "message", language.get(tag, "platformSchedules.panelInput.request")));
+    }
+    int status = error instanceof AgentHttpException credential ? credential.status()
+        : error instanceof ErrorResponse problem ? problem.getStatusCode().value()
+        : error instanceof IllegalArgumentException || error instanceof ServletRequestBindingException ? 400 : 503;
+    if (status >= 500) status = 503;
+    String code = error instanceof AgentHttpException credential ? credential.code()
+        : error instanceof ScheduleException schedule ? schedule.code
+        : status == 401 ? "UNAUTHENTICATED" : status == 403 ? "PERMISSION_DENIED"
+        : status == 404 ? "TASK_NOT_FOUND" : status == 400 ? "INVALID_REQUEST" : "DEPENDENCY_UNAVAILABLE";
+    String message = error instanceof AgentHttpException credential ? credential.getMessage()
+        : error instanceof ResponseStatusException http ? http.getReason()
+        : status >= 500 ? "Task service unavailable" : "Invalid request";
+    if (message == null || message.isEmpty()) message = "Task request refused";
+    if (error instanceof ScheduleException schedule) {
+      if (save && ("REVISION_CONFLICT".equals(code) || "FORM_CHANGED".equals(code))) {
+        var key = "REVISION_CONFLICT".equals(code) ? "platformSchedules.panelErrors.revisionConflict" : "platformSchedules.form.formChanged";
+        return ResponseEntity.status(status).body(object("kind", "refusal", "code", code, "message", language.get(tag, key)));
+      }
+      if (schedule.details.get("fields") instanceof ArrayNode fields) {
+        var errors = array();
+        for (var field : fields) {
+          var copy = ((ObjectNode) field).deepCopy();
+          copy.put("field", field.get("field").textValue().replaceFirst("^/content(?:/activation/values)?/", "/"));
+          errors.add(copy);
+        }
+        return ResponseEntity.status(status).body(object("kind", "refusal", "code", code, "message", message, "errors", errors));
+      }
+    }
+    return ResponseEntity.status(status).body(object("kind", status >= 500 ? "failure" : "refusal",
+        "code", code, "message", message));
+  }
+
+  private static ScheduleException invalidInput(Function<String, String> text, String key) {
+    return bad(text.apply("platformSchedules.panelInput." + key));
+  }
+
   private static void panelKeys(JsonNode object, Function<String, String> text, String... allowed) {
     if (object == null || !object.isObject()) throw invalidInput(text, "object");
     var expected = Set.of(allowed);
     object.fieldNames().forEachRemaining(field -> {
-      if (!expected.contains(field)) throw bad(inputText(text, "field").replace("{field}", field));
+      if (!expected.contains(field)) throw bad(text.apply("platformSchedules.panelInput.field").replace("{field}", field));
     });
   }
 
   private static UUID requireIntent(UUID intentId, Function<String, String> text) {
     if (intentId == null) throw invalidInput(text, "intent");
     return intentId;
-  }
-
-  static ResponseEntity<ObjectNode> failure(ResponseEntity<ObjectNode> response, Locale locale, boolean save) {
-    var detail = (ObjectNode) response.getBody().get("error");
-    var status = response.getStatusCode().value();
-    var code = detail.get("code").textValue();
-    var message = detail.get("message").textValue();
-    if (message.isEmpty() || detail.has("form") != "FORM_CHANGED".equals(code)
-        || !StreamSupport.stream(TriggerOperationDeclarations.SCHEMAS.at("/httpErrorCode/enum").spliterator(), false)
-            .anyMatch(TextNode.valueOf(code)::equals)) return response;
-    var fields = detail.get("fields");
-    if (fields != null || "FIELD_VALIDATION_FAILED".equals(code)) {
-      var errors = array();
-      boolean frequency = "INVALID_REQUEST".equals(code) && fields != null && !fields.isEmpty()
-          && StreamSupport.stream(fields.spliterator(), false).allMatch(field ->
-              "invalid_number".equals(field.path("code").asText()) && field.path("field").asText().startsWith("/frequency/"));
-      if (frequency) {
-        code = "FIELD_VALIDATION_FAILED";
-        status = 422;
-        message = fields.get(0).get("message").textValue();
-      }
-      if (fields != null) for (var field : fields) {
-        var copy = ((ObjectNode) field).deepCopy();
-        var path = field.get("field").textValue();
-        copy.put("field", frequency ? "/task" + path : path.replaceFirst("^/content(?:/activation/values)?/", "/"));
-        if (frequency) copy.put("code", "invalid_format");
-        errors.add(copy);
-      }
-      return ResponseEntity.status(status).body(object("kind", "refusal", "code", code, "message", message, "errors", errors));
-    }
-    if (save && ("REVISION_CONFLICT".equals(code) || "FORM_CHANGED".equals(code))) {
-      var key = "REVISION_CONFLICT".equals(code) ? "panelErrors.revisionConflict" : "form.formChanged";
-      message = TriggerPanelCopy.messages(TriggerPanelCopy.locale(locale)).get("platformSchedules." + key);
-      return ResponseEntity.status(status).body(object("kind", "refusal", "code", code, "message", message));
-    }
-    return ResponseEntity.status(status).body(object("kind", status >= 500 ? "failure" : "refusal",
-        "code", code, "message", message, "details", detail));
   }
 }

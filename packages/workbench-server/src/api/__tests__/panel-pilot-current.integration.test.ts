@@ -177,7 +177,7 @@ const pilotOwnerRead: PanelFixtureRead = async (call, owner, viewer) => {
       targetKindLabels: [
         { key: "application", label: "应用" }, { key: "action", label: "动作" }, { key: "workflow", label: "流程" },
       ],
-      frequencyValueSchema: { anyOf: [] }, frequencyErrors: [],
+      frequencyValueSchema: { anyOf: [] }, draftErrors: [],
     };
     if (name === "status") return owner.get("/platform/triggers");
     if (name === "list") return platformTaskListSchema.parse(await owner.get("/platform/triggers")).tasks.map(row);
@@ -762,6 +762,16 @@ beforeAll(async () => {
     if (req.params.taskId === task.id) { res.json(task); return; }
     if (req.params.taskId === createdTaskId && ownerWrites.includes("create")) {
       res.json({ ...task, id: createdTaskId, title: "New scheduled task" });
+      return;
+    }
+    res.status(404).json({ error: { code: "TASK_NOT_FOUND", message: "Task no longer exists" }, correlationId: "fixture" });
+  });
+  app.post("/platform/triggers/panel-operation/record", (req, res) => {
+    expect(req.header("tk")).toBe("pilot-reader");
+    const id = req.body?.id;
+    if (id === task.id) { res.json({ success: true, data: { title: task.title } }); return; }
+    if (id === createdTaskId && ownerWrites.includes("create")) {
+      res.json({ success: true, data: { title: "New scheduled task" } });
       return;
     }
     res.status(404).json({ error: { code: "TASK_NOT_FOUND", message: "Task no longer exists" }, correlationId: "fixture" });

@@ -42,8 +42,6 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   readTarget?: "none" | "optionalObject" | "optionalFormTarget";
   create?: boolean;
   formTarget?: "draft";
-  /** Additional checks on a form call during intent preparation, outside its published input description. */
-  formDraftCheck?: RuntimeJsonObject;
   /** A form save that a projection binds by operation ID. */
   formBinding?: "operation";
   permission: string | readonly string[];
@@ -51,9 +49,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     | { kind: "refusal" | "decision"; read: string }
     | { kind: "refusals"; read: string; parameters?: "primaryKeys"; primaryKeyParts?: number }
     | { kind: "conclusions"; read: string; missing: MissingOwnerObject };
-  record?:
-    | (OwnerReadRequest & { method?: "POST"; body?: "call"; labelField?: string; missing?: MissingOwnerObject; allowEmptyLabel?: boolean })
-    | { path: string; method: "GET"; labelField: string; errorSchema: RuntimeJsonObject };
+  record?: OwnerReadRequest & { body?: "call"; labelField?: string; missing?: MissingOwnerObject; allowEmptyLabel?: boolean };
   doneKey?: string;
   fields?: Record<string, { titleKey: string; descriptionKey?: string; format?: string }>;
   impact?: ImpactFailure & (
@@ -99,7 +95,6 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     failureCode?: string;
     failureKey?: string;
     refusalCode?: string;
-    intentHeader?: "Idempotency-Key";
     response?: "ownerReceipt" | "readResult";
     httpErrors?: "ownerCode";
     unavailableOn5xx?: { code: string; messageKey: string };
