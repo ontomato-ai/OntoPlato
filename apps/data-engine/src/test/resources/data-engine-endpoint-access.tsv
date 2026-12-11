@@ -409,8 +409,8 @@ POST /platform/agent-channel/settle	login-or-service-token	service-token
 POST /platform/applications/catalogue/form	login-or-service-token	handler-owned
 POST /platform/applications/connected	login-or-service-token	handler-owned
 POST /platform/applications/panel-operation/{operation:addEntry|updateEntry|deleteEntry|delete}/label	login-or-service-token	handler-owned
-POST /platform/applications/self/declarations	login-or-service-token	service-token
 POST /platform/applications/service/affected-entry-roots	login-or-service-token	service-token
+POST /platform/applications/service/entry-dependencies	login-or-service-token	service-token
 POST /platform/governance/organization	login-or-service-token	domain-operation:organization.read
 POST /platform/governance/policies	login-or-service-token	domain-operation:authorization.policies.read
 POST /platform/governance/policy-configuration/data	login-or-service-token	domain-operation:authorization.policies.read

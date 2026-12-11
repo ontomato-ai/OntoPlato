@@ -132,8 +132,9 @@ it.each([
   { name: "doctor USE denied", entry: true, enabled: true, use: false, evidence: true, available: false },
   { name: "no evidence read right", entry: true, enabled: true, use: true, evidence: false, available: false },
 ])("shows the entry by the reply wrench's rule plus the evidence read right: $name", async scenario => {
-  const { workbenchApplications, opsDiagnosisPath } = await import("../../applications/builtins");
-  const ops = workbenchApplications.find(app => app.id === "operations")!;
+  const { opsDiagnosisPath } = await import("../../applications/builtins");
+  const { readBuiltinApplication } = await import("../../applications/__tests__/fixtures");
+  const ops = readBuiltinApplication("operations");
   vi.spyOn(assistantStore, "opsDiagnosis").mockResolvedValue({ ...doctor, enabled: scenario.enabled });
   const visibility = { AGENT: { USE: { all: false, authorId: null, fixed: false, objectIds: scenario.use ? [doctor.id] : [] } } };
   const context = { owner: { domainId: "domain-a", userId: "reviewer" }, credentials: { token: "tok", locale: "en" }, locale: "en" };

@@ -80,8 +80,6 @@ export async function stageBuiltinPanels({ directory, members, applications, che
 }
 
 export async function prepareBuiltinPanels(root, members, javaApplications) {
-  const server = members.find(member => member.name === "@ontomato/workbench-server");
-  const { workbenchApplications } = await import(pathToFileURL(join(server.absolute, "src/services/applications/builtins.ts")).href);
   const skill = join(root, "skills/en/ontoplato-app-builder/scripts");
   const { installedPanelSdk } = await import(pathToFileURL(join(skill, "current-sdk.mjs")).href);
   const { checkBuiltinPanelSource } = await import(pathToFileURL(join(skill, "panel-check.mjs")).href);
@@ -90,6 +88,6 @@ export async function prepareBuiltinPanels(root, members, javaApplications) {
   const { checks } = await installedPanelSdk(join(sdkPath, version));
   return stageBuiltinPanels({
     directory: join(root, "dist/builtin-panels"),
-    members, applications: [...javaApplications, ...workbenchApplications], checks, checkSource: checkBuiltinPanelSource,
+    members, applications: javaApplications, checks, checkSource: checkBuiltinPanelSource,
   });
 }

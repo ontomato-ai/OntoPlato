@@ -77,6 +77,9 @@ packages: {}
   mkdirSync(join(dir, "skills/en/ontoplato-app-builder"), { recursive: true });
   writeFileSync(join(dir, "skills/en/ontoplato-app-builder/SKILL.md"), appName);
   writeOwnerOperationCatalogs(dir);
+  const applications = join(dir, "packages/data-engine-core/src/main/resources/applications");
+  mkdirSync(applications, { recursive: true });
+  writeFileSync(join(applications, "fixture.json"), '{"id":"fixture"}');
   git(["add", "."]);
   git(["-c", "user.name=wb", "-c", "user.email=wb@t", "commit", "-m", "init"]);
   return dir;
@@ -230,7 +233,7 @@ test("buildWorkbenchImage builds the final image, writes build-info.json, and ta
     "tools/workbench/runtime-layout.mjs",
     "tools/workbench/stage-app.mjs",
     "tools/workbench/builtin-panels.mjs",
-    "tools/workbench/java-applications.json",
+    "workspace/packages/data-engine-core/src/main/resources/applications/fixture.json",
     "tools/build-support.mjs",
     "runtime-requirements.txt",
     "launch.sh",
@@ -568,7 +571,6 @@ test("every shipped builtin panel and application entry passes stageBuiltinPanel
     import { existsSync, readdirSync, readFileSync } from "node:fs";
     import { join } from "node:path";
     import * as panelCheck from ${JSON.stringify(pathToFileURL(join(repoRoot, "packages/contracts/src/panel-check.ts")).href)};
-    import { workbenchApplications } from ${JSON.stringify(pathToFileURL(join(repoRoot, "packages/workbench-server/src/services/applications/builtins.ts")).href)};
     import { checkBuiltinPanelSource } from ${JSON.stringify(pathToFileURL(join(repoRoot, "skills/en/ontoplato-app-builder/scripts/panel-check.mjs")).href)};
     import { javaBuiltinApplications, stageBuiltinPanels } from ${JSON.stringify(pathToFileURL(join(repoRoot, "scripts/workbench/builtin-panels.mjs")).href)};
 
@@ -584,7 +586,7 @@ test("every shipped builtin panel and application entry passes stageBuiltinPanel
         const { name } = JSON.parse(readFileSync(join(absolute, "package.json"), "utf8"));
         return { name, absolute };
       });
-    const applications = [...javaBuiltinApplications(root), ...workbenchApplications];
+    const applications = javaBuiltinApplications(root);
     await stageBuiltinPanels({
       directory: ${JSON.stringify(outDir)},
       members,

@@ -29,7 +29,7 @@ import { writeBundledAppSdkFixture } from "../../__tests__/fixtures/bundled-app-
 import { mountEntryDependencyOwner } from "../../__tests__/fixtures/entry-dependency-owner";
 import { createFakeJavaProductStorage } from "../../__tests__/fixtures/java-product-storage";
 import { overrideContentPaths } from "../../content/layout";
-import { workbenchApplications } from "../../services/applications/builtins";
+import { readBuiltinApplication } from "../../services/applications/__tests__/fixtures";
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
 import { mountCurrentProductDecisions, productGrantCheck } from "../../__tests__/fixtures/product-grant-check";
 import { ensureAssistantSchema } from "../../infrastructure/postgres-migrations/20261028-assistant/schema";
@@ -478,7 +478,7 @@ beforeAll(async () => {
   mockApplicationEntry(app, "/platform/applications", (req, res, next) => {
     if (req.query.applicationId !== "schedules") { next(); return; }
     expect(req.header("tk")).toBe("pilot-reader");
-    const uses = workbenchApplications.find(app => app.id === "schedules")!.declaration.panelUses!;
+    const uses = readBuiltinApplication("schedules").declaration.panelUses!;
     res.json({ success: true, data: {
       applicationId: "schedules", menu: { singleEntry: uses.filter(use => use.names != null).length <= 1, groups: [], panelUses: uses },
       use: uses.find(use => use.id === req.query.useId),

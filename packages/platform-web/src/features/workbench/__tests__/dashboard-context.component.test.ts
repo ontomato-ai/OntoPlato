@@ -5,7 +5,6 @@ import { mount } from "@vue/test-utils";
 import ElementPlus from "element-plus";
 import { pilotPageKey, platformPageAccessKey, type PilotPage } from "@ontomato/platform-shell";
 import { workbenchI18n } from "@ontomato/platform-core/i18n";
-import { ontologyServiceAccessKey, openOntologyServiceAccess } from "../../../ontology-service";
 
 import BusinessWorkbench from "../components/BusinessWorkbench.vue";
 import { displayOf } from "./shell";
@@ -57,7 +56,6 @@ async function openBoard(page: string) {
     global: {
       plugins: [i18n, ElementPlus, router],
       provide: {
-        [ontologyServiceAccessKey as symbol]: openOntologyServiceAccess,
         [platformPageAccessKey as symbol]: () => true,
         // Dashboards are now resolved as a panel-application entry at `/dashboards`.
         [pilotPageKey as symbol]: () => (address: string): PilotPage | null =>

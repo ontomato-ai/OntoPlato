@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { components } from "../../../../../apps-sdk/src/catalogue";
 import * as panelCheck from "@ontomato/contracts/panel-check";
 import { PERMISSION_POLICY, SERVICE_LOG } from "@ontomato/contracts/platform-object-types";
-import { workbenchApplications } from "../../applications/builtins";
+import { readBuiltinApplication } from "../../applications/__tests__/fixtures";
 
 const { query } = vi.hoisted(() => ({ query: vi.fn<[sql: string, params?: unknown[]], void>() }));
 vi.mock("../../../infrastructure/postgres-transaction", () => ({
@@ -160,7 +160,7 @@ describe("readBuiltinProducts", () => {
   });
 
   it("registers the shipped ops live logs entry and its two expanded projections", async () => {
-    const operationApp = workbenchApplications.find(app => app.id === "operations")!;
+    const operationApp = readBuiltinApplication("operations");
     const entry = operationApp.declaration.panelUses?.find(use => use.id === "ops-live-logs");
     expect(entry).toMatchObject({
       pageKey: "ops-live-logs",
@@ -318,7 +318,7 @@ describe("readBuiltinProducts", () => {
       expect(panels.has(triggerPanelId)).toBe(true);
       expect(panels.get(triggerPanelId)!.manifest.state.selectedTask?.deepLink).toBe(true);
       expect(panels.get(triggerPanelId)!.manifest.state.selectedTask?.external).toBe(true);
-      const schedules = workbenchApplications.find(app => app.id === "schedules")?.declaration.panelUses;
+      const schedules = readBuiltinApplication("schedules").declaration.panelUses;
       expect(schedules).toContainEqual(expect.objectContaining({
         panelId: triggerPanelId, path: "/schedules", names: expect.objectContaining({ "zh-CN": "任务触发" }),
       }));

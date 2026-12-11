@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { listBuiltinPanels } from "../../packages/builtin-panels/index.mjs";
 import { describe as describeDataEngineBuild } from "../../apps/data-engine/build.mjs";
 import { javaBuiltinApplications } from "./builtin-panels.mjs";
@@ -30,19 +30,6 @@ function runGenerator(args = []) {
   });
 }
 
-function loadWorkbenchBuiltinApplications() {
-  const builtinsUrl = pathToFileURL(
-    join(REPO_ROOT, "packages/workbench-server/src/services/applications/builtins.ts"),
-  ).href;
-  const script = `import { workbenchApplications } from ${JSON.stringify(builtinsUrl)};
-    console.log(JSON.stringify(workbenchApplications));`;
-  const stdout = execFileSync(process.execPath, ["--import", TSX_LOADER, "--input-type=module", "-e", script], {
-    cwd: REPO_ROOT,
-    encoding: "utf8",
-  });
-  return JSON.parse(stdout);
-}
-
 test("builtin-product-catalog.generated.json matches live scan byte-for-byte (drift guard)", () => {
   assert.equal(
     existsSync(BUILTIN_CATALOG_PATH),
@@ -62,7 +49,7 @@ test("builtin-product-catalog.generated.json matches live scan byte-for-byte (dr
 
 test("builtin catalog covers all shipped panels and projections with unique builtin-product-* IDs and deterministic ordering", () => {
   const catalog = JSON.parse(readFileSync(BUILTIN_CATALOG_PATH, "utf8"));
-  assert.equal(catalog.schemaVersion, 1);
+  assert.equal(catalog.schemaVersion, 2);
   assert.ok(Array.isArray(catalog.items));
 
   const shippedPanels = listBuiltinPanels();
@@ -120,7 +107,7 @@ test("builtin catalog covers all shipped panels and projections with unique buil
   }
 
   // Every builtin application panelId and framePanelId (Java JSON + Workbench builtins.ts) must exist in the catalog.
-  const applications = [...javaBuiltinApplications(REPO_ROOT), ...loadWorkbenchBuiltinApplications()];
+  const applications = javaBuiltinApplications(REPO_ROOT);
   assert.ok(applications.length > 0, "Expected built-in applications to validate against catalog");
   for (const application of applications) {
     if (application.framePanelId !== undefined) {

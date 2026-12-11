@@ -33,6 +33,19 @@ public final class ApplicationEntryEvents {
         return applicationId + "/" + useId;
     }
 
+    public static Map<String, Roots> rootsInDomain(ApplicationCatalog catalog, String domainId, String entryKey) {
+        var result = new LinkedHashMap<String, Roots>();
+        for (var application : catalog.entriesInDomain(domainId)) {
+            var app = application.application();
+            var roots = roots(app, application.entries());
+            for (var entry : application.entries()) {
+                var key = entryId(app.getString("id"), entry.id());
+                if (entryKey == null || entryKey.equals(key)) result.put(key, roots.getOrDefault(key, Roots.EMPTY));
+            }
+        }
+        return result;
+    }
+
     static Map<String, Roots> roots(JSONObject app, List<ApplicationPanelUse> entries) {
         var applicationId = app.getString("id");
         return roots(applicationId, entries, ApplicationCatalog.entryFramePanelId(app));

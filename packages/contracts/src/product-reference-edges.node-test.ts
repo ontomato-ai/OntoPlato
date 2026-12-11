@@ -285,13 +285,15 @@ test("normalizeProductReferenceEdges deduplicates and sorts by (targetKind, targ
 
 test("builtinProductCatalogSchema validates the build-time builtin catalog structure", () => {
   const sample = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     items: [
       {
         kind: "PANEL",
         id: "builtin-product-home",
         name: "Home",
         template: false,
+        definition: { name: "Home", description: "", visibility: "platform",
+          manifest: { state: {}, members: {} }, content: { html: "<div></div>" } },
         references: [
           { targetKind: "PROJECTION", targetId: "builtin-product-home-list", usage: "member.projection" },
         ],
@@ -300,6 +302,8 @@ test("builtinProductCatalogSchema validates the build-time builtin catalog struc
         kind: "PROJECTION",
         id: "builtin-product-home-list",
         name: "Home list",
+        definition: { name: "Home list", description: "", visibility: "platform",
+          componentId: "@ontomato/sdk:ObjectList", inputs: {}, outputs: {}, data: {}, config: {} },
         references: [
           { targetKind: "COMPONENT", targetId: "@ontomato/sdk:ObjectList", usage: "projection.component" },
         ],
@@ -307,5 +311,5 @@ test("builtinProductCatalogSchema validates the build-time builtin catalog struc
     ],
   };
   assert.deepEqual(builtinProductCatalogSchema.parse(sample), sample);
-  assert.equal(builtinProductCatalogSchema.safeParse({ ...sample, schemaVersion: 2 }).success, false);
+  assert.equal(builtinProductCatalogSchema.safeParse({ ...sample, schemaVersion: 1 }).success, false);
 });

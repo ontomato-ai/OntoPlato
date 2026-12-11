@@ -194,10 +194,10 @@ it("validates the registered conversation panel and its application-provided dia
   const { checkBuiltinPanelSource } = await import(path.resolve(root, "skills/en/ontoplato-app-builder/scripts/panel-check.mjs"));
   await checkBuiltinPanelSource(builtinPanelDir("agents-conversation"),
     { ...panelCheck, draftReadOperationIds: [] });
-  const { workbenchApplications } = await import("../../applications/builtins");
-  const doctorEntry = workbenchApplications.find(app => app.id === "operations")!.declaration.panelUses!
+  const { readBuiltinApplication } = await import("../../applications/__tests__/fixtures");
+  const doctorEntry = readBuiltinApplication("operations").declaration.panelUses!
     .find(use => use.id === "ops-diagnosis")!;
-  const conversation = workbenchApplications.find(app => app.id === "agents")!.declaration.panelUses!.find(use => use.id === "agents");
+  const conversation = readBuiltinApplication("agents").declaration.panelUses!.find(use => use.id === "agents");
   expect(conversation).toMatchObject({ panelId: "builtin-product-agents-conversation", inputs: { diagnosisPath: { literal: doctorEntry.path } } });
 });
 
@@ -326,8 +326,9 @@ it.each([
   { name: "unreadable source", doctor: true, enabled: true, use: true, entry: true, readable: false, available: false },
 ])("admits the registered diagnosis action for $name", async scenario => {
   const { assistantStore } = await import("../../assistant/store");
-  const { workbenchApplications, opsDiagnosisPath } = await import("../../applications/builtins");
-  const ops = workbenchApplications.find(app => app.id === "operations")!;
+  const { opsDiagnosisPath } = await import("../../applications/builtins");
+  const { readBuiltinApplication } = await import("../../applications/__tests__/fixtures");
+  const ops = readBuiltinApplication("operations");
   const host = makeHost();
   const { owner, credentials } = host.executor;
   const target = { kind: "object" as const, objectType: AGENT_SESSION, primaryKey: "source" };
