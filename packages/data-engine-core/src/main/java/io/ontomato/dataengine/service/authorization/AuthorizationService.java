@@ -9,6 +9,7 @@ import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup.Match
 import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 import io.ontomato.dataengine.service.ExecutionTarget;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -16,6 +17,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -274,11 +276,28 @@ public final class AuthorizationService {
     }
 
     private Decision decideManagement(SubjectContext ctx, String operationId) {
-        var operation = operations.require(operationId);
-        if (ctx.roles().administrator()) return Decision.ALLOWED;
-        var granted = policies.managementGroups(ctx.identity().domainId(), ctx.managementPolicyIds()).get(operation.group());
-        if (granted != null && granted.satisfies(operation.access())) return Decision.ALLOWED;
-        return Decision.denied("MANAGEMENT_FORBIDDEN", "You do not have permission for this management operation.");
+        return decideManagement(ctx, List.of(operationId)).get(operationId);
+    }
+
+    public Map<String, Decision> decideManagement(SubjectContext ctx, List<String> operationIds) {
+        var required = operationIds.stream().distinct().map(operations::require).toList();
+        boolean administrator = ctx.roles().administrator();
+        var groups = administrator || required.isEmpty() ? Map.<String, ManagementOperations.Access>of()
+                : policies.managementGroups(ctx.identity().domainId(), ctx.managementPolicyIds());
+        var decisions = new LinkedHashMap<String, Decision>();
+        for (var operation : required) {
+            var granted = groups.get(operation.group());
+            var decision = !ctx.identity().limit().permits(new Management(operation.id())) ? limited()
+                    : administrator || granted != null && granted.satisfies(operation.access())
+                            ? Decision.ALLOWED : managementForbidden();
+            decisions.put(operation.id(), decision);
+        }
+        return decisions;
+    }
+
+    private static Decision managementForbidden() {
+        var copy = GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag());
+        return Decision.denied("MANAGEMENT_FORBIDDEN", copy.get("authorization.managementForbidden"));
     }
 
     public ActionDecision decideAction(SubjectContext ctx, Action action) {

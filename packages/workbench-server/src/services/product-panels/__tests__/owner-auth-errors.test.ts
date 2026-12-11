@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { ownerEnvelopeSchema, ownerPost, requestOwnerPost } from "../data-query-operations";
 import { declaredServerOperation } from "../declared-operation-executor";
 import type { DeclaredOperation } from "../owner-operation";
-import type { PanelOperationHost } from "../server-operations";
+import { registeredPanelOperation, type PanelOperationHost } from "../server-operations";
 
 const path = "/owner";
 const actor = { owner: { domainId: "test-domain", userId: "test-user" }, credentials: { token: "test-token" } };
@@ -66,4 +66,17 @@ it("keeps an ownerReceipt HTTP 403 as a structured refusal by default", async ()
   const refusal = { kind: "refusal", code: "DENIED", message: "Operation denied" };
   expect(await action.execute(hostWith(async () => Response.json(refusal, { status: 403 })), null, {}, "intent"))
     .toEqual(refusal);
+});
+
+it("preserves the Java management refusal on the add-member execution receipt", async () => {
+  const handler = registeredPanelOperation("users.addMember")!.handler;
+  if (handler.kind !== "action" || handler.effect !== "write" || handler.batch || handler.targetInput !== undefined)
+    throw new Error("Expected a targetless write");
+  const refusal = { code: "MANAGEMENT_FORBIDDEN", message: "你没有执行此管理操作的权限。" };
+  const host = hostWith(async () => Response.json({
+    success: false, code: 403, message: refusal.message, error: refusal,
+  }, { status: 403 }));
+  await expect(handler.execute(host, null, { userId: "member" }, "intent")).resolves.toEqual({
+    kind: "refusal", ...refusal,
+  });
 });

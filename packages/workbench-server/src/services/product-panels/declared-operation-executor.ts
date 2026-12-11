@@ -59,6 +59,12 @@ function normalizeInput(input: RuntimeJsonObject, fields: readonly string[]) {
   return values;
 }
 
+function managementPermissions(permission: DeclaredOperation["permission"]) {
+  const required = typeof permission === "string" ? [permission] : permission;
+  // Management IDs use the dotted vocabulary; object verbs and domain creation are checked by their own owners.
+  return required.filter(id => /^[a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+$/u.test(id));
+}
+
 function declaredAvailability(operation: BoundOperation): PanelOperationAvailability | undefined {
   const { availability, objectType: type, id } = operation;
   if (!availability) return;
@@ -581,6 +587,9 @@ export async function executeDeclaredWrite(operation: BoundOperation, host: Pane
     }
   } catch (error) {
     if (!(error instanceof HttpError) || error.status < 400 || error.status >= 500) throw error;
+    if (error.status === 403 && error.code === "MANAGEMENT_FORBIDDEN") return {
+      outcome: { kind: "refusal", code: error.code, message: error.message },
+    };
     const httpRefusal = operation.request?.httpRefusal;
     if (httpRefusal && error.status === httpRefusal.status) return {
       outcome: { kind: "refusal", code: httpRefusal.code, message: operation.text(host.locale, httpRefusal.messageKey) },
@@ -686,6 +695,7 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
     binding: operation.kind === "form.save" && operation.formBinding !== "operation"
       ? { kind: "PlatformObjectType" as const, id: operation.objectType }
       : { kind: "PlatformOperation" as const, id: operation.id },
+    managementPermissions: managementPermissions(operation.permission),
     availability: special?.availability ?? declaredAvailability(operation),
     inputForm: operation.inputForm ? declaredInputForm(operation) : owner.inputForms?.[operation.id],
     ...(operation.fields && { describeLocalInputSchema: (locale?: string) => fieldDescription(operation, locale) }),

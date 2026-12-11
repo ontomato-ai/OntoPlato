@@ -91,17 +91,14 @@ public class UserGovernancePanelSvc {
     private static final Pattern SPECIAL = Pattern.compile("[^A-Za-z0-9]");
 
     public enum MemberOperation {
-        REMOVE("users.remove", true, false),
-        REVOKE_API_KEY("users.revokeApiKey", true, true),
-        ISSUE_API_KEY_BATCH("users.issueApiKeyBatch", false, true);
+        REMOVE("users.remove", false),
+        REVOKE_API_KEY("users.revokeApiKey", true);
 
         private final String id;
-        private final boolean rowOperation;
         private final boolean apiKeyInspection;
 
-        MemberOperation(String id, boolean rowOperation, boolean apiKeyInspection) {
+        MemberOperation(String id, boolean apiKeyInspection) {
             this.id = id;
-            this.rowOperation = rowOperation;
             this.apiKeyInspection = apiKeyInspection;
         }
 
@@ -128,7 +125,7 @@ public class UserGovernancePanelSvc {
 
         public static boolean supportsRowOperation(String operation) {
             var definition = find(operation);
-            return definition != null && definition.rowOperation;
+            return definition != null;
         }
     }
 
@@ -205,13 +202,12 @@ public class UserGovernancePanelSvc {
 
     public record QueryWithOperationReasons(JSONObject value, Map<String, Map<String, String>> operationReasons) {}
 
-    public QueryWithOperationReasons queryWithOperationReasons(MemberPage page, Map<String, String> authorizationRefusals,
-            List<String> operations, GovernancePanelCopy copy) {
+    public QueryWithOperationReasons queryWithOperationReasons(MemberPage page, List<String> operations, GovernancePanelCopy copy) {
         Map<String, Map<String, String>> reasons = new LinkedHashMap<>();
         for (UserInfo info : page.members()) {
             Map<String, String> byOperation = new LinkedHashMap<>();
             for (String operation : operations) {
-                byOperation.put(operation, operationRefusal(operation, authorizationRefusals, copy,
+                byOperation.put(operation, operationRefusal(operation, copy,
                         () -> new MemberOperationFacts(info.getIsAdmin(), info.isHasApiKey())));
             }
             reasons.put(info.getId(), byOperation);
@@ -221,21 +217,14 @@ public class UserGovernancePanelSvc {
 
     public record OperationInspection(String name, String operation, List<String> ids) {}
 
-    public JSONObject inspectOperations(String domainId, Map<String, String> authorizationRefusals,
-            List<OperationInspection> inspections, GovernancePanelCopy copy) {
+    public JSONObject inspectOperations(String domainId, List<OperationInspection> inspections, GovernancePanelCopy copy) {
         var ids = inspections.stream()
-                .filter(item -> item.ids() != null && authorizationRefusals.get(item.operation()) == null)
                 .flatMap(item -> item.ids().stream()).collect(Collectors.toSet());
         var memberships = membershipsById(domainId, ids);
         var keyHolders = ids.isEmpty() ? Set.<String>of() : userSvc.apiKeyHolders(domainId, ids);
         JSONObject result = new JSONObject();
         for (var item : inspections) {
-            if (MemberOperation.ISSUE_API_KEY_BATCH.id().equals(item.operation())) {
-                result.put(item.name(), java.util.Collections.singletonList(
-                        authorizationRefusals.get(item.operation())));
-                continue;
-            }
-            result.put(item.name(), item.ids().stream().map(id -> operationRefusal(item.operation(), authorizationRefusals, copy, () -> {
+            result.put(item.name(), item.ids().stream().map(id -> operationRefusal(item.operation(), copy, () -> {
                 var member = requireMembership(memberships.get(id), copy);
                 return new MemberOperationFacts(member.getIsAdmin(), keyHolders.contains(id));
             })).toList());
@@ -796,16 +785,12 @@ public class UserGovernancePanelSvc {
 
     private record MemberOperationFacts(Integer isAdmin, boolean hasKey) {}
 
-    private static String operationRefusal(String operation, Map<String, String> authorizationRefusals,
-            GovernancePanelCopy copy, Supplier<MemberOperationFacts> facts) {
+    private static String operationRefusal(String operation, GovernancePanelCopy copy, Supplier<MemberOperationFacts> facts) {
         var definition = MemberOperation.of(operation);
-        String authorizationRefusal = authorizationRefusals.get(definition.id());
-        if (authorizationRefusal != null) return authorizationRefusal;
         var fact = facts.get();
         return switch (definition) {
             case REMOVE -> deleteRefusalReason(fact.isAdmin(), copy);
             case REVOKE_API_KEY -> fact.hasKey() ? null : copy.get("user.unavailable.apiKeyMissing");
-            case ISSUE_API_KEY_BATCH -> throw new IllegalArgumentException("Member operation is not row scoped: " + operation);
         };
     }
 

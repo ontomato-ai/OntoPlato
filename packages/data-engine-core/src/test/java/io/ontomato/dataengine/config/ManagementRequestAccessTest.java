@@ -90,10 +90,12 @@ import io.ontomato.dataengine.service.vector.VectorRebuildService;
 import io.ontomato.dataengine.service.vector.VectorRebuildStatus;
 import io.ontomato.dataengine.util.SpringBeanUtil;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.http.MediaType;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -133,6 +135,7 @@ class ManagementRequestAccessTest {
     private boolean expired;
     private String testSessionToken;
     private ManagementRequestAccess management;
+    private AuthorizationService authorization;
     private UserDetail current;
     private MockMvc mvc;
     private final io.ontomato.dataengine.service.ActionService actionService = mock(io.ontomato.dataengine.service.ActionService.class);
@@ -163,7 +166,12 @@ class ManagementRequestAccessTest {
                         new ManagementOperations.Operation(AuthorizationPolicies.READ, "Read policies", ManagementOperations.Access.READ),
                         new ManagementOperations.Operation(AuthorizationPolicies.CHANGE, "Change policies", ManagementOperations.Access.CHANGE)),
                 () -> List.of(new ManagementOperations.Operation(GovernanceDirectoryController.ROLES_READ,
-                        "Read roles", ManagementOperations.Access.READ))));
+                        "Read roles", ManagementOperations.Access.READ)),
+                () -> List.of(
+                        new ManagementOperations.Operation("members.save", "Edit members", ManagementOperations.Access.CHANGE),
+                        new ManagementOperations.Operation("members.add", "Add members", ManagementOperations.Access.CHANGE),
+                        new ManagementOperations.Operation("members.api-keys.issue-batch", "Issue API keys in bulk",
+                                ManagementOperations.Access.CHANGE, "member-api-keys"))));
         var subjects = mock(AuthorizationSubjects.class);
         when(subjects.resolveRoles(anyString(), anyString())).thenAnswer(invocation -> new RoleResolution(
                 Set.of("role"), Set.of("role"), List.of(), Set.of(), Map.of(), administrator));
@@ -175,7 +183,7 @@ class ManagementRequestAccessTest {
         when(policies.objectGrants(any(), any(), eq(Set.of("objects")))).thenAnswer(invocation -> objectGrants.stream()
                 .filter(grant -> grant.target().equals(invocation.getArgument(0)) && grant.verb() == invocation.getArgument(1))
                 .toList());
-        var authorization = new AuthorizationService(subjects, policies, operations,
+        authorization = new AuthorizationService(subjects, policies, operations,
                 mock(MemberCapabilityGrantLookup.class), mock(UserPermissionSvc.class));
         management = new ManagementRequestAccess(identity, authorization, operations);
         GenericApplicationContext context = new GenericApplicationContext();
@@ -308,6 +316,34 @@ class ManagementRequestAccessTest {
 
     private static MockHttpServletRequestBuilder withJson(MockHttpServletRequestBuilder request, String json) {
         return request.contentType(MediaType.APPLICATION_JSON).content(json);
+    }
+
+    @Test
+    void memberManagementRefusalMatchesLocalizedAvailabilityAndApiKeyGroupIsIndependent() throws Exception {
+        current = user("d1");
+        granted = Map.of("members", ManagementOperations.Access.READ);
+        var subject = authorization.resolveSubject(new VerifiedIdentity("d1", "u1", CredentialLimit.UNRESTRICTED));
+        Map<String, Decision> decisions;
+        LocaleContextHolder.setLocale(Locale.SIMPLIFIED_CHINESE);
+        try {
+            decisions = authorization.decideManagement(subject, List.of("members.save", "members.add", "members.api-keys.issue-batch"));
+        } finally {
+            LocaleContextHolder.resetLocaleContext();
+        }
+        var denied = new Decision(false, "MANAGEMENT_FORBIDDEN", "你没有执行此管理操作的权限。");
+        assertEquals(denied, decisions.get("members.save"));
+        assertEquals(denied, decisions.get("members.add"));
+        assertFalse(decisions.get("members.api-keys.issue-batch").allowed());
+
+        mvc.perform(withJson(post("/panel/governance/users/add-member").header("Accept-Language", "zh-CN"), "{}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value(decisions.get("members.add").code()))
+                .andExpect(jsonPath("$.message").value(decisions.get("members.add").reason()));
+
+        granted = Map.of("members", ManagementOperations.Access.READ, "member-api-keys", ManagementOperations.Access.CHANGE);
+        var withKeys = authorization.decideManagement(subject, List.of("members.api-keys.issue-batch", "members.save"));
+        assertTrue(withKeys.get("members.api-keys.issue-batch").allowed());
+        assertFalse(withKeys.get("members.save").allowed());
     }
 
     @Test

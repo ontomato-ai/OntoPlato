@@ -34,7 +34,9 @@ export async function requestOwnerPost(host: DataQueryOperationHost, path: strin
   if (options?.authErrors === "forbiddenHttpError" && response.status === 403)
     throw new BackendResponseError(response.status, await response.text());
   if (options?.authErrors === "preserve" && (response.status === 401 || response.status === 403)) {
-    const { code, message } = ownerAuthErrorSchema.parse(await response.json());
+    const payload: unknown = await response.json();
+    const structured = ownerCodeSchema.safeParse(payload);
+    const { code, message } = structured.success ? structured.data.error : ownerAuthErrorSchema.parse(payload);
     throw new HttpError(response.status, message ?? `Owner request failed: ${path}`,
       typeof code === "string" ? code : response.status === 401 ? "UNAUTHENTICATED" : "FORBIDDEN");
   }

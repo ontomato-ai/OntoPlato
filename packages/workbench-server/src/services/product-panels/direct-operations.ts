@@ -33,7 +33,7 @@ import { allowsOperationDraft, boundProjectionOperations, isCreateFormRead, type
 import { operationHost } from "./operation-host";
 import type { RegisteredDataReadItem } from "./registered-data-read";
 import {
-  describeServerOperation, type PanelOperationActor, type PanelOperationFactsContext, type PanelOperationTarget,
+  describeServerOperation, type PanelOperationActor, type PanelOperationFactsContext, type PanelOperationRefusal, type PanelOperationTarget,
   type PanelRecordTarget, type PanelServerOperation, type PanelWriteServerOperation,
 } from "./server-operations";
 
@@ -310,13 +310,13 @@ export async function planDescription(
   const count = availability?.reads.length ?? 0;
   return {
     reads: [...availability?.reads ?? [], ...formReads] as readonly RegisteredDataReadItem[],
-    async present(results: readonly JavaPanelReadResult[]): Promise<PanelOwnerOperationDescriptor> {
+    async present(results: readonly JavaPanelReadResult[], managementRefusal?: PanelOperationRefusal): Promise<PanelOwnerOperationDescriptor> {
       const formResults = results.slice(count);
       const hasFormFacts = Boolean(form && formReads.length > 0);
       const descriptor = await describe(hasFormFacts ? form!.schema(formResults, context) : undefined);
       const formUploads = hasFormFacts ? form!.uploads?.(formResults) : undefined;
       const withUploads = formUploads?.length ? { ...descriptor, uploads: formUploads } : descriptor;
-      const refusal = availability && bindingRefusal(await availability.refuse(results.slice(0, count), calls!));
+      const refusal = managementRefusal ?? (availability && bindingRefusal(await availability.refuse(results.slice(0, count), calls!)));
       return refusal ? { ...withUploads, unavailable: panelOperationUnavailableSchema.parse(refusal) } : withUploads;
     },
   };
