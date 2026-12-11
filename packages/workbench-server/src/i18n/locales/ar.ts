@@ -1357,6 +1357,7 @@ export const ar = {
   "panels.skill.importExists": "توجد مهارة باسم {skill} بالفعل.",
   "panels.skill.invalidPackage": "هذا الملف ليس حزمة مهارة صالحة: {reason}",
   "panels.skill.export": "تصدير",
+  "panels.skill.downloadFile": "تنزيل الملف",
   "panels.skill.deleted": "تم حذف المهارة «{name}»",
   "panels.confirmation.deleteSkillImpact": "سيؤدي هذا إلى حذف المهارة المحددة وإزالة مراجعها من {count} وكيل.",
   "panels.confirmation.overwriteSkillImpact": "سيتم استبدال المهارة الحالية {skill} بالحزمة المرفوعة.",

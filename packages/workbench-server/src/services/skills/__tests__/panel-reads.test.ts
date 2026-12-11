@@ -120,11 +120,17 @@ function installDomainSkill(
   name: string,
   description: string,
   body = "Run scripts/main.mjs.",
-  extraFiles: Record<string, string> = {},
+  extraFiles: Record<string, string | Buffer> = {},
 ) {
   const files = [
-    { path: "SKILL.md", content: `---\nname: ${name}\ndescription: ${description}\n---\n${body}\n` },
-    ...Object.entries(extraFiles).map(([filePath, content]) => ({ path: filePath, content })),
+    {
+      path: "SKILL.md",
+      content: Buffer.from(`---\nname: ${name}\ndescription: ${description}\n---\n${body}\n`, "utf8").toString("base64"),
+    },
+    ...Object.entries(extraFiles).map(([filePath, content]) => ({
+      path: filePath,
+      content: (Buffer.isBuffer(content) ? content : Buffer.from(content, "utf8")).toString("base64"),
+    })),
   ].sort((a, b) => (a.path < b.path ? -1 : 1));
   const record: StoredProductRecord = {
     domainId: domain,
@@ -337,9 +343,13 @@ it("queries the skill library with search, cursor/size paging, H1 card titles, a
   });
 });
 
-it("reads one skill record, its package files with path keys, and one file's content", async () => {
+it("reads one skill record, its package files with path keys, and one file's text or binary preview", async () => {
+  const docxBytes = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0xff, 0xfe]);
+  const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
   installDomainSkill("file-skill", "Skill with files", "Run scripts/main.mjs.", {
+    "assets/logo.png": pngBytes,
     "scripts/run.mjs": "console.log('ok');\n",
+    "templates/report.docx": docxBytes,
   });
 
   const adapter = createSkillReadAdapter(owner, credentials);
@@ -363,10 +373,22 @@ it("reads one skill record, its package files with path keys, and one file's con
       fields: { size: expect.any(String) },
     },
     {
+      primaryKey: "assets/logo.png",
+      label: "assets/logo.png",
+      fieldLabels: { size: "Size" },
+      fields: { size: String(pngBytes.byteLength) },
+    },
+    {
       primaryKey: "scripts/run.mjs",
       label: "scripts/run.mjs",
       fieldLabels: { size: "Size" },
       fields: { size: String(Buffer.byteLength("console.log('ok');\n", "utf8")) },
+    },
+    {
+      primaryKey: "templates/report.docx",
+      label: "templates/report.docx",
+      fieldLabels: { size: "Size" },
+      fields: { size: String(docxBytes.byteLength) },
     },
   ]);
 
@@ -374,9 +396,20 @@ it("reads one skill record, its package files with path keys, and one file's con
   expect(file).toEqual({
     primaryKey: "scripts/run.mjs",
     label: "scripts/run.mjs",
-    fieldLabels: { content: "Content" },
-    fields: { content: "console.log('ok');\n" },
+    fieldLabels: { content: "Content", size: "Size" },
+    fields: { content: "console.log('ok');\n", binary: false, size: Buffer.byteLength("console.log('ok');\n", "utf8") },
   });
+
+  const binaryDocx = panelRecordSchema.parse(await adapter.file("file-skill", { path: "templates/report.docx" }));
+  expect(binaryDocx).toEqual({
+    primaryKey: "templates/report.docx",
+    label: "templates/report.docx",
+    fieldLabels: { content: "Content", size: "Size" },
+    fields: { content: "", binary: true, size: docxBytes.byteLength },
+  });
+
+  const binaryPng = panelRecordSchema.parse(await adapter.file("file-skill", { path: "assets/logo.png" }));
+  expect(binaryPng.fields).toEqual({ content: "", binary: true, size: pngBytes.byteLength });
 
   await expect(adapter.file("file-skill", { path: "scripts/none.mjs" })).rejects.toMatchObject({
     status: 404,

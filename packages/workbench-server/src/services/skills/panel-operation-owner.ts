@@ -1,8 +1,10 @@
+import path from "node:path";
 import { z } from "zod";
 import { runtimeJsonObjectSchema } from "@ontomato/contracts/agent-runtime-values";
-import { panelDownloadReceiptSchema } from "@ontomato/contracts/panel-download";
+import { panelDownloadBasenameSchema, panelDownloadReceiptSchema } from "@ontomato/contracts/panel-download";
+import { panelReadParameterSchemas } from "@ontomato/contracts/panel-projection";
 import { panelFileInputSchema } from "@ontomato/contracts/panel-upload";
-import { AGENT_DEFINITION, DELETE_SKILL, EXPORT_SKILL, IMPORT_SKILL, SKILL } from "@ontomato/contracts/platform-object-types";
+import { AGENT_DEFINITION, DELETE_SKILL, DOWNLOAD_SKILL_FILE, EXPORT_SKILL, IMPORT_SKILL, SKILL } from "@ontomato/contracts/platform-object-types";
 import type { SkillWriteRestriction } from "@ontomato/contracts/skills";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import { InvalidSkillPackageError } from "../../core/skills/manifest";
@@ -24,6 +26,9 @@ import type {
 import type { PanelUploadedFile } from "../product-panels/upload-store";
 
 const empty = z.object({}).strict();
+const downloadFileInput = z.object({
+  path: panelReadParameterSchemas.skillFilePath,
+}).strict();
 const importInput = z.object({
   file: panelFileInputSchema,
   overwrite: z.boolean().optional(),
@@ -31,6 +36,13 @@ const importInput = z.object({
 const importResult = z.object({ id: z.string(), title: z.string() }).strict();
 const selectedSkillTarget = selectedTargetSchema(SKILL);
 const loadSkillManager = async () => (await import("./skill-manager")).skillManager;
+
+function downloadSuggestedName(requestedPath: string): string {
+  const base = path.posix.basename(requestedPath).replace(/^\.+/, "");
+  const candidate = base.length > 0 ? base : "download.bin";
+  const parsed = panelDownloadBasenameSchema.safeParse(candidate);
+  return parsed.success ? parsed.data : "download.bin";
+}
 
 function readOnlyReason(restriction: Exclude<SkillWriteRestriction, null>, locale?: string) {
   return restriction.kind === "public"
@@ -232,6 +244,31 @@ export const skillOperations: readonly PanelServerOperation[] = [
       const { primaryKey } = call.target as PanelRecordTarget;
       const bytes = await (await loadSkillManager()).exportSkill(owner.domainId, primaryKey, credentials);
       return { kind: "file", bytes: new Uint8Array(bytes), suggestedName: `${primaryKey}.zip`, mime: "application/zip" };
+    },
+  },
+  {
+    handlerRef: DOWNLOAD_SKILL_FILE,
+    binding: { kind: "PlatformOperation", id: DOWNLOAD_SKILL_FILE },
+    labelKey: "panels.skill.downloadFile",
+    kind: "action",
+    effect: "read",
+    batch: false,
+    target: { source: "input", input: "skill" },
+    targetType: SKILL,
+    targetSchema: selectedSkillTarget,
+    managementPermissions: [workbenchManagement.skillLibraryRead.id],
+    inputSchema: downloadFileInput,
+    resultSchema: panelDownloadReceiptSchema,
+    async execute({ executor: { owner, credentials } }, call) {
+      const { primaryKey } = call.target as PanelRecordTarget;
+      const { path: filePath } = downloadFileInput.parse(call.input);
+      const bytes = await (await loadSkillManager()).readSkillFileBytes(owner.domainId, primaryKey, filePath, credentials);
+      return {
+        kind: "file",
+        bytes: new Uint8Array(bytes),
+        suggestedName: downloadSuggestedName(filePath),
+        mime: "application/octet-stream",
+      };
     },
   },
 ];

@@ -96,6 +96,10 @@ const props = withDefaults(
   defineProps<{
     /** The field of the `record` datum that holds the text (`content` by default). */
     textField?: string;
+    /** Optional boolean field of the `record` datum marking a non-text binary file (`binary` by default). */
+    binaryField?: string;
+    /** The panel's message key for the binary-file notice (defaults to `platform.readerBinaryFile`). */
+    binaryText?: string;
     /** How whole-record text is rendered: `"auto"` infers Markdown, CSV/TSV table preview, or read-only code from the file path, `"plain"` renders preformatted text, `"markdown"` renders Markdown (with YAML frontmatter separated when present), `"table"` renders a delimited table preview, `"code"` renders a read-only code viewer, and `"diff"` parses and renders a standard unified diff. */
     format?: "auto" | "plain" | "markdown" | "code" | "table" | "diff";
     /** Optional field of the `record` datum holding the path or filename used to infer language; falls back to `record.label`, then `record.primaryKey`. */
@@ -111,6 +115,8 @@ const props = withDefaults(
   }>(),
   {
     textField: "content",
+    binaryField: "binary",
+    binaryText: undefined,
     format: "auto",
     pathField: undefined,
     anchor: undefined,
@@ -217,6 +223,10 @@ const wholeRecord = computed<PlatformObjectRecord | null>(() =>
 const wholeText = computed(() =>
   wholeRecord.value ? panelRecordFieldText(wholeRecord.value.fields[props.textField], locale.value) : null,
 );
+/** Whether the loaded record represents a non-text binary file that should display a notice instead of text. */
+const isBinaryRecord = computed(() =>
+  Boolean(props.binaryField && wholeRecord.value?.fields[props.binaryField] === true),
+);
 /** Path or filename used to infer Markdown/code rendering for whole-record mode. */
 const recordPath = computed<string | null>(() => {
   const record = wholeRecord.value;
@@ -288,8 +298,16 @@ const labels = useDataStateLabels(props.emptyText ? () => panel.t(props.emptyTex
   <div class="sdk-object-text-reader">
     <template v-if="recordData">
       <data-state :result="recordData as DataStateResult" :labels="labels" fill>
+        <div v-if="isBinaryRecord" class="sdk-object-text-reader-binary">
+          <p class="sdk-object-text-reader-binary-note">
+            {{ binaryText ? panel.t(binaryText) : t("platform.readerBinaryFile") }}
+          </p>
+          <div v-if="$slots['binary-actions']" class="sdk-object-text-reader-binary-actions">
+            <slot name="binary-actions" :record="wholeRecord" />
+          </div>
+        </div>
         <div
-          v-if="renderMode === 'markdown' && markdownSections"
+          v-else-if="renderMode === 'markdown' && markdownSections"
           class="sdk-object-text-reader-markdown"
           @click="onMarkdownClick"
         >
@@ -406,6 +424,28 @@ const labels = useDataStateLabels(props.emptyText ? () => panel.t(props.emptyTex
   font-family: var(--el-font-family);
   font-size: var(--el-font-size-base);
   line-height: 1.6;
+}
+.sdk-object-text-reader-binary {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-md);
+  padding: var(--spacing-2xl) var(--spacing-lg);
+  text-align: center;
+}
+.sdk-object-text-reader-binary-note {
+  margin: 0;
+  color: var(--sdk-text-color-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.sdk-object-text-reader-binary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--spacing-sm);
 }
 .sdk-object-text-reader-markdown {
   min-width: 0;

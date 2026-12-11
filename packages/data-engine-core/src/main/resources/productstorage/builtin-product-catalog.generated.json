@@ -3049,6 +3049,11 @@
         },
         {
           "targetKind": "PROJECTION",
+          "targetId": "builtin-product-9c84a7b2-5e31-4f10-8d26-7a4e1c9b3018",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
           "targetId": "builtin-product-9f4e2a18-6d31-4b85-a72c-1c5e8f3b4d01",
           "usage": "member.projection"
         },
@@ -7836,6 +7841,23 @@
         {
           "targetKind": "OBJECT_TYPE",
           "targetId": "platform:AutotestRun",
+          "usage": "projection.object-type"
+        }
+      ]
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-9c84a7b2-5e31-4f10-8d26-7a4e1c9b3018",
+      "name": "downloadFile",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:OperationButton",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Skill",
           "usage": "projection.object-type"
         }
       ]

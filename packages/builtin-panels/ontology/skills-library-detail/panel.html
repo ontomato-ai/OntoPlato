@@ -154,7 +154,15 @@
           <projection slot="tree" class="skill-fill"></projection>
         </div>
         <div class="package-viewer">
-          <projection slot="content" class="skill-fill" :values="{ format: contentFormat }"></projection>
+          <projection slot="content" class="skill-fill" :values="{ format: contentFormat }">
+            <template #binary-actions>
+              <projection
+                v-if="filePath"
+                slot="downloadFile"
+                :values="{ parameters: { path: filePath } }"
+              ></projection>
+            </template>
+          </projection>
         </div>
       </div>
     </div>

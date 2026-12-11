@@ -1446,6 +1446,7 @@ export const fr = {
   "panels.skill.importExists": "Une compétence nommée {skill} existe déjà.",
   "panels.skill.invalidPackage": "Ce fichier n'est pas un paquet de compétence valide : {reason}",
   "panels.skill.export": "Exporter",
+  "panels.skill.downloadFile": "Télécharger le fichier",
   "panels.skill.deleted": "Compétence « {name} » supprimée",
   "panels.confirmation.deleteSkillImpact": "Cette action supprime la compétence sélectionnée et retire ses références de {count} agent(s).",
   "panels.confirmation.overwriteSkillImpact": "La compétence existante {skill} sera remplacée par le paquet téléversé.",
