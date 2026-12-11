@@ -6,6 +6,7 @@ import { useI18n } from "vue-i18n";
 import { ElAlert } from "element-plus/es/components/alert/index";
 import { ElButton } from "element-plus/es/components/button/index";
 import { ElForm } from "element-plus/es/components/form/index";
+import { sdkFormStateKey } from "../ui/SdkFormItem";
 import { confirmDanger } from "@ontomato/foundation-ui/overlay";
 import type { FormFieldRejection, PageActionConfirmedDispatchResult, PageDrift } from "@ontomato/contracts/agent-presentation";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
@@ -686,7 +687,7 @@ function visibleOwnerErrors(
       }
       if (editedAfter) continue;
     }
-    if (item.code === "required" && !hasSubmittedAttempt.value && !isPathTouched(item.field)) {
+    if ((item.code === "required" || isCreate.value) && !hasSubmittedAttempt.value && !isPathTouched(item.field)) {
       continue;
     }
     entries.push([item.field, item.message]);
@@ -1879,6 +1880,10 @@ function buildFieldSlotProps(
   };
 }
 
+provide(sdkFormStateKey, {
+  submitted: computed(() => hasSubmittedAttempt.value),
+});
+
 provide(formControlsKey, {
   formSlot: formSlotKey,
   values,
@@ -1886,6 +1891,8 @@ provide(formControlsKey, {
   errors: allErrors,
   changed,
   busy: controlsBusy,
+  submitted: computed(() => hasSubmittedAttempt.value),
+  isTouched: isPathTouched,
   layout: computed(() => props.layout),
   labelPosition: effectiveLabelPosition,
   showRequiredMark: computed(() => props.showRequiredMark),
@@ -2648,6 +2655,16 @@ async function write(
           if (savedEntries.length > 0) editGeneration += 1;
         }
         takeSavedFields(refusalReason);
+        if (
+          refusalReason.code === "MANAGEMENT_FORBIDDEN"
+          && Object.keys(refusalReason.fields).length === 0
+          && refusalReason.details.length === 0
+        ) {
+          refusal.value = null;
+          errors.value = {};
+          panel.notify({ kind: "error", text: refusalReason.message });
+          return;
+        }
       }
       showRefusal(refusalReason);
       return;

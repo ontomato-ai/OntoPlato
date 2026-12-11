@@ -90,7 +90,7 @@ describe("backend HTTP failures and recovery", () => {
   });
 
   it("parses the complete error envelope before limiting the retained raw detail", async () => {
-    const message = "Permission refused: " + "resource ".repeat(50);
+    const message = ("Permission refused: " + "resource ".repeat(50)).trim();
     const error = await checkBackendResponse(fakeResponse(403, JSON.stringify({ error: { code: "RESOURCE_FORBIDDEN", message } })), 20).catch(error => error);
     expect(error).toMatchObject({ status: 403, code: "RESOURCE_FORBIDDEN", message });
     expect(error.detail).toHaveLength(20);

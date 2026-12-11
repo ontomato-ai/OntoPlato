@@ -2,10 +2,10 @@
 import { computed, inject, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElButton } from "element-plus/es/components/button/index";
-import { ElFormItem } from "element-plus/es/components/form/index";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelFormField } from "@ontomato/contracts/panel-projection";
-import { cloneJsonValue, jsonValuesEqual, valueAt } from "@ontomato/panel-runtime/core/form-values";
+import { cloneJsonValue, jsonValuesEqual, schemaMaxLength, valueAt } from "@ontomato/panel-runtime/core/form-values";
+import { SdkFormItem } from "../ui/SdkFormItem";
 import { formControlsKey } from "./form-controls";
 
 /**
@@ -58,6 +58,16 @@ const atDefault = computed(() =>
   && jsonValuesEqual(currentValue.value, props.field.defaultValue),
 );
 const resetDisabled = computed(() => props.disabled || props.field.readOnly || (controls?.busy.value ?? false) || atDefault.value);
+const fieldMaxLength = computed(() => (
+  props.field.control.kind === "text"
+    ? (props.field.control.maxLength ?? schemaMaxLength(props.field.valueSchema))
+    : undefined
+));
+const fieldSubmitted = computed(() => controls?.submitted?.value);
+const fieldTouched = computed(() => {
+  if (!controls?.isTouched) return undefined;
+  return controls.isTouched(props.path) || controls.hasInvalid(props.path);
+});
 
 function fieldFocusOut(event: FocusEvent) {
   const root = event.currentTarget as HTMLElement;
@@ -93,14 +103,18 @@ function resetToDefault() {
       <p v-if="helpText" class="sdk-form-row-help">{{ helpText }}</p>
     </div>
     <div class="sdk-form-row-control">
-      <el-form-item
+      <SdkFormItem
         class="sdk-form-row-control-item"
         :error="error"
+        :max-length="fieldMaxLength"
+        :touched="fieldTouched"
+        :submitted="fieldSubmitted"
+        :diagnostic="Boolean(error)"
         :required="field.required && showRequiredMark"
         :aria-label="field.label"
       >
         <slot></slot>
-      </el-form-item>
+      </SdkFormItem>
       <p v-if="warningText" class="sdk-form-field-warning" role="status" data-field-warning>
         <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="sdk-form-field-warning-icon" aria-hidden="true">
           <path d="M7.13 2.5a1 1 0 0 1 1.74 0l5.2 9A1 1 0 0 1 13.2 13H2.8a1 1 0 0 1-.87-1.5l5.2-9Z"></path>
@@ -125,13 +139,17 @@ function resetToDefault() {
       </el-button>
     </div>
   </div>
-  <el-form-item
+  <SdkFormItem
     v-else
     class="sdk-form-field-frame"
     :class="[fieldClass, { 'sdk-form-field-changed': changed, 'is-readonly': field.readOnly, 'has-warning': Boolean(warningText), 'sdk-form-field-full-width': field.fullWidth === true }]"
     :label="field.label"
     :required="field.required && showRequiredMark"
     :error="error"
+    :max-length="fieldMaxLength"
+    :touched="fieldTouched"
+    :submitted="fieldSubmitted"
+    :diagnostic="Boolean(error)"
     @focusout="fieldFocusOut"
     :data-field="path"
   >
@@ -171,7 +189,7 @@ function resetToDefault() {
         {{ t("platform.formResetToDefault") }}
       </el-button>
     </div>
-  </el-form-item>
+  </SdkFormItem>
 </template>
 
 <style scoped>

@@ -26,6 +26,7 @@ import { openPresentationView } from "../../agent-host/presentation";
 import { workbenchLogging } from "../../../logging/logger";
 const registeredOwner = serverOperations.registeredPanelOperation;
 const skillImport = vi.hoisted(() => ({ inspectImport: vi.fn(), importSkill: vi.fn() }));
+import { allowManagementRead } from "./registered-operations-fixture";
 const mocks = vi.hoisted(() => ({createDefinition:vi.fn(), updateDefinition:vi.fn(), admitAgent:vi.fn(), assertPermission:vi.fn(),query:vi.fn(),backend:vi.fn(),run:vi.fn(),session:vi.fn(),request:vi.fn(),resolve:vi.fn(),panel:vi.fn(),projection:vi.fn(),pages:vi.fn(),restore:vi.fn(),sessionActor:vi.fn(),mcpServices:vi.fn(),saveMcpService:vi.fn(),mcpTools:vi.fn(),deleteMcpService:vi.fn(),channelAgents:vi.fn(),allowedAgents:vi.fn()}));
 vi.mock("../../../i18n", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../i18n")>();
@@ -349,6 +350,23 @@ it("keeps selections, stored values and field errors on registered definition sa
   mocks.updateDefinition.mockRejectedValueOnce(new AgentDefinitionFieldError(400, "Invalid name", "INVALID_REQUEST", errors));
   expect(await handler.execute(host, target, input, uuid(92))).toEqual({
     kind: "refusal", code: "INVALID_REQUEST", message: "Invalid name", errors,
+  });
+
+  // Creating an agent with a blank name must not fail draftInput in English during prepare; execute returns a localized field-level refusal on /name.
+  const draftTarget = { kind: "draft" as const, objectType: AGENT_DEFINITION };
+  const blankDraftInput = {
+    values: {
+      name: "   ", description: "", icon: null, enabled: true, modelSelection: { modelId: null },
+      systemPrompt: "", skills: [], enabledMcpServiceIds: [],
+    },
+  };
+  expect(handler.draftInput(blankDraftInput, draftTarget)).toEqual(blankDraftInput.values);
+  const zhHost = { ...host, locale: "zh-CN" };
+  expect(await handler.execute(zhHost, draftTarget, blankDraftInput, uuid(93))).toEqual({
+    kind: "refusal",
+    code: "INVALID_REQUEST",
+    message: "此项必填。",
+    errors: [{ field: "/name", code: "required", message: "此项必填。" }],
   });
 });
 
@@ -1186,7 +1204,7 @@ it.each([false, true])("dispatches the registered application delete with its fr
   expect(intents.get(prepared.intentId)).toMatchObject({ basis: { products: candidates } });
   expect(deleteApp).not.toHaveBeenCalled();
   expect(await dispatchHumanPanelOperation(owner, credentials, prepared.intentId, undefined, agent ? undefined : false))
-    .toMatchObject({ kind: "dispatched", outcome: { kind: "success", data: {} } });
+    .toMatchObject({ kind: "dispatched", outcome: { kind: "success", data: {}, message: "Application deleted." } });
   expect(deleteApp).toHaveBeenCalledWith(owner, credentials, primaryKey);
   expect(inspect).toHaveBeenCalledOnce();
   if (agent) {
@@ -1859,9 +1877,10 @@ it.each([
   expect(mocks.assertPermission).toHaveBeenCalledWith(workbenchManagement.opsTurnEvidenceRead, owner, reader);
 
   const backend = mocks.backend.getMockImplementation()!;
-  mocks.backend.mockImplementation(async (name: string, url: string, ...args: unknown[]) => {
-    if (!url.endsWith("/internal/workbench-panel-reads")) return backend(name, url, ...args);
-    return { text: JSON.stringify({ viewer: owner, results: [{ status: "ready", payload: workbenchManagement.opsRunsRead.id }] }) };
+  mocks.backend.mockImplementation(async (name: string, url: string, body: { reads: { call?: Parameters<typeof allowManagementRead>[0] }[] }, ...args: unknown[]) => {
+    if (!url.endsWith("/internal/workbench-panel-reads")) return backend(name, url, body, ...args);
+    const results = body.reads.map(({ call }) => allowManagementRead(call) ?? { status: "ready", payload: workbenchManagement.opsRunsRead.id });
+    return { text: JSON.stringify({ viewer: owner, results }) };
   });
   const actor = { owner, credentials: reader };
   panel.manifest.state.run = { type: { kind: "object", objectType: AUTOTEST_RUN } };

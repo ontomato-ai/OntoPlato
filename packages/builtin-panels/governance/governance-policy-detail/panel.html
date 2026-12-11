@@ -48,10 +48,16 @@
   }
 
   .policy-detail-more-menu > button,
+  .policy-detail-more-menu .policy-action-wrap,
+  .policy-detail-more-menu .policy-action-wrap > button,
   .policy-detail-more-menu .sdk-operation-button,
   .policy-detail-more-menu .sdk-operation-button > button {
     width: 100%;
     justify-content: flex-start;
+  }
+
+  .policy-action-wrap {
+    display: inline-flex;
   }
 
   .policy-detail-more-divider {
@@ -855,9 +861,23 @@
               </sdk-button>
             </template>
             <div class="policy-detail-more-menu">
-              <sdk-button text data-action="edit-basic" @click="openBasicEdit">
-                {{ t("detail.editBasic") }}
-              </sdk-button>
+              <sdk-tooltip
+                :disabled="!savePolicyUnavailableReason"
+                :content="savePolicyUnavailableReason"
+                placement="left"
+              >
+                <span class="policy-action-wrap">
+                  <sdk-button
+                    text
+                    :disabled="Boolean(savePolicyUnavailableReason)"
+                    :title="savePolicyUnavailableReason || undefined"
+                    data-action="edit-basic"
+                    @click="openBasicEdit"
+                  >
+                    {{ t("detail.editBasic") }}
+                  </sdk-button>
+                </span>
+              </sdk-tooltip>
               <div class="policy-detail-more-divider"></div>
               <div @click="closeMoreActions">
                 <projection slot="deletePolicy"></projection>
@@ -895,12 +915,40 @@
                 </header>
 
                 <div class="policy-table-toolbar" data-op-actions>
-                  <sdk-button size="small" data-action="management-all-readonly" @click="applyManagementReadOnly">
-                    {{ t("detail.managementAllReadOnly") }}
-                  </sdk-button>
-                  <sdk-button size="small" data-action="management-clear" @click="clearManagementGroups">
-                    {{ t("detail.managementClear") }}
-                  </sdk-button>
+                  <sdk-tooltip
+                    :disabled="!savePolicyUnavailableReason"
+                    :content="savePolicyUnavailableReason"
+                    placement="top"
+                  >
+                    <span class="policy-action-wrap">
+                      <sdk-button
+                        size="small"
+                        :disabled="Boolean(savePolicyUnavailableReason)"
+                        :title="savePolicyUnavailableReason || undefined"
+                        data-action="management-all-readonly"
+                        @click="applyManagementReadOnly"
+                      >
+                        {{ t("detail.managementAllReadOnly") }}
+                      </sdk-button>
+                    </span>
+                  </sdk-tooltip>
+                  <sdk-tooltip
+                    :disabled="!savePolicyUnavailableReason"
+                    :content="savePolicyUnavailableReason"
+                    placement="top"
+                  >
+                    <span class="policy-action-wrap">
+                      <sdk-button
+                        size="small"
+                        :disabled="Boolean(savePolicyUnavailableReason)"
+                        :title="savePolicyUnavailableReason || undefined"
+                        data-action="management-clear"
+                        @click="clearManagementGroups"
+                      >
+                        {{ t("detail.managementClear") }}
+                      </sdk-button>
+                    </span>
+                  </sdk-tooltip>
                 </div>
 
                 <div v-if="managementGroupRows.length > 0" class="policy-op-table" role="table" data-op-table>
@@ -941,6 +989,7 @@
                         <sdk-checkbox
                           v-if="group.supportsRead"
                           :model-value="group.readChecked"
+                          :disabled="Boolean(savePolicyUnavailableReason)"
                           :aria-label="`${group.name} ${t('detail.accessView')}`"
                           :data-op-group-check="`${group.groupId}:READ`"
                           @update:model-value="(val) => toggleManagementGroup(group, 'READ', val)"
@@ -951,6 +1000,7 @@
                         <sdk-checkbox
                           v-if="group.supportsChange"
                           :model-value="group.changeChecked"
+                          :disabled="Boolean(savePolicyUnavailableReason)"
                           :aria-label="`${group.name} ${t('detail.accessChange')}`"
                           :data-op-group-check="`${group.groupId}:CHANGE`"
                           @update:model-value="(val) => toggleManagementGroup(group, 'CHANGE', val)"
@@ -1014,22 +1064,40 @@
 
                   <template v-if="activeTabDef.key === 'entry'">
                     <div class="policy-table-toolbar">
-                      <sdk-button
-                        size="small"
-                        :disabled="entryOptions.length === 0"
-                        data-action="entry-select-all"
-                        @click="selectAllEntries"
+                      <sdk-tooltip
+                        :disabled="!savePolicyUnavailableReason"
+                        :content="savePolicyUnavailableReason"
+                        placement="top"
                       >
-                        {{ t("detail.entrySelectAll") }}
-                      </sdk-button>
-                      <sdk-button
-                        size="small"
-                        :disabled="selectedEntrySet.size === 0"
-                        data-action="entry-clear-all"
-                        @click="clearAllEntries"
+                        <span class="policy-action-wrap">
+                          <sdk-button
+                            size="small"
+                            :disabled="Boolean(savePolicyUnavailableReason) || entryOptions.length === 0"
+                            :title="savePolicyUnavailableReason || undefined"
+                            data-action="entry-select-all"
+                            @click="selectAllEntries"
+                          >
+                            {{ t("detail.entrySelectAll") }}
+                          </sdk-button>
+                        </span>
+                      </sdk-tooltip>
+                      <sdk-tooltip
+                        :disabled="!savePolicyUnavailableReason"
+                        :content="savePolicyUnavailableReason"
+                        placement="top"
                       >
-                        {{ t("detail.entryClearAll") }}
-                      </sdk-button>
+                        <span class="policy-action-wrap">
+                          <sdk-button
+                            size="small"
+                            :disabled="Boolean(savePolicyUnavailableReason) || selectedEntrySet.size === 0"
+                            :title="savePolicyUnavailableReason || undefined"
+                            data-action="entry-clear-all"
+                            @click="clearAllEntries"
+                          >
+                            {{ t("detail.entryClearAll") }}
+                          </sdk-button>
+                        </span>
+                      </sdk-tooltip>
                       <span class="policy-toolbar-spacer"></span>
                       <sdk-tag size="small" type="info" effect="plain">
                         {{ t("detail.entrySelected", entryStats) }}
@@ -1045,7 +1113,8 @@
                           type="button"
                           class="policy-group-chip"
                           :class="{ 'is-all': app.allSelected, 'is-partial': app.partialSelected }"
-                          :title="app.appId"
+                          :disabled="Boolean(savePolicyUnavailableReason)"
+                          :title="savePolicyUnavailableReason || app.appId"
                           :data-entry-app-preset="app.appId"
                           @click="toggleEntryAppGroup(app, !app.allSelected)"
                         >
@@ -1188,7 +1257,8 @@
                           <sdk-checkbox
                             :model-value="group.allSelected"
                             :indeterminate="group.partialSelected"
-                            :title="group.appId"
+                            :disabled="Boolean(savePolicyUnavailableReason)"
+                            :title="savePolicyUnavailableReason || group.appId"
                             :data-entry-app-check="group.appId"
                             @update:model-value="(val) => toggleEntryAppGroup(group, Boolean(val))"
                           >
@@ -1204,7 +1274,8 @@
                         >
                           <sdk-checkbox
                             :model-value="selectedEntrySet.has(option.value)"
-                            :title="entryTechnicalId(option)"
+                            :disabled="Boolean(savePolicyUnavailableReason)"
+                            :title="savePolicyUnavailableReason || entryTechnicalId(option)"
                             :data-entry-check="option.value"
                             @update:model-value="(val) => toggleEntry(option.value, Boolean(val))"
                           >
@@ -1267,9 +1338,25 @@
                         @compositionend="onGrantSearchCompositionEnd"
                       ></sdk-input>
                       <span class="policy-toolbar-spacer"></span>
-                      <sdk-button size="small" type="primary" plain data-action="open-grant-picker" @click="openGrantPicker">
-                        {{ t("detail.addObject") }}
-                      </sdk-button>
+                      <sdk-tooltip
+                        :disabled="!savePolicyUnavailableReason"
+                        :content="savePolicyUnavailableReason"
+                        placement="top"
+                      >
+                        <span class="policy-action-wrap">
+                          <sdk-button
+                            size="small"
+                            type="primary"
+                            plain
+                            :disabled="Boolean(savePolicyUnavailableReason)"
+                            :title="savePolicyUnavailableReason || undefined"
+                            data-action="open-grant-picker"
+                            @click="openGrantPicker"
+                          >
+                            {{ t("detail.addObject") }}
+                          </sdk-button>
+                        </span>
+                      </sdk-tooltip>
                     </div>
                     <div v-if="filteredGrantRows.length > 0" class="policy-grant-table" role="table">
                       <div class="policy-grant-row policy-grant-head" role="row">
@@ -1297,6 +1384,8 @@
                                 type="button"
                                 class="policy-seg-btn"
                                 :class="{ 'is-active': row.tier === opt.value }"
+                                :disabled="Boolean(savePolicyUnavailableReason)"
+                                :title="savePolicyUnavailableReason || undefined"
                                 @click="setMatrixTier(row, opt.value)"
                               >
                                 {{ opt.label }}
@@ -1308,6 +1397,7 @@
                             <sdk-checkbox
                               v-if="row.canExecute"
                               :model-value="row.execute"
+                              :disabled="Boolean(savePolicyUnavailableReason)"
                               @update:model-value="(val) => toggleActionExecute(row, Boolean(val))"
                             >
                               {{ t("detail.permissionExecute") }}
@@ -1317,6 +1407,7 @@
                                 size="small"
                                 class="policy-action-scope"
                                 :model-value="row.scopeKind"
+                                :disabled="Boolean(savePolicyUnavailableReason)"
                                 @update:model-value="(val) => updateActionScope(row, { scopeKind: val })"
                               >
                                 <sdk-option v-for="opt in scopeKindOptions" :key="opt.value" :label="opt.label" :value="opt.value"></sdk-option>
@@ -1326,6 +1417,7 @@
                                   size="small"
                                   class="policy-action-scope-input"
                                   :model-value="row.className"
+                                  :disabled="Boolean(savePolicyUnavailableReason)"
                                   :placeholder="t('detail.scopeClassPlaceholder')"
                                   @update:model-value="(val) => updateActionScope(row, { className: val })"
                                 ></sdk-input>
@@ -1333,6 +1425,7 @@
                                   size="small"
                                   class="policy-action-scope-input"
                                   :model-value="row.field"
+                                  :disabled="Boolean(savePolicyUnavailableReason)"
                                   :placeholder="t('detail.scopeFieldPlaceholder')"
                                   @update:model-value="(val) => updateActionScope(row, { field: val })"
                                 ></sdk-input>
@@ -1341,6 +1434,7 @@
                             <sdk-checkbox
                               v-if="row.canEdit"
                               :model-value="row.edit"
+                              :disabled="Boolean(savePolicyUnavailableReason)"
                               @update:model-value="(val) => toggleActionEdit(row, Boolean(val))"
                             >
                               {{ t("detail.actionEdit") }}
@@ -1352,7 +1446,22 @@
                           <template v-else>{{ t("detail.standaloneGrant") }}</template>
                         </span>
                         <span>
-                          <sdk-button size="small" text type="danger" @click="removeGrantRow(row)">{{ t("detail.remove") }}</sdk-button>
+                          <sdk-tooltip
+                            :disabled="!savePolicyUnavailableReason"
+                            :content="savePolicyUnavailableReason"
+                            placement="top"
+                          >
+                            <span class="policy-action-wrap">
+                              <sdk-button
+                                size="small"
+                                text
+                                type="danger"
+                                :disabled="Boolean(savePolicyUnavailableReason)"
+                                :title="savePolicyUnavailableReason || undefined"
+                                @click="removeGrantRow(row)"
+                              >{{ t("detail.remove") }}</sdk-button>
+                            </span>
+                          </sdk-tooltip>
                         </span>
                       </div>
                     </div>
@@ -1365,7 +1474,7 @@
                           v-for="opt in createKindOptions"
                           :key="opt.value"
                           :model-value="selectedCreateKindSet.has(opt.value)"
-                          :disabled="createKindsReadOnly"
+                          :disabled="createKindsReadOnly || Boolean(savePolicyUnavailableReason)"
                           @update:model-value="(val) => toggleCreateKind(opt.value, Boolean(val))"
                         >
                           {{ opt.label }}
@@ -1383,7 +1492,23 @@
                     <p class="policy-card-hint">{{ t("detail.dataHint") }}</p>
                   </div>
                   <div class="policy-card-actions">
-                    <sdk-button size="small" type="primary" plain @click="openDataClassPicker">{{ t("detail.addClass") }}</sdk-button>
+                    <sdk-tooltip
+                      :disabled="!savePolicyUnavailableReason"
+                      :content="savePolicyUnavailableReason"
+                      placement="top"
+                    >
+                      <span class="policy-action-wrap">
+                        <sdk-button
+                          size="small"
+                          type="primary"
+                          plain
+                          :disabled="Boolean(savePolicyUnavailableReason)"
+                          :title="savePolicyUnavailableReason || undefined"
+                          data-action="add-data-class"
+                          @click="openDataClassPicker"
+                        >{{ t("detail.addClass") }}</sdk-button>
+                      </span>
+                    </sdk-tooltip>
                   </div>
                 </header>
                 <sdk-alert
@@ -1414,15 +1539,41 @@
                       <template v-else>{{ visibleFieldCount(item) }}</template>
                     </span>
                     <span class="policy-data-actions">
-                      <sdk-button size="small" text type="primary" @click="openDataClassDrawer(item.className)">{{ t("detail.edit") }}</sdk-button>
-                      <sdk-button
+                      <sdk-tooltip
+                        :disabled="!savePolicyUnavailableReason"
+                        :content="savePolicyUnavailableReason"
+                        placement="top"
+                      >
+                        <span class="policy-action-wrap">
+                          <sdk-button
+                            size="small"
+                            text
+                            type="primary"
+                            :disabled="Boolean(savePolicyUnavailableReason)"
+                            :title="savePolicyUnavailableReason || undefined"
+                            data-action="edit-data-class"
+                            @click="openDataClassDrawer(item.className)"
+                          >{{ t("detail.edit") }}</sdk-button>
+                        </span>
+                      </sdk-tooltip>
+                      <sdk-tooltip
                         v-if="canRemoveDataClass(item)"
-                        size="small"
-                        text
-                        type="danger"
-                        :data-remove-class="item.className"
-                        @click="removeAddedDataClass(item.className)"
-                      >{{ t("detail.remove") }}</sdk-button>
+                        :disabled="!savePolicyUnavailableReason"
+                        :content="savePolicyUnavailableReason"
+                        placement="top"
+                      >
+                        <span class="policy-action-wrap">
+                          <sdk-button
+                            size="small"
+                            text
+                            type="danger"
+                            :disabled="Boolean(savePolicyUnavailableReason)"
+                            :title="savePolicyUnavailableReason || undefined"
+                            :data-remove-class="item.className"
+                            @click="removeAddedDataClass(item.className)"
+                          >{{ t("detail.remove") }}</sdk-button>
+                        </span>
+                      </sdk-tooltip>
                     </span>
                   </div>
                 </div>

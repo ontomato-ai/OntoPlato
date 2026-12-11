@@ -264,6 +264,7 @@ afterEach(() => {
 async function mountRolesListPanel(options?: {
   confirmLeaveUnsaved?: () => Promise<boolean>;
   deleteOutcome?: (targetId: string) => Record<string, unknown>;
+  createUnavailableReason?: string;
 }) {
   const { manifest, projections } = buildExpandedPanel(rolesPanelSource as never);
   const roles = makeInitialRoles();
@@ -429,6 +430,9 @@ async function mountRolesListPanel(options?: {
                 target: { source: "draft", slot },
                 inputSchema: { type: "object", properties: {} },
                 resultSchema: { type: "object" },
+                ...(options?.createUnavailableReason
+                  ? { unavailable: { code: "MANAGEMENT_FORBIDDEN", reason: options.createUnavailableReason } }
+                  : {}),
               },
             } as never,
           };
@@ -509,6 +513,7 @@ async function mountRoleDetailPanel(options?: {
   roleMembersState?: { status: "ready"; value: unknown } | { status: "loading" } | { status: "error"; message: string };
   /** Answers the detail's delete the way the platform host does: what the owner reports changed reaches the page first. */
   deleteAnswer?: (intentId: string) => RoleDeleteAnswer | Promise<RoleDeleteAnswer>;
+  saveUnavailableReason?: string;
 }) {
   const { manifest, projections } = buildExpandedPanel(roleDetailPanelSource as never);
   const role: MockRoleRow = options?.role ?? {
@@ -770,7 +775,11 @@ async function mountRoleDetailPanel(options?: {
       const slot = request.memberPath?.[0]?.member ?? "";
       if ("operations" in request && request.operations === true) {
         if (slot === "roleAssignments") {
-          const unavailable = isReserved ? { reason: "域成员角色由域生命周期自动维护，不可在此编辑。" } : undefined;
+          const unavailable = isReserved
+            ? { reason: "域成员角色由域生命周期自动维护，不可在此编辑。" }
+            : options?.saveUnavailableReason
+              ? { code: "MANAGEMENT_FORBIDDEN", reason: options.saveUnavailableReason }
+              : undefined;
           return {
             status: "ready",
             value: {
@@ -812,6 +821,9 @@ async function mountRoleDetailPanel(options?: {
                 target: { source: "draft", slot },
                 inputSchema: { type: "object", properties: {} },
                 resultSchema: { type: "object" },
+                ...(options?.saveUnavailableReason
+                  ? { unavailable: { code: "MANAGEMENT_FORBIDDEN", reason: options.saveUnavailableReason } }
+                  : {}),
               },
             } as never,
           };
@@ -1544,5 +1556,28 @@ describe("governance-role-detail built-in panel component", () => {
 
     expect(navigateBackMock).toHaveBeenCalledWith("/permissions/roles", navigateMock);
     expect(navigateMock).not.toHaveBeenCalled();
+  }, 20_000);
+
+  it("disables role create and role detail edit/assign buttons with Java's localized reason when management permission is refused", async () => {
+    const reason = "需要「角色管理」的更改权限。";
+    const list = await mountRolesListPanel({ createUnavailableReason: reason });
+    await vi.waitFor(() => {
+      const createBtn = list.element.querySelector<HTMLButtonElement>('[data-test="create-role-btn"]');
+      expect(createBtn?.disabled).toBe(true);
+      expect(createBtn?.title).toBe(reason);
+    }, { timeout: 5000 });
+
+    const detail = await mountRoleDetailPanel({ saveUnavailableReason: reason });
+    await vi.waitFor(() => {
+      const editBtn = detail.element.querySelector<HTMLButtonElement>('[data-test="edit-meta-btn"]');
+      const addPoliciesBtn = detail.element.querySelector<HTMLButtonElement>('[data-test="add-policies-btn"]');
+      const removePolicyBtn = detail.element.querySelector<HTMLButtonElement>('[data-test="remove-policy-btn"]');
+      expect(editBtn?.disabled).toBe(true);
+      expect(editBtn?.title).toBe(reason);
+      expect(addPoliciesBtn?.disabled).toBe(true);
+      expect(addPoliciesBtn?.title).toBe(reason);
+      expect(removePolicyBtn?.disabled).toBe(true);
+      expect(removePolicyBtn?.title).toBe(reason);
+    }, { timeout: 5000 });
   }, 20_000);
 });

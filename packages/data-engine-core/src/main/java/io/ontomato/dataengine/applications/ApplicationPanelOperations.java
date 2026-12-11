@@ -202,6 +202,8 @@ public final class ApplicationPanelOperations {
             body.remove("id");
             var badAgents = defaultAgentErrors(body);
             if (!badAgents.isEmpty()) return completed(defaultAgentRefusal(badAgents));
+            var pathErrors = new ApplicationCatalogueForm(locale).entriesPathErrors(id, JSON.convertValue(body, JSONObject.class));
+            if (!pathErrors.isEmpty()) return completed(fieldRefusal(pathErrors));
             return prepareRegistration(catalog, user, id, true, body);
         }
 
@@ -221,6 +223,8 @@ public final class ApplicationPanelOperations {
             else entries.set(index, updated);
             var badAgents = defaultAgentErrors(body);
             if (!badAgents.isEmpty()) return completed(defaultAgentRefusal(badAgents));
+            var pathErrors = new ApplicationCatalogueForm(locale).singleEntryPathErrors(id, JSON.convertValue(updated, JSONObject.class));
+            if (!pathErrors.isEmpty()) return completed(fieldRefusal(pathErrors));
             return prepareRegistration(catalog, user, id, false, body);
         } else {
             boolean entries = submitted == null ? values.has("panelUses") : containsField(submitted, ENTRY_FIELDS);
@@ -237,10 +241,12 @@ public final class ApplicationPanelOperations {
                 }
                 var badAgents = defaultAgentErrors(body);
                 if (!badAgents.isEmpty()) return completed(defaultAgentRefusal(badAgents));
+                var pathErrors = new ApplicationCatalogueForm(locale).entriesPathErrors(id, JSON.convertValue(body, JSONObject.class));
+                if (!pathErrors.isEmpty()) return completed(fieldRefusal(pathErrors));
                 return prepareRegistration(catalog, user, id, false, body);
             } else {
                 var errors = ApplicationCatalogueForm.identityErrors(JSON.convertValue(body, JSONObject.class));
-                if (!errors.isEmpty()) return completed(refusal("INVALID_REQUEST", errors.getFirst().get("message").asText()).fluentPut("errors", errors));
+                if (!errors.isEmpty()) return completed(fieldRefusal(errors));
                 catalog.updateIdentity(id, JSON.treeToValue(body, IdentityUpdate.class), user);
             }
         }
@@ -254,6 +260,10 @@ public final class ApplicationPanelOperations {
             return completed(invalid(locale, "", "invalid_object"));
         if (!"addEntry".equals(operation) && !call.input().path("entryId").isTextual())
             return completed(invalid(locale, "", "invalid_format"));
+        if (!"deleteEntry".equals(operation)) {
+            var pathErrors = new ApplicationCatalogueForm(locale).entryInputPathErrors(id, JSON.convertValue(call.input().get("entry"), JSONObject.class));
+            if (!pathErrors.isEmpty()) return completed(fieldRefusal(pathErrors));
+        }
         var body = current(catalog, user, locale, call.target(), "entries");
         var entries = array(body, "panelUses");
         var index = "addEntry".equals(operation) ? -1 : entryIndex(entries, call.input().path("entryId").asText());
@@ -362,6 +372,10 @@ public final class ApplicationPanelOperations {
 
     private static JSONObject defaultAgentRefusal(List<ObjectNode> errors) {
         return refusal("APPLICATION_ENTRY_INVALID", errors.getFirst().get("message").asText()).fluentPut("errors", errors);
+    }
+
+    private static JSONObject fieldRefusal(List<ObjectNode> errors) {
+        return refusal("INVALID_REQUEST", errors.getFirst().get("message").asText()).fluentPut("errors", errors);
     }
 
     private static String openingAccess(Locale locale, JSONObject access) {

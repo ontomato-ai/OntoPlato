@@ -1,34 +1,44 @@
+import type { PlatformErrorBody } from "@ontomato/contracts/error-body";
 import type { HttpErrorResponse } from "@ontomato/contracts/http";
 import type { Response } from "express";
 import { toErrorMessage } from "./errors";
+import { normalizeErrorBody } from "./error-normalizer";
+
+export interface SendProblemOptions {
+  fallbackError?: string;
+  details?: unknown;
+}
+
+/** Writes one unified Workbench HTTP error envelope carrying the normalized `problem` contract. */
+export function sendProblem(
+  res: Response,
+  status: number,
+  problem: PlatformErrorBody,
+  options: SendProblemOptions = {},
+): void {
+  const body: HttpErrorResponse = {
+    success: false,
+    error: problem.message ?? options.fallbackError ?? problem.detail ?? problem.code,
+    code: problem.code,
+    ...(problem.params ? { params: problem.params } : {}),
+    ...(problem.correlationId ? { correlationId: problem.correlationId } : {}),
+    ...(problem.detail ? { detail: problem.detail } : {}),
+    problem,
+  };
+
+  if (options.details && typeof options.details === "object") {
+    body.details = options.details;
+  }
+
+  res.status(status).json(body);
+}
 
 export function sendError(res: Response, error: unknown, status?: number) {
   const providedStatus = (error as { status?: unknown } | null)?.status;
   const fallbackStatus = typeof providedStatus === "number" ? providedStatus : 500;
   const finalStatus = status ?? fallbackStatus;
   const message = toErrorMessage(error);
-  const body: HttpErrorResponse = { success: false, error: message };
-  const explicitCode = (error as { code?: unknown } | null)?.code;
-
-  if (typeof explicitCode === "string") {
-    body.code = explicitCode;
-  } else if (finalStatus >= 400 && finalStatus < 500) {
-    body.code =
-      finalStatus === 401
-        ? "UNAUTHORIZED"
-        : finalStatus === 403
-          ? "FORBIDDEN"
-          : finalStatus === 404
-            ? "NOT_FOUND"
-            : finalStatus === 422
-              ? "VALIDATION_ERROR"
-              : "BAD_REQUEST";
-  }
-
+  const problem = normalizeErrorBody(error, { status: finalStatus, source: "workbench" });
   const details = (error as { details?: unknown } | null)?.details;
-  if (details && typeof details === "object") {
-    body.details = details;
-  }
-
-  res.status(finalStatus).json(body);
+  sendProblem(res, finalStatus, problem, { fallbackError: message, details });
 }

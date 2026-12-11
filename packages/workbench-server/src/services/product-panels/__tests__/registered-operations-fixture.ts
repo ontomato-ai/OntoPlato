@@ -25,3 +25,10 @@ export function registeredRecordWrite(id: string) {
     throw new Error(`Expected a single record write for ${id}`);
   return handler;
 }
+
+/** Owner management decisions for fixtures that exercise other parts of the Java read batch. */
+export function allowManagementRead(call?: { type: string; parameters: Record<string, unknown> }) {
+  if (call?.type !== "internal:ManagementOperation") return undefined;
+  const operationIds = call.parameters.operationIds as string[];
+  return { status: "ready" as const, payload: Object.fromEntries(operationIds.map(id => [id, { allowed: true }])) };
+}

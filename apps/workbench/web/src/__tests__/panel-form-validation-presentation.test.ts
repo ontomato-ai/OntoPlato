@@ -425,4 +425,46 @@ describe("ObjectForm validation presentation rules", () => {
     // Now /code is visible on screen -> footer count disappears.
     expect(element.querySelector(".sdk-owner-form-refusal-count")).toBeNull();
   });
+
+  it("hides all initial owner validation errors on untouched fields of a create form until touched or submitted", async () => {
+    const fields: PanelFormField[] = [
+      { path: "/name", label: "Name", required: true, readOnly: false, valueSchema: { type: "string" }, control: { kind: "text" } },
+      { path: "/parentId", label: "Parent", required: false, readOnly: false, valueSchema: { type: "string" }, control: { kind: "text" } },
+    ];
+    const { element } = mountForm({
+      mode: "create",
+      fields,
+      values: { name: "", parentId: "" },
+      describe: () => ({
+        fields,
+        values: { name: "", parentId: "" },
+        errors: [
+          { field: "/name", code: "required", message: "Name is required." },
+          { field: "/parentId", code: "invalid_option", message: "Select a valid parent." },
+        ],
+        save: { method: "POST", path: "/functions", bodySchema: {} },
+      }),
+      onSave: () => ({
+        refuse: {
+          message: "Please fix errors.",
+          fields: { "/name": "Name is required." },
+        },
+      }),
+    });
+
+    await vi.waitFor(() => expect(element.querySelector('[data-field="/name"] input')).not.toBeNull());
+    await nextTick();
+
+    // Neither required nor non-required errors appear on an untouched create form before submit.
+    expect(element.querySelector('[data-field="/name"] .el-form-item__error')).toBeNull();
+    expect(element.querySelector('[data-field="/parentId"] .el-form-item__error')).toBeNull();
+
+    // Submitting reveals the errors immediately.
+    const createBtn = [...element.querySelectorAll<HTMLButtonElement>(".sdk-owner-form-actions button")]
+      .find((btn) => btn.textContent?.trim() === "Create")!;
+    createBtn.click();
+    await vi.waitFor(() => {
+      expect(element.querySelector('[data-field="/name"] .el-form-item__error')?.textContent).toContain("Name is required.");
+    });
+  });
 });

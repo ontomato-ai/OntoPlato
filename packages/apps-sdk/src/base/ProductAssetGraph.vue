@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElButton } from "element-plus/es/components/button/index";
 import { ElTooltip } from "element-plus/es/components/tooltip/index";
@@ -232,14 +232,90 @@ function fitAtReadableScale(): void {
   scaleToFit(READABLE_MIN_SCALE);
 }
 
+let gestureBaseScale = 1;
+function onCanvasWheel(event: WheelEvent): void {
+  if (!event.ctrlKey && !event.metaKey) return;
+  // Isolate trackpad pinch / ctrl+wheel zoom to the graph canvas so the surrounding dialog and page never zoom.
+  event.preventDefault();
+  event.stopPropagation();
+  const el = canvasEl.value;
+  if (!el || event.deltaY === 0) return;
+  const prevScale = scale.value;
+  const factor = Math.exp(-event.deltaY * 0.01);
+  const nextScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prevScale * factor));
+  if (nextScale === prevScale) return;
+  const rect = el.getBoundingClientRect();
+  const pointerX = event.clientX - rect.left;
+  const pointerY = event.clientY - rect.top;
+  const ratio = nextScale / prevScale;
+  const nextScrollLeft = (el.scrollLeft + pointerX) * ratio - pointerX;
+  const nextScrollTop = (el.scrollTop + pointerY) * ratio - pointerY;
+  scale.value = nextScale;
+  void nextTick(() => {
+    if (canvasEl.value === el) {
+      el.scrollLeft = Math.max(0, nextScrollLeft);
+      el.scrollTop = Math.max(0, nextScrollTop);
+    }
+  });
+}
+
+function onCanvasGestureStart(event: Event): void {
+  event.preventDefault();
+  event.stopPropagation();
+  gestureBaseScale = scale.value;
+}
+
+function onCanvasGestureChange(event: Event): void {
+  event.preventDefault();
+  event.stopPropagation();
+  const gestureScale = (event as Event & { scale?: number }).scale;
+  if (typeof gestureScale !== "number" || !Number.isFinite(gestureScale) || gestureScale <= 0) return;
+  scale.value = Math.max(MIN_SCALE, Math.min(MAX_SCALE, gestureBaseScale * gestureScale));
+}
+
+function onCanvasGestureEnd(event: Event): void {
+  event.preventDefault();
+  event.stopPropagation();
+}
+
+let boundZoomEl: HTMLElement | null = null;
+function detachCanvasZoomListeners(): void {
+  if (!boundZoomEl) return;
+  boundZoomEl.removeEventListener("wheel", onCanvasWheel);
+  boundZoomEl.removeEventListener("gesturestart", onCanvasGestureStart);
+  boundZoomEl.removeEventListener("gesturechange", onCanvasGestureChange);
+  boundZoomEl.removeEventListener("gestureend", onCanvasGestureEnd);
+  boundZoomEl = null;
+}
+
+function attachCanvasZoomListeners(el: HTMLElement | null): void {
+  if (boundZoomEl === el) return;
+  detachCanvasZoomListeners();
+  if (!el) return;
+  el.addEventListener("wheel", onCanvasWheel, { passive: false });
+  el.addEventListener("gesturestart", onCanvasGestureStart, { passive: false });
+  el.addEventListener("gesturechange", onCanvasGestureChange, { passive: false });
+  el.addEventListener("gestureend", onCanvasGestureEnd, { passive: false });
+  boundZoomEl = el;
+}
+
 let resizeObserver: ResizeObserver | undefined;
 onMounted(() => {
+  attachCanvasZoomListeners(canvasEl.value);
   if (props.expanded && canvasEl.value && typeof ResizeObserver !== "undefined") {
     resizeObserver = new ResizeObserver(fitAtReadableScale);
     resizeObserver.observe(canvasEl.value);
     fitAtReadableScale();
   }
 });
+
+watch(
+  canvasEl,
+  (el) => {
+    attachCanvasZoomListeners(el);
+  },
+  { immediate: true, flush: "post" },
+);
 
 watch(
   () => [props.expanded, canvasEl.value, layout.value?.width, layout.value?.height] as const,
@@ -253,7 +329,10 @@ watch(
   },
 );
 
-onBeforeUnmount(() => resizeObserver?.disconnect());
+onBeforeUnmount(() => {
+  detachCanvasZoomListeners();
+  resizeObserver?.disconnect();
+});
 
 function isRelatedEdge(edge: ProductAssetGraphEdge): boolean {
   return focusedNode.value !== null && (edge.source === focusedNode.value || edge.target === focusedNode.value);
@@ -591,6 +670,7 @@ defineExpose({ fit, zoomIn, zoomOut, actualSize, scale });
   max-height: 480px;
   padding: var(--spacing-sm);
   overscroll-behavior: contain;
+  touch-action: pan-x pan-y;
 }
 
 .sdk-product-asset-graph.is-expanded {

@@ -6,6 +6,7 @@ import { prepareTemplateComponents } from "@ontomato/panel-runtime/core/template
 import { SdkButton } from "../../../../../packages/apps-sdk/src/ui/SdkButton";
 import { SdkDialog } from "../../../../../packages/apps-sdk/src/ui/SdkDialog";
 import { SdkDrawer } from "../../../../../packages/apps-sdk/src/ui/SdkDrawer";
+import { SdkFormItem } from "../../../../../packages/apps-sdk/src/ui/SdkFormItem";
 
 const EmptyRoot = { render: () => h("div") };
 
@@ -14,7 +15,7 @@ afterEach(() => {
 });
 
 it("registers <sdk-*> primitives and v-sdk-* directives directly without registering legacy <el-*> or v-loading", async () => {
-  const template = `<div v-sdk-loading="false"><sdk-tag>Tag</sdk-tag><sdk-button type="primary">Save</sdk-button><sdk-dialog :model-value="false"></sdk-dialog><sdk-drawer :model-value="false"></sdk-drawer></div>`;
+  const template = `<div v-sdk-loading="false"><sdk-tag>Tag</sdk-tag><sdk-button type="primary">Save</sdk-button><sdk-form-item label="Name"><sdk-input /></sdk-form-item><sdk-dialog :model-value="false"></sdk-dialog><sdk-drawer :model-value="false"></sdk-drawer></div>`;
   const install = await prepareTemplateComponents(template, {});
   const app = createApp(EmptyRoot);
   install(app);
@@ -29,12 +30,15 @@ it("registers <sdk-*> primitives and v-sdk-* directives directly without registe
   expect((app.component("SdkDialog") as { name?: string })?.name).toBe("SdkDialog");
   expect(app.component("SdkDrawer")).toBe(SdkDrawer);
   expect((app.component("SdkDrawer") as { name?: string })?.name).toBe("SdkDrawer");
+  expect(app.component("SdkFormItem")).toBe(SdkFormItem);
+  expect((app.component("SdkFormItem") as { name?: string })?.name).toBe("SdkFormItem");
 
   // Legacy Element Plus component names are not registered.
   expect(app.component("ElTag")).toBeUndefined();
   expect(app.component("ElButton")).toBeUndefined();
   expect(app.component("ElDialog")).toBeUndefined();
   expect(app.component("ElDrawer")).toBeUndefined();
+  expect(app.component("ElFormItem")).toBeUndefined();
 
   // Only v-sdk-loading is registered; v-loading and $loading are absent.
   expect(app.directive("sdk-loading")).toBeTruthy();

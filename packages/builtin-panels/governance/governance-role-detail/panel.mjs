@@ -46,9 +46,17 @@ function operationDescriptor(handle, name) {
   return handle.state.value.status === "ready" ? (handle.state.value.value?.[name] ?? null) : null;
 }
 
-function isOperationAvailable(handle, name) {
+function isOperationVisible(handle, name) {
   const desc = operationDescriptor(handle, name);
-  return Boolean(desc && !desc.unavailable);
+  if (!desc) return false;
+  return !desc.unavailable || desc.unavailable.code === "MANAGEMENT_FORBIDDEN";
+}
+
+function operationUnavailableReason(handle, name) {
+  const unavailable = operationDescriptor(handle, name)?.unavailable;
+  return unavailable?.code === "MANAGEMENT_FORBIDDEN" && typeof unavailable.reason === "string"
+    ? unavailable.reason.trim()
+    : "";
 }
 
 await mountPanel({
@@ -119,16 +127,25 @@ await mountPanel({
       { flush: "sync" },
     );
 
+    const editMetaOp = usePanelOperation("editMetaForm", "save", { entry: false });
     const addPoliciesOp = usePanelOperation("roleAssignments", "addPolicies", { entry: false });
     const removePoliciesOp = usePanelOperation("roleAssignments", "removePolicies", { entry: false });
     const addMembersOp = usePanelOperation("roleAssignments", "addMembers", { entry: false });
     const removeMembersOp = usePanelOperation("roleAssignments", "removeMembers", { entry: false });
 
-    const canAddPolicies = computed(() => isOperationAvailable(addPoliciesOp, "addPolicies"));
-    const canRemovePolicies = computed(() => isOperationAvailable(removePoliciesOp, "removePolicies"));
-    const canAddMembers = computed(() => isOperationAvailable(addMembersOp, "addMembers"));
-    const canRemoveMembers = computed(() => isOperationAvailable(removeMembersOp, "removeMembers"));
-    const canEditMeta = computed(() => canAddPolicies.value || canAddMembers.value);
+    const canAddPolicies = computed(() => isOperationVisible(addPoliciesOp, "addPolicies"));
+    const canRemovePolicies = computed(() => isOperationVisible(removePoliciesOp, "removePolicies"));
+    const canAddMembers = computed(() => isOperationVisible(addMembersOp, "addMembers"));
+    const canRemoveMembers = computed(() => isOperationVisible(removeMembersOp, "removeMembers"));
+    const canEditMeta = computed(
+      () => (canAddPolicies.value || canAddMembers.value) && isOperationVisible(editMetaOp, "save"),
+    );
+
+    const editMetaUnavailableReason = computed(() => operationUnavailableReason(editMetaOp, "save"));
+    const addPoliciesUnavailableReason = computed(() => operationUnavailableReason(addPoliciesOp, "addPolicies"));
+    const removePoliciesUnavailableReason = computed(() => operationUnavailableReason(removePoliciesOp, "removePolicies"));
+    const addMembersUnavailableReason = computed(() => operationUnavailableReason(addMembersOp, "addMembers"));
+    const removeMembersUnavailableReason = computed(() => operationUnavailableReason(removeMembersOp, "removeMembers"));
 
     const moreActionsOpen = ref(false);
     function closeMoreActions() {
@@ -158,6 +175,7 @@ await mountPanel({
     );
 
     function openEditMeta() {
+      if (editMetaUnavailableReason.value) return;
       instance.state.set("editingMeta", true);
     }
 
@@ -206,6 +224,7 @@ await mountPanel({
     const removingPolicyId = ref("");
 
     function openAddPolicies() {
+      if (addPoliciesUnavailableReason.value) return;
       instance.state.setState({ addingPolicies: true, pickedPolicies: [] });
     }
 
@@ -222,7 +241,7 @@ await mountPanel({
     }
 
     async function removeSinglePolicy(row) {
-      if (!row?.primaryKey || removingPolicyId.value) return;
+      if (!row?.primaryKey || removingPolicyId.value || removePoliciesUnavailableReason.value) return;
       removingPolicyId.value = row.primaryKey;
       try {
         const answer = await removePoliciesOp.run({ policyIds: [row.primaryKey] });
@@ -240,6 +259,7 @@ await mountPanel({
     const removingMemberId = ref("");
 
     function openAddMembers() {
+      if (addMembersUnavailableReason.value) return;
       instance.state.setState({ addingMembers: true, pickedMembers: [] });
     }
 
@@ -256,7 +276,7 @@ await mountPanel({
     }
 
     async function removeSingleMember(row) {
-      if (!row?.primaryKey || removingMemberId.value) return;
+      if (!row?.primaryKey || removingMemberId.value || removeMembersUnavailableReason.value) return;
       removingMemberId.value = row.primaryKey;
       try {
         const answer = await removeMembersOp.run({ userIds: [row.primaryKey] });
@@ -290,6 +310,11 @@ await mountPanel({
       canRemovePolicies,
       canAddMembers,
       canRemoveMembers,
+      editMetaUnavailableReason,
+      addPoliciesUnavailableReason,
+      removePoliciesUnavailableReason,
+      addMembersUnavailableReason,
+      removeMembersUnavailableReason,
       moreActionsOpen,
       closeMoreActions,
       requestGoBack,

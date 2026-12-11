@@ -588,7 +588,6 @@ await mountPanel({
     function onDetailPanelCleared(outcome) {
       if (outcome?.kind !== "success") return;
       configureDialog.value = false;
-      notify({ kind: "success", text: t("db.clearedNotice") });
     }
 
     function openPanelsDirectory() {

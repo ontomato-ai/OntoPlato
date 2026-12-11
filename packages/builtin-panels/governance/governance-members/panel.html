@@ -107,23 +107,60 @@
     <page-header :title="t('panel.title')" :description="t('panel.description')">
       <template #actions>
         <div class="members-header-actions">
-          <sdk-button @click="openAddMember">
-            <svg class="members-btn-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-              <circle cx="9" cy="7" r="4" />
-              <line x1="19" x2="19" y1="8" y2="14" />
-              <line x1="22" x2="16" y1="11" y2="11" />
-            </svg>
-            <span>{{ t('action.addExisting') }}</span>
-          </sdk-button>
-          <sdk-button type="primary" icon="plus" @click="startCreate">{{ t('action.create') }}</sdk-button>
+          <sdk-tooltip
+            :disabled="!addMemberUnavailableReason"
+            :content="addMemberUnavailableReason"
+            placement="bottom"
+          >
+            <span class="members-toolbar-action-wrap">
+              <sdk-button
+                :disabled="Boolean(addMemberUnavailableReason)"
+                :title="addMemberUnavailableReason || undefined"
+                data-test="add-existing-member-btn"
+                @click="openAddMember"
+              >
+                <svg class="members-btn-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                  <circle cx="9" cy="7" r="4" />
+                  <line x1="19" x2="19" y1="8" y2="14" />
+                  <line x1="22" x2="16" y1="11" y2="11" />
+                </svg>
+                <span>{{ t('action.addExisting') }}</span>
+              </sdk-button>
+            </span>
+          </sdk-tooltip>
+          <sdk-tooltip
+            :disabled="!createUserUnavailableReason"
+            :content="createUserUnavailableReason"
+            placement="bottom"
+          >
+            <span class="members-toolbar-action-wrap">
+              <sdk-button
+                type="primary"
+                icon="plus"
+                :disabled="Boolean(createUserUnavailableReason)"
+                :title="createUserUnavailableReason || undefined"
+                data-test="create-member-btn"
+                @click="startCreate"
+              >
+                {{ t('action.create') }}
+              </sdk-button>
+            </span>
+          </sdk-tooltip>
         </div>
       </template>
     </page-header>
 
     <div class="members-body sdk-table-page-body">
       <div class="members-catalog sdk-table-page-slot">
-        <projection class="sdk-table-page-slot" slot="list" @choose="openDetail" @row-action="onRowAction" @navigate="onListNavigate">
+        <projection
+          class="sdk-table-page-slot"
+          slot="list"
+          :values="{ localRowActionAvailability: listRowActionAvailability }"
+          @choose="openDetail"
+          @row-action="onRowAction"
+          @navigate="onListNavigate"
+        >
           <template #filters>
             <div class="members-toolbar">
               <sdk-input
@@ -191,7 +228,7 @@
           <sdk-button :disabled="Boolean(createDraft?.saving)" @click="requestCloseCreate">{{ t('action.cancel') }}</sdk-button>
           <sdk-button
             type="primary"
-            :disabled="!createDraft?.canSave"
+            :disabled="Boolean(createUserUnavailableReason) || !createDraft?.canSave"
             :loading="Boolean(createDraft?.saving)"
             @click="saveCreate"
           >
@@ -311,7 +348,7 @@
       <template #footer>
         <div class="members-dialog-footer">
           <sdk-button :disabled="Boolean(assignRolesDraft?.saving)" @click="requestCloseAssignRoles">{{ t('action.cancel') }}</sdk-button>
-          <sdk-button type="primary" :disabled="!assignRolesDraft?.canSave" :loading="Boolean(assignRolesDraft?.saving)" @click="saveAssignRoles">
+          <sdk-button type="primary" :disabled="Boolean(assignRolesUnavailableReason) || !assignRolesDraft?.canSave" :loading="Boolean(assignRolesDraft?.saving)" @click="saveAssignRoles">
             {{ t('action.save') }}
           </sdk-button>
         </div>

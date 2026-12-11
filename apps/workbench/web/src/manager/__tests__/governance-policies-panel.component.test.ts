@@ -665,6 +665,7 @@ afterEach(() => {
 
 async function mountCatalogPanel(options?: {
   confirmLeaveUnsaved?: () => Promise<boolean>;
+  createUnavailableReason?: string;
 }) {
   const { manifest, projections } = buildExpandedPanel(policiesPanelSource as never);
   const policies = makeInitialPolicies();
@@ -832,6 +833,9 @@ async function mountCatalogPanel(options?: {
                 target: { source: "draft", slot },
                 inputSchema: { type: "object", properties: {} },
                 resultSchema: { type: "object" },
+                ...(options?.createUnavailableReason
+                  ? { unavailable: { code: "MANAGEMENT_FORBIDDEN", reason: options.createUnavailableReason } }
+                  : {}),
               },
             } as never,
           };
@@ -924,6 +928,7 @@ async function mountDetailPanel(options: {
     }>;
   } | null;
   confirmLeaveUnsaved?: () => Promise<boolean>;
+  saveUnavailableReason?: string;
 }) {
   const { manifest, projections } = buildExpandedPanel(policyDetailPanelSource as never);
   const policy = structuredClone(options.policy);
@@ -1160,6 +1165,9 @@ async function mountDetailPanel(options: {
                 target: { source: "draft", slot },
                 inputSchema: { type: "object", properties: {} },
                 resultSchema: { type: "object" },
+                ...(options?.saveUnavailableReason
+                  ? { unavailable: { code: "MANAGEMENT_FORBIDDEN", reason: options.saveUnavailableReason } }
+                  : {}),
               },
             } as never,
           };
@@ -1923,5 +1931,34 @@ describe("governance-policy-detail panel component", () => {
 
     expect(navigateBackMock).toHaveBeenCalledWith("/permissions/policies", navigateMock);
     expect(navigateMock).not.toHaveBeenCalled();
+  });
+
+  it("disables policy create and policy detail edit controls with Java's localized reason when save is unavailable", async () => {
+    const reason = "需要「权限策略管理」的更改权限。";
+    const catalog = await mountCatalogPanel({ createUnavailableReason: reason });
+    await vi.waitFor(() => {
+      const createBtn = catalog.element.querySelector<HTMLButtonElement>('[data-test="create-policy-btn"]');
+      expect(createBtn?.disabled).toBe(true);
+      expect(createBtn?.title).toBe(reason);
+    }, { timeout: 5000 });
+
+    const detail = await mountDetailPanel({
+      policy: makeInitialPolicies()[0]!,
+      saveUnavailableReason: reason,
+    });
+    await vi.waitFor(() => {
+      const readOnlyBtn = detail.element.querySelector<HTMLButtonElement>('[data-action="management-all-readonly"]');
+      const clearBtn = detail.element.querySelector<HTMLButtonElement>('[data-action="management-clear"]');
+      expect(readOnlyBtn?.disabled).toBe(true);
+      expect(readOnlyBtn?.title).toBe(reason);
+      expect(clearBtn?.disabled).toBe(true);
+      expect(clearBtn?.title).toBe(reason);
+    }, { timeout: 5000 });
+    detail.element.querySelector<HTMLButtonElement>('[data-action="more-actions"]')!.click();
+    await vi.waitFor(() => {
+      const editBasicBtn = document.body.querySelector<HTMLButtonElement>('[data-action="edit-basic"]');
+      expect(editBasicBtn?.disabled).toBe(true);
+      expect(editBasicBtn?.title).toBe(reason);
+    }, { timeout: 5000 });
   });
 });

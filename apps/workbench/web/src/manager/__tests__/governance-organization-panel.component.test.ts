@@ -414,7 +414,15 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-async function mountOrganizationPanel(options?: { confirmLeaveUnsaved?: () => Promise<boolean> }) {
+async function mountOrganizationPanel(options?: {
+  confirmLeaveUnsaved?: () => Promise<boolean>;
+  unavailable?: {
+    unitSave?: string;
+    addMember?: string;
+    positionSave?: string;
+    grantSave?: string;
+  };
+}) {
   const { manifest, projections } = buildExpandedPanel();
   /** The owner's units: a header delete removes one, as the owner reports it removed. */
   const units = [...ORG_UNITS];
@@ -584,16 +592,24 @@ async function mountOrganizationPanel(options?: { confirmLeaveUnsaved?: () => Pr
                 target: { source: "input", input: "target" },
                 inputSchema: { type: "object", properties: { userId: { type: "string" } }, required: ["userId"] },
                 resultSchema: { type: "object" },
+                ...(options?.unavailable?.addMember
+                  ? { unavailable: { code: "MANAGEMENT_FORBIDDEN", reason: options.unavailable.addMember } }
+                  : {}),
               },
             } as never,
           };
         }
-        if (slot.endsWith("Form")) {
+        if (slot.endsWith("Form") || slot === "grantAccess") {
           const objType = slot.includes("Position")
             ? "platform:OrgPosition"
             : slot.includes("grant")
               ? "platform:OrgGrant"
               : "platform:OrgUnit";
+          const reason = objType === "platform:OrgPosition"
+            ? options?.unavailable?.positionSave
+            : objType === "platform:OrgGrant"
+              ? options?.unavailable?.grantSave
+              : options?.unavailable?.unitSave;
           return {
             status: "ready",
             value: {
@@ -606,6 +622,7 @@ async function mountOrganizationPanel(options?: { confirmLeaveUnsaved?: () => Pr
                 target: { source: "draft", slot },
                 inputSchema: { type: "object", properties: {} },
                 resultSchema: { type: "object" },
+                ...(reason ? { unavailable: { code: "MANAGEMENT_FORBIDDEN", reason } } : {}),
               },
             } as never,
           };
@@ -1061,5 +1078,60 @@ describe("治理层「组织架构」内置面板渲染与交互", () => {
       expect(selectedKey()).toBe("org-rd");
     }, { timeout: 5000 });
     expect(navigateMock).not.toHaveBeenCalled();
+  });
+
+  it("无组织管理更改权限时，组织/成员/岗位/授权入口均置灰并展示 Java 返回的拒绝原因", async () => {
+    const unitReason = "需要「组织架构」的更改权限以编辑组织。";
+    const memberReason = "需要「组织架构」的更改权限以添加成员。";
+    const positionReason = "需要「组织架构」的更改权限以管理岗位。";
+    const grantReason = "需要「组织架构」的更改权限以编辑授权。";
+
+    const { element, mounted } = await mountOrganizationPanel({
+      unavailable: {
+        unitSave: unitReason,
+        addMember: memberReason,
+        positionSave: positionReason,
+        grantSave: grantReason,
+      },
+    });
+
+    mounted.instance.state.set("selectedOrg", { className: "platform:OrgUnit", primaryKey: "org-rd" });
+    await vi.waitFor(async () => {
+      await flushPromises();
+      const createOrgBtn = element.querySelector<HTMLButtonElement>('[data-test="create-org-btn"]');
+      const editOrgBtn = element.querySelector<HTMLButtonElement>('[data-test="edit-org-btn"]');
+      const addMemberBtn = element.querySelector<HTMLButtonElement>('[data-test="add-org-member-btn"]');
+      const posChipBtn = element.querySelector<HTMLButtonElement>(".org-position-btn");
+      expect(createOrgBtn?.disabled).toBe(true);
+      expect(createOrgBtn?.title).toBe(unitReason);
+      expect(editOrgBtn?.disabled).toBe(true);
+      expect(editOrgBtn?.title).toBe(unitReason);
+      expect(addMemberBtn?.disabled).toBe(true);
+      expect(addMemberBtn?.title).toBe(memberReason);
+      expect(posChipBtn?.disabled).toBe(true);
+      expect(posChipBtn?.title).toBe(positionReason);
+    }, { timeout: 5000 });
+
+    mounted.instance.state.set("tab", "positions");
+    await vi.waitFor(async () => {
+      await flushPromises();
+      const createPosBtn = element.querySelector<HTMLButtonElement>('[data-test="create-position-btn"]');
+      const editPosBtn = element.querySelector<HTMLButtonElement>('[data-local-action="editPosition"]');
+      const setPermBtn = element.querySelector<HTMLButtonElement>('[data-local-action="setPermissions"]');
+      expect(createPosBtn?.disabled).toBe(true);
+      expect(createPosBtn?.title).toBe(positionReason);
+      expect(editPosBtn?.disabled).toBe(true);
+      expect(editPosBtn?.closest(".sdk-unavailable-trigger")?.getAttribute("aria-label")).toContain(positionReason);
+      expect(setPermBtn?.disabled).toBe(true);
+      expect(setPermBtn?.closest(".sdk-unavailable-trigger")?.getAttribute("aria-label")).toContain(grantReason);
+    }, { timeout: 5000 });
+
+    mounted.instance.state.set("tab", "grants");
+    await vi.waitFor(async () => {
+      await flushPromises();
+      const editGrantBtn = element.querySelector<HTMLButtonElement>('[data-local-action="editGrant"]');
+      expect(editGrantBtn?.disabled).toBe(true);
+      expect(editGrantBtn?.closest(".sdk-unavailable-trigger")?.getAttribute("aria-label")).toContain(grantReason);
+    }, { timeout: 5000 });
   });
 });

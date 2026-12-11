@@ -33,7 +33,8 @@ export { ElDivider as SdkDivider } from "element-plus/es/components/divider/inde
 export { SdkDrawer } from "../ui/SdkDrawer";
 export { ElDropdown as SdkDropdown, ElDropdownItem as SdkDropdownItem, ElDropdownMenu as SdkDropdownMenu } from "element-plus/es/components/dropdown/index";
 export { ElEmpty as SdkEmpty } from "element-plus/es/components/empty/index";
-export { ElForm as SdkForm, ElFormItem as SdkFormItem } from "element-plus/es/components/form/index";
+export { ElForm as SdkForm } from "element-plus/es/components/form/index";
+export { SdkFormItem } from "../ui/SdkFormItem";
 export { ElIcon as SdkIcon } from "element-plus/es/components/icon/index";
 export { ElImage as SdkImage } from "element-plus/es/components/image/index";
 export { ElImageViewer as SdkImageViewer } from "element-plus/es/components/image-viewer/index";

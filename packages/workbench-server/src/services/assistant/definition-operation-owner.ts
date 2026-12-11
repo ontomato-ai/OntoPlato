@@ -32,10 +32,11 @@ const inputSchema = panelFormSaveInputSchema.omit({ revision: true }).strict();
 const emptyResultSchema = z.object({}).strict();
 function draftInput(input: Record<string, unknown>, target: PanelOperationTarget) {
   const { values, submittedFields } = inputSchema.parse(input);
-  if (target.kind === "draft") return parseAgentDefinitionForm(values);
+  // Leave business validation to saveDefinition so field-level errors are localized with the caller's locale.
+  if (target.kind === "draft") return values;
   const system = systemFormValues.safeParse(values);
   if (system.success) return { modelSelection: system.data.modelSelection };
-  if (submittedFields === undefined) return parseAgentDefinitionUpdateForm(values);
+  if (submittedFields === undefined) return values;
   if (submittedFields.some(field => field === "/skills" || field.startsWith("/skills/"))) return values;
   const { skills: _skills, ...otherValues } = values;
   return otherValues;

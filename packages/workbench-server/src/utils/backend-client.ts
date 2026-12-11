@@ -1,28 +1,36 @@
 import { Agent } from "undici";
+import type { PlatformErrorBody } from "@ontomato/contracts/error-body";
 import { logHeaders } from "@ontomato/service-logging";
 import { createLogger } from "../logging/logger";
 import { getLocale, tApp } from "../i18n";
+import { normalizeErrorBody } from "./error-normalizer";
 import { HttpError } from "./errors";
 
 const logger = createLogger("backend-client");
 // Disables the underlying headers/body timeouts; ordinary requests and SSE are each controlled by their own AbortSignal.
 export const backendDispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
 
-function backendFailure(detail: string): { message?: string; code?: string } {
+function normalizeBackendDetail(status: number, detail: string, headers?: Headers): PlatformErrorBody | undefined {
+  const trimmed = detail.trim();
+  if (!trimmed.startsWith("{")) return undefined;
   try {
-    const parsed = JSON.parse(detail);
-    const error = parsed?.error && typeof parsed.error === "object" ? parsed.error : parsed;
-    return {
-      message: typeof error?.message === "string" && error.message.trim() ? error.message : undefined,
-      code: typeof error?.code === "string" ? error.code : undefined,
-    };
+    const parsed: unknown = JSON.parse(trimmed);
+    const correlationId = headers?.get("x-correlation-id") ?? headers?.get("x-request-id") ?? undefined;
+    return normalizeErrorBody(parsed, { status, source: "java", correlationId });
   } catch {
-    return {};
+    return undefined;
   }
+}
+
+function backendErrorMessage(problem: PlatformErrorBody | undefined, fallback: string): string {
+  if (problem?.message) return problem.message;
+  if (problem?.detail && !problem.detail.startsWith("{")) return problem.detail;
+  return fallback;
 }
 
 export class AuthFailedError extends HttpError {
   readonly detail: string;
+  readonly problem?: PlatformErrorBody;
   constructor(
     message: string,
     status = 401,
@@ -30,25 +38,28 @@ export class AuthFailedError extends HttpError {
     readonly headers?: Headers,
     detailLimit = detail.length,
   ) {
-    const failure = backendFailure(detail);
-    super(status, failure.message ?? message, failure.code ?? "UNAUTHORIZED");
+    const problem = normalizeBackendDetail(status, detail, headers);
+    super(status, backendErrorMessage(problem, message), problem?.code ?? "UNAUTHORIZED");
     this.detail = detail.slice(0, detailLimit);
+    this.problem = problem;
     this.name = "AuthFailedError";
   }
 }
 
 export class BackendResponseError extends HttpError {
   readonly detail: string;
+  readonly problem?: PlatformErrorBody;
   constructor(
     status: number,
     detail: string,
     readonly headers?: Headers,
     detailLimit = detail.length,
   ) {
-    const failure = backendFailure(detail);
-    super(status, failure.message ?? tApp("foundation.backend.httpError", { status, detail: "" }),
-      failure.code ?? (status === 403 ? "FORBIDDEN" : undefined));
+    const problem = normalizeBackendDetail(status, detail, headers);
+    super(status, backendErrorMessage(problem, tApp("foundation.backend.httpError", { status, detail: "" })),
+      problem?.code ?? (status === 403 ? "FORBIDDEN" : undefined));
     this.detail = detail.slice(0, detailLimit);
+    this.problem = problem;
     this.name = "BackendResponseError";
   }
 }

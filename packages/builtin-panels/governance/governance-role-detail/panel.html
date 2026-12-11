@@ -28,6 +28,10 @@
     gap: var(--component-gap);
   }
 
+  .role-action-wrap {
+    display: inline-flex;
+  }
+
   .role-detail-more-menu {
     display: flex;
     flex-direction: column;
@@ -202,13 +206,23 @@
       </template>
       <template #actions>
         <div v-if="selectedKey" v-show="detailReady" class="role-detail-actions">
-          <sdk-button
+          <sdk-tooltip
             v-if="canEditMeta"
-            data-test="edit-meta-btn"
-            @click="openEditMeta"
+            :disabled="!editMetaUnavailableReason"
+            :content="editMetaUnavailableReason"
+            placement="bottom"
           >
-            {{ t('roleDetail.editMeta') }}
-          </sdk-button>
+            <span class="role-action-wrap">
+              <sdk-button
+                :disabled="Boolean(editMetaUnavailableReason)"
+                :title="editMetaUnavailableReason || undefined"
+                data-test="edit-meta-btn"
+                @click="openEditMeta"
+              >
+                {{ t('roleDetail.editMeta') }}
+              </sdk-button>
+            </span>
+          </sdk-tooltip>
           <sdk-popover
             v-model:visible="moreActionsOpen"
             trigger="click"
@@ -316,28 +330,48 @@
       <section v-show="activeTab === 'policies'" class="role-tab-panel" role="tabpanel">
         <div class="role-section-bar">
           <p class="role-section-hint">{{ t('roleDetail.policiesHint') }}</p>
-          <sdk-button
+          <sdk-tooltip
             v-if="canAddPolicies"
-            type="primary"
-            data-test="add-policies-btn"
-            @click="openAddPolicies"
+            :disabled="!addPoliciesUnavailableReason"
+            :content="addPoliciesUnavailableReason"
+            placement="top"
           >
-            {{ t('roleDetail.addPolicies') }}
-          </sdk-button>
+            <span class="role-action-wrap">
+              <sdk-button
+                type="primary"
+                :disabled="Boolean(addPoliciesUnavailableReason)"
+                :title="addPoliciesUnavailableReason || undefined"
+                data-test="add-policies-btn"
+                @click="openAddPolicies"
+              >
+                {{ t('roleDetail.addPolicies') }}
+              </sdk-button>
+            </span>
+          </sdk-tooltip>
         </div>
         <projection slot="rolePoliciesList" @choose="openPolicyRow" @navigate="onListNavigate">
           <template #actions="{ ref }">
-            <sdk-button
+            <sdk-tooltip
               v-if="canRemovePolicies"
-              type="danger"
-              text
-              size="small"
-              :loading="removingPolicyId === ref.primaryKey"
-              data-test="remove-policy-btn"
-              @click.stop="removeSinglePolicy(ref)"
+              :disabled="!removePoliciesUnavailableReason"
+              :content="removePoliciesUnavailableReason"
+              placement="top"
             >
-              {{ t('roleDetail.remove') }}
-            </sdk-button>
+              <span class="role-action-wrap">
+                <sdk-button
+                  type="danger"
+                  text
+                  size="small"
+                  :disabled="Boolean(removePoliciesUnavailableReason)"
+                  :title="removePoliciesUnavailableReason || undefined"
+                  :loading="removingPolicyId === ref.primaryKey"
+                  data-test="remove-policy-btn"
+                  @click.stop="removeSinglePolicy(ref)"
+                >
+                  {{ t('roleDetail.remove') }}
+                </sdk-button>
+              </span>
+            </sdk-tooltip>
           </template>
         </projection>
       </section>
@@ -345,28 +379,48 @@
       <section v-show="activeTab === 'members'" class="role-tab-panel" role="tabpanel">
         <div class="role-section-bar">
           <p class="role-section-hint">{{ t('roleDetail.membersHint') }}</p>
-          <sdk-button
+          <sdk-tooltip
             v-if="canAddMembers"
-            type="primary"
-            data-test="add-members-btn"
-            @click="openAddMembers"
+            :disabled="!addMembersUnavailableReason"
+            :content="addMembersUnavailableReason"
+            placement="top"
           >
-            {{ t('roleDetail.addMembers') }}
-          </sdk-button>
+            <span class="role-action-wrap">
+              <sdk-button
+                type="primary"
+                :disabled="Boolean(addMembersUnavailableReason)"
+                :title="addMembersUnavailableReason || undefined"
+                data-test="add-members-btn"
+                @click="openAddMembers"
+              >
+                {{ t('roleDetail.addMembers') }}
+              </sdk-button>
+            </span>
+          </sdk-tooltip>
         </div>
         <projection slot="roleMembersList" @choose="openMemberRow" @navigate="onListNavigate">
           <template #actions="{ ref }">
-            <sdk-button
+            <sdk-tooltip
               v-if="canRemoveMembers"
-              type="danger"
-              text
-              size="small"
-              :loading="removingMemberId === ref.primaryKey"
-              data-test="remove-member-btn"
-              @click.stop="removeSingleMember(ref)"
+              :disabled="!removeMembersUnavailableReason"
+              :content="removeMembersUnavailableReason"
+              placement="top"
             >
-              {{ t('roleDetail.remove') }}
-            </sdk-button>
+              <span class="role-action-wrap">
+                <sdk-button
+                  type="danger"
+                  text
+                  size="small"
+                  :disabled="Boolean(removeMembersUnavailableReason)"
+                  :title="removeMembersUnavailableReason || undefined"
+                  :loading="removingMemberId === ref.primaryKey"
+                  data-test="remove-member-btn"
+                  @click.stop="removeSingleMember(ref)"
+                >
+                  {{ t('roleDetail.remove') }}
+                </sdk-button>
+              </span>
+            </sdk-tooltip>
           </template>
         </projection>
       </section>
@@ -430,7 +484,7 @@
           <sdk-button
             type="primary"
             :loading="Boolean(editMetaDraft?.saving)"
-            :disabled="!editMetaDraft?.canSave"
+            :disabled="Boolean(editMetaUnavailableReason) || !editMetaDraft?.canSave"
             data-test="edit-meta-save-btn"
             @click="submitEditMeta"
           >

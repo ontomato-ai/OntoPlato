@@ -64,7 +64,6 @@ public final class GovernanceOperationDeclarations {
                 schema(of("issuedCount", COUNT, "skippedCount", COUNT), "issuedCount", "skippedCount"))
                 .fluentPut("request", request(MEMBER.path("issue-api-key-batch"), "USER_API_KEY_BATCH_FAILED", "issueApiKeyBatch")
                         .fluentPut("defaults", of("regenerate", false)))
-                .fluentPut("availability", availability("refusals", "operationRefusals"))
                 .fluentPut("impact", impact("issueUserApiKeyBatchImpact")
                         .fluentPut("path", MEMBER.path("api-key/batch/inspect"))
                         .fluentPut("dataSchema", counts(false, "targetCount", "existingKeyCount", "overwriteCount", "issueCount"))

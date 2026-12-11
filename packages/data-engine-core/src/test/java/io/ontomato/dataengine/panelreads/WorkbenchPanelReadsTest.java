@@ -71,6 +71,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
+import org.springframework.context.i18n.LocaleContextHolder;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -167,6 +169,7 @@ class WorkbenchPanelReadsTest {
                 new WorkbenchPanelRead("example:rows", "query", rowAware),
                 WorkbenchPanelRead.append("example:appends", "tail", appendAdmission, appendReader),
                 backendLogRead(serviceLogStore),
+                new ManagementAvailabilityRead().managementAvailability(authorization),
                 userOptions, userResolve,
                 WorkbenchPanelRead.liveData("customer:ObjectType", "query", customer),
                 WorkbenchPanelRead.callerScopedLiveData("customer:Relationship", "neighbors", relationship),
@@ -194,6 +197,27 @@ class WorkbenchPanelReadsTest {
         when(identity.verifyWorkbenchPanelViewer()).thenReturn(viewer);
         when(identity.workbenchSubjectId(viewer)).thenReturn("u");
         when(authorization.resolveSubject(subject.identity())).thenReturn(subject);
+    }
+
+    @Test
+    void readsBatchedManagementAvailabilityAsTheVerifiedViewer() throws Exception {
+        authenticated();
+        var permissions = List.of("members.save", "members.api-keys.issue-batch");
+        when(authorization.decideManagement(subject, permissions)).thenAnswer(call -> Map.of(
+                "members.save", new Decision(false, "MANAGEMENT_FORBIDDEN",
+                        GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag())
+                                .get("authorization.managementForbidden")),
+                "members.api-keys.issue-batch", new Decision(true, null, null)));
+        http.perform(request("""
+                {"kind":"read","viewer":{"userId":"u","domainId":"d"},"reads":[
+                  {"source":{"kind":"direct"},"call":{"type":"internal:ManagementOperation","name":"availability",
+                    "parameters":{"operationIds":["members.save","members.api-keys.issue-batch"]}}}
+                ]}
+                """).header("Accept-Language", "zh-CN"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.results[0].payload['members.save'].code").value("MANAGEMENT_FORBIDDEN"))
+                .andExpect(jsonPath("$.results[0].payload['members.save'].reason").value("你没有执行此管理操作的权限。"))
+                .andExpect(jsonPath("$.results[0].payload['members.api-keys.issue-batch'].allowed").value(true));
     }
 
     private void registration() {

@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { DELETE_ROLE, ROLE } from "@ontomato/contracts/platform-object-types";
+import { DELETE_ROLE, ROLE, USER } from "@ontomato/contracts/platform-object-types";
 import { en } from "../../../i18n/locales/en";
 import type { JavaPanelRead, JavaPanelReadResult } from "../java-panel-reads";
 import type { RegisteredDataRead } from "../registered-read-plan";
@@ -64,10 +64,14 @@ function conclusions(refs: readonly string[]) {
   ]))])) };
 }
 
+const roleManagementCall = { type: "internal:ManagementOperation", name: "availability", parameters: { operationIds: ["roles.delete"] } };
+const roleManagementAllowed = { status: "ready", payload: { "roles.delete": { allowed: true } } } as const;
+
 beforeEach(() => {
   vi.restoreAllMocks();
   mocks.locate.mockReset().mockResolvedValue({ viewer, entries: [{ kind: "ready", entry }] });
   mocks.read.mockReset().mockImplementation(async (_viewer, reads: JavaPanelRead[]) => ({ viewer, results: reads.map(({ call }) => {
+    if (call?.type === roleManagementCall.type) return roleManagementAllowed;
     if (call?.name === "query") return { status: "ready", payload: { rows, total: rows.length }, rowOperations: conclusions(call.rowOperations ?? []) };
     if (call?.name === "deleteRefusal")
       return { status: "ready", payload: { reason: call.parameters.primaryKey === "frozen" ? frozen.reason : null } };
@@ -102,15 +106,33 @@ it("uses the same owner conclusion in the formal detail, the formal list rows an
     } },
   ]);
   expect(mocks.read.mock.lastCall![1].map(({ call }: JavaPanelRead) => call)).toEqual([
+    roleManagementCall,
     { type: ROLE, name: "deleteRefusal", parameters: { primaryKey: "frozen" } },
     { type: ROLE, name: "query", parameters: {}, rowOperations: [DELETE_ROLE] },
+    roleManagementCall,
   ]);
 
   const outside = await readRegisteredProjectionOperations({ owner: viewer, credentials }, { ...detail, slot: "header" } as never, detail.inputs);
   expect(outside.delete?.unavailable).toEqual(frozen);
   expect(mocks.read.mock.lastCall![1]).toEqual([
+    { source: { kind: "direct" }, call: roleManagementCall },
     { source: { kind: "direct" }, call: { type: ROLE, name: "deleteRefusal", parameters: { primaryKey: "frozen" } } },
   ]);
+});
+
+it("uses the management refusal before a target-level row refusal", async () => {
+  mocks.resolve.mockResolvedValueOnce(list("query"));
+  prepareRoleQuery();
+  const unavailable = { code: "MANAGEMENT_FORBIDDEN", reason: "Vous n’avez pas l’autorisation requise." };
+  mocks.read.mockResolvedValueOnce({ viewer, results: [
+    { status: "ready", payload: { rows, total: rows.length }, rowOperations: conclusions([DELETE_ROLE]) },
+    { status: "ready", payload: { "roles.delete": { allowed: false, ...unavailable } } },
+  ] });
+  const [result] = await plan.runPreparedDataReads(credentials, await plan.prepareRegisteredDataReads(credentials, [dataRead]));
+  expect(result).toMatchObject({ status: "ready", rowOperations: {
+    [`${ROLE}:frozen`]: { delete: { available: false, unavailable } },
+    [`${ROLE}:open`]: { delete: { available: false, unavailable } },
+  } });
 });
 
 it("deduplicates and sorts requested handler references and maps every local alias back to its row", async () => {
@@ -149,7 +171,60 @@ it("refuses a list whose owner cannot answer the requested row operation", async
 it("does not substitute a missing owner conclusion", async () => {
   mocks.resolve.mockResolvedValueOnce(list("query"));
   prepareRoleQuery();
-  mocks.read.mockImplementationOnce(async () => ({ viewer, results: [{ status: "ready", payload: { rows, total: rows.length } }] }));
+  mocks.read.mockImplementationOnce(async () => ({ viewer, results: [{ status: "ready", payload: { rows, total: rows.length } }, roleManagementAllowed] }));
   const [answer] = await plan.runPreparedDataReads(credentials, await plan.prepareRegisteredDataReads(credentials, [dataRead]));
   expect(answer).toMatchObject({ status: "error", code: "PANEL_READ_OWNER_RESPONSE_INVALID" });
+});
+
+it("describes the real member submits with the owner's localized refusal and the independent API key grant", async () => {
+  vi.restoreAllMocks();
+  const userType = { kind: "PlatformObjectType", id: USER };
+  const userInput = { kind: "object", objectType: USER };
+  const op = (id: string) => ({ kind: "PlatformOperation", id });
+  const placement = {
+    slot: "memberActions", panel: { manifest: { state: { member: { type: userInput } }, members: {} } },
+    member: { inputs: { member: { state: "member" } } },
+    projection: {
+      inputs: { member: userInput },
+      data: { createForm: { source: { type: userType }, read: "createForm" } },
+      operations: {
+        create: { operation: op("platform:User.save") },
+        assignRoles: { operation: op("platform:User.save"), target: { input: "member" } },
+        add: { operation: op("users.addMember") },
+        issue: { operation: op("users.issueApiKeyBatch") },
+      },
+    },
+  };
+  const unavailable = { code: "MANAGEMENT_FORBIDDEN", reason: "你没有执行此管理操作的权限。" };
+  const reader = { owner: viewer, credentials: { ...credentials, locale: "zh-CN" } };
+  let issueAllowed = false;
+  mocks.read.mockImplementation(async (_viewer, reads: JavaPanelRead[]) => ({
+    viewer, results: reads.map(() => ({
+      status: "ready", payload: {
+        "members.save": { allowed: false, ...unavailable },
+        "members.add": { allowed: false, ...unavailable },
+        "members.api-keys.issue-batch": issueAllowed ? { allowed: true } : { allowed: false, ...unavailable },
+      },
+    })),
+  }));
+  const describe = () => readRegisteredProjectionOperations(reader, placement as never, {
+    member: { className: USER, primaryKey: "selected-member" },
+  });
+
+  const memberReader = await describe();
+  expect(memberReader.create?.unavailable).toEqual(unavailable);
+  expect(memberReader.assignRoles?.unavailable).toEqual(unavailable);
+  expect(memberReader.add?.unavailable).toEqual(unavailable);
+  expect(memberReader.issue?.unavailable).toEqual(unavailable);
+  expect(mocks.read.mock.lastCall![1]).toEqual([{
+    source: { kind: "direct" }, call: {
+      type: roleManagementCall.type, name: roleManagementCall.name,
+      parameters: { operationIds: ["members.add", "members.api-keys.issue-batch", "members.save"] },
+    },
+  }]);
+  issueAllowed = true;
+  const keyOperator = await describe();
+  expect(keyOperator.issue).toBeDefined();
+  expect(keyOperator.issue?.unavailable).toBeUndefined();
+  expect(keyOperator.create?.unavailable).toEqual(unavailable);
 });

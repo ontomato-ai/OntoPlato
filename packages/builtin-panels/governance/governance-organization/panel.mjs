@@ -1,5 +1,13 @@
 import { computed, watch } from "vue";
-import { mountPanel, panelAddress, useCanOpenEntry, usePanelBack, usePanelContext, usePanelFormDraft } from "@ontomato/sdk/panel";
+import {
+  mountPanel,
+  panelAddress,
+  useCanOpenEntry,
+  usePanelBack,
+  usePanelContext,
+  usePanelFormDraft,
+  usePanelOperation,
+} from "@ontomato/sdk/panel";
 
 const ORG_UNIT = "platform:OrgUnit";
 const ORG_POSITION = "platform:OrgPosition";
@@ -85,6 +93,49 @@ await mountPanel({
 
     const canSubmitAddMember = computed(() => Boolean(selectedOrg.value && addingMemberUserId.value));
 
+    function unavailableReasonOf(handle, name) {
+      if (handle.state.value.status !== "ready") return "";
+      const reason = handle.state.value.value?.[name]?.unavailable?.reason;
+      return typeof reason === "string" ? reason.trim() : "";
+    }
+
+    const createUnitOp = usePanelOperation("createUnitForm", "save", { entry: false });
+    const editUnitOp = usePanelOperation("editUnitForm", "save", { entry: false });
+    const addMemberOp = usePanelOperation("addMemberSubmit", "addMember", { entry: false });
+    const createPositionOp = usePanelOperation("createPositionForm", "save", { entry: false });
+    const editPositionOp = usePanelOperation("editPositionForm", "save", { entry: false });
+    const grantAccessOp = usePanelOperation("grantAccess", "save", { entry: false });
+    const grantFormOp = usePanelOperation("grantForm", "save", { entry: false });
+
+    const createUnitUnavailableReason = computed(() => unavailableReasonOf(createUnitOp, "save"));
+    const editUnitUnavailableReason = computed(
+      () => unavailableReasonOf(editUnitOp, "save") || createUnitUnavailableReason.value,
+    );
+    const addMemberUnavailableReason = computed(() => unavailableReasonOf(addMemberOp, "addMember"));
+    const createPositionUnavailableReason = computed(() => unavailableReasonOf(createPositionOp, "save"));
+    const editPositionUnavailableReason = computed(
+      () => unavailableReasonOf(editPositionOp, "save") || createPositionUnavailableReason.value,
+    );
+    const editGrantUnavailableReason = computed(
+      () => unavailableReasonOf(grantFormOp, "save") || unavailableReasonOf(grantAccessOp, "save"),
+    );
+
+    const positionRowActionAvailability = computed(() => {
+      const map = {};
+      if (editPositionUnavailableReason.value) {
+        map.editPosition = { disabled: true, reason: editPositionUnavailableReason.value };
+      }
+      if (editGrantUnavailableReason.value) {
+        map.setPermissions = { disabled: true, reason: editGrantUnavailableReason.value };
+      }
+      return map;
+    });
+    const grantRowActionAvailability = computed(() =>
+      editGrantUnavailableReason.value
+        ? { editGrant: { disabled: true, reason: editGrantUnavailableReason.value } }
+        : {},
+    );
+
     function closeUnitDialogImmediate() {
       state.set("unitDialog", "");
     }
@@ -157,13 +208,23 @@ await mountPanel({
       if (await grantDialogBack.back()) done();
     }
 
-    // When switching organizations, close org-scoped dialogs unless explicitly patched in the same state update.
+    // Keep selectedOrgGrant aligned with selectedOrg and close org-scoped dialogs unless explicitly patched together.
     watch(
       () => selectedOrg.value?.primaryKey ?? null,
       (nextId, prevId) => {
-        if (prevId === undefined || nextId === prevId) return;
+        const nextGrant = typeof nextId === "string" && nextId.length > 0
+          ? { className: ORG_GRANT, primaryKey: `organization:${nextId}` }
+          : null;
+        const currentGrant = state.values.value.selectedOrgGrant ?? null;
+        const grantPatch = (currentGrant?.primaryKey ?? null) !== (nextGrant?.primaryKey ?? null)
+          ? { selectedOrgGrant: nextGrant }
+          : {};
+        if (prevId === undefined || nextId === prevId) {
+          if (Object.keys(grantPatch).length > 0) state.setState(grantPatch);
+          return;
+        }
         const patched = state.lastPatchedKeys;
-        const patch = {};
+        const patch = { ...grantPatch };
         if (addMemberDialog.value && !patched.has("addMemberDialog")) {
           patch.addMemberDialog = false;
           patch.addingMember = null;
@@ -178,9 +239,11 @@ await mountPanel({
         }
         if (Object.keys(patch).length > 0) state.setState(patch);
       },
+      { immediate: true },
     );
 
     function openCreateUnit() {
+      if (createUnitUnavailableReason.value) return;
       state.setState({
         createParentId: selectedOrg.value?.primaryKey ?? "",
         unitDialog: "create",
@@ -188,7 +251,7 @@ await mountPanel({
     }
 
     function openEditUnit() {
-      if (!selectedOrg.value) return;
+      if (!selectedOrg.value || editUnitUnavailableReason.value) return;
       state.set("unitDialog", "edit");
     }
 
@@ -228,7 +291,7 @@ await mountPanel({
     }
 
     function openAddMember() {
-      if (!selectedOrg.value) return;
+      if (!selectedOrg.value || addMemberUnavailableReason.value) return;
       state.setState({ addMemberDialog: true, addingMember: null, addingMemberUserId: null });
     }
 
@@ -243,12 +306,12 @@ await mountPanel({
     }
 
     function openCreatePosition() {
-      if (!selectedOrg.value) return;
+      if (!selectedOrg.value || createPositionUnavailableReason.value) return;
       state.setState({ positionDialog: "create", editingPosition: null });
     }
 
     function openEditPosition(ref) {
-      if (!ref?.primaryKey) return;
+      if (!ref?.primaryKey || editPositionUnavailableReason.value) return;
       state.setState({
         positionDialog: "edit",
         editingPosition: { className: ORG_POSITION, primaryKey: ref.primaryKey },
@@ -264,7 +327,7 @@ await mountPanel({
     }
 
     function openGrantDialog(grantKey) {
-      if (!grantKey) return;
+      if (!grantKey || editGrantUnavailableReason.value) return;
       state.set("editingGrant", { className: ORG_GRANT, primaryKey: grantKey });
     }
 
@@ -326,6 +389,14 @@ await mountPanel({
       handleUnitDialogClose,
       addMemberDialogOpen,
       canSubmitAddMember,
+      createUnitUnavailableReason,
+      editUnitUnavailableReason,
+      addMemberUnavailableReason,
+      createPositionUnavailableReason,
+      editPositionUnavailableReason,
+      editGrantUnavailableReason,
+      positionRowActionAvailability,
+      grantRowActionAvailability,
       positionDialog,
       positionDialogOpen,
       positionSaving,

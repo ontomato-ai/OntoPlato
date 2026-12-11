@@ -80,6 +80,12 @@ await mountPanel({
     });
 
     const formDraft = usePanelFormDraft("policyForm", { when: detailReady });
+    const savePolicyOp = usePanelOperation("policyForm", "save", { entry: false });
+    const savePolicyUnavailableReason = computed(() => {
+      if (savePolicyOp.state.value.status !== "ready") return "";
+      const reason = savePolicyOp.state.value.value?.save?.unavailable?.reason;
+      return typeof reason === "string" ? reason.trim() : "";
+    });
     const formHandle = computed(() => (detailReady.value ? instance.forms.handle("policyForm") ?? null : null));
     const formFields = computed(() => formHandle.value?.fields.value ?? []);
     const formValues = computed(() => formHandle.value?.values.value ?? {});
@@ -226,7 +232,7 @@ await mountPanel({
 
     function toggleManagementGroup(group, level, checked) {
       const handle = formHandle.value;
-      if (!handle) return;
+      if (!handle || savePolicyUnavailableReason.value) return;
       const next = { ...managementGroupValues.value };
       if (level === "CHANGE") {
         if (checked) {
@@ -248,7 +254,7 @@ await mountPanel({
 
     function applyManagementReadOnly() {
       const handle = formHandle.value;
-      if (!handle) return;
+      if (!handle || savePolicyUnavailableReason.value) return;
       const next = {};
       for (const group of managementGroupRows.value) {
         if (group.supportsRead) {
@@ -260,7 +266,7 @@ await mountPanel({
 
     function clearManagementGroups() {
       const handle = formHandle.value;
-      if (!handle) return;
+      if (!handle || savePolicyUnavailableReason.value) return;
       handle.set("/managementGroups", {});
     }
 
@@ -496,7 +502,7 @@ await mountPanel({
 
     function toggleCreateKind(kindCode, checked) {
       const handle = formHandle.value;
-      if (!handle || createKindsReadOnly.value) return;
+      if (!handle || createKindsReadOnly.value || savePolicyUnavailableReason.value) return;
       const next = new Set(selectedCreateKindSet.value);
       if (checked) next.add(kindCode);
       else next.delete(kindCode);
@@ -540,7 +546,7 @@ await mountPanel({
 
     function setMatrixTier(row, tier) {
       const handle = formHandle.value;
-      if (!handle) return;
+      if (!handle || savePolicyUnavailableReason.value) return;
       const current = formValues.value[row.fieldName];
       const next = { ...current };
       if (!tier || tier === "none") delete next[row.objectId];
@@ -550,7 +556,7 @@ await mountPanel({
 
     function toggleActionExecute(row, checked) {
       const handle = formHandle.value;
-      if (!handle) return;
+      if (!handle || savePolicyUnavailableReason.value) return;
       const rows = [...(formValues.value.actionGrants ?? [])];
       if (checked) {
         if (rows.some((item) => item.actionId === row.objectId)) return;
@@ -564,7 +570,7 @@ await mountPanel({
 
     function updateActionScope(row, patch) {
       const handle = formHandle.value;
-      if (!handle) return;
+      if (!handle || savePolicyUnavailableReason.value) return;
       const rows = [...(formValues.value.actionGrants ?? [])];
       const idx = rows.findIndex((item) => item.actionId === row.objectId);
       if (idx < 0) return;
@@ -578,7 +584,7 @@ await mountPanel({
 
     function toggleActionEdit(row, checked) {
       const handle = formHandle.value;
-      if (!handle) return;
+      if (!handle || savePolicyUnavailableReason.value) return;
       const current = formValues.value.actionEditGrants ?? {};
       const next = { ...current };
       if (checked) next[row.objectId] = "edit";
@@ -588,7 +594,7 @@ await mountPanel({
 
     function removeGrantRow(row) {
       const handle = formHandle.value;
-      if (!handle) return;
+      if (!handle || savePolicyUnavailableReason.value) return;
       if (row.rowType === "matrix") {
         setMatrixTier(row, "none");
       } else if (row.rowType === "action") {
@@ -654,6 +660,7 @@ await mountPanel({
     });
 
     function openGrantPicker() {
+      if (savePolicyUnavailableReason.value) return;
       const first = pickerKindOptions.value[0];
       instance.state.setState({
         objectPickerField: first?.value ?? "all",
@@ -823,6 +830,7 @@ await mountPanel({
     const dataDrawerOpen = ref(false);
 
     function openDataClassPicker() {
+      if (savePolicyUnavailableReason.value) return;
       instance.state.setState({ pickedDataClasses: [], addingDataClasses: true });
     }
     function confirmDataClassPicker(keys) {
@@ -836,6 +844,7 @@ await mountPanel({
       instance.state.set("pickedDataClasses", []);
     }
     function openDataClassDrawer(className) {
+      if (savePolicyUnavailableReason.value) return;
       selectClass(className);
       dataDrawerOpen.value = true;
     }
@@ -850,7 +859,7 @@ await mountPanel({
     }
     function removeAddedDataClass(className) {
       const handle = formHandle.value;
-      if (!handle) return;
+      if (!handle || savePolicyUnavailableReason.value) return;
       const current = formValues.value.dataPermissions ?? {};
       const next = { ...current };
       delete next[className];
@@ -989,6 +998,7 @@ await mountPanel({
     const moreActionsOpen = ref(false);
 
     function openBasicEdit() {
+      if (savePolicyUnavailableReason.value) return;
       moreActionsOpen.value = false;
       basicEditOpen.value = true;
     }
@@ -1124,7 +1134,7 @@ await mountPanel({
 
     function applyEntrySelection(targetIds, checked) {
       const handle = formHandle.value;
-      if (!handle || !targetIds.length) return;
+      if (!handle || !targetIds.length || savePolicyUnavailableReason.value) return;
       const nextSet = new Set(selectedEntrySet.value);
       for (const id of targetIds) {
         if (checked) nextSet.add(id);
@@ -1305,6 +1315,7 @@ await mountPanel({
       detailReady,
       recordErrorText,
       formDraft,
+      savePolicyUnavailableReason,
       formValues,
       basicEditOpen,
       moreActionsOpen,

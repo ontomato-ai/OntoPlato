@@ -5,6 +5,7 @@ import {
   usePanelBack,
   usePanelContext,
   usePanelFormDraft,
+  usePanelOperation,
 } from "@ontomato/sdk/panel";
 
 function unwrapSummary(raw) {
@@ -44,6 +45,12 @@ await mountPanel({
 
     const creating = computed(() => state.values.value.creating === true);
     const createDraft = usePanelFormDraft("createPolicyForm", { when: creating });
+    const createPolicyOp = usePanelOperation("createPolicyForm", "save", { entry: false });
+    const createPolicyUnavailableReason = computed(() => {
+      if (createPolicyOp.state.value.status !== "ready") return "";
+      const reason = createPolicyOp.state.value.value?.save?.unavailable?.reason;
+      return typeof reason === "string" ? reason.trim() : "";
+    });
 
     function closeDialogImmediate() {
       state.set("creating", false);
@@ -66,6 +73,7 @@ await mountPanel({
     }
 
     function openCreateDialog() {
+      if (createPolicyUnavailableReason.value) return;
       state.set("creating", true);
     }
 
@@ -159,6 +167,7 @@ await mountPanel({
       applySearch,
       creating,
       createDraft,
+      createPolicyUnavailableReason,
       openCreateDialog,
       openDetail,
       handleDialogClose,

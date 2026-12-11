@@ -35,6 +35,7 @@ import type { ObjectVisibilityRange } from "../../product-governance/authorizati
 import { triggerFixture } from "../../scheduling/__tests__/fixtures";
 import type { JavaPanelRead, JavaPanelReadResult } from "../java-panel-reads";
 import type { RegisteredDataRead } from "../registered-read-plan";
+import { allowManagementRead } from "./registered-operations-fixture";
 import { withReadDirective } from "../read-directive";
 
 const mocks = vi.hoisted(() => ({
@@ -45,7 +46,13 @@ const mocks = vi.hoisted(() => ({
   policyFormEntryFacts: vi.fn(),
 }));
 vi.mock("../java-panel-reads", async original => ({
-  ...await original<typeof import("../java-panel-reads")>(), locateViaJava: mocks.locate, readViaJava: mocks.read,
+  ...await original<typeof import("../java-panel-reads")>(), locateViaJava: mocks.locate,
+  async readViaJava(viewer: unknown, reads: readonly JavaPanelRead[], ...options: unknown[]) {
+    const ownerReads = reads.filter(({ call }) => !allowManagementRead(call));
+    const reply = await mocks.read(viewer, ownerReads, ...options);
+    let index = 0;
+    return { ...reply, results: reads.map(({ call }) => allowManagementRead(call) ?? reply.results[index++]) };
+  },
 }));
 vi.mock("../../governance/policy-catalog", async original => ({
   ...await original<typeof import("../../governance/policy-catalog")>(), loadPolicyWorkbenchCatalog: mocks.policyCatalog,
@@ -3785,7 +3792,7 @@ it("describes fixed governance delete targets from the owner batch without reque
   expect(results[4]).not.toHaveProperty("value.delete.unavailable");
   const calls = mocks.read.mock.lastCall![1] as JavaPanelRead[];
   expect(calls.map(({ call }) => call)).toEqual([
-    ...targets.map(({ type, id }) => ({ type, name: "deleteRefusal", parameters: { primaryKey: id } })), undefined,
+    ...targets.map(({ type, id }) => ({ type, name: "deleteRefusal", parameters: { primaryKey: id } })),
   ]);
   expect(fetch).not.toHaveBeenCalled();
 });
@@ -4609,7 +4616,6 @@ it("delivers workflow owner conclusions for fixed and catalogue row buttons in t
   // The shared state response already contains the owner's localized conclusions.
   const revisable = { status: "ready", payload: { id: "revisable", operations: conclusions.revisable } };
   mocks.read.mockResolvedValueOnce({ viewer, results: [
-    { status: "ready" },
     revisable, revisable, revisable, { status: "error", code: "WORKFLOW_NOT_FOUND", error: "Workflow not found" },
     denied, denied, denied, denied,
     { status: "ready", payload: { rows, total: rows.length }, rowOperations: { [WORKFLOW]: conclusions } },
@@ -4622,7 +4628,7 @@ it("delivers workflow owner conclusions for fixed and catalogue row buttons in t
   const state = (primaryKey: string) => ({ type: WORKFLOW, name: "lifecycleState", parameters: { primaryKey } });
   const reads = mocks.read.mock.lastCall![1];
   expect(reads.map((item: { call?: unknown }) => item.call)).toEqual([
-    undefined, ...[1, 2].flatMap(() => [state("revisable"), state("revisable"), state("revisable"), state("missing")]),
+    ...[1, 2].flatMap(() => [state("revisable"), state("revisable"), state("revisable"), state("missing")]),
     { type: WORKFLOW, name: "query", parameters: {}, rowOperations: [ACTIVATE_WORKFLOW, DEACTIVATE_WORKFLOW, DELETE_WORKFLOW] },
   ]);
   expect(reads).toMatchObject(reads.map(() => ({ uses: [{ target: { kind: "PROJECTION", id: "workflows" } }] })));
@@ -5227,18 +5233,18 @@ it("describes selected and checked knowledge approvals with authorized status fa
   vi.stubGlobal("fetch", fetch);
   mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry }] });
   for (const { selected } of cases) mocks.resolve.mockResolvedValueOnce(placement(selected));
-  mocks.read.mockResolvedValueOnce({ viewer, results: cases.map(({ response }) => response) });
+  const withTargets = cases.filter(({ selected }) => !Array.isArray(selected) || selected.length > 0);
+  mocks.read.mockResolvedValueOnce({ viewer, results: withTargets.map(({ response }) => response) });
   const readsBefore = mocks.read.mock.calls.length;
 
   const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => opRequest));
   const results = await runPreparedDataReads(credentials, prepared);
   expect(mocks.read).toHaveBeenCalledTimes(readsBefore + 1);
-  expect(mocks.read.mock.lastCall?.[1].map((read: { call?: unknown }) => read.call)).toEqual(cases.map(({ selected }) =>
-    Array.isArray(selected) && !selected.length ? undefined : {
+  expect(mocks.read.mock.lastCall?.[1].map((read: { call?: unknown }) => read.call)).toEqual(withTargets.map(({ selected }) => ({
       type: BUSINESS_KNOWLEDGE, name: "approvalRefusals", parameters: { inspections: [{
         name: APPROVE_KNOWLEDGE, operation: APPROVE_KNOWLEDGE, ids: Array.isArray(selected) ? selected : [selected],
       }] },
-    }));
+    })));
   expect(results).toMatchObject([
     { status: "ready", value: { approve: { target: { source: "input", input: "selected" },
       unavailable: { reason: "This business knowledge entry is already approved." } } } },

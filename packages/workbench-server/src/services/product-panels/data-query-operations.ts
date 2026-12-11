@@ -3,6 +3,7 @@ import { formFieldErrorSchema } from "@ontomato/contracts/form-fields";
 import { DATA_QUERY_GATEWAY } from "@ontomato/contracts/panel-client-requests";
 import { HttpError } from "../../utils/errors";
 import { BackendResponseError } from "../../utils/backend-client";
+import { normalizeErrorBody } from "../../utils/error-normalizer";
 import { readyPayload } from "./registered-data-read";
 import type {
   PanelOperationAvailability, PanelOperationHost, PanelOperationTarget, SinglePanelOperationOutcome,
@@ -21,7 +22,10 @@ const ownerFieldErrorsSchema = z.array(formFieldErrorSchema).optional();
 export type DataQueryOperationHost = Pick<PanelOperationHost, "request">;
 
 export type OwnerAuthErrorPolicy = "preserve" | "forbiddenHttpError";
-const ownerAuthErrorSchema = z.object({ code: z.unknown(), message: z.string().nullish() });
+
+function responseCorrelationId(response: Response): string | undefined {
+  return response.headers.get("x-correlation-id") ?? response.headers.get("x-request-id") ?? undefined;
+}
 
 export async function requestOwnerPost(host: DataQueryOperationHost, path: string, body: unknown,
   options?: { headers?: Record<string, string>; authErrors?: OwnerAuthErrorPolicy },
@@ -32,11 +36,13 @@ export async function requestOwnerPost(host: DataQueryOperationHost, path: strin
     body: JSON.stringify(body),
   });
   if (options?.authErrors === "forbiddenHttpError" && response.status === 403)
-    throw new BackendResponseError(response.status, await response.text());
+    throw new BackendResponseError(response.status, await response.text(), response.headers);
   if (options?.authErrors === "preserve" && (response.status === 401 || response.status === 403)) {
-    const { code, message } = ownerAuthErrorSchema.parse(await response.json());
-    throw new HttpError(response.status, message ?? `Owner request failed: ${path}`,
-      typeof code === "string" ? code : response.status === 401 ? "UNAUTHENTICATED" : "FORBIDDEN");
+    const payload: unknown = await response.json();
+    const problem = normalizeErrorBody(payload, {
+      status: response.status, source: "java", correlationId: responseCorrelationId(response),
+    });
+    throw new HttpError(response.status, problem.message ?? `Owner request failed: ${path}`, problem.code);
   }
   return response;
 }
@@ -54,7 +60,7 @@ export async function ownerGet<Envelope>(
   host: DataQueryOperationHost, path: string, schema: z.ZodType<Envelope>,
 ): Promise<Envelope> {
   const response = await host.request(`${DATA_QUERY_GATEWAY}${path}`, { method: "GET" });
-  if (response.status === 403) throw new BackendResponseError(response.status, await response.text());
+  if (response.status === 403) throw new BackendResponseError(response.status, await response.text(), response.headers);
   if (!response.ok) throw new HttpError(response.status, `Owner request failed: ${path}`, "OWNER_UNAVAILABLE");
   return schema.parse(await response.json());
 }
@@ -65,7 +71,7 @@ export async function ownerPost<Envelope>(
 ): Promise<Envelope> {
   const response = await requestOwnerPost(host, path, body, { authErrors });
   if (response.status === 403 || response.status === validationErrorStatus)
-    throw new BackendResponseError(response.status, await response.text());
+    throw new BackendResponseError(response.status, await response.text(), response.headers);
   if (!response.ok) throw new HttpError(response.status, unavailable ?? `Owner request failed: ${path}`, "OWNER_UNAVAILABLE");
   return schema.parse(await response.json());
 }
@@ -94,7 +100,7 @@ export async function ownerReadPost(host: DataQueryOperationHost, path: string, 
   failure: OwnerReadFailure): Promise<unknown> {
   const response = await requestOwnerPost(host, path, input, { authErrors: failure.authErrors });
   if (response.status === 403 && failure.httpErrors !== "ownerRead")
-    throw new BackendResponseError(response.status, await response.text());
+    throw new BackendResponseError(response.status, await response.text(), response.headers);
   if (failure.httpErrors === "ownerCode" && failure.unavailableOn5xx && response.status >= 500) {
     const { code, message } = failure.unavailableOn5xx;
     throw new HttpError(response.status, message, code);
@@ -108,8 +114,12 @@ export async function ownerReadPost(host: DataQueryOperationHost, path: string, 
     return ownerReadSuccess.parse(payload).data;
   }
   if (!response.ok) {
-    const body = payload as { message?: string; error?: { message?: string } } | null;
-    throw new HttpError(response.status, body?.message ?? body?.error?.message ?? failure.unavailable, failure.code);
+    const problem = normalizeErrorBody(payload, {
+      status: response.status, source: "java", correlationId: responseCorrelationId(response),
+    });
+    const code = response.status === 403 && problem.code === "MANAGEMENT_FORBIDDEN" ? problem.code : failure.code;
+    const text = problem.message ?? (problem.detail && !problem.detail.startsWith("{") ? problem.detail : undefined);
+    throw new HttpError(response.status, text ?? failure.unavailable, code);
   }
   const envelope = ownerEnvelopeSchema.parse(payload);
   if (!envelope.success) throw new HttpError(404, envelope.message ?? failure.unavailable, failure.code);

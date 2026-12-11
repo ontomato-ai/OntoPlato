@@ -360,4 +360,148 @@ describe("ObjectList table columns, row activation, page-mode sizing, jumper, an
     await vi.waitFor(() => expect(element.textContent).toContain("Server 3"));
     expect(element.querySelector('[data-testid="object-list-stale-error"]')).toBeNull();
   });
+
+  it("steps back to the previous page automatically when deleting the last item empties the last page", async () => {
+    const manifest = definePanel({
+      state: {
+        type: { type: { kind: "scalar", type: "string" } },
+      },
+      members: {
+        list: {
+          target: { projectionId: "paged-delete-list" },
+          inputs: { type: { state: "type" } },
+        },
+      },
+    });
+    const projections: Record<string, DirectProjection> = {
+      "paged-delete-list": {
+        ...meta,
+        id: "paged-delete-list",
+        name: "Paged delete list",
+        componentId: "@ontomato/sdk:ObjectList",
+        inputs: { type: { kind: "scalar", type: "string" } },
+        outputs: {},
+        config: {
+          layout: "table",
+          columns: [{ key: "label", labelKey: "name" }],
+          pageSize: 2,
+        },
+        data: {
+          rows: {
+            source: { type: { kind: "PlatformObjectType", id: ONTOLOGY_TYPE } },
+            read: "instances",
+            params: { className: { input: "type" } },
+          },
+        },
+      },
+    };
+
+    let items = [
+      { className: "Server", primaryKey: "s-1", label: "Server 1", fields: {} },
+      { className: "Server", primaryKey: "s-2", label: "Server 2", fields: {} },
+      { className: "Server", primaryKey: "s-3", label: "Server 3", fields: {} },
+    ];
+    const { element, instance } = mountDirect(
+      manifest,
+      projections,
+      (request) => {
+        const page = (request.runtimeParams?.page as { number?: number; size?: number } | undefined) ?? { number: 1, size: 2 };
+        const num = page.number ?? 1;
+        const size = page.size ?? 2;
+        const start = (num - 1) * size;
+        return ready({
+          rows: items.slice(start, start + size),
+          total: items.length,
+        });
+      },
+      {
+        initial: { type: "Server" },
+        messages: { en: { name: "Name" } },
+      },
+    );
+
+    await vi.waitFor(() => expect(element.textContent).toContain("Server 1"));
+
+    // Navigate to page 2 which holds the single last item (Server 3).
+    element.querySelector<HTMLButtonElement>(".sdk-object-list-next")!.click();
+    await vi.waitFor(() => expect(element.textContent).toContain("Server 3"));
+    expect(element.querySelectorAll("tbody tr[data-row-item='true']")).toHaveLength(1);
+
+    // Delete Server 3 and refresh the list: page 2 is now empty, so ObjectList automatically steps back to page 1.
+    items = items.slice(0, 2);
+    await instance.refreshObjects();
+    await vi.waitFor(() => {
+      expect(element.textContent).toContain("Server 1");
+      expect(element.textContent).toContain("Server 2");
+    });
+    expect(element.querySelectorAll("tbody tr[data-row-item='true']")).toHaveLength(2);
+  });
+
+  it("steps back to the previous cursor page when the last cursor page becomes empty after deletion", async () => {
+    const manifest = definePanel({
+      state: {},
+      members: {
+        list: { target: { projectionId: "cursor-delete-list" } },
+      },
+    });
+    const projections: Record<string, DirectProjection> = {
+      "cursor-delete-list": {
+        ...meta,
+        id: "cursor-delete-list",
+        name: "Cursor delete list",
+        componentId: "@ontomato/sdk:ObjectList",
+        inputs: {},
+        outputs: {},
+        config: {
+          layout: "table",
+          pagination: "pages",
+          columns: [{ key: "label", labelKey: "name" }],
+          pageSize: 2,
+        },
+        data: {
+          rows: {
+            source: { type: { kind: "PlatformObjectType", id: BUSINESS_KNOWLEDGE } },
+            read: "query",
+            params: {},
+          },
+        },
+      },
+    };
+
+    let hasPage2Item = true;
+    const { element, instance } = mountDirect(
+      manifest,
+      projections,
+      (request) => {
+        const cursor = request.runtimeParams?.cursor;
+        if (cursor === "c-2") {
+          return hasPage2Item
+            ? ready({ rows: [{ className: BUSINESS_KNOWLEDGE, primaryKey: "k-3", label: "Gamma", fields: {} }], total: 3 })
+            : ready({ rows: [], total: 2 });
+        }
+        return ready({
+          rows: [
+            { className: BUSINESS_KNOWLEDGE, primaryKey: "k-1", label: "Alpha", fields: {} },
+            { className: BUSINESS_KNOWLEDGE, primaryKey: "k-2", label: "Beta", fields: {} },
+          ],
+          total: hasPage2Item ? 3 : 2,
+          ...(hasPage2Item ? { nextCursor: "c-2" } : {}),
+        });
+      },
+      { messages: { en: { name: "Name" } } },
+    );
+
+    await vi.waitFor(() => expect(element.textContent).toContain("Alpha"));
+    element.querySelector<HTMLButtonElement>(".sdk-object-list-next")!.click();
+    await vi.waitFor(() => expect(element.textContent).toContain("Gamma"));
+
+    // Delete Gamma on cursor page 2 and refresh: ObjectList pops the empty cursor and returns to page 1.
+    hasPage2Item = false;
+    await instance.refreshObjects();
+    await vi.waitFor(() => {
+      expect(element.textContent).toContain("Alpha");
+      expect(element.textContent).toContain("Beta");
+    });
+    expect(element.querySelector(".sdk-object-list-page-current")?.textContent?.trim()).toBe("Page 1 of 1");
+  });
 });

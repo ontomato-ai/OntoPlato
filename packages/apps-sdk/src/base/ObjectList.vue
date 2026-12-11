@@ -256,6 +256,7 @@ const RESERVED_MEMBER_INPUTS = new Set([
   "checkDisabledWhen",
   "rowActionIconVariant",
   "metaField",
+  "localRowActionAvailability",
 ]);
 
 interface ParsedListData {
@@ -452,6 +453,8 @@ const props = withDefaults(
     rowActionIconVariant?: "ghost" | "bordered";
     /** Optional field key rendered right-aligned on the second line beside the subtitle in compact `"list"` layout. */
     metaField?: string;
+    /** Optional runtime disabled state and hover reason for `kind: "local"` row actions, keyed by local action `id`. */
+    localRowActionAvailability?: Readonly<Record<string, { readonly disabled?: boolean; readonly reason?: string } | undefined>>;
   }>(),
   {
     layout: "auto",
@@ -506,6 +509,7 @@ const props = withDefaults(
     checkDisabledWhen: undefined,
     rowActionIconVariant: undefined,
     metaField: undefined,
+    localRowActionAvailability: undefined,
   },
 );
 
@@ -1405,14 +1409,38 @@ const mergedRowOperations = computed<PanelRowOperationsMap>(() => {
 });
 
 // Keep accumulated cursor batches synced synchronously with datumState so `rows`, `listResult`, and `listed` stay consistent.
+// Also step back automatically when deleting items empties the current page (> 1) or leaves the page past totalPages.
 watch(
   datumState,
   (state) => {
     if (state.status === "loading" || (state.status === "ready" && state.refreshing)) return;
     if (state.status === "empty") {
-      cursorBatches.value = [];
       loadingMore.value = false;
       pendingAppendCursor = null;
+      if (pageMode === "page" && pageParam && isWritableParam("page") && currentPage.value > 1) {
+        const targetPage = currentPage.value - 1;
+        currentPage.value = targetPage;
+        pendingScrollToTop = true;
+        pageParam.set({ number: targetPage, size: effectivePageSize.value });
+        return;
+      }
+      if (usesCursorPages.value && cursorParam && isWritableParam("cursor")) {
+        const activeCursor = typeof currentParams.value.cursor === "string" ? currentParams.value.cursor : null;
+        if (activeCursor !== null) {
+          const idx = cursorStack.value.indexOf(activeCursor);
+          const nextStack = idx > 0
+            ? cursorStack.value.slice(0, idx)
+            : cursorStack.value.length > 1
+              ? cursorStack.value.slice(0, -1)
+              : [null];
+          cursorStack.value = nextStack;
+          currentPage.value = nextStack.length;
+          pendingScrollToTop = true;
+          cursorParam.set(nextStack[nextStack.length - 1] ?? null);
+          return;
+        }
+      }
+      cursorBatches.value = [];
       return;
     }
     if (state.status !== "ready") {
@@ -1429,10 +1457,41 @@ watch(
     }
     lastKnownTotal.value = parsedData.value.total;
     lastKnownHasTotal.value = parsedData.value.hasTotal;
+    if (pageMode === "page" && pageParam && isWritableParam("page") && currentPage.value > 1) {
+      const incomingRows = parsedData.value.rows;
+      const incomingTotal = parsedData.value.total;
+      const maxPage = parsedData.value.hasTotal && incomingTotal !== null
+        ? Math.max(1, Math.ceil(incomingTotal / effectivePageSize.value))
+        : null;
+      if (incomingRows.length === 0 || (maxPage !== null && currentPage.value > maxPage)) {
+        const targetPage = Math.max(1, maxPage !== null ? Math.min(currentPage.value - 1, maxPage) : currentPage.value - 1);
+        if (targetPage !== currentPage.value) {
+          currentPage.value = targetPage;
+          pendingScrollToTop = true;
+          pageParam.set({ number: targetPage, size: effectivePageSize.value });
+          return;
+        }
+      }
+    }
     if (pageMode === "cursor") {
       const activeCursor = typeof currentParams.value.cursor === "string" ? currentParams.value.cursor : null;
       const incoming = parsedData.value.rows;
       const incomingRowOps = state.rowOperations;
+      if (usesCursorPages.value && cursorParam && isWritableParam("cursor") && activeCursor !== null && incoming.length === 0) {
+        loadingMore.value = false;
+        pendingAppendCursor = null;
+        const idx = cursorStack.value.indexOf(activeCursor);
+        const nextStack = idx > 0
+          ? cursorStack.value.slice(0, idx)
+          : cursorStack.value.length > 1
+            ? cursorStack.value.slice(0, -1)
+            : [null];
+        cursorStack.value = nextStack;
+        currentPage.value = nextStack.length;
+        pendingScrollToTop = true;
+        cursorParam.set(nextStack[nextStack.length - 1] ?? null);
+        return;
+      }
       if (activeCursor === null) {
         cursorBatches.value = [{ cursor: null, rows: incoming, rowOperations: incomingRowOps }];
       } else if (pendingAppendCursor === activeCursor) {
@@ -2519,6 +2578,7 @@ function onSearchInput(event: Event) {
 }
 
 function goPage(nextPage: number) {
+  if (isRefreshingWithPrevious.value || datumState.value.status === "loading") return;
   if (nextPage < 1 || nextPage === currentPage.value) return;
   if (pageMode === "page" && pageParam) {
     if (effectiveHasTotal.value && nextPage > totalPages.value) return;
@@ -2539,6 +2599,7 @@ const tableDataResult = computed<DataStateResult<readonly PlatformObjectRecord[]
 );
 
 function loadMore() {
+  if (isRefreshingWithPrevious.value || datumState.value.status === "loading") return;
   if (pageMode !== "cursor" || !cursorParam || nextCursor.value === undefined || loadingMore.value) return;
   const targetCursor = nextCursor.value;
   pendingAppendCursor = targetCursor;
@@ -2548,12 +2609,14 @@ function loadMore() {
 }
 
 function goCursorNext() {
+  if (isRefreshingWithPrevious.value || datumState.value.status === "loading") return;
   if (!usesCursorPages.value || !cursorParam || nextCursor.value === undefined) return;
   pendingScrollToTop = true;
   cursorParam.set(nextCursor.value);
 }
 
 function goCursorPrev() {
+  if (isRefreshingWithPrevious.value || datumState.value.status === "loading") return;
   if (!usesCursorPages.value || !cursorParam || cursorStack.value.length <= 1) return;
   pendingScrollToTop = true;
   cursorParam.set(cursorStack.value[cursorStack.value.length - 2]!);
@@ -3783,6 +3846,9 @@ function resolvedRowActionsFor(row: PlatformObjectRecord): readonly ResolvedRowA
       });
       return;
     }
+    const localState = props.localRowActionAvailability?.[item.id];
+    const localReason = localState?.reason?.trim() || undefined;
+    const localDisabled = Boolean(localState?.disabled) || Boolean(localReason);
     const label = item.labelKey ? panel.t(item.labelKey) : item.label ?? item.id;
     resolved.push({
       key: `local:${item.id}:${index}`,
@@ -3795,7 +3861,8 @@ function resolvedRowActionsFor(row: PlatformObjectRecord): readonly ResolvedRowA
       active: item.active,
       busy: isRowActionBusy(row, item.id),
       tone: item.tone ?? "default",
-      disabled: disabledByCondition,
+      disabled: disabledByCondition || localDisabled,
+      reason: localReason,
     });
   });
   return resolved;
@@ -4110,6 +4177,12 @@ async function executeRowOperation(
     ) => {
       if (answer.decision === "cancel" || !answer.response) return undefined;
       const answered = answer.response.kind === "dispatched" ? answer.response.outcome : undefined;
+      if (answered?.kind === "refusal" && answered.code === "MANAGEMENT_FORBIDDEN" && !answered.errors?.length) {
+        setRowOpState(rowIdKey, operationName, { running: false });
+        panel.notify({ kind: "error", text: saidRowOp(answered) });
+        emit("operation-done", operationName, answered, ref);
+        return answered;
+      }
       setRowOpState(rowIdKey, operationName, {
         running: false,
         receipt: answer.response,
@@ -4538,6 +4611,7 @@ function triggerRowAction(row: PlatformObjectRecord, index: number, item: Resolv
     return;
   }
   if (item.kind === "local" && item.id) {
+    if (item.disabled) return;
     const ref = rowObjectRef(row);
     if (item.to) {
       const address = resolveRowActionAddress(item.to, row, rowObjectType);

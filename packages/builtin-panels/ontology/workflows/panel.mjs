@@ -207,7 +207,7 @@ function valueText(value) {
 await mountPanel({
   setup() {
     const panel = usePanelContext();
-    const { instance, notify, t } = panel;
+    const { instance, t } = panel;
     const state = instance.state.values;
 
     const viewing = computed(() => state.value.viewing ?? null);
@@ -371,7 +371,6 @@ await mountPanel({
     function onDraftPublished(outcome) {
       if (outcome?.kind !== "success") return;
       closeView();
-      notify({ kind: "success", text: t("notify.published") });
     }
 
     const hasReadableGraph = computed(() => isReadableV2Graph(workflowGraph.value));
