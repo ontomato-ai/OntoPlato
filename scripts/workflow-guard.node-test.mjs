@@ -67,7 +67,7 @@ function parseWorkflowJobs(text) {
   let currentName = null;
   let currentLines = [];
   for (const line of jobsSection.split(/\r?\n/)) {
-    const match = line.match(/^  ([a-zA-Z0-9_-]+):\s*$/);
+    const match = line.match(/^ {2}([a-zA-Z0-9_-]+):\s*$/);
     if (match) {
       if (currentName) jobs.set(currentName, currentLines.join("\n"));
       currentName = match[1];
