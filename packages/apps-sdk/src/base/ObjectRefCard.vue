@@ -17,6 +17,7 @@ import {
 } from "./display-value";
 import { resolveLocalizedText } from "./localized-text";
 import { displayFieldText, isRecordReference, rawRecordField, toFieldReference } from "./record-field";
+import { useEntryOpenable } from "./entry-navigation";
 
 const KNOWN_ICONS = new Set<string>(applicationIconKeys);
 
@@ -142,6 +143,7 @@ const panel = inject(panelContextKey, null);
 const slot = inject(projectionKey, null);
 const memberGetter = inject(panelMemberKey, null);
 const member = memberGetter?.() ?? null;
+const { canOpenReference } = useEntryOpenable();
 // A reference or record handed by a parent is drawn alone: the parent read the datum, so this component adds no read.
 const boundDatum = useMemberDatumWhenNotGiven(
   member,
@@ -349,8 +351,20 @@ const resolvedEmptyText = computed(() =>
   }) || "—",
 );
 
+const hasLocalNavigateOutput = computed(() => {
+  if (!panel || !slot) return false;
+  const outputs = panel.manifest.members[slot.slot]?.outputs;
+  const fieldKey = props.field;
+  const output = fieldKey && outputs?.[fieldKey] ? fieldKey : "navigate";
+  return Boolean(outputs?.[output]);
+});
+
+const isTargetOpenable = computed(() =>
+  Boolean(resolved.value.ref && (hasLocalNavigateOutput.value || canOpenReference(resolved.value.ref))),
+);
+
 const isInteractive = computed(() =>
-  Boolean(props.clickable && resolved.value.ref && (resolved.value.state === "ready" || resolved.value.state === "standalone")),
+  Boolean(props.clickable && isTargetOpenable.value && (resolved.value.state === "ready" || resolved.value.state === "standalone")),
 );
 
 const knownIconComponent = computed(() => {
@@ -396,25 +410,27 @@ function handleClick() {
 </script>
 
 <template>
-  <button
-    v-if="appearance === 'button'"
-    type="button"
-    class="sdk-object-ref-button"
-    :class="[`is-${buttonType}`, `is-size-${buttonSize}`, { 'is-interactive': isInteractive }]"
-    :disabled="!isInteractive"
-    :data-state="resolved.state"
-    :title="resolved.notice || resolved.title || undefined"
-    :aria-busy="resolved.state === 'loading' ? 'true' : undefined"
-    @click="handleClick"
-  >
-    <span v-if="$slots.leading || knownIconComponent" class="sdk-object-ref-button-icon" aria-hidden="true">
-      <slot name="leading">
-        <component :is="knownIconComponent" v-if="knownIconComponent" :size="14" />
-      </slot>
-    </span>
-    <span class="sdk-object-ref-button-label">{{ resolved.state === 'loading' ? '…' : resolvedButtonLabel }}</span>
-    <slot name="trailing" />
-  </button>
+  <template v-if="appearance === 'button'">
+    <button
+      v-if="!resolved.ref || isTargetOpenable"
+      type="button"
+      class="sdk-object-ref-button"
+      :class="[`is-${buttonType}`, `is-size-${buttonSize}`, { 'is-interactive': isInteractive }]"
+      :disabled="!isInteractive"
+      :data-state="resolved.state"
+      :title="resolved.notice || resolved.title || undefined"
+      :aria-busy="resolved.state === 'loading' ? 'true' : undefined"
+      @click="handleClick"
+    >
+      <span v-if="$slots.leading || knownIconComponent" class="sdk-object-ref-button-icon" aria-hidden="true">
+        <slot name="leading">
+          <component :is="knownIconComponent" v-if="knownIconComponent" :size="14" />
+        </slot>
+      </span>
+      <span class="sdk-object-ref-button-label">{{ resolved.state === 'loading' ? '…' : resolvedButtonLabel }}</span>
+      <slot name="trailing" />
+    </button>
+  </template>
 
   <component
     :is="isInteractive ? 'button' : 'div'"

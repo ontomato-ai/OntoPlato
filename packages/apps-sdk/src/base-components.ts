@@ -8,6 +8,7 @@ export const baseComponents = {
   ObjectHeader: () => import("./base/ObjectHeader.vue").then(module => module.default),
   PageHeader: () => import("./base/PageHeader.vue").then(module => module.default),
   AppMenu: () => import("./base/AppMenu.vue").then(module => module.default),
+  EntryLink: () => import("./base/EntryLink.vue").then(module => module.default),
   TypedValue: () => import("./base/TypedValue.vue").then(module => module.default),
   RecordTemplate: () => import("./base/RecordTemplate.vue").then(module => module.default),
   InfoBanner: () => import("./base/InfoBanner.vue").then(module => module.default),

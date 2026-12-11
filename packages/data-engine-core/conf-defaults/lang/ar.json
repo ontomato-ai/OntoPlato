@@ -1961,7 +1961,7 @@
   },
   {
     "key": "Admin.form.fromclass",
-    "value": "نوع المصدر"
+    "value": "الكائن المصدر"
   },
   {
     "key": "Admin.form.fromField",
@@ -1969,7 +1969,7 @@
   },
   {
     "key": "Admin.form.toclass",
-    "value": "نوع الهدف"
+    "value": "الكائن المستهدف"
   },
   {
     "key": "Admin.form.toField",

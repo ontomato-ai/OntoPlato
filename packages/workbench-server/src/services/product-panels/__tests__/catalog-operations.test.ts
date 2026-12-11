@@ -498,6 +498,7 @@ it("deletes only the application when the option is unchecked or none was offere
   applicationProducts.delete.mockReset();
   const onlyTheApplication = {
     kind: "success", data: {},
+    message: "Application deleted.",
     affected: { objects: [{ objectType: APPLICATION, primaryKey: "app-orders" }], objectTypes: [APPLICATION] },
   };
   await expect(deleteApplication({ products: onlyThisApplication }, false)).resolves.toEqual(onlyTheApplication);

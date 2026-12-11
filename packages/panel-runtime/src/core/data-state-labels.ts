@@ -22,6 +22,15 @@ export function useDataStateLabels(
       forbidden: t("platform.dataForbidden"),
       awaiting: t("platform.dataAwaiting"),
       retry: t("common.retry"),
+      error: {
+        genericMessage: t("platform.errorGenericFallback"),
+        codeLabel: t("platform.errorCodeLabel"),
+        correlationIdLabel: t("platform.errorCorrelationIdLabel"),
+        showDetails: t("platform.errorShowDetails"),
+        hideDetails: t("platform.errorHideDetails"),
+        copyDetails: t("platform.errorCopyDetails"),
+        copied: t("platform.errorDetailsCopied"),
+      },
     };
   });
 }

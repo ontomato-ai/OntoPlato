@@ -193,6 +193,9 @@ export function platformRouter(): Router {
   if (!hostRouter) throw new Error("The platform's router comes with its app host, which is not installed");
   return hostRouter;
 }
+export function maybePlatformRouter(): Router | undefined {
+  return hostRouter ?? undefined;
+}
 
 export function installAppHost(options: {
   credential: AppHostCredential | null;

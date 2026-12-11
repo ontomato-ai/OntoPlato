@@ -23,30 +23,37 @@ function definitionUsable(kind: DefinitionKind, row: CurrentProductRow, visibili
 export async function openApplicationDefinitions(query: ApplicationEntryResolutionQuery, credentials: AssistantCredentials) {
   const { entry: admitted, viewer: owner, visibility } = await openViaJava(query, openVisibility, credentials);
   const { domainId } = owner;
-  const entry = await personalEntry(admitted, owner);
-  const use = isApplicationPanelUse(entry.use) ? entry.use : null;
-  const contentId = use?.panelId;
-  const { framePanelId } = entry;
-  const ids = [framePanelId, contentId, ...entry.menu.panelUses.flatMap(use => isApplicationPanelUse(use) ? [use.panelId] : [])]
+  const personalized = await personalEntry(admitted, owner);
+  const admittedUse = isApplicationPanelUse(admitted.use) ? admitted.use : null;
+  const personalizedUse = isApplicationPanelUse(personalized.use) ? personalized.use : null;
+  const hasPersonalOverride = admittedUse !== null && personalizedUse !== null && personalizedUse.panelId !== admittedUse.panelId;
+  const { framePanelId } = admitted;
+  const ids = [framePanelId, admittedUse?.panelId, hasPersonalOverride ? personalizedUse.panelId : undefined]
     .filter((id): id is string => id !== undefined);
   const panels = await findCurrentProducts(domainId, "panel", ids);
-  const panelUses = entry.menu.panelUses.filter(use => {
-    if (!isApplicationPanelUse(use)) return true;
-    const row = panels.get(use.panelId);
-    return row !== undefined && definitionUsable("panel", row, visibility, domainId);
-  });
 
-  const readPanel = (id: string | undefined, inputs?: ApplicationPanelUse["inputs"]) => {
+  // Entry openability (ENTER, frame/content panel existence, PANEL:USE) and menu filtering are owned by Java
+  // ApplicationCatalog. Only a personal home-panel preference override (stored in Workbench) needs a fallback check
+  // so an unavailable preference falls back to the admitted default home panel instead of blocking an openable entry.
+  let entry = personalized;
+  let use = personalizedUse;
+  if (hasPersonalOverride) {
+    const customRow = panels.get(personalizedUse.panelId);
+    if (!customRow || !definitionUsable("panel", customRow, visibility, domainId)) {
+      entry = admitted;
+      use = admittedUse;
+    }
+  }
+
+  const readAdmittedPanel = (id: string | undefined, inputs?: ApplicationPanelUse["inputs"]) => {
     if (id === undefined) return null;
     const row = panels.get(id);
     if (!row) throw new HttpError(404, "Current product definition not found", "PRODUCT_UNAVAILABLE");
-    if (!definitionUsable("panel", row, visibility, domainId))
-      throw new HttpError(403, "The panel cannot be used", "OBJECT_FORBIDDEN");
     const panel = panelDefinition(row, false);
     return { panel, projectionIds: bundledPanelProjectionIds(panel, inputs) };
   };
-  const frame = readPanel(framePanelId);
-  const content = readPanel(contentId, use?.inputs);
+  const frame = readAdmittedPanel(framePanelId);
+  const content = readAdmittedPanel(use?.panelId, use?.inputs);
   const needsAssets = [frame?.panel, content?.panel].some(
     panel => panel !== undefined && scanPanelContentAssetReferences(panel.content).all.length > 0,
   );
@@ -73,7 +80,7 @@ export async function openApplicationDefinitions(query: ApplicationEntryResoluti
   const componentUsable = (row: CurrentProductRow) => definitionUsable("component", row, visibility, domainId);
   return {
     owner,
-    entry: { ...entry, pageSkillContext, menu: { ...entry.menu, panelUses } },
+    entry: { ...entry, pageSkillContext },
     frame, content, projections, componentUsable,
     ...(applicationAssets && { applicationAssets }),
   };

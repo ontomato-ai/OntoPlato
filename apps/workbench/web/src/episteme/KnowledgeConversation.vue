@@ -130,7 +130,12 @@ defineExpose({ reset, showRecord, collapse, focus: () => input.value?.focus() })
               <template #reference><button type="button" class="scope-toggle" :aria-label="t('answerRoute')" :aria-expanded="scopeOpen"><SlidersHorizontal :size="14" /><span>{{ routeText }}</span><ChevronDown :size="12" /></button></template>
               <div class="inquiry-scope-form">
                 <fieldset class="scope-modes"><legend>{{ t('answerRoute') }}</legend><label v-for="mode in modes" :key="mode.value" class="scope-mode" :class="{ selected: route === mode.value }"><input v-model="route" type="radio" name="knowledge-answer-mode" :value="mode.value" /><span><strong>{{ t(mode.value) }}</strong><small>{{ mode.description }}</small></span><Check v-if="route === mode.value" :size="16" aria-hidden="true" /></label></fieldset>
-                <fieldset v-if="route !== 'fact'" class="scope-versions"><legend>{{ t('versionScope') }}</legend><div class="scope-version-options"><label v-for="option in ['current', 'history', 'all'] as const" :key="option" :class="{ selected: version === option }"><input v-model="version" type="radio" name="knowledge-version-scope" :value="option" /><span>{{ t(option === 'current' ? 'currentVersions' : option === 'history' ? 'historicalVersions' : 'allVersions') }}</span></label></div></fieldset>
+                <fieldset v-if="route !== 'fact'" class="scope-versions">
+                  <legend>{{ t('versionScope') }}</legend>
+                  <el-select v-model="version" class="scope-version-select" :aria-label="t('versionScope')">
+                    <el-option v-for="option in ['current', 'history', 'all'] as const" :key="option" :value="option" :label="t(option === 'current' ? 'currentVersions' : option === 'history' ? 'historicalVersions' : 'allVersions')" />
+                  </el-select>
+                </fieldset>
               </div>
             </el-popover>
             <span v-if="route !== 'fact'" class="composer-version">{{ versionText }}</span>
@@ -226,9 +231,7 @@ defineExpose({ reset, showRecord, collapse, focus: () => input.value?.focus() })
 .inquiry-scope-form label:focus-within { outline: 2px solid var(--el-color-primary); outline-offset: 1px; }
 .inquiry-scope-form .scope-versions { padding-top: var(--spacing-md); border-top: 1px solid var(--el-border-color-lighter); }
 .scope-versions legend { float: left; width: 100%; box-sizing: border-box; }
-.scope-version-options { clear: both; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--spacing-xs); padding: var(--spacing-xs); background: var(--el-fill-color-light); border-radius: var(--radius-sm); }
-.scope-version-options label { position: relative; display: flex; align-items: center; justify-content: center; min-height: 30px; padding-inline: var(--spacing-xs); color: var(--el-text-color-secondary); font-size: var(--text-xs); line-height: var(--leading-base); text-align: center; border-radius: var(--radius-xs); cursor: pointer; }
-.scope-version-options label.selected { background: var(--el-bg-color); color: var(--el-text-color-primary); box-shadow: var(--el-box-shadow-lighter); }
+.scope-version-select { clear: both; width: 100%; }
 .send-question { width: 32px; height: 32px; border-radius: var(--radius-full, 50%); border: 0; display: flex; align-items: center; justify-content: center; background: var(--el-text-color-primary); color: var(--el-bg-color); cursor: pointer; flex-shrink: 0; }
 .send-question:disabled { opacity: .3; cursor: not-allowed; }
 .composer-hint { margin: var(--spacing-sm) 0 0; text-align: center; font-size: var(--text-xs); color: var(--el-text-color-secondary); line-height: var(--leading-base); }

@@ -515,12 +515,13 @@
             </ol>
             <p>{{ t('sample.boundary') }}</p>
             <a href="https://github.com/ontomato-ai/OntoPlato/blob/develop/docs/zh/manufacturing-demo.md" target="_blank" rel="noopener noreferrer">{{ t('sample.docs') }}</a>
-            <sdk-button type="primary" @click="sampleGuideOpen = false; openPath('/agents/chat')">{{ t('sample.open') }}</sdk-button>
+            <sdk-button v-if="canOpenEntry('/agents/chat')" type="primary" @click="sampleGuideOpen = false; openPath('/agents/chat')">{{ t('sample.open') }}</sdk-button>
           </div>
         </sdk-dialog>
         <nav class="pw-quick-links" :aria-label="t('hero.quickLinksLabel')">
           <button type="button" class="pw-quick-link" @click="sampleGuideOpen = true">{{ t('sample.title') }}</button>
           <button
+            v-if="canOpenEntry('/agents/chat')"
             type="button"
             class="pw-quick-link"
             @click="openPath('/agents/chat')"
@@ -535,6 +536,7 @@
             <span>{{ t("hero.startAnalysis") }}</span>
           </button>
           <button
+            v-if="canOpenEntry('/applications')"
             type="button"
             class="pw-quick-link"
             @click="openPath('/applications')"
@@ -586,9 +588,9 @@
                 <template #empty>
                   <div class="pw-empty">
                     <p>{{ t("empty.apps") }}</p>
-                    <sdk-button size="small" text type="primary" @click="openPath('/applications')">
+                    <entry-link appearance="button" button-type="text" button-size="small" to="/applications" hide-when-unavailable>
                       {{ t("empty.action.apps") }}
-                    </sdk-button>
+                    </entry-link>
                   </div>
                 </template>
               </projection>
@@ -605,9 +607,9 @@
                   <template #empty>
                     <div class="pw-empty">
                       <p>{{ t("empty.dashboards") }}</p>
-                      <sdk-button size="small" text type="primary" @click="openPath('/dashboards')">
+                      <entry-link appearance="button" button-type="text" button-size="small" to="/dashboards" hide-when-unavailable>
                         {{ t("empty.action.dashboards") }}
-                      </sdk-button>
+                      </entry-link>
                     </div>
                   </template>
                 </projection>
@@ -699,9 +701,9 @@
                   <template #empty>
                     <div class="pw-empty">
                       <p>{{ t("empty.conversations") }}</p>
-                      <sdk-button size="small" text type="primary" @click="openPath('/agents/chat')">
+                      <entry-link appearance="button" button-type="text" button-size="small" to="/agents/chat" hide-when-unavailable>
                         {{ t("empty.action.conversations") }}
-                      </sdk-button>
+                      </entry-link>
                     </div>
                   </template>
                 </projection>
@@ -718,9 +720,9 @@
                 <template #empty>
                   <div class="pw-empty">
                     <p>{{ t("empty.objects") }}</p>
-                    <sdk-button size="small" text type="primary" @click="openPath('/browser')">
+                    <entry-link appearance="button" button-type="text" button-size="small" to="/browser" hide-when-unavailable>
                       {{ t("empty.action.objects") }}
-                    </sdk-button>
+                    </entry-link>
                   </div>
                 </template>
               </projection>
@@ -875,14 +877,15 @@
         ></object-title>
         <div class="pw-drawer-actions">
           <projection slot="askObject"></projection>
-          <sdk-button
+          <entry-link
             v-if="selectedObjectPath"
-            size="small"
-            plain
-            @click="openPath(selectedObjectPath)"
+            appearance="button"
+            button-size="small"
+            :to="selectedObjectPath"
+            hide-when-unavailable
           >
             {{ t("drawer.openFullPage") }}
-          </sdk-button>
+          </entry-link>
         </div>
       </div>
     </template>
@@ -909,14 +912,15 @@
         <div class="pw-drawer-actions">
           <projection slot="askCard"></projection>
           <projection slot="explainCard"></projection>
-          <sdk-button
+          <entry-link
             v-if="selectedCardPath"
-            size="small"
-            plain
-            @click="openPath(selectedCardPath)"
+            appearance="button"
+            button-size="small"
+            :to="selectedCardPath"
+            hide-when-unavailable
           >
             {{ t("drawer.openFullPage") }}
-          </sdk-button>
+          </entry-link>
         </div>
       </div>
     </template>
@@ -944,14 +948,15 @@
         ></object-title>
         <div class="pw-drawer-actions">
           <projection slot="askTask"></projection>
-          <sdk-button
+          <entry-link
             v-if="selectedTaskPath"
-            size="small"
-            plain
-            @click="openPath(selectedTaskPath)"
+            appearance="button"
+            button-size="small"
+            :to="selectedTaskPath"
+            hide-when-unavailable
           >
             {{ t("drawer.openFullPage") }}
-          </sdk-button>
+          </entry-link>
         </div>
       </div>
     </template>

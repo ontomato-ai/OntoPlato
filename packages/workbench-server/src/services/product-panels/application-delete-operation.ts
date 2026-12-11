@@ -68,17 +68,20 @@ export const deletePublishedApplicationOperation: SpecialWrite = {
       const { deletePublishedApplication } = await import("../app-builder/project-service");
       await deletePublishedApplication(owner, credentials, id);
       const application = { objectType: APPLICATION, primaryKey: id };
-      if (!option) return { kind: "success", data: {}, affected: { objects: [application], objectTypes: [APPLICATION] } };
+      const language = locale ?? credentials.locale;
+      const deletedMessage = applicationOperationText(language, "panels.productCatalog.application.deleted");
+      if (!option) return { kind: "success", data: {}, message: deletedMessage, affected: { objects: [application], objectTypes: [APPLICATION] } };
       const listed = applicationDeleteBasisSchema.parse(basis).products;
       const { deleted, kept } = await deleteApplicationProducts(owner, credentials, listed);
-      const language = credentials.locale;
       const removed = deleted.map(({ kind, id: primaryKey }) => ({ objectType: productObjectType[kind], primaryKey }));
       return {
         kind: "success", data: {},
-        ...(kept.length && { message: applicationOperationText(language, "panels.productCatalog.application.productsKept", {
-          items: new Intl.ListFormat(language, { type: "conjunction" }).format(kept.map(item => applicationOperationText(language,
-            "panels.productCatalog.application.productKept", { name: productLabel(item, language), reason: item.reason }))),
-        }) }),
+        message: kept.length
+          ? applicationOperationText(language, "panels.productCatalog.application.productsKept", {
+              items: new Intl.ListFormat(language, { type: "conjunction" }).format(kept.map(item => applicationOperationText(language,
+                "panels.productCatalog.application.productKept", { name: productLabel(item, language), reason: item.reason }))),
+            })
+          : deletedMessage,
         affected: {
           objects: [application, ...removed],
           objectTypes: [APPLICATION, ...new Set(removed.map(item => item.objectType))],

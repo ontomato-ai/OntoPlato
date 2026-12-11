@@ -869,6 +869,20 @@ const components: readonly ComponentMetadata[] = [
     configProps: ["title", "groups", "itemTrailingText", "icons", "foot", "activeId", "ariaLabel", "autoNavigate"],
   }),
   defineComponentMeta({
+    componentId: "EntryLink",
+    module: "@ontomato/sdk/base",
+    exportName: "EntryLink",
+    role: "control",
+    group: "layout",
+    meaning:
+      "Links to a platform entry or referenced object only when the current reader can open that entry; renders non-clickable plain text (or omits itself with `hideWhenUnavailable`) otherwise.",
+    effects: "Navigates through the panel host when clicked; reads only the platform's loaded navigation catalogue.",
+    configProps: [
+      "to", "reference", "targetPath", "targetPaths", "label", "appearance", "buttonType", "buttonSize",
+      "hideWhenUnavailable", "disabled", "stopPropagation",
+    ],
+  }),
+  defineComponentMeta({
     componentId: "TypedValue",
     module: "@ontomato/sdk/base",
     exportName: "TypedValue",

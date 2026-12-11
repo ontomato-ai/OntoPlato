@@ -37,6 +37,7 @@ import {
   toChildFieldReference,
   toFieldReference,
 } from "./record-field";
+import { useEntryOpenable } from "./entry-navigation";
 
 /**
  * Displays a single typed field value according to its owner-declared type — text, tabular number, localized date/time,
@@ -118,6 +119,7 @@ const panel = inject(panelContextKey, null);
 const slot = inject(projectionKey, null);
 const memberGetter = inject(panelMemberKey, null);
 const member = memberGetter?.() ?? null;
+const { canOpenReference } = useEntryOpenable();
 // A value handed by a parent is drawn alone: the parent read the datum, so this component starts no read of its own and
 // its tone comes from the parent or from the value's own tag, not from a second snapshot of the same datum.
 const boundDatum = useMemberDatumWhenNotGiven(member, ["record", "result"] as const, props.value !== undefined);
@@ -416,7 +418,27 @@ const tooltipTitle = computed<string | undefined>(() => {
   return undefined;
 });
 
+function hasLocalNavigateOutput(): boolean {
+  if (!panel || !slot) return false;
+  const outputs = panel.manifest.members[slot.slot]?.outputs;
+  const fieldName = resolved.value.fieldKey;
+  const output = fieldName && outputs?.[fieldName] ? fieldName : "navigate";
+  return Boolean(outputs?.[output]);
+}
+
+function canOpenTypedReference(reference: PlatformFieldReference): boolean {
+  return hasLocalNavigateOutput() || canOpenReference(reference);
+}
+
+function canOpenTypedChildReference(reference: PlatformChildFieldReference): boolean {
+  return hasLocalNavigateOutput() || canOpenReference({
+    className: reference.parent.objectType,
+    primaryKey: reference.parent.primaryKey,
+  });
+}
+
 function navigateTo(reference: PlatformFieldReference) {
+  if (!canOpenTypedReference(reference)) return;
   const fieldName = resolved.value.fieldKey;
   if (panel && slot) {
     const output = fieldName && panel.manifest.members[slot.slot]?.outputs?.[fieldName] ? fieldName : "navigate";
@@ -431,6 +453,7 @@ function navigateTo(reference: PlatformFieldReference) {
 }
 
 function navigateToChild(reference: PlatformChildFieldReference) {
+  if (!canOpenTypedChildReference(reference)) return;
   const fieldName = resolved.value.fieldKey;
   emit("navigate-child", {
     parent: reference.parent,
@@ -459,18 +482,26 @@ function navigateToChild(reference: PlatformChildFieldReference) {
     <span v-else-if="resolved.state === 'empty' || isEmptyValue" class="sdk-typed-value-empty">{{ resolvedEmptyText }}</span>
 
     <button
-      v-else-if="effectiveKind === 'reference' && childReferenceValue"
+      v-else-if="effectiveKind === 'reference' && childReferenceValue && canOpenTypedChildReference(childReferenceValue)"
       type="button"
       class="sdk-typed-value-link is-child-ref"
       @click.stop="navigateToChild(childReferenceValue)"
     >{{ childReferenceValue.label || childReferenceValue.primaryKey }}</button>
+    <span
+      v-else-if="effectiveKind === 'reference' && childReferenceValue"
+      class="sdk-typed-value-text"
+    >{{ childReferenceValue.label || childReferenceValue.primaryKey }}</span>
 
     <button
-      v-else-if="effectiveKind === 'reference' && referenceValue"
+      v-else-if="effectiveKind === 'reference' && referenceValue && canOpenTypedReference(referenceValue)"
       type="button"
       class="sdk-typed-value-link"
       @click.stop="navigateTo(referenceValue)"
     >{{ referenceValue.label || referenceValue.primaryKey }}</button>
+    <span
+      v-else-if="effectiveKind === 'reference' && referenceValue"
+      class="sdk-typed-value-text"
+    >{{ referenceValue.label || referenceValue.primaryKey }}</span>
 
     <span
       v-else-if="effectiveKind === 'tag'"
@@ -492,19 +523,29 @@ function navigateToChild(reference: PlatformChildFieldReference) {
     <span v-else-if="effectiveKind === 'tags' || (effectiveKind === 'list' && listStyle === 'tags')" class="sdk-typed-value-tags">
       <template v-for="(item, idx) in listItems" :key="idx">
         <button
-          v-if="item.childReference"
+          v-if="item.childReference && canOpenTypedChildReference(item.childReference)"
           type="button"
           class="sdk-typed-value-tag is-link is-child-ref"
           :data-tone="effectiveTone ?? 'info'"
           @click.stop="navigateToChild(item.childReference)"
         >{{ item.text }}</button>
+        <span
+          v-else-if="item.childReference"
+          class="sdk-typed-value-tag"
+          :data-tone="effectiveTone ?? 'default'"
+        >{{ item.text }}</span>
         <button
-          v-else-if="item.reference"
+          v-else-if="item.reference && canOpenTypedReference(item.reference)"
           type="button"
           class="sdk-typed-value-tag is-link"
           :data-tone="effectiveTone ?? 'info'"
           @click.stop="navigateTo(item.reference)"
         >{{ item.text }}</button>
+        <span
+          v-else-if="item.reference"
+          class="sdk-typed-value-tag"
+          :data-tone="effectiveTone ?? 'default'"
+        >{{ item.text }}</span>
         <span v-else class="sdk-typed-value-tag" :data-tone="item.tone ?? effectiveTone ?? 'default'">
           <component
             :is="appIcon(item.icon)"
@@ -528,17 +569,19 @@ function navigateToChild(reference: PlatformChildFieldReference) {
       <template v-for="(item, idx) in listItems" :key="idx">
         <span v-if="idx > 0 && separator !== ''" class="sdk-typed-value-sep">{{ separator }}</span>
         <button
-          v-if="item.childReference"
+          v-if="item.childReference && canOpenTypedChildReference(item.childReference)"
           type="button"
           class="sdk-typed-value-link is-child-ref"
           @click.stop="navigateToChild(item.childReference)"
         >{{ item.text }}</button>
+        <span v-else-if="item.childReference" class="sdk-typed-value-fragment">{{ item.text }}</span>
         <button
-          v-else-if="item.reference"
+          v-else-if="item.reference && canOpenTypedReference(item.reference)"
           type="button"
           class="sdk-typed-value-link"
           @click.stop="navigateTo(item.reference)"
         >{{ item.text }}</button>
+        <span v-else-if="item.reference" class="sdk-typed-value-fragment">{{ item.text }}</span>
         <span v-else class="sdk-typed-value-fragment">{{ item.text }}</span>
       </template>
     </span>

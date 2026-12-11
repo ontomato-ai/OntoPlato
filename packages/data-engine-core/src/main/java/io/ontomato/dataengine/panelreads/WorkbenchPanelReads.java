@@ -47,6 +47,7 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import io.ontomato.dataengine.service.BuiltinProductIds;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.dao.QueryTimeoutException;
@@ -62,7 +63,6 @@ final class WorkbenchPanelReads {
     private static final long DEFAULT_TIMEOUT_MS = 600_000;
     private static final Object ADMITTED = new Object();
     private static final Set<Kind> CATALOGUE_KINDS = Set.of(Kind.PANEL, Kind.PROJECTION, Kind.COMPONENT, Kind.AGENT);
-    private static final String PLATFORM_CONVERSATION_PANEL_ID = "builtin-product-agents-conversation";
     private record ReadKey(String type, String name) {}
     private record PlacementAdmissions(BiFunction<String, String, PanelReadRegistration> registrations,
                                        Map<ObjectTarget, Decision> entryDecisions) {}
@@ -123,15 +123,18 @@ final class WorkbenchPanelReads {
         return new LocateResult(viewer, locations);
     }
 
-    /** Admits an entry using the same registration and entry-decision function as panel member reads. */
+    /** Admits an entry using the application catalog owner's single entry-openability decision. */
     AdmitEntryResult admitEntry(AdmitEntry request, SubjectContext subject, Viewer viewer) {
         if (blank(request.applicationId()) || blank(request.useId()))
             throw badRequest("An applicationId and useId are required");
-        var placements = new PlacementAdmissions(applications.panelReadRegistrations(subject.identity().domainId()),
-            new ConcurrentHashMap<>());
-        var admission = admitEntryPlacement(subject, request.applicationId(), request.useId(), placements, false);
-        if (admission.refusal() != null)
-            return new AdmitEntryResult(viewer, admission.refusal().status(), admission.refusal().code(), admission.refusal().error());
+        var decision = applications.admitOpenableEntry(request.applicationId(), request.useId(), subject);
+        if (!decision.allowed()) {
+            return new AdmitEntryResult(
+                viewer,
+                decision.unavailable() ? Status.EMPTY : Status.FORBIDDEN,
+                decision.code(),
+                decision.reason());
+        }
         return new AdmitEntryResult(viewer, Status.READY, null, null);
     }
 
@@ -399,7 +402,9 @@ final class WorkbenchPanelReads {
 
 
     private static String admittedPanelId(PanelReadRegistration registration) {
-        return registration.use().frameConversationEntry() ? PLATFORM_CONVERSATION_PANEL_ID : registration.use().panelId();
+        return registration.use().frameConversationEntry()
+            ? BuiltinProductIds.PLATFORM_CONVERSATION_PANEL_ID
+            : registration.use().panelId();
     }
 
     private static Map<String, Map<String, Object>> admittedInputs(PanelReadRegistration registration) {
