@@ -283,8 +283,6 @@ export async function startWorkbench(
   await syncRuntimeDefaultResources();
   syncDefaultPrompts();
   await initializeConnection();
-  const { migrateProductObjectsToJavaStorage } = await import("../services/product-panels/migrate-to-java-storage");
-  await migrateProductObjectsToJavaStorage();
   const { migrateAgentsAndSkillsToJavaStorage } = await import("../services/assistant/migrate-agents-and-skills-to-java");
   await migrateAgentsAndSkillsToJavaStorage();
   const { registerBuiltinProducts, installRegisteredPanelDependencies } = await import("../services/product-panels/builtin-products");
