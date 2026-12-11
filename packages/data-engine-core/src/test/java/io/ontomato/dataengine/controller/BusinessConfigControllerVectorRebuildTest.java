@@ -124,20 +124,24 @@ class BusinessConfigControllerVectorRebuildTest {
 
         JSONObject response = controller.rebuildVectors("zh-CN");
 
-        assertFalse(response.getBooleanValue("success"));
+        assertEquals("failure", response.getString("kind"));
+        assertEquals("VECTOR_REBUILD_FAILED", response.getString("code"));
         assertTrue(response.getString("message").contains("Vector.rebuildNotNeeded"), response.toJSONString());
     }
 
 
     @Test
     void pauseVectorRebuildPausesThisDomainOrReportsTheRefusal() {
-        assertTrue(controller.pauseVectorRebuild("zh-CN").getBooleanValue("success"));
+        JSONObject paused = controller.pauseVectorRebuild("zh-CN");
+        assertEquals("success", paused.getString("kind"));
+        assertEquals("已请求暂停重建。", paused.getString("message"));
         verify(vectorRebuildService).pause("d1", "zh-CN");
 
         org.mockito.Mockito.doThrow(new IllegalStateException("Vector.rebuildNotRunning"))
                 .when(vectorRebuildService).pause(eq("d1"), anyString());
         JSONObject response = controller.pauseVectorRebuild("zh-CN");
-        assertFalse(response.getBooleanValue("success"));
+        assertEquals("failure", response.getString("kind"));
+        assertEquals("VECTOR_REBUILD_PAUSE_FAILED", response.getString("code"));
         assertTrue(response.getString("message").contains("Vector.rebuildNotRunning"), response.toJSONString());
     }
 

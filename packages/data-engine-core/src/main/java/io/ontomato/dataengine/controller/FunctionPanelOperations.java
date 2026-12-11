@@ -59,8 +59,7 @@ final class FunctionPanelOperations {
                 .fluentPut("create", true)
                 .fluentPut("trimInput", List.of("/publicationAccess/policyId"))
                 .fluentPut("formErrorKeys", of("draft", COPY + "draftId", "existing", COPY + "existingId"))
-                .fluentPut("request", request(PATH + "/save", "FUNCTION_SAVE_FAILED", "saveFailed")
-                        .fluentPut("body", "call").fluentPut("validationErrorStatus", 400))
+                .fluentPut("request", of("path", PATH + "/save", "body", "call", "response", "ownerReceipt"))
                 .fluentPut("result", of("objectTypes", List.of(TYPE),
                         "objects", List.of(of("from", "data.id", "objectType", TYPE))));
     }
@@ -108,9 +107,7 @@ final class FunctionPanelOperations {
         return operation("functions.explainDraft", "explainDraft", "action", "read", DRAFT, input, result)
                 .fluentPut("readTarget", "optionalFormTarget")
                 .fluentPut("targetTypes", of("platformTypes", List.of(TYPE, METRIC)))
-                .fluentPut("request", of("path", PATH + "/explain-draft", "body", "call", "response", "readResult",
-                        "httpErrors", "ownerCode", "unavailableOn5xx",
-                        of("code", "OWNER_UNAVAILABLE", "messageKey", COPY + "explainOwnerUnavailable")));
+                .fluentPut("request", of("path", PATH + "/explain-draft", "body", "call", "response", "ownerReceipt"));
     }
 
     private static JSONObject operation(String id, String label, String kind, String effect,
@@ -168,26 +165,47 @@ final class FunctionPanelOperations {
     }
 
     static JSONObject idMismatch(boolean draft, Locale locale) {
-        return of("success", false, "code", "TARGET_ID_MISMATCH",
+        return of("kind", "refusal", "code", "TARGET_ID_MISMATCH",
                 "message", text(locale, draft ? "draftId" : "existingId"));
+    }
+
+    static JSONObject saveReceipt(JSONObject reply, Locale locale) {
+        if (reply.getBooleanValue("success")) {
+            return of("kind", "success", "data", reply.get("data"));
+        }
+        String code = reply.getString("code");
+        String message = reply.getString("message");
+        if (message == null || message.isBlank()) message = text(locale, "saveFailed");
+        boolean hasCode = code != null && !code.isBlank();
+        var receipt = of("kind", hasCode ? "refusal" : "failure",
+                "code", hasCode ? code : "FUNCTION_SAVE_FAILED",
+                "message", message);
+        if (reply.get("errors") != null) receipt.put("errors", reply.get("errors"));
+        return receipt;
     }
 
     static JSONObject explainRefusal(JSONObject reply, Locale locale) {
         String code = reply.getString("code");
         String message = reply.getString("message");
-        return of("error", of("code", code == null ? EXPLAIN_REFUSED : code,
-                "message", message == null ? text(locale, "explainDraftRefused") : message));
+        boolean hasCode = code != null && !code.isBlank();
+        return of("kind", hasCode ? "refusal" : "failure",
+                "code", hasCode ? code : EXPLAIN_REFUSED,
+                "message", message == null || message.isBlank() ? text(locale, "explainDraftRefused") : message);
     }
 
-    static JSONObject explainError(String code, Locale locale, String key) {
-        return of("error", of("code", code, "message", text(locale, key)));
+    static JSONObject receiptError(String kind, String code, String message) {
+        return of("kind", kind, "code", code, "message", message);
+    }
+
+    static JSONObject explainError(String kind, String code, Locale locale, String key) {
+        return receiptError(kind, code, text(locale, key));
     }
 
     static String deleteImpactText(String lang, boolean referenced) {
         return bundleText(Locale.forLanguageTag(lang), referenced ? "panels.confirmation.deleteFunctionReferencedImpact" : DELETE_IMPACT);
     }
 
-    private static String text(Locale locale, String key) {
+    static String text(Locale locale, String key) {
         return bundleText(locale, COPY + key);
     }
 

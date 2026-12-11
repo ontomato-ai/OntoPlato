@@ -236,7 +236,7 @@ class WorkflowPanelFormTest {
                              ]}
                             """))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.success").value(true))
+                    .andExpect(jsonPath("$.kind").value("success"))
                     .andExpect(jsonPath("$.data.id").value("wf-1"));
         }
     }
@@ -244,6 +244,8 @@ class WorkflowPanelFormTest {
     private static void assertSaveRejected(MockMvc mvc, Locale locale, String body, String message) throws Exception {
         mvc.perform(post("/workflow/panel/save").locale(locale).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.kind").value("refusal"))
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
                 .andExpect(jsonPath("$.message").value(message));
     }
 

@@ -18,7 +18,7 @@ it.each([
   [403, { message: "Operation denied" }, "FORBIDDEN"],
 ] as const)("preserves an opted-in HTTP %s status and upstream message", async (status, body, code) => {
   const request = vi.fn(async () => Response.json(body, { status }));
-  await expect(ownerPost(hostWith(request), path, {}, ownerEnvelopeSchema, undefined, undefined, "preserve"))
+  await expect(ownerPost(hostWith(request), path, {}, ownerEnvelopeSchema, "preserve"))
     .rejects.toMatchObject({ status, code, message: body.message });
   expect(request).toHaveBeenCalledTimes(1);
 });
@@ -46,7 +46,7 @@ it("keeps the default 401 handling for an owner without the policy", async () =>
 });
 
 it("leaves malformed authentication bodies and transport errors visible", async () => {
-  const call = (host: PanelOperationHost) => ownerPost(host, path, {}, ownerEnvelopeSchema, undefined, undefined, "preserve");
+  const call = (host: PanelOperationHost) => ownerPost(host, path, {}, ownerEnvelopeSchema, "preserve");
   await expect(call(hostWith(async () => new Response("malformed", { status: 401 })))).rejects.toBeInstanceOf(SyntaxError);
   const disconnected = new Error("Owner disconnected");
   const request = vi.fn(async () => { throw disconnected; });

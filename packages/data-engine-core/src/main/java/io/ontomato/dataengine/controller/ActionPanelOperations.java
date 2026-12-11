@@ -52,7 +52,7 @@ public final class ActionPanelOperations {
         var confirmation = new LabelSource(BUNDLE, CONFIRMATION);
         return List.of(new Declaration(save(), labels), new Declaration(delete(), labels, confirmation),
                 new Declaration(setStatus(), labels, confirmation), new Declaration(trial(), labels),
-                new Declaration(reExplain(), labels), new Declaration(sandbox(), labels, BusinessConfigController.sandboxPermissionPanelCopy()));
+                new Declaration(reExplain(), labels), new Declaration(sandbox(), labels));
     }
 
     private static JSONObject save() {
@@ -147,10 +147,7 @@ public final class ActionPanelOperations {
                 "required", List.copyOf(capability.keySet()), "additionalProperties", false)), List.of("sandboxCapability"), false);
         return operation("actions.checkSandboxPermission", "checkSandboxPermission", "action", of("source", "none"), EMPTY, result)
                 .fluentPut("permission", BusinessConfigController.CONNECTIONS_PROBE)
-                .fluentPut("request", of("path", "/businessConfig/checkSandboxPermission", "failureCode", "SANDBOX_CHECK_FAILED",
-                        "failureKey", BusinessConfigController.SANDBOX_CHECK_FAILURE,
-                        "httpRefusal", of("status", 403, "code", "SANDBOX_CHECK_FORBIDDEN",
-                                "messageKey", COPY + "sandbox.checkForbidden")))
+                .fluentPut("request", of("path", "/businessConfig/checkSandboxPermission", "body", "input", "response", "ownerReceipt"))
                 .fluentPut("result", of("objects", List.of(), "objectTypes", List.of(TYPE, "platform:DataAdapterConfig")));
     }
 

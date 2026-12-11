@@ -180,35 +180,41 @@ public class BusinessConfigController {
 	@PostMapping("/businessConfig/rebuildVectors")
     @ResponseBody
     @Owned
-    public JSONObject rebuildVectors(@RequestHeader(ControllerConst.LANG_HEADER_KEY) String lang) {
+    public JSONObject rebuildVectors(@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
         User user = management.require(VECTORS_CHANGE);
-    	JSONObject ret = new JSONObject();
-    	try {
-    		vectorRebuildService.start(user.getDomainId(), lang);
-    		ret.put("success", true);
-    	} catch (Exception e) {
-    		log.error(e.getMessage(), e);
-    		ret.put("success", false);
-    		ret.put("message", e.getMessage());
-    	}
-		return ret;
-	}
-	
+        java.util.Locale locale = resolveLocale(lang);
+        try {
+            vectorRebuildService.start(user.getDomainId(), lang);
+            return JSONObject.of("kind", "success", "data", JSONObject.of(),
+                    "message", VectorRebuildOperations.startedMessage(locale));
+        } catch (Exception e) {
+            log.error(e.getMessage(), e);
+            String message = e.getMessage();
+            return JSONObject.of("kind", "failure", "code", "VECTOR_REBUILD_FAILED",
+                    "message", message != null && !message.isBlank() ? message : VectorRebuildOperations.failedMessage(locale));
+        }
+    }
+
     @PostMapping("/businessConfig/pauseVectorRebuild")
     @ResponseBody
     @Owned
-    public JSONObject pauseVectorRebuild(@RequestHeader(ControllerConst.LANG_HEADER_KEY) String lang) {
+    public JSONObject pauseVectorRebuild(@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
         User user = management.require(VECTORS_CHANGE);
-        JSONObject ret = new JSONObject();
+        java.util.Locale locale = resolveLocale(lang);
         try {
             vectorRebuildService.pause(user.getDomainId(), lang);
-            ret.put("success", true);
+            return JSONObject.of("kind", "success", "data", JSONObject.of(),
+                    "message", VectorRebuildOperations.pausedMessage(locale));
         } catch (Exception e) {
             log.error(e.getMessage(), e);
-            ret.put("success", false);
-            ret.put("message", e.getMessage());
+            String message = e.getMessage();
+            return JSONObject.of("kind", "failure", "code", "VECTOR_REBUILD_PAUSE_FAILED",
+                    "message", message != null && !message.isBlank() ? message : VectorRebuildOperations.pauseFailedMessage(locale));
         }
-        return ret;
+    }
+
+    private static java.util.Locale resolveLocale(String lang) {
+        return lang != null && !lang.isBlank() ? java.util.Locale.forLanguageTag(lang) : LocaleContextHolder.getLocale();
     }
 
     @PostMapping("/businessConfig/saveKnowledgeMaxResult")
@@ -534,8 +540,7 @@ public class BusinessConfigController {
                 "fixedForm", JSONObject.of("primaryKey", GENERAL_KEY, "read", GENERAL_FORM_READ),
                 "inputSchema", PanelOperationSchemas.formSaveInput(),
                 "resultSchema", generalJsonSchema(PanelOperationSchemas.runtimeObject("#/additionalProperties")),
-                "request", JSONObject.of("path", GENERAL_SAVE_PATH, "body", "input",
-                        "failureCode", "GENERAL_SETTINGS_SAVE_FAILED", "failureKey", "GeneralSettings.save.failed"),
+                "request", JSONObject.of("path", GENERAL_SAVE_PATH, "body", "input", "response", "ownerReceipt"),
                 "result", JSONObject.of("objectTypes", List.of(GENERAL_TYPE),
                         "objects", List.of(JSONObject.of("from", "target"))));
         return Stream.concat(Stream.of(new Declaration(operation, new LabelSource("general_settings_panel", "GeneralSettings.save."))),
@@ -608,9 +613,18 @@ public class BusinessConfigController {
     public record GeneralSaveInput(Object values, List<String> submittedFields) {}
 
     @PostMapping(GENERAL_SAVE_PATH)
-    public JSONObject saveGeneral(@RequestBody GeneralSaveInput input) {
+    public ResponseEntity<JSONObject> saveGeneral(@RequestBody GeneralSaveInput input) {
         var user = management.require(GENERAL_READ);
-        return saveGeneralPatch(user.getDomainId(), input, false, false);
+        JSONObject result = saveGeneralPatch(user.getDomainId(), input, false, false);
+        if (result.getBooleanValue("success")) {
+            return ResponseEntity.ok(JSONObject.of("kind", "success", "data", result.get("data")));
+        }
+        int status = result.getIntValue("status");
+        JSONObject receipt = JSONObject.of("kind", "refusal",
+                "code", result.getString("code"),
+                "message", result.getString("message"));
+        if (result.containsKey("errors")) receipt.put("errors", result.get("errors"));
+        return ResponseEntity.status(status > 0 ? status : 422).body(receipt);
     }
 
     private JSONObject saveSingleGeneralSetting(Map<String, Object> input, String nativeField, String field) {
@@ -817,11 +831,9 @@ public class BusinessConfigController {
         var stored = connectionSecretCodec.maskedCopy(businessConfigService.get(reader.getDomainId()));
         var operation = new DataAdapterPanelOperations(dataAdapterRegistry);
         var prepared = operation.prepareTest(stored, PanelFormFields.asset(request.draft()), request.parameters().get("sourceId"));
-        var receipt = prepared.refusal() != null ? prepared.refusal()
+        var outcome = prepared.testError() != null ? prepared.testError()
                 : operation.testReceipt(testDataAdapter(management.require(CONNECTIONS_TEST), prepared.payload()));
-        if (receipt.getBooleanValue("success")) return ResponseEntity.ok(receipt);
-        return ResponseEntity.status(receipt.getIntValue("status"))
-                .body(JSONObject.of("error", JSONObject.of("code", receipt.getString("code"), "message", receipt.getString("message"))));
+        return ResponseEntity.status(outcome.status()).body(outcome.receipt());
     }
 
     @PostMapping(DataAdapterPanelOperations.PROBE_PATH)
@@ -829,11 +841,14 @@ public class BusinessConfigController {
     public JSONObject checkSandboxPermission() {
         User user = management.require(CONNECTIONS_PROBE);
         try {
-            return JSONObject.of("success", true,
+            return JSONObject.of("kind", "success",
                     "data", JSONObject.of("sandboxCapability", sandboxPermissions.check(user.getDomainId())));
         } catch (Exception failure) {
             log.error(failure.getMessage(), failure);
-            return JSONObject.of("success", false, "message", failure.getMessage());
+            String message = failure.getMessage();
+            return JSONObject.of("kind", "failure", "code", "SANDBOX_CHECK_FAILED",
+                    "message", message != null && !message.isBlank() ? message
+                            : DataAdapterPanelOperations.text(LocaleContextHolder.getLocale(), "sandbox.checkFailed"));
         }
     }
 

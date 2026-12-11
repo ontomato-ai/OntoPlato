@@ -26,7 +26,7 @@ const lifecycle = (ref: string) =>
 const target = { kind: "object" as const, objectType: WORKFLOW, primaryKey: "wf-1" };
 
 it("sends draft form values to Workflow and reports the assigned object", async () => {
-  const { host, request } = fakeHost(() => ({ success: true, data: { id: "new", name: "Restock" } }));
+  const { host, request } = fakeHost(() => ({ kind: "success", data: { id: "new", name: "Restock" } }));
   const operation = write(`${WORKFLOW}.save`);
   const values = {
     name: " Restock ",
@@ -76,14 +76,16 @@ it("uses the reader's language for workflow target and owner errors", async () =
     .resolves.toMatchObject({ kind: "failure", message: "属主无法删除记录" });
 });
 
-it("surfaces the Java form validation error through the existing thrown error path", async () => {
+it("returns a Java form validation error as a structured refusal and throws on 5xx", async () => {
   const { host, request } = fakeHost(() => ({}));
   const message = "Enter a workflow name at /name.";
   const form = write(`${WORKFLOW}.save`);
   const draft = { kind: "draft" } as const;
   const input = { values: { name: " " } };
-  request.mockResolvedValueOnce(Response.json({ success: false, code: 400, message }, { status: 400 }));
-  await expect(form.execute(host, draft, input, "intent")).rejects.toMatchObject({ status: 400, message });
+  request.mockResolvedValueOnce(Response.json({ kind: "refusal", code: "INVALID_REQUEST", message }, { status: 400 }));
+  await expect(form.execute(host, draft, input, "intent")).resolves.toEqual({
+    kind: "refusal", code: "INVALID_REQUEST", message,
+  });
   request.mockResolvedValueOnce(Response.json({ success: false, message: "Owner internal error" }, { status: 503 }));
   await expect(form.execute(host, draft, input, "intent")).rejects.toMatchObject({
     status: 503, message: "Owner request failed: /workflow/panel/save",
@@ -118,7 +120,7 @@ it("reads the workflow label from its same-domain record and distinguishes missi
   ]);
   const missing = fakeHost(() => ({ success: true, data: null }));
   await expect(operation.targetLabel(missing.host, target)).rejects.toMatchObject({
-    status: 404, code: "WORKFLOW_NOT_FOUND", message: "Workflow not found",
+    status: 404, code: "WORKFLOW_READ_FAILED", message: "The owner could not read the target",
   });
   const rejected = fakeHost(() => ({ success: false, message: "Owner read failed" }));
   await expect(operation.targetLabel(rejected.host, target)).rejects.toMatchObject({
@@ -153,6 +155,12 @@ it("forwards owner conclusions for known workflows and keeps an incomplete selec
 it("reports activation and deactivation notes and submits each lifecycle action to its owner", async () => {
   const { host, request } = fakeHost(path => ({
     success: true,
+    ...(path === "/api/data-query/workflow/activate" && {
+      message: "Workflow activated. Generated one query.\nReview query names.",
+    }),
+    ...(path === "/api/data-query/workflow/deactivate" && {
+      message: "Workflow deactivated. Could not terminate runs.",
+    }),
     data: {
       id: "wf-1",
       ...(path === "/api/data-query/workflow/activate" && { activationNotes: ["Generated one query.", "Review query names."] }),

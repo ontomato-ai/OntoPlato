@@ -87,7 +87,7 @@ final class ModelSettingsPanelOperations {
                 schema(of("kind", literal("json"), "value", value), List.of("kind", "value")), permission)
                 .fluentPut("readTarget", "none")
                 .fluentPut("request", of("path", PATH + "/" + path, "body", "input",
-                        "response", "readResult", "httpErrors", "ownerCode", "authErrors", "preserve"));
+                        "response", "ownerReceipt", "authErrors", "preserve"));
     }
 
     private static JSONObject operation(String id, String type, String label, String kind, String effect, JSONObject target,

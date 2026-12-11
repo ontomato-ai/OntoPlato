@@ -1,10 +1,12 @@
 import { z } from "zod";
 import { formFieldErrorSchema } from "@ontomato/contracts/form-fields";
+import { panelOwnerReceiptSchema } from "@ontomato/contracts/panel-agent";
 import { DATA_QUERY_GATEWAY } from "@ontomato/contracts/panel-client-requests";
 import { HttpError } from "../../utils/errors";
 import { BackendResponseError } from "../../utils/backend-client";
 import { normalizeErrorBody } from "../../utils/error-normalizer";
 import { readyPayload } from "./registered-data-read";
+import type { PanelOwnerReceipt } from "./owner-operation";
 import type {
   PanelOperationAvailability, PanelOperationHost, PanelOperationTarget, SinglePanelOperationOutcome,
 } from "./server-operations";
@@ -47,13 +49,43 @@ export async function requestOwnerPost(host: DataQueryOperationHost, path: strin
   return response;
 }
 
+/** Reads a strict PanelOwnerReceipt from an owner HTTP response, preserving non-receipt 403/5xx transport errors. */
+export async function readOwnerReceipt(response: Response, path: string): Promise<PanelOwnerReceipt> {
+  if (response.status >= 500) {
+    if (response.headers.get("content-type")?.includes("json")) {
+      const parsed = panelOwnerReceiptSchema.safeParse(await response.json());
+      if (parsed.success && parsed.data.kind !== "success") return parsed.data;
+    }
+    throw new HttpError(response.status, `Owner request failed: ${path}`, "OWNER_UNAVAILABLE");
+  }
+  if (response.status === 403) {
+    const raw = await response.text();
+    if (raw.trim().startsWith("{")) {
+      try {
+        const body: unknown = JSON.parse(raw);
+        const parsed = panelOwnerReceiptSchema.safeParse(body);
+        if (parsed.success) return parsed.data;
+        const problem = normalizeErrorBody(body, {
+          status: response.status, source: "java", correlationId: responseCorrelationId(response),
+        });
+        if (problem.code === "MANAGEMENT_FORBIDDEN" && problem.message) {
+          return { kind: "refusal", code: problem.code, message: problem.message };
+        }
+      } catch {
+        // Fall through to BackendResponseError for malformed 403 bodies.
+      }
+    }
+    throw new BackendResponseError(response.status, raw, response.headers);
+  }
+  return panelOwnerReceiptSchema.parse(await response.json());
+}
+
 const ownerCodeSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 const ownerReadSuccess = ownerEnvelopeSchema.extend({ success: z.literal(true) });
 
 /** Reads a success envelope from an owner whose non-success HTTP body carries its error code. */
-export function ownerCodeRead(host: DataQueryOperationHost, path: string, body: unknown, authErrors?: OwnerAuthErrorPolicy,
-  unavailableOn5xx?: OwnerUnavailable) {
-  return ownerReadPost(host, path, body, { httpErrors: "ownerCode", authErrors, unavailableOn5xx });
+export function ownerCodeRead(host: DataQueryOperationHost, path: string, body: unknown, authErrors?: OwnerAuthErrorPolicy) {
+  return ownerReadPost(host, path, body, { httpErrors: "ownerCode", authErrors });
 }
 
 export async function ownerGet<Envelope>(
@@ -66,13 +98,13 @@ export async function ownerGet<Envelope>(
 }
 
 export async function ownerPost<Envelope>(
-  host: DataQueryOperationHost, path: string, body: unknown, schema: z.ZodType<Envelope>, unavailable?: string,
-  validationErrorStatus?: 400, authErrors?: OwnerAuthErrorPolicy, headers?: Record<string, string>,
+  host: DataQueryOperationHost, path: string, body: unknown, schema: z.ZodType<Envelope>,
+  authErrors?: OwnerAuthErrorPolicy, headers?: Record<string, string>,
 ): Promise<Envelope> {
   const response = await requestOwnerPost(host, path, body, { authErrors, headers });
-  if (response.status === 403 || response.status === validationErrorStatus)
+  if (response.status === 403)
     throw new BackendResponseError(response.status, await response.text(), response.headers);
-  if (!response.ok) throw new HttpError(response.status, unavailable ?? `Owner request failed: ${path}`, "OWNER_UNAVAILABLE");
+  if (!response.ok) throw new HttpError(response.status, `Owner request failed: ${path}`, "OWNER_UNAVAILABLE");
   return schema.parse(await response.json());
 }
 
@@ -89,10 +121,8 @@ export function refusalRead(type: string, name: string): PanelOperationAvailabil
   };
 }
 
-type OwnerUnavailable = { code: string; message: string };
-
 type OwnerReadFailure = { authErrors?: OwnerAuthErrorPolicy } & (
-  | { httpErrors: "ownerCode"; unavailableOn5xx?: OwnerUnavailable }
+  | { httpErrors: "ownerCode" }
   | { httpErrors?: "ownerRead"; code: string; unavailable: string }
 );
 
@@ -101,10 +131,6 @@ export async function ownerReadPost(host: DataQueryOperationHost, path: string, 
   const response = await requestOwnerPost(host, path, input, { authErrors: failure.authErrors });
   if (response.status === 403 && failure.httpErrors !== "ownerRead")
     throw new BackendResponseError(response.status, await response.text(), response.headers);
-  if (failure.httpErrors === "ownerCode" && failure.unavailableOn5xx && response.status >= 500) {
-    const { code, message } = failure.unavailableOn5xx;
-    throw new HttpError(response.status, message, code);
-  }
   const payload: unknown = await response.json();
   if (failure.httpErrors === "ownerCode") {
     if (!response.ok) {
@@ -122,7 +148,10 @@ export async function ownerReadPost(host: DataQueryOperationHost, path: string, 
     throw new HttpError(response.status, text ?? failure.unavailable, code);
   }
   const envelope = ownerEnvelopeSchema.parse(payload);
-  if (!envelope.success) throw new HttpError(404, envelope.message ?? failure.unavailable, failure.code);
+  if (!envelope.success) {
+    const code = typeof envelope.code === "string" && envelope.code ? envelope.code : failure.code;
+    throw new HttpError(404, envelope.message ?? failure.unavailable, code);
+  }
   return envelope.data;
 }
 

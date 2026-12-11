@@ -67,8 +67,7 @@ public final class WorkflowPanelOperations {
                 PanelOperationSchemas.formSaveInput(), SAVED_ID)
                 .fluentPut("create", true)
                 .fluentPut("formErrorKeys", of("draft", COPY + "draftIdPresent", "existing", COPY + "targetIdMismatch"))
-                .fluentPut("request", request(SAVE_PATH, "WORKFLOW_SAVE_FAILED", "writeFailed")
-                        .fluentPut("validationErrorStatus", 400))
+                .fluentPut("request", of("path", SAVE_PATH, "response", "ownerReceipt"))
                 .fluentPut("result", savedResult());
     }
 
@@ -76,13 +75,11 @@ public final class WorkflowPanelOperations {
         boolean deleting = action == Lifecycle.DELETE;
         var result = deleting
                 ? of("fields", List.of(), "objects", List.of(TARGET), "objectTypes", List.of(TYPE), "removed", List.of(TARGET))
-                : savedResult().fluentPut("messageFromList", of("field", "activationNotes",
-                        "key", COPY + action.done + "WithNotes", "parameter", "notes", "separator", "\n"));
+                : savedResult();
         return operation(action.id, action.verb, "action", SELECTED,
                 deleting ? List.of() : WorkflowController.CHANGE, EMPTY, deleting ? EMPTY : SAVED_ID)
                 .fluentPut("record", request("/workflow/query", READ_FAILURE, "targetReadFailed")
-                        .fluentPut("labelField", "name")
-                        .fluentPut("missing", of("code", NOT_FOUND, "reasonKey", COPY + "notFound")))
+                        .fluentPut("labelField", "name"))
                 .fluentPut("request", request("/workflow/" + action.verb, "WORKFLOW_" + action.name() + "_FAILED",
                         deleting ? "deleteFailed" : "writeFailed").fluentPut("targetField", "id"))
                 .fluentPut("availability", of("kind", "conclusions", "read", "lifecycleState",
@@ -121,6 +118,21 @@ public final class WorkflowPanelOperations {
         var objects = workflows.stream().map(workflow ->
                 of("target", of("objectType", TYPE, "primaryKey", workflow.getId()), "label", workflow.getName())).toList();
         return of("summary", summary, "objects", objects, "total", objects.size());
+    }
+
+    static JSONObject saveReceipt(JSONObject reply, Locale locale) {
+        if (reply.getBooleanValue("success")) {
+            return of("kind", "success", "data", reply.get("data"));
+        }
+        String code = reply.getString("code");
+        String message = reply.getString("message");
+        if (message == null || message.isBlank()) message = text(locale, "writeFailed");
+        boolean hasCode = code != null && !code.isBlank();
+        var receipt = of("kind", hasCode ? "refusal" : "failure",
+                "code", hasCode ? code : "WORKFLOW_SAVE_FAILED",
+                "message", message);
+        if (reply.get("errors") != null) receipt.put("errors", reply.get("errors"));
+        return receipt;
     }
 
     static String text(Locale locale, String key) {

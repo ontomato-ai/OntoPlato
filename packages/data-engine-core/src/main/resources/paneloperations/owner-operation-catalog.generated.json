@@ -61,7 +61,6 @@
       "required" : [ "id" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "create" : true,
     "formErrorKeys" : {
       "draft" : "panels.governance.error.draftIdPresent",
@@ -69,8 +68,7 @@
     },
     "request" : {
       "path" : "/panel/governance/users/save",
-      "failureCode" : "USER_SAVE_FAILED",
-      "failureKey" : "panels.governance.error.saveRecord"
+      "response" : "ownerReceipt"
     },
     "result" : {
       "objectTypes" : [ "platform:User", "platform:Role" ],
@@ -107,7 +105,6 @@
       "additionalProperties" : false,
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/users/record",
       "failureCode" : "USER_UNAVAILABLE",
@@ -115,8 +112,7 @@
     },
     "request" : {
       "path" : "/panel/governance/users/remove",
-      "failureCode" : "USER_REMOVE_FAILED",
-      "failureKey" : "panels.governance.error.deleteRecord",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -175,7 +171,6 @@
       "required" : [ "id" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/users/record",
       "failureCode" : "USER_UNAVAILABLE",
@@ -183,8 +178,7 @@
     },
     "request" : {
       "path" : "/panel/governance/users/reset-password",
-      "failureCode" : "USER_RESET_PASSWORD_FAILED",
-      "failureKey" : "panels.governance.error.resetUserPassword",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -249,11 +243,9 @@
       "required" : [ "id" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "request" : {
       "path" : "/panel/governance/users/add-member",
-      "failureCode" : "USER_ADD_MEMBER_FAILED",
-      "failureKey" : "panels.governance.error.addDomainMember"
+      "response" : "ownerReceipt"
     },
     "result" : {
       "objectTypes" : [ "platform:User", "platform:Role" ],
@@ -296,7 +288,6 @@
       "required" : [ "id" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/users/record",
       "failureCode" : "USER_UNAVAILABLE",
@@ -304,8 +295,7 @@
     },
     "request" : {
       "path" : "/panel/governance/users/revoke-api-key",
-      "failureCode" : "USER_API_KEY_FAILED",
-      "failureKey" : "panels.governance.error.revokeUserApiKeys",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -372,11 +362,9 @@
       "required" : [ "issuedCount", "skippedCount" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "request" : {
       "path" : "/panel/governance/users/issue-api-key-batch",
-      "failureCode" : "USER_API_KEY_BATCH_FAILED",
-      "failureKey" : "panels.governance.error.issueApiKeyBatch",
+      "response" : "ownerReceipt",
       "defaults" : {
         "regenerate" : false
       }
@@ -488,7 +476,6 @@
       "required" : [ "id" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "create" : true,
     "formErrorKeys" : {
       "draft" : "panels.governance.error.draftIdPresent",
@@ -496,8 +483,7 @@
     },
     "request" : {
       "path" : "/panel/governance/permission-attributes/save",
-      "failureCode" : "PERMISSION_ATTRIBUTE_SAVE_FAILED",
-      "failureKey" : "panels.governance.error.saveRecord"
+      "response" : "ownerReceipt"
     },
     "result" : {
       "objectTypes" : [ "platform:PermissionAttribute", "platform:PermissionPolicy", "platform:User" ],
@@ -534,7 +520,6 @@
       "additionalProperties" : false,
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/permission-attributes/record",
       "failureCode" : "PERMISSION_ATTRIBUTE_UNAVAILABLE",
@@ -542,8 +527,7 @@
     },
     "request" : {
       "path" : "/panel/governance/permission-attributes/delete",
-      "failureCode" : "PERMISSION_ATTRIBUTE_DELETE_FAILED",
-      "failureKey" : "panels.governance.error.deleteRecord",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -628,7 +612,6 @@
       "required" : [ "id" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "create" : true,
     "formErrorKeys" : {
       "draft" : "panels.governance.error.draftIdPresent",
@@ -636,8 +619,7 @@
     },
     "request" : {
       "path" : "/panel/governance/roles/save",
-      "failureCode" : "ROLE_SAVE_FAILED",
-      "failureKey" : "panels.governance.error.saveRecord"
+      "response" : "ownerReceipt"
     },
     "result" : {
       "objectTypes" : [ "platform:Role", "platform:User", "platform:OrgGrant", "platform:PermissionPolicy" ],
@@ -676,7 +658,6 @@
       "additionalProperties" : false,
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/roles/record",
       "failureCode" : "ROLE_UNAVAILABLE",
@@ -684,8 +665,7 @@
     },
     "request" : {
       "path" : "/panel/governance/roles/delete",
-      "failureCode" : "ROLE_DELETE_FAILED",
-      "failureKey" : "panels.governance.error.deleteRecord",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -748,7 +728,6 @@
       "required" : [ "id" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/roles/record",
       "failureCode" : "ROLE_UNAVAILABLE",
@@ -756,8 +735,7 @@
     },
     "request" : {
       "path" : "/panel/governance/roles/add-members",
-      "failureCode" : "ROLE_RELATION_WRITE_FAILED",
-      "failureKey" : "panels.governance.error.updateRoleAssignments",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -814,7 +792,6 @@
       "required" : [ "id" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/roles/record",
       "failureCode" : "ROLE_UNAVAILABLE",
@@ -822,8 +799,7 @@
     },
     "request" : {
       "path" : "/panel/governance/roles/remove-members",
-      "failureCode" : "ROLE_RELATION_WRITE_FAILED",
-      "failureKey" : "panels.governance.error.updateRoleAssignments",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -880,7 +856,6 @@
       "required" : [ "id" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/roles/record",
       "failureCode" : "ROLE_UNAVAILABLE",
@@ -888,8 +863,7 @@
     },
     "request" : {
       "path" : "/panel/governance/roles/add-policies",
-      "failureCode" : "ROLE_RELATION_WRITE_FAILED",
-      "failureKey" : "panels.governance.error.updateRoleAssignments",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -946,7 +920,6 @@
       "required" : [ "id" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/roles/record",
       "failureCode" : "ROLE_UNAVAILABLE",
@@ -954,8 +927,7 @@
     },
     "request" : {
       "path" : "/panel/governance/roles/remove-policies",
-      "failureCode" : "ROLE_RELATION_WRITE_FAILED",
-      "failureKey" : "panels.governance.error.updateRoleAssignments",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -996,7 +968,6 @@
       "additionalProperties" : false,
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/policies/record",
       "failureCode" : "PERMISSION_POLICY_UNAVAILABLE",
@@ -1004,8 +975,7 @@
     },
     "request" : {
       "path" : "/panel/governance/policies/delete",
-      "failureCode" : "PERMISSION_POLICY_DELETE_FAILED",
-      "failureKey" : "panels.governance.error.deleteRecord",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -1090,7 +1060,6 @@
       "required" : [ "id" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "create" : true,
     "formErrorKeys" : {
       "draft" : "panels.governance.error.draftIdPresent",
@@ -1098,8 +1067,7 @@
     },
     "request" : {
       "path" : "/panel/governance/org-units/save",
-      "failureCode" : "ORG_UNIT_SAVE_FAILED",
-      "failureKey" : "panels.governance.error.saveRecord"
+      "response" : "ownerReceipt"
     },
     "result" : {
       "objectTypes" : [ "platform:OrgUnit" ],
@@ -1132,7 +1100,6 @@
       "additionalProperties" : false,
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/org-units/record",
       "failureCode" : "ORG_UNIT_UNAVAILABLE",
@@ -1140,8 +1107,7 @@
     },
     "request" : {
       "path" : "/panel/governance/org-units/delete",
-      "failureCode" : "ORG_UNIT_DELETE_FAILED",
-      "failureKey" : "panels.governance.error.deleteRecord",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -1264,7 +1230,6 @@
       "required" : [ "id", "orgId", "userId", "record" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/org-units/record",
       "failureCode" : "ORG_UNIT_UNAVAILABLE",
@@ -1272,8 +1237,7 @@
     },
     "request" : {
       "path" : "/panel/governance/org-units/add-member",
-      "failureCode" : "ORG_UNIT_ADD_MEMBER_FAILED",
-      "failureKey" : "panels.governance.error.addOrgUnitMember",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -1356,7 +1320,6 @@
       "required" : [ "id", "orgId", "userId", "locked", "record" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/org-memberships/record",
       "failureCode" : "ORG_MEMBERSHIP_UNAVAILABLE",
@@ -1364,8 +1327,7 @@
     },
     "request" : {
       "path" : "/panel/governance/org-memberships/set-locked",
-      "failureCode" : "ORG_MEMBERSHIP_LOCK_FAILED",
-      "failureKey" : "panels.governance.error.updateOrgMembershipLock",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -1402,7 +1364,6 @@
       "additionalProperties" : false,
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/org-memberships/record",
       "failureCode" : "ORG_MEMBERSHIP_UNAVAILABLE",
@@ -1410,8 +1371,7 @@
     },
     "request" : {
       "path" : "/panel/governance/org-memberships/remove",
-      "failureCode" : "ORG_MEMBERSHIP_REMOVE_FAILED",
-      "failureKey" : "panels.governance.error.removeOrgUnitMember",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -1508,7 +1468,6 @@
       "required" : [ "id" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "create" : true,
     "formErrorKeys" : {
       "draft" : "panels.governance.error.draftIdPresent",
@@ -1516,8 +1475,7 @@
     },
     "request" : {
       "path" : "/panel/governance/org-positions/save",
-      "failureCode" : "ORG_POSITION_SAVE_FAILED",
-      "failureKey" : "panels.governance.error.saveRecord"
+      "response" : "ownerReceipt"
     },
     "result" : {
       "objectTypes" : [ "platform:OrgPosition", "platform:OrgUnit" ],
@@ -1553,7 +1511,6 @@
       "additionalProperties" : false,
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/org-positions/record",
       "failureCode" : "ORG_POSITION_UNAVAILABLE",
@@ -1561,8 +1518,7 @@
     },
     "request" : {
       "path" : "/panel/governance/org-positions/delete",
-      "failureCode" : "ORG_POSITION_DELETE_FAILED",
-      "failureKey" : "panels.governance.error.deleteOrgPosition",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -1658,7 +1614,6 @@
       "required" : [ "id" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "create" : false,
     "formErrorKeys" : {
       "draft" : "panels.governance.error.draftIdPresent",
@@ -1666,8 +1621,7 @@
     },
     "request" : {
       "path" : "/panel/governance/org-grants/save",
-      "failureCode" : "ORG_GRANT_SAVE_FAILED",
-      "failureKey" : "panels.governance.error.saveOrgGrant"
+      "response" : "ownerReceipt"
     },
     "result" : {
       "objectTypes" : [ "platform:OrgGrant", "platform:OrgUnit" ],
@@ -1678,14 +1632,13 @@
         "from" : "data.recipient"
       } ],
       "removed" : [ {
-        "from" : "data.id",
+        "from" : "data.removed",
         "objectType" : "platform:OrgGrant"
       } ],
       "includeType" : {
         "from" : "data.recipient",
         "objectType" : "platform:OrgPosition"
-      },
-      "removeWhen" : "data.deleted"
+      }
     }
   }, {
     "id" : "orgGrants.delete",
@@ -1711,7 +1664,6 @@
       "additionalProperties" : false,
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
     "record" : {
       "path" : "/panel/governance/org-grants/record",
       "failureCode" : "ORG_GRANT_UNAVAILABLE",
@@ -1719,8 +1671,7 @@
     },
     "request" : {
       "path" : "/panel/governance/org-grants/delete",
-      "failureCode" : "ORG_GRANT_DELETE_FAILED",
-      "failureKey" : "panels.governance.error.deleteOrgGrant",
+      "response" : "ownerReceipt",
       "targetField" : "id"
     },
     "result" : {
@@ -1827,8 +1778,7 @@
     "request" : {
       "path" : "/businessConfig/saveGeneral",
       "body" : "input",
-      "failureCode" : "GENERAL_SETTINGS_SAVE_FAILED",
-      "failureKey" : "GeneralSettings.save.failed"
+      "response" : "ownerReceipt"
     },
     "result" : {
       "objectTypes" : [ "platform:GeneralSettings" ],
@@ -1867,19 +1817,15 @@
     "request" : {
       "path" : "/businessConfig/rebuildVectors",
       "body" : "input",
-      "authErrors" : "preserve",
-      "failureCode" : "VECTOR_REBUILD_FAILED",
-      "failureKey" : "Vector.rebuild.failed"
+      "response" : "ownerReceipt",
+      "authErrors" : "preserve"
     },
     "result" : {
       "value" : { },
       "objectTypes" : [ "platform:ModelUsage" ],
       "objects" : [ {
         "from" : "target"
-      } ],
-      "message" : {
-        "key" : "panels.modelSettings.vector.started"
-      }
+      } ]
     },
     "impact" : {
       "fromOwner" : true,
@@ -1920,19 +1866,15 @@
     "request" : {
       "path" : "/businessConfig/pauseVectorRebuild",
       "body" : "input",
-      "authErrors" : "preserve",
-      "failureCode" : "VECTOR_REBUILD_PAUSE_FAILED",
-      "failureKey" : "Vector.rebuild.pauseFailed"
+      "response" : "ownerReceipt",
+      "authErrors" : "preserve"
     },
     "result" : {
       "value" : { },
       "objectTypes" : [ "platform:ModelUsage" ],
       "objects" : [ {
         "from" : "target"
-      } ],
-      "message" : {
-        "key" : "panels.modelSettings.vector.paused"
-      }
+      } ]
     }
   }, {
     "id" : "platform:Workflow.save",
@@ -2003,9 +1945,7 @@
     },
     "request" : {
       "path" : "/workflow/panel/save",
-      "failureCode" : "WORKFLOW_SAVE_FAILED",
-      "failureKey" : "panels.workflow.writeFailed",
-      "validationErrorStatus" : 400
+      "response" : "ownerReceipt"
     },
     "result" : {
       "fields" : [ "id" ],
@@ -2049,11 +1989,7 @@
       "path" : "/workflow/query",
       "failureCode" : "WORKFLOW_READ_FAILED",
       "failureKey" : "panels.workflow.targetReadFailed",
-      "labelField" : "name",
-      "missing" : {
-        "code" : "WORKFLOW_NOT_FOUND",
-        "reasonKey" : "panels.workflow.notFound"
-      }
+      "labelField" : "name"
     },
     "request" : {
       "path" : "/workflow/activate",
@@ -2084,13 +2020,7 @@
         "from" : "data.id",
         "objectType" : "platform:Workflow"
       } ],
-      "objectTypes" : [ "platform:Workflow" ],
-      "messageFromList" : {
-        "field" : "activationNotes",
-        "key" : "panels.workflow.activatedWithNotes",
-        "parameter" : "notes",
-        "separator" : "\n"
-      }
+      "objectTypes" : [ "platform:Workflow" ]
     }
   }, {
     "id" : "workflows.deactivate",
@@ -2126,11 +2056,7 @@
       "path" : "/workflow/query",
       "failureCode" : "WORKFLOW_READ_FAILED",
       "failureKey" : "panels.workflow.targetReadFailed",
-      "labelField" : "name",
-      "missing" : {
-        "code" : "WORKFLOW_NOT_FOUND",
-        "reasonKey" : "panels.workflow.notFound"
-      }
+      "labelField" : "name"
     },
     "request" : {
       "path" : "/workflow/deactivate",
@@ -2161,13 +2087,7 @@
         "from" : "data.id",
         "objectType" : "platform:Workflow"
       } ],
-      "objectTypes" : [ "platform:Workflow" ],
-      "messageFromList" : {
-        "field" : "activationNotes",
-        "key" : "panels.workflow.deactivatedWithNotes",
-        "parameter" : "notes",
-        "separator" : "\n"
-      }
+      "objectTypes" : [ "platform:Workflow" ]
     }
   }, {
     "id" : "workflows.delete",
@@ -2197,11 +2117,7 @@
       "path" : "/workflow/query",
       "failureCode" : "WORKFLOW_READ_FAILED",
       "failureKey" : "panels.workflow.targetReadFailed",
-      "labelField" : "name",
-      "missing" : {
-        "code" : "WORKFLOW_NOT_FOUND",
-        "reasonKey" : "panels.workflow.notFound"
-      }
+      "labelField" : "name"
     },
     "request" : {
       "path" : "/workflow/delete",
@@ -3413,13 +3329,8 @@
     },
     "request" : {
       "path" : "/businessConfig/checkSandboxPermission",
-      "failureCode" : "SANDBOX_CHECK_FAILED",
-      "failureKey" : "panels.dataAdapters.sandbox.checkFailed",
-      "httpRefusal" : {
-        "status" : 403,
-        "code" : "SANDBOX_CHECK_FORBIDDEN",
-        "messageKey" : "panels.action.sandbox.checkForbidden"
-      }
+      "body" : "input",
+      "response" : "ownerReceipt"
     },
     "result" : {
       "objects" : [ ],
@@ -4385,8 +4296,7 @@
     "request" : {
       "path" : "/businessConfig/checkSandboxPermission",
       "body" : "input",
-      "failureCode" : "SANDBOX_CHECK_FAILED",
-      "failureKey" : "panels.dataAdapters.sandbox.checkFailed"
+      "response" : "ownerReceipt"
     },
     "result" : {
       "objects" : [ ],
@@ -4676,8 +4586,7 @@
     "request" : {
       "path" : "/businessConfig/panel/testDataAdapter",
       "body" : "input",
-      "response" : "readResult",
-      "httpErrors" : "ownerCode"
+      "response" : "ownerReceipt"
     }
   }, {
     "id" : "platform:Function.save",
@@ -4793,10 +4702,8 @@
     },
     "request" : {
       "path" : "/internal/panel/function/save",
-      "failureCode" : "FUNCTION_SAVE_FAILED",
-      "failureKey" : "panels.function.saveFailed",
       "body" : "call",
-      "validationErrorStatus" : 400
+      "response" : "ownerReceipt"
     },
     "result" : {
       "objectTypes" : [ "platform:Function" ],
@@ -5074,12 +4981,7 @@
     "request" : {
       "path" : "/internal/panel/function/explain-draft",
       "body" : "call",
-      "response" : "readResult",
-      "httpErrors" : "ownerCode",
-      "unavailableOn5xx" : {
-        "code" : "OWNER_UNAVAILABLE",
-        "messageKey" : "panels.function.explainOwnerUnavailable"
-      }
+      "response" : "ownerReceipt"
     }
   }, {
     "id" : "platform:MetricView.save",
@@ -5188,10 +5090,8 @@
     "trimInput" : [ "/publicationAccess/policyId" ],
     "request" : {
       "path" : "/metricView/panel/save",
-      "failureCode" : "METRIC_VIEW_SAVE_FAILED",
-      "failureKey" : "panels.metricView.saveFailed",
       "body" : "call",
-      "validationErrorStatus" : 400
+      "response" : "ownerReceipt"
     },
     "result" : {
       "objects" : [ {
@@ -5447,10 +5347,8 @@
     "readTarget" : "optionalFormTarget",
     "request" : {
       "path" : "/metricView/panel/test",
-      "failureCode" : "METRIC_VIEW_TEST_REFUSED",
-      "failureKey" : "panels.metricView.trialRefused",
       "body" : "call",
-      "response" : "readResult"
+      "response" : "ownerReceipt"
     }
   }, {
     "id" : "metricViews.testExecute",
@@ -5572,10 +5470,8 @@
     "readTarget" : "optionalFormTarget",
     "request" : {
       "path" : "/metricView/panel/testExecute",
-      "failureCode" : "METRIC_VIEW_TEST_EXECUTE_REFUSED",
-      "failureKey" : "panels.metricView.trialRefused",
       "body" : "call",
-      "response" : "readResult"
+      "response" : "ownerReceipt"
     }
   }, {
     "id" : "platform:ModelConnection.save",
@@ -5790,8 +5686,7 @@
     "request" : {
       "path" : "/internal/panel/model-settings/discover",
       "body" : "input",
-      "response" : "readResult",
-      "httpErrors" : "ownerCode",
+      "response" : "ownerReceipt",
       "authErrors" : "preserve"
     }
   }, {
@@ -5911,8 +5806,7 @@
     "request" : {
       "path" : "/internal/panel/model-settings/test",
       "body" : "input",
-      "response" : "readResult",
-      "httpErrors" : "ownerCode",
+      "response" : "ownerReceipt",
       "authErrors" : "preserve"
     }
   }, {
@@ -6338,8 +6232,6 @@
       "panels.modelSettings.operations.pauseVectorRebuild" : "Pause rebuild",
       "panels.modelSettings.operations.rebuildVectors" : "Rebuild vectors",
       "panels.modelSettings.impact.rebuildVectors" : "Start rebuilding all domain vectors now? Vector search remains unavailable until the rebuild completes.",
-      "panels.modelSettings.vector.paused" : "Vector rebuild pause requested.",
-      "panels.modelSettings.vector.started" : "Vector rebuild started.",
       "Vector.rebuild.failed" : "Unable to start vector rebuild",
       "Vector.rebuild.pauseFailed" : "Unable to pause vector rebuild",
       "Vector.rebuild.statusFailed" : "Owner request failed: /businessConfig/vectorRebuildStatus",
@@ -6425,7 +6317,6 @@
       "panels.confirmation.deleteActionImpact" : "This deletes the selected action with its definition and code explanation, and removes its backing write function if nothing else references it. The owner refuses a system action or one a scheduled task runs.",
       "panels.confirmation.deleteActionReferencedImpact" : "The action is still referenced. Deletion will be refused until all references are removed.",
       "panels.confirmation.publishActionImpact" : "Confirm publishing the selected actions. Publishing freezes both the code and the 'This action will only write' list; live execution only allows writes to the confirmed classes, and later re-explanations will not change the frozen scope.",
-      "panels.dataAdapters.sandbox.checkFailed" : "Could not check sandbox permissions.",
       "panels.ontologyModel.attributeDeleted" : "Attribute “{name}” deleted",
       "panels.ontologyModel.objectTypeDeleted" : "Object type “{name}” deleted",
       "panels.ontologyModel.operations.deleteAttribute" : "Delete attribute",
@@ -6482,6 +6373,7 @@
       "panels.dataAdapters.operations.saveRouting" : "Save ontology routing",
       "panels.dataAdapters.operations.testConnection" : "Test connection",
       "panels.dataAdapters.record.summary" : "Summary",
+      "panels.dataAdapters.sandbox.checkFailed" : "Could not check sandbox permissions.",
       "panels.dataAdapters.sandbox.title" : "Action trial & sandbox permission",
       "panels.dataAdapters.test.catalog" : "Catalog",
       "panels.dataAdapters.test.cluster" : "Cluster",
@@ -6637,8 +6529,6 @@
       "panels.modelSettings.operations.pauseVectorRebuild" : "暂停重建",
       "panels.modelSettings.operations.rebuildVectors" : "重建向量",
       "panels.modelSettings.impact.rebuildVectors" : "确定立即重建当前域的全部向量？重建完成前向量检索将暂不可用。",
-      "panels.modelSettings.vector.paused" : "已请求暂停重建。",
-      "panels.modelSettings.vector.started" : "已开始重建向量。",
       "Vector.rebuild.failed" : "无法启动向量重建",
       "Vector.rebuild.pauseFailed" : "无法暂停向量重建",
       "Vector.rebuild.statusFailed" : "属主请求失败：/businessConfig/vectorRebuildStatus",
@@ -6724,7 +6614,6 @@
       "panels.confirmation.deleteActionImpact" : "此操作将删除所选动作及其定义和代码解释；若关联的写函数未被其他对象引用，也会一并删除。系统动作和定时任务在用的动作会被拒绝。",
       "panels.confirmation.deleteActionReferencedImpact" : "此动作仍被引用。解除全部引用前，删除请求将被拒绝。",
       "panels.confirmation.publishActionImpact" : "确认发布所选动作。发布后，代码及「此动作只会写入」清单将立即冻结；线上执行只允许写入已确认的对象类，后续重新解读不会改动已冻结的写入范围。",
-      "panels.dataAdapters.sandbox.checkFailed" : "无法检查沙箱权限。",
       "panels.ontologyModel.attributeDeleted" : "属性「{name}」已删除",
       "panels.ontologyModel.objectTypeDeleted" : "对象类型「{name}」已删除",
       "panels.ontologyModel.operations.deleteAttribute" : "删除属性",
@@ -6781,6 +6670,7 @@
       "panels.dataAdapters.operations.saveRouting" : "保存本体路由",
       "panels.dataAdapters.operations.testConnection" : "测试连接",
       "panels.dataAdapters.record.summary" : "摘要",
+      "panels.dataAdapters.sandbox.checkFailed" : "无法检查沙箱权限。",
       "panels.dataAdapters.sandbox.title" : "动作试跑与沙箱权限",
       "panels.dataAdapters.test.catalog" : "Catalog",
       "panels.dataAdapters.test.cluster" : "集群",
@@ -6936,8 +6826,6 @@
       "panels.modelSettings.operations.pauseVectorRebuild" : "暫停重建",
       "panels.modelSettings.operations.rebuildVectors" : "重建向量",
       "panels.modelSettings.impact.rebuildVectors" : "確定立即重建目前網域的全部向量？重建完成前向量檢索將暫時無法使用。",
-      "panels.modelSettings.vector.paused" : "已請求暫停重建。",
-      "panels.modelSettings.vector.started" : "已開始重建向量。",
       "Vector.rebuild.failed" : "無法啟動向量重建",
       "Vector.rebuild.pauseFailed" : "無法暫停向量重建",
       "Vector.rebuild.statusFailed" : "屬主請求失敗：/businessConfig/vectorRebuildStatus",
@@ -7023,7 +6911,6 @@
       "panels.confirmation.deleteActionImpact" : "這項操作會刪除所選動作及其定義和程式碼說明；若關聯的寫入函式未被其他物件引用，也會一併刪除。系統動作和排程任務在用的動作會被拒絕。",
       "panels.confirmation.deleteActionReferencedImpact" : "此動作仍被引用。解除全部引用前，刪除要求將被拒絕。",
       "panels.confirmation.publishActionImpact" : "確認發布所選動作。發布後，程式碼與「此動作只會寫入」清單將立即凍結；線上執行僅允許寫入已確認的物件類別，後續重新解讀不會改動已凍結的寫入範圍。",
-      "panels.dataAdapters.sandbox.checkFailed" : "無法檢查沙箱權限。",
       "panels.ontologyModel.attributeDeleted" : "屬性「{name}」已刪除",
       "panels.ontologyModel.objectTypeDeleted" : "物件類型「{name}」已刪除",
       "panels.ontologyModel.operations.deleteAttribute" : "刪除屬性",
@@ -7080,6 +6967,7 @@
       "panels.dataAdapters.operations.saveRouting" : "儲存本體路由",
       "panels.dataAdapters.operations.testConnection" : "測試連線",
       "panels.dataAdapters.record.summary" : "摘要",
+      "panels.dataAdapters.sandbox.checkFailed" : "無法檢查沙箱權限。",
       "panels.dataAdapters.sandbox.title" : "動作試跑與沙箱權限",
       "panels.dataAdapters.test.catalog" : "Catalog",
       "panels.dataAdapters.test.cluster" : "叢集",
@@ -7235,8 +7123,6 @@
       "panels.modelSettings.operations.pauseVectorRebuild" : "再構築を一時停止",
       "panels.modelSettings.operations.rebuildVectors" : "ベクトルを再構築",
       "panels.modelSettings.impact.rebuildVectors" : "今すぐドメイン内の全ベクトルを再構築しますか？完了するまでベクトル検索は利用できません。",
-      "panels.modelSettings.vector.paused" : "ベクトル再構築の一時停止を要求しました。",
-      "panels.modelSettings.vector.started" : "ベクトルの再構築を開始しました。",
       "Vector.rebuild.failed" : "ベクトルの再構築を開始できませんでした",
       "Vector.rebuild.pauseFailed" : "ベクトルの再構築を一時停止できませんでした",
       "Vector.rebuild.statusFailed" : "オーナーへのリクエストに失敗しました：/businessConfig/vectorRebuildStatus",
@@ -7322,7 +7208,6 @@
       "panels.confirmation.deleteActionImpact" : "選択したアクションを、その定義とコード説明とともに削除します。関連する書き込み関数が他から参照されていない場合はあわせて削除されます。システムアクションと、スケジュールタスクが実行するアクションは拒否されます。",
       "panels.confirmation.deleteActionReferencedImpact" : "このアクションはまだ参照されています。すべての参照を解除するまで削除できません。",
       "panels.confirmation.publishActionImpact" : "選択したアクションの公開を確認します。公開するとコードと「このアクションが書き込む対象」一覧が固定され、本番実行では確認済みクラスのみへの書き込みが許可されます。その後の再説明で固定範囲は変更されません。",
-      "panels.dataAdapters.sandbox.checkFailed" : "サンドボックス権限を確認できませんでした。",
       "panels.ontologyModel.attributeDeleted" : "属性「{name}」を削除しました",
       "panels.ontologyModel.objectTypeDeleted" : "オブジェクトタイプ「{name}」を削除しました",
       "panels.ontologyModel.operations.deleteAttribute" : "属性を削除",
@@ -7379,6 +7264,7 @@
       "panels.dataAdapters.operations.saveRouting" : "オントロジールーティングを保存",
       "panels.dataAdapters.operations.testConnection" : "接続テスト",
       "panels.dataAdapters.record.summary" : "概要",
+      "panels.dataAdapters.sandbox.checkFailed" : "サンドボックス権限を確認できませんでした。",
       "panels.dataAdapters.sandbox.title" : "アクションの試行とサンドボックス権限",
       "panels.dataAdapters.test.catalog" : "カタログ",
       "panels.dataAdapters.test.cluster" : "クラスター",
@@ -7534,8 +7420,6 @@
       "panels.modelSettings.operations.pauseVectorRebuild" : "Mettre en pause la reconstruction",
       "panels.modelSettings.operations.rebuildVectors" : "Reconstruire les vecteurs",
       "panels.modelSettings.impact.rebuildVectors" : "Lancer la reconstruction de tous les vecteurs du domaine maintenant ? La recherche vectorielle reste indisponible jusqu'à la fin.",
-      "panels.modelSettings.vector.paused" : "Mise en pause de la reconstruction des vecteurs demandée.",
-      "panels.modelSettings.vector.started" : "Reconstruction des vecteurs démarrée.",
       "Vector.rebuild.failed" : "Impossible de lancer la reconstruction des vecteurs",
       "Vector.rebuild.pauseFailed" : "Impossible de mettre en pause la reconstruction des vecteurs",
       "Vector.rebuild.statusFailed" : "Échec de la requête au propriétaire : /businessConfig/vectorRebuildStatus",
@@ -7621,7 +7505,6 @@
       "panels.confirmation.deleteActionImpact" : "Cette opération supprime l’action sélectionnée avec sa définition et l’explication de son code, ainsi que la fonction d’écriture associée si aucun autre objet ne la référence. Une action système ou une action exécutée par une tâche planifiée est refusée.",
       "panels.confirmation.deleteActionReferencedImpact" : "Cette action est encore référencée. La suppression sera refusée tant que toutes les références n’auront pas été supprimées.",
       "panels.confirmation.publishActionImpact" : "Confirmez la publication des actions sélectionnées. La publication fige le code ainsi que la liste « Cette action n’écrira que dans » ; l’exécution en production n’autorise l’écriture que dans les classes confirmées et les ré-explications ultérieures ne modifient pas ce périmètre figé.",
-      "panels.dataAdapters.sandbox.checkFailed" : "Impossible de vérifier les autorisations du bac à sable.",
       "panels.ontologyModel.attributeDeleted" : "Attribut « {name} » supprimé",
       "panels.ontologyModel.objectTypeDeleted" : "Type d’objet « {name} » supprimé",
       "panels.ontologyModel.operations.deleteAttribute" : "Supprimer l'attribut",
@@ -7678,6 +7561,7 @@
       "panels.dataAdapters.operations.saveRouting" : "Enregistrer le routage d'ontologie",
       "panels.dataAdapters.operations.testConnection" : "Tester la connexion",
       "panels.dataAdapters.record.summary" : "Résumé",
+      "panels.dataAdapters.sandbox.checkFailed" : "Impossible de vérifier les autorisations du bac à sable.",
       "panels.dataAdapters.sandbox.title" : "Essai d’action et autorisations du bac à sable",
       "panels.dataAdapters.test.catalog" : "Catalogue",
       "panels.dataAdapters.test.cluster" : "Cluster",
@@ -7833,8 +7717,6 @@
       "panels.modelSettings.operations.pauseVectorRebuild" : "Neuaufbau pausieren",
       "panels.modelSettings.operations.rebuildVectors" : "Vektoren neu aufbauen",
       "panels.modelSettings.impact.rebuildVectors" : "Alle Domänenvektoren jetzt neu aufbauen? Die Vektorsuche bleibt bis zum Abschluss nicht verfügbar.",
-      "panels.modelSettings.vector.paused" : "Pausieren des Vektor-Neuaufbaus angefordert.",
-      "panels.modelSettings.vector.started" : "Vektor-Neuaufbau gestartet.",
       "Vector.rebuild.failed" : "Der Vektor-Neuaufbau konnte nicht gestartet werden",
       "Vector.rebuild.pauseFailed" : "Der Vektor-Neuaufbau konnte nicht pausiert werden",
       "Vector.rebuild.statusFailed" : "Die Anfrage an den zuständigen Dienst ist fehlgeschlagen: /businessConfig/vectorRebuildStatus",
@@ -7920,7 +7802,6 @@
       "panels.confirmation.deleteActionImpact" : "Dadurch werden die ausgewählte Aktion sowie ihre Definition und Codeerklärung gelöscht; die zugehörige Schreibfunktion wird mitgelöscht, wenn nichts anderes auf sie verweist. Eine Systemaktion oder eine von einer geplanten Aufgabe ausgeführte Aktion wird abgelehnt.",
       "panels.confirmation.deleteActionReferencedImpact" : "Die Aktion wird noch referenziert. Das Löschen wird abgelehnt, bis alle Referenzen entfernt sind.",
       "panels.confirmation.publishActionImpact" : "Bestätigen Sie die Veröffentlichung der ausgewählten Aktionen. Beim Veröffentlichen werden Code und die Liste „Diese Aktion schreibt nur in“ eingefroren; die Live-Ausführung erlaubt nur Schreibvorgänge in bestätigte Klassen, und spätere Neuerklärungen ändern den eingefrorenen Bereich nicht.",
-      "panels.dataAdapters.sandbox.checkFailed" : "Die Sandbox-Berechtigungen konnten nicht geprüft werden.",
       "panels.ontologyModel.attributeDeleted" : "Attribut „{name}“ gelöscht",
       "panels.ontologyModel.objectTypeDeleted" : "Objekttyp „{name}“ gelöscht",
       "panels.ontologyModel.operations.deleteAttribute" : "Attribut löschen",
@@ -7977,6 +7858,7 @@
       "panels.dataAdapters.operations.saveRouting" : "Ontologie-Routing speichern",
       "panels.dataAdapters.operations.testConnection" : "Verbindung testen",
       "panels.dataAdapters.record.summary" : "Zusammenfassung",
+      "panels.dataAdapters.sandbox.checkFailed" : "Die Sandbox-Berechtigungen konnten nicht geprüft werden.",
       "panels.dataAdapters.sandbox.title" : "Aktionstest und Sandbox-Berechtigung",
       "panels.dataAdapters.test.catalog" : "Katalog",
       "panels.dataAdapters.test.cluster" : "Cluster",
@@ -8132,8 +8014,6 @@
       "panels.modelSettings.operations.pauseVectorRebuild" : "Metti in pausa ricostruzione",
       "panels.modelSettings.operations.rebuildVectors" : "Ricostruisci vettori",
       "panels.modelSettings.impact.rebuildVectors" : "Avviare subito la ricostruzione di tutti i vettori del dominio? La ricerca vettoriale resterà non disponibile fino al completamento.",
-      "panels.modelSettings.vector.paused" : "Messa in pausa della ricostruzione dei vettori richiesta.",
-      "panels.modelSettings.vector.started" : "Ricostruzione dei vettori avviata.",
       "Vector.rebuild.failed" : "Impossibile avviare la ricostruzione dei vettori",
       "Vector.rebuild.pauseFailed" : "Impossibile mettere in pausa la ricostruzione dei vettori",
       "Vector.rebuild.statusFailed" : "Richiesta al servizio responsabile non riuscita: /businessConfig/vectorRebuildStatus",
@@ -8219,7 +8099,6 @@
       "panels.confirmation.deleteActionImpact" : "Questa operazione elimina l’azione selezionata con la sua definizione e la spiegazione del codice, rimuovendo anche la funzione di scrittura associata se nessun altro oggetto vi fa riferimento. Un’azione di sistema o un’azione eseguita da un’attività pianificata viene rifiutata.",
       "panels.confirmation.deleteActionReferencedImpact" : "Questa azione è ancora referenziata. L’eliminazione verrà rifiutata finché non saranno rimossi tutti i riferimenti.",
       "panels.confirmation.publishActionImpact" : "Conferma la pubblicazione delle azioni selezionate. La pubblicazione blocca sia il codice sia l’elenco «Questa azione scriverà solo in»; l’esecuzione in produzione consente la scrittura solo nelle classi confermate e le spiegazioni successive non modificano l’ambito bloccato.",
-      "panels.dataAdapters.sandbox.checkFailed" : "Impossibile verificare le autorizzazioni della sandbox.",
       "panels.ontologyModel.attributeDeleted" : "Attributo «{name}» eliminato",
       "panels.ontologyModel.objectTypeDeleted" : "Tipo di oggetto «{name}» eliminato",
       "panels.ontologyModel.operations.deleteAttribute" : "Elimina attributo",
@@ -8276,6 +8155,7 @@
       "panels.dataAdapters.operations.saveRouting" : "Salva routing ontologia",
       "panels.dataAdapters.operations.testConnection" : "Testa connessione",
       "panels.dataAdapters.record.summary" : "Riepilogo",
+      "panels.dataAdapters.sandbox.checkFailed" : "Impossibile verificare le autorizzazioni della sandbox.",
       "panels.dataAdapters.sandbox.title" : "Prova delle azioni e autorizzazioni della sandbox",
       "panels.dataAdapters.test.catalog" : "Catalogo",
       "panels.dataAdapters.test.cluster" : "Cluster",
@@ -8431,8 +8311,6 @@
       "panels.modelSettings.operations.pauseVectorRebuild" : "إيقاف إعادة البناء مؤقتاً",
       "panels.modelSettings.operations.rebuildVectors" : "إعادة بناء المتجهات",
       "panels.modelSettings.impact.rebuildVectors" : "هل تريد البدء في إعادة بناء جميع متجهات النطاق الآن؟ سيظل البحث المتجهي غير متاح حتى يكتمل البناء.",
-      "panels.modelSettings.vector.paused" : "تم طلب الإيقاف المؤقت لإعادة بناء المتجهات.",
-      "panels.modelSettings.vector.started" : "بدأت إعادة بناء المتجهات.",
       "Vector.rebuild.failed" : "تعذّر بدء إعادة بناء المتجهات",
       "Vector.rebuild.pauseFailed" : "تعذّر إيقاف إعادة بناء المتجهات مؤقتًا",
       "Vector.rebuild.statusFailed" : "فشل طلب المالك: /businessConfig/vectorRebuildStatus",
@@ -8518,7 +8396,6 @@
       "panels.confirmation.deleteActionImpact" : "سيؤدي هذا إلى حذف الإجراء المحدد مع تعريفه وشرح شيفرته، وحذف دالة الكتابة المرتبطة به أيضًا إذا لم يعد أي كائن آخر يشير إليها. ويُرفض إجراء النظام والإجراء الذي تشغّله مهمة مجدولة.",
       "panels.confirmation.deleteActionReferencedImpact" : "لا تزال هناك مراجع إلى هذا الإجراء. سيُرفض الحذف إلى أن تُزال جميع المراجع.",
       "panels.confirmation.publishActionImpact" : "أكّد نشر الإجراءات المحددة. يجمّد النشر الشيفرة وقائمة «سيكتب هذا الإجراء فقط في»؛ ولا يسمح التنفيذ الفعلي بالكتابة إلا في الفئات المؤكدة، ولن تغيّر عمليات إعادة الشرح اللاحقة النطاق المجمّد.",
-      "panels.dataAdapters.sandbox.checkFailed" : "تعذّر التحقق من أذونات بيئة الاختبار.",
       "panels.ontologyModel.attributeDeleted" : "تم حذف السمة «{name}»",
       "panels.ontologyModel.objectTypeDeleted" : "تم حذف نوع الكائن «{name}»",
       "panels.ontologyModel.operations.deleteAttribute" : "حذف السمة",
@@ -8575,6 +8452,7 @@
       "panels.dataAdapters.operations.saveRouting" : "حفظ توجيه الأنطولوجيا",
       "panels.dataAdapters.operations.testConnection" : "اختبار الاتصال",
       "panels.dataAdapters.record.summary" : "الملخص",
+      "panels.dataAdapters.sandbox.checkFailed" : "تعذّر التحقق من أذونات بيئة الاختبار.",
       "panels.dataAdapters.sandbox.title" : "تجربة الإجراءات وأذونات بيئة الاختبار",
       "panels.dataAdapters.test.catalog" : "الفهرس",
       "panels.dataAdapters.test.cluster" : "المجموعة",

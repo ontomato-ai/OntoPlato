@@ -26,7 +26,6 @@ type ImpactFailure = {
 export interface DeclaredOperation extends PanelOperationDeclaration {
   objectType: string;
   labelKey: string;
-  requestErrorKey?: string;
   targetKey?: { format: "uuid" } | { const: string } | { maxLength: number };
   targetLabelKey?: string;
   trimInput?: readonly string[];
@@ -47,7 +46,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     | { kind: "refusal" | "decision"; read: string }
     | { kind: "refusals"; read: string; parameters?: "primaryKeys"; primaryKeyParts?: number }
     | { kind: "conclusions"; read: string; missing: MissingOwnerObject };
-  record?: OwnerReadRequest & { labelField?: string; missing?: MissingOwnerObject; allowEmptyLabel?: boolean };
+  record?: OwnerReadRequest & { labelField?: string; allowEmptyLabel?: boolean };
   doneKey?: string;
   fields?: Record<string, { titleKey: string; descriptionKey?: string; format?: string }>;
   impact?: ImpactFailure & (
@@ -68,8 +67,6 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   request?: {
     path: string;
     body?: "input" | "call";
-    validationErrorStatus?: 400;
-    dataSchema?: RuntimeJsonObject;
     targetField?: string;
     targetArrayField?: string;
     optionField?: string;
@@ -83,16 +80,13 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
       jsonFields: string[];
       invalidJson: { code: string; messageKey: string };
     };
-    httpRefusal?: { status: 403; code: string; messageKey: string };
     job?: "reExplain";
     jobErrors?: Record<"timeout" | "failed" | "interrupted", { code: string; messageKey: string }> & {
       preferTargetFailure?: boolean;
     };
     failureCode?: string;
     failureKey?: string;
-    response?: "ownerReceipt" | "readResult";
-    httpErrors?: "ownerCode";
-    unavailableOn5xx?: { code: string; messageKey: string };
+    response?: "ownerReceipt";
     authErrors?: OwnerAuthErrorPolicy;
   };
   result?: {
@@ -100,13 +94,10 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     valueField?: string;
     fields?: string[];
     created?: AffectedIdentity | false;
-    message?: { key: string; params?: Record<string, { from: string }> };
     removed?: AffectedIdentity[];
-    removeWhen?: string;
     includeType?:
       | (AffectedIdentity & { objectType: string; addType?: string })
       | { from: string; objectType: string; when: true };
-    messageFromList?: { field: string; key: string; parameter: string; separator: string };
     download?: { from: string; titleKey: string; summaryKey: string };
   } & (
     | { objectTypes: string[]; objects: AffectedIdentity[] }

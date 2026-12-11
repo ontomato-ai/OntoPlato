@@ -26,7 +26,7 @@ import { validateAgentDefinitionId } from "../assistant/definition-target";
 import { assistantName } from "../assistant/labels";
 import { assistantStore } from "../assistant/store";
 import { productDefinitionOwnerHeaders, type ProductOwner } from "../product-governance/service-authentication";
-import { ownerEnvelopeSchema, ownerPost, ownerReadPost, ownerWriteFailure, valuesForTarget } from "../product-panels/data-query-operations";
+import { ownerReadPost, readOwnerReceipt, requestOwnerPost, valuesForTarget } from "../product-panels/data-query-operations";
 import {
   codeRefusal, defaultDraftInput, formTargetSchema, runWithHttpRefusal, selectedTargetSchema, targetIdentity,
 } from "../product-panels/local-operations";
@@ -214,15 +214,28 @@ export const governanceCompositeWriteOperations: readonly PanelWriteServerOperat
             body.entryCompanionChanges = companionChanges;
           }
         }
-        const envelope = await ownerPost(host, "/panel/governance/policies/save", body, ownerEnvelopeSchema);
-        if (!envelope.success) {
-          return ownerWriteFailure(envelope, "PERMISSION_POLICY_SAVE_FAILED", "Could not save permission policy.");
+        const response = await requestOwnerPost(host, "/panel/governance/policies/save", body);
+        const receipt = await readOwnerReceipt(response, "/panel/governance/policies/save");
+        if (receipt.kind !== "success") {
+          const acknowledgement = receipt.savedFields && Object.keys(receipt.savedFields).length > 0;
+          if (acknowledgement && target.kind === "object") {
+            return {
+              ...receipt,
+              affected: {
+                objects: [{ objectType: PERMISSION_POLICY, primaryKey: target.primaryKey }],
+                objectTypes: POLICY_DEPENDENTS,
+              },
+            };
+          }
+          return receipt;
         }
-        const data = runtimeJsonObjectSchema.parse(envelope.data);
+        if (!response.ok) throw new HttpError(response.status, "An unsuccessful owner response carried a success receipt", "OWNER_UNAVAILABLE");
+        const data = runtimeJsonObjectSchema.parse(receipt.data);
         const { id } = savedPolicyIdSchema.parse(data);
         return {
           kind: "success",
           data,
+          ...(receipt.message !== undefined && { message: receipt.message }),
           ...(target.kind === "draft" && { created: { objectType: PERMISSION_POLICY, primaryKey: id } }),
           affected: {
             objects: [{ objectType: PERMISSION_POLICY, primaryKey: id }],

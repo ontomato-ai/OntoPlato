@@ -238,7 +238,7 @@ describe("registered Java model settings operations", () => {
     if (handler.effect !== "read") throw new Error("Expected a declared read");
     expect(targetType).toBeUndefined();
     const data = { kind: "json", value };
-    const request = vi.fn(async () => Response.json({ success: true, data }));
+    const request = vi.fn(async () => Response.json({ kind: "success", data }));
     expect(handler.targetSchema.parse(undefined)).toBeUndefined();
     expect(handler.targetSchema.safeParse({ kind: "draft", id: "draft" }).success).toBe(false);
     expect(handler.targetSchema.safeParse({ kind: "object", objectType: MODEL_CONNECTION, primaryKey: "provider" }).success).toBe(false);
@@ -255,7 +255,7 @@ describe("registered Java model settings operations", () => {
   ])("preserves status and code %s from the Java read owner", async (status, code, message) => {
     const { handler } = registeredPanelOperation(TEST_MODEL_CONNECTION)!;
     if (handler.effect !== "read") throw new Error("Expected a declared read");
-    const body = status === 401 || status === 403 ? { success: false, code, message } : { error: { code, message } };
+    const body = status === 401 || status === 403 ? { success: false, code, message } : { kind: "refusal", code, message };
     const request = vi.fn(async () => Response.json(body, { status }));
     await expect(handler.execute({ ...makeHost(), request }, { target: undefined, input: { modelName: "model" } }))
       .rejects.toMatchObject({ status, code, message });
@@ -460,15 +460,15 @@ describe("registered vector operation errors", () => {
     [REBUILD_VECTORS, "zh-CN", "VECTOR_REBUILD_FAILED", "无法启动向量重建"],
     [PAUSE_VECTOR_REBUILD, "en", "VECTOR_REBUILD_PAUSE_FAILED", "Unable to pause vector rebuild"],
     [PAUSE_VECTOR_REBUILD, "zh-CN", "VECTOR_REBUILD_PAUSE_FAILED", "无法暂停向量重建"],
-  ])("localizes a missing %s failure message in %s and preserves the owner's message", async (id, locale, code, fallback) => {
+  ])("preserves the owner's %s failure receipt in %s", async (id, locale, code, fallback) => {
     const handler = registeredPanelOperation(id)!.handler;
     if (handler.kind !== "action" || handler.effect !== "write" || handler.batch || handler.targetInput === undefined)
       throw new Error(id);
     const host = { ...makeHost(), locale };
 
-    mockFetch.mockResolvedValueOnce(Response.json({ success: false }));
+    mockFetch.mockResolvedValueOnce(Response.json({ kind: "failure", code, message: fallback }));
     expect(await handler.execute(host, target, {}, "intent")).toEqual({ kind: "failure", code, message: fallback });
-    mockFetch.mockResolvedValueOnce(Response.json({ success: false, message: ownerMessage }));
+    mockFetch.mockResolvedValueOnce(Response.json({ kind: "failure", code, message: ownerMessage }));
     expect(await handler.execute(host, target, {}, "intent")).toEqual({ kind: "failure", code, message: ownerMessage });
   });
 
