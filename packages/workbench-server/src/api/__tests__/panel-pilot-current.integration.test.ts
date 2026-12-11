@@ -768,6 +768,16 @@ beforeAll(async () => {
     }
     res.status(404).json({ error: { code: "TASK_NOT_FOUND", message: "Task no longer exists" }, correlationId: "fixture" });
   });
+  app.post("/platform/triggers/panel-operation/record", (req, res) => {
+    expect(req.header("tk")).toBe("pilot-reader");
+    const id = req.body?.id;
+    if (id === task.id) { res.json({ success: true, data: { title: task.title } }); return; }
+    if (id === createdTaskId && ownerWrites.includes("create")) {
+      res.json({ success: true, data: { title: "New scheduled task" } });
+      return;
+    }
+    res.status(404).json({ error: { code: "TASK_NOT_FOUND", message: "Task no longer exists" }, correlationId: "fixture" });
+  });
   app.post("/platform/triggers/applications/:appId/form", (req, res) => {
     expect(req.header("tk")).toBe("pilot-reader");
     expect(req.params.appId).toBe(task.appId);
