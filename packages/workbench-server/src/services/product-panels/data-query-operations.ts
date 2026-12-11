@@ -48,33 +48,39 @@ export async function requestOwnerPost(host: DataQueryOperationHost, path: strin
   return response;
 }
 
-/** Reads a strict PanelOwnerReceipt from an owner HTTP response, preserving non-receipt 403/5xx transport errors. */
+/** Reads a strict PanelOwnerReceipt from an owner HTTP response, preserving non-receipt 403 and transport errors. */
 export async function readOwnerReceipt(response: Response, path: string): Promise<PanelOwnerReceipt> {
-  if (response.status >= 500) {
-    if (response.headers.get("content-type")?.includes("json")) {
-      const parsed = panelOwnerReceiptSchema.safeParse(await response.json());
-      if (parsed.success && parsed.data.kind !== "success") return parsed.data;
+  if (!response.ok) {
+    const jsonContent = response.headers.get("content-type")?.includes("json") ?? false;
+    if (response.status >= 500 && !jsonContent) {
+      throw new HttpError(response.status, `Owner request failed: ${path}`, "OWNER_UNAVAILABLE");
     }
-    throw new HttpError(response.status, `Owner request failed: ${path}`, "OWNER_UNAVAILABLE");
-  }
-  if (response.status === 403) {
     const raw = await response.text();
     if (raw.trim().startsWith("{")) {
       try {
         const body: unknown = JSON.parse(raw);
         const parsed = panelOwnerReceiptSchema.safeParse(body);
-        if (parsed.success) return parsed.data;
-        const problem = normalizeErrorBody(body, {
-          status: response.status, source: "java", correlationId: responseCorrelationId(response),
-        });
-        if (problem.code === "MANAGEMENT_FORBIDDEN" && problem.message) {
-          return { kind: "refusal", code: problem.code, message: problem.message };
+        if (parsed.success) {
+          if (parsed.data.kind === "success") {
+            throw new HttpError(response.status, "An unsuccessful owner response carried a success receipt", "OWNER_UNAVAILABLE");
+          }
+          return parsed.data;
         }
-      } catch {
-        // Fall through to BackendResponseError for malformed 403 bodies.
+        if (response.status === 403) {
+          const problem = normalizeErrorBody(body, {
+            status: response.status, source: "java", correlationId: responseCorrelationId(response),
+          });
+          if (problem.code === "MANAGEMENT_FORBIDDEN" && problem.message) {
+            return { kind: "refusal", code: problem.code, message: problem.message };
+          }
+        }
+      } catch (error) {
+        if (error instanceof HttpError) throw error;
+        // Fall through to status-specific transport error for malformed bodies.
       }
     }
-    throw new BackendResponseError(response.status, raw, response.headers);
+    if (response.status === 403) throw new BackendResponseError(response.status, raw, response.headers);
+    throw new HttpError(response.status, `Owner request failed: ${path}`, "OWNER_UNAVAILABLE");
   }
   return panelOwnerReceiptSchema.parse(await response.json());
 }
