@@ -629,13 +629,13 @@ async function mountRoleDetailPanel(options?: {
     ],
     systemInterface: [
       {
-        primaryKey: "systemInterface:policy.read",
-        label: "权限与策略管理·查看",
+        primaryKey: "systemInterface:authorization.policies.read",
+        label: "查看权限策略",
         fields: {
-          category: "系统接口",
-          object: "权限与策略管理·查看",
+          category: "接口",
+          object: "查看权限策略",
           permission: "查看",
-          scope: "",
+          scope: "权限与策略管理",
           sources: [
             { kind: "reference", className: ROLE, primaryKey: role.id, label: role.roleName },
             { kind: "reference", className: PERMISSION_POLICY, primaryKey: "p-mgmt", label: "→ Normal Users" },
@@ -643,8 +643,7 @@ async function mountRoleDetailPanel(options?: {
         },
       },
     ],
-    productObject: [],
-    capabilityObject: [],
+    object: [],
     businessData: [],
     workflowStep: [
       {
@@ -1203,7 +1202,9 @@ describe("governance-role-detail built-in panel component", () => {
     // Switching category state re-reads effectiveAccess for the chosen category
     mounted.instance.state.set("accessCategory", "systemInterface");
     await vi.waitFor(() => {
-      expect(element.textContent).toContain("权限与策略管理·查看");
+      expect(element.textContent).toContain("查看权限策略");
+      expect(element.textContent).toContain("权限与策略管理");
+      expect(element.textContent).toContain("查看");
       expect(element.textContent).toContain("→ Normal Users");
     });
 
