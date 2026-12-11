@@ -204,7 +204,7 @@ describe("Route A standalone opening and rail-driven fetching", () => {
         return Response.json({ success: true, data: [lockedSummary] });
       }
       if (url.pathname === "/api/platform/home") {
-        return Response.json({ favorites: [], dashboardIds: [], recentApplications: [], recentConversations: [] });
+        return Response.json({ favorites: [], dashboardIds: [], builtAppOrder: [], recentApplications: [], recentConversations: [] });
       }
       return Response.json({});
     });
@@ -271,7 +271,7 @@ describe("Route A standalone opening and rail-driven fetching", () => {
         return Response.json({ success: true, data: summaries });
       }
       if (url.pathname === "/api/platform/home") {
-        return Response.json({ favorites: [], dashboardIds: [], recentApplications: [], recentConversations: [] });
+        return Response.json({ favorites: [], dashboardIds: [], builtAppOrder: [], recentApplications: [], recentConversations: [] });
       }
       return Response.json({});
     });
