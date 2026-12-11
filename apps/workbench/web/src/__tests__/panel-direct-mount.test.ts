@@ -50,13 +50,14 @@ function open() {
       return Response.json({ projection: readProjection(decodeURIComponent(projected[1]!)) });
     },
   };
+  const locale = ref("en");
   const mount: DirectPanelMount = mountDirectPanel({
     manifest,
     run: directRun({
       pageKey: "tasks", url: () => "/tasks", label: () => "Tasks", initial: {},
       state: (state) => reports.state.push(state), context: (context) => reports.context.push(context), dirty: (dirty) => reports.dirty.push(dirty), failed: (reason) => { throw reason; },
     }),
-    messages: {}, locale: ref("en"), defaultLocale: "en",
+    messages: {}, locale, defaultLocale: "en",
     requests, use: { applicationId: "app-tasks", useId: "tasks" },
     expandPageComposer: noOperations.expandPageComposer, navigate: noOperations.navigate, nested: noOperations.nested,
     confirmOperation: noOperations.confirmOperation,
@@ -70,7 +71,7 @@ function open() {
   document.body.append(element);
   const app = createApp({ render: () => h("div", [mount.member("run")]) });
   app.use(createI18n({ legacy: false, locale: "en", messages: { en: publicEn } })).use(ElementPlus).mount(element);
-  return { mount, element, reads, reports, readProjection };
+  return { mount, element, reads, reports, readProjection, locale };
 }
 
 afterEach(() => {
@@ -122,4 +123,23 @@ it("draws a member anew from its projection's newer definition", async () => {
     expect(now).not.toBeNull();
     expect(now).not.toBe(drawn);
   });
+});
+
+it("rereads open panels automatically when the shell locale changes, and defers reread while hidden", async () => {
+  const { mount, element, reads, locale } = open();
+  await vi.waitFor(() => expect(element.querySelector(".sdk-operation-button button")).toBeTruthy());
+  const beforeSwitch = reads.length;
+
+  locale.value = "zh-CN";
+  await vi.waitFor(() => expect(reads.length).toBe(beforeSwitch + 1));
+
+  // Hidden panels defer the locale reread until the reader brings them back into view.
+  mount.activate(false);
+  const whileHidden = reads.length;
+  locale.value = "ja";
+  await nextTick();
+  expect(reads.length).toBe(whileHidden);
+
+  mount.activate(true);
+  await vi.waitFor(() => expect(reads.length).toBe(whileHidden + 1));
 });

@@ -235,6 +235,16 @@ function clearSearch() {
 .fui-path-tree-search-input:focus {
   border-color: var(--el-color-primary);
 }
+.fui-path-tree-search-input::-webkit-search-cancel-button {
+  display: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.fui-path-tree-search-input::-ms-clear {
+  display: none;
+  width: 0;
+  height: 0;
+}
 .fui-path-tree-search-clear {
   position: absolute;
   right: 6px;

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { defineComponent, h } from "vue";
+import { defineComponent, h, nextTick } from "vue";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import { panelAuthoringManifestSchema } from "@ontomato/contracts/panel-authoring";
 import { definePanel, type PanelManifest } from "@ontomato/contracts/panel-manifest";
@@ -197,7 +197,7 @@ type PageControllerHandle = {
 
 function mountOntologyGraph(options: {
   initialState?: Record<string, unknown>;
-  onRead?: (body: DataReadRequest) => Response | undefined;
+  onRead?: (body: DataReadRequest) => Response | Promise<Response> | undefined;
   fromSidebar?: boolean;
 } = {}) {
   graphCanvasState.nodes = [];
@@ -550,6 +550,64 @@ describe("ontology-graph builtin panel (OG-08 / OG-10 / OG-11)", () => {
         expect(current.query.viewMode).toBe("table");
         expect(current.query.selectedClass).toBe(`${OBJECT_TYPE}~Order`);
       });
+    } finally {
+      app.unmount();
+    }
+  });
+
+  it("OG-14: shows loading instead of flashing a stale object read error when switching selection to another node", async () => {
+    let resolveSecondHeader: ((res: Response) => void) | null = null;
+    const harness = mountOntologyGraph({
+      onRead: (body) => {
+        if (body.memberPath[0]?.member === "objectHeader" && body.dataName === "record") {
+          const target = body.inputs.target as { primaryKey?: string } | undefined;
+          if (target?.primaryKey === "Order") {
+            return Response.json({ status: "error", message: "Temporary failure" });
+          }
+          if (target?.primaryKey === "Customer") {
+            return new Promise<Response>((resolve) => {
+              resolveSecondHeader = resolve;
+            });
+          }
+        }
+        return undefined;
+      },
+    });
+    const { app, element } = await harness.open();
+    try {
+      await waitFor(() => {
+        expect(element.querySelectorAll("[data-member='objectList'] .sdk-object-list-item-btn").length).toBe(2);
+      });
+      const buttons = [...element.querySelectorAll<HTMLButtonElement>("[data-member='objectList'] .sdk-object-list-item-btn")];
+      // Select first node (Order) which fails -> error state box appears.
+      buttons[0]!.click();
+      await waitFor(() => {
+        expect(element.querySelector("[data-graph-error-selection]")).not.toBeNull();
+      });
+
+      // Switch to second node (Customer) while its header read is still pending -> error disappears immediately and loading skeleton shows.
+      buttons[1]!.click();
+      await nextTick();
+      expect(element.querySelector("[data-graph-error-selection]")).toBeNull();
+      await waitFor(() => {
+        expect(element.querySelector(".og-detail [aria-busy='true']")).not.toBeNull();
+      });
+      expect(element.querySelector("[data-graph-error-selection]")).toBeNull();
+
+      // Once Customer's header resolves, detail content renders cleanly.
+      resolveSecondHeader!(Response.json({
+        status: "ready",
+        value: {
+          className: OBJECT_TYPE,
+          primaryKey: "Customer",
+          label: "Customer",
+          fields: { className: "Customer" },
+        },
+      }));
+      await waitFor(() => {
+        expect(element.querySelector(".og-detail-header")?.textContent).toContain("Customer");
+      });
+      expect(element.querySelector("[data-graph-error-selection]")).toBeNull();
     } finally {
       app.unmount();
     }

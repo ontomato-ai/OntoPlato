@@ -932,7 +932,7 @@ class OntologyModelServiceImplTest {
 				paths(form).stream().map(path -> fieldOf(form, path).get("readOnly").asBoolean()).toList());
 		assertEquals(List.of(false, false, true, true),
 				paths(form).stream().map(path -> fieldOf(form, path).get("required").asBoolean()).toList());
-		assertEquals("Admin.form.apiName", fieldOf(form, "/relationship").get("label").asText());
+		assertEquals("Admin.form.relationship", fieldOf(form, "/relationship").get("label").asText());
 		assertEquals("Admin.form.relationDesc", fieldOf(form, "/desc").get("label").asText());
 		assertEquals(400, fieldOf(form, "/desc").get("control").get("maxLength").asInt());
 		assertEquals(4, fieldOf(form, "/desc").get("control").get("rows").asInt());

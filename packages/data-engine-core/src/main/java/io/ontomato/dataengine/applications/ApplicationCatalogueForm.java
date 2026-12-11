@@ -282,7 +282,7 @@ final class ApplicationCatalogueForm {
         }
     }
 
-    private static List<ObjectNode> entryErrors(String id, JSONObject values, JSONObject existing,
+    private List<ObjectNode> entryErrors(String id, JSONObject values, JSONObject existing,
             Function<String, String> conflicts) {
         var errors = new PanelFormErrors();
         var root = ApplicationCatalog.assignedPanelRoot(id);
@@ -309,7 +309,7 @@ final class ApplicationCatalogueForm {
         return errors.list();
     }
 
-    static List<ObjectNode> singleEntryErrors(String id, JSONObject use, JSONObject app, Function<String, String> conflicts) {
+    List<ObjectNode> singleEntryErrors(String id, JSONObject use, JSONObject app, Function<String, String> conflicts) {
         var errors = new PanelFormErrors();
         var root = ApplicationCatalog.assignedPanelRoot(id);
         for (var key : List.of("id", "panelId"))
@@ -347,7 +347,7 @@ final class ApplicationCatalogueForm {
         return errors.list();
     }
 
-    private static void validateUses(JSONObject values, String root, JSONObject declaration,
+    private void validateUses(JSONObject values, String root, JSONObject declaration,
             boolean create, Function<String, String> conflicts, PanelFormErrors errors) {
         if (!(values.get("panelUses") instanceof List<?> uses)) {
             errors.invalidArray("/panelUses", "Expected the complete entry array");
@@ -415,14 +415,59 @@ final class ApplicationCatalogueForm {
         if (conflict != null) errors.invalidOption(field, conflict);
     }
 
-    private static void validatePath(JSONObject values, String field, String root, PanelFormErrors errors) {
-        var path = errors.requiredString(values, "path", field);
-        if (path == null) return;
-        try {
-            if (!ApplicationPanelUse.under(ApplicationPanelUse.canonicalPath(path), root))
-                errors.invalidOption(field, "Path must be within " + root);
-        } catch (ResponseStatusException error) {
-            errors.invalidObject(field, error.getReason());
+    List<ObjectNode> singleEntryPathErrors(String id, JSONObject use) {
+        var errors = new PanelFormErrors();
+        validatePath(use, "/path", ApplicationCatalog.assignedPanelRoot(id), errors);
+        return errors.list();
+    }
+
+    List<ObjectNode> entryInputPathErrors(String id, JSONObject entryInput) {
+        var errors = new PanelFormErrors();
+        validatePath(entryInput, "/entry/path", ApplicationCatalog.assignedPanelRoot(id), errors);
+        return errors.list();
+    }
+
+    List<ObjectNode> entriesPathErrors(String id, JSONObject values) {
+        var errors = new PanelFormErrors();
+        var root = ApplicationCatalog.assignedPanelRoot(id);
+        if (values.get("entry") instanceof Map<?, ?>) {
+            validatePath(values.getJSONObject("entry"), "/entry/path", root, errors);
         }
+        if (values.get("panelUses") instanceof List<?> uses) {
+            var list = values.getJSONArray("panelUses");
+            for (int i = 0; i < uses.size(); i++) {
+                if (uses.get(i) instanceof Map<?, ?>) {
+                    validatePath(list.getJSONObject(i), "/panelUses/" + i + "/path", root, errors);
+                }
+            }
+        }
+        return errors.list();
+    }
+
+    private void validatePath(JSONObject values, String field, String root, PanelFormErrors errors) {
+        Object raw = values.get("path");
+        if (raw == null) {
+            errors.required(field, copy.getString("error.pathRequired"));
+            return;
+        }
+        if (!(raw instanceof String path)) {
+            errors.invalidFormat(field, pathInvalidMessage(root));
+            return;
+        }
+        if (path.isBlank()) {
+            errors.required(field, copy.getString("error.pathRequired"));
+            return;
+        }
+        try {
+            if (!ApplicationPanelUse.under(ApplicationPanelUse.canonicalPath(path), root)) {
+                errors.invalidFormat(field, pathInvalidMessage(root));
+            }
+        } catch (ResponseStatusException error) {
+            errors.invalidFormat(field, pathInvalidMessage(root));
+        }
+    }
+
+    private String pathInvalidMessage(String root) {
+        return copy.getString("error.pathInvalid").replace("{root}", root);
     }
 }

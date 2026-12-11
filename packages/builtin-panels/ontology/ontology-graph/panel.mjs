@@ -96,23 +96,31 @@ await mountPanel({
     const narrow = usePanelNarrow(rootRef, { token: "--og-narrow-breakpoint" });
 
     // Which projections every member reads: the panel's own choice, written before the first frame is drawn.
-    function applySource(source) {
-      const chosen = SOURCES[source] ?? BUSINESS_SOURCES;
-      instance.state.setState(Object.fromEntries(Object.entries(chosen).map(([slot, id]) => [
-        `${slot}Source`, id === null ? null : { className: PROJECTION, primaryKey: id },
-      ])));
-    }
+    // A selection of one ontology means nothing in the other, so switching sources resets selections atomically.
     const dataSource = computed(() => instance.state.values.value.dataSource ?? "business");
-    watch(dataSource, source => applySource(source), { immediate: true });
-    // A selection of one ontology means nothing in the other: the reader's next click starts the other half clean.
-    watch(dataSource, (_source, previous) => {
-      if (previous === undefined) return;
-      instance.state.setState({
-        ...Object.fromEntries(SELECTION_STATES.map(name => [name, null])),
-        highlightedNodes: [],
-        highlightedEdges: [],
-      });
-    });
+    watch(
+      dataSource,
+      (source, previous) => {
+        const chosen = SOURCES[source] ?? BUSINESS_SOURCES;
+        const sourcePatch = Object.fromEntries(
+          Object.entries(chosen).map(([slot, id]) => [
+            `${slot}Source`,
+            id === null ? null : { className: PROJECTION, primaryKey: id },
+          ]),
+        );
+        if (previous === undefined) {
+          instance.state.setState(sourcePatch);
+          return;
+        }
+        instance.state.setState({
+          ...sourcePatch,
+          ...Object.fromEntries(SELECTION_STATES.map((name) => [name, null])),
+          highlightedNodes: [],
+          highlightedEdges: [],
+        });
+      },
+      { immediate: true },
+    );
     const sourceChosen = name => instance.state.values.value[`${name}Source`] !== null;
 
     // Read-only outputs published by official projections (no raw record reads).
@@ -215,10 +223,14 @@ await mountPanel({
     const relationEverReady = ref(false);
     const lastRelationLabel = ref("");
 
-    watch(requestedObjectKey, () => {
-      objectEverReady.value = false;
-      lastObjectLabel.value = "";
-    });
+    watch(
+      requestedObjectKey,
+      () => {
+        objectEverReady.value = false;
+        lastObjectLabel.value = "";
+      },
+      { flush: "sync" },
+    );
     watch(
       [objectHeaderStatus, objectHeaderLabel],
       ([status, label]) => {
@@ -233,10 +245,14 @@ await mountPanel({
       { immediate: true },
     );
 
-    watch(requestedRelationKey, () => {
-      relationEverReady.value = false;
-      lastRelationLabel.value = "";
-    });
+    watch(
+      requestedRelationKey,
+      () => {
+        relationEverReady.value = false;
+        lastRelationLabel.value = "";
+      },
+      { flush: "sync" },
+    );
     watch(
       [relationHeaderStatus, relationHeaderLabel],
       ([status, label]) => {
