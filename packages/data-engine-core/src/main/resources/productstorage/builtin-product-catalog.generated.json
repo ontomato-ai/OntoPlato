@@ -787,11 +787,6 @@
           "targetKind": "PROJECTION",
           "targetId": "builtin-product-9a4e6c12-3f7b-4d28-8e15-100000000016",
           "usage": "member.projection"
-        },
-        {
-          "targetKind": "PROJECTION",
-          "targetId": "builtin-product-9a4e6c12-3f7b-4d28-8e15-100000000017",
-          "usage": "member.projection"
         }
       ]
     },
@@ -7271,23 +7266,6 @@
       "kind": "PROJECTION",
       "id": "builtin-product-9a4e6c12-3f7b-4d28-8e15-100000000016",
       "name": "Edit grant form",
-      "references": [
-        {
-          "targetKind": "COMPONENT",
-          "targetId": "@ontomato/sdk:ObjectForm",
-          "usage": "projection.component"
-        },
-        {
-          "targetKind": "OBJECT_TYPE",
-          "targetId": "platform:OrgGrant",
-          "usage": "projection.object-type"
-        }
-      ]
-    },
-    {
-      "kind": "PROJECTION",
-      "id": "builtin-product-9a4e6c12-3f7b-4d28-8e15-100000000017",
-      "name": "Organization grant write access",
       "references": [
         {
           "targetKind": "COMPONENT",

@@ -48,16 +48,13 @@
   }
 
   .policy-detail-more-menu > button,
-  .policy-detail-more-menu .policy-action-wrap,
-  .policy-detail-more-menu .policy-action-wrap > button,
+  .policy-detail-more-menu > .sdk-unavailable-trigger,
+  .policy-detail-more-menu > .sdk-unavailable-trigger > button,
   .policy-detail-more-menu .sdk-operation-button,
-  .policy-detail-more-menu .sdk-operation-button > button {
+  .policy-detail-more-menu .sdk-operation-button .sdk-unavailable-trigger,
+  .policy-detail-more-menu .sdk-operation-button button {
     width: 100%;
     justify-content: flex-start;
-  }
-
-  .policy-action-wrap {
-    display: inline-flex;
   }
 
   .policy-detail-more-divider {
@@ -861,23 +858,16 @@
               </sdk-button>
             </template>
             <div class="policy-detail-more-menu">
-              <sdk-tooltip
-                :disabled="!savePolicyUnavailableReason"
-                :content="savePolicyUnavailableReason"
-                placement="left"
+              <operation-button
+                operation="policyForm.save"
+                trigger-only
+                text
+                tooltip-placement="left"
+                data-action="edit-basic"
+                @trigger="openBasicEdit"
               >
-                <span class="policy-action-wrap">
-                  <sdk-button
-                    text
-                    :disabled="Boolean(savePolicyUnavailableReason)"
-                    :title="savePolicyUnavailableReason || undefined"
-                    data-action="edit-basic"
-                    @click="openBasicEdit"
-                  >
-                    {{ t("detail.editBasic") }}
-                  </sdk-button>
-                </span>
-              </sdk-tooltip>
+                {{ t("detail.editBasic") }}
+              </operation-button>
               <div class="policy-detail-more-divider"></div>
               <div @click="closeMoreActions">
                 <projection slot="deletePolicy"></projection>
@@ -915,40 +905,26 @@
                 </header>
 
                 <div class="policy-table-toolbar" data-op-actions>
-                  <sdk-tooltip
-                    :disabled="!savePolicyUnavailableReason"
-                    :content="savePolicyUnavailableReason"
-                    placement="top"
+                  <operation-button
+                    operation="policyForm.save"
+                    trigger-only
+                    size="small"
+                    tooltip-placement="top"
+                    data-action="management-all-readonly"
+                    @trigger="applyManagementReadOnly"
                   >
-                    <span class="policy-action-wrap">
-                      <sdk-button
-                        size="small"
-                        :disabled="Boolean(savePolicyUnavailableReason)"
-                        :title="savePolicyUnavailableReason || undefined"
-                        data-action="management-all-readonly"
-                        @click="applyManagementReadOnly"
-                      >
-                        {{ t("detail.managementAllReadOnly") }}
-                      </sdk-button>
-                    </span>
-                  </sdk-tooltip>
-                  <sdk-tooltip
-                    :disabled="!savePolicyUnavailableReason"
-                    :content="savePolicyUnavailableReason"
-                    placement="top"
+                    {{ t("detail.managementAllReadOnly") }}
+                  </operation-button>
+                  <operation-button
+                    operation="policyForm.save"
+                    trigger-only
+                    size="small"
+                    tooltip-placement="top"
+                    data-action="management-clear"
+                    @trigger="clearManagementGroups"
                   >
-                    <span class="policy-action-wrap">
-                      <sdk-button
-                        size="small"
-                        :disabled="Boolean(savePolicyUnavailableReason)"
-                        :title="savePolicyUnavailableReason || undefined"
-                        data-action="management-clear"
-                        @click="clearManagementGroups"
-                      >
-                        {{ t("detail.managementClear") }}
-                      </sdk-button>
-                    </span>
-                  </sdk-tooltip>
+                    {{ t("detail.managementClear") }}
+                  </operation-button>
                 </div>
 
                 <div v-if="managementGroupRows.length > 0" class="policy-op-table" role="table" data-op-table>
@@ -1064,40 +1040,28 @@
 
                   <template v-if="activeTabDef.key === 'entry'">
                     <div class="policy-table-toolbar">
-                      <sdk-tooltip
-                        :disabled="!savePolicyUnavailableReason"
-                        :content="savePolicyUnavailableReason"
-                        placement="top"
+                      <operation-button
+                        operation="policyForm.save"
+                        trigger-only
+                        size="small"
+                        :disabled="entryOptions.length === 0"
+                        tooltip-placement="top"
+                        data-action="entry-select-all"
+                        @trigger="selectAllEntries"
                       >
-                        <span class="policy-action-wrap">
-                          <sdk-button
-                            size="small"
-                            :disabled="Boolean(savePolicyUnavailableReason) || entryOptions.length === 0"
-                            :title="savePolicyUnavailableReason || undefined"
-                            data-action="entry-select-all"
-                            @click="selectAllEntries"
-                          >
-                            {{ t("detail.entrySelectAll") }}
-                          </sdk-button>
-                        </span>
-                      </sdk-tooltip>
-                      <sdk-tooltip
-                        :disabled="!savePolicyUnavailableReason"
-                        :content="savePolicyUnavailableReason"
-                        placement="top"
+                        {{ t("detail.entrySelectAll") }}
+                      </operation-button>
+                      <operation-button
+                        operation="policyForm.save"
+                        trigger-only
+                        size="small"
+                        :disabled="selectedEntrySet.size === 0"
+                        tooltip-placement="top"
+                        data-action="entry-clear-all"
+                        @trigger="clearAllEntries"
                       >
-                        <span class="policy-action-wrap">
-                          <sdk-button
-                            size="small"
-                            :disabled="Boolean(savePolicyUnavailableReason) || selectedEntrySet.size === 0"
-                            :title="savePolicyUnavailableReason || undefined"
-                            data-action="entry-clear-all"
-                            @click="clearAllEntries"
-                          >
-                            {{ t("detail.entryClearAll") }}
-                          </sdk-button>
-                        </span>
-                      </sdk-tooltip>
+                        {{ t("detail.entryClearAll") }}
+                      </operation-button>
                       <span class="policy-toolbar-spacer"></span>
                       <sdk-tag size="small" type="info" effect="plain">
                         {{ t("detail.entrySelected", entryStats) }}
@@ -1338,25 +1302,18 @@
                         @compositionend="onGrantSearchCompositionEnd"
                       ></sdk-input>
                       <span class="policy-toolbar-spacer"></span>
-                      <sdk-tooltip
-                        :disabled="!savePolicyUnavailableReason"
-                        :content="savePolicyUnavailableReason"
-                        placement="top"
+                      <operation-button
+                        operation="policyForm.save"
+                        trigger-only
+                        size="small"
+                        type="primary"
+                        plain
+                        tooltip-placement="top"
+                        data-action="open-grant-picker"
+                        @trigger="openGrantPicker"
                       >
-                        <span class="policy-action-wrap">
-                          <sdk-button
-                            size="small"
-                            type="primary"
-                            plain
-                            :disabled="Boolean(savePolicyUnavailableReason)"
-                            :title="savePolicyUnavailableReason || undefined"
-                            data-action="open-grant-picker"
-                            @click="openGrantPicker"
-                          >
-                            {{ t("detail.addObject") }}
-                          </sdk-button>
-                        </span>
-                      </sdk-tooltip>
+                        {{ t("detail.addObject") }}
+                      </operation-button>
                     </div>
                     <div v-if="filteredGrantRows.length > 0" class="policy-grant-table" role="table">
                       <div class="policy-grant-row policy-grant-head" role="row">
@@ -1446,22 +1403,15 @@
                           <template v-else>{{ t("detail.standaloneGrant") }}</template>
                         </span>
                         <span>
-                          <sdk-tooltip
-                            :disabled="!savePolicyUnavailableReason"
-                            :content="savePolicyUnavailableReason"
-                            placement="top"
-                          >
-                            <span class="policy-action-wrap">
-                              <sdk-button
-                                size="small"
-                                text
-                                type="danger"
-                                :disabled="Boolean(savePolicyUnavailableReason)"
-                                :title="savePolicyUnavailableReason || undefined"
-                                @click="removeGrantRow(row)"
-                              >{{ t("detail.remove") }}</sdk-button>
-                            </span>
-                          </sdk-tooltip>
+                          <operation-button
+                            operation="policyForm.save"
+                            trigger-only
+                            size="small"
+                            text
+                            type="danger"
+                            tooltip-placement="top"
+                            @trigger="removeGrantRow(row)"
+                          >{{ t("detail.remove") }}</operation-button>
                         </span>
                       </div>
                     </div>
@@ -1492,23 +1442,16 @@
                     <p class="policy-card-hint">{{ t("detail.dataHint") }}</p>
                   </div>
                   <div class="policy-card-actions">
-                    <sdk-tooltip
-                      :disabled="!savePolicyUnavailableReason"
-                      :content="savePolicyUnavailableReason"
-                      placement="top"
-                    >
-                      <span class="policy-action-wrap">
-                        <sdk-button
-                          size="small"
-                          type="primary"
-                          plain
-                          :disabled="Boolean(savePolicyUnavailableReason)"
-                          :title="savePolicyUnavailableReason || undefined"
-                          data-action="add-data-class"
-                          @click="openDataClassPicker"
-                        >{{ t("detail.addClass") }}</sdk-button>
-                      </span>
-                    </sdk-tooltip>
+                    <operation-button
+                      operation="policyForm.save"
+                      trigger-only
+                      size="small"
+                      type="primary"
+                      plain
+                      tooltip-placement="top"
+                      data-action="add-data-class"
+                      @trigger="openDataClassPicker"
+                    >{{ t("detail.addClass") }}</operation-button>
                   </div>
                 </header>
                 <sdk-alert
@@ -1539,41 +1482,27 @@
                       <template v-else>{{ visibleFieldCount(item) }}</template>
                     </span>
                     <span class="policy-data-actions">
-                      <sdk-tooltip
-                        :disabled="!savePolicyUnavailableReason"
-                        :content="savePolicyUnavailableReason"
-                        placement="top"
-                      >
-                        <span class="policy-action-wrap">
-                          <sdk-button
-                            size="small"
-                            text
-                            type="primary"
-                            :disabled="Boolean(savePolicyUnavailableReason)"
-                            :title="savePolicyUnavailableReason || undefined"
-                            data-action="edit-data-class"
-                            @click="openDataClassDrawer(item.className)"
-                          >{{ t("detail.edit") }}</sdk-button>
-                        </span>
-                      </sdk-tooltip>
-                      <sdk-tooltip
+                      <operation-button
+                        operation="policyForm.save"
+                        trigger-only
+                        size="small"
+                        text
+                        type="primary"
+                        tooltip-placement="top"
+                        data-action="edit-data-class"
+                        @trigger="openDataClassDrawer(item.className)"
+                      >{{ t("detail.edit") }}</operation-button>
+                      <operation-button
                         v-if="canRemoveDataClass(item)"
-                        :disabled="!savePolicyUnavailableReason"
-                        :content="savePolicyUnavailableReason"
-                        placement="top"
-                      >
-                        <span class="policy-action-wrap">
-                          <sdk-button
-                            size="small"
-                            text
-                            type="danger"
-                            :disabled="Boolean(savePolicyUnavailableReason)"
-                            :title="savePolicyUnavailableReason || undefined"
-                            :data-remove-class="item.className"
-                            @click="removeAddedDataClass(item.className)"
-                          >{{ t("detail.remove") }}</sdk-button>
-                        </span>
-                      </sdk-tooltip>
+                        operation="policyForm.save"
+                        trigger-only
+                        size="small"
+                        text
+                        type="danger"
+                        tooltip-placement="top"
+                        :data-remove-class="item.className"
+                        @trigger="removeAddedDataClass(item.className)"
+                      >{{ t("detail.remove") }}</operation-button>
                     </span>
                   </div>
                 </div>

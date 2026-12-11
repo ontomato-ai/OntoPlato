@@ -1172,6 +1172,12 @@ public class ApplicationCatalog {
 
     /** Single owner determination of whether the current reader can open one application entry. */
     private EntryOpenDecision openEntryDecision(JSONObject app, ApplicationPanelUse use, ApplicationSubject subject) {
+        return openEntryDecision(app, use, null, subject);
+    }
+
+    /** Single owner determination of whether the current reader can open one application entry, optionally with an overridden content panel. */
+    private EntryOpenDecision openEntryDecision(JSONObject app, ApplicationPanelUse use, String contentPanelOverride,
+                                                ApplicationSubject subject) {
         if (subject.actor.domainId() == null || !inDomainId(app, subject.actor.domainId())) {
             return EntryOpenDecision.forbidden("ENTRY_FORBIDDEN", "Application access denied");
         }
@@ -1188,7 +1194,7 @@ public class ApplicationCatalog {
                 ? EntryOpenDecision.unavailable("PRODUCT_UNAVAILABLE", "Current product definition not found")
                 : EntryOpenDecision.forbidden("OBJECT_FORBIDDEN", "The panel cannot be used");
         }
-        var contentPanelId = contentPanelIdFor(use);
+        var contentPanelId = contentPanelOverride != null ? contentPanelOverride : contentPanelIdFor(use);
         if (contentPanelId != null) {
             var contentDecision = subject.panelDecision(contentPanelId);
             if (contentDecision != PanelDecision.ALLOWED) {
@@ -1202,6 +1208,11 @@ public class ApplicationCatalog {
 
     /** Admits a registered panel entry with the same openability rule used by navigation, menus, and entry opening. */
     public EntryOpenDecision admitOpenableEntry(String applicationId, String useId, SubjectContext context) {
+        return admitOpenableEntry(applicationId, useId, null, context);
+    }
+
+    /** Admits a registered panel entry (or caller-supplied content panel override, such as personal home) using the single openability rule. */
+    public EntryOpenDecision admitOpenableEntry(String applicationId, String useId, String overridePanelId, SubjectContext context) {
         var subject = catalogueSubject(context);
         var apps = applicationsInDomain(subject.actor.domainId());
         var pageKeys = new BuiltinPageKeys(apps);
@@ -1219,7 +1230,40 @@ public class ApplicationCatalog {
             throw e;
         }
         subject.preloadPanels(List.of(app), pageKeys);
-        return openEntryDecision(app, use, subject);
+        return openEntryDecision(app, use, overridePanelId, subject);
+    }
+
+    public record PanelPlacementAdmission(PanelReadRegistration registration, EntryOpenDecision decision) {}
+
+    /** Request-local view of registered panel placements admitted by the single entry-openability rule. */
+    public BiFunction<String, String, PanelPlacementAdmission> panelPlacementAdmissions(SubjectContext context) {
+        var subject = catalogueSubject(context);
+        var apps = applicationsInDomain(subject.actor.domainId());
+        var pageKeys = new BuiltinPageKeys(apps);
+        var preloadedApps = new HashSet<String>();
+        var cache = new java.util.concurrent.ConcurrentHashMap<List<String>, PanelPlacementAdmission>();
+        return (applicationId, useId) -> cache.computeIfAbsent(List.of(applicationId, useId), ignored -> {
+            var app = apps.stream().filter(item -> applicationId.equals(item.getString("id"))).findFirst().orElse(null);
+            if (app == null) {
+                return new PanelPlacementAdmission(null, EntryOpenDecision.unavailable("PANEL_ENTRY_NOT_FOUND", "Panel entry not found"));
+            }
+            ApplicationPanelUse use;
+            try {
+                use = declaredPanelEntry(app, useId, pageKeys);
+            } catch (ResponseStatusException e) {
+                if (e.getStatusCode().value() == 404) {
+                    return new PanelPlacementAdmission(null, EntryOpenDecision.unavailable("PANEL_ENTRY_NOT_FOUND", "Panel entry not found"));
+                }
+                throw e;
+            }
+            synchronized (subject) {
+                if (preloadedApps.add(applicationId)) {
+                    subject.preloadPanels(List.of(app), pageKeys);
+                }
+                var registration = new PanelReadRegistration(applicationId, use, entryFramePanelId(app), includePlatformAgentsInChat(app));
+                return new PanelPlacementAdmission(registration, openEntryDecision(app, use, subject));
+            }
+        });
     }
 
     private Stream<ApplicationPanelUse> enterableEntries(JSONObject app, ApplicationSubject subject, BuiltinPageKeys pageKeys) {

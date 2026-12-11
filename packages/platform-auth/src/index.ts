@@ -38,6 +38,7 @@ export {
   type LoginOutcome,
   type LogoutResult,
   type PlatformAuth,
+  type PlatformAuthOptions,
   type PublicAuthProviders,
   type PublicPluginIcon,
   type PublicRedirectProvider,

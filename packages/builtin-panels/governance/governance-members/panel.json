@@ -202,7 +202,8 @@
                 "id": "assignRoles",
                 "labelKey": "row.assignRoles",
                 "icon": "user-cog",
-                "tone": "primary"
+                "tone": "primary",
+                "availabilityOperation": "assignRolesForm.save"
               },
               {
                 "kind": "operation",

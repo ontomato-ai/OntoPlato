@@ -5,8 +5,6 @@ import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.config.ControllerConst;
 import io.ontomato.dataengine.core.bean.User;
-import io.ontomato.dataengine.logging.ServiceLogContext;
-import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
@@ -23,7 +21,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -41,7 +38,6 @@ import org.springframework.web.server.ResponseStatusException;
  * <p>Endpoints return the standard owner envelope
  * ({@code success}, {@code data}, or refusal {@code code}/{@code message}/{@code errors}).
  */
-@Slf4j
 @RestController
 @RequestMapping("/panel/governance")
 @RequiredArgsConstructor
@@ -425,12 +421,6 @@ public class GovernancePanelController {
         try {
             ret.put("data", action.get());
             ret.put("success", true);
-        } catch (OwnerRefusal e) {
-            e.writeTo(ret);
-            String correlationId = ServiceLogContext.capture().get("correlationId");
-            if (correlationId != null && !correlationId.isBlank()) {
-                ret.put("correlationId", correlationId);
-            }
         } catch (ResponseStatusException e) {
             String code = e.getStatusCode().value() == HttpStatus.FORBIDDEN.value()
                     ? "FORBIDDEN"
@@ -439,17 +429,13 @@ public class GovernancePanelController {
                             : "POLICY_INVALID_INPUT";
             new io.ontomato.dataengine.service.sys.panel.GovernancePanelRefusal(
                     code, e.getReason() != null ? e.getReason() : e.getMessage()).writeTo(ret);
-        } catch (Exception e) {
-            log.error(e.getMessage(), e);
-            ret.put("success", false);
-            ret.put("message", e.getMessage());
         }
         return ret;
     }
 
     private User curUser() {
         User user = SystemUtils.getCurUser();
-        SystemUtils.assertNotEmpty(user, "Credentials have expired!");
+        SystemUtils.assertNotEmpty(user, GovernanceRefusals.currentCopy().get("auth.error.credentialExpired"));
         return user;
     }
 

@@ -5,6 +5,7 @@ import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.sys.bean.EffectivePermissionView;
 import io.ontomato.dataengine.service.sys.bean.UserDetail;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
+import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
 import io.ontomato.dataengine.util.SystemUtils;
 import java.util.List;
 import java.util.Objects;
@@ -41,7 +42,8 @@ public interface UserPermissionSvc extends StpInterface {
 
     private User credentialUser(Object loginId) {
         User current = SystemUtils.getCurUser();
-        SystemUtils.assertTrue(current != null && Objects.equals(loginId, current.getId()), "Credentials have expired!");
+        SystemUtils.assertTrue(current != null && Objects.equals(loginId, current.getId()),
+                GovernanceRefusals.currentCopy().get("auth.error.credentialExpired"));
         return current;
     }
 

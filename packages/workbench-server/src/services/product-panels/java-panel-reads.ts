@@ -177,9 +177,14 @@ export function openViaJava(entry: ApplicationEntryResolutionQuery, visibleKinds
   return requestJavaPanelReads({ kind: "open", entry, visibleKinds }, credentials, openReplySchema);
 }
 
-export function admitEntryViaJava(entry: PanelUseRef, credentials: AssistantCredentials) {
+export function admitEntryViaJava(entry: PanelUseRef & { panelId?: string }, credentials: AssistantCredentials) {
   return requestJavaPanelReads(
-    { kind: "admit-entry", applicationId: entry.applicationId, useId: entry.useId },
+    {
+      kind: "admit-entry",
+      applicationId: entry.applicationId,
+      useId: entry.useId,
+      ...(entry.panelId !== undefined ? { panelId: entry.panelId } : {}),
+    },
     credentials,
     admitEntryReplySchema,
   );

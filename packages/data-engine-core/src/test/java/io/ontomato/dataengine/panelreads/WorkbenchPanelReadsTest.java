@@ -19,6 +19,8 @@ import ch.qos.logback.core.read.ListAppender;
 import com.alibaba.fastjson2.JSONObject;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.applications.ApplicationCatalog;
+import io.ontomato.dataengine.applications.ApplicationCatalog.EntryOpenDecision;
+import io.ontomato.dataengine.applications.ApplicationCatalog.PanelPlacementAdmission;
 import io.ontomato.dataengine.applications.ApplicationCatalog.PanelReadRegistration;
 import io.ontomato.dataengine.applications.ApplicationPanelUse;
 import io.ontomato.dataengine.applications.DefaultAgentTarget;
@@ -226,6 +228,10 @@ class WorkbenchPanelReadsTest {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Panel entry not found");
         };
         when(applications.panelReadRegistrations("d")).thenReturn(locate);
+        when(applications.panelPlacementAdmissions(any())).thenReturn((appId, useId) ->
+            appId.equals("app-a") && useId.equals("use")
+                ? new PanelPlacementAdmission(REGISTRATION, EntryOpenDecision.ALLOWED)
+                : new PanelPlacementAdmission(null, EntryOpenDecision.unavailable("PANEL_ENTRY_NOT_FOUND", "Panel entry not found")));
     }
 
     private static MockHttpServletRequestBuilder request(String body) {
@@ -362,7 +368,8 @@ class WorkbenchPanelReadsTest {
             new DefaultAgentTarget("preset", null, "ops-diagnosis"), Map.of("en", "Diagnosis"),
             null, null, null, null, "frame-conversation", null, false);
         var registration = new PanelReadRegistration("app-a", conversation, null, false);
-        when(applications.panelReadRegistrations("d")).thenReturn((appId, useId) -> registration);
+        when(applications.panelPlacementAdmissions(any()))
+            .thenReturn((appId, useId) -> new PanelPlacementAdmission(registration, EntryOpenDecision.ALLOWED));
         when(authorization.decide(same(subject), any())).thenReturn(new Decision(true, null, null));
         when(handler.read(any(), any())).thenReturn(Map.of("label", "Example"));
         var item = """
@@ -386,7 +393,8 @@ class WorkbenchPanelReadsTest {
             Map.of("selected", Map.of("literal", Map.of("key", "registered", "number", new BigDecimal("1.00")))),
             null, null, null, null, false);
         var registration = new PanelReadRegistration("app-a", use, null, false);
-        when(applications.panelReadRegistrations("d")).thenReturn((appId, useId) -> registration);
+        when(applications.panelPlacementAdmissions(any()))
+            .thenReturn((appId, useId) -> new PanelPlacementAdmission(registration, EntryOpenDecision.ALLOWED));
         when(authorization.decide(same(subject), any())).thenReturn(new Decision(true, null, null));
         when(handler.read(any(), any())).thenReturn(Map.of("label", "Example"));
         var item = """
@@ -410,7 +418,7 @@ class WorkbenchPanelReadsTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.results[0].status").value("ready"))
             .andExpect(jsonPath("$.results[0].items").doesNotHaveJsonPath());
-        verify(applications).panelReadRegistrations("d");
+        verify(applications).panelPlacementAdmissions(subject);
         verify(authorization, atLeastOnce()).decide(same(subject), any());
         verify(appendAdmission).admit(same(subject), eq(Map.of("selected", "registered")));
         verifyNoInteractions(appendReader);
@@ -1085,8 +1093,7 @@ class WorkbenchPanelReadsTest {
         verify(identity).verifyWorkbenchPanelViewer();
         verify(identity, never()).getCurrentUser();
         verify(authorization).resolveSubject(subject.identity());
-        verify(applications).panelReadRegistrations("d");
-        verify(authorization).decide(eq(readSubject), any(Entry.class));
+        verify(applications).panelPlacementAdmissions(readSubject);
         verify(authorization).decide(eq(readSubject), any(ObjectAccess.class));
         verify(handler).read(readSubject, Map.of("selected", "registered"));
     }
@@ -1104,18 +1111,17 @@ class WorkbenchPanelReadsTest {
     void entryRevocationRefusesEveryPlacementBeforeUseOrOwnerReads() throws Exception {
         authenticated();
         registration();
-        var entry = new Entry(new ObjectTarget("d", Kind.ENTRY, "app-a/use"));
-        when(authorization.decide(same(subject), eq(entry))).thenReturn(new Decision(true, null, null));
         when(authorization.decide(same(subject), any(ObjectAccess.class))).thenReturn(new Decision(true, null, null));
         when(handler.read(same(subject), any())).thenReturn(Map.of("total", 1));
         var body = batch(read("registered", "panel", "frame", "registered"), read("frame", "panel", "frame", "registered"));
         http.perform(request(body)).andExpect(status().isOk())
             .andExpect(jsonPath("$.results[0].payload.total").value(1))
             .andExpect(jsonPath("$.results[1].payload.total").value(1));
-        verify(authorization).decide(same(subject), eq(entry));
-        clearInvocations(authorization, handler);
+        verify(applications).panelPlacementAdmissions(same(subject));
+        clearInvocations(applications, authorization, handler);
 
-        when(authorization.decide(same(subject), eq(entry))).thenReturn(new Decision(false, "ENTRY_FORBIDDEN", "denied"));
+        when(applications.panelPlacementAdmissions(same(subject))).thenReturn((appId, useId) ->
+            new PanelPlacementAdmission(REGISTRATION, EntryOpenDecision.forbidden("ENTRY_FORBIDDEN", "denied")));
         http.perform(request(body)).andExpect(status().isOk())
             .andExpect(jsonPath("$.results[0].status").value("forbidden"))
             .andExpect(jsonPath("$.results[0].code").value("ENTRY_FORBIDDEN"))
@@ -1123,7 +1129,7 @@ class WorkbenchPanelReadsTest {
             .andExpect(jsonPath("$.results[1].status").value("forbidden"))
             .andExpect(jsonPath("$.results[1].code").value("ENTRY_FORBIDDEN"))
             .andExpect(jsonPath("$.results[1].payload").doesNotExist());
-        verify(authorization).decide(same(subject), eq(entry));
+        verify(applications).panelPlacementAdmissions(same(subject));
         verify(authorization, never()).decide(any(), any(ObjectAccess.class));
         verifyNoInteractions(handler);
     }
@@ -1321,6 +1327,9 @@ class WorkbenchPanelReadsTest {
             .thenReturn(ApplicationCatalog.EntryOpenDecision.forbidden("OBJECT_FORBIDDEN", "The panel cannot be used"));
         when(applications.admitOpenableEntry("other-app", "use", subject))
             .thenReturn(ApplicationCatalog.EntryOpenDecision.unavailable("PANEL_ENTRY_NOT_FOUND", "Panel entry not found"));
+        when(applications.admitOpenableEntry("home", "home", "custom-home", subject))
+            .thenReturn(ApplicationCatalog.EntryOpenDecision.ALLOWED)
+            .thenReturn(ApplicationCatalog.EntryOpenDecision.forbidden("OBJECT_FORBIDDEN", "The panel cannot be used"));
 
         http.perform(request("""
                 {"kind":"admit-entry","applicationId":"app-a","useId":"use"}
@@ -1353,9 +1362,61 @@ class WorkbenchPanelReadsTest {
             .andExpect(jsonPath("$.code").value("PANEL_ENTRY_NOT_FOUND"));
 
         http.perform(request("""
+                {"kind":"admit-entry","applicationId":"home","useId":"home","panelId":"custom-home"}
+                """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("ready"));
+
+        http.perform(request("""
+                {"kind":"admit-entry","applicationId":"home","useId":"home","panelId":"custom-home"}
+                """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("forbidden"))
+            .andExpect(jsonPath("$.code").value("OBJECT_FORBIDDEN"));
+
+        http.perform(request("""
                 {"kind":"admit-entry","applicationId":"app-a","useId":"use"}
                 """).header(AgentExecutionScope.CALLER_HEADER, "caller-scope"))
             .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void entryPlacementPropagatesCatalogOpenabilityRefusals() throws Exception {
+        authenticated();
+        var detailRegistration = new PanelReadRegistration("app-a",
+            new ApplicationPanelUse("detail", "detail", "panel", "/applications/app-a/detail", null, Map.of("en", "Detail"),
+                null, Map.of("selected", Map.of("literal", Map.of("key", "registered", "number", new BigDecimal("1.00")))),
+                null, null, null, null, false),
+            "frame", false);
+        when(applications.panelPlacementAdmissions(same(subject)))
+            .thenReturn((appId, useId) -> new PanelPlacementAdmission(detailRegistration, EntryOpenDecision.ALLOWED))
+            .thenReturn((appId, useId) -> new PanelPlacementAdmission(detailRegistration, EntryOpenDecision.forbidden("ENTRY_FORBIDDEN", "List entry denied")))
+            .thenReturn((appId, useId) -> new PanelPlacementAdmission(detailRegistration, EntryOpenDecision.unavailable("PRODUCT_UNAVAILABLE", "Current product definition not found")))
+            .thenReturn((appId, useId) -> new PanelPlacementAdmission(null, EntryOpenDecision.unavailable("PANEL_ENTRY_NOT_FOUND", "Panel entry not found")));
+        when(authorization.decide(same(subject), any(ObjectAccess.class)))
+            .thenReturn(new Decision(true, null, null));
+        when(handler.read(any(), any())).thenReturn(Map.of("ok", true));
+
+        var item = read("registered", "panel", "frame", "registered").replace("\"useId\":\"use\"", "\"useId\":\"detail\"");
+
+        http.perform(request(batch(item)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.results[0].status").value("ready"));
+
+        http.perform(request(batch(item)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.results[0].status").value("forbidden"))
+            .andExpect(jsonPath("$.results[0].code").value("ENTRY_FORBIDDEN"));
+
+        http.perform(request(batch(item)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.results[0].status").value("empty"))
+            .andExpect(jsonPath("$.results[0].code").value("PRODUCT_UNAVAILABLE"));
+
+        http.perform(request(batch(item)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.results[0].status").value("forbidden"))
+            .andExpect(jsonPath("$.results[0].code").value("PANEL_ENTRY_CHANGED"));
     }
 
     @Test
