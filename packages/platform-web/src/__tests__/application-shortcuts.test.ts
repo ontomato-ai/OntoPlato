@@ -48,3 +48,45 @@ it('shows every published builder output without using personal shortcut slots',
   expect(shown.filter(item => item.rail === 'builders').map(item => item.id)).toEqual(['app-builder', ...built.map(item => item.id)]);
   expect(shown.filter(item => item.id.startsWith('connected-')).map(item => item.id)).toEqual(connected.slice(0, 5).map(item => item.id));
 });
+
+it('orders built applications by builtAppOrder, appends new ones in catalog order, ignores missing IDs, and leaves other apps untouched', () => {
+  const app = (id: string, extra: Partial<PlatformAppDeclaration> = {}): PlatformAppDeclaration => ({
+    id,
+    label: id,
+    icon: 'pages',
+    category: 'business',
+    prefix: '/' + id,
+    ...extra,
+  });
+  const builtApps = ['built-a', 'built-b', 'built-c', 'built-d'].map(id => app(id, { built: true }));
+  const apps: PlatformAppDeclaration[] = [
+    app('home', { rail: 'top' }),
+    app('connected-1'),
+    app('connected-2'),
+    app('agent-builder', { rail: 'builders', category: 'build' }),
+    app('app-builder', { rail: 'builders', category: 'build' }),
+    ...builtApps,
+    app('ontology', { rail: 'apps', category: 'build' }),
+    app('settings', { rail: 'bottom', category: 'admin' }),
+  ];
+
+  const shown = applicationShortcuts(
+    apps,
+    ['connected-1', 'connected-2'],
+    ['connected-1', 'connected-2'],
+    null,
+    ['deleted-app', 'built-c', 'settings', 'built-a', 'connected-2'],
+  );
+
+  expect(shown.filter(item => item.rail === 'builders').map(item => item.id)).toEqual([
+    'agent-builder',
+    'app-builder',
+    'built-c',
+    'built-a',
+    'built-b',
+    'built-d',
+  ]);
+  expect(shown.filter(item => item.rail === 'top').map(item => item.id)).toEqual(['home', 'connected-1', 'connected-2']);
+  expect(shown.filter(item => item.rail === 'apps').map(item => item.id)).toEqual(['ontology']);
+  expect(shown.filter(item => item.rail === 'bottom').map(item => item.id)).toEqual(['settings']);
+});

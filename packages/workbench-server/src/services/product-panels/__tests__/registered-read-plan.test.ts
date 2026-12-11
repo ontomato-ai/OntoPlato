@@ -1319,6 +1319,7 @@ it("reads registered gallery sources by category and preserves favorites orderin
   const agentFacts = { AGENT: { USE: range } };
   const data = {
     dashboardIds: [],
+    builtAppOrder: [],
     favorites: [
       { kind: "agent" as const, id: allowed },
       { kind: "application" as const, id: "dashboards" },

@@ -7,7 +7,7 @@ import type { AddressInfo } from "node:net";
 import express from "express";
 import pg from "pg";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { homePanelResponseSchema } from "@ontomato/contracts/platform-home";
+import { homeBuiltAppOrderSchema, homePanelResponseSchema, homeStateSchema } from "@ontomato/contracts/platform-home";
 import { productPanelInputSchema } from "@ontomato/contracts/product-panels";
 import { vuePanelContent } from "../../__tests__/fixtures/vue-panel";
 import { config } from "../../config/application";
@@ -132,4 +132,47 @@ it("stores only the caller's home panel choice and checks current use when savin
   expect(await cleared.json()).toEqual({ homePanelId: null });
   expect(await (await read()).json()).toEqual({ panel: null });
   expect((await preferences()).rows).toEqual([{ homePanelId: null, favorites, dashboardIds }]);
+});
+
+it("persists built application order per user and domain without touching favorites or dashboards", async () => {
+  const userId = "order-reader";
+  const favorites = [{ kind: "application", id: "dashboards" }];
+  const dashboardIds = ["metrics"];
+  await state.pool!.query(
+    `INSERT INTO ${table("platform_home_preferences")} (domain_id,user_id,favorites,dashboard_ids)
+     VALUES ('domain-a',$1,$2::jsonb,$3::jsonb)`,
+    [userId, JSON.stringify(favorites), JSON.stringify(dashboardIds)],
+  );
+
+  const readHome = (owner = userId, domain = "domain-a") =>
+    fetch(base + "/api/platform/home", {
+      headers: { "test-user": owner, "test-domain": domain },
+    });
+  const saveOrder = (ids: string[], owner = userId, domain = "domain-a") =>
+    fetch(base + "/api/platform/home/built-app-order", {
+      method: "PUT",
+      headers: { "content-type": "application/json", "test-user": owner, "test-domain": domain },
+      body: JSON.stringify({ ids }),
+    });
+
+  const initial = homeStateSchema.parse(await (await readHome()).json());
+  expect(initial.builtAppOrder).toEqual([]);
+  expect(initial.favorites).toEqual(favorites);
+
+  const saved = await saveOrder(["app-c", "app-a", "app-b"]);
+  expect(saved.status).toBe(200);
+  expect(homeBuiltAppOrderSchema.parse(await saved.json())).toEqual({ ids: ["app-c", "app-a", "app-b"] });
+
+  const afterSave = homeStateSchema.parse(await (await readHome()).json());
+  expect(afterSave.builtAppOrder).toEqual(["app-c", "app-a", "app-b"]);
+  expect(afterSave.favorites).toEqual(favorites);
+  expect(afterSave.dashboardIds).toEqual(dashboardIds);
+
+  // Isolated by user and by domain.
+  expect(homeStateSchema.parse(await (await readHome("other-user", "domain-a")).json()).builtAppOrder).toEqual([]);
+  expect(homeStateSchema.parse(await (await readHome(userId, "domain-b")).json()).builtAppOrder).toEqual([]);
+
+  // Duplicate IDs are rejected by contract validation.
+  const duplicate = await saveOrder(["app-a", "app-a"]);
+  expect(duplicate.status).toBe(400);
 });
