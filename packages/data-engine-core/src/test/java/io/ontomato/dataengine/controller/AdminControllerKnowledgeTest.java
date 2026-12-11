@@ -269,4 +269,44 @@ class AdminControllerKnowledgeTest {
 		assertEquals("Business knowledge not found in the current domain", ret.getString("message"));
 		verifyNothingSaved();
 	}
+
+	@Test
+	void addEditAndPanelSaveRefuseOverlongTitleWithFieldErrorBeforeTouchingStorage() {
+		LangService langService = mock(LangService.class);
+		when(langService.get("zh-CN", "PanelForm.error.valueTooLong")).thenReturn("最多 {max} 个字符。");
+		ReflectionTestUtils.setField(controller, "langService", langService);
+		String overlong = "标".repeat(501);
+
+		JSONObject addRet = controller.addBussinessKnowledge("zh-CN",
+				payload("", "Within 7 days").fluentPut("knowledgeTitle", overlong));
+		assertFalse(addRet.getBooleanValue("success"));
+		assertEquals("KNOWLEDGE_TITLE_TOO_LONG", addRet.getString("code"));
+		assertEquals("最多 500 个字符。", addRet.getString("message"));
+		var addErrors = JSONObject.parseObject(addRet.toJSONString()).getJSONArray("errors");
+		assertEquals(1, addErrors.size());
+		assertEquals("/knowledgeTitle", addErrors.getJSONObject(0).getString("field"));
+		assertEquals("value_too_long", addErrors.getJSONObject(0).getString("code"));
+		assertEquals("最多 500 个字符。", addErrors.getJSONObject(0).getString("message"));
+
+		JSONObject editRet = controller.editBussinessKnowledge("zh-CN",
+				payload("k1", "Within 7 days").fluentPut("knowledgeTitle", overlong));
+		assertFalse(editRet.getBooleanValue("success"));
+		assertEquals("KNOWLEDGE_TITLE_TOO_LONG", editRet.getString("code"));
+		var editErrors = JSONObject.parseObject(editRet.toJSONString()).getJSONArray("errors");
+		assertEquals("/knowledgeTitle", editErrors.getJSONObject(0).getString("field"));
+
+		var panelCall = new BusinessKnowledgePanelOperations.SaveCall(
+				new BusinessKnowledgePanelOperations.Target("draft", null, null),
+				new BusinessKnowledgePanelOperations.Submission(
+						Map.of("knowledgeTitle", overlong, "knowledgeText", "Within 7 days", "status", 1, "knowledgeTags", List.of()),
+						List.of("/knowledgeTitle", "/knowledgeText", "/status", "/knowledgeTags")));
+		JSONObject panelRet = controller.savePanelKnowledge("zh-CN", panelCall).getBody();
+		assertFalse(panelRet.getBooleanValue("success"));
+		assertEquals("KNOWLEDGE_TITLE_TOO_LONG", panelRet.getString("code"));
+		var panelErrors = JSONObject.parseObject(panelRet.toJSONString()).getJSONArray("errors");
+		assertEquals("/knowledgeTitle", panelErrors.getJSONObject(0).getString("field"));
+		assertEquals("value_too_long", panelErrors.getJSONObject(0).getString("code"));
+
+		verifyNothingSaved();
+	}
 }

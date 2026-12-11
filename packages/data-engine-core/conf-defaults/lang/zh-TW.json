@@ -2890,5 +2890,9 @@
   {
     "key": "CoreAssetReferences.objectDetailLabel",
     "value": "物件詳情設定 · {panel}"
+  },
+  {
+    "key": "PanelForm.error.valueTooLong",
+    "value": "最多 {max} 個字元。"
   }
 ]

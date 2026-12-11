@@ -32,6 +32,7 @@ const props = defineProps<{
   apps: readonly PlatformAppDeclaration[];
   dynamicAppIds?:readonly string[];
   pinnedAppIds?:readonly string[];
+  builtAppOrder?: readonly string[];
   shortcutReadFailure?: PlatformShortcutReadFailure;
   loading?: boolean;
   /** Where the address belongs and what it shows; null on an address that is no page (a conversation). */
@@ -69,7 +70,11 @@ const appBody = ref<HTMLElement | null>(null);
 useAppTheme(appBody, () => props.appTheme, () => props.preferences.theme);
 provide(panelOverlayContainerKey, appBody);
 
-const emit = defineEmits<{ selectApp: [id: string]; railVisible: [visible: boolean] }>();
+const emit = defineEmits<{
+  selectApp: [id: string];
+  railVisible: [visible: boolean];
+  reorderBuiltApps: [ids: string[]];
+}>();
 
 /** The application whose prefix holds an address, the longest match winning: the rail's current row follows the address. */
 function appFor(path: string): PlatformAppDeclaration | null {
@@ -85,10 +90,18 @@ function appFor(path: string): PlatformAppDeclaration | null {
 const route = useRoute();
 const router = useRouter();
 // Keep the workspace directly accessible while its navigation entry is temporarily hidden.
-const railApps = computed(() => applicationShortcuts(props.apps??[],props.dynamicAppIds??[],props.pinnedAppIds??[],activeAppId.value).map(app => {
-  // An application the reader opens from the rail opens in the platform; its external link is copied from its header.
-  return railApp(app, () => emit('selectApp', app.id));
-}));
+const railApps = computed(() =>
+  applicationShortcuts(
+    props.apps ?? [],
+    props.dynamicAppIds ?? [],
+    props.pinnedAppIds ?? [],
+    activeAppId.value,
+    props.builtAppOrder ?? [],
+  ).map(app => {
+    // An application the reader opens from the rail opens in the platform; its external link is copied from its header.
+    return railApp(app, () => emit('selectApp', app.id));
+  }),
+);
 const activeAppId = computed(() => appFor(route.path)?.id ?? null);
 const activeApp = computed(() => props.apps.find((app) => app.id === activeAppId.value) ?? null);
 /**
@@ -199,6 +212,7 @@ const headerLabels = computed(() => ({
     :labels="labels"
     :brand="brand"
     @select-app="emit('selectApp', $event)"
+    @reorder-built-apps="emit('reorderBuiltApps', $event)"
   >
     <!--
       One page area for every application, so the page is mounted once even when the catalog arrives after initial

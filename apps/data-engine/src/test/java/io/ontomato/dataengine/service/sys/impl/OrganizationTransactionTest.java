@@ -27,6 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import io.ontomato.dataengine.core.bean.Entity;
 import io.ontomato.dataengine.core.db.jdbc.AbsJdbcBaseDao;
 import io.ontomato.dataengine.core.exception.ServiceException;
+import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.dao.sys.*;
 import io.ontomato.dataengine.dao.sys.impl.*;
 import io.ontomato.dataengine.service.OntologyNeighborFacts.Link;
@@ -439,7 +440,7 @@ class OrganizationTransactionTest {
             if (!secondFinished) {
                 ExecutionException error = assertThrows(ExecutionException.class,
                         () -> b.get(10, TimeUnit.SECONDS));
-                assertInstanceOf(ServiceException.class, error.getCause());
+                assertInstanceOf(OwnerRefusal.class, error.getCause());
             }
             assertEquals(List.of("ops"), jdbc.queryForList(
                     "SELECT source_id FROM sys_org_role_grant ORDER BY source_id", String.class));
@@ -492,7 +493,7 @@ class OrganizationTransactionTest {
             resume.countDown();
             deletion.get(10, TimeUnit.SECONDS);
             ExecutionException error = assertThrows(ExecutionException.class, () -> move.get(10, TimeUnit.SECONDS));
-            assertInstanceOf(ServiceException.class, error.getCause());
+            assertInstanceOf(OwnerRefusal.class, error.getCause());
         } finally {
             resume.countDown();
             threads.shutdownNow();
@@ -622,7 +623,7 @@ class OrganizationTransactionTest {
             resume.countDown();
             lock.get(10, TimeUnit.SECONDS);
             ExecutionException error = assertThrows(ExecutionException.class, () -> replace.get(10, TimeUnit.SECONDS));
-            assertInstanceOf(ServiceException.class, error.getCause());
+            assertInstanceOf(OwnerRefusal.class, error.getCause());
         } finally {
             resume.countDown();
             threads.shutdownNow();
@@ -690,7 +691,7 @@ class OrganizationTransactionTest {
             commit.countDown();
             deletion.get(10, TimeUnit.SECONDS);
             ExecutionException error = assertThrows(ExecutionException.class, () -> save.get(10, TimeUnit.SECONDS));
-            assertInstanceOf(ServiceException.class, error.getCause());
+            assertInstanceOf(OwnerRefusal.class, error.getCause());
         } finally {
             commit.countDown();
             threads.shutdownNow();
@@ -715,7 +716,7 @@ class OrganizationTransactionTest {
             commit.countDown();
             deletion.get(10, TimeUnit.SECONDS);
             ExecutionException error = assertThrows(ExecutionException.class, () -> save.get(10, TimeUnit.SECONDS));
-            assertInstanceOf(ServiceException.class, error.getCause());
+            assertInstanceOf(OwnerRefusal.class, error.getCause());
         } finally {
             commit.countDown();
             threads.shutdownNow();
@@ -738,7 +739,7 @@ class OrganizationTransactionTest {
             commit.countDown();
             deletion.get(10, TimeUnit.SECONDS);
             ExecutionException error = assertThrows(ExecutionException.class, () -> created.get(10, TimeUnit.SECONDS));
-            assertInstanceOf(ServiceException.class, error.getCause());
+            assertInstanceOf(OwnerRefusal.class, error.getCause());
         } finally {
             commit.countDown();
             threads.shutdownNow();
@@ -761,7 +762,7 @@ class OrganizationTransactionTest {
                 paused, resume, secondError);
         assertEquals(0, count("SELECT COUNT(*) FROM sys_org_unit WHERE id = 'west' OR parent_id = 'west'"));
         assertEquals(1, secondError.size());
-        assertInstanceOf(ServiceException.class, secondError.getFirst());
+        assertInstanceOf(OwnerRefusal.class, secondError.getFirst());
         assertFalse(overlapped, "the child must wait for the deletion");
     }
 
@@ -825,7 +826,7 @@ class OrganizationTransactionTest {
             }
         }
         assertEquals(1, secondError.size());
-        assertInstanceOf(ServiceException.class, secondError.getFirst());
+        assertInstanceOf(OwnerRefusal.class, secondError.getFirst());
         assertFalse(overlapped, "the second structural write must wait for the first");
     }
 
@@ -926,7 +927,7 @@ class OrganizationTransactionTest {
                 paused, resume, secondError);
         assertEquals(1, count("SELECT COUNT(*) FROM sys_org_unit WHERE domain_id = 'E' AND parent_id = '0'"));
         assertEquals(1, secondError.size());
-        assertInstanceOf(ServiceException.class, secondError.getFirst());
+        assertInstanceOf(OwnerRefusal.class, secondError.getFirst());
         assertFalse(overlapped, "the second root must wait for the first");
     }
 
@@ -945,7 +946,7 @@ class OrganizationTransactionTest {
             commit.countDown();
             removal.get(10, TimeUnit.SECONDS);
             ExecutionException error = assertThrows(ExecutionException.class, () -> join.get(10, TimeUnit.SECONDS));
-            assertInstanceOf(ServiceException.class, error.getCause());
+            assertInstanceOf(OwnerRefusal.class, error.getCause());
         } finally {
             commit.countDown();
             threads.shutdownNow();

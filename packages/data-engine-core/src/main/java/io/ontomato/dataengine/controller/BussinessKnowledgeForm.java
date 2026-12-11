@@ -5,12 +5,16 @@ import java.util.Map;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
+import io.ontomato.dataengine.dao.KnowledgeDao;
 import io.ontomato.dataengine.dao.KnowledgeEntity;
 import io.ontomato.dataengine.service.KnowledgeService;
 import io.ontomato.dataengine.service.KnowledgeTagConfig;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OwnerRefusal;
+import io.ontomato.dataengine.service.PanelFormErrors;
+import io.ontomato.dataengine.service.PanelFormFields;
 
 /**
  * The business knowledge form, described as the panel form contract takes it: the fields, the values of the target and
@@ -19,6 +23,7 @@ import io.ontomato.dataengine.service.OwnerRefusal;
 public final class BussinessKnowledgeForm {
 
     public static final String OBJECT_TYPE = "platform:BusinessKnowledge";
+    public static final int TITLE_MAX_LENGTH = KnowledgeDao.TITLE_MAX_LENGTH;
 
     private BussinessKnowledgeForm() {}
 
@@ -41,12 +46,17 @@ public final class BussinessKnowledgeForm {
             throw new OwnerRefusal("KNOWLEDGE_READ_REFUSED", langService.get(lang, "Admin.knowledge.form.invalidTarget"));
         }
 
-        JSONObject values = values(current, request.get("values") == null ? null
-                : object(request.get("values"), lang, langService, "Admin.knowledge.form.invalidValues"));
+        Map<String, Object> submitted = request.get("values") == null ? null
+                : object(request.get("values"), lang, langService, "Admin.knowledge.form.invalidValues");
+        JSONObject values = values(current, submitted);
+        List<ObjectNode> errors = submitted != null && request.get("changedField") == null
+                ? fieldErrors(values, lang, langService)
+                : List.of();
 
         JSONObject form = new JSONObject();
         form.put("values", values);
         form.put("fields", fields(lang, langService, tagConfig));
+        form.put("errors", errors);
         form.put("save", save(current == null));
         return form;
     }
@@ -92,6 +102,25 @@ public final class BussinessKnowledgeForm {
                 "status", langService.get(lang, "Admin.knowledge.form.status"));
     }
 
+    public static List<ObjectNode> fieldErrors(JSONObject values, String lang, LangService langService) {
+        PanelFormErrors errors = new PanelFormErrors();
+        String title = errors.optionalString(values, "knowledgeTitle", "/knowledgeTitle");
+        if (title != null) {
+            errors.maxLength(title.trim(), TITLE_MAX_LENGTH, "/knowledgeTitle", langService, lang);
+        }
+        return errors.list();
+    }
+
+    public static void requireValidTitle(String title, String lang, LangService langService) {
+        PanelFormFields.requireMaxLength(
+                title,
+                TITLE_MAX_LENGTH,
+                "KNOWLEDGE_TITLE_TOO_LONG",
+                "/knowledgeTitle",
+                langService,
+                lang);
+    }
+
     private static JSONArray fields(String lang, LangService langService, KnowledgeTagConfig tagConfig) {
         var labels = rowFieldLabels(lang, langService);
         JSONArray fields = new JSONArray();
@@ -99,8 +128,9 @@ public final class BussinessKnowledgeForm {
                 new JSONObject()
                         .fluentPut("kind", "text")
                         .fluentPut("multiline", false)
+                        .fluentPut("maxLength", TITLE_MAX_LENGTH)
                         .fluentPut("placeholder", langService.get(lang, "Admin.knowledge.form.titlePlaceholder")),
-                stringSchema(), true));
+                PanelFormFields.stringSchema(TITLE_MAX_LENGTH), true));
         fields.add(field("/knowledgeText", labels.getString("knowledgeText"),
                 new JSONObject()
                         .fluentPut("kind", "text")
@@ -173,7 +203,7 @@ public final class BussinessKnowledgeForm {
                 .fluentPut("type", "object")
                 .fluentPut("properties", new JSONObject()
                         .fluentPut("knowledgeID", stringSchema())
-                        .fluentPut("knowledgeTitle", stringSchema())
+                        .fluentPut("knowledgeTitle", PanelFormFields.stringSchema(TITLE_MAX_LENGTH))
                         .fluentPut("knowledgeText", stringSchema())
                         .fluentPut("knowledgeTags", new JSONObject().fluentPut("type", "array").fluentPut("items", stringSchema()))
                         .fluentPut("status", new JSONObject().fluentPut("type", "integer").fluentPut("enum", JSONArray.of(0, 1))))

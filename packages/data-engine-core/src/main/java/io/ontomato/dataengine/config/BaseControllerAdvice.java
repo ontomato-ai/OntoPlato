@@ -3,10 +3,15 @@ package io.ontomato.dataengine.config;
 import java.io.InputStream;
 import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 import org.springframework.core.MethodParameter;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -23,9 +28,11 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
 
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.core.bean.R;
 import io.ontomato.dataengine.core.exception.CoreException;
 import io.ontomato.dataengine.logging.ServiceLogContext;
+import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Denied;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -44,9 +51,95 @@ public class BaseControllerAdvice implements ResponseBodyAdvice<Object> {
      * @param response
      * @param exception
      */
+    public static final String DATABASE_ERROR_CODE = "DATABASE_ERROR";
+
+    public static boolean isDatabaseException(@Nullable Throwable throwable) {
+        if (throwable == null) {
+            return false;
+        }
+        Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        Throwable current = throwable;
+        while (current != null && visited.add(current)) {
+            if (current instanceof DataAccessException
+                    || current instanceof SQLException
+                    || isPersistenceException(current)) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
+    }
+
+    private static boolean isPersistenceException(Throwable throwable) {
+        for (Class<?> type = throwable.getClass(); type != null; type = type.getSuperclass()) {
+            String name = type.getName();
+            if ("jakarta.persistence.PersistenceException".equals(name)
+                    || "javax.persistence.PersistenceException".equals(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static ResponseEntity<Map<String, Object>> databaseErrorResponse(
+            Throwable exception, @Nullable HttpServletRequest request) {
+        String correlationId = resolveCorrelationId(request);
+        log.error("Database access error [correlationId={}]: {}", correlationId, exception.getMessage(), exception);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(databaseErrorBody(correlationId));
+    }
+
+    private static Map<String, Object> databaseErrorBody(@Nullable String correlationId) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("code", DATABASE_ERROR_CODE);
+        if (correlationId != null && !correlationId.isBlank()) {
+            body.put("correlationId", correlationId);
+        }
+        return body;
+    }
+
+    @Nullable
+    private static String resolveCorrelationId(@Nullable HttpServletRequest request) {
+        String correlationId = ServiceLogContext.capture().get("correlationId");
+        if (correlationId != null && !correlationId.isBlank()) {
+            return correlationId;
+        }
+        if (request != null) {
+            String header = request.getHeader("X-Correlation-Id");
+            if (header != null && !header.isBlank()) {
+                return header.trim();
+            }
+        }
+        return null;
+    }
+
+    private void writeDatabaseErrorResponse(
+            HttpServletResponse response, Throwable exception, @Nullable HttpServletRequest request) {
+        String correlationId = resolveCorrelationId(request);
+        log.error("Database access error [correlationId={}]: {}", correlationId, exception.getMessage(), exception);
+        response.setCharacterEncoding(StandardCharsets.UTF_8.toString());
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setStatus(HttpStatus.INTERNAL_SERVER_ERROR.value());
+        try (PrintWriter pw = response.getWriter()) {
+            pw.write(JSON.toJSONString(databaseErrorBody(correlationId)));
+            pw.flush();
+        } catch (Exception e) {
+            log.error(e.getMessage(), e);
+        }
+    }
+
+    @ExceptionHandler({ DataAccessException.class, SQLException.class })
+    public ResponseEntity<Map<String, Object>> databaseExceptionHandler(
+            Exception exception, HttpServletRequest request) {
+        return databaseErrorResponse(exception, request);
+    }
+
     @ExceptionHandler({ CoreException.class })
     public void frameworkExceptionHandler(HttpServletRequest request, HttpServletResponse response, Exception exception,
             InputStream is) {
+        if (isDatabaseException(exception)) {
+            writeDatabaseErrorResponse(response, exception, request);
+            return;
+        }
         log.error(exception.getMessage(), exception);
 //        int stateCode = HttpStatus.INTERNAL_SERVER_ERROR.value();
         int stateCode = HttpStatus.OK.value();
@@ -78,9 +171,24 @@ public class BaseControllerAdvice implements ResponseBodyAdvice<Object> {
         return ResponseEntity.status(exception.getStatusCode()).body(body);
     }
 
+    @ExceptionHandler(OwnerRefusal.class)
+    public ResponseEntity<JSONObject> ownerRefusal(OwnerRefusal refusal) {
+        JSONObject body = new JSONObject();
+        refusal.writeTo(body);
+        String correlationId = ServiceLogContext.capture().get("correlationId");
+        if (correlationId != null && !correlationId.isBlank()) {
+            body.put("correlationId", correlationId);
+        }
+        return ResponseEntity.ok(body);
+    }
+
     // /** Unified exception wrapping **/
     @ExceptionHandler({})
     public void exceptionHandler(HttpServletRequest request, HttpServletResponse response, Exception exception) {
+        if (isDatabaseException(exception)) {
+            writeDatabaseErrorResponse(response, exception, request);
+            return;
+        }
         // Unified logging
         log.error(exception.getMessage(), exception);
 //        int stateCode = HttpStatus.INTERNAL_SERVER_ERROR.value();

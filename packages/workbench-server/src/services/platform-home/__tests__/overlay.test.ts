@@ -4,6 +4,7 @@ import type { HomeItemRef, HomePinnedObject } from "@ontomato/contracts/platform
 const storeState = vi.hoisted(() => ({
   favorites: [] as HomeItemRef[],
   dashboardIds: [] as string[],
+  builtAppOrder: [] as string[],
   pinnedObjects: [] as HomePinnedObject[],
 }));
 
@@ -12,12 +13,16 @@ vi.mock("../store", () => ({
     preferences: vi.fn(async () => ({
       favorites: [...storeState.favorites],
       dashboardIds: [...storeState.dashboardIds],
+      builtAppOrder: [...storeState.builtAppOrder],
     })),
     saveFavorites: vi.fn(async (_owner, items: HomeItemRef[]) => {
       storeState.favorites = [...items];
     }),
     saveDashboards: vi.fn(async (_owner, ids: string[]) => {
       storeState.dashboardIds = [...ids];
+    }),
+    saveBuiltAppOrder: vi.fn(async (_owner, ids: string[]) => {
+      storeState.builtAppOrder = [...ids];
     }),
     pinnedObjects: vi.fn(async () => [...storeState.pinnedObjects]),
     savePinnedObjects: vi.fn(async (_owner, items: HomePinnedObject[]) => {
@@ -32,12 +37,13 @@ vi.mock("../../assistant/store", () => ({
 
 import {
   addHomeFavorite, addPinnedObject, readHome, readPinnedObjects, removeHomeFavorite, removePinnedObject,
-  saveDashboards, saveFavorites, savePinnedObjects,
+  saveBuiltAppOrder, saveDashboards, saveFavorites, savePinnedObjects,
 } from "../service";
 
 beforeEach(() => {
   storeState.favorites = [{ kind: "application", id: "ontology" }];
   storeState.dashboardIds = ["board-1"];
+  storeState.builtAppOrder = [];
   storeState.pinnedObjects = [];
 });
 
@@ -60,9 +66,11 @@ it("reads and writes personal favorites and dashboards directly in platformHomeS
 
   await saveFavorites(owner, [{ kind: "application", id: "schedules" }]);
   await saveDashboards(owner, ["board-2"]);
+  await saveBuiltAppOrder(owner, ["app-b", "app-a"]);
   expect(await readHome(owner)).toMatchObject({
     favorites: [{ kind: "application", id: "schedules" }],
     dashboardIds: ["board-2"],
+    builtAppOrder: ["app-b", "app-a"],
   });
 });
 

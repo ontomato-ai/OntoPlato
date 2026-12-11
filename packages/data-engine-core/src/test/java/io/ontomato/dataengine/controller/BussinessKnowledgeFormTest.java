@@ -90,6 +90,10 @@ class BussinessKnowledgeFormTest {
 		assertFalse(title.getString("label").isBlank());
 		assertTrue(title.getBooleanValue("required"));
 		assertEquals("text", title.getJSONObject("control").getString("kind"));
+		assertEquals(500, title.getJSONObject("control").getInteger("maxLength"));
+		assertEquals(500, title.getJSONObject("valueSchema").getInteger("maxLength"));
+		assertEquals(500, save.getJSONObject("bodySchema").getJSONObject("properties")
+				.getJSONObject("knowledgeTitle").getInteger("maxLength"));
 		assertFalse(title.getJSONObject("control").getString("placeholder").isBlank());
 		assertNotEquals("Admin.knowledge.form.titlePlaceholder", title.getJSONObject("control").getString("placeholder"));
 

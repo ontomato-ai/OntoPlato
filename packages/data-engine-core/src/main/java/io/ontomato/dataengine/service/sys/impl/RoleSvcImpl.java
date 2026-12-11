@@ -35,6 +35,7 @@ import io.ontomato.dataengine.dao.sys.SysUserDao;
 import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
 import io.ontomato.dataengine.service.sys.RoleSvc;
 import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
+import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
 import io.ontomato.dataengine.util.SystemUtils;
 
 import lombok.RequiredArgsConstructor;
@@ -114,8 +115,9 @@ public class RoleSvcImpl implements RoleSvc {
             validateRoleDescription(role.getRoleDesc());
             String id = role.getId();
             if (SystemUtils.isEmpty(id)) {
-                SystemUtils.assertTrue(!DomainMemberPolicy.ROLE_NAME.equals(role.getRoleName()),
-                        "The domain member role name is reserved");
+                if (DomainMemberPolicy.ROLE_NAME.equals(role.getRoleName())) {
+                    throw GovernanceRefusals.roleDomainMemberNameReserved();
+                }
                 role.setId(null);
                 role.setRoleType(0);
                 validateRoleSave(role, null);
@@ -124,9 +126,10 @@ public class RoleSvcImpl implements RoleSvc {
                 SysRole esRole = roleDao.getById(id);
                 if (esRole != null && role.getDomainId().equals(esRole.getDomainId())) {
                     DomainMemberPolicy.requireAssignable(esRole);
-                    SystemUtils.assertTrue(role.getRoleName().equals(esRole.getRoleName())
-                                    || !DomainMemberPolicy.ROLE_NAME.equals(role.getRoleName()),
-                            "The domain member role name is reserved");
+                    if (!role.getRoleName().equals(esRole.getRoleName())
+                            && DomainMemberPolicy.ROLE_NAME.equals(role.getRoleName())) {
+                        throw GovernanceRefusals.roleDomainMemberNameReserved();
+                    }
                     SystemUtils.assertTrue(!DomainMemberPolicy.isReservedRole(role),
                             "The domain member role type is reserved");
                     if (esRole.getRoleType() != 1 || role.getRoleName().equals(esRole.getRoleName())) {
@@ -143,7 +146,9 @@ public class RoleSvcImpl implements RoleSvc {
 
     private void validateRoleSave(SysRole role, SysRole current) {
         String id = role.getId();
-        requireUniqueName(role, hasRoleNameConflict(role.getDomainId(), id, role.getRoleName()), "");
+        if (hasRoleNameConflict(role.getDomainId(), id, role.getRoleName())) {
+            throw GovernanceRefusals.roleNameExists();
+        }
         boolean wasAdmin = current != null && isAdministrator(current.getRoleType());
         boolean willBeAdmin = role.getRoleType() == null ? wasAdmin : isAdministrator(role.getRoleType());
         SystemUtils.assertTrue(!willBeAdmin || wasAdmin,
@@ -197,12 +202,12 @@ public class RoleSvcImpl implements RoleSvc {
 
     private static void validateRoleName(String name) {
         SystemUtils.assertParamNotEmpty(name, "roleName");
-        SystemUtils.assertTrue(name.length() <= 50, "Role name cannot exceed 50 characters");
+        if (name.length() > 50) throw GovernanceRefusals.roleNameTooLong();
     }
 
     /** An omitted description is an empty one. */
     private static void validateRoleDescription(String description) {
-        SystemUtils.assertTrue(description == null || description.length() <= 200, "Role description cannot exceed 200 characters");
+        if (description != null && description.length() > 200) throw GovernanceRefusals.roleDescTooLong();
     }
 
     private static boolean isAdministrator(Integer type) {
@@ -311,9 +316,11 @@ public class RoleSvcImpl implements RoleSvc {
                 DomainMemberPolicy.requireAssignable(role);
                 CSysRoleUserRlt cdt = new CSysRoleUserRlt();
                 cdt.setRoleId(roleId);
-                SystemUtils.assertIsEmpty(roleUserDao.queryList(1, 1, cdt), "The role is bound to users and cannot be deleted!");
-                SystemUtils.assertIsEmpty(orgRoleGrantDao.queryList(1, 1, CSysOrgRoleGrant.builder()
-                        .domainIdEqual(domainId).roleIdEqual(roleId).build()), "The role is in use by organization grants and cannot be deleted!");
+                if (!roleUserDao.queryList(1, 1, cdt).isEmpty()) throw GovernanceRefusals.roleBoundToUsers();
+                if (!orgRoleGrantDao.queryList(1, 1, CSysOrgRoleGrant.builder()
+                        .domainIdEqual(domainId).roleIdEqual(roleId).build()).isEmpty()) {
+                    throw GovernanceRefusals.roleUsedByOrgGrants();
+                }
                 CSysRolePostRlt rolePosts = new CSysRolePostRlt();
                 rolePosts.setRoleIdEqual(roleId);
                 rolePostDao.deleteByCdt(rolePosts);
@@ -361,8 +368,9 @@ public class RoleSvcImpl implements RoleSvc {
         SystemUtils.assertParamNotEmpty(domainId, "domainId");
         Set<String> selected = new HashSet<>(roleIds);
         List<SysRole> roles = roleDao.getByIds(selected);
-        SystemUtils.assertTrue(roles.size() == selected.size() && roles.stream()
-                .allMatch(role -> domainId.equals(role.getDomainId())), "The role does not exist or does not belong to the current domain!");
+        if (roles.size() != selected.size() || !roles.stream().allMatch(role -> domainId.equals(role.getDomainId()))) {
+            throw GovernanceRefusals.roleNotFound();
+        }
         roles.forEach(DomainMemberPolicy::requireAssignable);
 
     }

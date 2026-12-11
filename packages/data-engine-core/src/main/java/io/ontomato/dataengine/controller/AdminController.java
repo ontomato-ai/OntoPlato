@@ -408,10 +408,11 @@ public class AdminController {
 			// Fields the request leaves out take a new entry's defaults.
 			JSONObject values = BussinessKnowledgeForm.values(null, param);
 			String knowledgeID = values.getString("knowledgeID");
-			String knowledgeTitle = values.getString("knowledgeTitle").trim();
-			String bk = values.getString("knowledgeText").trim();
+			String knowledgeTitle = values.getString("knowledgeTitle") == null ? "" : values.getString("knowledgeTitle").trim();
+			String bk = values.getString("knowledgeText") == null ? "" : values.getString("knowledgeText").trim();
 			int status = values.getInteger("status");
 			List<String> listknowledgeTags = values.getList("knowledgeTags", String.class);
+			BussinessKnowledgeForm.requireValidTitle(knowledgeTitle, lang, langService);
 			// The content is what gets embedded and recalled; an entry without it is refused instead of reported as saved.
 			if ("".equals(bk)) {
 				throw new Exception(langService.get(lang, "Admin.knowledge.textRequired"));
@@ -421,6 +422,8 @@ public class AdminController {
 			ret.put("success", true);
 			// A create answers the entry it stored: a page that filled a draft of it records that object for the draft.
 			ret.put("data", new JSONObject().fluentPut("id", storedID));
+		} catch (OwnerRefusal e) {
+			e.writeTo(ret);
 		} catch (Exception e) {
 			ret.put("success", false);
 			ret.put("message", e.getMessage());
@@ -446,15 +449,18 @@ public class AdminController {
 			}
 			// Fields the request leaves out keep the entry's current values.
 			JSONObject values = BussinessKnowledgeForm.values(current, param);
-			String knowledgeTitle = values.getString("knowledgeTitle").trim();
-			String bk = values.getString("knowledgeText").trim();
+			String knowledgeTitle = values.getString("knowledgeTitle") == null ? "" : values.getString("knowledgeTitle").trim();
+			String bk = values.getString("knowledgeText") == null ? "" : values.getString("knowledgeText").trim();
 			int status = values.getInteger("status");
 			List<String> listknowledgeTags = values.getList("knowledgeTags", String.class);
+			BussinessKnowledgeForm.requireValidTitle(knowledgeTitle, lang, langService);
 			if ("".equals(bk)) {
 				throw new Exception(langService.get(lang, "Admin.knowledge.textRequired"));
 			}
 			knowledgeService.editBussinessKnowledge(knowledgeID,knowledgeTitle, bk,status,listknowledgeTags, user);
 			ret.put("success", true);
+		} catch (OwnerRefusal e) {
+			e.writeTo(ret);
 		} catch (Exception e) {
 			ret.put("success", false);
 			ret.put("message", e.getMessage());
@@ -683,7 +689,9 @@ public class AdminController {
     private WorkbenchPanelRead businessKnowledgeFormRead(ManagementRequestAccess management, boolean draft) {
         return WorkbenchPanelRead.form(BussinessKnowledgeForm.OBJECT_TYPE, draft, (request, lang, subject) -> {
             management.require(subject, Operations.KNOWLEDGE_READ);
-            return readKnowledgeForm(lang, subject.identity().domainId(), request).fluentPut("errors", List.of());
+            JSONObject form = readKnowledgeForm(lang, subject.identity().domainId(), request);
+            form.putIfAbsent("errors", List.of());
+            return form;
         });
     }
 

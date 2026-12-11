@@ -11,6 +11,7 @@ export async function ensurePlatformHomeSchema(c: QueryableClient) {
     ALTER TABLE ${t("platform_home_preferences")} ADD COLUMN IF NOT EXISTS pinned_objects jsonb NOT NULL DEFAULT '[]'::jsonb;
     ALTER TABLE ${t("platform_home_preferences")} ADD COLUMN IF NOT EXISTS dashboard_cards jsonb NOT NULL DEFAULT '{}'::jsonb;
     ALTER TABLE ${t("platform_home_preferences")} ADD COLUMN IF NOT EXISTS pinned_sessions jsonb NOT NULL DEFAULT '[]'::jsonb;
+    ALTER TABLE ${t("platform_home_preferences")} ADD COLUMN IF NOT EXISTS built_app_order jsonb NOT NULL DEFAULT '[]'::jsonb;
     CREATE TABLE IF NOT EXISTS ${t("platform_application_usage")} (
     domain_id text NOT NULL, user_id text NOT NULL, application_id text NOT NULL,
     last_opened_at timestamptz NOT NULL,

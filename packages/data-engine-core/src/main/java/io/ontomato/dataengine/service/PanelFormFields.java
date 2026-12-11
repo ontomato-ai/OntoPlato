@@ -13,13 +13,22 @@ public final class PanelFormFields {
   private PanelFormFields() {}
 
   public static JSONObject text(boolean multiline) {
-    return text(multiline, null);
+    return text(multiline, null, null);
+  }
+
+  public static JSONObject text(boolean multiline, int maxLength) {
+    return text(multiline, null, maxLength);
   }
 
   public static JSONObject text(boolean multiline, String placeholder) {
+    return text(multiline, placeholder, null);
+  }
+
+  public static JSONObject text(boolean multiline, String placeholder, Integer maxLength) {
     JSONObject control = JSONObject.of("kind", "text");
     if (multiline) control.put("multiline", true);
     if (placeholder != null && !placeholder.isBlank()) control.put("placeholder", placeholder);
+    if (maxLength != null && maxLength > 0) control.put("maxLength", maxLength);
     return control;
   }
 
@@ -130,6 +139,40 @@ public final class PanelFormFields {
 
   public static JSONObject schema(String type) {
     return JSONObject.of("type", type);
+  }
+
+  public static JSONObject stringSchema(int maxLength) {
+    return JSONObject.of("type", "string", "maxLength", maxLength);
+  }
+
+  public static JSONObject stringSchema(int minLength, int maxLength) {
+    return JSONObject.of("type", "string", "minLength", minLength, "maxLength", maxLength);
+  }
+
+  /** Localized Level-1 validation copy for a string exceeding its declared storage width. */
+  public static String valueTooLongMessage(LangService langService, String lang, int maxLength) {
+    String template = langService == null ? null : langService.get(lang, "PanelForm.error.valueTooLong");
+    if (template == null || template.isBlank() || "PanelForm.error.valueTooLong".equals(template)) {
+      template = "Must be at most {max} characters.";
+    }
+    return template.replace("{max}", Integer.toString(maxLength));
+  }
+
+  /** Rejects a string wider than its backing storage column before persistence with a field-level error. */
+  public static void requireMaxLength(
+      String value,
+      int maxLength,
+      String refusalCode,
+      String fieldPointer,
+      LangService langService,
+      String lang) {
+    if (value != null && value.length() > maxLength) {
+      throw new OwnerFieldRefusal(
+          refusalCode,
+          fieldPointer,
+          "value_too_long",
+          valueTooLongMessage(langService, lang, maxLength));
+    }
   }
 
   public static JSONObject arraySchema(JSONObject items) {

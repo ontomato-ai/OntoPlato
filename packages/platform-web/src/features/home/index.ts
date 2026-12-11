@@ -1,4 +1,4 @@
-export { readHomeState, recordApplicationOpened, saveDashboards, saveFavorites } from "./api";
+export { readHomeState, recordApplicationOpened, saveBuiltAppOrder, saveDashboards, saveFavorites } from "./api";
 export {
   HOME_APPLICATION_ID,
   homeCategories,

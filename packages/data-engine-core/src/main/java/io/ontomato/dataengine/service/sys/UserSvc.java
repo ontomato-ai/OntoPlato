@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Set;
 import io.ontomato.dataengine.core.bean.Page;
 import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
 import io.ontomato.dataengine.service.sys.bean.UserDetail;
 import io.ontomato.dataengine.service.sys.bean.DerivedPermissionAttribute;
 import io.ontomato.dataengine.service.sys.bean.PermissionAttributeCatalog;
@@ -112,13 +113,18 @@ public interface UserSvc {
 
     /** Global account management is reserved to superAdmin outside any domain. */
     static void requireSuperAdmin() {
-        requireSuperAdmin("Only superAdmin can manage global accounts!");
+        if (!isDomainlessSuperAdmin(SystemUtils.getCurUser())) {
+            throw GovernanceRefusals.userSuperAdminRequired();
+        }
     }
 
     static User requireSuperAdmin(String refusalMessage) {
         User user = SystemUtils.getCurUser();
-        SystemUtils.assertTrue(user != null && SystemUtils.SUPER_ADMIN.equals(user.getId())
-                && user.getDomainId() == null, refusalMessage);
+        SystemUtils.assertTrue(isDomainlessSuperAdmin(user), refusalMessage);
         return user;
+    }
+
+    private static boolean isDomainlessSuperAdmin(User user) {
+        return user != null && SystemUtils.SUPER_ADMIN.equals(user.getId()) && user.getDomainId() == null;
     }
 }

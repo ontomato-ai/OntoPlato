@@ -9,6 +9,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import io.ontomato.dataengine.dao.sys.*;
 import io.ontomato.dataengine.service.sys.bean.UserDetail;
+import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
 import io.ontomato.dataengine.util.SystemUtils;
 import lombok.RequiredArgsConstructor;
 import io.ontomato.dataengine.service.sys.bean.UserDetailFactory;
@@ -61,21 +62,21 @@ public class DomainMembershipSvc {
     }
 
     SysDomainMembership requireActiveMember(SysUser user, String domainId) {
-        SystemUtils.assertTrue(active(user), "User does not exist or does not belong to the current domain!");
+        if (!active(user)) throw GovernanceRefusals.memberNotInDomain();
         SysDomainMembership membership = get(user.getId(), domainId);
-        SystemUtils.assertTrue(membership != null && domainDao.getById(domainId) != null,
-                "User does not exist or does not belong to the current domain!");
+        if (membership == null || domainDao.getById(domainId) == null) throw GovernanceRefusals.memberNotInDomain();
         return membership;
     }
 
     public synchronized SysDomainMembership add(String userId, String domainId, boolean admin) {
-        SystemUtils.assertTrue(active(userDao.getById(userId)) && !SystemUtils.SUPER_ADMIN.equals(userId),
-                "User cannot be added to a business domain!");
-        SystemUtils.assertNotEmpty(domainDao.getById(domainId), "Domain not found!");
-        SystemUtils.assertTrue(membershipDao.queryList(CSysDomainMembership.builder()
+        if (!active(userDao.getById(userId)) || SystemUtils.SUPER_ADMIN.equals(userId)) {
+            throw GovernanceRefusals.memberCannotJoinDomain();
+        }
+        if (domainDao.getById(domainId) == null) throw GovernanceRefusals.domainNotFound();
+        boolean adminElsewhere = membershipDao.queryList(CSysDomainMembership.builder()
                 .userIdEqual(userId).isAdmin(1).build()).stream()
-                .allMatch(member -> Objects.equals(domainId, member.getDomainId())),
-                "A built-in domain admin cannot join another domain!");
+                .anyMatch(member -> !Objects.equals(domainId, member.getDomainId()));
+        if (adminElsewhere) throw GovernanceRefusals.memberDomainAdminElsewhere();
         SysDomainMembership existing = get(userId, domainId);
         if (existing != null) return existing;
         SysDomainMembership membership = SysDomainMembership.builder()

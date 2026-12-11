@@ -25,6 +25,41 @@ const catalogApps = ([
   scheduleAdapter: null, releaseId: null, entryPaths: [], panelUses: [],
 }));
 
+const builtCatalogApps: CatalogApplication[] = [
+  {
+    id: "app-builder",
+    kind: "native",
+    names: { en: "App Builder" },
+    descriptions: {},
+    ownerService: "workbench",
+    icon: "builder",
+    rail: "apps",
+    category: "build",
+    sort: 0,
+    entry: { path: "/app-builder", renderer: "app-builder" },
+    scheduleAdapter: null,
+    releaseId: null,
+    entryPaths: [],
+    panelUses: [],
+  },
+  ...Array.from({ length: 6 }, (_, index): CatalogApplication => ({
+    id: `built-${index + 1}`,
+    kind: "product",
+    names: { en: `Built ${index + 1}` },
+    descriptions: {},
+    ownerService: "workbench",
+    icon: "pages",
+    rail: "apps",
+    category: "business",
+    sort: index + 1,
+    entry: { path: `/applications/built-${index + 1}`, renderer: "panels" },
+    scheduleAdapter: null,
+    releaseId: null,
+    entryPaths: [`/applications/built-${index + 1}/main`],
+    panelUses: [],
+  })),
+];
+
 const shortcutsSection = '.rail-section[data-section="top"]';
 const retry = `${shortcutsSection} button[aria-label*="${publicEn.common.retry}"]`;
 const sales = 'button[title="Sales"]';
@@ -62,13 +97,22 @@ describe("PlatformShellLayout home shortcuts refresh", () => {
   const failureReason = "Home preferences store is unavailable";
   let homeRequests: string[] = [];
   let favoriteIds: string[] = [];
+  let savedBuiltAppOrder: string[] = [];
+  let activeCatalog: CatalogApplication[] = catalogApps;
+  let putRequests: Array<{ path: string; body: unknown }> = [];
+  let saveOrderFails = false;
   let homeFails = false;
 
   beforeEach(() => {
+    localStorage.clear();
     homeRequests = [];
     favoriteIds = ["app-a"];
+    savedBuiltAppOrder = [];
+    activeCatalog = catalogApps;
+    putRequests = [];
+    saveOrderFails = false;
     homeFails = false;
-    vi.stubGlobal("fetch", async (input: string | URL) => {
+    vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
       const url = new URL(String(input), "http://localhost");
       if (url.pathname === "/api/platform/home") {
         homeRequests.push(url.pathname + url.search);
@@ -76,12 +120,24 @@ describe("PlatformShellLayout home shortcuts refresh", () => {
         return Response.json({
           favorites: favoriteIds.map((id) => ({ kind: "application", id })),
           dashboardIds: [],
+          builtAppOrder: savedBuiltAppOrder,
           recentApplications: [],
           recentConversations: [],
         });
       }
+      if (url.pathname === "/api/platform/home/built-app-order" && init?.method === "PUT") {
+        const body = JSON.parse(String(init.body ?? "{}")) as { ids: string[] };
+        putRequests.push({ path: url.pathname, body });
+        if (saveOrderFails) return Response.json({ error: { message: "Save failed" } }, { status: 500 });
+        savedBuiltAppOrder = [...body.ids];
+        return Response.json({ ids: savedBuiltAppOrder });
+      }
+      if (url.pathname === "/api/platform/home/favorites" && init?.method === "PUT") {
+        putRequests.push({ path: url.pathname, body: JSON.parse(String(init.body ?? "{}")) });
+        return Response.json({ items: [] });
+      }
       if (url.pathname === "/api/data-query/platform/applications") {
-        return Response.json({ success: true, data: catalogApps });
+        return Response.json({ success: true, data: activeCatalog });
       }
       if (url.pathname === "/api/platform/home/applications/application-gallery/open") {
         return Response.json({ applicationId: "application-gallery", lastOpenedAt: "2026-11-27T00:00:00Z" });
@@ -170,6 +226,67 @@ describe("PlatformShellLayout home shortcuts refresh", () => {
       expect(homeRequests).toHaveLength(2);
       expect(wrapper.find(retry).exists()).toBe(false);
       expect(shortcuts().find(sales).exists()).toBe(favorites.length > 0);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it("loads builtAppOrder from home state, persists drag-reorder via PUT /built-app-order without touching favorites, and rolls back on failure", async () => {
+    activeCatalog = [...catalogApps, ...builtCatalogApps];
+    savedBuiltAppOrder = ["built-3", "built-1"];
+    const { wrapper } = await mountShell();
+    try {
+      const builderLabels = () =>
+        wrapper.findAll('.rail-section[data-section="builders"] .rail-label').map((el) => el.text().trim());
+      // Ordered apps come first, then unlisted built apps in catalog order, folded at 5 + More (1).
+      expect(builderLabels()).toEqual(["Built 3", "Built 1", "Built 2", "Built 4", "Built 5", publicEn.common.more]);
+
+      // Expand More to drag Built 6 into the top 5 (before Built 3).
+      await wrapper.get(".rail-more-toggle").trigger("click");
+      expect(builderLabels()).toEqual([
+        "Built 3",
+        "Built 1",
+        "Built 2",
+        "Built 4",
+        "Built 5",
+        "Built 6",
+        publicEn.common.collapse,
+      ]);
+
+      const row6 = wrapper.get('li[data-app-id="built-6"]');
+      const row3 = wrapper.get('li[data-app-id="built-3"]');
+      vi.spyOn(row3.element, "getBoundingClientRect").mockReturnValue({
+        top: 100, bottom: 136, height: 36, left: 0, right: 200, width: 200, x: 0, y: 100, toJSON: () => ({}),
+      });
+      await row6.trigger("dragstart");
+      await row3.trigger("dragover", { clientY: 105 });
+      await row3.trigger("drop", { clientY: 105 });
+      await flushPromises();
+
+      expect(putRequests).toEqual([
+        {
+          path: "/api/platform/home/built-app-order",
+          body: { ids: ["built-6", "built-3", "built-1", "built-2", "built-4", "built-5"] },
+        },
+      ]);
+      // Collapsing More keeps Built 6 visible in the top 5 and folds Built 5.
+      await wrapper.get(".rail-more-toggle").trigger("click");
+      expect(builderLabels()).toEqual(["Built 6", "Built 3", "Built 1", "Built 2", "Built 4", publicEn.common.more]);
+
+      // A failed save reverts back to the last confirmed server order.
+      saveOrderFails = true;
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const row4 = wrapper.get('li[data-app-id="built-4"]');
+      const row6After = wrapper.get('li[data-app-id="built-6"]');
+      vi.spyOn(row6After.element, "getBoundingClientRect").mockReturnValue({
+        top: 100, bottom: 136, height: 36, left: 0, right: 200, width: 200, x: 0, y: 100, toJSON: () => ({}),
+      });
+      await row4.trigger("dragstart");
+      await row6After.trigger("dragover", { clientY: 105 });
+      await row6After.trigger("drop", { clientY: 105 });
+      await flushPromises();
+
+      expect(builderLabels()).toEqual(["Built 6", "Built 3", "Built 1", "Built 2", "Built 4", publicEn.common.more]);
     } finally {
       wrapper.unmount();
     }

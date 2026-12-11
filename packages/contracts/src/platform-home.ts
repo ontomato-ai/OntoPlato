@@ -28,6 +28,12 @@ export const homeDashboardsSchema = z
   .strict();
 export type HomeDashboards = z.infer<typeof homeDashboardsSchema>;
 
+/** Ordered built application IDs in the platform rail; unlisted apps follow in catalog order. */
+export const homeBuiltAppOrderSchema = z
+  .object({ ids: z.array(z.string().min(1)).refine(distinct((id) => id), "duplicate application") })
+  .strict();
+export type HomeBuiltAppOrder = z.infer<typeof homeBuiltAppOrderSchema>;
+
 /** Ordered selected card IDs per followed dashboard; an absent or empty list displays all cards of that dashboard. */
 export const homeDashboardCardsSchema = z.record(
   z.string().min(1),
@@ -82,6 +88,7 @@ export const homeStateSchema = z
   .object({
     favorites: homeFavoritesSchema.shape.items,
     dashboardIds: homeDashboardsSchema.shape.ids,
+    builtAppOrder: homeBuiltAppOrderSchema.shape.ids,
     /** One row per application: the last time its entry was opened. */
     recentApplications: z.array(z.object({ applicationId: z.string().min(1), lastOpenedAt: runtimeTimestampSchema }).strict()),
     /**

@@ -2882,5 +2882,9 @@
   {
     "key": "CoreAssetReferences.objectDetailLabel",
     "value": "Object detail configuration · {panel}"
+  },
+  {
+    "key": "PanelForm.error.valueTooLong",
+    "value": "Must be at most {max} characters."
   }
 ]

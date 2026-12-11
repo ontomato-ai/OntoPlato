@@ -28,7 +28,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock("../../platform-home/store", () => ({
   platformHomeStore: {
-    preferences: vi.fn(async () => ({ favorites: [...state.favorites], dashboardIds: [...state.dashboardIds] })),
+    preferences: vi.fn(async () => ({ favorites: [...state.favorites], dashboardIds: [...state.dashboardIds], builtAppOrder: [] })),
     saveFavorites: vi.fn(async (_owner, items: HomeItemRef[]) => { state.favorites = [...items]; }),
     saveDashboards: vi.fn(async (_owner, ids: string[]) => { state.dashboardIds = [...ids]; }),
     dashboardCards: vi.fn(async () => ({ ...state.dashboardCards })),
@@ -334,4 +334,105 @@ it.each([
     expect(removeOp.targetLabel(host, { ...target, primaryKey: "visible" })).resolves.toBe("Board visible"),
   ]);
   expect(state.dashboardIds).toEqual(["broken", "visible"]);
+});
+
+it("isolates 403/404 unavailable keys and 5xx/timeout row errors alongside healthy favorites", async () => {
+  state.pinnedObjects = [
+    { className: "Customer", primaryKey: "cust-ok", title: "Saved ok" },
+    { className: "Customer", primaryKey: "cust-403", title: "Revoked secret title" },
+    { className: "Order", primaryKey: "ord-404", title: "Deleted order title" },
+    { className: "Order", primaryKey: "ord-500", title: "Broken upstream" },
+    { className: "Invoice", primaryKey: "inv-timeout", title: "Slow upstream" },
+  ];
+  const rows = await presentFavoriteRead("list", { targetGroup: "objects" }, [
+    { status: "ready", payload: { className: "Customer", primaryKey: "cust-ok", label: "Acme Corp", fields: { name: "Acme Corp" } } },
+    { status: "forbidden", code: "CUSTOMER_DATA_PERMISSION", error: "Access denied" },
+    { status: "error", code: "OBJECT_NOT_FOUND", error: "Not found" },
+    { status: "error", code: "CUSTOMER_OBJECT_READ_FAILED", error: "HTTP 500: Internal database error" },
+    { status: "error", code: "UPSTREAM_TIMEOUT", error: "ETIMEDOUT querying upstream" },
+  ]) as PanelRecord[];
+
+  expect(rows).toHaveLength(5);
+  expect(rows[0]).toMatchObject({
+    className: "Customer",
+    primaryKey: "cust-ok",
+    label: "Acme Corp",
+    fields: { title: "Acme Corp", unavailable: false, canMoveUp: false, canMoveDown: true },
+    outputs: { openPath: "/home/object-detail?selected=Customer~cust-ok", unavailable: false },
+  });
+  expect(rows[0]!.error).toBeUndefined();
+
+  expect(rows[1]).toMatchObject({
+    className: "Customer",
+    primaryKey: "cust-403",
+    label: "cust-403",
+    fields: { title: "cust-403", status: en["panels.favorite.unavailable"], unavailable: true },
+    tones: { status: "warning" },
+    outputs: { openPath: "", unavailable: true },
+  });
+  expect(rows[1]!.error).toBeUndefined();
+  expect(JSON.stringify(rows[1])).not.toContain("Revoked secret title");
+
+  expect(rows[2]).toMatchObject({
+    className: "Order",
+    primaryKey: "ord-404",
+    label: "ord-404",
+    fields: { title: "ord-404", status: en["panels.favorite.unavailable"], unavailable: true },
+    tones: { status: "warning" },
+    outputs: { openPath: "", unavailable: true },
+  });
+  expect(rows[2]!.error).toBeUndefined();
+
+  expect(rows[3]).toMatchObject({
+    className: "Order",
+    primaryKey: "ord-500",
+    label: "",
+    fields: { unavailable: false },
+    outputs: { openPath: "", unavailable: false },
+    error: { code: "CUSTOMER_OBJECT_READ_FAILED", detail: "HTTP 500: Internal database error" },
+  });
+  expect(rows[3]!.error?.message).toBeUndefined();
+
+  expect(rows[4]).toMatchObject({
+    className: "Invoice",
+    primaryKey: "inv-timeout",
+    label: "",
+    fields: { unavailable: false, canMoveUp: true, canMoveDown: false },
+    outputs: { openPath: "", unavailable: false },
+    error: { code: "UPSTREAM_TIMEOUT", detail: "ETIMEDOUT querying upstream" },
+  });
+  expect(rows[4]!.error?.message).toBeUndefined();
+});
+
+it("reports dashboard and session list lookup failures as per-row errors instead of unavailable", async () => {
+  const { listDashboards } = await import("../../dashboard/store");
+  const { assistantStore } = await import("../../assistant/store");
+  state.dashboardIds = ["dash-1"];
+  state.pinnedSessions = ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"];
+  vi.mocked(listDashboards).mockRejectedValueOnce(new HttpError(500, "Dashboard store unavailable", "DASHBOARD_STORE_ERROR"));
+  vi.mocked(assistantStore.ownedSessionsByIds).mockRejectedValueOnce(new Error("ETIMEDOUT reading sessions"));
+
+  const dashboardRows = await presentFavoriteRead("list", { targetGroup: "dashboards" }) as PanelRecord[];
+  expect(dashboardRows).toMatchObject([
+    {
+      className: DASHBOARD,
+      primaryKey: "dash-1",
+      label: "",
+      fields: { unavailable: false },
+      outputs: { openPath: "", unavailable: false },
+      error: { code: "DASHBOARD_STORE_ERROR", detail: "Dashboard store unavailable" },
+    },
+  ]);
+
+  const sessionRows = await presentFavoriteRead("list", { targetGroup: "sessions" }) as PanelRecord[];
+  expect(sessionRows).toMatchObject([
+    {
+      className: AGENT_SESSION,
+      primaryKey: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      label: "",
+      fields: { unavailable: false },
+      outputs: { openPath: "", unavailable: false },
+      error: { code: "INTERNAL_ERROR", detail: "ETIMEDOUT reading sessions" },
+    },
+  ]);
 });

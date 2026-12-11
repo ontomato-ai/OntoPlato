@@ -9,6 +9,7 @@ import {
   homePinnedSessionsSchema,
   type FavoriteMoveDirection,
   type HomeApplicationOpened,
+  type HomeBuiltAppOrder,
   type HomeDashboardCards,
   type HomeDashboards,
   type HomeFavorites,
@@ -117,6 +118,14 @@ export async function saveDashboards(
   ids: string[],
 ): Promise<HomeDashboards> {
   await platformHomeStore.saveDashboards(owner, ids);
+  return { ids };
+}
+
+export async function saveBuiltAppOrder(
+  owner: PlatformHomeOwner,
+  ids: string[],
+): Promise<HomeBuiltAppOrder> {
+  await platformHomeStore.saveBuiltAppOrder(owner, ids);
   return { ids };
 }
 

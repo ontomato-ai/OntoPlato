@@ -84,7 +84,7 @@ watch(open, opened => {
 });
 
 function choose(option: PanelFormOption) {
-  if (option.disabled) return;
+  if (props.disabled || option.disabled) return;
   emit("change", option.value);
   open.value = false;
   trigger.value?.focus();
@@ -189,7 +189,7 @@ function close() {
             type="button"
             role="option"
             class="sdk-form-cascade-item"
-            :disabled="entry.option.disabled"
+            :disabled="disabled || entry.option.disabled"
             :aria-selected="current === entry.option"
             :title="note(entry.option) || undefined"
             @mouseenter="active = undefined"
@@ -218,7 +218,7 @@ function close() {
           type="button"
           role="option"
           class="sdk-form-cascade-item"
-          :disabled="option.disabled"
+          :disabled="disabled || option.disabled"
           :aria-selected="current === option"
           :title="note(option) || undefined"
           @click="choose(option)"
