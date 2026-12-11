@@ -304,7 +304,7 @@ describe("server authentication boundary", () => {
       expect(response.status).toBe(status === 401 ? 401 : 502);
       expect(await response.json()).toMatchObject({
         success: false,
-        code: status === 401 ? "AUTH_INVALID" : "AUTH_UPSTREAM_UNAVAILABLE",
+        error: { code: status === 401 ? "AUTH_INVALID" : "AUTH_UPSTREAM_UNAVAILABLE" },
       });
       // 凭据无效不重试；上游暂时不可用按策略重试。
       if (status === 401) expect(fetchMock).toHaveBeenCalledTimes(1);
