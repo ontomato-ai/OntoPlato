@@ -80,6 +80,7 @@ const retainedEntries = computed(() => props.control.presentation === "cascade" 
 })));
 
 function removeRetained(index: number) {
+  if (props.disabled) return;
   if (props.control.multiple) {
     emit("change", selected.value.filter((_, at) => at !== retained.value[index]!.index));
   } else emit("clear");
@@ -106,6 +107,7 @@ function createChoice() {
 }
 
 function chooseDropdown(keys: DropdownValue | DropdownValue[] | undefined) {
+  if (props.disabled) return;
   if (props.control.multiple) {
     const picked = Array.isArray(keys) ? keys.map(fromDropdown).filter(canChoose) : [];
     emit("change", [...retained.value.map(({ value }) => value), ...picked]);
@@ -118,6 +120,7 @@ function chooseDropdown(keys: DropdownValue | DropdownValue[] | undefined) {
 }
 
 function chooseCheckboxes(keys: Array<string | number | boolean>) {
+  if (props.disabled) return;
   const picked = keys
     .filter((key): key is DropdownValue => typeof key === "string" || typeof key === "number")
     .map(fromDropdown)
@@ -126,11 +129,13 @@ function chooseCheckboxes(keys: Array<string | number | boolean>) {
 }
 
 function replaceOptions(options: readonly PanelFormOption[], additions: readonly RuntimeJsonValue[]) {
+  if (props.disabled) return;
   const kept = selected.value.filter(value => !options.some(option => jsonValuesEqual(option.value, value)));
   emit("change", [...kept, ...additions]);
 }
 
 function toggleOptions(options: readonly PanelFormOption[], checked: boolean) {
+  if (props.disabled) return;
   if (checked) {
     const selectable = options.filter(option => !option.disabled && !isSelected(option));
     if (selectable.length) emit("change", [...selected.value, ...selectable.map(option => option.value)]);
@@ -139,8 +144,14 @@ function toggleOptions(options: readonly PanelFormOption[], checked: boolean) {
 
 const available = computed(() => props.control.options.filter(option => !option.disabled));
 function choosePreset(preset: Preset) {
+  if (props.disabled) return;
   replaceOptions(available.value, available.value.filter(option =>
     preset.values.some(value => jsonValuesEqual(option.value, value))).map(option => option.value));
+}
+
+function chooseCascade(value: RuntimeJsonValue) {
+  if (props.disabled) return;
+  emit("change", value);
 }
 
 const tagEntry = computed(() => {
@@ -190,7 +201,7 @@ const tagEntry = computed(() => {
       >
         <el-checkbox
           :value="optionKey(option, index)"
-          :disabled="option.disabled"
+          :disabled="disabled || option.disabled"
         >
           {{ option.label }}
         </el-checkbox>
@@ -216,7 +227,7 @@ const tagEntry = computed(() => {
         v-for="(option, index) in control.options"
         :key="index"
         :value="optionKey(option, index)"
-        :disabled="option.disabled"
+        :disabled="disabled || option.disabled"
         :title="optionNote(option)"
       >{{ option.label }}</el-radio>
     </el-radio-group>
@@ -239,7 +250,7 @@ const tagEntry = computed(() => {
       :label="label"
       :placeholder="control.placeholder ?? undefined"
       :disabled="disabled"
-      @change="emit('change', $event)"
+      @change="chooseCascade"
     ></form-select-cascade>
     <el-select
       v-else
@@ -266,7 +277,7 @@ const tagEntry = computed(() => {
         :key="index"
         :value="optionKey(option, index)"
         :label="option.label"
-        :disabled="option.disabled"
+        :disabled="disabled || option.disabled"
         :title="optionNote(option) || option.label"
         :class="optionNote(option) ? 'sdk-reference-option-described' : (fitDropdownToInput ? 'sdk-form-select-option-wrap' : 'sdk-form-select-option-single')"
       >

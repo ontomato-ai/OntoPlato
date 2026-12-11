@@ -1293,11 +1293,18 @@ function submitMode(field: PanelFormField) {
 }
 
 function isReadOnlyFieldPath(path: string): boolean {
-  return Boolean(resolveActiveField(fields.value, values.value, path)?.readOnly);
+  const resolved = resolveActiveField(fields.value, values.value, path);
+  if (resolved) return resolved.readOnly;
+  const ancestor = fields.value.find((item) => path === item.path || path.startsWith(`${item.path}/`));
+  return Boolean(ancestor?.readOnly);
+}
+
+function isControlWriteBlocked(path: string): boolean {
+  return props.disabled || allReadOnly.value || isReadOnlyFieldPath(path);
 }
 
 function setFromControl(path: string, value: RuntimeJsonValue) {
-  if (props.disabled || isReadOnlyFieldPath(path)) return;
+  if (isControlWriteBlocked(path)) return;
   editFromControl(path, withValueAt(values.value, path, value));
 }
 
@@ -1379,7 +1386,7 @@ function set(path: string, value: RuntimeJsonValue) {
   edit(path, withValueAt(values.value, path, value), "user");
 }
 function remove(path: string) {
-  if (props.disabled || isReadOnlyFieldPath(path)) return;
+  if (isControlWriteBlocked(path)) return;
   editFromControl(path, withoutValueAt(values.value, path));
 }
 
@@ -1587,7 +1594,7 @@ function askOwner(changedField: string, previousBranchKey: string | null = null)
  * row, which follow the row to its new index (one inside a removed row goes with it).
  */
 function reorder(path: string, order: readonly number[]) {
-  if (props.disabled || isReadOnlyFieldPath(path)) return;
+  if (isControlWriteBlocked(path)) return;
   const rows = valueAt(values.value, path) as RuntimeJsonValue[];
   const moved = <T,>(byPath: Readonly<Record<string, T>>) => Object.fromEntries(Object.entries(byPath).flatMap(([at, message]) => {
     const next = movedPath(at, path, order);
@@ -1600,7 +1607,7 @@ function reorder(path: string, order: readonly number[]) {
 }
 
 function markInvalid(path: string, text: InvalidFormText | null) {
-  if (props.disabled || (text !== null && isReadOnlyFieldPath(path))) return;
+  if (props.disabled || (text !== null && isControlWriteBlocked(path))) return;
   editGeneration += 1;
   if (text === null) {
     invalid.value = Object.fromEntries(
