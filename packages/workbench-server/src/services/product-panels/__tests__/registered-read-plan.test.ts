@@ -1852,7 +1852,7 @@ it("keeps four skill library reads and describes fixed and row deletion from the
     skill: { name: "local", namespace: { kind: "domain", domainId: viewer.domainId } },
     source: { kind: "domain", path: "/fixture/local" }, manifest: { name: "local", description: "Domain package" },
     config: { callbacks: [], selectionScope: "all" },
-    provide: vi.fn().mockResolvedValue({ files: [{ path: "SKILL.md", content: "Skill instructions" }] }),
+    provide: vi.fn().mockResolvedValue({ files: [{ path: "SKILL.md", content: Buffer.from("Skill instructions", "utf8").toString("base64") }] }),
   };
   const catalogue = {
     registry: {

@@ -149,6 +149,7 @@ export default {
     "readerDiffFileModified": "معدّل",
     "readerDiffFileDeleted": "محذوف",
     "readerDiffBinaryChanged": "تم تغيير ملف ثنائي",
+    "readerBinaryFile": "ملف ثنائي، متاح للتنزيل",
     "logTerminalTitle": "الطرفية",
     "logTerminalScrollToBottom": "التمرير للأسفل",
     "logTerminalWaiting": "في انتظار السجلات",

@@ -29,7 +29,7 @@ beforeAll(async () => {
     revision: 1,
     storageVersion: "1",
     definition: {
-      files: [{ path: "SKILL.md", content: "---\nname: example\ndescription: Example\nmetadata:\n  author: user-a\n---\n" }],
+      files: [{ path: "SKILL.md", content: Buffer.from("---\nname: example\ndescription: Example\nmetadata:\n  author: user-a\n---\n", "utf8").toString("base64") }],
     },
     createdAt: "2026-12-11T00:00:00.000Z",
     updatedAt: "2026-12-11T00:00:00.000Z",

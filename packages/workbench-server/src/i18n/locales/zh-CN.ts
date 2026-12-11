@@ -1419,6 +1419,7 @@ export const zhCN = {
   "panels.skill.importExists": "已存在名为 {skill} 的技能。",
   "panels.skill.invalidPackage": "这个文件不是有效的技能包：{reason}",
   "panels.skill.export": "导出",
+  "panels.skill.downloadFile": "下载文件",
   "panels.skill.deleted": "技能「{name}」已删除",
   "panels.confirmation.deleteSkillImpact": "此操作将删除所选技能，并清理 {count} 个智能体对它的引用。",
   "panels.confirmation.overwriteSkillImpact": "将用上传的技能包覆盖已有技能 {skill}。",

@@ -1356,6 +1356,7 @@ export const ja = {
   "panels.skill.importExists": "{skill} という名前のスキルは既に存在します。",
   "panels.skill.invalidPackage": "このファイルは有効なスキルパッケージではありません：{reason}",
   "panels.skill.export": "エクスポート",
+  "panels.skill.downloadFile": "ファイルをダウンロード",
   "panels.skill.deleted": "スキル「{name}」を削除しました",
   "panels.confirmation.deleteSkillImpact": "選択したスキルを削除し、{count} 件のエージェントからの参照を解除します。",
   "panels.confirmation.overwriteSkillImpact": "アップロードしたパッケージで既存のスキル {skill} を上書きします。",

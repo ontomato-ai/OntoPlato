@@ -210,6 +210,9 @@ public class GovernedProductStorageController {
             if (edge == null || edge.targetKind() == null || blank(edge.targetId()) || blank(edge.usage()) || edge.usage().length() > 64)
                 throw badRequest("Invalid product reference.");
         }
+        if (kind == Kind.SKILL) {
+            SkillPackageValidator.validate(definition);
+        }
     }
 
     private static void requireTargets(List<Target> targets) {

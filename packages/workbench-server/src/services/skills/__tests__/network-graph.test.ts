@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeEach, expect, it, vi } from "vitest";
-import { platformSkillRef } from "@ontomato/contracts/agent-runtime-skills";
+import { encodeSkillFileUtf8, platformSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import type { StoredProductRecord } from "@ontomato/contracts/java-product-storage";
 import { overrideContentPaths } from "../../../content/layout";
 import type { DomainSkillStorageReader } from "../registry-manager";
@@ -71,7 +71,11 @@ it("lists platform skills under provider platform and domain skills from storage
       files: [
         {
           path: "SKILL.md",
-          content: "---\nname: custom-domain-skill\ndescription: Custom helper\n---\n# Domain Helper\n\nInstructions.\n",
+          content: encodeSkillFileUtf8("---\nname: custom-domain-skill\ndescription: Custom helper\n---\n# Domain Helper\n\nInstructions.\n"),
+        },
+        {
+          path: "templates/report.docx",
+          content: Buffer.from([0x50, 0x4b, 0x03, 0x04, 0xff, 0xfe]).toString("base64"),
         },
       ],
     },
@@ -102,7 +106,8 @@ it("lists platform skills under provider platform and domain skills from storage
       expect(custom?.source).toEqual({ kind: "domain", revision: 3 });
       expect(custom?.displayTitle).toBe("Domain Helper");
       const pkg = await custom!.provide();
-      expect(pkg.files.map(f => f.path)).toEqual(["SKILL.md"]);
+      expect(pkg.files.map(f => f.path)).toEqual(["SKILL.md", "templates/report.docx"]);
+      expect(Buffer.from(pkg.files[1]!.content, "base64")).toEqual(Buffer.from([0x50, 0x4b, 0x03, 0x04, 0xff, 0xfe]));
     } else {
       expect(custom).toBeNull();
     }

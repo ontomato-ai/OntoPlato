@@ -8,7 +8,7 @@ import type {
   ProductStorageUpsertRequest,
   StoredProductRecord,
 } from "@ontomato/contracts/java-product-storage";
-import { AGENT_DEFINITION, DELETE_SKILL, EXPORT_SKILL, IMPORT_SKILL, SKILL } from "@ontomato/contracts/panel-client-requests";
+import { AGENT_DEFINITION, DELETE_SKILL, DOWNLOAD_SKILL_FILE, EXPORT_SKILL, IMPORT_SKILL, SKILL } from "@ontomato/contracts/panel-client-requests";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import { HttpError } from "../../../utils/errors";
 import { BackendResponseError } from "../../../utils/backend-client";
@@ -64,6 +64,8 @@ const importOp = panelServerOperation(IMPORT_SKILL);
 if (importOp.effect !== "write" || importOp.kind !== "action" || importOp.targetInput !== undefined) throw new Error("Expected targetless skill import");
 const skillExportOperation = panelServerOperation(EXPORT_SKILL);
 if (skillExportOperation.effect !== "read") throw new Error("Expected skill export read");
+const skillDownloadFileOperation = panelServerOperation(DOWNLOAD_SKILL_FILE);
+if (skillDownloadFileOperation.effect !== "read") throw new Error("Expected skill file download read");
 
 const domain = "skill-ops-domain";
 const actor = { owner: { domainId: domain, userId: "operator" }, credentials: { token: "op-token", locale: "en" } };
@@ -96,10 +98,16 @@ const storedSkills = new Map<string, StoredProductRecord>();
 const { skillLibraryRead, skillLibraryChange } = workbenchManagement;
 let refused: string | undefined;
 
-function installDomainSkill(name: string, description = "Domain skill", extraFiles: Record<string, string> = {}) {
+function installDomainSkill(name: string, description = "Domain skill", extraFiles: Record<string, string | Buffer> = {}) {
   const files = [
-    { path: "SKILL.md", content: `---\nname: ${name}\ndescription: ${description}\n---\nBody\n` },
-    ...Object.entries(extraFiles).map(([filePath, content]) => ({ path: filePath, content })),
+    {
+      path: "SKILL.md",
+      content: Buffer.from(`---\nname: ${name}\ndescription: ${description}\n---\nBody\n`, "utf8").toString("base64"),
+    },
+    ...Object.entries(extraFiles).map(([filePath, content]) => ({
+      path: filePath,
+      content: (Buffer.isBuffer(content) ? content : Buffer.from(content, "utf8")).toString("base64"),
+    })),
   ].sort((a, b) => (a.path < b.path ? -1 : 1));
   const record: StoredProductRecord = {
     domainId: domain,
@@ -380,10 +388,12 @@ describe("skill panel server operations", () => {
   });
 
   describe("skills.import", () => {
-    const zip = (name: string, body = "Body", files: Record<string, string> = {}) => {
+    const zip = (name: string, body = "Body", files: Record<string, string | Buffer> = {}) => {
       const archive = new AdmZip();
       archive.addFile(`${name}/SKILL.md`, Buffer.from(`---\nname: ${name}\ndescription: Imported\n---\n${body}\n`));
-      for (const [file, content] of Object.entries(files)) archive.addFile(`${name}/${file}`, Buffer.from(content));
+      for (const [file, content] of Object.entries(files)) {
+        archive.addFile(`${name}/${file}`, Buffer.isBuffer(content) ? content : Buffer.from(content));
+      }
       const bytes = archive.toBuffer();
       return { name: `${name}.zip`, mime: "application/zip", size: bytes.length, bytes };
     };
@@ -428,7 +438,54 @@ describe("skill panel server operations", () => {
       expect(stored?.ownerId).toBe(executor.owner.userId);
       const storedFiles = (stored?.definition as { files: { path: string; content: string }[] }).files;
       expect(storedFiles.map(file => file.path)).toEqual(["SKILL.md"]);
-      expect(storedFiles[0]!.content).toContain("Revised");
+      expect(Buffer.from(storedFiles[0]!.content, "base64").toString("utf8")).toContain("Revised");
+    });
+
+    it("imports, exports, and downloads binary files verbatim without corruption", async () => {
+      const docxBytes = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0xff, 0xfe, 0x00, 0x42]);
+      const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01]);
+      const uploaded = zip("binary-assets-skill", "# Binary Assets", {
+        "templates/report.docx": docxBytes,
+        "assets/logo.png": pngBytes,
+      });
+
+      expect(await executeImport(call(uploaded))).toEqual({
+        kind: "success",
+        message: "Imported skill Binary Assets.",
+        data: { id: "binary-assets-skill", title: "Binary Assets" },
+        affected: { objects: [{ objectType: SKILL, primaryKey: "binary-assets-skill" }], objectTypes: [SKILL] },
+      });
+
+      const storedFiles = (storedSkills.get("binary-assets-skill")?.definition as { files: { path: string; content: string }[] }).files;
+      expect(storedFiles.map(file => file.path)).toEqual(["SKILL.md", "assets/logo.png", "templates/report.docx"]);
+      expect(storedFiles.every(file => !("encoding" in file))).toBe(true);
+      expect(Buffer.from(storedFiles[1]!.content, "base64").equals(pngBytes)).toBe(true);
+      expect(Buffer.from(storedFiles[2]!.content, "base64").equals(docxBytes)).toBe(true);
+
+      const target = { kind: "object" as const, objectType: SKILL, primaryKey: "binary-assets-skill" };
+      const downloaded = await skillDownloadFileOperation.execute(host, {
+        target,
+        input: { path: "templates/report.docx" },
+      });
+      if (downloaded.kind !== "file" || !(downloaded.bytes instanceof Uint8Array)) throw new Error("Expected file bytes");
+      expect(downloaded.suggestedName).toBe("report.docx");
+      expect(downloaded.mime).toBe("application/octet-stream");
+      expect(Buffer.from(downloaded.bytes).equals(docxBytes)).toBe(true);
+      expect(skillDownloadFileOperation.resultSchema.parse({
+        kind: "file",
+        name: downloaded.suggestedName,
+        mime: downloaded.mime,
+      })).toEqual(panelDownloadReceiptSchema.parse({
+        kind: "file",
+        name: "report.docx",
+        mime: "application/octet-stream",
+      }));
+
+      const exported = await skillExportOperation.execute(host, { target, input: {} });
+      if (exported.kind !== "file" || !(exported.bytes instanceof Uint8Array)) throw new Error("Expected ZIP bytes");
+      const exportedZip = new AdmZip(Buffer.from(exported.bytes));
+      expect(exportedZip.getEntry("templates/report.docx")?.getData().equals(docxBytes)).toBe(true);
+      expect(exportedZip.getEntry("assets/logo.png")?.getData().equals(pngBytes)).toBe(true);
     });
 
     it("refuses to overwrite built-in platform skills with a same-named upload", async () => {
