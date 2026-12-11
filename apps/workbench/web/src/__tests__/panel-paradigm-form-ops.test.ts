@@ -389,6 +389,12 @@ function mountOperationHarness(options: {
   batch?: boolean;
   secret?: PanelSecretDelivery;
   boundParams?: Record<string, { literal: string }>;
+  confirmOutcome?: {
+    kind: "refusal";
+    code: string;
+    message: string;
+    errors?: Array<{ field: string; code: "required" | "value_too_long" | "already_exists" | "invalid_format"; message: string }>;
+  };
 }) {
   const batch = options.batch ?? false;
   const projection: DirectProjection = {
@@ -471,15 +477,17 @@ function mountOperationHarness(options: {
       response: {
         kind: "dispatched",
         intentId,
-        outcome: batch
-          ? {
-              kind: "batch",
-              items: [
-                { target: { objectType: AGENT_DEFINITION, primaryKey: "fn-1" }, outcome: { kind: "success", data: {} } },
-                { target: { objectType: AGENT_DEFINITION, primaryKey: "fn-2" }, outcome: { kind: "success", data: {} } },
-              ],
-            }
-          : { kind: "success", data: {}, ...(options.secret ? { secret: options.secret } : { message: "Executed" }), affected: { objects: [], objectTypes: [] } },
+        outcome: options.confirmOutcome
+          ? options.confirmOutcome
+          : batch
+            ? {
+                kind: "batch",
+                items: [
+                  { target: { objectType: AGENT_DEFINITION, primaryKey: "fn-1" }, outcome: { kind: "success", data: {} } },
+                  { target: { objectType: AGENT_DEFINITION, primaryKey: "fn-2" }, outcome: { kind: "success", data: {} } },
+                ],
+              }
+            : { kind: "success", data: {}, ...(options.secret ? { secret: options.secret } : { message: "Executed" }), affected: { objects: [], objectTypes: [] } },
       },
     }),
     read: async (): Promise<ProductPanelReadResponse> => ({
@@ -888,6 +896,59 @@ describe("P3 OperationButton parameter dialog", () => {
       expect(document.querySelector(".sdk-operation-input-dialog")).toBeNull();
     } finally {
       boundHarness.dispose();
+    }
+  });
+
+  it("keeps OperationInputDialog open and displays server field refusal errors beneath the corresponding input (L15)", async () => {
+    const harness = mountOperationHarness({
+      descriptor: {
+        kind: "action",
+        handlerRef: `${AGENT_DEFINITION}.create`,
+        label: "New case set",
+        effect: "write",
+        target: { source: "none" },
+        inputSchema: {
+          type: "object",
+          required: ["name"],
+          properties: { name: { type: "string", title: "Case set name" } },
+        },
+        resultSchema: {},
+        batch: false,
+      },
+      confirmOutcome: {
+        kind: "refusal",
+        code: "INVALID_AUTOTEST_CASE_SET",
+        message: "Case set name cannot exceed 200 characters.",
+        errors: [
+          { field: "/name", code: "value_too_long", message: "Case set name cannot exceed 200 characters." },
+        ],
+      },
+    });
+    try {
+      const btn = await vi.waitFor(() => {
+        const found = harness.element.querySelector<HTMLButtonElement>(".sdk-operation-button button");
+        if (!found || found.disabled) throw new Error("Button not ready");
+        return found;
+      });
+      btn.click();
+      const input = await vi.waitFor(() => {
+        const found = document.querySelector<HTMLInputElement>('.sdk-operation-input-dialog [data-input-field="name"] input');
+        if (!found) throw new Error("Name input not mounted");
+        return found;
+      });
+      input.value = "a".repeat(201);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      await nextTick();
+      document.querySelector<HTMLButtonElement>(".sdk-operation-input-footer button.el-button--primary")!.click();
+
+      await vi.waitFor(() => {
+        const field = document.querySelector<HTMLElement>('.sdk-operation-input-dialog [data-input-field="name"]');
+        expect(field).not.toBeNull();
+        expect(field!.querySelector(".el-form-item__error")?.textContent).toContain("cannot exceed 200 characters");
+      });
+      expect(harness.element.querySelector('[role="alert"]')).toBeNull();
+    } finally {
+      harness.dispose();
     }
   });
 });

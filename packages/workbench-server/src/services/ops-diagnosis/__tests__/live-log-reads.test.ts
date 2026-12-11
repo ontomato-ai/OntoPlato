@@ -62,7 +62,11 @@ afterEach(async () => {
   vi.resetModules();
 });
 
-async function openLogs(source: ServiceLogSourceRole = "workbench", position?: string | number) {
+async function openLogs(
+  source: ServiceLogSourceRole = "workbench",
+  position?: string | number,
+  extraParams?: { level?: string; keyword?: string },
+) {
   const { liveLogDataReadRegistrations } = await import("../live-log-reads");
   const { PanelReadBatchCache } = await import("../../product-panels/member-path");
   const { open } = liveLogDataReadRegistrations[0]!.continuous!;
@@ -71,7 +75,7 @@ async function openLogs(source: ServiceLogSourceRole = "workbench", position?: s
   const context: RegisteredDataReadContext = {
     owner, credentials,
     selection: { kind: "platform", typeId: SERVICE_LOG, method: "workbenchLines" },
-    params: { source },
+    params: { source, ...extraParams },
     inputs: {},
     projection: {
       id: `builtin-product-ops-live-logs-${source}`,
@@ -332,4 +336,34 @@ it.each([
     gaps: [restartPosition],
   });
   workbenchObserver.stop();
+});
+
+it("filters workbench live logs by level and matches keyword across message, stack, module, correlationId, and runId", async () => {
+  const errorOnly = await openLogs("workbench", undefined, { level: "error" });
+  const keywordByStack = await openLogs("workbench", undefined, { keyword: "NullPointerTrace" });
+  const keywordByCorrelation = await openLogs("workbench", undefined, { keyword: "corr-xyz-99" });
+
+  const infoEvent = serviceLogEvent("workbench", "ordinary info line");
+  for (const listener of listeners) listener(infoEvent);
+
+  const errorEvent: WorkbenchEvent = {
+    ...serviceLogEvent("workbench", "downstream failure", {
+      kind: "app",
+      correlationId: "corr-xyz-99",
+      domainId: null,
+      runId: null,
+      sessionId: null,
+      stack: "Error: NullPointerTrace at handler.ts:42",
+    }),
+    level: "ERROR",
+  };
+  for (const listener of listeners) listener(errorEvent);
+
+  expect(logMessages(errorOnly)).toEqual(["downstream failure"]);
+  expect(logMessages(keywordByStack)).toEqual(["downstream failure"]);
+  expect(logMessages(keywordByCorrelation)).toEqual(["downstream failure"]);
+
+  errorOnly.stop();
+  keywordByStack.stop();
+  keywordByCorrelation.stop();
 });

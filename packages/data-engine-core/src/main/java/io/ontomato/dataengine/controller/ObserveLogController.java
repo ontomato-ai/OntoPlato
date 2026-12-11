@@ -92,20 +92,35 @@ public class ObserveLogController {
         "source", "backend", "level", "warn", "message", GAP_MESSAGE)),
         batch.nextPosition(), batch.gap().position(), true, readAfterMs);
     }
-    String keyword = parameters.get("keyword") instanceof String text && !text.isEmpty() ? text.toLowerCase(Locale.ROOT) : null;
+    String keyword = parameters.get("keyword") instanceof String text && !text.trim().isEmpty() ? text.trim().toLowerCase(Locale.ROOT) : null;
     List<Object> items = new ArrayList<>();
     for (ServiceLogStore.ResumeRow row : batch.rows()) {
       Map<String, Object> record = row.record();
       Map<String, Object> event = ServiceLogFormat.parseLine((String) record.get("line"));
       if (event == null) throw new IllegalStateException("Stored service log line violates the shared contract");
       String message = (String) event.get("message");
-      if (keyword != null && !message.toLowerCase(Locale.ROOT).contains(keyword)) continue;
+      if (keyword != null && !matchesKeyword(record, event, message, keyword)) continue;
       String itemLevel = uiLevel((String) record.get("level"));
       if (parameters.get("level") instanceof String level && !level.equals(itemLevel)) continue;
       items.add(backendRecord(record, event, message, itemLevel));
     }
     return new WorkbenchPanelRead.AppendBatch(List.copyOf(items), batch.nextPosition(),
       items.isEmpty() ? null : batch.consumablePosition(), null, readAfterMs);
+  }
+
+  private static boolean matchesKeyword(Map<String, Object> record, Map<String, Object> event, String message, String keyword) {
+    return containsIgnoreCase(message, keyword)
+      || containsIgnoreCase(event.get("stack"), keyword)
+      || containsIgnoreCase(record.get("module"), keyword)
+      || containsIgnoreCase(record.get("correlationId"), keyword)
+      || containsIgnoreCase(record.get("runId"), keyword)
+      || containsIgnoreCase(record.get("sessionId"), keyword)
+      || containsIgnoreCase(record.get("instanceId"), keyword)
+      || containsIgnoreCase(record.get("id"), keyword);
+  }
+
+  private static boolean containsIgnoreCase(Object value, String keyword) {
+    return value instanceof String text && text.toLowerCase(Locale.ROOT).contains(keyword);
   }
 
   private static String uiLevel(String storedLevel) {

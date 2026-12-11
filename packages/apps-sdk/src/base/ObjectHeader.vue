@@ -218,6 +218,7 @@ const {
   outcome: moreOutcome,
   named: moreNamed,
   inputDialogOpen: moreInputDialogOpen,
+  inputFieldErrors: moreInputFieldErrors,
   pendingDescriptor: morePendingDescriptor,
   pendingInputFields: morePendingInputFields,
   said,
@@ -520,6 +521,8 @@ onBeforeUnmount(clearHeaderActionHandlers);
         v-model="moreInputDialogOpen"
         :title="morePendingDescriptor?.label"
         :fields="morePendingInputFields"
+        :server-errors="moreInputFieldErrors"
+        :auto-close="false"
         :busy="moreRunning"
         @confirm="confirmMoreInput"
       ></operation-input-dialog>

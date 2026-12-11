@@ -637,11 +637,33 @@ function updateSelectedCaseField(fieldKey: TestcaseFieldKey, nextValue: string) 
     i === idx ? { ...item, [fieldKey]: nextValue } : item
   ));
   isEditingJson.value = false;
-  // Clear field error on the edited field once modified.
+  // Clear field error on the edited field once modified; when caseId changes, also clear stale
+  // duplicate-ID errors on other cases whose ID is no longer duplicated.
   const errorPath = `/cases/${idx}/${fieldKey}`;
-  if (errorPath in errors.value) {
-    const nextErrors = { ...errors.value };
+  const nextErrors = { ...errors.value };
+  let errorsChanged = false;
+  if (errorPath in nextErrors) {
     delete nextErrors[errorPath];
+    errorsChanged = true;
+  }
+  if (fieldKey === "caseId") {
+    const counts = new Map<string, number>();
+    for (const item of nextCases) {
+      const id = item.caseId.trim();
+      if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    for (const path of Object.keys(nextErrors)) {
+      const match = /^\/cases\/(\d+)\/caseId$/.exec(path);
+      if (!match) continue;
+      const otherIdx = Number(match[1]);
+      const otherId = nextCases[otherIdx]?.caseId.trim() ?? "";
+      if (otherId && (counts.get(otherId) ?? 0) <= 1) {
+        delete nextErrors[path];
+        errorsChanged = true;
+      }
+    }
+  }
+  if (errorsChanged) {
     errors.value = nextErrors;
   }
   commitCasesMutation(nextCases, { syncJson: true });
@@ -694,8 +716,22 @@ function showRefusal(reason: unknown) {
   refusal.value = error;
   if (reason instanceof PlatformObjectRefusal) {
     errors.value = { ...reason.fields };
+    if (selectedCaseIndex.value < 0 || !caseHasError(selectedCaseIndex.value)) {
+      const firstErrored = Object.keys(reason.fields)
+        .map((path) => /^\/cases\/(\d+)\//.exec(path))
+        .filter((match): match is RegExpExecArray => match !== null)
+        .map((match) => Number(match[1]))
+        .find((idx) => idx >= 0 && idx < cases.value.length);
+      if (firstErrored !== undefined) {
+        selectedCaseIndex.value = firstErrored;
+      }
+    }
   }
 }
+
+const hasInlineCaseErrors = computed(() =>
+  Object.keys(errors.value).some((path) => path.startsWith("/cases/")),
+);
 
 function discard() {
   clearLocalDraft(target.value);
@@ -830,6 +866,9 @@ async function write(
       if (previousSelected >= 0 && previousSelected < cases.value.length) {
         selectedCaseIndex.value = previousSelected;
       }
+    }
+    if (saved.primaryKey) {
+      panel.notify({ kind: "success", text: saved.message ?? tr("platform.operationDone", "Done") });
     }
     emit("saved", { className: objectType, primaryKey: saved.primaryKey });
     return saved;
@@ -1176,7 +1215,7 @@ const dataStateLabels = computed(() => (
           <!-- Left pane: test case list -->
           <aside class="tc-pane-left" :style="{ width: `${leftPanelWidth}px` }" data-testcase-list-pane>
             <div class="tc-pane-header">
-              <span class="tc-pane-title">{{ formObjectLabel || tr("platform.testcaseBasicInfo", "Cases") }}</span>
+              <span class="tc-pane-title" :title="formObjectLabel || undefined">{{ formObjectLabel || tr("platform.testcaseBasicInfo", "Cases") }}</span>
               <span class="tc-pane-count" data-testcase-count>{{ cases.length }}</span>
             </div>
 
@@ -1196,10 +1235,13 @@ const dataStateLabels = computed(() => (
                 @click="selectCase(index)"
               >
                 <div class="tc-case-item-main">
-                  <span class="tc-case-item-question">
+                  <span
+                    class="tc-case-item-question"
+                    :title="testcaseSummary(item, tr('platform.testcaseEmptySelection', 'Untitled case'))"
+                  >
                     {{ testcaseSummary(item, tr("platform.testcaseEmptySelection", "Untitled case")) }}
                   </span>
-                  <span class="tc-case-item-id">{{ item.caseId || `#${index + 1}` }}</span>
+                  <span class="tc-case-item-id" :title="item.caseId || undefined">{{ item.caseId || `#${index + 1}` }}</span>
                 </div>
                 <el-button
                   class="tc-case-item-delete"
@@ -1437,7 +1479,7 @@ const dataStateLabels = computed(() => (
             <span v-if="!hasValidCases" class="tc-footer-validation" role="status" data-testcase-validation>
               {{ tr("platform.testcaseNeedValidCases", "Keep at least one case with a non-empty question") }}
             </span>
-            <span v-if="refusal" class="tc-footer-refusal" role="alert" data-testcase-refusal>
+            <span v-if="refusal && !hasInlineCaseErrors" class="tc-footer-refusal" role="alert" data-testcase-refusal>
               {{ refusal.message }}
             </span>
           </div>
@@ -1614,6 +1656,9 @@ const dataStateLabels = computed(() => (
   font-size: var(--text-xs);
   font-family: var(--font-mono);
   color: var(--el-text-color-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tc-case-item-delete {

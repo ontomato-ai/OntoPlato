@@ -129,6 +129,11 @@ final class WorkbenchManagementOperations implements ManagementOperations.Contri
     }
 
     @Bean
+    WorkbenchPanelRead turnEvidenceSessionTurns(ManagementRequestAccess management) {
+        return managementRead("platform:TurnEvidence", "sessionTurns", "opsTurnEvidenceRead", management);
+    }
+
+    @Bean
     WorkbenchPanelRead turnEvidenceRecord(ManagementRequestAccess management) {
         return managementRead("platform:TurnEvidence", "record", "opsTurnEvidenceRead", management);
     }
