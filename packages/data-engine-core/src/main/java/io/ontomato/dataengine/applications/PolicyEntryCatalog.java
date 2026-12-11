@@ -34,7 +34,7 @@ public final class PolicyEntryCatalog {
             var uses = application.entries();
             var roots = ApplicationEntryEvents.grantableRoots(app, uses);
             for (var use : uses) {
-                if (use.isDetailEntry()) continue;
+                if (use.hasDetailOf()) continue;
                 var entryId = ApplicationEntryEvents.entryId(appId, use.id());
                 if (!entryIds.isEmpty() && !entryIds.contains(entryId)) continue;
                 var root = roots.getOrDefault(entryId, ApplicationEntryEvents.Roots.EMPTY);

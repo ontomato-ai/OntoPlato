@@ -426,7 +426,7 @@ final class ApplicationCatalogueForm {
             var canonical = ApplicationPanelUse.canonical(values.getJSONArray("panelUses").toJavaList(ApplicationPanelUse.class));
             ApplicationCatalog.validateUseGroups(canonical, declaration.getList("groups", ApplicationCatalog.Group.class));
             if (create) {
-                var grantableIds = canonical.stream().filter(entry -> !entry.isDetailEntry()).map(ApplicationPanelUse::id).toList();
+                var grantableIds = canonical.stream().filter(entry -> !entry.hasDetailOf()).map(ApplicationPanelUse::id).toList();
                 if (!grantableIds.containsAll(values.getList("initialOpenEntryIds", String.class)))
                     errors.invalidOption("/initialOpenEntryIds", "Use grantable (non-detail) entry IDs declared in the entry list");
             }
