@@ -15,6 +15,8 @@ import {
   APPLICATION,
   APPLICATION_CREATE_DRAFT,
   APPLICATION_DELETE_DRAFT,
+  APPLICATION_EXPORT_PACKAGE,
+  APPLICATION_IMPORT_PACKAGE,
   APPLICATION_PUBLISH_BUILDER_SOURCE,
   APPLICATION_RESTORE_SOURCE_COMMIT,
   APPLICATION_ROLLBACK_BUILDER_RELEASE,
@@ -59,6 +61,8 @@ const authoredBuilder = JSON.parse(readBuilderFile("panel.json"));
 const applicationTypeEntry = platformTypeTableEntrySchema.parse({
   ...platformObjectTypes[APPLICATION],
   operations: [
+    { id: APPLICATION_IMPORT_PACKAGE, kind: "action", effect: "write", batch: false, inputSchema: { type: "object", properties: { file: { type: "object" } }, required: ["file"] }, target: { source: "none" }, uploads: [{ input: "/file", accept: [{ mime: "application/zip", extension: ".zip" }], maxBytes: 20 * 1024 * 1024 }] },
+    { id: APPLICATION_EXPORT_PACKAGE, kind: "action", effect: "read", batch: false, inputSchema: { type: "object" }, target: { source: "input", input: "target" } },
     { id: APPLICATION_DELETE_DRAFT, kind: "action", effect: "write", batch: false, inputSchema: { type: "object" }, target: { source: "input", input: "target" } },
     { id: "applications.delete", kind: "action", effect: "write", batch: false, inputSchema: { type: "object" }, target: { source: "input", input: "target" } },
     { id: APPLICATION_SYNC_BUILDER_SOURCE, kind: "action", effect: "write", batch: false, inputSchema: { type: "object" }, target: { source: "input", input: "target" } },
