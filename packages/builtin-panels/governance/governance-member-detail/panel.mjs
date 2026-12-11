@@ -2,6 +2,7 @@ import { computed, ref, watch } from "vue";
 import {
   mountPanel,
   panelAddress,
+  provideEntryTargets,
   usePanelContext,
   usePanelFormDraft,
   usePanelOperation,
@@ -99,6 +100,12 @@ await mountPanel({
   setup() {
     const { confirmLeaveUnsaved, instance, navigate, navigateBack, notify, t } = usePanelContext();
     const state = instance.state.values;
+    provideEntryTargets(() => ({
+      "platform:PermissionPolicy": state.value.policyDetailPath,
+      "platform:Role": state.value.roleDetailPath,
+      "platform:OrgUnit": state.value.organizationPath,
+    }));
+    const policiesPath = computed(() => state.value.policiesPath);
 
     const selected = computed(() => state.value.selected ?? null);
     const selectedKey = computed(() => selected.value?.primaryKey ?? "");
@@ -467,6 +474,7 @@ await mountPanel({
       setTab,
       onEditSaved,
       goToPolicies,
+      policiesPath,
       closeMoreActions,
       retry,
       inspectPolicy,

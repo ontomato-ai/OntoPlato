@@ -25,9 +25,9 @@ class CoreAssetProductReferencesTest {
     void ranges() {
         var use = AuthorizationTypes.Verb.USE;
         when(authorization.readObjectRanges(subject, AuthorizationTypes.Kind.PANEL, Set.of(use)))
-                .thenReturn(Map.of(use, new ObjectVisibilityRange(false, "viewer", Set.of("granted"), false)));
+                .thenReturn(Map.of(use, new ObjectVisibilityRange(true, "viewer", Set.of("granted"), false)));
         when(authorization.readObjectRanges(subject, AuthorizationTypes.Kind.PROJECTION, Set.of(use)))
-                .thenReturn(Map.of(use, new ObjectVisibilityRange(false, "viewer", Set.of(), false)));
+                .thenReturn(Map.of(use, new ObjectVisibilityRange(true, "viewer", Set.of(), false)));
     }
 
     @Test

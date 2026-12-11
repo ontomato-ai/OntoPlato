@@ -79,7 +79,11 @@ it("submits the chosen answer mode and version range from the scope options", as
   await wrapper!.get('.scope-toggle').trigger("click");
   await flushPromises();
   await new DOMWrapper(document.querySelector<HTMLInputElement>('input[name="knowledge-answer-mode"][value="narrative"]')!).setValue();
-  await new DOMWrapper(document.querySelector<HTMLInputElement>('input[name="knowledge-version-scope"][value="history"]')!).setValue();
+  await new DOMWrapper(document.querySelector('.scope-version-select .el-select__wrapper')!).trigger("click");
+  await flushPromises();
+  const historicalOption = Array.from(document.querySelectorAll('.el-select-dropdown__item')).find(option => option.textContent?.trim() === "Historical versions");
+  expect(historicalOption).toBeDefined();
+  await new DOMWrapper(historicalOption!).trigger("click");
   await wrapper!.get("textarea").setValue("What changed?");
   await wrapper!.get("form").trigger("submit"); await flushPromises();
   expect(request).toHaveBeenCalledWith("/answer", { space_id: "s1", query: "What changed?", route: "narrative", version_scope: "history" }, expect.any(AbortSignal));

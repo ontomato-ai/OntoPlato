@@ -1315,11 +1315,12 @@ class WorkbenchPanelReadsTest {
     @Test
     void admitEntrySharesTheSameEntryAdmissionDecisionAsPanelReads() throws Exception {
         authenticated();
-        registration();
-        var target = ApplicationCatalog.entryTarget("d", "app-a", "use");
-        when(authorization.decide(same(subject), eq(new Entry(target))))
-            .thenReturn(new Decision(true, null, null))
-            .thenReturn(new Decision(false, "ENTRY_FORBIDDEN", "No access to entry"));
+        when(applications.admitOpenableEntry("app-a", "use", subject))
+            .thenReturn(ApplicationCatalog.EntryOpenDecision.ALLOWED)
+            .thenReturn(ApplicationCatalog.EntryOpenDecision.forbidden("ENTRY_FORBIDDEN", "No access to entry"))
+            .thenReturn(ApplicationCatalog.EntryOpenDecision.forbidden("OBJECT_FORBIDDEN", "The panel cannot be used"));
+        when(applications.admitOpenableEntry("other-app", "use", subject))
+            .thenReturn(ApplicationCatalog.EntryOpenDecision.unavailable("PANEL_ENTRY_NOT_FOUND", "Panel entry not found"));
 
         http.perform(request("""
                 {"kind":"admit-entry","applicationId":"app-a","useId":"use"}
@@ -1335,6 +1336,14 @@ class WorkbenchPanelReadsTest {
             .andExpect(jsonPath("$.status").value("forbidden"))
             .andExpect(jsonPath("$.code").value("ENTRY_FORBIDDEN"))
             .andExpect(jsonPath("$.reason").value("No access to entry"));
+
+        http.perform(request("""
+                {"kind":"admit-entry","applicationId":"app-a","useId":"use"}
+                """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("forbidden"))
+            .andExpect(jsonPath("$.code").value("OBJECT_FORBIDDEN"))
+            .andExpect(jsonPath("$.reason").value("The panel cannot be used"));
 
         http.perform(request("""
                 {"kind":"admit-entry","applicationId":"other-app","useId":"use"}

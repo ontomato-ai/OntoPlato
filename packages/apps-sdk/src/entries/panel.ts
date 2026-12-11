@@ -22,7 +22,10 @@ export { mountPanel, Projection } from "@ontomato/panel-runtime/core/panel-api";
 export { useProjectionSlot, useProjectionForm } from "@ontomato/panel-runtime/core/context";
 export { registerHandler, handlerFor, registeredHandlers, type RegisteredHandler } from "@ontomato/panel-runtime/core/handlers";
 export {
+  provideEntryTargets,
+  useCanOpenEntry,
   usePanelContext,
+  type EntryTargetMap,
   type PanelBackHandlerRegistration,
   type PanelContext,
   type PanelCurrentUser,

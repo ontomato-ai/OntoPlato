@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { platformErrorEnvelopeFields } from "./error-body";
 import { runtimeJsonValueSchema, runtimeRelativePathSchema } from "./agent-runtime-values";
 import { appsSdkBuildSchema, appsSdkComponentCatalogEntrySchema, componentDeclarationSchema } from "./apps-sdk";
 import { DOMAIN_COMPONENT_PREFIX, productCurrentIdParamsSchema } from "./product-record-id";
@@ -130,5 +131,6 @@ export const componentPackageUpgradeErrorSchema = z.object({
       panels: z.array(affectedResource),
     }).strict()).nonempty(),
   }).strict(),
+  ...platformErrorEnvelopeFields,
 }).strict();
 export type ComponentPackageUpgradeError = z.infer<typeof componentPackageUpgradeErrorSchema>;

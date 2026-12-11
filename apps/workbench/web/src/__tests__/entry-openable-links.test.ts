@@ -1,0 +1,244 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createApp, h, nextTick, provide, ref } from "vue";
+import { createI18n } from "vue-i18n";
+import ElementPlus from "element-plus";
+import publicEn from "@ontomato/platform-core/locales/en";
+import type { DirectPanelManifest } from "@ontomato/contracts/panel-manifest";
+import type { DirectProjection } from "@ontomato/contracts/product-panels";
+import { METRIC_VIEW, OBJECT_TYPE } from "@ontomato/contracts/panel-client-requests";
+import { panelContextKey, type PanelContext } from "@ontomato/panel-runtime/core/context";
+import { createDirectPanelInstance } from "@ontomato/panel-runtime/core/direct";
+import PanelMember from "@ontomato/panel-runtime/core/PanelMember.vue";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
+import EntryLink from "../../../../../packages/apps-sdk/src/base/EntryLink.vue";
+import ObjectRefCard from "../../../../../packages/apps-sdk/src/base/ObjectRefCard.vue";
+import RecordTemplate from "../../../../../packages/apps-sdk/src/base/RecordTemplate.vue";
+import TypedValue from "../../../../../packages/apps-sdk/src/base/TypedValue.vue";
+import { provideEntryTargets } from "../../../../../packages/apps-sdk/src/base/entry-navigation";
+import { noOperations } from "./panel-frame";
+
+const cleanups: (() => void)[] = [];
+
+afterEach(() => {
+  while (cleanups.length) cleanups.pop()!();
+  document.body.innerHTML = "";
+});
+
+function mountWithOpenable(
+  renderRoot: () => unknown,
+  options: {
+    openablePaths: readonly string[];
+    navigate?: (address: string) => Promise<void>;
+    targets?: Record<string, string>;
+  },
+) {
+  const openable = new Set(options.openablePaths);
+  const navigate = options.navigate ?? vi.fn(async () => undefined);
+  const canOpenEntry = (address: string) => {
+    const bare = address.split("#", 1)[0]!.split("?", 1)[0]!;
+    return openable.has(bare);
+  };
+  const container = document.createElement("div");
+  document.body.append(container);
+  const i18n = createI18n({
+    legacy: false,
+    locale: "en",
+    fallbackLocale: "en",
+    messages: { en: publicEn },
+  });
+  const app = createApp({
+    setup() {
+      provide(panelContextKey, {
+        navigate,
+        canOpenEntry,
+        navigateBack: navigate,
+        t: createPanelText({}, ref("en"), "en"),
+        notify: vi.fn(),
+        manifest: { state: {}, members: {} },
+      } as unknown as PanelContext);
+      if (options.targets) provideEntryTargets(options.targets);
+      return () => renderRoot();
+    },
+  });
+  app.use(i18n);
+  app.use(ElementPlus);
+  app.mount(container);
+  cleanups.push(() => app.unmount());
+  return { container, navigate };
+}
+
+describe("shared entry link & display degradation when target entry cannot be opened", () => {
+  it("EntryLink renders a clickable link for openable targets and plain non-clickable text otherwise", async () => {
+    const navigate = vi.fn(async () => undefined);
+    const { container } = mountWithOpenable(
+      () => h("div", [
+        h(EntryLink, { to: "/permissions/roles/detail?selected=r1", label: "Analyst" }),
+        h(EntryLink, { to: "/permissions/policies/detail?selected=p1", label: "Default Policy" }),
+        h(EntryLink, {
+          to: "/permissions/members?inspectPolicy=p1",
+          label: "Inspect",
+          appearance: "button",
+          hideWhenUnavailable: true,
+        }),
+      ]),
+      { openablePaths: ["/permissions/roles/detail"], navigate },
+    );
+    await nextTick();
+
+    const links = container.querySelectorAll("a.sdk-entry-link, button.sdk-entry-link");
+    expect(links).toHaveLength(1);
+    expect(links[0]!.textContent?.trim()).toBe("Analyst");
+    expect(links[0]!.getAttribute("href")).toBe("#/permissions/roles/detail?selected=r1");
+
+    (links[0] as HTMLElement).click();
+    await nextTick();
+    expect(navigate).toHaveBeenCalledWith("/permissions/roles/detail?selected=r1");
+
+    const plainText = container.querySelector(".sdk-entry-link-text");
+    expect(plainText?.textContent?.trim()).toBe("Default Policy");
+    expect(container.textContent).not.toContain("Inspect");
+  });
+
+  it("TypedValue and RecordTemplate degrade unopenable object references to plain text", async () => {
+    const onNavigate = vi.fn();
+    const metricRef = { kind: "reference" as const, className: METRIC_VIEW, primaryKey: "mv-1", label: "Revenue" };
+    const roleRef = { kind: "reference" as const, className: "platform:Role", primaryKey: "r-1", label: "Viewer" };
+    const { container } = mountWithOpenable(
+      () => h("div", [
+        h(TypedValue, { value: metricRef, onNavigate }),
+        h(TypedValue, { value: [metricRef, roleRef], listStyle: "tags", onNavigate }),
+        h(RecordTemplate, {
+          template: "Metric {metric} for {role}",
+          values: { metric: metricRef, role: roleRef },
+          onNavigate,
+        }),
+      ]),
+      { openablePaths: ["/permissions/roles/detail"] },
+    );
+    await nextTick();
+
+    const linkButtons = [...container.querySelectorAll("button")].map((el) => el.textContent?.trim());
+    // Role is openable (rendered as clickable button in tag list and RecordTemplate); Metric is NOT openable (plain text only).
+    expect(linkButtons).toEqual(["Viewer", "Viewer"]);
+    expect(container.textContent).toContain("Revenue");
+    expect(container.textContent).toContain("Metric Revenue for Viewer");
+  });
+
+  it("ObjectRefCard degrades card to non-clickable div and hides action button when target entry is unopenable", async () => {
+    const onNavigate = vi.fn();
+    const metricRef = { className: METRIC_VIEW, primaryKey: "mv-1", label: "Revenue" };
+    const roleRef = { className: "platform:Role", primaryKey: "r-1", label: "Analyst" };
+    const { container } = mountWithOpenable(
+      () => h("div", [
+        h(ObjectRefCard, { reference: metricRef, appearance: "card", onNavigate }),
+        h(ObjectRefCard, { reference: metricRef, appearance: "button", buttonLabel: "Open metric", onNavigate }),
+        h(ObjectRefCard, { reference: roleRef, appearance: "card", onNavigate }),
+      ]),
+      { openablePaths: ["/permissions/roles/detail"] },
+    );
+    await nextTick();
+
+    const cards = container.querySelectorAll(".sdk-object-ref-card");
+    expect(cards).toHaveLength(2);
+    // Unopenable metric card renders as non-clickable <div> without chevron.
+    expect(cards[0]!.tagName).toBe("DIV");
+    expect(cards[0]!.classList.contains("is-interactive")).toBe(false);
+    expect(cards[0]!.querySelector(".sdk-object-ref-card-chevron")).toBeNull();
+    // Unopenable button appearance is omitted.
+    expect(container.querySelector(".sdk-object-ref-button")).toBeNull();
+    // Openable role card remains a clickable <button> with chevron.
+    expect(cards[1]!.tagName).toBe("BUTTON");
+    expect(cards[1]!.classList.contains("is-interactive")).toBe(true);
+    expect(cards[1]!.querySelector(".sdk-object-ref-card-chevron")).not.toBeNull();
+
+    (cards[0] as HTMLElement).click();
+    expect(onNavigate).not.toHaveBeenCalled();
+    (cards[1] as HTMLElement).click();
+    expect(onNavigate).toHaveBeenCalledWith(roleRef);
+  });
+
+  it("ObjectSummary degrades unopenable references to plain text while keeping openable references clickable", async () => {
+    const manifest: DirectPanelManifest = {
+      state: {},
+      members: {
+        summary: { target: { projectionId: "p-summary" } },
+      },
+    };
+    const projection: DirectProjection = {
+      id: "p-summary",
+      name: "Summary",
+      description: "",
+      domainId: "d",
+      ownerId: "o",
+      revision: 1,
+      createdAt: "",
+      updatedAt: "",
+      editable: false,
+      visibility: "domain",
+      componentId: "@ontomato/sdk:ObjectSummary",
+      inputs: {},
+      outputs: {},
+      data: { record: { source: { object: { literal: { className: OBJECT_TYPE, primaryKey: "ot-1" } } }, read: "record", params: {} } },
+      config: { showTitle: false, fields: ["metric", "role"] },
+    };
+    const instance = createDirectPanelInstance(manifest, {
+      pageKey: "entry-openable-summary-test",
+      url: () => "/summary",
+      label: () => "Summary",
+      text: createPanelText({}, ref("en"), "en"),
+      ...noOperations,
+      readProjection: async () => projection,
+      read: async () => ({
+        status: "ready",
+        value: {
+          primaryKey: "card-1",
+          className: "platform:DashboardCard",
+          label: "Card",
+          fields: {
+            metric: { kind: "reference", className: METRIC_VIEW, primaryKey: "mv-1", label: "Revenue" },
+            role: { kind: "reference", className: "platform:Role", primaryKey: "r-1", label: "Analyst" },
+          },
+          fieldLabels: { metric: "Metric", role: "Role" },
+        } as never,
+      }),
+      navigate: vi.fn(async () => undefined),
+      canOpenEntry: (address: string) => address.split("?", 1)[0] === "/permissions/roles/detail",
+    });
+    const container = document.createElement("div");
+    document.body.append(container);
+    const i18n = createI18n({ legacy: false, locale: "en", fallbackLocale: "en", messages: { en: publicEn } });
+    const app = createApp({
+      render: () => h(PanelMember, { instance, member: "summary" }),
+    });
+    app.use(i18n);
+    app.use(ElementPlus);
+    app.mount(container);
+    cleanups.push(() => {
+      app.unmount();
+    });
+    await vi.waitFor(() => {
+      expect(container.querySelectorAll("button.sdk-object-ref-link")).toHaveLength(1);
+    });
+    const refButtons = container.querySelectorAll("button.sdk-object-ref-link");
+    expect(refButtons[0]!.textContent?.trim()).toBe("Analyst");
+
+    const plainRefs = container.querySelectorAll(".sdk-object-ref-text");
+    expect(plainRefs).toHaveLength(1);
+    expect(plainRefs[0]!.textContent?.trim()).toBe("Revenue");
+  });
+
+  it("respects panel-provided entry target overrides via provideEntryTargets", async () => {
+    const { container } = mountWithOpenable(
+      () => h(EntryLink, {
+        reference: { className: "platform:AgentDefinition", primaryKey: "ag-1", label: "Ops Agent" },
+      }),
+      {
+        openablePaths: ["/agents/settings/detail"],
+        targets: { "platform:AgentDefinition": "/agents/settings/detail" },
+      },
+    );
+    await nextTick();
+    const link = container.querySelector(".sdk-entry-link");
+    expect(link?.textContent?.trim()).toBe("Ops Agent");
+  });
+});

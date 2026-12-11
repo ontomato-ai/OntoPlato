@@ -518,6 +518,42 @@ describe("ProductAssetGraph (D1, panelUsable: false)", () => {
     expect(Number.parseFloat(svg.style.height)).toBeCloseTo(largeLayout.height * 0.08);
   });
 
+  it("isolates trackpad ctrl+wheel pinch zoom to the graph canvas without letting the dialog or page zoom", async () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const parentWheel = vi.fn();
+    host.addEventListener("wheel", parentWheel);
+
+    const app = createApp(ProductAssetGraph, { graph: sampleGraph });
+    app.use(ElementPlus);
+    app.use(createTestI18n());
+    app.mount(host);
+    mounted.push(app);
+    await flushUi();
+
+    const canvas = host.querySelector<HTMLElement>("[data-product-graph-canvas]")!;
+    expect(host.querySelector("[data-product-graph-scale]")?.textContent?.trim()).toBe("100%");
+
+    // Trackpad pinch-in (ctrlKey + negative deltaY) scales only the canvas and cancels browser zoom.
+    // happy-dom's WheelEvent constructor drops MouseEventInit.ctrlKey, so define ctrlKey explicitly.
+    const pinchIn = new WheelEvent("wheel", { deltaY: -40, bubbles: true, cancelable: true });
+    Object.defineProperty(pinchIn, "ctrlKey", { value: true });
+    canvas.dispatchEvent(pinchIn);
+    await nextTick();
+    expect(pinchIn.defaultPrevented).toBe(true);
+    expect(parentWheel).not.toHaveBeenCalled();
+    expect(Number.parseInt(host.querySelector("[data-product-graph-scale]")?.textContent ?? "0", 10)).toBeGreaterThan(100);
+
+    // Ordinary scrolling without ctrl/meta still bubbles normally without changing zoom.
+    const scaleAfterPinch = host.querySelector("[data-product-graph-scale]")?.textContent?.trim();
+    const normalScroll = new WheelEvent("wheel", { deltaY: 40, bubbles: true, cancelable: true });
+    canvas.dispatchEvent(normalScroll);
+    await nextTick();
+    expect(normalScroll.defaultPrevented).toBe(false);
+    expect(parentWheel).toHaveBeenCalledTimes(1);
+    expect(host.querySelector("[data-product-graph-scale]")?.textContent?.trim()).toBe(scaleAfterPinch);
+  });
+
   it("hides the expand button in expanded mode and binds via a panel graph datum", async () => {
     const projection: DirectProjection = {
       ...baseRecord,

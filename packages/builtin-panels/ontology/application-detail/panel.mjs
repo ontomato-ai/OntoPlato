@@ -200,7 +200,6 @@ const ApplicationDetailPanel = {
 
     async function onDeleteDone(outcome) {
       if (outcome?.kind !== "success") return;
-      notify({ kind: "success", text: t("notify.deleted") });
       if (selectedKey.value) instance.state.set("selected", null);
       await nextTick();
       void navigateBack(CATALOG_PATH);
@@ -285,11 +284,14 @@ const ApplicationDetailPanel = {
       return "";
     }
 
-    function openEntryPolicyGrants() {
-      const target = domainPolicyId.value
+    const entryPolicyGrantsPath = computed(() =>
+      domainPolicyId.value
         ? panelAddress("/permissions/policies/detail", { selected: domainPolicyId.value, tab: "entry" })
-        : "/permissions/policies";
-      void navigate(target);
+        : "/permissions/policies",
+    );
+
+    function openEntryPolicyGrants() {
+      void navigate(entryPolicyGrantsPath.value);
     }
 
     function openAllPolicies() {
@@ -312,6 +314,7 @@ const ApplicationDetailPanel = {
       canEditEntries,
       canCopy,
       openPath,
+      entryPolicyGrantsPath,
       canReadPolicies,
       domainPolicyId,
       entryTotal,

@@ -40,6 +40,9 @@ import io.ontomato.dataengine.applications.ApplicationController;
 import io.ontomato.dataengine.applications.ApplicationPanelUse;
 import io.ontomato.dataengine.applications.ApplicationIconCatalog;
 import io.ontomato.dataengine.applications.ApplicationPanelReferences;
+import io.ontomato.dataengine.productstorage.PanelLookup;
+import io.ontomato.dataengine.productstorage.PanelLookup.PanelFacts;
+import io.ontomato.dataengine.service.BuiltinProductIds;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
@@ -133,11 +136,24 @@ class PlatformIdentityIntegrationTest {
         }
     }
 
+    private static PanelLookup allPanelsPresent() {
+        return (domainId, panelIds) -> {
+            var result = new HashMap<String, PanelFacts>(panelIds.size());
+            for (var id : panelIds) {
+                if (id != null && !id.isBlank()) {
+                    result.put(id, new PanelFacts(id, BuiltinProductIds.isReserved(id) ? null : domainId, null));
+                }
+            }
+            return result;
+        };
+    }
+
     private ApplicationCatalog catalog(MemberPrincipalDirectory principals, ApplicationEntryPolicies policies,
             JdbcAuthorizationStore store, AuthorizationService authorization) {
         var entryGrants = new AuthorizationPolicies(store, null, authorization, null, null, null, null, null);
         var access = new ApplicationAccess(mock(UserSvc.class), registry, policies, store, entryGrants);
-        return new ApplicationCatalog(jdbc, transactions, access, "{}", mock(ApplicationIconCatalog.class), registrant, principals, authorization);
+        return new ApplicationCatalog(jdbc, transactions, access, "{}", mock(ApplicationIconCatalog.class), registrant,
+            principals, authorization, allPanelsPresent());
     }
 
     @Test void builtinPanelUsesEntryPolicy() throws Exception {
@@ -288,7 +304,7 @@ class PlatformIdentityIntegrationTest {
                 new AuthorizationPolicies.EntryContentFact(Kind.AGENT, "helper", Verb.VIEW, false, null, "author", "Helper definition"),
                 new AuthorizationPolicies.EntryContentFact(Kind.ACTION, "run-report", Verb.EXECUTE, false, scope, null, "Run report"));
         var catalog = new ApplicationCatalog(jdbc, transactions, access, "{}", mock(ApplicationIconCatalog.class),
-            registrant, new MemberPrincipalDirectory(jdbc), authorization);
+            registrant, new MemberPrincipalDirectory(jdbc), authorization, allPanelsPresent());
         var use = new ApplicationPanelUse("home", "policy-tree-home", "builtin-product-browser",
                 "/applications/app-policy-tree/home", null, Map.of("en", "Home"), null, null, null, null, null, null, false);
         var registration = new ApplicationController.PanelRegistration(

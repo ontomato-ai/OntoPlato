@@ -1,4 +1,6 @@
 import { Request, Response, NextFunction } from "express";
+import { HttpError } from "../../utils/errors";
+import { sendError } from "../../utils/http-error-response";
 import { tApp } from "../../i18n";
 
 interface TokenBucket {
@@ -58,11 +60,7 @@ export function rateLimiter(opts?: {
     bucket.lastRefill = now;
 
     if (bucket.tokens < 1) {
-      res.status(429).json({
-        success: false,
-        error: message,
-        code: "RATE_LIMITED",
-      });
+      sendError(res, new HttpError(429, message, "RATE_LIMITED"), 429);
       return;
     }
 

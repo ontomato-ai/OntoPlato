@@ -56,6 +56,7 @@ export * from "./host/local-draft-store";
 export * from "./host/panel-session-runs";
 
 export {
+  canOpenEntryAddress,
   configurePanelRuntimeHost,
   getPanelRuntimeHost,
   type ApplicationPreviewFrameHostPort,

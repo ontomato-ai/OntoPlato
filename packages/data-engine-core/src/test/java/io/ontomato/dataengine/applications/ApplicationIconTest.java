@@ -35,7 +35,9 @@ class ApplicationIconTest {
         var authorization = EntryAuthorizationFixture.allowEntries();
         var user = mock(User.class);
         when(user.getDomainId()).thenReturn("domain");
-        var catalog = spy(new ApplicationCatalog(db, tx, access, "{}", new ApplicationIconCatalog(new com.fasterxml.jackson.databind.ObjectMapper()), mock(SaTokenIdentityService.class), mock(MemberPrincipalDirectory.class), authorization));
+        var catalog = spy(new ApplicationCatalog(db, tx, access, "{}",
+            new ApplicationIconCatalog(new com.fasterxml.jackson.databind.ObjectMapper()), mock(SaTokenIdentityService.class),
+            mock(MemberPrincipalDirectory.class), authorization, EntryAuthorizationFixture.allPanelsPresent()));
         var app = JSONObject.of("id", "app-example", "domainId", "domain", "releaseId", "release", "icon", "ontology");
         doReturn(app).when(catalog).require("app-example");
 
@@ -58,7 +60,8 @@ class ApplicationIconTest {
         var grants = mock(MemberPrincipalDirectory.class);
         var authorization = new AuthorizationService(subjects, store, null, null, null);
         var catalog = spy(new ApplicationCatalog(mock(JdbcTemplate.class), mock(TransactionTemplate.class),
-            mock(ApplicationAccess.class), "{}", mock(ApplicationIconCatalog.class), mock(SaTokenIdentityService.class), grants, authorization));
+            mock(ApplicationAccess.class), "{}", mock(ApplicationIconCatalog.class), mock(SaTokenIdentityService.class),
+            grants, authorization, EntryAuthorizationFixture.allPanelsPresent()));
         var app = JSONObject.of("id", "app-example", "domainId", "domain", "kind", "hosted",
             "ownerUserId", "author", "coauthorIds", List.of("coauthor"), "groups", List.of(),
             "panelUses", List.of(), "panelSettings", new JSONObject(),

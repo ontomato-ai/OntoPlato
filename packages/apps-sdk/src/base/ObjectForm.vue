@@ -686,7 +686,7 @@ function visibleOwnerErrors(
       }
       if (editedAfter) continue;
     }
-    if (item.code === "required" && !hasSubmittedAttempt.value && !isPathTouched(item.field)) {
+    if ((item.code === "required" || isCreate.value) && !hasSubmittedAttempt.value && !isPathTouched(item.field)) {
       continue;
     }
     entries.push([item.field, item.message]);

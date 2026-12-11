@@ -2,6 +2,7 @@ import { computed, ref, watch } from "vue";
 import {
   mountPanel,
   panelAddress,
+  provideEntryTargets,
   usePanelBack,
   usePanelContext,
   usePanelFormDraft,
@@ -62,6 +63,11 @@ await mountPanel({
   setup() {
     const { instance, navigate, navigateBack, notify, t } = usePanelContext();
     const state = instance.state.values;
+    provideEntryTargets(() => ({
+      "platform:PermissionPolicy": state.value.policyDetailPath,
+      "platform:User": state.value.memberDetailPath,
+      "platform:Role": state.value.detailPath,
+    }));
 
     const selected = computed(() => state.value.selected ?? null);
     const selectedKey = computed(() => selected.value?.primaryKey ?? "");

@@ -118,8 +118,7 @@ public class GovernedProductGraph {
     }
 
     private static boolean visible(StoredRecord row, Kind kind, ObjectVisibilityRange range) {
-        return row.kind() == kind && (range.all() || range.objectIds().contains(row.id())
-                || row.ownerId().equals(range.authorId()));
+        return row.kind() == kind && range != null && range.admits(false, row.id(), row.ownerId());
     }
 
     private static Set<String> targets(List<Reference> edges, TargetKind kind) {

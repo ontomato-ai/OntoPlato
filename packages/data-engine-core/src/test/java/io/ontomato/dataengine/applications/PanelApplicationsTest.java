@@ -47,7 +47,8 @@ class PanelApplicationsTest {
         when(tx.execute(any())).thenAnswer(call -> ((TransactionCallback<?>)call.getArgument(0)).doInTransaction(null));
 
 
-        catalog = spy(new ApplicationCatalog(db, tx, access, "{}", icons, registrant, grants, authorization));
+        catalog = spy(new ApplicationCatalog(db, tx, access, "{}", icons, registrant, grants, authorization,
+            EntryAuthorizationFixture.allPanelsPresent()));
         doReturn(List.of()).when(catalog).all();
     }
     private JSONObject publish(String id, ApplicationController.PanelRegistration registration, User user) {
@@ -240,7 +241,8 @@ class PanelApplicationsTest {
         when(db.query(anyString(), any(RowMapper.class))).thenAnswer(call ->
             List.of(call.getArgument(1, RowMapper.class).mapRow(row, 0)));
 
-        var rows = new ApplicationCatalog(db, tx, access, "{}", icons, registrant, grants, authorization);
+        var rows = new ApplicationCatalog(db, tx, access, "{}", icons, registrant, grants, authorization,
+            EntryAuthorizationFixture.allPanelsPresent());
         assertFalse(rows.all().getFirst().getBooleanValue("includePlatformAgentsInChat"));
     }
 
@@ -688,7 +690,8 @@ class PanelApplicationsTest {
         existing.put("groups", List.of());
         // Viewer can enter ONLY use-alpha, cannot maintain the app.
         var limitedAuth = EntryAuthorizationFixture.entries((actor, entryId) -> "app-panel-a/use-alpha".equals(entryId));
-        var limitedCatalog = spy(new ApplicationCatalog(db, tx, access, "{}", icons, registrant, grants, limitedAuth));
+        var limitedCatalog = spy(new ApplicationCatalog(db, tx, access, "{}", icons, registrant, grants, limitedAuth,
+            EntryAuthorizationFixture.allPanelsPresent()));
         doReturn(List.of(existing)).when(limitedCatalog).loadApplications(true);
         when(access.domainOpenEntryIds("domain")).thenReturn(Set.of("app-panel-a/use-alpha"));
         when(grants.principalNames(any(), anyList())).thenReturn(Map.of());

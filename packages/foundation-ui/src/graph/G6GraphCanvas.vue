@@ -420,9 +420,22 @@ watch(
     }),
 );
 
+function preventBrowserPinchWheel(event: WheelEvent) {
+  if (event.ctrlKey || event.metaKey) event.preventDefault();
+}
+function preventBrowserGesture(event: Event) {
+  event.preventDefault();
+}
+
 let resized: ResizeObserver | undefined;
 onMounted(() => {
-  const { width, height } = frame.value!.getBoundingClientRect();
+  const frameEl = frame.value!;
+  // Prevent browser/page pinch-zoom from swallowing trackpad gestures inside the canvas frame while letting G6 handle wheel zoom.
+  frameEl.addEventListener("wheel", preventBrowserPinchWheel, { passive: false });
+  frameEl.addEventListener("gesturestart", preventBrowserGesture, { passive: false });
+  frameEl.addEventListener("gesturechange", preventBrowserGesture, { passive: false });
+  frameEl.addEventListener("gestureend", preventBrowserGesture, { passive: false });
+  const { width, height } = frameEl.getBoundingClientRect();
   if (width && height) void create(width, height);
   resized = new ResizeObserver(([entry]) => {
     const { width, height } = entry!.contentRect;
@@ -439,9 +452,16 @@ onMounted(() => {
       emit("resized", width, height);
     });
   });
-  resized.observe(frame.value!);
+  resized.observe(frameEl);
 });
 onBeforeUnmount(() => {
+  const frameEl = frame.value;
+  if (frameEl) {
+    frameEl.removeEventListener("wheel", preventBrowserPinchWheel);
+    frameEl.removeEventListener("gesturestart", preventBrowserGesture);
+    frameEl.removeEventListener("gesturechange", preventBrowserGesture);
+    frameEl.removeEventListener("gestureend", preventBrowserGesture);
+  }
   resized?.disconnect();
   graph?.destroy();
   graph = null;

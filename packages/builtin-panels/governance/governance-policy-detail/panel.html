@@ -845,9 +845,9 @@
             {{ t("detail.draftImpact", draftDiff) }}
           </span>
           <template v-if="hasObjectGrants">
-            <a class="policy-header-link" :href="inspectHref" data-action="inspect-access-link">
+            <entry-link class="policy-header-link" :to="inspectAddress" hide-when-unavailable data-action="inspect-access-link">
               {{ t("detail.inspectLink") }}
-            </a>
+            </entry-link>
           </template>
           <sdk-popover
             v-model:visible="moreActionsOpen"
@@ -1602,12 +1602,13 @@
         <object-form-fields :parent="activeClassParent" :exclude="['/rowPermission']"></object-form-fields>
         <div class="policy-row-heading">
           <h3>{{ t("detail.modeRow") }}</h3>
-          <a
-            v-if="userAttributesHref"
+          <entry-link
+            v-if="userAttributesAddress"
             class="policy-header-link"
-            :href="userAttributesHref"
+            :to="userAttributesAddress"
+            hide-when-unavailable
             data-action="define-derived-attributes-link"
-          >{{ t("detail.defineDerivedAttributes") }}</a>
+          >{{ t("detail.defineDerivedAttributes") }}</entry-link>
         </div>
         <object-form-fields :parent="activeClassParent" :exclude="['/fieldPermissions']"></object-form-fields>
       </div>
@@ -1649,9 +1650,13 @@
       @update:model-value="usageOpen = $event"
     >
       <div v-if="usageRoles.length > 0" class="policy-check-list">
-        <a v-for="role in usageRoles" :key="role.id" class="policy-role-link" :href="roleDetailHref(role.id)">
-          {{ role.name }}
-        </a>
+        <entry-link
+          v-for="role in usageRoles"
+          :key="role.id"
+          class="policy-role-link"
+          :to="roleDetailAddress(role.id)"
+          :label="role.name"
+        ></entry-link>
       </div>
       <sdk-empty v-else :description="t('detail.noUsageRoles')"></sdk-empty>
     </sdk-dialog>

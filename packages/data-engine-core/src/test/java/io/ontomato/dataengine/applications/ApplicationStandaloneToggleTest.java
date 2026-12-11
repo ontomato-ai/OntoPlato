@@ -107,7 +107,8 @@ class ApplicationStandaloneToggleTest {
         var access = mock(ApplicationAccess.class);
         var authorization = EntryAuthorizationFixture.allowEntries();
         var grants = mock(MemberPrincipalDirectory.class);
-        var catalog = spy(new ApplicationCatalog(db, transactions, access, "{}", mock(ApplicationIconCatalog.class), mock(SaTokenIdentityService.class), grants, authorization));
+        var catalog = spy(new ApplicationCatalog(db, transactions, access, "{}", mock(ApplicationIconCatalog.class),
+            mock(SaTokenIdentityService.class), grants, authorization, EntryAuthorizationFixture.allPanelsPresent()));
 
         var user = mock(User.class);
         when(user.getId()).thenReturn("u-1");
@@ -155,7 +156,8 @@ class ApplicationStandaloneToggleTest {
         }).when(transactions).executeWithoutResult(any());
         var access = mock(ApplicationAccess.class);
         var authorization = EntryAuthorizationFixture.allowEntries();
-        var catalog = spy(new ApplicationCatalog(db, transactions, access, "{}", mock(ApplicationIconCatalog.class), mock(SaTokenIdentityService.class), mock(MemberPrincipalDirectory.class), authorization));
+        var catalog = spy(new ApplicationCatalog(db, transactions, access, "{}", mock(ApplicationIconCatalog.class),
+            mock(SaTokenIdentityService.class), mock(MemberPrincipalDirectory.class), authorization, EntryAuthorizationFixture.allPanelsPresent()));
 
         var existingSettings = JSONObject.of(
             "id", "settings",
