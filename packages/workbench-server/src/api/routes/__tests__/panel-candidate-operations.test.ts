@@ -254,7 +254,7 @@ async function transport(input: Parameters<typeof fetch>[0], init?: globalThis.R
               modelSelection: agent.model_selection, skills: agent.skills, classNames: agent.class_names,
               enabledMcpServiceIds: agent.enabled_mcp_service_ids, delegationTargets: null,
               sortOrder: agent.sort_order, applicationId: agent.application_id,
-              executionUserId: agent.execution_user_id, modelReferenceMigrated: true,
+              executionUserId: agent.execution_user_id,
             },
           });
         }

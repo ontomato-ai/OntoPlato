@@ -352,37 +352,6 @@ public class GovernedProductStorageService {
                 && (!input.allDomains() || Objects.equals(source.domainId(), input.domainId()));
     }
 
-    public MigrationResult migrate(MigrationInput input) {
-        return transactions.execute(tx -> {
-            var domains = input.items().stream().map(MigrationItem::domainId).distinct().sorted().toList();
-            if (domains.isEmpty()) return new MigrationResult(0, 0, List.of());
-            var existing = store.existingDomains(domains);
-            domains.stream().filter(existing::contains).forEach(store::lockDomain);
-            int inserted = 0;
-            int skipped = 0;
-            var missing = new ArrayList<Key>();
-            for (var item : input.items()) {
-                var key = new Key(item.domainId(), item.kind(), item.id());
-                if (!existing.contains(key.domainId())) {
-                    missing.add(key);
-                    continue;
-                }
-                requireCustomId(key);
-                if (key.kind().sharedIdSpace() && store.sharedIdTaken(key) && !store.exists(key))
-                    throw idConflict(key);
-                int count = store.insert(key, item.ownerId(), item.name(), item.status() == null ? "ACTIVE" : item.status(), item.revision(),
-                        item.definition().toString(), item.createdAt(), item.updatedAt(), true);
-                if (count == 1) {
-                    store.insertReferences(key, item.references());
-                    inserted++;
-                } else {
-                    skipped++;
-                }
-            }
-            return new MigrationResult(inserted, skipped, missing);
-        });
-    }
-
     static boolean sharedPublication(FirstPublication publication) {
         return publication != null && !"private".equals(publication.access());
     }

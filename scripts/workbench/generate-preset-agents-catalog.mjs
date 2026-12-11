@@ -56,7 +56,6 @@ export async function generatePresetAgentsCatalog(repoRoot = REPO_ROOT) {
       sortOrder: index,
       applicationId: preset.applicationId,
       executionUserId: null,
-      modelReferenceMigrated: true,
     };
 
     return {

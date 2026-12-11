@@ -39,7 +39,7 @@ class PresetAgentInitializerTest {
         when(store.presetAgents("domain", List.of("analysis", "regular"))).thenReturn(List.of(existing));
         when(store.updatePresetPlacement(existing.key(), 1, "agents")).thenReturn(1);
 
-        assertEquals(new InitializePresetAgentsResult(1, 1, 1), initializer.initializeDomain("domain"));
+        assertEquals(new PresetAgentInitializer.Result(1, 1), initializer.initializeDomain("domain"));
 
         var key = ArgumentCaptor.forClass(Key.class);
         var order = inOrder(store, policies, manager);
@@ -57,17 +57,15 @@ class PresetAgentInitializerTest {
     }
 
     @Test
-    void defaultsToAllDomainsAndDoesNotGrantExistingPresetsAgain() {
+    void doesNotGrantExistingPresetsAgain() {
         var existing = existing();
         when(catalog.presets()).thenReturn(List.of(
                 new PresetAgentCatalog.Preset("analysis", "Analyst", 1, "agents", existing.definition(), List.of())));
-        when(store.domainIds()).thenReturn(List.of("domain", "another"));
-        when(store.presetAgents(anyString(), eq(List.of("analysis")))).thenAnswer(call -> List.of(
-                new StoredRecord(call.getArgument(0), Kind.AGENT, "installed", null, "Edited", "ACTIVE", 4, "100",
+        when(store.presetAgents("domain", List.of("analysis"))).thenReturn(List.of(
+                new StoredRecord("domain", Kind.AGENT, "installed", null, "Edited", "ACTIVE", 4, "100",
                         "", "", existing.definition(), List.of())));
-        assertEquals(new InitializePresetAgentsResult(2, 0, 0), initializer.initializeDomains(List.of()));
+        assertEquals(new PresetAgentInitializer.Result(0, 0), initializer.initializeDomain("domain"));
         verify(store).lockDomain("domain");
-        verify(store).lockDomain("another");
         verifyNoInteractions(policies);
     }
 

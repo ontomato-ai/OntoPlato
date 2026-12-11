@@ -25,7 +25,9 @@ public class PresetAgentInitializer {
         this.presetPolicies = presetPolicies;
     }
 
-    public InitializePresetAgentsResult initializeDomain(String domainId) {
+    public record Result(int insertedCount, int updatedCount) {}
+
+    public Result initializeDomain(String domainId) {
         return transactions.execute(tx -> {
             store.lockDomain(domainId);
             var presets = catalog.presets();
@@ -48,19 +50,7 @@ public class PresetAgentInitializer {
                 }
             }
             if (!insertedIds.isEmpty()) presetPolicies.initialize(domainId, insertedIds);
-            return new InitializePresetAgentsResult(1, insertedIds.size(), updated);
+            return new Result(insertedIds.size(), updated);
         });
-    }
-
-    public InitializePresetAgentsResult initializeDomains(List<String> domainIds) {
-        var domains = domainIds == null || domainIds.isEmpty() ? store.domainIds() : domainIds.stream().distinct().toList();
-        int inserted = 0;
-        int updated = 0;
-        for (var id : domains) {
-            var result = initializeDomain(id);
-            inserted += result.insertedCount();
-            updated += result.updatedCount();
-        }
-        return new InitializePresetAgentsResult(domains.size(), inserted, updated);
     }
 }

@@ -4,9 +4,7 @@ import {
   productStorageDeleteResponseSchema,
   productStorageErrorCodeSchema,
   productStorageGetResponseSchema,
-  productStorageInitializePresetAgentsResponseSchema,
   productStorageListResponseSchema,
-  productStorageMigrateResponseSchema,
   productStorageObjectInUseErrorSchema,
   productStorageProductGraphResponseSchema,
   productStorageRevisionsResponseSchema,
@@ -18,13 +16,9 @@ import {
   type ProductStorageDeleteRequest,
   type ProductStorageDeleteResponse,
   type ProductStorageFirstPublication,
-  type ProductStorageInitializePresetAgentsRequest,
-  type ProductStorageInitializePresetAgentsResponse,
   type ProductStorageKnownRevision,
   type ProductStorageListRequest,
   type ProductStorageListResponse,
-  type ProductStorageMigrateRequest,
-  type ProductStorageMigrateResponse,
   type ProductStorageObjectInUseError,
   type ProductStorageProductGraphRequest,
   type ProductStorageProductGraphResponse,
@@ -373,27 +367,11 @@ export async function readStoredProductUsedBy(
   return productStorageUsedByResponseSchema.parse(raw);
 }
 
-/** 8. POST /internal/product-storage/migrate */
-export async function migrateStoredProducts(
-  request: ProductStorageMigrateRequest,
-): Promise<ProductStorageMigrateResponse> {
-  const raw = await postStorage("migrate", JAVA_PRODUCT_STORAGE_PATHS.migrate, request);
-  return productStorageMigrateResponseSchema.parse(raw);
-}
-
-/** 9. POST /internal/product-storage/product-graph */
+/** 8. POST /internal/product-storage/product-graph */
 export async function readStoredProductGraph(
   request: ProductStorageProductGraphRequest,
   credentials: AssistantCredentials,
 ): Promise<ProductStorageProductGraphResponse> {
   const raw = await postStorage("product-graph", JAVA_PRODUCT_STORAGE_PATHS.productGraph, request, credentials);
   return productStorageProductGraphResponseSchema.parse(raw);
-}
-
-/** 10. POST /internal/product-storage/initialize-preset-agents */
-export async function initializeStoredPresetAgents(
-  request: ProductStorageInitializePresetAgentsRequest = {},
-): Promise<ProductStorageInitializePresetAgentsResponse> {
-  const raw = await postStorage("initialize-preset-agents", JAVA_PRODUCT_STORAGE_PATHS.initializePresetAgents, request);
-  return productStorageInitializePresetAgentsResponseSchema.parse(raw);
 }

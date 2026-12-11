@@ -84,7 +84,6 @@ export interface StoredAgentDefinition {
   sortOrder: number;
   applicationId: string;
   executionUserId: string | null;
-  modelReferenceMigrated: boolean;
 }
 
 export interface AgentRow {
@@ -107,7 +106,6 @@ export interface AgentRow {
   delegation_targets?: AssistantAgentDefinition["delegationTargets"] | null;
   sort_order: number;
   application_id: string;
-  model_reference_migrated?: boolean;
 }
 
 export function agentRowFromStoredRecord(record: StoredProductRecord): AgentRow {
@@ -132,7 +130,6 @@ export function agentRowFromStoredRecord(record: StoredProductRecord): AgentRow 
     sort_order: def.sortOrder ?? 0,
     application_id: def.applicationId ?? "agents",
     execution_user_id: def.executionUserId ?? null,
-    model_reference_migrated: def.modelReferenceMigrated ?? true,
   };
 }
 
@@ -153,7 +150,6 @@ export function storedAgentDefinitionFromRow(row: AgentRow): StoredAgentDefiniti
     sortOrder: row.sort_order,
     applicationId: row.application_id,
     executionUserId: row.execution_user_id,
-    modelReferenceMigrated: row.model_reference_migrated ?? true,
   };
 }
 

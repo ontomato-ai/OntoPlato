@@ -5,7 +5,6 @@ import { stringify as stringifyYaml } from "yaml";
 import { v5 as uuidv5 } from "uuid";
 import { z } from "zod";
 import {
-  SKILL_PACKAGE_MAX_BYTES,
   platformSkillRef,
   runtimeSkillKey,
   runtimeSkillRefSchema,
@@ -17,30 +16,31 @@ import {
 import { assistantAgentDefinitionSchema } from "@ontomato/contracts/assistant-chat";
 import { runtimeRelativePathSchema } from "@ontomato/contracts/agent-runtime-values";
 import type { ModelSelection } from "@ontomato/contracts/model-settings";
+import {
+  extractAgentReferenceEdges,
+  type ProductReferenceEdge,
+} from "@ontomato/contracts/product-reference-edges";
+import {
+  DOMAIN_SKILL_MAX_PACKAGE_BYTES,
+  domainSkillDefinitionSchema,
+} from "@ontomato/contracts/skills";
 import { defaultAssistantSkills } from "../config/assistant-defaults";
 import { promptSources, skillsRootForLocale } from "../content/layout";
 import { SkillScanner } from "../core/skills/discovery/scanner";
-import { parseSkillMarkdown, parseSkillMarkdownFrontmatter } from "../core/skills/manifest";
-import { parseSkillPackage, readSkillPackage } from "../core/skills/package";
+import {
+  extractSkillHeading,
+  ONTOPLATO_SKILL_CONFIG_FILE,
+  parseOntoplatoConfig,
+  parseSkillMarkdown,
+  parseSkillMarkdownFrontmatter,
+} from "../core/skills/manifest";
+import { decodeSkillPackageText, parseSkillPackage } from "../core/skills/package";
 import { resolveLocale } from "../i18n";
-import { qualifiedTable as table } from "../infrastructure/postgres";
 import type { QueryableClient } from "../infrastructure/postgres-migrations/helpers";
-import {
-  ensureAssistantSchema,
-  ensureLegacyAssistantAgentsSchemaForOfflineUpgrade,
-} from "../infrastructure/postgres-migrations/20261028-assistant/schema";
-import { ensureAssistantDefaultPromptSchema } from "../infrastructure/postgres-migrations/20261105-assistant-default-prompts/schema";
-import {
-  REPORT_PPT_SKILL_NAME,
-  REPORT_PPT_SKILL_VERSION,
-} from "../infrastructure/postgres-migrations/20261112-report-ppt-skill/migration";
-import {
-  RETIRED_STATES_FILE,
-  SKILL_ENABLE_RETIREMENT_NAME,
-  SKILL_ENABLE_RETIREMENT_VERSION,
-} from "../infrastructure/postgres-migrations/20261112-skill-enable-retirement/migration";
-import { ensureAgentExecutionSchema } from "../infrastructure/postgres-migrations/20261117-agent-execution/schema";
 import { presetAgents } from "../services/assistant/preset-definitions";
+import type { StoredAgentDefinition } from "../services/assistant/store";
+
+const RETIRED_STATES_FILE = "skill-states.json";
 
 // Deterministic DNS namespace UUID used only when a legacy non-UUID agent ID must be converted.
 const LEGACY_AGENT_UUID_NAMESPACE = "6ba7b810-9dad-11d1-80b4-00c04fd430c8";
@@ -264,6 +264,11 @@ const legacyAnalysisAgentSchema = z.object({
   dimensions: z.array(legacyAnalysisDimensionSchema).optional(),
 });
 
+const existingAgentEntrySchema = z.object({
+  id: z.string().min(1),
+  kind: z.string().min(1),
+});
+
 export const offlineAgentsAndSkillsInputSchema = z.object({
   domains: z.array(z.string().min(1)),
   domainSkillsRoot: z.string().min(1),
@@ -275,6 +280,8 @@ export const offlineAgentsAndSkillsInputSchema = z.object({
   ontologyRules: z.record(z.unknown()).default({}),
   legacyAgents: z.array(legacyAnalysisAgentSchema).default([]),
   qaSortOrders: z.record(z.number().int()).default({}),
+  existingAgents: z.record(z.array(existingAgentEntrySchema)).default({}),
+  existingSkills: z.record(z.array(z.string().min(1))).default({}),
 });
 
 export type OfflineAgentsAndSkillsInput = z.input<typeof offlineAgentsAndSkillsInputSchema>;
@@ -332,13 +339,24 @@ export interface QaSortOrderNotice {
   sortOrder: number;
 }
 
+export interface OfflineStorageItem {
+  domainId: string;
+  kind: "AGENT" | "SKILL";
+  id: string;
+  ownerId: null;
+  name: string;
+  status: "ACTIVE" | "DISABLED";
+  definition: Record<string, unknown>;
+  references: ProductReferenceEdge[];
+}
+
 export interface OfflineAgentsAndSkillsResult {
   skills: SkillMigrationResult[];
   agents: AgentMigrationResult[];
   presetAgents: PresetAgentMigrationResult[];
   identities: IdentityRecord[];
   qaSortOrderNotices: QaSortOrderNotice[];
-  retiredMigrationsRecorded: string[];
+  storageItems: OfflineStorageItem[];
 }
 
 interface DomainSkillEnablement {
@@ -468,7 +486,7 @@ function parseLegacySkillStates(domainDir: string): DomainSkillEnablement {
   return result;
 }
 
-function removeIfSymlinkOrCollectPackages(
+function collectPackagesAndReportSymlinks(
   domainDir: string,
   domainId: string | null,
   domainDirName: string,
@@ -484,7 +502,6 @@ function removeIfSymlinkOrCollectPackages(
       const relativePath = path.posix.join(domainDirName, path.relative(domainDir, fullPath).split(path.sep).join("/"));
       const stat = fs.lstatSync(fullPath);
       if (stat.isSymbolicLink()) {
-        fs.rmSync(fullPath, { force: true });
         skillResults.push({
           domainId,
           skillId: entry.name,
@@ -492,7 +509,7 @@ function removeIfSymlinkOrCollectPackages(
           status: "skipped",
           targetRelativePath: null,
           reasonCode: "symlink-removed",
-          detail: "Symbolic links are disallowed by the 5.0 skill scanner; removed from active scan tree after archive",
+          detail: "Symbolic links are disallowed by 5.0 domain skill storage; archived and skipped",
         });
         continue;
       }
@@ -615,34 +632,47 @@ function inspectLegacySkillPackage(
 function collectPackageFiles(
   packageDir: string,
   rewrittenSkillMd: string,
-): { ok: true; files: { path: string; content: string }[] } | { ok: false; reason: string } {
+): { ok: true; files: { path: string; content: string }[] } | { ok: false; reasonCode: "invalid-package-files" | "package-too-large"; reason: string } {
   const skillMdBytes = Buffer.from(rewrittenSkillMd, "utf8");
+  let totalBytes = skillMdBytes.byteLength;
+  if (totalBytes > DOMAIN_SKILL_MAX_PACKAGE_BYTES) {
+    return {
+      ok: false,
+      reasonCode: "package-too-large",
+      reason: `Domain skill package exceeds maximum size of ${DOMAIN_SKILL_MAX_PACKAGE_BYTES} bytes`,
+    };
+  }
   const files: { path: string; content: string }[] = [
     { path: "SKILL.md", content: skillMdBytes.toString("base64") },
   ];
   const seen = new Set<string>(["SKILL.md"]);
-  let totalBytes = skillMdBytes.byteLength;
 
-  const walk = (currentDir: string, prefix = ""): string | null => {
+  const walk = (
+    currentDir: string,
+    prefix = "",
+  ): { reasonCode: "invalid-package-files" | "package-too-large"; reason: string } | null => {
     for (const entry of fs.readdirSync(currentDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       const fullPath = path.join(currentDir, entry.name);
       const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
       const stat = fs.lstatSync(fullPath);
-      if (stat.isSymbolicLink()) return `Package contains symbolic link: ${relative}`;
+      if (stat.isSymbolicLink()) return { reasonCode: "invalid-package-files", reason: `Package contains symbolic link: ${relative}` };
       if (stat.isDirectory()) {
         const err = walk(fullPath, relative);
         if (err) return err;
         continue;
       }
-      if (!stat.isFile()) return `Package contains non-regular file: ${relative}`;
+      if (!stat.isFile()) return { reasonCode: "invalid-package-files", reason: `Package contains non-regular file: ${relative}` };
       if (relative === "SKILL.md" || relative === "manifest.json") continue;
       const normalized = runtimeRelativePathSchema.safeParse(relative);
-      if (!normalized.success) return `Invalid relative path for 5.0 package: ${relative}`;
-      if (seen.has(normalized.data)) return `Duplicate relative path in package: ${normalized.data}`;
+      if (!normalized.success) return { reasonCode: "invalid-package-files", reason: `Invalid relative path for 5.0 package: ${relative}` };
+      if (seen.has(normalized.data)) return { reasonCode: "invalid-package-files", reason: `Duplicate relative path in package: ${normalized.data}` };
       const raw = fs.readFileSync(fullPath);
       totalBytes += raw.byteLength;
-      if (totalBytes > SKILL_PACKAGE_MAX_BYTES) {
-        return `Skill package exceeds maximum size of ${SKILL_PACKAGE_MAX_BYTES} bytes`;
+      if (totalBytes > DOMAIN_SKILL_MAX_PACKAGE_BYTES) {
+        return {
+          reasonCode: "package-too-large",
+          reason: `Domain skill package exceeds maximum size of ${DOMAIN_SKILL_MAX_PACKAGE_BYTES} bytes`,
+        };
       }
       seen.add(normalized.data);
       files.push({ path: normalized.data, content: raw.toString("base64") });
@@ -651,7 +681,7 @@ function collectPackageFiles(
   };
 
   const error = walk(packageDir);
-  if (error) return { ok: false, reason: error };
+  if (error) return { ok: false, ...error };
   return { ok: true, files };
 }
 
@@ -669,40 +699,105 @@ function renderStandardSkillMarkdown(info: ParsedLegacySkillInfo): string {
   return `---\n${yamlText}\n---\n${body}`;
 }
 
-function removeEmptyLegacyDirs(domainDir: string): void {
-  const cleanDir = (dir: string) => {
-    if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) return;
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (entry.isDirectory()) cleanDir(path.join(dir, entry.name));
-    }
-    if (fs.readdirSync(dir).length === 0) fs.rmdirSync(dir);
-  };
-  for (const legacyDir of ["knowledge", "executable", ".trash"]) {
-    const full = path.join(domainDir, legacyDir);
-    if (legacyDir === ".trash") {
-      fs.rmSync(full, { recursive: true, force: true });
-    } else {
-      cleanDir(full);
+function validateAndBuildSkillStorageItem(
+  domainId: string,
+  skillName: string,
+  packageDir: string,
+  rewrittenSkillMd: string,
+): { ok: true; item: OfflineStorageItem } | { ok: false; reasonCode: string; detail: string } {
+  const collected = collectPackageFiles(packageDir, rewrittenSkillMd);
+  if (!collected.ok) {
+    return { ok: false, reasonCode: collected.reasonCode, detail: collected.reason };
+  }
+  collected.files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+
+  const validatedDef = domainSkillDefinitionSchema.safeParse({ files: collected.files });
+  if (!validatedDef.success) {
+    return {
+      ok: false,
+      reasonCode: "schema-validation-failed",
+      detail: validatedDef.error.issues[0]?.message ?? "Invalid domain skill definition",
+    };
+  }
+
+  const configFile = validatedDef.data.files.find((file) => file.path === ONTOPLATO_SKILL_CONFIG_FILE);
+  if (configFile) {
+    try {
+      const config = parseOntoplatoConfig(decodeSkillPackageText(configFile.content, ONTOPLATO_SKILL_CONFIG_FILE));
+      if (config.selectionScope === "system-only") {
+        return {
+          ok: false,
+          reasonCode: "system-only-forbidden",
+          detail: "Domain skill packages cannot declare selectionScope: system-only",
+        };
+      }
+    } catch (error) {
+      return {
+        ok: false,
+        reasonCode: "invalid-skill-config",
+        detail: `Invalid ${ONTOPLATO_SKILL_CONFIG_FILE}: ${String(error)}`,
+      };
     }
   }
+
+  const skillRef: RuntimeSkillRef = { namespace: { kind: "domain", domainId }, name: skillName };
+  try {
+    parseSkillPackage(validatedDef.data.files, skillRef);
+  } catch (error) {
+    return {
+      ok: false,
+      reasonCode: "schema-validation-failed",
+      detail: `Failed 5.0 package validation: ${String(error)}`,
+    };
+  }
+
+  const parsedMd = parseSkillMarkdown(rewrittenSkillMd);
+  if (!parsedMd || parsedMd.manifest.name !== skillName) {
+    return {
+      ok: false,
+      reasonCode: "schema-validation-failed",
+      detail: `SKILL.md frontmatter name does not match '${skillName}'`,
+    };
+  }
+
+  return {
+    ok: true,
+    item: {
+      domainId,
+      kind: "SKILL",
+      id: skillName,
+      ownerId: null,
+      name: extractSkillHeading(parsedMd.content) ?? skillName,
+      status: "ACTIVE",
+      definition: { files: validatedDef.data.files },
+      references: [],
+    },
+  };
 }
 
-async function migrateCustomerSkillsPhase(
+function migrateCustomerSkillsPhase(
   input: ParsedOfflineAgentsAndSkillsInput,
   reservedNames: Set<string>,
   identities: IdentityRecord[],
   identityKeys: Set<string>,
-): Promise<{
+): {
   results: SkillMigrationResult[];
   enablements: Map<string, DomainSkillEnablement>;
   convertedDomainSkills: Map<string, Set<string>>;
-  touchedDomainDirs: string[];
-}> {
+  storageItems: OfflineStorageItem[];
+} {
   const results: SkillMigrationResult[] = [];
   const enablements = new Map<string, DomainSkillEnablement>();
   const convertedDomainSkills = new Map<string, Set<string>>();
-  const touchedDomainDirs: string[] = [];
+  const storageItems: OfflineStorageItem[] = [];
   const validDomainSet = new Set(input.domains);
+  const existingSkillsByDomain = new Map<string, Set<string>>();
+
+  for (const [domainId, skillNames] of Object.entries(input.existingSkills)) {
+    const existingSet = new Set(skillNames);
+    existingSkillsByDomain.set(domainId, existingSet);
+    convertedDomainSkills.set(domainId, new Set(existingSet));
+  }
 
   const recordSkillIdentity = (domainId: string | null, oldName: string, targetName: string | null) => {
     const key = JSON.stringify(["skill", domainId, oldName]);
@@ -715,7 +810,7 @@ async function migrateCustomerSkillsPhase(
   };
 
   if (!fs.existsSync(input.domainSkillsRoot)) {
-    return { results, enablements, convertedDomainSkills, touchedDomainDirs };
+    return { results, enablements, convertedDomainSkills, storageItems };
   }
 
   const rootEntries = fs.readdirSync(input.domainSkillsRoot, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
@@ -725,7 +820,6 @@ async function migrateCustomerSkillsPhase(
     const domainDir = path.join(input.domainSkillsRoot, entry.name);
     const stat = fs.lstatSync(domainDir);
     if (stat.isSymbolicLink()) {
-      fs.rmSync(domainDir, { force: true });
       results.push({
         domainId: null,
         skillId: entry.name,
@@ -733,7 +827,7 @@ async function migrateCustomerSkillsPhase(
         status: "skipped",
         targetRelativePath: null,
         reasonCode: "symlink-removed",
-        detail: "Symbolic link under domain-skills root removed after archive",
+        detail: "Symbolic link under domain-skills root archived and skipped",
       });
       continue;
     }
@@ -743,12 +837,11 @@ async function migrateCustomerSkillsPhase(
     const domainId = decodedDomain && decodedDomain.trim() ? decodedDomain.trim() : null;
     const enablement = parseLegacySkillStates(domainDir);
     if (domainId) enablements.set(domainId, enablement);
-    touchedDomainDirs.push(domainDir);
 
-    const discovered = removeIfSymlinkOrCollectPackages(domainDir, domainId, entry.name, results);
+    const discovered = collectPackagesAndReportSymlinks(domainDir, domainId, entry.name, results);
     const inspected = discovered.map((pkg) => ({ pkg, parsed: inspectLegacySkillPackage(pkg) }));
 
-    // Capture manifest defaultEnabled for every discovered package before any disk changes.
+    // Capture manifest defaultEnabled for every discovered package.
     for (const item of inspected) {
       if (item.parsed.ok && item.parsed.info.defaultEnabled !== undefined) {
         enablement.packageDefaultEnabled.set(item.parsed.info.name, item.parsed.info.defaultEnabled);
@@ -763,13 +856,13 @@ async function migrateCustomerSkillsPhase(
       byName.set(nameKey, bucket);
     }
 
-    const domainConverted = new Set<string>();
+    const domainConverted = domainId ? (convertedDomainSkills.get(domainId) ?? new Set<string>()) : new Set<string>();
     if (domainId) convertedDomainSkills.set(domainId, domainConverted);
+    const domainExistingSkills = domainId ? (existingSkillsByDomain.get(domainId) ?? new Set<string>()) : new Set<string>();
 
     for (const [nameKey, bucket] of byName.entries()) {
       if (!domainId || !validDomainSet.has(domainId)) {
         for (const item of bucket) {
-          fs.rmSync(item.pkg.directory, { recursive: true, force: true });
           results.push({
             domainId,
             skillId: nameKey,
@@ -777,50 +870,53 @@ async function migrateCustomerSkillsPhase(
             status: "skipped",
             targetRelativePath: null,
             reasonCode: "unknown-domain",
-            detail: "Domain does not exist; archived and removed from active scan tree",
+            detail: "Domain does not exist; archived and skipped",
           });
         }
         recordSkillIdentity(domainId, nameKey, null);
         continue;
       }
 
-      // Preserve an existing valid flat 5.0 package without overwriting (idempotency).
+      // Preserve an existing valid flat 5.0 package and stage it into Java unified storage.
       const existingTopLevel = bucket.find(
         (item) => item.pkg.isTopLevel && item.parsed.ok && item.parsed.info.alreadyStandardV5 && item.pkg.dirName === item.parsed.info.name,
       );
-      if (existingTopLevel && existingTopLevel.parsed.ok) {
-        let topLevelValid = true;
-        try {
-          await readSkillPackage(existingTopLevel.pkg.directory, {
-            namespace: { kind: "domain", domainId },
-            name: existingTopLevel.parsed.info.name,
-          });
-        } catch {
-          topLevelValid = false;
-        }
-        if (topLevelValid) {
-          domainConverted.add(existingTopLevel.parsed.info.name);
+      if (existingTopLevel && existingTopLevel.parsed.ok
+          && !reservedNames.has(existingTopLevel.parsed.info.name)
+          && !LEGACY_PPT_SKILLS.has(existingTopLevel.parsed.info.name)) {
+        const skillName = existingTopLevel.parsed.info.name;
+        const built = validateAndBuildSkillStorageItem(
+          domainId,
+          skillName,
+          existingTopLevel.pkg.directory,
+          fs.readFileSync(existingTopLevel.pkg.skillMdPath!, "utf8"),
+        );
+        if (built.ok) {
+          domainConverted.add(skillName);
+          if (!domainExistingSkills.has(skillName)) {
+            storageItems.push(built.item);
+            domainExistingSkills.add(skillName);
+          }
           results.push({
             domainId,
-            skillId: existingTopLevel.parsed.info.name,
+            skillId: skillName,
             sourceRelativePath: existingTopLevel.pkg.relativePath,
             status: "preserved",
-            targetRelativePath: path.posix.join(entry.name, existingTopLevel.parsed.info.name),
+            targetRelativePath: null,
             reasonCode: "already-standard",
-            detail: "Existing valid 5.0 standard skill package preserved",
+            detail: "Existing valid 5.0 standard skill package preserved into unified storage",
           });
-          recordSkillIdentity(domainId, existingTopLevel.parsed.info.name, existingTopLevel.parsed.info.name);
+          recordSkillIdentity(domainId, skillName, skillName);
           for (const extra of bucket) {
             if (extra === existingTopLevel) continue;
-            fs.rmSync(extra.pkg.directory, { recursive: true, force: true });
             results.push({
               domainId,
-              skillId: existingTopLevel.parsed.info.name,
+              skillId: skillName,
               sourceRelativePath: extra.pkg.relativePath,
               status: "skipped",
               targetRelativePath: null,
               reasonCode: "duplicate-legacy-removed",
-              detail: "Nested legacy copy removed because valid 5.0 flat package already exists",
+              detail: "Nested legacy copy skipped because valid 5.0 flat package already exists",
             });
           }
           continue;
@@ -830,7 +926,6 @@ async function migrateCustomerSkillsPhase(
       // Duplicate legacy packages in the same domain: never guess.
       if (bucket.length > 1) {
         for (const item of bucket) {
-          fs.rmSync(item.pkg.directory, { recursive: true, force: true });
           results.push({
             domainId,
             skillId: nameKey,
@@ -838,7 +933,7 @@ async function migrateCustomerSkillsPhase(
             status: "skipped",
             targetRelativePath: null,
             reasonCode: "duplicate-skill-name",
-            detail: "Duplicate skill name in the same domain; archived and removed from active scan tree",
+            detail: "Duplicate skill name in the same domain; archived and skipped",
           });
         }
         recordSkillIdentity(domainId, nameKey, null);
@@ -847,7 +942,6 @@ async function migrateCustomerSkillsPhase(
 
       const [item] = bucket;
       if (!item.parsed.ok) {
-        fs.rmSync(item.pkg.directory, { recursive: true, force: true });
         results.push({
           domainId,
           skillId: nameKey,
@@ -864,7 +958,6 @@ async function migrateCustomerSkillsPhase(
       const { info } = item.parsed;
 
       if (reservedNames.has(info.name) || LEGACY_PPT_SKILLS.has(info.name)) {
-        fs.rmSync(item.pkg.directory, { recursive: true, force: true });
         results.push({
           domainId,
           skillId: info.name,
@@ -872,14 +965,13 @@ async function migrateCustomerSkillsPhase(
           status: "superseded",
           targetRelativePath: null,
           reasonCode: "builtin-skill-superseded",
-          detail: "Superseded by 5.0 built-in/public skill; legacy domain copy archived and removed",
+          detail: "Superseded by 5.0 built-in/public skill; legacy domain copy archived and skipped",
         });
         continue;
       }
 
       // Executable customer skills are never auto-wrapped (#608 Q2(a)).
       if (info.type === "executable") {
-        fs.rmSync(item.pkg.directory, { recursive: true, force: true });
         results.push({
           domainId,
           skillId: info.name,
@@ -887,14 +979,13 @@ async function migrateCustomerSkillsPhase(
           status: "skipped",
           targetRelativePath: null,
           reasonCode: "executable-not-auto-migrated",
-          detail: "Legacy in-process executable skill cannot be mechanically wrapped for the 5.0 sandbox CLI; archived and removed",
+          detail: "Legacy in-process executable skill cannot be mechanically wrapped for the 5.0 sandbox CLI; archived and skipped",
         });
         recordSkillIdentity(domainId, info.name, null);
         continue;
       }
 
       if (info.type !== "knowledge" && info.type !== "standard-v5") {
-        fs.rmSync(item.pkg.directory, { recursive: true, force: true });
         results.push({
           domainId,
           skillId: info.name,
@@ -902,14 +993,13 @@ async function migrateCustomerSkillsPhase(
           status: "skipped",
           targetRelativePath: null,
           reasonCode: "unsupported-skill-type",
-          detail: "Unrecognized legacy skill type; archived and removed",
+          detail: "Unrecognized legacy skill type; archived and skipped",
         });
         recordSkillIdentity(domainId, info.name, null);
         continue;
       }
 
       if (!runtimeSkillRefSchema.shape.name.safeParse(info.name).success) {
-        fs.rmSync(item.pkg.directory, { recursive: true, force: true });
         results.push({
           domainId,
           skillId: info.name,
@@ -924,7 +1014,6 @@ async function migrateCustomerSkillsPhase(
       }
 
       if (!info.description || info.description.length > 1024) {
-        fs.rmSync(item.pkg.directory, { recursive: true, force: true });
         results.push({
           domainId,
           skillId: info.name,
@@ -941,82 +1030,50 @@ async function migrateCustomerSkillsPhase(
       const rewrittenSkillMd = info.alreadyStandardV5
         ? fs.readFileSync(item.pkg.skillMdPath!, "utf8")
         : renderStandardSkillMarkdown(info);
-      const collected = collectPackageFiles(item.pkg.directory, rewrittenSkillMd);
-      if (!collected.ok) {
-        fs.rmSync(item.pkg.directory, { recursive: true, force: true });
+      const built = validateAndBuildSkillStorageItem(domainId, info.name, item.pkg.directory, rewrittenSkillMd);
+      if (!built.ok) {
         results.push({
           domainId,
           skillId: info.name,
           sourceRelativePath: item.pkg.relativePath,
           status: "skipped",
           targetRelativePath: null,
-          reasonCode: "invalid-package-files",
-          detail: collected.reason,
+          reasonCode: built.reasonCode,
+          detail: built.detail,
         });
         recordSkillIdentity(domainId, info.name, null);
         continue;
-      }
-
-      const skillRef: RuntimeSkillRef = { namespace: { kind: "domain", domainId }, name: info.name };
-      try {
-        parseSkillPackage(collected.files, skillRef);
-      } catch (error) {
-        fs.rmSync(item.pkg.directory, { recursive: true, force: true });
-        results.push({
-          domainId,
-          skillId: info.name,
-          sourceRelativePath: item.pkg.relativePath,
-          status: "skipped",
-          targetRelativePath: null,
-          reasonCode: "schema-validation-failed",
-          detail: `Failed 5.0 package validation: ${String(error)}`,
-        });
-        recordSkillIdentity(domainId, info.name, null);
-        continue;
-      }
-
-      const targetDir = path.join(domainDir, info.name);
-      const tempDir = path.join(domainDir, `.upgrade-tmp-${randomUUID()}`);
-      try {
-        fs.mkdirSync(tempDir, { recursive: true });
-        for (const file of collected.files) {
-          const dest = path.join(tempDir, file.path);
-          fs.mkdirSync(path.dirname(dest), { recursive: true });
-          fs.writeFileSync(dest, Buffer.from(file.content, "base64"));
-        }
-        await readSkillPackage(tempDir, skillRef);
-        fs.rmSync(item.pkg.directory, { recursive: true, force: true });
-        if (fs.existsSync(targetDir)) fs.rmSync(targetDir, { recursive: true, force: true });
-        fs.renameSync(tempDir, targetDir);
-      } finally {
-        fs.rmSync(tempDir, { recursive: true, force: true });
       }
 
       domainConverted.add(info.name);
-      results.push({
-        domainId,
-        skillId: info.name,
-        sourceRelativePath: item.pkg.relativePath,
-        status: "converted",
-        targetRelativePath: path.posix.join(entry.name, info.name),
-        reasonCode: "converted",
-        detail: "Converted to 5.0 standard knowledge skill package",
-      });
-      recordSkillIdentity(domainId, info.name, info.name);
-    }
-
-    removeEmptyLegacyDirs(domainDir);
-
-    // Post-check with the real 5.0 SkillScanner + readSkillPackage to guarantee zero poison pills remain.
-    if (domainId && validDomainSet.has(domainId)) {
-      const scanned = await new SkillScanner(domainDir).scan();
-      for (const meta of scanned) {
-        await readSkillPackage(meta.path, { namespace: { kind: "domain", domainId }, name: meta.id });
+      if (domainExistingSkills.has(info.name)) {
+        results.push({
+          domainId,
+          skillId: info.name,
+          sourceRelativePath: item.pkg.relativePath,
+          status: "preserved",
+          targetRelativePath: null,
+          reasonCode: "already-in-storage",
+          detail: "Existing domain skill in unified storage preserved",
+        });
+      } else {
+        storageItems.push(built.item);
+        domainExistingSkills.add(info.name);
+        results.push({
+          domainId,
+          skillId: info.name,
+          sourceRelativePath: item.pkg.relativePath,
+          status: "converted",
+          targetRelativePath: null,
+          reasonCode: "converted",
+          detail: "Converted to 5.0 standard knowledge skill package for unified storage",
+        });
       }
+      recordSkillIdentity(domainId, info.name, info.name);
     }
   }
 
-  return { results, enablements, convertedDomainSkills, touchedDomainDirs };
+  return { results, enablements, convertedDomainSkills, storageItems };
 }
 
 function resolveGraphScopeClassNames(
@@ -1377,10 +1434,11 @@ function resolveAnalysisPresetSkills(
 }
 
 async function loadDomainDefaultModelsFromRuntimeTable(
-  client: QueryableClient,
+  client: QueryableClient | undefined,
   provided?: Record<string, string | null>,
 ): Promise<Record<string, string | null>> {
   const result: Record<string, string | null> = { ...(provided ?? {}) };
+  if (!client) return result;
   const rawSchema = process.env.AGENT_RUNTIME_SCHEMA?.trim() || "agent_runtime";
   const runtimeSchema = /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(rawSchema) ? rawSchema : "agent_runtime";
   try {
@@ -1400,36 +1458,19 @@ async function loadDomainDefaultModelsFromRuntimeTable(
       }
     }
   } catch {
-    // Ignore when agent_runtime schema is absent (e.g., synthetic unit tests supplying domainDefaultModels directly).
+    // Ignore when agent_runtime schema is absent (e.g., unit tests supplying domainDefaultModels directly).
   }
   return result;
 }
 
-async function ensureSchemaMigrationsTable(client: QueryableClient): Promise<void> {
-  await client.query(`
-    CREATE TABLE IF NOT EXISTS ${table("schema_migrations")} (
-      version TEXT PRIMARY KEY,
-      name TEXT NOT NULL,
-      applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )
-  `);
-}
-
-async function recordRetiredMigration(client: QueryableClient, version: string, name: string): Promise<void> {
-  await client.query(
-    `INSERT INTO ${table("schema_migrations")} (version, name, applied_at)
-     VALUES ($1, $2, NOW()) ON CONFLICT (version) DO NOTHING`,
-    [version, name],
-  );
-}
-
 /**
- * Run the 4.1.9 -> 5.0 offline migration for customer skills and agent definitions.
- * Owns 5.0 schema creation, standard skill validation, assistant_agents persistence,
- * and retired startup-migration ledger bookkeeping with zero HTTP/network activity.
+ * Run the 4.1.9 -> 5.0 offline transform for customer skills and agent definitions.
+ * Owns TS/Zod contract conversion, standard skill package validation, and reference edge
+ * extraction without mutating disk or writing legacy workbench tables; Java unified storage
+ * persists the returned `storageItems` offline.
  */
 export async function runOfflineAgentsAndSkillsUpgrade(
-  client: QueryableClient,
+  client: QueryableClient | undefined,
   rawInput: OfflineAgentsAndSkillsInput,
 ): Promise<OfflineAgentsAndSkillsResult> {
   const input = offlineAgentsAndSkillsInputSchema.parse(rawInput);
@@ -1456,21 +1497,14 @@ export async function runOfflineAgentsAndSkillsUpgrade(
       }
     }
   } catch {
-    // Content layout may not be installed in isolated callers; fall back to the 20 built-in names.
+    // Content layout may not be installed in isolated callers; fall back to the built-in names.
   }
   if (reservedNames.size === 0) {
     for (const name of FALLBACK_BUILTIN_SKILL_NAMES) reservedNames.add(name);
   }
 
-  // Sub-phase A: Customer skills on disk (preserving skill-states.json until DB commits).
-  const skillPhase = await migrateCustomerSkillsPhase(input, reservedNames, identities, identityKeys);
-
-  // Ensure target 5.0 tables/columns exist using the owner DDL helpers.
-  await ensureSchemaMigrationsTable(client);
-  await ensureAssistantSchema(client);
-  await ensureLegacyAssistantAgentsSchemaForOfflineUpgrade(client);
-  await ensureAgentExecutionSchema(client);
-  await ensureAssistantDefaultPromptSchema(client);
+  // Sub-phase A: Read-only customer skill inspection & 5.0 unified storage packaging.
+  const skillPhase = migrateCustomerSkillsPhase(input, reservedNames, identities, identityKeys);
 
   const domainDefaultModels = await loadDomainDefaultModelsFromRuntimeTable(client, input.domainDefaultModels);
   const baseAnalysisPrompt = readBundledAnalysisDefaultPrompt(input.defaultLocale);
@@ -1478,6 +1512,7 @@ export async function runOfflineAgentsAndSkillsUpgrade(
   const agentResults: AgentMigrationResult[] = [];
   const presetResults: PresetAgentMigrationResult[] = [];
   const qaSortOrderNotices: QaSortOrderNotice[] = [];
+  const storageItems: OfflineStorageItem[] = [...skillPhase.storageItems];
 
   for (const [domainId, sortOrder] of Object.entries(input.qaSortOrders).sort(([a], [b]) => a.localeCompare(b))) {
     if (sortOrder !== 0) {
@@ -1517,400 +1552,233 @@ export async function runOfflineAgentsAndSkillsUpgrade(
     agentsByDomain.set(domainId, list);
   }
 
-  const retiredMigrationsRecorded = [SKILL_ENABLE_RETIREMENT_VERSION, REPORT_PPT_SKILL_VERSION];
+  for (const domainId of validDomains) {
+    const existingRows = input.existingAgents[domainId] ?? [];
+    const existingByKind = new Map(existingRows.map((r) => [r.kind, r.id]));
+    const existingById = new Map(existingRows.map((r) => [r.id, r.kind]));
 
-  await client.query("BEGIN");
-  try {
-    for (const domainId of validDomains) {
-      const existingRows = (
-        await client.query(
-          `SELECT id::text AS id, kind FROM ${table("assistant_agents")} WHERE domain_id = $1`,
-          [domainId],
-        )
-      ).rows as { id: string; kind: string }[];
-      const existingByKind = new Map(existingRows.map((r) => [r.kind, r.id]));
-      const existingById = new Map(existingRows.map((r) => [r.id, r.kind]));
+    const domainAgents = [...(agentsByDomain.get(domainId) ?? [])].sort((a, b) => {
+      const orderDiff = (a.sort_order ?? 0) - (b.sort_order ?? 0);
+      if (orderDiff !== 0) return orderDiff;
+      const createdDiff = toTimestampNumber(b.created_at) - toTimestampNumber(a.created_at);
+      if (createdDiff !== 0) return createdDiff;
+      return a.id.localeCompare(b.id);
+    });
 
-      const domainAgents = [...(agentsByDomain.get(domainId) ?? [])].sort((a, b) => {
-        const orderDiff = (a.sort_order ?? 0) - (b.sort_order ?? 0);
-        if (orderDiff !== 0) return orderDiff;
-        const createdDiff = toTimestampNumber(b.created_at) - toTimestampNumber(a.created_at);
+    const unmodifiedDefaults = domainAgents
+      .filter(isUnmodifiedLegacyDefaultAgent)
+      .sort((a, b) => {
+        const createdDiff = toTimestampNumber(a.created_at) - toTimestampNumber(b.created_at);
         if (createdDiff !== 0) return createdDiff;
         return a.id.localeCompare(b.id);
       });
+    const matchedDefaultAgent = unmodifiedDefaults[0] ?? null;
 
-      const unmodifiedDefaults = domainAgents
-        .filter(isUnmodifiedLegacyDefaultAgent)
-        .sort((a, b) => {
-          const createdDiff = toTimestampNumber(a.created_at) - toTimestampNumber(b.created_at);
-          if (createdDiff !== 0) return createdDiff;
-          return a.id.localeCompare(b.id);
-        });
-      const matchedDefaultAgent = unmodifiedDefaults[0] ?? null;
+    const enablement = skillPhase.enablements.get(domainId);
+    const convertedSkills = skillPhase.convertedDomainSkills.get(domainId) ?? new Set<string>();
 
-      const enablement = skillPhase.enablements.get(domainId);
-      const convertedSkills = skillPhase.convertedDomainSkills.get(domainId) ?? new Set<string>();
+    // 1. Materialize / preserve all 5 platform preset agents for this domain.
+    for (const [presetIndex, preset] of presetAgents.entries()) {
+      const roleForPreset =
+        preset.kind === "regular" || preset.kind === "analysis"
+          ? "general"
+          : preset.kind === "knowledge-governance"
+            ? "knowledgeGovernance"
+            : preset.kind === "ops-diagnosis"
+              ? "diagnosis"
+              : null;
+      const modelSelection = resolveModelSelectionForRole(
+        domainId,
+        roleForPreset,
+        input.modelRoles,
+        domainDefaultModels,
+      );
 
-      // 1. Materialize / preserve all 5 platform preset agents for this domain.
-      for (const [presetIndex, preset] of presetAgents.entries()) {
-        const roleForPreset =
-          preset.kind === "regular" || preset.kind === "analysis"
-            ? "general"
-            : preset.kind === "knowledge-governance"
-              ? "knowledgeGovernance"
-              : preset.kind === "ops-diagnosis"
-                ? "diagnosis"
-                : null;
-        const modelSelection = resolveModelSelectionForRole(
-          domainId,
-          roleForPreset,
-          input.modelRoles,
-          domainDefaultModels,
-        );
-
-        const alreadyPresentId = existingByKind.get(preset.kind);
-        if (alreadyPresentId) {
-          presetResults.push({
-            domainId,
-            kind: preset.kind,
-            targetId: alreadyPresentId,
-            status: "preserved",
-            modelSelection,
-            matchedLegacyAgentId: preset.kind === "analysis" && matchedDefaultAgent ? matchedDefaultAgent.id : null,
-          });
-          pushIdentity({
-            source: { kind: "preset-agent", domainId, id: preset.kind },
-            target: { kind: "agent", domainId, id: alreadyPresentId },
-          });
-          if (preset.kind === "analysis" && matchedDefaultAgent) {
-            agentResults.push({
-              domainId,
-              sourceId: matchedDefaultAgent.id,
-              name: (matchedDefaultAgent.name ?? "").trim(),
-              targetId: alreadyPresentId,
-              targetKind: "analysis",
-              enabled: true,
-              status: "matched-preset",
-              reasonCode: "matched-existing-analysis-preset",
-              mergedDimensionSections: false,
-              dimensionPromptUnmodified: false,
-              materializedSubgraphCount: null,
-              hotReportDisabled: false,
-              summaryPositionTop: false,
-              notices: ["Unmodified 4.1.9 default analysis agent aligned to existing 5.0 Analyst preset"],
-              missingMcpNames: [],
-              missingSkillIds: [],
-              legacyActionIds: [],
-              legacyMetricViewIds: [],
-            });
-            pushIdentity({
-              source: { kind: "agent", domainId, id: matchedDefaultAgent.id },
-              target: { kind: "agent", domainId, id: alreadyPresentId },
-            });
-          }
-          continue;
-        }
-
-        const matchedThisPreset = preset.kind === "analysis" ? matchedDefaultAgent : null;
-        const targetId = matchedThisPreset
-          ? deterministicAgentUuid(domainId, matchedThisPreset.id)
-          : randomUUID();
-        const presetResolution = matchedThisPreset
-          ? resolveAnalysisPresetSkills(matchedThisPreset, enablement)
-          : null;
-        const skills = presetResolution ? presetResolution.skills : [...preset.skills];
-        const icon = "icon" in preset ? (preset.icon ?? null) : null;
-
-        const inserted = (
-          await client.query(
-            `INSERT INTO ${table("assistant_agents")}
-               (id, domain_id, kind, name, description, icon, enabled, system_prompt,
-                model_selection, skills, class_names, enabled_mcp_service_ids,
-                delegation_targets, sort_order, execution_user_id, engine, owner_id,
-                application_id, model_reference_migrated)
-             VALUES ($1::uuid, $2, $3, $4, $5, $6, true, NULL,
-                     $7::jsonb, $8::jsonb, '[]'::jsonb, '[]'::jsonb,
-                     NULL, $9, NULL, 'pi', NULL, $10, true)
-             ON CONFLICT (domain_id, kind) DO NOTHING
-             RETURNING id::text AS id`,
-            [
-              targetId,
-              domainId,
-              preset.kind,
-              preset.name,
-              preset.description,
-              icon,
-              JSON.stringify(modelSelection),
-              JSON.stringify(skills),
-              presetIndex,
-              preset.applicationId,
-            ],
-          )
-        ).rows as { id: string }[];
-
-        const actualId = inserted[0]?.id ?? existingByKind.get(preset.kind) ?? targetId;
-        existingByKind.set(preset.kind, actualId);
-        existingById.set(actualId, preset.kind);
-
+      const alreadyPresentId = existingByKind.get(preset.kind);
+      if (alreadyPresentId) {
         presetResults.push({
           domainId,
           kind: preset.kind,
-          targetId: actualId,
-          status: matchedThisPreset ? "matched-legacy-default" : "created",
+          targetId: alreadyPresentId,
+          status: "preserved",
           modelSelection,
-          matchedLegacyAgentId: matchedThisPreset?.id ?? null,
+          matchedLegacyAgentId: preset.kind === "analysis" && matchedDefaultAgent ? matchedDefaultAgent.id : null,
         });
         pushIdentity({
           source: { kind: "preset-agent", domainId, id: preset.kind },
-          target: { kind: "agent", domainId, id: actualId },
+          target: { kind: "agent", domainId, id: alreadyPresentId },
         });
-
-        if (matchedThisPreset) {
+        if (preset.kind === "analysis" && matchedDefaultAgent) {
           agentResults.push({
             domainId,
-            sourceId: matchedThisPreset.id,
-            name: (matchedThisPreset.name ?? "").trim(),
-            targetId: actualId,
+            sourceId: matchedDefaultAgent.id,
+            name: (matchedDefaultAgent.name ?? "").trim(),
+            targetId: alreadyPresentId,
             targetKind: "analysis",
             enabled: true,
             status: "matched-preset",
-            reasonCode: "matched-analysis-preset",
+            reasonCode: "matched-existing-analysis-preset",
             mergedDimensionSections: false,
             dimensionPromptUnmodified: false,
             materializedSubgraphCount: null,
             hotReportDisabled: false,
             summaryPositionTop: false,
-            notices: [
-              "Unmodified 4.1.9 default analysis agent merged into 5.0 Analyst preset preserving original ID",
-              ...(presetResolution?.notices ?? []),
-            ],
+            notices: ["Unmodified 4.1.9 default analysis agent aligned to existing 5.0 Analyst preset"],
             missingMcpNames: [],
             missingSkillIds: [],
             legacyActionIds: [],
             legacyMetricViewIds: [],
           });
           pushIdentity({
-            source: { kind: "agent", domainId, id: matchedThisPreset.id },
-            target: { kind: "agent", domainId, id: actualId },
+            source: { kind: "agent", domainId, id: matchedDefaultAgent.id },
+            target: { kind: "agent", domainId, id: alreadyPresentId },
           });
         }
+        continue;
       }
 
-      // 2. Migrate remaining custom/customized 4.1.9 analysis_agents rows.
-      let customRank = 0;
-      for (const row of domainAgents) {
-        if (matchedDefaultAgent && row.id === matchedDefaultAgent.id) continue;
+      const matchedThisPreset = preset.kind === "analysis" ? matchedDefaultAgent : null;
+      const targetId = matchedThisPreset
+        ? deterministicAgentUuid(domainId, matchedThisPreset.id)
+        : randomUUID();
+      const presetResolution = matchedThisPreset
+        ? resolveAnalysisPresetSkills(matchedThisPreset, enablement)
+        : null;
+      const skills = presetResolution ? presetResolution.skills : [...preset.skills];
+      const icon = "icon" in preset ? (preset.icon ?? null) : null;
 
-        const name = (row.name ?? "").trim();
-        const legacyActionIds = normalizeStringList(row.enabled_action_ids);
-        const legacyMetricViewIds = normalizeStringList(row.enabled_metric_view_ids);
+      const definition: StoredAgentDefinition = {
+        kind: preset.kind,
+        name: preset.name,
+        description: preset.description,
+        icon,
+        enabled: true,
+        systemPrompt: null,
+        engine: "pi",
+        modelSelection,
+        skills,
+        classNames: [],
+        enabledMcpServiceIds: [],
+        delegationTargets: [...preset.delegationTargets],
+        sortOrder: presetIndex,
+        applicationId: preset.applicationId,
+        executionUserId: null,
+      };
+      storageItems.push({
+        domainId,
+        kind: "AGENT",
+        id: targetId,
+        ownerId: null,
+        name: preset.name,
+        status: "ACTIVE",
+        definition: definition as unknown as Record<string, unknown>,
+        references: extractAgentReferenceEdges(definition),
+      });
 
-        if (!name) {
-          agentResults.push({
-            domainId,
-            sourceId: row.id,
-            name: "",
-            targetId: null,
-            targetKind: null,
-            enabled: null,
-            status: "skipped",
-            reasonCode: "blank-name",
-            mergedDimensionSections: false,
-            dimensionPromptUnmodified: false,
-            materializedSubgraphCount: null,
-            hotReportDisabled: false,
-            summaryPositionTop: false,
-            notices: ["Agent name is blank; archived and skipped"],
-            missingMcpNames: [],
-            missingSkillIds: [],
-            legacyActionIds,
-            legacyMetricViewIds,
-          });
-          pushIdentity({ source: { kind: "agent", domainId, id: row.id }, target: null });
-          continue;
-        }
+      existingByKind.set(preset.kind, targetId);
+      existingById.set(targetId, preset.kind);
 
-        const targetId = deterministicAgentUuid(domainId, row.id);
-        // Strict v4.1.9 enabled semantics (#609): only explicit true is enabled; false and NULL stay disabled.
-        const enabled = row.is_enabled === true;
+      presetResults.push({
+        domainId,
+        kind: preset.kind,
+        targetId,
+        status: matchedThisPreset ? "matched-legacy-default" : "created",
+        modelSelection,
+        matchedLegacyAgentId: matchedThisPreset?.id ?? null,
+      });
+      pushIdentity({
+        source: { kind: "preset-agent", domainId, id: preset.kind },
+        target: { kind: "agent", domainId, id: targetId },
+      });
 
-        if (existingById.has(targetId)) {
-          const preservedKind = existingById.get(targetId)!;
-          agentResults.push({
-            domainId,
-            sourceId: row.id,
-            name,
-            targetId,
-            targetKind: preservedKind,
-            enabled,
-            status: "preserved",
-            reasonCode: "target-already-exists",
-            mergedDimensionSections: false,
-            dimensionPromptUnmodified: false,
-            materializedSubgraphCount: null,
-            hotReportDisabled: false,
-            summaryPositionTop: false,
-            notices: ["Existing target agent definition preserved without overwrite"],
-            missingMcpNames: [],
-            missingSkillIds: [],
-            legacyActionIds,
-            legacyMetricViewIds,
-          });
-          pushIdentity({
-            source: { kind: "agent", domainId, id: row.id },
-            target: { kind: "agent", domainId, id: targetId },
-          });
-          customRank++;
-          continue;
-        }
-
-        const scope = resolveGraphScopeClassNames(
-          row.graph_scope,
-          row.class_names ?? [],
-          input.ontologyRules[domainId],
-        );
-        if (!scope.ok) {
-          agentResults.push({
-            domainId,
-            sourceId: row.id,
-            name,
-            targetId: null,
-            targetKind: null,
-            enabled: null,
-            status: "skipped",
-            reasonCode: scope.reasonCode,
-            mergedDimensionSections: false,
-            dimensionPromptUnmodified: false,
-            materializedSubgraphCount: null,
-            hotReportDisabled: false,
-            summaryPositionTop: false,
-            notices: [scope.reason],
-            missingMcpNames: [],
-            missingSkillIds: [],
-            legacyActionIds,
-            legacyMetricViewIds,
-          });
-          pushIdentity({ source: { kind: "agent", domainId, id: row.id }, target: null });
-          continue;
-        }
-
-        const promptBuild = buildSystemPrompt(row, baseAnalysisPrompt, headings);
-        const notices = [...promptBuild.notices];
-        if (scope.materializedSubgraphCount !== null) {
-          notices.push(`Materialized dynamic subgraph scope into ${scope.materializedSubgraphCount} static ontology classes`);
-        }
-        if (legacyActionIds.length > 0 || legacyMetricViewIds.length > 0) {
-          notices.push(
-            `Legacy per-agent allowlist retired (actions=[${legacyActionIds.join(", ")}], metrics=[${legacyMetricViewIds.join(", ")}]); 5.0 uses caller object permissions`,
-          );
-        }
-        const hotReportDisabled = row.hot_report_enabled === false;
-        const summaryPositionTop = row.summary_position === "top";
-        if (hotReportDisabled) {
-          notices.push("Legacy hot_report_enabled=false retired in 5.0");
-        }
-        if (summaryPositionTop) {
-          notices.push("Legacy summary_position=top retired in 5.0");
-        }
-
-        const { skills, missingSkillIds, notices: skillNotices } = resolveMigratedAgentSkills(domainId, row, enablement, convertedSkills);
-        notices.push(...skillNotices);
-        if (missingSkillIds.length > 0) {
-          notices.push(`Removed unavailable or unconverted skill references: ${missingSkillIds.join(", ")}`);
-        }
-
-        const enabledMcpServiceIds: string[] = [];
-        const seenMcpIds = new Set<string>();
-        const missingMcpNames: string[] = [];
-        for (const oldMcpName of normalizeStringList(row.enabled_mcp_service_names)) {
-          const mappedUuid = input.mcpServices[domainId]?.[oldMcpName] ?? null;
-          if (mappedUuid && uuidSchema.safeParse(mappedUuid).success) {
-            if (!seenMcpIds.has(mappedUuid)) {
-              seenMcpIds.add(mappedUuid);
-              enabledMcpServiceIds.push(mappedUuid);
-            }
-          } else {
-            missingMcpNames.push(oldMcpName);
-          }
-        }
-        if (missingMcpNames.length > 0) {
-          notices.push(`Removed unmigrated or missing MCP service references: ${missingMcpNames.join(", ")}`);
-        }
-
-        const modelSelection = resolveModelSelectionForRole(
+      if (matchedThisPreset) {
+        agentResults.push({
           domainId,
-          "general",
-          input.modelRoles,
-          domainDefaultModels,
-        );
-        const sortOrder = presetAgents.length + customRank;
-        const description = row.description ?? "";
-        const icon = row.icon ?? null;
-
-        assistantAgentDefinitionSchema.parse({
-          id: targetId,
-          name,
-          description,
-          icon,
-          enabled,
-          applicationId: "agents",
-          executionUserId: null,
-          engine: "pi",
-          modelSelection,
-          skills,
-          classNames: scope.classNames,
-          enabledMcpServiceIds,
-          delegationTargets: null,
-          sortOrder,
-          systemPrompt: promptBuild.systemPrompt,
-        });
-
-        await client.query(
-          `INSERT INTO ${table("assistant_agents")}
-             (id, domain_id, kind, name, description, icon, enabled, system_prompt,
-              model_selection, skills, class_names, enabled_mcp_service_ids,
-              delegation_targets, sort_order, execution_user_id, engine, owner_id,
-              application_id, model_reference_migrated)
-           VALUES ($1::uuid, $2, ($1::uuid)::text, $3, $4, $5, $6, $7,
-                   $8::jsonb, $9::jsonb, $10::jsonb, $11::jsonb,
-                   NULL, $12, NULL, 'pi', NULL, 'agents', true)
-           ON CONFLICT (id) DO NOTHING`,
-          [
-            targetId,
-            domainId,
-            name,
-            description,
-            icon,
-            enabled,
-            promptBuild.systemPrompt,
-            JSON.stringify(modelSelection),
-            JSON.stringify(skills),
-            JSON.stringify(scope.classNames),
-            JSON.stringify(enabledMcpServiceIds),
-            sortOrder,
+          sourceId: matchedThisPreset.id,
+          name: (matchedThisPreset.name ?? "").trim(),
+          targetId,
+          targetKind: "analysis",
+          enabled: true,
+          status: "matched-preset",
+          reasonCode: "matched-analysis-preset",
+          mergedDimensionSections: false,
+          dimensionPromptUnmodified: false,
+          materializedSubgraphCount: null,
+          hotReportDisabled: false,
+          summaryPositionTop: false,
+          notices: [
+            "Unmodified 4.1.9 default analysis agent merged into 5.0 Analyst preset preserving original ID",
+            ...(presetResolution?.notices ?? []),
           ],
-        );
+          missingMcpNames: [],
+          missingSkillIds: [],
+          legacyActionIds: [],
+          legacyMetricViewIds: [],
+        });
+        pushIdentity({
+          source: { kind: "agent", domainId, id: matchedThisPreset.id },
+          target: { kind: "agent", domainId, id: targetId },
+        });
+      }
+    }
 
-        existingById.set(targetId, targetId);
-        customRank++;
+    // 2. Migrate remaining custom/customized 4.1.9 analysis_agents rows.
+    let customRank = 0;
+    for (const row of domainAgents) {
+      if (matchedDefaultAgent && row.id === matchedDefaultAgent.id) continue;
 
+      const name = (row.name ?? "").trim();
+      const legacyActionIds = normalizeStringList(row.enabled_action_ids);
+      const legacyMetricViewIds = normalizeStringList(row.enabled_metric_view_ids);
+
+      if (!name) {
+        agentResults.push({
+          domainId,
+          sourceId: row.id,
+          name: "",
+          targetId: null,
+          targetKind: null,
+          enabled: null,
+          status: "skipped",
+          reasonCode: "blank-name",
+          mergedDimensionSections: false,
+          dimensionPromptUnmodified: false,
+          materializedSubgraphCount: null,
+          hotReportDisabled: false,
+          summaryPositionTop: false,
+          notices: ["Agent name is blank; archived and skipped"],
+          missingMcpNames: [],
+          missingSkillIds: [],
+          legacyActionIds,
+          legacyMetricViewIds,
+        });
+        pushIdentity({ source: { kind: "agent", domainId, id: row.id }, target: null });
+        continue;
+      }
+
+      const targetId = deterministicAgentUuid(domainId, row.id);
+      // Strict v4.1.9 enabled semantics (#609): only explicit true is enabled; false and NULL stay disabled.
+      const enabled = row.is_enabled === true;
+
+      if (existingById.has(targetId)) {
+        const preservedKind = existingById.get(targetId)!;
         agentResults.push({
           domainId,
           sourceId: row.id,
           name,
           targetId,
-          targetKind: targetId,
+          targetKind: preservedKind,
           enabled,
-          status: "converted",
-          reasonCode: "converted",
-          mergedDimensionSections: promptBuild.mergedDimensionSections,
-          dimensionPromptUnmodified: promptBuild.dimensionPromptUnmodified,
-          materializedSubgraphCount: scope.materializedSubgraphCount,
-          hotReportDisabled,
-          summaryPositionTop,
-          notices,
-          missingMcpNames,
-          missingSkillIds,
+          status: "preserved",
+          reasonCode: "target-already-exists",
+          mergedDimensionSections: false,
+          dimensionPromptUnmodified: false,
+          materializedSubgraphCount: null,
+          hotReportDisabled: false,
+          summaryPositionTop: false,
+          notices: ["Existing target agent definition preserved without overwrite"],
+          missingMcpNames: [],
+          missingSkillIds: [],
           legacyActionIds,
           legacyMetricViewIds,
         });
@@ -1918,27 +1786,166 @@ export async function runOfflineAgentsAndSkillsUpgrade(
           source: { kind: "agent", domainId, id: row.id },
           target: { kind: "agent", domainId, id: targetId },
         });
+        customRank++;
+        continue;
       }
-    }
 
-    // Record the two retired startup migrations in the same transaction (#608 Must-Fix 1).
-    await recordRetiredMigration(client, SKILL_ENABLE_RETIREMENT_VERSION, SKILL_ENABLE_RETIREMENT_NAME);
-    await recordRetiredMigration(client, REPORT_PPT_SKILL_VERSION, REPORT_PPT_SKILL_NAME);
-
-    await client.query("COMMIT");
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  }
-
-  // Remove archived skill-states.json files only after the DB transaction has committed.
-  for (const domainDir of skillPhase.touchedDomainDirs) {
-    fs.rmSync(path.join(domainDir, RETIRED_STATES_FILE), { force: true });
-    if (fs.existsSync(domainDir) && fs.readdirSync(domainDir).length === 0) {
-      const decoded = decodeDomainDir(path.basename(domainDir));
-      if (!decoded || !validDomainSet.has(decoded.trim())) {
-        fs.rmdirSync(domainDir);
+      const scope = resolveGraphScopeClassNames(
+        row.graph_scope,
+        row.class_names ?? [],
+        input.ontologyRules[domainId],
+      );
+      if (!scope.ok) {
+        agentResults.push({
+          domainId,
+          sourceId: row.id,
+          name,
+          targetId: null,
+          targetKind: null,
+          enabled: null,
+          status: "skipped",
+          reasonCode: scope.reasonCode,
+          mergedDimensionSections: false,
+          dimensionPromptUnmodified: false,
+          materializedSubgraphCount: null,
+          hotReportDisabled: false,
+          summaryPositionTop: false,
+          notices: [scope.reason],
+          missingMcpNames: [],
+          missingSkillIds: [],
+          legacyActionIds,
+          legacyMetricViewIds,
+        });
+        pushIdentity({ source: { kind: "agent", domainId, id: row.id }, target: null });
+        continue;
       }
+
+      const promptBuild = buildSystemPrompt(row, baseAnalysisPrompt, headings);
+      const notices = [...promptBuild.notices];
+      if (scope.materializedSubgraphCount !== null) {
+        notices.push(`Materialized dynamic subgraph scope into ${scope.materializedSubgraphCount} static ontology classes`);
+      }
+      if (legacyActionIds.length > 0 || legacyMetricViewIds.length > 0) {
+        notices.push(
+          `Legacy per-agent allowlist retired (actions=[${legacyActionIds.join(", ")}], metrics=[${legacyMetricViewIds.join(", ")}]); 5.0 uses caller object permissions`,
+        );
+      }
+      const hotReportDisabled = row.hot_report_enabled === false;
+      const summaryPositionTop = row.summary_position === "top";
+      if (hotReportDisabled) {
+        notices.push("Legacy hot_report_enabled=false retired in 5.0");
+      }
+      if (summaryPositionTop) {
+        notices.push("Legacy summary_position=top retired in 5.0");
+      }
+
+      const { skills, missingSkillIds, notices: skillNotices } = resolveMigratedAgentSkills(domainId, row, enablement, convertedSkills);
+      notices.push(...skillNotices);
+      if (missingSkillIds.length > 0) {
+        notices.push(`Removed unavailable or unconverted skill references: ${missingSkillIds.join(", ")}`);
+      }
+
+      const enabledMcpServiceIds: string[] = [];
+      const seenMcpIds = new Set<string>();
+      const missingMcpNames: string[] = [];
+      for (const oldMcpName of normalizeStringList(row.enabled_mcp_service_names)) {
+        const mappedUuid = input.mcpServices[domainId]?.[oldMcpName] ?? null;
+        if (mappedUuid && uuidSchema.safeParse(mappedUuid).success) {
+          if (!seenMcpIds.has(mappedUuid)) {
+            seenMcpIds.add(mappedUuid);
+            enabledMcpServiceIds.push(mappedUuid);
+          }
+        } else {
+          missingMcpNames.push(oldMcpName);
+        }
+      }
+      if (missingMcpNames.length > 0) {
+        notices.push(`Removed unmigrated or missing MCP service references: ${missingMcpNames.join(", ")}`);
+      }
+
+      const modelSelection = resolveModelSelectionForRole(
+        domainId,
+        "general",
+        input.modelRoles,
+        domainDefaultModels,
+      );
+      const sortOrder = presetAgents.length + customRank;
+      const description = row.description ?? "";
+      const icon = row.icon ?? null;
+
+      assistantAgentDefinitionSchema.parse({
+        id: targetId,
+        name,
+        description,
+        icon,
+        enabled,
+        applicationId: "agents",
+        executionUserId: null,
+        engine: "pi",
+        modelSelection,
+        skills,
+        classNames: scope.classNames,
+        enabledMcpServiceIds,
+        delegationTargets: null,
+        sortOrder,
+        systemPrompt: promptBuild.systemPrompt,
+      });
+
+      const definition: StoredAgentDefinition = {
+        kind: targetId,
+        name,
+        description,
+        icon,
+        enabled,
+        systemPrompt: promptBuild.systemPrompt,
+        engine: "pi",
+        modelSelection,
+        skills,
+        classNames: scope.classNames,
+        enabledMcpServiceIds,
+        delegationTargets: null,
+        sortOrder,
+        applicationId: "agents",
+        executionUserId: null,
+      };
+      storageItems.push({
+        domainId,
+        kind: "AGENT",
+        id: targetId,
+        ownerId: null,
+        name,
+        status: enabled ? "ACTIVE" : "DISABLED",
+        definition: definition as unknown as Record<string, unknown>,
+        references: extractAgentReferenceEdges(definition),
+      });
+
+      existingById.set(targetId, targetId);
+      customRank++;
+
+      agentResults.push({
+        domainId,
+        sourceId: row.id,
+        name,
+        targetId,
+        targetKind: targetId,
+        enabled,
+        status: "converted",
+        reasonCode: "converted",
+        mergedDimensionSections: promptBuild.mergedDimensionSections,
+        dimensionPromptUnmodified: promptBuild.dimensionPromptUnmodified,
+        materializedSubgraphCount: scope.materializedSubgraphCount,
+        hotReportDisabled,
+        summaryPositionTop,
+        notices,
+        missingMcpNames,
+        missingSkillIds,
+        legacyActionIds,
+        legacyMetricViewIds,
+      });
+      pushIdentity({
+        source: { kind: "agent", domainId, id: row.id },
+        target: { kind: "agent", domainId, id: targetId },
+      });
     }
   }
 
@@ -1948,7 +1955,7 @@ export async function runOfflineAgentsAndSkillsUpgrade(
     presetAgents: presetResults,
     identities,
     qaSortOrderNotices,
-    retiredMigrationsRecorded,
+    storageItems,
   };
 }
 
@@ -1974,20 +1981,25 @@ export async function runOfflineAgentsAndSkillsCli(argv: readonly string[] = pro
   const rawJson = inputPath ? fs.readFileSync(inputPath, "utf8") : fs.readFileSync(0, "utf8");
   const payload = offlineAgentsAndSkillsInputSchema.parse(JSON.parse(rawJson));
 
-  const { closePostgres, getPostgresPool } = await import("../infrastructure/postgres");
-  const pool = getPostgresPool();
-  const client = await pool.connect();
-  try {
-    const result = await runOfflineAgentsAndSkillsUpgrade(client, payload);
-    const serialized = JSON.stringify(result, null, 2);
-    if (outputPath) {
-      fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-      fs.writeFileSync(outputPath, serialized, "utf8");
-    } else {
-      process.stdout.write(serialized + "\n");
+  let result: OfflineAgentsAndSkillsResult;
+  if (payload.domainDefaultModels !== undefined) {
+    result = await runOfflineAgentsAndSkillsUpgrade(undefined, payload);
+  } else {
+    const { closePostgres, getPostgresPool } = await import("../infrastructure/postgres");
+    const pool = getPostgresPool();
+    const client = await pool.connect();
+    try {
+      result = await runOfflineAgentsAndSkillsUpgrade(client, payload);
+    } finally {
+      client.release();
+      await closePostgres();
     }
-  } finally {
-    client.release();
-    await closePostgres();
+  }
+  const serialized = JSON.stringify(result, null, 2);
+  if (outputPath) {
+    fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+    fs.writeFileSync(outputPath, serialized, "utf8");
+  } else {
+    process.stdout.write(serialized + "\n");
   }
 }

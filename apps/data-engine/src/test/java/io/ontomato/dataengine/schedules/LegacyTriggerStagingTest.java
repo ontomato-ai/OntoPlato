@@ -102,14 +102,17 @@ class LegacyTriggerStagingTest {
                     id varchar(64) PRIMARY KEY, write_task_id varchar(64), execute_timestamp bigint,
                     result text, error text, spend_time bigint
                 );
+                CREATE TABLE governed_product_object (
+                    domain_id text NOT NULL, kind text NOT NULL, id text NOT NULL, owner_id text,
+                    name text NOT NULL DEFAULT '', status text NOT NULL DEFAULT 'ACTIVE',
+                    revision int NOT NULL DEFAULT 1, definition text NOT NULL,
+                    PRIMARY KEY (domain_id, kind, id)
+                );
                 """);
     }
 
     private void installWorkbenchSchema() {
         workbenchDb.execute("""
-                CREATE TABLE assistant_agents (
-                    id text PRIMARY KEY, domain_id text NOT NULL, name text NOT NULL, enabled boolean NOT NULL
-                );
                 CREATE TABLE analysis_schedule_rules (
                     id text PRIMARY KEY, agent_id text NOT NULL, user_id text NOT NULL, domain_id text NOT NULL,
                     name text NOT NULL, description text DEFAULT '', question text, schedule_expression text,
@@ -259,8 +262,12 @@ class LegacyTriggerStagingTest {
 
         String agentActive = UUID.randomUUID().toString();
         String agentDisabled = UUID.randomUUID().toString();
-        workbenchDb.update("INSERT INTO assistant_agents VALUES (?,'d1','营收分析师',true)", agentActive);
-        workbenchDb.update("INSERT INTO assistant_agents VALUES (?,'d1','停用助手',false)", agentDisabled);
+        engineDb.update(
+                "INSERT INTO governed_product_object VALUES ('d1','AGENT',?,NULL,'营收分析师','ACTIVE',1,'{\"enabled\":true}')",
+                agentActive);
+        engineDb.update(
+                "INSERT INTO governed_product_object VALUES ('d1','AGENT',?,NULL,'停用助手','DISABLED',1,'{\"enabled\":false}')",
+                agentDisabled);
 
         String rActive = UUID.randomUUID().toString();
         String rPausedCred = "legacy-non-uuid-rule-1";
@@ -567,7 +574,9 @@ class LegacyTriggerStagingTest {
         workbenchDb.update("INSERT INTO analysis_schedule_credentials VALUES ('d1','admin1',?,'valid',1000)",
                 sealLegacyCredential(key, LEGACY_SECRET));
         String agentUuid = UUID.randomUUID().toString();
-        workbenchDb.update("INSERT INTO assistant_agents VALUES (?,'d1','助手',true)", agentUuid);
+        engineDb.update(
+                "INSERT INTO governed_product_object VALUES ('d1','AGENT',?,NULL,'助手','ACTIVE',1,'{\"enabled\":true}')",
+                agentUuid);
         String longTitle = "标".repeat(240);
         String rId = UUID.randomUUID().toString();
         workbenchDb.update("""

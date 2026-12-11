@@ -352,11 +352,7 @@ export async function saveAgentDefinitionSnapshot(
     assign("enabled", "enabled", input.enabled);
     assign("systemPrompt", "systemPrompt", storedSystemPrompt(agent.kind, input.systemPrompt, locale));
     assign("engine", "engine", input.engine);
-    if (changed("modelSelection") && input.modelSelection !== undefined) {
-      nextDef.modelSelection = input.modelSelection;
-      nextDef.modelReferenceMigrated = true;
-      hasUpdates = true;
-    }
+    assign("modelSelection", "modelSelection", input.modelSelection);
     assign("icon", "icon", input.icon);
     assign("classNames", "classNames", input.classNames);
     assign("enabledMcpServiceIds", "enabledMcpServiceIds", input.enabledMcpServiceIds);
@@ -436,7 +432,6 @@ export async function createAgentDefinitionSnapshot(
       sortOrder: assistantAgentDefinitionSchema.shape.sortOrder.parse(input.sortOrder),
       applicationId: "agents",
       executionUserId,
-      modelReferenceMigrated: true,
     };
 
     try {

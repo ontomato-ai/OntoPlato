@@ -16,7 +16,6 @@ import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.*;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -180,24 +179,6 @@ class GovernedProductStorageServiceTest {
         assertEquals(403, assertThrows(ResponseStatusException.class, () -> storage.delete(
                 new DeleteInput(DOMAIN, Kind.PROJECTION, "p", 3, false, null, null, null, true), subject)).getStatusCode().value());
         verifyNoInteractions(policies, audit);
-    }
-
-    @Test
-    void migrateSkipsOrphanDomainsAndDoesNotRewriteEdgesForExistingRows() {
-        var instant = Instant.parse(TIME);
-        var item = new MigrationItem(DOMAIN, Kind.PANEL, "panel", "owner", "Panel", "ACTIVE", 4,
-                JSON.createObjectNode(), instant, instant, List.of(MEMBER));
-        var orphan = new MigrationItem("missing", Kind.PANEL, "orphan", "owner", "Missing", "ACTIVE", 1,
-                JSON.createObjectNode(), instant, instant, List.of());
-        when(store.existingDomains(List.of("missing", DOMAIN))).thenReturn(Set.of(DOMAIN));
-        var key = key(Kind.PANEL, "panel");
-        when(store.insert(key, "owner", "Panel", "ACTIVE", 4, "{}", instant, instant, true)).thenReturn(1, 0);
-        var input = new MigrationInput(List.of(item, orphan));
-
-        assertEquals(new MigrationResult(1, 0, List.of(new Key("missing", Kind.PANEL, "orphan"))), storage.migrate(input));
-        assertEquals(new MigrationResult(0, 1, List.of(new Key("missing", Kind.PANEL, "orphan"))), storage.migrate(input));
-        verify(store).insertReferences(key, List.of(MEMBER));
-        verify(store, never()).lockDomain("missing");
     }
 
     @Test

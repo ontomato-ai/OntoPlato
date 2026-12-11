@@ -152,6 +152,25 @@ class OfflineDataEngineMigrationTest {
   }
 
   @Test
+  void productStorageCommandImportsEmptyPayloadWithoutStartingRuntime(@TempDir Path output)
+      throws Exception {
+    var input = output.resolve("storage-items.json");
+    var report = output.resolve("storage-result.json");
+    Files.writeString(input, "{\"items\":[]}\n");
+
+    var beans = OfflineDataEngineMigration.run(new String[] {
+        Application.class.getName(), "product-storage", input.toString(), report.toString()});
+
+    assertFalse(beans.contains("runtimeCleanup"));
+    assertFalse(beans.contains("businessConfigDao"));
+    assertFalse(beans.contains("dataEngineMigrationRunner"));
+    var result = JSON.parseObject(Files.readString(report));
+    assertEquals(0, result.getIntValue("inserted"));
+    assertEquals(0, result.getIntValue("skippedExisting"));
+    assertTrue(result.getJSONArray("skippedMissingDomains").isEmpty());
+  }
+
+  @Test
   void placeholderPreservesTheOriginalFileAndWithdrawsItsMetric() {
     JdbcTemplate jdbc = mock(JdbcTemplate.class);
     var original = function("legacy", "domain-a");

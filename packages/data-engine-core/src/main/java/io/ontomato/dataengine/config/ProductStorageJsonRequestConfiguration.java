@@ -3,7 +3,6 @@ package io.ontomato.dataengine.config;
 import com.fasterxml.jackson.core.StreamReadConstraints;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.productstorage.ProductStorageTypes.BatchInput;
-import io.ontomato.dataengine.productstorage.ProductStorageTypes.MigrationInput;
 import io.ontomato.dataengine.productstorage.ProductStorageTypes.UpsertInput;
 import java.lang.reflect.Type;
 import java.util.List;
@@ -46,7 +45,7 @@ public class ProductStorageJsonRequestConfiguration implements WebMvcConfigurer 
         }
 
         private static boolean isSupportedType(Type type) {
-            return type == UpsertInput.class || type == BatchInput.class || type == MigrationInput.class;
+            return type == UpsertInput.class || type == BatchInput.class;
         }
 
         @Override

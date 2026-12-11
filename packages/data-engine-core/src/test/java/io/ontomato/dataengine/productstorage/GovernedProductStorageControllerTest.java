@@ -29,18 +29,17 @@ class GovernedProductStorageControllerTest {
     private final AuthorizationService authorization = mock(AuthorizationService.class);
     private final GovernedProductStorageService storage = mock(GovernedProductStorageService.class);
     private final GovernedProductGraph graph = mock(GovernedProductGraph.class);
-    private final PresetAgentInitializer presets = mock(PresetAgentInitializer.class);
     private final MockMvc http = MockMvcBuilders.standaloneSetup(
             new GovernedProductStorageController(new WorkbenchServiceAuthentication(SERVICE), identity,
-                    authorization, storage, graph, presets)).build();
+                    authorization, storage, graph)).build();
 
     @Test
     void allRoutesRequireWorkbenchServiceAuthentication() throws Exception {
         for (String route : List.of("get", "revisions", "list", "upsert", "batch-upsert", "delete",
-                "references/used-by", "migrate", "product-graph", "initialize-preset-agents")) {
+                "references/used-by", "product-graph")) {
             http.perform(body(route, "{}")).andExpect(status().isForbidden());
         }
-        verifyNoInteractions(identity, storage, graph, presets);
+        verifyNoInteractions(identity, storage, graph);
     }
 
     @Test
@@ -87,7 +86,7 @@ class GovernedProductStorageControllerTest {
     }
 
     @Test
-    void deleteReturnsTheStructuredConflictAndMigrationDoesNotResolveAUser() throws Exception {
+    void deleteReturnsTheStructuredConflictWithoutResolvingAUser() throws Exception {
         when(storage.delete(any(), isNull())).thenThrow(new GovernedProductStorageService.Conflict(HttpStatus.CONFLICT,
                 "OBJECT_IN_USE", "In use", new UsedBy(
                         List.of(new ApplicationUse("app", Map.of("en", "App"), "entry-1", "/orders")),
@@ -100,22 +99,11 @@ class GovernedProductStorageControllerTest {
                 .andExpect(jsonPath("$.usedBy.applications[0].path").value("/orders"))
                 .andExpect(jsonPath("$.usedBy.frames[0].id").value("app"))
                 .andExpect(jsonPath("$.usedBy.hiddenCounts.panels").value(1));
-        when(storage.migrate(any())).thenReturn(new MigrationResult(1, 0, List.of()));
-        http.perform(body("migrate", """
-                {"items":[{"domainId":"d","kind":"PANEL","id":"panel","ownerId":null,"name":"Panel",
-                           "revision":3,"definition":{},"createdAt":"2026-12-01T00:00:00.000Z",
-                           "updatedAt":"2026-12-02T00:00:00.000Z","references":[]}]}
-                """).header(HEADER, SERVICE)).andExpect(status().isOk()).andExpect(jsonPath("$.inserted").value(1));
         verifyNoInteractions(identity);
     }
 
     @Test
-    void serviceOnlyInitializationAndNullableOwnersUseTheSharedWireShape() throws Exception {
-        when(presets.initializeDomains(null)).thenReturn(new InitializePresetAgentsResult(2, 5, 1));
-        http.perform(body("initialize-preset-agents", "{}").header(HEADER, SERVICE))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.domainsProcessed").value(2))
-                .andExpect(jsonPath("$.insertedCount").value(5)).andExpect(jsonPath("$.updatedCount").value(1));
-
+    void nullableOwnersUseTheSharedWireShape() throws Exception {
         var stored = new StoredRecord("d", Kind.AGENT, "seed", null, "Seed", "ACTIVE", 1, "10",
                 "2026-12-01T00:00:00Z", "2026-12-01T00:00:00Z", null, null);
         when(storage.get(any())).thenReturn(new GetResult(List.of(stored), List.of()));

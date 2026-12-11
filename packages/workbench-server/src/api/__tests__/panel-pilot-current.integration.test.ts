@@ -381,7 +381,6 @@ beforeAll(async () => {
       sortOrder: 0,
       applicationId: "agents",
       executionUserId: null,
-      modelReferenceMigrated: true,
     },
   });
   contentRoot = await mkdtemp(path.join(os.tmpdir(), "panel-pilot-"));

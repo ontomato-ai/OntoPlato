@@ -16,7 +16,6 @@ import { createComponentPackagesRouter, mountComponentPackageAssets, requireDepl
 import { checkComponentPackageUpgrade } from "../services/component-packages/upgrade";
 import { workspaceRouter } from "../api/routes/workspaces";
 import { mountAppsSdkStatic } from "../api/routes/apps-sdk";
-import { startModelMigration, stopModelMigration } from "../platform/agent-runtime/model-migration";
 import { browserEventsPath } from "@ontomato/contracts/browser-events";
 import { browserEventsRouter } from "../api/routes/browser-events";
 import assistantRouter, { assistantQualityRouter } from "../api/routes/assistant";
@@ -286,24 +285,16 @@ export async function startWorkbench(
   await syncRuntimeDefaultResources();
   syncDefaultPrompts();
   await initializeConnection();
-  const { migrateProductObjectsToJavaStorage } = await import("../services/product-panels/migrate-to-java-storage");
-  await migrateProductObjectsToJavaStorage();
-  const { migrateAgentsAndSkillsToJavaStorage } = await import("../services/assistant/migrate-agents-and-skills-to-java");
-  await migrateAgentsAndSkillsToJavaStorage();
   const { registerBuiltinProducts, installRegisteredPanelDependencies } = await import("../services/product-panels/builtin-products");
   await registerBuiltinProducts();
   // Production images carry the apps SDK next to the web pages; development serves neither from a build.
-  startModelMigration();
   getWorkbenchLogStore();
   const { registerApplications } = await import("../services/applications/register");
   await registerApplications();
   await installRegisteredPanelDependencies();
-  const { initializeExistingDomainPresetAgents } = await import("../services/assistant/preset-initialization");
-  await initializeExistingDomainPresetAgents();
   const { startWorkbenchPlatformEvents } = await import("../services/admin/platform-event-consumer");
   const stopPlatformEvents = startWorkbenchPlatformEvents();
   const shutdown = async () => {
-    stopModelMigration();
     try {
       await stopPlatformEvents();
     } finally { await closeWorkbenchLogging(); }

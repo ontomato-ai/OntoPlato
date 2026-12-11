@@ -130,7 +130,6 @@ describe("skill reference lookup and removal via thin product-storage-client stu
       sortOrder: 0,
       applicationId: "agents",
       executionUserId: null,
-      modelReferenceMigrated: true,
     };
     agents.set(id, {
       domainId: "dom-1",

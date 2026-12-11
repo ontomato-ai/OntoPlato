@@ -102,7 +102,6 @@ function agentRecord(id: string, name: string, overrides: Partial<StoredProductR
       sortOrder: 0,
       applicationId: "agents",
       executionUserId: null,
-      modelReferenceMigrated: true,
     },
     references: [],
     ...overrides,

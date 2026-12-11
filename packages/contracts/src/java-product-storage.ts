@@ -38,9 +38,7 @@ export const JAVA_PRODUCT_STORAGE_PATHS = {
   batchUpsert: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/batch-upsert`,
   delete: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/delete`,
   usedBy: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/references/used-by`,
-  migrate: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/migrate`,
   productGraph: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/product-graph`,
-  initializePresetAgents: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/initialize-preset-agents`,
 } as const;
 
 export const PRODUCT_STORAGE_ERROR_CODES = [
@@ -312,46 +310,7 @@ export type ProductStorageUsedByRequest = z.infer<typeof productStorageUsedByReq
 export const productStorageUsedByResponseSchema = productStorageUsedBySchema;
 export type ProductStorageUsedByResponse = ProductStorageUsedBy;
 
-// 8. POST /internal/product-storage/migrate
-export const productStorageMigrateItemSchema = z.object({
-  domainId: id,
-  kind: governedProductKindSchema,
-  id,
-  ownerId: z.string().min(1).nullable(),
-  name: z.string(),
-  status: z.string().min(1).optional(),
-  revision: z.number().int().positive(),
-  definition: jsonObjectSchema,
-  createdAt: z.string().min(1),
-  updatedAt: z.string().min(1),
-  references: z.array(productReferenceEdgeSchema),
-}).strict();
-
-export type ProductStorageMigrateItem = z.infer<typeof productStorageMigrateItemSchema>;
-
-export const productStorageMigrateRequestSchema = z.object({
-  items: z.array(productStorageMigrateItemSchema),
-}).strict();
-
-export type ProductStorageMigrateRequest = z.infer<typeof productStorageMigrateRequestSchema>;
-
-export const productStorageSkippedDomainItemSchema = z.object({
-  domainId: id,
-  kind: governedProductKindSchema,
-  id,
-}).strict();
-
-export type ProductStorageSkippedDomainItem = z.infer<typeof productStorageSkippedDomainItemSchema>;
-
-export const productStorageMigrateResponseSchema = z.object({
-  inserted: z.number().int().nonnegative(),
-  skippedExisting: z.number().int().nonnegative(),
-  skippedMissingDomains: z.array(productStorageSkippedDomainItemSchema),
-}).strict();
-
-export type ProductStorageMigrateResponse = z.infer<typeof productStorageMigrateResponseSchema>;
-
-// 9. POST /internal/product-storage/product-graph
+// 8. POST /internal/product-storage/product-graph
 export const productStorageProductGraphRequestSchema = z.object({
   domainId: id,
   locale: z.string().min(1).nullish(),
@@ -439,18 +398,3 @@ export const productStorageProductGraphResponseSchema = z.object({
 }).strict();
 
 export type ProductStorageProductGraphResponse = z.infer<typeof productStorageProductGraphResponseSchema>;
-
-// 10. POST /internal/product-storage/initialize-preset-agents
-export const productStorageInitializePresetAgentsRequestSchema = z.object({
-  domainIds: z.array(id).optional(),
-}).strict();
-
-export type ProductStorageInitializePresetAgentsRequest = z.infer<typeof productStorageInitializePresetAgentsRequestSchema>;
-
-export const productStorageInitializePresetAgentsResponseSchema = z.object({
-  domainsProcessed: z.number().int().nonnegative(),
-  insertedCount: z.number().int().nonnegative(),
-  updatedCount: z.number().int().nonnegative(),
-}).strict();
-
-export type ProductStorageInitializePresetAgentsResponse = z.infer<typeof productStorageInitializePresetAgentsResponseSchema>;

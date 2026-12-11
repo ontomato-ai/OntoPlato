@@ -1,7 +1,9 @@
 package io.ontomato.dataengine.migration;
 
 import com.alibaba.fastjson2.JSON;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.dao.BusinessConfigConnectionUpgrade;
+import io.ontomato.dataengine.productstorage.OfflineProductStorageImport;
 import io.ontomato.dataengine.service.agent.OfflineOntologyAgentModelUpgrade;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -43,7 +45,8 @@ public final class OfflineDataEngineMigration {
               + "(<migration-id>=<bean-name>... | connections <check|apply> <report.json>"
               + " | vector-tables <check|apply> <report.json>"
               + " | functions <input.jsonl> <report.jsonl>"
-              + " | ontology-agent-models <input.json> <report.json>)");
+              + " | ontology-agent-models <input.json> <report.json>"
+              + " | product-storage <input.json> <report.json>)");
     }
     try (var context = offlineContext(args[0])) {
       context.refresh();
@@ -63,6 +66,13 @@ public final class OfflineDataEngineMigration {
         }
         new OfflineOntologyAgentModelUpgrade(context.getBean(JdbcTemplate.class),
             context.getBean(TransactionTemplate.class)).run(Path.of(args[2]), Path.of(args[3]));
+      } else if (args[1].equals("product-storage")) {
+        if (args.length != 4) {
+          throw new IllegalArgumentException("Expected product-storage <input.json> <report.json>");
+        }
+        new OfflineProductStorageImport(context.getBean(JdbcTemplate.class),
+            context.getBean(TransactionTemplate.class), new ObjectMapper())
+            .run(Path.of(args[2]), Path.of(args[3]));
       } else {
         runMigrations(context, args);
       }

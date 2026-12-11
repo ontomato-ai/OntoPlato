@@ -92,7 +92,6 @@ beforeAll(async () => {
         sortOrder: 0,
         applicationId: "agents",
         executionUserId: null,
-        modelReferenceMigrated: true,
       },
     });
   }

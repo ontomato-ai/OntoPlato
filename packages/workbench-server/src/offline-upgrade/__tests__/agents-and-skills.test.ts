@@ -2,65 +2,19 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { runtimeSkillKey, type RuntimeSkillSelection } from "@ontomato/contracts/agent-runtime-skills";
+import type { RuntimeSkillSelection } from "@ontomato/contracts/agent-runtime-skills";
+import { DOMAIN_SKILL_MAX_PACKAGE_BYTES } from "@ontomato/contracts/skills";
 import { overrideContentPaths } from "../../content/layout";
-import { SkillScanner } from "../../core/skills/discovery/scanner";
-import { readSkillPackage } from "../../core/skills/package";
 import type { QueryableClient } from "../../infrastructure/postgres-migrations/helpers";
-import {
-  migrateSkillEnableRetirement,
-  RETIRED_STATES_FILE,
-  SKILL_ENABLE_RETIREMENT_VERSION,
-} from "../../infrastructure/postgres-migrations/20261112-skill-enable-retirement/migration";
-import {
-  migrateReportPptSkill,
-  REPORT_PPT_SKILL_VERSION,
-} from "../../infrastructure/postgres-migrations/20261112-report-ppt-skill/migration";
-import { runOfflineAgentsAndSkillsUpgrade } from "../agents-and-skills";
+import type { StoredAgentDefinition } from "../../services/assistant/store";
+import { runOfflineAgentsAndSkillsUpgrade, type OfflineStorageItem } from "../agents-and-skills";
 
-interface StoredAgentRow {
-  id: string;
-  domain_id: string;
-  kind: string;
-  name: string;
-  description: string;
-  icon: string | null;
-  enabled: boolean;
-  system_prompt: string | null;
-  model_selection: { modelId: string | null };
-  skills: RuntimeSkillSelection[];
-  class_names: string[];
-  enabled_mcp_service_ids: string[];
-  delegation_targets: unknown;
-  sort_order: number;
-  execution_user_id: string | null;
-  engine: string;
-  owner_id: string | null;
-  application_id: string;
-  model_reference_migrated: boolean;
-}
-
-/**
- * In-memory PostgreSQL client covering the exact SQL issued by runOfflineAgentsAndSkillsUpgrade
- * and the two 20261112 startup migrations so tests stay serviceless and deterministic.
- */
-class FakePostgresClient {
-  readonly agents: StoredAgentRow[] = [];
-  readonly migrations = new Map<string, string>();
+/** Read-only fake client exposing only `agent_runtime.model_settings` and rejecting any writes. */
+class ReadOnlyRuntimeModelClient {
   readonly runtimeDefaultModels = new Map<string, string | null>();
-  inTransaction = false;
 
-  readonly query: QueryableClient["query"] = (async (sql: string, params: unknown[] = []) => {
+  readonly query: QueryableClient["query"] = (async (sql: string) => {
     const text = sql.replace(/\s+/g, " ").trim();
-
-    if (text === "BEGIN") {
-      this.inTransaction = true;
-      return { rows: [], rowCount: 0 };
-    }
-    if (text === "COMMIT" || text === "ROLLBACK") {
-      this.inTransaction = false;
-      return { rows: [], rowCount: 0 };
-    }
     if (text.startsWith("SELECT to_regclass('agent_runtime.model_settings')")) {
       return { rows: [{ present: this.runtimeDefaultModels.size > 0 }], rowCount: 1 };
     }
@@ -71,123 +25,17 @@ class FakePostgresClient {
       }));
       return { rows, rowCount: rows.length };
     }
-    if (text.includes("AS incompatible") || text.includes("AS present")) {
-      return { rows: [{ incompatible: false, present: false }], rowCount: 1 };
-    }
-    if (
-      text.startsWith("CREATE TABLE") ||
-      text.startsWith("ALTER TABLE") ||
-      text.startsWith("UPDATE \"assistant_turns\"") ||
-      text.startsWith("DROP INDEX") ||
-      text.startsWith("CREATE INDEX")
-    ) {
-      return { rows: [], rowCount: 0 };
-    }
-    if (text.startsWith('SELECT id::text AS id, kind FROM "assistant_agents" WHERE domain_id = $1')) {
-      const domainId = String(params[0]);
-      const rows = this.agents
-        .filter((row) => row.domain_id === domainId)
-        .map((row) => ({ id: row.id, kind: row.kind }));
-      return { rows, rowCount: rows.length };
-    }
-    if (text.startsWith('INSERT INTO "assistant_agents"') && text.includes("ON CONFLICT (domain_id, kind) DO NOTHING")) {
-      const [
-        id, domain_id, kind, name, description, icon, modelSelectionJson, skillsJson, sort_order, application_id,
-      ] = params as [string, string, string, string, string, string | null, string, string, number, string];
-      if (this.agents.some((row) => row.domain_id === domain_id && row.kind === kind)) {
-        return { rows: [], rowCount: 0 };
-      }
-      this.agents.push({
-        id,
-        domain_id,
-        kind,
-        name,
-        description,
-        icon,
-        enabled: true,
-        system_prompt: null,
-        model_selection: JSON.parse(modelSelectionJson),
-        skills: JSON.parse(skillsJson),
-        class_names: [],
-        enabled_mcp_service_ids: [],
-        delegation_targets: null,
-        sort_order,
-        execution_user_id: null,
-        engine: "pi",
-        owner_id: null,
-        application_id,
-        model_reference_migrated: true,
-      });
-      return { rows: [{ id }], rowCount: 1 };
-    }
-    if (text.startsWith('INSERT INTO "assistant_agents"') && text.includes("ON CONFLICT (id) DO NOTHING")) {
-      const [
-        id, domain_id, name, description, icon, enabled, system_prompt,
-        modelSelectionJson, skillsJson, classNamesJson, mcpIdsJson, sort_order,
-      ] = params as [
-        string, string, string, string, string | null, boolean, string,
-        string, string, string, string, number,
-      ];
-      if (this.agents.some((row) => row.id === id)) {
-        return { rows: [], rowCount: 0 };
-      }
-      this.agents.push({
-        id,
-        domain_id,
-        kind: id,
-        name,
-        description,
-        icon,
-        enabled,
-        system_prompt,
-        model_selection: JSON.parse(modelSelectionJson),
-        skills: JSON.parse(skillsJson),
-        class_names: JSON.parse(classNamesJson),
-        enabled_mcp_service_ids: JSON.parse(mcpIdsJson),
-        delegation_targets: null,
-        sort_order,
-        execution_user_id: null,
-        engine: "pi",
-        owner_id: null,
-        application_id: "agents",
-        model_reference_migrated: true,
-      });
-      return { rows: [], rowCount: 1 };
-    }
-    if (text.startsWith('INSERT INTO "schema_migrations"')) {
-      const [version, name] = params as [string, string];
-      if (!this.migrations.has(version)) this.migrations.set(version, name);
-      return { rows: [], rowCount: 1 };
-    }
-    if (text.startsWith('SELECT 1 FROM "schema_migrations" WHERE version = $1')) {
-      const present = this.migrations.has(String(params[0]));
-      return { rows: present ? [{ "?column?": 1 }] : [], rowCount: present ? 1 : 0 };
-    }
-    if (text.startsWith('SELECT id,domain_id,skills FROM "assistant_agents"')) {
-      const rows = this.agents
-        .filter((row) => row.skills.length > 0)
-        .map((row) => ({ id: row.id, domain_id: row.domain_id, skills: row.skills }));
-      return { rows, rowCount: rows.length };
-    }
-    if (text.startsWith('SELECT id,skills FROM "assistant_agents"')) {
-      const rows = this.agents
-        .filter((row) => row.skills.length > 0)
-        .map((row) => ({ id: row.id, skills: row.skills }));
-      return { rows, rowCount: rows.length };
-    }
-    if (text.startsWith('UPDATE "assistant_agents" SET skills=$2::jsonb WHERE id=$1')) {
-      const [id, skillsJson] = params as [string, string];
-      const target = this.agents.find((row) => row.id === id);
-      if (target) target.skills = JSON.parse(skillsJson);
-      return { rows: [], rowCount: target ? 1 : 0 };
-    }
-    throw new Error(`Unexpected SQL in FakePostgresClient: ${text}`);
+    throw new Error(`Unexpected SQL in ReadOnlyRuntimeModelClient: ${text}`);
   }) as unknown as QueryableClient["query"];
 }
 
 function writeFile(filePath: string, content: string | Buffer): void {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(filePath, content);
+}
+
+function findAgentItem(items: readonly OfflineStorageItem[], predicate: (item: OfflineStorageItem, def: StoredAgentDefinition) => boolean) {
+  return items.find((item) => item.kind === "AGENT" && predicate(item, item.definition as unknown as StoredAgentDefinition));
 }
 
 describe("runOfflineAgentsAndSkillsUpgrade", () => {
@@ -230,7 +78,7 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
     fs.rmSync(tempRoot, { recursive: true, force: true });
   });
 
-  it("converts knowledge skills, removes executable/invalid/colliding skills, and passes 5.0 SkillScanner", async () => {
+  it("packages valid skills into unified storage items, rejects non-compliant skills, and leaves source disk read-only", async () => {
     const domainDir = path.join(domainSkillsRoot, "d1");
 
     // 1. Valid 4.1.9 knowledge skill with extra UTF-8 reference file.
@@ -257,7 +105,7 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
       "Cancelled orders have status = CANCELLED.\n",
     );
 
-    // 2. 4.1.9 executable skill -> must be removed from scan tree and reported (#608 Q2(a)).
+    // 2. 4.1.9 executable skill -> skipped for offline archive.
     writeFile(
       path.join(domainDir, "executable", "analysis", "custom-calc", "SKILL.md"),
       [
@@ -277,7 +125,7 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
       "export async function execute(input) { return { json: input }; }\n",
     );
 
-    // 3. Knowledge skill with binary asset -> converted with binary bytes preserved verbatim.
+    // 3. Knowledge skill with binary asset -> converted with binary bytes preserved as Base64.
     const binaryAsset = Buffer.from([0xff, 0xfe, 0x00, 0x80]);
     writeFile(
       path.join(domainDir, "knowledge", "analysis", "binary-skill", "SKILL.md"),
@@ -288,28 +136,58 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
       binaryAsset,
     );
 
-    // 4. Legacy copy colliding with a 5.0 built-in skill -> superseded & removed.
+    // 4. Legacy copy colliding with a 5.0 built-in skill -> superseded.
     writeFile(
       path.join(domainDir, "knowledge", "visualization", "ontoplato-chart", "SKILL.md"),
       "---\nname: ontoplato-chart\ndescription: Old copy\ntype: knowledge\ncategory: visualization\n---\n",
     );
 
-    // 5. Symlink inside domain directory -> removed so 5.0 SkillScanner never crashes.
+    // 5. Symlink inside domain directory -> reported as skipped.
     fs.symlinkSync(path.join(domainDir, "knowledge"), path.join(domainDir, "bad-link"));
 
-    // 6. Already-flat valid 5.0 skill -> preserved without overwriting.
+    // 6. Already-flat valid 5.0 skill -> preserved and staged into unified storage.
     writeFile(
       path.join(domainDir, "already-v5", "SKILL.md"),
-      "---\nname: already-v5\ndescription: Already standard 5.0 package\n---\nKeep me untouched.\n",
+      "---\nname: already-v5\ndescription: Already standard 5.0 package\n---\n# Existing Skill\nKeep me untouched.\n",
     );
 
-    // 7. Unknown domain directory -> removed and skipped.
+    // 7. Skill declaring forbidden system-only scope -> skipped offline.
+    writeFile(
+      path.join(domainDir, "knowledge", "analysis", "sys-only-skill", "SKILL.md"),
+      "---\nname: sys-only-skill\ndescription: Forbidden scope\ntype: knowledge\ncategory: analysis\n---\nBody\n",
+    );
+    writeFile(
+      path.join(domainDir, "knowledge", "analysis", "sys-only-skill", "ontoplato.json"),
+      JSON.stringify({ selectionScope: "system-only" }),
+    );
+
+    // 7b. Skill with non-UTF-8 ontoplato.json -> structurally invalid config, skipped offline.
+    writeFile(
+      path.join(domainDir, "knowledge", "analysis", "bad-config-skill", "SKILL.md"),
+      "---\nname: bad-config-skill\ndescription: Broken config\ntype: knowledge\ncategory: analysis\n---\nBody\n",
+    );
+    writeFile(
+      path.join(domainDir, "knowledge", "analysis", "bad-config-skill", "ontoplato.json"),
+      Buffer.from([0xff, 0xfe, 0x00]),
+    );
+
+    // 8. Oversized skill (>20 MiB raw bytes) -> skipped offline.
+    writeFile(
+      path.join(domainDir, "knowledge", "analysis", "huge-skill", "SKILL.md"),
+      "---\nname: huge-skill\ndescription: Exceeds limit\ntype: knowledge\ncategory: analysis\n---\nBody\n",
+    );
+    writeFile(
+      path.join(domainDir, "knowledge", "analysis", "huge-skill", "big.txt"),
+      "a".repeat(DOMAIN_SKILL_MAX_PACKAGE_BYTES + 1),
+    );
+
+    // 9. Unknown domain directory -> skipped.
     writeFile(
       path.join(domainSkillsRoot, "ghost-domain", "knowledge", "analysis", "orphan-skill", "SKILL.md"),
       "---\nname: orphan-skill\ndescription: Orphan\ntype: knowledge\ncategory: analysis\n---\nBody\n",
     );
 
-    const db = new FakePostgresClient();
+    const db = new ReadOnlyRuntimeModelClient();
     const result = await runOfflineAgentsAndSkillsUpgrade(db, {
       domains: ["d1"],
       domainSkillsRoot,
@@ -322,23 +200,39 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
     expect(bySkill.get("d1:binary-skill")).toMatchObject({ status: "converted" });
     expect(bySkill.get("d1:ontoplato-chart")).toMatchObject({ status: "superseded", reasonCode: "builtin-skill-superseded" });
     expect(bySkill.get("d1:bad-link")).toMatchObject({ status: "skipped", reasonCode: "symlink-removed" });
+    expect(bySkill.get("d1:sys-only-skill")).toMatchObject({ status: "skipped", reasonCode: "system-only-forbidden" });
+    expect(bySkill.get("d1:bad-config-skill")).toMatchObject({ status: "skipped", reasonCode: "invalid-skill-config" });
+    expect(bySkill.get("d1:huge-skill")).toMatchObject({ status: "skipped", reasonCode: "package-too-large" });
     expect(bySkill.get("ghost-domain:orphan-skill")).toMatchObject({ status: "skipped", reasonCode: "unknown-domain" });
 
-    // Verify flat target passes real 5.0 SkillScanner & readSkillPackage.
-    const scanned = await new SkillScanner(domainDir).scan();
-    expect(scanned.map((s) => s.id).sort()).toEqual(["already-v5", "binary-skill", "sales-playbook"]);
-    const binaryPkg = await readSkillPackage(path.join(domainDir, "binary-skill"), {
-      namespace: { kind: "domain", domainId: "d1" },
-      name: "binary-skill",
+    const skillItems = result.storageItems.filter((item) => item.kind === "SKILL");
+    expect(skillItems.map((item) => item.id).sort()).toEqual(["already-v5", "binary-skill", "sales-playbook"]);
+    const salesItem = skillItems.find((item) => item.id === "sales-playbook")!;
+    expect(salesItem).toMatchObject({
+      domainId: "d1",
+      kind: "SKILL",
+      id: "sales-playbook",
+      ownerId: null,
+      name: "Sales Playbook",
+      status: "ACTIVE",
+      references: [],
     });
-    expect(Buffer.from(binaryPkg.files.find((f) => f.path === "assets/bad.bin")!.content, "base64")).toEqual(binaryAsset);
-    const pkg = await readSkillPackage(path.join(domainDir, "sales-playbook"), {
-      namespace: { kind: "domain", domainId: "d1" },
-      name: "sales-playbook",
-    });
-    expect(pkg.files.map((f) => f.path).sort()).toEqual(["SKILL.md", "references/rules.md"]);
-    expect(fs.existsSync(path.join(domainDir, "knowledge"))).toBe(false);
-    expect(fs.existsSync(path.join(domainDir, "executable"))).toBe(false);
+    const salesFiles = (salesItem.definition as { files: { path: string; content: string }[] }).files;
+    expect(salesFiles.map((f) => f.path)).toEqual(["SKILL.md", "references/rules.md"]);
+    expect(Buffer.from(salesFiles.find((f) => f.path === "references/rules.md")!.content, "base64").toString("utf8"))
+      .toBe("Cancelled orders have status = CANCELLED.\n");
+
+    const binaryItem = skillItems.find((item) => item.id === "binary-skill")!;
+    const binaryFiles = (binaryItem.definition as { files: { path: string; content: string }[] }).files;
+    expect(binaryFiles.map((f) => f.path)).toEqual(["SKILL.md", "assets/bad.bin"]);
+    expect(Buffer.from(binaryFiles.find((f) => f.path === "assets/bad.bin")!.content, "base64")).toEqual(binaryAsset);
+
+    const v5Item = skillItems.find((item) => item.id === "already-v5")!;
+    expect(v5Item.name).toBe("Existing Skill");
+
+    // Source directory on disk is untouched (cleanup happens only after Java commit).
+    expect(fs.existsSync(path.join(domainDir, "knowledge", "analysis", "sales-playbook", "SKILL.md"))).toBe(true);
+    expect(fs.existsSync(path.join(domainDir, "executable", "analysis", "custom-calc", "SKILL.md"))).toBe(true);
 
     // Verify identity-map records.
     expect(result.identities).toContainEqual({
@@ -351,10 +245,10 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
     });
   });
 
-  it("matches unmodified default agent to analysis preset preserving UUID, maps roles/MCP/skills, merges dimension prompts, and enforces strict is_enabled & subgraph security", async () => {
+  it("matches unmodified default agent to analysis preset preserving UUID, emits storage items with agent.skill references and no modelReferenceMigrated, and enforces strict is_enabled & subgraph security", async () => {
     const domainDir = path.join(domainSkillsRoot, "d1");
     writeFile(
-      path.join(domainDir, RETIRED_STATES_FILE),
+      path.join(domainDir, "skill-states.json"),
       JSON.stringify({
         disabledSkills: ["growth-rate-calc"],
         enabledSkills: ["leaflet", "network-graph"],
@@ -377,7 +271,7 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
     const badSubgraphAgentId = "66666666-6666-4666-8666-666666666666";
     const mcpUuid = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
-    const db = new FakePostgresClient();
+    const db = new ReadOnlyRuntimeModelClient();
     db.runtimeDefaultModels.set("d1", "chat-default");
 
     const result = await runOfflineAgentsAndSkillsUpgrade(db, {
@@ -406,7 +300,6 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
       },
       qaSortOrders: { d1: 2 },
       legacyAgents: [
-        // 1. Unmodified zh-CN default seeded agent -> merges into `analysis` preset keeping original UUID.
         {
           id: defaultAgentId,
           domain_id: "d1",
@@ -425,8 +318,6 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
           report_deliverable_enabled: true,
           created_at: 1000,
         },
-        // 2. Custom loop agent with MCP (one valid + one broken), skills (one disabled, one converted, one executable),
-        //    report_deliverable_enabled=false, subgraph BFS, and action/metric whitelists.
         {
           id: loopAgentId,
           domain_id: "d1",
@@ -448,7 +339,6 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
           summary_position: "top",
           created_at: 2000,
         },
-        // 3. Customized dimension agent with custom stage prompts + enabled analysis_dimensions (#608 Q1(a)).
         {
           id: dimAgentId,
           domain_id: "d1",
@@ -485,7 +375,6 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
             },
           ],
         },
-        // 4. Explicitly disabled agent (#609: must stay enabled=false).
         {
           id: disabledAgentId,
           domain_id: "d1",
@@ -496,7 +385,6 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
           sort_order: 3,
           created_at: 4000,
         },
-        // 5. NULL is_enabled agent (#609: v4.1.9 SQL `is_enabled=true` excluded NULL, so must be enabled=false).
         {
           id: nullEnabledAgentId,
           domain_id: "d1",
@@ -507,7 +395,6 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
           sort_order: 4,
           created_at: 5000,
         },
-        // 6. Subgraph whose intersection with class_names is empty -> MUST REFUSE conversion to avoid widening to [].
         {
           id: badSubgraphAgentId,
           domain_id: "d1",
@@ -520,7 +407,6 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
           sort_order: 5,
           created_at: 6000,
         },
-        // 7. Non-UUID legacy ID -> deterministic UUIDv5.
         {
           id: "legacy-non-uuid-agent",
           domain_id: "d1",
@@ -534,48 +420,52 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
       ],
     });
 
-    // Presets check: all 5 presets created; analysis reused defaultAgentId; diagnosis & governance got role-specific models.
-    const analysisPreset = db.agents.find((a) => a.domain_id === "d1" && a.kind === "analysis")!;
-    expect(analysisPreset.id).toBe(defaultAgentId);
-    expect(analysisPreset.model_selection).toEqual({ modelId: null });
-    expect(analysisPreset.system_prompt).toBeNull();
-    expect(analysisPreset.model_reference_migrated).toBe(true);
-    // Explicitly enabled network-graph maps to ontoplato-chart (deduplicated) with an explicit notice.
-    expect(analysisPreset.skills.some((s) => s.name === "ontoplato-chart" && s.namespace.kind === "provider" && s.namespace.provider === "platform")).toBe(true);
-    expect(analysisPreset.skills.some((s) => s.name === "network-graph")).toBe(false);
+    const analysisItem = findAgentItem(result.storageItems, (item, def) => item.domainId === "d1" && def.kind === "analysis")!;
+    const analysisDef = analysisItem.definition as unknown as StoredAgentDefinition;
+    expect(analysisItem.id).toBe(defaultAgentId);
+    expect(analysisItem.status).toBe("ACTIVE");
+    expect(analysisDef.modelSelection).toEqual({ modelId: null });
+    expect(analysisDef.systemPrompt).toBeNull();
+    expect("modelReferenceMigrated" in analysisItem.definition).toBe(false);
+    expect(analysisDef.skills.some((s) => s.name === "ontoplato-chart" && s.namespace.kind === "provider" && s.namespace.provider === "platform")).toBe(true);
+    expect(analysisDef.skills.some((s) => s.name === "network-graph")).toBe(false);
     const analysisPresetReport = result.agents.find((a) => a.sourceId === defaultAgentId)!;
     expect(analysisPresetReport.notices.some((n) => n.includes("network-graph") && n.includes("ontoplato-chart"))).toBe(true);
 
-    const diagPreset = db.agents.find((a) => a.domain_id === "d1" && a.kind === "ops-diagnosis")!;
-    expect(diagPreset.model_selection).toEqual({ modelId: "diag-special" });
-    expect(diagPreset.application_id).toBe("operations");
+    const diagItem = findAgentItem(result.storageItems, (item, def) => item.domainId === "d1" && def.kind === "ops-diagnosis")!;
+    expect((diagItem.definition as unknown as StoredAgentDefinition).modelSelection).toEqual({ modelId: "diag-special" });
+    expect((diagItem.definition as unknown as StoredAgentDefinition).applicationId).toBe("operations");
 
-    const govPreset = db.agents.find((a) => a.domain_id === "d1" && a.kind === "knowledge-governance")!;
-    expect(govPreset.model_selection).toEqual({ modelId: "gov-special" });
+    const govItem = findAgentItem(result.storageItems, (item, def) => item.domainId === "d1" && def.kind === "knowledge-governance")!;
+    expect((govItem.definition as unknown as StoredAgentDefinition).modelSelection).toEqual({ modelId: "gov-special" });
 
-    // Custom loop agent checks.
-    const loopRow = db.agents.find((a) => a.id === loopAgentId)!;
-    expect(loopRow.kind).toBe(loopAgentId);
-    expect(loopRow.application_id).toBe("agents");
-    expect(loopRow.engine).toBe("pi");
-    expect(loopRow.owner_id).toBeNull();
-    expect(loopRow.execution_user_id).toBeNull();
-    expect(loopRow.delegation_targets).toBeNull();
-    expect(loopRow.enabled).toBe(true);
-    expect(loopRow.sort_order).toBe(5);
-    expect(loopRow.class_names).toEqual(["Order", "Customer"]);
-    expect(loopRow.enabled_mcp_service_ids).toEqual([mcpUuid]);
-    expect(loopRow.system_prompt).toBe("Focus on Q4 sales.");
-    // growth-rate-calc was disabled/retired; admin-choropleth-map was defaultDisabled & not enabled;
-    // exec-only was executable (archived); report_deliverable_enabled=false so no ontoplato-report;
-    // echarts + leaflet consolidate and deduplicate into platform:ontoplato-chart; biz-glossary was converted.
-    expect(loopRow.skills).toEqual([
+    // Custom loop agent checks + agent.skill reference edge extraction.
+    const loopItem = findAgentItem(result.storageItems, (item) => item.id === loopAgentId)!;
+    const loopDef = loopItem.definition as unknown as StoredAgentDefinition;
+    expect(loopItem.ownerId).toBeNull();
+    expect(loopItem.status).toBe("ACTIVE");
+    expect("modelReferenceMigrated" in loopItem.definition).toBe(false);
+    expect(loopDef.kind).toBe(loopAgentId);
+    expect(loopDef.applicationId).toBe("agents");
+    expect(loopDef.engine).toBe("pi");
+    expect(loopDef.executionUserId).toBeNull();
+    expect(loopDef.delegationTargets).toBeNull();
+    expect(loopDef.enabled).toBe(true);
+    expect(loopDef.sortOrder).toBe(5);
+    expect(loopDef.classNames).toEqual(["Order", "Customer"]);
+    expect(loopDef.enabledMcpServiceIds).toEqual([mcpUuid]);
+    expect(loopDef.systemPrompt).toBe("Focus on Q4 sales.");
+    expect(loopDef.skills as RuntimeSkillSelection[]).toEqual([
       { namespace: { kind: "provider", provider: "platform" }, name: "ontoplato-analyst", preload: true },
       { namespace: { kind: "provider", provider: "platform" }, name: "ontoplato-query" },
       { namespace: { kind: "provider", provider: "platform" }, name: "ontoplato-knowledge-submit" },
       { namespace: { kind: "domain", domainId: "d1" }, name: "biz-glossary" },
       { namespace: { kind: "provider", provider: "platform" }, name: "ontoplato-chart" },
     ]);
+    expect(loopItem.references).toEqual([
+      { targetKind: "SKILL", targetId: "biz-glossary", usage: "agent.skill" },
+    ]);
+
     const loopReport = result.agents.find((a) => a.sourceId === loopAgentId)!;
     expect(loopReport.missingMcpNames).toEqual(["broken-mcp", "missing-mcp"]);
     expect(loopReport.missingSkillIds).toEqual(["exec-only"]);
@@ -584,26 +474,30 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
     expect(loopReport.materializedSubgraphCount).toBe(2);
     expect(loopReport.hotReportDisabled).toBe(true);
     expect(loopReport.summaryPositionTop).toBe(true);
-    expect(loopReport.notices.some((n) => n.includes("act-1") && n.includes("mv-1"))).toBe(true);
 
-    // Custom dimension agent checks (#608 Q1(a) deterministic section order; generate-ppt disabled by default so no report skill).
-    const dimRow = db.agents.find((a) => a.id === dimAgentId)!;
-    expect(dimRow.system_prompt).toContain("## 5.0 Base Guidance");
-    expect(dimRow.system_prompt).toContain("## Analysis Dimension Planning (migrated from 4.1.9)\n\nAlways split by cost center.");
-    expect(dimRow.system_prompt).toContain("## Dimension Report Summary (migrated from 4.1.9)\n\nSummarize variance in RMB.");
-    expect(dimRow.system_prompt).toContain("## Cross-Dimension Conclusion (migrated from 4.1.9)\n\nHighlight top 3 budget risks.");
-    expect(dimRow.system_prompt).toContain("## Custom Analysis Dimensions (migrated from 4.1.9)");
-    expect(dimRow.system_prompt).toContain("成本中心");
-    expect(dimRow.system_prompt).not.toContain("停用维度");
-    expect(dimRow.skills.some((s) => s.name === "ontoplato-report")).toBe(false);
+    // Custom dimension agent checks.
+    const dimItem = findAgentItem(result.storageItems, (item) => item.id === dimAgentId)!;
+    const dimDef = dimItem.definition as unknown as StoredAgentDefinition;
+    expect(dimDef.systemPrompt).toContain("## 5.0 Base Guidance");
+    expect(dimDef.systemPrompt).toContain("## Analysis Dimension Planning (migrated from 4.1.9)\n\nAlways split by cost center.");
+    expect(dimDef.systemPrompt).toContain("## Dimension Report Summary (migrated from 4.1.9)\n\nSummarize variance in RMB.");
+    expect(dimDef.systemPrompt).toContain("## Cross-Dimension Conclusion (migrated from 4.1.9)\n\nHighlight top 3 budget risks.");
+    expect(dimDef.systemPrompt).toContain("## Custom Analysis Dimensions (migrated from 4.1.9)");
+    expect(dimDef.systemPrompt).toContain("成本中心");
+    expect(dimDef.systemPrompt).not.toContain("停用维度");
+    expect(dimDef.skills.some((s) => s.name === "ontoplato-report")).toBe(false);
     expect(result.agents.find((a) => a.sourceId === dimAgentId)?.mergedDimensionSections).toBe(true);
 
-    // #609 strict enabled fidelity: false and NULL both become enabled=false.
-    expect(db.agents.find((a) => a.id === disabledAgentId)?.enabled).toBe(false);
-    expect(db.agents.find((a) => a.id === nullEnabledAgentId)?.enabled).toBe(false);
+    // Strict enabled fidelity: false and NULL both become DISABLED / enabled=false.
+    const disabledItem = findAgentItem(result.storageItems, (item) => item.id === disabledAgentId)!;
+    const nullEnabledItem = findAgentItem(result.storageItems, (item) => item.id === nullEnabledAgentId)!;
+    expect(disabledItem.status).toBe("DISABLED");
+    expect((disabledItem.definition as unknown as StoredAgentDefinition).enabled).toBe(false);
+    expect(nullEnabledItem.status).toBe("DISABLED");
+    expect((nullEnabledItem.definition as unknown as StoredAgentDefinition).enabled).toBe(false);
 
     // Subgraph security hard gate: refused conversion & identity target: null.
-    expect(db.agents.find((a) => a.id === badSubgraphAgentId)).toBeUndefined();
+    expect(findAgentItem(result.storageItems, (item) => item.id === badSubgraphAgentId)).toBeUndefined();
     expect(result.agents.find((a) => a.sourceId === badSubgraphAgentId)).toMatchObject({
       status: "skipped",
       reasonCode: "subgraph-empty-intersection",
@@ -620,22 +514,22 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
     expect(nonUuidResult.targetId).toMatch(/^[0-9a-f-]{36}$/);
     expect(result.qaSortOrderNotices).toEqual([{ domainId: "d1", sortOrder: 2 }]);
 
-    // Archived skill-states.json removed after DB commit.
-    expect(fs.existsSync(path.join(domainDir, RETIRED_STATES_FILE))).toBe(false);
+    // skill-states.json left untouched on disk (deploy orchestrator removes domain-skills/ after Java commit).
+    expect(fs.existsSync(path.join(domainDir, "skill-states.json"))).toBe(true);
   });
 
-  it("records 20261112 startup migrations so first startup skips them and leaves migrated skills intact (#608 Must-Fix 1)", async () => {
+  it("applies skill-states.json enablement rules for legacy chart/PPT skills during offline conversion", async () => {
     const domainDir = path.join(domainSkillsRoot, "d1");
     writeFile(
-      path.join(domainDir, RETIRED_STATES_FILE),
+      path.join(domainDir, "skill-states.json"),
       JSON.stringify({ disabledSkills: [], enabledSkills: ["leaflet", "admin-choropleth-map", "generate-ppt"] }),
     );
     const agentId = "77777777-7777-4777-8777-777777777777";
-    const db = new FakePostgresClient();
 
-    await runOfflineAgentsAndSkillsUpgrade(db, {
+    const result = await runOfflineAgentsAndSkillsUpgrade(undefined, {
       domains: ["d1"],
       domainSkillsRoot,
+      domainDefaultModels: {},
       legacyAgents: [
         {
           id: agentId,
@@ -652,53 +546,19 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
       ],
     });
 
-    // Both retired migrations must be recorded in schema_migrations, and skill-states.json removed.
-    expect(db.migrations.has(SKILL_ENABLE_RETIREMENT_VERSION)).toBe(true);
-    expect(db.migrations.has(REPORT_PPT_SKILL_VERSION)).toBe(true);
-    expect(fs.existsSync(path.join(domainDir, RETIRED_STATES_FILE))).toBe(false);
-
-    const beforeStartup = db.agents.map((row) => ({
-      id: row.id,
-      skills: row.skills.map(runtimeSkillKey),
-    }));
-
-    // Simulate 5.0 first startup checking schema_migrations before running the two 20261112 migrations.
-    const isApplied = async (version: string) => {
-      const res = await db.query('SELECT 1 FROM "schema_migrations" WHERE version = $1 LIMIT 1', [version]);
-      return (res.rowCount ?? res.rows.length) > 0;
-    };
-    let skillRetirementRan = false;
-    let reportPptRan = false;
-    if (!(await isApplied(SKILL_ENABLE_RETIREMENT_VERSION))) {
-      await migrateSkillEnableRetirement(db, domainSkillsRoot);
-      skillRetirementRan = true;
-    }
-    if (!(await isApplied(REPORT_PPT_SKILL_VERSION))) {
-      await migrateReportPptSkill(db);
-      reportPptRan = true;
-    }
-
-    expect(skillRetirementRan).toBe(false);
-    expect(reportPptRan).toBe(false);
-    const afterStartup = db.agents.map((row) => ({
-      id: row.id,
-      skills: row.skills.map(runtimeSkillKey),
-    }));
-    expect(afterStartup).toEqual(beforeStartup);
-
-    // Specifically confirm leaflet + admin-choropleth-map consolidated into ontoplato-chart and generate-ppt mapped to ontoplato-report.
-    const migrated = db.agents.find((row) => row.id === agentId)!;
-    expect(migrated.skills).toContainEqual({ namespace: { kind: "provider", provider: "platform" }, name: "ontoplato-chart" });
-    expect(migrated.skills).toContainEqual({ namespace: { kind: "provider", provider: "platform" }, name: "ontoplato-report" });
-    expect(migrated.skills.filter((s) => s.name === "ontoplato-chart")).toHaveLength(1);
+    const migrated = findAgentItem(result.storageItems, (item) => item.id === agentId)!;
+    const def = migrated.definition as unknown as StoredAgentDefinition;
+    expect(def.skills).toContainEqual({ namespace: { kind: "provider", provider: "platform" }, name: "ontoplato-chart" });
+    expect(def.skills).toContainEqual({ namespace: { kind: "provider", provider: "platform" }, name: "ontoplato-report" });
+    expect(def.skills.filter((s) => s.name === "ontoplato-chart")).toHaveLength(1);
   });
 
-  it("is idempotent and never overwrites existing assistant_agents rows on rerun", async () => {
-    const db = new FakePostgresClient();
+  it("is idempotent and preserves existing unified storage records without emitting duplicates on rerun", async () => {
     const existingCustomId = "88888888-8888-4888-8888-888888888888";
-    const input = {
+    const baseInput = {
       domains: ["d1"],
       domainSkillsRoot,
+      domainDefaultModels: {},
       legacyAgents: [
         {
           id: existingCustomId,
@@ -712,21 +572,24 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
       ],
     };
 
-    const first = await runOfflineAgentsAndSkillsUpgrade(db, input);
+    const first = await runOfflineAgentsAndSkillsUpgrade(undefined, baseInput);
     expect(first.agents.find((a) => a.sourceId === existingCustomId)?.status).toBe("converted");
+    const existingAgents = {
+      d1: first.storageItems
+        .filter((item) => item.kind === "AGENT")
+        .map((item) => ({ id: item.id, kind: String(item.definition.kind) })),
+    };
 
-    // Mutate target row as if an operator edited it, then re-run: must preserve without overwriting.
-    const stored = db.agents.find((a) => a.id === existingCustomId)!;
-    stored.name = "人工修改后的名称";
-
-    const second = await runOfflineAgentsAndSkillsUpgrade(db, input);
+    const second = await runOfflineAgentsAndSkillsUpgrade(undefined, {
+      ...baseInput,
+      existingAgents,
+    });
     expect(second.agents.find((a) => a.sourceId === existingCustomId)?.status).toBe("preserved");
     expect(second.presetAgents.every((p) => p.status === "preserved")).toBe(true);
-    expect(db.agents.find((a) => a.id === existingCustomId)?.name).toBe("人工修改后的名称");
+    expect(second.storageItems).toEqual([]);
   });
 
   it("matches v4.1.9 default agent seeded via renderPrompt with dynamic server-time trailer and strips stale trailer from custom prompts", async () => {
-    const db = new FakePostgresClient();
     const seededDefaultId = "99999999-9999-4999-8999-999999999991";
     const customWithTrailerId = "99999999-9999-4999-8999-999999999992";
     const serverTimeTrailer = [
@@ -815,9 +678,10 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
       serverTimeTrailer,
     ].join("\n");
 
-    const result = await runOfflineAgentsAndSkillsUpgrade(db, {
+    const result = await runOfflineAgentsAndSkillsUpgrade(undefined, {
       domains: ["d1"],
       domainSkillsRoot,
+      domainDefaultModels: {},
       legacyAgents: [
         {
           id: seededDefaultId,
@@ -838,26 +702,25 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
           domain_id: "d1",
           name: "Custom Dimension Agent",
           execution_mode: "dimension",
-          analysis_dimension_prompt: `Focus strictly on quarterly margin variance.\n\n## 当前服务器时间\n- 当前服务器时间：2026/10/23 10:47:43\n- 当前日期：2026-10-23`,
+          analysis_dimension_prompt: "Focus strictly on quarterly margin variance.\n\n## 当前服务器时间\n- 当前服务器时间：2026/10/23 10:47:43\n- 当前日期：2026-10-23",
           is_enabled: true,
           created_at: 2000,
         },
       ],
     });
 
-    // Seeded default agent with dynamic renderPrompt server-time trailer must merge into analysis preset.
     expect(result.agents.find((a) => a.sourceId === seededDefaultId)).toMatchObject({
       status: "matched-preset",
       targetId: seededDefaultId,
       targetKind: "analysis",
     });
-    const analysisPreset = db.agents.find((a) => a.domain_id === "d1" && a.kind === "analysis")!;
+    const analysisPreset = findAgentItem(result.storageItems, (item, def) => item.domainId === "d1" && def.kind === "analysis")!;
     expect(analysisPreset.id).toBe(seededDefaultId);
-    expect(db.agents.filter((a) => a.domain_id === "d1")).toHaveLength(6); // 5 presets + 1 custom
+    expect(result.storageItems.filter((item) => item.kind === "AGENT" && item.domainId === "d1")).toHaveLength(6);
 
-    // Customized dimension prompt keeps user guidance while stripping stale server-time trailer.
-    const customRow = db.agents.find((a) => a.id === customWithTrailerId)!;
-    expect(customRow.system_prompt).toContain("Focus strictly on quarterly margin variance.");
-    expect(customRow.system_prompt).not.toContain("2026/10/23");
+    const customItem = findAgentItem(result.storageItems, (item) => item.id === customWithTrailerId)!;
+    const customDef = customItem.definition as unknown as StoredAgentDefinition;
+    expect(customDef.systemPrompt).toContain("Focus strictly on quarterly margin variance.");
+    expect(customDef.systemPrompt).not.toContain("2026/10/23");
   });
 });
