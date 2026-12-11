@@ -72,9 +72,13 @@ class OfflineEntryDependencyPostgresTest {
             jdbc.update("UPDATE sys_application SET updated_at = TIMESTAMPTZ '2000-01-01 00:00:00+00' WHERE id = 'browser'");
             var updatedAt = jdbc.queryForObject("SELECT updated_at FROM sys_application WHERE id = 'browser'",
                     java.time.OffsetDateTime.class);
+            String catalogueRows = """
+                    SELECT to_jsonb(app)::text AS row_data, app.xmin::text AS row_version
+                    FROM sys_application app ORDER BY app.id
+                    """;
+            var registered = jdbc.queryForList(catalogueRows);
             builtins.reconcile();
-            assertEquals(updatedAt, jdbc.queryForObject("SELECT updated_at FROM sys_application WHERE id = 'browser'",
-                    java.time.OffsetDateTime.class));
+            assertEquals(registered, jdbc.queryForList(catalogueRows));
             jdbc.update("UPDATE sys_application SET names = '{}'::jsonb WHERE id = 'browser'");
             builtins.reconcile();
             assertTrue(jdbc.queryForObject("SELECT updated_at FROM sys_application WHERE id = 'browser'",
