@@ -32,8 +32,8 @@ Public CI workflows live in `.github/workflows/pr-checks.yml` and `.github/workf
 
 | Trigger | Installable image tags / channels | CI guards and release notes |
 | --- | --- | --- |
-| Push to `develop` | `dev` (moving) | Regular PRs merge into `develop`; published only after all checks and builds pass, and automatic builds can be paused via repository variable `IMAGES_AUTO_BUILD=false`. |
+| Push to `develop` | `dev` (moving) | Regular PRs merge into `develop`; published as soon as both architecture builds, license checks, and smoke tests pass (post-merge checks run independently in `.github/workflows/pr-checks.yml`), and automatic builds can be paused via repository variable `IMAGES_AUTO_BUILD=false`. |
 | Push `v<major>.<minor>.<patch>-rc.<N>` tag | `<version>` (fixed), `rc` (moving) | CI guard verifies that the tagged commit is an ancestor of any `origin/release/*` branch (otherwise the workflow fails), without touching `latest` or `main`. Release policy requires fixes merged into `release/*` to merge back into `develop` via merge commits (no squash). |
 | Push `v<major>.<minor>.<patch>` tag | `<version>` (fixed), `latest` (moving) | `main` carries formal releases only (fast-forwarded from `release/<major>.<minor>`); CI guard verifies that the tagged commit is on `origin/main`, otherwise the workflow fails. |
 
-Other `v*` tag shapes neither build nor publish images, and no `<major>.<minor>` moving tag is published. PRs targeting `develop`, `release/*`, or `main` trigger `.github/workflows/pr-checks.yml` to run checks without publishing images.
+Other `v*` tag shapes neither build nor publish images, and no `<major>.<minor>` moving tag is published. PRs targeting `develop`, `release/*`, or `main`—and pushes to `develop`—trigger `.github/workflows/pr-checks.yml` to run checks without publishing images.

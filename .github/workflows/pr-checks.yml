@@ -1,9 +1,11 @@
 name: Checks
 
-# Unified repository checks: Node lint/typecheck/unit/script tests and app Java tests,
-# plus Postgres-backed integration and Java contract tests. The image workflow calls
-# this workflow before publishing.
+# Unified repository checks: Node lint, typecheck, sharded unit tests, script tests,
+# and app Java tests run in parallel alongside Postgres-backed integration and Java
+# contract tests. Runs on pull requests and on post-merge pushes to develop.
 on:
+  push:
+    branches: ["develop"]
   pull_request:
     branches: ["develop", "release/*", "main"]
   workflow_call:
@@ -18,22 +20,17 @@ permissions:
   contents: read
 
 jobs:
-  checks:
+  lint:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 30
     env:
       # ci-test.sh labels its containers with this id so cleanup stops only them.
-      CI_JOB_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+      CI_JOB_ID: ${{ github.run_id }}-${{ github.run_attempt }}-lint
     steps:
       - uses: actions/checkout@v5
-        with:
-          # The baseline ratchets compare against first-parent history.
-          fetch-depth: 0
 
-      # Node lint, typecheck, unit tests, script tests, and app Java tests, each inside
-      # the base image the product builds use.
-      - name: Test
-        run: bash scripts/ci-test.sh
+      - name: Lint
+        run: bash scripts/ci-test.sh lint
 
       - name: Stop test containers
         if: always()
@@ -65,6 +62,110 @@ jobs:
       # Deployment runtime checks for prepare-env.py and Compose boundaries.
       - name: Check the deployment runtime
         run: python3 -B scripts/deploy-runtime_test.py
+
+  typecheck:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CI_JOB_ID: ${{ github.run_id }}-${{ github.run_attempt }}-typecheck
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Typecheck
+        run: bash scripts/ci-test.sh typecheck
+
+      - name: Stop test containers
+        if: always()
+        run: bash scripts/ci-test.sh cleanup
+
+  node-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: packages
+            phase: node-tests-packages
+          - name: workbench-server
+            phase: node-tests-workbench-server
+          - name: platform-web
+            phase: node-tests-platform-web
+          - name: workbench-web-1
+            phase: node-tests-web
+            shard: 1/2
+          - name: workbench-web-2
+            phase: node-tests-web
+            shard: 2/2
+    env:
+      CI_JOB_ID: ${{ github.run_id }}-${{ github.run_attempt }}-node-tests-${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The baseline ratchets compare against first-parent history.
+          fetch-depth: 0
+
+      - name: Test (${{ matrix.name }})
+        run: bash scripts/ci-test.sh "${{ matrix.phase }}" ${{ matrix.shard }}
+
+      - name: Stop test containers
+        if: always()
+        run: bash scripts/ci-test.sh cleanup
+
+  script-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CI_JOB_ID: ${{ github.run_id }}-${{ github.run_attempt }}-script-tests
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Script tests
+        run: bash scripts/ci-test.sh script-tests
+
+      - name: Stop test containers
+        if: always()
+        run: bash scripts/ci-test.sh cleanup
+
+  java-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CI_JOB_ID: ${{ github.run_id }}-${{ github.run_attempt }}-java-tests
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Java tests
+        run: bash scripts/ci-test.sh java-tests
+
+      - name: Stop test containers
+        if: always()
+        run: bash scripts/ci-test.sh cleanup
+
+  # Stable aggregate status check name required by branch protection rulesets.
+  checks:
+    needs: [lint, typecheck, node-tests, script-tests, java-tests]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify all check jobs succeeded
+        env:
+          LINT_RESULT: ${{ needs.lint.result }}
+          TYPECHECK_RESULT: ${{ needs.typecheck.result }}
+          NODE_TESTS_RESULT: ${{ needs.node-tests.result }}
+          SCRIPT_TESTS_RESULT: ${{ needs.script-tests.result }}
+          JAVA_TESTS_RESULT: ${{ needs.java-tests.result }}
+        run: |
+          for name in LINT_RESULT TYPECHECK_RESULT NODE_TESTS_RESULT SCRIPT_TESTS_RESULT JAVA_TESTS_RESULT; do
+            result="${!name}"
+            echo "$name=$result"
+            if [ "$result" != "success" ]; then
+              echo "::error::Check job $name finished with result '$result'"
+              exit 1
+            fi
+          done
 
   # The workbench/runtime integration tests, full data-engine-core and data-engine-app Java suites,
   # and non-Testcontainers data-adapter contract tests share this job's PostgreSQL service.
