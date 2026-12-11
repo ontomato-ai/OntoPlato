@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -60,11 +61,15 @@ class RuntimeSkillPublicationTest {
     assertEquals(
         List.of("SKILL.md", "application.yml", "scripts/query.mjs"),
         files.get(0).stream().map(file -> file.get("path")).toList());
-    assertEquals("# Query EN\n", files.get(0).get(0).get("content"));
+    assertEquals(
+        Base64.getEncoder().encodeToString("# Query EN\n".getBytes(StandardCharsets.UTF_8)),
+        files.get(0).get(0).get("content"));
     assertEquals(
         List.of("SKILL.md", "scripts/query.mjs"),
         files.get(1).stream().map(file -> file.get("path")).toList());
-    assertEquals("# 查询 ZH\n", files.get(1).get(0).get("content"));
+    assertEquals(
+        Base64.getEncoder().encodeToString("# 查询 ZH\n".getBytes(StandardCharsets.UTF_8)),
+        files.get(1).get(0).get("content"));
     assertEquals(
         List.of("SKILL.md", "references/commands.md"),
         files.get(2).stream().map(file -> file.get("path")).toList());

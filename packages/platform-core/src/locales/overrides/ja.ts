@@ -149,6 +149,7 @@ export default {
     "readerDiffFileModified": "変更",
     "readerDiffFileDeleted": "削除",
     "readerDiffBinaryChanged": "バイナリファイルが変更されました",
+    "readerBinaryFile": "バイナリファイルです。ダウンロードできます",
     "logTerminalTitle": "ターミナル",
     "logTerminalScrollToBottom": "最下部へ",
     "logTerminalWaiting": "ログ待機中",

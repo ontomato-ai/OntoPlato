@@ -142,25 +142,164 @@ export const runtimeSkillVersionSchema = z
 export const runtimeRegisteredSkillSchema = runtimeSkillVersionSchema.extend({
   description: z.string().min(1).max(1024),
 });
+/** Maximum total decoded raw byte size for a skill package (20 MiB). */
+export const SKILL_PACKAGE_MAX_BYTES = 20 * 1024 * 1024;
+
+const BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+const BASE64_LOOKUP = (() => {
+  const table = new Int8Array(128).fill(-1);
+  for (let index = 0; index < BASE64_ALPHABET.length; index += 1) {
+    table[BASE64_ALPHABET.charCodeAt(index)] = index;
+  }
+  return table;
+})();
+
+/**
+ * Validate canonical standard Base64 (RFC 4648: no whitespace, length divisible by 4, exact padding,
+ * zeroed trailing bits) and return the exact decoded raw byte length, or `null` if invalid.
+ */
+export function skillFileBase64ByteLength(encoded: string): number | null {
+  const length = encoded.length;
+  if (length === 0) return 0;
+  if ((length & 3) !== 0) return null;
+  let pad = 0;
+  if (encoded.charCodeAt(length - 1) === 61) {
+    pad = encoded.charCodeAt(length - 2) === 61 ? 2 : 1;
+  }
+  const dataEnd = length - pad;
+  for (let index = 0; index < dataEnd; index += 1) {
+    const code = encoded.charCodeAt(index);
+    if (code >= 128 || BASE64_LOOKUP[code]! < 0) return null;
+  }
+  if (pad === 2) {
+    const lastValue = BASE64_LOOKUP[encoded.charCodeAt(length - 3)]!;
+    if ((lastValue & 0x0f) !== 0) return null;
+  } else if (pad === 1) {
+    const lastValue = BASE64_LOOKUP[encoded.charCodeAt(length - 2)]!;
+    if ((lastValue & 0x03) !== 0) return null;
+  }
+  return (length >> 2) * 3 - pad;
+}
+
+/** Encode raw bytes as canonical standard Base64 without line breaks. */
+export function encodeSkillFileBytes(bytes: Uint8Array): string {
+  if (bytes.byteLength === 0) return "";
+  if (typeof Buffer !== "undefined") {
+    return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64");
+  }
+  const chunks: string[] = [];
+  const full = bytes.byteLength - (bytes.byteLength % 3);
+  for (let index = 0; index < full; index += 3) {
+    const n = (bytes[index]! << 16) | (bytes[index + 1]! << 8) | bytes[index + 2]!;
+    chunks.push(
+      BASE64_ALPHABET[(n >> 18) & 63]!,
+      BASE64_ALPHABET[(n >> 12) & 63]!,
+      BASE64_ALPHABET[(n >> 6) & 63]!,
+      BASE64_ALPHABET[n & 63]!,
+    );
+  }
+  const rem = bytes.byteLength - full;
+  if (rem === 1) {
+    const n = bytes[full]!;
+    chunks.push(BASE64_ALPHABET[n >> 2]!, BASE64_ALPHABET[(n & 3) << 4]!, "==");
+  } else if (rem === 2) {
+    const n = (bytes[full]! << 8) | bytes[full + 1]!;
+    chunks.push(
+      BASE64_ALPHABET[n >> 10]!,
+      BASE64_ALPHABET[(n >> 4) & 63]!,
+      BASE64_ALPHABET[(n & 15) << 2]!,
+      "=",
+    );
+  }
+  return chunks.join("");
+}
+
+/** Encode UTF-8 text as canonical standard Base64. */
+export function encodeSkillFileUtf8(text: string): string {
+  return encodeSkillFileBytes(new TextEncoder().encode(text));
+}
+
+/** Decode canonical standard Base64 into exact raw bytes, throwing if not canonical Base64. */
+export function decodeSkillFileBytes(encoded: string): Uint8Array {
+  const byteLength = skillFileBase64ByteLength(encoded);
+  if (byteLength === null) {
+    throw new Error("Skill file content must be canonical base64");
+  }
+  if (byteLength === 0) return new Uint8Array(0);
+  if (typeof Buffer !== "undefined") {
+    const buf = Buffer.from(encoded, "base64");
+    return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+  }
+  const out = new Uint8Array(byteLength);
+  let outIndex = 0;
+  for (let index = 0; index < encoded.length; index += 4) {
+    const a = BASE64_LOOKUP[encoded.charCodeAt(index)]!;
+    const b = BASE64_LOOKUP[encoded.charCodeAt(index + 1)]!;
+    const cCode = encoded.charCodeAt(index + 2);
+    const dCode = encoded.charCodeAt(index + 3);
+    const c = cCode === 61 ? 0 : BASE64_LOOKUP[cCode]!;
+    const d = dCode === 61 ? 0 : BASE64_LOOKUP[dCode]!;
+    const n = (a << 18) | (b << 12) | (c << 6) | d;
+    out[outIndex++] = (n >> 16) & 0xff;
+    if (outIndex < byteLength) out[outIndex++] = (n >> 8) & 0xff;
+    if (outIndex < byteLength) out[outIndex++] = n & 0xff;
+  }
+  return out;
+}
+
+/** Decode canonical Base64 bytes as strict UTF-8 text; returns `null` when the bytes are not valid UTF-8. */
+export function decodeSkillFileUtf8(encoded: string): string | null {
+  const bytes = decodeSkillFileBytes(encoded);
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+export const skillFileContentSchema = z.string().refine(
+  (value) => skillFileBase64ByteLength(value) !== null,
+  { message: "Skill file content must be canonical base64" },
+);
+
+export const runtimeSkillFileSchema = z
+  .object({ path: runtimeRelativePathSchema, content: skillFileContentSchema })
+  .strict();
+
 export const runtimeRegisterSkillRequestSchema = z
   .object({
     skill: runtimeSkillRefSchema,
-    files: z
-      .array(
-        z
-          .object({ path: runtimeRelativePathSchema, content: z.string() })
-          .strict(),
-      )
-      .min(1),
+    files: z.array(runtimeSkillFileSchema).min(1),
   })
   .strict()
   .superRefine(({ files }, ctx) => {
-    const paths = new Set(files.map((f) => f.path));
-    if (paths.size !== files.length || !paths.has("SKILL.md"))
+    const paths = new Set<string>();
+    let totalBytes = 0;
+    for (const file of files) {
+      if (paths.has(file.path)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `Duplicate skill file path: ${file.path}`,
+        });
+        return;
+      }
+      paths.add(file.path);
+      const byteLength = skillFileBase64ByteLength(file.content);
+      if (byteLength === null) return;
+      totalBytes += byteLength;
+    }
+    if (!paths.has("SKILL.md")) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: "Unique files including SKILL.md are required",
       });
+    }
+    if (totalBytes > SKILL_PACKAGE_MAX_BYTES) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `Skill package exceeds maximum size of ${SKILL_PACKAGE_MAX_BYTES} bytes`,
+      });
+    }
   });
 export const runtimeIdentityEnvironment = [
   "ONTOMATO_SKILL_SCENARIO",
