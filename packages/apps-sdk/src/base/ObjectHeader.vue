@@ -215,7 +215,7 @@ const {
   failure: moreFailure,
   read: moreRead,
   receipt: moreReceipt,
-  lastResponse: moreLastResponse,
+  inlineReceipt: moreInlineReceipt,
   outcome: moreOutcome,
   named: moreNamed,
   inputDialogOpen: moreInputDialogOpen,
@@ -406,7 +406,7 @@ watch(
             };
           }
           const status = await runMoreOperation(operationName, item.descriptor, filteredInput, agentContext);
-          const dispatchedResponse = moreLastResponse.value ?? moreReceipt.value ?? agentContext?.completed?.response;
+          const dispatchedResponse = moreReceipt.value ?? agentContext?.completed?.response;
           if (dispatchedResponse) {
             return classifyDispatchResponseForAction(dispatchedResponse);
           }
@@ -527,11 +527,11 @@ onBeforeUnmount(clearHeaderActionHandlers);
         :busy="moreRunning"
         @confirm="confirmMoreInput"
       ></operation-input-dialog>
-      <div v-if="moreFailure || moreRead || moreReceipt" class="sdk-object-header-feedback">
+      <div v-if="moreFailure || moreRead || moreInlineReceipt" class="sdk-object-header-feedback">
         <p v-if="moreFailure" class="sdk-object-header-alert" role="alert">{{ moreFailure.message }}</p>
         <OperationResult v-if="moreRead" :result="moreRead" />
-        <template v-if="moreReceipt">
-          <p v-if="moreReceipt.kind === 'not-dispatched'" class="sdk-object-header-alert" role="alert">{{ moreReceipt.message }}</p>
+        <template v-if="moreInlineReceipt">
+          <p v-if="moreInlineReceipt.kind === 'not-dispatched'" class="sdk-object-header-alert" role="alert">{{ moreInlineReceipt.message }}</p>
           <p v-else-if="moreOutcome === null" class="sdk-object-header-alert" role="alert">{{ t("platform.operationUnknown", { message: "" }) }}</p>
           <OperationBatchReceipt v-else-if="moreOutcome.kind === 'batch'" :items="moreOutcome.items" :named="moreNamed" />
           <p v-else class="sdk-object-header-alert" role="alert" :data-outcome="moreOutcome.kind">{{ said(moreOutcome) }}</p>

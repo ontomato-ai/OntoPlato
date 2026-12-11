@@ -49,10 +49,6 @@
     color: var(--sdk-text-color-placeholder);
   }
 
-  .policies-action-wrap {
-    display: inline-flex;
-  }
-
   .policies-dialog-footer {
     display: flex;
     align-items: center;
@@ -81,24 +77,17 @@
   <div class="policies-page sdk-table-page">
     <page-header :title="t('panel.name')" :description="t('panel.description')">
       <template #actions>
-        <sdk-tooltip
-          :disabled="!createPolicyUnavailableReason"
-          :content="createPolicyUnavailableReason"
-          placement="bottom"
+        <operation-button
+          operation="createPolicyForm.save"
+          trigger-only
+          type="primary"
+          icon="plus"
+          tooltip-placement="bottom"
+          data-test="create-policy-btn"
+          @trigger="openCreateDialog"
         >
-          <span class="policies-action-wrap">
-            <sdk-button
-              type="primary"
-              icon="plus"
-              :disabled="Boolean(createPolicyUnavailableReason)"
-              :title="createPolicyUnavailableReason || undefined"
-              data-test="create-policy-btn"
-              @click="openCreateDialog"
-            >
-              {{ t("policies.create") }}
-            </sdk-button>
-          </span>
-        </sdk-tooltip>
+          {{ t("policies.create") }}
+        </operation-button>
       </template>
     </page-header>
 
@@ -176,7 +165,7 @@
           <sdk-button
             type="primary"
             :loading="Boolean(createDraft?.saving)"
-            :disabled="Boolean(createPolicyUnavailableReason) || !createDraft || !createDraft.canSave"
+            :disabled="!createDraft?.canSave"
             @click="submitCreateForm"
           >
             {{ t("common.save") }}

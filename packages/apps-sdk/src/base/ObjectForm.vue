@@ -33,6 +33,7 @@ import {
 import type { FormSubmitOverride, InvalidFormText, PanelFormDraft } from "@ontomato/panel-runtime/core/forms";
 import type { PanelFieldValue } from "@ontomato/panel-runtime/core/state";
 import { PlatformObjectRefusal, selectedKey } from "@ontomato/panel-runtime/core/platform-objects";
+import { isTopLevelRefusal } from "@ontomato/panel-runtime/core/operation-dispatch";
 import { cloneJsonValue, jsonValuesEqual, movedPath, valueAt, withValueAt, withoutValueAt } from "@ontomato/panel-runtime/core/form-values";
 import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
 import { useMember, useMemberObjectRefresh, useMemberOutput } from "@ontomato/panel-runtime/core/member";
@@ -2666,11 +2667,7 @@ async function write(
           if (savedEntries.length > 0) editGeneration += 1;
         }
         takeSavedFields(refusalReason);
-        if (
-          Boolean(refusalReason.code)
-          && Object.keys(refusalReason.fields).length === 0
-          && refusalReason.details.length === 0
-        ) {
+        if (isTopLevelRefusal(refusalReason)) {
           refusal.value = null;
           errors.value = {};
           panel.notify({ kind: "error", text: refusalReason.message });

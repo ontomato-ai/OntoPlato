@@ -83,6 +83,7 @@ import RowDetailFormScope, { type RowDetailFormRegistration } from "./RowDetailF
 import TypedValue from "./TypedValue.vue";
 import {
   formatOperationOutcome,
+  isTopLevelRefusal,
   resolveOperationInputFields,
   type OperationBatchReceipt as BatchReceipt,
   type OperationOutcome,
@@ -90,6 +91,7 @@ import {
   agentOperationSecretRefusal,
   agentOperationUploadRefusal,
 } from "@ontomato/panel-runtime/core/operation-dispatch";
+import { useOperationAvailabilityMap } from "@ontomato/panel-runtime/core/panel-operation";
 import {
   isActionValuesEnvelope,
   hasAgentOperationSecretInput,
@@ -257,7 +259,6 @@ const RESERVED_MEMBER_INPUTS = new Set([
   "checkDisabledWhen",
   "rowActionIconVariant",
   "metaField",
-  "localRowActionAvailability",
   "rowOpenEntryPath",
 ]);
 
@@ -455,8 +456,6 @@ const props = withDefaults(
     rowActionIconVariant?: "ghost" | "bordered";
     /** Optional field key rendered right-aligned on the second line beside the subtitle in compact `"list"` layout. */
     metaField?: string;
-    /** Optional runtime disabled state and hover reason for `kind: "local"` row actions, keyed by local action `id`. */
-    localRowActionAvailability?: Readonly<Record<string, { readonly disabled?: boolean; readonly reason?: string } | undefined>>;
     /** Optional target platform entry path opened by the panel's `@choose` handler; disables row activation and pointer styling when unopenable. */
     rowOpenEntryPath?: string | null;
   }>(),
@@ -513,7 +512,6 @@ const props = withDefaults(
     checkDisabledWhen: undefined,
     rowActionIconVariant: undefined,
     metaField: undefined,
-    localRowActionAvailability: undefined,
     rowOpenEntryPath: undefined,
   },
 );
@@ -3840,6 +3838,12 @@ function markRowActionBusy(busyKey: string, busy: boolean, isWrite = false) {
   }
 }
 
+const localRowActionAvailabilityReasons = useOperationAvailabilityMap(() =>
+  (props.rowActions?.items ?? []).flatMap((item) =>
+    item.kind === "local" && item.availabilityOperation ? [item.availabilityOperation] : [],
+  ),
+);
+
 function resolvedRowActionsFor(row: PlatformObjectRecord): readonly ResolvedRowActionItem[] {
   const config = props.rowActions;
   if (!config || config.items.length === 0) return [];
@@ -3891,9 +3895,9 @@ function resolvedRowActionsFor(row: PlatformObjectRecord): readonly ResolvedRowA
       });
       return;
     }
-    const localState = props.localRowActionAvailability?.[item.id];
-    const localReason = localState?.reason?.trim() || undefined;
-    const localDisabled = Boolean(localState?.disabled) || Boolean(localReason);
+    const localReason = item.availabilityOperation
+      ? localRowActionAvailabilityReasons.value[item.availabilityOperation]
+      : undefined;
     const label = item.labelKey ? panel.t(item.labelKey) : item.label ?? item.id;
     resolved.push({
       key: `local:${item.id}:${index}`,
@@ -3906,7 +3910,7 @@ function resolvedRowActionsFor(row: PlatformObjectRecord): readonly ResolvedRowA
       active: item.active,
       busy: isRowActionBusy(row, item.id),
       tone: item.tone ?? "default",
-      disabled: disabledByCondition || localDisabled,
+      disabled: disabledByCondition || Boolean(localReason),
       reason: localReason,
     });
   });
@@ -4222,7 +4226,7 @@ async function executeRowOperation(
     ) => {
       if (answer.decision === "cancel" || !answer.response) return undefined;
       const answered = answer.response.kind === "dispatched" ? answer.response.outcome : undefined;
-      if (answered?.kind === "refusal" && Boolean(answered.code) && !answered.errors?.length) {
+      if (isTopLevelRefusal(answered)) {
         setRowOpState(rowIdKey, operationName, { running: false });
         panel.notify({ kind: "error", text: saidRowOp(answered) });
         emit("operation-done", operationName, answered, ref);

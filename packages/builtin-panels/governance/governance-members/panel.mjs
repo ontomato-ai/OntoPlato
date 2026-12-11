@@ -58,28 +58,10 @@ await mountPanel({
     const addRoles = computed(() => (Array.isArray(state.value.addRoles) ? state.value.addRoles : []));
 
     const createDraft = usePanelFormDraft("createForm", { when: creating });
-    const createUserOp = usePanelOperation("createForm", "save", { entry: false });
-    const assignRolesOp = usePanelOperation("assignRolesForm", "save", { entry: false });
     const addMemberOp = usePanelOperation("addMemberSubmit", "addMember", { entry: false });
     const batchApiKeyOp = usePanelOperation("batchApiKeySubmit", "issueApiKeyBatch", { entry: false });
     const addMemberBusy = computed(() => addMemberOp.running?.value === true || addMemberOp.dispatching?.value === true);
     const batchApiKeyBusy = computed(() => batchApiKeyOp.running?.value === true || batchApiKeyOp.dispatching?.value === true);
-    function unavailableReasonOf(handle, name) {
-      if (handle.state.value.status !== "ready") return "";
-      const reason = handle.state.value.value?.[name]?.unavailable?.reason;
-      return typeof reason === "string" ? reason.trim() : "";
-    }
-    const createUserUnavailableReason = computed(() => unavailableReasonOf(createUserOp, "save"));
-    const addMemberUnavailableReason = computed(() => unavailableReasonOf(addMemberOp, "addMember"));
-    const assignRolesUnavailableReason = computed(
-      () => unavailableReasonOf(assignRolesOp, "save") || createUserUnavailableReason.value,
-    );
-    const batchApiKeyUnavailableReason = computed(() => unavailableReasonOf(batchApiKeyOp, "issueApiKeyBatch"));
-    const listRowActionAvailability = computed(() =>
-      assignRolesUnavailableReason.value
-        ? { assignRoles: { disabled: true, reason: assignRolesUnavailableReason.value } }
-        : {},
-    );
 
     // Keep scalar roleIds state synchronized with checked platform:Role refs for users.addMember.
     watch(
@@ -155,7 +137,6 @@ await mountPanel({
     const assignRolesDraft = usePanelFormDraft("assignRolesForm", { when: assigningRoles });
     function onRowAction({ id, ref }) {
       if (id === "assignRoles" && ref?.primaryKey) {
-        if (assignRolesUnavailableReason.value) return;
         instance.state.setState({ assigningMember: { className: "platform:User", primaryKey: ref.primaryKey }, assigningRoles: true });
       }
     }
@@ -185,7 +166,6 @@ await mountPanel({
     }
 
     function startCreate() {
-      if (createUserUnavailableReason.value) return;
       instance.state.setState({
         creating: true,
         addingMember: false,
@@ -226,7 +206,6 @@ await mountPanel({
     }
 
     function openAddMember() {
-      if (addMemberUnavailableReason.value) return;
       instance.state.setState({
         addingMember: true,
         addAccount: null,
@@ -266,7 +245,6 @@ await mountPanel({
     }
 
     function openBatchApiKey() {
-      if (batchApiKeyUnavailableReason.value) return;
       const initialScope = checkedCount.value > 0 ? "selected" : "all";
       instance.state.setState({
         batchApiKeyDialog: true,
@@ -318,11 +296,6 @@ await mountPanel({
       batchApiKeyBusy,
       batchScopeModel,
       batchRegenerateModel,
-      createUserUnavailableReason,
-      addMemberUnavailableReason,
-      assignRolesUnavailableReason,
-      batchApiKeyUnavailableReason,
-      listRowActionAvailability,
       batchApiKeySubmitDisabled,
       openDetail,
       onRowAction,

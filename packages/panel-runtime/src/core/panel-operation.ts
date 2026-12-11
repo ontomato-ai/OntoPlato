@@ -4,6 +4,7 @@ import {
   inject,
   onBeforeUnmount,
   ref,
+  shallowReactive,
   shallowRef,
   toValue,
   watch,
@@ -134,6 +135,8 @@ export interface PanelOperationHandle {
   readonly operation: ComputedRef<PanelOperationBinding | null>;
   /** Live member operations read state (`loading`, `ready`, `forbidden`, `error`, `empty`). */
   readonly state: ComputedRef<MemberOperationsState>;
+  /** Owner-supplied unavailable reason when the operation is currently disabled, else undefined. */
+  readonly unavailableReason: ComputedRef<string | undefined>;
   /** True while this operation is preparing, awaiting confirmation, or dispatching. */
   readonly running: ComputedRef<boolean>;
   /** True only while the operation is actively dispatching on the server. */
@@ -159,6 +162,92 @@ export function usePanelOperation(
     throw new Error("Call usePanelOperation in a component's setup, before any await: it finds the panel through the component that calls it");
   const { instance } = usePanelContext();
   return createOperationHandle(instance, member, name, { directMount: inject(directMountKey, null), options }).handle;
+}
+
+/**
+ * Observes owner unavailable reasons for one or more declared panel operations (`"<member>.<operation>"`),
+ * shared by declarative local controls such as `ObjectList` row actions.
+ */
+export function useOperationAvailabilityMap(
+  operationIds: MaybeRefOrGetter<readonly string[]>,
+): ComputedRef<Readonly<Record<string, string | undefined>>> {
+  const { instance } = usePanelContext();
+  const directMount = inject(directMountKey, null);
+  const memberContexts = shallowReactive<Record<string, PanelMemberContext | null>>({});
+  const stopWatchers = new Map<string, () => void>();
+  let unmounted = false;
+
+  const parsedRefs = computed(() =>
+    [...new Set(toValue(operationIds))]
+      .map((raw) => {
+        const dot = raw.indexOf(".");
+        if (dot <= 0 || dot >= raw.length - 1) return null;
+        const member = raw.slice(0, dot);
+        const operation = raw.slice(dot + 1);
+        return Object.hasOwn(instance.manifest.members, member) ? { raw, member, operation } : null;
+      })
+      .filter((entry): entry is { raw: string; member: string; operation: string } => entry !== null),
+  );
+
+  if (directMount) {
+    watch(
+      () => [...new Set(parsedRefs.value.map((entry) => entry.member))],
+      (members) => {
+        const active = new Set(members);
+        for (const [member, stop] of stopWatchers) {
+          if (!active.has(member)) {
+            stop();
+            stopWatchers.delete(member);
+            delete memberContexts[member];
+          }
+        }
+        for (const member of members) {
+          if (stopWatchers.has(member)) continue;
+          let loadSeq = 0;
+          const stop = watch(
+            () => directMount.instance.projectionVersion(member),
+            () => {
+              const currentSeq = ++loadSeq;
+              memberContexts[member] = null;
+              void directMount.instance.memberContext(member).then(
+                (context) => {
+                  if (currentSeq === loadSeq && !unmounted) memberContexts[member] = context;
+                },
+                () => {
+                  if (currentSeq === loadSeq && !unmounted) memberContexts[member] = null;
+                },
+              );
+            },
+            { immediate: true },
+          );
+          stopWatchers.set(member, stop);
+        }
+      },
+      { immediate: true },
+    );
+    onBeforeUnmount(() => {
+      unmounted = true;
+      for (const stop of stopWatchers.values()) stop();
+      stopWatchers.clear();
+    });
+  }
+
+  return computed(() => {
+    const result: Record<string, string | undefined> = {};
+    const registrations = (instance.projections as unknown as { readonly value: readonly PanelProjectionRegistration[] }).value;
+    for (const { raw, member, operation } of parsedRefs.value) {
+      let descriptor: PanelOwnerOperationDescriptor | undefined;
+      if (directMount) {
+        const state = memberContexts[member]?.operations.value;
+        if (state?.status === "ready") descriptor = state.value[operation];
+      } else {
+        descriptor = registrations.find((entry) => entry.slot === member)?.operations[operation];
+      }
+      const reason = descriptor?.unavailable?.reason;
+      result[raw] = typeof reason === "string" && reason.trim() ? reason.trim() : undefined;
+    }
+    return result;
+  });
 }
 
 /** Execute the declared operation with no mounted control or UI settlement callback. */
@@ -236,6 +325,10 @@ function createOperationHandle(
   const descriptor = computed<PanelOwnerOperationDescriptor | null>(() =>
     operationsState.value.status === "ready" ? operationsState.value.value[name] ?? null : null,
   );
+  const unavailableReason = computed<string | undefined>(() => {
+    const reason = descriptor.value?.unavailable?.reason;
+    return typeof reason === "string" && reason.trim() ? reason.trim() : undefined;
+  });
   const operation = computed<PanelOperationBinding | null>(() =>
     instance.operations.value.find((entry) => entry.id === id) ?? null,
   );
@@ -774,6 +867,7 @@ function createOperationHandle(
   const handle: PanelOperationHandle = {
     operation,
     state: operationsState,
+    unavailableReason,
     running: computed(() => runningRef.value),
     dispatching: computed(() => dispatchingRef.value),
     run: runFromHuman,
