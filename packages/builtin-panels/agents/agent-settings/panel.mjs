@@ -115,7 +115,7 @@ await mountPanel({
         return message || t("agents.createForbidden");
       }
       if (state.status === "error") {
-        const message = typeof state.message === "string" ? state.message.trim() : "";
+        const message = typeof state.error?.message === "string" ? state.error.message.trim() : "";
         return message || t("agents.createUnavailable");
       }
       return t("agents.createForbidden");

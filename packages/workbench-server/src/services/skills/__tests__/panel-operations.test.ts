@@ -1,19 +1,19 @@
-import { once } from "node:events";
-import type { Server } from "node:http";
-import type { AddressInfo } from "node:net";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import express from "express";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import AdmZip from "adm-zip";
+import type {
+  ProductStorageDeleteRequest,
+  ProductStorageUpsertRequest,
+  StoredProductRecord,
+} from "@ontomato/contracts/java-product-storage";
 import { AGENT_DEFINITION, DELETE_SKILL, EXPORT_SKILL, IMPORT_SKILL, SKILL } from "@ontomato/contracts/panel-client-requests";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
-import { config } from "../../../config/application";
 import { HttpError } from "../../../utils/errors";
+import { BackendResponseError } from "../../../utils/backend-client";
 import { overrideContentPaths } from "../../../content/layout";
 import { panelDownloadReceiptSchema } from "@ontomato/contracts/panel-download";
-import { createFakeJavaProductStorage } from "../../../__tests__/fixtures/java-product-storage";
 import { AgentSkillReferenceCleanupError } from "../../assistant/skill-references";
 import { panelServerOperation, describeServerOperation, type PanelOperationHost } from "../../product-panels/server-operations";
 import { ready, refusalsOf } from "../../product-panels/__tests__/availability-fixture";
@@ -22,6 +22,12 @@ const mocks = vi.hoisted(() => ({
   filterReadableAgentDefinitions: vi.fn(),
   listAnalysisAgentSkillReferences: vi.fn(),
   removeAnalysisAgentSkillReferences: vi.fn(),
+  assertManagement: vi.fn(),
+  getStoredProduct: vi.fn(),
+  getStoredProducts: vi.fn(),
+  listStoredProducts: vi.fn(),
+  upsertStoredProduct: vi.fn(),
+  deleteStoredProduct: vi.fn(),
 }));
 
 vi.mock("../../assistant/definitions", () => ({
@@ -35,7 +41,18 @@ vi.mock("../../assistant/skill-references", async (importOriginal) => {
     removeAnalysisAgentSkillReferences: mocks.removeAnalysisAgentSkillReferences,
   };
 });
-
+vi.mock("../../../identity/management", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../../identity/management")>(),
+  assertManagement: mocks.assertManagement,
+}));
+vi.mock("../../../infrastructure/product-storage-client", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../../infrastructure/product-storage-client")>(),
+  getStoredProduct: mocks.getStoredProduct,
+  getStoredProducts: mocks.getStoredProducts,
+  listStoredProducts: mocks.listStoredProducts,
+  upsertStoredProduct: mocks.upsertStoredProduct,
+  deleteStoredProduct: mocks.deleteStoredProduct,
+}));
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), "skill-panel-ops-"));
 const publicSkillsRoot = await fs.mkdtemp(path.join(os.tmpdir(), "skill-panel-ops-pub-"));
@@ -65,8 +82,8 @@ const host: PanelOperationHost = {
 
 const allowed = { allowed: true };
 const denied = { allowed: false, code: "PERMISSION_DENIED", reason: "Skill operation denied" };
+const NOW = "2026-12-11T00:00:00.000Z";
 
-/** The delete refusal for one skill as the reader, its library-change decision read answering `decision`. */
 async function deleteRefusal(primaryKey: string, decision: object = allowed, locale = "en") {
   const context = { owner: actor.owner, credentials: { ...actor.credentials, locale }, locale };
   const { refusals: [refusal], reads } = await refusalsOf(deleteOp, [{ kind: "object", objectType: SKILL, primaryKey }],
@@ -75,25 +92,31 @@ async function deleteRefusal(primaryKey: string, decision: object = allowed, loc
   return refusal;
 }
 
-const previousQueryUrl = config.dataQuery.baseUrl;
-const fakeStorage = createFakeJavaProductStorage();
-let javaServer: Server;
+const storedSkills = new Map<string, StoredProductRecord>();
+const { skillLibraryRead, skillLibraryChange } = workbenchManagement;
+let refused: string | undefined;
 
 function installDomainSkill(name: string, description = "Domain skill", extraFiles: Record<string, string> = {}) {
   const files = [
     { path: "SKILL.md", content: `---\nname: ${name}\ndescription: ${description}\n---\nBody\n` },
     ...Object.entries(extraFiles).map(([filePath, content]) => ({ path: filePath, content })),
   ].sort((a, b) => (a.path < b.path ? -1 : 1));
-  return fakeStorage.seed({
+  const record: StoredProductRecord = {
     domainId: domain,
     kind: "SKILL",
     id: name,
     ownerId: "operator",
     name,
     status: "ACTIVE",
+    revision: 1,
+    storageVersion: "1",
+    createdAt: NOW,
+    updatedAt: NOW,
     definition: { files },
     references: [],
-  });
+  };
+  storedSkills.set(name, record);
+  return record;
 }
 
 beforeAll(async () => {
@@ -110,45 +133,59 @@ beforeAll(async () => {
       await fs.writeFile(path.join(pubDir, "ontoplato.json"), JSON.stringify(skillConfig));
     }
   }
-  const app = express();
-  app.use(express.json({ limit: "25mb" }));
-  app.post("/internal/workbench-management/require", (req, res) => {
-    const { operationId, domainId } = req.body as { operationId: string; domainId: string };
-    expect(domainId).toBe(domain);
-    expect([skillLibraryRead.id, skillLibraryChange.id]).toContain(operationId);
-    if (operationId === refused) {
-      res.status(403).json({ message: "Skill operation denied" });
-      return;
-    }
-    res.sendStatus(204);
-  });
-  fakeStorage.mount(app, { token: "test-service-token" });
-  javaServer = app.listen(0, "127.0.0.1");
-  await once(javaServer, "listening");
-  config.dataQuery.baseUrl = `http://127.0.0.1:${(javaServer.address() as AddressInfo).port}`;
 });
 
 afterAll(async () => {
-  config.dataQuery.baseUrl = previousQueryUrl;
-  javaServer.closeAllConnections();
-  await new Promise<void>(resolve => javaServer.close(() => resolve()));
   await fs.rm(root, { recursive: true, force: true });
   await fs.rm(publicSkillsRoot, { recursive: true, force: true });
 });
 
-const { skillLibraryRead, skillLibraryChange } = workbenchManagement;
-let refused: string | undefined;
 beforeEach(() => {
   refused = undefined;
-  fakeStorage.clear();
-  vi.stubEnv("ONTOMATO_QUERY_SERVICE_TOKEN", "test-service-token");
+  storedSkills.clear();
   mocks.filterReadableAgentDefinitions.mockReset();
   mocks.listAnalysisAgentSkillReferences.mockReset().mockResolvedValue([]);
   mocks.removeAnalysisAgentSkillReferences.mockReset().mockResolvedValue(0);
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
+  mocks.assertManagement.mockReset().mockImplementation(async (operation: { id: string }, target: { domainId: string }) => {
+    expect(target.domainId).toBe(domain);
+    expect([skillLibraryRead.id, skillLibraryChange.id]).toContain(operation.id);
+    if (operation.id === refused) throw new HttpError(403, "Skill operation denied", "PERMISSION_DENIED");
+  });
+  mocks.getStoredProduct.mockReset().mockImplementation(async (_d: string, _k: string, id: string) => storedSkills.get(id));
+  mocks.getStoredProducts.mockReset().mockImplementation(async (_d: string, _k: string, ids: readonly string[]) =>
+    new Map(ids.flatMap(id => {
+      const record = storedSkills.get(id);
+      return record ? [[id, record] as const] : [];
+    })));
+  mocks.listStoredProducts.mockReset().mockImplementation(async () => {
+    const items = [...storedSkills.values()];
+    return { items, total: items.length };
+  });
+  mocks.upsertStoredProduct.mockReset().mockImplementation(async (req: ProductStorageUpsertRequest) => {
+    const prev = storedSkills.get(req.id);
+    const record: StoredProductRecord = {
+      domainId: req.domainId,
+      kind: req.kind,
+      id: req.id,
+      ownerId: prev ? prev.ownerId : req.ownerId,
+      name: req.name,
+      status: req.status ?? "ACTIVE",
+      revision: prev ? prev.revision + 1 : 1,
+      storageVersion: String(prev ? prev.revision + 1 : 1),
+      createdAt: prev?.createdAt ?? NOW,
+      updatedAt: NOW,
+      definition: structuredClone(req.definition),
+      references: structuredClone(req.references),
+    };
+    storedSkills.set(req.id, record);
+    return { record, created: !prev };
+  });
+  mocks.deleteStoredProduct.mockReset().mockImplementation(async (req: ProductStorageDeleteRequest) => {
+    const existing = storedSkills.get(req.id);
+    if (!existing) throw new BackendResponseError(404, JSON.stringify({ code: "OBJECT_NOT_FOUND", message: "Not found" }));
+    storedSkills.delete(req.id);
+    return { deleted: [{ kind: req.kind, id: req.id, revision: existing.revision }], retainedProjectionIdsWithoutEdit: [] };
+  });
 });
 
 describe("skill panel server operations", () => {
@@ -170,7 +207,7 @@ describe("skill panel server operations", () => {
 
   it("inspects readable agent references and reads the skill title", async () => {
     refused = skillLibraryRead.id;
-    await installDomainSkill("custom-skill");
+    installDomainSkill("custom-skill");
     const agent1 = "11111111-1111-4111-8111-111111111111";
     const agent2 = "22222222-2222-4222-8222-222222222222";
     mocks.listAnalysisAgentSkillReferences.mockResolvedValue([
@@ -223,12 +260,12 @@ describe("skill panel server operations", () => {
         removed: [{ objectType: SKILL, primaryKey: "removable-skill" }],
       },
     });
-    expect(fakeStorage.get(domain, "SKILL", "removable-skill")).toBeUndefined();
+    expect(storedSkills.get("removable-skill")).toBeUndefined();
   });
 
   it.each([false, true])("returns only Skill refresh when no links are visible (hidden links: %s)", async (hasHiddenLinks) => {
     const primaryKey = hasHiddenLinks ? "hidden-agent-references" : "no-agent-references";
-    await installDomainSkill(primaryKey);
+    installDomainSkill(primaryKey);
     if (hasHiddenLinks) mocks.listAnalysisAgentSkillReferences.mockResolvedValue([
       { id: "33333333-3333-4333-8333-333333333333", name: "Hidden agent", usesAnalysis: true, usesVisualization: false },
     ]);
@@ -248,7 +285,7 @@ describe("skill panel server operations", () => {
     mocks.removeAnalysisAgentSkillReferences.mockRejectedValueOnce(failure);
     await expect(deleteOp.execute(host, { kind: "object", objectType: SKILL, primaryKey: "delete-failed-skill" }, {}, "intent"))
       .rejects.toBe(failure);
-    expect(fakeStorage.get(domain, "SKILL", "delete-failed-skill")).toBeDefined();
+    expect(storedSkills.get("delete-failed-skill")).toBeDefined();
 
     mocks.removeAnalysisAgentSkillReferences.mockRejectedValueOnce(
       new AgentSkillReferenceCleanupError(
@@ -275,7 +312,7 @@ describe("skill panel server operations", () => {
         reason: "Revision mismatch",
       },
     });
-    expect(fakeStorage.get(domain, "SKILL", "delete-failed-skill")).toBeDefined();
+    expect(storedSkills.get("delete-failed-skill")).toBeDefined();
   });
 
   it("refuses deletion without change permission or for read-only public packages", async () => {
@@ -291,7 +328,7 @@ describe("skill panel server operations", () => {
       code: "PERMISSION_DENIED",
       message: "Skill operation denied",
     });
-    expect(fakeStorage.get(domain, "SKILL", "protected-check")).toBeDefined();
+    expect(storedSkills.get("protected-check")).toBeDefined();
     refused = undefined;
 
     const zhHost: PanelOperationHost = {
@@ -386,7 +423,7 @@ describe("skill panel server operations", () => {
         total: 1,
       });
       expect(await executeImport(call(second, true))).toMatchObject({ kind: "success" });
-      const stored = fakeStorage.get(domain, "SKILL", "imported-skill");
+      const stored = storedSkills.get("imported-skill");
       expect(stored?.revision).toBe(2);
       expect(stored?.ownerId).toBe(executor.owner.userId);
       const storedFiles = (stored?.definition as { files: { path: string; content: string }[] }).files;

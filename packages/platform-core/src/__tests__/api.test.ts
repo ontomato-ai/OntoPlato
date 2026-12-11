@@ -44,11 +44,15 @@ describe("shared request boundary", () => {
     setToken("tok");
     vi.stubGlobal("fetch", async () =>
       jsonResponse(400, {
-        message: "Invalid",
-        details: [
-          { field: "a", message: "bad" },
-          { field: "b", message: "worse" },
-        ],
+        success: false,
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "Invalid",
+          fieldErrors: [
+            { field: "a", code: "invalid_format", message: "bad" },
+            { field: "b", code: "required", message: "worse" },
+          ],
+        },
       })
     );
     const error = await apiPost("/x", {}).catch((e) => e);

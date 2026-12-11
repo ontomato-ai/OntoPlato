@@ -37,12 +37,7 @@ export type DataStateResult<T = unknown> =
   /** `retry`, when given, reads the datum again (a read the platform never answered, say). */
   | {
       status: "error";
-      message: string;
-      code?: string;
-      correlationId?: string;
-      detail?: string;
-      /** Unified error body contract; when provided, takes precedence over loose fields. */
-      error?: PlatformErrorBody;
+      error: PlatformErrorBody;
       retry?: () => void;
     }
   /** `reason`: optional owner-supplied explanation of why access was refused; falls back to `labels.forbidden`. */

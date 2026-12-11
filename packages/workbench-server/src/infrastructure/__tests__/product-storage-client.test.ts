@@ -154,6 +154,7 @@ describe("product-storage-client revision & storageVersion read cache", () => {
             { kind: "PROJECTION", id: "proj-1", revision: 1 },
             { kind: "PANEL", id: "panel-1", revision: 1 },
           ],
+          retainedProjectionIdsWithoutEdit: [],
         }),
       });
 

@@ -179,11 +179,10 @@ export async function cleanupDeletedDomain(
     try {
       await run();
     } catch (error) {
-      logger.error("Failed to clean up deleted domain resources", {
-        domainId: id,
-        stage,
-        error: toErrorMessage(error),
-      });
+      logger.error(
+        `Failed to clean up deleted domain resources domainId=${id} stage=${stage}`,
+        error instanceof Error ? error : new Error(String(error)),
+      );
       throw error;
     }
   }

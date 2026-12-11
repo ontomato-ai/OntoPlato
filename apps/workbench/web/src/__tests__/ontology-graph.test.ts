@@ -461,7 +461,10 @@ describe("ontology-graph builtin panel (OG-08 / OG-10 / OG-11)", () => {
         if (body.memberPath[0]?.member === "graph" && body.dataName === "nodes" && failGraph) {
           return Response.json({
             status: "error",
-            message: "Error: ECONNREFUSED 10.0.0.12:8080\n    at fetch (http://internal-service:8080/api)",
+            error: {
+              code: "UPSTREAM_UNAVAILABLE",
+              detail: "Error: ECONNREFUSED 10.0.0.12:8080\n    at fetch (http://internal-service:8080/api)",
+            },
           });
         }
         return undefined;
@@ -563,7 +566,7 @@ describe("ontology-graph builtin panel (OG-08 / OG-10 / OG-11)", () => {
         if (body.memberPath[0]?.member === "objectHeader" && body.dataName === "record") {
           const target = body.inputs.target as { primaryKey?: string } | undefined;
           if (target?.primaryKey === "Order") {
-            return Response.json({ status: "error", message: "Temporary failure" });
+            return Response.json({ status: "error", error: { code: "PANEL_READ_FAILED", message: "Temporary failure" } });
           }
           if (target?.primaryKey === "Customer") {
             return new Promise<Response>((resolve) => {

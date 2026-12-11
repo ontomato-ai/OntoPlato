@@ -283,7 +283,7 @@ const resolved = computed<ResolvedCard>(() => {
       icon: "",
       badge: "",
       badgeTone: undefined,
-      notice: current.message || translate("platform.dataUnreachable"),
+      notice: current.error.message || translate("platform.dataUnreachable"),
     };
   }
 

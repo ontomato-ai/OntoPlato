@@ -266,7 +266,7 @@ function choose(keys: string | string[] | undefined) {
     </div>
     <template #after>
       <div v-if="failures.length" class="sdk-reference-picker-error" role="alert">
-        <span>{{ [...new Set(failures.map((failure) => failure.message || t('platform.dataUnreachable')))].join(' ') }}</span>
+        <span>{{ [...new Set(failures.map((failure) => failure.error.message || t('platform.dataUnreachable')))].join(' ') }}</span>
         <el-button text size="small" :disabled="busy" @click="retryChoices">{{ t('common.retry') }}</el-button>
       </div>
       <ul v-if="notes.length" class="sdk-reference-picker-notes" role="status">

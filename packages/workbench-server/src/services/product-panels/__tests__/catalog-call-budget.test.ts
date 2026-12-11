@@ -73,7 +73,7 @@ it.each(["projection", "panel"] as const)("reads a fixed %s page with one range 
           kind: kind.toUpperCase(),
           ownerIds: [owner.userId],
         });
-        return Response.json({ items: domainItems, total: domainItems.length, nextCursor: null });
+        return Response.json({ items: domainItems, total: domainItems.length });
       }
       throw new Error(`Unexpected RPC URL: ${url}`);
     });

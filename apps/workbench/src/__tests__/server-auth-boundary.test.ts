@@ -8,7 +8,7 @@ import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import { PANEL_LIVE_READS_PATH, productPanelLiveReadFrameSchema, type ProductPanelLiveReadFrame } from "@ontomato/contracts/panel-host";
 import { readSseData } from "@ontomato/contracts/sse";
 import { createWorkbenchApp } from "@ontomato/workbench-server/http/create-app";
-import { DomainSkillRegistryManager, skillRegistryManager } from "@ontomato/workbench-server/core/skills/registry/manager";
+import { DomainSkillRegistryManager, skillRegistryManager } from "@ontomato/workbench-server/services/skills/registry-manager";
 import { skillManager } from "@ontomato/workbench-server/services/skills/skill-manager";
 import * as observeQuery from "@ontomato/workbench-server/platform/diagnosis/observe/service-logs";
 import { workbenchApplications } from "@ontomato/workbench-server/services/applications/builtins";
@@ -304,7 +304,7 @@ describe("server authentication boundary", () => {
       expect(response.status).toBe(status === 401 ? 401 : 502);
       expect(await response.json()).toMatchObject({
         success: false,
-        code: status === 401 ? "AUTH_INVALID" : "AUTH_UPSTREAM_UNAVAILABLE",
+        error: { code: status === 401 ? "AUTH_INVALID" : "AUTH_UPSTREAM_UNAVAILABLE" },
       });
       // 凭据无效不重试；上游暂时不可用按策略重试。
       if (status === 401) expect(fetchMock).toHaveBeenCalledTimes(1);

@@ -75,15 +75,15 @@ export function translateStorageWriteConflict(error: unknown, kind: CurrentProdu
   throw error;
 }
 
-export async function loadCurrentProduct(domainId: string, kind: CurrentProductKind, id: string, client?: Pick<PoolClient, "query">) {
-  const row = await findCurrentProduct(domainId, kind, id, client);
+export async function loadCurrentProduct(domainId: string, kind: CurrentProductKind, id: string) {
+  const row = await findCurrentProduct(domainId, kind, id);
   if (!row) throw new HttpError(404, "Current product definition not found", "PRODUCT_UNAVAILABLE");
   return row;
 }
 
 export async function requireCurrentProduct(owner: ProductOwner, credentials: AssistantCredentials,
-  kind: CurrentProductKind, id: string, verb: "use" | "edit", client?: Pick<PoolClient, "query">) {
-  const row = await loadCurrentProduct(owner.domainId, kind, id, client);
+  kind: CurrentProductKind, id: string, verb: "use" | "edit") {
+  const row = await loadCurrentProduct(owner.domainId, kind, id);
   if (verb === "use") await requireCurrentDefinitionUse(kind, row, owner.domainId, credentials);
   else {
     if (row.domainId === null) throw new HttpError(403, "Platform definitions are read-only", "OBJECT_FORBIDDEN");
@@ -212,9 +212,9 @@ export async function requireDirectPanelMember(owner: ProductOwner, credentials:
   return { member, projection: productProjectionSchema.parse(currentProductRecord(row, false)) };
 }
 
-async function currentForSave(owner: ProductOwner, credentials: AssistantCredentials, kind: CurrentProductKind, id: string, revision: number, client?: PoolClient) {
+async function currentForSave(owner: ProductOwner, credentials: AssistantCredentials, kind: CurrentProductKind, id: string, revision: number) {
   domainProductIdSchema.parse(id);
-  const existing = await findCurrentProduct(owner.domainId, kind, id, client);
+  const existing = await findCurrentProduct(owner.domainId, kind, id);
   if (existing) await requireObject({ ...currentDefinition(kind, existing, owner.domainId), verb: "EDIT" }, credentials);
   else await requireObject({ create: toGovernedKind(kind) }, credentials);
   if ((existing?.revision ?? 0) !== revision) throw new HttpError(409, "Definition changed; reload before saving", "PRODUCT_CONFLICT");
@@ -230,7 +230,7 @@ export async function validateProjectionForSave(
 ) {
   await validateProjectionComponent(id, input, undefined, { domainId: owner.domainId, credentials, client });
   for (const { target, field } of declaredProjectionAgents(input)) {
-    if (target.kind === "id" && !await assistantStore.findAgent(target.id, owner.domainId, client)) {
+    if (target.kind === "id" && !await assistantStore.findAgent(target.id, owner.domainId)) {
       throw new HttpError(400, `Projection '${id}', ${field}.id '${target.id}' is not in this domain`, "INVALID_PANEL_REFERENCE");
     }
   }
@@ -322,7 +322,7 @@ export async function publishCurrentProductChanges(domainId: string, changes: re
 export async function saveCurrentProjection(
   owner: ProductOwner, credentials: AssistantCredentials, id: string, request: RegisterProductProjectionRequest, solePanelId?: string, client?: PoolClient,
 ) {
-  const existing = await currentForSave(owner, credentials, "projection", id, request.revision, client);
+  const existing = await currentForSave(owner, credentials, "projection", id, request.revision);
   if (!("data" in request)) {
     if (existing?.definition.componentId !== METRIC_CHART_COMPONENT)
       throw new HttpError(400, "Register a chart through its source card", "CHART_SOURCE_REGISTRATION_REQUIRED");
@@ -342,7 +342,7 @@ export async function saveCurrentProjection(
 
 /** With a caller-owned transaction, the caller holds the product lock and publishes changes after commit. */
 export async function saveCurrentPanel(owner: ProductOwner, credentials: AssistantCredentials, id: string, input: ProductPanelInput, revision: number, publicationAccess?: FirstPublicationAccess, client?: PoolClient) {
-  await currentForSave(owner, credentials, "panel", id, revision, client);
+  await currentForSave(owner, credentials, "panel", id, revision);
   return productPanelSchema.parse(await save(owner, credentials, "panel", id, input, revision, undefined, publicationAccess, client));
 }
 
@@ -376,7 +376,7 @@ async function validateApplicationReferences(client: PoolClient,
   const pending = new Set(uses.map(use => use.panelId));
   if (framePanelId !== undefined) pending.add(framePanelId);
   if (frameConversationEntryIds.length) pending.add(PLATFORM_CONVERSATION_PANEL_ID);
-  const roots = await findCurrentProducts(domainId, "panel", [...pending], client);
+  const roots = await findCurrentProducts(domainId, "panel", [...pending]);
   const rootRows = [...pending].map(panelId => {
     const row = roots.get(panelId);
     if (!row) throw missingApplicationPanel(panelId);
@@ -392,7 +392,7 @@ async function validateApplicationReferences(client: PoolClient,
     }
   }
   for (const panelId of pending) {
-    const row = roots.get(panelId) ?? await findCurrentProduct(domainId, "panel", panelId, client);
+    const row = roots.get(panelId) ?? await findCurrentProduct(domainId, "panel", panelId);
     if (!row) throw missingApplicationPanel(panelId);
     const definition = storedPanelAuthoringDefinition(row.definition);
     const panel = (row.domainId === null ? builtinProductPanelInputSchema : productPanelInputSchema).parse(definition);
@@ -402,7 +402,7 @@ async function validateApplicationReferences(client: PoolClient,
     }
   }
 
-  const projectionRows = await findCurrentProducts(domainId, "projection", [...projections], client);
+  const projectionRows = await findCurrentProducts(domainId, "projection", [...projections]);
   const chatProjectionIds = new Set(
     [...projectionRows.values()]
       .filter(row => {
@@ -461,7 +461,7 @@ async function validateApplicationReferences(client: PoolClient,
     const { defaultAgent } = use;
     if (!defaultAgent || domainId === null) continue;
     if (!definitions) {
-      definitions = await assistantStore.channelAgents(domainId, client);
+      definitions = await assistantStore.channelAgents(domainId);
     }
     const unavailable = (reason: "missing" | "disabled" | "missingSkill" | "wrongApplication") => new HttpError(
       409,

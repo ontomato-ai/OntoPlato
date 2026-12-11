@@ -1191,7 +1191,7 @@ describe("builtin-product-app-builder three-column panel", () => {
         if (member === "project") {
           const targetKey = (body.inputs?.target as { primaryKey?: string } | undefined)?.primaryKey;
           if (targetKey !== "app-orders") {
-            return Response.json({ status: "error", message: "Application not found" });
+            return Response.json({ status: "error", error: { code: "PANEL_READ_FAILED", message: "Application not found" } });
           }
           return Response.json({
             status: "ready",

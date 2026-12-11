@@ -120,7 +120,7 @@ export async function mountRegisteredConsumer(options: Options = {}) {
     if (request.path === "/api/workbench-appearance") return Response.json({ brand: { name: "Agents" } });
     if (request.path === "/api/assistant/agents") {
       const result = await directory();
-      if (result.status === "error") return Response.json({ error: { code: "UNAVAILABLE", message: result.message } }, { status: 503 });
+      if (result.status === "error") return Response.json({ success: false, error: result.error }, { status: 503 });
       const ids = result.status === "ready" && Array.isArray(result.value)
         ? new Set(result.value.map(item => (item as { primaryKey: string }).primaryKey)) : new Set();
       return Response.json({ agents: [sales, retired, analyst].filter(agent => ids.has(agent.id)) });

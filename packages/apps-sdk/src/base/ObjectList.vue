@@ -1331,7 +1331,7 @@ const supplementLoading = computed(() => Boolean(supplementState && supplementSt
 const supplementError = computed<string | null>(() => {
   if (!supplementState) return null;
   const state = supplementState.value;
-  if (state.status === "error") return state.message || t("platform.dataUnreachable");
+  if (state.status === "error") return state.error.message || t("platform.dataUnreachable");
   if (state.status === "forbidden") return state.reason || t("platform.dataForbidden");
   return null;
 });
@@ -1540,7 +1540,7 @@ if (pageMode === "cursor") {
     const activeCursor = typeof currentParams.value.cursor === "string" ? currentParams.value.cursor : null;
     return Promise.all(cursorBatches.value.filter((batch) => batch.cursor !== activeCursor).map(async ({ cursor }) => {
       const answer = await readRows({ cursor });
-      if (answer.status === "error") throw new Error(answer.message);
+      if (answer.status === "error") throw new Error(answer.error.message ?? answer.error.code);
       const ready = answer.status === "ready" ? answer : undefined;
       const { rows: incoming } = parseReadyDatum(ready);
       cursorBatches.value = cursorBatches.value.map((batch) =>
@@ -2375,7 +2375,7 @@ const listResult = computed<DataStateResult<readonly PlatformObjectRecord[]>>(()
 const currentErrorMessage = computed<string | null>(() => {
   const state = datumState.value;
   if (state.status !== "error") return null;
-  return state.message || t("platform.dataUnreachable");
+  return state.error.message || t("platform.dataUnreachable");
 });
 
 function retryLoad() {

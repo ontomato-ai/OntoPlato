@@ -1,13 +1,15 @@
 import {
   createPlatformErrorBody,
   errorBodyParamsSchema,
-  isLikelyTechnicalErrorText,
   parsePlatformErrorBody,
+  platformFieldErrorSchema,
   type ErrorBodyParams,
   type PlatformErrorBody,
+  type PlatformFieldError,
 } from "@ontomato/contracts/error-body";
 import { getServiceLogContext } from "@ontomato/service-logging";
-import { ZodError } from "zod";
+import { DatabaseError as PgDatabaseError } from "pg";
+import { ZodError, type ZodIssue } from "zod";
 import { getRequestId } from "../logging/log-context";
 import { HttpError } from "./errors";
 
@@ -35,64 +37,61 @@ const GENERIC_UPSTREAM_TITLES = new Set([
   "unknown error",
 ]);
 
-const DATABASE_DIAGNOSTIC_PATTERNS: readonly RegExp[] = [
-  /\bSELECT\b[\s\S]{1,300}\bFROM\b/,
-  /\bselect\s+(?:distinct\s+)?(?:\*|[\w."`]+\s*,|[\w."`]+\s*\([^)]*\)|"[^"]+"|[\w."`]+\s+from\s+["`\w.]+\s+(?:where|join|left|right|inner|order|group|limit|as\b))/i,
-  /\bINSERT\s+INTO\b/i,
-  /\bUPDATE\s+(?:ONLY\s+)?["`\w.]+\s+SET\b/i,
-  /\bDELETE\s+FROM\b/i,
-  /\bSQLState\b/i,
-  /\b(?:PSQLException|SQLException|SQLSyntaxErrorException|SQLIntegrityConstraintViolationException|PersistenceException)\b/,
-  /\b(?:DataAccessException|BadSqlGrammarException|DataIntegrityViolationException|DuplicateKeyException|UncategorizedSQLException|JdbcSQL\w*Exception)\b/,
-  /\b(?:PreparedStatementCallback|StatementCallback|JdbcTemplate)\b/,
-  /\bvalue\s+too\s+long\s+for\s+type\b/i,
-  /\bcharacter\s+varying\s*\(/i,
-  /\bviolates\s+(?:unique|foreign\s+key|not-null|check)\s+constraint\b/i,
-  /\brelation\s+"[^"]+"/i,
-  /\bcolumn\s+"[^"]+"\s+(?:of\s+relation|does\s+not\s+exist)/i,
+const TECHNICAL_TEXT_PATTERNS: readonly RegExp[] = [
+  /^\s*[[{][\s\S]*[\]}]\s*$/,
+  /^\s*(?:HTTP\s*)?[45]\d{2}\b(?:\s*[:-])/i,
+  /\n\s*at\s+\S+\s*\(/,
+  /\b(?:TypeError|ReferenceError|SyntaxError|RangeError|AxiosError|FetchError|NullPointerException|IllegalStateException|IllegalArgumentException|ResponseStatusException)\b/,
+  /\b(?:ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ERR_INVALID_URL)\b/,
 ];
 
-const GENERIC_DATABASE_OVERRIDE_CODES = new Set([
-  "INTERNAL_ERROR",
-  "BAD_REQUEST",
-  "UPSTREAM_UNAVAILABLE",
-  "PRAXIS_UNAVAILABLE",
-  "CONFLICT",
-  "UNPROCESSABLE_ENTITY",
-  "UNKNOWN_ERROR",
-  "ONTOLOGY_QUERY_FAILED",
-]);
-
-/**
- * Returns true when an error text contains SQL statements, JDBC/DAO exception names, or
- * database schema/constraint diagnostics that must never be surfaced in `message` or `detail`.
- */
-export function containsDatabaseDiagnosticText(text: string | undefined): boolean {
-  if (!text) return false;
+function isLikelyTechnicalErrorText(text: string): boolean {
   const trimmed = text.trim();
   if (!trimmed) return false;
-  return DATABASE_DIAGNOSTIC_PATTERNS.some((pattern) => pattern.test(trimmed));
+  return TECHNICAL_TEXT_PATTERNS.some((pattern) => pattern.test(trimmed));
 }
 
-function resolveDatabaseErrorCode(code: string | undefined): string {
-  const trimmed = code?.trim();
-  if (!trimmed || GENERIC_DATABASE_OVERRIDE_CODES.has(trimmed) || /^HTTP_\d{3}$/.test(trimmed)) {
-    return "DATABASE_ERROR";
+const PG_SQLSTATE_PATTERN = /^[0-9A-Z]{5}$/;
+
+/**
+ * Type-based check for Workbench's own PostgreSQL (`pg`) driver exceptions (walking the `cause` chain).
+ * Java owns redaction of its JDBC/DataAccess exceptions before they reach Workbench.
+ */
+export function isPgDatabaseError(error: unknown): boolean {
+  const visited = new Set<unknown>();
+  let current: unknown = error;
+  while (current && typeof current === "object" && !visited.has(current)) {
+    visited.add(current);
+    if (current instanceof PgDatabaseError) return true;
+    if (current instanceof Error) {
+      const candidate = current as Error & Record<string, unknown>;
+      if (
+        typeof candidate.code === "string" &&
+        PG_SQLSTATE_PATTERN.test(candidate.code) &&
+        typeof candidate.severity === "string" &&
+        (typeof candidate.routine === "string" ||
+          typeof candidate.schema === "string" ||
+          typeof candidate.table === "string" ||
+          typeof candidate.column === "string" ||
+          typeof candidate.constraint === "string" ||
+          typeof candidate.file === "string" ||
+          typeof candidate.position === "string")
+      ) {
+        return true;
+      }
+    }
+    current = (current as { cause?: unknown }).cause;
   }
-  return trimmed;
+  return false;
 }
 
-function finalizeErrorBody(
-  body: PlatformErrorBody,
-  ...diagnosticCandidates: readonly (string | undefined)[]
-): PlatformErrorBody {
-  if ([body.message, body.detail, ...diagnosticCandidates].some((text) => containsDatabaseDiagnosticText(text))) {
-    return createPlatformErrorBody({
-      code: resolveDatabaseErrorCode(body.code),
-      correlationId: body.correlationId,
-    });
-  }
-  return body;
+/** Maps a Zod validation issue into the unified `PlatformFieldError` shape. */
+export function zodIssuesToFieldErrors(issues: readonly ZodIssue[]): PlatformFieldError[] {
+  return issues.map((issue) => ({
+    field: issue.path.length > 0 ? issue.path.join(".") : "/",
+    code: issue.code,
+    ...(issue.message.trim() ? { message: issue.message.trim() } : {}),
+  }));
 }
 
 /** Maps an HTTP status code to a stable machine-readable fallback code. */
@@ -125,6 +124,16 @@ function asParams(value: unknown): ErrorBodyParams | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
   const parsed = errorBodyParamsSchema.safeParse(value);
   return parsed.success && Object.keys(parsed.data).length > 0 ? parsed.data : undefined;
+}
+
+function asFieldErrors(value: unknown): PlatformFieldError[] | undefined {
+  if (!Array.isArray(value) || value.length === 0) return undefined;
+  const parsed: PlatformFieldError[] = [];
+  for (const item of value) {
+    const checked = platformFieldErrorSchema.safeParse(item);
+    if (checked.success) parsed.push(checked.data);
+  }
+  return parsed.length > 0 ? parsed : undefined;
 }
 
 function extractRawCode(record: Record<string, unknown>, status?: number): string | undefined {
@@ -175,8 +184,8 @@ function shouldDemoteToDetail(text: string | undefined, status: number, treatAsT
 }
 
 /**
- * Normalizes any Java DataEngine, Praxis, Zod, HttpError, or raw Error payload into the unified
- * `@ontomato/contracts/error-body` contract at the Workbench boundary.
+ * Normalizes any Java DataEngine, Praxis, Zod, HttpError, `pg.DatabaseError`, or raw Error payload
+ * into the unified `@ontomato/contracts/error-body` contract at the Workbench boundary.
  */
 export function normalizeErrorBody(input: unknown, options: NormalizeErrorOptions = {}): PlatformErrorBody {
   const status =
@@ -193,31 +202,33 @@ export function normalizeErrorBody(input: unknown, options: NormalizeErrorOption
       (input && typeof input === "object" ? asNonEmptyString((input as Record<string, unknown>).correlationId) : undefined),
   );
 
+  // Redact Workbench's own PostgreSQL driver errors before any text can reach `message` or `detail`.
+  if (isPgDatabaseError(input)) {
+    return createPlatformErrorBody({
+      code: "DATABASE_ERROR",
+      correlationId,
+    });
+  }
+
   // Already conforms to the unified contract.
   const alreadyUnified = parsePlatformErrorBody(input);
   if (alreadyUnified) {
     const demote = shouldDemoteToDetail(alreadyUnified.message, status, options.treatAsTechnical);
-    return finalizeErrorBody(
-      createPlatformErrorBody({
-        code: alreadyUnified.code,
-        message: demote ? undefined : alreadyUnified.message,
-        params: alreadyUnified.params,
-        correlationId: alreadyUnified.correlationId ?? correlationId,
-        detail: alreadyUnified.detail ?? (demote ? alreadyUnified.message : undefined),
-      }),
-      alreadyUnified.message,
-      alreadyUnified.detail,
-    );
+    return createPlatformErrorBody({
+      code: alreadyUnified.code,
+      message: demote ? undefined : alreadyUnified.message,
+      params: alreadyUnified.params,
+      correlationId: alreadyUnified.correlationId ?? correlationId,
+      detail: alreadyUnified.detail ?? (demote ? alreadyUnified.message : undefined),
+      fieldErrors: alreadyUnified.fieldErrors,
+    });
   }
 
   if (input instanceof ZodError) {
-    const issueSummary = input.issues
-      .map((issue) => `${issue.path.length ? `/${issue.path.join("/")}` : "/"}: ${issue.message}`)
-      .join("; ");
     return createPlatformErrorBody({
-      code: "INVALID_REQUEST",
+      code: "VALIDATION_ERROR",
       correlationId,
-      detail: issueSummary || input.message,
+      fieldErrors: zodIssuesToFieldErrors(input.issues),
     });
   }
 
@@ -235,77 +246,67 @@ export function normalizeErrorBody(input: unknown, options: NormalizeErrorOption
           ? asNonEmptyString((input.details as Record<string, unknown>).detail)
           : undefined;
     const params =
-      input.details && typeof input.details === "object" && "params" in input.details
+      input.params ??
+      (input.details && typeof input.details === "object" && "params" in input.details
         ? asParams((input.details as Record<string, unknown>).params)
-        : undefined;
-    return finalizeErrorBody(
-      createPlatformErrorBody({
-        code,
-        message: demote ? undefined : input.message,
-        params,
-        correlationId,
-        detail: extraDetail ?? (demote ? input.message : undefined),
-      }),
-      input.message,
-      extraDetail,
-    );
+        : undefined);
+    const fieldErrors = input.fieldErrors ?? asFieldErrors(input.details);
+    return createPlatformErrorBody({
+      code,
+      message: demote ? undefined : input.message,
+      params,
+      correlationId,
+      detail: extraDetail ?? (demote ? input.message : undefined),
+      fieldErrors,
+    });
   }
 
   if (input instanceof Error) {
     const code =
       asNonEmptyString((input as { code?: unknown }).code) ?? defaultCodeForStatus(status, options.source);
     const demote = shouldDemoteToDetail(input.message, status, options.treatAsTechnical);
-    return finalizeErrorBody(
-      createPlatformErrorBody({
-        code,
-        message: demote ? undefined : input.message,
-        correlationId,
-        detail: demote ? input.message : undefined,
-      }),
-      input.message,
-    );
+    return createPlatformErrorBody({
+      code,
+      message: demote ? undefined : input.message,
+      correlationId,
+      detail: demote ? input.message : undefined,
+    });
   }
 
   if (input && typeof input === "object" && !Array.isArray(input)) {
     const record = input as Record<string, unknown>;
-    const nestedProblem = parsePlatformErrorBody(record.problem);
-    if (nestedProblem) {
-      return normalizeErrorBody(nestedProblem, { ...options, status, correlationId });
+    const nestedUnified = parsePlatformErrorBody(record.error);
+    if (nestedUnified) {
+      return normalizeErrorBody(nestedUnified, { ...options, status, correlationId });
     }
     const code = extractRawCode(record, status) ?? defaultCodeForStatus(status, options.source);
     const rawMessage = extractRawMessage(record);
     const rawDetail = extractRawDetail(record);
     const params = asParams(record.params);
+    const fieldErrors = asFieldErrors(record.fieldErrors);
     const demote = shouldDemoteToDetail(rawMessage, status, options.treatAsTechnical);
     const fallbackDetail =
       rawDetail ??
       (demote ? rawMessage : undefined) ??
       (!rawMessage && status >= 500 ? JSON.stringify(record) : undefined);
-    return finalizeErrorBody(
-      createPlatformErrorBody({
-        code,
-        message: demote ? undefined : rawMessage,
-        params,
-        correlationId,
-        detail: fallbackDetail,
-      }),
-      rawMessage,
-      rawDetail,
-      fallbackDetail,
-    );
+    return createPlatformErrorBody({
+      code,
+      message: demote ? undefined : rawMessage,
+      params,
+      correlationId,
+      detail: fallbackDetail,
+      fieldErrors,
+    });
   }
 
   const rawText = typeof input === "string" ? input.trim() : String(input ?? "").trim();
   const demote = shouldDemoteToDetail(rawText, status, options.treatAsTechnical);
-  return finalizeErrorBody(
-    createPlatformErrorBody({
-      code: defaultCodeForStatus(status, options.source),
-      message: demote ? undefined : rawText || undefined,
-      correlationId,
-      detail: demote ? rawText : undefined,
-    }),
-    rawText,
-  );
+  return createPlatformErrorBody({
+    code: defaultCodeForStatus(status, options.source),
+    message: demote ? undefined : rawText || undefined,
+    correlationId,
+    detail: demote ? rawText : undefined,
+  });
 }
 
 /**

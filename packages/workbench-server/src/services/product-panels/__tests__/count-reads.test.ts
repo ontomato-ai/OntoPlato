@@ -228,7 +228,7 @@ describe("platform count reads", () => {
       { status: "error", code: "WORKFLOW_NOT_FOUND", error: "workflow missing" },
     ] }));
     await expect(readType(WORKFLOW)).resolves.toMatchObject({
-      status: "error", code: "WORKFLOW_NOT_FOUND", message: "Workflow not found",
+      status: "error", error: { code: "WORKFLOW_NOT_FOUND", message: "Workflow not found" },
     });
   });
 

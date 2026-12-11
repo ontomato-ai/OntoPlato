@@ -324,7 +324,10 @@ function mountComponentsRoute(initialState: Record<string, unknown> = {}) {
       if (!record) {
         return Response.json({
           status: "error",
-          message: `SDK component '${targetKey}' is not in the current release.`,
+          error: {
+            code: "NOT_FOUND",
+            message: `SDK component '${targetKey}' is not in the current release.`,
+          },
         });
       }
       if ((member === "header" || member === "summary" || member === "meaningCard") && body.dataName === "record") {

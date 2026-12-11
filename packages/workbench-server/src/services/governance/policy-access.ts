@@ -221,11 +221,10 @@ async function loadEntryContext(viewer: AssistantCredentials, domainId: string, 
 }
 
 async function entryContext(domainId: string, roots: EntryRootsResult, entryIds: string[]) {
-  const client = getPostgresPool();
   const includeAll = entryIds.length === 0;
   const selected = new Set(entryIds);
   const detailIds = new Set(entryIds.filter(id => id.startsWith(objectDetailPrefix)));
-  const details = includeAll || detailIds.size ? await listObjectDetailPanelMappings(domainId, client) : [];
+  const details = includeAll || detailIds.size ? await listObjectDetailPanelMappings(domainId) : [];
   const detailPanels = new Map(details
     .map(({ className, panelId }) => [objectDetailPrefix + className, panelId] as const)
     .filter(([entryId]) => includeAll || detailIds.has(entryId)));
@@ -453,7 +452,7 @@ export async function readInitialEntryCandidates(domainId: string, entries: Init
     new Map(entries.map(({ entryId, roots }) => [entryId, new Set(roots.panelIds)])),
     client,
   );
-  const objects = await readPolicyWorkbenchObjects(domainId, locale, true, client);
+  const objects = await readPolicyWorkbenchObjects(domainId, locale, true);
   const label = labelFor(objects.catalog);
   return initialEntryCandidatesSchema.parse([...entryObjects].map(([entryId, candidates]) => ({
     entryId,

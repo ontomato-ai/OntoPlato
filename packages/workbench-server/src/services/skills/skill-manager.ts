@@ -312,7 +312,7 @@ class SkillManager {
       let expectedRevision = 0;
       if (existing) {
         const source = requireWritable(existing);
-        if (!overwrite) throw new HttpError(409, `Skill already exists: ${id}`, "SKILL_EXISTS", { skillId: id });
+        if (!overwrite) throw new HttpError(409, `Skill already exists: ${id}`, "SKILL_EXISTS", { skillId: id }, { params: { skillId: id } });
         expectedRevision = source.revision;
       }
 
@@ -336,7 +336,7 @@ class SkillManager {
       } catch (error) {
         const conflict = parseProductStorageConflict(error);
         if (conflict?.kind === "REVISION_CONFLICT") {
-          if (!overwrite) throw new HttpError(409, `Skill already exists: ${id}`, "SKILL_EXISTS", { skillId: id });
+          if (!overwrite) throw new HttpError(409, `Skill already exists: ${id}`, "SKILL_EXISTS", { skillId: id }, { params: { skillId: id } });
           throw new HttpError(409, "Skill changed concurrently; retry import", "SKILL_CONFLICT");
         }
         throw error;

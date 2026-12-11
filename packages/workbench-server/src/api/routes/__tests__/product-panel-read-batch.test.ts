@@ -181,7 +181,7 @@ it("reads a 19-member frame through one Java locate and one ordered owner batch"
     ready,
     { status: "empty" },
     { status: "forbidden", reason: expect.stringMatching(/\S/u) },
-    { status: "error", message: "Could not read relationships" },
+    { status: "error", error: expect.objectContaining({ message: "Could not read relationships" }) },
     ...Array.from({ length: projectionIds.length - 4 }, () => ready),
   ] } });
 
@@ -319,7 +319,7 @@ it("restores item order across live and candidate reads in a mixed batch", async
     { status: "forbidden", reason: "Workspace denied" },
     { status: "ready", value: [{ primaryKey: record.primaryKey, label: record.label }] },
     { status: "forbidden", reason: "Denied" },
-    { status: "error", message: "Invalid preview placement" },
+    { status: "error", error: expect.objectContaining({ message: "Invalid preview placement" }) },
   ] } });
   expect(authenticate).toHaveBeenCalledTimes(1);
   expect(mocks.post.mock.calls
@@ -339,7 +339,7 @@ it("isolates an unexpected candidate resolution failure in a mixed batch", async
     "x-api-key": "live-key",
   });
   expect(answer).toMatchObject({ status: 200, body: { results: [
-    { status: "error", message: "Service unavailable" },
+    { status: "error", error: expect.objectContaining({ code: expect.any(String) }) },
     { status: "ready", value: [{ primaryKey: record.primaryKey, label: record.label }] },
   ] } });
   const readCalls = mocks.post.mock.calls.filter(([, , body]) => body.kind === "read");
@@ -374,7 +374,7 @@ it("keeps other reads when an admitted MCP tools item receives a non-JSON respon
   mocks.candidate.mockRejectedValue(new HttpError(403, "Workspace denied"));
   expect(await postRead("/product-panels/read-batch", { reads: [reads[1], candidate, reads[0]] })).toMatchObject({
     status: 200, body: { results: [
-      { status: "error", message: expect.any(String) },
+      { status: "error", error: expect.objectContaining({ code: expect.any(String) }) },
       { status: "forbidden", reason: "Workspace denied" },
       { status: "ready", value: [{ primaryKey: record.primaryKey, label: record.label }] },
     ] },

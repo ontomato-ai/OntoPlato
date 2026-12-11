@@ -124,28 +124,20 @@ export async function evaluateAnswer(
     });
 
     if (!outputText.trim()) {
-      logger.warn("Answer evaluation returned empty output", {
-        question: question.slice(0, 60),
-      });
+      logger.warn(`Answer evaluation returned empty output questionLength=${question.length}`);
       return { passed: undefined, error: "LLM returned empty output" };
     }
 
     const parsed = parseConclusionFromOutput(outputText, protocol);
     if (!parsed) {
-      logger.warn("Answer evaluation failed to parse conclusion", {
-        question: question.slice(0, 60),
-        outputLength: outputText.length,
-      });
+      logger.warn(`Answer evaluation failed to parse conclusion outputLength=${outputText.length}`);
       return {
         passed: undefined,
         error: "Failed to parse conclusion from LLM output",
       };
     }
 
-    logger.info("Answer evaluation completed", {
-      question: question.slice(0, 60),
-      passed: parsed.passed,
-    });
+    logger.info(`Answer evaluation completed passed=${parsed.passed}`);
 
     return {
       passed: parsed.passed,
@@ -154,7 +146,7 @@ export async function evaluateAnswer(
     };
   } catch (err) {
     const errorMessage = err instanceof Error ? err.message : String(err);
-    logger.error("Answer evaluation failed", { error: errorMessage });
+    logger.error("Answer evaluation failed", err instanceof Error ? err : new Error(errorMessage));
     return { passed: undefined, error: errorMessage };
   }
 }

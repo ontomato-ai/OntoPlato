@@ -1,6 +1,5 @@
 package io.ontomato.dataengine.controller;
 
-import io.ontomato.dataengine.config.BaseControllerAdvice;
 import io.ontomato.dataengine.config.ControllerConst;
 import io.ontomato.dataengine.dataAdapter.DslContractViolationException;
 import io.ontomato.dataengine.service.LangService;
@@ -49,11 +48,6 @@ public class OntologyAgentErrors {
    */
   @ExceptionHandler(Exception.class)
   public ResponseEntity<?> failure(Exception error, HttpServletRequest request) {
-    if (!(error instanceof AgentHttpException)
-        && !(error instanceof ResponseStatusException)
-        && BaseControllerAdvice.isDatabaseException(error)) {
-      return BaseControllerAdvice.databaseErrorResponse(error, request);
-    }
     boolean malformed =
         error instanceof org.springframework.http.converter.HttpMessageNotReadableException
             || error instanceof org.springframework.web.bind.ServletRequestBindingException

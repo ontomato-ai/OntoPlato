@@ -178,7 +178,7 @@ const LogObservation = defineComponent({
           clear();
           endMessage.value = state.reason ?? labelOrFallback("platform.graphStatusRefused", "No permission");
         } else if (state.status === "error") {
-          endMessage.value = state.message;
+          endMessage.value = state.error.message || labelOrFallback("platform.errorGenericFallback", "Request failed. Please try again.");
         } else {
           endMessage.value = state.status;
         }
