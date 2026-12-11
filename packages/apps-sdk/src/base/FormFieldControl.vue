@@ -313,7 +313,7 @@ function setFrequency(next: FrequencyDraft) {
       class="sdk-form-code-files"
       :model-value="codeFiles"
       :disabled="off"
-      :read-only="field.readOnly"
+      :read-only="off"
       @update:model-value="setCodeFiles"
     ></file-bundle-editor>
     <form-localized-text v-else-if="control.kind === 'localized-text'" :field="field" :path="path" :disabled="off"></form-localized-text>

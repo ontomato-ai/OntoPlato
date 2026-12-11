@@ -134,6 +134,10 @@ export async function confirmPanelIntent(
   return {decision:'confirm',response};
 }
 
+function confirmationObjectKey(item: PanelOperationImpact['objects'][number]): string {
+  return `${item.target.objectType}\0${item.target.primaryKey}`;
+}
+
 /**
  * The platform's dialog naming what an operation acts on and what its owner said goes with it; true when confirmed. The
  * owner's one option is a checkbox whose state the dialog writes into `answer`.
@@ -141,6 +145,7 @@ export async function confirmPanelIntent(
 function askPerson(label:string,confirmation:Exclude<PanelHumanOperationConfirmation,{kind:'none'}>,answer:{option?:boolean},appendTo?:HTMLElement){
   const {t,locale}=workbenchI18n().global;
   // The owner's names are text: each is rendered as a text node, never as markup.
+  const list=(objects:PanelOperationImpact['objects'])=>objects.length?[h('ul',objects.map(object=>h('li',object.label)))]:[];
   const names=({objects,total}:Pick<PanelOperationImpact,'objects'|'total'>)=>[
     h('ul',objects.map(object=>h('li',object.label))),
     h('p',t('platform.confirmOperationTotal',{total})),
@@ -151,8 +156,34 @@ function askPerson(label:string,confirmation:Exclude<PanelHumanOperationConfirma
     ?confirmation.uploads.map(upload=>h('p',t('platform.confirmUploadFile',{name:upload.name,size:panelUploadSize(upload.size,locale.value)}))):[];
   const option=confirmation.kind==='impact'&&confirmation.impact.option;
   const checkbox=option?[h(ConfirmationOption,{label:option.label,checked:option.checked,onChange:(checked:boolean)=>{answer.option=checked;}})]:[];
-  const message=h('div',confirmation.kind==='impact'?[...files,...impact(confirmation.impact),...checkbox]
-    :[...names(confirmation.targets),...(confirmation.skippedSummary?[h('p',confirmation.skippedSummary)]:[]),...(confirmation.impact?impact(confirmation.impact):[])]);
+  let body;
+  if(confirmation.kind==='impact'){
+    body=[...files,...impact(confirmation.impact),...checkbox];
+  }else{
+    // Deduplicate target objects against impact objects so batch confirmations never repeat targets or totals.
+    const seen=new Set(confirmation.targets.objects.map(confirmationObjectKey));
+    const extraImpactObjects=confirmation.impact
+      ?confirmation.impact.objects.filter(item=>{
+        const key=confirmationObjectKey(item);
+        if(seen.has(key))return false;
+        seen.add(key);
+        return true;
+      })
+      :[];
+    const total=confirmation.impact
+      ?Math.max(confirmation.targets.total+extraImpactObjects.length,confirmation.impact.total)
+      :confirmation.targets.total;
+    body=[
+      ...list(confirmation.targets.objects),
+      ...(confirmation.skippedSummary?[h('p',confirmation.skippedSummary)]:[]),
+      ...(confirmation.impact?[
+        ...(confirmation.impact.summary?[h('p',confirmation.impact.summary)]:[]),
+        ...list(extraImpactObjects),
+      ]:[]),
+      h('p',t('platform.confirmOperationTotal',{total})),
+    ];
+  }
+  const message=h('div',body);
   return confirmDanger(message,label,{
     confirmButtonText:label,
     cancelButtonText:t('common.cancel'),
