@@ -27,6 +27,14 @@ Keep every action inside one consistent ontology context: deployment, domain whe
 
 This skill maintains the ontology and business data of a single business data source: connect a supported source, create or adapt its ontomap, write business data into PostgreSQL or MySQL while proposing schema changes for review, and load test-data packages. It does not migrate resource bindings or perform whole-database migrations.
 
+### Platform-hosted session boundaries
+
+Inside a platform-hosted session, the runtime sandbox is network-isolated from the business database and must obey three hard constraints:
+
+- **Model and produce artifacts only—never connect directly to the business database**: perform ontology modeling (object types, attributes, relationships, `ontomap`) and output schema proposals (`propose-schema`) plus SQL/CSV artifacts, clearly telling the user to execute them on the database side. Do not try to connect to the business database or look for local `psql`/`mysql` (`db-import` and `db-sql` are rejected up front in hosted sessions and are available in standalone CLI runs only).
+- **Never ask for database passwords or connection strings**: do not ask the user in chat for database passwords, connection strings, or host credentials. When testing a connection or configuring data source credentials is needed, direct the user to **System settings → Connections → Data adapters** (the data source settings page).
+- **Never suggest bypassing sandbox isolation**: do not suggest port forwarding, SSH tunnels, exposing ports publicly, or other workarounds to bypass sandbox isolation.
+
 Boundaries with other skills (do not duplicate their procedures here):
 
 - **Business knowledge**: use `ontoplato-knowledge-governance` (governance read/write/review) or `ontoplato-knowledge-submit` (in-session submission).
@@ -43,7 +51,7 @@ Boundaries with other skills (do not duplicate their procedures here):
   1. In-platform execution callback (automatically preferred when the host injects `ONTOMATO_EXECUTION_CALLBACK` and `ONTOMATO_ONTOLOGY_URL`);
   2. External environment variables: `ONTOMATO_URL` (or `ONTOMATO_ONTOLOGY_URL`) plus `ONTOMATO_API_KEY` or `ONTOMATO_TK` (`ONTOMATO_LANGUAGE` overrides `Accept-Language`, which otherwise follows the skill's language directory and falls back to `en`);
   3. `application.yml` in the current working directory or this skill directory (supports `envUrl`, `ontologyUrl`, `apiKey`, `tk`, or `user`/`password`/`domainId` for automatic RSA SSO login; if `user` and tokens are omitted, calls run without authentication).
-- This skill works both inside platform-hosted runs and standalone outside the platform. Direct business database writes (`db-sql`, `db-import`) require `databaseType` and `databaseCommand` in `application.yml`.
+- This skill works both inside platform-hosted runs and standalone outside the platform. Direct business database writes (`db-sql`, `db-import`) are **standalone-CLI only** and require `databaseType` and `databaseCommand` in `application.yml`; inside platform-hosted sessions, both commands are rejected up front.
 
 `application.yml` uses simple `key: value` lines (unquoted values, full-line comments). Keep any file containing administrative credentials private:
 
@@ -60,7 +68,7 @@ databaseType: postgresql
 databaseCommand: ["psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-h", "db-host", "-U", "user", "-d", "business"]
 ```
 
-`databaseCommand` is executed directly without shell interpolation; it may invoke local `psql`/`mysql` or wrap them with `ssh`, `docker exec -i`, or a disposable container when local `psql` is unavailable:
+The `databaseCommand` notes below apply to standalone CLI runs outside the platform only; platform-hosted sessions cannot connect directly to the business database. `databaseCommand` is executed directly without shell interpolation; it may invoke local `psql`/`mysql` or wrap them with `ssh`, `docker exec -i`, or a disposable container when local `psql` is unavailable:
 
 ```yaml
 databaseCommand: ["docker", "run", "--rm", "-i", "-e", "PGPASSWORD=change-me", "postgres:16-alpine", "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-h", "db-host", "-p", "5432", "-U", "user", "-d", "business"]
@@ -74,13 +82,13 @@ Confirm the authorized deployment/context and business purpose first. Before cha
 
 | Task | How to use available capabilities | Verification criterion |
 | --- | --- | --- |
-| Create a new ontomap | Run `test-datasource`; inspect real tables/views/indices, columns, types, primary keys, and joins with a read-only database tool; prepare the ontomap, then run `use-datasource` followed by `set-ontomap`. | `get-ontomap` read-back matches; verify objects and relationships via `ontoplato-query` or `ontoplato-analyst`. |
+| Create a new ontomap | In a platform-hosted session, if the data source is not yet configured, ask the user to configure and test it in **System settings → Connections → Data adapters** instead of asking for passwords or connection strings. In standalone CLI, run `test-datasource` and inspect real tables/views/indices with a read-only tool. Prepare the ontomap and run `set-ontomap` (and `use-datasource` first in standalone CLI if needed). | `get-ontomap` read-back matches; verify objects and relationships via `ontoplato-query` or `ontoplato-analyst`. |
 | Maintain an existing ontomap | Start from the current `get-ontomap` output and edit in place; preserve untouched definitions, descriptions, and returned fields; base new or renamed mappings on source facts. | Target diff is applied and other business semantics remain intact. Renaming or adapting a mapping does not delete its relationships. |
-| Switch data source | Test and inspect the target first, draft a compatible ontomap, resolve every existing relationship and resource binding, then run `use-datasource` and `set-ontomap`, read back, and verify by query. | Definitions match the real target; cross-object queries and resources work. The two saves are not atomic—if a step fails, inspect live state before retrying or restoring. |
-| Load business data | When tables already exist: run `db-import` per CSV table, then `set-ontomap` to align new tables/columns. When tables or columns do not exist yet: generate a migration proposal via `propose-schema` and stop until a human or CI reviews and applies it. | Row counts and primary keys match the source files; imported objects and relationships are queryable via `ontoplato-query` or `ontoplato-analyst`. |
+| Switch data source | In a platform-hosted session, have the user test and configure the target data source in **System settings → Connections → Data adapters**; draft a compatible ontomap, resolve every existing relationship and resource binding, then run `set-ontomap` (in standalone CLI, run `use-datasource` then `set-ontomap`), read back, and verify by query. | Definitions match the real target; cross-object queries and resources work. The two saves are not atomic—if a step fails, inspect live state before retrying or restoring. |
+| Load business data | **In a platform-hosted session**: define or align object/relationship types via `set-ontomap`, generate a migration proposal via `propose-schema`, and output DDL/data SQL (or CSV) while telling the user to run them on the database side; never run `db-import`/`db-sql`, ask for database passwords, or suggest port forwarding. **In standalone CLI**: when tables already exist, run `db-import` per CSV table then `set-ontomap`; when tables or columns do not exist yet, generate a proposal via `propose-schema` and stop until a human or CI reviews and applies it. | Hosted session: ontology definitions saved and schema proposal + SQL artifacts delivered cleanly; standalone import: row counts and primary keys match the source files and objects/relationships are queryable via `ontoplato-query` or `ontoplato-analyst`. |
 | Attach text/file resources | Load through business-data ingestion or a published Action with vector-write capability; use `import-test-data` in test environments. | Read back the object's `vector` references and verify search and download. |
 | Import test data | Upload a zip package with `import-test-data` in a test environment or test domain. | Read back objects and resources; remember it clears every class present in the package—never use on production data. |
-| Deploy a book-modeling hand-off package | Convert `ddl.sql` against `ontomap.draft.json` from `ontoplato-book-modeling` into a `propose-schema` proposal for human/CI review and execution; then run `db-import` and `set-ontomap`. Load evidence resources via ingestion or a published Action. | Proposal reviewed and applied outside this skill; model, records, and evidence resources verified against `import-map.md`. |
+| Deploy a book-modeling hand-off package | Convert `ddl.sql` against `ontomap.draft.json` from `ontoplato-book-modeling` into a `propose-schema` proposal for human/CI review and execution; in a platform-hosted session, hand off the proposal and SQL/CSV and apply `set-ontomap` as appropriate (in standalone CLI, follow with `db-import` and `set-ontomap`). Load evidence resources via ingestion or a published Action. | Proposal reviewed and applied outside this skill; model, records, and evidence resources verified against `import-map.md`. |
 
 If required relationships, resources, or permission references lack an executable transition path, keep the current connection and ontomap untouched, finish the target draft, and report the missing access or capability. Resolve those dependencies before switching—never switch first and patch later.
 
@@ -109,25 +117,27 @@ node <this-skill>/scripts/ontomato.mjs import-test-data test-data.zip
 | Command | Observable output | Effect and boundary |
 | --- | --- | --- |
 | `list-datasources` | `currentType` and installed adapter metadata | Read-only; `requiresJoinFields` indicates whether relationships must declare explicit join columns. |
-| `test-datasource` | Connection/catalog/search report by `kind` | Does not select the source, save credentials, migrate data, or validate every read/write operation. |
-| `use-datasource` | `datasource set` | Saves and selects this adapter's connection; does not migrate ontomap, knowledge, resources, or permissions; preserves saved configs of other adapter types. Single-source only (see `ontoplato-workflow-admin` for `multiSource`). |
+| `test-datasource` | Connection/catalog/search report by `kind` | Does not select the source, save credentials, migrate data, or validate every read/write operation. In a platform-hosted session, do not ask the user for passwords or connection strings to run this command; direct them to **System settings → Connections → Data adapters** instead. |
+| `use-datasource` | `datasource set` | Saves and selects this adapter's connection; does not migrate ontomap, knowledge, resources, or permissions; preserves saved configs of other adapter types. Single-source only (see `ontoplato-workflow-admin` for `multiSource`). In a platform-hosted session, do not ask for credentials; direct the user to **System settings → Connections → Data adapters**. |
 | `get-ontomap` | Full ontomap JSON | Reads definitions only, not object records. |
 | `set-ontomap` | `ontomap saved` | Replaces the entire domain ontomap and validates the primary-key contract; does not create/alter business tables or migrate objects, permissions, or resources. Read back after saving. |
 | `propose-schema` | Paths to written `.json` and `.sql` files | Produces a schema-migration proposal artifact; does not connect to the database or alter any schema. Hand off to a human or CI for review and execution. |
-| `db-sql` | `sql executed` or client error | Runs **data** statements (DML fixes) inside one transaction, rolling back on error. **All DDL (`CREATE`, `ALTER`, `DROP`, `TRUNCATE`, `COMMENT ON`, `GRANT`, `REVOKE`, `RENAME`) is rejected before opening any database connection**—use `propose-schema` instead. |
-| `db-import` | Per-batch progress | Reads RFC 4180 CSV (header row = column names) and inserts in transactional batches (default 500 rows); stops on first failing batch while prior batches stay committed; resume with `--from <importedRows>`. |
+| `db-sql` | `sql executed` or client error | **Standalone CLI only** (rejected up front in platform-hosted sessions). Runs **data** statements (DML fixes) inside one transaction, rolling back on error. **All DDL (`CREATE`, `ALTER`, `DROP`, `TRUNCATE`, `COMMENT ON`, `GRANT`, `REVOKE`, `RENAME`) is rejected before opening any database connection**—use `propose-schema` instead. |
+| `db-import` | Per-batch progress | **Standalone CLI only** (rejected up front in platform-hosted sessions). Reads RFC 4180 CSV (header row = column names) and inserts in transactional batches (default 500 rows); stops on first failing batch while prior batches stay committed; resume with `--from <importedRows>`. |
 | `import-test-data` | `test data imported` | Uploads a test-data zip: clears every class listed in the file and its vector resources before writing; test environments or test domains only. |
 
 Non-2xx HTTP responses or JSON payloads with `success: false` fail with a non-zero exit code. A success message never replaces post-write read-back and query verification.
 
 ## Writing business data and proposing schema changes
 
-The ontology maps to real tables in the business database. This skill writes **business data** only and **holds no DDL authority**; all table creation and schema alterations must be proposed for human or CI review and execution:
+The ontology maps to real tables in the business database. **In a platform-hosted session, the session cannot connect to the business database**: perform modeling (`set-ontomap`) and output schema proposals (`propose-schema`) plus DDL/data SQL for a human to run on the database side; never run `db-import` / `db-sql`, never ask for database passwords or connection strings, and never suggest port forwarding or SSH tunnels.
+
+In standalone CLI runs, this skill writes **business data** only and **holds no DDL authority**; all table creation and schema alterations must be proposed for human or CI review and execution:
 
 1. **Propose schema changes**: run `node <this-skill>/scripts/ontomato.mjs propose-schema @proposal.json`. The payload requires `title`, `rationale`, and `statements` (array of non-empty SQL strings in the `databaseType` dialect), with optional `requestedBy`, `dialect`, and `ontomapChanges`. The command writes `<id>.json` and `<id>.sql` under `proposals/` (or `proposalDir` from `application.yml`) and prints their paths without connecting to the database. Stop here and hand the artifacts to a reviewer; never bypass DDL refusal with `db-sql` or a raw database client.
-2. **Import business data**: once the reviewer applies the proposal and tables exist, run `db-import <table> <file>.csv`. The header row must match the table's column names. An unquoted empty field imports as `NULL`; `""` imports as an empty string. Values are written as string literals and cast by the database per column type. Imports append only (no truncate or upsert); primary-key conflicts fail the batch. Use `db-sql` only for non-DDL data fixes.
+2. **Import business data (standalone CLI only)**: once the reviewer applies the proposal and tables exist, run `db-import <table> <file>.csv`. The header row must match the table's column names. An unquoted empty field imports as `NULL`; `""` imports as an empty string. Values are written as string literals and cast by the database per column type. Imports append only (no truncate or upsert); primary-key conflicts fail the batch. Use `db-sql` only for non-DDL data fixes.
 3. **Align the ontomap**: for newly added tables or columns, extend the current `get-ontomap` output and save with `set-ontomap`. Every class must have exactly one enabled `varchar` primary-key attribute, backed by a non-null unique column.
-4. **Verify**: check row counts and primary keys with a read-only database client, then verify objects and relationships using `ontoplato-query` or `ontoplato-analyst`.
+4. **Verify**: once operators apply the schema and load data on the database side, verify objects and relationships using `ontoplato-query` or `ontoplato-analyst` (in standalone CLI, you can also check row counts and primary keys with a read-only database client first).
 
 Direct script writes support PostgreSQL and MySQL only. For other databases, still generate proposals and CSVs, have operators apply them with native tools, and return to steps 3 and 4.
 
@@ -186,6 +196,8 @@ In a test environment or test domain, `import-test-data <file>.zip` loads object
 - Every class present in the file is **cleared first** (both objects and vector resources) before writing; classes absent from the file are untouched. If writing fails mid-way, prior clears/writes remain—fix the cause and re-import. Test environments only; never use on production data.
 
 ## Connecting a data source
+
+> In a platform-hosted session, you may run `list-datasources` to inspect active adapter metadata, but **never ask the user for database passwords or connection strings** to run `test-datasource` / `use-datasource`; direct the user to **System settings → Connections → Data adapters** (the data source settings page) instead.
 
 1. `node <this-skill>/scripts/ontomato.mjs list-datasources` — `GET /api/data-query/businessConfig/dataAdapters`. Prints `currentType` (active adapter for the domain) and `adapters` (installed adapters with `type`, `label`, `requiresJoinFields`, `fields`, and `examples`); never exposes saved credentials.
 2. `node <this-skill>/scripts/ontomato.mjs test-datasource <type> '<json>'` — `POST /api/data-query/businessConfig/testDataAdapter`. Takes the same arguments as `use-datasource` without saving configuration or switching sources. Prints a report keyed by `kind`:
