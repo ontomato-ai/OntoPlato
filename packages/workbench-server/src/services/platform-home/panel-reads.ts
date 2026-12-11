@@ -208,12 +208,10 @@ function shouldInclude(group: FavoriteTargetGroup, candidate: FavoriteTargetGrou
   return group === candidate;
 }
 
-type FavoriteObjectTitle = { title: string; available: boolean };
-
-type FavoriteObjectResolution =
+export type FavoriteObjectResolution =
   | { kind: "ready"; title: string }
   | { kind: "unavailable" }
-  | { kind: "error"; error: PlatformErrorBody };
+  | { kind: "error"; rawError: unknown; error: PlatformErrorBody };
 
 function isUnavailableStatus(status: number): boolean {
   return status === 403 || status === 404;
@@ -223,28 +221,20 @@ function favoriteObjectTitle(primaryKey: string, savedTitle?: string, recordLabe
   return recordLabel?.trim() || savedTitle?.trim() || primaryKey;
 }
 
-export function resolveFavoriteObjectTitle(primaryKey: string, savedTitle: string | undefined, result: ReturnType<typeof customerRecordFact>): FavoriteObjectTitle {
-  if (!result.ok) {
-    if (isUnavailableStatus(result.error.status))
-      return { title: primaryKey, available: false };
-    throw result.error;
-  }
-  return { title: favoriteObjectTitle(primaryKey, savedTitle, result.record.label), available: true };
-}
-
-function resolveFavoriteObjectRead(
+export function resolveFavoriteObjectTitle(
   primaryKey: string,
   savedTitle: string | undefined,
-  fact: JavaPanelReadResult,
+  result: ReturnType<typeof customerRecordFact>,
 ): FavoriteObjectResolution {
-  try {
-    const resolved = resolveFavoriteObjectTitle(primaryKey, savedTitle, customerRecordFact(fact));
-    return resolved.available
-      ? { kind: "ready", title: resolved.title }
-      : { kind: "unavailable" };
-  } catch (error) {
-    return { kind: "error", error: normalizeErrorBody(error, { source: "java" }) };
+  if (!result.ok) {
+    if (isUnavailableStatus(result.error.status)) return { kind: "unavailable" };
+    return {
+      kind: "error",
+      rawError: result.error,
+      error: normalizeErrorBody(result.error, { source: "java" }),
+    };
   }
+  return { kind: "ready", title: favoriteObjectTitle(primaryKey, savedTitle, result.record.label) };
 }
 
 function presentFavoriteObjectRows(
@@ -406,7 +396,7 @@ async function planFavoriteList({
       const { payload, visibility } = readyPayload(results[0]!);
       const state = await cache.read("favorite-state", () => readAllFavoriteState(owner)) as Awaited<ReturnType<typeof readAllFavoriteState>>;
       const objectResolutions = objects.map(({ primaryKey, title }, index) =>
-        resolveFavoriteObjectRead(primaryKey, title, results[index + 1]!));
+        resolveFavoriteObjectTitle(primaryKey, title, customerRecordFact(results[index + 1]!)));
 
       const { locale } = credentials;
       const language = resolveLocale(locale);
@@ -415,33 +405,18 @@ async function planFavoriteList({
       const fieldLabels = favoriteFieldLabels(locale);
       const rows: PanelRecord[] = [];
 
-      const [catalog, agentsResult, dashboardsResult, sessionsResult] = await Promise.all([
+      const [catalog, agents, dashboards, sessionsById] = await Promise.all([
         needApps ? applicationNavigationFactsSchema.parse(payload) : [],
-        needAgents
-          ? readFavoriteAgents(owner, credentials, visibility).then(
-              items => ({ ok: true as const, items }),
-              error => ({ ok: false as const, error: normalizeErrorBody(error, { source: "workbench" }) }),
-            )
-          : Promise.resolve({ ok: true as const, items: [] }),
-        needDashboards
-          ? listDashboards(owner.userId, owner.domainId).then(
-              items => ({ ok: true as const, items }),
-              error => ({ ok: false as const, error: normalizeErrorBody(error, { source: "workbench" }) }),
-            )
-          : Promise.resolve({ ok: true as const, items: [] }),
+        needAgents ? readFavoriteAgents(owner, credentials, visibility) : Promise.resolve([]),
+        needDashboards ? listDashboards(owner.userId, owner.domainId) : Promise.resolve([]),
         needSessions && state.pinnedSessions.length > 0
-          ? assistantStore.ownedSessionsByIds(owner, state.pinnedSessions).then(
-              items => ({ ok: true as const, items }),
-              error => ({ ok: false as const, error: normalizeErrorBody(error, { source: "workbench" }) }),
-            )
-          : Promise.resolve({ ok: true as const, items: new Map() }),
+          ? assistantStore.ownedSessionsByIds(owner, state.pinnedSessions)
+          : Promise.resolve(new Map()),
       ]);
 
       if (needApps || needAgents) {
         const appsById = new Map(catalog.map(app => [app.id, app]));
-        const agentsById = agentsResult.ok
-          ? new Map(agentsResult.items.filter(a => a.enabled).map(a => [a.id, a]))
-          : null;
+        const agentsById = new Map(agents.filter(a => a.enabled).map(a => [a.id, a]));
         const filtered = state.favorites.filter(item =>
           (item.kind === "application" && needApps) || (item.kind === "agent" && needAgents),
         );
@@ -481,32 +456,8 @@ async function planFavoriteList({
                 unavailable: !available,
               },
             });
-          } else if (!agentsResult.ok) {
-            rows.push({
-              className: AGENT_DEFINITION,
-              primaryKey: item.id,
-              label: "",
-              fields: {
-                className: AGENT_DEFINITION,
-                primaryKey: item.id,
-                icon: "",
-                favorite: true,
-                canMoveUp,
-                canMoveDown,
-                unavailable: false,
-              },
-              fieldLabels,
-              outputs: {
-                openPath: "",
-                favorited: true,
-                canMoveUp,
-                canMoveDown,
-                unavailable: false,
-              },
-              error: agentsResult.error,
-            });
           } else {
-            const agent = agentsById!.get(item.id);
+            const agent = agentsById.get(item.id);
             const available = Boolean(agent);
             const openPath = available ? `/agents/chat?agentId=${encodeURIComponent(item.id)}` : "";
             rows.push({
@@ -540,38 +491,10 @@ async function planFavoriteList({
       }
 
       if (needDashboards) {
-        const boardsById = dashboardsResult.ok
-          ? new Map(dashboardsResult.items.map(board => [board.id, board]))
-          : null;
+        const boardsById = new Map(dashboards.map(board => [board.id, board]));
         state.dashboardIds.forEach((dashboardId, index) => {
           const selectedCardIds = state.dashboardCards[dashboardId] ?? [];
-          if (!dashboardsResult.ok) {
-            rows.push({
-              className: DASHBOARD,
-              primaryKey: dashboardId,
-              label: "",
-              fields: {
-                className: DASHBOARD,
-                primaryKey: dashboardId,
-                selectedCardIds: { kind: "json", value: selectedCardIds },
-                favorite: true,
-                canMoveUp: index > 0,
-                canMoveDown: index < state.dashboardIds.length - 1,
-                unavailable: false,
-              },
-              fieldLabels,
-              outputs: {
-                openPath: "",
-                favorited: true,
-                canMoveUp: index > 0,
-                canMoveDown: index < state.dashboardIds.length - 1,
-                unavailable: false,
-              },
-              error: dashboardsResult.error,
-            });
-            return;
-          }
-          const board = boardsById!.get(dashboardId);
+          const board = boardsById.get(dashboardId);
           const available = Boolean(board);
           rows.push({
             className: DASHBOARD,
@@ -650,35 +573,7 @@ async function planFavoriteList({
 
       if (needSessions) {
         state.pinnedSessions.forEach((sessionId, index) => {
-          if (!sessionsResult.ok) {
-            rows.push({
-              className: AGENT_SESSION,
-              primaryKey: sessionId,
-              label: "",
-              fields: {
-                className: AGENT_SESSION,
-                primaryKey: sessionId,
-                agentId: "",
-                agentName: "",
-                updatedAt: "",
-                favorite: true,
-                canMoveUp: index > 0,
-                canMoveDown: index < state.pinnedSessions.length - 1,
-                unavailable: false,
-              },
-              fieldLabels,
-              outputs: {
-                openPath: "",
-                favorited: true,
-                canMoveUp: index > 0,
-                canMoveDown: index < state.pinnedSessions.length - 1,
-                unavailable: false,
-              },
-              error: sessionsResult.error,
-            });
-            return;
-          }
-          const session = sessionsResult.items.get(sessionId);
+          const session = sessionsById.get(sessionId);
           const available = Boolean(session);
           const displayTitle = available ? cleanSessionDisplayTitle(session!.title, untitledSession) : sessionId;
           const subtitle = available

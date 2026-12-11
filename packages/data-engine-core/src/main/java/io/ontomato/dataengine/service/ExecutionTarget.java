@@ -51,9 +51,16 @@ public record ExecutionTarget(String contextId, String sandboxId, List<String> c
     if (classScopeMode == ClassScopeMode.CALLER) return true;
     return names != null && !names.isEmpty() && classNames.containsAll(names);
   }
+  public List<String> missingClasses(List<String> names) {
+    if (classScopeMode == ClassScopeMode.CALLER || names == null) return List.of();
+    return names.stream().filter(name -> name != null && !name.isBlank() && !classNames.contains(name)).distinct().toList();
+  }
   public void requireClasses(List<String> names) {
     if (!allowsClasses(names)) {
-      if(testing()) throw new SandboxException(HttpStatus.FORBIDDEN, "SANDBOX_FORBIDDEN: empty or out-of-context class declaration");
+      if (testing()) {
+        throw new SandboxException(HttpStatus.FORBIDDEN,
+            "SANDBOX_FORBIDDEN: empty or out-of-context class declaration", missingClasses(names));
+      }
       throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Execution exceeds the caller class scope");
     }
   }

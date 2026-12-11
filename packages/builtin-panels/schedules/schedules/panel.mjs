@@ -504,7 +504,6 @@ await mountPanel({
     }
     function saved() {
       closeFormDialog();
-      notify({ kind: "success", text: t("message.saved") });
     }
     function created(object) {
       instance.state.setState({
@@ -512,7 +511,6 @@ await mountPanel({
         newTask: null,
         ...(object.primaryKey ? { selectedTask: object, createdTask: object, runId: null } : {}),
       });
-      notify({ kind: "success", text: t("message.created") });
     }
 
     // Keep refs referenced cleanly if inspected by tooling.

@@ -74,7 +74,7 @@ import {
   formatOperationOutcome,
   resolveOperationInputFields,
 } from "@ontomato/panel-runtime/core/operation-dispatch";
-import { isActionValuesEnvelope, wrapActionOperationInput, type OperationInputField } from "@ontomato/panel-runtime/core/operation-input-schema";
+import { isActionValuesEnvelope, operationInputDescription, wrapActionOperationInput, type OperationInputField } from "@ontomato/panel-runtime/core/operation-input-schema";
 import { stageOperationUploads } from "@ontomato/panel-runtime/core/operation-uploads";
 import { displayFieldText, recordFieldDisplayValue } from "./record-field";
 import OperationInputDialog from "./OperationInputDialog.vue";
@@ -1762,6 +1762,7 @@ const gridCssVars = computed(() => ({
       v-if="pendingInputDialog"
       :model-value="true"
       :title="pendingInputDialog.descriptor.label || pendingInputDialog.operation"
+      :description="operationInputDescription(pendingInputDialog.descriptor.inputSchema)"
       :fields="pendingInputDialog.fields"
       :initial-values="pendingInputDialog.initialValues"
       :server-errors="pendingInputFieldErrors"

@@ -48,7 +48,7 @@ import {
   panelResultProjection, type PanelBatchCalls, type PanelOperationInvocation, type SinglePanelOperationOutcome,
   type PanelWriteServerOperation, type PanelOperationHost, type PanelOperationTarget, type PanelRecordTarget, type PanelImpactInspector,
 } from "./server-operations";
-import { builderOperationText } from "../app-builder/project-operation-locales";
+import { tForLocale as builderOperationText } from "../../i18n";
 import { panelConfirmation } from "./confirmation";
 import { operationHost } from "./operation-host";
 import { panelOperationStore as store } from "./operation-store";

@@ -27,8 +27,18 @@ import {
   IMPORT_AUTOTEST_CASE_SET,
 } from "@ontomato/contracts/platform-object-types";
 import { tForLocale } from "../../i18n";
-import type { OperationOwner, PanelOwnerReceipt } from "../product-panels/owner-operation";
-import { diagnosisOperationText } from "./operation-locales";
+import type { PanelOwnerReceipt } from "../product-panels/owner-operation";
+import {
+  codeRefusal,
+  defaultDraftInput,
+  describeSchemaFields,
+  doneMessage,
+  inspectImpact,
+  parseLocalInput,
+  runWithHttpRefusal,
+  selectedTargetSchema,
+  targetIdentity,
+} from "../product-panels/local-operations";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import {
   addCase,
@@ -55,6 +65,7 @@ import type {
   PanelOperationHost,
   PanelOperationInputForm,
   PanelRecordTarget,
+  PanelWriteServerOperation,
 } from "../product-panels/server-operations";
 
 import { applySubmittedFields } from "../product-panels/submitted-form-values";
@@ -142,7 +153,7 @@ function validateCaseSetName(
       error: {
         field,
         code: "required",
-        message: diagnosisOperationText(locale, "panels.ops.caseSets.errors.nameRequired"),
+        message: tForLocale(locale, "panels.ops.caseSets.errors.nameRequired"),
       },
     };
   }
@@ -152,7 +163,7 @@ function validateCaseSetName(
       error: {
         field,
         code: "value_too_long",
-        message: diagnosisOperationText(locale, "panels.ops.caseSets.errors.nameTooLong", { max: CASE_SET_NAME_MAX_LENGTH }),
+        message: tForLocale(locale, "panels.ops.caseSets.errors.nameTooLong", { max: CASE_SET_NAME_MAX_LENGTH }),
       },
     };
   }
@@ -203,7 +214,7 @@ function validateAndNormalizeCaseSetDraft(
     errors.push({
       field: "/cases",
       code: "invalid_array",
-      message: diagnosisOperationText(locale, "panels.ops.caseSets.errors.casesMustBeArray"),
+      message: tForLocale(locale, "panels.ops.caseSets.errors.casesMustBeArray"),
     });
     return { name, cases: normalizedCases, errors };
   }
@@ -222,7 +233,7 @@ function validateAndNormalizeCaseSetDraft(
       errors.push({
         field: caseField(i),
         code: "invalid_object",
-        message: diagnosisOperationText(locale, "panels.ops.caseSets.errors.caseMustBeObject", { index }),
+        message: tForLocale(locale, "panels.ops.caseSets.errors.caseMustBeObject", { index }),
       });
       continue;
     }
@@ -238,13 +249,13 @@ function validateAndNormalizeCaseSetDraft(
       errors.push({
         field: caseField(i, "caseId"),
         code: "required",
-        message: diagnosisOperationText(locale, "panels.ops.caseSets.errors.caseIdRequired", { index }),
+        message: tForLocale(locale, "panels.ops.caseSets.errors.caseIdRequired", { index }),
       });
     } else if (!isValidCaseId(caseId)) {
       errors.push({
         field: caseField(i, "caseId"),
         code: "invalid_format",
-        message: diagnosisOperationText(locale, "panels.ops.caseSets.errors.caseIdInvalid", { index }),
+        message: tForLocale(locale, "panels.ops.caseSets.errors.caseIdInvalid", { index }),
       });
     } else if (firstCaseIdIndex.has(caseId)) {
       const firstIndex = firstCaseIdIndex.get(caseId)!;
@@ -253,14 +264,14 @@ function validateAndNormalizeCaseSetDraft(
         errors.push({
           field: caseField(firstIndex, "caseId"),
           code: "already_exists",
-          message: diagnosisOperationText(locale, "panels.ops.caseSets.errors.caseIdDuplicate", { caseId, index: firstIndex + 1 }),
+          message: tForLocale(locale, "panels.ops.caseSets.errors.caseIdDuplicate", { caseId, index: firstIndex + 1 }),
         });
       }
       duplicateMarkedIndices.add(i);
       errors.push({
         field: caseField(i, "caseId"),
         code: "already_exists",
-        message: diagnosisOperationText(locale, "panels.ops.caseSets.errors.caseIdDuplicate", { caseId, index }),
+        message: tForLocale(locale, "panels.ops.caseSets.errors.caseIdDuplicate", { caseId, index }),
       });
     } else {
       firstCaseIdIndex.set(caseId, i);
@@ -270,7 +281,7 @@ function validateAndNormalizeCaseSetDraft(
       errors.push({
         field: caseField(i, "question"),
         code: "required",
-        message: diagnosisOperationText(locale, "panels.ops.caseSets.errors.questionRequired", { index }),
+        message: tForLocale(locale, "panels.ops.caseSets.errors.questionRequired", { index }),
       });
     }
 
@@ -391,7 +402,7 @@ function buildCaseSetFormDescription(
   const fields: PanelFormField[] = [
     {
       path: "/name",
-      label: diagnosisOperationText(locale, "panels.ops.caseSets.fields.name"),
+      label: tForLocale(locale, "panels.ops.caseSets.fields.name"),
       required: true,
       readOnly: false,
       valueSchema: cachedZodToRuntimeJsonSchema(caseSetNameSchema),
@@ -425,7 +436,7 @@ async function requireOwnedCaseSet(
   const { domainId } = owner;
   return {
     domainId,
-    caseSet: ownedCaseSet(id, domainId, viewer.locale, diagnosisOperationText(viewer.locale, "panels.ops.caseSets.errors.invalidId")),
+    caseSet: ownedCaseSet(id, domainId, viewer.locale, tForLocale(viewer.locale, "panels.ops.caseSets.errors.invalidId")),
   };
 }
 
@@ -435,7 +446,7 @@ function ownedCaseSet(id: string, domainId: string, locale?: string, invalidIdMe
   }
   const caseSet = getCaseSet(id, domainId);
   if (!caseSet) {
-    throw new HttpError(404, diagnosisOperationText(locale, "panels.ops.caseSets.errors.notFound"), "NOT_FOUND");
+    throw new HttpError(404, tForLocale(locale, "panels.ops.caseSets.errors.notFound"), "NOT_FOUND");
   }
   return caseSet;
 }
@@ -459,7 +470,7 @@ function caseSetRecord(
       updatedAt: item.updatedAt,
     },
     fieldLabels: {
-      name: diagnosisOperationText(locale, "panels.ops.caseSets.fields.name"),
+      name: tForLocale(locale, "panels.ops.caseSets.fields.name"),
       caseCountText: tForLocale(locale, "panels.ops.caseSets.fields.caseCount"),
       createdAt: tForLocale(locale, "panels.ops.fields.createdAt"),
       updatedAt: tForLocale(locale, "panels.ops.fields.updatedAt"),
@@ -539,8 +550,8 @@ const addCaseInputForm: PanelOperationInputForm = {
         }),
         ...(writeAccessOf(result!).create && {
           newCaseSetName: {
-            type: "string", title: diagnosisOperationText(locale, "panels.ops.caseSets.fields.newCaseSetName"),
-            description: diagnosisOperationText(locale, "panels.ops.caseSets.fields.newCaseSetNameHint"),
+            type: "string", title: tForLocale(locale, "panels.ops.caseSets.fields.newCaseSetName"),
+            description: tForLocale(locale, "panels.ops.caseSets.fields.newCaseSetNameHint"),
             maxLength: CASE_SET_NAME_MAX_LENGTH,
           },
         }),
@@ -558,7 +569,7 @@ const addCaseInputForm: PanelOperationInputForm = {
 function caseSetWriteAvailability(right: keyof CaseSetWriteAccess, reasonKey: string): PanelOperationAvailability<CaseSetWriteAccess> {
   return {
     shared: caseSetWriteAccess,
-    refuse: ({ shared, locale }) => shared[right] ? undefined : { reason: diagnosisOperationText(locale, reasonKey) },
+    refuse: ({ shared, locale }) => shared[right] ? undefined : { reason: tForLocale(locale, reasonKey) },
   };
 }
 
@@ -566,14 +577,14 @@ function caseSetWriteAvailability(right: keyof CaseSetWriteAccess, reasonKey: st
 function addCaseErrors(input: AddCaseInput, locale?: string): FormFieldError[] {
   const errors: FormFieldError[] = [];
   const required = (field: string, key: string) =>
-    errors.push({ field, code: "required", message: diagnosisOperationText(locale, `panels.ops.caseSets.errors.${key}`) });
+    errors.push({ field, code: "required", message: tForLocale(locale, `panels.ops.caseSets.errors.${key}`) });
   const trimmedNewName = input.newCaseSetName?.trim() ?? "";
   if (Boolean(trimmedNewName) === Boolean(input.caseSetId)) required("/caseSetId", "caseSetChoice");
   if (trimmedNewName.length > CASE_SET_NAME_MAX_LENGTH) {
     errors.push({
       field: "/newCaseSetName",
       code: "value_too_long",
-      message: diagnosisOperationText(locale, "panels.ops.caseSets.errors.nameTooLong", { max: CASE_SET_NAME_MAX_LENGTH }),
+      message: tForLocale(locale, "panels.ops.caseSets.errors.nameTooLong", { max: CASE_SET_NAME_MAX_LENGTH }),
     });
   }
   if (!input.question.trim()) required("/question", "newCaseQuestionRequired");
@@ -595,7 +606,7 @@ const inspectCaseSetDeletion: PanelImpactInspector["inspect"] = async (host, cal
     target.primaryKey,
   );
   return {
-    summary: diagnosisOperationText(host.locale, "panels.ops.caseSets.confirmDelete", {
+    summary: tForLocale(host.locale, "panels.ops.caseSets.confirmDelete", {
       name: caseSet.name, count: caseSet.cases.length,
     }),
     objects: [{ target: { objectType: AUTOTEST_CASE_SET, primaryKey: caseSet.id }, label: caseSet.name }],
@@ -603,7 +614,7 @@ const inspectCaseSetDeletion: PanelImpactInspector["inspect"] = async (host, cal
   };
 };
 
-async function createCaseSet({ executor: { owner, credentials } }: PanelOperationHost, _target: PanelRecordTarget,
+async function createCaseSet({ executor: { owner, credentials } }: PanelOperationHost,
   input: Record<string, unknown>): Promise<PanelOwnerReceipt> {
   await assertManagement(workbenchManagement.opsCaseSetsCreate, owner, credentials);
   const { name } = input as z.infer<typeof createCaseSetInputSchema>;
@@ -611,7 +622,7 @@ async function createCaseSet({ executor: { owner, credentials } }: PanelOperatio
   return { kind: "success", data: { id: created.id, name: created.name } };
 }
 
-async function importCaseSetDraft({ executor: { owner, credentials }, locale }: PanelOperationHost, _target: PanelRecordTarget,
+async function importCaseSetDraft({ executor: { owner, credentials }, locale }: PanelOperationHost,
   input: Record<string, unknown>): Promise<PanelOwnerReceipt> {
   await assertManagement(workbenchManagement.opsCaseSetsImport, owner, credentials);
   const { name, content, format } = input as z.infer<typeof importCaseSetInputSchema>;
@@ -619,7 +630,7 @@ async function importCaseSetDraft({ executor: { owner, credentials }, locale }: 
     const payload = parseCaseSetImportPayload(content, format ?? "auto");
     const { caseSet, warnings } = importCaseSet(name, payload, owner.domainId);
     const caseCount = caseSet.cases.length;
-    const message = diagnosisOperationText(locale, warnings.length
+    const message = tForLocale(locale, warnings.length
       ? "panels.ops.caseSets.done.importedWithWarnings" : "panels.ops.caseSets.done.imported",
     { name: caseSet.name, count: caseCount, warnings: warnings.length });
     return { kind: "success", data: { id: caseSet.id, name: caseSet.name, caseCount, warnings }, message };
@@ -648,7 +659,7 @@ async function saveCaseSetDraft(host: PanelOperationHost, { primaryKey }: PanelR
     };
   }
   const updated = updateCaseSet(caseSet.id, domainId, { name: evaluated.name, cases: evaluated.cases });
-  if (!updated) throw new HttpError(404, diagnosisOperationText(host.locale, "panels.ops.caseSets.errors.notFound"), "NOT_FOUND");
+  if (!updated) throw new HttpError(404, tForLocale(host.locale, "panels.ops.caseSets.errors.notFound"), "NOT_FOUND");
   return { kind: "success", data: { id: updated.id, name: updated.name, caseCount: updated.cases.length } };
 }
 
@@ -657,11 +668,11 @@ async function removeCaseSet(host: PanelOperationHost, { primaryKey }: PanelReco
     workbenchManagement.opsCaseSetsDelete, host.executor.owner, host.executor.credentials, primaryKey,
   );
   if (!deleteCaseSet(caseSet.id, domainId)) {
-    throw new HttpError(404, diagnosisOperationText(host.locale, "panels.ops.caseSets.errors.notFound"), "NOT_FOUND");
+    throw new HttpError(404, tForLocale(host.locale, "panels.ops.caseSets.errors.notFound"), "NOT_FOUND");
   }
 }
 
-async function appendCase(host: PanelOperationHost, _target: PanelRecordTarget,
+async function appendCase(host: PanelOperationHost,
   input: Record<string, unknown>): Promise<PanelOwnerReceipt> {
   const draft = input as AddCaseInput;
   const errors = addCaseErrors(draft, host.locale);
@@ -671,7 +682,7 @@ async function appendCase(host: PanelOperationHost, _target: PanelRecordTarget,
   const name = draft.newCaseSetName?.trim();
   if (name) await assertManagement(workbenchManagement.opsCaseSetsCreate, owner, credentials);
   else if (!isValidCaseId(draft.caseSetId!)) {
-    throw new HttpError(400, diagnosisOperationText(host.locale, "panels.ops.caseSets.errors.invalidId"));
+    throw new HttpError(400, tForLocale(host.locale, "panels.ops.caseSets.errors.invalidId"));
   }
   const added = addCase(owner.domainId, name ? { name } : { id: draft.caseSetId! }, {
     question: draft.question.trim(),
@@ -679,7 +690,7 @@ async function appendCase(host: PanelOperationHost, _target: PanelRecordTarget,
     ...(draft.expectedAnswer?.trim() ? { expectedAnswer: draft.expectedAnswer } : {}),
     ...(draft.expectedLogic?.trim() ? { expectedLogic: draft.expectedLogic } : {}),
   });
-  if (!added) throw new HttpError(404, diagnosisOperationText(host.locale, "panels.ops.caseSets.errors.notFound"), "NOT_FOUND");
+  if (!added) throw new HttpError(404, tForLocale(host.locale, "panels.ops.caseSets.errors.notFound"), "NOT_FOUND");
   const { caseSet, caseId } = added;
   return {
     kind: "success",
@@ -690,96 +701,180 @@ async function appendCase(host: PanelOperationHost, _target: PanelRecordTarget,
   };
 }
 
-const schema = (value: z.ZodTypeAny) => cachedZodToRuntimeJsonSchema(value, { effectStrategy: "input" });
-const caseSetWrite = { objectType: AUTOTEST_CASE_SET, effect: "write", batch: false } as const;
-const savedCaseSet = { objectType: AUTOTEST_CASE_SET, from: "data.id" };
-const caseSetRefresh = { objectTypes: [AUTOTEST_CASE_SET], objects: [savedCaseSet] };
-const selectedCaseSet = { from: "target" };
+const caseSetTargetSchema = selectedTargetSchema(AUTOTEST_CASE_SET);
 const caseSetNameField = { titleKey: "panels.ops.caseSets.fields.name", descriptionKey: "panels.ops.caseSets.fields.nameHint" };
 const importDescription = importCaseSetInputSchema.extend({ format: importCaseSetInputSchema.shape.format.default("auto") });
+const createCaseSetAvailability = caseSetWriteAvailability("create", "panels.ops.caseSets.errors.createForbidden");
+const changeCaseSetAvailability = caseSetWriteAvailability("change", "panels.ops.caseSets.errors.changeForbidden");
 
-export const caseSetOperationOwner: OperationOwner = {
-  operations: [
-    {
-      ...caseSetWrite, id: CREATE_AUTOTEST_CASE_SET, labelKey: "panels.ops.caseSets.actions.create",
-      kind: "action", target: { source: "none" }, permission: workbenchManagement.opsCaseSetsCreate.id,
-      inputSchema: schema(createCaseSetInputSchema), resultSchema: schema(createCaseSetResultSchema),
-      fields: { name: caseSetNameField },
-      call: { name: "createCaseSet", response: "ownerReceipt", refusalCode: "CREATE_CASE_SET_REFUSED" },
-      availability: { kind: "owner", plan: "createCaseSet" },
-      result: {
-        ...caseSetRefresh, created: savedCaseSet,
-        message: { key: "panels.ops.caseSets.done.created", params: { name: { from: "data.name" } } },
-      },
-    },
-    {
-      ...caseSetWrite, id: IMPORT_AUTOTEST_CASE_SET, labelKey: "panels.ops.caseSets.actions.import",
-      kind: "action", target: { source: "none" }, permission: workbenchManagement.opsCaseSetsImport.id,
-      inputSchema: schema(importDescription), resultSchema: schema(importCaseSetResultSchema),
-      fields: {
-        name: caseSetNameField,
-        format: { titleKey: "panels.ops.caseSets.fields.importFormat", descriptionKey: "panels.ops.caseSets.fields.importFormatHint" },
-        content: {
-          titleKey: "panels.ops.caseSets.fields.importContent", descriptionKey: "panels.ops.caseSets.fields.importContentHint", format: "textarea",
-        },
-      },
-      call: { name: "importCaseSetDraft", response: "ownerReceipt", refusalCode: "IMPORT_CASE_SET_REFUSED" },
-      result: { ...caseSetRefresh, created: savedCaseSet },
-    },
-    {
-      ...caseSetWrite, id: SAVE_AUTOTEST_CASE_SET, labelKey: "panels.ops.caseSets.actions.save",
-      kind: "form.save", target: { source: "draft" }, permission: workbenchManagement.opsCaseSetsChange.id,
-      inputSchema: schema(saveCaseSetInputSchema), resultSchema: schema(saveCaseSetResultSchema),
-      call: { name: "saveCaseSetDraft", response: "ownerReceipt", refusalCode: "SAVE_CASE_SET_REFUSED" },
-      availability: { kind: "owner", plan: "changeCaseSet" },
-      result: { ...caseSetRefresh, message: { key: "panels.ops.caseSets.done.saved", params: { name: { from: "data.name" } } } },
-    },
-    {
-      ...caseSetWrite, id: ADD_AUTOTEST_CASE, labelKey: "panels.ops.caseSets.actions.addCase",
-      kind: "action", target: { source: "none" },
-      permission: [workbenchManagement.opsCaseSetsChange.id, workbenchManagement.opsCaseSetsCreate.id],
-      inputSchema: schema(addCaseInputSchema), resultSchema: schema(addCaseResultSchema),
-      call: { name: "appendCase", response: "ownerReceipt", refusal: "appendCase" },
-      availability: { kind: "owner", plan: "changeCaseSet" },
-      result: {
-        ...caseSetRefresh, fields: ["id", "name", "caseId", "caseCount"],
-        created: { objectType: AUTOTEST_CASE_SET, from: "data.createdCaseSetId", optional: true },
-        message: { key: "panels.ops.caseSets.done.caseAdded", params: { name: { from: "data.name" } } },
-      },
-    },
-    {
-      ...caseSetWrite, id: DELETE_AUTOTEST_CASE_SET, labelKey: "panels.ops.caseSets.actions.delete",
-      kind: "action", target: { source: "input", input: "caseSet" }, permission: workbenchManagement.opsCaseSetsDelete.id,
-      inputSchema: schema(emptySchema), resultSchema: schema(emptySchema),
-      targetLabelCall: "caseSetLabel", doneKey: "panels.ops.caseSets.done.deleted",
-      impact: { call: "removeCaseSet" }, call: { name: "removeCaseSet", refusalCode: "DELETE_CASE_SET_REFUSED" },
-      result: { value: {}, objectTypes: [AUTOTEST_CASE_SET], objects: [selectedCaseSet], removed: [selectedCaseSet] },
-    },
-  ],
-  text: diagnosisOperationText,
-  inputForms: { [ADD_AUTOTEST_CASE]: addCaseInputForm },
-  inputSchemas: {
-    [ADD_AUTOTEST_CASE]: addCaseInputSchema,
-    [CREATE_AUTOTEST_CASE_SET]: createCaseSetInputSchema,
-    [IMPORT_AUTOTEST_CASE_SET]: importCaseSetInputSchema,
-    [SAVE_AUTOTEST_CASE_SET]: saveCaseSetInputSchema,
-  },
-  calls: {
-    availability: {
-      createCaseSet: caseSetWriteAvailability("create", "panels.ops.caseSets.errors.createForbidden"),
-      changeCaseSet: caseSetWriteAvailability("change", "panels.ops.caseSets.errors.changeForbidden"),
-    },
-    labels: { caseSetLabel },
-    impacts: { removeCaseSet: inspectCaseSetDeletion },
-    writes: { createCaseSet, importCaseSetDraft, saveCaseSetDraft, appendCase, removeCaseSet },
-    refusals: {
-      appendCase: (error, host) => ({
-        kind: "refusal", code: error.code ?? "ADD_CASE_REFUSED",
-        message: error.message || diagnosisOperationText(host.locale, "panels.ops.caseSets.errors.saveFailed"),
-      }),
+function hostLocale(host: PanelOperationHost) {
+  return host.locale ?? host.executor.credentials.locale;
+}
+
+export const caseSetOperations: readonly PanelWriteServerOperation[] = [
+  {
+    handlerRef: CREATE_AUTOTEST_CASE_SET,
+    binding: { kind: "PlatformOperation", id: CREATE_AUTOTEST_CASE_SET },
+    labelKey: "panels.ops.caseSets.actions.create",
+    kind: "action",
+    effect: "write",
+    batch: false,
+    targetType: AUTOTEST_CASE_SET,
+    targetSchema: z.null(),
+    managementPermissions: [workbenchManagement.opsCaseSetsCreate.id],
+    availability: createCaseSetAvailability,
+    describeLocalInputSchema: (locale?: string) => describeSchemaFields(createCaseSetInputSchema, { name: caseSetNameField }, locale),
+    inputSchema: createCaseSetInputSchema,
+    resultSchema: createCaseSetResultSchema,
+    execute(host: PanelOperationHost, _target: null, input: Record<string, unknown>) {
+      return runWithHttpRefusal(async () => {
+        const parsed = parseLocalInput(createCaseSetInputSchema, input, host.locale);
+        if (!parsed.ok) return parsed.refusal;
+        const receipt = await createCaseSet(host, parsed.data);
+        if (receipt.kind !== "success") return receipt;
+        const data = createCaseSetResultSchema.parse(receipt.data);
+        const created = { objectType: AUTOTEST_CASE_SET, primaryKey: data.id };
+        return {
+          kind: "success",
+          data,
+          created,
+          message: receipt.message ?? tForLocale(hostLocale(host), "panels.ops.caseSets.done.created", { name: data.name }),
+          affected: { objects: [created], objectTypes: [AUTOTEST_CASE_SET] },
+        };
+      }, codeRefusal("CREATE_CASE_SET_REFUSED"));
     },
   },
-};
+  {
+    handlerRef: IMPORT_AUTOTEST_CASE_SET,
+    binding: { kind: "PlatformOperation", id: IMPORT_AUTOTEST_CASE_SET },
+    labelKey: "panels.ops.caseSets.actions.import",
+    kind: "action",
+    effect: "write",
+    batch: false,
+    targetType: AUTOTEST_CASE_SET,
+    targetSchema: z.null(),
+    managementPermissions: [workbenchManagement.opsCaseSetsImport.id],
+    describeLocalInputSchema: (locale?: string) => describeSchemaFields(importDescription, {
+      name: caseSetNameField,
+      format: { titleKey: "panels.ops.caseSets.fields.importFormat", descriptionKey: "panels.ops.caseSets.fields.importFormatHint" },
+      content: {
+        titleKey: "panels.ops.caseSets.fields.importContent", descriptionKey: "panels.ops.caseSets.fields.importContentHint", format: "textarea",
+      },
+    }, locale),
+    inputSchema: importCaseSetInputSchema,
+    resultSchema: importCaseSetResultSchema,
+    execute(host: PanelOperationHost, _target: null, input: Record<string, unknown>) {
+      return runWithHttpRefusal(async () => {
+        const parsed = parseLocalInput(importCaseSetInputSchema, input, host.locale);
+        if (!parsed.ok) return parsed.refusal;
+        const receipt = await importCaseSetDraft(host, parsed.data);
+        if (receipt.kind !== "success") return receipt;
+        const data = importCaseSetResultSchema.parse(receipt.data);
+        const created = { objectType: AUTOTEST_CASE_SET, primaryKey: data.id };
+        return {
+          kind: "success",
+          data,
+          created,
+          ...(receipt.message !== undefined && { message: receipt.message }),
+          affected: { objects: [created], objectTypes: [AUTOTEST_CASE_SET] },
+        };
+      }, codeRefusal("IMPORT_CASE_SET_REFUSED"));
+    },
+  },
+  {
+    handlerRef: SAVE_AUTOTEST_CASE_SET,
+    binding: { kind: "PlatformObjectType", id: AUTOTEST_CASE_SET },
+    labelKey: "panels.ops.caseSets.actions.save",
+    kind: "form.save",
+    effect: "write",
+    batch: false,
+    targetType: AUTOTEST_CASE_SET,
+    targetSchema: caseSetTargetSchema,
+    managementPermissions: [workbenchManagement.opsCaseSetsChange.id],
+    availability: changeCaseSetAvailability,
+    inputSchema: saveCaseSetInputSchema,
+    resultSchema: saveCaseSetResultSchema,
+    draftInput: defaultDraftInput,
+    execute(host, target, input) {
+      return runWithHttpRefusal(async () => {
+        const receipt = await saveCaseSetDraft(host, target as PanelRecordTarget, saveCaseSetInputSchema.parse(input));
+        if (receipt.kind !== "success") return receipt;
+        const data = saveCaseSetResultSchema.parse(receipt.data);
+        return {
+          kind: "success",
+          data,
+          message: receipt.message ?? tForLocale(hostLocale(host), "panels.ops.caseSets.done.saved", { name: data.name }),
+          affected: { objects: [{ objectType: AUTOTEST_CASE_SET, primaryKey: data.id }], objectTypes: [AUTOTEST_CASE_SET] },
+        };
+      }, codeRefusal("SAVE_CASE_SET_REFUSED"));
+    },
+  },
+  {
+    handlerRef: ADD_AUTOTEST_CASE,
+    binding: { kind: "PlatformOperation", id: ADD_AUTOTEST_CASE },
+    labelKey: "panels.ops.caseSets.actions.addCase",
+    kind: "action",
+    effect: "write",
+    batch: false,
+    targetType: AUTOTEST_CASE_SET,
+    targetSchema: z.null(),
+    managementPermissions: [workbenchManagement.opsCaseSetsChange.id, workbenchManagement.opsCaseSetsCreate.id],
+    availability: changeCaseSetAvailability,
+    inputForm: addCaseInputForm,
+    inputSchema: addCaseInputSchema,
+    resultSchema: addCaseResultSchema,
+    execute(host: PanelOperationHost, _target: null, input: Record<string, unknown>) {
+      return runWithHttpRefusal(async () => {
+        const parsed = parseLocalInput(addCaseInputSchema, input, host.locale);
+        if (!parsed.ok) return parsed.refusal;
+        const receipt = await appendCase(host, parsed.data);
+        if (receipt.kind !== "success") return receipt;
+        const { id, name, caseId, caseCount, createdCaseSetId } = receipt.data;
+        const data = addCaseResultSchema.parse({ id, name, caseId, caseCount });
+        return {
+          kind: "success",
+          data,
+          ...(typeof createdCaseSetId === "string" && { created: { objectType: AUTOTEST_CASE_SET, primaryKey: createdCaseSetId } }),
+          message: receipt.message ?? tForLocale(hostLocale(host), "panels.ops.caseSets.done.caseAdded", { name: data.name }),
+          affected: { objects: [{ objectType: AUTOTEST_CASE_SET, primaryKey: data.id }], objectTypes: [AUTOTEST_CASE_SET] },
+        };
+      }, error => ({
+        kind: "refusal",
+        code: error.code ?? "ADD_CASE_REFUSED",
+        message: error.message || tForLocale(host.locale, "panels.ops.caseSets.errors.saveFailed"),
+      }));
+    },
+  },
+  {
+    handlerRef: DELETE_AUTOTEST_CASE_SET,
+    binding: { kind: "PlatformOperation", id: DELETE_AUTOTEST_CASE_SET },
+    labelKey: "panels.ops.caseSets.actions.delete",
+    kind: "action",
+    effect: "write",
+    batch: false,
+    targetType: AUTOTEST_CASE_SET,
+    targetInput: "caseSet",
+    targetSchema: caseSetTargetSchema,
+    targetLabel: caseSetLabel,
+    done: doneMessage("panels.ops.caseSets.done.deleted"),
+    managementPermissions: [workbenchManagement.opsCaseSetsDelete.id],
+    inspectImpact: inspectImpact(DELETE_AUTOTEST_CASE_SET, inspectCaseSetDeletion),
+    inputSchema: emptySchema,
+    resultSchema: emptySchema,
+    execute(host, target) {
+      return runWithHttpRefusal(async () => {
+        const recordTarget = target as PanelRecordTarget;
+        await removeCaseSet(host, recordTarget);
+        const removed = targetIdentity(recordTarget);
+        return {
+          kind: "success",
+          data: {},
+          affected: { objects: [removed], objectTypes: [AUTOTEST_CASE_SET], removed: [removed] },
+        };
+      }, codeRefusal("DELETE_CASE_SET_REFUSED"));
+    },
+  },
+];
 
 export const autotestCaseSetDataReadRegistrations: RegisteredDataReadRegistration[] = [
   localReadRegistration(AUTOTEST_CASE_SET, "list",

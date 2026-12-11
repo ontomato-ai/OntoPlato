@@ -6,7 +6,6 @@ import { useI18n } from "vue-i18n";
 import { ElAlert } from "element-plus/es/components/alert/index";
 import { ElButton } from "element-plus/es/components/button/index";
 import { ElForm } from "element-plus/es/components/form/index";
-import { sdkFormStateKey } from "../ui/SdkFormItem";
 import { confirmDanger } from "@ontomato/foundation-ui/overlay";
 import type { FormFieldRejection, PageActionConfirmedDispatchResult, PageDrift } from "@ontomato/contracts/agent-presentation";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
@@ -666,16 +665,20 @@ function isPathTouched(path: string): boolean {
   return false;
 }
 
+/** Owner error paths on an edit form carrying non-`required` diagnostics that display immediately before touch. */
+const immediateErrorPaths = shallowRef<ReadonlySet<string>>(new Set());
+
 /**
- * The owner's field errors eligible for display: before a submit attempt, untouched fields do not show `required`
- * errors, and responses to an in-flight `refreshOnChange` ask drop errors on fields edited after that ask started.
+ * Applies owner-reported field errors, dropping stale responses for fields edited after an in-flight `refreshOnChange`
+ * ask started. Untouched/unsubmitted visibility gating is owned solely by `SdkFormItem`.
  */
-function visibleOwnerErrors(
+function applyOwnerErrors(
   list: readonly FormFieldError[],
   options?: { afterAskAt?: number },
-): Readonly<Record<string, string>> {
+): void {
   const afterAskAt = options?.afterAskAt;
   const entries: [string, string][] = [];
+  const immediate = new Set<string>();
   for (const item of list) {
     if (afterAskAt !== undefined) {
       let editedAfter = false;
@@ -687,12 +690,24 @@ function visibleOwnerErrors(
       }
       if (editedAfter) continue;
     }
-    if ((item.code === "required" || isCreate.value) && !hasSubmittedAttempt.value && !isPathTouched(item.field)) {
-      continue;
+    if (!isCreate.value && item.code !== "required") {
+      immediate.add(item.field);
     }
     entries.push([item.field, item.message]);
   }
-  return Object.fromEntries(entries);
+  immediateErrorPaths.value = immediate;
+  errors.value = Object.fromEntries(entries);
+}
+
+function hasImmediateError(path: string): boolean {
+  return immediateErrorPaths.value.has(path);
+}
+
+function isFieldErrorShown(path: string): boolean {
+  return hasSubmittedAttempt.value
+    || isPathTouched(path)
+    || hasImmediateError(path)
+    || Boolean(activeInvalid.value[path]);
 }
 
 /** Clears stale server errors overlapping an edited field immediately; clears field-only refusal once all are gone. */
@@ -734,7 +749,7 @@ function adopt(
   changed.value = marked;
   refusal.value = null;
   // The owner's verdict on the values it returned: a field it does not accept says why, on that field.
-  errors.value = visibleOwnerErrors(shown.errors);
+  applyOwnerErrors(shown.errors);
   invalid.value = {};
   failure.value = null;
   loading.value = false;
@@ -1253,7 +1268,7 @@ async function refreshDraft(): Promise<void> {
     editGeneration += 1;
   }
   // Refreshing a create-form draft never triggers validation errors.
-  if (current.kind !== "draft") errors.value = visibleOwnerErrors(answer.errors);
+  if (current.kind !== "draft") applyOwnerErrors(answer.errors);
 }
 onBeforeUnmount(panel.instance.onOperationCompleted(async ({ operation }) => {
   const into = target.value;
@@ -1575,7 +1590,7 @@ function askOwner(changedField: string, previousBranchKey: string | null = null)
     const nextValues = preserveInactiveVariantValues(description.value.fields, localDraft, replayed);
     if (!jsonValuesEqual(localDraft, nextValues)) editGeneration += 1;
     values.value = nextValues;
-    errors.value = visibleOwnerErrors(answer.errors, { afterAskAt: askedAt });
+    applyOwnerErrors(answer.errors, { afterAskAt: askedAt });
     syncLocalDraft();
   }, (reason) => {
     if (reading === latestRead) fail(reason, () => askOwner(changedField, previousBranchKey));
@@ -1646,6 +1661,7 @@ const allErrors = computed<Readonly<Record<string, string>>>(() => ({ ...errors.
 function errorCountForPaths(paths: ReadonlySet<string>): number {
   let count = 0;
   for (const errorPath of Object.keys(allErrors.value)) {
+    if (!isFieldErrorShown(errorPath)) continue;
     for (const fieldPath of paths) {
       if (errorPath === fieldPath || errorPath.startsWith(`${fieldPath}/`)) {
         count += 1;
@@ -1891,10 +1907,6 @@ function buildFieldSlotProps(
   };
 }
 
-provide(sdkFormStateKey, {
-  submitted: computed(() => hasSubmittedAttempt.value),
-});
-
 provide(formControlsKey, {
   formSlot: formSlotKey,
   values,
@@ -1904,6 +1916,7 @@ provide(formControlsKey, {
   busy: controlsBusy,
   submitted: computed(() => hasSubmittedAttempt.value),
   isTouched: isPathTouched,
+  hasImmediateError,
   layout: computed(() => props.layout),
   labelPosition: effectiveLabelPosition,
   showRequiredMark: computed(() => props.showRequiredMark),
@@ -2616,9 +2629,7 @@ function settleSave(into: PanelFormTarget, payloadValues: PanelFormValues, optio
         if (!options?.allowPendingSwitch) moveTo({ kind: "object", objectType, primaryKey: saved.primaryKey! });
       }
     }
-    if (!stillShowingTarget || createdWithoutKey) {
-      panel.notify({ kind: "success", text: saved.message ?? t("platform.operationDone") });
-    }
+    panel.notify({ kind: "success", text: saved.message ?? t("platform.operationDone") });
     emit("saved", { className: objectType, primaryKey: saved.primaryKey }, saved);
   };
 }

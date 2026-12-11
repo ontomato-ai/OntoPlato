@@ -234,7 +234,6 @@ await mountPanel({
 
     async function onSaved() {
       invalidateExplainState();
-      notify({ kind: "success", text: t("saved") });
       await nextTick();
       void navigateBack(CATALOG_PATH);
     }

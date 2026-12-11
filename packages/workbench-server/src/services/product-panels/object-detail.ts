@@ -5,7 +5,7 @@ import type { AssistantCredentials } from "../../platform/agent-runtime/runtime"
 import { HttpError } from "../../utils/errors";
 import type { ProductOwner } from "../product-governance/service-authentication";
 import { requireCurrentDefinitionUse } from "./access";
-import { objectDetailOperationText } from "./object-detail-operation-locales";
+import { tForLocale as objectDetailOperationText } from "../../i18n";
 
 type ObjectDetailResolution = { kind: "configured"; panelId: string } | { kind: "unconfigured" };
 type ObjectDetailPanelMapping = { className: string; panelId: string };

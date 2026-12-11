@@ -1,4 +1,4 @@
-import { agentDefinitionOperationText } from "./definition-operation-locales";
+import { tForLocale as agentDefinitionOperationText } from "../../i18n";
 import { z } from "zod";
 import type { AgentRef } from "@ontomato/contracts/agent-channel";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
@@ -53,7 +53,6 @@ import { effectiveSystemPrompt, storedSystemPrompt } from "./prompts";
 import { assistantName, assistantDescription, storedAssistantDescription, storedAssistantName } from "./labels";
 import { validateExecutionSetting, prepareExecutionSetting } from "./execution-setting";
 import { type DefinitionVisibilityRange } from "../product-panels/access";
-import { productCatalogOperationText } from "../product-panels/catalog-operation-locales";
 export const agentDefinitionFromRow = (a: AgentRow, locale?: string) =>
   assistantAgentDefinitionSchema.parse({
     id: a.id,
@@ -524,7 +523,7 @@ export function presentAgentInUseProjections(usedBy: ProductStorageUsedBy, local
   const hiddenCount = usedBy.hiddenCounts.projections;
   const labels = [
     ...projections.map(projection => projection.name),
-    ...(hiddenCount > 0 ? [productCatalogOperationText(locale, "panels.productCatalog.usedBy.hidden", { count: hiddenCount })] : []),
+    ...(hiddenCount > 0 ? [tForLocale(locale, "panels.productCatalog.usedBy.hidden", { count: hiddenCount })] : []),
   ];
   const message = projections.length > 0
     ? agentDefinitionOperationText(locale, "panels.agentDefinition.inUseByProjections", {

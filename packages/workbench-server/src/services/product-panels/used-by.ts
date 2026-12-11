@@ -9,7 +9,7 @@ import type { PoolClient } from "pg";
 import type { CurrentProductKind } from "../../infrastructure/product-current";
 import { readStoredProductUsedBy } from "../../infrastructure/product-storage-client";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
-import { productCatalogOperationText } from "./catalog-operation-locales";
+import { tForLocale as productCatalogOperationText } from "../../i18n";
 import { usableCurrentIds } from "./access";
 import { findPersonalPlacementPanelUsers } from "./references";
 

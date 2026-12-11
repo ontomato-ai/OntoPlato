@@ -59,10 +59,6 @@ describe("ontoplato.json parsing", () => {
           id: "create-ppt",
           label: { en: "Create PPT", "zh-CN": "制作 PPT" },
           prompt: { en: "Generate a PPT.", "zh-CN": "制作 PPT。" },
-          promptWithLatestReport: {
-            en: "Generate a PPT for {{latestReportPath}}.",
-            "zh-CN": "将 {{latestReportPath}} 制作成 PPT。",
-          },
         },
       ],
     }))).toEqual({
@@ -73,10 +69,6 @@ describe("ontoplato.json parsing", () => {
           id: "create-ppt",
           label: { en: "Create PPT", "zh-CN": "制作 PPT" },
           prompt: { en: "Generate a PPT.", "zh-CN": "制作 PPT。" },
-          promptWithLatestReport: {
-            en: "Generate a PPT for {{latestReportPath}}.",
-            "zh-CN": "将 {{latestReportPath}} 制作成 PPT。",
-          },
         },
       ],
     });

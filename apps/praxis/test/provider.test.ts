@@ -582,7 +582,7 @@ describe("execution credential kind", () => {
       ontology.execute("action:a1", {}, "univadmin", undefined, { kind: "apiKey", value: "api-key" }),
     ).resolves.toEqual({ ok: true });
     expect(fetch).toHaveBeenCalledWith(
-      "http://127.0.0.1:8080/api/data-query/action/execute",
+      "http://data-engine:18087/action/execute",
       expect.objectContaining({
         headers: expect.objectContaining({ "x-api-key": "api-key" }),
       }),

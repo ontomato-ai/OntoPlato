@@ -792,7 +792,6 @@ ${gridItems}
 
     function onSaved() {
       state.set("detailMode", "view");
-      notify({ kind: "success", text: t("notify.saved") });
     }
 
     // Wire Escape and Cancel while editing so unsaved changes pass through confirmLeaveUnsaved.

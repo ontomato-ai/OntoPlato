@@ -57,11 +57,12 @@ public final class ActionForm {
     String codeReason = readOnlyReason != null ? readOnlyReason : codeReadOnlyReason;
     JSONArray fields = new JSONArray();
     fields.add(
-        PanelFormFields.field(
+        PanelFormFields.textField(
             "/name",
             text(langService, lang, "PanelForm.name"),
-            PanelFormFields.text(false, NAME_MAX_LENGTH),
-            PanelFormFields.stringSchema(NAME_MAX_LENGTH),
+            false,
+            null,
+            NAME_MAX_LENGTH,
             true,
             readOnlyReason != null,
             readOnlyReason,
@@ -93,11 +94,12 @@ public final class ActionForm {
     }
     fields.add(targetField(values, classOptions, readOnlyReason, lang, langService));
     fields.add(
-        PanelFormFields.field(
+        PanelFormFields.textField(
             "/function/name",
             text(langService, lang, "PanelForm.functionName"),
-            PanelFormFields.text(false, FunctionForm.NAME_MAX_LENGTH),
-            PanelFormFields.stringSchema(FunctionForm.NAME_MAX_LENGTH),
+            false,
+            null,
+            FunctionForm.NAME_MAX_LENGTH,
             true,
             readOnlyReason != null,
             readOnlyReason,
