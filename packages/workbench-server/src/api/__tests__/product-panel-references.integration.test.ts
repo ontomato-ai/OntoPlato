@@ -439,7 +439,6 @@ it("reads a selected nested panel or projection and freezes its actual publisher
       sortOrder: 0,
       applicationId: "agents",
       executionUserId: null,
-      modelReferenceMigrated: true,
     },
   });
   const memberPath = [detail, { member: "approve" }];

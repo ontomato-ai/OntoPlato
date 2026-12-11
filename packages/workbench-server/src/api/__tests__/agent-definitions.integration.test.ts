@@ -152,7 +152,6 @@ describe("agent definitions on Java unified storage", () => {
         sortOrder: overrides.sortOrder ?? 0,
         applicationId: overrides.applicationId ?? "agents",
         executionUserId: overrides.executionUserId ?? null,
-        modelReferenceMigrated: true,
       },
     });
   };

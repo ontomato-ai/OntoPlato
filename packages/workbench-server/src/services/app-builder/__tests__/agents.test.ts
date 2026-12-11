@@ -43,7 +43,6 @@ function builderRow(id: string): AgentRow {
     sort_order: 3,
     application_id: "app-builder",
     execution_user_id: null,
-    model_reference_migrated: true,
   };
 }
 
@@ -76,7 +75,6 @@ it("validates the model in the selected domain before persisting the domain buil
     definition: expect.objectContaining({
       kind: "app-builder",
       modelSelection: { modelId: "provider/model" },
-      modelReferenceMigrated: true,
     }),
     references: [],
   }));

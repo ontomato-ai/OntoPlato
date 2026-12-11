@@ -1166,7 +1166,6 @@ it("rejects an unavailable default agent before accepting a proposed application
       sortOrder: 0,
       applicationId: "agents",
       executionUserId: null,
-      modelReferenceMigrated: true,
     },
   });
   seedAgent(governanceId, "knowledge-governance", [ref]);

@@ -12,7 +12,6 @@ export async function saveBuilderModel(owner: AssistantOwner, id: string, modelS
   const definition = {
     ...storedAgentDefinitionFromRow(agent),
     modelSelection,
-    modelReferenceMigrated: true,
   };
   await upsertStoredProduct({
     domainId: owner.domainId,

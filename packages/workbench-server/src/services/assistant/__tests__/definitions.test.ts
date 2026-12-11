@@ -133,7 +133,6 @@ describe("agent definitions via Java unified storage", () => {
         sortOrder: 0,
         applicationId: "agents",
         executionUserId: null,
-        modelReferenceMigrated: true,
       },
     });
 
@@ -211,7 +210,6 @@ describe("agent definitions via Java unified storage", () => {
         sortOrder: 10,
         applicationId: "agents",
         executionUserId: null,
-        modelReferenceMigrated: true,
       },
     });
     fakeStorage.seed({

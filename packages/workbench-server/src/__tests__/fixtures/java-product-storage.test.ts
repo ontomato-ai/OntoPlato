@@ -6,13 +6,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { config } from "../../config/application";
 import {
   batchUpsertStoredProducts,
-  clearProductStorageCache,
   deleteStoredProduct,
   getStoredProduct,
   getStoredProductRevisions,
   getStoredProducts,
   listStoredProducts,
-  migrateStoredProducts,
   parseProductStorageConflict,
   readStoredProductGraph,
   readStoredProductUsedBy,
@@ -66,7 +64,7 @@ describe("createFakeJavaProductStorage HTTP fixture", () => {
     appUses.clear();
   });
 
-  it("serves get, revisions, list, upsert, batch-upsert, delete (cascade + conflict), used-by, migrate, and product-graph", async () => {
+  it("serves get, revisions, list, upsert, batch-upsert, delete (cascade + conflict), used-by, and product-graph", async () => {
     // 1. Upsert projections & panel
     const proj1 = await upsertStoredProduct({
       domainId: "d1",
@@ -218,35 +216,5 @@ describe("createFakeJavaProductStorage HTTP fixture", () => {
     }, { token: "alice" });
     expect(deleted.deleted.map(d => `${d.kind}:${d.id}`)).toEqual(["PANEL:panel-1", "PROJECTION:proj-orphan"]);
     expect(fakeStorage.get("d1", "PROJECTION", "proj-bob")).toBeDefined();
-
-    // 5. Migrate idempotently
-    const migrated = await migrateStoredProducts({
-      items: [{
-        domainId: "d1",
-        kind: "PROJECTION",
-        id: "proj-bob",
-        ownerId: "bob",
-        name: "Bob projection",
-        revision: 1,
-        definition: { name: "Bob projection" },
-        createdAt: "2026-01-01T00:00:00Z",
-        updatedAt: "2026-01-01T00:00:00Z",
-        references: [],
-      }, {
-        domainId: "d1",
-        kind: "PANEL",
-        id: "migrated-panel",
-        ownerId: "alice",
-        name: "Migrated",
-        revision: 3,
-        definition: { name: "Migrated" },
-        createdAt: "2026-01-01T00:00:00Z",
-        updatedAt: "2026-01-01T00:00:00Z",
-        references: [],
-      }],
-    });
-    expect(migrated).toEqual({ inserted: 1, skippedExisting: 1, skippedMissingDomains: [] });
-    clearProductStorageCache();
-    expect(await getStoredProduct("d1", "PANEL", "migrated-panel")).toMatchObject({ revision: 3 });
   });
 });

@@ -13,7 +13,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import pg from "pg";
-import { JAVA_PRODUCT_STORAGE_PATHS, productStorageInitializePresetAgentsRequestSchema } from "@ontomato/contracts/java-product-storage";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import { agentCallerAdmissionSchema, agentCallerResolveSchema } from "@ontomato/contracts/agent-channel";
 import { agentHostSessionRunFrameSchema, agentHostRunSnapshotSchema } from "@ontomato/contracts/agent-host";
@@ -168,7 +167,6 @@ describe("diagnosis through real host/runtime/PG/skill processes", () => {
             sortOrder: preset.sortOrder,
             applicationId: preset.applicationId,
             executionUserId: null,
-            modelReferenceMigrated: true,
           },
         });
         ids.add(id);
@@ -177,24 +175,11 @@ describe("diagnosis through real host/runtime/PG/skill processes", () => {
       publishedAgents.set(domainId, [...ids]);
       return insertedCount;
     };
+    seedDomainPresets("a");
+    seedDomainPresets("b");
 
     const modelApp = express();
     modelApp.use(express.json());
-    modelApp.post(JAVA_PRODUCT_STORAGE_PATHS.initializePresetAgents, (req, res) => {
-      if (req.header("X-Ontomato-Query-Service-Token") !== queryServiceToken) {
-        res.status(403).json({ error: { code: "FORBIDDEN", message: "Platform service authorization required" } });
-        return;
-      }
-      const parsed = productStorageInitializePresetAgentsRequestSchema.safeParse(req.body ?? {});
-      if (!parsed.success) {
-        res.status(400).json({ code: "INVALID_REQUEST", message: parsed.error.message });
-        return;
-      }
-      const requestedDomains = parsed.data.domainIds ?? ["a", "b"];
-      let insertedCount = 0;
-      for (const domainId of requestedDomains) insertedCount += seedDomainPresets(domainId);
-      res.json({ domainsProcessed: requestedDomains.length, insertedCount, updatedCount: 0 });
-    });
     fakeStorage.mount(modelApp, { token: queryServiceToken });
 
     modelApp.post("/sso/verify", (req, res) => {

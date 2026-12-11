@@ -2,7 +2,6 @@ package io.ontomato.dataengine.productstorage;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -80,15 +79,6 @@ public final class ProductStorageTypes {
     public record UsedBy(List<ApplicationUse> applications, List<FrameUse> frames, List<ProductUse> panels,
             List<ProductUse> projections, List<ObjectDetailUse> objectDetails, List<ComponentUse> components,
             List<AgentUse> agents) {}
-
-    public record InitializePresetAgentsInput(List<String> domainIds) {}
-    public record InitializePresetAgentsResult(int domainsProcessed, int insertedCount, int updatedCount) {}
-
-    public record MigrationItem(String domainId, Kind kind, String id,
-            @JsonInclude(JsonInclude.Include.ALWAYS) String ownerId, String name, String status,
-            int revision, JsonNode definition, Instant createdAt, Instant updatedAt, List<Reference> references) {}
-    public record MigrationInput(List<MigrationItem> items) {}
-    public record MigrationResult(int inserted, int skippedExisting, List<Key> skippedMissingDomains) {}
 
     public record GraphInput(String domainId, String locale) {}
 

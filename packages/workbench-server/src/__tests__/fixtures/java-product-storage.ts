@@ -4,9 +4,7 @@ import {
   productStorageBatchUpsertRequestSchema,
   productStorageDeleteRequestSchema,
   productStorageGetRequestSchema,
-  productStorageInitializePresetAgentsRequestSchema,
   productStorageListRequestSchema,
-  productStorageMigrateRequestSchema,
   productStorageProductGraphRequestSchema,
   productStorageRevisionsRequestSchema,
   productStorageUpsertRequestSchema,
@@ -599,41 +597,7 @@ export function createFakeJavaProductStorage(initialOptions: FakeJavaProductStor
       }));
     });
 
-    // 8. POST /internal/product-storage/migrate
-    app.post(prefix + JAVA_PRODUCT_STORAGE_PATHS.migrate, checkToken, (req, res) => {
-      const parsed = productStorageMigrateRequestSchema.safeParse(req.body);
-      if (!parsed.success) {
-        res.status(400).json({ code: "INVALID_REQUEST", message: parsed.error.message });
-        return;
-      }
-      let inserted = 0;
-      let skippedExisting = 0;
-      for (const item of parsed.data.items) {
-        const key = recordKey(item.domainId, item.kind, item.id);
-        if (records.has(key)) {
-          skippedExisting += 1;
-          continue;
-        }
-        records.set(key, {
-          domainId: item.domainId,
-          kind: item.kind,
-          id: item.id,
-          ownerId: item.ownerId,
-          name: item.name,
-          status: item.status ?? "PUBLISHED",
-          revision: item.revision,
-          storageVersion: nextVersion(),
-          createdAt: item.createdAt,
-          updatedAt: item.updatedAt,
-          definition: structuredClone(item.definition),
-          references: structuredClone(item.references),
-        });
-        inserted += 1;
-      }
-      res.json({ inserted, skippedExisting, skippedMissingDomains: [] });
-    });
-
-    // 9. POST /internal/product-storage/product-graph
+    // 8. POST /internal/product-storage/product-graph
     app.post(prefix + JAVA_PRODUCT_STORAGE_PATHS.productGraph, checkToken, (req, res) => {
       const parsed = productStorageProductGraphRequestSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -668,17 +632,6 @@ export function createFakeJavaProductStorage(initialOptions: FakeJavaProductStor
         actions: {},
         metrics: {},
       });
-    });
-
-    // 10. POST /internal/product-storage/initialize-preset-agents
-    app.post(prefix + JAVA_PRODUCT_STORAGE_PATHS.initializePresetAgents, checkToken, (req, res) => {
-      const parsed = productStorageInitializePresetAgentsRequestSchema.safeParse(req.body ?? {});
-      if (!parsed.success) {
-        res.status(400).json({ code: "INVALID_REQUEST", message: parsed.error.message });
-        return;
-      }
-      const requestedDomains = parsed.data.domainIds ?? [...new Set([...records.values()].map(r => r.domainId))];
-      res.json({ domainsProcessed: requestedDomains.length, insertedCount: 0, updatedCount: 0 });
     });
   }
 

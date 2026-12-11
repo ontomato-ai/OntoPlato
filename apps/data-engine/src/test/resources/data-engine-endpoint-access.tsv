@@ -260,9 +260,7 @@ POST /internal/praxis/step-credential	login-or-service-token	praxis-service-toke
 POST /internal/product-storage/batch-upsert	login-or-service-token	service-token-and-conditional-user
 POST /internal/product-storage/delete	login-or-service-token	service-token-and-conditional-user
 POST /internal/product-storage/get	login-or-service-token	service-token
-POST /internal/product-storage/initialize-preset-agents	login-or-service-token	service-token
 POST /internal/product-storage/list	login-or-service-token	service-token
-POST /internal/product-storage/migrate	login-or-service-token	service-token
 POST /internal/product-storage/product-graph	login-or-service-token	service-token-and-user
 POST /internal/product-storage/references/used-by	login-or-service-token	service-token
 POST /internal/product-storage/revisions	login-or-service-token	service-token

@@ -673,7 +673,7 @@ public final class LegacyTriggerStaging {
             return;
         }
 
-        // Resolve agent ID via identity-map.jsonl ("agent") and confirm existence in target assistant_agents.
+        // Resolve agent ID via identity-map.jsonl ("agent") and confirm existence in governed_product_object.
         String mappedAgentId = agentMap.getOrDefault(domainId, Map.of()).get(oldAgentId);
         if (isBlank(mappedAgentId) || parseUuidOrNull(mappedAgentId) == null) {
             outcomes.add(RuleOutcome.skipped(domainId, oldId,
@@ -683,7 +683,7 @@ public final class LegacyTriggerStaging {
         AgentRow targetAgent = targetAgents.get(domainId + "\0" + mappedAgentId);
         if (targetAgent == null) {
             outcomes.add(RuleOutcome.skipped(domainId, oldId,
-                    "目标智能体 " + mappedAgentId + " 在同域 assistant_agents 中不存在"));
+                    "目标智能体 " + mappedAgentId + " 在同域统一存储中不存在"));
             return;
         }
 
@@ -1229,18 +1229,33 @@ public final class LegacyTriggerStaging {
 
     private Map<String, AgentRow> loadTargetAgents() {
         Map<String, AgentRow> agents = new HashMap<>();
-        if (!tableExists(workbenchDb, "assistant_agents")) {
+        if (!tableExists(engineDb, "governed_product_object")) {
             return agents;
         }
-        for (var row : workbenchDb.queryForList("SELECT id, domain_id, name, enabled FROM assistant_agents")) {
+        for (var row : engineDb.queryForList(
+                "SELECT id, domain_id, name, status, definition FROM governed_product_object WHERE kind = 'AGENT'")) {
             String id = textVal(row, "id");
             String domainId = textVal(row, "domain_id");
             if (!isBlank(id) && !isBlank(domainId)) {
                 agents.put(domainId + "\0" + id, new AgentRow(id, domainId,
-                        blankFallback(textVal(row, "name"), id), boolVal(row.get("enabled"))));
+                        blankFallback(textVal(row, "name"), id),
+                        agentEnabled(row.get("definition"), textVal(row, "status"))));
             }
         }
         return agents;
+    }
+
+    private static boolean agentEnabled(Object rawDefinition, String status) {
+        if (rawDefinition != null) {
+            String raw = rawDefinition instanceof byte[] bytes
+                    ? new String(bytes, StandardCharsets.UTF_8)
+                    : rawDefinition.toString();
+            var parsed = JSON.parseObject(raw);
+            if (parsed != null && parsed.containsKey("enabled")) {
+                return parsed.getBooleanValue("enabled");
+            }
+        }
+        return !"DISABLED".equalsIgnoreCase(status);
     }
 
     private boolean isActiveMember(String domainId, String userId) {

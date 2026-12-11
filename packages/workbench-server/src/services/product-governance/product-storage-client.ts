@@ -8,7 +8,6 @@ export {
   getStoredProductRevisions,
   getStoredProducts,
   listStoredProducts,
-  migrateStoredProducts,
   parseProductStorageConflict,
   readStoredProductGraph,
   readStoredProductUsedBy,

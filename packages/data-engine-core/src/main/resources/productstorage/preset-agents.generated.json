@@ -79,8 +79,7 @@
         ],
         "sortOrder": 0,
         "applicationId": "agents",
-        "executionUserId": null,
-        "modelReferenceMigrated": true
+        "executionUserId": null
       },
       "references": []
     },
@@ -148,8 +147,7 @@
         ],
         "sortOrder": 1,
         "applicationId": "agents",
-        "executionUserId": null,
-        "modelReferenceMigrated": true
+        "executionUserId": null
       },
       "references": []
     },
@@ -204,8 +202,7 @@
         "delegationTargets": [],
         "sortOrder": 2,
         "applicationId": "agents",
-        "executionUserId": null,
-        "modelReferenceMigrated": true
+        "executionUserId": null
       },
       "references": []
     },
@@ -231,8 +228,7 @@
         "delegationTargets": [],
         "sortOrder": 3,
         "applicationId": "app-builder",
-        "executionUserId": null,
-        "modelReferenceMigrated": true
+        "executionUserId": null
       },
       "references": []
     },
@@ -280,8 +276,7 @@
         "delegationTargets": [],
         "sortOrder": 4,
         "applicationId": "operations",
-        "executionUserId": null,
-        "modelReferenceMigrated": true
+        "executionUserId": null
       },
       "references": []
     }

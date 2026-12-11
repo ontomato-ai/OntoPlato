@@ -12,7 +12,6 @@ export async function saveOpsDiagnosisModel(owner: AssistantOwner, id: string, m
   const definition = {
     ...storedAgentDefinitionFromRow(agent),
     modelSelection,
-    modelReferenceMigrated: true,
   };
   await upsertStoredProduct({
     domainId: owner.domainId,

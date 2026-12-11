@@ -16,6 +16,10 @@ class GovernedProductStorageSchema {
 
     @PostConstruct
     void createTables() {
+        ensureTables(db);
+    }
+
+    public static void ensureTables(JdbcTemplate db) {
         db.execute("""
                 CREATE TABLE IF NOT EXISTS governed_product_object (
                     domain_id varchar(64) NOT NULL REFERENCES sys_domain(id) ON DELETE CASCADE,
