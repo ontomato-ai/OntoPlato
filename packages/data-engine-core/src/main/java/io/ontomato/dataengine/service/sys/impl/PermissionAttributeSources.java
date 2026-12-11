@@ -31,6 +31,7 @@ import io.ontomato.dataengine.dataAdapter.DslRowLimit;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.DslService;
 import io.ontomato.dataengine.service.FormFields;
+import io.ontomato.dataengine.service.PanelFormFields;
 import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 import io.ontomato.dataengine.service.sys.bean.PermissionAttributeSource;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
@@ -197,7 +198,7 @@ public class PermissionAttributeSources {
             problems.add(FormFields.error("/attrName", "required", copy.get("attribute.error.nameRequired")));
         } else if (name.length() > 100) {
             problems.add(FormFields.error("/attrName", "value_too_long",
-                    copy.format("common.error.valueTooLong", Map.of("max", 100))));
+                    PanelFormFields.valueTooLongMessage(copy.tag(), 100)));
         } else if (ParameterizedRowPermissionSvc.reservedCustomName(name)) {
             problems.add(FormFields.error("/attrName", "invalid_format", copy.format("attribute.error.nameReserved", Map.of("name", name))));
         } else if (creating && row(name, domainId) != null) {

@@ -34,12 +34,6 @@
           "kind": "scalar",
           "type": "string"
         }
-      },
-      "pickedSessionTurn": {
-        "type": {
-          "kind": "object",
-          "objectType": "platform:TurnEvidence"
-        }
       }
     },
     "members": {
@@ -86,9 +80,6 @@
               }
             }
           }
-        },
-        "state": {
-          "selected": "pickedSessionTurn"
         },
         "config": {
           "layout": "list",

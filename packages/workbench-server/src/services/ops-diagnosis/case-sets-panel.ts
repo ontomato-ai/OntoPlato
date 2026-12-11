@@ -5,7 +5,6 @@ import {
   type RegisteredDataReadRegistration,
 } from "../product-panels/registered-data-read";
 import type { JavaPanelReadResult } from "../product-panels/java-panel-reads";
-import { panelOperationStore } from "../product-panels/operation-store";
 import { workbenchManagement, type WorkbenchManagementOperation } from "@ontomato/contracts/workbench-management";
 import { assertManagement } from "../../identity/management";
 import { z } from "zod";
@@ -34,6 +33,7 @@ import type { AssistantCredentials } from "../../platform/agent-runtime/runtime"
 import {
   addCase,
   CASE_SET_NAME_MAX_LENGTH,
+  caseSetImportProblem,
   createEmptyCaseSet,
   deleteCaseSet,
   getCaseSet,
@@ -68,12 +68,10 @@ const SAVE_AUTOTEST_CASE_SET = `${AUTOTEST_CASE_SET}.save`;
 
 const emptySchema = z.object({}).strict();
 
-const createCaseSetInputSchema = z.object({
-  name: z.string().trim().min(1).max(CASE_SET_NAME_MAX_LENGTH),
-}).strict();
+const caseSetNameSchema = z.string().trim().min(1).max(CASE_SET_NAME_MAX_LENGTH);
 
-const createCaseSetRuntimeInputSchema = z.object({
-  name: z.string(),
+const createCaseSetInputSchema = z.object({
+  name: caseSetNameSchema,
 }).strict();
 
 const createCaseSetResultSchema = z.object({
@@ -82,13 +80,7 @@ const createCaseSetResultSchema = z.object({
 }).strict();
 
 const importCaseSetInputSchema = z.object({
-  name: z.string().trim().min(1).max(CASE_SET_NAME_MAX_LENGTH),
-  content: z.string().min(1),
-  format: z.enum(["auto", "json", "csv"]).optional(),
-}).strict();
-
-const importCaseSetRuntimeInputSchema = z.object({
-  name: z.string(),
+  name: caseSetNameSchema,
   content: z.string().min(1),
   format: z.enum(["auto", "json", "csv"]).optional(),
 }).strict();
@@ -134,7 +126,7 @@ const editableCaseSchema = z.object({
 }).strict();
 
 const caseSetFormValuesSchema = z.object({
-  name: z.string().trim().min(1).max(CASE_SET_NAME_MAX_LENGTH),
+  name: caseSetNameSchema,
   cases: z.array(editableCaseSchema),
 }).strict();
 
@@ -402,7 +394,7 @@ function buildCaseSetFormDescription(
       label: diagnosisOperationText(locale, "panels.ops.caseSets.fields.name"),
       required: true,
       readOnly: false,
-      valueSchema: cachedZodToRuntimeJsonSchema(z.string().trim().min(1).max(CASE_SET_NAME_MAX_LENGTH)),
+      valueSchema: cachedZodToRuntimeJsonSchema(caseSetNameSchema),
       control: {
         kind: "text",
         placeholder: tForLocale(locale, "panels.ops.caseSets.fields.namePlaceholder"),
@@ -611,13 +603,10 @@ const inspectCaseSetDeletion: PanelImpactInspector["inspect"] = async (host, cal
   };
 };
 
-async function createCaseSet({ executor: { owner, credentials }, locale }: PanelOperationHost, _target: PanelRecordTarget,
+async function createCaseSet({ executor: { owner, credentials } }: PanelOperationHost, _target: PanelRecordTarget,
   input: Record<string, unknown>): Promise<PanelOwnerReceipt> {
   await assertManagement(workbenchManagement.opsCaseSetsCreate, owner, credentials);
-  const { name, error } = validateCaseSetName((input as z.infer<typeof createCaseSetRuntimeInputSchema>).name, "/name", locale);
-  if (error) {
-    return { kind: "refusal", code: "INVALID_AUTOTEST_CASE_SET", message: error.message, errors: [error] };
-  }
+  const { name } = input as z.infer<typeof createCaseSetInputSchema>;
   const created = createEmptyCaseSet(name, owner.domainId);
   return { kind: "success", data: { id: created.id, name: created.name } };
 }
@@ -625,11 +614,7 @@ async function createCaseSet({ executor: { owner, credentials }, locale }: Panel
 async function importCaseSetDraft({ executor: { owner, credentials }, locale }: PanelOperationHost, _target: PanelRecordTarget,
   input: Record<string, unknown>): Promise<PanelOwnerReceipt> {
   await assertManagement(workbenchManagement.opsCaseSetsImport, owner, credentials);
-  const { name: rawName, content, format } = input as z.infer<typeof importCaseSetRuntimeInputSchema>;
-  const { name, error } = validateCaseSetName(rawName, "/name", locale);
-  if (error) {
-    return { kind: "refusal", code: "INVALID_AUTOTEST_CASE_SET", message: error.message, errors: [error] };
-  }
+  const { name, content, format } = input as z.infer<typeof importCaseSetInputSchema>;
   try {
     const payload = parseCaseSetImportPayload(content, format ?? "auto");
     const { caseSet, warnings } = importCaseSet(name, payload, owner.domainId);
@@ -640,7 +625,8 @@ async function importCaseSetDraft({ executor: { owner, credentials }, locale }: 
     return { kind: "success", data: { id: caseSet.id, name: caseSet.name, caseCount, warnings }, message };
   } catch (error) {
     if (!(error instanceof InvalidCaseSetImport)) throw error;
-    return { kind: "refusal", code: "INVALID_CASE_SET_IMPORT", message: error.message };
+    const problem = caseSetImportProblem(error, locale);
+    return { kind: "refusal", code: problem.code, message: problem.message!, details: { problem } };
   }
 }
 
@@ -676,12 +662,7 @@ async function removeCaseSet(host: PanelOperationHost, { primaryKey }: PanelReco
 }
 
 async function appendCase(host: PanelOperationHost, _target: PanelRecordTarget,
-  input: Record<string, unknown>, intentId: string): Promise<PanelOwnerReceipt> {
-  // Adding a question to a test case set is the reader's own step.
-  const record = await panelOperationStore.get(host.initiator.owner, intentId);
-  if (record.kind === "current" && record.intent.source.kind === "agent-page") {
-    return { kind: "refusal", code: "FORBIDDEN", message: diagnosisOperationText(host.locale, "panels.ops.caseSets.errors.readerAddsCases") };
-  }
+  input: Record<string, unknown>): Promise<PanelOwnerReceipt> {
   const draft = input as AddCaseInput;
   const errors = addCaseErrors(draft, host.locale);
   if (errors.length > 0) return { kind: "refusal", code: "INVALID_AUTOTEST_CASE", message: errors[0]!.message, errors };
@@ -779,8 +760,8 @@ export const caseSetOperationOwner: OperationOwner = {
   inputForms: { [ADD_AUTOTEST_CASE]: addCaseInputForm },
   inputSchemas: {
     [ADD_AUTOTEST_CASE]: addCaseInputSchema,
-    [CREATE_AUTOTEST_CASE_SET]: createCaseSetRuntimeInputSchema,
-    [IMPORT_AUTOTEST_CASE_SET]: importCaseSetRuntimeInputSchema,
+    [CREATE_AUTOTEST_CASE_SET]: createCaseSetInputSchema,
+    [IMPORT_AUTOTEST_CASE_SET]: importCaseSetInputSchema,
     [SAVE_AUTOTEST_CASE_SET]: saveCaseSetInputSchema,
   },
   calls: {

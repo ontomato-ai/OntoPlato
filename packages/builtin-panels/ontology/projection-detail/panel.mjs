@@ -502,7 +502,6 @@ const ProjectionDetailPanel = {
 
     function onSaved() {
       instance.state.set("detailMode", "view");
-      notify({ kind: "success", text: t("notify.saved") });
     }
 
     function openCopy() {

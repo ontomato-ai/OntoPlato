@@ -2,6 +2,7 @@
 import { computed, inject, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElButton } from "element-plus/es/components/button/index";
+import { ElDatePicker } from "element-plus/es/components/date-picker/index";
 import { ElDialog } from "element-plus/es/components/dialog/index";
 import { ElForm } from "element-plus/es/components/form/index";
 import { ElInput } from "element-plus/es/components/input/index";
@@ -16,31 +17,32 @@ import {
   buildOperationInput,
   initialOperationInputDraft,
   type OperationInputField,
+  type OperationInputValidationIssue,
 } from "@ontomato/panel-runtime/core/operation-input-schema";
 
 /**
  * Built-in parameter dialog opened by `OperationButton` when the owner's operation descriptor declares
- * editable `inputSchema.properties`. Validates required and numeric/integer fields before emitting the
- * assembled `input` object to the caller.
+ * editable `inputSchema.properties`. Renders optional owner-declared purpose text, typed controls for
+ * each parameter, and default-collapsed disclosure sections for fields marked `x-collapsible`.
  */
 const props = withDefaults(
   defineProps<{
     modelValue: boolean;
     title?: string;
+    /** Optional localized purpose description declared on the root `inputSchema.description`. */
+    description?: string;
     fields: readonly OperationInputField[];
     /** Optional initial field values keyed by parameter name, overriding schema defaults when opened. */
     initialValues?: Readonly<Record<string, unknown>>;
     /** Field-level errors returned by the owner after submission, keyed by parameter name. */
     serverErrors?: Readonly<Record<string, string>>;
-    /** Whether to close immediately on valid client submit (set false when caller keeps dialog open on server refusal). */
-    autoClose?: boolean;
     busy?: boolean;
   }>(),
   {
     title: "",
+    description: "",
     initialValues: undefined,
     serverErrors: undefined,
-    autoClose: true,
     busy: false,
   },
 );
@@ -55,9 +57,25 @@ const panel = inject(panelContextKey, null);
 const draft = reactive<Record<string, unknown>>({});
 const fieldErrors = reactive<Record<string, string>>({});
 const fileValidationErrors = reactive<Record<string, string>>({});
+const expandedCollapsible = reactive<Record<string, boolean>>({});
 const fileInputElements = new Map<string, HTMLInputElement>();
 
 const dialogTitle = computed(() => props.title.trim() || t("platform.operationInputTitle"));
+const introDescription = computed(() => props.description.trim());
+const primaryFields = computed(() => props.fields.filter((field) => !field.collapsible));
+const collapsibleFields = computed(() => props.fields.filter((field) => field.collapsible));
+
+function toggleCollapsible(name: string) {
+  expandedCollapsible[name] = !expandedCollapsible[name];
+}
+
+function isTextareaKind(kind: OperationInputField["kind"]): boolean {
+  return kind === "textarea" || kind === "string-array" || kind === "number-array" || kind === "json-object" || kind === "json-array";
+}
+
+function isMonospaceKind(kind: OperationInputField["kind"]): boolean {
+  return kind === "json-object" || kind === "json-array";
+}
 
 function setFileInputRef(name: string, el: unknown) {
   if (el instanceof HTMLInputElement) {
@@ -119,6 +137,7 @@ function resetForm() {
   for (const key of Object.keys(draft)) delete draft[key];
   for (const key of Object.keys(fieldErrors)) delete fieldErrors[key];
   for (const key of Object.keys(fileValidationErrors)) delete fileValidationErrors[key];
+  for (const key of Object.keys(expandedCollapsible)) delete expandedCollapsible[key];
   Object.assign(draft, initialOperationInputDraft(props.fields, props.initialValues));
 }
 
@@ -138,7 +157,12 @@ watch(
     if (!props.modelValue || !next) return;
     submittedAttempt.value = true;
     for (const [name, message] of Object.entries(next)) {
-      if (message) fieldErrors[name] = message;
+      if (message) {
+        fieldErrors[name] = message;
+        if (collapsibleFields.value.some((field) => field.name === name)) {
+          expandedCollapsible[name] = true;
+        }
+      }
     }
   },
   { deep: true },
@@ -160,6 +184,24 @@ function close() {
   emit("update:modelValue", false);
 }
 
+function issueMessage(issue: OperationInputValidationIssue): string {
+  const params = { field: issue.field.label };
+  switch (issue.kind) {
+    case "required":
+      return t("platform.operationInputRequired", params);
+    case "integer":
+      return t("platform.operationInputInteger", params);
+    case "number":
+      return t("platform.operationInputNumber", params);
+    case "number-array":
+      return t("platform.operationInputNumberArray", params);
+    case "json-object":
+      return t("platform.operationInputJsonObject", params);
+    case "json-array":
+      return t("platform.operationInputJsonArray", params);
+  }
+}
+
 function submit() {
   submittedAttempt.value = true;
   for (const key of Object.keys(fieldErrors)) delete fieldErrors[key];
@@ -171,15 +213,11 @@ function submit() {
   const built = buildOperationInput(props.fields, draft);
   if (!built.ok) {
     for (const issue of built.issues) {
-      fieldErrors[issue.field.name] = issue.kind === "required"
-        ? t("platform.operationInputRequired", { field: issue.field.label })
-        : issue.kind === "integer"
-          ? t("platform.operationInputInteger", { field: issue.field.label })
-          : t("platform.operationInputNumber", { field: issue.field.label });
+      fieldErrors[issue.field.name] = issueMessage(issue);
+      if (issue.field.collapsible) expandedCollapsible[issue.field.name] = true;
     }
     return;
   }
-  if (props.autoClose) emit("update:modelValue", false);
   emit("confirm", built.value);
 }
 </script>
@@ -188,7 +226,7 @@ function submit() {
   <el-dialog
     :model-value="modelValue"
     :title="dialogTitle"
-    width="480px"
+    width="520px"
     :append-to="panel?.overlayRoot ?? 'body'"
     :append-to-body="!panel?.overlayRoot"
     :close-on-press-escape="panel?.overlayShown?.value ?? true"
@@ -196,9 +234,10 @@ function submit() {
     class="sdk-operation-input-dialog"
     @update:model-value="emit('update:modelValue', $event)"
   >
+    <p v-if="introDescription" class="sdk-operation-input-intro">{{ introDescription }}</p>
     <el-form label-position="top" @submit.prevent="submit">
       <SdkFormItem
-        v-for="field in fields"
+        v-for="field in primaryFields"
         :key="field.name"
         :label="field.label"
         :required="field.required"
@@ -260,19 +299,31 @@ function submit() {
           :model-value="Boolean(draft[field.name])"
           @update:model-value="(value) => { draft[field.name] = Boolean(value); clearError(field.name); }"
         ></el-switch>
+        <el-date-picker
+          v-else-if="field.kind === 'datetime'"
+          type="datetime"
+          value-format="YYYY-MM-DDTHH:mm:ssZ"
+          :placeholder="field.placeholder"
+          :model-value="(draft[field.name] as string | undefined) || ''"
+          class="sdk-operation-input-full"
+          @update:model-value="(value: string | null) => { draft[field.name] = value ?? ''; clearError(field.name); }"
+        ></el-date-picker>
         <el-input
           v-else-if="field.kind === 'number' || field.kind === 'integer'"
           type="number"
           :step="field.kind === 'integer' ? '1' : 'any'"
           :min="field.min"
           :max="field.max"
+          :placeholder="field.placeholder"
           :model-value="String(draft[field.name] ?? '')"
           @update:model-value="(value) => { draft[field.name] = value; clearError(field.name); }"
         ></el-input>
         <el-input
-          v-else-if="field.kind === 'textarea'"
+          v-else-if="isTextareaKind(field.kind)"
           type="textarea"
-          :rows="3"
+          :rows="isMonospaceKind(field.kind) ? 4 : 3"
+          :placeholder="field.placeholder"
+          :class="{ 'sdk-operation-input-mono': isMonospaceKind(field.kind) }"
           :model-value="String(draft[field.name] ?? '')"
           @update:model-value="(value) => { draft[field.name] = value; clearError(field.name); }"
         ></el-input>
@@ -280,11 +331,69 @@ function submit() {
           v-else
           :type="field.kind === 'password' ? 'password' : 'text'"
           :show-password="field.kind === 'password'"
+          :placeholder="field.placeholder"
           :model-value="String(draft[field.name] ?? '')"
           @update:model-value="(value) => { draft[field.name] = value; clearError(field.name); }"
         ></el-input>
         <p v-if="field.description" class="sdk-operation-input-help">{{ field.description }}</p>
       </SdkFormItem>
+
+      <div
+        v-for="field in collapsibleFields"
+        :key="field.name"
+        class="sdk-operation-input-collapsible"
+        :data-collapsible-field="field.name"
+      >
+        <button
+          type="button"
+          class="sdk-operation-input-collapsible-toggle"
+          :aria-expanded="Boolean(expandedCollapsible[field.name])"
+          @click="toggleCollapsible(field.name)"
+        >
+          <svg
+            class="sdk-operation-input-collapsible-chevron"
+            :class="{ 'is-open': expandedCollapsible[field.name] }"
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <polyline points="9 18 15 12 9 6"></polyline>
+          </svg>
+          <span>{{ field.label }}</span>
+        </button>
+        <div v-if="expandedCollapsible[field.name]" class="sdk-operation-input-collapsible-body">
+          <SdkFormItem
+            :required="field.required"
+            :error="fieldErrors[field.name]"
+            :submitted="submittedAttempt"
+            :data-input-field="field.name"
+          >
+            <el-input
+              v-if="isTextareaKind(field.kind)"
+              type="textarea"
+              :rows="4"
+              :placeholder="field.placeholder"
+              :class="{ 'sdk-operation-input-mono': isMonospaceKind(field.kind) }"
+              :model-value="String(draft[field.name] ?? '')"
+              @update:model-value="(value) => { draft[field.name] = value; clearError(field.name); }"
+            ></el-input>
+            <el-input
+              v-else
+              :type="field.kind === 'password' ? 'password' : 'text'"
+              :placeholder="field.placeholder"
+              :model-value="String(draft[field.name] ?? '')"
+              @update:model-value="(value) => { draft[field.name] = value; clearError(field.name); }"
+            ></el-input>
+            <p v-if="field.description" class="sdk-operation-input-help">{{ field.description }}</p>
+          </SdkFormItem>
+        </div>
+      </div>
     </el-form>
     <template #footer>
       <div class="sdk-operation-input-footer">
@@ -296,8 +405,18 @@ function submit() {
 </template>
 
 <style scoped>
+.sdk-operation-input-intro {
+  margin: 0 0 var(--spacing-md, 16px);
+  color: var(--el-text-color-regular);
+  font-size: var(--text-sm, 14px);
+  line-height: 1.55;
+}
 .sdk-operation-input-full {
   width: 100%;
+}
+.sdk-operation-input-mono :deep(textarea) {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs, 12px);
 }
 .sdk-operation-input-file {
   width: 100%;
@@ -321,14 +440,51 @@ function submit() {
   font-size: var(--text-xs, 12px);
 }
 .sdk-operation-input-help {
-  margin: var(--spacing-xs) 0 0;
+  margin: var(--spacing-xs, 4px) 0 0;
   color: var(--el-text-color-secondary);
-  font-size: var(--text-xs);
-  line-height: 1.4;
+  font-size: var(--text-xs, 12px);
+  line-height: 1.45;
+}
+.sdk-operation-input-collapsible {
+  margin-top: var(--spacing-sm, 8px);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--el-fill-color-blank);
+}
+.sdk-operation-input-collapsible-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs, 6px);
+  width: 100%;
+  padding: var(--spacing-sm, 8px) var(--spacing-sm, 10px);
+  border: none;
+  background: transparent;
+  color: var(--el-text-color-regular);
+  font: inherit;
+  font-size: var(--text-sm, 13px);
+  font-weight: var(--font-medium, 500);
+  text-align: start;
+  cursor: pointer;
+}
+.sdk-operation-input-collapsible-toggle:hover {
+  color: var(--el-text-color-primary);
+}
+.sdk-operation-input-collapsible-chevron {
+  flex-shrink: 0;
+  transition: transform 0.15s ease;
+}
+.sdk-operation-input-collapsible-chevron.is-open {
+  transform: rotate(90deg);
+}
+.sdk-operation-input-collapsible-body {
+  padding: 0 var(--spacing-sm, 10px) var(--spacing-sm, 10px);
+}
+.sdk-operation-input-collapsible-body :deep(.el-form-item) {
+  margin-bottom: 0;
 }
 .sdk-operation-input-footer {
   display: flex;
   justify-content: flex-end;
-  gap: var(--spacing-sm);
+  gap: var(--spacing-sm, 8px);
 }
 </style>

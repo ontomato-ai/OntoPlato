@@ -23,15 +23,18 @@ import fs from "node:fs";
 import path from "node:path";
 import { type NextFunction, Request, Response, Router } from "express";
 
-import { t } from "../../../i18n";
+import { resolveLocale, t } from "../../../i18n";
 import { createLogger } from "../../../logging/logger";
-import { sendError } from "../../../utils/http-error-response";
+import { sendError, sendProblem } from "../../../utils/http-error-response";
+import { getLocaleFromRequest } from "../../../utils/request";
 import {
+  caseSetImportProblem,
   createEmptyCaseSet,
   deleteCaseSet,
   ensureUniqueCaseIds,
   getCaseSet,
   importCaseSet,
+  InvalidCaseSetImport,
   isEmptyCasePayload,
   listCaseSets,
   updateCaseSet,
@@ -188,6 +191,12 @@ router.post("/case-sets", requireManagement(req =>
       },
     });
   } catch (error) {
+    if (error instanceof InvalidCaseSetImport) {
+      const problem = caseSetImportProblem(error, resolveLocale(getLocaleFromRequest(req)));
+      logger.error("Failed to import case set", { code: problem.code, detail: problem.detail ?? problem.message });
+      sendProblem(res, 400, problem);
+      return;
+    }
     const msg = error instanceof Error ? error.message : String(error);
     logger.error("Failed to import case set", { error: msg });
     res.status(400).json({ success: false, error: msg });

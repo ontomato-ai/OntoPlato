@@ -22,6 +22,8 @@ export interface FormControls {
   readonly submitted?: Readonly<Ref<boolean>>;
   /** Whether the field at `path` has been edited, blurred, or explicitly touched by the user. */
   isTouched?(path: string): boolean;
+  /** Whether `path` carries a pre-existing owner diagnostic on an edit form that should show before user touch. */
+  hasImmediateError?(path: string): boolean;
   /** How top-level fields of the form are arranged (`stacked` or `rows`). */
   readonly layout: Readonly<Ref<"stacked" | "rows">>;
   /** Where field labels sit relative to controls in `stacked` layout (`top`, `left`, or `right`). */

@@ -11,6 +11,7 @@ import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper
 import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.recordQuery;
 import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.ref;
 import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.textControl;
+import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.textField;
 import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.validationMessage;
 
 import com.alibaba.fastjson2.JSONArray;
@@ -278,10 +279,8 @@ public class PermissionPolicyGovernancePanelSvc {
         JSONObject values = basicValues(existing, isDefault, copy);
 
         JSONArray fields = JSONArray.of(
-                field("/postName", copy.get("policy.field.postName"), textControl(false, 100),
-                        JSONObject.of("type", "string", "maxLength", 100), true, isDefault,
-                        isDefault ? copy.get("policy.readonly.domainMemberName") : null,
-                        null, null, null, null, false),
+                textField("/postName", copy.get("policy.field.postName"), false, 100, null, true, isDefault,
+                        isDefault ? copy.get("policy.readonly.domainMemberName") : null, null, null),
                 field("/postType", copy.get("policy.field.postType"),
                         JSONObject.of("kind", "select", "options", JSONArray.of(
                                 option(PolicyTypes.MANAGEMENT, copy.get("policy.type.management")),
@@ -291,8 +290,7 @@ public class PermissionPolicyGovernancePanelSvc {
                         TYPE_SCHEMA, true, existing != null,
                         existing == null ? null : copy.get("policy.readonly.postTypeImmutable"),
                         null, null, 1, null, false),
-                formField("/postDesc", copy.get("policy.field.postDesc"), textControl(true, 500, 3),
-                        JSONObject.of("type", "string", "maxLength", 500), false));
+                textField("/postDesc", copy.get("policy.field.postDesc"), true, 500, 3, false, false, null, null, null));
 
         if (draft != null) {
             for (String key : BASIC_FIELDS) {
@@ -566,12 +564,12 @@ public class PermissionPolicyGovernancePanelSvc {
                 && !Objects.equals(name.trim(), existing.getPostName())) {
             errors.add(fieldError("/postName", "invalid_option", copy.get("policy.readonly.domainMemberName")));
         } else if (name.length() > 100) {
-            errors.add(fieldError("/postName", "value_too_long", copy.format("policy.error.textLength", Map.of("limit", 100))));
+            errors.add(fieldError("/postName", "value_too_long", PanelFormFields.valueTooLongMessage(copy.tag(), 100)));
         }
 
         Object desc = values.get("postDesc");
         if (desc != null && (!(desc instanceof String text) || text.length() > 500)) {
-            errors.add(fieldError("/postDesc", "value_too_long", copy.format("policy.error.textLength", Map.of("limit", 500))));
+            errors.add(fieldError("/postDesc", "value_too_long", PanelFormFields.valueTooLongMessage(copy.tag(), 500)));
         }
 
         Object type = values.get("postType");

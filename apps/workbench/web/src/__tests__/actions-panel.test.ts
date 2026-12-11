@@ -1295,22 +1295,81 @@ describe("builtin action-detail panel (action-detail)", () => {
     });
   });
 
-  it("renders the re-explain button and surfaces explanation running and failure notices", async () => {
+  it("moves re-explain out of the header into the failure banner, executes directly without a dialog, and renders human-readable trial summary details", async () => {
+    const confirmedOps: Array<{ operationId: string; input: Record<string, unknown> }> = [];
     const failedMount = await mountDetailPanel({
       initial: { selected: { className: ACTION, primaryKey: "approve-order" } },
-      trialSummaryOutputs: {
-        explanationStatus: "failed",
-        explanationError: "Gateway timeout after retries",
-        publishBlockedCode: "ACTION_TRIAL_REQUIRED",
-        publishBlockedReason: "Sandbox trial required.",
+      trialSummaryResponse: () => ({
+        status: "ready",
+        value: {
+          primaryKey: "approve-order",
+          label: "Approve order",
+          fieldLabels: {
+            trialStatus: "Sandbox trial",
+            trialDetail: "Details",
+            trialOutput: "Return value",
+            trialTechnicalDetail: "Technical details",
+          },
+          fields: {
+            trialStatus: "Sandbox trial: passed",
+            trialDetail: "Ready to publish.",
+            trialOutput: { kind: "json", value: { work_order_id: "WO-1", status: "In Progress" } },
+            trialTechnicalDetail: {
+              kind: "details",
+              summary: "View raw details",
+              content: '{\n  "work_order_id": "WO-1"\n}',
+              monospace: true,
+            },
+          },
+          outputs: {
+            actionStatus: "PENDING_REVIEW",
+            trialStatus: "passed",
+            explanationStatus: "failed",
+            explanationError: "Gateway timeout after retries",
+            publishBlockedCode: "ACTION_TRIAL_REQUIRED",
+            publishBlockedReason: "Sandbox trial required.",
+          },
+        },
+      }),
+      onConfirmOperation(operationId) {
+        confirmedOps.push({ operationId, input: {} });
+        if (operationId === "reExplain.reExplain") {
+          return {
+            kind: "success",
+            data: { jobId: "job-1", status: "completed" } as Record<string, RuntimeJsonValue>,
+            affected: {
+              objects: [{ objectType: ACTION, primaryKey: "approve-order" }],
+              objectTypes: [ACTION],
+            },
+          };
+        }
+        return null;
       },
     });
     await vi.waitFor(() => {
-      expect(failedMount.element.querySelector('[data-member="reExplain"] button')?.textContent)
-        .toContain("Re-explain");
-      expect(failedMount.element.querySelector('.ac-trial-bar [role="alert"]')?.textContent)
-        .toContain("Gateway timeout after retries");
+      // Page header never holds reExplain; it lives inside the explanation-failed banner.
+      expect(failedMount.element.querySelector('header.sdk-page-header [data-member="reExplain"]')).toBeNull();
+      const banner = failedMount.element.querySelector('.ac-explain-banner.is-failed[role="alert"]');
+      expect(banner?.textContent).toContain("Gateway timeout after retries");
+      expect(banner?.querySelector('[data-member="reExplain"] button')?.textContent).toContain("Re-explain");
+      // Trial summary renders human-readable key-value output and default-collapsed technical details.
+      expect(failedMount.element.querySelector('.sdk-object-summary-kv')?.textContent).toContain("WO-1");
+      const detailsEl = failedMount.element.querySelector<HTMLDetailsElement>("details.sdk-object-summary-details");
+      expect(detailsEl).not.toBeNull();
+      expect(detailsEl?.open).toBe(false);
+      expect(detailsEl?.querySelector("summary")?.textContent).toContain("View raw details");
     });
+
+    // Verify reExplain binds missingOnly: false literally so clicking runs immediately with zero dialog.
+    const reExplainProjection = detailFixture.projections.get(detailSource.manifest.members.reExplain.id);
+    expect(reExplainProjection?.operations?.reExplain?.params).toEqual({
+      missingOnly: { literal: false },
+    });
+    failedMount.element.querySelector<HTMLButtonElement>('.ac-explain-banner.is-failed [data-member="reExplain"] button')!.click();
+    await vi.waitFor(() => {
+      expect(confirmedOps.some((entry) => entry.operationId === "reExplain.reExplain")).toBe(true);
+    });
+    expect(document.querySelector(".sdk-operation-input-dialog")).toBeNull();
 
     const runningMount = await mountDetailPanel({
       initial: { selected: { className: ACTION, primaryKey: "approve-order" } },
@@ -1324,6 +1383,8 @@ describe("builtin action-detail panel (action-detail)", () => {
     await vi.waitFor(() => {
       expect(runningMount.element.querySelector('.ac-trial-bar [role="status"]')?.textContent)
         .toContain("Generating code explanation in the background");
+      // Re-explain button is absent when explanation is not failed.
+      expect(runningMount.element.querySelector('[data-member="reExplain"]')).toBeNull();
       // A saved draft can be trialed while its explanation runs: the trial prepares the explanation itself.
       const trialButton = runningMount.element.querySelector('[data-member="trial"] button') as HTMLButtonElement | null;
       expect(trialButton?.disabled).toBe(false);
@@ -1341,6 +1402,7 @@ describe("builtin action-detail panel (action-detail)", () => {
     await vi.waitFor(() => {
       expect(driftMount.element.querySelector('.ac-explain-banner.is-warning[role="alert"]')?.textContent)
         .toContain("frozen publish scope (Order)");
+      expect(driftMount.element.querySelector('[data-member="reExplain"]')).toBeNull();
     });
   });
 

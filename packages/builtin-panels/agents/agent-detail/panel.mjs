@@ -807,9 +807,7 @@ await mountPanel({
         void navigate(panelAddress(resolvePanelPath(values.value.catalogPath, DEFAULT_CATALOG_PATH) + "/detail", {
           selected: saved.primaryKey,
         })).catch(() => undefined);
-        return;
       }
-      notify({ kind: "success", text: t("detail.saved") });
     }
 
     return {

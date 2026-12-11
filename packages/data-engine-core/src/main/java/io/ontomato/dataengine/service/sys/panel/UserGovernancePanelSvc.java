@@ -21,6 +21,7 @@ import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper
 import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.selectControl;
 import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.stringList;
 import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.textControl;
+import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.textField;
 import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.validationMessage;
 
 import com.alibaba.fastjson2.JSONArray;
@@ -270,45 +271,31 @@ public class UserGovernancePanelSvc {
                 section("domainAccess", copy.get("user.section.domain.title"), copy.get("user.section.domain.hint")));
 
         JSONArray fields = new JSONArray();
-        fields.add(field(
-                "/loginCode", copy.get("user.field.loginCode"), textControl(false, 100),
-                PanelFormFields.stringSchema(100), true, builtInAdmin,
+        fields.add(textField(
+                "/loginCode", copy.get("user.field.loginCode"), false, 100, null,
+                true, builtInAdmin,
                 builtInAdmin ? copy.get("user.readonly.builtinLoginCode") : null,
-                null, null, null, "account", false));
-        fields.add(field(
-                "/userName", copy.get("user.field.userName"), textControl(false, 100),
-                PanelFormFields.stringSchema(100), true, false, null,
-                null, null, null, "account", false));
+                null, "account"));
+        fields.add(textField(
+                "/userName", copy.get("user.field.userName"), false, 100, null,
+                true, false, null, null, "account"));
         if (creating) {
             fields.add(field(
                     "/loginPasswd", copy.get("user.field.loginPasswd"), JSONObject.of("kind", "text", "secret", true),
                     passwordSchema(), true, false, null,
                     copy.get("user.field.loginPasswd.help"), null, null, "account", false));
         }
-        fields.add(field(
-                "/mobileNumber", copy.get("user.field.mobileNumber"), textControl(false, 50),
-                PanelFormFields.stringSchema(50), false, false, null,
-                null, null, null, "account", false));
-        fields.add(field(
-                "/email", copy.get("user.field.email"), textControl(false, 120),
-                PanelFormFields.stringSchema(120), false, false, null,
-                null, null, null, "account", false));
-        fields.add(field(
-                "/imsAdress", copy.get("user.field.imsAdress"), textControl(false, 120),
-                PanelFormFields.stringSchema(120), false, false, null,
-                null, null, null, "account", false));
-        fields.add(field(
-                "/notes", copy.get("user.field.notes"), textControl(true, 500),
-                PanelFormFields.stringSchema(500), false, false, null,
-                null, null, null, "account", false));
+        fields.add(textField("/mobileNumber", copy.get("user.field.mobileNumber"), false, 50, null, false, false, null, null, "account"));
+        fields.add(textField("/email", copy.get("user.field.email"), false, 120, null, false, false, null, null, "account"));
+        fields.add(textField("/imsAdress", copy.get("user.field.imsAdress"), false, 120, null, false, false, null, null, "account"));
+        fields.add(textField("/notes", copy.get("user.field.notes"), true, 500, null, false, false, null, null, "account"));
         fields.add(field(
                 "/roleIds", copy.get("user.field.roleIds"), selectControl(roleOptions, true),
                 PanelFormFields.arraySchema(PanelFormFields.schema("string")), false, false, null,
                 null, null, null, "domainAccess", false));
 
         JSONArray attrItemFields = JSONArray.of(
-                field("/name", copy.get("user.field.permissionAttributes.name"), textControl(false, 100),
-                        PanelFormFields.stringSchema(100), true, false, null, null, null, null, null, false),
+                textField("/name", copy.get("user.field.permissionAttributes.name"), false, 100, null, true, false, null, null, null),
                 field("/values", copy.get("user.field.permissionAttributes.values"), selectControl(new JSONArray(), true, true),
                         PanelFormFields.arraySchema(PanelFormFields.schema("string")), false, false, null, null, null, null, null, false));
         JSONObject attrItemSchema = JSONObject.of(
@@ -1041,7 +1028,7 @@ public class UserGovernancePanelSvc {
         if (loginCode == null) {
             errors.add(fieldError("/loginCode", "required", copy.get("user.error.loginCodeRequired")));
         } else if (loginCode.length() > 100) {
-            errors.add(fieldError("/loginCode", "value_too_long", copy.format("common.error.valueTooLong", Map.of("max", 100))));
+            errors.add(fieldError("/loginCode", "value_too_long", PanelFormFields.valueTooLongMessage(copy.tag(), 100)));
         } else {
             List<SysUser> matches = userDao.queryList(CSysUser.builder().loginCodeEqual(loginCode).active(1).build());
             boolean conflict = matches.stream().anyMatch(u -> existing == null || !Objects.equals(u.getId(), existing.getId()));
@@ -1053,25 +1040,25 @@ public class UserGovernancePanelSvc {
         if (userName == null) {
             errors.add(fieldError("/userName", "required", copy.get("user.error.userNameRequired")));
         } else if (userName.length() > 100) {
-            errors.add(fieldError("/userName", "value_too_long", copy.format("common.error.valueTooLong", Map.of("max", 100))));
+            errors.add(fieldError("/userName", "value_too_long", PanelFormFields.valueTooLongMessage(copy.tag(), 100)));
         }
         String mobileNumber = optionalText(values, "mobileNumber");
         if (mobileNumber.length() > 50) {
-            errors.add(fieldError("/mobileNumber", "value_too_long", copy.format("common.error.valueTooLong", Map.of("max", 50))));
+            errors.add(fieldError("/mobileNumber", "value_too_long", PanelFormFields.valueTooLongMessage(copy.tag(), 50)));
         }
         String email = optionalText(values, "email");
         if (email.length() > 120) {
-            errors.add(fieldError("/email", "value_too_long", copy.format("common.error.valueTooLong", Map.of("max", 120))));
+            errors.add(fieldError("/email", "value_too_long", PanelFormFields.valueTooLongMessage(copy.tag(), 120)));
         } else if (!email.isEmpty() && !EmailAddress.isValid(email)) {
             errors.add(fieldError("/email", "invalid_format", copy.get("user.error.emailInvalid")));
         }
         String imsAdress = optionalText(values, "imsAdress");
         if (imsAdress.length() > 120) {
-            errors.add(fieldError("/imsAdress", "value_too_long", copy.format("common.error.valueTooLong", Map.of("max", 120))));
+            errors.add(fieldError("/imsAdress", "value_too_long", PanelFormFields.valueTooLongMessage(copy.tag(), 120)));
         }
         String notes = optionalText(values, "notes");
         if (notes.length() > 500) {
-            errors.add(fieldError("/notes", "value_too_long", copy.format("common.error.valueTooLong", Map.of("max", 500))));
+            errors.add(fieldError("/notes", "value_too_long", PanelFormFields.valueTooLongMessage(copy.tag(), 500)));
         }
         if (creating) {
             String pwd = values.getString("loginPasswd");
@@ -1100,7 +1087,7 @@ public class UserGovernancePanelSvc {
                 if (name.isEmpty()) {
                     errors.add(fieldError(pointer, "required", copy.get("user.error.attrNameRequired")));
                 } else if (name.length() > 100) {
-                    errors.add(fieldError(pointer, "value_too_long", copy.format("common.error.valueTooLong", Map.of("max", 100))));
+                    errors.add(fieldError(pointer, "value_too_long", PanelFormFields.valueTooLongMessage(copy.tag(), 100)));
                 } else if (ParameterizedRowPermissionSvc.reservedCustomName(name)) {
                     errors.add(fieldError(pointer, "invalid_option", copy.get("user.error.attrNameReserved")));
                 } else if (!seenNames.add(name)) {

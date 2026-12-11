@@ -8310,6 +8310,39 @@
         },
         "trialStatusLabel" : {
           "type" : "string"
+        },
+        "errorCode" : {
+          "type" : [ "string", "null" ]
+        },
+        "errorParams" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/errorParams/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/errorParams/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "technicalDetail" : {
+          "type" : [ "string", "null" ]
+        },
+        "userMessage" : {
+          "type" : [ "string", "null" ]
         }
       },
       "additionalProperties" : false,
@@ -8332,12 +8365,8 @@
         "sample" : {
           "type" : "string",
           "format" : "textarea",
-          "default" : "{\"objDatas\":[],\"relDatas\":[],\"vectorDatas\":[]}"
-        },
-        "parameters" : {
-          "type" : "string",
-          "format" : "textarea",
-          "default" : "{}"
+          "contentMediaType" : "application/json",
+          "x-collapsible" : true
         }
       },
       "additionalProperties" : false
@@ -8346,10 +8375,6 @@
       "sample" : {
         "titleKey" : "panels.action.trial.sampleTitle",
         "descriptionKey" : "panels.action.trial.sampleHelp"
-      },
-      "parameters" : {
-        "titleKey" : "panels.action.trial.parametersTitle",
-        "descriptionKey" : "panels.action.trial.parametersHelp"
       }
     },
     "request" : {
@@ -12087,11 +12112,12 @@
       "panels.action.statusFailed" : "The owner could not change the status",
       "panels.action.targetIdMismatch" : "The values name another object",
       "panels.action.targetReadFailed" : "The owner could not read the target",
-      "panels.action.trial.invalidJson" : "Sample data and trial parameters must be valid JSON objects.",
-      "panels.action.trial.parametersHelp" : "Enter a JSON object mapping parameter names to the values to use in the trial.",
-      "panels.action.trial.parametersTitle" : "Trial parameters",
-      "panels.action.trial.sampleHelp" : "Enter a JSON object. Each objDatas item has a technical className and a rows array containing sample records. Use relDatas and vectorDatas for relationship and vector samples.",
-      "panels.action.trial.sampleTitle" : "Sample data",
+      "panels.action.trial.arrayPlaceholder" : "One item per line",
+      "panels.action.trial.invalidJson" : "Custom sample data must be a valid JSON object.",
+      "panels.action.trial.numberArrayPlaceholder" : "One number per line",
+      "panels.action.trial.purpose" : "Run this action once in an isolated sandbox without changing real data. A passing trial is required before publishing.",
+      "panels.action.trial.sampleHelp" : "Provide sample records here if the objects this action reads or changes are not yet in the sandbox.",
+      "panels.action.trial.sampleTitle" : "Custom sample data (JSON)",
       "panels.action.trialFailed" : "The owner could not run the action trial",
       "panels.confirmation.deleteActionImpact" : "This deletes the selected action with its definition and code explanation, and removes its backing write function if nothing else references it. The owner refuses a system action or one a scheduled task runs.",
       "panels.confirmation.deleteActionReferencedImpact" : "The action is still referenced. Deletion will be refused until all references are removed.",
@@ -12409,11 +12435,12 @@
       "panels.action.statusFailed" : "无法修改动作状态。",
       "panels.action.targetIdMismatch" : "提交的对象 ID 与所选动作不一致，请移除该 ID 或使用所选动作的 ID。",
       "panels.action.targetReadFailed" : "无法读取所选动作。",
-      "panels.action.trial.invalidJson" : "样例数据和试跑参数都必须是有效的 JSON 对象。",
-      "panels.action.trial.parametersHelp" : "输入 JSON 对象，以参数名为键，以试跑时使用的值为对应的键值。",
-      "panels.action.trial.parametersTitle" : "试跑参数",
-      "panels.action.trial.sampleHelp" : "输入 JSON 对象。objDatas 的每一项包含技术类名 className 和存放样例记录的 rows 数组。关系和向量样例分别填在 relDatas 和 vectorDatas 中。",
-      "panels.action.trial.sampleTitle" : "样例数据",
+      "panels.action.trial.arrayPlaceholder" : "每行填写一项",
+      "panels.action.trial.invalidJson" : "自定义样例数据必须是有效的 JSON 对象。",
+      "panels.action.trial.numberArrayPlaceholder" : "每行填写一个数字",
+      "panels.action.trial.purpose" : "在隔离的沙箱里跑一次这个动作，不会改动真实数据；试跑通过后才能发布。",
+      "panels.action.trial.sampleHelp" : "动作要读、要改的对象如果沙箱里没有，就在这里提供几条。",
+      "panels.action.trial.sampleTitle" : "自定义样例数据（JSON）",
       "panels.action.trialFailed" : "无法运行该动作的沙箱试跑。",
       "panels.confirmation.deleteActionImpact" : "此操作将删除所选动作及其定义和代码解释；若关联的写函数未被其他对象引用，也会一并删除。系统动作和定时任务在用的动作会被拒绝。",
       "panels.confirmation.deleteActionReferencedImpact" : "此动作仍被引用。解除全部引用前，删除请求将被拒绝。",
@@ -12731,11 +12758,12 @@
       "panels.action.statusFailed" : "無法變更動作狀態。",
       "panels.action.targetIdMismatch" : "提交的物件 ID 與所選動作不符，請移除此 ID 或使用所選動作的 ID。",
       "panels.action.targetReadFailed" : "無法讀取所選動作。",
-      "panels.action.trial.invalidJson" : "範例資料與試跑參數都必須是有效的 JSON 物件。",
-      "panels.action.trial.parametersHelp" : "輸入 JSON 物件，將各參數名稱對應到試跑時使用的值。",
-      "panels.action.trial.parametersTitle" : "試跑參數",
-      "panels.action.trial.sampleHelp" : "輸入 JSON 物件。objDatas 的每一項包含技術類別名稱 className 和存放範例記錄的 rows 陣列。關係與向量範例分別填在 relDatas 與 vectorDatas 中。",
-      "panels.action.trial.sampleTitle" : "範例資料",
+      "panels.action.trial.arrayPlaceholder" : "每行填寫一項",
+      "panels.action.trial.invalidJson" : "自訂範例資料必須是有效的 JSON 物件。",
+      "panels.action.trial.numberArrayPlaceholder" : "每行填寫一個數字",
+      "panels.action.trial.purpose" : "在隔離的沙箱裡執行一次這個動作，不會改動真實資料；試跑通過後才能發布。",
+      "panels.action.trial.sampleHelp" : "動作要讀取、要修改的物件如果沙箱裡沒有，就在這裡提供幾筆。",
+      "panels.action.trial.sampleTitle" : "自訂範例資料（JSON）",
       "panels.action.trialFailed" : "無法執行該動作的沙箱試跑。",
       "panels.confirmation.deleteActionImpact" : "這項操作會刪除所選動作及其定義和程式碼說明；若關聯的寫入函式未被其他物件引用，也會一併刪除。系統動作和排程任務在用的動作會被拒絕。",
       "panels.confirmation.deleteActionReferencedImpact" : "此動作仍被引用。解除全部引用前，刪除要求將被拒絕。",
@@ -13053,11 +13081,12 @@
       "panels.action.statusFailed" : "アクションのステータスを変更できませんでした。",
       "panels.action.targetIdMismatch" : "入力したオブジェクトIDが選択したアクションと一致しません。IDを削除するか、選択したアクションのIDを指定してください。",
       "panels.action.targetReadFailed" : "選択したアクションを読み取れませんでした。",
-      "panels.action.trial.invalidJson" : "サンプルデータと試行パラメーターには、有効な JSON オブジェクトを指定してください。",
-      "panels.action.trial.parametersHelp" : "試行で使用する値をパラメーター名に対応付けた JSON オブジェクトを入力してください。",
-      "panels.action.trial.parametersTitle" : "試行パラメーター",
-      "panels.action.trial.sampleHelp" : "JSON オブジェクトを入力してください。objDatas の各要素には、技術クラス名 className とサンプルレコードの配列 rows を指定します。関係やベクトルのサンプルには relDatas と vectorDatas を使用します。",
-      "panels.action.trial.sampleTitle" : "サンプルデータ",
+      "panels.action.trial.arrayPlaceholder" : "1行に1項目ずつ入力",
+      "panels.action.trial.invalidJson" : "カスタムサンプルデータには有効な JSON オブジェクトを指定してください。",
+      "panels.action.trial.numberArrayPlaceholder" : "1行に1つずつ数値を入力",
+      "panels.action.trial.purpose" : "隔離されたサンドボックスでこのアクションを1回試行します。実データは変更されません。公開するには試行に合格する必要があります。",
+      "panels.action.trial.sampleHelp" : "このアクションが読み書きするオブジェクトがサンドボックスにない場合は、ここでサンプルデータを数件入力してください。",
+      "panels.action.trial.sampleTitle" : "カスタムサンプルデータ（JSON）",
       "panels.action.trialFailed" : "アクションをサンドボックスで試行できませんでした。",
       "panels.confirmation.deleteActionImpact" : "選択したアクションを、その定義とコード説明とともに削除します。関連する書き込み関数が他から参照されていない場合はあわせて削除されます。システムアクションと、スケジュールタスクが実行するアクションは拒否されます。",
       "panels.confirmation.deleteActionReferencedImpact" : "このアクションはまだ参照されています。すべての参照を解除するまで削除できません。",
@@ -13375,11 +13404,12 @@
       "panels.action.statusFailed" : "Impossible de modifier le statut de l’action.",
       "panels.action.targetIdMismatch" : "L’identifiant fourni ne correspond pas à l’action sélectionnée. Retirez-le ou utilisez l’identifiant de cette action.",
       "panels.action.targetReadFailed" : "Impossible de lire l’action sélectionnée.",
-      "panels.action.trial.invalidJson" : "Les données d’exemple et les paramètres de l’essai doivent être des objets JSON valides.",
-      "panels.action.trial.parametersHelp" : "Saisissez un objet JSON associant les noms des paramètres aux valeurs utilisées pour l’essai.",
-      "panels.action.trial.parametersTitle" : "Paramètres de l’essai",
-      "panels.action.trial.sampleHelp" : "Saisissez un objet JSON. Chaque élément de objDatas contient le nom technique de la classe (className) et un tableau rows d’enregistrements d’exemple. Utilisez relDatas et vectorDatas pour les exemples de relations et de vecteurs.",
-      "panels.action.trial.sampleTitle" : "Données d’exemple",
+      "panels.action.trial.arrayPlaceholder" : "Un élément par ligne",
+      "panels.action.trial.invalidJson" : "Les données d’exemple personnalisées doivent être un objet JSON valide.",
+      "panels.action.trial.numberArrayPlaceholder" : "Un nombre par ligne",
+      "panels.action.trial.purpose" : "Exécute cette action une fois dans un bac à sable isolé sans modifier les données réelles. Un essai réussi est requis avant la publication.",
+      "panels.action.trial.sampleHelp" : "Si les objets que cette action lit ou modifie ne sont pas encore dans le bac à sable, fournissez-en quelques exemples ici.",
+      "panels.action.trial.sampleTitle" : "Données d’exemple personnalisées (JSON)",
       "panels.action.trialFailed" : "Impossible de lancer l’essai de l’action dans le bac à sable.",
       "panels.confirmation.deleteActionImpact" : "Cette opération supprime l’action sélectionnée avec sa définition et l’explication de son code, ainsi que la fonction d’écriture associée si aucun autre objet ne la référence. Une action système ou une action exécutée par une tâche planifiée est refusée.",
       "panels.confirmation.deleteActionReferencedImpact" : "Cette action est encore référencée. La suppression sera refusée tant que toutes les références n’auront pas été supprimées.",
@@ -13697,11 +13727,12 @@
       "panels.action.statusFailed" : "Der Status der Aktion konnte nicht geändert werden.",
       "panels.action.targetIdMismatch" : "Die angegebene Objekt-ID passt nicht zur ausgewählten Aktion. Entfernen Sie die ID oder verwenden Sie die ID der ausgewählten Aktion.",
       "panels.action.targetReadFailed" : "Die ausgewählte Aktion konnte nicht gelesen werden.",
-      "panels.action.trial.invalidJson" : "Beispieldaten und Testparameter müssen gültige JSON-Objekte sein.",
-      "panels.action.trial.parametersHelp" : "Geben Sie ein JSON-Objekt ein, das Parameternamen die beim Test verwendeten Werte zuordnet.",
-      "panels.action.trial.parametersTitle" : "Testparameter",
-      "panels.action.trial.sampleHelp" : "Geben Sie ein JSON-Objekt ein. Jeder Eintrag in objDatas enthält den technischen Klassennamen className und ein Array rows mit Beispieldatensätzen. Verwenden Sie relDatas und vectorDatas für Beziehungs- und Vektordaten.",
-      "panels.action.trial.sampleTitle" : "Beispieldaten",
+      "panels.action.trial.arrayPlaceholder" : "Ein Eintrag pro Zeile",
+      "panels.action.trial.invalidJson" : "Benutzerdefinierte Beispieldaten müssen ein gültiges JSON-Objekt sein.",
+      "panels.action.trial.numberArrayPlaceholder" : "Eine Zahl pro Zeile",
+      "panels.action.trial.purpose" : "Führt diese Aktion einmal in einer isolierten Sandbox aus, ohne echte Daten zu ändern. Vor dem Veröffentlichen muss ein Test erfolgreich sein.",
+      "panels.action.trial.sampleHelp" : "Wenn die Objekte, die diese Aktion liest oder ändert, noch nicht in der Sandbox vorhanden sind, geben Sie hier einige Beispieldatensätze an.",
+      "panels.action.trial.sampleTitle" : "Benutzerdefinierte Beispieldaten (JSON)",
       "panels.action.trialFailed" : "Der Sandbox-Probelauf der Aktion konnte nicht ausgeführt werden.",
       "panels.confirmation.deleteActionImpact" : "Dadurch werden die ausgewählte Aktion sowie ihre Definition und Codeerklärung gelöscht; die zugehörige Schreibfunktion wird mitgelöscht, wenn nichts anderes auf sie verweist. Eine Systemaktion oder eine von einer geplanten Aufgabe ausgeführte Aktion wird abgelehnt.",
       "panels.confirmation.deleteActionReferencedImpact" : "Die Aktion wird noch referenziert. Das Löschen wird abgelehnt, bis alle Referenzen entfernt sind.",
@@ -14019,11 +14050,12 @@
       "panels.action.statusFailed" : "Impossibile modificare lo stato dell’azione.",
       "panels.action.targetIdMismatch" : "L’ID dell’oggetto inviato non corrisponde all’azione selezionata. Rimuovilo o usa l’ID dell’azione selezionata.",
       "panels.action.targetReadFailed" : "Impossibile leggere l’azione selezionata.",
-      "panels.action.trial.invalidJson" : "I dati di esempio e i parametri della prova devono essere oggetti JSON validi.",
-      "panels.action.trial.parametersHelp" : "Inserisci un oggetto JSON che associ i nomi dei parametri ai valori da usare nella prova.",
-      "panels.action.trial.parametersTitle" : "Parametri della prova",
-      "panels.action.trial.sampleHelp" : "Inserisci un oggetto JSON. Ogni elemento di objDatas contiene il nome tecnico della classe (className) e un array rows con i record di esempio. Usa relDatas e vectorDatas per gli esempi di relazioni e vettori.",
-      "panels.action.trial.sampleTitle" : "Dati di esempio",
+      "panels.action.trial.arrayPlaceholder" : "Una voce per riga",
+      "panels.action.trial.invalidJson" : "I dati di esempio personalizzati devono essere un oggetto JSON valido.",
+      "panels.action.trial.numberArrayPlaceholder" : "Un numero per riga",
+      "panels.action.trial.purpose" : "Esegue questa azione una volta in una sandbox isolata senza modificare i dati reali. Per pubblicare è necessario superare la prova.",
+      "panels.action.trial.sampleHelp" : "Se gli oggetti che questa azione legge o modifica non sono ancora nella sandbox, inserisci qui alcuni record di esempio.",
+      "panels.action.trial.sampleTitle" : "Dati di esempio personalizzati (JSON)",
       "panels.action.trialFailed" : "Impossibile eseguire la prova dell’azione nella sandbox.",
       "panels.confirmation.deleteActionImpact" : "Questa operazione elimina l’azione selezionata con la sua definizione e la spiegazione del codice, rimuovendo anche la funzione di scrittura associata se nessun altro oggetto vi fa riferimento. Un’azione di sistema o un’azione eseguita da un’attività pianificata viene rifiutata.",
       "panels.confirmation.deleteActionReferencedImpact" : "Questa azione è ancora referenziata. L’eliminazione verrà rifiutata finché non saranno rimossi tutti i riferimenti.",
@@ -14341,11 +14373,12 @@
       "panels.action.statusFailed" : "تعذّر تغيير حالة الإجراء.",
       "panels.action.targetIdMismatch" : "لا يطابق معرّف الكائن المُرسل الإجراء المحدد. استخدم معرّف الإجراء المحدد أو احذف المعرّف من البيانات المُرسلة.",
       "panels.action.targetReadFailed" : "تعذّرت قراءة الإجراء المحدد.",
-      "panels.action.trial.invalidJson" : "يجب أن تكون بيانات العينة ومعلمات التجربة كائني JSON صالحين.",
-      "panels.action.trial.parametersHelp" : "أدخل كائن JSON يربط أسماء المعلمات بالقيم المستخدمة في التجربة.",
-      "panels.action.trial.parametersTitle" : "معلمات التجربة",
-      "panels.action.trial.sampleHelp" : "أدخل كائن JSON. يتضمن كل عنصر في objDatas اسم الفئة التقني className ومصفوفة rows لسجلات العينة. استخدم relDatas وvectorDatas لعينات العلاقات والمتجهات.",
-      "panels.action.trial.sampleTitle" : "بيانات العينة",
+      "panels.action.trial.arrayPlaceholder" : "عنصر واحد في كل سطر",
+      "panels.action.trial.invalidJson" : "يجب أن تكون بيانات العينة المخصصة كائن JSON صالحًا.",
+      "panels.action.trial.numberArrayPlaceholder" : "رقم واحد في كل سطر",
+      "panels.action.trial.purpose" : "يشغّل هذا الإجراء مرة واحدة في بيئة معزولة دون تعديل البيانات الحقيقية؛ يلزم اجتياز التجربة قبل النشر.",
+      "panels.action.trial.sampleHelp" : "إذا لم تكن الكائنات التي يقرؤها هذا الإجراء أو يعدّلها موجودة في البيئة المعزولة، فقدّم بضعة سجلات تجريبية هنا.",
+      "panels.action.trial.sampleTitle" : "بيانات عينة مخصصة (JSON)",
       "panels.action.trialFailed" : "تعذّر تشغيل التجربة المعزولة للإجراء.",
       "panels.confirmation.deleteActionImpact" : "سيؤدي هذا إلى حذف الإجراء المحدد مع تعريفه وشرح شيفرته، وحذف دالة الكتابة المرتبطة به أيضًا إذا لم يعد أي كائن آخر يشير إليها. ويُرفض إجراء النظام والإجراء الذي تشغّله مهمة مجدولة.",
       "panels.confirmation.deleteActionReferencedImpact" : "لا تزال هناك مراجع إلى هذا الإجراء. سيُرفض الحذف إلى أن تُزال جميع المراجع.",
