@@ -116,9 +116,17 @@ async function sent(response: Promise<Response>): Promise<Response> {
     if (problem?.message) {
       throw Object.assign(new Error(problem.message, { cause: error }), { code: problem.code, problem });
     }
-    const payload = (error as { payload?: { error?: string | { message?: string }; message?: string } }).payload;
+    const payload = (error as {
+      payload?: { error?: string | { code?: string; message?: string }; message?: string; details?: unknown };
+    }).payload;
     const message = typeof payload?.error === "string" ? payload.error : payload?.error?.message ?? payload?.message;
-    if (message) throw new Error(message, { cause: error });
+    const code = typeof payload?.error === "object" && payload.error ? payload.error.code : undefined;
+    if (message) {
+      throw Object.assign(new Error(message, { cause: error }), {
+        ...(code ? { code } : {}),
+        ...(payload?.details !== undefined ? { details: payload.details } : {}),
+      });
+    }
     throw error;
   }
 }

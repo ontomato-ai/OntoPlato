@@ -523,7 +523,6 @@ onBeforeUnmount(clearHeaderActionHandlers);
         :title="morePendingDescriptor?.label"
         :fields="morePendingInputFields"
         :server-errors="moreInputFieldErrors"
-        :auto-close="false"
         :busy="moreRunning"
         @confirm="confirmMoreInput"
       ></operation-input-dialog>
