@@ -741,7 +741,7 @@ it("disables inline picker with readable tooltip when rows or options data is fo
   const second = mountPanel(
     optionsManifest,
     { [optionsProjection.id]: optionsProjection },
-    () => ({ status: "error", message: "Option catalogue offline" }),
+    () => ({ status: "error", error: { code: "PANEL_READ_FAILED", message: "Option catalogue offline" } }),
   );
   await vi.waitFor(() => {
     const root = second.container.querySelector(".sdk-inline-reference-picker");

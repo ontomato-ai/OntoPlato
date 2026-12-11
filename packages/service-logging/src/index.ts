@@ -6,7 +6,7 @@ import DailyRotateFile from "winston-daily-rotate-file";
 import Transport from "winston-transport";
 import { serviceLogFormat as format, type ServiceLogEvent } from "@ontomato/contracts/service-logging";
 import { getServiceLogContext } from "./context";
-import { normalizeEvent, formatLine, formatExtraDetails, exceptionStack } from "./format";
+import { normalizeEvent, formatLine, exceptionStack } from "./format";
 import type { ServiceLogStore } from "./postgres";
 
 export * from "./context";
@@ -14,50 +14,43 @@ export * from "./format";
 export * from "./postgres";
 export type { ServiceLogEvent, ServiceLogContext, ServiceLogPage } from "@ontomato/contracts/service-logging";
 
+export type ServiceLogLevel = "debug" | "info" | "warn" | "error";
+
+export interface HttpLogEntry {
+  level: ServiceLogLevel;
+  message: string;
+  method: string;
+  path: string;
+  status: number | null;
+  durationMs: number;
+  outcome: "success" | "failure" | "cancelled";
+}
+
+export interface DownstreamLogEntry {
+  level?: ServiceLogLevel;
+  message: string;
+  target: string;
+  durationMs?: number;
+  outcome?: "success" | "failure" | "cancelled";
+}
+
+/**
+ * Module logger bound to the fixed service-log contract:
+ * - Application logs take a message string and an optional `Error` (never arbitrary metadata objects).
+ * - Structured HTTP and downstream protocol logs use dedicated typed methods.
+ */
+export interface ServiceLogger {
+  debug(message: string, error?: Error): void;
+  info(message: string, error?: Error): void;
+  warn(message: string, error?: Error): void;
+  error(message: string, error?: Error): void;
+  http(entry: HttpLogEntry): void;
+  downstream(entry: DownstreamLogEntry): void;
+}
+
 const EVENT = Symbol("serviceLogEvent"), LOCAL = Symbol("localLogOnly");
-const CONTRACT_BASE_KEYS = new Set<string>(["level", "message", "module", "kind"]);
 type Info = winston.Logform.TransformableInfo & { [EVENT]?: ServiceLogEvent & { line: string }; [LOCAL]?: boolean };
 const policy = format.defaults.postgres;
-
-function isPlainDetailObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value) && !(value instanceof Error);
-}
-
-function collectExtraDetails(
-  info: Info,
-  kind: "app" | "http" | "downstream",
-  exception: Error | undefined,
-): Array<[string, unknown]> {
-  const metadata = info as Record<string, unknown>;
-  const splat = info[Symbol.for("splat")] as unknown[] | undefined;
-  const consumed = new Set<string>(CONTRACT_BASE_KEYS);
-  if (kind === "http") for (const key of format.httpFields) consumed.add(key);
-  if (kind === "downstream") for (const key of format.downstreamFields) consumed.add(key);
-  if (metadata.error instanceof Error || typeof metadata.error === "string") consumed.add("error");
-  if (typeof metadata.code === "string") consumed.add("code");
-  if (typeof info.name === "string") consumed.add("name");
-  if (typeof info.stack === "string") consumed.add("stack");
-
-  const directExceptionKeys = new Set<string>(
-    exception && (info instanceof Error || splat?.[0] === exception) ? Object.keys(exception) : [],
-  );
-
-  const extras = new Map<string, unknown>();
-  for (const [key, value] of Object.entries(metadata)) {
-    if (value === undefined || consumed.has(key) || directExceptionKeys.has(key)) continue;
-    extras.set(key, value);
-  }
-  if (Array.isArray(splat)) {
-    for (const entry of splat) {
-      if (!isPlainDetailObject(entry)) continue;
-      for (const [key, value] of Object.entries(entry)) {
-        if (value === undefined || consumed.has(key)) continue;
-        extras.set(key, value);
-      }
-    }
-  }
-  return [...extras.entries()];
-}
 
 /** Winston owns fan-out and file I/O; this transport owns only the best-effort PG queue. */
 class PostgresTransport extends Transport {
@@ -121,20 +114,19 @@ export function createServiceLogging(service: string) {
       const metadata = info as Record<string, unknown>;
       const kind = metadata.kind === "http" || metadata.kind === "downstream" ? metadata.kind : "app";
       const kindFields = kind === "http" ? format.httpFields : kind === "downstream" ? format.downstreamFields : [];
-      const baseMessage = typeof info.message === "string" ? info.message : "event";
-      const extraDetails = formatExtraDetails(collectExtraDetails(info, kind, exception));
-      const message = extraDetails ? (baseMessage ? `${baseMessage}${format.separator}${extraDetails}` : extraDetails) : baseMessage;
+      const rawCode = exception ? (exception as Error & { code?: unknown }).code : undefined;
+      const exceptionCode = typeof rawCode === "string" ? rawCode : null;
       const event = normalizeEvent({
         id: randomUUID(), time: new Date().toISOString(), level: info.level.toUpperCase(),
         service, module: typeof metadata.module === "string" ? metadata.module : "app", instanceId,
         correlationId: context.correlationId ?? null, domainId: context.domainId ?? null,
         userId: context.userId ?? null, runId: context.runId ?? null, sessionId: context.sessionId ?? null,
         kind,
-        message,
+        message: typeof info.message === "string" ? info.message : "event",
         ...Object.fromEntries(kindFields.filter((key) => metadata[key] !== undefined)
           .map((key) => [key, metadata[key]])),
         errorName: exception?.name ?? (typeof info.name === "string" ? info.name : typeof metadata.error === "string" ? "Error" : null),
-        errorCode: typeof metadata.code === "string" ? metadata.code : null,
+        errorCode: typeof metadata.code === "string" ? metadata.code : exceptionCode,
         stack: exception ? exceptionStack(exception) : typeof info.stack === "string" ? info.stack : typeof metadata.error === "string" ? metadata.error : null,
       });
       const line = formatLine(event);
@@ -161,7 +153,45 @@ export function createServiceLogging(service: string) {
       logger.on("data", receive);
       return () => { logger.off("data", receive); };
     },
-    module(name: string): winston.Logger { return logger.child({ module: name }); },
+    module(name: string): ServiceLogger {
+      const emit = (level: ServiceLogLevel, message: string, error?: Error) => {
+        if (error instanceof Error) {
+          logger.log({ level, module: name, message, error });
+        } else {
+          logger.log({ level, module: name, message });
+        }
+      };
+      return {
+        debug: (message, error) => emit("debug", message, error),
+        info: (message, error) => emit("info", message, error),
+        warn: (message, error) => emit("warn", message, error),
+        error: (message, error) => emit("error", message, error),
+        http(entry) {
+          logger.log({
+            level: entry.level,
+            module: name,
+            kind: "http",
+            message: entry.message,
+            method: entry.method,
+            path: entry.path,
+            status: entry.status,
+            durationMs: entry.durationMs,
+            outcome: entry.outcome,
+          });
+        },
+        downstream(entry) {
+          logger.log({
+            level: entry.level ?? "info",
+            module: name,
+            kind: "downstream",
+            message: entry.message,
+            target: entry.target,
+            ...(entry.durationMs !== undefined ? { durationMs: entry.durationMs } : {}),
+            ...(entry.outcome !== undefined ? { outcome: entry.outcome } : {}),
+          });
+        },
+      };
+    },
     warn,
     initialize(options: { directory: string; level?: string; instanceId?: string }): void {
       if (options.instanceId) instanceId = options.instanceId;

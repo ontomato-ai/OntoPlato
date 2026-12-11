@@ -91,8 +91,10 @@ async function model<T>(key: string, input: unknown, schema: z.ZodType<T>, local
           ? issues.map(issue => `${issue.path.join(".") || "<root>"}: ${issue.message}`).join("; ")
           : `JSON: ${error.message}`;
         lastReason = reason;
-        // The shared logger retains message/error fields, not arbitrary metadata.
-        logger.warn(`Dashboard planning rejected model output: ${JSON.stringify({ stage: key, attempt, issues, rawOutput: response })}`, { error });
+        logger.warn(
+          `Dashboard planning rejected model output stage=${key} attempt=${attempt} issueCount=${issues?.length ?? 0} outputLength=${response.length}`,
+          error,
+        );
         if (attempt < MAX_MODEL_FORMAT_ATTEMPTS) continue;
         throw new HttpError(502, `Dashboard planning returned an invalid definition: ${reason}`,
           "DASHBOARD_PLAN_INVALID", { stage: key, issues });

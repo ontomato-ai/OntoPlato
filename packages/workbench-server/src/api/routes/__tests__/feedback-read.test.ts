@@ -90,7 +90,7 @@ it("answers 404 when the record is not in the caller's domain", async () => {
   const response = await fetch(`${base}/${feedbackId}`);
 
   expect(response.status).toBe(404);
-  expect((await response.json()).code).toBe("NOT_FOUND");
+  expect((await response.json()).error.code).toBe("NOT_FOUND");
 });
 
 it("refuses an id that is not a feedback record id before reading", async () => {

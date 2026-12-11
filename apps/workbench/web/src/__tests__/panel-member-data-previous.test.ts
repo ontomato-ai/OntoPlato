@@ -132,12 +132,12 @@ it("preserves previous ready answer on same-target reread error & retry, and cle
     member.data.refresh?.("form");
     expect(state.value).toEqual({ ...firstReady, refreshing: true });
 
-    failDeferred.resolve({ status: "error", message: "Backend timeout", code: "TIMEOUT" });
+    failDeferred.resolve({ status: "error", error: { code: "TIMEOUT", message: "Backend timeout" } });
     await vi.waitFor(() => expect(state.value.status).toBe("error"));
     expect(state.value.status).toBe("error");
     if (state.value.status !== "error") throw new Error("expected error");
-    expect(state.value.message).toBe("Backend timeout");
-    expect(state.value.code).toBe("TIMEOUT");
+    expect(state.value.error.message).toBe("Backend timeout");
+    expect(state.value.error.code).toBe("TIMEOUT");
     expect(state.value.previous).toEqual(firstReady);
     expect(typeof state.value.retry).toBe("function");
 
@@ -147,8 +147,8 @@ it("preserves previous ready answer on same-target reread error & retry, and cle
     state.value.retry!();
     expect(state.value).toEqual({ status: "loading", previous: firstReady });
 
-    retryDeferred.resolve({ status: "error", message: "Still unreachable" });
-    await vi.waitFor(() => expect(state.value.status === "error" && state.value.message === "Still unreachable").toBe(true));
+    retryDeferred.resolve({ status: "error", error: { code: "UNREACHABLE", message: "Still unreachable" } });
+    await vi.waitFor(() => expect(state.value.status === "error" && state.value.error.message === "Still unreachable").toBe(true));
     if (state.value.status !== "error") throw new Error("expected error");
     expect(state.value.previous).toEqual(firstReady);
 
@@ -156,7 +156,7 @@ it("preserves previous ready answer on same-target reread error & retry, and cle
     nextAnswer = () => ({ status: "forbidden", reason: "No access" });
     state.value.retry!();
     await vi.waitFor(() => expect(state.value.status).toBe("forbidden"));
-    nextAnswer = () => ({ status: "error", message: "Network down" });
+    nextAnswer = () => ({ status: "error", error: { code: "NETWORK_DOWN", message: "Network down" } });
     member.data.refresh?.("form");
     await vi.waitFor(() => expect(state.value.status).toBe("error"));
     if (state.value.status !== "error") throw new Error("expected error");
@@ -172,7 +172,7 @@ it("preserves previous ready answer on same-target reread error & retry, and cle
     member.data.refresh?.("form");
     await vi.waitFor(() => expect(state.value.status).toBe("empty"));
 
-    nextAnswer = () => ({ status: "error", message: "After empty failure" });
+    nextAnswer = () => ({ status: "error", error: { code: "PANEL_READ_FAILED", message: "After empty failure" } });
     member.data.refresh?.("form");
     await vi.waitFor(() => expect(state.value.status).toBe("error"));
     if (state.value.status !== "error") throw new Error("expected error");
@@ -183,7 +183,7 @@ it("preserves previous ready answer on same-target reread error & retry, and cle
     member.data.refresh?.("form");
     await vi.waitFor(() => expect(state.value).toEqual(secondReady));
 
-    nextAnswer = () => ({ status: "error", message: "t-1 temporary error" });
+    nextAnswer = () => ({ status: "error", error: { code: "PANEL_READ_FAILED", message: "t-1 temporary error" } });
     member.data.refresh?.("form");
     await vi.waitFor(() => expect(state.value.status === "error" && state.value.previous !== undefined).toBe(true));
 
@@ -195,10 +195,10 @@ it("preserves previous ready answer on same-target reread error & retry, and cle
     await nextTick();
     expect(state.value).toEqual({ status: "loading" });
 
-    t2Deferred.resolve({ status: "error", message: "t-2 failed" });
+    t2Deferred.resolve({ status: "error", error: { code: "PANEL_READ_FAILED", message: "t-2 failed" } });
     await vi.waitFor(() => expect(state.value.status).toBe("error"));
     if (state.value.status !== "error") throw new Error("expected error");
-    expect(state.value.message).toBe("t-2 failed");
+    expect(state.value.error.message).toBe("t-2 failed");
     expect(state.value.previous).toBeUndefined();
   } finally {
     scope.stop();

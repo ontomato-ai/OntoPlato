@@ -431,7 +431,7 @@ describe("Observe and Autotest panel owner reads and operations", () => {
     await expect(presentRegisteredOpsRead(OPS_KNOWLEDGE, "files", {
       status: "error", error: "Management owner unavailable", code: "DEPENDENCY_UNAVAILABLE",
     })).rejects.toMatchObject({ response: {
-      status: "error", message: "Management owner unavailable", code: "DEPENDENCY_UNAVAILABLE",
+      status: "error", error: { code: "DEPENDENCY_UNAVAILABLE", message: "Management owner unavailable" },
     } });
     expect(mocks.assertManagement).not.toHaveBeenCalled();
     await expect(presentRegisteredOpsRead(OPS_KNOWLEDGE, "files", {
@@ -789,7 +789,7 @@ describe("Observe and Autotest panel owner reads and operations", () => {
     await expect(presentRegisteredOpsRead(DSL_QUERY, "form", {
       status: "error", error: "Management owner unavailable", code: "DEPENDENCY_UNAVAILABLE",
     })).rejects.toMatchObject({ response: {
-      status: "error", message: "Management owner unavailable", code: "DEPENDENCY_UNAVAILABLE",
+      status: "error", error: { code: "DEPENDENCY_UNAVAILABLE", message: "Management owner unavailable" },
     } });
     await expect(presentRegisteredOpsRead(DSL_QUERY, "form", {
       status: "ready", payload: "wrong-approval",

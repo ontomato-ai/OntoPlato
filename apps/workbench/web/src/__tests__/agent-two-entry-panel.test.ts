@@ -558,7 +558,7 @@ function mountTwoEntryApp(options: {
         const override = member === "header" ? options.recordResponse?.(id) : null;
         if (override) return override;
         const found = agentList.find((item) => item.id === id);
-        if (!found) return Response.json({ status: "error", message: "Agent definition not found" });
+        if (!found) return Response.json({ status: "error", error: { code: "PANEL_READ_FAILED", message: "Agent definition not found" } });
         return Response.json({ status: "ready", value: agentRecord(found) });
       }
       if (member === "permissions") {

@@ -420,7 +420,7 @@ it("shows forbidden and error datum states on direct RecordGraph without pretend
   await vi.waitFor(() => expect(element.querySelector(".el-form-item__error")?.textContent).toContain("You do not have access to this"));
   expect(element.querySelector(".el-empty")).toBeNull();
 
-  nodesState.value = { status: "error", message: "Metadata service unavailable" };
+  nodesState.value = { status: "error", error: { code: "PANEL_READ_FAILED", message: "Metadata service unavailable" } };
   await nextTick();
   expect(element.querySelector(".el-form-item__error")?.textContent).toContain("Metadata service unavailable");
 
@@ -604,7 +604,7 @@ it("surfaces forbidden and error host read states on direct InstanceGraph withou
   expect(element.querySelector(".el-empty")).toBeNull();
   expect(element.querySelector(".mock-g6-canvas")).toBeNull();
 
-  response = { status: "error", message: "Ontology service failed" };
+  response = { status: "error", error: { code: "PANEL_READ_FAILED", message: "Ontology service failed" } };
   await instance.refreshObjects();
   await vi.waitFor(() => expect(element.querySelector("[data-graph-state='error']")?.textContent).toContain("Ontology service failed"));
   expect(element.querySelector(".el-empty")).toBeNull();
@@ -704,7 +704,7 @@ it("drives direct ObjectRelations through useMemberData with complete identities
     { "capability-relations": relationsProjection },
     (request) => {
       if (forbidNext) return { status: "forbidden" };
-      if (failNext) return { status: "error", message: "Upstream graph failed" };
+      if (failNext) return { status: "error", error: { code: "PANEL_READ_FAILED", message: "Upstream graph failed" } };
       const node = request.inputs.selected as { className: string; primaryKey: string };
       if (node.primaryKey === "act-1") {
         return ready({

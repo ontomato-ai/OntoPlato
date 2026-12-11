@@ -153,7 +153,7 @@ const sources = computed<readonly SegmentedTextSource[]>(() => {
 });
 const sourcesFailure = computed(() =>
   sourcesData && sourcesData.value.status !== "ready" && sourcesData.value.status !== "loading" && sourcesData.value.status !== "awaiting"
-    ? sourcesData.value.status === "error" ? sourcesData.value.message : t(`platform.data${sourcesData.value.status === "forbidden" ? "Forbidden" : "Empty"}`)
+    ? sourcesData.value.status === "error" ? (sourcesData.value.error.message || t("platform.errorGenericFallback")) : t(`platform.data${sourcesData.value.status === "forbidden" ? "Forbidden" : "Empty"}`)
     : null);
 
 let reading = 0;
@@ -166,7 +166,7 @@ function readPage(sourceId: string, cursor: string | null) {
     if (asked !== reading) return;
     loading.value = false;
     if (answer.status !== "ready") {
-      failure.value = new Error(answer.status === "error" ? answer.message : t(`platform.data${answer.status === "forbidden" ? "Forbidden" : "Empty"}`));
+      failure.value = new Error(answer.status === "error" ? (answer.error.message || t("platform.errorGenericFallback")) : t(`platform.data${answer.status === "forbidden" ? "Forbidden" : "Empty"}`));
       return;
     }
     const { rows, nextCursor } = answer.value as unknown as PanelRecordQuery;

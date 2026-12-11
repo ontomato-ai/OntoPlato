@@ -197,7 +197,7 @@ describe("Gap 1: platform auto-reread scheduling (rereadAfterMs)", () => {
     const read = vi.fn(async (): Promise<ProductPanelReadResponse> => {
       calls += 1;
       if (calls === 1) return { status: "ready", value: listValue(1) as never, rereadAfterMs: 1500 };
-      return { status: "error", message: "Backend unavailable" };
+      return { status: "error", error: { code: "PANEL_READ_FAILED", message: "Backend unavailable" } };
     });
 
     const instance = createDirectPanelInstance(runManifest, {

@@ -5,6 +5,7 @@ import {
 import type { PanelOwnerOperationDescriptor } from "@ontomato/contracts/panel-operations";
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
 import type { PublisherPath } from "./instance";
+import { errorBodyFromCaught } from "./member-data-state";
 import type { MemberInputs, PanelReadPort } from "./direct";
 
 /*
@@ -58,7 +59,7 @@ export function missingOperationDescriptorResult(
     return {
       ok: false,
       reason: "failed",
-      message: state.message,
+      message: state.error.message ?? state.error.code,
     };
   }
   if (state.status === "empty") {
@@ -125,7 +126,7 @@ export function watchMemberOperations(
     // A read that fails is the member's to show, as a datum's is: its buttons say why there is nothing to press.
     return readMemberOperations(read, projection, memberPath(), submittedInputs).then(
       publish,
-      (reason: unknown) => publish({ status: "error", message: reason instanceof Error ? reason.message : String(reason) }),
+      (reason: unknown) => publish({ status: "error", error: errorBodyFromCaught(reason, "OPERATION_ADMISSION_FAILED") }),
     );
   };
   watch(keyOf, (key) => {

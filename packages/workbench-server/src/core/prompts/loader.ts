@@ -67,7 +67,7 @@ function ensureRuntimePrompts(): void {
     // Node 24's native directory copy reports EACCES on macOS Docker Desktop bind mounts (frontend_data), not seen on Linux deployments; passing a filter forces the JS implementation. Removable once Node fixes the native implementation
     fs.cpSync(from, target, { recursive: true, force: true, errorOnExist: false, filter: () => true });
   }
-  logger.info(tApp("foundation.log.prompts.synced"), { runtimeDir });
+  logger.info(`${tApp("foundation.log.prompts.synced")} runtimeDir=${runtimeDir}`);
 
   syncedRuntimeDir = runtimeDir;
 }

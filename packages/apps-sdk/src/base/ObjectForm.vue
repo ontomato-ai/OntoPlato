@@ -89,6 +89,7 @@ import {
   type ObjectFormSlotScope,
   type ObjectFormUnsavedSwitchMode,
 } from "@ontomato/panel-runtime/core/object-form-types";
+import { errorBodyFromCaught } from "@ontomato/panel-runtime/core/member-data-state";
 import { useDataStateLabels } from "@ontomato/panel-runtime/core/data-state-labels";
 
 /**
@@ -2882,8 +2883,10 @@ const shown = computed<DataStateResult<PanelFormDescription>>(() => {
   }
   if (failure.value) {
     const { reason, retry } = failure.value;
-    return reason instanceof MemberDataUnavailable && reason.state.status !== "error"
-      ? reason.state : { status: "error", message: reason.message, retry };
+    if (reason instanceof MemberDataUnavailable) {
+      return reason.state.status === "error" ? { status: "error", error: reason.state.error, retry } : reason.state;
+    }
+    return { status: "error", error: errorBodyFromCaught(reason, "FORM_READ_FAILED"), retry };
   }
   if (loading.value) return { status: "loading" };
   if (description.value && props.emptyText && description.value.fields.length === 0) return { status: "empty" };

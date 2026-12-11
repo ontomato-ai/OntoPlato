@@ -1,7 +1,6 @@
 import { withScheduledUserActivity } from "../assistant/scheduled-activity";
 import { deleteUserState } from "../assistant/user-state";
 import { createLogger } from "../../logging/logger";
-import { toErrorMessage } from "../../utils/errors";
 import { deleteUserAssistantSessions } from "../assistant/cleanup";
 import { deleteUserDashboards } from "../dashboard/store";
 import { deleteUserHomeData } from "../platform-home/store";
@@ -24,11 +23,10 @@ export async function cleanupDeletedUsers(
       try {
         await cleanup(userId);
       } catch (error) {
-        logger.error("Failed to clean up deleted account resources", {
-          userId,
-          stage,
-          error: toErrorMessage(error),
-        });
+        logger.error(
+          `Failed to clean up deleted account resources userId=${userId} stage=${stage}`,
+          error instanceof Error ? error : new Error(String(error)),
+        );
         throw error;
       }
     }

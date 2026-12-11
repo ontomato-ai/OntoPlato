@@ -958,7 +958,7 @@ it("uses the authorized frame root for its record, snapshot, member reads, neste
     source, memberPath: [{ member }], dataName: "rows", inputs: {},
   });
   expect(await (await read("invalid")).json()).toMatchObject({
-    status: "error", message: expect.stringContaining(`Projection '${brokenId}': Unrecognized field 'obsolete'`),
+    status: "error", error: { message: expect.stringContaining(`Projection '${brokenId}': Unrecognized field 'obsolete'`) },
   });
   expect(await (await read("components")).json()).toMatchObject({ status: "ready" });
   const nested = await request("POST", "product-panels/nested", { source, memberPath: [{ member: "content" }] });
@@ -1113,8 +1113,11 @@ it("reports cross-domain references to admitted package maintainers and keeps th
     const refused = await packageRequest(mode, packageFiles("2.0.0", { unused: value }));
     expect(refused.status, await refused.clone().text()).toBe(409);
     expect(await refused.json()).toMatchObject({
-      code: "COMPONENT_PACKAGE_INCOMPATIBLE",
-      error: expect.stringContaining("This deployment-level check lists all affected projections and panels"),
+      success: false,
+      error: {
+        code: "COMPONENT_PACKAGE_INCOMPATIBLE",
+        message: expect.stringContaining("This deployment-level check lists all affected projections and panels"),
+      },
       details: { scope: "deployment", changes: [{ component: componentId, field: "inputs.value", before: value,
         projectionIds: [projectionId, "secret-package-projection"], panelIds: ["other-package-panel", panelId],
         projections: [{ id: "secret-package-projection", domainId: "another-domain" }, { id: projectionId, domainId: "pilot" }],
