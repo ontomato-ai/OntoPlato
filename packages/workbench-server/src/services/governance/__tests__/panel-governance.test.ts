@@ -277,10 +277,10 @@ describe("governance panel server operations", () => {
     expect(batchReceipt).not.toHaveProperty("secret");
     expect(JSON.stringify(batchReceipt)).not.toContain("otm_1");
 
-    const nonAdmin = await refusalsOf(registeredPanelOperation(ISSUE_USER_API_KEY_BATCH)!.handler, [null],
-      () => ready({ [ISSUE_USER_API_KEY_BATCH]: ["Domain administrators only"] }));
-    expect(nonAdmin.refusals).toEqual([{ reason: "Domain administrators only" }]);
-    expect(nonAdmin.reads).toEqual([{ call: { type: USER, name: "operationRefusals", parameters: {
+    const unauthorized = await refusalsOf(registeredPanelOperation(ISSUE_USER_API_KEY_BATCH)!.handler, [null],
+      () => ready({ [ISSUE_USER_API_KEY_BATCH]: ["You do not have permission for this management operation."] }));
+    expect(unauthorized.refusals).toEqual([{ reason: "You do not have permission for this management operation." }]);
+    expect(unauthorized.reads).toEqual([{ call: { type: USER, name: "operationRefusals", parameters: {
       inspections: [{ name: ISSUE_USER_API_KEY_BATCH, operation: ISSUE_USER_API_KEY_BATCH, ids: null }],
     } } }]);
   });

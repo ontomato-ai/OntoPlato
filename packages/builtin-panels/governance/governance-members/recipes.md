@@ -18,7 +18,7 @@ Full-width catalog of members (`platform:User`) in the current domain.
 ## Per-row and batch operations
 - Row overflow menu exposes:
   - `list.resetPassword` (`users.resetPassword`): prompts the user to enter a new secret password (global account impact). Assistants cannot supply secret input values.
-  - `list.revokeApiKey` (`users.revokeApiKey`): revokes all of the member's API keys in the current domain; shown only when admitted by the owner (`hideWhenUnavailable: true`, domain administrators only, and only while the member has a key). Members create and delete their own keys from the account menu.
+  - `list.revokeApiKey` (`users.revokeApiKey`): revokes all of the member's API keys in the current domain; shown only when admitted by the owner (`hideWhenUnavailable: true`, requires `member-api-keys` change permission, and only while the member has a key). Members create and delete their own keys from the account menu.
   - `list.remove` (`users.remove`): removes the member from the current domain only; built-in domain administrators are protected by owner unavailability.
 - **Batch remove**: check one or more rows and run `batchRemove.remove` in the batch toolbar.
 - **Batch generate & export API keys**: set `batchApiKeyDialog: true`, configure `batchApiKeyScope` (`"selected"` or `"all"`) and `batchApiKeyRegenerate` (`false` issues one new key only to members without any key; `true` revokes every existing key of each target and issues one new key), then run `batchApiKeySubmit.issueApiKeyBatch`. After owner impact confirmation, the platform opens `SecretDeliveryDialog` with a one-time CSV download.
