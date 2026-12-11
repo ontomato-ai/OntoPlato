@@ -29,6 +29,7 @@ import io.ontomato.dataengine.service.sys.PostPermissionSvc;
 import io.ontomato.dataengine.service.sys.PostSvc;
 import io.ontomato.dataengine.service.sys.bean.SysPostInfo;
 import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
+import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
 import io.ontomato.dataengine.util.SystemUtils;
 
 import lombok.extern.slf4j.Slf4j;
@@ -117,16 +118,16 @@ public class PostSvcImpl implements PostSvc {
             }
             if (!SystemUtils.ROOT_PARENT_ID.equals(parentId)) {
                 SysPost parent = findDomainPost(post.getDomainId(), parentId);
-                SystemUtils.assertNotEmpty(parent, "Parent node not found!");
+                if (parent == null) throw GovernanceRefusals.policyParentNotFound();
                 requireAcyclicParentChain(post, key -> key.equals(parent.getId()) ? parent
-                        : findDomainPost(post.getDomainId(), key), new HashSet<>());
+                        : findDomainPost(post.getDomainId(), key), new HashSet<>(), true);
             }
             if (!preset && !SystemUtils.isEmpty(post.getId())) {
                 SysPost oldPost = postDao.getById(post.getId());
                 if (oldPost != null && !oldPost.getDomainId().equals(post.getDomainId())) {
                     oldPost = null;
                 }
-                SystemUtils.assertNotEmpty(oldPost, "Position not found!");
+                if (oldPost == null) throw GovernanceRefusals.policyNotFound();
                 domainMemberPolicy.requirePolicyTypeOnEdit(oldPost, post.getPostType());
                 domainMemberPolicy.requirePolicyNameOnEdit(oldPost, post.getPostName());
                 post.setFullData(oldPost.getFullData());
@@ -146,11 +147,14 @@ public class PostSvcImpl implements PostSvc {
             }
 
             if (hasNameConflict(post.getDomainId(), post.getPostType(), post.getPostName(), post.getId(), false)) {
+                GovernancePanelCopy copy = lang != null && !lang.isBlank()
+                        ? GovernancePanelCopy.of(lang)
+                        : GovernanceRefusals.currentCopy();
                 throw new OwnerFieldRefusal(
                         POLICY_NAME_EXISTS,
                         "/postName",
                         "already_exists",
-                        GovernancePanelCopy.of(lang).get("policy.error.nameExists"));
+                        copy.get("policy.error.nameExists"));
             }
 
             return postDao.saveOrUpdate(post);
@@ -194,7 +198,7 @@ public class PostSvcImpl implements PostSvc {
             String parent = parentId(post);
             SystemUtils.assertTrue(SystemUtils.ROOT_PARENT_ID.equals(parent) || byId.containsKey(parent),
                     "Invalid parent_id " + parent + " for policy " + post.getId() + ". Change parent_id to a policy in the snapshot.");
-            requireAcyclicParentChain(post, byId::get, checked);
+            requireAcyclicParentChain(post, byId::get, checked, false);
         });
         StoredConfigurationRows.forEach(policies, post -> {
             SysPost current = postDao.getById(post.getId());
@@ -226,11 +230,14 @@ public class PostSvcImpl implements PostSvc {
                 + ": " + post.getPostType() + ". Change post_type to a supported policy type.");
     }
 
-    private static void requireAcyclicParentChain(SysPost post, Function<String, SysPost> find, Set<String> checked) {
+    private static void requireAcyclicParentChain(SysPost post, Function<String, SysPost> find, Set<String> checked, boolean localized) {
         Set<String> path = new HashSet<>();
         for (SysPost node = post; node != null && !checked.contains(node.getId()); node = find.apply(parentId(node))) {
-            SystemUtils.assertTrue(path.add(node.getId()), "Policy " + post.getId() + " has a cycle at " + node.getId()
-                    + " in its parent chain. Change parent_id to break the cycle.");
+            if (!path.add(node.getId())) {
+                if (localized) throw GovernanceRefusals.policyParentCycle();
+                SystemUtils.assertTrue(false, "Policy " + post.getId() + " has a cycle at " + node.getId()
+                        + " in its parent chain. Change parent_id to break the cycle.");
+            }
             if (SystemUtils.ROOT_PARENT_ID.equals(parentId(node))) break;
         }
         checked.addAll(path);
@@ -270,15 +277,16 @@ public class PostSvcImpl implements PostSvc {
             if (oldPost != null && !oldPost.getDomainId().equals(domainId)) {
                 oldPost = null;
             }
-            SystemUtils.assertNotEmpty(oldPost, "Position not found!");
-            SystemUtils.assertTrue(!domainMemberPolicy.isReservedPolicy(domainId, id),
-                    "The domain member policy cannot be deleted");
+            if (oldPost == null) throw GovernanceRefusals.policyNotFound();
+            if (domainMemberPolicy.isReservedPolicy(domainId, id)) {
+                throw GovernanceRefusals.policyDomainMemberDeleteProtected();
+            }
 
             CSysPost cdt = new CSysPost();
             cdt.setParentIdEqual(id);
             cdt.setDomainIdEqual(domainId);
             List<SysPost> queryList = postDao.queryList(1, 1, cdt);
-            SystemUtils.assertIsEmpty(queryList, "岗位还存在子岗位,无法删除!");
+            if (!queryList.isEmpty()) throw GovernanceRefusals.policyHasChildren();
 
             permissionSvc.deleteDataPermissionByPost(id, domainId);
             rolePostDao.deleteByCdt(CSysRolePostRlt.builder().postIdEqual(id).build());

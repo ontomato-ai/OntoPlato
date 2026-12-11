@@ -28,6 +28,7 @@ import io.ontomato.dataengine.dao.sys.SysRoleDao;
 import io.ontomato.dataengine.dao.sys.SysRolePostRlt;
 import io.ontomato.dataengine.dao.sys.SysRoleUserRlt;
 import io.ontomato.dataengine.service.OwnerFieldRefusal;
+import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
 import io.ontomato.dataengine.service.authorization.PolicyTypes;
 import io.ontomato.dataengine.service.sys.PostSvc;
@@ -71,9 +72,9 @@ class RoleAndPolicyStoredValidationTest {
     @Test
     void ordinaryRoleSaveRejectsDuplicateNamePromotionAndLastAdminDemotion() {
         existingRoles(role("admin", "Administrator", 1), role("reader", "Reader", 0));
-        var duplicate = assertThrows(ServiceException.class,
+        var duplicate = assertThrows(OwnerRefusal.class,
                 () -> roles.saveOrUpdate(role("reader", "Administrator", 0)));
-        assertEquals("Role [Administrator] already exists!", duplicate.getMessage());
+        assertEquals("ROLE_NAME_EXISTS", duplicate.code());
         assertTrue(assertThrows(ServiceException.class, () -> roles.saveOrUpdate(role("reader", "Reader", 1)))
                 .getMessage().contains("Cannot change role reader to administrator"));
         assertTrue(assertThrows(ServiceException.class, () -> roles.saveOrUpdate(role("admin", "Administrator", 0)))
@@ -138,8 +139,8 @@ class RoleAndPolicyStoredValidationTest {
                 .getMessage().contains("Change post_type"));
         for (String parent : List.of("parent", "grandchild")) {
             var request = policy("parent", parent, PolicyTypes.MANAGEMENT);
-            String reason = assertThrows(ServiceException.class, () -> policies.saveOrUpdate(request)).getMessage();
-            assertTrue(reason.contains("Policy parent") && reason.contains("Change parent_id"));
+            var refusal = assertThrows(OwnerRefusal.class, () -> policies.saveOrUpdate(request));
+            assertEquals("POLICY_PARENT_CYCLE", refusal.code());
         }
         verify(postDao, never()).saveOrUpdate(any());
     }
@@ -263,7 +264,7 @@ class RoleAndPolicyStoredValidationTest {
         var refusal = assertThrows(OwnerFieldRefusal.class, () -> roles.restoreRoles(DOMAIN, List.of(admin, invalid)));
 
         assertEquals("/rows/1", rowField(refusal));
-        assertEquals("Role name cannot exceed 50 characters", refusal.getMessage());
+        assertEquals("Role name cannot exceed 50 characters.", refusal.getMessage());
         verifyNoInteractions(roleDao);
     }
 

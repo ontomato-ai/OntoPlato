@@ -478,8 +478,8 @@ export function useOperationRunner(options: {
         const answered = answer.response.kind === "dispatched" ? answer.response.outcome : undefined;
         if (answered?.kind === "success") {
           if (options.notifySuccess?.() !== false) panel.notify({ kind: "success", text: said(answered) });
-        } else if (answered?.kind === "refusal" && answered.code === "MANAGEMENT_FORBIDDEN" && !answered.errors?.length) {
-          // Route non-field management refusals (MANAGEMENT_FORBIDDEN) to the top-of-page platform message
+        } else if (answered?.kind === "refusal" && Boolean(answered.code) && !answered.errors?.length) {
+          // Route non-field coded owner refusals to the top-of-page platform message
           // instead of rendering an inline alert beside the button inside dialogs or toolbars.
           panel.notify({ kind: "error", text: said(answered) });
         } else {
