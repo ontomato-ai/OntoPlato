@@ -427,6 +427,9 @@ export function useOperationRunner(options: {
           ? await panel.instance.readOperation(operationId, { target: targetInfo.target, input }, agentContext?.agentRun, readOptions)
           : await panel.instance.readOperation(operationId, { target: targetInfo.target, input }, agentContext?.agentRun);
         read.value = result;
+        if (result.kind === "file" && options.notifySuccess?.() !== false) {
+          panel.notify({ kind: "success", text: options.t("platform.operationDownloaded", { name: result.name }) });
+        }
         options.onRead?.(operationName, result);
         return "executed";
       }

@@ -4,11 +4,12 @@
 # node_modules with the caller's uid/gid.
 #
 # Usage:
-#   scripts/ci-test.sh [all|lint|typecheck|node-tests-packages|node-tests-workbench-server|node-tests-platform-web|node-tests-web [shard]|script-tests|java-tests|cleanup]
+#   scripts/ci-test.sh [all|lint|typecheck|node-tests <phase> [shard]|script-tests|java-tests|cleanup]
 set -euo pipefail
 
 phase=${1:-all}
-shard=${2:-}
+subphase=${2:-}
+shard=${3:-}
 
 container_owner_label="io.ontomato.ci.test-job=${CI_JOB_ID:-}"
 if [ "$phase" = cleanup ]; then
@@ -19,7 +20,7 @@ if [ "$phase" = cleanup ]; then
 fi
 
 case "$phase" in
-  all | lint | typecheck | node-tests-packages | node-tests-workbench-server | node-tests-platform-web | node-tests-web | script-tests | java-tests) ;;
+  all | lint | typecheck | node-tests | script-tests | java-tests) ;;
   *)
     echo "Unknown ci-test phase: $phase" >&2
     exit 2
@@ -110,8 +111,9 @@ docker run --rm --label "$container_owner_label" \
   "$node_image" -c "$(declare -f time_phase)"'
     set -euo pipefail
     phase=$1
-    shard=$2
-    pnpm_version=$3
+    subphase=$2
+    shard=$3
+    pnpm_version=$4
     # /usr/local is not writable as non-root; install pnpm under HOME.
     prefix="$HOME/pnpm"
     time_phase pnpm-setup npm install --global --prefix "$prefix" "pnpm@$pnpm_version" >/dev/null
@@ -127,41 +129,11 @@ docker run --rm --label "$container_owner_label" \
     fi
     echo "CI_VITEST_WORKERS=$vitest_workers nproc=$(nproc)"
 
-    run_node_tests_packages() {
-      pnpm --filter @ontomato/skill-scripts build
-      pnpm --filter @ontomato/contracts test
-      pnpm --workspace-concurrency=1 -r \
-        --filter "!@ontomato/contracts" \
-        --filter "!@ontomato/apps-sdk" \
-        --filter "!@ontomato/workbench-server" \
-        --filter "!@ontomato/platform-web" \
-        --if-present run test --minWorkers=1 --maxWorkers="$vitest_workers"
-    }
-
-    run_node_tests_workbench_server() {
-      pnpm --filter @ontomato/skill-scripts build
-      pnpm --filter @ontomato/workbench-server run test --minWorkers=1 --maxWorkers="$vitest_workers"
-    }
-
-    run_node_tests_platform_web() {
-      pnpm --filter @ontomato/skill-scripts build
-      pnpm --filter @ontomato/platform-web run test --minWorkers=1 --maxWorkers="$vitest_workers"
-    }
-
-    run_node_tests_web() {
-      pnpm --filter @ontomato/skill-scripts build
-      local args=(--minWorkers=1 --maxWorkers="$vitest_workers")
-      if [ -n "$shard" ]; then
-        args=(--shard="$shard" "${args[@]}")
-      fi
-      pnpm --filter @ontomato/workbench run test:web "${args[@]}"
-    }
-
     case "$phase" in
       all)
         time_phase lint pnpm lint
         time_phase typecheck pnpm typecheck
-        time_phase node-tests pnpm test
+        time_phase node-tests node scripts/ci-node-tests.mjs all --workers="$vitest_workers"
         time_phase script-tests pnpm test:scripts
         ;;
       lint)
@@ -170,23 +142,16 @@ docker run --rm --label "$container_owner_label" \
       typecheck)
         time_phase typecheck pnpm typecheck
         ;;
-      node-tests-packages)
-        time_phase node-tests-packages run_node_tests_packages
-        ;;
-      node-tests-workbench-server)
-        time_phase node-tests-workbench-server run_node_tests_workbench_server
-        ;;
-      node-tests-platform-web)
-        time_phase node-tests-platform-web run_node_tests_platform_web
-        ;;
-      node-tests-web)
-        time_phase "node-tests-web${shard:+-$shard}" run_node_tests_web
+      node-tests)
+        test_phase=${subphase:-all}
+        label="node-tests-${test_phase}${shard:+-$shard}"
+        time_phase "$label" node scripts/ci-node-tests.mjs "$test_phase" ${shard:+"$shard"} --workers="$vitest_workers"
         ;;
       script-tests)
         time_phase script-tests pnpm test:scripts
         ;;
     esac
-  ' _ "$phase" "$shard" "$pnpm_version"
+  ' _ "$phase" "$subphase" "$shard" "$pnpm_version"
 
 if [ "$phase" = all ]; then
   time_phase java-tests bash scripts/ci-test-java.sh --label "$container_owner_label"

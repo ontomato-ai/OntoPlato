@@ -95,10 +95,9 @@ const ApplicationsCatalogPanel = {
       instance.state.set("copySource", null);
     }
 
-    function onCopied(saved, result) {
+    function onCopied(saved) {
       copyNameSeededFor.value = "";
       instance.state.set("copySource", null);
-      notify({ kind: "success", text: result?.message ?? t("notify.copied") });
       if (saved?.primaryKey) {
         void navigateToDetail(saved.primaryKey);
       }

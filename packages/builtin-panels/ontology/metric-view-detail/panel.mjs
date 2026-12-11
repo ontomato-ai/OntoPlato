@@ -202,7 +202,6 @@ await mountPanel({
 
     async function onSaved() {
       invalidateExplainState();
-      panel.notify({ kind: "success", text: t("metricViews.saved") });
       await nextTick();
       void navigateBack(CATALOG_PATH);
     }

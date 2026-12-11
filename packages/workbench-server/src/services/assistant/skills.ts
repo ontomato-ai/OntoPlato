@@ -71,9 +71,6 @@ export function collectSkillShortcuts(
         id,
         label: resolveLocalizedSkillText(shortcut.label, locale),
         prompt: resolveLocalizedSkillText(shortcut.prompt, locale),
-        ...(shortcut.promptWithLatestReport
-          ? { promptWithLatestReport: resolveLocalizedSkillText(shortcut.promptWithLatestReport, locale) }
-          : {}),
       });
     }
   }

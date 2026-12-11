@@ -205,7 +205,7 @@ public final class WorkflowPanelForm {
                 JSONObject.of("className", "", "statusOpen", new JSONArray()));
 
         return JSONArray.of(
-                field("name", "name", PanelFormFields.text(false, text("namePlaceholder"), NAME_MAX_LENGTH),
+                field("name", "name", PanelFormFields.text(false, text("namePlaceholder")),
                         nonemptyText(NAME_MAX_LENGTH), true, null, false),
                 field("description", multiline(2), optional(nullableType("string"))),
                 field("runContract", contract, optional(nullable(contractSchema(
@@ -245,7 +245,7 @@ public final class WorkflowPanelForm {
     }
 
     private JSONObject textField(String name, String label, int maxLength) {
-        return field(name, label, PanelFormFields.text(false, maxLength),
+        return field(name, label, PanelFormFields.text(false),
                 optional(nullableStringWithMax(maxLength)), false, null, false);
     }
 

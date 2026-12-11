@@ -495,14 +495,14 @@ describe("E3-A Category 2 Pack A built-in panels", () => {
     });
 
     await vi.waitFor(() => {
-      expect(root.querySelector("input.ops-turn-search")).not.toBeNull();
+      expect(root.querySelector(".ops-turn-search input")).not.toBeNull();
       expect(root.textContent).toContain("Existing turn question");
     });
 
     // Temporary buildTurn toolbar has been removed.
     expect(root.querySelector(".ops-turn-toolbar")).toBeNull();
 
-    const searchInput = root.querySelector<HTMLInputElement>("input.ops-turn-search")!;
+    const searchInput = root.querySelector<HTMLInputElement>(".ops-turn-search input")!;
 
     // 1. Existing Turn Key on Enter selects directly without triggering turnEvidence.build.
     searchInput.value = "turn.threadA.1";
