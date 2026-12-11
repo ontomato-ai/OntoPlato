@@ -113,7 +113,7 @@ function stubFetch() {
     const node = parsedUrl.pathname.endsWith("/wenshu/api/assistant/agents") ? { agents: [] }
       : parsedUrl.pathname.includes("/wenshu/api/assistant/sessions") ? { sessions: [], nextCursor: null }
       : url.endsWith("/wenshu/api/platform/home")
-        ? { favorites: favoriteApps.map((id) => ({ kind: "application", id })), dashboardIds: [], recentApplications: [], recentConversations: [] }
+        ? { favorites: favoriteApps.map((id) => ({ kind: "application", id })), dashboardIds: [], builtAppOrder: [], recentApplications: [], recentConversations: [] }
         : null;
     const body = node ?? (url.includes("/data-governance/sso-url") ? data : { success: true, data });
     return new Response(JSON.stringify(body), { status: statusFor(url), headers: { "Content-Type": "application/json" } });

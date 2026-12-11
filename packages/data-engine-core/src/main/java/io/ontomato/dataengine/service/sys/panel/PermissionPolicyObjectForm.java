@@ -992,7 +992,7 @@ public class PermissionPolicyObjectForm {
                 }
             }
             for (var use : application.entries()) {
-                if (use == null || nonBlank(use.id()) == null || use.isDetailEntry()) continue;
+                if (use == null || nonBlank(use.id()) == null || use.hasDetailOf()) continue;
                 String entryId = ApplicationEntryEvents.entryId(appId, use.id());
                 if (!seen.add(entryId)) continue;
                 String entryLabel = use.displayName(copy.locale());

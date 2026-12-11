@@ -80,13 +80,13 @@ public record ApplicationPanelUse(String id, String pageKey, String panelId, Str
         this(id, pageKey, panelId, path, defaultAgent, names, descriptions, inputs, groupKey, icon, kind, pageComposer, inMenu, null);
     }
 
-    public boolean isDetailEntry() {
+    public boolean hasDetailOf() {
         return detailOf != null && !detailOf.isBlank();
     }
 
     /** The use ID within this application whose ENTRY:ENTER grant governs access to this entry. */
     public String authorizationUseId() {
-        return isDetailEntry() ? detailOf : id;
+        return hasDetailOf() ? detailOf : id;
     }
 
     public boolean appearsInMenu() {

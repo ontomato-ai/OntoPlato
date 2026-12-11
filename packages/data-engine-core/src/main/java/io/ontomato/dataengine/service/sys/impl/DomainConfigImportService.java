@@ -642,6 +642,8 @@ public class DomainConfigImportService {
             try {
                 ids.put(member.id(), member.administrator() ? actor.getId()
                         : users.restoreDomainMember(member.loginCode(), member.userName(), actor.getDomainId()));
+            } catch (OwnerRefusal refusal) {
+                throw invalid("users row " + member.number() + ": " + refusal.getMessage());
             } catch (ServiceException refusal) {
                 if (refusal.getCause() != null) throw refusal;
                 throw invalid("users row " + member.number() + ": " + refusal.getMessage());

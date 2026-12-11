@@ -46,7 +46,7 @@ function workspaceResponse(request: Sent) {
   }
   if (request.path === "/api/data-query/platform/applications") return Response.json({ success: true, data: catalog });
   if (request.path === "/api/data-query/platform/applications/home") return Response.json({ success: true, data: home });
-  if (request.path === "/api/platform/home") return Response.json({ favorites: [], dashboardIds: [], recentApplications: [], recentConversations: [] });
+  if (request.path === "/api/platform/home") return Response.json({ favorites: [], dashboardIds: [], builtAppOrder: [], recentApplications: [], recentConversations: [] });
   if (request.path === "/api/platform/home/panel") return Response.json({ panel: null });
   if (request.path === `/api/product-panels/${panel.id}`) return panelAnswer(panel, request);
   if (request.path === `/api/product-panels/${panel.id}/snapshot`) return panelSnapshot(panel, {}, request);

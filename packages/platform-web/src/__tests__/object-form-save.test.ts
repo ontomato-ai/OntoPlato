@@ -67,7 +67,7 @@ function customerAction(
 const editTarget = { input: "target" };
 const updateCustomer = { operation: { kind: "Action", id: "update-customer" }, target: editTarget } as const;
 
-function openForm({ platform = false, auxiliary = false, campus, actions, createForm = description(""), renderFields = false, confirmLeaveUnsaved }: {
+function openForm({ platform = false, auxiliary = false, campus, actions, createForm = description(""), renderFields = false, disabled = false, confirmLeaveUnsaved }: {
   platform?: boolean;
   auxiliary?: boolean;
   campus?: ProjectionOperationParam;
@@ -77,6 +77,7 @@ function openForm({ platform = false, auxiliary = false, campus, actions, create
   };
   createForm?: PanelFormDescription;
   renderFields?: boolean;
+  disabled?: boolean;
   confirmLeaveUnsaved?: () => Promise<boolean>;
 } = {}) {
   const className = platform ? platformType : customerType;
@@ -159,7 +160,10 @@ function openForm({ platform = false, auxiliary = false, campus, actions, create
     data: { read, observe: () => () => {}, use: () => computed(() => ({ status: "awaiting" })), follow: () => {} },
   };
   const wrapper = mount(ObjectForm, {
-    props: { fixedFields: projection.config.fixedFields as InstanceType<typeof ObjectForm>["$props"]["fixedFields"] },
+    props: {
+      fixedFields: projection.config.fixedFields as InstanceType<typeof ObjectForm>["$props"]["fixedFields"],
+      disabled,
+    },
     slots: renderFields ? {} : { default: () => "Customer editor" },
     global: {
       plugins: [createI18n({ legacy: false, locale: "en", missingWarn: false, fallbackWarn: false })],
@@ -907,5 +911,105 @@ describe("ReferenceChoice refresh", () => {
     expect(form.values.value).toMatchObject({ name: "held", note: "unsaved" });
     wrapper.unmount();
     formWrapper.unmount();
+  });
+});
+
+describe("ObjectForm read-only and disabled guards", () => {
+  it("passes readOnly=true to FileBundleEditor when the form is disabled even if the field is editable, and ignores control edits", async () => {
+    const bundleForm: PanelFormDescription = {
+      revision: 1,
+      fields: [
+        {
+          path: "/name",
+          label: "Name",
+          valueSchema: { type: "string" },
+          required: true,
+          readOnly: false,
+          control: { kind: "text" },
+        },
+        {
+          path: "/files",
+          label: "Files",
+          valueSchema: { type: "array" },
+          required: false,
+          readOnly: false,
+          control: { kind: "code-files" },
+        },
+      ],
+      values: {
+        name: "demo_fn",
+        files: [{ path: "main.py", content: "print('hi')" }],
+      },
+      errors: [],
+      save: { method: "POST", path: "/save", bodySchema: {} },
+    };
+    const { wrapper, form } = openForm({ platform: true, createForm: bundleForm, renderFields: true, disabled: true });
+    await flushPromises();
+
+    const bundleEditor = wrapper.findComponent({ name: "FileBundleEditor" });
+    expect(bundleEditor.exists()).toBe(true);
+    expect(bundleEditor.props("disabled")).toBe(true);
+    expect(bundleEditor.props("readOnly")).toBe(true);
+    expect(wrapper.find('[data-file-action="add"]').exists()).toBe(false);
+
+    form.setFromControl!("/name", "mutated");
+    form.setFromControl!("/files", [{ path: "main.py", content: "mutated" }]);
+    await flushPromises();
+
+    expect(form.values.value).toEqual(bundleForm.values);
+    expect(form.dirty.value).toBe(false);
+    expect(wrapper.find(".sdk-owner-form-unsaved").exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("ignores control edits on allReadOnly edit forms so unsaved-changes indicators never appear", async () => {
+    const readOnlyForm: PanelFormDescription = {
+      revision: 1,
+      fields: [
+        {
+          path: "/name",
+          label: "Name",
+          valueSchema: { type: "string" },
+          required: true,
+          readOnly: true,
+          readOnlyReason: "Managed by system",
+          control: { kind: "text" },
+        },
+        {
+          path: "/files",
+          label: "Files",
+          valueSchema: { type: "array" },
+          required: false,
+          readOnly: true,
+          readOnlyReason: "Managed by system",
+          control: { kind: "code-files" },
+        },
+      ],
+      values: {
+        name: "system_fn",
+        files: [{ path: "main.py", content: "print('locked')" }],
+      },
+      errors: [],
+      save: { method: "POST", path: "/save", bodySchema: {} },
+    };
+    const { wrapper, state, selectedRead, form } = openForm({ platform: true, renderFields: true });
+    state.set("selected", objectRef(platformType, "fn-1"));
+    selectedRead.resolve(readOnlyForm);
+    await flushPromises();
+
+    const bundleEditor = wrapper.findComponent({ name: "FileBundleEditor" });
+    expect(bundleEditor.exists()).toBe(true);
+    expect(bundleEditor.props("disabled")).toBe(true);
+    expect(bundleEditor.props("readOnly")).toBe(true);
+
+    form.setFromControl!("/name", "attempted-edit");
+    form.setFromControl!("/files", [{ path: "main.py", content: "attempted-edit" }]);
+    await flushPromises();
+
+    expect(form.values.value).toEqual(readOnlyForm.values);
+    expect(form.dirty.value).toBe(false);
+    expect(wrapper.find(".sdk-owner-form-unsaved").exists()).toBe(false);
+    expect(wrapper.find(".sdk-owner-form-actions").exists()).toBe(false);
+    wrapper.unmount();
   });
 });

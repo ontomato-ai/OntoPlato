@@ -4213,7 +4213,7 @@ async function executeRowOperation(
     ) => {
       if (answer.decision === "cancel" || !answer.response) return undefined;
       const answered = answer.response.kind === "dispatched" ? answer.response.outcome : undefined;
-      if (answered?.kind === "refusal" && answered.code === "MANAGEMENT_FORBIDDEN" && !answered.errors?.length) {
+      if (answered?.kind === "refusal" && Boolean(answered.code) && !answered.errors?.length) {
         setRowOpState(rowIdKey, operationName, { running: false });
         panel.notify({ kind: "error", text: saidRowOp(answered) });
         emit("operation-done", operationName, answered, ref);

@@ -31,12 +31,17 @@ const unknownEntries = computed(() => unknownRows.value.map(([key, tier]) => ({
 })));
 
 function setAll(option: PanelFormOption) {
+  if (props.disabled || option.disabled || !availableRows.value.length) return;
   const updates = Object.fromEntries(availableRows.value.map(row => [row.key, option.value]));
   emit("change", { ...props.value, ...updates });
 }
 
 function setRow(key: string, index: number) {
-  emit("change", { ...props.value, [key]: props.control.options[index]!.value });
+  if (props.disabled) return;
+  const row = props.control.rows.find(item => item.key === key);
+  const option = props.control.options[index];
+  if (!row || row.disabled || !option || option.disabled) return;
+  emit("change", { ...props.value, [key]: option.value });
 }
 
 function selectedTier(key: string) {
@@ -46,6 +51,7 @@ function selectedTier(key: string) {
 }
 
 function removeUnknown(index: number) {
+  if (props.disabled) return;
   const [key] = unknownRows.value[index]!;
   const next = { ...props.value };
   delete next[key];
@@ -100,7 +106,7 @@ function removeUnknown(index: number) {
                   v-for="(option, index) in control.options"
                   :key="index"
                   :value="index"
-                  :disabled="option.disabled"
+                  :disabled="disabled || row.disabled || option.disabled"
                   :title="option.disabledReason ?? undefined"
                 >
                   {{ option.label }}
@@ -131,7 +137,7 @@ function removeUnknown(index: number) {
           @update:model-value="setRow(row.key, $event as number)"
         >
           <span v-for="(option, index) in control.options" :key="index" :title="option.disabledReason ?? undefined">
-            <el-radio :value="index" :disabled="option.disabled" :aria-description="option.disabledReason ?? undefined">
+            <el-radio :value="index" :disabled="disabled || row.disabled || option.disabled" :aria-description="option.disabledReason ?? undefined">
               {{ option.label }}
             </el-radio>
           </span>

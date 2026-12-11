@@ -59,6 +59,7 @@ watch(invalidText, (source) => {
 });
 
 function edit(source: string) {
+  if (props.disabled) return;
   text.value = source;
   if (!parses.value) return controls.set(props.path, source);
   let parsed: RuntimeJsonValue;

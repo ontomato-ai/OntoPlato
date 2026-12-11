@@ -82,13 +82,13 @@ public final class ApplicationEntryEvents {
     static Map<String, Roots> grantableRoots(String applicationId, List<ApplicationPanelUse> entries, String framePanelId) {
         var detailsByOwner = new LinkedHashMap<String, List<ApplicationPanelUse>>();
         for (var entry : entries) {
-            if (entry.isDetailEntry()) {
+            if (entry.hasDetailOf()) {
                 detailsByOwner.computeIfAbsent(entry.detailOf(), ignored -> new ArrayList<>()).add(entry);
             }
         }
         var result = new LinkedHashMap<String, Roots>();
         for (var entry : entries) {
-            if (entry.isDetailEntry()) continue;
+            if (entry.hasDetailOf()) continue;
             var group = new ArrayList<ApplicationPanelUse>();
             group.add(entry);
             group.addAll(detailsByOwner.getOrDefault(entry.id(), List.of()));

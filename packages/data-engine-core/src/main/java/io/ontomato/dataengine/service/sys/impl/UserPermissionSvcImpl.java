@@ -51,6 +51,7 @@ import io.ontomato.dataengine.service.sys.bean.OrganizationShareView;
 import io.ontomato.dataengine.service.sys.bean.EffectivePermissionView;
 import io.ontomato.dataengine.service.sys.bean.permission.FieldPermission;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
+import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
 import io.ontomato.dataengine.util.ApiKeyRequest;
 import io.ontomato.dataengine.util.SystemUtils;
 
@@ -108,7 +109,7 @@ public class UserPermissionSvcImpl implements UserPermissionSvc {
     @Override
     public EffectivePermissionView getEffectivePermissionView(String userId, String domainId) {
         AuthorizationContext context = authorizationContext(userId, domainId);
-        SystemUtils.assertTrue(Objects.equals(domainId, context.domainId()), "Viewing the permissions of users in other domains is forbidden!");
+        if (!Objects.equals(domainId, context.domainId())) throw GovernanceRefusals.userCrossDomainPermissionForbidden();
         DataPermissionResolution data = resolveDataPermissions(context);
         List<OrganizationRoleGrantView> grants = context.roles().organizationAuthorization().grants();
         Set<String> orgIds = new LinkedHashSet<>();
@@ -203,7 +204,7 @@ public class UserPermissionSvcImpl implements UserPermissionSvc {
     private AuthorizationContext authorizationContext(String userId, String domainId) {
         SystemUtils.assertParamNotEmpty(userId, "userId");
         var context = findAuthorizationContext(userId, domainId);
-        SystemUtils.assertNotEmpty(context, "User does not exist or does not belong to the current domain!");
+        if (context == null) throw GovernanceRefusals.memberNotInDomain();
         return context;
     }
 

@@ -28,7 +28,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock("../../platform-home/store", () => ({
   platformHomeStore: {
-    preferences: vi.fn(async () => ({ favorites: [...state.favorites], dashboardIds: [...state.dashboardIds] })),
+    preferences: vi.fn(async () => ({ favorites: [...state.favorites], dashboardIds: [...state.dashboardIds], builtAppOrder: [] })),
     saveFavorites: vi.fn(async (_owner, items: HomeItemRef[]) => { state.favorites = [...items]; }),
     saveDashboards: vi.fn(async (_owner, ids: string[]) => { state.dashboardIds = [...ids]; }),
     dashboardCards: vi.fn(async () => ({ ...state.dashboardCards })),

@@ -41,6 +41,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   selectApp: [id: string];
   "update:collapsed": [value: boolean];
+  reorderBuiltApps: [ids: string[]];
 }>();
 
 const BUILDERS_APP_FOLD_LIMIT = 5;
@@ -147,13 +148,135 @@ function selectApp(app: PlatformApp) {
   emit("selectApp", app.id);
 }
 
+/* ---- drag-and-drop reorder for built applications ---- */
+type DropPosition = "before" | "after";
+const draggingAppId = ref<string | null>(null);
+const dropTarget = ref<{ id: string; position: DropPosition } | null>(null);
+
+const allBuiltAppIds = computed(() =>
+  props.apps.filter((app) => (app.rail ?? "apps") === "builders" && Boolean(app.built)).map((app) => app.id),
+);
+const canReorderBuiltApps = computed(() => allBuiltAppIds.value.length > 1);
+const isDraggableBuiltApp = (sectionKey: PlatformRailSection, app: PlatformApp) =>
+  sectionKey === "builders" && Boolean(app.built) && canReorderBuiltApps.value;
+
+function reorderBuiltIds(
+  ids: readonly string[],
+  draggedId: string,
+  targetId: string,
+  position: DropPosition,
+): string[] | null {
+  const fromIndex = ids.indexOf(draggedId);
+  const toIndex = ids.indexOf(targetId);
+  if (fromIndex < 0 || toIndex < 0 || draggedId === targetId) return null;
+  const next = ids.filter((id) => id !== draggedId);
+  const anchorIndex = next.indexOf(targetId);
+  const insertIndex = position === "after" ? anchorIndex + 1 : anchorIndex;
+  next.splice(insertIndex, 0, draggedId);
+  if (next.every((id, index) => id === ids[index])) return null;
+  return next;
+}
+
+function resolveDropPosition(event: DragEvent, draggedId: string, targetId: string): DropPosition {
+  const targetEl = event.currentTarget as HTMLElement | null;
+  const rect = targetEl?.getBoundingClientRect();
+  if (rect && rect.height > 0) {
+    return event.clientY > rect.top + rect.height / 2 ? "after" : "before";
+  }
+  return allBuiltAppIds.value.indexOf(draggedId) < allBuiltAppIds.value.indexOf(targetId) ? "after" : "before";
+}
+
+function clearDragState() {
+  draggingAppId.value = null;
+  dropTarget.value = null;
+  if (!props.collapsed) return;
+  void nextTick(() => {
+    try {
+      if (!railRoot.value?.matches(":hover")) hovered.value = false;
+    } catch {
+      hovered.value = false;
+    }
+  });
+}
+
+function onBuiltDragStart(sectionKey: PlatformRailSection, app: PlatformApp, event: DragEvent) {
+  if (!isDraggableBuiltApp(sectionKey, app)) return;
+  const origin = event.target as HTMLElement | null;
+  if (origin?.closest(".rail-standalone")) {
+    event.preventDefault();
+    return;
+  }
+  draggingAppId.value = app.id;
+  dropTarget.value = null;
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", app.id);
+  }
+}
+
+function onBuiltDragOver(sectionKey: PlatformRailSection, app: PlatformApp, event: DragEvent) {
+  if (!isDraggableBuiltApp(sectionKey, app)) return;
+  const draggedId = draggingAppId.value;
+  if (!draggedId || draggedId === app.id) {
+    dropTarget.value = null;
+    return;
+  }
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+  const position = resolveDropPosition(event, draggedId, app.id);
+  dropTarget.value = reorderBuiltIds(allBuiltAppIds.value, draggedId, app.id, position)
+    ? { id: app.id, position }
+    : null;
+}
+
+function onBuiltDragLeave(sectionKey: PlatformRailSection, app: PlatformApp, event: DragEvent) {
+  if (!isDraggableBuiltApp(sectionKey, app)) return;
+  const currentTarget = event.currentTarget as HTMLElement | null;
+  const relatedTarget = event.relatedTarget as Node | null;
+  if (currentTarget && relatedTarget && currentTarget.contains(relatedTarget)) return;
+  if (dropTarget.value?.id === app.id) dropTarget.value = null;
+}
+
+function commitBuiltDrop(targetId: string, position: DropPosition) {
+  const draggedId = draggingAppId.value;
+  if (!draggedId) return;
+  const nextOrder = reorderBuiltIds(allBuiltAppIds.value, draggedId, targetId, position);
+  clearDragState();
+  if (nextOrder) emit("reorderBuiltApps", nextOrder);
+}
+
+function onBuiltDrop(sectionKey: PlatformRailSection, app: PlatformApp, event: DragEvent) {
+  if (!isDraggableBuiltApp(sectionKey, app)) return;
+  const draggedId = draggingAppId.value;
+  if (!draggedId) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const position =
+    dropTarget.value?.id === app.id
+      ? dropTarget.value.position
+      : resolveDropPosition(event, draggedId, app.id);
+  commitBuiltDrop(app.id, position);
+}
+
+function onSectionDragOver(sectionKey: PlatformRailSection, event: DragEvent) {
+  if (sectionKey !== "builders" || !draggingAppId.value || !dropTarget.value) return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+}
+
+function onSectionDrop(sectionKey: PlatformRailSection, event: DragEvent) {
+  if (sectionKey !== "builders" || !draggingAppId.value || !dropTarget.value) return;
+  event.preventDefault();
+  commitBuiltDrop(dropTarget.value.id, dropTarget.value.position);
+}
+
 /* ---- hover expand & account menu ---- */
 const railRoot = ref<HTMLElement | null>(null);
 const hovered = ref(false);
 const menuOpen = ref(false);
 const menuRoot = ref<HTMLElement | null>(null);
 
-const visuallyExpanded = computed(() => !props.collapsed || hovered.value || menuOpen.value);
+const visuallyExpanded = computed(() => !props.collapsed || hovered.value || menuOpen.value || draggingAppId.value !== null);
 const floating = computed(() => props.collapsed && visuallyExpanded.value);
 
 function onRailEnter() {
@@ -248,8 +371,29 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
       </div>
       <template v-for="(section, index) in scrolling" :key="section.key">
         <div v-if="index > 0" class="rail-divider" aria-hidden="true" />
-        <ul class="rail-section" :data-section="section.key">
-          <li v-for="app in section.apps" :key="app.id">
+        <ul
+          class="rail-section"
+          :data-section="section.key"
+          @dragover="onSectionDragOver(section.key, $event)"
+          @drop="onSectionDrop(section.key, $event)"
+        >
+          <li
+            v-for="app in section.apps"
+            :key="app.id"
+            :data-app-id="app.id"
+            :draggable="isDraggableBuiltApp(section.key, app)"
+            :class="{
+              'rail-built-draggable': isDraggableBuiltApp(section.key, app),
+              'is-dragging': draggingAppId === app.id,
+              'drop-before': dropTarget?.id === app.id && dropTarget.position === 'before',
+              'drop-after': dropTarget?.id === app.id && dropTarget.position === 'after',
+            }"
+            @dragstart="onBuiltDragStart(section.key, app, $event)"
+            @dragover="onBuiltDragOver(section.key, app, $event)"
+            @dragleave="onBuiltDragLeave(section.key, app, $event)"
+            @drop="onBuiltDrop(section.key, app, $event)"
+            @dragend="clearDragState"
+          >
             <a
               v-if="app.href"
               class="rail-row external"
@@ -323,6 +467,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
                 <a
                   class="rail-standalone"
                   :href="app.standaloneHref"
+                  draggable="false"
                   target="_blank"
                   rel="noopener noreferrer"
                   :aria-label="standaloneAriaLabel(app)"
@@ -624,7 +769,29 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
 }
 .rail-section > li,
 .rail-foot > li {
+  position: relative;
   min-width: 0;
+}
+.rail-built-draggable.is-dragging {
+  opacity: 0.45;
+}
+.rail-built-draggable.drop-before::before,
+.rail-built-draggable.drop-after::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  height: 2px;
+  border-radius: var(--radius-full);
+  background: var(--brand-link);
+  pointer-events: none;
+  z-index: 2;
+}
+.rail-built-draggable.drop-before::before {
+  top: -2px;
+}
+.rail-built-draggable.drop-after::after {
+  bottom: -2px;
 }
 /* Management stays above the account and has the same separator as the other application groups. */
 .rail-foot {

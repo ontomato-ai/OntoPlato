@@ -27,7 +27,6 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.ontomato.dataengine.core.bean.Page;
-import io.ontomato.dataengine.core.exception.ServiceException;
 import io.ontomato.dataengine.core.utils.UserEncryptUtil;
 import io.ontomato.dataengine.dao.sys.CSysDomainMembership;
 import io.ontomato.dataengine.dao.sys.CSysRole;
@@ -394,19 +393,7 @@ public class UserGovernancePanelSvc {
         toSave.setRoles(roles);
         toSave.setPermissionAttributes(parsePermissionAttributesMap(merged.get("permissionAttributes")));
 
-        String savedId;
-        try {
-            savedId = transactions.execute(status -> userSvc.saveOrUpdate(toSave));
-        } catch (ServiceException e) {
-            if (e.getMessage() != null && e.getMessage().contains("Account already exists")) {
-                String msg = copy.get("user.error.loginCodeExists");
-                throw new GovernancePanelRefusal(
-                        "USER_INVALID_INPUT",
-                        msg,
-                        List.of(fieldError("/loginCode", "already_exists", msg)));
-            }
-            throw e;
-        }
+        String savedId = transactions.execute(status -> userSvc.saveOrUpdate(toSave));
         // The roles the user joined or left: their member counts and members change with the save.
         return JSONObject.of("id", savedId, "changedRoleIds",
                 changedIds(stringList(baseValues.get("roleIds")), roles.stream().map(SysRole::getId).toList()));

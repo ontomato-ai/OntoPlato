@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { SquarePen, Files, Share2, Search, Network, Tags, ListChecks, MessageSquare, X } from "lucide-vue-next";
+import { SquarePen, Files, Share2, Search, Network, Tags, ShieldCheck, MessageSquare, X } from "lucide-vue-next";
 import { useEpistemeText } from "./text";
 import { useKnowledgeLabels } from "./knowledge-links";
 const props = defineProps<{
@@ -11,9 +11,8 @@ const props = defineProps<{
   selectedRecord?: string;
   historyError?: string;
   busy: boolean;
-  taskCount: number;
 }>();
-const emit = defineEmits<{ navigate: [view: string]; space: [id: string]; new: []; history: [id: string]; retry: []; close: []; tasks: [] }>();
+const emit = defineEmits<{ navigate: [view: string]; space: [id: string]; new: []; history: [id: string]; retry: []; close: [] }>();
 const t = useEpistemeText(), { text } = useKnowledgeLabels();
 const entries = computed(() => [
   { id: "documents", icon: Files, label: t("documents") },
@@ -31,7 +30,7 @@ const entries = computed(() => [
       <nav :aria-label="text('知识工作区', 'Knowledge workspace')"><p class="nav-label">{{ text('工作区', 'Workspace') }}</p><button v-for="entry in entries" :key="entry.id" :class="{ selected: active === entry.id }" :aria-current="active === entry.id ? 'page' : undefined" @click="emit('navigate', entry.id)"><component :is="entry.icon" :size="16" /><span>{{ entry.label }}</span></button></nav>
       <nav class="knowledge-history" :aria-label="t('qaRecords')"><p class="nav-label">{{ t('qaRecords') }}</p><button v-for="item in props.history.slice(0, 12)" :key="item.id" :class="{ selected: selectedRecord === item.id }" :title="item.question" @click="emit('history', item.id)"><MessageSquare :size="14" /><span>{{ item.question }}</span></button><p v-if="historyError" class="history-note" role="status">{{ historyError }} <button class="retry-history" @click="emit('retry')">{{ text('重试', 'Retry') }}</button></p><p v-else-if="!history.length" class="history-note">{{ text('你的问题会出现在这里', 'Your questions will appear here') }}</p></nav>
     </div>
-    <nav class="knowledge-nav-bottom" :aria-label="text('知识维护', 'Knowledge maintenance')"><button @click="emit('tasks')"><ListChecks :size="16" /><span>{{ t('processingTasks') }}</span><small v-if="taskCount" class="task-count">{{ taskCount }}</small></button><button :class="{ selected: active === 'terms' }" @click="emit('navigate', 'terms')"><Tags :size="16" /><span>{{ t('terms') }}</span></button><button :class="{ selected: active === 'governance' }" @click="emit('navigate', 'governance')"><ListChecks :size="16" /><span>{{ t('governance') }}</span></button></nav>
+    <nav class="knowledge-nav-bottom" :aria-label="text('知识维护', 'Knowledge maintenance')"><button :class="{ selected: active === 'terms' }" @click="emit('navigate', 'terms')"><Tags :size="16" /><span>{{ t('terms') }}</span></button><button :class="{ selected: active === 'governance' }" @click="emit('navigate', 'governance')"><ShieldCheck :size="16" /><span>{{ t('governance') }}</span></button></nav>
   </aside>
 </template>
 <style scoped>
@@ -62,7 +61,6 @@ nav > button.selected { background: var(--shell-panel-selected, var(--el-fill-co
 .knowledge-history { padding-top: var(--spacing-md); }
 .history-note { margin: var(--spacing-sm); color: var(--el-text-color-secondary); font-size: var(--text-xs); line-height: var(--leading-base); }
 .retry-history { padding: 0; border: 0; background: transparent; color: var(--el-color-primary); cursor: pointer; font: inherit; }
-.task-count { margin-inline-start: auto; color: var(--el-color-primary); font-variant-numeric: tabular-nums; }
 .knowledge-nav-bottom { flex-shrink: 0; margin-top: var(--spacing-md); padding-top: var(--spacing-md); border-top: 1px solid var(--el-border-color); }
 button:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: -2px; }
 button:disabled { opacity: .5; cursor: not-allowed; }

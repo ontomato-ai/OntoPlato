@@ -279,7 +279,7 @@ public class ApplicationCatalog {
             var appId = app.getString("id");
             var entries = actualEntries(app, pageKeys);
             boolean maintain = subject.canEdit(app);
-            return entries.stream().filter(entry -> !entry.isDetailEntry())
+            return entries.stream().filter(entry -> !entry.hasDetailOf())
                     .filter(entry -> maintain || subject.decision(appId, entry.authorizationUseId()).allowed())
                     .map(entry -> visibleEntry(appId, entry));
         }).toList();
@@ -317,7 +317,7 @@ public class ApplicationCatalog {
             references.put("defaultAgentIds", uses.stream().map(ApplicationPanelUse::defaultAgent)
                 .filter(agent -> agent != null && "id".equals(agent.kind())).map(DefaultAgentTarget::id).distinct().toList());
             var entries = maintain ? actualEntries(app, pageKeys).stream()
-                .filter(entry -> !entry.isDetailEntry()).map(entry -> visibleEntry(id, entry)).toList()
+                .filter(entry -> !entry.hasDetailOf()).map(entry -> visibleEntry(id, entry)).toList()
                 : List.<VisibleEntry>of();
             candidates.add(new ProductGraphCandidate(id, maintain, references, entries));
         }
@@ -784,7 +784,7 @@ public class ApplicationCatalog {
     private JSONObject domainWideEntriesSummary(JSONObject app, ApplicationSubject subject, boolean maintain,
             BuiltinPageKeys pageKeys, Set<String> domainOpenEntries, Locale locale) {
         var appId = app.getString("id");
-        var all = actualEntries(app, pageKeys).stream().filter(entry -> !entry.isDetailEntry()).toList();
+        var all = actualEntries(app, pageKeys).stream().filter(entry -> !entry.hasDetailOf()).toList();
         int openCount = 0;
         var visibleEntries = new ArrayList<JSONObject>();
         for (var entry : all) {
@@ -1173,7 +1173,7 @@ public class ApplicationCatalog {
         return entriesInDomain(domainId).stream().flatMap(application -> {
             var appId = application.application().getString("id");
             return application.entries().stream()
-                .filter(ApplicationPanelUse::isDetailEntry)
+                .filter(ApplicationPanelUse::hasDetailOf)
                 .map(entry -> ApplicationEntryEvents.entryId(appId, entry.id()));
         }).collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
@@ -1643,7 +1643,7 @@ public class ApplicationCatalog {
         return entriesInDomain(domainId).stream().flatMap(application -> {
             var appId = application.application().getString("id");
             return application.entries().stream()
-                .filter(entry -> !entry.isDetailEntry())
+                .filter(entry -> !entry.hasDetailOf())
                 .map(entry -> ApplicationEntryEvents.entryId(appId, entry.id()));
         }).filter(entryIds::contains).collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
@@ -1932,7 +1932,7 @@ public class ApplicationCatalog {
             var old = current.orElse(null);
             if (old == null && (supplied == null || body.initialOpenEntryIds() == null)) throw bad("New applications require metadata and initialOpenEntryIds");
             var useIds = new HashSet<>(uses.stream().map(ApplicationPanelUse::id).toList());
-            var grantableUseIds = new HashSet<>(uses.stream().filter(use -> !use.isDetailEntry()).map(ApplicationPanelUse::id).toList());
+            var grantableUseIds = new HashSet<>(uses.stream().filter(use -> !use.hasDetailOf()).map(ApplicationPanelUse::id).toList());
             if (old == null && !grantableUseIds.containsAll(body.initialOpenEntryIds()))
                 throw bad("initialOpenEntryIds must identify grantable (non-detail) entries");
             if (uses.stream().anyMatch(use -> use.groupKey() != null))
@@ -1985,7 +1985,7 @@ public class ApplicationCatalog {
     void retireDetailEntryGrants(String domainId, String applicationId, List<ApplicationPanelUse> uses) {
         if (uses == null || uses.isEmpty()) return;
         var detailKeys = uses.stream()
-            .filter(ApplicationPanelUse::isDetailEntry)
+            .filter(ApplicationPanelUse::hasDetailOf)
             .map(use -> ApplicationEntryEvents.entryId(applicationId, use.id()))
             .collect(java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new));
         if (!detailKeys.isEmpty()) {
