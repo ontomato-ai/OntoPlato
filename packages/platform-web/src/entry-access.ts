@@ -18,10 +18,6 @@ function claimVerifiedEntry(path: string): ApplicationOpenResponse | null {
   return current && current.path === panelUsePath(path) ? current.entry : null;
 }
 
-export function hasOntologyServiceEntry(): boolean {
-  return useApplicationCatalog().applications.value.some(app => app.ownerService === "data-engine");
-}
-
 export function installCatalogueEntryGuard(router: Router, access = catalogueEntryAccess()) {
   router.beforeEach(async (to, from) => {
     const path = to.meta.entryPath;
