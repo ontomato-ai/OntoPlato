@@ -143,8 +143,8 @@ function stubOwnerHttp(overrides: Partial<Record<string, () => Response>> = {}) 
     if (path === "/authorization/policies/graph-facts") {
       return new Response(JSON.stringify({
         policyGrants: [
-          { policyId: "pol-1", targetKind: "ACTION", targetKey: "act-1", verb: "EXECUTE", scope: { kind: "all" } },
-          { policyId: "pol-2", targetKind: "ACTION", targetKey: "act-1", verb: "EXECUTE", scope: { kind: "all" } },
+          { policyId: "pol-1", targetKind: "ACTION", targetKey: "act-1", verb: "EXECUTE", scope: { kind: "all" }, levelLabel: "Execute" },
+          { policyId: "pol-2", targetKind: "ACTION", targetKey: "act-1", verb: "EXECUTE", scope: { kind: "all" }, levelLabel: "Execute" },
         ],
         rolePolicies: [],
         domainPolicyId: "default",

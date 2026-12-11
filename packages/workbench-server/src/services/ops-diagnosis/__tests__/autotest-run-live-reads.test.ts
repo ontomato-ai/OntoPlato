@@ -1,15 +1,18 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as panelCheck from "@ontomato/contracts/panel-check";
 import { panelFormDescriptionSchema, panelLogEntrySchema, panelRecordSchema } from "@ontomato/contracts/panel-projection";
 import {
+  AUTOTEST_CASE_SET,
   AUTOTEST_RUN,
   EXECUTE_DSL_QUERY,
   START_AUTOTEST_RUN,
   STOP_AUTOTEST_RUN,
 } from "@ontomato/contracts/platform-object-types";
+import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import type { RunMeta } from "@ontomato/contracts/autotest";
 import type {
   ActiveRunProgressSnapshot,
@@ -465,10 +468,15 @@ describe("AutotestRun live panel reads, operations, and ops-test-run panel", () 
       { values: { mode: "caseset", caseSetId: "cs-run", concurrency: 2, rounds: 1, caseTimeoutSeconds: 600 } },
       "intent-start-1",
     );
-    expect(started.kind).toBe("success");
-    if (started.kind === "success") {
-      expect(started.created).toEqual({ objectType: AUTOTEST_RUN, primaryKey: "run-created-1" });
-    }
+    const startedIdentity = { objectType: AUTOTEST_RUN, primaryKey: "run-created-1" };
+    expect(started).toMatchObject({
+      kind: "success",
+      created: startedIdentity,
+    });
+    if (started.kind !== "success") throw new Error("Expected a started run");
+    expect(started.data).toEqual({ runId: "run-created-1", status: "running" });
+    expect(started.affected).toEqual({ objectTypes: [AUTOTEST_RUN], objects: [startedIdentity] });
+    expect(mocks.assertManagement).not.toHaveBeenCalledWith(workbenchManagement.opsCaseSetsImport, expect.anything(), expect.anything());
     expect(mocks.startRun).toHaveBeenCalledWith(expect.objectContaining({
       domainId: DOMAIN,
       caseSetId: "cs-run",
@@ -476,6 +484,17 @@ describe("AutotestRun live panel reads, operations, and ops-test-run panel", () 
       rounds: 1,
       caseTimeoutMs: 600_000,
     }));
+
+    mocks.startRun.mockResolvedValueOnce(makeRunMeta({ runId: "run-created-temp" }));
+    const temporary = await startOp.execute(makeHost(), { kind: "draft" } as never, {
+      values: { mode: "temporary", question: "Count the fixture rows", repeatCount: 2, concurrency: 2, rounds: 1, caseTimeoutSeconds: 600 },
+    }, "intent-start-temp");
+    const temporaryIdentity = { objectType: AUTOTEST_RUN, primaryKey: "run-created-temp" };
+    expect(temporary).toMatchObject({ kind: "success", created: temporaryIdentity });
+    if (temporary.kind !== "success") throw new Error("Expected a started temporary run");
+    expect(temporary.data).toEqual({ runId: "run-created-temp", status: "running" });
+    expect(temporary.affected).toEqual({ objectTypes: [AUTOTEST_RUN, AUTOTEST_CASE_SET], objects: [temporaryIdentity] });
+    expect(mocks.assertManagement).toHaveBeenCalledWith(workbenchManagement.opsCaseSetsImport, expect.anything(), expect.anything());
 
     // While running: Start unavailable, Stop available for active run
     mocks.activeRun = makeRunMeta({ runId: "run-created-1", status: "running" });
@@ -527,7 +546,7 @@ describe("AutotestRun live panel reads, operations, and ops-test-run panel", () 
     );
     expect(draftReadOperationIds).toContain(EXECUTE_DSL_QUERY);
 
-    const dir = path.resolve(repoRoot, "packages/platform-admin/resources/builtin-panels/ops-test-run");
+    const dir = builtinPanelDir("ops-test-run");
     await checkBuiltinPanelSource(dir, { ...panelCheck, draftReadOperationIds });
 
     const mod = fs.readFileSync(path.resolve(dir, "panel.mjs"), "utf8");

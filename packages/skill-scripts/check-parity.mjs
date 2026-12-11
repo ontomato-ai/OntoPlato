@@ -51,10 +51,12 @@ export const EXPECTED_MANIFEST_SKILLS = new Set([
   "ontoplato-ops-diagnosis",
   "ontoplato-page-operator",
   "ontoplato-query",
+  "ontoplato-report",
 ]);
 
 export const VALID_CALLBACKS = new Set([
   "retrieval",
+  "retrieval-session",
   "knowledge-submit",
   "governance",
   "page-control",
@@ -62,6 +64,7 @@ export const VALID_CALLBACKS = new Set([
 ]);
 
 export const VALID_SELECTION_SCOPES = new Set(["all", "system-only"]);
+export const REQUIRED_SHORTCUT_LOCALES = ["en", "zh-CN", "zh-TW", "ja", "de", "fr", "it", "ar"];
 
 export const RUNTIME_ONLY_ARTIFACTS = new Set([
   "ontoplato-report/scripts/render.cjs",
@@ -163,7 +166,7 @@ function validateOntoplatoJson(filePath, skillId, errors) {
     return;
   }
   for (const key of Object.keys(parsed)) {
-    if (key !== "callbacks" && key !== "selectionScope") {
+    if (key !== "callbacks" && key !== "selectionScope" && key !== "shortcuts") {
       errors.push(`${path.relative(REPO_ROOT, filePath)}: unknown key "${key}"`);
     }
   }
@@ -187,6 +190,52 @@ function validateOntoplatoJson(filePath, skillId, errors) {
       errors.push(
         `${path.relative(REPO_ROOT, filePath)}: invalid selectionScope "${parsed.selectionScope}"`,
       );
+    }
+  }
+  if (parsed.shortcuts !== undefined) {
+    if (!Array.isArray(parsed.shortcuts)) {
+      errors.push(`${path.relative(REPO_ROOT, filePath)}: shortcuts must be an array`);
+    } else {
+      const seenIds = new Set();
+      for (const shortcut of parsed.shortcuts) {
+        if (!shortcut || typeof shortcut !== "object" || Array.isArray(shortcut)) {
+          errors.push(`${path.relative(REPO_ROOT, filePath)}: each shortcut must be a JSON object`);
+          continue;
+        }
+        for (const key of Object.keys(shortcut)) {
+          if (key !== "id" && key !== "label" && key !== "prompt" && key !== "promptWithLatestReport") {
+            errors.push(`${path.relative(REPO_ROOT, filePath)}: unknown shortcut key "${key}"`);
+          }
+        }
+        if (typeof shortcut.id !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(shortcut.id)) {
+          errors.push(`${path.relative(REPO_ROOT, filePath)}: invalid shortcut id "${shortcut.id}"`);
+        } else if (seenIds.has(shortcut.id)) {
+          errors.push(`${path.relative(REPO_ROOT, filePath)}: duplicate shortcut id "${shortcut.id}"`);
+        } else {
+          seenIds.add(shortcut.id);
+        }
+        for (const field of ["label", "prompt", "promptWithLatestReport"]) {
+          const map = shortcut[field];
+          if (field === "promptWithLatestReport" && map === undefined) continue;
+          if (!map || typeof map !== "object" || Array.isArray(map)) {
+            errors.push(`${path.relative(REPO_ROOT, filePath)}: shortcut "${shortcut.id}" ${field} must be a locale object`);
+            continue;
+          }
+          for (const locale of Object.keys(map)) {
+            if (!REQUIRED_SHORTCUT_LOCALES.includes(locale)) {
+              errors.push(`${path.relative(REPO_ROOT, filePath)}: shortcut "${shortcut.id}" ${field} has unsupported locale "${locale}"`);
+            }
+          }
+          for (const locale of REQUIRED_SHORTCUT_LOCALES) {
+            const value = map[locale];
+            if (typeof value !== "string" || !value.trim()) {
+              errors.push(`${path.relative(REPO_ROOT, filePath)}: shortcut "${shortcut.id}" ${field} missing locale "${locale}"`);
+            } else if (field === "promptWithLatestReport" && !value.includes("{{latestReportPath}}")) {
+              errors.push(`${path.relative(REPO_ROOT, filePath)}: shortcut "${shortcut.id}" promptWithLatestReport["${locale}"] must include "{{latestReportPath}}"`);
+            }
+          }
+        }
+      }
     }
   }
   if (!EXPECTED_MANIFEST_SKILLS.has(skillId)) {

@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.service.impl;
 
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Asset;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
@@ -31,8 +33,10 @@ import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.FunctionForm;
 import io.ontomato.dataengine.service.FunctionService;
 import io.ontomato.dataengine.service.LangService;
+import io.ontomato.dataengine.service.MetricViewForm;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.OwnerFieldRefusal;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.ontomato.dataengine.service.PanelFormFields;
 import jakarta.annotation.PostConstruct;
@@ -53,6 +57,8 @@ public class FunctionServiceImpl implements FunctionService {
   @Autowired private AdminService adminService;
 
   @Autowired private LangService langService;
+
+  @Autowired private CoreAssetProductReferences productReferences;
 
   @Autowired private FunctionDao functionDao;
   @Autowired private CapabilityDefinitions definitions;
@@ -84,7 +90,7 @@ public class FunctionServiceImpl implements FunctionService {
 							if (!Function.ORIGIN_SYSTEM.equals(function.getOrigin())) {
 								if (!functionIds.contains(function.getId())) {
 									if (now - function.getModifyTimestamp() > timeoutTimeRange) {
-										functionDao.delete(function.getId());
+										deleteExpiredUnreferencedFunction(function);
 									}
 								}
 							}
@@ -117,7 +123,7 @@ public class FunctionServiceImpl implements FunctionService {
 							if (!Function.ORIGIN_SYSTEM.equals(function.getOrigin())) {
 								if (!functionIds.contains(function.getId())) {
 									if (now - function.getModifyTimestamp() > timeoutTimeRange) {
-										functionDao.delete(function.getId());
+										deleteExpiredUnreferencedFunction(function);
 									}
 								}
 							}
@@ -132,6 +138,15 @@ public class FunctionServiceImpl implements FunctionService {
 			}
     	}).start();
     }
+
+  void deleteExpiredUnreferencedFunction(Function function) {
+    if (productReferences.isReferenced(function.getDomainId(), Asset.FUNCTION, function.getId())) {
+      log.info("Skipping cleanup of Function {} in domain {} because products reference it",
+          function.getId(), function.getDomainId());
+      return;
+    }
+    functionDao.delete(function.getId());
+  }
 
   @Override
     public Function save(Function function, String explanationRef, String lang, Selection publication) {
@@ -365,6 +380,8 @@ public class FunctionServiceImpl implements FunctionService {
             definitions.require(definitions.current(), access(function, Verb.EDIT));
         OwnerRefusal refusal = deletionRefusal(function, lang);
 		if (refusal != null) throw refusal;
+		String productRefusal = productReferences.refusal(definitions.current(), Asset.FUNCTION, id, lang, false);
+		if (productRefusal != null) throw new OwnerRefusal("FUNCTION_REFERENCED", productRefusal);
 		functionDao.delete(id);
 	}
 
@@ -479,7 +496,24 @@ public class FunctionServiceImpl implements FunctionService {
       readOnlyReason = langService.get(lang, "PanelForm.readOnly.product");
     else if (function.getId() != null)
       readOnlyReason = referenceReason(function.getId(), lang);
+    boolean isRead = Function.OPERATION_READ.equals(values.getString("operation"));
+    boolean published = existing && function.isPublished();
+    AuthorizationPolicies.FirstPublicationOptions publicationOptions =
+        isRead && !published && firstPublication != null
+            ? firstPublication.firstPublicationOptions(subject, GovernancePanelCopy.of(lang))
+            : null;
+    if (request.get("changedField") == null && values.containsKey("publicationAccess") && publicationOptions != null) {
+      var pubErrors = MetricViewForm.validatePublicationAccess(
+          values.get("publicationAccess"), publicationOptions, lang, langService).errors();
+      if (!pubErrors.isEmpty()) {
+        var combined = new java.util.ArrayList<>(errors);
+        combined.addAll(pubErrors);
+        errors = List.copyOf(combined);
+      }
+    }
     String operationReadOnlyReason = langService.get(lang, "PanelForm.readOnly.operation");
-    return FunctionForm.describe(values, errors, existing, readOnlyReason, operationReadOnlyReason, lang, langService);
+    return FunctionForm.describe(
+        values, errors, existing, published, readOnlyReason, operationReadOnlyReason,
+        publicationOptions, lang, langService);
   }
 }

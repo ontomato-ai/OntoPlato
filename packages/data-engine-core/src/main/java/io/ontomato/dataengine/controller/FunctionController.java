@@ -1,25 +1,34 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Asset;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Selection;
+import io.ontomato.dataengine.service.MetricViewForm;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Create;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import static io.ontomato.dataengine.service.authorization.CapabilityDefinitions.access;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
+import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.Declaration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.i18n.LocaleContextHolder;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -58,6 +67,10 @@ import lombok.extern.slf4j.Slf4j;
 @RestController
 @Owned
 public class FunctionController {
+
+	public static List<Declaration> panelOperationDeclarations() {
+		return FunctionPanelOperations.declarations();
+	}
 	
 	@Autowired
 	private FunctionService functionService;
@@ -67,8 +80,13 @@ public class FunctionController {
 
     @Autowired private CapabilityDefinitions definitions;
 
+    @Autowired private AuthorizationPolicies authorizationPolicies;
+
 	@Autowired
 	private LangService langService;
+
+	@Autowired
+	private CoreAssetProductReferences productReferences;
 
 	@Autowired
 	private ObjectMapper objectMapper;
@@ -114,7 +132,16 @@ public class FunctionController {
 		JSONObject ret = new JSONObject();
 		try {
 			User user = SystemUtils.getCurUser();
-			Selection publication = objectMapper.convertValue(param.get("publicationAccess"), Selection.class);
+			Object rawPublication = param.get("publicationAccess");
+			boolean explicitPublish = Boolean.TRUE.equals(param.getBoolean("publish"));
+			Selection publication = null;
+			if (rawPublication != null) {
+				var options = authorizationPolicies.firstPublicationOptions(definitions.current(), GovernancePanelCopy.of(lang));
+				publication = MetricViewForm.validatePublicationAccess(rawPublication, options, lang, langService).requireSelection();
+			} else if (explicitPublish) {
+				var options = authorizationPolicies.firstPublicationOptions(definitions.current(), GovernancePanelCopy.of(lang));
+				publication = new Selection(options.defaultKind(), null);
+			}
 			String explanationRef = param.getString("explanationRef");
 			JSONObject values = submittedValues(param, user.getDomainId(), lang);
             Function function = Function.fromInput(values);
@@ -136,6 +163,50 @@ public class FunctionController {
 			ret.put("message", e.getMessage());
 		}
 		return ret;
+	}
+
+	@PostMapping(FunctionPanelOperations.PATH + "/save")
+	public ResponseEntity<JSONObject> savePanelFunction(
+			@RequestHeader(ControllerConst.LANG_HEADER_KEY) String lang,
+			@RequestBody FunctionPanelOperations.SaveCall call) {
+		var locale = Locale.forLanguageTag(lang);
+		var target = call.target();
+		var input = call.input();
+		if (target == null || input == null || input.values() == null) {
+			throw FunctionPanelOperations.invalidInput(locale, "saveInputRequired");
+		}
+		String id = target.draft() ? null : target.selectedId(List.of(FunctionPanelOperations.TYPE), locale);
+		if (input.values().containsKey("id") && (id == null || !id.equals(input.values().get("id")))) {
+			return ResponseEntity.badRequest().body(FunctionPanelOperations.idMismatch(target.draft(), locale));
+		}
+		return ResponseEntity.ok(save(lang, FunctionPanelOperations.saveBody(input, id, locale)));
+	}
+
+	@PostMapping(FunctionPanelOperations.PATH + "/explain-draft")
+	public ResponseEntity<JSONObject> explainPanelFunctionDraft(
+			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, defaultValue = "en") String lang,
+			@RequestBody FunctionPanelOperations.ExplainCall call) {
+		var locale = Locale.forLanguageTag(lang);
+		if (call.input() == null || call.input().draft() == null || call.input().parameters() == null) {
+			return ResponseEntity.badRequest().body(
+					FunctionPanelOperations.explainError("INVALID_REQUEST", locale, "draftInputRequired"));
+		}
+		try {
+			var body = FunctionPanelOperations.explainBody(call, locale);
+			if (body == null) return ResponseEntity.badRequest().body(
+					FunctionPanelOperations.explainError("FUNCTION_FILES_REQUIRED", locale, "filesRequired"));
+			var response = explainDraft(lang, body);
+			if (!response.getBooleanValue("success")) {
+				return ResponseEntity.unprocessableEntity().body(FunctionPanelOperations.explainRefusal(response, locale));
+			}
+			response.put("data", JSONObject.of("kind", "json", "value", response.get("data")));
+			return ResponseEntity.ok(response);
+		} catch (ResponseStatusException error) {
+			if (error.getStatusCode().value() == 403) throw error;
+			// The original panel client preserves the status of an unsuccessful owner request.
+			return ResponseEntity.status(error.getStatusCode()).body(FunctionPanelOperations.explainError(
+					"OWNER_UNAVAILABLE", locale, "explainOwnerUnavailable"));
+		}
 	}
 
 	@PostMapping("/function/explainDraft")
@@ -288,6 +359,29 @@ public class FunctionController {
 		return ret;
 	}
 	
+	@PostMapping(FunctionPanelOperations.DELETE_IMPACT_PATH)
+	public JSONObject inspectPanelDelete(@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, defaultValue = "en") String lang,
+			@RequestBody CoreAssetDeleteImpact.Selection request) {
+		var ids = request.ids(FunctionPanelOperations.TYPE);
+		var subject = definitions.current();
+		var objects = new ArrayList<JSONObject>();
+		for (String id : ids) {
+			Function function = functionService.queryById(id);
+			if (function == null || !subject.identity().domainId().equals(function.getDomainId()))
+				return JSONObject.of("success", false, "code", "FUNCTION_NOT_FOUND",
+						"message", langService.get(lang, "Function.notFound"));
+			if (!Function.OPERATION_PRODUCT.equals(function.getOperation()))
+				definitions.require(subject, access(function, Verb.EDIT));
+			objects.add(CoreAssetDeleteImpact.object(FunctionPanelOperations.TYPE, id, function.getName()));
+		}
+		var references = productReferences.find(subject, Asset.FUNCTION, ids);
+		var impact = references.present()
+				? CoreAssetDeleteImpact.referenced(FunctionPanelOperations.deleteImpactText(lang, true),
+						objects, references, productReferences, lang)
+				: CoreAssetDeleteImpact.impact(FunctionPanelOperations.deleteImpactText(lang, false), objects);
+		return JSONObject.of("success", true, "data", impact);
+	}
+
 	@PostMapping("/function/delete")
     @ResponseBody
     public JSONObject delete(@RequestHeader(ControllerConst.LANG_HEADER_KEY) String lang, @RequestBody JSONObject param) {
@@ -418,11 +512,6 @@ public class FunctionController {
 	@Bean
 	WorkbenchPanelRead functionPanelForm() {
 		return WorkbenchPanelRead.form("platform:Function", false, functionService::form);
-	}
-
-	@Bean
-	WorkbenchPanelRead functionPanelCreateForm() {
-		return WorkbenchPanelRead.form("platform:Function", true, functionService::form);
 	}
 
 	@Bean

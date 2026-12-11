@@ -124,7 +124,7 @@ async function operationForm(
     ? agentInVisibilityRange(diagnosis, access.agentUse, owner.domainId)
     : await agentAllowed(diagnosis, "USE", credentials)));
   const fields: FormField[] = [operationField(zh, autotestRefusal?.message ?? null,
-    canInspect ? null : zh ? "无权使用运维诊断智能体" : "Operations diagnosis use permission required", defaultOperation)];
+    canInspect ? null : zh ? "无权使用质量诊断智能体" : "Quality diagnosis use permission required", defaultOperation)];
   if (operation === "inspection") fields.push(instruction(zh ? "指令" : "Instruction"));
   else fields.push(caseSetField(owner.domainId, zh, input.values.caseSetId));
   const values = input.changedField === "operation" ? { operation } : { ...input.values, operation };
@@ -174,14 +174,14 @@ export const operationsScheduleApplication: ScheduleApplication = {
     return withScheduledUserActivity(context.owner.userId, async () => {
       if (input.content.operation === "autotest") return startBatch(input, context);
       const diagnosis = await assistantStore.opsDiagnosis(context.owner.domainId);
-      if (!diagnosis?.enabled) throw new HttpError(404, "Operations diagnosis unavailable", "NOT_FOUND");
+      if (!diagnosis?.enabled) throw new HttpError(404, "Quality diagnosis unavailable", "NOT_FOUND");
       const sessionId = scheduledSessionId(input.runId);
       await assistantService.create(sessionId, context.owner, { agentId: diagnosis.id }, context.credentials, "scheduled");
       await assistantService.send(sessionId, input.runId, { message: input.content.instruction }, context.owner, context.credentials, "background");
       return {
         ...emptyExecution(),
         handle: { sessionId, agentId: diagnosis.id },
-        resultLink: { appId: "operations", path: `/ops/diagnosis?frame.sessionId=${sessionId}` },
+        resultLink: { appId: "operations", path: `/ops/diagnosis?sessionId=${sessionId}` },
       };
     });
   },
@@ -191,7 +191,7 @@ export const operationsScheduleApplication: ScheduleApplication = {
       if (input.handle?.batchId !== undefined || loadRunMeta(batchId)) return batchState(input);
     }
     const sessionId = typeof input.handle?.sessionId === "string" ? input.handle.sessionId : scheduledSessionId(input.runId);
-    const diagnosisPath = `/ops/diagnosis?frame.sessionId=${sessionId}`;
+    const diagnosisPath = `/ops/diagnosis?sessionId=${sessionId}`;
     return scheduledConversationStatus(assistantService, input.owner, sessionId, input.runId, "operations", diagnosisPath);
   },
 };

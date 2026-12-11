@@ -5,6 +5,7 @@ import { agentObjectDecisions } from "../../__tests__/fixtures/agent-object-deci
 import { mockApplicationEntry } from "../../__tests__/fixtures/application-entry";
 import { vuePanelContent } from "../../__tests__/fixtures/vue-panel";
 import { randomUUID } from "node:crypto";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -26,14 +27,13 @@ import { platformScheduleFormSchema, platformTaskListSchema, platformTaskRunSche
 import examples from "../../../../contracts/examples/platform-schedules.json";
 import { writeBundledAppSdkFixture } from "../../__tests__/fixtures/bundled-app-sdk";
 import { mountEntryDependencyOwner } from "../../__tests__/fixtures/entry-dependency-owner";
+import { createFakeJavaProductStorage } from "../../__tests__/fixtures/java-product-storage";
 import { overrideContentPaths } from "../../content/layout";
 import { workbenchApplications } from "../../services/applications/builtins";
 import { ensureDomainComponentsSchema } from "../../infrastructure/postgres-migrations/20261122-domain-components/schema";
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
 import { mountCurrentProductDecisions, productGrantCheck } from "../../__tests__/fixtures/product-grant-check";
 import { ensureAssistantSchema } from "../../infrastructure/postgres-migrations/20261028-assistant/schema";
-import { ensureAgentExecutionSchema } from "../../infrastructure/postgres-migrations/20261117-agent-execution/schema";
-import { ensureAssistantDefaultPromptSchema } from "../../infrastructure/postgres-migrations/20261105-assistant-default-prompts/schema";
 import { HttpError } from "../../utils/errors";
 
 const state = vi.hoisted(() => ({ pool: undefined as pg.Pool | undefined, schema: "", base: "", allowAgentEdits: true, allowAgentCreation: true }));
@@ -67,6 +67,7 @@ let server: Server;
 let contentRoot: string;
 let cataloguePath: string;
 const resourceIds = new Set<string>();
+const fakeStorage = createFakeJavaProductStorage();
 const projectionId = "projection-pilot-summary";
 const panelId = "panel-schedules-pilot";
 const graphPanelId = "panel-ontology-pilot";
@@ -231,7 +232,23 @@ const pilotOwnerRead: PanelFixtureRead = async (call, owner, viewer) => {
       expect(parameters.validation).toBeUndefined();
       expect(parameters.modelSelection).toEqual({ modelId: null });
       const { canSetExecutionUser } = await owner.get("/platform/agent-execution/options");
-      return { canSetExecutionUser, modelChoices: await modelChoices() };
+      return {
+        canSetExecutionUser,
+        modelChoices: await modelChoices(),
+        firstPublicationOptions: {
+          defaultKind: "self",
+          fieldLabel: "首次发布可见范围",
+          fieldHelp: "仅在首次发布时生效。",
+          policyFieldLabel: "权限策略",
+          noPoliciesHelp: "当前域没有可用策略。",
+          canSelectPolicy: false,
+          options: [
+            { kind: "self", label: "仅自己", description: null, disabled: false, disabledReason: null },
+            { kind: "domain", label: "本域全员", description: null, disabled: false, disabledReason: null },
+          ],
+          policies: [],
+        },
+      };
     }
     if (name === "record" || name === "deleteAvailability" || name === "form") {
       const requests = ["VIEW", "EDIT"].map(verb => ({
@@ -291,6 +308,7 @@ const pilotOwnerRead: PanelFixtureRead = async (call, owner, viewer) => {
       return { code, codeHash, explanationVersion, codeSegments };
     }
     if (type === ACTION && name === "query") return ownerData(await owner.post("/action/queryList", {}));
+    if (type === ACTION && name === "setStatusInputDescription") return ownerData(await owner.post("/fixture/action/setStatusInputDescription", parameters));
     if (name === "form" || name === "createForm") return ownerData(await owner.post(`/${root}/${type === ACTION ? "definitionForm" : "form"}`, {
       target: name === "createForm" ? { kind: "draft" } : { kind: "object", objectType: type, primaryKey: key },
       changedField: parameters.changedField ?? null, values: parameters.values,
@@ -341,12 +359,33 @@ beforeAll(async () => {
   await ensureProductPanelsSchema(state.pool);
   await ensureDomainComponentsSchema(state.pool);
   await ensureAssistantSchema(state.pool);
-  await ensureAssistantDefaultPromptSchema(state.pool);
-  await ensureAgentExecutionSchema(state.pool);
-  await state.pool.query(
-    `INSERT INTO "${state.schema}".assistant_agents (id,domain_id,kind,name,description,system_prompt,enabled)
-     VALUES ($1,'pilot','custom','Inventory analyst','Inventory summary','Read inventory',false)`, [agentId],
-  );
+  fakeStorage.clear();
+  fakeStorage.seed({
+    domainId: "pilot",
+    kind: "AGENT",
+    id: agentId,
+    ownerId: null,
+    name: "Inventory analyst",
+    status: "DISABLED",
+    definition: {
+      kind: "custom",
+      name: "Inventory analyst",
+      description: "Inventory summary",
+      icon: null,
+      enabled: false,
+      systemPrompt: "Read inventory",
+      engine: "pi",
+      modelSelection: { modelId: null },
+      skills: [],
+      classNames: [],
+      enabledMcpServiceIds: [],
+      delegationTargets: null,
+      sortOrder: 0,
+      applicationId: "agents",
+      executionUserId: null,
+      modelReferenceMigrated: true,
+    },
+  });
   contentRoot = await mkdtemp(path.join(os.tmpdir(), "panel-pilot-"));
   cataloguePath = await writeBundledAppSdkFixture(contentRoot);
   const skillsFixture = path.join(contentRoot, "skills");
@@ -374,6 +413,10 @@ beforeAll(async () => {
   await ensurePanelOperationsSchema(state.pool);
   const app = express();
   app.use(express.json());
+  fakeStorage.mount(app, {
+    token: "fixture-service",
+    onUpsert: (_req, { record }) => { resourceIds.add(record.id); },
+  });
   mountEntryDependencyOwner(app, { token: "fixture-service", entries: domain => domain === "pilot"
     ? [
       { entryId: "app-schedules/pilot", roots: { panelIds: [panelId], agentIds: [] } },
@@ -385,7 +428,6 @@ beforeAll(async () => {
     allow: ({ verb, ownerFacts }, caller) => caller === "pilot-reader" &&
       (ownerFacts.ownerId === "reader" || (verb === "USE" && ownerFacts.ownerId === null)),
   });
-  app.post("/authorization/objects/product-access", (_req, res) => res.json({ shared: false, grants: [] }));
   app.post("/product-governance/register", (req, res) => {
     expect(req.header("X-Ontomato-Query-Service-Token")).toBe("fixture-service");
     resourceIds.add(req.body.id);
@@ -417,7 +459,6 @@ beforeAll(async () => {
       return [verb, { fixed: false, authorId: null, objectIds: allowsAgentVerb(verb) ? [agentId] : [], all: false }];
     })) });
   });
-  app.post("/authorization/objects/agent-access", (_req, res) => res.json({ shared: false, grants: [] }));
   app.post("/product-governance/service-authentication", (_req, res) => res.json({ grants: [] }));
   const allowed = (id: string, verb: string, token?: string) => {
     expect(token).toBe("pilot-reader");
@@ -627,6 +668,15 @@ beforeAll(async () => {
       } });
     });
   }
+  app.post("/fixture/action/setStatusInputDescription", (req, res) => {
+    expect(req.header("tk")).toBe("pilot-reader");
+    expect(req.header("Accept-Language")).toBe("zh-CN");
+    expect(req.body).toEqual({});
+    res.json({ success: true, data: { inputSchema: { type: "object", properties: {
+      status: { type: "string", title: actionStatusTitle, enum: actionStatusOptions.map(option => option.value),
+        oneOf: actionStatusOptions.map(option => ({ const: option.value, title: option.label })) },
+    }, required: ["status"], additionalProperties: false } } });
+  });
   // The action owner's deletion rule: a system action cannot be deleted.
   app.post("/fixture/action/deleteRefusal", (req, res) => {
     expect(req.header("tk")).toBe("pilot-reader");
@@ -730,18 +780,14 @@ beforeAll(async () => {
     expect([task.id, null]).toContain(req.body.taskId);
     res.json({ ...taskForm, values: req.body.values, submittable: true });
   });
-  app.post("/platform/triggers", (req, res) => {
+  app.post("/platform/triggers/panel-operation/create", (req, res) => {
     expect(req.header("tk")).toBe("pilot-reader");
     expect(req.header("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/);
-    expect(req.body).toMatchObject({
-      title: "New scheduled task",
-      content: {
-        source: { kind: "schedule" },
-        activation: { kind: "application", id: task.appId, formRevision: task.formRevision, values: task.content },
-      },
-    });
+    expect(req.body).toEqual({ target: { kind: "draft" }, input: { values: {
+      ...task.content, task: { title: "New scheduled task", appId: task.appId, timeZone: task.timeZone },
+    } } });
     ownerWrites.push("create");
-    res.status(201).json({ ...task, id: createdTaskId, title: req.body.title });
+    res.status(201).json({ kind: "success", data: { ...task, id: createdTaskId, title: req.body.input.values.task.title } });
   });
   app.get("/platform/triggers/:taskId/runs", (req, res) => {
     expect(req.header("tk")).toBe("pilot-reader");
@@ -755,39 +801,37 @@ beforeAll(async () => {
     expect(req.params.runId).toBe(taskRun.id);
     res.json(taskRun);
   });
-  app.put("/platform/triggers/:taskId/enabled", (req, res) => {
+  app.post("/platform/triggers/panel-operation/enabled", (req, res) => {
     expect(req.header("tk")).toBe("pilot-reader");
-    expect(req.params.taskId).toBe(createdTaskId);
-    expect(req.body).toEqual({ enabled: false, revision: task.revision });
+    expect(req.body).toEqual({ target: { ...taskType, primaryKey: createdTaskId }, input: { enabled: false, revision: task.revision } });
     ownerWrites.push("setEnabled");
-    res.json({ ...task, id: createdTaskId, enabled: false, nextRunAt: null, revision: task.revision + 1 });
+    res.json({ kind: "success", data: { ...task, id: createdTaskId, enabled: false, nextRunAt: null, revision: task.revision + 1 } });
   });
-  app.delete("/platform/triggers/:taskId", (req, res) => {
+  app.post("/platform/triggers/panel-operation/delete", (req, res) => {
     expect(req.header("tk")).toBe("pilot-reader");
-    expect(req.params.taskId).toBe(task.id);
-    expect(req.header("If-Match")).toBe(`"${task.revision}"`);
+    expect(req.body).toEqual({ target: { ...taskType, primaryKey: task.id }, input: { revision: task.revision } });
     ownerWrites.push("delete");
-    res.sendStatus(204);
+    res.json({ kind: "success", data: { id: task.id } });
   });
-  app.put("/platform/triggers/:taskId", (req, res) => {
+  app.post("/platform/triggers/panel-operation/save", (req, res) => {
     expect(req.header("tk")).toBe("pilot-reader");
-    expect(req.params.taskId).toBe(task.id);
-    if (req.body.revision !== task.revision) {
-      res.status(409).json({ correlationId: "pilot-conflict", error: { code: "REVISION_CONFLICT", message: "The task changed; reload before editing" } });
+    expect(req.body.target).toEqual({ ...taskType, primaryKey: task.id });
+    if (req.body.input.revision !== task.revision) {
+      res.status(409).json({ kind: "refusal", code: "REVISION_CONFLICT", message: "任务已变更，请重新加载后再编辑。" });
       return;
     }
-    expect(req.body.content).toEqual({
-      source: { kind: "schedule" },
-      activation: { kind: "application", id: task.appId, formRevision: task.formRevision, values: task.content },
+    expect(req.body.input).toEqual({
+      values: { ...task.content, unsubmitted: "" }, revision: task.revision, submittedFields: ["/instruction"],
     });
     ownerWrites.push("save");
-    res.json({ ...task, revision: task.revision + 1 });
+    res.json({ kind: "success", data: { ...task, revision: task.revision + 1 } });
   });
-  app.post("/platform/triggers/:taskId/runs", (req, res) => {
+  app.post("/platform/triggers/panel-operation/run-now", (req, res) => {
     expect(req.header("tk")).toBe("pilot-reader");
-    expect(req.params.taskId).toBe(task.id);
+    expect(req.header("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/);
+    expect(req.body).toEqual({ target: { ...taskType, primaryKey: task.id }, input: {} });
     ownerWrites.push("runNow");
-    res.json(taskRun);
+    res.status(202).json({ kind: "success", data: taskRun, message: "已开始运行。" });
   });
   const authenticate: express.RequestHandler = (req, _res, next) => {
     Object.assign(req, { domainId: "pilot", userId: "reader", userName: "Pilot Reader", token: "pilot-reader", locale: req.header("Accept-Language") });
@@ -833,8 +877,8 @@ it("registers the packaged schedules panel at startup with the owner form and cr
   const { registerBuiltinProducts } = await import("../../services/product-panels/builtin-products");
   const bundle = await mkdtemp(path.join(os.tmpdir(), "schedules-panel-bundle-"));
   try {
-    const material = fileURLToPath(new URL("../../../../platform-schedules/resources/builtin-panels/schedules", import.meta.url));
-    const runDetail = fileURLToPath(new URL("../../../../platform-schedules/resources/builtin-panels/scheduled-task-run-detail", import.meta.url));
+    const material = builtinPanelDir("schedules");
+    const runDetail = builtinPanelDir("scheduled-task-run-detail");
     await symlink(material, path.join(bundle, "schedules"));
     await symlink(runDetail, path.join(bundle, "scheduled-task-run-detail"));
     await writeFile(path.join(bundle, "index.json"), JSON.stringify(["schedules", "scheduled-task-run-detail"]));
@@ -1310,16 +1354,19 @@ it("reads agent settings and reference options with the panel viewer", async () 
   expect(await ready("summary", "record", { agent })).toMatchObject({
     ...disabled, fieldLabels: { description: "描述", enabled: "启用", category: "类别", applicationName: "所属应用" },
   });
-  const setEnabled = (enabled: boolean) => state.pool!.query(
-    `UPDATE "${state.schema}".assistant_agents SET enabled=$2 WHERE id=$1`, [agentId, enabled],
-  );
-  await setEnabled(true);
+  const setEnabled = (enabled: boolean) => {
+    fakeStorage.updateRaw("pilot", "AGENT", agentId, current => ({
+      status: enabled ? "ACTIVE" : "DISABLED",
+      definition: { ...current.definition!, enabled },
+    }));
+  };
+  setEnabled(true);
   try {
     const enabled = { ...disabled, fields: { ...disabled.fields, enabled: "启用", enabledValue: true }, tones: { enabled: "success" } };
     expect(await ready("agents", "rows")).toContainEqual(expect.objectContaining(enabled));
     expect(await ready("summary", "record", { agent })).toMatchObject(enabled);
   } finally {
-    await setEnabled(false);
+    setEnabled(false);
   }
   const form = panelFormDescriptionSchema.parse(await ready("definition", "form", { agent }));
   const createForm = panelFormDescriptionSchema.parse(await ready("definition", "createForm"));
@@ -1331,7 +1378,7 @@ it("reads agent settings and reference options with the panel viewer", async () 
   expect(form.values).toMatchObject({ name: "Inventory analyst", enabled: false, skills: [] });
   expect(form.fields.find(field => field.path === "/executionUserId")?.readOnly).toBe(true);
   expect(panelFormDescriptionSchema.parse(await ready("definition", "createForm")).values).toMatchObject({
-    name: "", enabled: true, modelSelection: { modelId: null }, skills: [], publicationAccess: { kind: "private" },
+    name: "", enabled: true, modelSelection: { modelId: null }, skills: [], publicationAccess: { kind: "self" },
   });
   // The empty choice, following the domain's default model, comes first (原页面对照《智能体设置》, f3468a825).
   for (const answer of [form, createForm]) {
@@ -1380,12 +1427,10 @@ it("reads agent settings and reference options with the panel viewer", async () 
   expect(await dispatched.json()).toMatchObject({
     kind: "dispatched", outcome: { kind: "success", data: { name: "Renamed analyst", description: "Inventory summary" } },
   });
-  const { rows } = await state.pool!.query(
-    `SELECT name, description, enabled, system_prompt, skills FROM "${state.schema}".assistant_agents WHERE id=$1`, [agentId],
-  );
-  expect(rows).toEqual([{
-    name: "Renamed analyst", description: "Inventory summary", enabled: false, system_prompt: "Read inventory", skills: [],
-  }]);
+  const storedAgent = fakeStorage.get("pilot", "AGENT", agentId);
+  expect(storedAgent?.definition).toMatchObject({
+    name: "Renamed analyst", description: "Inventory summary", enabled: false, systemPrompt: "Read inventory", skills: [],
+  });
 
   state.allowAgentCreation = false;
   expect(await read("definition", "createForm")).toEqual({ status: "forbidden", reason: expect.stringMatching(/\S/u) });
@@ -1449,7 +1494,6 @@ it("reads the metric and function catalogues, a definition and its forms with th
         source: selected(definition.id), read: "form",
         params: { values: { literal: { name: "Draft" } }, changedField: { literal: "/name" } },
       } } },
-      create: { componentId: "@ontomato/sdk:ObjectForm", data: { form: { source: { type }, read: "createForm", params: {} } } },
     });
     expect(await read("list", "rows")).toMatchObject({
       status: "ready", value: { rows: [{ primaryKey: definition.id, label: definition.name }], total: 1 },
@@ -1461,7 +1505,6 @@ it("reads the metric and function catalogues, a definition and its forms with th
     });
     expect(await read("missing", "record")).toEqual({ status: "error", message: "Definition not found" });
     expect(await read("definition", "form")).toMatchObject({ status: "ready", value: { values: { name: "Draft" }, errors: [] } });
-    expect(await read("create", "form")).toMatchObject({ status: "ready", value: { values: { name: "" } } });
   }
 });
 
@@ -1571,11 +1614,6 @@ it("dispatches the action catalog's reads and both operation descriptions", asyn
         values: { literal: { name: "Draft review" } }, changedField: { literal: "/name" },
       } },
     } },
-    create: { componentId: "@ontomato/sdk:ObjectForm", data: {
-      createForm: { source: { type: { kind: "PlatformObjectType", id: action.className } }, read: "createForm", params: {
-        values: { literal: { name: "New review" } }, changedField: { literal: null },
-      } },
-    } },
     explained: { componentId: "@ontomato/sdk:PanelData", data: {
       definition: { source: selected, read: "definition", params: {} },
       explanation: { source: selected, read: "explanation", params: {} },
@@ -1589,9 +1627,6 @@ it("dispatches the action catalog's reads and both operation descriptions", asyn
   expect(await read("list", "rows")).toMatchObject({ status: "ready", value: [{ primaryKey: "review", label: "Review" }] });
   expect(await read("summary", "record")).toMatchObject({ status: "ready", value: { fields: { status: "Published" } } });
   expect(await read("definition", "form")).toMatchObject({ status: "ready", value: { values: { name: "Draft review" }, errors: [] } });
-  expect(await read("create", "createForm")).toMatchObject({
-    status: "ready", value: { values: { name: "New review" } },
-  });
   expect(await read("explained", "definition")).toMatchObject({
     status: "ready", value: { source: "DERIVED", effects: [{ kind: "UPDATE_OBJECT", kindLabel: "更新对象" }], affects: ["Order"] },
   });
@@ -1639,7 +1674,6 @@ it("describes the metric trials by the owner's names and takes their draft from 
       componentId: "@ontomato/sdk:ObjectForm", inputs: { target: metric },
       data: {
         form: { source: { object: { input: "target" } }, read: "form", params: {} },
-        createForm: { source: { type: { kind: "PlatformObjectType", id: METRIC_VIEW } }, read: "createForm", params: {} },
       },
     },
     trials: {

@@ -3,11 +3,11 @@ import { effectScope, nextTick, type ComputedRef } from "vue";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import { BUSINESS_KNOWLEDGE } from "@ontomato/contracts/platform-object-types";
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
-import { createDirectPanelInstance, type MemberDataState } from "../../../../../packages/apps-sdk/src/panel/direct";
-import { slotInputValues } from "../../../../../packages/apps-sdk/src/panel/ports";
-import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
+import { createDirectPanelInstance, type MemberDataState } from "@ontomato/panel-runtime/core/direct";
+import { slotInputValues } from "@ontomato/panel-runtime/core/ports";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
 import { noOperations } from "./panel-frame";
-import type { PanelMemberReadRequest } from "../../../../../packages/apps-sdk/src/panel/direct";
+import type { PanelMemberReadRequest } from "@ontomato/panel-runtime/core/direct";
 
 /*
  * A member's parameters, as its component sets them through one interface (big main's rule, 2026-11-20): a read's

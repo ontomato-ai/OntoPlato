@@ -10,7 +10,7 @@ import {
   panelAddressState,
   type ProductPanelReadRequest,
 } from "@ontomato/contracts/panel-host";
-import { DELETE_FUNCTION, EXPLAIN_FUNCTION_DRAFT, FUNCTION, RE_EXPLAIN_FUNCTION, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
+import { CHANGE_OBJECT_PERMISSION, DELETE_FUNCTION, EXPLAIN_FUNCTION_DRAFT, FUNCTION, PERMISSION_POLICY, RE_EXPLAIN_FUNCTION, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import { provideUnsavedChanges } from "@ontomato/platform-shell";
@@ -18,12 +18,12 @@ import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import { DETAIL_SELECTIONS, detailSelectionGuard } from "../../../../../packages/platform-web/src/detail-selection";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import catalogSource from "../../../../../packages/ontology-manager/resources/builtin-panels/functions/panel.json";
-import catalogHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/functions/panel.html?raw";
-import catalogModule from "../../../../../packages/ontology-manager/resources/builtin-panels/functions/panel.mjs?raw";
-import detailSource from "../../../../../packages/ontology-manager/resources/builtin-panels/function-detail/panel.json";
-import detailHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/function-detail/panel.html?raw";
-import detailModule from "../../../../../packages/ontology-manager/resources/builtin-panels/function-detail/panel.mjs?raw";
+import catalogSource from "../../../../../packages/builtin-panels/ontology/functions/panel.json";
+import catalogHtml from "../../../../../packages/builtin-panels/ontology/functions/panel.html?raw";
+import catalogModule from "../../../../../packages/builtin-panels/ontology/functions/panel.mjs?raw";
+import detailSource from "../../../../../packages/builtin-panels/ontology/function-detail/panel.json";
+import detailHtml from "../../../../../packages/builtin-panels/ontology/function-detail/panel.html?raw";
+import detailModule from "../../../../../packages/builtin-panels/ontology/function-detail/panel.mjs?raw";
 import {
   humanIntents,
   installPlatform,
@@ -93,6 +93,20 @@ const functionTypeEntry = platformTypeTableEntrySchema.parse({
   ],
 });
 
+const permissionPolicyTypeEntry = platformTypeTableEntrySchema.parse({
+  ...platformObjectTypes[PERMISSION_POLICY],
+  operations: [
+    {
+      id: CHANGE_OBJECT_PERMISSION,
+      kind: "action",
+      effect: "write",
+      batch: false,
+      inputSchema: { type: "object" },
+      target: { source: "none" },
+    },
+  ],
+});
+
 const catalogue = components.map((component) =>
   appsSdkComponentCatalogEntrySchema.parse({
     ...component,
@@ -117,7 +131,7 @@ function buildBuiltinPanel(
       if (!("component" in definition)) throw new Error(`Expected an authored projection for ${memberName}`);
       const { projection, placement } = expandPanelAuthoringMember(memberName, definition, {
         state: manifest.state,
-        typeTable: { objectTypes: { [FUNCTION]: functionTypeEntry } },
+        typeTable: { objectTypes: { [FUNCTION]: functionTypeEntry, [PERMISSION_POLICY]: permissionPolicyTypeEntry } },
         components: catalogue,
       });
       projections.set(definition.id!, {
@@ -609,7 +623,7 @@ afterEach(() => {
 });
 
 describe("Functions two-entry panels (catalog -> detail)", () => {
-  it("renders a full-width catalog table without two-pane split or fallbackToFirst, navigates on row click and New function", async () => {
+  it("renders a full-width catalog table without two-pane split, fallbackToFirst, or New function button, and navigates on row click", async () => {
     const app = await mountFunctionsApp();
     try {
       await vi.waitFor(() => {
@@ -650,23 +664,15 @@ describe("Functions two-entry panels (catalog -> detail)", () => {
         expect(panelAddressState(app.router.currentRoute.value.fullPath)).toEqual({ selected: "fn-read-1" });
       });
 
-      // Navigating back to catalog restores the kept page's state; clicking "New function" opens detail in create mode.
+      // Navigating back to catalog restores the kept page's state and exposes no manual "New function" button.
       await app.router.push(CATALOG_PATH);
-      const newBtn = await vi.waitFor(() => {
+      await vi.waitFor(() => {
         expect(app.router.currentRoute.value.path).toBe(CATALOG_PATH);
         expect(panelAddressState(app.router.currentRoute.value.fullPath)).toEqual({ search: "Revenue" });
-        const button = [...app.element.querySelectorAll<HTMLButtonElement>(".sdk-page-header button")]
-          .find((candidate) => candidate.textContent?.includes("New function")
-            && candidate.closest<HTMLElement>(".panel-host")?.style.display !== "none");
-        expect(button).toBeDefined();
-        expect(button?.disabled).toBe(false);
-        return button!;
       });
-      newBtn.click();
-      await vi.waitFor(() => {
-        expect(app.router.currentRoute.value.path).toBe(DETAIL_PATH);
-        expect(panelAddressState(app.router.currentRoute.value.fullPath)).toEqual({ mode: "create" });
-      });
+      const visibleHeaderButtons = [...app.element.querySelectorAll<HTMLButtonElement>(".sdk-page-header button")]
+        .filter((candidate) => candidate.closest<HTMLElement>(".panel-host")?.style.display !== "none");
+      expect(visibleHeaderButtons.some((candidate) => candidate.textContent?.includes("New function"))).toBe(false);
     } finally {
       app.app.unmount();
     }
@@ -750,104 +756,25 @@ describe("Functions two-entry panels (catalog -> detail)", () => {
     }
   });
 
-  it("handles full-width create mode: discard returns to catalog, save converges URL to ?selected=<id> without mode", async () => {
+  it("shows missing state on legacy ?mode=create detail URL and redirects legacy /new to catalog", async () => {
     const app = await mountFunctionsApp({
-      initialPath: panelAddress(DETAIL_PATH, { mode: "create" }),
+      initialPath: `${DETAIL_PATH}?mode=create`,
     });
     try {
       await vi.waitFor(() => {
-        expect(app.element.querySelector('[data-field="/name"] input')).not.toBeNull();
+        expect(app.element.textContent).toContain("Function not found");
       });
+      expect(app.element.querySelector('[data-field="/name"] input')).toBeNull();
+      expect(sentPanelReadItems(app.sent).some(({ body }) => {
+        const read = body as ProductPanelReadRequest;
+        return "dataName" in read && read.dataName === "createForm";
+      })).toBe(false);
 
-      expect(app.element.querySelector(".sdk-page-header")?.textContent).toContain("New function");
-      // Delete wrapper stays hidden via v-show in create mode.
-      const removeWrap = app.element.querySelector<HTMLElement>(".sdk-page-header-actions > div");
-      expect(removeWrap?.style.display).toBe("none");
-
-      const saveBtn = () => app.element.querySelector<HTMLButtonElement>(".sdk-page-header button.primary")!;
-      const discardBtn = () => app.element.querySelector<HTMLButtonElement>(".sdk-page-header button.secondary");
-      const nameInput = () => app.element.querySelector<HTMLInputElement>('[data-field="/name"] input')!;
-
-      expect(saveBtn().disabled).toBe(true);
-
-      // Edit /name and Discard in create mode -> confirms and navigates back to catalog.
-      nameInput().value = "Abandoned function";
-      nameInput().dispatchEvent(new Event("input"));
-      await vi.waitFor(() => expect(discardBtn()).not.toBeNull());
-      discardBtn()!.click();
-      await clickDialogButton("Discard");
-      await vi.waitFor(() => expect(app.router.currentRoute.value.path).toBe(CATALOG_PATH));
-
-      // Re-open create mode via legacy /new redirect and save -> URL converges to ?selected=<newId> with mode cleared.
+      // Legacy /new redirects straight back to the functions catalog.
       await app.router.push("/ontology/assets/functions/new");
       await vi.waitFor(() => {
-        expect(app.router.currentRoute.value.path).toBe(DETAIL_PATH);
-        expect(panelAddressState(app.router.currentRoute.value.fullPath)).toEqual({ mode: "create" });
-        expect(app.element.querySelector('[data-field="/name"] input')).not.toBeNull();
-      });
-
-      nameInput().value = "Net margin query";
-      nameInput().dispatchEvent(new Event("input"));
-      await vi.waitFor(() => expect(saveBtn().disabled).toBe(false));
-      saveBtn().click();
-
-      await vi.waitFor(() => {
-        expect(app.savedPayloads).toHaveLength(1);
-        expect(panelAddressState(app.router.currentRoute.value.fullPath)).toEqual({ selected: "fn-created-1" });
-      });
-      expect(app.router.currentRoute.value.fullPath).not.toContain("mode=");
-      await vi.waitFor(() => {
-        expect(app.element.querySelector(".sdk-page-header")?.textContent).toContain("Net margin query");
-        expect(app.element.querySelector<HTMLElement>(".sdk-page-header-actions > div")?.style.display).not.toBe("none");
-      });
-    } finally {
-      app.app.unmount();
-    }
-  });
-
-  it("keeps common fields submitted when changing a draft operation refreshes the form", async () => {
-    const app = await mountFunctionsApp({
-      initialPath: panelAddress(DETAIL_PATH, { mode: "create" }),
-    });
-    try {
-      await vi.waitFor(() => {
-        expect(app.element.querySelector('[data-field="/name"] input')).not.toBeNull();
-      });
-      const input = (path: string) => app.element.querySelector<HTMLInputElement>(`[data-field="${path}"] input, [data-field="${path}"] textarea`)!;
-      input("/name").value = "Branch switching function";
-      input("/name").dispatchEvent(new Event("input"));
-      input("/description").value = "Common fields survive the operation switch";
-      input("/description").dispatchEvent(new Event("input"));
-      await nextTick();
-
-      const writeRadio = [...app.element.querySelectorAll<HTMLElement>('[data-field="/operation"] .el-radio')]
-        .find((radio) => radio.textContent?.trim() === "Write")!;
-      writeRadio.click();
-      await vi.waitFor(() => {
-        expect(sentPanelReadItems(app.sent).some(({ body }) => {
-          const read = body as ProductPanelReadRequest;
-          return "dataName" in read && read.dataName === "createForm"
-            && (read.runtimeParams?.values as { operation?: string } | undefined)?.operation === "OPERATION_WRITE";
-        })).toBe(true);
-      });
-      expect(app.element.querySelector('[data-field="/files"]')).not.toBeNull();
-      expect(input("/name").value).toBe("Branch switching function");
-      expect(input("/description").value).toBe("Common fields survive the operation switch");
-
-      const saveBtn = () => app.element.querySelector<HTMLButtonElement>(".sdk-page-header button.primary")!;
-      await vi.waitFor(() => expect(saveBtn().disabled).toBe(false));
-      saveBtn().click();
-      await vi.waitFor(() => expect(app.savedPayloads).toHaveLength(1));
-
-      const saveInput = app.savedPayloads[0]!.call.input as { values?: Record<string, unknown>; submittedFields?: string[] };
-      expect(saveInput.values).toMatchObject({
-        name: "Branch switching function",
-        description: "Common fields survive the operation switch",
-        operation: "OPERATION_WRITE",
-      });
-      expect(new Set(saveInput.submittedFields)).toEqual(new Set(["/name", "/description", "/operation"]));
-      await vi.waitFor(() => {
-        expect(app.element.querySelector(".sdk-page-header")?.textContent).toContain("Branch switching function");
+        expect(app.router.currentRoute.value.path).toBe(CATALOG_PATH);
+        expect(panelAddressState(app.router.currentRoute.value.fullPath)).toEqual({});
       });
     } finally {
       app.app.unmount();
@@ -977,15 +904,17 @@ describe("Functions two-entry panels (catalog -> detail)", () => {
     });
     try {
       await vi.waitFor(() => {
-        expect(app.element.querySelectorAll(".fn-tab")).toHaveLength(2);
+        expect(app.element.querySelectorAll(".fn-tab")).toHaveLength(3);
         expect(app.element.querySelector('[data-member="reExplain"] button')).not.toBeNull();
       });
 
-      // Switch to an OPERATION_PRODUCT function: tabs, re-explain, and explain-draft disappear and activeTab resets.
+      // Switch to an OPERATION_PRODUCT function: code explanation tab, re-explain, and explain-draft disappear and activeTab resets to definition.
       await app.router.push(panelAddress(DETAIL_PATH, { selected: "fn-prod-1", activeTab: "code" }));
       await vi.waitFor(() => {
         expect(app.element.querySelector('[data-field="/name"] input')).not.toBeNull();
-        expect(app.element.querySelectorAll(".fn-tab")).toHaveLength(0);
+        const tabs = [...app.element.querySelectorAll(".fn-tab")];
+        expect(tabs).toHaveLength(2);
+        expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
       });
       expect(app.element.querySelector('[data-member="reExplain"]')).toBeNull();
       expect(app.element.querySelector(".fn-draft-explain-bar")).toBeNull();

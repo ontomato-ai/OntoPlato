@@ -1,0 +1,90 @@
+{
+  "duration": {
+    "seconds": "{n} ث",
+    "minutes": "{m} د {s} ث",
+    "hours": "{h} س {m} د"
+  },
+  "runStatus": {
+    "queued": "في قائمة الانتظار",
+    "running": "قيد التشغيل",
+    "completed": "مكتمل",
+    "workflowStarted": "تم بدء سير العمل",
+    "failed": "فشل",
+    "skipped": "تم التخطي",
+    "cancelled": "تم الإلغاء"
+  },
+  "runError": {
+    "credential_invalid": "تم رفض بيانات اعتماد الخلفية أو تعذّر إصدارها",
+    "creator_unavailable": "المنشئ معطّل أو لم يعد في هذا النطاق",
+    "permission_denied": "يفتقر المنشئ إلى إذن مطلوب",
+    "target_unavailable": "لم يعد الهدف الذي تشغّله متاحًا",
+    "definition_changed": "تغيّر الهدف الذي تشغّله ويحتاج إلى مراجعة",
+    "application_unavailable": "التطبيق غير مثبّت",
+    "dependency_unavailable": "كانت إحدى الخدمات المعتمدة غير متاحة",
+    "start_failed": "تعذّر بدء التشغيل",
+    "run_failed": "انتهى التشغيل بخطأ",
+    "cancelled": "تم إلغاء التشغيل",
+    "interrupted": "تعرّض التشغيل للمقاطعة؛ تحقّق مما أُنجز قبل إعادة التشغيل",
+    "autotest_busy": "لا تزال دفعة الاختبار السابقة قيد التشغيل",
+    "prior_run_active": "لا يزال التشغيل السابق لهذه المهمة جاريًا",
+    "legacy_failure": "فشل قبل الترقية"
+  },
+  "card": {
+    "viewResult": "عرض النتيجة"
+  },
+  "action": {
+    "runNow": "تشغيل الآن"
+  },
+  "panelManagement": {
+    "save": "حفظ المهمة",
+    "create": "إنشاء مهمة",
+    "setEnabled": "تغيير حالة المهمة",
+    "setStatus": "تغيير الحالة",
+    "enabled": "تم تفعيل المهمة.",
+    "disabled": "تم إيقاف المهمة.",
+    "delete": "حذف المهمة",
+    "deleteImpact": "سيُحذفُ كلٌّ من المهمة وسجل تنفيذها.",
+    "deleted": "تم حذف المهمة «{name}»",
+    "runStarted": "بدأ التشغيل."
+  },
+  "panelErrors": {
+    "revisionConflict": "تغيّرت المهمة. أعد تحميلها قبل التعديل."
+  },
+  "validation": {
+    "required": "هذا الحقل مطلوب.",
+    "minLength": "يجب أن يحتوي على {min} أحرف على الأقل.",
+    "maxLength": "يجب ألا يتجاوز {max} حرفًا.",
+    "minItems": "اختر {min} عناصر على الأقل.",
+    "maxItems": "اختر {max} عناصر على الأكثر.",
+    "minNumber": "يجب أن يكون {min} على الأقل.",
+    "gtNumber": "يجب أن يكون أكبر من {min}.",
+    "maxNumber": "يجب ألا يتجاوز {max}.",
+    "ltNumber": "يجب أن يكون أقل من {max}.",
+    "invalidInteger": "أدخل عددًا صحيحًا.",
+    "invalidNumber": "أدخل رقمًا صالحًا.",
+    "invalidBoolean": "اختر نعم أو لا.",
+    "invalidArray": "أدخل قائمة.",
+    "invalidObject": "أدخل كائنًا.",
+    "invalidUrl": "أدخل عنوان URL صالحًا.",
+    "invalidEmail": "أدخل عنوان بريد إلكتروني صالحًا.",
+    "invalidOption": "اختر خيارًا صالحًا.",
+    "invalidFormat": "التنسيق غير صالح."
+  },
+  "form": {
+    "formChanged": "تغيّر نموذج التطبيق منذ فتحه وتم استبداله؛ راجع الحقول ثم احفظ مرة أخرى."
+  },
+  "panelInput": {
+    "object": "يُرجى تقديم كائن.",
+    "field": "حقل غير متوقع: {field}",
+    "input": "يُرجى تقديم مدخلات العملية.",
+    "draft": "يُرجى تقديم مسودة مُشغِّل.",
+    "target": "يُرجى تحديد المُشغِّل المستهدف.",
+    "primaryKey": "معرّف المُشغِّل مفقود.",
+    "intent": "الترويسة Idempotency-Key مفقودة.",
+    "values": "يُرجى تقديم قيم النموذج.",
+    "submittedFields": "يجب أن تكون submittedFields قائمة.",
+    "submittedField": "الحقل المُرسَل غير صالح.",
+    "revision": "رقم المراجعة غير صالح.",
+    "request": "طلب عملية اللوحة غير صالح."
+  }
+}

@@ -1,3 +1,4 @@
+import type { ProductReferenceEdge } from "@ontomato/contracts/product-reference-edges";
 import { projectionReadReferences } from "@ontomato/contracts/panel-projection";
 import { platformObjectTypes } from "@ontomato/contracts/platform-object-types";
 import type { ProductGraph } from "@ontomato/contracts/product-graph";
@@ -221,5 +222,133 @@ export function buildProductAssetGraph(sources: AssetGraphSources): ProductGraph
     graph.addEdge(`asset:${panelId}`, node.id, "renders", "ontology");
   }
   for (const projection of drawnProjections) addProjectionGraphReferences(graph, projection, sources.objectTypeLabel);
+  return keepBusinessFacing(graph.build());
+}
+
+export interface StorageAssetGraphSources {
+  panels: readonly {
+    id: string;
+    name: string;
+    revision?: number;
+    template?: boolean;
+    references: readonly ProductReferenceEdge[];
+  }[];
+  projections: readonly {
+    id: string;
+    name: string;
+    revision?: number;
+    shared?: boolean;
+    references: readonly ProductReferenceEdge[];
+  }[];
+  applications: readonly {
+    id: string;
+    name: string;
+    framePanelId?: string;
+    panelIds: readonly string[];
+    defaultAgentIds: readonly string[];
+  }[];
+  agents: readonly { id: string; name: string }[];
+  objectDetailMappings: readonly { className: string; panelId: string }[];
+  objectTypeLabel: (className: string) => string;
+  actionLabel: (actionId: string) => string;
+  metricLabel: (metricId: string) => string;
+}
+
+function addProjectionStorageReferences(
+  graph: ReturnType<typeof createAssetGraph>,
+  references: readonly ProductReferenceEdge[],
+  sources: Pick<StorageAssetGraphSources, "objectTypeLabel" | "actionLabel" | "metricLabel">,
+  source: string,
+) {
+  for (const edge of references) {
+    if (edge.targetKind === "OBJECT_TYPE") {
+      const node = objectTypeGraphNode(edge.targetId, sources.objectTypeLabel(edge.targetId));
+      graph.addNode(node);
+      graph.addEdge(source, node.id, isPlatformObjectType(edge.targetId) ? "depends-on" : "renders", "ontology");
+    } else if (edge.targetKind === "METRIC") {
+      const node: GraphNode = {
+        id: `metric:${edge.targetId}`,
+        name: sources.metricLabel(edge.targetId),
+        kind: "metric",
+        category: "ontology",
+      };
+      graph.addNode(node);
+      graph.addEdge(source, node.id, "renders", "ontology");
+    } else if (edge.targetKind === "ACTION") {
+      const node: GraphNode = {
+        id: `action:${edge.targetId}`,
+        name: sources.actionLabel(edge.targetId),
+        kind: "action",
+        category: "ontology",
+      };
+      graph.addNode(node);
+      graph.addEdge(source, node.id, "renders", "ontology");
+    }
+  }
+}
+
+export function buildProductAssetGraphFromStorage(sources: StorageAssetGraphSources): ProductGraph {
+  const graph = createAssetGraph();
+  const panelIds = new Set(sources.panels.map(panel => panel.id));
+  const projectionById = new Map(sources.projections.map(projection => [projection.id, projection]));
+  const memberProjections = new Map<string, Set<string>>();
+  for (const panel of sources.panels) {
+    const ids = new Set(
+      panel.references
+        .filter(edge => edge.targetKind === "PROJECTION" && edge.usage === "member.projection")
+        .map(edge => edge.targetId),
+    );
+    if (ids.size) memberProjections.set(panel.id, ids);
+  }
+
+  const drawnProjections = sources.projections.filter(projection =>
+    ![...memberProjections.values()].some(ids => ids.has(projection.id)) || projection.shared === true);
+  const drawnProjectionIds = new Set(drawnProjections.map(projection => projection.id));
+
+  for (const app of sources.applications) graph.addNode(assetGraphNode("application", app));
+  for (const panel of sources.panels) graph.addNode(assetGraphNode("panel", panel));
+  for (const projection of drawnProjections) graph.addNode(assetGraphNode("projection", projection));
+  for (const agent of sources.agents) {
+    graph.addNode({ id: `agent:${agent.id}`, name: agent.name, kind: "AgentDefinition", category: "ontology" });
+  }
+
+  for (const app of sources.applications) {
+    const source = `asset:${app.id}`;
+    const panels = app.framePanelId === undefined ? app.panelIds : [app.framePanelId, ...app.panelIds];
+    for (const id of panels) {
+      if (panelIds.has(id)) graph.addEdge(source, `asset:${id}`, "navigates");
+    }
+    for (const id of app.defaultAgentIds) graph.addEdge(source, `agent:${id}`, "identity");
+  }
+
+  for (const panel of sources.panels) {
+    for (const edge of panel.references) {
+      if (edge.targetKind === "PANEL" && edge.usage === "member.panel") {
+        if (edge.targetId !== panel.id && panelIds.has(edge.targetId)) {
+          graph.addEdge(`asset:${panel.id}`, `asset:${edge.targetId}`, "contains");
+        }
+      } else if (edge.targetKind === "PROJECTION" && edge.usage === "member.projection") {
+        if (drawnProjectionIds.has(edge.targetId)) {
+          graph.addEdge(`asset:${panel.id}`, `asset:${edge.targetId}`, "contains");
+        }
+      }
+    }
+    for (const id of memberProjections.get(panel.id) ?? []) {
+      const projection = projectionById.get(id);
+      if (projection) addProjectionStorageReferences(graph, projection.references, sources, `asset:${panel.id}`);
+    }
+  }
+
+  for (const { className, panelId } of sources.objectDetailMappings) {
+    if (!panelIds.has(panelId)) continue;
+    const node = objectTypeGraphNode(className, sources.objectTypeLabel(className));
+    graph.addNode(node);
+    graph.addEdge(`asset:${panelId}`, node.id, "renders", "ontology");
+  }
+
+  for (const projection of drawnProjections) {
+    addProjectionStorageReferences(graph, projection.references, sources, `asset:${projection.id}`);
+  }
+
   return keepBusinessFacing(graph.build());
 }

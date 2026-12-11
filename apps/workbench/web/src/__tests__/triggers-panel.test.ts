@@ -8,6 +8,7 @@ import { definePanel } from "@ontomato/contracts/panel-manifest";
 import { panelAddress, type ProductPanelReadRequest } from "@ontomato/contracts/panel-host";
 import { type ProductProjection } from "@ontomato/contracts/product-panels";
 import {
+  CHANGE_OBJECT_PERMISSION,
   CREATE_TRIGGER,
   DELETE_TRIGGER,
   RUN_NOW,
@@ -22,12 +23,12 @@ import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
 import ontologyApp from "../../../../../packages/data-engine-core/src/main/resources/applications/ontology.json";
-import source from "../../../../../packages/platform-schedules/resources/builtin-panels/schedules/panel.json";
-import html from "../../../../../packages/platform-schedules/resources/builtin-panels/schedules/panel.html?raw";
-import module from "../../../../../packages/platform-schedules/resources/builtin-panels/schedules/panel.mjs?raw";
-import runDetailSource from "../../../../../packages/platform-schedules/resources/builtin-panels/scheduled-task-run-detail/panel.json";
-import runDetailHtml from "../../../../../packages/platform-schedules/resources/builtin-panels/scheduled-task-run-detail/panel.html?raw";
-import runDetailModule from "../../../../../packages/platform-schedules/resources/builtin-panels/scheduled-task-run-detail/panel.mjs?raw";
+import source from "../../../../../packages/builtin-panels/schedules/schedules/panel.json";
+import html from "../../../../../packages/builtin-panels/schedules/schedules/panel.html?raw";
+import module from "../../../../../packages/builtin-panels/schedules/schedules/panel.mjs?raw";
+import runDetailSource from "../../../../../packages/builtin-panels/schedules/scheduled-task-run-detail/panel.json";
+import runDetailHtml from "../../../../../packages/builtin-panels/schedules/scheduled-task-run-detail/panel.html?raw";
+import runDetailModule from "../../../../../packages/builtin-panels/schedules/scheduled-task-run-detail/panel.mjs?raw";
 import {
   installPlatform,
   leaveFrame,
@@ -64,7 +65,9 @@ const objectTypes = Object.fromEntries(
           inputSchema: {},
           target: form
             ? { source: "draft" }
-            : { source: "input", input: type === "platform:Application" ? "application" : "task" },
+            : id === CHANGE_OBJECT_PERMISSION
+              ? { source: "none" }
+              : { source: "input", input: type === "platform:Application" ? "application" : "task" },
         };
       }),
     }),

@@ -195,28 +195,26 @@ export const panelSecretDeliverySchema = z.object({
 );
 export type PanelSecretDelivery = z.infer<typeof panelSecretDeliverySchema>;
 
+// Owner receipts carry business answers. The operation coordinator supplies refresh and other host fields.
+export const panelOwnerReceiptSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("success"), data: runtimeJsonObjectSchema, message: z.string().min(1).optional() }).strict(),
+  z.object({ kind: z.literal("refusal"), code: key, message: z.string(), details: runtimeJsonObjectSchema.optional(),
+    errors: rejectedFormFields.errors, savedFields: rejectedFormFields.savedFields }).strict(),
+  z.object({ kind: z.literal("failure"), code: key, message: z.string(), details: runtimeJsonObjectSchema.optional(),
+    errors: rejectedFormFields.errors, savedFields: rejectedFormFields.savedFields }).strict(),
+]);
+
 const singleOutcomeSchema = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal("success"),
+  panelOwnerReceiptSchema.options[0].extend({
     /** One-time response for the authenticated operator. All recorded and agent receipts carry only the marker. */
     secret: panelSecretDeliverySchema.optional(),
     secretGenerated: z.boolean().optional(),
-    /** The owner's localized completion text, separate from the operation result. */
-    message: z.string().min(1).optional(),
-    data: runtimeJsonObjectSchema,
     /** The identity of the object this operation created, as declared by its owner. */
     created: panelObjectIdentitySchema.optional(),
     affected: panelOperationAffectedSchema.optional(),
   }).strict(),
-  z.object({
-    kind: z.literal("refusal"), code: key, message: z.string(), details: runtimeJsonObjectSchema.optional(),
-    /** Field validation failures use the same pointers and codes as form reads. */
-    ...rejectedFormFields,
-  }).strict(),
-  z.object({
-    kind: z.literal("failure"), code: key, message: z.string(), details: runtimeJsonObjectSchema.optional(),
-    ...rejectedFormFields,
-  }).strict(),
+  panelOwnerReceiptSchema.options[1].extend(rejectedFormFields),
+  panelOwnerReceiptSchema.options[2].extend(rejectedFormFields),
   /** A dispatch with no authoritative answer is never released for redispatch. */
   z.object({ kind: z.literal("unknown"), message: z.string() }).strict(),
 ]);

@@ -12,10 +12,10 @@ import {
 import { AGENT_SESSION } from "@ontomato/contracts/platform-object-identifiers";
 import { panelObjectRefSchema } from "@ontomato/contracts/panel-object-ref";
 import { onDocumentVisibility } from "@ontomato/foundation-ui/visibility";
-import type { MemberDataAppendConsume } from "../panel/direct";
-import type { PanelWriteResult } from "../panel/instance";
-import { readerDataState, useMember, useMemberRead, type PanelMemberContext } from "../panel/member";
-import { type MemberDataState, type MemberReadyData, withMemberReadRetry } from "../panel/member-data-state";
+import type { MemberDataAppendConsume } from "@ontomato/panel-runtime/core/direct";
+import type { PanelWriteResult } from "@ontomato/panel-runtime/core/instance";
+import { readerDataState, useMember, useMemberRead, type PanelMemberContext } from "@ontomato/panel-runtime/core/member";
+import { type MemberDataState, type MemberReadyData, withMemberReadRetry } from "@ontomato/panel-runtime/core/member-data-state";
 import { createAgentSessionReadState, type AgentSessionReplyValue } from "./session-read";
 
 interface AgentSessionReader {

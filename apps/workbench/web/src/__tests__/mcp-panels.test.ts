@@ -18,12 +18,12 @@ import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import publishedSource from "../../../../../packages/platform-admin/resources/builtin-panels/published-mcp/panel.json";
-import publishedHtml from "../../../../../packages/platform-admin/resources/builtin-panels/published-mcp/panel.html?raw";
-import publishedModule from "../../../../../packages/platform-admin/resources/builtin-panels/published-mcp/panel.mjs?raw";
-import externalSource from "../../../../../packages/platform-admin/resources/builtin-panels/external-mcp/panel.json";
-import externalHtml from "../../../../../packages/platform-admin/resources/builtin-panels/external-mcp/panel.html?raw";
-import externalModule from "../../../../../packages/platform-admin/resources/builtin-panels/external-mcp/panel.mjs?raw";
+import publishedSource from "../../../../../packages/builtin-panels/settings/published-mcp/panel.json";
+import publishedHtml from "../../../../../packages/builtin-panels/settings/published-mcp/panel.html?raw";
+import publishedModule from "../../../../../packages/builtin-panels/settings/published-mcp/panel.mjs?raw";
+import externalSource from "../../../../../packages/builtin-panels/settings/external-mcp/panel.json";
+import externalHtml from "../../../../../packages/builtin-panels/settings/external-mcp/panel.html?raw";
+import externalModule from "../../../../../packages/builtin-panels/settings/external-mcp/panel.mjs?raw";
 import {
   humanIntents,
   installPlatform,

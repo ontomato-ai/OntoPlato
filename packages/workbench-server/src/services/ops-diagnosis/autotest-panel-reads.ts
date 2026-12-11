@@ -72,15 +72,17 @@ export function encodeAutotestCaseArtifactKey(runId: string, caseId: string): st
   return `${runId}${CASE_ARTIFACT_KEY_SEPARATOR}${caseId}`;
 }
 
-export function parseAutotestCaseArtifactKey(primaryKey: string): { runId: string; caseId: string } {
+export function parseAutotestCaseArtifactKey(
+  primaryKey: string, invalidKeyMessage = "Invalid case artifact key",
+): { runId: string; caseId: string } {
   const index = primaryKey.indexOf(CASE_ARTIFACT_KEY_SEPARATOR);
   if (index <= 0 || index >= primaryKey.length - CASE_ARTIFACT_KEY_SEPARATOR.length) {
-    throw new HttpError(400, "Invalid case artifact key");
+    throw new HttpError(400, invalidKeyMessage);
   }
   const runId = primaryKey.slice(0, index);
   const caseId = primaryKey.slice(index + CASE_ARTIFACT_KEY_SEPARATOR.length);
   if (!runId || !caseId || runId.includes("/") || caseId.includes("/") || runId.includes("..") || caseId.includes("..")) {
-    throw new HttpError(400, "Invalid case artifact key");
+    throw new HttpError(400, invalidKeyMessage);
   }
   return { runId, caseId };
 }

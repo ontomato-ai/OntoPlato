@@ -1,4 +1,4 @@
-import type { WorkbenchContent } from "@ontomato/workbench-ui";
+import type { WorkbenchContent } from "@ontomato/platform-web";
 
 /**
  * Static workbench web content (MCP server names, observe log source, and
@@ -50,8 +50,5 @@ export const workbenchContent: WorkbenchContent = {
       largeFilePreview: (loadedSize) =>
         `文件较大，仅加载开头 ${loadedSize}；搜索仅覆盖当前预览。 完整内容可通过下载 artifact 查看。`,
     },
-  },
-  dashboard: {
-    loadingMask: "default",
   },
 };

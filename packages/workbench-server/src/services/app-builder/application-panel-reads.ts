@@ -46,6 +46,8 @@ import {
   type BuilderProjectSummary,
 } from "./project-service";
 
+import { builderOperationText } from "./project-operation-locales";
+
 const shortCommit = (commit: string) => commit.slice(0, 7);
 
 export const builderDraftFieldsSchema = z.object({
@@ -402,7 +404,7 @@ export class ApplicationBuilderReadAdapter {
       };
     });
     const block = builderPublishBlock(detail);
-    const blocked = block && this.text(block);
+    const blocked = block && builderOperationText(this.credentials.locale, `panels.appBuilder.${block}`);
 
     const fields: PanelFormField[] = [
       {

@@ -30,12 +30,12 @@ import {
 } from "@ontomato/contracts/panel-projection";
 import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
 import { ElOption, ElSelect } from "element-plus/es/components/select/index";
-import { confirmDanger } from "@ontomato/platform-shell";
-import { appIcon, curatedIcon } from "@ontomato/platform-shell/icons";
-import { slotOutputState, usePanelContext, useProjectionSlot } from "../panel/context";
-import type { PanelFormAdapters } from "../panel/forms";
-import { useLocalDraftStore } from "../panel/local-drafts";
-import { paramValues, type MemberReadyData } from "../panel/direct";
+import { confirmDanger } from "@ontomato/foundation-ui/overlay";
+import { appIcon, curatedIcon } from "@ontomato/foundation-ui/icons";
+import { slotOutputState, usePanelContext, useProjectionSlot } from "@ontomato/panel-runtime/core/context";
+import type { PanelFormAdapters } from "@ontomato/panel-runtime/core/forms";
+import { useLocalDraftStore } from "@ontomato/panel-runtime/core/local-drafts";
+import { paramValues, type MemberReadyData } from "@ontomato/panel-runtime/core/direct";
 import {
   classifyDispatchResponseForAction,
   classifyDispatchResponseForConfirmation,
@@ -43,25 +43,25 @@ import {
   PanelOperationDeferred,
   type PanelAgentActionContext,
   type PanelWriteResult,
-} from "../panel/instance";
+} from "@ontomato/panel-runtime/core/instance";
 import {
   createDeferredConfirmation,
   matchesExpectedTarget,
   PanelSubmissionStaleError,
   type SubmissionEvaluator,
-} from "../panel/operation-binding";
-import { useMember, useMemberData, useMemberOperations, useMemberOutput, useMemberParam, useMemberRead, useMemberRefresh } from "../panel/member";
-import { admittedOperations, missingOperationDescriptorResult } from "../panel/member-operations";
-import { stageOperationUploads } from "../panel/operation-uploads";
+} from "@ontomato/panel-runtime/core/operation-binding";
+import { useMember, useMemberData, useMemberOperations, useMemberOutput, useMemberParam, useMemberRead, useMemberRefresh } from "@ontomato/panel-runtime/core/member";
+import { admittedOperations, missingOperationDescriptorResult } from "@ontomato/panel-runtime/core/member-operations";
+import { stageOperationUploads } from "@ontomato/panel-runtime/core/operation-uploads";
 import type {
   PlatformChildFieldReference,
   PlatformFieldReference,
   PlatformObjectRecord,
   TextHighlightRange,
-} from "../panel/platform-objects";
-import { projectionElement } from "../panel/projection-element";
-import { savePanelFile } from "../panel/save-file";
-import type { ListRowSlotOperation } from "../panel/slot-context";
+} from "@ontomato/panel-runtime/core/platform-objects";
+import { projectionElement } from "@ontomato/panel-runtime/core/projection-element";
+import { savePanelFile } from "@ontomato/panel-runtime/core/save-file";
+import type { ListRowSlotOperation } from "@ontomato/panel-runtime/core/slot-context";
 import {
   stateChildObject,
   stateObject,
@@ -69,7 +69,7 @@ import {
   type PanelFieldValue,
   type PanelStateChangeSource,
   type PanelStateWriteResult,
-} from "../panel/state";
+} from "@ontomato/panel-runtime/core/state";
 import { formatTypedTime, resolveValueMapEntry, type ResolvedValueMapEntry } from "./display-value";
 import { useContainerWidth } from "./container-width";
 import ListRowSlotHost from "./ListRowSlotHost.vue";
@@ -89,13 +89,13 @@ import {
   type SingleOperationOutcome,
   agentOperationSecretRefusal,
   agentOperationUploadRefusal,
-} from "./operation-dispatch";
+} from "@ontomato/panel-runtime/core/operation-dispatch";
 import {
   isActionValuesEnvelope,
   hasAgentOperationSecretInput,
   wrapActionOperationInput,
   type OperationInputField,
-} from "./operation-input-schema";
+} from "@ontomato/panel-runtime/core/operation-input-schema";
 import {
   allowedRowOperationInputKeys,
   filterAllowedRowOperationInput,
@@ -149,7 +149,7 @@ import type {
   ObjectListRowTone,
   ObjectListStateSnapshot,
   ObjectListTabsVariant,
-} from "./object-list-types";
+} from "@ontomato/panel-runtime/core/object-list-types";
 import {
   buildVirtualGridBands,
   computeScrollTopForIndex,
@@ -172,7 +172,7 @@ import {
   toFieldReference,
 } from "./record-field";
 import { textHighlightSegments } from "./text-highlight";
-import { useDataStateLabels } from "./data-state-labels";
+import { useDataStateLabels } from "@ontomato/panel-runtime/core/data-state-labels";
 import StatusDot from "./StatusDot.vue";
 
 type ObjectListSelection = ObjectListRef | PanelChildObjectIdentity;

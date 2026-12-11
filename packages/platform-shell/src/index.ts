@@ -5,15 +5,12 @@ import "./page.css";
 export { default as PlatformShell } from "./PlatformShell.vue";
 export { default as PlatformRail } from "./PlatformRail.vue";
 export { default as PlatformAccountMenu } from "./PlatformAccountMenu.vue";
-export { default as AppMenu } from "./AppMenu.vue";
-export { default as AppPanelPages } from "./AppPanelPages.vue";
-export { default as PanelHost } from "./PanelHost.vue";
+export { AppMenu, AppPanelPages } from "@ontomato/foundation-ui/navigation";
 export { default as PageLoadingPlaceholder } from "./PageLoadingPlaceholder.vue";
 export { default as PlatformPageHeader } from "./PlatformPageHeader.vue";
 export { default as PlatformTabs } from "./PlatformTabs.vue";
 export { default as PlatformBrandMark } from "./PlatformBrandMark.vue";
-export { appIcon, curatedIcon, hasAppIcon, resolveIcon } from "./icons";
-export {default as ApplicationIconPicker} from './ApplicationIconPicker.vue';
+export { appIcon, ApplicationIconPicker, curatedIcon, hasAppIcon, resolveIcon } from "@ontomato/foundation-ui/icons";
 export { platformPath, platformRoutes } from "./routes";
 export { openApplicationKey } from './application-opening';
 export {
@@ -27,7 +24,7 @@ export {
 export { provideApplicationFrame, useApplicationFrame } from "./app-frame";
 export {
   applyTheme, composeThemes, provideApplicationTheme, themeProperties, useApplicationTheme, useAppTheme, type ThemeMode,
-} from "./app-theme";
+} from "@ontomato/foundation-ui/theme";
 export { platformApplicationNameKey, platformPageAccessKey, useApplicationName, usePageAccess } from "./page-access";
 export {
   pageAdmissionKey,
@@ -40,43 +37,7 @@ export {
   type PilotPageRegistry,
   type PilotPageResolver,
 } from "./pilot-pages";
-export {
-  codedPanelTarget,
-  createPanelOverlayRoot,
-  isPanelMountCancelledError,
-  isTransientTransportFailure,
-  newPanelInstanceName,
-  panelHostKey,
-  PanelMountCancelledError,
-  panelUnavailable,
-  PanelPersonalStateReadError,
-  panelOverlayContainerKey,
-  platformCurrentUserKey,
-  usePanelHostPort,
-  usePanelInstance,
-  type DefinitionChanged,
-  type CodedPanelTarget,
-  type DirectPanelMount,
-  type DirectPanelRun,
-  type HostedPanelSource,
-  type PanelHostState,
-  type PanelHostLabels,
-  type PanelHostPort,
-  type PanelInstanceOptions,
-  type PanelInstanceView,
-} from "./panel-host";
-export { adoptPanelStyle, scopedPanelStyle } from "./panel-content";
-export { confirmDanger, confirmUnsavedSwitch, type UnsavedSwitchDecision } from "./confirm-danger";
-export {
-  createPanelBackController,
-  hasOpenOverlay,
-  hasPlatformPreviousPage,
-  installPanelBackPopStateListener,
-  type PanelBackController,
-  type PanelBackControllerOptions,
-  type PanelBackHandlerRegistration,
-  type PlatformBackHistoryContext,
-} from "./panel-back";
+export { confirmDanger, confirmUnsavedSwitch, type UnsavedSwitchDecision } from "@ontomato/foundation-ui/overlay";
 export {
   provideUnsavedChanges,
   useLeaveConfirmation,
@@ -85,7 +46,7 @@ export {
   type LeaveConfirmation,
   type UnsavedChanges,
   type UnsavedChangesCheck,
-} from "./unsaved-changes";
+} from "@ontomato/foundation-ui/unsaved-changes";
 export type {
   AppMenuGroup,
   AppMenuIcon,

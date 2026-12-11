@@ -20,8 +20,8 @@ class MemberPrincipalDirectoryTest {
         assertEquals(java.util.Map.of("u1", "Alice", "u2", "bob"),
             lookup.principalNames("domain", java.util.List.of("u1", "u2", "foreign")));
 
-        when(db.queryForList("SELECT id, role_name FROM sys_role WHERE domain_id=? AND id IN (?)", new Object[]{"domain", "r1"}))
-            .thenReturn(java.util.List.of(java.util.Map.of("id", "r1", "role_name", "Admin")));
+        when(db.queryForList("SELECT id, role_name, role_type FROM sys_role WHERE domain_id=? AND id IN (?)", new Object[]{"domain", "r1"}))
+            .thenReturn(java.util.List.of(java.util.Map.of("id", "r1", "role_name", "Admin", "role_type", 0)));
         assertEquals(java.util.Map.of("r1", "Admin"), lookup.roleNames("domain", java.util.List.of("r1")));
 
         when(db.queryForList(org.mockito.ArgumentMatchers.startsWith(

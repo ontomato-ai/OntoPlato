@@ -17,8 +17,7 @@
   "dependencies": {
     "@ontomato/contracts": "workspace:*",
     "@ontomato/foundation-ui": "workspace:*",
-    "lucide-vue-next": "1.0.0",
-    "parse5": "8.0.1"
+    "lucide-vue-next": "1.0.0"
   },
   "peerDependencies": {
     "element-plus": "^2.13.6",

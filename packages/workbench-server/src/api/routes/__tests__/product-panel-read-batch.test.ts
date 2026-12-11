@@ -8,10 +8,11 @@ import { ATTRIBUTE, DASHBOARD_CARD, DELETE_ATTRIBUTE, EXTERNAL_MCP_SERVICE, METR
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import { HttpError } from "../../../utils/errors";
 import { en } from "../../../i18n/locales/en";
+import { clearProductStorageCache } from "../../../infrastructure/product-storage-client";
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(), post: vi.fn(), query: vi.fn(), list: vi.fn(), run: vi.fn(), executor: vi.fn(),
-  candidate: vi.fn(), appCandidate: vi.fn(),
+  candidate: vi.fn(), appCandidate: vi.fn(), storageGet: vi.fn(),
 }));
 vi.mock("../../../services/assistant/execution", async original => ({
   ...await original<typeof import("../../../services/assistant/execution")>(),
@@ -79,8 +80,43 @@ function postScopedBatch(body: unknown) {
   return postRead("/product-panels/read-batch", body, { tk: "reader-token", [AGENT_EXECUTION_HEADER]: "run-fixture" });
 }
 
+const defaultStorageResponse = (body: { domainId: string; kind: "PANEL" | "PROJECTION"; ids: string[] }) => {
+  const time = new Date("2026-11-24T00:00:00Z");
+  const base = { name: "Fixture", description: "", visibility: "domain", revision: 1, createdAt: time, updatedAt: time };
+  if (body.kind === "PANEL" && body.ids.includes(root)) {
+    return {
+      items: [{
+        domainId: body.domainId, kind: "PANEL", id: root, ownerId: "author", name: base.name, status: "ACTIVE",
+        revision: 1, storageVersion: "1", createdAt: time.toISOString(), updatedAt: time.toISOString(),
+        definition: {
+          ...base, content: { html: "<div></div>" },
+          manifest: { state: {}, members: Object.fromEntries(projectionIds.map((id, i) =>
+            [`item${i}`, { target: { projectionId: id } }])) },
+        },
+      }],
+      unchangedIds: [],
+    };
+  }
+  return {
+    items: body.ids.map(id => ({
+      domainId: body.domainId, kind: body.kind, id, ownerId: "author", name: base.name, status: "ACTIVE",
+      revision: 1, storageVersion: "1", createdAt: time.toISOString(), updatedAt: time.toISOString(),
+      definition: {
+        ...base, componentId: "@ontomato/sdk:DataTable", config: {}, inputs: {}, outputs: {},
+        data: { rows: {
+          source: { type: { kind: "PlatformObjectType", id: id === projectionIds[1] ? ATTRIBUTE : id === projectionIds[3] ? RELATIONSHIP : OBJECT_TYPE } },
+          read: "list", params: {},
+        } },
+      },
+    })),
+    unchangedIds: [],
+  };
+};
+
 beforeEach(() => {
   vi.resetAllMocks();
+  clearProductStorageCache();
+  mocks.storageGet.mockImplementation(defaultStorageResponse);
   authenticate.mockImplementation((req, _res, next) => {
     const apiKey = req.header("x-api-key");
     Object.assign(req, { userId: "reader", token: apiKey ? undefined : "reader-token", ...(apiKey && { apiKey }), locale: "en" });
@@ -96,6 +132,9 @@ beforeEach(() => {
   });
   vi.stubEnv("ONTOMATO_QUERY_SERVICE_TOKEN", "fixture");
   mocks.post.mockImplementation(async (_endpoint, url: string, body) => {
+    if (url.endsWith("/internal/product-storage/get")) {
+      return { text: JSON.stringify(mocks.storageGet(body)) };
+    }
     if (url.endsWith("/authorization/objects/decide-batch"))
       return { text: JSON.stringify(objectDecisions(body, request => "target" in request && request.target.id !== projectionIds[2])) };
     if (url.endsWith("/internal/workbench-panel-reads")) {
@@ -120,29 +159,6 @@ beforeEach(() => {
       }) }) };
     }
     throw new Error(`Unexpected backend POST: ${url}`);
-  });
-  const time = new Date("2026-11-24T00:00:00Z");
-  const base = { name: "Fixture", description: "", visibility: "domain", revision: 1, createdAt: time, updatedAt: time };
-  mocks.query.mockImplementation(async (_sql, [domainId, selected]: [string, string | string[]]) => {
-    const ids = typeof selected === "string" ? [selected] : selected;
-    if (ids.includes(root)) {
-      return { rows: [{
-        ...base, id: root, domainId, ownerId: "author", definition: {
-          ...base, content: { html: "<div></div>" },
-          manifest: { state: {}, members: Object.fromEntries(projectionIds.map((id, i) =>
-            [`item${i}`, { target: { projectionId: id } }])) },
-        },
-      }] };
-    }
-    return { rows: ids.map(id => ({
-      ...base, id, domainId, ownerId: "author", definition: {
-        ...base, componentId: "@ontomato/sdk:DataTable", config: {}, inputs: {}, outputs: {},
-        data: { rows: {
-          source: { type: { kind: "PlatformObjectType", id: id === projectionIds[1] ? ATTRIBUTE : id === projectionIds[3] ? RELATIONSHIP : OBJECT_TYPE } },
-          read: "list", params: {},
-        } },
-      },
-    })) };
   });
   mocks.list.mockImplementation(async type => {
     if (type === ATTRIBUTE) return [];
@@ -169,7 +185,9 @@ it("reads a 19-member frame through one Java locate and one ordered owner batch"
   ] } });
 
   expect(mocks.get).not.toHaveBeenCalled();
-  const calls = mocks.post.mock.calls.map(([, url, body]) => [new URL(url, "http://data-engine.test").pathname, body] as const);
+  const calls = mocks.post.mock.calls
+    .map(([, url, body]) => [new URL(url, "http://data-engine.test").pathname, body] as const)
+    .filter(([pathname]) => pathname !== "/internal/product-storage/get");
   expect(calls.map(([pathname, body]) => [pathname, body.kind])).toEqual([
     ["/internal/workbench-panel-reads", "locate"],
     ["/internal/workbench-panel-reads", "read"],
@@ -190,9 +208,9 @@ it("reads a 19-member frame through one Java locate and one ordered owner batch"
     ]));
   }
 
-  const productQueries = mocks.query.mock.calls.map(([, ids]) => ids);
-  expect(productQueries[0]).toEqual(["domain-a", root]);
-  expect(productQueries.slice(1).map(([, id]) => id).sort()).toEqual([...projectionIds].sort());
+  const productReads = mocks.storageGet.mock.calls.map(([body]) => body as { domainId: string; kind: string; ids: string[] });
+  expect(productReads[0]).toMatchObject({ domainId: "domain-a", kind: "PANEL", ids: [root] });
+  expect(productReads.slice(1).flatMap(call => call.ids).sort()).toEqual([...projectionIds].sort());
   // Authorization is part of the Java owner batch; the old per-member object-decision and owner-adapter fan-out are gone.
   expect(calls.some(([, body]) => body.requests)).toBe(false);
   expect(mocks.list).not.toHaveBeenCalled();
@@ -205,7 +223,7 @@ it("does not carry located entries across batches or inspect definitions for a d
   });
   expect(mocks.post.mock.calls.filter(([, , body]) => body.kind === "locate")).toHaveLength(1);
 
-  mocks.query.mockClear();
+  mocks.storageGet.mockClear();
   mocks.post.mockImplementation(async (_endpoint, url: string, body) => {
     if (!url.endsWith("/internal/workbench-panel-reads") || body.kind !== "locate") throw new Error(`Unexpected owner call: ${url}`);
     return { text: JSON.stringify({ viewer: { userId: "reader", domainId: "domain-a" }, entries: body.entries.map(() => ({
@@ -217,7 +235,7 @@ it("does not carry located entries across batches or inspect definitions for a d
   });
   expect(mocks.post.mock.calls.filter(([, , body]) => body.kind === "locate")).toHaveLength(2);
   expect(mocks.post.mock.calls.some(([, url]) => url.endsWith("/authorization/objects/decide-batch"))).toBe(false);
-  expect(mocks.query).not.toHaveBeenCalled();
+  expect(mocks.storageGet).not.toHaveBeenCalled();
 });
 
 it("rejects invalid envelopes before entry or grant lookup", async () => {
@@ -237,14 +255,18 @@ it("rejects a malformed locate response before reading member definitions", asyn
     correlationId: "assistant",
     error: { code: "PANEL_READ_OWNER_RESPONSE_INVALID", message: "Invalid response from the panel read owner" },
   } });
-  expect(mocks.query).not.toHaveBeenCalled();
+  expect(mocks.storageGet).not.toHaveBeenCalled();
   expect(mocks.list).not.toHaveBeenCalled();
 });
 
 function stubFormalOwner() {
   const viewer = { userId: "java-reader", domainId: "domain-a" };
   mocks.post.mockImplementation(async (_endpoint, url: string, body) => {
-    expect(new URL(url, "http://data-engine.test").pathname).toBe("/internal/workbench-panel-reads");
+    const pathname = new URL(url, "http://data-engine.test").pathname;
+    if (pathname === "/internal/product-storage/get") {
+      return { text: JSON.stringify(mocks.storageGet(body)) };
+    }
+    expect(pathname).toBe("/internal/workbench-panel-reads");
     if (body.kind === "locate") {
       const entries = body.entries.map(({ useId }: { useId: string }) => useId === "denied-entry"
         ? { kind: "error", status: 403, error: "Denied" }
@@ -272,9 +294,11 @@ it("routes a single live read through Java twice with the original token", async
   expect(answer).toMatchObject({ status: 200, body: { status: "ready", value: [{ primaryKey: record.primaryKey, label: record.label }] } });
   expect(authenticate).not.toHaveBeenCalled();
   expect(mocks.get).not.toHaveBeenCalled();
-  expect(mocks.post.mock.calls.map(([, , body, options]) => [
-    body.kind, new Headers(options.headers).get("tk"), new Headers(options.headers).get("x-api-key"),
-  ])).toEqual([["locate", "live-token", null], ["read", "live-token", null]]);
+  expect(mocks.post.mock.calls
+    .filter(([, url]) => !url.endsWith("/internal/product-storage/get"))
+    .map(([, , body, options]) => [
+      body.kind, new Headers(options.headers).get("tk"), new Headers(options.headers).get("x-api-key"),
+    ])).toEqual([["locate", "live-token", null], ["read", "live-token", null]]);
 });
 
 it("restores item order across live and candidate reads in a mixed batch", async () => {
@@ -297,7 +321,9 @@ it("restores item order across live and candidate reads in a mixed batch", async
     { status: "error", message: "Invalid preview placement" },
   ] } });
   expect(authenticate).toHaveBeenCalledTimes(1);
-  expect(mocks.post.mock.calls.map(([, , body, options]) => [body.kind, new Headers(options.headers).get("x-api-key")]))
+  expect(mocks.post.mock.calls
+    .filter(([, url]) => !url.endsWith("/internal/product-storage/get"))
+    .map(([, , body, options]) => [body.kind, new Headers(options.headers).get("x-api-key")]))
     .toEqual([["locate", "live-key"], ["read", "live-key"]]);
 });
 
@@ -328,15 +354,18 @@ it("keeps other reads when an admitted MCP tools item receives a non-JSON respon
   const serviceId = "11111111-1111-4111-8111-111111111111";
   const fetch = vi.fn(async () => new Response("<html>Bad gateway</html>", { status: 502 }));
   vi.stubGlobal("fetch", fetch);
-  const lookup = mocks.query.getMockImplementation()!;
-  mocks.query.mockImplementation(async (...args) => {
-    const { rows } = await lookup(...args);
-    return { rows: rows.map((row: { id: string; definition: object }) => row.id === projectionIds[1] ? {
-      ...row, definition: { ...row.definition, data: { rows: {
-        source: { object: { literal: { className: EXTERNAL_MCP_SERVICE, primaryKey: serviceId } } },
-        read: "tools", params: {},
-      } } },
-    } : row) };
+  const lookup = mocks.storageGet.getMockImplementation()!;
+  mocks.storageGet.mockImplementation((body: { domainId: string; kind: "PANEL" | "PROJECTION"; ids: string[] }) => {
+    const response = lookup(body) as { items: Array<{ id: string; definition: Record<string, unknown> }>; unchangedIds: string[] };
+    return {
+      ...response,
+      items: response.items.map(item => item.id === projectionIds[1] ? {
+        ...item, definition: { ...item.definition, data: { rows: {
+          source: { object: { literal: { className: EXTERNAL_MCP_SERVICE, primaryKey: serviceId } } },
+          read: "tools", params: {},
+        } } },
+      } : item),
+    };
   });
   const candidate = {
     ...reads[0], source: { kind: "candidate", workspace: { id: "11111111-1111-4111-8111-111111111111", ref: "working" } },
@@ -426,16 +455,7 @@ it.each(["metric", "card result", "card form", "card metric source", "customer r
         }] }],
       }] };
     }
-    const [domainId, id] = args;
-    return { rows: [{
-    ...active, id, domainId, ownerId: "author",
-    definition: id === use.panelId ? {
-      ...active, content: { html: "<div></div>" },
-      manifest: { state: {}, members: { metric: { target: { projectionId } } } },
-    } : {
-      ...active, ...projection, config: {}, inputs: {}, outputs: {},
-    },
-    }] };
+    throw new Error(`Unexpected Postgres query: ${sql}`);
   });
   const columns = [{ key: "total", label: "Total", type: null }];
   const output = { columns, rows: [{ total: 2 }], truncation: null };
@@ -446,6 +466,22 @@ it.each(["metric", "card result", "card form", "card metric source", "customer r
   let relationshipError: string | undefined;
   mocks.post.mockImplementation(async (_endpoint, url: string, body, options) => {
     const pathname = new URL(url, "http://data-engine.test").pathname;
+    if (pathname === "/internal/product-storage/get") {
+      const { domainId, kind: storageKind, ids } = body as { domainId: string; kind: "PANEL" | "PROJECTION"; ids: string[] };
+      return { text: JSON.stringify({
+        items: ids.map(id => ({
+          domainId, kind: storageKind, id, ownerId: "author", name: active.name, status: "ACTIVE",
+          revision: 1, storageVersion: "1", createdAt: now.toISOString(), updatedAt: now.toISOString(),
+          definition: id === use.panelId ? {
+            ...active, content: { html: "<div></div>" },
+            manifest: { state: {}, members: { metric: { target: { projectionId } } } },
+          } : {
+            ...active, ...projection, config: {}, inputs: {}, outputs: {},
+          },
+        })),
+        unchangedIds: [],
+      }) };
+    }
     const headers = new Headers(options.headers);
     const principal = headers.get("tk") ?? headers.get("X-API-Key")!;
     if (pathname === "/authorization/objects/decide-batch") {

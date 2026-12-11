@@ -108,7 +108,7 @@ public class GovernancePanelController {
     public JSONObject revokeApiKey(
             @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
             @RequestBody(required = false) JSONObject body) {
-        return run(() -> userPanelSvc.revokeApiKey(domainId(), safe(body).getString("id"), curUser(), copy(lang)));
+        return run(() -> userPanelSvc.revokeApiKey(domainId(), safe(body).getString("id"), copy(lang)));
     }
     @ManagementEndpoint(UserController.Operations.API_KEYS_INSPECT)
     @PostMapping("/users/api-key/batch/inspect")
@@ -122,7 +122,6 @@ public class GovernancePanelController {
                     req.getString("scope"),
                     stringList(req.get("userIds")),
                     Boolean.TRUE.equals(req.getBoolean("regenerate")),
-                    curUser(),
                     copy(lang));
         });
     }
@@ -140,7 +139,6 @@ public class GovernancePanelController {
                     req.getString("scope"),
                     stringList(req.get("userIds")),
                     Boolean.TRUE.equals(req.getBoolean("regenerate")),
-                    curUser(),
                     copy(lang));
         });
     }
@@ -250,12 +248,6 @@ public class GovernancePanelController {
     // -------------------------------------------------------------------------
     // platform:PermissionPolicy
     // -------------------------------------------------------------------------
-    @ManagementEndpoint(AuthorizationPolicies.READ)
-    @PostMapping("/policies/pending/summary")
-    public JSONObject policyPendingSummary(
-            @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
-        return run(() -> policyPanelSvc.pendingSummary(domainId(), copy(lang)));
-    }
     @ManagementEndpoint(AuthorizationPolicies.READ)
     @PostMapping("/policies/record")
     public JSONObject policyRecord(
@@ -484,6 +476,9 @@ public class GovernancePanelController {
         }
         if (req.containsKey("submittedFields")) {
             merged.put("submittedFields", req.get("submittedFields"));
+        }
+        if (req.containsKey("entryCompanionChanges")) {
+            merged.put("entryCompanionChanges", req.get("entryCompanionChanges"));
         }
         return merged;
     }

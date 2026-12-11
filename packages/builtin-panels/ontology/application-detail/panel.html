@@ -1,0 +1,418 @@
+<!-- Application detail panel: official projections, read-only projection outputs, and bound operations. -->
+<style>
+  [v-cloak] { display: none; }
+  .apps-detail {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 100%;
+    background: var(--sdk-bg-color);
+    container: apps-detail / inline-size;
+  }
+
+  .apps-inline-icon {
+    margin-inline-start: 4px;
+    flex-shrink: 0;
+  }
+
+  .apps-detail-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-lg);
+    padding: var(--spacing-md) var(--page-gutter) var(--page-content-gap);
+    min-width: 0;
+  }
+
+  /* Missing / Loading / Forbidden state */
+  .apps-state-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--spacing-md);
+    padding: var(--spacing-4xl) var(--page-gutter);
+    text-align: center;
+  }
+  .apps-state-actions {
+    display: flex;
+    gap: var(--spacing-sm);
+  }
+
+  /* Tabs */
+  .apps-tabs {
+    margin-bottom: calc(var(--spacing-sm) * -1);
+  }
+  .apps-tab-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-lg);
+    min-width: 0;
+  }
+
+  /* Two-column basics layout matching two-entry-catalog-detail */
+  .apps-basics-grid {
+    display: grid;
+    grid-template-columns: minmax(400px, 1.15fr) minmax(320px, 0.85fr);
+    gap: var(--page-content-gap);
+    align-items: start;
+  }
+
+  /* Consistent bordered section cards */
+  .apps-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+    padding: var(--page-section-padding, var(--spacing-lg));
+    border: 1px solid var(--sdk-border-color, var(--ui-border));
+    border-radius: var(--radius-md);
+    background: var(--sdk-bg-color);
+    min-width: 0;
+  }
+  .apps-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-sm);
+  }
+  .apps-card-title {
+    margin: 0;
+    font-size: var(--text-base, var(--text-sm));
+    font-weight: var(--font-semibold);
+    color: var(--sdk-text-color-primary);
+  }
+  .apps-muted {
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--sdk-text-color-secondary);
+  }
+
+  /* Identity & bulk form containers */
+  .apps-form-wrap {
+    width: 100%;
+    min-width: 0;
+  }
+  .apps-form-wrap .sdk-owner-form,
+  .apps-form-wrap .sdk-owner-form-inner {
+    height: auto;
+  }
+  .apps-form-wrap .sdk-owner-form-body {
+    overflow: visible;
+  }
+
+  /* Entries bar */
+  .apps-table-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-sm);
+  }
+  .apps-table-bar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-xs);
+  }
+  .apps-link-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--brand-link);
+    font: inherit;
+    font-size: var(--text-xs);
+    cursor: pointer;
+    text-align: left;
+  }
+  .apps-link-btn:hover {
+    text-decoration: underline;
+  }
+
+  /* Panels & Projections split */
+  .apps-assets-grid {
+    display: grid;
+    grid-template-columns: minmax(220px, 320px) minmax(0, 1fr);
+    gap: var(--spacing-lg);
+    align-items: start;
+  }
+
+  .apps-dialog-form .sdk-owner-form,
+  .apps-dialog-form .sdk-owner-form-inner {
+    height: auto;
+  }
+  .apps-dialog-form .sdk-owner-form-body {
+    overflow: visible;
+  }
+
+  @container apps-detail (max-width: 900px) {
+    .apps-basics-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @container apps-detail (max-width: 760px) {
+    .apps-assets-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .apps-declaration-details {
+    border: 1px solid var(--sdk-border-color, var(--ui-border));
+    border-radius: var(--radius-md);
+    padding: var(--spacing-sm) var(--spacing-md);
+    background: var(--sdk-bg-color);
+  }
+  .apps-declaration-details > summary {
+    cursor: pointer;
+    font-size: var(--text-sm);
+    font-weight: var(--font-semibold);
+    color: var(--sdk-text-color-primary);
+  }
+  .apps-declaration-body {
+    margin-top: var(--spacing-sm);
+  }
+  .apps-declaration-body .sdk-object-summary-text {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: var(--text-xs);
+    max-height: 22rem;
+    overflow: auto;
+    display: block;
+    white-space: pre;
+  }
+</style>
+
+<div id="app" v-cloak>
+  <section class="apps-detail">
+    <page-header
+      :back-label="t('action.back')"
+      :draft="identityDraft"
+      @back="goBack"
+    >
+      <template #title>
+        <projection slot="headerTitle" :values="{ fallbackTitle: selectedKey || t('panel.name') }"></projection>
+      </template>
+      <template v-if="recordReady" #actions>
+        <sdk-button v-if="openPath" @click="openApplication">
+          <span>{{ t('action.openApp') }}</span>
+          <svg class="apps-inline-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 11 11 5" />
+            <path d="M6 5h5v5" />
+          </svg>
+        </sdk-button>
+        <sdk-button v-if="canCopy" @click="openCopyDialog">{{ t('action.copy') }}</sdk-button>
+        <projection slot="deleteApp" @done="onDeleteDone"></projection>
+      </template>
+    </page-header>
+
+    <!-- Missing / Loading / Forbidden states driven solely by ObjectHeader read-only status output -->
+    <div v-if="!selectedKey" class="apps-state-box" role="alert">
+      <sdk-empty :description="t('detail.notFound')"></sdk-empty>
+      <div class="apps-state-actions">
+        <sdk-button type="primary" @click="goBack">{{ t('action.back') }}</sdk-button>
+      </div>
+    </div>
+    <div v-else-if="recordStatus === 'loading' || recordStatus === 'awaiting' || !recordStatus" class="apps-state-box" role="status">
+      <p class="apps-muted">{{ t('detail.loading') }}</p>
+    </div>
+    <div v-else-if="recordStatus === 'forbidden'" class="apps-state-box" role="alert">
+      <sdk-empty :description="t('detail.forbidden')"></sdk-empty>
+      <div class="apps-state-actions">
+        <sdk-button @click="goBack">{{ t('action.back') }}</sdk-button>
+      </div>
+    </div>
+    <div v-else-if="!recordReady" class="apps-state-box" role="alert">
+      <sdk-empty :description="recordErrorText"></sdk-empty>
+      <div class="apps-state-actions">
+        <sdk-button @click="retryRecord">{{ t('action.retry') }}</sdk-button>
+        <sdk-button type="primary" @click="goBack">{{ t('action.back') }}</sdk-button>
+      </div>
+    </div>
+
+    <!-- Detail ready -->
+    <div v-else class="apps-detail-body">
+      <sdk-tabs v-model="tabModel" class="apps-tabs">
+        <sdk-tab-pane name="identity" :label="t('tab.identity')"></sdk-tab-pane>
+        <sdk-tab-pane name="entries" :label="t('tab.entries')"></sdk-tab-pane>
+        <sdk-tab-pane name="assets" :label="t('tab.assets')"></sdk-tab-pane>
+        <sdk-tab-pane name="permissions" :label="t('tab.permissions')"></sdk-tab-pane>
+      </sdk-tabs>
+
+      <!-- Tab 1: Basics (Identity form + standalone toggle + copyable externalLink summary) -->
+      <div v-if="isTabMounted('identity')" v-show="tabModel === 'identity'" class="apps-tab-panel" data-tab="identity">
+        <div v-if="canMaintain" class="apps-basics-grid">
+          <section class="apps-card">
+            <h2 class="apps-card-title">{{ t('detail.identityTitle') }}</h2>
+            <div class="apps-form-wrap">
+              <projection slot="save" @saved="onSaved"></projection>
+            </div>
+          </section>
+          <section class="apps-card">
+            <h2 class="apps-card-title">{{ t('detail.runtimeTitle') }}</h2>
+            <projection slot="runtimeSummary" @navigate="onNavigateReference"></projection>
+          </section>
+        </div>
+        <section v-else class="apps-card">
+          <h2 class="apps-card-title">{{ t('detail.readonlyTitle') }}</h2>
+          <projection slot="summary" @navigate="onNavigateReference"></projection>
+        </section>
+
+        <details class="apps-declaration-details">
+          <summary>{{ t('detail.declarationJson') }}</summary>
+          <div class="apps-declaration-body">
+            <projection slot="declarationSummary"></projection>
+          </div>
+        </details>
+      </div>
+
+      <!-- Tab 2: Entries -->
+      <div v-if="isTabMounted('entries')" v-show="tabModel === 'entries'" class="apps-tab-panel" data-tab="entries">
+        <div v-if="entryTotal !== null || canEditEntries || canReadPolicies" class="apps-table-bar">
+          <span class="apps-muted">{{ entryTotal !== null ? t('entries.count', { count: entryTotal }) : '' }}</span>
+          <div class="apps-table-bar-actions">
+            <sdk-button v-if="canReadPolicies" size="small" data-action="manage-entry-grants" @click="openEntryPolicyGrants">
+              {{ t('permissions.manageEntries') }}
+            </sdk-button>
+            <template v-if="canEditEntries">
+              <sdk-button v-if="!entriesBulkMode" size="small" type="primary" @click="openAddEntry">
+                {{ t('entries.add') }}
+              </sdk-button>
+              <sdk-button size="small" @click="toggleEntriesView">
+                {{ entriesBulkMode ? t('entries.backToList') : t('entries.bulkEdit') }}
+              </sdk-button>
+            </template>
+          </div>
+        </div>
+
+        <info-banner
+          v-if="canMaintain && !canEditEntries && entryTotal === 0"
+          tone="info"
+          :text="t('entries.emptyNotPanelApp')"
+        ></info-banner>
+
+        <section v-if="entriesBulkMode && canEditEntries" class="apps-card">
+          <div class="apps-form-wrap">
+            <projection slot="entriesForm" @saved="onEntriesFormSaved"></projection>
+          </div>
+        </section>
+
+        <projection
+          v-else
+          slot="entriesList"
+          @navigate="onNavigateReference"
+          @row-action="onEntryRowAction"
+        >
+          <template #cell-access="{ row, displayText }">
+            <sdk-tag
+              v-if="displayText"
+              size="small"
+              :type="entryAccessTagType(row)"
+              effect="plain"
+              :title="entryAccessTooltip(row) || undefined"
+            >
+              {{ displayText }}
+            </sdk-tag>
+          </template>
+        </projection>
+      </div>
+
+      <!-- Tab 3: Panels & Projections & local asset reference graph (AP-08) -->
+      <div v-if="isTabMounted('assets')" v-show="tabModel === 'assets'" class="apps-tab-panel" data-tab="assets">
+        <section class="apps-card">
+          <h2 class="apps-card-title">{{ t('assets.referenceGraph') }}</h2>
+          <projection slot="referenceGraph" @open="onOpenAssetGraph"></projection>
+        </section>
+
+        <div class="apps-assets-grid">
+          <section class="apps-card">
+            <h2 class="apps-card-title">
+              {{ usedPanelsTotal !== null ? t('assets.usedPanels', { count: usedPanelsTotal }) : t('assets.usedPanelsTitle') }}
+            </h2>
+            <projection slot="usedPanelsList" @row-action="onUsedPanelRowAction"></projection>
+          </section>
+
+          <section class="apps-card">
+            <div class="apps-card-head">
+              <h2 class="apps-card-title">
+                {{ inspectedPanelTitle || t('assets.panelMembers') }}
+              </h2>
+              <button
+                v-if="inspectedPanelId"
+                type="button"
+                class="apps-link-btn"
+                @click="openPanelCatalogue(inspectedPanelId)"
+              >
+                {{ t('assets.openPanel') }} &#8599;
+              </button>
+            </div>
+            <p v-if="!inspectedPanelId" class="apps-muted">{{ t('assets.selectPanel') }}</p>
+            <projection
+              v-else
+              slot="panelMembersList"
+              @navigate="onNavigateReference"
+            ></projection>
+          </section>
+        </div>
+      </div>
+
+      <!-- Tab 4: Permissions -->
+      <div v-if="isTabMounted('permissions')" v-show="tabModel === 'permissions'" class="apps-tab-panel" data-tab="permissions">
+        <projection slot="permissions"></projection>
+        <section v-if="canReadPolicies" class="apps-card" data-section="entry-admission">
+          <div class="apps-card-head">
+            <div>
+              <h2 class="apps-card-title">{{ t('permissions.entryAccessTitle') }}</h2>
+              <p class="apps-muted">{{ t('permissions.entryAccessHint') }}</p>
+            </div>
+            <div class="apps-table-bar-actions">
+              <sdk-button size="small" type="primary" plain data-action="open-entry-policy-grants" @click="openEntryPolicyGrants">
+                {{ t('permissions.manageEntries') }}
+              </sdk-button>
+              <sdk-button v-if="domainPolicyId" size="small" data-action="open-all-policies" @click="openAllPolicies">
+                {{ t('permissions.allPolicies') }}
+              </sdk-button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- Copy application dialog -->
+    <sdk-dialog
+      v-model="copyDialogOpen"
+      :title="t('copy.title')"
+      width="680px"
+      append-to-body
+      destroy-on-close
+    >
+      <div class="apps-dialog-form">
+        <projection
+          v-if="copyDialogOpen && selectedKey"
+          slot="copyForm"
+          @saved="onCopied"
+          @discarded="closeCopyDialog"
+          @cancel="closeCopyDialog"
+        ></projection>
+      </div>
+    </sdk-dialog>
+
+    <!-- Single-entry official ObjectForm dialog -->
+    <sdk-dialog
+      v-model="entryDialogOpen"
+      :title="editingEntryId === '__new__' ? t('entries.addTitle') : t('entries.editTitle')"
+      width="640px"
+      append-to-body
+      destroy-on-close
+    >
+      <div class="apps-dialog-form">
+        <projection
+          v-if="entryDialogOpen && editingEntryId"
+          slot="entryForm"
+          @saved="onEntryFormSaved"
+          @discarded="closeEntryDialog"
+          @cancel="closeEntryDialog"
+        ></projection>
+      </div>
+    </sdk-dialog>
+  </section>
+</div>

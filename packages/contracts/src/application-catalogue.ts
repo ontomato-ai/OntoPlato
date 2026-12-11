@@ -8,16 +8,31 @@ import { registerApplicationPanelUsesRequestSchema } from "./product-panels";
 
 export { applicationCatalogueEntriesSchema } from "./product-catalogue-values";
 
+const domainWideEntrySchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  open: z.boolean(),
+}).strict();
+
+const domainWideSummarySchema = z.object({
+  state: z.enum(["all", "partial", "none"]),
+  openCount: z.number().int().nonnegative(),
+  totalCount: z.number().int().nonnegative(),
+  entries: z.array(domainWideEntrySchema),
+}).strict();
+
 const summary = applicationMetadataSchema.pick({ names: true, descriptions: true, icon: true }).extend({
   id: productCurrentIdParamsSchema.shape.id,
   source: z.enum(["builtin", "domain"]),
   canMaintain: z.boolean(),
+  myPermissionLabel: z.string().optional(),
   canEditEntries: z.boolean(),
   canCopy: z.boolean(),
   entryCount: z.number().int().nonnegative(),
   allowStandalone: z.boolean(),
   updatedAt: z.string().optional(),
   ownerName: z.string().optional(),
+  domainWide: domainWideSummarySchema.optional(),
 });
 
 export const applicationCatalogueQueryResultSchema = z.object({
@@ -26,12 +41,23 @@ export const applicationCatalogueQueryResultSchema = z.object({
   nextCursor: z.string().optional(),
 }).strict();
 
+export const applicationEntryAdmissionSchema = z.object({
+  state: z.enum(["domain", "policy", "none"]),
+  label: z.string(),
+  domainWide: z.boolean(),
+  policyNames: z.array(z.string()),
+}).strict();
+
 export const applicationCatalogueRecordSchema = summary
   .merge(applicationCatalogueEntriesSchema.pick({ entry: true, panelUses: true }))
   .merge(applicationPanelUsesManagementSchema.pick({
     framePanelId: true, theme: true, delivery: true,
   }).partial())
   .extend(applicationMetadataSchema.shape)
+  .extend({
+    canReadPolicies: z.boolean().optional(),
+    domainPolicyId: z.string().min(1).optional(),
+  })
   .strict();
 
 export const applicationCatalogueFormRequestSchema = panelFormRequestSchema.extend({

@@ -3,9 +3,8 @@ import {
   domainComponentListResponseSchema, domainComponentParamsSchema, domainComponentResponseSchema,
   domainComponentRevisionQuerySchema, domainComponentUsedBySchema, registerDomainComponentRequestSchema, updateDomainComponentRequestSchema,
 } from "@ontomato/contracts/domain-components";
-import {
-  deleteDomainComponent, domainComponentUsedBy, listDomainComponents, readDomainComponent, registerDomainComponent, updateDomainComponent,
-} from "../../services/domain-components/catalog";
+import { readFirstPublicationOptions } from "../../services/product-governance/authorization";
+import { deleteDomainComponent, domainComponentUsedBy, listDomainComponents, readDomainComponent, registerDomainComponent, updateDomainComponent } from "../../services/domain-components/catalog";
 import { context, wrap } from "../utils/agent-host";
 import { parseRegistration } from "../utils/registration";
 
@@ -19,6 +18,10 @@ domainComponentsRouter.post("/", wrap(async (req, res) => {
   const { owner, credentials } = context(req);
   const component = await registerDomainComponent(owner, credentials, parseRegistration(registerDomainComponentRequestSchema, req.body, "Component"));
   res.status(201).json(domainComponentResponseSchema.parse({ component }));
+}));
+domainComponentsRouter.get("/first-publication-options", wrap(async (req, res) => {
+  const { credentials } = context(req);
+  res.set("Cache-Control", "no-store").json(await readFirstPublicationOptions(credentials));
 }));
 domainComponentsRouter.get("/:id", wrap(async (req, res) => {
   const { owner, credentials } = context(req);

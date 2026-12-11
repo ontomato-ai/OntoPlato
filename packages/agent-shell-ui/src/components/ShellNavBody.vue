@@ -223,6 +223,7 @@ onBeforeUnmount(() => {
         for an application that runs on a single agent, its name.
       -->
       <div class="nav-head">
+        <span :data-application-identity-host="hasPicker || $slots['agent-picker'] ? 'picker' : 'menu'" />
         <AgentPicker
           v-if="hasPicker"
           :agents="agents"

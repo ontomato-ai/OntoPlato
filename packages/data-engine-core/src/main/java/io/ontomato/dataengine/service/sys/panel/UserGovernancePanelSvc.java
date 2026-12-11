@@ -27,7 +27,6 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.ontomato.dataengine.core.bean.Page;
-import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.core.exception.ServiceException;
 import io.ontomato.dataengine.core.utils.UserEncryptUtil;
 import io.ontomato.dataengine.dao.sys.CSysDomainMembership;
@@ -67,6 +66,7 @@ import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.SubjectAttribution;
+import io.ontomato.dataengine.service.authorization.ObjectPermissionVocabulary;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -205,13 +205,13 @@ public class UserGovernancePanelSvc {
 
     public record QueryWithOperationReasons(JSONObject value, Map<String, Map<String, String>> operationReasons) {}
 
-    public QueryWithOperationReasons queryWithOperationReasons(MemberPage page, boolean administrator,
+    public QueryWithOperationReasons queryWithOperationReasons(MemberPage page, Map<String, String> authorizationRefusals,
             List<String> operations, GovernancePanelCopy copy) {
         Map<String, Map<String, String>> reasons = new LinkedHashMap<>();
         for (UserInfo info : page.members()) {
             Map<String, String> byOperation = new LinkedHashMap<>();
             for (String operation : operations) {
-                byOperation.put(operation, operationRefusal(operation, administrator, copy,
+                byOperation.put(operation, operationRefusal(operation, authorizationRefusals, copy,
                         () -> new MemberOperationFacts(info.getIsAdmin(), info.isHasApiKey())));
             }
             reasons.put(info.getId(), byOperation);
@@ -221,21 +221,21 @@ public class UserGovernancePanelSvc {
 
     public record OperationInspection(String name, String operation, List<String> ids) {}
 
-    public JSONObject inspectOperations(String domainId, boolean administrator,
+    public JSONObject inspectOperations(String domainId, Map<String, String> authorizationRefusals,
             List<OperationInspection> inspections, GovernancePanelCopy copy) {
         var ids = inspections.stream()
-                .filter(item -> item.ids() != null && (administrator || !inspectsApiKeys(item)))
+                .filter(item -> item.ids() != null && authorizationRefusals.get(item.operation()) == null)
                 .flatMap(item -> item.ids().stream()).collect(Collectors.toSet());
         var memberships = membershipsById(domainId, ids);
-        var keyHolders = userSvc.apiKeyHolders(domainId, ids);
+        var keyHolders = ids.isEmpty() ? Set.<String>of() : userSvc.apiKeyHolders(domainId, ids);
         JSONObject result = new JSONObject();
         for (var item : inspections) {
             if (MemberOperation.ISSUE_API_KEY_BATCH.id().equals(item.operation())) {
                 result.put(item.name(), java.util.Collections.singletonList(
-                        administrator ? null : copy.get("user.unavailable.apiKeyAdminOnly")));
+                        authorizationRefusals.get(item.operation())));
                 continue;
             }
-            result.put(item.name(), item.ids().stream().map(id -> operationRefusal(item.operation(), administrator, copy, () -> {
+            result.put(item.name(), item.ids().stream().map(id -> operationRefusal(item.operation(), authorizationRefusals, copy, () -> {
                 var member = requireMembership(memberships.get(id), copy);
                 return new MemberOperationFacts(member.getIsAdmin(), keyHolders.contains(id));
             })).toList());
@@ -517,21 +517,22 @@ public class UserGovernancePanelSvc {
                 .map(grant -> grant.target().id()).distinct().sorted().toList();
         var objects = grants.objectGrants().stream().filter(grant -> grant.target().kind() != Kind.ENTRY)
                 .map(grant -> {
-                    String label = grant.target().kind().name() + " · " + grant.verb().name();
+                    String label = ObjectPermissionVocabulary.kindLabel(grant.target().kind(), copy)
+                            + " · " + ObjectPermissionVocabulary.verbLabel(grant.verb(), copy);
                     if (!grant.target().id().isEmpty()) label += " · " + grant.target().id();
-                    if (grant.scope() != null) label += " · " + grant.scope().kind().name();
+                    if (grant.scope() != null) label += " · " + ObjectPermissionVocabulary.scopeLabel(grant.scope(), copy);
                     return label;
                 })
                 .distinct().sorted().toList();
 
         Map<String, String> roleNames = view.effectiveRoles().stream()
-                .collect(Collectors.toMap(SysRole::getId, SysRole::getRoleName));
+                .collect(Collectors.toMap(SysRole::getId, role -> DomainMemberPolicy.displayName(DomainMemberPolicy.isReservedRole(role), role.getRoleName(), copy)));
         JSONObject fields = new JSONObject();
-        fields.put("directRoles", view.directRoles().stream().map(UserGovernancePanelSvc::roleReference).toList());
+        fields.put("directRoles", view.directRoles().stream().map(role -> roleReference(role, copy)).toList());
         fields.put("organizationRoleGrants", view.organizationRoleGrants().stream()
                 .map(grant -> roleNames.get(grant.roleId()) + " — "
                         + recipientLabel(view, grant.grantType(), grant.sourceId(), copy)).toList());
-        fields.put("effectiveRoles", view.effectiveRoles().stream().map(UserGovernancePanelSvc::roleReference).toList());
+        fields.put("effectiveRoles", view.effectiveRoles().stream().map(role -> roleReference(role, copy)).toList());
         fields.put("organizationPaths", view.organizationPaths().values().stream().map(path -> String.join(" / ", path)).toList());
         fields.put("positionPaths", view.positionPaths().values().stream().map(path -> String.join(" / ", path)).toList());
         fields.put("entryPermissions", entries);
@@ -540,7 +541,7 @@ public class UserGovernancePanelSvc {
         fields.put("orgRoleGrantCount", view.organizationRoleGrants().size());
         fields.put("effectiveRoleCount", view.effectiveRoles().size());
         fields.put("entryPermissionCount", entries.size());
-        fields.put("managementOperationCount", grants.managementOperations().size());
+        fields.put("managementGroupCount", grants.managementGroups().size());
         fields.put("orgShareCount", view.organizationShares().size());
         fields.put("subjectDataFullAccess", view.subjectDataPermission().isFullData());
         fields.put("managedOrgDataFullAccess", view.managedOrganizationDataPermission().isFullData());
@@ -563,7 +564,7 @@ public class UserGovernancePanelSvc {
         for (var grant : view.organizationRoleGrants()) {
             JSONObject fields = grantSource(sources, view, grant.grantType(), grant.sourceId(), grant.orgId(), copy);
             SysRole role = rolesById.get(grant.roleId());
-            if (role != null) fields.getJSONArray("roles").add(roleReference(role));
+            if (role != null) fields.getJSONArray("roles").add(roleReference(role, copy));
         }
         for (var source : view.organizationShares()) {
             var share = source.share();
@@ -617,29 +618,37 @@ public class UserGovernancePanelSvc {
     // -------------------------------------------------------------------------
 
     /**
-     * Effective permissions held by this member across the six governance categories (optionally filtered by category),
-     * combining direct roles, organization-derived roles, the reserved domain-member role, and organization data shares.
+     * Effective permissions held by this member across the five governance categories (optionally filtered by category),
+     * combining direct roles, organization-derived roles, domain-wide grants, authored objects, platform builtins, and
+     * organization data shares.
      */
     public JSONArray effectiveAccess(
             SubjectContext viewer, String userId, String category, JSONObject workbenchCatalog, GovernancePanelCopy copy) {
         String domainId = viewer.identity().domainId();
-        requireMemberInfo(domainId, userId, copy);
+        UserInfo member = requireMemberInfo(domainId, userId, copy);
         EffectivePermissionView view = userPermissionSvc.getEffectivePermissionView(userId, domainId);
         SubjectAttribution attribution = authorizationPolicies.subjectAttribution(domainId, userId);
         Map<String, SysRole> rolesById = rolesById(domainId, view, attribution);
         return rolePanelSvc.summarizeAccess(
-                viewer, rolesById, attribution, view.effectiveDataPermission(), category, workbenchCatalog, copy);
+                viewer, rolesById, attribution, view.effectiveDataPermission(), category, workbenchCatalog,
+                userId, member.getLoginCode(), copy);
     }
 
     /** Category row counts for this member's effective-permissions filter dropdown. */
     public JSONObject effectiveAccessCounts(String domainId, String userId, GovernancePanelCopy copy) {
+        return effectiveAccessCounts(domainId, userId, null, copy);
+    }
+
+    public JSONObject effectiveAccessCounts(
+            String domainId, String userId, JSONObject workbenchCatalog, GovernancePanelCopy copy) {
         UserInfo member = requireMemberInfo(domainId, userId, copy);
         EffectivePermissionView view = userPermissionSvc.getEffectivePermissionView(userId, domainId);
         SubjectAttribution attribution = authorizationPolicies.subjectAttribution(domainId, userId);
         Map<String, SysRole> rolesById = rolesById(domainId, view, attribution);
         String label = nonBlank(member.getUserName()) == null ? member.getLoginCode() : member.getUserName();
         return rolePanelSvc.summarizeAccessCounts(
-                userId, USER_TYPE, label, domainId, rolesById, attribution, view.effectiveDataPermission(), copy);
+                userId, USER_TYPE, label, domainId, rolesById, attribution, view.effectiveDataPermission(),
+                userId, member.getLoginCode(), workbenchCatalog, copy);
     }
 
     /**
@@ -658,11 +667,26 @@ public class UserGovernancePanelSvc {
         return roles;
     }
 
-    public List<JSONObject> effectiveManagementOperations(String domainId, String userId, GovernancePanelCopy copy) {
+    public List<JSONObject> effectiveManagementGroups(String domainId, String userId, GovernancePanelCopy copy) {
         requireMemberInfo(domainId, userId, copy);
-        return authorizationPolicies.subjectPolicyGrants(domainId, userId).managementOperations().stream()
-                .map(operation -> effectiveRecord(operation.id(), null, operation.name(), operation.id(),
-                        JSONObject.of("id", operation.id(), "name", operation.name(), "access", operation.access().name()), copy))
+        var groupsById = authorizationPolicies.managementGroups().stream()
+                .collect(Collectors.toMap(
+                        io.ontomato.dataengine.service.authorization.ManagementOperations.Group::groupId,
+                        group -> group));
+        return authorizationPolicies.subjectPolicyGrants(domainId, userId).managementGroups().stream()
+                .filter(grant -> groupsById.containsKey(grant.groupId()))
+                .map(grant -> {
+                    var group = groupsById.get(grant.groupId());
+                    String name = PermissionPolicyObjectForm.managementGroupLabel(group.groupId(), copy);
+                    String access = PermissionPolicyObjectForm.managementGroupAccessLabel(group, grant.access(), copy);
+                    return effectiveRecord(group.groupId(), null, name, group.groupId(),
+                            JSONObject.of(
+                                    "id", group.groupId(),
+                                    "name", name,
+                                    "access", access,
+                                    "operationCount", group.operationCount()),
+                            copy);
+                })
                 .toList();
     }
 
@@ -715,8 +739,8 @@ public class UserGovernancePanelSvc {
         return GovernancePanelFormHelper.record(key, type, label, subtitle, fields, labels, null, null);
     }
 
-    private static JSONObject roleReference(SysRole role) {
-        return ref(ROLE_TYPE, role.getId(), role.getRoleName());
+    private static JSONObject roleReference(SysRole role, GovernancePanelCopy copy) {
+        return ref(ROLE_TYPE, role.getId(), DomainMemberPolicy.displayName(DomainMemberPolicy.isReservedRole(role), role.getRoleName(), copy));
     }
 
     private static String path(Map<String, List<String>> paths, String id) {
@@ -772,10 +796,11 @@ public class UserGovernancePanelSvc {
 
     private record MemberOperationFacts(Integer isAdmin, boolean hasKey) {}
 
-    private static String operationRefusal(String operation, boolean administrator, GovernancePanelCopy copy,
-            Supplier<MemberOperationFacts> facts) {
+    private static String operationRefusal(String operation, Map<String, String> authorizationRefusals,
+            GovernancePanelCopy copy, Supplier<MemberOperationFacts> facts) {
         var definition = MemberOperation.of(operation);
-        if (!administrator && definition.inspectsApiKeys()) return copy.get("user.unavailable.apiKeyAdminOnly");
+        String authorizationRefusal = authorizationRefusals.get(definition.id());
+        if (authorizationRefusal != null) return authorizationRefusal;
         var fact = facts.get();
         return switch (definition) {
             case REMOVE -> deleteRefusalReason(fact.isAdmin(), copy);
@@ -784,8 +809,7 @@ public class UserGovernancePanelSvc {
         };
     }
 
-    public JSONObject revokeApiKey(String domainId, String userId, User caller, GovernancePanelCopy copy) {
-        requireDomainAdmin(caller, domainId, copy);
+    public JSONObject revokeApiKey(String domainId, String userId, GovernancePanelCopy copy) {
         requireMembership(domainId, userId, copy);
         if (!userSvc.apiKeyHolders(domainId, Set.of(userId)).contains(userId)) {
             throw new GovernancePanelRefusal("USER_API_KEY_NOT_FOUND", copy.get("user.unavailable.apiKeyMissing"));
@@ -794,8 +818,7 @@ public class UserGovernancePanelSvc {
         return JSONObject.of("id", userId);
     }
 
-    public JSONObject inspectApiKeyBatch(String domainId, String scope, List<String> requestedUserIds, boolean regenerate, User caller, GovernancePanelCopy copy) {
-        requireDomainAdmin(caller, domainId, copy);
+    public JSONObject inspectApiKeyBatch(String domainId, String scope, List<String> requestedUserIds, boolean regenerate, GovernancePanelCopy copy) {
         List<SysDomainMembership> targets = resolveApiKeyBatchTargets(domainId, scope, requestedUserIds, copy);
         long existingKeyCount = userSvc.apiKeyHolders(domainId,
                 targets.stream().map(SysDomainMembership::getUserId).toList()).size();
@@ -808,8 +831,7 @@ public class UserGovernancePanelSvc {
                 "issueCount", issueCount);
     }
 
-    public JSONObject issueApiKeyBatch(String domainId, String scope, List<String> requestedUserIds, boolean regenerate, User caller, GovernancePanelCopy copy) {
-        requireDomainAdmin(caller, domainId, copy);
+    public JSONObject issueApiKeyBatch(String domainId, String scope, List<String> requestedUserIds, boolean regenerate, GovernancePanelCopy copy) {
         List<SysDomainMembership> targets = resolveApiKeyBatchTargets(domainId, scope, requestedUserIds, copy);
         List<String> targetIds = targets.stream().map(SysDomainMembership::getUserId).toList();
 
@@ -895,7 +917,7 @@ public class UserGovernancePanelSvc {
         JSONArray roleRefs = new JSONArray();
         if (info.getRoles() != null) {
             for (SysRole role : info.getRoles()) {
-                roleRefs.add(ref(ROLE_TYPE, role.getId(), role.getRoleName()));
+                roleRefs.add(roleReference(role, copy));
             }
         }
         fields.put("roles", roleRefs);
@@ -1168,12 +1190,6 @@ public class UserGovernancePanelSvc {
     private boolean isBuiltInAccount(String userId) {
         return SystemUtils.SUPER_ADMIN.equals(userId) || !membershipDao.queryList(
                 CSysDomainMembership.builder().userIdEqual(userId).isAdmin(1).build()).isEmpty();
-    }
-
-    private void requireDomainAdmin(User caller, String domainId, GovernancePanelCopy copy) {
-        if (!userPermissionSvc.resolveRoles(caller.getId(), domainId).administrator()) {
-            throw new GovernancePanelRefusal("USER_API_KEY_ADMIN_ONLY", copy.get("user.unavailable.apiKeyAdminOnly"));
-        }
     }
 
     private static boolean isStrongPassword(String password) {

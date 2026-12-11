@@ -11,6 +11,7 @@ import { WorkspaceGit } from "../../../../../agent-runtime/src/workspace-git";
 import { errorHandler } from "../../middleware";
 import { overrideContentPaths } from "../../../content/layout";
 import { config } from "../../../config/application";
+import { clearProductStorageCache } from "../../../infrastructure/product-storage-client";
 
 const { productQuery } = vi.hoisted(() => ({ productQuery: vi.fn() }));
 vi.mock("../../../infrastructure/postgres", async (original) => ({
@@ -30,6 +31,7 @@ const messages = {
   "zh-CN": { "settings.title": "{name} 的设置" },
 };
 const calls: string[] = [];
+const storageReads: Array<[string, string]> = [];
 let allowProjection: boolean;
 let server: Server;
 let root: string;
@@ -83,6 +85,23 @@ beforeAll(async () => {
     icon: "Hammer", rail: "apps", category: "build", sort: 1, entry: { path: "/app-builder", renderer: "app-builder", entryKey: "app-builder" },
     scheduleAdapter: null, releaseId: null,
   }] }));
+  app.post("/java/internal/product-storage/get", (req, res) => {
+    const { domainId, kind, ids } = req.body as { domainId: string; kind: string; ids: string[] };
+    for (const id of ids) storageReads.push([domainId, id]);
+    const now = new Date().toISOString();
+    const items = kind === "PROJECTION" && domainId === scope.domainId && ids.includes(projectionId)
+      ? [{
+        domainId: scope.domainId, kind: "PROJECTION", id: projectionId, ownerId: "settings-owner",
+        name: "Agent form", status: "ACTIVE", revision: 1, storageVersion: "1",
+        definition: {
+          name: "Agent form", description: "", visibility: "domain", componentId: "@ontomato/sdk:ObjectForm",
+          inputs: {}, outputs: {}, data: {}, config: {},
+        },
+        createdAt: now, updatedAt: now,
+      }]
+      : [];
+    res.json({ items, unchangedIds: [] });
+  });
   app.post("/java/authorization/objects/decide-batch", (req, res) => {
     res.json(objectDecisions(req.body, request => {
       if (!("target" in request)) return false;
@@ -113,16 +132,11 @@ beforeAll(async () => {
 
 beforeEach(() => {
   vi.stubEnv("ONTOMATO_QUERY_SERVICE_TOKEN", "fixture");
+  clearProductStorageCache();
   calls.length = 0;
+  storageReads.length = 0;
   allowProjection = true;
-  productQuery.mockReset().mockResolvedValue({ rows: [{
-    id: projectionId, domainId: scope.domainId, ownerId: "settings-owner", revision: 1,
-    definition: {
-      name: "Agent form", description: "", visibility: "domain", componentId: "@ontomato/sdk:ObjectForm",
-      inputs: {}, outputs: {}, data: {}, config: {},
-    },
-    createdAt: new Date(), updatedAt: new Date(),
-  }] });
+  productQuery.mockReset();
 });
 
 afterAll(async () => {
@@ -151,7 +165,8 @@ it("loads a commit under the author and only reads the registered projection", a
     previewContext: { kind: "preview" },
   });
   expect(calls).toEqual(expect.arrayContaining([`grant:alice:use:${projectionId}`]));
-  expect(productQuery.mock.calls).toEqual([[expect.stringMatching(/^SELECT .*product_projections/), [scope.domainId, projectionId]]]);
+  expect(storageReads).toEqual([[scope.domainId, projectionId]]);
+  expect(productQuery).not.toHaveBeenCalled();
 });
 
 it("reads the Vue panel from the working tree", async () => {
@@ -170,14 +185,14 @@ it("rejects a non-author before any context or projection read", async () => {
   expect(response.status).toBe(404);
   expect(await response.json()).toMatchObject({ code: "NOT_FOUND" });
   expect(calls).toEqual([]);
-  expect(productQuery).not.toHaveBeenCalled();
+  expect(storageReads).toEqual([]);
 });
 
 it("rejects a commit outside workspace history before reading the context or product", async () => {
   const response = await preview("b".repeat(40));
   expect(response.ok).toBe(false);
   expect(calls).toEqual([]);
-  expect(productQuery).not.toHaveBeenCalled();
+  expect(storageReads).toEqual([]);
 });
 
 it("rejects a referenced projection when the author has no use Grant", async () => {
@@ -185,7 +200,7 @@ it("rejects a referenced projection when the author has no use Grant", async () 
   const response = await preview(commit);
   expect(response.status).toBe(403);
   expect(await response.json()).toMatchObject({ code: "OBJECT_FORBIDDEN" });
-  expect(productQuery.mock.calls.map(([, params]) => params)).toEqual([[scope.domainId, projectionId]]);
+  expect(storageReads).toEqual([[scope.domainId, projectionId]]);
 });
 
 async function candidateMember(ref: string, member = "form", userId = "alice") {
@@ -201,7 +216,7 @@ it("resolves a coded candidate's member from its commit and scopes the projectio
   expect(result.projection).toMatchObject({ id: projectionId, ownerId: "settings-owner" });
   expect(result.previewContext).toEqual({ kind: "preview" });
   expect(calls).toEqual([`grant:alice:use:${projectionId}`]);
-  expect(productQuery.mock.calls).toEqual([[expect.stringMatching(/^SELECT .*product_projections/), [scope.domainId, projectionId]]]);
+  expect(storageReads).toEqual([[scope.domainId, projectionId]]);
 });
 
 it("resolves a working candidate", async () => {
@@ -216,12 +231,12 @@ it.each([
 ] as const)("refuses %s before checking the projection or test context", async (_name, member, user, code) => {
   await expect(candidateMember(commit, member, user)).rejects.toMatchObject({ code });
   expect(calls).toEqual([]);
-  expect(productQuery).not.toHaveBeenCalled();
+  expect(storageReads).toEqual([]);
 });
 
 it("refuses a candidate member after looking up its same-domain projection facts", async () => {
   allowProjection = false;
   await expect(candidateMember(commit)).rejects.toMatchObject({ code: "OBJECT_FORBIDDEN" });
   expect(calls).toEqual([`grant:alice:use:${projectionId}`]);
-  expect(productQuery.mock.calls.map(([, params]) => params)).toEqual([[scope.domainId, projectionId]]);
+  expect(storageReads).toEqual([[scope.domainId, projectionId]]);
 });

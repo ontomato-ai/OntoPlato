@@ -33,12 +33,12 @@ it("opens the old creation address as the catalog, and leaves the catalog and de
   expect(open("/ontology/assets/actions/detail?selected=approve-order")).toBeNull();
 });
 
-it("opens function detail, create, and legacy selected catalog links at the non-menu function detail entry", () => {
+it("opens function detail and legacy selected catalog links at the non-menu function detail entry, and old /new at the catalog", () => {
   expect(open("/ontology/assets/functions/fn%201?back=products")).toEqual({
     path: "/ontology/assets/functions/detail", state: { selected: "fn 1" },
   });
   expect(open("/ontology/assets/functions/new")).toEqual({
-    path: "/ontology/assets/functions/detail", state: { mode: "create" },
+    path: "/ontology/assets/functions", state: {},
   });
   expect(open("/ontology/assets/functions?selected=fn-1")).toEqual({
     path: "/ontology/assets/functions/detail", state: { selected: "fn-1" },
@@ -56,12 +56,12 @@ it("opens function detail, create, and legacy selected catalog links at the non-
   expect(open("/ontology/assets/functions/detail?mode=create")).toBeNull();
 });
 
-it("opens metric view detail, creation, and legacy selected catalog links at the non-menu detail entry", () => {
+it("opens metric view detail and legacy selected catalog links at the non-menu detail entry, and old /new at the catalog", () => {
   expect(open("/ontology/assets/metrics/mv%201?back=products")).toEqual({
     path: "/ontology/assets/metrics/detail", state: { selected: "mv 1" },
   });
   expect(open("/ontology/assets/metrics/new")).toEqual({
-    path: "/ontology/assets/metrics/detail", state: { mode: "create" },
+    path: "/ontology/assets/metrics", state: {},
   });
   expect(open("/ontology/assets/metrics?selected=mv%201")).toEqual({
     path: "/ontology/assets/metrics/detail", state: { selected: "mv 1" },

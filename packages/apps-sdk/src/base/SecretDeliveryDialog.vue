@@ -7,7 +7,7 @@ import { ElInput } from "element-plus/es/components/input/index";
 import { ElMessageBox } from "element-plus/es/components/message-box/index";
 import { copyText } from "@ontomato/foundation-ui/clipboard";
 import type { PanelSecretDelivery } from "@ontomato/contracts/panel-agent";
-import { usePanelContext } from "../panel/context";
+import { usePanelContext } from "@ontomato/panel-runtime/core/context";
 
 const panel = (() => {
   try {
@@ -105,12 +105,6 @@ async function handleBeforeClose(done: () => void) {
     emit("close");
   }
 }
-
-async function requestClose() {
-  if (await confirmPendingClose()) {
-    emit("close");
-  }
-}
 </script>
 
 <template>
@@ -147,9 +141,6 @@ async function requestClose() {
         </span>
       </div>
     </section>
-    <template #footer>
-      <el-button @click="requestClose">{{ label("platform.secretDeliveryClose", "Close") }}</el-button>
-    </template>
   </el-dialog>
 </template>
 

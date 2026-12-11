@@ -30,7 +30,6 @@ class TriggerUpgradePostgresTest extends PostgresTestDatabase {
     upgrade = new TriggerUpgrade(dataSource, node, "Asia/Shanghai");
     workbench.execute("""
         CREATE TABLE platform_home_preferences (domain_id text,user_id text,home_panel_id text,pinned_objects jsonb);
-        CREATE TABLE product_panels (domain_id text,id text,definition jsonb);
         CREATE TABLE product_panel_entry_dependencies (domain_id text,panel_id text,dependencies jsonb);
         """);
     jdbc.execute("""
@@ -59,6 +58,10 @@ class TriggerUpgradePostgresTest extends PostgresTestDatabase {
           PRIMARY KEY (domain_id,creator_id));
         CREATE TABLE ontology_schedule_reference (task_id uuid PRIMARY KEY REFERENCES platform_task(id));
         CREATE TABLE sys_application (id text PRIMARY KEY,domain_id text,panel_uses jsonb,panel_settings jsonb);
+        CREATE TABLE governed_product_object (domain_id text,kind text,id text,revision int,definition jsonb,updated_at timestamptz);
+        CREATE TABLE governed_product_reference (
+          domain_id text,source_kind text,source_id text,target_kind text,target_id text,usage text,
+          PRIMARY KEY (domain_id,source_kind,source_id,target_kind,target_id,usage));
         """);
   }
 
@@ -110,8 +113,10 @@ class TriggerUpgradePostgresTest extends PostgresTestDatabase {
     String literal = object("literal", object("className", "platform:ScheduledTask", "primaryKey", marked)).toString();
     jdbc.update("INSERT INTO sys_application VALUES ('custom',?,?::jsonb,'{}')", D1,
         "[{\"panelId\":\"" + OLD_PANEL + "\",\"inputs\":{\"selection\":" + literal + "}}]");
-    workbench.update("INSERT INTO product_panels VALUES (?,'custom',?::jsonb)", D1,
+    jdbc.update("INSERT INTO governed_product_object VALUES (?,'PANEL','custom',1,?::jsonb,now())", D1,
         object("panelId", OLD_PANEL, "selection", parse(literal), "title", "platform:ScheduledTask").toString());
+    jdbc.update("INSERT INTO governed_product_reference VALUES (?,'PANEL','custom','PANEL',?,'member.panel')",
+        D1, OLD_PANEL);
     workbench.update("INSERT INTO platform_home_preferences VALUES (?,'member',?,?::jsonb)", D1, OLD_PANEL,
         "[{\"className\":\"platform:ScheduledTask\",\"primaryKey\":\"" + marked + "\",\"title\":\"Old pinned\"}]");
     workbench.update("INSERT INTO product_panel_entry_dependencies VALUES (?,?,'[]')", D1, OLD_PANEL);
@@ -189,7 +194,9 @@ class TriggerUpgradePostgresTest extends PostgresTestDatabase {
     assertEquals("platform:Trigger", app.at("/0/inputs/selection/literal/className").textValue());
     assertEquals("flow-trigger", app.at("/0/inputs/selection/literal/primaryKey").textValue());
     assertEquals("flow-trigger", workbench.queryForObject("SELECT pinned_objects->0->>'primaryKey' FROM platform_home_preferences", String.class));
-    assertEquals("platform:ScheduledTask", workbench.queryForObject("SELECT definition->>'title' FROM product_panels", String.class));
+    assertEquals("platform:ScheduledTask", jdbc.queryForObject("SELECT definition->>'title' FROM governed_product_object", String.class));
+    assertEquals(PANEL, jdbc.queryForObject("SELECT target_id FROM governed_product_reference", String.class));
+    assertEquals(2, jdbc.queryForObject("SELECT revision FROM governed_product_object", Integer.class));
     assertEquals(OLD_PANEL, workbench.queryForObject("SELECT panel_id FROM product_panel_entry_dependencies", String.class));
   }
 

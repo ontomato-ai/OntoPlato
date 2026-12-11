@@ -3,10 +3,10 @@ import { effectScope, nextTick, type ComputedRef } from "vue";
 import type { DirectPanelManifest } from "@ontomato/contracts/panel-manifest";
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
 import { TRIGGER } from "@ontomato/contracts/panel-client-requests";
-import { createDirectPanelInstance, type MemberDataState } from "../../../../../packages/apps-sdk/src/panel/direct";
-import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
+import { createDirectPanelInstance, type MemberDataState } from "@ontomato/panel-runtime/core/direct";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
 import { noOperations } from "./panel-frame";
-import type { PanelMemberReadRequest } from "../../../../../packages/apps-sdk/src/panel/direct";
+import type { PanelMemberReadRequest } from "@ontomato/panel-runtime/core/direct";
 
 /*
  * Each named datum of a member is read again only when an input it reads changes. The pilot's task list takes the

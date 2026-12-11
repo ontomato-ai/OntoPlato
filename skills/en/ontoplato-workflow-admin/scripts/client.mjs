@@ -15,7 +15,7 @@ var CHANNEL_CALLBACK_ENV = {
   workbench: "ONTOMATO_WORKBENCH_URL",
   ontology: "ONTOMATO_ONTOLOGY_URL",
   praxis: "ONTOMATO_PRAXIS_URL",
-  "diagnosis-evidence": "ONTOMATO_WORKBENCH_URL",
+  "diagnosis-evidence": "ONTOMATO_DIAGNOSIS_EVIDENCE_URL",
   agent: "ONTOMATO_AGENT_COMMAND_URL",
   retrieval: "ONTOMATO_RETRIEVAL_CALLBACK_URL",
   governance: "ONTOMATO_GOVERNANCE_WINDOW_URL",
@@ -803,9 +803,10 @@ async function setStatus(asset, id, status, extra = {}) {
   console.log(JSON.stringify(out, null, 2));
 }
 function metricPublicationAccess(value) {
+  if (value === "self") return { kind: "self" };
   if (value === "domain") return { kind: "domain" };
   const policyId = value.startsWith("policy:") ? value.slice("policy:".length) : "";
-  if (!policyId) die(msg("--access \u53EA\u63A5\u53D7 domain \u6216 policy:<policyId>", "--access requires domain or policy:<policyId>"));
+  if (!policyId) die(msg("--access \u53EA\u63A5\u53D7 self\u3001domain \u6216 policy:<policyId>", "--access requires self, domain, or policy:<policyId>"));
   return { kind: "policy", policyId };
 }
 function rowsOf(data) {
@@ -1162,13 +1163,19 @@ if (cmd === "login") {
 } else if (cmd === "management-catalog") {
   console.log(JSON.stringify(await get("/platform/governance/policy-configuration/management-catalog"), null, 2));
 } else if (cmd === "post-management") {
-  const policyId = requireArg(args, 0, msg("post-management <policyId> [operationIds\u9017\u53F7\u5206\u9694]", "post-management <policyId> [comma-separated operationIds]"));
+  const policyId = requireArg(args, 0, msg("post-management <policyId> [groupId:READ|CHANGE\u9017\u53F7\u5206\u9694]", "post-management <policyId> [comma-separated groupId:READ|CHANGE]"));
   if (args[1] === void 0) {
     console.log(JSON.stringify(await post("/platform/governance/policy-configuration/management", { policyId }), null, 2));
   } else {
-    const operationIds = args[1].split(",").map((s) => s.trim()).filter(Boolean);
-    await post("/platform/governance/policy-configuration/management/replace", { policyId, operationIds });
-    console.log(JSON.stringify({ ok: true, policyId, operationIds }, null, 2));
+    const groups = args[1].split(",").map((s) => s.trim()).filter(Boolean).map((entry) => {
+      const [groupId, access] = entry.split(":", 2).map((part) => part.trim());
+      if (!groupId || access !== "READ" && access !== "CHANGE") {
+        throw new Error(msg(`\u65E0\u6548\u7684\u529F\u80FD\u7EC4\u6388\u6743 "${entry}"\uFF0C\u683C\u5F0F\u5E94\u4E3A groupId:READ \u6216 groupId:CHANGE`, `Invalid management group grant "${entry}", expected groupId:READ or groupId:CHANGE`));
+      }
+      return { groupId, access };
+    });
+    await post("/platform/governance/policy-configuration/management/replace", { policyId, groups });
+    console.log(JSON.stringify({ ok: true, policyId, groups }, null, 2));
   }
 } else if (cmd === "post-objects") {
   const policyId = requireArg(args, 0, "post-objects <policyId>");
@@ -1194,7 +1201,7 @@ if (cmd === "login") {
   const body = readJsonArg(requireArg(args, 0, "metric-save <json|@json>"));
   console.log(JSON.stringify(await post("/metricView/save", body), null, 2));
 } else if (cmd === "metric-set-status") {
-  const usage = "metric-set-status <metricId> <status> [--access domain|policy:<policyId>]";
+  const usage = "metric-set-status <metricId> <status> [--access self|domain|policy:<policyId>]";
   const accessIndex = args.indexOf("--access");
   const extra = {};
   if (accessIndex >= 0) extra.publicationAccess = metricPublicationAccess(requireArg(args.splice(accessIndex, 2), 1, usage));
@@ -1489,8 +1496,8 @@ if (cmd === "login") {
   role-posts-set <roleId> <postIds> \u7CBE\u786E\u66FF\u6362\u89D2\u8272\u5C97\u4F4D\uFF08\u4E0D\u4FDD\u7559\u65E7\u503C\uFF09
   posts / post-save <json>         \u5C97\u4F4D\u5217\u8868 / \u65B0\u5EFA\u6216\u6539\u540D
   post-delete <id>                 \u5220\u9664\u5C97\u4F4D
-  management-catalog              \u67E5\u770B\u5C5E\u4E3B\u767B\u8BB0\u7684\u7BA1\u7406\u64CD\u4F5C
-  post-management <policyId> [operationIds] \u67E5\u770B/\u66FF\u6362\u7B56\u7565\u7BA1\u7406\u64CD\u4F5C
+  management-catalog              \u67E5\u770B\u5C5E\u4E3B\u58F0\u660E\u7684\u63A5\u53E3\u529F\u80FD\u7EC4\u76EE\u5F55
+  post-management <policyId> [groupId:READ|CHANGE,...] \u67E5\u770B/\u66FF\u6362\u7B56\u7565\u63A5\u53E3\u529F\u80FD\u7EC4\u6388\u6743
   post-objects <policyId>         \u67E5\u770B\u7B56\u7565\u7684\u5177\u4F53\u5165\u53E3\u548C\u5BF9\u8C61\u6388\u6743
   post-data <postId>               \u770B\u5C97\u4F4D\u6570\u636E\u6743\u9650
   data-permission-save <json>      \u5EFA/\u6539\u6570\u636E\u6743\u9650\uFF08dataType 1 \u884C / 2 \u5B57\u6BB5\uFF09
@@ -1504,7 +1511,7 @@ if (cmd === "login") {
   relationships [class] / relationship <name> / relationship-create|update|delete
   knowledge-search <json>          \u67E5\u4E1A\u52A1\u77E5\u8BC6
   metric-list|get|save|delete
-  metric-set-status <id> <status> [--access domain|policy:<policyId>]
+  metric-set-status <id> <status> [--access self|domain|policy:<policyId>]
                                    \u6539\u6307\u6807\u89C6\u56FE\u72B6\u6001\uFF1B\u9996\u6B21\u53D1\u5E03\uFF08PUBLISHED\uFF09\u987B\u5E26 --access\uFF0C\u53D7\u4F17\u7531\u7528\u6237\u51B3\u5B9A
   function-list|get|save|delete
   skills / skill-files <id>        \u6280\u80FD\u76EE\u5F55 / \u5305\u5185\u6587\u4EF6
@@ -1577,8 +1584,8 @@ Roles & Policies
   role-posts-set <roleId> <postIds> Exact replace of role policies
   posts / post-save <json>         List policies / create or rename policy
   post-delete <id>                 Delete policy
-  management-catalog              List owner-registered management operations
-  post-management <policyId> [operationIds] Read/replace management operations on a policy
+  management-catalog              List owner-declared interface function groups
+  post-management <policyId> [groupId:READ|CHANGE,...] Read/replace interface function group grants on a policy
   post-objects <policyId>         List entry and object grants on a policy
   post-data <postId>               List business data permissions on a policy
   data-permission-save <json>      Create/update data permission (dataType 1=row, 2=field)
@@ -1592,7 +1599,7 @@ Conceptual Components
   relationships [class] / relationship <name> / relationship-create|update|delete
   knowledge-search <json>          Search business knowledge
   metric-list|get|save|delete
-  metric-set-status <id> <status> [--access domain|policy:<policyId>]
+  metric-set-status <id> <status> [--access self|domain|policy:<policyId>]
                                    Change MetricView status; first publication (PUBLISHED) requires --access, chosen by the user
   function-list|get|save|delete
   skills / skill-files <id>        Skill catalog / files in a skill package

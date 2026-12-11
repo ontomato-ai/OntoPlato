@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, h, ref } from "vue";
 import { createI18n } from "vue-i18n";
 import ElementPlus from "element-plus";
-import publicEn from "@ontomato/workbench-ui/locales/en";
+import publicEn from "@ontomato/platform-core/locales/en";
 import type { AnnotatedCode } from "@ontomato/contracts/annotated-code";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
@@ -10,9 +10,9 @@ import { definePanel } from "@ontomato/contracts/panel-manifest";
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
 import { ACTION } from "@ontomato/contracts/platform-object-types";
 
-import { createDirectPanelInstance, type PanelMemberReadRequest } from "../../../../../packages/apps-sdk/src/panel/direct";
-import PanelMember from "../../../../../packages/apps-sdk/src/panel/PanelMember.vue";
-import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
+import { createDirectPanelInstance, type PanelMemberReadRequest } from "@ontomato/panel-runtime/core/direct";
+import PanelMember from "@ontomato/panel-runtime/core/PanelMember.vue";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
 import { noOperations } from "./panel-frame";
 
 const base = {

@@ -24,3 +24,8 @@ export function artifactPath(destination: string): string | null {
     return null;
   return path;
 }
+
+/** Whether a normalized artifact path is a report document (`outputs/reports/<name>/report.md`). */
+export function isReportArtifactPath(path: string): boolean {
+  return /^outputs\/reports\/.+\/report\.md$/i.test(path);
+}

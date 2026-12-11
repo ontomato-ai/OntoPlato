@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { projectionElement } from "../panel/projection-element";
+import { projectionElement } from "@ontomato/panel-runtime/core/projection-element";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { panelRecordObjectRef, type PanelRecordTagFieldValue } from "@ontomato/contracts/panel-projection";
 import { copyText } from "@ontomato/foundation-ui/clipboard";
 import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
-import { appIcon } from "@ontomato/platform-shell/icons";
-import { usePanelContext, useProjectionSlot } from "../panel/context";
-import { useMemberData, useMemberOutput } from "../panel/member";
-import type { PlatformChildFieldReference, PlatformFieldReference, PlatformObjectRecord } from "../panel/platform-objects";
+import { appIcon } from "@ontomato/foundation-ui/icons";
+import { usePanelContext, useProjectionSlot } from "@ontomato/panel-runtime/core/context";
+import { useMemberData, useMemberOutput } from "@ontomato/panel-runtime/core/member";
+import type { PlatformChildFieldReference, PlatformFieldReference, PlatformObjectRecord } from "@ontomato/panel-runtime/core/platform-objects";
 import {
   childReferenceDisplayLabel,
   displayFieldText,
@@ -27,7 +27,7 @@ import RecordFileList from "./RecordFileList.vue";
 import { extractSummaryKeyValueEntries, type SummaryKeyValueEntry } from "./summary-key-value";
 import { formatTypedTime } from "./display-value";
 import { textHighlightSegments } from "./text-highlight";
-import { useDataStateLabels } from "./data-state-labels";
+import { useDataStateLabels } from "@ontomato/panel-runtime/core/data-state-labels";
 
 /**
  * One platform object as a few facts a reader recognises it by: the member's `record` datum, which the instance reads

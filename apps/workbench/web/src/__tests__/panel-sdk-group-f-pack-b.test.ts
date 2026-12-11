@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, h, nextTick, ref } from "vue";
 import { createI18n } from "vue-i18n";
 import ElementPlus from "element-plus";
-import publicEn from "@ontomato/workbench-ui/locales/en";
+import publicEn from "@ontomato/platform-core/locales/en";
 import type { AnnotatedCode } from "@ontomato/contracts/annotated-code";
 import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import { definePanel, type DirectPanelManifest } from "@ontomato/contracts/panel-manifest";
@@ -13,9 +13,9 @@ import { ACTION, FUNCTION, TRIGGER } from "@ontomato/contracts/platform-object-t
 import {
   createDirectPanelInstance,
   type PanelMemberReadRequest,
-} from "../../../../../packages/apps-sdk/src/panel/direct";
-import PanelMember from "../../../../../packages/apps-sdk/src/panel/PanelMember.vue";
-import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
+} from "@ontomato/panel-runtime/core/direct";
+import PanelMember from "@ontomato/panel-runtime/core/PanelMember.vue";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
 import { noOperations } from "./panel-frame";
 
 const meta = {

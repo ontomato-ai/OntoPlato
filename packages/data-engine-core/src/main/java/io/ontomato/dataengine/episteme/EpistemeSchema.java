@@ -70,7 +70,7 @@ public class EpistemeSchema {
         var result = new LinkedHashMap<String, Map<String, String>>();
         result.put("episteme_space", fields("title", "owner_id", "labels", "state"));
         result.put("episteme_document", fields("space_id", "title", "document_type", "owner_id", "labels", "state", "current_version_id", "current_parse_revision:int", "effective_from", "effective_to", "review_at", "revision:int", "updated_at"));
-        result.put("episteme_version", fields("document_id", "filename", "mime", "file_hash", "media_ref", "version_no:int", "parse_revision:int", "parser_version", "processing_state", "processing_error_code", "state", "run_ref", "created_by", "created_at"));
+        result.put("episteme_version", fields("document_id", "filename", "mime", "file_hash", "media_ref", "version_no:int", "parse_revision:int", "parser_version", "model_snapshot", "processing_state", "processing_error_code", "state", "run_ref", "created_by", "created_at"));
         result.put("episteme_passage", fields("space_id", "document_id", "version_id", "parse_revision:int", "ordinal:int", "text", "content_hash", "heading_path", "location", "lineage_id", "kind", "structure_json", "image_ref", "image_mime", "description_state", "labels"));
         result.put("episteme_mention", fields("document_id", "passage_id", "target_domain", "target_class", "target_id", "property_name", "start_offset:int", "end_offset:int", "confidence:double", "state", "confirmed_by", "labels"));
         result.put("episteme_assertion", fields("document_id", "passage_id", "subject_class", "subject_id", "predicate", "value_json", "object_class", "object_id", "confidence:double", "state", "confirmed_by", "run_ref", "origin_assertion_id", "applied_action_ref", "evidence_state", "labels"));
@@ -82,6 +82,11 @@ public class EpistemeSchema {
         result.put("episteme_evaluation", fields("space_id", "title", "question", "sources_json", "labels", "state", "created_by", "created_at"));
         result.put("episteme_evaluation_run", fields("space_id", "evaluation_id", "result_json", "configuration_json", "sources_json", "labels", "state", "created_by", "created_at"));
         result.put("episteme_proposal", fields("space_id", "title", "kind", "details_json", "sources_json", "labels", "state", "reviewed_by", "created_by", "created_at", "applied_ref"));
+        result.put("episteme_source", fields("space_id", "title", "connector_id", "owner_id", "labels", "state"));
+        result.put("episteme_source_item", fields("space_id", "source_id", "external_id", "document_id", "version_id", "content_hash", "labels", "state", "synced_at"));
+        result.put("episteme_subscription", fields("space_id", "title", "scope_json", "created_by", "created_at", "labels", "state"));
+        result.put("episteme_change", fields("space_id", "document_id", "version_id", "kind", "object_refs_json", "labels", "created_at"));
+        result.put("episteme_notice", fields("space_id", "subscription_id", "change_id", "created_by", "created_at", "labels", "state"));
         return Map.copyOf(result);
     }
 
@@ -255,6 +260,16 @@ public class EpistemeSchema {
     private boolean hasStorageDrift(String domain) {
         var storage = configurations.get(domain).getEpisteme();
         return storage == null || !schema(domain).equals(storage.getSchema());
+    }
+
+    /** Create an initial empty space without replacing an existing space or seeding business content. */
+    public void initializeDefaultSpace(String domain, String ownerId) {
+        jdbc.update("INSERT INTO " + table(domain, "episteme_space")
+                + " (id,title,owner_id,labels,state) SELECT ?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM "
+                + table(domain, "episteme_space") + ") ON CONFLICT (id) DO NOTHING",
+                java.util.UUID.nameUUIDFromBytes(("episteme-default-space:1:" + domain)
+                        .getBytes(StandardCharsets.UTF_8)).toString(),
+                "默认知识空间", ownerId, "[]", "active");
     }
 
     public void install(String domain) {

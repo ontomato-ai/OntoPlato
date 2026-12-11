@@ -2,9 +2,9 @@ import { afterEach, expect, it, vi } from "vitest";
 import { h } from "vue";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import { definePanel, panelManifestSchema } from "@ontomato/contracts/panel-manifest";
-import settingsHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/agent-settings/panel.html?raw";
-import settingsModule from "../../../../../packages/ontology-manager/resources/builtin-panels/agent-settings/panel.mjs?raw";
-import settingsSource from "../../../../../packages/ontology-manager/resources/builtin-panels/agent-settings/panel.json";
+import settingsHtml from "../../../../../packages/builtin-panels/agents/agent-settings/panel.html?raw";
+import settingsModule from "../../../../../packages/builtin-panels/agents/agent-settings/panel.mjs?raw";
+import settingsSource from "../../../../../packages/builtin-panels/agents/agent-settings/panel.json";
 import { AGENT_DEFINITION } from "@ontomato/contracts/platform-object-types";
 import { applicationPanelUseSchema, type ApplicationPanelUse } from "@ontomato/contracts/product-panels";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
@@ -323,7 +323,9 @@ it("explains the missing owner permission to a reader admitted to the ontology s
   const { router, app, element } = await open(use.path);
   try {
     expect(router.currentRoute.value.path).toBe("/ontology/agents");
-    await vi.waitFor(() => expect(element.querySelector('[role="alert"]')?.textContent).toContain("analysis-agent"));
+    await vi.waitFor(() =>
+      expect(element.querySelector('[role="alert"]')?.textContent).toContain("You do not have permission to view or modify agent definitions."));
+    expect(element.querySelector('[role="alert"]')?.textContent).not.toContain("analysis-agent");
     expect(sentPanelReadItems(sent)).toContainEqual(expect.objectContaining({
       body: expect.objectContaining({
         source: { kind: "registered", applicationId: "ontology", useId: use.id },

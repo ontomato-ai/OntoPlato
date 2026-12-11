@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import * as panelCheck from "@ontomato/contracts/panel-check";
@@ -12,7 +13,7 @@ beforeAll(() => {
 describe("built-in workflows panel validation", () => {
   it("passes checkBuiltinPanelSource, projection expansion, reference checks, ontology.json registration, and avoids usePanelData", async () => {
     const repoRoot = resolve(__dirname, "../../../../../..");
-    const dir = resolve(repoRoot, "packages/ontology-manager/resources/builtin-panels/workflows");
+    const dir = builtinPanelDir("workflows");
     const { checkBuiltinPanelSource } = await import(
       resolve(repoRoot, "skills/en/ontoplato-app-builder/scripts/panel-check.mjs")
     );

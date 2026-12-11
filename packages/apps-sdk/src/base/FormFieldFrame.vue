@@ -5,7 +5,7 @@ import { ElButton } from "element-plus/es/components/button/index";
 import { ElFormItem } from "element-plus/es/components/form/index";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelFormField } from "@ontomato/contracts/panel-projection";
-import { cloneJsonValue, jsonValuesEqual, valueAt } from "../panel/form-values";
+import { cloneJsonValue, jsonValuesEqual, valueAt } from "@ontomato/panel-runtime/core/form-values";
 import { formControlsKey } from "./form-controls";
 
 /**

@@ -1,0 +1,90 @@
+{
+  "duration": {
+    "seconds": "{n} s",
+    "minutes": "{m} min {s} s",
+    "hours": "{h} h {m} min"
+  },
+  "runStatus": {
+    "queued": "In coda",
+    "running": "In corso",
+    "completed": "Completata",
+    "workflowStarted": "Workflow avviato",
+    "failed": "Non riuscita",
+    "skipped": "Saltata",
+    "cancelled": "Annullata"
+  },
+  "runError": {
+    "credential_invalid": "Le credenziali in background sono state rifiutate o non possono essere emesse",
+    "creator_unavailable": "Il creatore è disattivato o non appartiene più a questo dominio",
+    "permission_denied": "Al creatore manca un’autorizzazione necessaria",
+    "target_unavailable": "La destinazione eseguita non è più disponibile",
+    "definition_changed": "La destinazione eseguita è cambiata e va verificata",
+    "application_unavailable": "L’applicazione non è installata",
+    "dependency_unavailable": "Un servizio dipendente non era disponibile",
+    "start_failed": "Impossibile avviare l’esecuzione",
+    "run_failed": "Terminata con un errore",
+    "cancelled": "È stata annullata",
+    "interrupted": "È stata interrotta; verifica quanto già svolto prima di eseguirla di nuovo",
+    "autotest_busy": "Il batch di test precedente era ancora in esecuzione",
+    "prior_run_active": "L’esecuzione precedente di questa attività era ancora in corso",
+    "legacy_failure": "Non riuscita prima dell’aggiornamento"
+  },
+  "card": {
+    "viewResult": "Visualizza risultato"
+  },
+  "action": {
+    "runNow": "Esegui ora"
+  },
+  "panelManagement": {
+    "save": "Salva attività",
+    "create": "Crea attività",
+    "setEnabled": "Modifica lo stato dell’attività",
+    "setStatus": "Cambia stato",
+    "enabled": "L’attività è stata attivata.",
+    "disabled": "L’attività è stata disattivata.",
+    "delete": "Elimina attività",
+    "deleteImpact": "L’attività e la sua cronologia di esecuzione verranno eliminate.",
+    "deleted": "Attività «{name}» eliminata",
+    "runStarted": "L’esecuzione è iniziata."
+  },
+  "panelErrors": {
+    "revisionConflict": "L’attività è cambiata. Ricaricala prima di modificarla."
+  },
+  "validation": {
+    "required": "Questo campo è obbligatorio.",
+    "minLength": "Deve contenere almeno {min} caratteri.",
+    "maxLength": "Può contenere al massimo {max} caratteri.",
+    "minItems": "Seleziona almeno {min} elementi.",
+    "maxItems": "Seleziona al massimo {max} elementi.",
+    "minNumber": "Deve essere almeno {min}.",
+    "gtNumber": "Deve essere maggiore di {min}.",
+    "maxNumber": "Deve essere al massimo {max}.",
+    "ltNumber": "Deve essere minore di {max}.",
+    "invalidInteger": "Inserisci un numero intero.",
+    "invalidNumber": "Inserisci un numero valido.",
+    "invalidBoolean": "Scegli sì o no.",
+    "invalidArray": "Inserisci un elenco.",
+    "invalidObject": "Inserisci un oggetto.",
+    "invalidUrl": "Inserisci un URL valido.",
+    "invalidEmail": "Inserisci un indirizzo e-mail valido.",
+    "invalidOption": "Seleziona un'opzione valida.",
+    "invalidFormat": "Formato non valido."
+  },
+  "form": {
+    "formChanged": "Il modulo dell’applicazione è cambiato da quando l’hai aperto; ricaricalo, controlla i campi e salva di nuovo."
+  },
+  "panelInput": {
+    "object": "È richiesto un oggetto.",
+    "field": "Campo imprevisto: {field}",
+    "input": "Sono richiesti i dati dell’operazione.",
+    "draft": "È richiesta una bozza del trigger.",
+    "target": "È richiesto un trigger di destinazione.",
+    "primaryKey": "Manca l’identificatore del trigger.",
+    "intent": "Manca l’intestazione Idempotency-Key.",
+    "values": "Sono richiesti i valori del modulo.",
+    "submittedFields": "submittedFields deve essere un elenco.",
+    "submittedField": "Il campo inviato non è valido.",
+    "revision": "La revisione non è valida.",
+    "request": "La richiesta di operazione del pannello non è valida."
+  }
+}

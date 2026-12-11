@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../../assistant/skills", () => ({}));
+const policyAccessMocks = vi.hoisted(() => ({
+  computePolicyEntryCompanionChanges: vi.fn(async () => ({ add: [], remove: [] })),
+}));
+vi.mock("../policy-access", async original => ({
+  ...(await original<typeof import("../policy-access")>()),
+  computePolicyEntryCompanionChanges: policyAccessMocks.computePolicyEntryCompanionChanges,
+}));
 import {
   ADD_ORG_UNIT_MEMBER,
   ADD_ROLE_MEMBERS,
@@ -270,10 +277,10 @@ describe("governance panel server operations", () => {
     expect(batchReceipt).not.toHaveProperty("secret");
     expect(JSON.stringify(batchReceipt)).not.toContain("otm_1");
 
-    const nonAdmin = await refusalsOf(registeredPanelOperation(ISSUE_USER_API_KEY_BATCH)!.handler, [null],
-      () => ready({ [ISSUE_USER_API_KEY_BATCH]: ["Domain administrators only"] }));
-    expect(nonAdmin.refusals).toEqual([{ reason: "Domain administrators only" }]);
-    expect(nonAdmin.reads).toEqual([{ call: { type: USER, name: "operationRefusals", parameters: {
+    const unauthorized = await refusalsOf(registeredPanelOperation(ISSUE_USER_API_KEY_BATCH)!.handler, [null],
+      () => ready({ [ISSUE_USER_API_KEY_BATCH]: ["You do not have permission for this management operation."] }));
+    expect(unauthorized.refusals).toEqual([{ reason: "You do not have permission for this management operation." }]);
+    expect(unauthorized.reads).toEqual([{ call: { type: USER, name: "operationRefusals", parameters: {
       inspections: [{ name: ISSUE_USER_API_KEY_BATCH, operation: ISSUE_USER_API_KEY_BATCH, ids: null }],
     } } }]);
   });
@@ -759,8 +766,7 @@ describe("governance panel server operations", () => {
         outputs: {
           entryCount: { kind: "scalar", type: "number" },
           systemInterfaceCount: { kind: "scalar", type: "number" },
-          productObjectCount: { kind: "scalar", type: "number" },
-          capabilityObjectCount: { kind: "scalar", type: "number" },
+          objectCount: { kind: "scalar", type: "number" },
           businessDataCount: { kind: "scalar", type: "number" },
           workflowStepCount: { kind: "scalar", type: "number" },
           totalCount: { kind: "scalar", type: "number" },

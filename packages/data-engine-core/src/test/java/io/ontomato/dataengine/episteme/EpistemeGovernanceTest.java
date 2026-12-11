@@ -25,6 +25,32 @@ import org.mockito.ArgumentCaptor;
 class EpistemeGovernanceTest {
     private static final String DOMAIN = "test-domain";
 
+    @Test void bootstrapGrantsEntryAndActionsOnlyToAdministratorRolesWithoutARequestIdentity() {
+        var posts = mock(SysPostDao.class);
+        var bindings = mock(SysRolePostRltDao.class);
+        var grants = mock(JdbcAuthorizationStore.class);
+        var roles = mock(SysRoleDao.class);
+        var policies = mock(PostSvc.class);
+        var authorization = mock(ActionAuthorization.class);
+        var admin = new SysRole(); admin.setId("admin-role"); admin.setRoleType(1);
+        var member = new SysRole(); member.setId("member-role"); member.setRoleType(2);
+        var regular = new SysRole(); regular.setId("regular-role"); regular.setRoleType(0);
+        when(roles.queryList(any())).thenReturn(List.of(member, regular, admin));
+        when(policies.saveOrUpdate(any())).thenReturn("managed-policy");
+
+        new EpistemeGovernance(policies, posts, bindings, authorization, grants, roles,
+                mock(PostPermissionSvc.class)).initializeAdministrators(DOMAIN);
+
+        var linked = ArgumentCaptor.forClass(SysRolePostRlt.class);
+        verify(bindings, atLeastOnce()).insert(linked.capture());
+        assertTrue(linked.getAllValues().stream().allMatch(link -> "admin-role".equals(link.getRoleId())));
+        var granted = ArgumentCaptor.forClass(ObjectGrant.class);
+        verify(grants, atLeastOnce()).grantObject(granted.capture());
+        assertTrue(granted.getAllValues().stream().anyMatch(grant -> grant.verb() == Verb.ENTER));
+        assertTrue(granted.getAllValues().stream().anyMatch(grant -> grant.verb() == Verb.EXECUTE));
+        verifyNoInteractions(authorization);
+    }
+
     @Test void installationNeverAttachesASecondPolicyToTheReservedDomainMemberRole() {
         var policies = mock(PostSvc.class);
         var posts = mock(SysPostDao.class);

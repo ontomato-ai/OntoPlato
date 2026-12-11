@@ -1,6 +1,7 @@
-import { mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { listBuiltinPanels } from "@ontomato/builtin-panels";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { components } from "../../../../../apps-sdk/src/catalogue";
 import { platformObjectTypes } from "@ontomato/contracts/platform-object-types";
@@ -68,27 +69,17 @@ beforeAll(async () => {
   availability = await import("../operation-availability");
   ({ boundProjectionOperations } = await import("../operation-bindings"));
   ({ registeredDataReads } = await import("../registered-data-reads"));
-  const packagesRoot = path.resolve(process.cwd(), "..");
-  products = await loadProducts([
-    path.join(packagesRoot, "ontology-manager/resources/builtin-panels"),
-    path.join(packagesRoot, "platform-schedules/resources/builtin-panels"),
-    path.join(packagesRoot, "platform-admin/resources/builtin-panels"),
-    path.join(packagesRoot, "platform-shell/resources/builtin-panels"),
-    path.join(packagesRoot, "workbench-ui/resources/builtin-panels"),
-  ]);
+  products = await loadProducts();
 });
 
-async function loadProducts(roots: readonly string[]): Promise<BuiltinProducts> {
+async function loadProducts(): Promise<BuiltinProducts> {
   const bundle = await mkdtemp(path.join(tmpdir(), "operation-availability-builtins-"));
   try {
     const entries: string[] = [];
-    for (const root of roots) {
-      for (const dirent of await readdir(root, { withFileTypes: true })) {
-        if (!dirent.isDirectory()) continue;
-        const relative = `${path.basename(path.resolve(root, "../.."))}-${dirent.name}`;
-        await symlink(path.join(root, dirent.name), path.join(bundle, relative));
-        entries.push(relative);
-      }
+    for (const panel of listBuiltinPanels()) {
+      const relative = `${panel.domain}-${panel.name}`;
+      await symlink(panel.dir, path.join(bundle, relative));
+      entries.push(relative);
     }
     await writeFile(path.join(bundle, "index.json"), JSON.stringify(entries));
     return await readBuiltinProducts(bundle);

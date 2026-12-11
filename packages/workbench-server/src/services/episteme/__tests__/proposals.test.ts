@@ -44,3 +44,44 @@ it("does not save a generated proposal after its source was withdrawn during mod
   expect(await generateKnowledgeProposals(caller, { space_id: "space", kind: "schema", query: "Inspection checkpoints" })).toEqual([]);
   expect(knowledgeAction).not.toHaveBeenCalled();
 });
+
+it("exports all four reviewed capability kinds with their exact provenance", async () => {
+  const { exportCapabilityProposal } = await import("../proposals");
+  for (const kind of ["definition", "metric", "workflow", "skill"]) {
+    vi.mocked(queryKnowledge).mockResolvedValue([{ id: "proposal", space_id: "space", kind, state: "confirmed", reviewed_by: "reviewer",
+      title: "Inspection rule", details_json: JSON.stringify({ name: "inspection", description: "Inspection rule", content: "Over 30 days is overdue" }),
+      sources_json: JSON.stringify([{ document_id: "d1", version_id: "v1", passage_id: "p1" }]) }]);
+    vi.mocked(epistemePost).mockResolvedValue([{ id: "p1" }]);
+    expect(await exportCapabilityProposal(caller, "space", "proposal")).toMatchObject({ kind, status: "REVIEWED_PROPOSAL", reviewedBy: "reviewer",
+      sources: [{ document_id: "d1", version_id: "v1", passage_id: "p1" }] });
+  }
+});
+
+it("refuses unreviewed, cross-space and withdrawn-evidence capability handoffs", async () => {
+  const { exportCapabilityProposal } = await import("../proposals");
+  const proposal = { space_id: "space", kind: "skill", state: "proposed", sources_json: JSON.stringify([{ document_id: "d1", version_id: "v1", passage_id: "p1" }]) };
+  vi.mocked(queryKnowledge).mockResolvedValue([proposal]);
+  await expect(exportCapabilityProposal(caller, "space", "proposal")).rejects.toMatchObject({ status: 404 });
+  proposal.state = "confirmed";
+  await expect(exportCapabilityProposal(caller, "another-space", "proposal")).rejects.toMatchObject({ status: 404 });
+  vi.mocked(epistemePost).mockResolvedValue([]);
+  await expect(exportCapabilityProposal(caller, "space", "proposal")).rejects.toMatchObject({ status: 409 });
+});
+
+it("orders a cold-start batch by dependencies and preserves one shared batch identity", async () => {
+  vi.mocked(queryKnowledge).mockImplementation(async (_, kind, condition: any) => kind === "document" ? [
+    { id: "d1", state: "active", space_id: "space", current_version_id: "v1", current_parse_revision: 1 },
+    { id: "d2", state: "active", space_id: "space", current_version_id: "v2", current_parse_revision: 1 },
+  ] : kind === "passage" ? evidence.filter(row => row.document_id === (condition.value === "v1" ? "d1" : "d2")).map(row => ({ ...row, parse_revision: 1 })) : []);
+  vi.mocked(completeKnowledgeJson).mockResolvedValue({ proposals: [
+    { kind: "relationship", title: "Assigned site", details: { name: "assigned_site", description: "Site assignment", closest_existing: "none", reuse_reason: "Empty business model", class_name: "equipment", from_field: "site_id", to_class: "site", to_field: "id" }, evidence: [0, 1] },
+    { kind: "property", title: "Site ID", details: { name: "site_id", description: "Site identifier", closest_existing: "none", reuse_reason: "Empty business model", class_name: "equipment", value_type: "varchar" }, evidence: [0, 1] },
+    ...["equipment", "site"].map(name => ({ kind: "type", title: name, details: { name, description: name, closest_existing: "none", reuse_reason: "Empty business model" }, evidence: [0, 1] })),
+  ] });
+  vi.mocked(epistemePost).mockImplementation(async (_, operation) => operation === "object-types" ? [] : operation === "revalidate" ? evidence : undefined as never);
+  await generateKnowledgeProposals(caller, { space_id: "space", kind: "bootstrap", document_ids: ["d1", "d2"], query: "Bootstrap equipment and sites" });
+  const writes = vi.mocked(knowledgeAction).mock.calls.map(call => call[2]);
+  expect(writes.map(row => row.kind)).toEqual(["type", "type", "property", "relationship"]);
+  expect(new Set(writes.map(row => (row.details as any).batch_id)).size).toBe(1);
+  expect(writes.every(row => (row.details as any).mode === "bootstrap")).toBe(true);
+});

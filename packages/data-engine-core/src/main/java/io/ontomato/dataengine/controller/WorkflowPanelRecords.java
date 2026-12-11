@@ -28,9 +28,9 @@ import java.util.Objects;
 import java.util.function.Function;
 
 final class WorkflowPanelRecords {
-    private static final String ACTIVATE = "workflows.activate";
-    private static final String DEACTIVATE = "workflows.deactivate";
-    private static final String DELETE = "workflows.delete";
+    static final String ACTIVATE = "workflows.activate";
+    static final String DEACTIVATE = "workflows.deactivate";
+    static final String DELETE = "workflows.delete";
     static final List<String> LIFECYCLE_OPERATIONS = List.of(ACTIVATE, DEACTIVATE, DELETE);
     private static final List<String> SEARCH_FIELDS = List.of(
             "stepsSummary", "createdBy", "reviewedBy", "status", "hasDraftLabel");

@@ -5,6 +5,7 @@ import { messageContextKey, panelArtifactContentKey } from "../context";
 import ArtifactImageNode from "./ArtifactImageNode.vue";
 import ArtifactLinkNode from "./ArtifactLinkNode.vue";
 import ArtifactParagraphNode from "./ArtifactParagraphNode.vue";
+import { knowledgeCitations, knowledgeCitationsKey } from "../knowledge-citations";
 
 /** A run's `outputs/` files and the host's page addresses are the conversation's own: its nodes draw them. */
 const artifactNodes = { image: ArtifactImageNode, link: ArtifactLinkNode, paragraph: ArtifactParagraphNode };
@@ -27,6 +28,7 @@ provide(
   computed(() => ({ runId: props.runId })),
 );
 provide(panelArtifactContentKey, computed(() => props.panelArtifact));
+provide(knowledgeCitationsKey, computed(() => knowledgeCitations(displayContent.value)));
 </script>
 
 <template>

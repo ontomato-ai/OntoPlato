@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { describe, expect, it, vi } from "vitest";
 import * as panelCheck from "@ontomato/contracts/panel-check";
 import { builtinApplicationSchema } from "@ontomato/contracts/platform-identity";
@@ -15,14 +16,8 @@ import {
 } from "@ontomato/contracts/platform-object-types";
 
 const repoRoot = resolve(__dirname, "../../../../../..");
-const listPanelDir = resolve(
-  repoRoot,
-  "packages/platform-admin/resources/builtin-panels/governance-roles",
-);
-const detailPanelDir = resolve(
-  repoRoot,
-  "packages/platform-admin/resources/builtin-panels/governance-role-detail",
-);
+const listPanelDir = builtinPanelDir("governance-roles");
+const detailPanelDir = builtinPanelDir("governance-role-detail");
 
 const REQUIRED_LOCALES = ["en", "zh-CN", "zh-TW", "ja", "ar", "fr", "de", "it"] as const;
 

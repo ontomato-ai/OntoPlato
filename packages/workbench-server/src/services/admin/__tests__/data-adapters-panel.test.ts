@@ -1,7 +1,8 @@
 import { mkdtemp, readFileSync, rm, symlink, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path, { resolve } from "node:path";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import * as panelCheck from "@ontomato/contracts/panel-check";
 import {
@@ -10,7 +11,6 @@ import {
   type MultiDataSourceDefinition,
   type SandboxCapability,
 } from "@ontomato/contracts/data-adapters";
-import { panelFormDescriptionSchema, type PanelFormValues } from "@ontomato/contracts/panel-projection";
 import {
   ACTION,
   CHECK_DATA_ADAPTER_SANDBOX_PERMISSION,
@@ -20,18 +20,12 @@ import {
 } from "@ontomato/contracts/platform-object-types";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
 import { en } from "../../../i18n/locales/en";
-import {
-  createDataAdapterConfigPanelReadPresenter,
-  dataAdaptersServerOperations,
-} from "../data-adapters-panel";
+import { createDataAdapterConfigPanelReadPresenter } from "../data-adapters-panel";
 import { platformTypeEntries } from "../../product-panels/type-table";
 import { validateBuiltinProductReferences } from "../../product-panels/references";
 import { validateProjectionComponent } from "../../product-panels/component-catalogue";
-import type {
-  PanelOperationHost,
-  PanelOperationTarget,
-  PanelReadServerOperation,
-  SinglePanelOperationOutcome,
+import {
+  describeServerOperation, registeredPanelOperation, type PanelOperationHost,
 } from "../../product-panels/server-operations";
 
 vi.mock("../../assistant/skills", () => ({}));
@@ -56,20 +50,10 @@ let storedConfig: {
   sandboxCapability?: SandboxCapability;
 };
 let installedAdapters: DataAdapterInfo[];
-let reportedCurrentType: string | undefined;
 let storedSchema: {
   classDefs: Array<{ name: string }>;
   relationshipDefs: Record<string, { fromClass: string; toClass: string }>;
 };
-let nextSingleSaveResponse: unknown | null;
-let nextMultiSaveResponse: unknown | null;
-let nextTestResponse: unknown | null;
-let failSchemaRead: boolean;
-let schemaReadCount: number;
-let savedSingleBodies: unknown[];
-let savedMultiBodies: unknown[];
-let testedBodies: unknown[];
-
 function makeHost(): PanelOperationHost {
   return {
     initiator: actor,
@@ -80,59 +64,23 @@ function makeHost(): PanelOperationHost {
   };
 }
 
-function saveOp() {
-  const found = dataAdaptersServerOperations.find((entry) => entry.handlerRef === `${DATA_ADAPTER_CONFIG}.save`);
-  if (!found || found.effect !== "write" || found.batch) throw new Error("Missing save op");
-  return found as {
-    inputSchema: { parse(value: unknown): unknown };
-    execute(
-      host: PanelOperationHost,
-      target: PanelOperationTarget,
-      input: Record<string, unknown>,
-      intentId: string,
-    ): Promise<SinglePanelOperationOutcome>;
-  };
+const domainTarget = { kind: "object", objectType: DATA_ADAPTER_CONFIG, primaryKey: "domain" } as const;
+const saveId = `${DATA_ADAPTER_CONFIG}.save`;
+
+function saveHandler(id: string) {
+  const handler = registeredPanelOperation(id)?.handler;
+  if (handler?.kind !== "form.save") throw new Error(`Missing save operation: ${id}`);
+  return handler;
 }
 
-function saveRoutingOp() {
-  const found = dataAdaptersServerOperations.find((entry) => entry.handlerRef === SAVE_DATA_ADAPTER_ROUTING);
-  if (!found || found.effect !== "write" || found.batch) throw new Error("Missing saveRouting op");
-  return found as {
-    inputSchema: { parse(value: unknown): unknown };
-    execute(
-      host: PanelOperationHost,
-      target: PanelOperationTarget,
-      input: Record<string, unknown>,
-      intentId: string,
-    ): Promise<SinglePanelOperationOutcome>;
-  };
+function trialHandler() {
+  const handler = registeredPanelOperation(TEST_DATA_ADAPTER_CONNECTION)?.handler;
+  if (handler?.effect !== "read") throw new Error("Missing data adapter trial");
+  return handler;
 }
-
-function testOp(): PanelReadServerOperation {
-  const found = dataAdaptersServerOperations.find((entry) => entry.handlerRef === TEST_DATA_ADAPTER_CONNECTION);
-  if (!found || found.effect !== "read") throw new Error("Missing test op");
-  return found;
-}
-
-const domainTarget: PanelOperationTarget = {
-  kind: "object",
-  objectType: DATA_ADAPTER_CONFIG,
-  primaryKey: "domain",
-};
-
-beforeAll(() => {
-});
 
 beforeEach(() => {
-  reportedCurrentType = undefined;
-  savedSingleBodies = [];
-  savedMultiBodies = [];
-  testedBodies = [];
-  nextMultiSaveResponse = null;
-  nextTestResponse = null;
-  failSchemaRead = false;
-  schemaReadCount = 0;
-
+  mockFetch.mockReset();
   installedAdapters = [
     {
       type: "postgresql",
@@ -221,298 +169,12 @@ beforeEach(() => {
     },
   };
 
-  nextSingleSaveResponse = null;
-  mockFetch.mockReset();
-  mockFetch.mockImplementation(async (url: string, init?: FetchInit) => {
-    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-    if (url === "/api/data-query/businessConfig/getConfig") {
-      return Response.json({ success: true, data: storedConfig });
-    }
-    if (url === "/api/data-query/businessConfig/dataAdapters") {
-      return Response.json({
-        success: true,
-        data: { currentType: reportedCurrentType ?? storedConfig.dataAdapter, adapters: installedAdapters },
-      });
-    }
-    if (url === "/api/data-query/admin/getSchema") {
-      schemaReadCount += 1;
-      if (failSchemaRead) {
-        return Response.json({ success: false, message: "Schema service unavailable" });
-      }
-      return Response.json({ success: true, data: storedSchema });
-    }
-    if (url === "/api/data-query/businessConfig/useDataAdapter") {
-      savedSingleBodies.push(body);
-      return Response.json(nextSingleSaveResponse ?? { success: true });
-    }
-    if (url === "/api/data-query/businessConfig/useMultiDataSource") {
-      savedMultiBodies.push(body);
-      if (nextMultiSaveResponse) return Response.json(nextMultiSaveResponse);
-      return Response.json({ success: true });
-    }
-    if (url === "/api/data-query/businessConfig/checkSandboxPermission") {
-      expect(init?.method).toBe("POST");
-      expect(body).toEqual({});
-      return Response.json({ success: true, data: { sandboxCapability: failedCapability } });
-    }
-    if (url === "/api/data-query/businessConfig/testDataAdapter") {
-      testedBodies.push(body);
-      if (nextTestResponse) return Response.json(nextTestResponse);
-      return Response.json({
-        success: true,
-        data: {
-          kind: "catalog",
-          sandboxCapability: failedCapability,
-          elapsedMs: 14,
-          databaseProduct: "PostgreSQL",
-          databaseVersion: "16.2",
-          driverName: "PostgreSQL JDBC Driver",
-          driverVersion: "42.7.3",
-          catalog: "app",
-          schema: "public",
-          tables: [
-            { name: "orders", type: "TABLE" },
-            { name: "active_orders", type: "VIEW" },
-          ],
-        },
-      });
-    }
-    throw new Error(`Unexpected request: ${url}`);
-  });
 });
 
 const failedCapability = {
   status: "failed", supported: true, canCreateAndDrop: false, reason: "CREATE denied",
   probeNote: "Creates and drops an empty probe table", details: { operation: "create" },
 } satisfies SandboxCapability;
-
-describe("platform:DataAdapterConfig.save operation", () => {
-  it("restores masked secret when left blank on single-source save, sends new secret when provided, and rejects blank unsaved required secret", async () => {
-    const op = saveOp();
-
-    // 1. Blank password on saved postgresql => restores ******
-    const keepRes = await op.execute(makeHost(), domainTarget, {
-      values: {
-        adapterMode: "postgresql",
-        connection: { url: "jdbc:postgresql://db2:5432/app", user: "appuser", password: "" },
-      },
-    }, "intent-1");
-    expect(keepRes.kind).toBe("success");
-    expect(savedSingleBodies[0]).toEqual({
-      type: "postgresql",
-      url: "jdbc:postgresql://db2:5432/app",
-      user: "appuser",
-      password: "******",
-    });
-
-    // 2. Explicit new password => sends plaintext new password
-    const replaceRes = await op.execute(makeHost(), domainTarget, {
-      values: {
-        adapterMode: "postgresql",
-        connection: { url: "jdbc:postgresql://db2:5432/app", user: "appuser", password: "new-password" },
-      },
-    }, "intent-2");
-    expect(replaceRes.kind).toBe("success");
-    expect(savedSingleBodies[1]).toEqual({
-      type: "postgresql",
-      url: "jdbc:postgresql://db2:5432/app",
-      user: "appuser",
-      password: "new-password",
-    });
-
-    // 3. Unsaved adapter (m3) with blank required password => field-level refusal
-    const refused = await op.execute(makeHost(), domainTarget, {
-      values: {
-        adapterMode: "m3",
-        connection: { url: "m3:8080", company: "acme", user: "admin", password: "" },
-      },
-    }, "intent-3");
-    expect(refused).toMatchObject({
-      kind: "refusal",
-      code: "INVALID_DATA_ADAPTER",
-      errors: [{ field: "/connection/password", code: "required" }],
-    });
-    expect(savedSingleBodies).toHaveLength(2);
-  });
-
-  it("saves multi-source definition with per-source secret restoration and maps Java rejection problems to field errors", async () => {
-    const op = saveOp();
-
-    // Successful save restores ****** for crm & graph while sending new secret for brand new source
-    const ok = await op.execute(makeHost(), domainTarget, {
-      values: {
-        adapterMode: multiDataSourceType,
-        dataSources: [
-          {
-            id: "crm",
-            label: "CRM",
-            readOnly: false,
-            adapter: { adapterType: "postgresql", connection: { url: "jdbc:postgresql://crm:5432/crm", user: "crm", password: "" } },
-          },
-          {
-            id: "graph",
-            label: "Graph",
-            readOnly: true,
-            adapter: { adapterType: "m3", connection: { url: "graph:8080", company: "acme", user: "root", password: "" } },
-          },
-        ],
-        classRoutes: [
-          { className: "Order", sourceId: "crm" },
-          { className: "Device", sourceId: "graph" },
-          { className: "Rack", sourceId: "graph" },
-        ],
-        relationshipRoutes: [
-          { relationship: "MOUNTED_ON", realEdge: "mounted_on_rack" },
-          { relationship: "ORDER_DEVICE", realEdge: "" },
-        ],
-      },
-      submittedFields: ["/adapterMode", "/dataSources", "/classRoutes", "/relationshipRoutes"],
-    }, "intent-m1");
-    expect(op.inputSchema.parse({
-      values: { adapterMode: multiDataSourceType },
-      submittedFields: ["/adapterMode"],
-    })).toEqual({
-      values: { adapterMode: multiDataSourceType },
-      submittedFields: ["/adapterMode"],
-    });
-    expect(ok.kind).toBe("success");
-    expect(savedMultiBodies[0]).toEqual({
-      dataSources: [
-        {
-          id: "crm",
-          label: "CRM",
-          adapterType: "postgresql",
-          readOnly: false,
-          connection: { url: "jdbc:postgresql://crm:5432/crm", user: "crm", password: "******" },
-        },
-        {
-          id: "graph",
-          label: "Graph",
-          adapterType: "m3",
-          readOnly: true,
-          connection: { url: "graph:8080", company: "acme", user: "root", password: "******" },
-        },
-      ],
-      classes: [
-        { forOntoMap: "Order", sourceId: "crm" },
-        { forOntoMap: "Device", sourceId: "graph" },
-        { forOntoMap: "Rack", sourceId: "graph" },
-      ],
-      relationships: [{ forOntoMap: "MOUNTED_ON", realEdge: "mounted_on_rack" }],
-    });
-
-    // Rejected save with data.problems => maps dataSources problems and preserves full summary without reading schema
-    nextMultiSaveResponse = {
-      success: false,
-      message: "Invalid multi-source configuration",
-      data: {
-        problems: [
-          { path: "dataSources[crm]", detail: "data source crm has invalid adapter type" },
-          { path: "classDef[Order]", detail: "class Order is not routed to a data source" },
-        ],
-      },
-    };
-    const rejected = await op.execute(makeHost(), domainTarget, {
-      values: {
-        adapterMode: multiDataSourceType,
-        dataSources: [
-          {
-            id: "crm",
-            label: "CRM",
-            readOnly: false,
-            adapter: { adapterType: "postgresql", connection: { url: "jdbc:postgresql://crm:5432/crm", user: "crm", password: "" } },
-          },
-        ],
-        classRoutes: [{ className: "Order", sourceId: "crm" }],
-        relationshipRoutes: [],
-      },
-    }, "intent-m2");
-
-    expect(schemaReadCount).toBe(0);
-    expect(rejected).toMatchObject({
-      kind: "refusal",
-      code: "MULTI_DATA_SOURCE_REJECTED",
-    });
-    if (rejected.kind !== "refusal") throw new Error("expected refusal");
-    expect(rejected.message).toContain("classDef[Order]");
-    expect(rejected.errors?.[0]?.field).toBe("/dataSources/0/adapter/adapterType");
-    expect(rejected.details).toEqual({
-      problems: [
-        { path: "dataSources[crm]", message: "data source crm has invalid adapter type" },
-        { path: "classDef[Order]", message: "class Order is not routed to a data source" },
-      ],
-    });
-  });
-
-  it("saves routing-only changes through platform:DataAdapterConfig.saveRouting and maps routing rejection problems to exact fields", async () => {
-    const op = saveRoutingOp();
-    nextMultiSaveResponse = { success: true, data: { sandboxCapability: failedCapability } };
-
-    const ok = await op.execute(makeHost(), domainTarget, {
-      values: {
-        classRoutes: [
-          { className: "Order", sourceId: "graph" },
-          { className: "Device", sourceId: "graph" },
-          { className: "Rack", sourceId: "graph" },
-        ],
-        relationshipRoutes: [
-          { relationship: "MOUNTED_ON", realEdge: "mounted_on_rack" },
-          { relationship: "ORDER_DEVICE", realEdge: "order_uses_device" },
-        ],
-      },
-    }, "intent-r1");
-    expect(ok).toMatchObject({
-      kind: "success", data: { sandboxCapability: failedCapability },
-      affected: { objectTypes: [DATA_ADAPTER_CONFIG, ACTION] },
-    });
-    expect(savedMultiBodies[0]).toMatchObject({
-      classes: [
-        { forOntoMap: "Order", sourceId: "graph" },
-        { forOntoMap: "Device", sourceId: "graph" },
-        { forOntoMap: "Rack", sourceId: "graph" },
-      ],
-      relationships: [
-        { forOntoMap: "MOUNTED_ON", realEdge: "mounted_on_rack" },
-        { forOntoMap: "ORDER_DEVICE", realEdge: "order_uses_device" },
-      ],
-    });
-
-    nextMultiSaveResponse = {
-      success: false,
-      message: "Invalid multi-source routing",
-      data: {
-        problems: [
-          { path: "classDef[Order]", detail: "class Order is not routed to a data source" },
-          { path: "relationshipDef[ORDER_DEVICE]", detail: "the relationship crosses data sources" },
-          { path: "relationships[MOUNTED_ON]", detail: "physical edge name conflict" },
-        ],
-      },
-    };
-    const rejected = await op.execute(makeHost(), domainTarget, {
-      values: {
-        classRoutes: [{ className: "Order", sourceId: "crm" }],
-        relationshipRoutes: [],
-      },
-    }, "intent-r2");
-    expect(rejected).toMatchObject({
-      kind: "refusal",
-      code: "MULTI_DATA_SOURCE_REJECTED",
-    });
-    if (rejected.kind !== "refusal") throw new Error("expected refusal");
-    expect(rejected.errors?.map((e) => e.field)).toEqual([
-      "/classRoutes/0/sourceId",
-      "/relationshipRoutes/1",
-      "/relationshipRoutes/0/realEdge",
-    ]);
-    expect(rejected.details).toEqual({
-      problems: [
-        { path: "classDef[Order]", message: "class Order is not routed to a data source" },
-        { path: "relationshipDef[ORDER_DEVICE]", message: "the relationship crosses data sources" },
-        { path: "relationships[MOUNTED_ON]", message: "physical edge name conflict" },
-      ],
-    });
-  });
-});
 
 describe("built-in data sources", () => {
   const ledger = {
@@ -574,250 +236,123 @@ describe("built-in data sources", () => {
     expect(form.sections?.[0]?.hint).toBe(en["panels.dataAdapters.multiSourceSingleFallback"].replace("{id}", "crm"));
   });
 
-  it("keeps the saved built-in source unchanged when other sources are saved", async () => {
-    const ok = await saveOp().execute(makeHost(), domainTarget, {
-      values: {
-        adapterMode: multiDataSourceType,
-        builtinSources: [ledgerRow],
-        dataSources: [{ ...crmRow, label: "CRM" }],
-        classRoutes: [{ className: "Order", sourceId: "crm" }, { className: "ProcessRun", sourceId: "ledger" }],
-        relationshipRoutes: [],
-      },
-    }, "intent-b1");
-    expect(ok.kind).toBe("success");
-    expect(savedMultiBodies[0]).toMatchObject({
-      dataSources: [
-        { id: "crm", label: "CRM", adapterType: "postgresql", readOnly: false },
-        ledger,
-      ],
-    });
-  });
+});
 
-  it("keeps the saved built-in source unchanged when only routes are saved", async () => {
-    const ok = await saveRoutingOp().execute(makeHost(), domainTarget, {
-      values: { classRoutes: [{ className: "Order", sourceId: "crm" }, { className: "ProcessRun", sourceId: "ledger" }] },
-    }, "intent-b2");
-    expect(ok.kind).toBe("success");
-    expect((savedMultiBodies[0] as MultiDataSourceDefinition).dataSources).toEqual(storedConfig.multiDataSource!.dataSources);
-  });
-
+describe("data adapter owner operations", () => {
   it.each([
-    ["removed", []],
-    ["retyped", [{ ...ledgerRow, adapterType: "m3" }]],
-    ["relabelled", [{ ...ledgerRow, label: "Mine" }]],
-  ])("sends the saved built-in source back even when the displayed one is %s", async (_case, builtinSources) => {
-    const ok = await saveOp().execute(makeHost(), domainTarget, {
-      values: { adapterMode: multiDataSourceType, builtinSources, dataSources: [crmRow] },
-    }, "intent-b3");
-    expect(ok.kind).toBe("success");
-    expect((savedMultiBodies[0] as MultiDataSourceDefinition).dataSources[1]).toEqual(ledger);
-  });
+    [saveId, "saveDataAdapter"],
+    [SAVE_DATA_ADAPTER_ROUTING, "saveDataAdapterRouting"],
+  ])("forwards the form submission and maps the owner refresh for %s", async (id, endpoint) => {
+    const handler = saveHandler(id);
+    const input = { values: { classRoutes: [{ className: "Order", sourceId: "crm" }] }, submittedFields: [] };
+    mockFetch.mockResolvedValueOnce(Response.json({ kind: "success", data: {
+      adapterMode: multiDataSourceType, sandboxCapability: failedCapability,
+    } }));
 
-  it("refuses an editable source that takes over a built-in source ID", async () => {
-    const refused = await saveOp().execute(makeHost(), domainTarget, {
-      values: {
-        adapterMode: multiDataSourceType,
-        builtinSources: [ledgerRow],
-        dataSources: [crmRow, { ...crmRow, id: "ledger", adapter: { ...crmRow.adapter, connection: { ...crmRow.adapter.connection, password: "secret" } } }],
-      },
-    }, "intent-b4");
-    expect(refused).toMatchObject({
-      kind: "refusal",
-      errors: [{ field: "/dataSources/1/id", code: "already_exists" }],
-    });
-    expect(savedMultiBodies).toEqual([]);
-  });
-});
-
-describe("sandbox permission writes", () => {
-  it("checks the saved configuration only on the explicit operation and invalidates both panels", async () => {
-    const check = dataAdaptersServerOperations.find((op) => op.handlerRef === CHECK_DATA_ADAPTER_SANDBOX_PERMISSION);
-    if (!check || check.effect !== "write" || check.kind !== "action" || !check.targetLabel || check.batch) {
-      throw new Error("Missing targeted check operation");
-    }
-    await expect(check.execute(makeHost(), domainTarget, {}, "intent-check")).resolves.toMatchObject({
-      kind: "success", data: { sandboxCapability: failedCapability },
-      affected: { objectTypes: [DATA_ADAPTER_CONFIG, ACTION] },
-    });
-    expect(mockFetch).toHaveBeenCalledTimes(1);
-  });
-
-  it("returns the failed permission check as part of a successful single-source save", async () => {
-    nextSingleSaveResponse = { success: true, data: { sandboxCapability: failedCapability } };
-    await expect(saveOp().execute(makeHost(), domainTarget, {
-      values: { adapterMode: "postgresql", connection: { url: "jdbc:postgresql://db:5432/app", user: "appuser" } },
-    }, "intent-save")).resolves.toMatchObject({
-      kind: "success", data: { adapterMode: "postgresql", sandboxCapability: failedCapability },
-      affected: { objectTypes: [DATA_ADAPTER_CONFIG, ACTION] },
-    });
-  });
-});
-
-describe("dataAdapters.testConnection read operation", () => {
-  it("declares pre-execution resultSections and returns structured sections for SQL catalog report", async () => {
-    const op = testOp();
-    expect(op.describeResultSections?.("en")).toEqual([
-      { id: "summary", label: "Summary", kind: "fields" },
-      { id: "objects", label: "Name", kind: "records" },
-    ]);
-    const res = await op.execute(makeHost(), {
-      target: domainTarget,
-      input: {
-        draft: {
-          adapterMode: "postgresql",
-          connection: { url: "jdbc:postgresql://db:5432/app", user: "appuser", password: "" },
-        },
-        parameters: { sourceId: "" },
-      },
-    });
-
-    expect(testedBodies[0]).toEqual({
-      type: "postgresql",
-      url: "jdbc:postgresql://db:5432/app",
-      user: "appuser",
-      password: "******",
-    });
-    expect(res).toEqual({
-      kind: "sections",
-      banner: {
-        tone: "success",
-        title: "Connection test succeeded",
-      },
-      sections: [
-        {
-          id: "summary",
-          label: "Summary",
-          kind: "fields",
-          items: [
-            { label: "Duration", value: "14 ms" },
-            { label: "Database", value: "PostgreSQL 16.2" },
-            { label: "Driver", value: "PostgreSQL JDBC Driver 42.7.3" },
-            { label: "Catalog", value: "app" },
-            { label: "Schema", value: "public" },
-          ],
-        },
-        {
-          id: "objects",
-          label: "Tables and views (2)",
-          kind: "records",
-          columns: [
-            { key: "name", label: "Name" },
-            { key: "type", label: "Type" },
-          ],
-          rows: [
-            { name: "orders", type: "TABLE" },
-            { name: "active_orders", type: "VIEW" },
-          ],
-          emptyText: "No tables or views visible to this connection.",
-        },
-      ],
+    const receipt = await handler.execute(makeHost(), handler.targetSchema.parse(domainTarget),
+      handler.inputSchema.parse(input), "intent");
+    expect(JSON.parse(mockFetch.mock.calls[0][1].body)).toEqual(input);
+    expect(mockFetch.mock.calls[0][0]).toBe(`/api/data-query/businessConfig/panel/${endpoint}`);
+    expect(receipt).toMatchObject({
+      kind: "success",
+      data: { adapterMode: multiDataSourceType, sandboxCapability: failedCapability },
+      affected: { objects: [{ objectType: DATA_ADAPTER_CONFIG, primaryKey: "domain" }], objectTypes: [DATA_ADAPTER_CONFIG, ACTION] },
     });
   });
 
-  it("tests a specific multi-source data source by sourceId and returns structured sections for search report", async () => {
-    nextTestResponse = {
-      success: true,
-      data: {
-        kind: "search",
-        sandboxCapability: { ...failedCapability, status: "unsupported", supported: false, details: {} },
-        elapsedMs: 7,
-        databaseProduct: "OpenSearch",
-        databaseVersion: "2.13.0",
-        clusterName: "prod-es",
-        indices: ["orders-2026", "customers"],
-      },
+
+  it.each([saveId, SAVE_DATA_ADAPTER_ROUTING])("preserves the Java management HTTP 403 for %s", async id => {
+    const handler = saveHandler(id);
+    const input = handler.inputSchema.parse({ values: {}, submittedFields: [] });
+    mockFetch.mockResolvedValueOnce(new Response(null, { status: 403 }));
+    await expect(handler.execute(makeHost(), domainTarget, input, "intent"))
+      .rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+
+    const error = { code: "CONNECTIONS_CHANGE_DENIED", message: "Fixture can read connections only" };
+    mockFetch.mockResolvedValueOnce(Response.json({ error }, { status: 403 }));
+    await expect(handler.execute(makeHost(), domainTarget, input, "intent"))
+      .rejects.toMatchObject({ status: 403, ...error });
+  });
+
+  it("keeps the owner's located refusal and details on the same receipt", async () => {
+    const handler = saveHandler(SAVE_DATA_ADAPTER_ROUTING);
+    const message = "The relationship crosses data sources";
+    const rejected = {
+      kind: "refusal", code: "MULTI_DATA_SOURCE_REJECTED", message,
+      errors: [{ field: "/relationshipRoutes/0", code: "invalid_format", message }],
+      details: { problems: [{ path: "relationship_rule[person_invoice]", message }] },
     };
+    mockFetch.mockResolvedValueOnce(Response.json(rejected));
+    await expect(handler.execute(makeHost(), domainTarget, { values: { classRoutes: [] } }, "intent"))
+      .resolves.toEqual(rejected);
+  });
 
-    const op = testOp();
-    const res = await op.execute(makeHost(), {
-      target: domainTarget,
-      input: {
-        draft: {
-          adapterMode: multiDataSourceType,
-          dataSources: [
-            {
-              id: "crm",
-              label: "CRM",
-              readOnly: false,
-              adapter: { adapterType: "postgresql", connection: { url: "jdbc:postgresql://crm:5432/crm", user: "crm", password: "" } },
-            },
-            {
-              id: "search-idx",
-              label: "Search",
-              readOnly: true,
-              adapter: { adapterType: "opensearch", connection: { url: "https://search:9200", user: "admin", password: "pw" } },
-            },
-          ],
-        },
-        parameters: { sourceId: "search-idx" },
-      },
-    });
+  it("probes through the existing endpoint and refreshes both panels", async () => {
+    const handler = registeredPanelOperation(CHECK_DATA_ADAPTER_SANDBOX_PERMISSION)?.handler;
+    if (handler?.effect !== "write" || handler.kind !== "action" || handler.batch || !handler.targetLabel) {
+      throw new Error("Missing sandbox probe");
+    }
+    mockFetch.mockResolvedValueOnce(Response.json({ success: true, data: { sandboxCapability: failedCapability } }));
 
-    expect(testedBodies[0]).toEqual({
-      type: "opensearch",
-      sourceId: "search-idx",
-      url: "https://search:9200",
-      user: "admin",
-      password: "pw",
+    await expect(handler.targetLabel(makeHost(), domainTarget)).resolves.toBeTruthy();
+    await expect(handler.execute(makeHost(), domainTarget, {}, "intent")).resolves.toEqual({
+      kind: "success", data: { sandboxCapability: failedCapability },
+      affected: { objects: [], objectTypes: [DATA_ADAPTER_CONFIG, ACTION] },
     });
-    expect(res).toEqual({
+    expect(mockFetch.mock.calls[0][0]).toBe("/api/data-query/businessConfig/checkSandboxPermission");
+    expect(JSON.parse(mockFetch.mock.calls[0][1].body)).toEqual({});
+  });
+
+  it("publishes the two sections and passes the complete result and dynamic parameters across the boundary", async () => {
+    const handler = trialHandler();
+    const descriptor = await describeServerOperation(handler, "ja", "config");
+    expect(descriptor.resultSections?.map(({ id, kind }) => ({ id, kind }))).toEqual([
+      { id: "summary", kind: "fields" },
+      { id: "objects", kind: "records" },
+    ]);
+    const data = {
       kind: "sections",
-      banner: {
-        tone: "success",
-        title: "Connection test succeeded",
-      },
       sections: [
-        {
-          id: "summary",
-          label: "Summary",
-          kind: "fields",
-          items: [
-            { label: "Duration", value: "7 ms" },
-            { label: "Search engine", value: "OpenSearch 2.13.0" },
-            { label: "Cluster", value: "prod-es" },
-          ],
-        },
-        {
-          id: "objects",
-          label: "Indices (2)",
-          kind: "records",
-          columns: [{ key: "name", label: "Name" }],
-          rows: [
-            { name: "orders-2026" },
-            { name: "customers" },
-          ],
-          emptyText: "No indices visible to this connection.",
-        },
+        { id: "summary", kind: "fields", label: "Summary", items: [{ label: "Duration", value: "14 ms" }] },
+        { id: "objects", kind: "records", label: "Tables", columns: [{ key: "name", label: "Name" }],
+          rows: [{ name: "orders" }] },
       ],
-    });
+    };
+    mockFetch.mockResolvedValueOnce(Response.json({ success: true, data }));
+    const input = { draft: { adapterMode: multiDataSourceType, dataSources: [] }, parameters: { sourceId: "crm" }, bindingId: "trial" };
+    await expect(handler.execute(makeHost(), { target: undefined, input })).resolves.toEqual(data);
+    expect(mockFetch.mock.calls[0][0]).toBe("/api/data-query/businessConfig/panel/testDataAdapter");
+    expect(JSON.parse(mockFetch.mock.calls[0][1].body)).toEqual(input);
+  });
 
-    // Failure response keeps raising DATA_ADAPTER_TEST_FAILED so the inline report displays the error alert.
-    nextTestResponse = { success: false, message: "Connection refused" };
-    await expect(op.execute(makeHost(), {
-      target: domainTarget,
-      input: {
-        draft: {
-          adapterMode: "postgresql",
-          connection: { url: "jdbc:postgresql://db:5432/app", user: "appuser", password: "" },
-        },
-        parameters: { sourceId: "" },
-      },
-    })).rejects.toMatchObject({ status: 422, code: "DATA_ADAPTER_TEST_FAILED", message: "Connection refused" });
+  it("allows absent or fixed object targets and rejects the other draft-call targets", () => {
+    const { targetSchema } = trialHandler();
+    expect(targetSchema.parse(undefined)).toBeUndefined();
+    expect(targetSchema.parse(domainTarget)).toEqual(domainTarget);
+    for (const target of [null, { kind: "draft" }, { ...domainTarget, primaryKey: "other" }, { ...domainTarget, objectType: ACTION }]) {
+      expect(targetSchema.safeParse(target).success).toBe(false);
+    }
+  });
 
-    // Multi-source with multiple sources and missing sourceId fails cleanly
-    await expect(op.execute(makeHost(), {
-      target: domainTarget,
-      input: {
-        draft: {
-          adapterMode: multiDataSourceType,
-          dataSources: [
-            { id: "crm", label: "CRM", readOnly: false, adapter: { adapterType: "postgresql", connection: { url: "u", user: "a", password: "" } } },
-            { id: "graph", label: "Graph", readOnly: false, adapter: { adapterType: "m3", connection: { url: "g", company: "c", user: "u", password: "" } } },
-          ],
-        },
-        parameters: { sourceId: "" },
-      },
-    })).rejects.toMatchObject({ status: 422, code: "DATA_SOURCE_REQUIRED" });
+  it("propagates the read owner's status, business code, and message", async () => {
+    const handler = trialHandler();
+    const input = { draft: { adapterMode: multiDataSourceType }, parameters: {} };
+    const error = { code: "DATA_SOURCE_REQUIRED", message: "Select a data source to test." };
+    mockFetch.mockResolvedValueOnce(Response.json({ error }, { status: 422 }));
+    await expect(handler.execute(makeHost(), { target: domainTarget, input }))
+      .rejects.toMatchObject({ status: 422, ...error });
+
+    mockFetch.mockResolvedValueOnce(new Response(null, { status: 403 }));
+    await expect(handler.execute(makeHost(), { target: domainTarget, input }))
+      .rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+
+    const upstreamError = { code: "INVALID_TEST_REPORT", message: "The connection returned an invalid report" };
+    mockFetch.mockResolvedValueOnce(Response.json({ error: upstreamError }, { status: 502 }));
+    await expect(handler.execute(makeHost(), { target: domainTarget, input }))
+      .rejects.toMatchObject({ status: 502, ...upstreamError });
+
+    mockFetch.mockResolvedValueOnce(Response.json({ success: false, ...error }));
+    await expect(handler.execute(makeHost(), { target: domainTarget, input })).rejects.toBeInstanceOf(z.ZodError);
   });
 });
 
@@ -837,7 +372,7 @@ describe("built-in data-adapters panel validation", () => {
     expect(dataAdapterOps).toContain(TEST_DATA_ADAPTER_CONNECTION);
     expect(dataAdapterOps).toContain(CHECK_DATA_ADAPTER_SANDBOX_PERMISSION);
 
-    const dir = resolve(repoRoot, "packages/platform-admin/resources/builtin-panels/data-adapters");
+    const dir = builtinPanelDir("data-adapters");
     await checkBuiltinPanelSource(dir, { ...panelCheck, draftReadOperationIds });
 
     const mod = readFileSync(resolve(dir, "panel.mjs"), "utf8");

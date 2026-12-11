@@ -1,3 +1,4 @@
+import "../register-runtime";
 // The generic base components a panel composes its projections from. None of them carries business: the type a
 // projection binds decides what a list lists, what a summary shows and which owner answers a form, and the panel state a
 // slot's input names decides where a selection goes. The graph canvas and the layouts bind nothing at all: what a graph
@@ -16,7 +17,7 @@ export type {
   ObjectListRowTone,
   ObjectListStateSnapshot,
   ObjectListTabsVariant,
-} from "../base/object-list-types";
+} from "@ontomato/panel-runtime/core/object-list-types";
 export { default as GroupedGrid } from "../base/GroupedGrid.vue";
 export type {
   GroupedGridControlsVisibility,
@@ -49,9 +50,9 @@ export type { ObjectTitleTarget } from "../base/object-title-types";
 export type { SummaryKeyValueEntry } from "../base/summary-key-value";
 export { default as ObjectHeader } from "../base/ObjectHeader.vue";
 export { default as PageHeader } from "../base/PageHeader.vue";
-export type { PageHeaderDraft, PageHeaderLabels } from "../base/page-header-types";
+export type { PageHeaderDraft, PageHeaderLabels } from "@ontomato/panel-runtime/core/page-header-types";
 export { default as AppMenu } from "../base/AppMenu.vue";
-export type { AppMenuGroup, AppMenuIcon, AppMenuItem } from "../base/app-menu-types";
+export type { AppMenuGroup, AppMenuIcon, AppMenuItem } from "@ontomato/panel-runtime/core/app-menu-types";
 export { default as TypedValue } from "../base/TypedValue.vue";
 export { default as RecordTemplate } from "../base/RecordTemplate.vue";
 export { default as InfoBanner } from "../base/InfoBanner.vue";
@@ -74,7 +75,7 @@ export type {
   ObjectFormResolvedGroup,
   ObjectFormSlotScope,
   ObjectFormUnsavedSwitchMode,
-} from "../base/object-form-types";
+} from "@ontomato/panel-runtime/core/object-form-types";
 export type { FormChangeSummaryEntry } from "../base/form-change-summary";
 export type {
   TestcaseEntry,
@@ -123,8 +124,9 @@ export type {
   ScheduledTaskSummaryItem,
 } from "../base/scheduled-task-summary-types";
 export { default as EffectivePermissionsView } from "../base/EffectivePermissionsView.vue";
+export { default as ObjectPermissions } from "../base/ObjectPermissions.vue";
 export type {
-  EffectiveManagementOperationItem,
+  EffectiveManagementGroupItem,
   EffectivePermissionDataRow,
   EffectivePermissionOrgRoleGrant,
   EffectivePermissionOrgShareItem,

@@ -12,9 +12,9 @@ import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import source from "../../../../../packages/ontology-manager/resources/builtin-panels/sdk-components/panel.json";
-import html from "../../../../../packages/ontology-manager/resources/builtin-panels/sdk-components/panel.html?raw";
-import module from "../../../../../packages/ontology-manager/resources/builtin-panels/sdk-components/panel.mjs?raw";
+import source from "../../../../../packages/builtin-panels/ontology/sdk-components/panel.json";
+import html from "../../../../../packages/builtin-panels/ontology/sdk-components/panel.html?raw";
+import module from "../../../../../packages/builtin-panels/ontology/sdk-components/panel.mjs?raw";
 import {
   installPlatform,
   leaveFrame,
@@ -40,7 +40,12 @@ const use = panelUse(
 const objectTypes = Object.fromEntries(
   Object.entries(platformObjectTypes).map(([type, entry]) => [
     type,
-    platformTypeTableEntrySchema.parse({ ...entry, operations: [] }),
+    platformTypeTableEntrySchema.parse({
+      ...entry,
+      operations: type === "platform:PermissionPolicy"
+        ? [{ id: "permissionPolicies.changeObjectPermission", kind: "action", effect: "write", batch: false, inputSchema: {}, target: { source: "none" } }]
+        : [],
+    }),
   ]),
 );
 

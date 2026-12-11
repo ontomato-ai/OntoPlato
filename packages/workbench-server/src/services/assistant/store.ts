@@ -1,5 +1,6 @@
 import type { AgentHostSession } from "@ontomato/contracts/agent-host";
 import type { AssistantAgentDefinition } from "@ontomato/contracts/assistant-chat";
+import type { StoredProductRecord } from "@ontomato/contracts/java-product-storage";
 import { APP_BUILDER_KIND, isAppBuilderKind } from "../app-builder/definition";
 import { OPS_DIAGNOSIS_KIND } from "../ops-diagnosis/definition";
 import type { ModelSelection } from "@ontomato/contracts/model-settings";
@@ -11,8 +12,14 @@ import {
   qualifiedTable as table,
 } from "../../infrastructure/postgres";
 import { transaction } from "../../infrastructure/postgres-transaction";
+import {
+  getStoredProduct,
+  getStoredProductRevisions,
+  getStoredProducts,
+  listStoredProducts,
+} from "../../infrastructure/product-storage-client";
 import { HttpError } from "../../utils/errors";
-import { objectVisibilitySql, type ObjectVisibilityRange } from "../product-governance/authorization";
+import type { ObjectVisibilityRange } from "../product-governance/authorization";
 import type { RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import type { HomeState } from "@ontomato/contracts/platform-home";
 export interface AssistantOwner {
@@ -61,11 +68,31 @@ export interface TurnRow {
   quality_pending: boolean;
   created_at: Date;
 }
+export interface StoredAgentDefinition {
+  kind: string;
+  name: string;
+  description: string;
+  icon: string | null;
+  enabled: boolean;
+  systemPrompt: string | null;
+  engine: AssistantAgentDefinition["engine"];
+  modelSelection: ModelSelection;
+  skills: RuntimeSkillRef[];
+  classNames: string[];
+  enabledMcpServiceIds: string[];
+  delegationTargets: AssistantAgentDefinition["delegationTargets"] | null;
+  sortOrder: number;
+  applicationId: string;
+  executionUserId: string | null;
+  modelReferenceMigrated: boolean;
+}
+
 export interface AgentRow {
   owner_id: string | null;
   execution_user_id: string | null;
   id: string;
   domain_id: string;
+  revision?: number;
   kind: string;
   name: string;
   description: string;
@@ -80,14 +107,89 @@ export interface AgentRow {
   delegation_targets?: AssistantAgentDefinition["delegationTargets"] | null;
   sort_order: number;
   application_id: string;
+  model_reference_migrated?: boolean;
 }
-const db = () => getPostgresPool();
-const agentDefinitionColumns = { ownerId: "a.owner_id", id: "a.id::text" };
 
-function agentDefinitionVisibility(domainId: string, view: ObjectVisibilityRange, includeSystem: boolean) {
-  const values: unknown[] = [domainId];
-  const ownership = includeSystem ? "domain_id=$1" : "domain_id=$1 AND a.application_id='agents'";
-  return { where: `${ownership} AND ${objectVisibilitySql(view, agentDefinitionColumns, values)}`, values };
+export function agentRowFromStoredRecord(record: StoredProductRecord): AgentRow {
+  const def = record.definition as Partial<StoredAgentDefinition>;
+  return {
+    id: record.id,
+    domain_id: record.domainId,
+    owner_id: record.ownerId,
+    revision: record.revision,
+    kind: def.kind!,
+    name: def.name ?? record.name,
+    description: def.description ?? "",
+    icon: def.icon ?? null,
+    enabled: def.enabled ?? record.status !== "DISABLED",
+    system_prompt: def.systemPrompt ?? null,
+    engine: def.engine ?? "pi",
+    model_selection: def.modelSelection ?? { modelId: null },
+    skills: def.skills ?? [],
+    class_names: def.classNames ?? [],
+    enabled_mcp_service_ids: def.enabledMcpServiceIds ?? [],
+    delegation_targets: def.delegationTargets ?? null,
+    sort_order: def.sortOrder ?? 0,
+    application_id: def.applicationId ?? "agents",
+    execution_user_id: def.executionUserId ?? null,
+    model_reference_migrated: def.modelReferenceMigrated ?? true,
+  };
+}
+
+export function storedAgentDefinitionFromRow(row: AgentRow): StoredAgentDefinition {
+  return {
+    kind: row.kind,
+    name: row.name,
+    description: row.description,
+    icon: row.icon,
+    enabled: row.enabled,
+    systemPrompt: row.system_prompt,
+    engine: row.engine ?? "pi",
+    modelSelection: row.model_selection,
+    skills: row.skills,
+    classNames: row.class_names,
+    enabledMcpServiceIds: row.enabled_mcp_service_ids,
+    delegationTargets: row.delegation_targets ?? null,
+    sortOrder: row.sort_order,
+    applicationId: row.application_id,
+    executionUserId: row.execution_user_id,
+    modelReferenceMigrated: row.model_reference_migrated ?? true,
+  };
+}
+
+const db = () => getPostgresPool();
+
+function compareAgentOrder(
+  left: Pick<AgentRow, "sort_order" | "name" | "id">,
+  right: Pick<AgentRow, "sort_order" | "name" | "id">,
+): number {
+  if (left.sort_order !== right.sort_order) return left.sort_order - right.sort_order;
+  if (left.name !== right.name) return left.name < right.name ? -1 : 1;
+  if (left.id !== right.id) return left.id < right.id ? -1 : 1;
+  return 0;
+}
+
+function visibilityMatcher(range: ObjectVisibilityRange): (agent: Pick<AgentRow, "owner_id" | "id">) => boolean {
+  if (range.all) return () => true;
+  const ids = new Set(range.objectIds);
+  return (agent) =>
+    (range.authorId !== null && agent.owner_id !== null && agent.owner_id === range.authorId)
+    || ids.has(agent.id);
+}
+
+async function loadDomainAgents(domainId: string, ids?: readonly string[]): Promise<AgentRow[]> {
+  if (ids !== undefined) {
+    if (!ids.length) return [];
+    const records = await getStoredProducts(domainId, "AGENT", ids);
+    return [...records.values()].map(agentRowFromStoredRecord).sort(compareAgentOrder);
+  }
+  const { items } = await listStoredProducts({
+    domainId,
+    allDomains: false,
+    kind: "AGENT",
+    includeDefinition: true,
+  });
+  return items.map(agentRowFromStoredRecord).sort(compareAgentOrder);
 }
 
 export type AgentDefinitionSummaryRow = Pick<AgentRow, "id" | "name" | "description" | "icon" | "enabled" | "kind" | "sort_order" | "application_id"> & {
@@ -104,89 +206,87 @@ type AgentDefinitionRead = {
 
 export const assistantStore = {
   async agentDefinitionSummaries(domainId: string, view: ObjectVisibilityRange, { includeSystem, ids, editRange, limit, after }: AgentDefinitionRead) {
-    const { where, values } = agentDefinitionVisibility(domainId, view, includeSystem);
-    const editable = editRange ? objectVisibilitySql(editRange, agentDefinitionColumns, values) : "FALSE";
-    const selected = ids === undefined ? "" : `AND a.id::text = ANY($${values.push(ids)}::text[])`;
-    const continuation = after === undefined ? "" :
-      `AND (a.sort_order,a.name,a.id) > ($${values.push(after.sortOrder)},$${values.push(after.name)},$${values.push(after.id)})`;
-    const pageSize = limit === undefined ? "" : `LIMIT $${values.push(limit)}`;
-    const { rows } = await db().query<AgentDefinitionSummaryRow>(
-      `SELECT a.id,a.kind,a.name,a.description,a.icon,a.enabled,a.sort_order,a.application_id,${editable} AS editable
-       FROM ${table("assistant_agents")} AS a WHERE ${where} ${selected} ${continuation}
-       ORDER BY a.sort_order,a.name,a.id ${pageSize}`, values,
+    const canView = visibilityMatcher(view);
+    const canEdit = editRange ? visibilityMatcher(editRange) : () => false;
+    const afterKey = after === undefined
+      ? undefined
+      : { sort_order: after.sortOrder, name: after.name, id: after.id };
+    const matched = (await loadDomainAgents(domainId, ids)).filter(agent =>
+      (includeSystem || agent.application_id === "agents")
+      && canView(agent)
+      && (afterKey === undefined || compareAgentOrder(agent, afterKey) > 0),
     );
-    return rows;
+    const page = limit === undefined ? matched : matched.slice(0, limit);
+    return page.map((agent): AgentDefinitionSummaryRow => ({
+      id: agent.id,
+      kind: agent.kind,
+      name: agent.name,
+      description: agent.description,
+      icon: agent.icon,
+      enabled: agent.enabled,
+      sort_order: agent.sort_order,
+      application_id: agent.application_id,
+      editable: canEdit(agent),
+    }));
   },
   async agentDefinitionExecutionUserId(domainId: string, agentId: string): Promise<string | null> {
-    const { rows: [agent] } = await db().query<Pick<AgentRow, "execution_user_id">>(
-      `SELECT execution_user_id FROM ${table("assistant_agents")} WHERE domain_id=$1 AND id::text=$2`,
-      [domainId, agentId],
-    );
+    const agent = await this.findAgent(agentId, domainId);
     return agent?.execution_user_id ?? null;
   },
   async agentDefinitionRelationRows<F extends "skills" | "execution_user_id" | "enabled_mcp_service_ids">(
     domainId: string, view: ObjectVisibilityRange, field: F, agentId?: string, executionUserIds?: readonly string[],
   ) {
-    const values: unknown[] = [domainId];
-    const where = `domain_id=$1 AND ${objectVisibilitySql(view, agentDefinitionColumns, values)}`;
-    const agent = agentId === undefined ? "" : `AND a.id::text = $${values.push(agentId)}`;
-    const executionUsers = executionUserIds === undefined ? "" : `AND a.execution_user_id = ANY($${values.push(executionUserIds)}::text[])`;
-    const { rows } = await db().query<Pick<AgentRow, "id" | "kind" | "name" | F>>(
-      `SELECT a.id,a.kind,a.name,a.${field} FROM ${table("assistant_agents")} AS a
-       WHERE ${where} ${agent} ${executionUsers} ORDER BY a.sort_order,a.name,a.id`, values,
-    );
-    return rows;
+    const canView = visibilityMatcher(view);
+    const executionSet = executionUserIds === undefined ? undefined : new Set(executionUserIds);
+    const candidates = agentId === undefined
+      ? await loadDomainAgents(domainId)
+      : await loadDomainAgents(domainId, [agentId]);
+    return candidates
+      .filter(agent => canView(agent) && (executionSet === undefined || (agent.execution_user_id !== null && executionSet.has(agent.execution_user_id))))
+      .map(agent => ({
+        id: agent.id,
+        kind: agent.kind,
+        name: agent.name,
+        [field]: agent[field],
+      }) as Pick<AgentRow, "id" | "kind" | "name" | F>);
   },
   async countVisibleAgentDefinitions(domainId: string, view: ObjectVisibilityRange, { includeSystem }: Pick<AgentDefinitionRead, "includeSystem">) {
-    const { where, values } = agentDefinitionVisibility(domainId, view, includeSystem);
-    const { rows: [result] } = await db().query<{ total: number }>(
-      `SELECT COUNT(*)::int AS total FROM ${table("assistant_agents")} AS a WHERE ${where}`, values,
-    );
-    return result.total;
+    const canView = visibilityMatcher(view);
+    return (await loadDomainAgents(domainId)).filter(agent =>
+      (includeSystem || agent.application_id === "agents") && canView(agent),
+    ).length;
   },
   async agents(domainId: string): Promise<AgentRow[]> {
-    return (
-      await db().query(
-        `SELECT * FROM ${table("assistant_agents")} WHERE domain_id=$1 AND application_id='agents' ORDER BY sort_order,name,id`,
-        [domainId],
-      )
-    ).rows;
+    return (await loadDomainAgents(domainId)).filter(agent => agent.application_id === "agents");
   },
   async registeredAgentIds(domainId: string, ids: readonly string[]): Promise<string[]> {
-    const { rows } = await db().query<{ id: string }>(
-      `SELECT id FROM ${table("assistant_agents")} WHERE domain_id=$1 AND id::text=ANY($2::text[])`, [domainId, ids],
+    if (!ids.length) return [];
+    const items = await getStoredProductRevisions(
+      domainId,
+      [...new Set(ids)].map(id => ({ kind: "AGENT" as const, id })),
     );
-    return rows.map(row => row.id);
+    return items.map(item => item.id);
   },
-  async channelAgents(domainId: string, client: Pick<pg.PoolClient, "query"> = db()): Promise<AgentRow[]> {
-    return (await client.query(
-      `SELECT * FROM ${table("assistant_agents")} WHERE domain_id=$1 ORDER BY sort_order,name,id`,
-      [domainId],
-    )).rows;
+  async channelAgents(domainId: string, _client?: unknown): Promise<AgentRow[]> {
+    return loadDomainAgents(domainId);
   },
   async appBuilder(domainId: string): Promise<AgentRow> {
-    const { rows } = await db().query<AgentRow>(
-      `SELECT * FROM ${table("assistant_agents")} WHERE domain_id=$1 AND kind=$2`,
-      [domainId, APP_BUILDER_KIND],
-    );
-    return rows[0];
+    return (await loadDomainAgents(domainId)).find(agent => agent.kind === APP_BUILDER_KIND)!;
   },
   async opsDiagnosis(domainId: string): Promise<AgentRow | undefined> {
-    const { rows } = await db().query<AgentRow>(
-      `SELECT * FROM ${table("assistant_agents")} WHERE domain_id=$1 AND kind=$2`,
-      [domainId, OPS_DIAGNOSIS_KIND],
-    );
-    return rows[0];
+    return (await loadDomainAgents(domainId)).find(agent => agent.kind === OPS_DIAGNOSIS_KIND);
   },
-  async findAgent(id: string, domainId: string, c: pg.Pool | pg.PoolClient = db()): Promise<AgentRow | undefined> {
-    const { rows } = await c.query<AgentRow>(
-      `SELECT * FROM ${table("assistant_agents")} WHERE id=$1 AND domain_id=$2`,
-      [id, domainId],
-    );
-    return rows[0];
+  async findAgentsByIds(domainId: string, ids: readonly string[]): Promise<Map<string, AgentRow>> {
+    if (!ids.length) return new Map();
+    const records = await getStoredProducts(domainId, "AGENT", ids);
+    return new Map([...records.entries()].map(([id, record]) => [id, agentRowFromStoredRecord(record)]));
   },
-  async agent(id: string, owner: AssistantOwner, c?: pg.Pool | pg.PoolClient): Promise<AgentRow> {
-    const agent = await this.findAgent(id, owner.domainId, c);
+  async findAgent(id: string, domainId: string, _client?: unknown): Promise<AgentRow | undefined> {
+    const record = await getStoredProduct(domainId, "AGENT", id);
+    return record ? agentRowFromStoredRecord(record) : undefined;
+  },
+  async agent(id: string, owner: AssistantOwner, _client?: unknown): Promise<AgentRow> {
+    const agent = await this.findAgent(id, owner.domainId);
     if (!agent) throw new HttpError(404, "Agent not found", "NOT_FOUND");
     return agent;
   },
@@ -195,13 +295,15 @@ export const assistantStore = {
     owner: AssistantOwner,
     c: pg.Pool | pg.PoolClient = db(),
   ): Promise<SessionRow> {
-    const r = await c.query(
-      `SELECT s.*, a.application_id FROM ${table("assistant_sessions")} s LEFT JOIN ${table("assistant_agents")} a ON a.id=s.agent_id AND a.domain_id=s.domain_id WHERE s.id=$1 AND s.domain_id=$2 AND s.owner_id=$3`,
+    const r = await c.query<Omit<SessionRow, "application_id">>(
+      `SELECT * FROM ${table("assistant_sessions")} WHERE id=$1 AND domain_id=$2 AND owner_id=$3`,
       [id, owner.domainId, owner.userId],
     );
     if (!r.rowCount)
       throw new HttpError(404, "Conversation not found", "NOT_FOUND");
-    return r.rows[0];
+    const row = r.rows[0]!;
+    const agent = await this.findAgent(row.agent_id, owner.domainId);
+    return { ...row, application_id: agent?.application_id ?? null };
   },
   /** The same owner/domain rule as session(), batched for a list's readability check. */
   async readableSessions(owner: AssistantOwner, ids: string[]): Promise<Set<string>> {
@@ -213,13 +315,15 @@ export const assistantStore = {
     return new Set(rows.map((row) => row.id));
   },
   async domainSession(id: string, domainId: string): Promise<SessionRow> {
-    const r = await db().query(
-      `SELECT s.*, a.application_id FROM ${table("assistant_sessions")} s LEFT JOIN ${table("assistant_agents")} a ON a.id=s.agent_id AND a.domain_id=s.domain_id WHERE s.id=$1 AND s.domain_id=$2`,
+    const r = await db().query<Omit<SessionRow, "application_id">>(
+      `SELECT * FROM ${table("assistant_sessions")} WHERE id=$1 AND domain_id=$2`,
       [id, domainId],
     );
     if (!r.rowCount)
       throw new HttpError(404, "Conversation not found", "NOT_FOUND");
-    return r.rows[0];
+    const row = r.rows[0]!;
+    const agent = await this.findAgent(row.agent_id, domainId);
+    return { ...row, application_id: agent?.application_id ?? null };
   },
   /** The owner's latest conversations that ran at least once, newest first; scheduled runs do not count. */
   async recentConversations(
@@ -243,6 +347,12 @@ export const assistantStore = {
   /** Lists sessions private to the current user and domain, ordered for keyset pagination. */
   async listSessions(owner: AssistantOwner, options: SessionListOptions) {
     const search = options.search?.trim();
+    const needsAllDomainAgents =
+      Boolean(search)
+      || options.agentKinds !== undefined
+      || options.applicationId !== undefined
+      || options.excludeAgentKinds !== undefined;
+    const domainAgents = needsAllDomainAgents ? await this.channelAgents(owner.domainId) : undefined;
     const params: unknown[] = [owner.domainId, owner.userId];
     const where = ["s.domain_id=$1", "s.owner_id=$2"];
     const bind = (value: unknown) => {
@@ -253,34 +363,60 @@ export const assistantStore = {
     if (options.hasRun) where.push("s.latest_run_id IS NOT NULL");
     if (search) {
       const pattern = bind(`%${search.replace(/[\\%_]/g, "\\$&")}%`);
-      where.push(`(s.title ILIKE ${pattern} ESCAPE '\\' OR COALESCE(a.name, '') ILIKE ${pattern} ESCAPE '\\')`);
+      const lowered = search.toLowerCase();
+      const matchedAgentIds = domainAgents!
+        .filter(agent => agent.name.toLowerCase().includes(lowered))
+        .map(agent => agent.id);
+      where.push(
+        matchedAgentIds.length > 0
+          ? `(s.title ILIKE ${pattern} ESCAPE '\\' OR s.agent_id=ANY(${bind(matchedAgentIds)}::uuid[]))`
+          : `s.title ILIKE ${pattern} ESCAPE '\\'`,
+      );
     }
     if (options.agentId !== undefined) where.push(`s.agent_id=${bind(options.agentId)}`);
     if (options.agentIds !== undefined) where.push(`s.agent_id=ANY(${bind(options.agentIds)}::uuid[])`);
-    if (options.agentKinds !== undefined) where.push(`a.kind=ANY(${bind(options.agentKinds)}::text[])`);
-    if (options.applicationId !== undefined) where.push(`a.application_id=${bind(options.applicationId)}`);
-    if (options.excludeAgentKinds !== undefined) where.push(`a.kind <> ALL(${bind(options.excludeAgentKinds)}::text[])`);
+    if (options.agentKinds !== undefined || options.applicationId !== undefined || options.excludeAgentKinds !== undefined) {
+      let matchingAgents = domainAgents!;
+      if (options.agentKinds !== undefined) {
+        const kinds = new Set(options.agentKinds);
+        matchingAgents = matchingAgents.filter(agent => kinds.has(agent.kind));
+      }
+      if (options.applicationId !== undefined) {
+        matchingAgents = matchingAgents.filter(agent => agent.application_id === options.applicationId);
+      }
+      if (options.excludeAgentKinds !== undefined) {
+        const excluded = new Set(options.excludeAgentKinds);
+        matchingAgents = matchingAgents.filter(agent => !excluded.has(agent.kind));
+      }
+      where.push(`s.agent_id=ANY(${bind(matchingAgents.map(agent => agent.id))}::uuid[])`);
+    }
     if (options.workspaceId === null) where.push("s.workspace_id IS NULL");
     else if (options.workspaceId !== undefined) where.push(`s.workspace_id=${bind(options.workspaceId)}`);
     if (options.after) {
       where.push(`(s.updated_at,s.id)<(${bind(options.after.updatedAt)}::timestamptz,${bind(options.after.id)}::uuid)`);
     }
     // Keep PostgreSQL's microseconds in the cursor; the displayed Date has millisecond precision.
-    const result = await db().query<SessionRow & {
-      agentName: string | null;
-      agentKind: string | null;
-      cursorUpdatedAt: string;
-    }>(
-      `SELECT s.*, a.application_id, a.name AS "agentName", a.kind AS "agentKind",
+    const result = await db().query<Omit<SessionRow, "application_id"> & { cursorUpdatedAt: string }>(
+      `SELECT s.*,
               to_char(s.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorUpdatedAt"
        FROM ${table("assistant_sessions")} s
-       LEFT JOIN ${table("assistant_agents")} a ON a.id = s.agent_id AND a.domain_id = s.domain_id
        WHERE ${where.join(" AND ")}
        ORDER BY s.updated_at DESC, s.id DESC
        LIMIT ${bind(options.limit ?? 20)}`,
       params,
     );
-    return result.rows;
+    const agentById = domainAgents
+      ? new Map(domainAgents.map(agent => [agent.id, agent]))
+      : await this.findAgentsByIds(owner.domainId, result.rows.map(row => row.agent_id));
+    return result.rows.map(row => {
+      const agent = agentById.get(row.agent_id);
+      return {
+        ...row,
+        application_id: agent?.application_id ?? null,
+        agentName: agent?.name ?? null,
+        agentKind: agent?.kind ?? null,
+      };
+    });
   },
   /** Batch reads session metadata owned by the current user in the current domain. */
   async ownedSessionsByIds(
@@ -291,20 +427,19 @@ export const assistantStore = {
     const result = await db().query<{
       sessionId: string;
       agentId: string;
-      agentName: string | null;
       title: string;
       updatedAt: Date;
     }>(
-      `SELECT s.id AS "sessionId", s.agent_id AS "agentId", a.name AS "agentName", s.title, s.updated_at AS "updatedAt"
+      `SELECT s.id AS "sessionId", s.agent_id AS "agentId", s.title, s.updated_at AS "updatedAt"
        FROM ${table("assistant_sessions")} s
-       LEFT JOIN ${table("assistant_agents")} a ON a.id = s.agent_id AND a.domain_id = s.domain_id
        WHERE s.id = ANY($1::uuid[]) AND s.domain_id=$2 AND s.owner_id=$3`,
       [ids, owner.domainId, owner.userId],
     );
+    const agentsById = await this.findAgentsByIds(owner.domainId, result.rows.map(row => row.agentId));
     return new Map(result.rows.map(row => [row.sessionId, {
       sessionId: row.sessionId,
       agentId: row.agentId,
-      agentName: row.agentName ?? "",
+      agentName: agentsById.get(row.agentId)?.name ?? "",
       title: row.title,
       updatedAt: row.updatedAt.toISOString(),
     }]));

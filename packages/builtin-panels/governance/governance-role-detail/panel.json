@@ -1,0 +1,960 @@
+{
+  "manifest": {
+    "state": {
+      "selected": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:Role"
+        },
+        "deepLink": true,
+        "leaveWhenRemoved": "catalogPath"
+      },
+      "tab": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true
+      },
+      "catalogPath": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "external": true,
+        "default": ""
+      },
+      "detailPath": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "external": true,
+        "default": ""
+      },
+      "policyDetailPath": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "external": true,
+        "default": ""
+      },
+      "memberDetailPath": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "external": true,
+        "default": ""
+      },
+      "editingMeta": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        },
+        "default": false
+      },
+      "addingPolicies": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        },
+        "default": false,
+        "deepLink": false
+      },
+      "addingMembers": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        },
+        "default": false,
+        "deepLink": false
+      },
+      "pickedPolicies": {
+        "type": {
+          "kind": "list",
+          "items": {
+            "kind": "scalar",
+            "type": "string"
+          }
+        },
+        "default": [],
+        "deepLink": false
+      },
+      "pickedMembers": {
+        "type": {
+          "kind": "list",
+          "items": {
+            "kind": "scalar",
+            "type": "string"
+          }
+        },
+        "default": [],
+        "deepLink": false
+      },
+      "accessCategory": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "default": "entry",
+        "deepLink": true
+      }
+    },
+    "members": {
+      "headerTitle": {
+        "id": "builtin-product-9c4e6f32-5d1b-4a28-8e35-400000000001",
+        "component": "ObjectHeader",
+        "target": "selected",
+        "data": {
+          "record": "record"
+        },
+        "config": {
+          "statusField": "roleType",
+          "subtitleField": "roleSummary"
+        },
+        "name": "Role header",
+        "description": "Displays the selected role's name, type badge, and member/policy count summary"
+      },
+      "roleAssignments": {
+        "id": "builtin-product-9c4e6f32-5d1b-4a28-8e35-400000000002",
+        "component": "PanelData",
+        "type": "platform:Role",
+        "target": "selected",
+        "operations": {
+          "addMembers": "roles.addMembers",
+          "removeMembers": "roles.removeMembers",
+          "addPolicies": "roles.addPolicies",
+          "removePolicies": "roles.removePolicies"
+        },
+        "name": "Role assignment operations",
+        "description": "Owner-guarded add/remove operations for this role's members and permission policies"
+      },
+      "domainMemberBanner": {
+        "id": "builtin-product-9c4e6f32-5d1b-4a28-8e35-400000000003",
+        "component": "InfoBanner",
+        "target": "selected",
+        "data": {
+          "record": "record"
+        },
+        "config": {
+          "field": "domainMemberNotice",
+          "tone": "warning",
+          "hideWhenEmpty": true
+        },
+        "name": "Domain member role notice",
+        "description": "Read-only banner shown for the reserved domain-member role managed by the domain lifecycle"
+      },
+      "deleteBtn": {
+        "id": "builtin-product-9c4e6f32-5d1b-4a28-8e35-400000000004",
+        "component": "OperationButton",
+        "target": "selected",
+        "operation": "roles.delete",
+        "config": {
+          "operation": "delete",
+          "type": "danger",
+          "text": true,
+          "icon": "trash-2"
+        },
+        "name": "Delete role",
+        "description": "Deletes the selected role when allowed by the owner"
+      },
+      "editMetaForm": {
+        "id": "builtin-product-9c4e6f32-5d1b-4a28-8e35-400000000005",
+        "component": "ObjectForm",
+        "target": "selected",
+        "data": {
+          "form": "form"
+        },
+        "operations": {
+          "save": "platform:Role.save"
+        },
+        "config": {
+          "actions": "none"
+        },
+        "name": "Edit role metadata form",
+        "description": "Modal form updating only the selected role's name and description"
+      },
+      "rolePoliciesList": {
+        "id": "builtin-product-9c4e6f32-5d1b-4a28-8e35-400000000006",
+        "component": "ObjectList",
+        "target": "selected",
+        "data": {
+          "rows": "policies"
+        },
+        "config": {
+          "layout": "table",
+          "searchable": false,
+          "showFooter": false,
+          "emptyText": "roleDetail.policiesEmpty",
+          "columns": [
+            {
+              "key": "policyName",
+              "labelKey": "roleDetail.colPolicyName",
+              "minWidth": 180
+            },
+            {
+              "key": "policyType",
+              "labelKey": "roleDetail.colPolicyType",
+              "kind": "tag",
+              "width": 160
+            },
+            {
+              "key": "grantSummary",
+              "labelKey": "roleDetail.colGrantSummary",
+              "minWidth": 180
+            },
+            {
+              "key": "otherRoles",
+              "labelKey": "roleDetail.colOtherRolesUsing",
+              "kind": "tags",
+              "emptyKey": "roleDetail.onlyThisRole",
+              "minWidth": 180
+            }
+          ]
+        },
+        "name": "Role permission policies",
+        "description": "Permission policies assigned to this role with grant summary and sibling roles using each policy"
+      },
+      "roleMembersList": {
+        "id": "builtin-product-9c4e6f32-5d1b-4a28-8e35-400000000007",
+        "component": "ObjectList",
+        "target": "selected",
+        "data": {
+          "rows": "members"
+        },
+        "config": {
+          "layout": "table",
+          "searchable": false,
+          "showFooter": false,
+          "emptyText": "roleDetail.membersEmpty",
+          "columns": [
+            {
+              "key": "userName",
+              "labelKey": "roleDetail.colMember",
+              "minWidth": 180
+            },
+            {
+              "key": "loginCode",
+              "labelKey": "roleDetail.colLoginCode",
+              "width": 180
+            },
+            {
+              "key": "otherRoles",
+              "labelKey": "roleDetail.colOtherRoles",
+              "kind": "tags",
+              "emptyKey": "common.emptyValue",
+              "minWidth": 200
+            }
+          ]
+        },
+        "name": "Role members",
+        "description": "Members currently holding this role and the other roles they belong to"
+      },
+      "roleWorkflowStepsList": {
+        "id": "builtin-product-9c4e6f32-5d1b-4a28-8e35-400000000008",
+        "component": "ObjectList",
+        "target": "selected",
+        "data": {
+          "rows": "contributionWorkflowSteps"
+        },
+        "config": {
+          "layout": "table",
+          "searchable": false,
+          "showFooter": false,
+          "emptyText": "roleDetail.workflowStepsEmpty",
+          "columns": [
+            {
+              "key": "workflowName",
+              "labelKey": "roleDetail.colWorkflow",
+              "minWidth": 180
+            },
+            {
+              "key": "step",
+              "labelKey": "roleDetail.colStep",
+              "minWidth": 180
+            },
+            {
+              "key": "scope",
+              "labelKey": "roleDetail.colScope",
+              "minWidth": 160
+            }
+          ]
+        },
+        "name": "Role workflow steps",
+        "description": "Read-only list of in-force workflow steps assigned to this role"
+      },
+      "policyPicker": {
+        "id": "builtin-product-9c4e6f32-5d1b-4a28-8e35-400000000009",
+        "component": "PickerDialog",
+        "target": "selected",
+        "data": {
+          "rows": "policyCandidates"
+        },
+        "state": {
+          "open": "addingPolicies",
+          "selected": "pickedPolicies"
+        },
+        "config": {
+          "titleKey": "roleDetail.addPoliciesTitle",
+          "confirmLabelKey": "roleDetail.addPoliciesConfirm",
+          "emptyText": "roleDetail.policyCandidatesEmpty"
+        },
+        "name": "Add permission policies picker",
+        "description": "Searchable multi-select dialog of permission policies not yet assigned to this role"
+      },
+      "memberPicker": {
+        "id": "builtin-product-9c4e6f32-5d1b-4a28-8e35-400000000010",
+        "component": "PickerDialog",
+        "target": "selected",
+        "data": {
+          "rows": "memberCandidates"
+        },
+        "state": {
+          "open": "addingMembers",
+          "selected": "pickedMembers"
+        },
+        "config": {
+          "titleKey": "roleDetail.addMembersTitle",
+          "confirmLabelKey": "roleDetail.addMembersConfirm",
+          "emptyText": "roleDetail.memberCandidatesEmpty"
+        },
+        "name": "Add members picker",
+        "description": "Searchable multi-select dialog of domain members not yet assigned to this role"
+      },
+      "effectiveAccessCounts": {
+        "id": "builtin-product-9c4e6f32-5d1b-4a28-8e35-400000000011",
+        "component": "RecordTemplate",
+        "target": "selected",
+        "data": {
+          "record": "effectiveAccessCounts"
+        },
+        "config": {
+          "templateKey": "roleDetail.summaryTotal",
+          "inline": true
+        },
+        "name": "Role permission summary counts",
+        "description": "Displays total effective permission count and publishes per-category counts for the category filter dropdown"
+      },
+      "roleEffectiveAccessList": {
+        "id": "builtin-product-9c4e6f32-5d1b-4a28-8e35-400000000012",
+        "component": "ObjectList",
+        "target": "selected",
+        "data": {
+          "rows": {
+            "read": "effectiveAccess",
+            "params": {
+              "category": {
+                "state": "accessCategory"
+              }
+            }
+          }
+        },
+        "config": {
+          "layout": "table",
+          "searchable": true,
+          "showFooter": false,
+          "emptyText": "roleDetail.summaryEmpty",
+          "searchPlaceholder": "roleDetail.summarySearchPlaceholder",
+          "columns": [
+            {
+              "key": "category",
+              "labelKey": "roleDetail.colSummaryCategory",
+              "width": 140
+            },
+            {
+              "key": "object",
+              "labelKey": "roleDetail.colSummaryObject",
+              "minWidth": 200
+            },
+            {
+              "key": "permission",
+              "labelKey": "roleDetail.colSummaryPermission",
+              "minWidth": 150
+            },
+            {
+              "key": "scope",
+              "labelKey": "roleDetail.colSummaryScope",
+              "emptyKey": "common.emptyValue",
+              "minWidth": 160
+            },
+            {
+              "key": "sources",
+              "labelKey": "roleDetail.colSummarySource",
+              "kind": "tags",
+              "emptyKey": "common.emptyValue",
+              "minWidth": 220
+            }
+          ]
+        },
+        "name": "Role permission summary",
+        "description": "Read-only summary of all effective permissions brought by this role, filtered by category with clickable role and policy sources"
+      }
+    }
+  },
+  "content": {
+    "messages": {
+      "en": {
+        "panel.name": "Role Detail",
+        "panel.detailTitle": "Role Detail",
+        "panel.back": "Roles",
+        "panel.loading": "Loading role...",
+        "panel.notFound": "Role not found",
+        "panel.forbidden": "You do not have permission to view this role",
+        "panel.loadFailed": "Failed to load role",
+        "panel.retry": "Retry",
+        "action.more": "More actions",
+        "tabs.ariaLabel": "Role sections",
+        "tabs.policies": "Permission policies",
+        "tabs.members": "Members",
+        "tabs.workflowSteps": "Workflow steps",
+        "roleDetail.editMeta": "Edit name & description",
+        "roleDetail.editMetaTitle": "Edit name & description",
+        "roleDetail.policiesHint": "Permissions granted by this role come from the policies below.",
+        "roleDetail.membersHint": "Members listed here inherit all policies and workflow steps of this role.",
+        "roleDetail.workflowStepsHint": "Published workflow steps that route tasks to this role.",
+        "roleDetail.addPolicies": "+ Add policies",
+        "roleDetail.addPoliciesTitle": "Add permission policies",
+        "roleDetail.addPoliciesConfirm": "Add ({count})",
+        "roleDetail.addPoliciesImpact": "Will affect {count} member(s) in this role",
+        "roleDetail.addMembers": "+ Add members",
+        "roleDetail.addMembersTitle": "Add members",
+        "roleDetail.addMembersConfirm": "Add ({count})",
+        "roleDetail.remove": "Remove",
+        "roleDetail.colPolicyName": "Policy",
+        "roleDetail.colPolicyType": "Type",
+        "roleDetail.colGrantSummary": "Grants",
+        "roleDetail.colOtherRolesUsing": "Also used by",
+        "roleDetail.onlyThisRole": "Only this role",
+        "roleDetail.colMember": "Member",
+        "roleDetail.colLoginCode": "Account",
+        "roleDetail.colOtherRoles": "Other roles",
+        "roleDetail.colWorkflow": "Workflow",
+        "roleDetail.colStep": "Step",
+        "roleDetail.colScope": "Scope",
+        "roleDetail.policiesEmpty": "No permission policies assigned yet",
+        "roleDetail.membersEmpty": "No members in this role yet",
+        "roleDetail.workflowStepsEmpty": "No workflow steps assigned to this role",
+        "roleDetail.policyCandidatesEmpty": "All permission policies are already assigned to this role",
+        "roleDetail.memberCandidatesEmpty": "All active domain members are already in this role",
+        "roleDetail.policiesAdded": "Permission policies added to role",
+        "roleDetail.policyRemoved": "Permission policy removed from role",
+        "roleDetail.membersAdded": "Members added to role",
+        "roleDetail.memberRemoved": "Member removed from role",
+        "roleDetail.metaSaved": "Role updated",
+        "roleDetail.operationFailed": "Operation failed",
+        "common.cancel": "Cancel",
+        "common.save": "Save",
+        "common.emptyValue": "—",
+        "tabs.summary": "Permission summary",
+        "roleDetail.summaryHint": "Everything this role grants across entries, interfaces, objects, business data, and workflow steps.",
+        "roleDetail.summaryTotal": "{totalCount} total",
+        "roleDetail.summaryCategoryFilter": "Permission category",
+        "roleDetail.categoryOption": "{category} ({count})",
+        "roleDetail.category.entry": "Entries",
+        "roleDetail.category.systemInterface": "Interfaces",
+        "roleDetail.category.object": "Objects",
+        "roleDetail.category.businessData": "Data",
+        "roleDetail.category.workflowStep": "Workflow steps",
+        "roleDetail.summarySearchPlaceholder": "Search by object name",
+        "roleDetail.summaryEmpty": "This role grants nothing in this category",
+        "roleDetail.colSummaryCategory": "Category",
+        "roleDetail.colSummaryObject": "Object",
+        "roleDetail.colSummaryPermission": "Permission",
+        "roleDetail.colSummaryScope": "Scope",
+        "roleDetail.colSummarySource": "Source"
+      },
+      "zh-CN": {
+        "panel.name": "角色详情",
+        "panel.detailTitle": "角色详情",
+        "panel.back": "角色",
+        "panel.loading": "正在加载角色…",
+        "panel.notFound": "未找到该角色",
+        "panel.forbidden": "无权查看该角色",
+        "panel.loadFailed": "角色加载失败",
+        "panel.retry": "重试",
+        "action.more": "更多操作",
+        "tabs.ariaLabel": "角色分区",
+        "tabs.policies": "权限策略",
+        "tabs.members": "成员",
+        "tabs.workflowSteps": "流程步骤",
+        "roleDetail.editMeta": "编辑名称与描述",
+        "roleDetail.editMetaTitle": "编辑名称与描述",
+        "roleDetail.policiesHint": "这个角色带来的权限，都从下面这些策略来。",
+        "roleDetail.membersHint": "下方成员会获得本角色关联的全部权限策略与流程步骤。",
+        "roleDetail.workflowStepsHint": "已发布流程中指派给本角色的办理步骤（只读）。",
+        "roleDetail.addPolicies": "＋添加策略",
+        "roleDetail.addPoliciesTitle": "添加权限策略",
+        "roleDetail.addPoliciesConfirm": "确认添加 ({count})",
+        "roleDetail.addPoliciesImpact": "将影响本角色 {count} 名成员",
+        "roleDetail.addMembers": "＋添加成员",
+        "roleDetail.addMembersTitle": "添加成员",
+        "roleDetail.addMembersConfirm": "确认添加 ({count})",
+        "roleDetail.remove": "移出",
+        "roleDetail.colPolicyName": "策略",
+        "roleDetail.colPolicyType": "类型",
+        "roleDetail.colGrantSummary": "给了什么",
+        "roleDetail.colOtherRolesUsing": "还有哪些角色在用",
+        "roleDetail.onlyThisRole": "仅本角色",
+        "roleDetail.colMember": "成员",
+        "roleDetail.colLoginCode": "账号",
+        "roleDetail.colOtherRoles": "其他角色",
+        "roleDetail.colWorkflow": "流程",
+        "roleDetail.colStep": "步骤",
+        "roleDetail.colScope": "范围",
+        "roleDetail.policiesEmpty": "暂未关联权限策略",
+        "roleDetail.membersEmpty": "暂未添加成员",
+        "roleDetail.workflowStepsEmpty": "暂无分派给本角色的流程步骤",
+        "roleDetail.policyCandidatesEmpty": "本域全部权限策略均已关联到本角色",
+        "roleDetail.memberCandidatesEmpty": "本域全部成员均已在本角色中",
+        "roleDetail.policiesAdded": "已添加权限策略",
+        "roleDetail.policyRemoved": "已移出权限策略",
+        "roleDetail.membersAdded": "已添加成员",
+        "roleDetail.memberRemoved": "已移出成员",
+        "roleDetail.metaSaved": "角色信息已保存",
+        "roleDetail.operationFailed": "操作失败",
+        "common.cancel": "取消",
+        "common.save": "保存",
+        "common.emptyValue": "—",
+        "tabs.summary": "权限汇总",
+        "roleDetail.summaryHint": "这个角色带来的全部权限，按类别汇总并标注来源策略。",
+        "roleDetail.summaryTotal": "共 {totalCount} 项",
+        "roleDetail.summaryCategoryFilter": "权限类别",
+        "roleDetail.categoryOption": "{category} ({count})",
+        "roleDetail.category.entry": "入口",
+        "roleDetail.category.systemInterface": "接口",
+        "roleDetail.category.object": "对象",
+        "roleDetail.category.businessData": "数据",
+        "roleDetail.category.workflowStep": "流程步骤",
+        "roleDetail.summarySearchPlaceholder": "按对象名称搜索",
+        "roleDetail.summaryEmpty": "该角色在此类别下没有权限",
+        "roleDetail.colSummaryCategory": "类别",
+        "roleDetail.colSummaryObject": "对象",
+        "roleDetail.colSummaryPermission": "权限",
+        "roleDetail.colSummaryScope": "范围",
+        "roleDetail.colSummarySource": "来自"
+      },
+      "zh-TW": {
+        "panel.name": "角色詳情",
+        "panel.detailTitle": "角色詳情",
+        "panel.back": "角色",
+        "panel.loading": "正在載入角色…",
+        "panel.notFound": "找不到該角色",
+        "panel.forbidden": "無權檢視該角色",
+        "panel.loadFailed": "角色載入失敗",
+        "panel.retry": "重試",
+        "action.more": "更多操作",
+        "tabs.ariaLabel": "角色分區",
+        "tabs.policies": "權限策略",
+        "tabs.members": "成員",
+        "tabs.workflowSteps": "流程步驟",
+        "roleDetail.editMeta": "編輯名稱與描述",
+        "roleDetail.editMetaTitle": "編輯名稱與描述",
+        "roleDetail.policiesHint": "此角色帶來的權限皆來自下方策略。",
+        "roleDetail.membersHint": "下方成員將取得此角色關聯的全部權限策略與流程步驟。",
+        "roleDetail.workflowStepsHint": "已發布流程中指派給此角色的辦理步驟（唯讀）。",
+        "roleDetail.addPolicies": "＋新增策略",
+        "roleDetail.addPoliciesTitle": "新增權限策略",
+        "roleDetail.addPoliciesConfirm": "確認新增 ({count})",
+        "roleDetail.addPoliciesImpact": "將影響本角色 {count} 名成員",
+        "roleDetail.addMembers": "＋新增成員",
+        "roleDetail.addMembersTitle": "新增成員",
+        "roleDetail.addMembersConfirm": "確認新增 ({count})",
+        "roleDetail.remove": "移出",
+        "roleDetail.colPolicyName": "策略",
+        "roleDetail.colPolicyType": "類型",
+        "roleDetail.colGrantSummary": "授予內容",
+        "roleDetail.colOtherRolesUsing": "還有哪些角色在用",
+        "roleDetail.onlyThisRole": "僅本角色",
+        "roleDetail.colMember": "成員",
+        "roleDetail.colLoginCode": "帳號",
+        "roleDetail.colOtherRoles": "其他角色",
+        "roleDetail.colWorkflow": "流程",
+        "roleDetail.colStep": "步驟",
+        "roleDetail.colScope": "範圍",
+        "roleDetail.policiesEmpty": "尚未關聯權限策略",
+        "roleDetail.membersEmpty": "尚未新增成員",
+        "roleDetail.workflowStepsEmpty": "尚無指派給此角色的流程步驟",
+        "roleDetail.policyCandidatesEmpty": "本域全部權限策略均已關聯至此角色",
+        "roleDetail.memberCandidatesEmpty": "本域全部成員均已在此角色中",
+        "roleDetail.policiesAdded": "已新增權限策略",
+        "roleDetail.policyRemoved": "已移出權限策略",
+        "roleDetail.membersAdded": "已新增成員",
+        "roleDetail.memberRemoved": "已移出成員",
+        "roleDetail.metaSaved": "角色資訊已儲存",
+        "roleDetail.operationFailed": "操作失敗",
+        "common.cancel": "取消",
+        "common.save": "儲存",
+        "common.emptyValue": "—",
+        "tabs.summary": "權限彙總",
+        "roleDetail.summaryHint": "這個角色帶來的全部權限，依類別彙總並標註來源策略。",
+        "roleDetail.summaryTotal": "共 {totalCount} 項",
+        "roleDetail.summaryCategoryFilter": "權限類別",
+        "roleDetail.categoryOption": "{category} ({count})",
+        "roleDetail.category.entry": "入口",
+        "roleDetail.category.systemInterface": "介面",
+        "roleDetail.category.object": "物件",
+        "roleDetail.category.businessData": "資料",
+        "roleDetail.category.workflowStep": "流程步驟",
+        "roleDetail.summarySearchPlaceholder": "依物件名稱搜尋",
+        "roleDetail.summaryEmpty": "此角色在此類別下沒有權限",
+        "roleDetail.colSummaryCategory": "類別",
+        "roleDetail.colSummaryObject": "物件",
+        "roleDetail.colSummaryPermission": "權限",
+        "roleDetail.colSummaryScope": "範圍",
+        "roleDetail.colSummarySource": "來自"
+      },
+      "ja": {
+        "panel.name": "ロール詳細",
+        "panel.detailTitle": "ロール詳細",
+        "panel.back": "ロール",
+        "panel.loading": "ロールを読み込み中…",
+        "panel.notFound": "ロールが見つかりません",
+        "panel.forbidden": "このロールを表示する権限がありません",
+        "panel.loadFailed": "ロールの読み込みに失敗しました",
+        "panel.retry": "再試行",
+        "action.more": "その他の操作",
+        "tabs.ariaLabel": "ロールのセクション",
+        "tabs.policies": "権限ポリシー",
+        "tabs.members": "メンバー",
+        "tabs.workflowSteps": "ワークフローステップ",
+        "roleDetail.editMeta": "名前と説明を編集",
+        "roleDetail.editMetaTitle": "名前と説明を編集",
+        "roleDetail.policiesHint": "このロールが付与する権限は、以下のポリシーから構成されます。",
+        "roleDetail.membersHint": "ここに表示されるメンバーは、このロールのポリシーとワークフローステップを引き継ぎます。",
+        "roleDetail.workflowStepsHint": "公開済みワークフローでこのロールに割り当てられたステップ（読み取り専用）。",
+        "roleDetail.addPolicies": "＋ポリシーを追加",
+        "roleDetail.addPoliciesTitle": "権限ポリシーを追加",
+        "roleDetail.addPoliciesConfirm": "追加を確定 ({count})",
+        "roleDetail.addPoliciesImpact": "このロールの {count} 名のメンバーに影響します",
+        "roleDetail.addMembers": "＋メンバーを追加",
+        "roleDetail.addMembersTitle": "メンバーを追加",
+        "roleDetail.addMembersConfirm": "追加を確定 ({count})",
+        "roleDetail.remove": "削除",
+        "roleDetail.colPolicyName": "ポリシー",
+        "roleDetail.colPolicyType": "種別",
+        "roleDetail.colGrantSummary": "付与内容",
+        "roleDetail.colOtherRolesUsing": "他の使用ロール",
+        "roleDetail.onlyThisRole": "このロールのみ",
+        "roleDetail.colMember": "メンバー",
+        "roleDetail.colLoginCode": "アカウント",
+        "roleDetail.colOtherRoles": "その他のロール",
+        "roleDetail.colWorkflow": "ワークフロー",
+        "roleDetail.colStep": "ステップ",
+        "roleDetail.colScope": "範囲",
+        "roleDetail.policiesEmpty": "割り当てられた権限ポリシーはまだありません",
+        "roleDetail.membersEmpty": "このロールにメンバーはまだいません",
+        "roleDetail.workflowStepsEmpty": "このロールに割り当てられたワークフローステップはありません",
+        "roleDetail.policyCandidatesEmpty": "すべての権限ポリシーが既にこのロールに割り当てられています",
+        "roleDetail.memberCandidatesEmpty": "すべてのアクティブなメンバーが既にこのロールに所属しています",
+        "roleDetail.policiesAdded": "権限ポリシーを追加しました",
+        "roleDetail.policyRemoved": "権限ポリシーを削除しました",
+        "roleDetail.membersAdded": "メンバーを追加しました",
+        "roleDetail.memberRemoved": "メンバーを削除しました",
+        "roleDetail.metaSaved": "ロールを保存しました",
+        "roleDetail.operationFailed": "操作に失敗しました",
+        "common.cancel": "キャンセル",
+        "common.save": "保存",
+        "common.emptyValue": "—",
+        "tabs.summary": "権限サマリー",
+        "roleDetail.summaryHint": "このロールが付与する全権限をカテゴリ別に集計し、付与元ポリシーを示します。",
+        "roleDetail.summaryTotal": "合計 {totalCount} 件",
+        "roleDetail.summaryCategoryFilter": "権限カテゴリ",
+        "roleDetail.categoryOption": "{category} ({count})",
+        "roleDetail.category.entry": "エントリ",
+        "roleDetail.category.systemInterface": "インターフェース",
+        "roleDetail.category.object": "オブジェクト",
+        "roleDetail.category.businessData": "データ",
+        "roleDetail.category.workflowStep": "ワークフローステップ",
+        "roleDetail.summarySearchPlaceholder": "オブジェクト名で検索",
+        "roleDetail.summaryEmpty": "このカテゴリでロールが付与する権限はありません",
+        "roleDetail.colSummaryCategory": "カテゴリ",
+        "roleDetail.colSummaryObject": "オブジェクト",
+        "roleDetail.colSummaryPermission": "権限",
+        "roleDetail.colSummaryScope": "範囲",
+        "roleDetail.colSummarySource": "付与元"
+      },
+      "de": {
+        "panel.name": "Rollendetails",
+        "panel.detailTitle": "Rollendetails",
+        "panel.back": "Rollen",
+        "panel.loading": "Rolle wird geladen…",
+        "panel.notFound": "Rolle nicht gefunden",
+        "panel.forbidden": "Keine Berechtigung zum Anzeigen dieser Rolle",
+        "panel.loadFailed": "Rolle konnte nicht geladen werden",
+        "panel.retry": "Erneut versuchen",
+        "action.more": "Weitere Aktionen",
+        "tabs.ariaLabel": "Rollenbereiche",
+        "tabs.policies": "Berechtigungsrichtlinien",
+        "tabs.members": "Mitglieder",
+        "tabs.workflowSteps": "Workflow-Schritte",
+        "roleDetail.editMeta": "Name & Beschreibung bearbeiten",
+        "roleDetail.editMetaTitle": "Name & Beschreibung bearbeiten",
+        "roleDetail.policiesHint": "Die Berechtigungen dieser Rolle stammen aus den folgenden Richtlinien.",
+        "roleDetail.membersHint": "Die aufgeführten Mitglieder erhalten alle Richtlinien und Workflow-Schritte dieser Rolle.",
+        "roleDetail.workflowStepsHint": "Veröffentlichte Workflow-Schritte, die dieser Rolle zugewiesen sind (schreibgeschützt).",
+        "roleDetail.addPolicies": "+ Richtlinien hinzufügen",
+        "roleDetail.addPoliciesTitle": "Berechtigungsrichtlinien hinzufügen",
+        "roleDetail.addPoliciesConfirm": "Hinzufügen ({count})",
+        "roleDetail.addPoliciesImpact": "Betrifft {count} Mitglied(er) dieser Rolle",
+        "roleDetail.addMembers": "+ Mitglieder hinzufügen",
+        "roleDetail.addMembersTitle": "Mitglieder hinzufügen",
+        "roleDetail.addMembersConfirm": "Hinzufügen ({count})",
+        "roleDetail.remove": "Entfernen",
+        "roleDetail.colPolicyName": "Richtlinie",
+        "roleDetail.colPolicyType": "Typ",
+        "roleDetail.colGrantSummary": "Umfang",
+        "roleDetail.colOtherRolesUsing": "Auch verwendet von",
+        "roleDetail.onlyThisRole": "Nur diese Rolle",
+        "roleDetail.colMember": "Mitglied",
+        "roleDetail.colLoginCode": "Konto",
+        "roleDetail.colOtherRoles": "Weitere Rollen",
+        "roleDetail.colWorkflow": "Workflow",
+        "roleDetail.colStep": "Schritt",
+        "roleDetail.colScope": "Bereich",
+        "roleDetail.policiesEmpty": "Noch keine Berechtigungsrichtlinien zugewiesen",
+        "roleDetail.membersEmpty": "Noch keine Mitglieder in dieser Rolle",
+        "roleDetail.workflowStepsEmpty": "Keine Workflow-Schritte für diese Rolle",
+        "roleDetail.policyCandidatesEmpty": "Alle Berechtigungsrichtlinien sind dieser Rolle bereits zugewiesen",
+        "roleDetail.memberCandidatesEmpty": "Alle aktiven Mitglieder gehören dieser Rolle bereits an",
+        "roleDetail.policiesAdded": "Berechtigungsrichtlinien hinzugefügt",
+        "roleDetail.policyRemoved": "Berechtigungsrichtlinie entfernt",
+        "roleDetail.membersAdded": "Mitglieder hinzugefügt",
+        "roleDetail.memberRemoved": "Mitglied entfernt",
+        "roleDetail.metaSaved": "Rolle gespeichert",
+        "roleDetail.operationFailed": "Vorgang fehlgeschlagen",
+        "common.cancel": "Abbrechen",
+        "common.save": "Speichern",
+        "common.emptyValue": "—",
+        "tabs.summary": "Berechtigungsübersicht",
+        "roleDetail.summaryHint": "Alle Berechtigungen dieser Rolle über Einstiege, Schnittstellen, Objekte, Geschäftsdaten und Workflow-Schritte.",
+        "roleDetail.summaryTotal": "Gesamt {totalCount}",
+        "roleDetail.summaryCategoryFilter": "Berechtigungskategorie",
+        "roleDetail.categoryOption": "{category} ({count})",
+        "roleDetail.category.entry": "Einstiege",
+        "roleDetail.category.systemInterface": "Schnittstellen",
+        "roleDetail.category.object": "Objekte",
+        "roleDetail.category.businessData": "Daten",
+        "roleDetail.category.workflowStep": "Workflow-Schritte",
+        "roleDetail.summarySearchPlaceholder": "Nach Objektnamen suchen",
+        "roleDetail.summaryEmpty": "Diese Rolle gewährt in dieser Kategorie nichts",
+        "roleDetail.colSummaryCategory": "Kategorie",
+        "roleDetail.colSummaryObject": "Objekt",
+        "roleDetail.colSummaryPermission": "Berechtigung",
+        "roleDetail.colSummaryScope": "Bereich",
+        "roleDetail.colSummarySource": "Herkunft"
+      },
+      "fr": {
+        "panel.name": "Détails du rôle",
+        "panel.detailTitle": "Détails du rôle",
+        "panel.back": "Rôles",
+        "panel.loading": "Chargement du rôle…",
+        "panel.notFound": "Rôle introuvable",
+        "panel.forbidden": "Vous n'avez pas l'autorisation de consulter ce rôle",
+        "panel.loadFailed": "Échec du chargement du rôle",
+        "panel.retry": "Réessayer",
+        "action.more": "Plus d'actions",
+        "tabs.ariaLabel": "Sections du rôle",
+        "tabs.policies": "Politiques d'autorisation",
+        "tabs.members": "Membres",
+        "tabs.workflowSteps": "Étapes de workflow",
+        "roleDetail.editMeta": "Modifier le nom et la description",
+        "roleDetail.editMetaTitle": "Modifier le nom et la description",
+        "roleDetail.policiesHint": "Les autorisations apportées par ce rôle proviennent des politiques ci-dessous.",
+        "roleDetail.membersHint": "Les membres ci-dessous héritent de toutes les politiques et étapes de workflow de ce rôle.",
+        "roleDetail.workflowStepsHint": "Étapes de workflow publiées attribuées à ce rôle (lecture seule).",
+        "roleDetail.addPolicies": "+ Ajouter des politiques",
+        "roleDetail.addPoliciesTitle": "Ajouter des politiques d'autorisation",
+        "roleDetail.addPoliciesConfirm": "Ajouter ({count})",
+        "roleDetail.addPoliciesImpact": "Affectera {count} membre(s) de ce rôle",
+        "roleDetail.addMembers": "+ Ajouter des membres",
+        "roleDetail.addMembersTitle": "Ajouter des membres",
+        "roleDetail.addMembersConfirm": "Ajouter ({count})",
+        "roleDetail.remove": "Retirer",
+        "roleDetail.colPolicyName": "Politique",
+        "roleDetail.colPolicyType": "Type",
+        "roleDetail.colGrantSummary": "Accès accordés",
+        "roleDetail.colOtherRolesUsing": "Aussi utilisé par",
+        "roleDetail.onlyThisRole": "Ce rôle uniquement",
+        "roleDetail.colMember": "Membre",
+        "roleDetail.colLoginCode": "Compte",
+        "roleDetail.colOtherRoles": "Autres rôles",
+        "roleDetail.colWorkflow": "Workflow",
+        "roleDetail.colStep": "Étape",
+        "roleDetail.colScope": "Portée",
+        "roleDetail.policiesEmpty": "Aucune politique d'autorisation associée",
+        "roleDetail.membersEmpty": "Aucun membre dans ce rôle",
+        "roleDetail.workflowStepsEmpty": "Aucune étape de workflow attribuée à ce rôle",
+        "roleDetail.policyCandidatesEmpty": "Toutes les politiques d'autorisation sont déjà associées à ce rôle",
+        "roleDetail.memberCandidatesEmpty": "Tous les membres actifs appartiennent déjà à ce rôle",
+        "roleDetail.policiesAdded": "Politiques d'autorisation ajoutées",
+        "roleDetail.policyRemoved": "Politique d'autorisation retirée",
+        "roleDetail.membersAdded": "Membres ajoutés",
+        "roleDetail.memberRemoved": "Membre retiré",
+        "roleDetail.metaSaved": "Rôle enregistré",
+        "roleDetail.operationFailed": "L'opération a échoué",
+        "common.cancel": "Annuler",
+        "common.save": "Enregistrer",
+        "common.emptyValue": "—",
+        "tabs.summary": "Synthèse des droits",
+        "roleDetail.summaryHint": "Tout ce que ce rôle accorde sur les entrées, interfaces, objets, données métier et étapes de workflow.",
+        "roleDetail.summaryTotal": "{totalCount} au total",
+        "roleDetail.summaryCategoryFilter": "Catégorie de permission",
+        "roleDetail.categoryOption": "{category} ({count})",
+        "roleDetail.category.entry": "Entrées",
+        "roleDetail.category.systemInterface": "Interfaces",
+        "roleDetail.category.object": "Objets",
+        "roleDetail.category.businessData": "Données",
+        "roleDetail.category.workflowStep": "Étapes de workflow",
+        "roleDetail.summarySearchPlaceholder": "Rechercher par nom d’objet",
+        "roleDetail.summaryEmpty": "Ce rôle n’accorde rien dans cette catégorie",
+        "roleDetail.colSummaryCategory": "Catégorie",
+        "roleDetail.colSummaryObject": "Objet",
+        "roleDetail.colSummaryPermission": "Autorisation",
+        "roleDetail.colSummaryScope": "Portée",
+        "roleDetail.colSummarySource": "Origine"
+      },
+      "it": {
+        "panel.name": "Dettagli ruolo",
+        "panel.detailTitle": "Dettagli ruolo",
+        "panel.back": "Ruoli",
+        "panel.loading": "Caricamento ruolo…",
+        "panel.notFound": "Ruolo non trovato",
+        "panel.forbidden": "Non disponi dei permessi per visualizzare questo ruolo",
+        "panel.loadFailed": "Impossibile caricare il ruolo",
+        "panel.retry": "Riprova",
+        "action.more": "Altre azioni",
+        "tabs.ariaLabel": "Sezioni del ruolo",
+        "tabs.policies": "Policy di autorizzazione",
+        "tabs.members": "Membri",
+        "tabs.workflowSteps": "Fasi di workflow",
+        "roleDetail.editMeta": "Modifica nome e descrizione",
+        "roleDetail.editMetaTitle": "Modifica nome e descrizione",
+        "roleDetail.policiesHint": "I permessi forniti da questo ruolo derivano dalle policy seguenti.",
+        "roleDetail.membersHint": "I membri elencati ereditano tutte le policy e le fasi di workflow di questo ruolo.",
+        "roleDetail.workflowStepsHint": "Fasi di workflow pubblicate assegnate a questo ruolo (sola lettura).",
+        "roleDetail.addPolicies": "+ Aggiungi policy",
+        "roleDetail.addPoliciesTitle": "Aggiungi policy di autorizzazione",
+        "roleDetail.addPoliciesConfirm": "Aggiungi ({count})",
+        "roleDetail.addPoliciesImpact": "Avrà effetto su {count} membri di questo ruolo",
+        "roleDetail.addMembers": "+ Aggiungi membri",
+        "roleDetail.addMembersTitle": "Aggiungi membri",
+        "roleDetail.addMembersConfirm": "Aggiungi ({count})",
+        "roleDetail.remove": "Rimuovi",
+        "roleDetail.colPolicyName": "Policy",
+        "roleDetail.colPolicyType": "Tipo",
+        "roleDetail.colGrantSummary": "Permessi concessi",
+        "roleDetail.colOtherRolesUsing": "Usata anche da",
+        "roleDetail.onlyThisRole": "Solo questo ruolo",
+        "roleDetail.colMember": "Membro",
+        "roleDetail.colLoginCode": "Account",
+        "roleDetail.colOtherRoles": "Altri ruoli",
+        "roleDetail.colWorkflow": "Workflow",
+        "roleDetail.colStep": "Fase",
+        "roleDetail.colScope": "Ambito",
+        "roleDetail.policiesEmpty": "Nessuna policy di autorizzazione assegnata",
+        "roleDetail.membersEmpty": "Nessun membro in questo ruolo",
+        "roleDetail.workflowStepsEmpty": "Nessuna fase di workflow assegnata a questo ruolo",
+        "roleDetail.policyCandidatesEmpty": "Tutte le policy di autorizzazione sono già assegnate a questo ruolo",
+        "roleDetail.memberCandidatesEmpty": "Tutti i membri attivi appartengono già a questo ruolo",
+        "roleDetail.policiesAdded": "Policy di autorizzazione aggiunte",
+        "roleDetail.policyRemoved": "Policy di autorizzazione rimossa",
+        "roleDetail.membersAdded": "Membri aggiunti",
+        "roleDetail.memberRemoved": "Membro rimosso",
+        "roleDetail.metaSaved": "Ruolo salvato",
+        "roleDetail.operationFailed": "Operazione non riuscita",
+        "common.cancel": "Annulla",
+        "common.save": "Salva",
+        "common.emptyValue": "—",
+        "tabs.summary": "Riepilogo permessi",
+        "roleDetail.summaryHint": "Tutto ciò che questo ruolo concede tra voci, interfacce, oggetti, dati di business e passaggi di workflow.",
+        "roleDetail.summaryTotal": "Totale {totalCount}",
+        "roleDetail.summaryCategoryFilter": "Categoria di permesso",
+        "roleDetail.categoryOption": "{category} ({count})",
+        "roleDetail.category.entry": "Voci",
+        "roleDetail.category.systemInterface": "Interfacce",
+        "roleDetail.category.object": "Oggetti",
+        "roleDetail.category.businessData": "Dati",
+        "roleDetail.category.workflowStep": "Passaggi di workflow",
+        "roleDetail.summarySearchPlaceholder": "Cerca per nome oggetto",
+        "roleDetail.summaryEmpty": "Questo ruolo non concede nulla in questa categoria",
+        "roleDetail.colSummaryCategory": "Categoria",
+        "roleDetail.colSummaryObject": "Oggetto",
+        "roleDetail.colSummaryPermission": "Permesso",
+        "roleDetail.colSummaryScope": "Ambito",
+        "roleDetail.colSummarySource": "Origine"
+      },
+      "ar": {
+        "panel.name": "تفاصيل الدور",
+        "panel.detailTitle": "تفاصيل الدور",
+        "panel.back": "الأدوار",
+        "panel.loading": "جارٍ تحميل الدور…",
+        "panel.notFound": "الدور غير موجود",
+        "panel.forbidden": "ليس لديك صلاحية عرض هذا الدور",
+        "panel.loadFailed": "فشل تحميل الدور",
+        "panel.retry": "إعادة المحاولة",
+        "action.more": "المزيد من الإجراءات",
+        "tabs.ariaLabel": "أقسام الدور",
+        "tabs.policies": "سياسات الصلاحيات",
+        "tabs.members": "الأعضاء",
+        "tabs.workflowSteps": "خطوات سير العمل",
+        "roleDetail.editMeta": "تعديل الاسم والوصف",
+        "roleDetail.editMetaTitle": "تعديل الاسم والوصف",
+        "roleDetail.policiesHint": "تأتي الصلاحيات التي يمنحها هذا الدور من السياسات التالية.",
+        "roleDetail.membersHint": "يرث الأعضاء المدرجون هنا جميع سياسات وخطوات سير العمل المرتبطة بهذا الدور.",
+        "roleDetail.workflowStepsHint": "خطوات سير العمل المنشورة المعيّنة لهذا الدور (للقراءة فقط).",
+        "roleDetail.addPolicies": "+ إضافة سياسات",
+        "roleDetail.addPoliciesTitle": "إضافة سياسات صلاحيات",
+        "roleDetail.addPoliciesConfirm": "تأكيد الإضافة ({count})",
+        "roleDetail.addPoliciesImpact": "سيؤثر ذلك على {count} من أعضاء هذا الدور",
+        "roleDetail.addMembers": "+ إضافة أعضاء",
+        "roleDetail.addMembersTitle": "إضافة أعضاء",
+        "roleDetail.addMembersConfirm": "تأكيد الإضافة ({count})",
+        "roleDetail.remove": "إزالة",
+        "roleDetail.colPolicyName": "السياسة",
+        "roleDetail.colPolicyType": "النوع",
+        "roleDetail.colGrantSummary": "ما تمنحه",
+        "roleDetail.colOtherRolesUsing": "تستخدمها أدوار أخرى",
+        "roleDetail.onlyThisRole": "هذا الدور فقط",
+        "roleDetail.colMember": "العضو",
+        "roleDetail.colLoginCode": "الحساب",
+        "roleDetail.colOtherRoles": "أدوار أخرى",
+        "roleDetail.colWorkflow": "سير العمل",
+        "roleDetail.colStep": "الخطوة",
+        "roleDetail.colScope": "النطاق",
+        "roleDetail.policiesEmpty": "لا توجد سياسات صلاحيات مرتبطة بعد",
+        "roleDetail.membersEmpty": "لا يوجد أعضاء في هذا الدور بعد",
+        "roleDetail.workflowStepsEmpty": "لا توجد خطوات سير عمل معيّنة لهذا الدور",
+        "roleDetail.policyCandidatesEmpty": "جميع سياسات الصلاحيات مرتبطة بالفعل بهذا الدور",
+        "roleDetail.memberCandidatesEmpty": "جميع الأعضاء النشطين في هذا الدور بالفعل",
+        "roleDetail.policiesAdded": "تمت إضافة سياسات الصلاحيات",
+        "roleDetail.policyRemoved": "تمت إزالة سياسة الصلاحيات",
+        "roleDetail.membersAdded": "تمت إضافة الأعضاء",
+        "roleDetail.memberRemoved": "تمت إزالة العضو",
+        "roleDetail.metaSaved": "تم حفظ الدور",
+        "roleDetail.operationFailed": "فشلت العملية",
+        "common.cancel": "إلغاء",
+        "common.save": "حفظ",
+        "common.emptyValue": "—",
+        "tabs.summary": "ملخص الصلاحيات",
+        "roleDetail.summaryHint": "كل ما يمنحه هذا الدور عبر المداخل والواجهات والكائنات وبيانات الأعمال وخطوات سير العمل.",
+        "roleDetail.summaryTotal": "الإجمالي {totalCount}",
+        "roleDetail.summaryCategoryFilter": "فئة الصلاحية",
+        "roleDetail.categoryOption": "{category} ({count})",
+        "roleDetail.category.entry": "المداخل",
+        "roleDetail.category.systemInterface": "الواجهات",
+        "roleDetail.category.object": "الكائنات",
+        "roleDetail.category.businessData": "البيانات",
+        "roleDetail.category.workflowStep": "خطوات سير العمل",
+        "roleDetail.summarySearchPlaceholder": "البحث باسم الكائن",
+        "roleDetail.summaryEmpty": "لا يمنح هذا الدور شيئًا في هذه الفئة",
+        "roleDetail.colSummaryCategory": "الفئة",
+        "roleDetail.colSummaryObject": "الكائن",
+        "roleDetail.colSummaryPermission": "الصلاحية",
+        "roleDetail.colSummaryScope": "النطاق",
+        "roleDetail.colSummarySource": "المصدر"
+      }
+    }
+  }
+}

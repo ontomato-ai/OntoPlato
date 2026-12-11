@@ -1629,7 +1629,11 @@
   },
   {
     "key": "PanelForm.publicationAccess.invalidKind",
-    "value": "利用範囲はドメイン全メンバーまたは指定オブジェクトポリシーのみ選択できます"
+    "value": "公開範囲は自分のみ、ドメイン全員、または指定ポリシーのみ選択できます"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyForbidden",
+    "value": "指定ポリシーを選択するには権限・ポリシー管理の変更権限が必要です"
   },
   {
     "key": "PanelForm.publicationAccess.policyRequired",
@@ -2400,42 +2404,6 @@
     "value": "{name} · {endpoint}"
   },
   {
-    "key": "panels.productCatalog.grantView",
-    "value": "閲覧"
-  },
-  {
-    "key": "panels.productCatalog.application.grantDomain",
-    "value": "ドメインメンバー"
-  },
-  {
-    "key": "panels.productCatalog.application.grantVerb",
-    "value": "権限"
-  },
-  {
-    "key": "panels.productCatalog.application.grantUse",
-    "value": "利用"
-  },
-  {
-    "key": "panels.productCatalog.application.grantEdit",
-    "value": "管理"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantDomain",
-    "value": "ドメインメンバー"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantVerb",
-    "value": "権限"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantUse",
-    "value": "使用"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantEdit",
-    "value": "編集"
-  },
-  {
     "key": "panels.workflow.fields.name",
     "value": "ワークフロー名"
   },
@@ -2870,5 +2838,57 @@
   {
     "key": "Episteme.errors.EPISTEME_PROCESSING_FAILED",
     "value": "ドキュメントの処理に失敗しました"
+  },
+  {
+    "key": "CoreAssetReferences.actionDelete",
+    "value": "このアクションは参照されているため削除できません。"
+  },
+  {
+    "key": "CoreAssetReferences.actionOffline",
+    "value": "このアクションは参照されているため非公開にできません。"
+  },
+  {
+    "key": "CoreAssetReferences.metricViewDelete",
+    "value": "このメトリックビューは参照されているため削除できません。"
+  },
+  {
+    "key": "CoreAssetReferences.metricViewOffline",
+    "value": "このメトリックビューは参照されているため非公開にできません。"
+  },
+  {
+    "key": "CoreAssetReferences.functionDelete",
+    "value": "この関数は参照されているため削除できません。"
+  },
+  {
+    "key": "CoreAssetReferences.objectTypeDelete",
+    "value": "このオブジェクトタイプは参照されているため削除できません。"
+  },
+  {
+    "key": "CoreAssetReferences.panels",
+    "value": "パネル：{names}。"
+  },
+  {
+    "key": "CoreAssetReferences.projections",
+    "value": "プロジェクション：{names}。"
+  },
+  {
+    "key": "CoreAssetReferences.objectDetails",
+    "value": "オブジェクト詳細設定：{names}。"
+  },
+  {
+    "key": "CoreAssetReferences.hidden",
+    "value": "閲覧権限のない参照が他に {count} 件あります。"
+  },
+  {
+    "key": "CoreAssetReferences.clearProducts",
+    "value": "先に該当するパネルまたはプロジェクションで参照を解除してください。"
+  },
+  {
+    "key": "CoreAssetReferences.clearObjectDetails",
+    "value": "先に「オブジェクト詳細設定」で関連付けを解除してください。"
+  },
+  {
+    "key": "CoreAssetReferences.objectDetailLabel",
+    "value": "オブジェクト詳細設定 · {panel}"
   }
 ]

@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { computed, defineComponent, h, ref, shallowRef } from "vue";
 import { createI18n } from "vue-i18n";
-import publicEn from "@ontomato/workbench-ui/locales/en";
+import publicEn from "@ontomato/platform-core/locales/en";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import { panelAddress, type ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import { ATTRIBUTE, OBJECT_TYPE, USER } from "@ontomato/contracts/platform-object-types";

@@ -216,6 +216,16 @@ it("chooses edges as it chooses nodes, handing them back on their own event", as
 const colors: G6Colors = { text: "t", muted: "m", surface: "s", edge: "e", primary: "p", accent: "a", palette: ["c1", "c2"] };
 const node = (id: string, extra: Partial<GraphCanvasNode> = {}): [string, GraphCanvasNode] => [id, { id, label: id, ...extra }];
 
+it("does not imply a direction for symmetric connections", () => {
+  const nodes = new Map([node("A"), node("B")]);
+  const edges = g6Edges([
+    { id: "shared", source: "A", target: "B", directed: false },
+    { id: "reference", source: "A", target: "B" },
+  ], nodes, colors);
+  expect(edges[0].style!.endArrow).toBe(false);
+  expect(edges[1].style!.endArrow).toBe(true);
+});
+
 it("fans parallel edges into arcs, loops a self-relation round its anchor's group, and leaves out edges to undrawn nodes", () => {
   const nodes = new Map([node("A"), node("B"), node("G", { anchor: { radius: 100 } })]);
   const edges: GraphCanvasEdge[] = [

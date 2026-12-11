@@ -5,7 +5,8 @@ import { appsSdkComponentDatum } from "@ontomato/contracts/apps-sdk";
 import type { ComponentDeclaration } from "@ontomato/contracts/component-declaration";
 import type { DirectProjectionPorts } from "@ontomato/contracts/panel-projection";
 import type { PoolClient } from "pg";
-import { currentProductRows } from "../../infrastructure/product-current";
+import { listBuiltinProducts } from "../../infrastructure/builtin-product-registry";
+import { listStoredProducts } from "../../infrastructure/product-storage-client";
 import { findProjectionPanelUsers } from "./references";
 
 export type DeclarationChange = { field: string; before?: RuntimeJsonValue; after?: RuntimeJsonValue };
@@ -78,21 +79,73 @@ export function declarationChanges(
   return changes;
 }
 
+function compareScopedId(left: { domainId: string | null; id: string }, right: { domainId: string | null; id: string }): number {
+  return (left.domainId ?? "").localeCompare(right.domainId ?? "") || left.id.localeCompare(right.id);
+}
+
 /** Deployed components can have users in any domain. Domain components have users only in their owning domain. */
 export async function findComponentUsers(componentIds: readonly string[], client: Pick<PoolClient, "query">, domainId?: string) {
-  const { rows } = await client.query<{ domainId: string | null; id: string; component: string; definition: unknown }>(
-    `SELECT domain_id AS "domainId",id,definition,definition->>'componentId' AS component
-     FROM ${currentProductRows("projection")} AS definitions
-     WHERE definition->>'componentId'=ANY($1::text[]) AND ($2::text IS NULL OR domain_id=$2)
-     ORDER BY domain_id,id`, [componentIds, domainId ?? null],
-  );
-  const { rows: directPanels } = await client.query<{ domainId: string | null; id: string }>(
-    `SELECT DISTINCT domain_id AS "domainId",id
-     FROM ${currentProductRows("panel")} AS definitions,
-          jsonb_each_text(COALESCE(definition->'manifest'->'components', '{}'::jsonb)) AS comp(tag, component_id)
-     WHERE comp.component_id=ANY($1::text[]) AND ($2::text IS NULL OR domain_id=$2)
-     ORDER BY domain_id,id`, [componentIds, domainId ?? null],
-  );
+  const uniqueComponentIds = [...new Set(componentIds)];
+  if (!uniqueComponentIds.length) {
+    return {
+      rows: [] as Array<{ domainId: string | null; id: string; component: string; definition: unknown }>,
+      users: new Map() as Awaited<ReturnType<typeof findProjectionPanelUsers>>,
+      directPanels: [] as Array<{ domainId: string | null; id: string }>,
+    };
+  }
+  const targetSet = new Set(uniqueComponentIds);
+  const allDomains = domainId === undefined;
+
+  const [storedProjections, storedDirectPanels] = await Promise.all([
+    listStoredProducts({
+      domainId: allDomains ? null : domainId,
+      allDomains,
+      kind: "PROJECTION",
+      targetFilter: { targetKind: "COMPONENT", targetIds: uniqueComponentIds, usage: "projection.component" },
+      includeDefinition: true,
+    }),
+    listStoredProducts({
+      domainId: allDomains ? null : domainId,
+      allDomains,
+      kind: "PANEL",
+      targetFilter: { targetKind: "COMPONENT", targetIds: uniqueComponentIds, usage: "member.component" },
+      includeDefinition: false,
+    }),
+  ]);
+
+  const rows: Array<{ domainId: string | null; id: string; component: string; definition: unknown }> = [];
+  for (const item of storedProjections.items) {
+    const def = item.definition ?? {};
+    const component = typeof def.componentId === "string" ? def.componentId : "";
+    if (!targetSet.has(component)) continue;
+    rows.push({ domainId: item.domainId, id: item.id, component, definition: def });
+  }
+  if (allDomains) {
+    for (const builtin of listBuiltinProducts("projection")) {
+      const component = typeof builtin.definition.componentId === "string" ? builtin.definition.componentId : "";
+      if (!targetSet.has(component)) continue;
+      rows.push({ domainId: null, id: builtin.id, component, definition: builtin.definition });
+    }
+  }
+  rows.sort(compareScopedId);
+
+  const directPanels: Array<{ domainId: string | null; id: string }> = storedDirectPanels.items.map(item => ({
+    domainId: item.domainId,
+    id: item.id,
+  }));
+  if (allDomains) {
+    for (const builtin of listBuiltinProducts("panel")) {
+      const manifest = builtin.definition.manifest;
+      if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) continue;
+      const components = (manifest as { components?: unknown }).components;
+      if (!components || typeof components !== "object" || Array.isArray(components)) continue;
+      if (Object.values(components).some(value => typeof value === "string" && targetSet.has(value))) {
+        directPanels.push({ domainId: null, id: builtin.id });
+      }
+    }
+  }
+  directPanels.sort(compareScopedId);
+
   const users: Awaited<ReturnType<typeof findProjectionPanelUsers>> = rows.length ? await findProjectionPanelUsers(rows, client) : new Map();
   return { rows, users, directPanels };
 }

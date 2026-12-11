@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { InitialPublicationAccess } from "@ontomato/contracts/object-publication";
+import type { FirstPublicationAccess } from "@ontomato/contracts/object-publication";
 import type { PoolClient } from "pg";
 import { z } from "zod";
 import { dashboardCardPrimaryKey, parseDashboardCardPrimaryKey } from "@ontomato/contracts/dashboard";
@@ -9,8 +9,12 @@ import {
   chartProjectionSchema, METRIC_CHART_COMPONENT, productProjectionInputSchema,
   type ChartProjectionSource, type ProductProjection, type ProductProjectionInput,
 } from "@ontomato/contracts/product-panels";
-import { currentProductRecord, currentProductTables, findCurrentProduct } from "../../infrastructure/product-current";
-import { qualifiedTable as t } from "../../infrastructure/postgres";
+import { currentProductRecord, findCurrentProduct } from "../../infrastructure/product-current";
+import {
+  deleteStoredProduct,
+  listStoredProducts,
+  parseProductStorageConflict,
+} from "../../infrastructure/product-storage-client";
 import { transaction } from "../../infrastructure/postgres-transaction";
 import { lockProducts } from "../../infrastructure/product-write-lock";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
@@ -92,7 +96,7 @@ function association(projection: ChartProjection) {
 
 export function createChartProjectionService(dashboards: typeof dashboardChartSources) {
   return {
-    async register(owner: ProductOwner, credentials: AssistantCredentials, source: ChartProjectionSource, publicationAccess?: InitialPublicationAccess) {
+    async register(owner: ProductOwner, credentials: AssistantCredentials, source: ChartProjectionSource, publicationAccess?: FirstPublicationAccess) {
       const id = chartProjectionId(owner.domainId, source);
       const primaryKey = dashboardCardPrimaryKey(source);
       const { projection, created } = await transaction(async client => {
@@ -154,24 +158,47 @@ export function createChartProjectionService(dashboards: typeof dashboardChartSo
   };
 }
 
-const CHART_CARD_KEY_SQL = "definition#>>'{data,template,source,object,literal,primaryKey}'";
-
-export async function findChartProjectionsForCards(client: PoolClient, domainId: string, cardKeys: readonly string[]) {
-  const { rows } = await client.query<{ id: string }>(
-    `SELECT id FROM ${t(currentProductTables.projection)}
-     WHERE domain_id=$1 AND definition->>'componentId'=$2
-       AND ${CHART_CARD_KEY_SQL}=ANY($3::text[])`,
-    [domainId, METRIC_CHART_COMPONENT, cardKeys],
-  );
-  return rows.map(row => row.id);
+export async function findChartProjectionsForCards(_client: PoolClient, domainId: string, cardKeys: readonly string[]) {
+  if (!cardKeys.length) return [];
+  const response = await listStoredProducts({
+    domainId,
+    allDomains: false,
+    kind: "PROJECTION",
+    targetFilter: {
+      targetKind: "DASHBOARD_CARD",
+      targetIds: [...new Set(cardKeys)],
+      usage: "projection.dashboard-card",
+    },
+    includeDefinition: true,
+  });
+  return response.items
+    .filter(item => item.definition?.componentId === METRIC_CHART_COMPONENT)
+    .map(item => item.id);
 }
 
 export async function deleteChartProjectionsForDashboards(client: PoolClient, cards: readonly { domainId: string; primaryKey: string }[]) {
-  await client.query(
-    `DELETE FROM ${t(currentProductTables.projection)} AS projection
-     USING unnest($1::text[], $2::text[]) AS source(domain_id, primary_key)
-     WHERE projection.domain_id=source.domain_id AND definition->>'componentId'=$3
-       AND projection.${CHART_CARD_KEY_SQL}=source.primary_key`,
-    [cards.map(card => card.domainId), cards.map(card => card.primaryKey), METRIC_CHART_COMPONENT],
-  );
+  if (!cards.length) return;
+  const byDomain = new Map<string, string[]>();
+  for (const card of cards) {
+    const keys = byDomain.get(card.domainId) ?? [];
+    keys.push(card.primaryKey);
+    byDomain.set(card.domainId, keys);
+  }
+  for (const [domainId, cardKeys] of byDomain) {
+    const projectionIds = await findChartProjectionsForCards(client, domainId, cardKeys);
+    for (const id of projectionIds) {
+      try {
+        await deleteStoredProduct({
+          domainId,
+          kind: "PROJECTION",
+          id,
+          expectedRevision: null,
+          enforceUserAuthorization: false,
+        });
+      } catch (error) {
+        if (parseProductStorageConflict(error)?.kind === "OBJECT_NOT_FOUND") continue;
+        throw error;
+      }
+    }
+  }
 }

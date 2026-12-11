@@ -4,7 +4,7 @@ import type {
 } from "vue-router";
 import { platformRoutes as routes } from "@ontomato/platform-shell/routes";
 import { observePageRoutes, type ObserveRouteOptions } from "./observe-routes";
-import { UnifiedLayout } from "@ontomato/workbench-ui/features/workbench";
+import { UnifiedLayout } from "./features/workbench";
 
 const conversationPanel = defineAsyncComponent(() => import("./pages/NativeConversationPanel.vue"));
 

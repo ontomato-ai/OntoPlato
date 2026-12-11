@@ -26,6 +26,7 @@ import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.sys.SysOrgMembership;
 import io.ontomato.dataengine.dao.sys.SysOrgUnit;
 import io.ontomato.dataengine.dao.sys.SysRole;
+import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
 import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantQuery;
 import io.ontomato.dataengine.service.sys.impl.MemberPlatformAccessQuery;
 import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
@@ -118,7 +119,7 @@ public class OrgScopeController {
                 roleIds.add(roleId);
                 memberRoleIds.add(roleId);
                 SysRole role = roleById.get(roleId);
-                memberRoleNames.add(role == null ? null : role.getRoleName());
+                memberRoleNames.add(role == null ? null : DomainMemberPolicy.displayName(DomainMemberPolicy.isReservedRole(role), role.getRoleName()));
             }
             JSONObject item = new JSONObject();
             item.put("id", memberId);
@@ -144,10 +145,11 @@ public class OrgScopeController {
             JSONObject item = new JSONObject();
             item.put("roleId", roleId);
             item.put("roleCode", access == null ? null : access.roleCode());
-            item.put("roleName", roleById.containsKey(roleId) ? roleById.get(roleId).getRoleName() : null);
+            SysRole role = roleById.get(roleId);
+            item.put("roleName", role == null ? null : DomainMemberPolicy.displayName(DomainMemberPolicy.isReservedRole(role), role.getRoleName()));
             item.put("roleType", roleById.containsKey(roleId) ? roleById.get(roleId).getRoleType() : null);
             item.put("managementRole", access != null && access.managementRole());
-            item.put("managementOperations", access == null ? new JSONArray() : JSONArray.from(access.managementOperations()));
+            item.put("managementGroups", access == null ? new JSONArray() : JSONArray.from(access.managementGroups()));
             item.put("canCreateWorkflow", access != null && access.canCreateWorkflow());
             JSONArray capabilities = new JSONArray();
             for (MemberCapabilityGrantQuery.Grant grant : grantsByRole.getOrDefault(roleId, List.of())) {

@@ -25,6 +25,7 @@ import {
 import { panelDefinitionSnapshotSchema } from "@ontomato/contracts/product-subscriptions";
 import { writeBundledAppSdkFixture } from "../../__tests__/fixtures/bundled-app-sdk";
 import { mountEntryDependencyOwner } from "../../__tests__/fixtures/entry-dependency-owner";
+import { createFakeJavaProductStorage } from "../../__tests__/fixtures/java-product-storage";
 import { ensureAssistantSchema } from "../../infrastructure/postgres-migrations/20261028-assistant/schema";
 import { overrideContentPaths } from "../../content/layout";
 import { ensureDomainComponentsSchema } from "../../infrastructure/postgres-migrations/20261122-domain-components/schema";
@@ -67,6 +68,7 @@ const retired = new Set<string>();
 const shared = new Set<string>();
 const trialApplications = new Set<string>();
 const editOnlyPanels = new Set<string>();
+const fakeStorage = createFakeJavaProductStorage();
 let server: Server | undefined;
 let contentRoot: string;
 let revision: number;
@@ -112,6 +114,27 @@ beforeAll(async () => {
       (token === "hidden-panel-owner" && id === "cascade-in-use")
     )));
   };
+  fakeStorage.clear();
+  fakeStorage.mount(app, {
+    token: "fixture-service",
+    onUpsert: (_req, { created, record }) => {
+      if (created && record.kind !== "OBJECT_DETAIL" && record.ownerId !== null) grants.set(record.id, record.ownerId);
+    },
+    onDelete: (_req, deleted) => {
+      for (const item of deleted) {
+        retired.add(item.id);
+        grants.delete(item.id);
+        shared.delete(item.id);
+      }
+    },
+    canEdit: (req, record) => granted(req.header("tk"), record.id, "edit", record.ownerId),
+    getApplicationUses: (domainId, id) => ({
+      applications: domainId === "test-domain" && trialApplications.has(id)
+        ? [{ id, names: { en: "Trial application" }, entryIds: ["trial"] }]
+        : [],
+      frames: [],
+    }),
+  });
   mountCurrentProductDecisions(app, {
     token: "fixture-service", domain: "test-domain",
     allow: ({ target, ownerFacts, verb }, caller) =>
@@ -138,15 +161,24 @@ beforeAll(async () => {
     shared.delete(req.body.target.id);
     res.sendStatus(204);
   });
-  app.post("/authorization/objects/product-domain-use", (req, res) => {
-    const { target, ownerFacts, shared: enabled } = req.body;
-    if (!granted(req.header("tk"), target.id, "edit", ownerFacts.ownerId)) {
-      res.status(403).json({ code: "PRODUCT_FORBIDDEN" });
+  app.post("/authorization/objects/change", (req, res) => {
+    expect(req.header("X-Ontomato-Query-Service-Token")).toBe("fixture-service");
+    const { kind, id, action, enabled, ownerFacts } = req.body as {
+      kind: string;
+      id: string;
+      action: string;
+      enabled?: boolean;
+      ownerFacts?: { ownerId?: string | null };
+    };
+    if (!granted(req.header("tk"), id, "edit", ownerFacts?.ownerId)) {
+      res.status(403).json({ code: "PRODUCT_FORBIDDEN", message: "Product edit grant required" });
       return;
     }
-    if (enabled) shared.add(target.id);
-    else shared.delete(target.id);
-    res.sendStatus(204);
+    if (action === "setDomainWide") {
+      if (enabled) shared.add(id);
+      else shared.delete(id);
+    }
+    res.json({ kind, id, policyId: "domain-default", action, changed: true });
   });
   app.post("/product-governance/register", (req, res) => {
     expect(req.header("X-Ontomato-Query-Service-Token")).toBe("fixture-service");
@@ -169,16 +201,6 @@ beforeAll(async () => {
     expect(req.header("X-Ontomato-Query-Service-Token")).toBe("fixture-service");
     grants.delete(req.body.id);
     shared.delete(req.body.id);
-    res.json({ success: true });
-  });
-  app.post("/product-governance/share", (req, res) => {
-    const { id, shared: enabled } = req.body;
-    if (!granted(req.header("tk"), id, "edit")) {
-      res.status(403).json({ code: "PRODUCT_FORBIDDEN" });
-      return;
-    }
-    if (enabled) shared.add(id);
-    else shared.delete(id);
     res.json({ success: true });
   });
   app.get("/platform/applications/panel-uses/by-panel", (req, res) => {
@@ -342,11 +364,16 @@ it("reads a selected nested panel or projection and freezes its actual publisher
   const findDetail = (memberPath: object[]) =>
     request("POST", "product-panels/nested", "nested-reader", { source, memberPath });
   expect((await findDetail([openDetail])).status).toBe(404);
-  const setDetail = (panelId: string) => state.pool!.query(
-    `INSERT INTO "${state.schema}".product_object_details (domain_id, class_name, panel_id, updated_by) VALUES ($1,$2,$3,$4)
-     ON CONFLICT (domain_id, class_name) DO UPDATE SET panel_id=EXCLUDED.panel_id`,
-    ["test-domain", AGENT_DEFINITION, panelId, "author"],
-  );
+  const setDetail = async (detailPanelId: string) => {
+    fakeStorage.seed({
+      domainId: "test-domain",
+      kind: "OBJECT_DETAIL",
+      id: AGENT_DEFINITION,
+      ownerId: "author",
+      name: AGENT_DEFINITION,
+      definition: { panelId: detailPanelId },
+    });
+  };
   await setDetail(alternate);
   expect((await findDetail([openDetail])).status).toBe(403);
   await setDetail(child);
@@ -389,10 +416,32 @@ it("reads a selected nested panel or projection and freezes its actual publisher
   }], dataName: "rows", inputs: {} });
   expect(await outside.json()).toMatchObject({ status: "error", message: expect.stringContaining("outside this member's candidates") });
 
-  await state.pool!.query(
-    `INSERT INTO "${state.schema}".assistant_agents (id, domain_id, kind, name, owner_id, system_prompt)
-     VALUES ($1, 'test-domain', 'custom', 'Nested analyst', 'author', 'Analyze the nested panel data')`, [nestedAgentId],
-  );
+  fakeStorage.seed({
+    domainId: "test-domain",
+    kind: "AGENT",
+    id: nestedAgentId,
+    ownerId: "author",
+    name: "Nested analyst",
+    status: "ACTIVE",
+    definition: {
+      kind: "custom",
+      name: "Nested analyst",
+      description: "",
+      icon: null,
+      enabled: true,
+      systemPrompt: "Analyze the nested panel data",
+      engine: "pi",
+      modelSelection: { modelId: null },
+      skills: [],
+      classNames: [],
+      enabledMcpServiceIds: [],
+      delegationTargets: null,
+      sortOrder: 0,
+      applicationId: "agents",
+      executionUserId: null,
+      modelReferenceMigrated: true,
+    },
+  });
   const memberPath = [detail, { member: "approve" }];
   const query = new URLSearchParams({ ...use, operationId: "detail.approve.remove", memberPath: JSON.stringify(memberPath) });
   const descriptor = await request("GET", `panel-operations/descriptor?${query}`, "author");
@@ -437,10 +486,14 @@ it("rejects deletion when a direct member references the projection, even for a 
 });
 
 it("rejects deleting a panel that is the current detail for a class", async () => {
-  await state.pool!.query(
-    `INSERT INTO "${state.schema}".product_object_details (domain_id, class_name, panel_id, updated_by) VALUES ($1,$2,$3,$4)`,
-    ["test-domain", "Teacher", panelId, "author"],
-  );
+  fakeStorage.seed({
+    domainId: "test-domain",
+    kind: "OBJECT_DETAIL",
+    id: "Teacher",
+    ownerId: "author",
+    name: "Teacher",
+    definition: { panelId },
+  });
   const resource = `product-panels/${panelId}`;
   const current = await request("GET", resource, "author");
   const panel = productPanelResponseSchema.parse(await current.json()).panel;
@@ -518,11 +571,12 @@ it("lets the panel's registered owner clean it up after retiring a same-ID trial
 it("lets an owner delete an unreadable panel by ID once its real references are retired", async () => {
   const id = "legacy-events-panel", resource = `product-panels/${id}`;
   expect((await savePanel(id, { state: {}, members: {} })).status).toBe(200);
-  await state.pool!.query(
-    `UPDATE "${state.schema}".product_panels SET definition =
-      jsonb_set(definition #- '{manifest,commands}', '{manifest,events}', '{}'::jsonb)
-      WHERE id=$1`, [id],
-  );
+  fakeStorage.updateRaw("test-domain", "PANEL", id, current => {
+    const def = structuredClone(current.definition!) as { manifest: Record<string, unknown> };
+    delete def.manifest.commands;
+    def.manifest.events = {};
+    return { definition: def };
+  });
   trialApplications.add(id);
   expect((await request("DELETE", resource, "author")).status).toBe(409);
   const read = await request("GET", resource, "author");
@@ -541,8 +595,7 @@ it("lets an owner delete an unreadable panel by ID once its real references are 
   const removed = await request("DELETE", resource, "author");
   expect(removed.status).toBe(200);
   expect(await removed.json()).toMatchObject({ success: true });
-  const stored = await state.pool!.query(`SELECT id FROM "${state.schema}".product_panels WHERE id=$1`, [id]);
-  expect(stored.rows).toEqual([]);
+  expect(fakeStorage.get("test-domain", "PANEL", id)).toBeUndefined();
 });
 
 it("exposes a panel to an editor without a use Grant for management", async () => {
@@ -586,24 +639,35 @@ it("only accepts a recovered projection update while the original panel is its s
   });
 });
 
+async function setPanelDomainWide(id: string, enabled: boolean, user = "author") {
+  const { panelServerOperation } = await import("../../services/product-panels/server-operations");
+  const change = panelServerOperation("permissionPolicies.changeObjectPermission");
+  if (change.effect !== "write" || change.kind !== "action" || "targetInput" in change) throw new Error("Expected a targetless write action");
+  const actor = { owner: { domainId: "test-domain", userId: user }, credentials: { token: user, locale: "en" } };
+  const unusedRequest = async () => { throw new Error("Composite permission write uses backendPost directly"); };
+  const host = { initiator: actor, executor: actor, locale: "en", request: unusedRequest, requestWorkbench: unusedRequest };
+  return change.execute(host, null, { kind: "PANEL", id, action: "setDomainWide", enabled }, `share-${id}-${enabled}`);
+}
+
 it("shares the current panel independently of its member projections", async () => {
   const editable = "share-editable", restricted = "share-restricted", id = "share-panel";
   await saveProjection(editable);
   await saveProjection(restricted, "projection-owner");
   const saved = await savePanel(id, { state: {}, members: projectionMembers(editable, restricted, restricted) });
   expect(saved.status, await saved.text()).toBe(200);
-  const path = `product-panels/${id}/domain-grant`;
-  const enabled = await request("POST", path, "author", { shared: true });
-  expect(enabled.status).toBe(200);
-  expect(await enabled.json()).toEqual({ success: true });
+  expect(await setPanelDomainWide(id, true)).toMatchObject({
+    kind: "success",
+    data: { kind: "PANEL", id, action: "setDomainWide", changed: true },
+  });
   const read = (kind: string, productId: string) => request("GET", `product-${kind}s/${productId}`, "reader");
   expect((await read("panel", id)).status).toBe(200);
   expect((await read("projection", editable)).status).toBe(403);
   expect((await read("projection", restricted)).status).toBe(403);
 
-  const disabled = await request("POST", path, "author", { shared: false });
-  expect(disabled.status).toBe(200);
-  expect(await disabled.json()).toEqual({ success: true });
+  expect(await setPanelDomainWide(id, false)).toMatchObject({
+    kind: "success",
+    data: { kind: "PANEL", id, action: "setDomainWide", changed: true },
+  });
   expect((await read("panel", id)).status).toBe(403);
   expect((await read("projection", editable)).status).toBe(403);
 });
@@ -618,9 +682,10 @@ it("does not propagate panel sharing to default placements", async () => {
     state: { editable: field(editable), restricted: field(restricted) }, members: {},
   });
   expect(saved.status, await saved.text()).toBe(200);
-  const enabled = await request("POST", `product-panels/${id}/domain-grant`, "author", { shared: true });
-  expect(enabled.status).toBe(200);
-  expect(await enabled.json()).toEqual({ success: true });
+  expect(await setPanelDomainWide(id, true)).toMatchObject({
+    kind: "success",
+    data: { kind: "PANEL", id, action: "setDomainWide", changed: true },
+  });
   expect((await request("GET", `product-projections/${editable}`, "reader")).status).toBe(403);
   expect((await request("GET", `product-projections/${restricted}`, "reader")).status).toBe(403);
 });
@@ -642,10 +707,11 @@ it("deletes only editable orphan projections and honors hidden panel references"
   expect(await deletion.json()).toEqual({
     success: true, deletedProjectionIds: [orphan], retainedProjectionIdsWithoutEdit: [restricted],
   });
-  const { rows } = await state.pool!.query(
-    `SELECT id FROM "${state.schema}".product_projections WHERE id=ANY($1::text[]) ORDER BY id`, [[orphan, restricted, inUse]],
-  );
-  expect(rows.map(row => row.id)).toEqual([inUse, restricted]);
+  const remaining = fakeStorage.list({ domainId: "test-domain", kind: "PROJECTION" })
+    .map(row => row.id)
+    .filter(itemId => [orphan, restricted, inUse].includes(itemId))
+    .sort();
+  expect(remaining).toEqual([inUse, restricted]);
   expect(retired.has(orphan)).toBe(true);
   expect(retired.has(id)).toBe(true);
   expect(retired.has(restricted)).toBe(false);
@@ -680,11 +746,11 @@ it("cleans up a panel's default placement and preserves projections used by othe
   expect(await removal.json()).toEqual({
     success: true, deletedProjectionIds: [defaultId], retainedProjectionIdsWithoutEdit: [],
   });
-  const { rows } = await state.pool!.query(
-    `SELECT id FROM "${state.schema}".product_projections WHERE id=ANY($1::text[]) ORDER BY id`,
-    [[defaultId, personalId, usedByDefault, usedPersonally]],
-  );
-  expect(rows.map(row => row.id)).toEqual([personalId, usedByDefault, usedPersonally]);
+  const remaining = fakeStorage.list({ domainId: "test-domain", kind: "PROJECTION" })
+    .map(row => row.id)
+    .filter(itemId => [defaultId, personalId, usedByDefault, usedPersonally].includes(itemId))
+    .sort();
+  expect(remaining).toEqual([personalId, usedByDefault, usedPersonally]);
 });
 
 it("rejects a reverse cycle and protects a nested panel referenced by its parent", async () => {

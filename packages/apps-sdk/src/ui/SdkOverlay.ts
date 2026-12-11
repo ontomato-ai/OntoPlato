@@ -12,9 +12,9 @@ import {
   type Slots,
 } from "vue";
 import { useI18n } from "vue-i18n";
-import { confirmDanger } from "@ontomato/platform-shell";
-import { overlayFormScopeKey, panelContextKey, type OverlayFormScope } from "../panel/context";
-import type { PanelFormAdapters } from "../panel/forms";
+import { confirmDanger } from "@ontomato/foundation-ui/overlay";
+import { overlayFormScopeKey, panelContextKey, type OverlayFormScope } from "@ontomato/panel-runtime/core/context";
+import type { PanelFormAdapters } from "@ontomato/panel-runtime/core/forms";
 
 export type OverlayBeforeCloseDone = (cancel?: boolean) => void;
 export type OverlayBeforeClose = (done: OverlayBeforeCloseDone) => void;

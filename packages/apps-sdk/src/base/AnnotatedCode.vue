@@ -13,9 +13,9 @@ import type {
   AnnotatedCodeTone,
 } from "@ontomato/contracts/annotated-code";
 import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
-import { usePanelContext } from "../panel/context";
-import { useMember, useMemberData, useMemberOutput, useMemberParam } from "../panel/member";
-import { useDataStateLabels } from "./data-state-labels";
+import { usePanelContext } from "@ontomato/panel-runtime/core/context";
+import { useMember, useMemberData, useMemberOutput, useMemberParam } from "@ontomato/panel-runtime/core/member";
+import { useDataStateLabels } from "@ontomato/panel-runtime/core/data-state-labels";
 import {
   highlightCodeLines,
   normalizeCodeLanguage,

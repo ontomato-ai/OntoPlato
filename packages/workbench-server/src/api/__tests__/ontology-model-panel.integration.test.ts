@@ -19,8 +19,8 @@ import {
 } from "@ontomato/contracts/platform-object-types";
 import { writeBundledAppSdkFixture } from "../../__tests__/fixtures/bundled-app-sdk";
 import { mountEntryDependencyOwner } from "../../__tests__/fixtures/entry-dependency-owner";
+import { createFakeJavaProductStorage } from "../../__tests__/fixtures/java-product-storage";
 import { overrideContentPaths } from "../../content/layout";
-import { en } from "../../i18n/locales/en";
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
 
 const state = vi.hoisted(() => ({ pool: undefined as pg.Pool | undefined, schema: "", base: "" }));
@@ -47,6 +47,7 @@ let contentRoot: string;
 /** The Java owner's model, held the way OntologyModelController answers it. */
 type Attribute = { name: string; showName: string; type: string; attrDesc: string; enable: boolean; businessKey: boolean; primaryKey: boolean };
 const model = {
+  referencedTypes: new Set<string>(),
   classes: new Map<string, { showName: string; classDesc: string; attrs: Attribute[] }>(),
   relationships: new Map<string, { fromclass: string; toclass: string; desc: string; fromField: string; toField: string }>(),
 };
@@ -56,6 +57,7 @@ const attribute = (name: string, primaryKey = false): Attribute =>
 
 function seed() {
   model.classes.clear();
+  model.referencedTypes.clear();
   model.relationships.clear();
   model.classes.set("warehouse", { showName: "Warehouse", classDesc: "", attrs: [attribute("id", true), attribute("code")] });
   model.classes.set("item", { showName: "", classDesc: "Stock item", attrs: [attribute("id", true), attribute("warehouse_code")] });
@@ -64,6 +66,9 @@ function seed() {
 
 const touching = (className: string) =>
   [...model.relationships].filter(([, rel]) => rel.fromclass === className || rel.toclass === className);
+const relationshipUsingAttribute = (className: string, name: string) =>
+  [...model.relationships].find(([, rel]) =>
+    (rel.fromclass === className && rel.fromField === name) || (rel.toclass === className && rel.toField === name))?.[0];
 const classLabel = (className: string) => model.classes.get(className)?.showName || className;
 const relationshipView = ([relationship, rel]: [string, typeof model.relationships extends Map<string, infer V> ? V : never]) => ({
   relationship, ...rel, fromShowName: classLabel(rel.fromclass), toShowName: classLabel(rel.toclass),
@@ -109,10 +114,6 @@ function javaOwner(app: express.Express) {
     if (!model.classes.has(className)) { notFound(res, "OBJECT_TYPE_NOT_FOUND"); return; }
     res.json(objectTypeView(className));
   });
-  app.get("/ontology/model/object-type/deletion-impact", (req, res) => {
-    reader(req);
-    res.json({ relationships: touching(String(req.query.className)).map(relationshipView) });
-  });
   app.get("/ontology/model/attributes", (req, res) => {
     reader(req);
     const className = req.query.className === undefined ? undefined : String(req.query.className);
@@ -141,36 +142,88 @@ function javaOwner(app: express.Express) {
       save: { method: "POST", path: "/ontology/model/object-type/create", bodySchema: { type: "object" } },
     });
   });
-  app.post("/ontology/model/object-type/create", (req, res) => {
+  const panelOperations = "/ontology/model/panel-operations";
+  const identity = (objectType: string, primaryKey: string) => ({ objectType, primaryKey });
+  const objectIdentity = (className: string) => identity(OBJECT_TYPE, className);
+  const receipt = (res: express.Response, value: object, changed: object[], extras = {}) =>
+    res.json({ kind: "success", data: { value, changed, ...extras } });
+  app.post(new RegExp(`^${panelOperations}/platform:ObjectType[.]save/write$`), (req, res) => {
     reader(req);
-    const { className, primaryKeyName, showName, classDesc } = req.body;
+    const { className, primaryKeyName, showName, classDesc } = req.body.input.values;
     if (model.classes.has(className)) {
-      res.status(422).json({ error: { code: "FIELD_VALIDATION_FAILED", message: "Class name: already exists",
-        fields: [{ field: "/values/className", code: "already_exists", message: "Class name already exists" }] } });
+      res.status(422).json({ kind: "refusal", code: "FIELD_VALIDATION_FAILED", message: "Class name: already exists",
+        errors: [{ field: "/className", code: "already_exists", message: "Class name already exists" }] });
       return;
     }
     model.classes.set(className, { showName, classDesc, attrs: [attribute(primaryKeyName, true)] });
-    res.status(201).json(objectTypeView(className));
+    const created = objectIdentity(className);
+    receipt(res, objectTypeView(className), [created], { created });
   });
-  app.post("/ontology/model/object-type/delete", (req, res) => {
+  app.post(`${panelOperations}/${DELETE_OBJECT_TYPE}/label`, (req, res) => {
     reader(req);
-    const removed = touching(req.body.className).map(([name]) => name);
-    removed.forEach(name => model.relationships.delete(name));
-    model.classes.delete(req.body.className);
-    res.json({ relationships: removed });
+    res.json({ success: true, data: { label: classLabel(req.body.id) } });
   });
-  app.post("/ontology/model/attribute/delete", (req, res) => {
+  app.post(`${panelOperations}/${DELETE_OBJECT_TYPE}/impact`, (req, res) => {
     reader(req);
-    const { className, name } = req.body;
-    const user = [...model.relationships].find(([, rel]) =>
-      (rel.fromclass === className && rel.fromField === name) || (rel.toclass === className && rel.toField === name));
-    if (user) {
-      res.status(409).json({ error: { code: "ATTRIBUTE_IN_USE", message: `Attribute ${name} joins relationship ${user[0]}`, relationships: [user[0]] } });
+    const { primaryKey } = req.body.calls[0].target;
+    const view = objectTypeView(primaryKey);
+    const objects = [
+      { target: objectIdentity(primaryKey), label: view.displayLabel },
+      ...touching(primaryKey).map(([name, relationship]) => ({
+        target: identity(RELATIONSHIP, name), label: relationship.desc || name,
+      })),
+    ];
+    const referenced = model.referencedTypes.has(primaryKey);
+    if (referenced) objects.push({
+      target: identity("platform:ProductPanel", "warehouse-detail"), label: "Object detail configuration · Warehouse (warehouse-detail)",
+    });
+    const summary = referenced ? "Remove the binding in Object Detail Configuration first." : "Delete object and relationships";
+    res.json({ success: true, data: { summary, objects, total: objects.length } });
+  });
+  app.post(`${panelOperations}/${DELETE_OBJECT_TYPE}/write`, (req, res) => {
+    reader(req);
+    const { primaryKey } = req.body.target;
+    if (model.referencedTypes.has(primaryKey)) {
+      res.status(409).json({
+        kind: "refusal", code: "OBJECT_TYPE_IN_USE", message: "Remove the binding in Object Detail Configuration first.",
+      });
+      return;
+    }
+    const relationships = touching(primaryKey).map(([name]) => name);
+    relationships.forEach(name => model.relationships.delete(name));
+    model.classes.delete(primaryKey);
+    const removed = [objectIdentity(primaryKey), ...relationships.map(name => identity(RELATIONSHIP, name))];
+    receipt(res, { relationships }, removed, { removed });
+  });
+  const attributeLabel = (id: string) => {
+    const [className, name] = JSON.parse(id);
+    const attr = model.classes.get(className)?.attrs.find(attr => attr.name === name);
+    return `${classLabel(className)} · ${attr?.showName || name}`;
+  };
+  app.post(`${panelOperations}/${DELETE_ATTRIBUTE}/label`, (req, res) => {
+    reader(req);
+    res.json({ success: true, data: { label: attributeLabel(req.body.id) } });
+  });
+  app.post(`${panelOperations}/${DELETE_ATTRIBUTE}/impact`, (req, res) => {
+    reader(req);
+    const { primaryKey } = req.body.calls[0].target;
+    res.json({ success: true, data: { summary: "Delete attribute", total: 1,
+      objects: [{ target: identity(ATTRIBUTE, primaryKey), label: attributeLabel(primaryKey) }] } });
+  });
+  app.post(`${panelOperations}/${DELETE_ATTRIBUTE}/write`, (req, res) => {
+    reader(req);
+    const { primaryKey } = req.body.target;
+    const [className, name] = JSON.parse(primaryKey);
+    const relationship = relationshipUsingAttribute(className, name);
+    if (relationship) {
+      const error = { code: "ATTRIBUTE_IN_USE", message: `Attribute ${name} joins relationship ${relationship}`, relationships: [relationship] };
+      res.status(409).json({ kind: "refusal", code: error.code, message: error.message, details: error });
       return;
     }
     const owner = model.classes.get(className)!;
     owner.attrs = owner.attrs.filter(attr => attr.name !== name);
-    res.json({});
+    const removed = identity(ATTRIBUTE, primaryKey);
+    receipt(res, {}, [removed, objectIdentity(className)], { removed: [removed] });
   });
 }
 
@@ -223,6 +276,11 @@ beforeAll(async () => {
   await ensurePanelOperationsSchema(state.pool);
   const app = express();
   app.use(express.json());
+  const fakeStorage = createFakeJavaProductStorage();
+  fakeStorage.mount(app, {
+    token: "fixture-service",
+    onUpsert: (_req, { record }) => { resourceIds.add(record.id); },
+  });
   mountEntryDependencyOwner(app, { token: "fixture-service", entries: domain => domain === "model"
     ? [{ entryId: `${use.applicationId}/${use.useId}`, roots: { panelIds: [panelId], agentIds: [] } }] : [] });
   mountCurrentProductDecisions(app, {
@@ -246,7 +304,19 @@ beforeAll(async () => {
     Object.assign(req, { domainId: "model", userId: "reader", userName: "Model Reader", token: "model-reader", locale: req.header("Accept-Language") });
     next();
   };
-  mountWorkbenchPanelReadsOwner(app, { token: "fixture-service", viewer: () => ({ domainId: "model", userId: "reader", userName: "Model Reader" }), read: modelOwnerRead });
+  mountWorkbenchPanelReadsOwner(app, {
+    token: "fixture-service",
+    viewer: () => ({ domainId: "model", userId: "reader", userName: "Model Reader" }),
+    read: (call, owner, viewer) => {
+      if (call.type !== ATTRIBUTE || call.name !== "operationRefusals") return modelOwnerRead(call, owner, viewer);
+      expect(call.parameters.operation).toBe(DELETE_ATTRIBUTE);
+      return (call.parameters.primaryKeys as string[]).map(primaryKey => {
+        const [className, name] = JSON.parse(primaryKey);
+        const relationship = relationshipUsingAttribute(className, name);
+        return relationship ? `This attribute is used by these relationships: ${relationship}.` : null;
+      });
+    },
+  });
   const { createProductPanelReadRouter } = await import("../routes/product-panel-data");
   app.use("/api", createProductPanelReadRouter(authenticate));
   app.use("/api", authenticate);
@@ -421,6 +491,7 @@ it("creates, refuses and deletes model objects through the panel coordinator aga
 
   const target = (literal: { className: string; primaryKey: string }) =>
     ({ kind: "object", objectType: literal.className, primaryKey: literal.primaryKey });
+  expect((await operations("removeAttribute")).delete.unavailable?.reason).toContain("contains");
   const inUse = await operate("removeAttribute.delete", { target: target(joinAttribute), input: {} });
   expect(inUse.confirmation).toMatchObject({ kind: "impact", impact: {
     objects: [{ target: { objectType: ATTRIBUTE, primaryKey: joinAttribute.primaryKey }, label: "Warehouse · CODE" }], total: 1,
@@ -429,6 +500,20 @@ it("creates, refuses and deletes model objects through the panel coordinator aga
     kind: "refusal", code: "ATTRIBUTE_IN_USE", message: "Attribute code joins relationship contains",
   } });
   expect(model.classes.get("warehouse")!.attrs.map(attr => attr.name)).toEqual(["id", "code"]);
+
+  model.referencedTypes.add("warehouse");
+  const blocked = await operate("removeType.delete", { target: target(warehouse), input: {} });
+  expect(blocked.confirmation).toMatchObject({
+    kind: "impact", impact: { total: 3, objects: expect.arrayContaining([
+      { target: { objectType: "platform:ProductPanel", primaryKey: "warehouse-detail" }, label: expect.stringContaining("Object detail configuration") },
+    ]) },
+  });
+  expect(blocked.receipt).toMatchObject({ outcome: {
+    kind: "refusal", code: "OBJECT_TYPE_IN_USE", message: "Remove the binding in Object Detail Configuration first.",
+  } });
+  expect(model.classes.has("warehouse")).toBe(true);
+  expect(model.relationships.has("contains")).toBe(true);
+  model.referencedTypes.delete("warehouse");
 
   const removed = await operate("removeType.delete", { target: target(warehouse), input: {} });
   expect(removed.confirmation).toMatchObject({ kind: "impact", impact: {

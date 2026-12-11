@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.service.impl;
 
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Asset;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -42,6 +44,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 /** The action owner names its own business refusals; execution failures keep no code. */
 class ActionRefusalTest {
+  private final CoreAssetProductReferences products = mock(CoreAssetProductReferences.class);
   private static final String CODE = "# ontomato-python:2\nprint('ok')";
 
   private final ActionServiceImpl service = new ActionServiceImpl();
@@ -61,6 +64,7 @@ class ActionRefusalTest {
     ReflectionTestUtils.setField(service, "actionDao", actionDao);
     ReflectionTestUtils.setField(service, "functionDao", functionDao);
     ReflectionTestUtils.setField(service, "metricViewDao", metricViewDao);
+    ReflectionTestUtils.setField(service, "productReferences", products);
     ReflectionTestUtils.setField(service, "langService", langService);
     ReflectionTestUtils.setField(service, "generationService", generationService);
     ReflectionTestUtils.setField(service, "scheduledReferences", scheduledReferences);
@@ -70,6 +74,39 @@ class ActionRefusalTest {
     when(scheduledReferences.references(anyString())).thenReturn(false);
     when(actionDao.referencesFunction(anyString())).thenReturn(false);
     when(metricViewDao.referencesFunction(anyString())).thenReturn(false);
+  }
+
+  @Test
+  void productReferencesRefuseDeletionAndCleanupButKeepDeleteAvailable() {
+    Action stored = action("a1", Action.ORIGIN_USER, Action.STATUS_PENDING_REVIEW);
+    stored.setAdopted(false);
+    stored.setModifyTimestamp(1_000L);
+    when(actionDao.queryById("a1")).thenReturn(new Object[] {stored, "f-a1"});
+    when(functionDao.queryById("f-a1")).thenReturn(stored.getFunction());
+    when(products.refusal(any(), eq(Asset.ACTION), eq("a1"), eq("en"), eq(false))).thenReturn("Clear the panel");
+    when(products.isReferenced("domain-a", Asset.ACTION, "a1")).thenReturn(true);
+    var subject = io.ontomato.dataengine.service.authorization.CapabilityDefinitionTestSupport.subject("domain-a", "author");
+
+    assertNull(service.deleteRefusal("a1", "en", subject));
+    var refusal = assertThrows(OwnerRefusal.class,
+        () -> service.delete("a1", "en", new QueryAccessService.GrantUser("author", "domain-a")));
+    assertEquals("ACTION_REFERENCED", refusal.code());
+    assertEquals("Clear the panel", refusal.getMessage());
+    service.deleteExpiredUnpublishedAction("a1", "domain-a", 100_000L, 10_000L);
+    verify(actionDao, never()).delete("a1");
+    verify(functionDao, never()).delete("f-a1");
+  }
+
+  @Test
+  void deletingAnActionRetainsItsProductReferencedFunction() {
+    Action stored = action("a1", Action.ORIGIN_USER, Action.STATUS_PENDING_REVIEW);
+    when(actionDao.queryById("a1")).thenReturn(new Object[] {stored, "f-a1"});
+    when(functionDao.queryById("f-a1")).thenReturn(stored.getFunction());
+    when(products.isReferenced("domain-a", Asset.FUNCTION, "f-a1")).thenReturn(true);
+
+    service.delete("a1", "en", new QueryAccessService.GrantUser("author", "domain-a"));
+    verify(actionDao).delete("a1");
+    verify(functionDao, never()).delete("f-a1");
   }
 
   @Test

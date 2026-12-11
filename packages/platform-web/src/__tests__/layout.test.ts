@@ -73,7 +73,7 @@ afterEach(() => {
 const rowName = (row: { text(): string; attributes(name: string): string | undefined }) =>
   (row.text().replace("Opens in a new tab", "").trim() || row.attributes("aria-label") || "").trim();
 
-async function mountLayout(path: string, granted: string[]) {
+async function mountLayout(path: string, granted: string[], withIdentity = false) {
   const navigation = generatedNavigation();
   const apps = appDeclarations(navigation, closedAccess(granted), partitionOf(), t);
   const router = createRouter({
@@ -83,6 +83,10 @@ async function mountLayout(path: string, granted: string[]) {
   });
   await router.push(path);
   const wrapper = mount(PlatformLayout, {
+    slots: withIdentity ? {
+      "application-identity": ({ application }: { application: { id: string; label: string } }) =>
+        h("div", { class: "identity-probe", "data-app": application.id }, `Product / ${application.label}`),
+    } : {},
     props: {
       apps,
       shownPage: { title: "nav.ontologyManager" },
@@ -99,6 +103,22 @@ async function mountLayout(path: string, granted: string[]) {
 }
 
 describe("the platform layout", () => {
+  it("scopes edition identity to the active application without renaming navigation", async () => {
+    const { wrapper, router, apps } = await mountLayout("/ontology/objects", ["ontology-modeling", "data-browser"], true);
+    const ontology = apps.find(app => app.id === "ontology")!;
+    expect(wrapper.get(".identity-probe").attributes("data-app")).toBe(ontology.id);
+    expect(wrapper.get(".platform-rail").text()).not.toContain("Product /");
+
+    await router.push("/browser/data");
+    await flushPromises();
+    expect(wrapper.findAll(".identity-probe")).toHaveLength(1);
+    expect(wrapper.get(".identity-probe").attributes("data-app")).toBe("browser");
+    expect(wrapper.find(".page-double").exists()).toBe(true);
+
+    await wrapper.setProps({ blocked: { reason: "no-pages", message: "Access unavailable" } });
+    expect(wrapper.find(".identity-probe").exists()).toBe(false);
+  });
+
   it("renders panel applications under App Builder in the second rail group", async () => {
     const { wrapper, router } = await mountLayout("/ontology/objects", ["ontology-modeling"]);
     router.addRoute({ path: "/applications/:applicationId/:panelPath(.*)?", component: page("application") });

@@ -9,7 +9,7 @@ import type {
   AppsSdkUiDirectiveEntry,
 } from "@ontomato/contracts/apps-sdk";
 import { customerOntologyReads, customerRelationReads, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
-import { defineComponentMeta, type ComponentMetadata } from "./components";
+import { defineComponentMeta, type ComponentMetadata } from "@ontomato/panel-runtime/core/components";
 
 export const uiPrimitiveEntries = SDK_UI_COMPONENTS.map(({ sdkTag, sdkExport }) => ({
   tag: sdkTag,
@@ -131,7 +131,7 @@ const components: readonly ComponentMetadata[] = [
     role: "control",
     group: "conversation",
     meaning:
-      "Displays the selected agent's conversation. Bind candidates to AgentDefinition.conversationCandidates and history, reply, taskSnapshot, taskProcess and runArtifacts to the selected AgentSession. The member's agent declaration supplies the initial selection. The optional agentKind input requests an agent from the registered candidates. A supplied agentId takes precedence even when that ID is unavailable. Bind the draft input and output to the same string state to prefill and observe the current composer text. The read-only cancelRunId identifies the run that the selected session can stop; offer a stop action only when it has a value. For an additional composer, contextSuffix supplies { sessionId, suffix } from the same member; append a nonempty suffix after a blank line only for the matching session. Bind createSession to the selected agent, and send, answer and cancel to the selected session. Session and agent IDs support reopening a conversation. Set sessionApplicationId to admit requested session IDs against their registered history before opening. Artifact identifies the selected file for AgentArtifactPreview. Enable resultActions for reply delivery buttons; declare downloadReportPdf and createReportDashboard operations against sessionTarget for PDF export and saved dashboards from report, dataset or chart artifacts. PPT requests use the existing session send operation. Use the projection ref to call component.requestArtifactAction(message) to request an artifact action in the open session; it requires acceptance of a new run. A custom conversation component can call useAgentSessionReader() from @ontomato/sdk/chat during setup to use the same history and reply reader as AgentChat. Its member must declare the sessionTarget input and both history and reply reads. Setup reports the name of any missing declaration. The reader exposes history and reply values with separate historyState and replyState. Call refreshTail() for a manual refresh or pass the original successful member operation receipt to follow its run. Calls within one member share their observation. The component claims the page composer while mounted. sessionContext supplies the creation context.",
+      "Displays the selected agent's conversation. Bind candidates to AgentDefinition.conversationCandidates and history, reply, taskSnapshot, taskProcess and runArtifacts to the selected AgentSession. The member's agent declaration supplies the initial selection. The optional agentKind input requests an agent from the registered candidates. A supplied agentId takes precedence even when that ID is unavailable. Bind the draft input and output to the same string state to prefill and observe the current composer text. The read-only cancelRunId identifies the run that the selected session can stop; offer a stop action only when it has a value. For an additional composer, contextSuffix supplies { sessionId, suffix } from the same member; append a nonempty suffix after a blank line only for the matching session. Bind createSession to the selected agent, and send, answer and cancel to the selected session. Session and agent IDs support reopening a conversation. Set sessionApplicationId to admit requested session IDs against their registered history before opening. Artifact identifies the selected file for AgentArtifactPreview. Skills bound to the selected agent may declare composer shortcuts in ontoplato.json; clicking a shortcut prefills the composer without sending. Use the projection ref to call component.requestArtifactAction(message) to request an artifact action in the open session; it requires acceptance of a new run. A custom conversation component can call useAgentSessionReader() from @ontomato/sdk/chat during setup to use the same history and reply reader as AgentChat. Its member must declare the sessionTarget input and both history and reply reads. Setup reports the name of any missing declaration. The reader exposes history and reply values with separate historyState and replyState. Call refreshTail() for a manual refresh or pass the original successful member operation receipt to follow its run. Calls within one member share their observation. The component claims the page composer while mounted. sessionContext supplies the creation context.",
     effects: "Creates conversations and sends, answers or cancels through the member's registered operations. Reads and operations use the current reader's permissions.",
     bindsElement: ["PlatformObjectType:platform:AgentDefinition", "PlatformObjectType:platform:AgentSession"],
     data: {
@@ -167,7 +167,7 @@ const components: readonly ComponentMetadata[] = [
       contextSuffix: { kind: "json" },
     },
     configProps: [
-      "showHeader", "resultActions", "placeholderKey", "placeholder", "sessionContext", "sessionApplicationId", "collapsed", "greeting", "greetingKey", "description",
+      "showHeader", "placeholderKey", "placeholder", "sessionContext", "sessionApplicationId", "collapsed", "greeting", "greetingKey", "description",
       "descriptionKey", "feedback", "customInput", "artifactRenderers", "inlineArtifactAlreadyShown",
     ],
     parts: [
@@ -198,11 +198,12 @@ const components: readonly ComponentMetadata[] = [
     role: "presentation",
     group: "conversation",
     meaning:
-      "Displays one run artifact resolved through the platform chat host, with nested artifact trail navigation, download, and customizable preview slots; bind `artifact` to `AgentChat` or any panel state.\n\n- Accepts a serializable `{ sessionId, runId, path, title? }` target and resolves the artifact metadata and content through the signed-in user's chat host client.\n- Supports both inline layout containers and resizable side-panel presentation (`inline`), optional header bar (`showHeader`), and `#artifact`, `#artifact-actions`, and `#artifact-link` slots.\n- Following a nested artifact link or stepping back updates the bound `artifact` target; closing emits `null`.",
-    effects: "Reads the bound artifact metadata and file content through the agent platform as the signed-in user, and writes only the panel's optional `artifact` state.",
+      "Displays one run artifact resolved through the platform chat host, with nested artifact trail navigation, download, and customizable preview slots; bind `artifact` to `AgentChat` or any panel state.\n\n- Accepts a serializable `{ sessionId, runId, path, title? }` target and resolves the artifact metadata and content through the signed-in user's chat host client.\n- Supports both inline layout containers and resizable side-panel presentation (`inline`), optional header bar (`showHeader`), and `#artifact`, `#artifact-actions`, and `#artifact-link` slots.\n- Optionally bind `sessionTarget` (`platform:AgentSession`) and declare `downloadReportPdf` and `createReportDashboard` operations against it to show Download PDF and Create dashboard buttons in the header bar when previewing a report (`outputs/reports/.../report.md`).\n- Following a nested artifact link or stepping back updates the bound `artifact` target; closing emits `null`.",
+    effects: "Reads the bound artifact metadata and file content through the agent platform as the signed-in user, and writes only the panel's optional `artifact` state unless report operations are declared.",
     data: {},
     inputs: {
       artifact: { kind: "json" },
+      sessionTarget: { kind: "object", objectType: "platform:AgentSession" },
     },
     outputs: {
       artifact: { kind: "json" },
@@ -462,7 +463,7 @@ const components: readonly ComponentMetadata[] = [
     role: "control",
     group: "form",
     meaning:
-      "Structured editor for ops diagnosis test case sets (`platform:AutotestCaseSet`): a resizable case list beside one structured case form and a collapsible JSON pane kept in step with it. It binds the standard projection form protocol and registers with `instance.forms`, so drafts, back-navigation and unsaved-edit handling behave as an official form does.",
+      "Structured editor for quality diagnosis test case sets (`platform:AutotestCaseSet`): a resizable case list beside one structured case form and a collapsible JSON pane kept in step with it. It binds the standard projection form protocol and registers with `instance.forms`, so drafts, back-navigation and unsaved-edit handling behave as an official form does.",
     effects: "Reads the test case set form and saves through the projection's declared save operation.",
     bindsElement: ["PlatformObjectType:platform:AutotestCaseSet"],
     data: {
@@ -482,13 +483,13 @@ const components: readonly ComponentMetadata[] = [
     role: "control",
     group: "action",
     meaning:
-      "Runs one declared platform operation or customer business Action on an object, on a checked list, or with no target; use for writes and batch actions.\n\n- It shows and runs the operation as its owner admits it now, never a copy of what the page knew when the panel was written. Set `iconOnly` with an `icon` to show a compact action. Its surface label supplies the hover title and accessible name. When the owner marks the operation unavailable and `hideWhenUnavailable` is false, the button stays disabled and shows the owner's reason in a hover/focus tooltip.\n- When the owner declares editable inputs, a click collects and validates them in a parameter dialog first; an operation without editable parameters runs straight away.\n- The outcome is reported where the reader is looking: one message for a single write, item by item beside a batch, and a refusal or failure beside the button. A read that answers with a top-level message is said in the owner's words too.\n- What a write removed is let go of by the panel: a selection holding it is cleared and a checked list drops it.",
+      "Runs one declared platform operation or customer business Action on an object, on a checked list, or with no target; use for writes and batch actions.\n\n- It shows and runs the operation as its owner admits it now, never a copy of what the page knew when the panel was written. Set `iconOnly` with an `icon` to show a compact action. Its surface label supplies the hover title and accessible name. When the owner marks the operation unavailable and `hideWhenUnavailable` is false, the button stays disabled and shows the owner's reason in a hover/focus tooltip.\n- When the owner declares editable inputs, a click collects and validates them in a parameter dialog first; an operation without editable parameters runs straight away. `initialValues` fills that dialog with values the reader may change (such as a question taken from the record on the page), while `parameters` are fixed and skip the dialog once every required input is given.\n- The outcome is reported where the reader is looking: one message for a single write, item by item beside a batch, and a refusal or failure beside the button. A read that answers with a top-level message is said in the owner's words too.\n- What a write removed is let go of by the panel: a selection holding it is cleared and a checked list drops it.",
     effects: "Runs the named operation as the reader, as its owner admits it now.",
     bindsElement: ["PlatformOperation:*", "Action:*"],
     // The button reads no datum: its operation is the projection's, described by its owner as admitted now.
     data: {},
     configProps: [
-      "operation", "type", "plain", "text", "showBatchCount", "icon", "iconOnly", "parameters", "label", "labelKey", "size",
+      "operation", "type", "plain", "text", "showBatchCount", "icon", "iconOnly", "parameters", "initialValues", "label", "labelKey", "size",
       "disabled", "hideWhenUnavailable", "showResult", "notifySuccess",
     ],
     parts: [
@@ -1180,12 +1181,31 @@ const components: readonly ComponentMetadata[] = [
     data: {
       record: { results: ["panelRecord"], required: true },
       orgShares: { results: ["panelRecordList"], required: false },
-      apiPermissions: { results: ["panelRecordList"], required: false },
+      managementGroups: { results: ["panelRecordList"], required: false },
       subjectData: { results: ["panelRecordList"], required: false },
       managedData: { results: ["panelRecordList"], required: false },
       effectiveData: { results: ["panelRecordList"], required: false },
     },
     configProps: ["defaultDataTab"],
+  }),
+  defineComponentMeta({
+    componentId: "ObjectPermissions",
+    module: "@ontomato/sdk/base",
+    exportName: "ObjectPermissions",
+    role: "control",
+    group: "detail",
+    meaning:
+      "Unified Permissions tab shared by every governable object detail panel. Renders domain-wide access, author/built-in rows, policy grants with role/user impact and entry provenance, and an Add-to-Policy dialog backed directly by the authorization owner.",
+    effects:
+      "Reads the bound `detail` datum (`objectPermissions`) as the reader and dispatches permission changes through the bound `change` operation (`permissionPolicies.changeObjectPermission`).",
+    bindsElement: ["PlatformObjectType:*"],
+    data: {
+      detail: { results: ["platform:PermissionPolicy/ObjectPermissions"], required: true },
+    },
+    readOnlyOutputs: {
+      status: { kind: "scalar", type: "string" },
+    },
+    configProps: ["policyDetailPath", "changeOperation"],
   }),
   defineComponentMeta({
     componentId: "ProductAssetGraph",

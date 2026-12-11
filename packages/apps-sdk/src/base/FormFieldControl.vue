@@ -11,7 +11,7 @@ import {
   panelFormObjectActiveVariant,
   type PanelFormField,
 } from "@ontomato/contracts/panel-projection";
-import { admitsNull, cloneJsonValue, schemaMaxLength, valueAt } from "../panel/form-values";
+import { admitsNull, cloneJsonValue, schemaMaxLength, valueAt } from "@ontomato/panel-runtime/core/form-values";
 import { agentAvatar, avatarIconOptions, darkAvatarColorOptions, lightAvatarColorOptions, storedAgentAvatar } from "@ontomato/agent-shell-ui/avatar";
 import { useDarkMode } from "@ontomato/foundation-ui/theme";
 import { useFormControls } from "./form-controls";
@@ -24,8 +24,9 @@ import FormRowField from "./FormRowField.vue";
 import FormSelectChoices from "./FormSelectChoices.vue";
 import FormChoiceMatrix from "./FormChoiceMatrix.vue";
 import FormTextVariables from "./FormTextVariables.vue";
-import { ApplicationIconPicker, appIcon } from "@ontomato/platform-shell";
-import { ScheduleFrequency, frequencyDraft, frequencyOf, type FrequencyDraft } from "@ontomato/platform-schedules/frequency-control";
+import { ApplicationIconPicker, appIcon } from "@ontomato/foundation-ui/icons";
+import ScheduleFrequency from "./ScheduleFrequency.vue";
+import { frequencyDraft, frequencyOf, type FrequencyDraft } from "@ontomato/contracts/platform-schedule-frequency";
 import type { PlatformTaskFrequency } from "@ontomato/contracts/platform-schedules";
 
 /**

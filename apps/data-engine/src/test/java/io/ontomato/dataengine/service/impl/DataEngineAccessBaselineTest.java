@@ -26,6 +26,7 @@ import io.ontomato.dataengine.controller.QueryGrantFilter;
 import io.ontomato.dataengine.core.db.jdbc.JdbcConfig;
 import io.ontomato.dataengine.core.utils.AuthCrypto;
 import io.ontomato.dataengine.openapi.OntologyQueryOpenApi;
+import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
 import io.ontomato.dataengine.service.sys.impl.SuperAdminSeedImpl;
 import io.ontomato.dataengine.service.identity.ScheduleIdentity;
 import io.ontomato.dataengine.service.sys.impl.MemberAssignmentAuthority;
@@ -68,7 +69,6 @@ import java.util.Set;
 import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.AbstractBeanDefinition;
-import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Primary;
@@ -97,12 +97,12 @@ class DataEngineAccessBaselineTest {
     private static final Set<String> SERVICE_CONTROLLERS = Set.of(
             "EntryDependencyController",
             "KnowledgeSubmissionController", "MetricSettlementController", "ProductSourceFunctionController",
-            "PublishedAgentPresetsController", "WorkbenchPanelReadsController");
+            "WorkbenchPanelReadsController");
     private static final Map<String, Set<String>> SERVICE_METHODS = Map.of(
             "AgentExecutionController", Set.of("validate", "prepare", "resolve"),
             "ApplicationController", Set.of("panelUsesByPanel", "declare"),
-            "AuthorizationPolicyGovernanceController", Set.of("entryRoots", "grantEntries", "revokeEntries",
-                    "listPending", "resolvePending", "inspectAccess", "graphFacts"),
+            "AuthorizationPolicyGovernanceController", Set.of("entryRoots", "grantEntries",
+                    "inspectAccess", "graphFacts"),
             "AgentChannelController", Set.of("sessionActor", "restore", "list", "prepare", "settle", "cancel", "read"),
             "KnowledgeGovernanceController", Set.of("register", "closePlatform"),
             "OntologyGenerationController", Set.of("authoring", "closeAuthoring"),
@@ -157,6 +157,15 @@ class DataEngineAccessBaselineTest {
     }
 
     @Test
+    void theProductRegistersBothBusinessKnowledgeApprovalReads() {
+        application.run(context -> {
+            assertNull(context.getStartupFailure());
+            var registry = Set.of(context.getBeanNamesForType(WorkbenchPanelRead.class, true, false));
+            assertTrue(registry.containsAll(Set.of("businessKnowledgePanelApprovalStatuses", "businessKnowledgePanelApprovalRefusals")));
+        });
+    }
+
+    @Test
     void registeredEndpointsKeepTheirAccessRequirements() throws Exception {
         URL[] roots = {DEFAULTS.toUri().toURL()};
         try (var loader = new URLClassLoader(roots, getClass().getClassLoader())) {
@@ -177,7 +186,6 @@ class DataEngineAccessBaselineTest {
                     SaManager.setSaTokenDao(new SaTokenDaoDefaultImpl());
                     SaManager.setSaTokenContext(new SaTokenContextForSpringInJakartaServlet());
                     StpUtil.setStpLogic(new StpLogic("login"));
-                    context.getBean("saCustomRegister", CommandLineRunner.class).run();
                     var filter = context.getBean(SaServletFilter.class);
                     var publicQueryPaths = OntologyQueryOpenApi.dataEnginePaths();
                     for (var entry : methods.getHandlerMethods().entrySet()) {
@@ -313,9 +321,17 @@ class DataEngineAccessBaselineTest {
         if ("InternalDomainController".equals(controller)) {
             return "service-token-or-praxis-service-token";
         }
+        if ("GovernedProductStorageController".equals(controller)) {
+            return switch (method) {
+                case "upsert", "batchUpsert", "delete" -> "service-token-and-conditional-user";
+                case "productGraph" -> "service-token-and-user";
+                default -> "service-token";
+            };
+        }
         if ("ObjectAuthorizationController".equals(controller) || "WorkbenchManagementController".equals(controller)
                 || ("ApplicationController".equals(controller)
-                    && Set.of("registeredEntry", "prepareSourcePublication", "publishValidatedSource", "candidateEntryResolution").contains(method))
+                    && Set.of("registeredEntry", "prepareSourcePublication", "publishValidatedSource", "candidateEntryResolution",
+                        "preparePanelOperation", "commitPanelOperation").contains(method))
                 || ("AuthorizationPolicyGovernanceController".equals(controller)
                     && SERVICE_METHODS.get(controller).contains(method))) {
             return "service-token-and-user";

@@ -23,12 +23,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 import io.ontomato.dataengine.bean.workflow.GrantScope;
 import io.ontomato.dataengine.service.authorization.PolicyTypes;
-import io.ontomato.dataengine.service.authorization.AuthorizationTypes.AgentPolicyGrant;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes.NamedObjectGrant;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectGrant;
-import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectGrantView;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectTarget;
-import io.ontomato.dataengine.service.authorization.AuthorizationTypes.PendingGrant;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.PolicyKind;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.PolicyRef;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
@@ -83,11 +81,127 @@ public class JdbcAuthorizationStore {
     }
 
     public List<ObjectGrant> objectGrants(ObjectTarget target, Verb verb, Set<String> policyIds) {
-        if (policyIds.isEmpty()) return List.of();
+        return objectGrantsForVerbs(target, Set.of(verb), policyIds);
+    }
+
+    public List<ObjectGrant> objectGrantsForVerbs(ObjectTarget target, Set<Verb> verbs, Set<String> policyIds) {
+        if (policyIds.isEmpty() || verbs.isEmpty()) return List.of();
+        String key = verbs.contains(Verb.CREATE) && verbs.size() == 1 ? "" : targetKey(target, verbs.iterator().next());
         return jdbc.query("SELECT g.* " + SUBJECT_OBJECT_GRANTS + " AND g.target_key = :target",
                 withObjectType(Map.of("domain", target.domainId(), "kind", target.kind().name(),
-                        "target", targetKey(target, verb), "verbs", List.of(verb.name()), "policies", policyIds)),
+                        "target", key, "verbs", verbs.stream().map(Verb::name).toList(), "policies", policyIds)),
                 (rs, row) -> readGrant(rs));
+    }
+
+    public List<NamedObjectGrant> namedObjectGrants(ObjectTarget target) {
+        String reservedPolicyId = domainPolicy(target.domainId()).policyId();
+        return jdbc.query("""
+                SELECT g.policy_id, p.post_name, g.domain_id, g.target_kind, g.target_key, g.verb, g.scope
+                FROM object_policy_grant g
+                JOIN sys_post p ON p.id = g.policy_id AND p.domain_id = g.domain_id AND p.post_type = :objectType
+                WHERE g.domain_id = :domain AND g.target_kind = :kind AND g.target_key = :target AND g.verb <> 'CREATE'
+                ORDER BY p.post_name, g.policy_id, g.verb
+                """, withObjectType(Map.of("domain", target.domainId(), "kind", target.kind().name(), "target", target.id())),
+                (rs, row) -> {
+                    String policyId = rs.getString("policy_id");
+                    return new NamedObjectGrant(
+                            policyId,
+                            DomainMemberPolicy.displayName(policyId.equals(reservedPolicyId), rs.getString("post_name")),
+                            new ObjectTarget(rs.getString("domain_id"), Kind.valueOf(rs.getString("target_kind")),
+                                    rs.getString("target_key")),
+                            Verb.valueOf(rs.getString("verb")),
+                            JSON.parseObject(rs.getString("scope"), GrantScope.class));
+                });
+    }
+
+    public List<ObjectGrant> objectGrantsForTargets(String domainId, Kind kind, Set<String> targetIds, Set<String> policyIds) {
+        if (targetIds.isEmpty() || policyIds.isEmpty()) return List.of();
+        return jdbc.query("""
+                SELECT g.* FROM object_policy_grant g
+                JOIN sys_post p ON p.id = g.policy_id AND p.domain_id = g.domain_id AND p.post_type = :objectType
+                WHERE g.domain_id = :domain AND g.target_kind = :kind AND g.target_key IN (:targets)
+                  AND g.policy_id IN (:policies) AND g.verb <> 'CREATE'
+                """ + GRANT_ORDER,
+                withObjectType(Map.of("domain", domainId, "kind", kind.name(),
+                        "targets", targetIds, "policies", policyIds)),
+                (rs, row) -> readGrant(rs));
+    }
+
+    public Map<String, String> domainObjectPolicyNames(String domainId) {
+        String reservedPolicyId = domainPolicy(domainId).policyId();
+        Map<String, String> names = new HashMap<>();
+        jdbc.query("SELECT id, post_name FROM sys_post WHERE domain_id = :domain AND post_type = :objectType",
+                withObjectType(Map.of("domain", domainId)), rs -> {
+                    String id = rs.getString("id");
+                    names.put(id, DomainMemberPolicy.displayName(id.equals(reservedPolicyId), rs.getString("post_name")));
+                });
+        return Map.copyOf(names);
+    }
+
+    public Map<String, String> domainRoleNames(String domainId) {
+        Map<String, String> names = new HashMap<>();
+        jdbc.query("SELECT id, role_name, role_type FROM sys_role WHERE domain_id = :domain",
+                Map.of("domain", domainId), rs -> {
+                    boolean reserved = DomainMemberPolicy.isReservedRoleType(rs.getObject("role_type", Integer.class));
+                    names.put(rs.getString("id"), DomainMemberPolicy.displayName(reserved, rs.getString("role_name")));
+                });
+        return Map.copyOf(names);
+    }
+
+    public record RoleName(String id, String name) {}
+
+    public Map<String, List<RoleName>> policyRoles(String domainId, Set<String> policyIds) {
+        if (policyIds == null || policyIds.isEmpty()) return Map.of();
+        Map<String, List<RoleName>> byPolicy = new HashMap<>();
+        jdbc.query("""
+                SELECT DISTINCT p.id AS policy_id, r.id AS role_id, r.role_name, r.role_type
+                FROM sys_role r
+                JOIN sys_role_post_rlt rp ON rp.role_id = r.id
+                JOIN sys_post p ON p.id = rp.post_id AND p.domain_id = r.domain_id
+                WHERE r.domain_id = :domain AND p.id IN (:policies)
+                ORDER BY r.role_name, r.id
+                """, Map.of("domain", domainId, "policies", policyIds), rs -> {
+            boolean reserved = DomainMemberPolicy.isReservedRoleType(rs.getObject("role_type", Integer.class));
+            byPolicy.computeIfAbsent(rs.getString("policy_id"), ignored -> new java.util.ArrayList<>())
+                    .add(new RoleName(rs.getString("role_id"), DomainMemberPolicy.displayName(reserved, rs.getString("role_name"))));
+        });
+        return byPolicy;
+    }
+
+    public Map<String, Set<String>> directRoleUserIds(String domainId, Set<String> roleIds) {
+        if (roleIds == null || roleIds.isEmpty()) return Map.of();
+        Map<String, Set<String>> byRole = new HashMap<>();
+        jdbc.query("""
+                SELECT rlt.role_id, u.id AS user_id
+                FROM sys_role_user_rlt rlt
+                JOIN sys_role r ON r.id = rlt.role_id AND r.domain_id = :domain
+                JOIN sys_domain_membership m ON m.domain_id = :domain AND m.user_id = rlt.user_id
+                JOIN sys_user u ON u.id = m.user_id AND u.active = 1
+                WHERE rlt.role_id IN (:roles)
+                """, Map.of("domain", domainId, "roles", roleIds), rs -> {
+            byRole.computeIfAbsent(rs.getString("role_id"), ignored -> new LinkedHashSet<>())
+                    .add(rs.getString("user_id"));
+        });
+        return byRole;
+    }
+
+    private static final String ACTIVE_DOMAIN_MEMBERS = """
+            FROM sys_domain_membership m
+            JOIN sys_user u ON u.id = m.user_id
+            WHERE m.domain_id = :domain AND u.active = 1
+            """;
+
+    public Set<String> activeDomainMemberIds(String domainId) {
+        return new LinkedHashSet<>(jdbc.queryForList(
+                "SELECT DISTINCT u.id " + ACTIVE_DOMAIN_MEMBERS,
+                Map.of("domain", domainId), String.class));
+    }
+
+    public int activeDomainMemberCount(String domainId) {
+        Integer count = jdbc.queryForObject(
+                "SELECT COUNT(DISTINCT u.id) " + ACTIVE_DOMAIN_MEMBERS,
+                Map.of("domain", domainId), Integer.class);
+        return count == null ? 0 : count;
     }
 
     public Map<Verb, Set<String>> objectKeysByVerb(String domainId, Kind kind, Set<Verb> verbs, Set<String> policyIds) {
@@ -111,6 +225,21 @@ public class JdbcAuthorizationStore {
                 WHERE g.domain_id = :domain AND g.policy_id = :policy
                 ORDER BY g.target_kind, g.target_key, g.verb, g.scope::text
                 """, withObjectType(Map.of("domain", domainId, "policy", policyId)), (rs, row) -> readGrant(rs));
+    }
+
+    public Map<String, List<ObjectGrant>> policyObjectGrants(String domainId, Set<String> policyIds) {
+        if (policyIds == null || policyIds.isEmpty()) return Map.of();
+        Map<String, List<ObjectGrant>> byPolicy = new HashMap<>();
+        jdbc.query("""
+                SELECT g.* FROM object_policy_grant g
+                JOIN sys_post p ON p.id = g.policy_id AND p.domain_id = g.domain_id AND p.post_type = :objectType
+                WHERE g.domain_id = :domain AND g.policy_id IN (:policies)
+                ORDER BY g.policy_id, g.target_kind, g.target_key, g.verb, g.scope::text
+                """, withObjectType(Map.of("domain", domainId, "policies", policyIds)), rs -> {
+            var grant = readGrant(rs);
+            byPolicy.computeIfAbsent(grant.policyId(), ignored -> new java.util.ArrayList<>()).add(grant);
+        });
+        return byPolicy;
     }
 
     public List<ObjectGrant> domainObjectGrants(String domainId) {
@@ -164,10 +293,15 @@ public class JdbcAuthorizationStore {
     }
 
     public Set<String> policyUseKeys(String domainId, String policyId, Kind kind, Set<String> targetIds) {
-        if (targetIds.isEmpty()) return Set.of();
+        if (targetIds.isEmpty() || !ObjectPermissionVocabulary.supportsDomainWide(kind)) return Set.of();
+        var verbs = kind == Kind.ACTION
+                ? Set.of(Verb.EXECUTE.name())
+                : ObjectPermissionVocabulary.satisfyingStoredVerbs(kind, Verb.USE).stream()
+                        .map(Verb::name).collect(Collectors.toSet());
+        if (verbs.isEmpty()) return Set.of();
         return Set.copyOf(jdbc.queryForList("SELECT DISTINCT g.target_key " + SUBJECT_OBJECT_GRANTS + " AND g.target_key IN (:targets)",
                 withObjectType(Map.of("domain", domainId, "policies", Set.of(policyId), "kind", kind.name(),
-                        "verbs", Set.of(Verb.USE.name()), "targets", targetIds)), String.class));
+                        "verbs", verbs, "targets", targetIds)), String.class));
     }
 
     public List<PolicyRef> domainRolePolicies(String domainId) {
@@ -175,59 +309,39 @@ public class JdbcAuthorizationStore {
                 Map.of("domain", domainId, "management", MANAGEMENT_POST, "object", OBJECT_POST), POLICY_REF);
     }
 
-    public Map<String, Set<String>> domainManagementOperations(String domainId) {
-        var byPolicy = new HashMap<String, Set<String>>();
+    public Map<String, Map<String, ManagementOperations.Access>> domainManagementGroups(String domainId) {
+        var byPolicy = new HashMap<String, Map<String, ManagementOperations.Access>>();
         jdbc.query("""
-                SELECT g.policy_id, g.operation_id FROM management_policy_operation g
+                SELECT g.policy_id, g.group_id, g.access FROM management_policy_group g
                 JOIN sys_post p ON p.id = g.policy_id AND p.domain_id = g.domain_id AND p.post_type = :managementType
                 WHERE g.domain_id = :domain
+                ORDER BY g.policy_id, g.group_id
                 """, Map.of("domain", domainId, "managementType", MANAGEMENT_POST), row -> {
-            byPolicy.computeIfAbsent(row.getString("policy_id"), ignored -> new java.util.LinkedHashSet<>())
-                    .add(row.getString("operation_id"));
+            byPolicy.computeIfAbsent(row.getString("policy_id"), ignored -> new java.util.LinkedHashMap<>())
+                    .put(row.getString("group_id"), ManagementOperations.Access.parse(row.getString("access")));
         });
         return byPolicy;
     }
 
-    public Set<String> managementOperations(String domainId, Set<String> policyIds) {
-        if (policyIds.isEmpty()) return Set.of();
-        return Set.copyOf(jdbc.queryForList("""
-                SELECT DISTINCT g.operation_id FROM management_policy_operation g
+    public Map<String, ManagementOperations.Access> managementGroups(String domainId, Set<String> policyIds) {
+        if (policyIds.isEmpty()) return Map.of();
+        var byGroup = new java.util.LinkedHashMap<String, ManagementOperations.Access>();
+        jdbc.query("""
+                SELECT g.group_id, g.access FROM management_policy_group g
                 JOIN sys_post p ON p.id = g.policy_id AND p.domain_id = g.domain_id AND p.post_type = :managementType
                 WHERE g.domain_id = :domain AND g.policy_id IN (:policies)
-                """, Map.of("domain", domainId, "policies", policyIds, "managementType", MANAGEMENT_POST), String.class));
-    }
-
-    public Set<String> entryPolicies(ObjectTarget entry) {
-        return Set.copyOf(jdbc.queryForList("""
-                SELECT g.policy_id FROM object_policy_grant g
-                JOIN sys_post p ON p.id = g.policy_id AND p.domain_id = g.domain_id AND p.post_type = :objectType
-                WHERE g.domain_id = :domain AND g.target_kind = 'ENTRY' AND g.target_key = :entry AND g.verb = 'ENTER'
-                """, withObjectType(Map.of("domain", entry.domainId(), "entry", entryKey(entry, entry.domainId()))),
-                String.class));
-    }
-
-    public void withdrawEntryOpening(ObjectTarget entry, String policyId, String source) {
-        jdbc.update("""
-                DELETE FROM pending_policy_grant
-                WHERE domain_id = :domain AND policy_id = :policy AND source = :source
-                    AND entry_key = :entry AND target_kind = 'ENTRY' AND target_key = :entry AND verb = 'ENTER'
-                """, Map.of("domain", entry.domainId(), "policy", policyId, "source", source,
-                "entry", entryKey(entry, entry.domainId())));
+                ORDER BY g.group_id
+                """, Map.of("domain", domainId, "policies", policyIds, "managementType", MANAGEMENT_POST), row -> {
+            byGroup.merge(
+                    row.getString("group_id"),
+                    ManagementOperations.Access.parse(row.getString("access")),
+                    ManagementOperations.Access::max);
+        });
+        return Map.copyOf(byGroup);
     }
 
     public void retireEntries(String domainId, Set<String> targetKeys) {
         var params = Map.of("domain", domainId, "entries", targetKeys);
-        // Serialize with dependency proposals that take a key-share lock on an entry grant.
-        jdbc.queryForList("""
-                SELECT target_key FROM object_policy_grant
-                WHERE domain_id = :domain AND target_kind = 'ENTRY' AND target_key IN (:entries) AND verb = 'ENTER'
-                FOR UPDATE
-                """, params, String.class);
-        jdbc.update("""
-                DELETE FROM pending_policy_grant WHERE domain_id = :domain AND (
-                    entry_key IN (:entries) OR (target_kind = 'ENTRY' AND target_key IN (:entries) AND verb = 'ENTER')
-                )
-                """, params);
         jdbc.update("""
                 DELETE FROM object_policy_grant
                 WHERE domain_id = :domain AND target_kind = 'ENTRY' AND target_key IN (:entries) AND verb = 'ENTER'
@@ -257,36 +371,66 @@ public class JdbcAuthorizationStore {
                 .toList();
     }
 
-    public List<AgentPolicyGrant> agentPolicyGrants(ObjectTarget target) {
-        return jdbc.query("""
-                SELECT DISTINCT ON (p.id) p.id, p.post_name, g.verb
-                FROM object_policy_grant g
-                JOIN sys_post p ON p.id = g.policy_id AND p.domain_id = g.domain_id AND p.post_type = :objectType
-                WHERE g.domain_id = :domain AND g.target_kind = 'AGENT' AND g.target_key = :target
-                    AND g.verb IN ('USE', 'VIEW', 'EDIT')
-                ORDER BY p.id, CASE g.verb WHEN 'EDIT' THEN 1 WHEN 'VIEW' THEN 2 ELSE 3 END
-                """, withObjectType(Map.of("domain", target.domainId(), "target", target.id())),
-                (rs, row) -> new AgentPolicyGrant(rs.getString("id"), rs.getString("post_name"),
-                        Verb.valueOf(rs.getString("verb"))));
+    private void lockObjectPolicy(String domainId, String policyId) {
+        SystemUtils.assertParamNotEmpty(domainId, "domainId");
+        SystemUtils.assertParamNotEmpty(policyId, "policyId");
+        if (jdbc.queryForList("""
+                SELECT id FROM sys_post WHERE domain_id = :domain AND id = :policy AND post_type = :objectType FOR UPDATE
+                """, withObjectType(Map.of("domain", domainId, "policy", policyId)), String.class).isEmpty()) {
+            throw invalidPolicy(policyId);
+        }
     }
 
     @Transactional
-    public void replaceAgentLevel(String policyId, ObjectTarget target, Verb level) {
+    public void replaceObjectLevel(String policyId, ObjectTarget target, Verb level) {
         var domainId = target.domainId();
-        Map<String, Object> params = Map.of("domain", domainId, "policy", policyId, "target", target.id());
-        // Serialize replacements even when this policy has no existing rows for the agent.
-        if (jdbc.queryForList("""
-                SELECT id FROM sys_post WHERE domain_id = :domain AND id = :policy AND post_type = :objectType FOR UPDATE
-                """, withObjectType(params), String.class).isEmpty()) throw invalidPolicy(policyId);
+        lockObjectPolicy(domainId, policyId);
         requireGrantableVerb(domainId, policyId, level);
+        Map<String, Object> params = Map.of("domain", domainId, "policy", policyId,
+                "kind", target.kind().name(), "target", target.id());
         jdbc.update("""
                 DELETE FROM object_policy_grant WHERE domain_id = :domain AND policy_id = :policy
-                    AND target_kind = 'AGENT' AND target_key = :target AND verb IN ('USE', 'VIEW', 'EDIT')
+                    AND target_kind = :kind AND target_key = :target AND verb <> 'CREATE'
                 """, params);
-        if (level == null) return;
-        insertObjectGrant(new ObjectGrant(policyId, target, Verb.USE, null));
-        if (level == Verb.VIEW || level == Verb.EDIT) insertObjectGrant(new ObjectGrant(policyId, target, Verb.VIEW, null));
-        if (level == Verb.EDIT) insertObjectGrant(new ObjectGrant(policyId, target, Verb.EDIT, null));
+        if (level != null) {
+            insertObjectGrant(new ObjectGrant(policyId, target, level, null));
+        }
+    }
+
+    @Transactional
+    public void replaceActionEdit(String policyId, ObjectTarget target, boolean edit) {
+        var domainId = target.domainId();
+        lockObjectPolicy(domainId, policyId);
+        if (edit) requireGrantableVerb(domainId, policyId, Verb.EDIT);
+        jdbc.update("""
+                DELETE FROM object_policy_grant WHERE domain_id = :domain AND policy_id = :policy
+                    AND target_kind = :kind AND target_key = :target AND verb = 'EDIT'
+                """, Map.of("domain", domainId, "policy", policyId, "kind", Kind.ACTION.name(), "target", target.id()));
+        if (edit) insertObjectGrant(new ObjectGrant(policyId, target, Verb.EDIT, null));
+    }
+
+    @Transactional
+    public void replaceActionExecute(String policyId, ObjectTarget target, List<GrantScope> scopes) {
+        var domainId = target.domainId();
+        lockObjectPolicy(domainId, policyId);
+        if (!scopes.isEmpty()) requireGrantableVerb(domainId, policyId, Verb.EXECUTE);
+        jdbc.update("""
+                DELETE FROM object_policy_grant WHERE domain_id = :domain AND policy_id = :policy
+                    AND target_kind = :kind AND target_key = :target AND verb = 'EXECUTE'
+                """, Map.of("domain", domainId, "policy", policyId, "kind", Kind.ACTION.name(), "target", target.id()));
+        for (var scope : new LinkedHashSet<>(scopes)) {
+            insertObjectGrant(new ObjectGrant(policyId, target, Verb.EXECUTE, scope));
+        }
+    }
+
+    @Transactional
+    public void removeActionPolicyGrants(String policyId, ObjectTarget target) {
+        var domainId = target.domainId();
+        lockObjectPolicy(domainId, policyId);
+        jdbc.update("""
+                DELETE FROM object_policy_grant WHERE domain_id = :domain AND policy_id = :policy
+                    AND target_kind = :kind AND target_key = :target AND verb <> 'CREATE'
+                """, Map.of("domain", domainId, "policy", policyId, "kind", Kind.ACTION.name(), "target", target.id()));
     }
 
     public Set<String> policyRoleIds(String domainId, String policyId) {
@@ -308,17 +452,9 @@ public class JdbcAuthorizationStore {
                 """, domainId, policyIds);
     }
 
-    public Map<String, Long> countManagementOperationsByPolicy(String domainId, Set<String> policyIds) {
+    public Map<String, Long> countManagementGroupsByPolicy(String domainId, Set<String> policyIds) {
         return countByPolicy("""
-                SELECT policy_id, COUNT(*) AS cnt FROM management_policy_operation
-                WHERE domain_id = :domain AND policy_id IN (:policies)
-                GROUP BY policy_id
-                """, domainId, policyIds);
-    }
-
-    public Map<String, Long> countPendingGrantsByPolicy(String domainId, Set<String> policyIds) {
-        return countByPolicy("""
-                SELECT policy_id, COUNT(*) AS cnt FROM pending_policy_grant
+                SELECT policy_id, COUNT(*) AS cnt FROM management_policy_group
                 WHERE domain_id = :domain AND policy_id IN (:policies)
                 GROUP BY policy_id
                 """, domainId, policyIds);
@@ -333,8 +469,37 @@ public class JdbcAuthorizationStore {
         return Map.copyOf(counts);
     }
 
+    @Transactional
     public void grantObject(ObjectGrant grant) {
-        validateObjectPolicyGrant(grant);
+        var target = grant.target();
+        lockObjectPolicy(target.domainId(), grant.policyId());
+        requireGrantableVerb(target.domainId(), grant.policyId(), grant.verb());
+        if (grant.verb() != Verb.CREATE && ObjectPermissionVocabulary.isLadderKind(target.kind())) {
+            var existing = jdbc.queryForList("""
+                    SELECT verb FROM object_policy_grant
+                    WHERE domain_id = :domain AND policy_id = :policy
+                      AND target_kind = :kind AND target_key = :target AND verb <> 'CREATE'
+                    """, Map.of("domain", target.domainId(), "policy", grant.policyId(),
+                    "kind", target.kind().name(), "target", target.id()), String.class);
+            var existingVerbs = existing.stream().map(Verb::valueOf).collect(Collectors.toSet());
+            var highest = ObjectPermissionVocabulary.highestLevel(target.kind(), existingVerbs);
+            if (highest != null && ObjectPermissionVocabulary.isHigherOrEqual(target.kind(), highest, grant.verb())) {
+                if (existingVerbs.size() == 1) return;
+                jdbc.update("""
+                        DELETE FROM object_policy_grant WHERE domain_id = :domain AND policy_id = :policy
+                            AND target_kind = :kind AND target_key = :target AND verb <> 'CREATE' AND verb <> :keep
+                        """, Map.of("domain", target.domainId(), "policy", grant.policyId(),
+                        "kind", target.kind().name(), "target", target.id(), "keep", highest.name()));
+                return;
+            }
+            if (!existingVerbs.isEmpty()) {
+                jdbc.update("""
+                        DELETE FROM object_policy_grant WHERE domain_id = :domain AND policy_id = :policy
+                            AND target_kind = :kind AND target_key = :target AND verb <> 'CREATE'
+                        """, Map.of("domain", target.domainId(), "policy", grant.policyId(),
+                        "kind", target.kind().name(), "target", target.id()));
+            }
+        }
         insertObjectGrant(grant);
     }
 
@@ -367,24 +532,6 @@ public class JdbcAuthorizationStore {
                 DELETE FROM object_policy_grant WHERE domain_id = :domain AND policy_id = :policy
                     AND target_kind = :kind AND target_key = :target AND verb = :verb AND scope = CAST(:scope AS jsonb)
                 """, params);
-        if (grant.target().kind() == Kind.ENTRY && grant.verb() == Verb.ENTER) {
-            jdbc.update("""
-                    DELETE FROM pending_policy_grant
-                    WHERE domain_id = :domain AND policy_id = :policy AND entry_key = :target
-                    """, params);
-        }
-    }
-
-    public List<ObjectGrantView> objectGrantViews(ObjectTarget target) {
-        return jdbc.query("""
-                SELECT g.policy_id,p.post_name,g.verb FROM object_policy_grant g
-                JOIN sys_post p ON p.id=g.policy_id AND p.domain_id=g.domain_id AND p.post_type=:objectType
-                WHERE g.domain_id=:domain AND g.target_kind=:kind AND g.target_key=:target
-                ORDER BY p.post_name,g.policy_id,g.verb
-                """, withObjectType(Map.of("domain", target.domainId(), "kind", target.kind().name(),
-                        "target", target.id())),
-                (rows, index) -> new ObjectGrantView(rows.getString("policy_id"), rows.getString("post_name"),
-                        Verb.valueOf(rows.getString("verb"))));
     }
 
     @Transactional
@@ -394,89 +541,24 @@ public class JdbcAuthorizationStore {
                 DELETE FROM object_policy_grant
                 WHERE domain_id=:domain AND target_kind=:kind AND target_key=:target
                 """, key);
-        jdbc.update("""
-                DELETE FROM pending_policy_grant
-                WHERE domain_id=:domain AND target_kind=:kind AND target_key=:target
-                """, key);
     }
 
-    public void grantManagement(String domainId, String policyId, String operationId) {
+    public void grantManagementGroup(String domainId, String policyId, String groupId, ManagementOperations.Access access) {
         requireManagementPolicy(domainId, policyId);
-        SystemUtils.assertParamNotEmpty(operationId, "operationId");
+        SystemUtils.assertParamNotEmpty(groupId, "groupId");
         jdbc.update("""
-                INSERT INTO management_policy_operation (domain_id, policy_id, operation_id)
-                VALUES (:domain, :policy, :operation)
-                ON CONFLICT DO NOTHING
-                """, Map.of("domain", domainId, "policy", policyId, "operation", operationId));
+                INSERT INTO management_policy_group (domain_id, policy_id, group_id, access)
+                VALUES (:domain, :policy, :group, :access)
+                ON CONFLICT (domain_id, policy_id, group_id) DO UPDATE SET access = EXCLUDED.access
+                """, Map.of("domain", domainId, "policy", policyId, "group", groupId, "access", access.name()));
     }
 
-    public void revokeManagement(String domainId, String policyId, String operationId) {
+    public void revokeManagementGroup(String domainId, String policyId, String groupId) {
         requireManagementPolicy(domainId, policyId);
         jdbc.update("""
-                DELETE FROM management_policy_operation
-                WHERE domain_id = :domain AND policy_id = :policy AND operation_id = :operation
-                """, Map.of("domain", domainId, "policy", policyId, "operation", operationId));
-    }
-
-    public List<PendingGrant> pendingGrants(String domainId, String policyId) {
-        return jdbc.query("""
-                SELECT * FROM pending_policy_grant
-                WHERE domain_id = :domain AND policy_id = :policy ORDER BY id
-                """, Map.of("domain", domainId, "policy", policyId), (rs, row) -> readPending(rs));
-    }
-
-    public PendingGrant pendingGrant(String domainId, String policyId, long id) {
-        requirePolicy(domainId, policyId, OBJECT_POST);
-        return jdbc.queryForObject("""
-                SELECT * FROM pending_policy_grant WHERE domain_id = :domain AND policy_id = :policy AND id = :id
-                """, Map.of("domain", domainId, "policy", policyId, "id", id), (rs, row) -> readPending(rs));
-    }
-
-    public void addPendingGrant(PendingGrant pending) {
-        ObjectGrant grant = pending.grant();
-        String domainId = grant.target().domainId();
-        requirePolicy(domainId, grant.policyId(), OBJECT_POST);
-        SystemUtils.assertParamNotEmpty(pending.source(), "source");
-        SystemUtils.assertParamNotEmpty(pending.changeKey(), "changeKey");
-        Map<String, Object> params = grantParams(grant, true);
-        params.put("source", pending.source());
-        params.put("change", pending.changeKey());
-        params.put("actor", pending.actorId());
-        params.put("entry", entryKey(pending.entry(), domainId));
-        jdbc.update("""
-                INSERT INTO pending_policy_grant
-                    (domain_id, policy_id, source, change_item_id, actor_id, entry_key, target_kind, target_key, verb, scope)
-                SELECT :domain, :policy, :source, :change, :actor, :entry, :kind, :target, :verb, CAST(:scope AS jsonb)
-                WHERE :entry = '' OR (:kind = 'ENTRY' AND :verb = 'ENTER') OR EXISTS (
-                    SELECT 1 FROM object_policy_grant
-                    WHERE domain_id = :domain AND policy_id = :policy AND target_kind = 'ENTRY'
-                        AND target_key = :entry AND verb = 'ENTER'
-                    FOR KEY SHARE
-                )
-                ON CONFLICT DO NOTHING
-                """, params);
-    }
-
-    public void closePendingGrants(ObjectTarget entry, ObjectTarget target, Verb verb, GrantScope scope) {
-        jdbc.update("""
-                DELETE FROM pending_policy_grant WHERE domain_id = :domain AND entry_key = :entry
-                    AND target_kind = :kind AND target_key = :target AND verb = :verb AND scope = CAST(:scope AS jsonb)
-                """, Map.of("domain", target.domainId(), "entry", entryKey(entry, target.domainId()),
-                "kind", target.kind().name(), "target", targetKey(target, verb), "verb", verb.name(),
-                "scope", scopeValue(target, verb, scope, true)));
-    }
-
-    @Transactional
-    public void resolvePendingGrant(String domainId, String policyId, long id, boolean confirm, GrantScope scope) {
-        requirePolicy(domainId, policyId, OBJECT_POST);
-        ObjectGrant grant = jdbc.queryForObject("""
-                DELETE FROM pending_policy_grant WHERE domain_id = :domain AND policy_id = :policy AND id = :id
-                RETURNING *
-                """, Map.of("domain", domainId, "policy", policyId, "id", id), (rs, row) -> readGrant(rs));
-        if (confirm) {
-            requireGrantableVerb(domainId, policyId, grant.verb());
-            insertObjectGrant(new ObjectGrant(policyId, grant.target(), grant.verb(), scope));
-        }
+                DELETE FROM management_policy_group
+                WHERE domain_id = :domain AND policy_id = :policy AND group_id = :group
+                """, Map.of("domain", domainId, "policy", policyId, "group", groupId));
     }
 
     public void removeObjectGrantForRestore(ObjectGrant grant) {
@@ -526,14 +608,10 @@ public class JdbcAuthorizationStore {
     }
 
     private static Map<String, Object> grantParams(ObjectGrant grant) {
-        return grantParams(grant, false);
-    }
-
-    private static Map<String, Object> grantParams(ObjectGrant grant, boolean candidate) {
         ObjectTarget target = grant.target();
         return new HashMap<>(Map.of("domain", target.domainId(), "policy", grant.policyId(),
                 "kind", target.kind().name(), "target", targetKey(target, grant.verb()), "verb", grant.verb().name(),
-                "scope", scopeValue(target, grant.verb(), grant.scope(), candidate)));
+                "scope", scopeValue(target, grant.verb(), grant.scope())));
     }
 
     private static String targetKey(ObjectTarget target, Verb verb) {
@@ -542,25 +620,11 @@ public class JdbcAuthorizationStore {
         return target.id();
     }
 
-    private static String entryKey(ObjectTarget entry, String domainId) {
-        if (entry == null) return "";
-        SystemUtils.assertTrue(entry.kind() == Kind.ENTRY && domainId.equals(entry.domainId()),
-                "Pending grant entry must belong to the target domain");
-        return targetKey(entry, Verb.ENTER);
-    }
-
-    private static String scopeValue(ObjectTarget target, Verb verb, GrantScope scope, boolean candidate) {
+    private static String scopeValue(ObjectTarget target, Verb verb, GrantScope scope) {
         boolean actionExecution = target.kind() == Kind.ACTION && verb == Verb.EXECUTE;
-        SystemUtils.assertTrue(actionExecution ? scope != null || candidate : scope == null,
+        SystemUtils.assertTrue(actionExecution ? scope != null : scope == null,
                 "Only action execution requires a scope");
         return JSON.toJSONString(scope);
-    }
-
-    private static PendingGrant readPending(ResultSet rs) throws SQLException {
-        var key = rs.getString("entry_key");
-        var entry = key.isEmpty() ? null : new ObjectTarget(rs.getString("domain_id"), Kind.ENTRY, key);
-        return new PendingGrant(rs.getLong("id"), rs.getString("source"), rs.getString("change_item_id"), rs.getString("actor_id"), entry,
-                readGrant(rs));
     }
 
     private static ObjectGrant readGrant(ResultSet rs) throws SQLException {

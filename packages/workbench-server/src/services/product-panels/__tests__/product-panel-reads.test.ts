@@ -1,3 +1,4 @@
+import { applicationOperationText } from "../application-operation-text";
 import {
   APPLICATION,
   APPLICATION_PANEL_USE,
@@ -15,7 +16,7 @@ import { en } from "../../../i18n/locales/en";
 const listCurrentProductsMock = vi.hoisted(() => vi.fn());
 const listProjectionFilterFacetsMock = vi.hoisted(() => vi.fn());
 const currentProductUsedByMock = vi.hoisted(() => vi.fn());
-const currentProductGrantsMock = vi.hoisted(() => vi.fn());
+const readObjectPermissionSummariesMock = vi.hoisted(() => vi.fn());
 const copyCurrentProductMock = vi.hoisted(() => vi.fn());
 const deleteCurrentProductMock = vi.hoisted(() => vi.fn());
 const readCurrentPanelMock = vi.hoisted(() => vi.fn());
@@ -24,6 +25,10 @@ const readCataloguePanelInRangesMock = vi.hoisted(() => vi.fn());
 const backendPostMock = vi.hoisted(() => vi.fn());
 
 import { ready, refusalsOf } from "./availability-fixture";
+vi.mock("../../product-governance/authorization", async original => ({
+  ...await original<typeof import("../../product-governance/authorization")>(),
+  readObjectPermissionSummaries: readObjectPermissionSummariesMock,
+}));
 vi.mock("../catalog", () => {
   const listCurrentProductRecords: typeof import("../catalog").listCurrentProductRecords = async (owner, viewer, kind) => {
     const records: Awaited<ReturnType<typeof listCurrentProductRecords>> = new Map();
@@ -49,11 +54,8 @@ vi.mock("../catalog", () => {
     readCataloguePanel: readCataloguePanelMock,
     readCataloguePanelInRanges: readCataloguePanelInRangesMock,
     currentProductUsedBy: currentProductUsedByMock,
-    currentProductGrants: currentProductGrantsMock,
     copyCurrentProduct: copyCurrentProductMock,
     deleteCurrentProduct: deleteCurrentProductMock,
-    changeCurrentProductGrant: vi.fn(),
-    changeCurrentProductDomainGrant: vi.fn(),
   };
 });
 
@@ -74,7 +76,7 @@ vi.mock("../../../utils/backend-client", async original => ({
 import { createProductPanelReadAdapter, createProductProjectionReadAdapter } from "../catalog-reads";
 
 
-const { productCatalogServerOperations } = await import("../catalog-operations");
+const { panelServerOperation } = await import("../server-operations");
 
 const owner = { domainId: "domain-1", userId: "user-1" };
 const viewer = {
@@ -135,13 +137,19 @@ beforeEach(() => {
   backendPostMock.mockResolvedValue({
     text: JSON.stringify({ options: [{ id: "user-1", name: "Alice Chen", kind: "member" }] }),
   });
-  currentProductGrantsMock.mockResolvedValue({
-    shared: true,
-    grants: [
-      { policyId: "owners", name: "Owners", verb: "EDIT" },
-      { policyId: "ops", name: "Operators", verb: "USE" },
-    ],
-  });
+  readObjectPermissionSummariesMock.mockImplementation(async (items: Array<{ kind: string; id: string; name?: string; fixedDistribution?: boolean }>) =>
+    items.map(item => ({
+      kind: item.kind,
+      kindLabel: item.kind === "PANEL" ? "Panel" : "Projection",
+      id: item.id,
+      name: item.name ?? item.id,
+      fixedDistribution: Boolean(item.fixedDistribution),
+      domainWide: item.fixedDistribution
+        ? { supported: true, enabled: true, fixedDistribution: true, level: "USE", levelLabel: "Platform built-in", statusLabel: "Yes" }
+        : { supported: true, enabled: item.id === "orders-panel", fixedDistribution: false, level: item.id === "orders-panel" ? "USE" : null, levelLabel: item.id === "orders-panel" ? "Use" : null, statusLabel: item.id === "orders-panel" ? "Yes" : "No" },
+      myPermission: { hasAccess: true, level: item.id === "orders-panel" ? "EDIT" : "USE", levelLabel: item.id === "orders-panel" ? "Edit" : "Use" },
+    })),
+  );
   currentProductUsedByMock.mockResolvedValue({
     applicationEntries: [
       { applicationId: "app-orders", applicationName: "Orders App", entryId: "entry-1", path: "/applications/app-orders/list" },
@@ -217,24 +225,24 @@ describe("createProductPanelReadAdapter", () => {
       subtitle: "Tracks open orders",
       fields: {
         owner: "Alice Chen",
-        visibility: "Domain",
+        domainWide: "Yes",
+        myPermission: "Edit",
         template: "Template",
         isTemplate: true,
-        editable: "Editable",
         revision: 3,
       },
-      tones: { visibility: "success", template: "info", editable: "success" },
+      tones: { domainWide: "success", myPermission: "success", template: "info" },
     });
     expect(result.rows[1]).toMatchObject({
       primaryKey: "builtin-product-home",
       fields: {
         owner: "Platform",
-        visibility: "Platform",
+        domainWide: "Platform built-in",
+        myPermission: "Use",
         template: "Ordinary",
         isTemplate: false,
-        editable: "Read only",
       },
-      tones: { visibility: "info", template: "default", editable: "info" },
+      tones: { domainWide: "info", myPermission: "info", template: "default" },
     });
     expect(result.rows[2].fields.owner).toBe("");
   });
@@ -259,23 +267,20 @@ describe("createProductPanelReadAdapter", () => {
       fields: {
         id: "orders-panel",
         owner: "Alice Chen",
-        visibility: "Domain",
         template: "Template",
-        editable: "Editable",
+        editable: "Edit",
         revision: 3,
         objectType: PRODUCT_PANEL,
-        domainShared: true,
         hiddenUsedByCount: 2,
         unavailable: false,
         unavailableReason: "",
       },
       outputs: {
         canEdit: true,
-        canGrant: true,
+        canViewPermissions: true,
         canDelete: true,
         isBuiltin: false,
         isTemplate: true,
-        domainShared: true,
         revision: 3,
         hiddenUsedByCount: 2,
         unavailable: false,
@@ -415,8 +420,8 @@ describe("createProductPanelReadAdapter", () => {
   });
 
   it("supports optional template flag on productPanels.copy and guards productPanels.delete availability", async () => {
-    const copyOp = productCatalogServerOperations.find(op => op.handlerRef === "productPanels.copy");
-    const deleteOp = productCatalogServerOperations.find(op => op.handlerRef === "productPanels.delete");
+    const copyOp = panelServerOperation("productPanels.copy");
+    const deleteOp = panelServerOperation("productPanels.delete");
     expect(copyOp).toBeDefined();
     expect(deleteOp).toBeDefined();
 
@@ -442,7 +447,7 @@ describe("createProductPanelReadAdapter", () => {
     const deleteRefusal = async () => (await refusalsOf(deleteOp!, [{ kind: "object", objectType: PRODUCT_PANEL, primaryKey: "orders-panel" }],
       () => ready(undefined, { PANEL: ranges }), { context: { ...actor, locale: "en" } })).refusals[0];
     readCataloguePanelInRangesMock.mockResolvedValueOnce({ panel: { ...samplePanel, editable: false } });
-    expect(await deleteRefusal()).toEqual({ reason: en["panels.productCatalog.application.readOnly"] });
+    expect(await deleteRefusal()).toEqual({ reason: applicationOperationText("en", "panels.productCatalog.application.readOnly") });
     expect(readCataloguePanelInRangesMock).toHaveBeenLastCalledWith(owner.domainId, "orders-panel", ranges);
 
     readCataloguePanelInRangesMock.mockResolvedValueOnce({ panel: samplePanel });
@@ -526,32 +531,5 @@ describe("createProductPanelReadAdapter", () => {
     expect(listCurrentProductsMock).toHaveBeenCalledWith(owner, viewer, "projection", expect.objectContaining({
       standaloneOnly: true,
     }));
-  });
-
-  it("offers only private and domain publicationAccess options on panel and projection create forms without policyId", async () => {
-    const panelAdapter = createProductPanelReadAdapter(owner, viewer);
-    const projectionAdapter = createProductProjectionReadAdapter(owner, viewer, {
-      record: vi.fn(),
-      facets: vi.fn(),
-      components: vi.fn(async () => new Map()),
-      usage: vi.fn(),
-      graphUsage: vi.fn(),
-    });
-
-    const panelForm = panelAdapter.presentCreateForm({});
-    const projectionForm = await projectionAdapter.presentCreateForm({});
-
-    for (const form of [panelForm, projectionForm]) {
-      expect(form.values.publicationAccess).toEqual({ kind: "private" });
-      const accessField = form.fields.find(field => field.path === "/publicationAccess/kind");
-      expect(accessField?.control).toMatchObject({
-        kind: "select",
-        options: [
-          expect.objectContaining({ value: "private", label: en["panels.agentForm.publication.private"] }),
-          expect.objectContaining({ value: "domain", label: en["panels.agentForm.publication.domain"] }),
-        ],
-      });
-      expect(form.fields.find(field => field.path === "/publicationAccess/policyId")).toBeUndefined();
-    }
   });
 });

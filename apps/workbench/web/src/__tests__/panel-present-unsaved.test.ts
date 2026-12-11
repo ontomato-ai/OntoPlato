@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ElementPlus from "element-plus";
 import { createApp, defineComponent, h, type Component } from "vue";
@@ -11,10 +12,10 @@ import { productPanelReadRequestSchema } from "@ontomato/contracts/panel-host";
 import { isApplicationPanelUse, productPanelResponseSchema } from "@ontomato/contracts/product-panels";
 import { agentSessionHistoryValueSchema } from "@ontomato/contracts/agent-session-read-values";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
-import { workbenchI18n } from "@ontomato/workbench-ui/i18n";
-import { BusinessWorkbench } from "@ontomato/workbench-ui/features/workbench";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
+import { BusinessWorkbench } from "@ontomato/platform-web/features/workbench";
 import { installCatalogueEntryGuard } from "../../../../../packages/platform-web/src/entry-access";
-import { resolveApplicationEntry } from "../../../../../packages/platform-web/src/panel-host";
+import { resolveApplicationEntry } from "@ontomato/panel-runtime";
 import { pilotPageResolver } from "../../../../../packages/platform-web/src/pilot-pages";
 import { workbenchPages } from "../../../../../packages/platform-web/src/workbench-routes";
 import { workbenchApplications } from "../../../../../packages/workbench-server/src/services/applications/builtins";
@@ -26,10 +27,10 @@ const RUN = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const CONNECTION = "dddddddd-dddd-4ddd-8ddd-ddddddddddd1";
 const date = "2026-11-30T00:00:00.000Z";
 const agent = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: "Assistant", description: "", icon: null, enabled: true, applicationId: "agents", attachments: { files: true, images: true } };
-vi.mock("../../../../../packages/workbench-ui/src/features/workbench/api", () => ({ getWorkbenchAppearance: async () => null }));
+vi.mock("../../../../../packages/platform-web/src/features/workbench/api", () => ({ getWorkbenchAppearance: async () => null }));
 // The test browser has no SharedWorker. Keep the real client and SSE handling over the fixture's network.
-vi.mock("../../../../../packages/workbench-ui/src/utils/browser-events", async importOriginal => {
-  const actual = await importOriginal<typeof import("../../../../../packages/workbench-ui/src/utils/browser-events")>();
+vi.mock("@ontomato/platform-core/utils/browser-events", async importOriginal => {
+  const actual = await importOriginal<typeof import("@ontomato/platform-core/utils/browser-events")>();
   const fetchWorkbench: typeof actual.fetchWorkbench = (base, path, init) =>
     path.startsWith("/assistant/sessions/run-events?")
       ? fetch(`${base}${path}`, init)
@@ -51,7 +52,7 @@ if (!declaredChatUse || !isApplicationPanelUse(declaredChatUse)) throw new Error
 const chatUse = declaredChatUse;
 
 function registeredContent(name: "agents-conversation" | "agents-picker") {
-  const directory = join(__dirname, "../../../../../packages/workbench-ui/resources/builtin-panels", name);
+  const directory = builtinPanelDir(name);
   const read = (file: string) => readFileSync(join(directory, file), "utf8");
   const metadata = { domainId: null, ownerId: null, editable: false, revision: 1, createdAt: date, updatedAt: date };
   const { id, input } = JSON.parse(read("registration.json")).panels[0];

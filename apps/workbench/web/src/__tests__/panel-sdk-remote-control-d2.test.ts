@@ -4,7 +4,7 @@ import { createApp, h, nextTick, provide, ref } from "vue";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import { createI18n } from "vue-i18n";
 import ElementPlus from "element-plus";
-import publicEn from "@ontomato/workbench-ui/locales/en";
+import publicEn from "@ontomato/platform-core/locales/en";
 import { appsSdkComponentCatalogEntrySchema } from "@ontomato/contracts/apps-sdk";
 import { expandPanelAuthoringMember } from "@ontomato/contracts/panel-authoring-expansion";
 import { panelAuthoringManifestSchema } from "@ontomato/contracts/panel-authoring";
@@ -22,24 +22,24 @@ import { applicationPanelUseSchema, type DirectProjection, type ProductProjectio
 import type { DisplayPageController } from "../../../../../packages/agent-shell-ui/src/conversation-display";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
-import { panelContextKey } from "../../../../../packages/apps-sdk/src/panel/context";
+import { panelContextKey } from "@ontomato/panel-runtime/core/context";
 import {
   createDirectPanelInstance,
   directPanelContext,
   type PanelMemberReadRequest,
-} from "../../../../../packages/apps-sdk/src/panel/direct";
-import { directMountKey } from "../../../../../packages/apps-sdk/src/panel/direct-projection";
-import PanelMember from "../../../../../packages/apps-sdk/src/panel/PanelMember.vue";
-import { usePanelOperation } from "../../../../../packages/apps-sdk/src/panel/panel-operation";
-import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
+} from "@ontomato/panel-runtime/core/direct";
+import { directMountKey } from "@ontomato/panel-runtime/core/direct-projection";
+import PanelMember from "@ontomato/panel-runtime/core/PanelMember.vue";
+import { usePanelOperation } from "@ontomato/panel-runtime/core/panel-operation";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import { DETAIL_SELECTIONS, detailSelectionGuard } from "../../../../../packages/platform-web/src/detail-selection";
 import { panelEntryGuard, unknownAddressRoute } from "../../../../../packages/platform-web/src/panel-entries";
 import { catalogFixture } from "../../../../../packages/platform-web/src/__tests__/fixtures";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import feedbackSource from "../../../../../packages/platform-admin/resources/builtin-panels/feedback/panel.json";
-import feedbackHtml from "../../../../../packages/platform-admin/resources/builtin-panels/feedback/panel.html?raw";
-import feedbackModule from "../../../../../packages/platform-admin/resources/builtin-panels/feedback/panel.mjs?raw";
+import feedbackSource from "../../../../../packages/builtin-panels/ops/feedback/panel.json";
+import feedbackHtml from "../../../../../packages/builtin-panels/ops/feedback/panel.html?raw";
+import feedbackModule from "../../../../../packages/builtin-panels/ops/feedback/panel.mjs?raw";
 import {
   installPlatform,
   leaveFrame,
@@ -115,7 +115,7 @@ describe("D2 regression suite: unified usePanelOperation, ObjectForm & ObjectLis
           effect: id === "feedback.export" ? "read" : "write",
           batch: false,
           inputSchema: {},
-          target: id === "feedback.export" ? { source: "none" } : { source: "input", input: "target" },
+          target: id === "feedback.export" || id === "autotestCaseSet.create" || id === "autotestCaseSet.addCase" ? { source: "none" } : { source: "input", input: "target" },
         })),
       }),
     ]));

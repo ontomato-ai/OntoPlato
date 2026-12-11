@@ -73,7 +73,8 @@ export const presetAgents: readonly PresetAgent[] = [
   presetAgentDefinitions.regular,
   presetAgentDefinitions.analysis,
   presetAgentDefinitions[GOVERNANCE_KIND],
-  { ...APP_BUILDER, kind: APP_BUILDER_KIND, skills: withPageOperator(APP_BUILDER.skills) },
+  // The app builder's skills are the platform catalogue, read when it runs (`appBuilderSkills`); its row keeps none.
+  { ...APP_BUILDER, kind: APP_BUILDER_KIND, skills: [] },
   { ...OPS_DIAGNOSIS, kind: OPS_DIAGNOSIS_KIND, skills: withPageOperator(OPS_DIAGNOSIS.skills) },
 ];
 

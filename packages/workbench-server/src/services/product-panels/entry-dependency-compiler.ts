@@ -1,7 +1,7 @@
 import type { EntryDependency } from "@ontomato/contracts/entry-dependencies";
 import { pageComposerAgentTargetSchema } from "@ontomato/contracts/panel-conversation-entry";
 import { panelObjectRefSchema, panelPlacementSchema, panelStateIdentityField, type PanelMemberInput } from "@ontomato/contracts/panel-manifest";
-import { ACTION, AGENT_DEFINITION, FUNCTION, METRIC_VIEW, WORKFLOW } from "@ontomato/contracts/platform-object-types";
+import { METRIC_VIEW } from "@ontomato/contracts/platform-object-types";
 import {
   builtinProductPanelInputSchema, builtinProductProjectionInputSchema, productPanelInputSchema, productProjectionInputSchema,
   type ApplicationPanelInputs,
@@ -77,13 +77,9 @@ function projectionDependencies(id: string, projection: Projection, inputs: Inpu
     const object = "literal" in source.object ? source.object.literal : inputs.get(source.object.input);
     if (object == null) continue;
     const { className, primaryKey } = panelObjectRefSchema.parse(object);
-    if (className === FUNCTION) dependencies.push({ objectType: "READ_FUNCTION", objectKey: primaryKey, verb: "VIEW" });
-    if (className === METRIC_VIEW) {
-      dependencies.push({ objectType: "METRIC", objectKey: primaryKey, verb: read === "result" ? "USE" : "VIEW" });
+    if (className === METRIC_VIEW && read === "result") {
+      dependencies.push({ objectType: "METRIC", objectKey: primaryKey, verb: "USE" });
     }
-    if (className === AGENT_DEFINITION) dependencies.push({ objectType: "AGENT", objectKey: primaryKey, verb: "VIEW" });
-    if (className === ACTION) dependencies.push({ objectType: "ACTION", objectKey: primaryKey, verb: "VIEW" });
-    if (className === WORKFLOW) dependencies.push({ objectType: "WORKFLOW", objectKey: primaryKey, verb: "VIEW" });
   }
   for (const { operation } of Object.values(projection.operations ?? {})) {
     if (operation.kind === "Action") dependencies.push({ objectType: "ACTION", objectKey: operation.id, verb: "EXECUTE" });

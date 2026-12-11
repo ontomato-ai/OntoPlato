@@ -1,11 +1,9 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { panelFormDescriptionSchema } from "@ontomato/contracts/panel-projection";
-import { OBJECT_TYPE, PRODUCT_PANEL, SAVE_OBJECT_DETAIL_PANEL } from "@ontomato/contracts/platform-object-types";
-import { en } from "../../../i18n/locales/en";
+import { CLEAR_OBJECT_DETAIL_PANEL, OBJECT_TYPE, PRODUCT_PANEL, SAVE_OBJECT_DETAIL_PANEL } from "@ontomato/contracts/platform-object-types";
 import { createObjectDetailReadAdapter } from "../../ontology-model/object-detail-reads";
-import { objectDetailOperations } from "../object-detail-operations";
 import { clearObjectDetail, setObjectDetail } from "../object-detail-write";
-import type { PanelOperationHost } from "../server-operations";
+import { panelServerOperation, type PanelOperationHost } from "../server-operations";
 import { ready, refusalsOf } from "./availability-fixture";
 
 const state = vi.hoisted(() => ({
@@ -31,10 +29,10 @@ const adapter = createObjectDetailReadAdapter(owner, credentials.locale, true, {
 const restrictedAdapter = createObjectDetailReadAdapter(owner, credentials.locale, false, visibility);
 const actor = { owner, credentials };
 const host: PanelOperationHost = {
-  initiator: actor, executor: actor, request: vi.fn(), requestWorkbench: vi.fn(), locale: "en",
+  initiator: { owner: { ...owner, userId: "agent" }, credentials: { token: "agent", locale: "en" } },
+  executor: actor, request: vi.fn(), requestWorkbench: vi.fn(), locale: "en",
 };
 const target = { kind: "object", objectType: OBJECT_TYPE, primaryKey: "Customer" } as const;
-const [save, clear] = objectDetailOperations;
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -69,18 +67,28 @@ it("offers a nullable panel reference and saves or clears through the binding ow
   });
   expect((await restrictedAdapter.form("Customer")).fields[0].readOnly).toBe(true);
 
-  expect(await save.execute(host, target, { values: { panelId: "panel-2" } })).toMatchObject({
-    affected: { objects: [{ objectType: OBJECT_TYPE, primaryKey: "Customer" }] },
-  });
+  const save = panelServerOperation(SAVE_OBJECT_DETAIL_PANEL);
+  const clear = panelServerOperation(CLEAR_OBJECT_DETAIL_PANEL);
+  if (save.kind !== "form.save" || clear.kind !== "action" || clear.effect !== "write" || clear.targetInput === undefined)
+    throw new Error("Unexpected detail operation registration");
+  const success = {
+    kind: "success", data: {},
+    affected: { objects: [{ objectType: OBJECT_TYPE, primaryKey: "Customer" }], objectTypes: [OBJECT_TYPE] },
+  };
+  expect(await save.execute(host, target, save.inputSchema.parse({ values: { panelId: "panel-2" } }), "intent")).toEqual(success);
   expect(setObjectDetail).toHaveBeenCalledWith(owner, credentials, "Customer", "panel-2");
-  await save.execute(host, target, { values: { panelId: null } });
+  for (const panelId of ["", null]) {
+    state.clear.mockClear();
+    expect(await save.execute(host, target, save.inputSchema.parse({ values: { panelId } }), "intent")).toEqual(success);
+    expect(clearObjectDetail).toHaveBeenCalledWith(owner, credentials, "Customer");
+  }
+  state.clear.mockClear();
+  expect(await clear.execute(host, target, clear.inputSchema.parse({}), "intent")).toEqual(success);
   expect(clearObjectDetail).toHaveBeenCalledWith(owner, credentials, "Customer");
-  await clear.execute(host, target);
-  expect(clearObjectDetail).toHaveBeenCalledTimes(2);
   const clearRefusal = async (canConfigure: boolean) => (await refusalsOf(clear, [target], () => ready(canConfigure),
     { context: { owner, credentials, locale: "en" } })).refusals[0];
   expect(await clearRefusal(true)).toBeUndefined();
   state.getMapping.mockResolvedValueOnce(null);
-  expect(await clearRefusal(true)).toEqual({ reason: en["panels.objectDetail.unconfigured"] });
-  expect(await clearRefusal(false)).toEqual({ reason: en["panels.objectDetail.configureForbidden"] });
+  expect(await clearRefusal(true)).toEqual({ reason: "Default read-only detail" });
+  expect(await clearRefusal(false)).toEqual({ reason: "Ontology modeling permission is required." });
 });

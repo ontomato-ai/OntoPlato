@@ -1,0 +1,184 @@
+{
+  "manifest": {
+    "state": {
+      "domain": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:ModelUsage"
+        },
+        "external": true
+      }
+    },
+    "members": {
+      "usageForm": {
+        "component": "ObjectForm",
+        "target": "domain",
+        "data": {
+          "form": "form"
+        },
+        "operation": "platform:ModelUsage.save",
+        "config": {
+          "layout": "rows",
+          "actions": "none",
+          "showToc": false
+        },
+        "name": "Domain model usage",
+        "description": "Select the domain's default chat model, embedding model, and background task models",
+        "id": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-200000000001"
+      },
+      "vectorStatus": {
+        "component": "InfoBanner",
+        "target": "domain",
+        "data": {
+          "record": "vectorRebuild"
+        },
+        "config": {
+          "field": "message",
+          "toneField": "tone"
+        },
+        "name": "Vector rebuild status",
+        "description": "Current domain vector index rebuild status, progress, and failure detail",
+        "id": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-200000000002"
+      },
+      "rebuildVectors": {
+        "component": "OperationButton",
+        "target": "domain",
+        "operation": "modelUsage.rebuildVectors",
+        "config": {
+          "size": "small"
+        },
+        "name": "Rebuild vectors",
+        "description": "Start or resume rebuilding all domain vectors",
+        "id": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-200000000003"
+      },
+      "pauseVectorRebuild": {
+        "component": "OperationButton",
+        "target": "domain",
+        "operation": "modelUsage.pauseVectorRebuild",
+        "config": {
+          "size": "small",
+          "notifySuccess": false
+        },
+        "name": "Pause vector rebuild",
+        "description": "Pause an active vector rebuild after the current item",
+        "id": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-200000000004"
+      }
+    }
+  },
+  "content": {
+    "messages": {
+      "en": {
+        "panel.name": "Model usage",
+        "panel.description": "Configure the domain default chat and embedding models, vector index rebuilds, and system background task models.",
+        "defaults.saved": "Model usage saved.",
+        "vector.title": "Vector index rebuild",
+        "vector.resume": "Resume rebuild",
+        "vector.states.READY": "Vectors ready",
+        "vector.states.PENDING": "Rebuild needed",
+        "vector.states.RUNNING": "Rebuilding",
+        "vector.states.PAUSING": "Pausing",
+        "vector.states.PAUSED": "Paused",
+        "vector.states.INTERRUPTED": "Interrupted",
+        "vector.states.FAILED": "Rebuild failed"
+      },
+      "zh-CN": {
+        "panel.name": "模型用途",
+        "panel.description": "配置域默认对话模型、向量模型、向量索引重建及系统后台工序模型。",
+        "defaults.saved": "模型用途已保存。",
+        "vector.title": "向量索引重建",
+        "vector.resume": "继续重建",
+        "vector.states.READY": "已就绪",
+        "vector.states.PENDING": "需要重建",
+        "vector.states.RUNNING": "重建中",
+        "vector.states.PAUSING": "暂停中",
+        "vector.states.PAUSED": "已暂停",
+        "vector.states.INTERRUPTED": "已中断",
+        "vector.states.FAILED": "重建失败"
+      },
+      "zh-TW": {
+        "panel.name": "模型用途",
+        "panel.description": "設定域預設對話模型、向量模型、向量索引重建及系統背景工序模型。",
+        "defaults.saved": "模型用途已儲存。",
+        "vector.title": "向量索引重建",
+        "vector.resume": "繼續重建",
+        "vector.states.READY": "已就緒",
+        "vector.states.PENDING": "需要重建",
+        "vector.states.RUNNING": "重建中",
+        "vector.states.PAUSING": "暫停中",
+        "vector.states.PAUSED": "已暫停",
+        "vector.states.INTERRUPTED": "已中斷",
+        "vector.states.FAILED": "重建失敗"
+      },
+      "ja": {
+        "panel.name": "モデル用途",
+        "panel.description": "ドメイン既定のチャットモデルと埋め込みモデル、ベクトル索引の再構築、システムバックグラウンド処理のモデルを設定します。",
+        "defaults.saved": "モデル用途を保存しました。",
+        "vector.title": "ベクトル索引の再構築",
+        "vector.resume": "再構築を再開",
+        "vector.states.READY": "準備完了",
+        "vector.states.PENDING": "再構築が必要",
+        "vector.states.RUNNING": "再構築中",
+        "vector.states.PAUSING": "一時停止中",
+        "vector.states.PAUSED": "一時停止済み",
+        "vector.states.INTERRUPTED": "中断",
+        "vector.states.FAILED": "再構築失敗"
+      },
+      "de": {
+        "panel.name": "Modellverwendung",
+        "panel.description": "Standard-Chat- und Embedding-Modelle der Domäne, den Neuaufbau des Vektorindex und die Modelle der System-Hintergrundprozesse konfigurieren.",
+        "defaults.saved": "Modellverwendung gespeichert.",
+        "vector.title": "Neuaufbau des Vektorindex",
+        "vector.resume": "Neuaufbau fortsetzen",
+        "vector.states.READY": "Bereit",
+        "vector.states.PENDING": "Neuaufbau erforderlich",
+        "vector.states.RUNNING": "Wird neu aufgebaut",
+        "vector.states.PAUSING": "Wird pausiert",
+        "vector.states.PAUSED": "Pausiert",
+        "vector.states.INTERRUPTED": "Unterbrochen",
+        "vector.states.FAILED": "Neuaufbau fehlgeschlagen"
+      },
+      "fr": {
+        "panel.name": "Utilisation des modèles",
+        "panel.description": "Configurez les modèles de discussion et de vectorisation par défaut du domaine, la reconstruction de l'index vectoriel et les modèles des tâches système en arrière-plan.",
+        "defaults.saved": "Utilisation des modèles enregistrée.",
+        "vector.title": "Reconstruction de l'index vectoriel",
+        "vector.resume": "Reprendre la reconstruction",
+        "vector.states.READY": "Prêt",
+        "vector.states.PENDING": "Reconstruction requise",
+        "vector.states.RUNNING": "Reconstruction en cours",
+        "vector.states.PAUSING": "Mise en pause",
+        "vector.states.PAUSED": "En pause",
+        "vector.states.INTERRUPTED": "Interrompu",
+        "vector.states.FAILED": "Échec de la reconstruction"
+      },
+      "it": {
+        "panel.name": "Utilizzo dei modelli",
+        "panel.description": "Configura i modelli chat ed embedding predefiniti del dominio, la ricostruzione dell'indice vettoriale e i modelli delle attività di sistema in background.",
+        "defaults.saved": "Utilizzo dei modelli salvato.",
+        "vector.title": "Ricostruzione dell'indice vettoriale",
+        "vector.resume": "Riprendi ricostruzione",
+        "vector.states.READY": "Pronto",
+        "vector.states.PENDING": "Ricostruzione necessaria",
+        "vector.states.RUNNING": "Ricostruzione in corso",
+        "vector.states.PAUSING": "Messa in pausa",
+        "vector.states.PAUSED": "In pausa",
+        "vector.states.INTERRUPTED": "Interrotto",
+        "vector.states.FAILED": "Ricostruzione non riuscita"
+      },
+      "ar": {
+        "panel.name": "استخدام النماذج",
+        "panel.description": "إعداد نموذجي المحادثة والتضمين الافتراضيين للنطاق، وإعادة بناء فهرس المتجهات، ونماذج مهام النظام في الخلفية.",
+        "defaults.saved": "تم حفظ استخدام النماذج.",
+        "vector.title": "إعادة بناء فهرس المتجهات",
+        "vector.resume": "استئناف إعادة البناء",
+        "vector.states.READY": "جاهز",
+        "vector.states.PENDING": "تجب إعادة البناء",
+        "vector.states.RUNNING": "جارٍ إعادة البناء",
+        "vector.states.PAUSING": "جارٍ الإيقاف المؤقت",
+        "vector.states.PAUSED": "متوقف مؤقتاً",
+        "vector.states.INTERRUPTED": "متقطع",
+        "vector.states.FAILED": "فشلت إعادة البناء"
+      }
+    }
+  }
+}

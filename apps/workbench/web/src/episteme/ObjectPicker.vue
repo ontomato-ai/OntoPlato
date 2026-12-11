@@ -1,3 +1,6 @@
+<script lang="ts">
+export interface KnowledgeObjectType { name: string; label: string; properties: { name: string; label: string }[] }
+</script>
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { getToken, getApiKey } from "@ontomato/platform-auth";
@@ -6,10 +9,10 @@ import { useEpistemeText } from "./text";
 const className = defineModel<string>("className", { required: true });
 const objectId = defineModel<string>("objectId", { required: true });
 const propertyName = defineModel<string>("propertyName", { default: "" });
-const props = withDefaults(defineProps<{ requireObject?: boolean; showProperty?: boolean; requireProperty?: boolean }>(), { requireObject: true, showProperty: false, requireProperty: false });
+const props = withDefaults(defineProps<{ requireObject?: boolean; showProperty?: boolean; requireProperty?: boolean; required?: boolean; objectTypes?: KnowledgeObjectType[]; lazy?: boolean }>(), { requireObject: true, showProperty: false, requireProperty: false, required: true, lazy: false });
 const emit = defineEmits<{ error: [message: string] }>();
 const t = useEpistemeText();
-const types = ref<{ name: string; label: string; properties: { name: string; label: string }[] }[]>([]);
+const types = ref<KnowledgeObjectType[]>([]);
 const options = ref<{ id: string; label: string; description: string }[]>([]), loading = ref(false);
 let generation = 0, timer: ReturnType<typeof setTimeout> | undefined;
 async function request(path: string, body?: unknown) {
@@ -33,14 +36,15 @@ async function search(query = "") {
   finally { if (current === generation) loading.value = false; }
 }
 function remoteSearch(query: string) { if (timer) clearTimeout(timer); timer = setTimeout(() => void search(query), 250); }
-watch(className, () => { objectId.value = ""; propertyName.value = ""; options.value = []; if (props.requireObject) void search(); });
-void request("/object-types").then(data => { types.value = data; if (className.value) void search(); }).catch(error => emit("error", String(error)));
+watch(className, () => { generation++; if (timer) clearTimeout(timer); loading.value = false; objectId.value = ""; propertyName.value = ""; options.value = []; if (props.requireObject && !props.lazy) void search(); });
+watch(() => props.objectTypes, data => { if (data) types.value = data; }, { immediate: true });
+if (!props.objectTypes) void request("/object-types").then(data => { types.value = data; if (className.value && !props.lazy) void search(); }).catch(error => emit("error", String(error)));
 onBeforeUnmount(() => { generation++; if (timer) clearTimeout(timer); });
 defineExpose({ selectedType });
 </script>
 <template>
-  <el-form-item :label="t('className')" required><el-select v-model="className" :value-on-clear="''" filterable :placeholder="t('chooseType')" clearable><el-option v-for="type in types" :key="type.name" :value="type.name" :label="type.label || type.name" /></el-select></el-form-item>
-  <el-form-item v-if="props.requireObject" :label="t('linkedObject')" required><el-select v-model="objectId" :value-on-clear="''" filterable remote :remote-method="remoteSearch" :loading="loading" :disabled="!className" :placeholder="t('searchObject')" clearable @visible-change="(open: boolean) => { if (open && !options.length) search(); }"><el-option v-for="item in options" :key="item.id" :value="String(item.id)" :label="item.label"><div class="object-option"><span>{{ item.label }}</span><small>{{ item.description || item.id }}</small></div></el-option><el-option v-if="objectId && !options.some(item => String(item.id) === objectId)" :value="objectId" :label="objectId" /></el-select></el-form-item>
+  <el-form-item :label="t('className')" :required="props.required"><el-select v-model="className" :value-on-clear="''" filterable :placeholder="t('chooseType')" clearable><el-option v-for="type in types" :key="type.name" :value="type.name" :label="type.label || type.name" /></el-select></el-form-item>
+  <el-form-item v-if="props.requireObject" :label="t('linkedObject')" :required="props.required"><el-select v-model="objectId" :value-on-clear="''" filterable remote :remote-method="remoteSearch" :loading="loading" :disabled="!className" :placeholder="t('searchObject')" clearable @visible-change="(open: boolean) => { if (open && !options.length) search(); }"><el-option v-for="item in options" :key="item.id" :value="String(item.id)" :label="item.label"><div class="object-option"><span>{{ item.label }}</span><small>{{ item.description || item.id }}</small></div></el-option><el-option v-if="objectId && !options.some(item => String(item.id) === objectId)" :value="objectId" :label="objectId" /></el-select></el-form-item>
   <el-form-item v-if="props.showProperty" :label="t('property')" :required="props.requireProperty"><el-select v-model="propertyName" :value-on-clear="''" filterable clearable :disabled="!className" :placeholder="t(props.requireProperty ? 'chooseProperty' : 'optional')"><el-option v-for="property in selectedType?.properties ?? []" :key="property.name" :value="property.name" :label="property.label || property.name" /></el-select></el-form-item>
 </template>
 <style scoped>

@@ -2,14 +2,8 @@
 import { computed, markRaw, provide, ref, shallowRef, watch, watchEffect, type ComputedRef } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
-import {
-  PageLoadingPlaceholder,
-  PanelHost,
-  type AppMenuGroup,
-  type DirectPanelRun,
-  type PanelHostLabels,
-  type PanelHostPort,
-} from "@ontomato/platform-shell";
+import { PageLoadingPlaceholder, type AppMenuGroup } from "@ontomato/platform-shell";
+import { PanelHost, type DirectPanelRun, type PanelHostLabels, type PanelHostPort } from "@ontomato/panel-runtime";
 import {
   applicationPanelAddress,
   panelAddressState,
@@ -34,9 +28,9 @@ import {
   framePanelHost,
   type FrameChatOptions,
   type PanelObjectChange,
-} from "./panel-host";
+} from "@ontomato/panel-runtime";
 import { usePanelConversationDisplay } from "./panel-conversation-display";
-import { usePanelSessionRuns } from "./panel-session-runs";
+import { usePanelSessionRuns } from "@ontomato/panel-runtime";
 import { builtinApplicationForPath, panelEntryApplication, useApplicationCatalog } from "./catalog";
 import {
   applicationFrameHostKey,

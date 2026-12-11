@@ -6,7 +6,7 @@ import { ElEmpty } from "element-plus/es/components/empty/index";
 import { ElSkeleton } from "element-plus/es/components/skeleton/index";
 import { ElOption, ElSelect } from "element-plus/es/components/select/index";
 import { GraphCanvas } from "@ontomato/foundation-ui/graph";
-import { useFormField } from "../panel/context";
+import { useFormField } from "@ontomato/panel-runtime/core/context";
 import { useGraphRecords, type EdgeEndsConfig } from "./object-graph-data";
 import FormFieldFrame from "./FormFieldFrame.vue";
 

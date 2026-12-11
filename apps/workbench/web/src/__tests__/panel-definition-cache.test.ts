@@ -14,8 +14,8 @@ import {
   readCachedProjection,
   setCachedPanel,
   setCachedProjection,
-} from "../../../../../packages/platform-web/src/panel-definition-cache";
-import { candidatePanelHost } from "../../../../../packages/platform-web/src/panel-host";
+} from "@ontomato/panel-runtime";
+import { candidatePanelHost } from "@ontomato/panel-runtime";
 import {
   APPLICATION_ENTRY_PATH,
   isPanelDataRead,

@@ -9,7 +9,7 @@ status: Design and engineering implementation standard; page acceptance is track
 
 ## Product Design System & Implementation Standard
 
-Applies to Agent Platform, Ontology Service, Object Browser, Operations Diagnosis, Knowledge Governance, Dashboards,
+Applies to Agent Platform, Ontology Service, Object Browser, Quality Diagnosis, Knowledge Governance, Dashboards,
 Scheduled Tasks, System Settings and Permissions. [UI-MIGRATION.md](UI-MIGRATION.md) owns the complete route,
 component and acceptance inventory. This document does not assert that every existing page already complies.
 
@@ -177,11 +177,27 @@ initially collapsed with persisted preference. Icons need accessible labels/tool
 separators: ontology, business, platform settings. Applications own columns, headers and content. The rail carries
 the product's mark, not an application's: the current application is named by its row and its own header.
 
+An edition may assign a product name as the application's primary identity. Keep functional names in the platform
+rail. In menu columns and compact navigation, place the product name and the small secondary functional name on one
+line, separated by a short, subtle vertical rule. Keep the product name intact; truncate long functional names with
+an ellipsis and expose the full name on hover. Without a menu column, place the product name at the far start of the content
+header, separated from the functional context by a subtle vertical rule. Stack the small functional title above its
+description rather than running all three names and descriptions together. The vertical rule is a short centered
+accent, not a line stretched to the description's height. Menu headings use a quiet bottom rule before their navigation
+entries. The agent platform uses the same inline heading and presents its agent picker as a compact
+input underneath, not another heading. Preserve record titles, back links, agent pickers and
+page commands. Use the same heading inset across menu columns. On narrow screens, keep the identity in the visible
+navigation bar or open drawer. Show the identity once per active application, following the visible page rather than
+a cached hidden page, including when a menu mounts after its page, and omit it
+for applications without an assigned product name or when access is blocked. Chinese interfaces show the Chinese
+product name prominently with its English name in supporting text; other languages use the English product name.
+On narrow screens a Chinese interface may omit the English name. Use existing theme tokens in light and dark modes.
+
 Each application shows one frame in its area:
 
 | Application | Frame |
 |---|---|
-| Agent Platform, Operations Diagnosis, Knowledge Governance, App builder | Its own conversation column, then the conversation (§9) |
+| Agent Platform, Quality Diagnosis, Knowledge Governance, App builder | Its own conversation column, then the conversation (§9) |
 | Ontology Service (Ontology Manager), System Settings, Permissions | Its own menu in its column: its name at the top, its pages by group, its own entry at the foot; the page beside it under the page's header |
 | Object Browser, Dashboards, Scheduled Tasks | One page: header and page |
 
@@ -192,7 +208,7 @@ may open. Applications do not switch their pages with tabs: what used to be a pa
 column, and the former parent addresses forward to their first page.
 
 Each application whose agents run on the domain's models has a "Models" page at the foot of its column: the agent
-platform in its settings column, knowledge governance and operations diagnosis in their conversation columns, the
+platform in its settings column, knowledge governance and quality diagnosis in their conversation columns, the
 Ontology Manager at the foot of its menu. Which ontology service agent each one lists is declared once, by the agent's
 stable kind (`ontologyAgentModelPages` in the platform shell); the agents and their choices stay the data engine's. All
 of them use one page (`AgentModelsPage`): each agent follows the domain's default chat model until it is given one,
@@ -329,7 +345,7 @@ columns align right with sort/filter controls to the left of the heading, and lo
 truncation with full text on hover (or wrap when configured for long-text reading).
 Do not constrain a complex editor to a small generic modal or remove functionality for visual simplicity.
 
-Manager-specific button integration lives in `ontology-manager/src/buttons.css`, scoped to `.ontology-manager`
+Shared button token integration lives in `packages/design-tokens/src/{foundation,components}.css` and `apps/workbench/web/src/edition/appearance.css`, scoped to `.ontology-manager` where manager-specific
 including instance-local overlays. Manager page actions and icon-only tools use a compact 28px minimum height with
 13px text, 16px icons and restrained horizontal padding. Dialog/drawer footer actions retain a 32px minimum height.
 Buttons may grow for wrapped text; do not shrink labels to fit. This task-specific density does not change the

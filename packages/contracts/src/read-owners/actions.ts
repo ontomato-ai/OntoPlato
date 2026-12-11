@@ -1,5 +1,6 @@
 import { actionDefinitionSchema, actionExplanationSchema } from "../action-panel";
 import { annotatedCodeSchema } from "../annotated-code";
+import { objectPermissionDetailShape } from "../object-policy-access";
 import { sdkGenericPanelReadResultShapes as sdkResults } from "../panel-operations";
 import {
   ACTION, ACTIVATE_WORKFLOW, CHECK_ACTION_SANDBOX_PERMISSION, DEACTIVATE_WORKFLOW, DELETE_ACTION,
@@ -52,7 +53,6 @@ export const actionAndWorkflowTypes: Readonly<Record<string, OwnerObjectDeclarat
       record: { source: "object", parameterMode: "fixed", params: {}, result: sdkResults.panelRecord, outputs: actionTrialOutputs },
       trialSummary: { source: "object", parameterMode: "fixed", params: {}, result: sdkResults.panelRecord, outputs: actionTrialOutputs },
       form: { source: "object", parameterMode: "fixed", params: definitionFormParams, result: sdkResults.panelFormDescription },
-      createForm: { source: "type", parameterMode: "fixed", params: definitionFormParams, result: sdkResults.panelFormDescription },
       definition: { source: "object", parameterMode: "fixed", params: {}, result: actionDefinitionShape },
       explanation: { source: "object", parameterMode: "fixed", params: {}, result: actionExplanationShape },
       derivedSummary: { source: "object", parameterMode: "fixed", params: {}, result: sdkResults.panelRecord },
@@ -60,6 +60,7 @@ export const actionAndWorkflowTypes: Readonly<Record<string, OwnerObjectDeclarat
       derivedParameters: { source: "object", parameterMode: "fixed", params: {}, result: sdkResults.panelRecordList },
       derivedConditions: { source: "object", parameterMode: "fixed", params: {}, result: sdkResults.panelRecordList },
       annotatedExplanation: { source: "object", parameterMode: "fixed", params: {}, result: actionAnnotatedCodeShape },
+      objectPermissions: { source: "object", parameterMode: "fixed", params: {}, result: objectPermissionDetailShape },
       sandboxCapability: {
         source: "type", parameterMode: "fixed", params: {}, result: sdkResults.panelRecord,
         outputs: {
@@ -86,11 +87,11 @@ export const actionAndWorkflowTypes: Readonly<Record<string, OwnerObjectDeclarat
         source: "object", parameterMode: "fixed", params: { revision: "workflowRevision" },
         result: sdkResults.panelFormDescription,
       },
-      createForm: modelReads.createForm,
       grantCaseScopedSteps: objectListRead,
       grantInForce: objectListRead,
       grantSuperseded: objectListRead,
       grantDirect: objectListRead,
+      objectPermissions: { source: "object", parameterMode: "fixed", params: {}, result: objectPermissionDetailShape },
     },
     operations: [`${WORKFLOW}.save`, ACTIVATE_WORKFLOW, DEACTIVATE_WORKFLOW, DELETE_WORKFLOW],
   },

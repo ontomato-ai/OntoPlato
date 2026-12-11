@@ -1,6 +1,14 @@
 import type { RouteLocation, RouteRecordRaw } from "vue-router";
 import { platformRoutes as routes } from "@ontomato/platform-shell/routes";
-import { workbenchAdminRedirects } from "@ontomato/workbench-ui";
+
+/** Legacy workbench admin redirects retained after moving management pages into platform panels. */
+export const workbenchAdminRedirects = {
+  dataBrowser: {
+    path: "/admin/data-browser",
+    redirect: "/browser/data",
+    meta: { group: "data-assets", permissions: ["ontology-modeling"] },
+  },
+} satisfies Record<string, RouteRecordRaw>;
 
 export function managerViewQuery(query: Record<string, unknown>) {
   return Object.fromEntries(["focus", "id", "back"].flatMap((key) => {

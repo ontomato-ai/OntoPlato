@@ -114,6 +114,13 @@ public class EpistemeController {
         return Map.of("workflowId", EpistemeWorkflow.id(identity.getCurrentUser().getDomainId()), "actions", allowed, "extensionWorkflows", extensionWorkflows);
     }
 
+    @org.springframework.beans.factory.annotation.Autowired private EpistemeEvolution evolution;
+
+    @PostMapping("/episteme/reextraction-plan")
+    public Object reextractionPlan(@RequestBody Map<String, Object> input, HttpServletRequest request) {
+        return evolution.reextractionPlan(queryAccess.access(request), JSONObject.from(input).getString("space_id"));
+    }
+
     @PostMapping("/episteme/query")
     public Object query(@RequestBody Map<String, Object> input, HttpServletRequest request) {
         var body = JSONObject.from(input);
@@ -208,6 +215,23 @@ public class EpistemeController {
         var facts = reads.liveObject(access, type, id);
         if (body.getBooleanValue("include_relationships")) facts.put("relationships", reads.neighbors(access, type, id, null));
         return facts;
+    }
+
+    @PostMapping("/episteme/object-backlinks")
+    public Object objectBacklinks(@RequestBody Map<String, Object> input, HttpServletRequest request) {
+        var allowed = capabilities();
+        return new EpistemeLinks(reads).backlinks(queryAccess.access(request), JSONObject.from(input),
+            allowed.containsKey("review"), allowed.containsKey("save-term"));
+    }
+
+    @PostMapping("/episteme/document-links")
+    public Object documentLinks(@RequestBody Map<String, Object> input, HttpServletRequest request) {
+        return new EpistemeLinks(reads).documentLinks(queryAccess.access(request), JSONObject.from(input));
+    }
+
+    @PostMapping("/episteme/document-graph")
+    public Object documentGraph(@RequestBody Map<String, Object> input, HttpServletRequest request) {
+        return new EpistemeLinks(reads).documentGraph(queryAccess.access(request), JSONObject.from(input));
     }
 
     @PostMapping("/episteme/object-knowledge")

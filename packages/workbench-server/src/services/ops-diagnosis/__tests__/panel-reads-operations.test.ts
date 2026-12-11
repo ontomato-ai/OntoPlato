@@ -1,14 +1,17 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import AdmZip from "adm-zip";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { v5 as uuidv5 } from "uuid";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import * as panelCheck from "@ontomato/contracts/panel-check";
 import { panelFormDescriptionSchema } from "@ontomato/contracts/panel-projection";
 import { panelReadOperationResultSchema } from "@ontomato/contracts/panel-operations";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import type { DiagnosisEvidence } from "@ontomato/contracts/ops-diagnosis";
 import {
+  AGENT_DEFINITION,
   AGENT_SESSION,
   AUTOTEST_CASE_ARTIFACT,
   AUTOTEST_RUN,
@@ -27,9 +30,12 @@ import {
   UNKEEP_AUTOTEST_RUN,
   UNKEEP_TURN_EVIDENCE,
 } from "@ontomato/contracts/platform-object-types";
+import type { RuntimeRunMessages } from "@ontomato/contracts/agent-runtime";
+import { RuntimeClient } from "../../../infrastructure/agent-runtime/client";
 import { BackendResponseError, BackendUnavailableError } from "../../../utils/backend-client";
 import { HttpError } from "../../../utils/errors";
 import { buildTurnWorkspace } from "../../../platform/diagnosis/observe/workspaces/builder";
+import { assistantStore, type TurnRow } from "../../assistant/store";
 import { loadManifest, saveManifest } from "../../../platform/diagnosis/observe/workspaces/store";
 import {
   describeServerOperation, panelServerOperation, type PanelOperationAvailabilityTarget, type PanelOperationHost, type PanelReadServerOperation,
@@ -186,7 +192,7 @@ function makeHost(domainId = "domain-a", locale = "en"): PanelOperationHost {
 it("validates the registered conversation panel and its application-provided diagnosis destination", async () => {
   const root = path.resolve(__dirname, "../../../../../..");
   const { checkBuiltinPanelSource } = await import(path.resolve(root, "skills/en/ontoplato-app-builder/scripts/panel-check.mjs"));
-  await checkBuiltinPanelSource(path.join(root, "packages/workbench-ui/resources/builtin-panels/agents-conversation"),
+  await checkBuiltinPanelSource(builtinPanelDir("agents-conversation"),
     { ...panelCheck, draftReadOperationIds: [] });
   const { workbenchApplications } = await import("../../applications/builtins");
   const doctorEntry = workbenchApplications.find(app => app.id === "operations")!.declaration.panelUses!
@@ -229,6 +235,85 @@ it("refuses a run belonging to another source session before creating or sending
     expect(host.requestWorkbench).not.toHaveBeenCalled();
   } finally {
     turn.mockRestore();
+  }
+});
+
+it.each(["success", "refusal"] as const)("projects a diagnosis with a %s first message", async result => {
+  const { assistantService } = await import("../../assistant/service");
+  const { assistantStore } = await import("../../assistant/store");
+  const definitions = await import("../../assistant/definition-operation-owner");
+  const sessions = await import("../../assistant/session-operation-owner");
+  const entries = await import("../../product-panels/application-use");
+  const source = "86ec92c9-9084-4948-9622-44ea4728a582";
+  const runId = "457bc30b-b963-46a4-963d-16dd73d8fa03";
+  const doctorId = "0e7a3897-d241-46ba-b130-cb6eddd3aa64";
+  const intentId = "5164cbef-036e-4bb5-a128-d1e7b3eddf04";
+  const sessionId = uuidv5("turn-diagnosis-session", intentId);
+  const host = makeHost();
+  const refused = { kind: "refusal" as const, code: "DOCTOR_REFUSED", message: "The doctor refused the first turn" };
+  const ownRun = vi.spyOn(assistantService, "ownRun").mockResolvedValue({} as never);
+  const entry = vi.spyOn(entries, "requirePanelEntry").mockResolvedValue({} as never);
+  const doctor = vi.spyOn(assistantStore, "opsDiagnosis").mockResolvedValue({ id: doctorId } as never);
+  const create = vi.spyOn(definitions, "createPanelAgentSession").mockResolvedValue({ kind: "success", data: { sessionId } });
+  const send = vi.spyOn(sessions, "sendSessionMessage").mockResolvedValue(result === "success"
+    ? { kind: "success", data: { sessionId, refreshSession: true } } : refused);
+  try {
+    const operation = objectWrite("agentSessions.diagnoseTurn");
+    const target = { kind: "object" as const, objectType: AGENT_SESSION, primaryKey: source };
+    expect(await operation.execute(host, target, { runId }, intentId)).toEqual(result === "success"
+      ? { kind: "success", data: { sessionId }, created: { objectType: AGENT_SESSION, primaryKey: sessionId } } : refused);
+    expect(ownRun).toHaveBeenCalledWith(source, runId, host.executor.owner);
+    expect(entry).toHaveBeenCalledWith(host.executor.credentials, { applicationId: "operations", useId: "ops-diagnosis" }, host.executor.owner);
+    expect(create).toHaveBeenCalledWith(host, { kind: "object", objectType: AGENT_DEFINITION, primaryKey: doctorId }, {}, intentId, sessionId);
+    expect(send).toHaveBeenCalledWith(host, { kind: "object", objectType: AGENT_SESSION, primaryKey: sessionId }, {
+      message: `Diagnose this Turn (sessionId: ${source}, runId: ${runId}).`,
+    }, intentId);
+  } finally {
+    ownRun.mockRestore();
+    entry.mockRestore();
+    doctor.mockRestore();
+    create.mockRestore();
+    send.mockRestore();
+  }
+});
+
+it("uses the intent for authorization and the official owners for the separate session and run keys", async () => {
+  const { createPanelAgentSession } = await import("../../assistant/definition-operation-owner");
+  const { sendSessionMessage } = await import("../../assistant/session-operation-owner");
+  const { panelOperationStore } = await import("../../product-panels/operation-store");
+  const intentId = "5164cbef-036e-4bb5-a128-d1e7b3eddf04";
+  const sessionId = uuidv5("turn-diagnosis-session", intentId);
+  const agentId = "0e7a3897-d241-46ba-b130-cb6eddd3aa64";
+  const timestamp = "2026-12-10T00:00:00.000Z";
+  const host = makeHost();
+  const readIntent = vi.spyOn(panelOperationStore, "get").mockResolvedValue({
+    kind: "current", intent: { source: { kind: "human" } },
+  } as Awaited<ReturnType<typeof panelOperationStore.get>>);
+  vi.mocked(host.requestWorkbench).mockResolvedValue(Response.json({
+    replayed: false, session: {
+      id: sessionId, agentId, applicationId: "operations", title: "Diagnosis",
+      createdAt: timestamp, updatedAt: timestamp, latestRun: null,
+    },
+  }));
+  try {
+    expect(await createPanelAgentSession(host, { kind: "object", objectType: AGENT_DEFINITION, primaryKey: agentId }, {}, intentId, sessionId))
+      .toEqual({ kind: "success", data: { sessionId } });
+    expect(host.requestWorkbench).toHaveBeenCalledWith("/assistant/sessions", {
+      method: "POST", headers: { "Idempotency-Key": sessionId }, body: JSON.stringify({ agentId }),
+    });
+
+    const message = "Diagnose the synthetic Turn.";
+    vi.mocked(host.requestWorkbench).mockResolvedValue(Response.json({
+      error: { code: "DOCTOR_REFUSED", message: "The doctor refused the first turn" },
+    }, { status: 403 }));
+    await expect(sendSessionMessage(host, { kind: "object", objectType: AGENT_SESSION, primaryKey: sessionId }, { message }, intentId))
+      .resolves.toEqual({ kind: "refusal", code: "DOCTOR_REFUSED", message: "The doctor refused the first turn" });
+    expect(host.requestWorkbench).toHaveBeenCalledWith(`/assistant/sessions/${sessionId}/runs`, {
+      method: "POST", headers: { "Idempotency-Key": intentId }, body: JSON.stringify({ message }),
+    });
+    expect(readIntent.mock.calls).toEqual([[host.initiator.owner, intentId], [host.initiator.owner, intentId]]);
+  } finally {
+    readIntent.mockRestore();
   }
 });
 
@@ -296,8 +381,11 @@ function holdTurnCollection() {
 }
 
 let tempRoot = "";
+let conversationTurns: MockInstance<[string], Promise<TurnRow[]>>;
 
 beforeEach(() => {
+  // A Turn whose conversation is gone has no question; a test that reads one supplies the conversation.
+  conversationTurns = vi.spyOn(assistantStore, "turns").mockResolvedValue([]);
   tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "ops-panel-owner-"));
   mocks.knowledgeDir = path.join(tempRoot, "knowledge");
   mocks.workspacesDir = path.join(tempRoot, "traces");
@@ -315,6 +403,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  conversationTurns.mockRestore();
   fs.rmSync(tempRoot, { recursive: true, force: true });
 });
 
@@ -364,7 +453,6 @@ describe("Observe and Autotest panel owner reads and operations", () => {
         turnKey: turnA,
         domainId: "domain-a",
         status: "ready",
-        question: "Why did query fail?",
         createdAt: "2026-11-25T01:00:00.000Z",
         evidence: {
           version: 1,
@@ -387,7 +475,7 @@ describe("Observe and Autotest panel owner reads and operations", () => {
     expect(listed.map((r) => r.primaryKey)).toEqual([turnA]);
 
     const record = await adapter.record(turnA);
-    expect(record.outputs).toEqual({ status: "ready", kept: false, hasEvidence: true });
+    expect(record.outputs).toEqual({ status: "ready", kept: false, hasEvidence: true, question: "" });
     expect((await adapter.evidenceRuns(turnA)).map((r) => r.fields.runId)).toEqual(["r1"]);
     expect((await adapter.evidenceGaps(turnA)).map((r) => r.fields.code)).toEqual(["MISSING"]);
     expect((await adapter.files(turnA)).map((f) => f.primaryKey)).toContain("result.csv");
@@ -431,6 +519,55 @@ describe("Observe and Autotest panel owner reads and operations", () => {
     expect(await deleteOp.inspectImpact?.inspect(host, [{ target, input: {} }])).toMatchObject({ total: 1 });
     expect(await deleteOp.execute(host, target, {}, "i3")).toMatchObject({ kind: "success" });
     expect((await adapter.list()).map((row) => row.primaryKey)).toEqual(["turn.threadA.9"]);
+  });
+
+  it("presents missing evidence targets in the reader’s locale", async () => {
+    const context = {
+      owner: { domainId: "domain-a", userId: "reader" },
+      credentials: { token: "fixture", locale: "zh-CN" },
+      locale: "zh-CN",
+    };
+    const turn = { kind: "object" as const, objectType: TURN_EVIDENCE, primaryKey: "turn.syntheticThread.1" };
+    const artifact = { kind: "object" as const, objectType: AUTOTEST_CASE_ARTIFACT, primaryKey: encodeAutotestCaseArtifactKey("missing-run", "case-1") };
+    for (const id of [KEEP_TURN_EVIDENCE, DOWNLOAD_TURN_EVIDENCE]) {
+      expect((await refusalsOf(panelServerOperation(id), [turn], () => ready(workbenchManagement.opsTurnEvidenceRead.id), { context })).refusals)
+        .toEqual([{ reason: "未找到对应的 Turn 证据工作区。" }]);
+    }
+    expect((await refusalsOf(panelServerOperation(DOWNLOAD_AUTOTEST_CASE_ARTIFACT), [artifact], () =>
+      ready(workbenchManagement.opsRunsRead.id), { context })).refusals).toEqual([{ reason: "未找到对应的测试批次。" }]);
+  });
+
+  it.each([
+    { name: "records none", question: undefined },
+    { name: "records another", question: "Stale manifest question" },
+  ])("reads the Turn's question from its run's first user message when the workspace $name", async ({ question }) => {
+    const turnKey = "turn.threadA.2";
+    const runId = "6f0b2d4e-8a1c-4e3f-9b5d-7c9e1a3b5d7f";
+    saveManifest(turnKey, {
+      workspaceId: turnKey, turnKey, domainId: "domain-a", status: "completed", createdAt: "2026-11-25T01:00:00.000Z",
+      ...(question ? { question } : {}),
+    });
+    conversationTurns.mockResolvedValue([
+      { id: "1d3f5b7c-9e1a-4c3e-8f5b-7d9f1b3d5f7a", request_seq: 1 },
+      { id: runId, request_seq: 2 },
+    ] as TurnRow[]);
+    const runMessages = vi.spyOn(RuntimeClient.prototype, "runMessages").mockResolvedValue([{ runId, messages: [
+      { message: { role: "user", content: "Which region sold the most last quarter?" } },
+      { message: { role: "user", content: "Only count closed orders." } },
+      { message: { role: "assistant", content: "East." } },
+    ] }] as RuntimeRunMessages);
+    try {
+      const record = await turnEvidenceReads({ domainId: "domain-a", userId: "user-1" }, "en").record(turnKey);
+
+      expect(conversationTurns).toHaveBeenCalledWith("threadA");
+      expect(runMessages).toHaveBeenCalledWith([runId]);
+      expect(record).toMatchObject({
+        label: "Which region sold the most last quarter?",
+        outputs: { question: "Which region sold the most last quarter?" },
+      });
+    } finally {
+      runMessages.mockRestore();
+    }
   });
 
   it.each(["first build", "rebuild"])("reads a collecting Turn during a %s and then reads the persisted result", async (mode) => {
@@ -509,6 +646,19 @@ describe("Observe and Autotest panel owner reads and operations", () => {
     expect(loadManifest(turnKey)).toBeNull();
     expect(await adapter.list()).toEqual([]);
     await expect(adapter.record(turnKey)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("surfaces a stored run-name read failure before presenting delete impact", async () => {
+    const primaryKey = "run-broken-meta";
+    const runDir = path.join(mocks.autotestDataDir, "runs", primaryKey);
+    fs.mkdirSync(runDir, { recursive: true });
+    fs.writeFileSync(path.join(runDir, "run.json"), "{", "utf8");
+    const host = makeHost();
+    const target = { kind: "object" as const, objectType: AUTOTEST_RUN, primaryKey };
+    const operation = objectWrite(DELETE_AUTOTEST_RUN);
+
+    await expect(operation.inspectImpact!.inspect(host, [{ target, input: {} }])).rejects.toBeInstanceOf(SyntaxError);
+    await expect(operation.execute(host, target, {}, "intent-broken-meta")).rejects.toBeInstanceOf(SyntaxError);
   });
 
   it("reads AutotestRun results, enforces busy delete protection, and serves AutotestCaseArtifact files and ZIPs", async () => {
@@ -775,7 +925,7 @@ describe("Observe and Autotest panel owner reads and operations", () => {
     );
     expect(draftReadOperationIds).toContain(EXECUTE_DSL_QUERY);
 
-    const dir = path.resolve(repoRoot, "packages/platform-admin/resources/builtin-panels/ops-dsl-console");
+    const dir = builtinPanelDir("ops-dsl-console");
     await checkBuiltinPanelSource(dir, { ...panelCheck, draftReadOperationIds });
 
     const mod = fs.readFileSync(path.resolve(dir, "panel.mjs"), "utf8");

@@ -1,0 +1,589 @@
+<!-- Projection detail panel: default view mode with full-width edit mode, inline preview, definition bindings, usage, and grants. -->
+<style>
+  [v-cloak] { display: none; }
+  .proj-detail-page {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 100%;
+    background: var(--sdk-bg-color);
+    container: proj-detail / inline-size;
+  }
+
+  .proj-caret-icon {
+    margin-inline-start: 4px;
+    flex-shrink: 0;
+  }
+
+  .proj-dropdown-danger {
+    color: var(--sdk-color-danger-text, var(--sdk-color-danger));
+  }
+
+  .proj-detail-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+    padding: var(--spacing-md) var(--page-gutter) var(--page-content-gap);
+    min-width: 0;
+  }
+
+  .proj-state-box {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+    padding: var(--spacing-xl) var(--page-gutter);
+    min-width: 0;
+  }
+  .proj-state-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-sm);
+  }
+
+  .proj-tablist {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-lg);
+    border-bottom: 1px solid var(--sdk-border-color, var(--ui-border));
+  }
+  .proj-tab {
+    position: relative;
+    padding: var(--spacing-sm) 0;
+    border: 0;
+    background: none;
+    color: var(--sdk-text-color-secondary);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium);
+    cursor: pointer;
+    transition: color 0.15s ease;
+  }
+  .proj-tab:hover {
+    color: var(--sdk-text-color-primary);
+  }
+  .proj-tab.active {
+    color: var(--sdk-color-primary, var(--brand-link));
+  }
+  .proj-tab.active::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    bottom: -1px;
+    height: 2px;
+    background: var(--sdk-color-primary, var(--brand-link));
+  }
+  .proj-tab-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+    min-width: 0;
+  }
+
+  .proj-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+    padding: var(--page-section-padding, var(--spacing-lg));
+    border: 1px solid var(--sdk-border-color, var(--ui-border));
+    border-radius: var(--radius-md);
+    background: var(--sdk-bg-color);
+    min-width: 0;
+  }
+  .proj-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-sm);
+  }
+  .proj-card-title {
+    margin: 0;
+    font-size: var(--text-base, var(--text-sm));
+    font-weight: var(--font-semibold);
+    color: var(--sdk-text-color-primary);
+  }
+  .proj-card-subtitle {
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--sdk-text-color-secondary);
+  }
+  .proj-muted {
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--sdk-text-color-secondary);
+  }
+
+  .proj-io-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--spacing-md);
+  }
+  @container proj-detail (min-width: 720px) {
+    .proj-io-grid {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+  }
+
+  .proj-definition-details {
+    border: 1px solid var(--sdk-border-color, var(--ui-border));
+    border-radius: var(--radius-md);
+    padding: var(--spacing-sm) var(--spacing-md);
+    background: var(--sdk-bg-color);
+  }
+  .proj-definition-details > summary {
+    cursor: pointer;
+    font-size: var(--text-sm);
+    font-weight: var(--font-semibold);
+    color: var(--sdk-text-color-primary);
+  }
+  .proj-definition-body {
+    margin-top: var(--spacing-sm);
+  }
+  .proj-definition-body .sdk-object-summary-text {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: var(--text-xs);
+    max-height: 20rem;
+    overflow: auto;
+    display: block;
+  }
+
+  .proj-form-wrap {
+    width: 100%;
+    min-width: 0;
+  }
+  .proj-form-wrap .sdk-owner-form,
+  .proj-form-wrap .sdk-owner-form-inner {
+    height: auto;
+  }
+  .proj-form-wrap .sdk-owner-form-body {
+    overflow: visible;
+  }
+
+  .proj-dialog-footer {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: var(--spacing-sm);
+  }
+
+  .proj-preview-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--spacing-sm);
+  }
+  .proj-preview-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 1 1 13rem;
+    min-width: 11rem;
+    max-width: 24rem;
+  }
+  .proj-preview-label {
+    font-size: var(--text-xs);
+    color: var(--sdk-text-color-secondary);
+  }
+  .proj-preview-pair {
+    display: flex;
+    gap: var(--spacing-xs);
+  }
+  .proj-preview-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+  }
+  .proj-preview-error {
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--sdk-color-danger);
+  }
+  .proj-binding-helper {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-sm);
+    width: 100%;
+    min-width: 0;
+  }
+  .proj-binding-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-xs);
+    padding: var(--spacing-xs) var(--spacing-sm);
+    border: 1px solid var(--sdk-border-color, var(--ui-border));
+    border-radius: var(--radius-sm);
+    background: var(--sdk-fill-color-lighter, var(--sdk-bg-color));
+  }
+  .proj-binding-picker {
+    flex: 1 1 12rem;
+    min-width: 10rem;
+  }
+  .proj-binding-input {
+    width: 9rem;
+  }
+  .proj-binding-id {
+    flex: 1 1 10rem;
+    min-width: 8rem;
+  }
+  .proj-binding-error {
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--sdk-color-danger);
+  }
+</style>
+
+<div id="app" v-cloak>
+  <section class="proj-detail-page">
+    <page-header
+      :back-label="t('action.back')"
+      :draft="headerDraft"
+      :labels="headerDraftLabels"
+      @back="goBack"
+    >
+      <template #title>
+        <projection v-if="selectedKey" slot="headerTitle" :values="{ fallbackTitle: selectedKey }"></projection>
+        <span v-else>{{ t('panel.name') }}</span>
+      </template>
+      <template #actions>
+        <template v-if="recordReady">
+          <sdk-button v-if="isEditMode && !(headerDraft && headerDraft.dirty)" :disabled="Boolean(headerDraft && headerDraft.saving)" @click="cancelEdit">{{ t('action.cancel') }}</sdk-button>
+          <template v-else-if="!isEditMode">
+            <sdk-button v-if="canStartEdit" type="primary" @click="startEdit">{{ t('action.edit') }}</sdk-button>
+            <sdk-dropdown v-if="canOpenCopy || canTriggerDelete" trigger="click" placement="bottom-end" @command="onMoreCommand">
+              <sdk-button :aria-label="t('action.more')">
+                <span>{{ t('action.more') }}</span>
+                <svg class="proj-caret-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m4 6 4 4 4-4" />
+                </svg>
+              </sdk-button>
+              <template #dropdown>
+                <sdk-dropdown-menu>
+                  <sdk-dropdown-item v-if="canOpenCopy" command="copy">{{ t('action.copy') }}</sdk-dropdown-item>
+                  <sdk-dropdown-item
+                    v-if="canTriggerDelete"
+                    command="delete"
+                    :divided="canOpenCopy"
+                    :disabled="deleteRevision == null || deleteRunning"
+                    class="proj-dropdown-danger"
+                  >
+                    {{ t('action.delete') }}
+                  </sdk-dropdown-item>
+                </sdk-dropdown-menu>
+              </template>
+            </sdk-dropdown>
+          </template>
+        </template>
+      </template>
+    </page-header>
+
+    <!-- Missing / Loading / Forbidden / Error states driven solely by ObjectHeader read-only status output -->
+    <div v-if="!selectedKey" key="empty-selection" class="proj-state-box" role="alert">
+      <sdk-alert type="warning" :closable="false" :title="t('detail.missing')"></sdk-alert>
+      <div class="proj-state-actions">
+        <sdk-button type="primary" @click="goBack">{{ t('action.back') }}</sdk-button>
+      </div>
+    </div>
+    <div v-else-if="recordStatus === 'loading' || recordStatus === 'awaiting' || !recordStatus" key="loading" class="proj-state-box" role="status">
+      <sdk-alert type="info" :closable="false" :title="t('detail.loading')"></sdk-alert>
+    </div>
+    <div v-else-if="recordStatus === 'forbidden'" key="forbidden" class="proj-state-box" role="alert">
+      <sdk-alert type="warning" :closable="false" :title="t('detail.forbidden')"></sdk-alert>
+      <div class="proj-state-actions">
+        <sdk-button @click="goBack">{{ t('action.back') }}</sdk-button>
+      </div>
+    </div>
+    <div v-else-if="recordStatus === 'error'" key="error" class="proj-state-box" role="alert">
+      <sdk-alert type="error" :closable="false" :title="recordErrorText"></sdk-alert>
+      <div class="proj-state-actions">
+        <sdk-button size="small" @click="refresh">{{ t('action.retry') }}</sdk-button>
+        <sdk-button size="small" @click="goBack">{{ t('action.back') }}</sdk-button>
+      </div>
+    </div>
+    <div v-else-if="!recordReady" key="missing" class="proj-state-box" role="alert">
+      <sdk-alert type="warning" :closable="false" :title="t('detail.missing')"></sdk-alert>
+      <div class="proj-state-actions">
+        <sdk-button type="primary" @click="goBack">{{ t('action.back') }}</sdk-button>
+      </div>
+    </div>
+
+    <!-- Full-width edit mode -->
+    <div v-else-if="isEditMode && canEdit" key="edit" class="proj-detail-body">
+      <sdk-alert v-if="isChart" type="info" :closable="false" :title="t('detail.chartHint')"></sdk-alert>
+      <section class="proj-card">
+        <div class="proj-card-head">
+          <div>
+            <h2 class="proj-card-title">{{ t('form.editTitle') }}</h2>
+            <p class="proj-card-subtitle">{{ t('form.partialHint') }}</p>
+          </div>
+        </div>
+        <div class="proj-form-wrap">
+          <projection slot="form" @saved="onSaved">
+            <template #field-data="{ field, value, error, changed, disabled, set }">
+              <sdk-form-item
+                :label="field.label"
+                :required="field.required"
+                :error="error"
+                :class="{ 'sdk-form-field-changed': changed }"
+                data-field="/data"
+              >
+                <div class="proj-binding-helper">
+                  <div v-if="!disabled" class="proj-binding-bar">
+                    <sdk-segmented v-model="dataBindKind" :options="dataBindKindOptions" size="small"></sdk-segmented>
+                    <sdk-input v-model="dataBindKey" class="proj-binding-input" size="small" :placeholder="t('binding.datumKey')"></sdk-input>
+                    <div class="proj-binding-picker">
+                      <projection v-if="dataBindKind === 'metric'" slot="bindingMetricPicker"></projection>
+                      <projection v-else slot="bindingObjectTypePicker"></projection>
+                    </div>
+                    <sdk-input v-model="dataBindManualId" class="proj-binding-id" size="small" :placeholder="t('binding.manualId')"></sdk-input>
+                    <sdk-button size="small" type="primary" plain :disabled="!canApplyDataBinding" @click="applyDataBinding(value, set)">
+                      {{ t('binding.apply') }}
+                    </sdk-button>
+                    <sdk-button size="small" text @click="showDataJson = !showDataJson">
+                      {{ showDataJson ? t('binding.hideJson') : t('binding.showJson') }}
+                    </sdk-button>
+                  </div>
+                  <template v-if="showDataJson || disabled">
+                    <sdk-input
+                      type="textarea"
+                      :rows="6"
+                      :disabled="disabled"
+                      :model-value="formatJsonField(value, 'data')"
+                      @update:model-value="onJsonFieldInput('data', $event, set)"
+                    ></sdk-input>
+                    <p v-if="jsonFieldErrors.data" class="proj-binding-error" role="alert">{{ jsonFieldErrors.data }}</p>
+                  </template>
+                </div>
+              </sdk-form-item>
+            </template>
+
+            <template #field-operations="{ field, value, error, changed, disabled, set }">
+              <sdk-form-item
+                :label="field.label"
+                :required="field.required"
+                :error="error"
+                :class="{ 'sdk-form-field-changed': changed }"
+                data-field="/operations"
+              >
+                <div class="proj-binding-helper">
+                  <div v-if="!disabled" class="proj-binding-bar">
+                    <sdk-input v-model="opBindKey" class="proj-binding-input" size="small" :placeholder="t('binding.opKey')"></sdk-input>
+                    <div class="proj-binding-picker">
+                      <projection slot="bindingActionPicker"></projection>
+                    </div>
+                    <sdk-input v-model="opBindManualId" class="proj-binding-id" size="small" :placeholder="t('binding.manualId')"></sdk-input>
+                    <sdk-button size="small" type="primary" plain :disabled="!canApplyOperationBinding" @click="applyOperationBinding(value, set)">
+                      {{ t('binding.apply') }}
+                    </sdk-button>
+                    <sdk-button size="small" text @click="showOpsJson = !showOpsJson">
+                      {{ showOpsJson ? t('binding.hideJson') : t('binding.showJson') }}
+                    </sdk-button>
+                  </div>
+                  <template v-if="showOpsJson || disabled">
+                    <sdk-input
+                      type="textarea"
+                      :rows="5"
+                      :disabled="disabled"
+                      :model-value="formatJsonField(value, 'operations')"
+                      @update:model-value="onJsonFieldInput('operations', $event, set)"
+                    ></sdk-input>
+                    <p v-if="jsonFieldErrors.operations" class="proj-binding-error" role="alert">{{ jsonFieldErrors.operations }}</p>
+                  </template>
+                </div>
+              </sdk-form-item>
+            </template>
+          </projection>
+        </div>
+      </section>
+    </div>
+
+    <!-- Default full-width view mode -->
+    <div v-else key="view" class="proj-detail-body">
+      <sdk-alert v-if="isChart" type="info" :closable="false" :title="t('detail.chartHint')"></sdk-alert>
+
+      <div class="proj-tablist" role="tablist">
+        <button
+          v-for="item in tabItems"
+          :key="item.name"
+          type="button"
+          role="tab"
+          class="proj-tab"
+          :class="{ active: tabModel === item.name }"
+          :aria-selected="tabModel === item.name"
+          @click="tabModel = item.name"
+        >
+          {{ item.label }}
+        </button>
+      </div>
+
+      <!-- Tab 1: Overview & inline preview -->
+      <div v-if="tabModel === 'overview'" class="proj-tab-panel" data-tab="overview">
+        <section class="proj-card">
+          <h3 class="proj-card-title">{{ t('section.summary') }}</h3>
+          <projection slot="summary" @navigate="onNavigateReference"></projection>
+        </section>
+
+        <section class="proj-card">
+          <h3 class="proj-card-title">{{ t('section.preview') }}</h3>
+          <form v-if="previewPorts.length > 0" class="proj-preview-form" @submit.prevent="applyPreviewInputs">
+            <div v-for="port in previewPorts" :key="port.name" class="proj-preview-field">
+              <label class="proj-preview-label">{{ port.label }}</label>
+              <div v-if="port.kind === 'object' && port.objectType === '@any'" class="proj-preview-pair">
+                <sdk-input
+                  v-model="previewDraftClasses[port.name]"
+                  size="small"
+                  :placeholder="t('preview.classNamePlaceholder')"
+                  @keyup.enter="applyPreviewInputs"
+                ></sdk-input>
+                <sdk-input
+                  v-model="previewDraftValues[port.name]"
+                  size="small"
+                  :placeholder="t('preview.primaryKeyPlaceholder', { objectType: '@any' })"
+                  @keyup.enter="applyPreviewInputs"
+                ></sdk-input>
+              </div>
+              <sdk-input
+                v-else-if="port.kind === 'object'"
+                v-model="previewDraftValues[port.name]"
+                size="small"
+                :placeholder="t('preview.primaryKeyPlaceholder', { objectType: port.objectType })"
+                @keyup.enter="applyPreviewInputs"
+              ></sdk-input>
+              <div v-else-if="port.kind === 'object-union'" class="proj-preview-pair">
+                <sdk-select v-if="port.objectTypes.length > 0" v-model="previewDraftClasses[port.name]" size="small" style="width: 10rem;">
+                  <sdk-option v-for="ot in port.objectTypes" :key="ot" :value="ot" :label="ot"></sdk-option>
+                </sdk-select>
+                <sdk-input
+                  v-else
+                  v-model="previewDraftClasses[port.name]"
+                  size="small"
+                  :placeholder="t('preview.classNamePlaceholder')"
+                  @keyup.enter="applyPreviewInputs"
+                ></sdk-input>
+                <sdk-input
+                  v-model="previewDraftValues[port.name]"
+                  size="small"
+                  :placeholder="t('preview.primaryKeyPlaceholder', { objectType: previewDraftClasses[port.name] || port.name })"
+                  @keyup.enter="applyPreviewInputs"
+                ></sdk-input>
+              </div>
+              <sdk-switch
+                v-else-if="port.kind === 'scalar' && port.scalarType === 'boolean'"
+                v-model="previewDraftValues[port.name]"
+              ></sdk-switch>
+              <sdk-input
+                v-else
+                v-model="previewDraftValues[port.name]"
+                size="small"
+                :placeholder="t('preview.valuePlaceholder', { port: port.name })"
+                @keyup.enter="applyPreviewInputs"
+              ></sdk-input>
+            </div>
+            <div class="proj-preview-actions">
+              <sdk-button native-type="submit" type="primary" size="small">{{ t('preview.apply') }}</sdk-button>
+              <sdk-button v-if="hasAppliedPreviewInputs" size="small" @click="clearPreviewInputs">{{ t('preview.clear') }}</sdk-button>
+            </div>
+          </form>
+          <p v-if="previewInputError" class="proj-preview-error" role="alert">{{ previewInputError }}</p>
+          <projection v-if="hasAppliedPreviewInputs" slot="previewStage">
+            <template #item="{ item }">
+              <projection
+                v-if="item.id === 'preview'"
+                :key="previewRenderKey"
+                slot="preview"
+                :inputs="appliedPreviewInputs"
+              ></projection>
+            </template>
+          </projection>
+          <projection v-else :key="previewRenderKey" slot="preview"></projection>
+        </section>
+      </div>
+
+      <!-- Tab 2: Definition & bindings -->
+      <div v-else-if="tabModel === 'definition'" class="proj-tab-panel" data-tab="definition">
+        <section class="proj-card">
+          <h3 class="proj-card-title">{{ t('section.data') }}</h3>
+          <projection slot="dataList" @navigate="onNavigateReference"></projection>
+        </section>
+
+        <section class="proj-card">
+          <h3 class="proj-card-title">{{ t('section.config') }}</h3>
+          <projection slot="configList"></projection>
+        </section>
+
+        <div class="proj-io-grid">
+          <section class="proj-card">
+            <h3 class="proj-card-title">{{ t('section.inputs') }}</h3>
+            <projection slot="inputsList"></projection>
+          </section>
+          <section class="proj-card">
+            <h3 class="proj-card-title">{{ t('section.outputs') }}</h3>
+            <projection slot="outputsList"></projection>
+          </section>
+        </div>
+
+        <section class="proj-card">
+          <h3 class="proj-card-title">{{ t('section.operations') }}</h3>
+          <projection slot="operationsList" @navigate="onNavigateReference"></projection>
+        </section>
+
+        <details class="proj-definition-details">
+          <summary>{{ t('source.definition') }}</summary>
+          <div class="proj-definition-body">
+            <projection slot="definitionSummary"></projection>
+          </div>
+        </details>
+      </div>
+
+      <!-- Tab 3: Used by panels & local asset reference graph (PJ-06) -->
+      <div v-else-if="tabModel === 'usage'" class="proj-tab-panel" data-tab="usage">
+        <section class="proj-card">
+          <h3 class="proj-card-title">{{ t('section.referenceGraph') }}</h3>
+          <projection slot="referenceGraph" @open="onOpenAssetGraph"></projection>
+        </section>
+
+        <section class="proj-card">
+          <div class="proj-card-head">
+            <h3 class="proj-card-title">{{ t('section.usedBy') }}</h3>
+            <span class="proj-muted">{{ t('usedBy.count', { count: usedByCount }) }}</span>
+          </div>
+          <projection slot="usedByList" @choose="onChoosePanel" @navigate="onNavigateReference"></projection>
+          <p v-if="hiddenUsedByCount > 0" class="proj-muted">
+            {{ t('usedBy.hiddenHint', { count: hiddenUsedByCount }) }}
+          </p>
+        </section>
+      </div>
+
+      <!-- Tab 4: Permissions -->
+      <div v-else-if="canViewPermissions && tabModel === 'permissions'" class="proj-tab-panel" data-tab="permissions">
+        <projection slot="permissions"></projection>
+      </div>
+    </div>
+
+    <!-- Copy projection dialog using bound OperationButton -->
+    <sdk-dialog
+      v-if="canOpenCopy"
+      v-model="copyDialogOpen"
+      :title="t('copy.title')"
+      width="440px"
+      append-to-body
+      destroy-on-close
+    >
+      <sdk-form label-position="top">
+        <sdk-form-item :label="t('copy.nameLabel')">
+          <sdk-input v-model="copyNameModel"></sdk-input>
+        </sdk-form-item>
+        <sdk-form-item :label="t('copy.idLabel')">
+          <sdk-input v-model="copyIdModel"></sdk-input>
+        </sdk-form-item>
+      </sdk-form>
+      <template #footer>
+        <div class="proj-dialog-footer">
+          <sdk-button @click="copyDialogOpen = false">{{ t('action.cancel') }}</sdk-button>
+          <projection v-if="canOpenCopy && copyDialogOpen" slot="copySubmit" :values="{ disabled: !copyReady }" @done="onCopyDone"></projection>
+        </div>
+      </template>
+    </sdk-dialog>
+  </section>
+</div>

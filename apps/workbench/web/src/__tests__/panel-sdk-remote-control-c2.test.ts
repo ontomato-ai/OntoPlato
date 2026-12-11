@@ -3,7 +3,7 @@ import { createApp, defineComponent, h, nextTick, provide, ref } from "vue";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import { createI18n } from "vue-i18n";
 import ElementPlus from "element-plus";
-import publicEn from "@ontomato/workbench-ui/locales/en";
+import publicEn from "@ontomato/platform-core/locales/en";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { appsSdkComponentCatalogEntrySchema } from "@ontomato/contracts/apps-sdk";
 import { expandPanelAuthoringMember } from "@ontomato/contracts/panel-authoring-expansion";
@@ -24,24 +24,24 @@ import { applicationPanelUseSchema, type DirectProjection, type ProductProjectio
 import type { DisplayPageController } from "../../../../../packages/agent-shell-ui/src/conversation-display";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
-import { panelContextKey } from "../../../../../packages/apps-sdk/src/panel/context";
+import { panelContextKey } from "@ontomato/panel-runtime/core/context";
 import {
   createDirectPanelInstance,
   directPanelContext,
   type PanelMemberReadRequest,
-} from "../../../../../packages/apps-sdk/src/panel/direct";
-import { directMountKey } from "../../../../../packages/apps-sdk/src/panel/direct-projection";
-import PanelMember from "../../../../../packages/apps-sdk/src/panel/PanelMember.vue";
-import { usePanelOperation } from "../../../../../packages/apps-sdk/src/panel/panel-operation";
-import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
+} from "@ontomato/panel-runtime/core/direct";
+import { directMountKey } from "@ontomato/panel-runtime/core/direct-projection";
+import PanelMember from "@ontomato/panel-runtime/core/PanelMember.vue";
+import { usePanelOperation } from "@ontomato/panel-runtime/core/panel-operation";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import { DETAIL_SELECTIONS, detailSelectionGuard } from "../../../../../packages/platform-web/src/detail-selection";
 import { panelEntryGuard, unknownAddressRoute } from "../../../../../packages/platform-web/src/panel-entries";
 import { catalogFixture } from "../../../../../packages/platform-web/src/__tests__/fixtures";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import schedulesSource from "../../../../../packages/platform-schedules/resources/builtin-panels/schedules/panel.json";
-import schedulesHtml from "../../../../../packages/platform-schedules/resources/builtin-panels/schedules/panel.html?raw";
-import schedulesModule from "../../../../../packages/platform-schedules/resources/builtin-panels/schedules/panel.mjs?raw";
+import schedulesSource from "../../../../../packages/builtin-panels/schedules/schedules/panel.json";
+import schedulesHtml from "../../../../../packages/builtin-panels/schedules/schedules/panel.html?raw";
+import schedulesModule from "../../../../../packages/builtin-panels/schedules/schedules/panel.mjs?raw";
 import {
   humanIntents,
   installPlatform,
@@ -507,7 +507,11 @@ describe("C2-1: mounted custom panel operation entries (usePanelOperation) & sch
             effect: "write",
             batch: false,
             inputSchema: {},
-            target: form ? { source: "draft" } : { source: "input", input: type === "platform:Application" ? "application" : "task" },
+            target: form
+              ? { source: "draft" }
+              : id === "permissionPolicies.changeObjectPermission"
+                ? { source: "none" }
+                : { source: "input", input: type === "platform:Application" ? "application" : "task" },
           };
         }),
       }),

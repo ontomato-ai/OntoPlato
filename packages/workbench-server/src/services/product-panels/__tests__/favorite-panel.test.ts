@@ -12,6 +12,7 @@ import {
 } from "@ontomato/contracts/platform-object-types";
 import { en } from "../../../i18n/locales/en";
 import { HttpError } from "../../../utils/errors";
+import { getOwnedDashboard } from "../../dashboard/access";
 import type { PanelOperationHost, PanelRecordTarget } from "../server-operations";
 
 const state = vi.hoisted(() => ({
@@ -96,7 +97,7 @@ vi.mock("../../assistant/store", () => ({
 
 import { favoriteDataReadRegistrations, readFavoriteStatus } from "../../platform-home/panel-reads";
 import { readViaJava, type JavaPanelReadResult } from "../java-panel-reads";
-import { favoriteServerOperations } from "../favorite-panel";
+import { registeredPanelOperation } from "../server-operations";
 import { PanelReadBatchCache } from "../member-path";
 
 
@@ -133,7 +134,11 @@ async function listFavorites(targetGroup: "objects" | "sessions" | "dashboardCar
     : [];
   return await presentFavoriteRead("list", { targetGroup }, facts) as PanelRecord[];
 }
-const [addOp, removeOp, moveOp] = favoriteServerOperations;
+const [addOp, removeOp, moveOp] = [ADD_FAVORITE, REMOVE_FAVORITE, MOVE_FAVORITE].map(id => {
+  const handler = registeredPanelOperation(id)!.handler;
+  if (handler.effect !== "write" || handler.kind !== "action" || !handler.targetInput) throw new Error(id);
+  return handler;
+});
 
 beforeEach(() => {
   state.favorites = [];
@@ -302,4 +307,31 @@ it("stops a favorite write when the record owner fails", async () => {
   vi.mocked(readViaJava).mockResolvedValueOnce({ viewer: owner, results: [{ status: "error", error: "Record owner failed" }] });
   await expect(addOp.execute(host, target as never, {}, "intent")).rejects.toMatchObject({ status: 502 });
   expect(state.pinnedObjects).toEqual([]);
+});
+
+it.each([403, 404])("keeps a favorite removable by key when its owner returns %i", async status => {
+  const target = { kind: "object" as const, objectType: DASHBOARD, primaryKey: "unavailable" };
+  state.dashboardIds = [target.primaryKey, "visible"];
+  state.dashboardsById[target.primaryKey] = new HttpError(status, "Target is unavailable", "TARGET_UNAVAILABLE");
+
+  expect(await removeOp.targetLabel(host, target)).toBe(target.primaryKey);
+  expect(await removeOp.execute(host, target, {}, "remove")).toMatchObject({ kind: "success", data: { favorited: false } });
+  expect(state.dashboardIds).toEqual(["visible"]);
+  expect(await addOp.execute(host, target, {}, "add")).toMatchObject({ kind: "refusal", code: "TARGET_UNAVAILABLE" });
+  expect(state.dashboardIds).toEqual(["visible"]);
+});
+
+it.each([
+  new HttpError(500, "Dashboard service failed"),
+  new DOMException("Dashboard lookup timed out", "TimeoutError"),
+  new TypeError("Invalid dashboard response"),
+])("reports the original label error for one favorite: %s", async error => {
+  const target = { kind: "object" as const, objectType: DASHBOARD, primaryKey: "broken" };
+  state.dashboardIds = [target.primaryKey, "visible"];
+  vi.mocked(getOwnedDashboard).mockRejectedValueOnce(error);
+  await Promise.all([
+    expect(removeOp.targetLabel(host, target)).rejects.toBe(error),
+    expect(removeOp.targetLabel(host, { ...target, primaryKey: "visible" })).resolves.toBe("Board visible"),
+  ]);
+  expect(state.dashboardIds).toEqual(["broken", "visible"]);
 });

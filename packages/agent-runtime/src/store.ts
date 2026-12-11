@@ -646,6 +646,31 @@ export class RuntimeStore {
     if (found.size !== unique.length) missing();
     return requested.map(id => byId.get(id)!);
   }
+  /**
+   * The given runs' messages whose text contains `text`, case-insensitively, and the runs whose first user message is
+   * one of them. The text is a string content or the content's text parts joined by newlines, as readers show it.
+   */
+  async searchRunMessages(scope: Scope, runIds: string[], text: string) {
+    const { rows } = await this.pool.query<{ id: string; run_id: string; first_user: boolean }>(
+      `SELECT id,run_id,first_user FROM (
+         SELECT m.id,m.run_id,
+           m.message->>'role'='user' AND m.seq=min(m.seq) FILTER (WHERE m.message->>'role'='user') OVER (PARTITION BY m.run_id) AS first_user,
+           CASE jsonb_typeof(m.message->'content')
+             WHEN 'string' THEN m.message->>'content'
+             WHEN 'array' THEN (SELECT string_agg(part->>'text',E'\\n' ORDER BY ord)
+               FROM jsonb_array_elements(m.message->'content') WITH ORDINALITY AS parts(part,ord) WHERE part->>'type'='text')
+           END AS body
+         FROM ${this.table("messages")} m
+         WHERE m.host_id=$1 AND m.domain_id=$2 AND m.run_id=ANY($3::uuid[])
+       ) found
+       WHERE body ILIKE '%'||$4::text||'%'`,
+      [...values(scope), runIds, text],
+    );
+    return {
+      firstUserMessageRunIds: rows.filter(row => row.first_user).map(row => row.run_id),
+      messageIds: rows.map(row => row.id),
+    };
+  }
   async consumedInputs(scope: Scope, sessionId: string, runId: string): Promise<MessageRow[]> {
     const {rows}=await this.pool.query(`SELECT id,run_id,seq,context_seq,message FROM ${this.table("messages")} WHERE host_id=$1 AND domain_id=$2 AND session_id=$3 AND run_id=$4 AND context_seq IS NOT NULL AND message->>'role' IN ('user','notification') ORDER BY context_seq`,[...values(scope),sessionId,runId]);
     return rows.map(row=>({id:row.id,runId:row.run_id,messageSeq:Number(row.seq),contextSeq:Number(row.context_seq),message:row.message}));

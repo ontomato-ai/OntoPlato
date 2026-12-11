@@ -14,12 +14,25 @@ import * as observeQuery from "@ontomato/workbench-server/platform/diagnosis/obs
 import { workbenchApplications } from "@ontomato/workbench-server/services/applications/builtins";
 import { syncRuntimeDefaultResources } from "@ontomato/workbench-server/platform/runtime-defaults";
 import { runtimeRoot } from "@ontomato/workbench-server/content/layout";
+import { resetBuiltinProductsRegistry, setBuiltinProductsRegistry } from "@ontomato/workbench-server/infrastructure/builtin-product-registry";
+import type { BuiltinProductPanelInput, BuiltinProductProjectionInput } from "@ontomato/contracts/product-panels";
 import { writeBundledAppSdkFixture } from "../../../../packages/workbench-server/src/__tests__/fixtures/bundled-app-sdk";
 
-vi.mock("@ontomato/workbench-server/infrastructure/postgres", async () => {
-  const [{ readFileSync }, { expandPanelAuthoringMember }, { panelAuthoringManifestSchema }, { appsSdkComponentCatalogEntrySchema },
+vi.mock("@ontomato/workbench-server/infrastructure/postgres", () => ({
+  getPostgresPool: () => ({
+    query: async () => ({ rows: [] }),
+  }),
+  qualifiedTable: (name: string) => name,
+  getSchemaName: () => "test",
+  initializePostgres: async () => {},
+  closePostgres: async () => {},
+}));
+
+async function loadLiveLogsBuiltinRegistry() {
+  const [{ readFileSync }, { builtinPanelFile }, { expandPanelAuthoringMember }, { panelAuthoringManifestSchema }, { appsSdkComponentCatalogEntrySchema },
     { SERVICE_LOG, platformObjectTypes }, { platformTypeTableEntrySchema }, { components }] = await Promise.all([
     import("node:fs"),
+    import("@ontomato/builtin-panels"),
     import("@ontomato/contracts/panel-authoring-expansion"),
     import("@ontomato/contracts/panel-authoring"),
     import("@ontomato/contracts/apps-sdk"),
@@ -27,7 +40,7 @@ vi.mock("@ontomato/workbench-server/infrastructure/postgres", async () => {
     import("@ontomato/contracts/platform-type-table"),
     import("../../../../packages/apps-sdk/src/catalogue"),
   ]);
-  const resource = (name: string) => new URL(`../../../../packages/platform-admin/resources/builtin-panels/ops-live-logs/${name}`, import.meta.url);
+  const resource = (name: string) => builtinPanelFile("ops-live-logs", name);
   const registration = JSON.parse(readFileSync(resource("registration.json"), "utf8")) as {
     panels: [{ input: { name: string; description: string } }];
   };
@@ -41,11 +54,7 @@ vi.mock("@ontomato/workbench-server/infrastructure/postgres", async () => {
   const catalogue = components.filter(({ componentId }) => componentId === "ServiceLogColumn").map(component =>
     appsSdkComponentCatalogEntrySchema.parse({ ...component, ports: { props: [], events: [], slots: [] } }),
   );
-  const createdAt = new Date("2026-11-29T00:00:00.000Z");
-  const row = (id: string, definition: Record<string, unknown>) => ({
-    id, domainId: null, ownerId: null, definition, revision: 1, createdAt, updatedAt: createdAt, storageVersion: "1",
-  });
-  const projections = new Map<string, Record<string, unknown>>();
+  const projections = new Map<string, BuiltinProductProjectionInput>();
   const members = Object.fromEntries(Object.entries(authored).map(([slot, definition]) => {
     if (!("component" in definition)) throw new Error(`Expected an authored projection for ${slot}`);
     const id = definition.id!;
@@ -57,35 +66,20 @@ vi.mock("@ontomato/workbench-server/infrastructure/postgres", async () => {
       visibility: "platform",
       name: slot,
       description: slot,
-    });
+    } as BuiltinProductProjectionInput);
     return [slot, { ...placement, target: { projectionId: id } }];
   }));
   const panelId = "builtin-product-ops-live-logs";
-  const panel = row(panelId, {
-    ...registration.panels[0].input,
-    visibility: "platform",
-    content: { html, module: moduleText, messages: source.content.messages },
-    manifest: { ...manifest, members },
-  });
-  return {
-    getPostgresPool: () => ({
-      query: async (sql: string, params?: unknown[]) => {
-        const ids = Array.isArray(params?.[0]) ? params[0] : [params?.[0]];
-        if (sql.includes("builtin_product_projections")) {
-          return { rows: [...projections.entries()].filter(([id]) => ids.includes(id)).map(([id, source]) => row(id, source)) };
-        }
-        if (sql.includes("builtin_product_panels")) {
-          return { rows: ids.includes(panelId) ? [panel] : [] };
-        }
-        return { rows: [] };
-      },
-    }),
-    qualifiedTable: (name: string) => name,
-    getSchemaName: () => "test",
-    initializePostgres: async () => {},
-    closePostgres: async () => {},
-  };
-});
+  const panels = new Map<string, BuiltinProductPanelInput>([
+    [panelId, {
+      ...registration.panels[0].input,
+      visibility: "platform",
+      content: { html, module: moduleText, messages: source.content.messages },
+      manifest: { ...manifest, members },
+    } as BuiltinProductPanelInput],
+  ]);
+  setBuiltinProductsRegistry(panels, projections, new Date("2026-11-29T00:00:00.000Z"));
+}
 
 const app = createWorkbenchApp();
 
@@ -110,7 +104,11 @@ beforeEach(() => {
 });
 
 function mockResourceRegistry() {
-  const fixture = new DomainSkillRegistryManager(path.join(skillsRoot, "public"), path.join(skillsRoot, "domains"));
+  const fixture = new DomainSkillRegistryManager(path.join(skillsRoot, "public"), {
+    listDomainSkillIds: async () => [],
+    getDomainSkills: async () => new Map(),
+    getRegisteredDomainSkillIds: async () => [],
+  });
   return vi.spyOn(skillRegistryManager, "forDomain").mockImplementation((...args: Parameters<typeof fixture.forDomain>) => fixture.forDomain(...args));
 }
 
@@ -126,6 +124,7 @@ beforeAll(async () => {
   // 与 startWorkbench 相同：服务前先把默认资源同步到运行目录（/api/echart 从这里读）。
   await syncRuntimeDefaultResources();
   await writeBundledAppSdkFixture(runtimeRoot());
+  await loadLiveLogsBuiltinRegistry();
   skillsRoot = fs.mkdtempSync(path.join(os.tmpdir(), "data-agent-skills-"));
   const packageRoot = path.join(skillsRoot, "public", "custom-runtime");
   fs.mkdirSync(packageRoot, { recursive: true });
@@ -142,6 +141,7 @@ afterEach(() => void vi.unstubAllGlobals());
 afterEach(() => void vi.unstubAllEnvs());
 
 afterAll(async () => {
+  resetBuiltinProductsRegistry();
   await new Promise<void>((resolve) => server.close(() => resolve()));
   fs.rmSync(skillsRoot, { recursive: true, force: true });
 });

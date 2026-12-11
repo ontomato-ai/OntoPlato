@@ -31,6 +31,7 @@ import com.alibaba.fastjson2.JSONObject;
 
 import io.ontomato.dataengine.config.BaseControllerAdvice;
 import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.References;
 import io.ontomato.dataengine.service.DataService;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.OntologyModelService;
@@ -275,7 +276,7 @@ class AgentClassScopeReadBoundaryTest {
 		when(modelService.objectTypes(eq(domain), eq("en"))).thenReturn(List.of(orderType, customerType));
 		when(modelService.objectType(eq("Order"), eq(domain), eq("en"))).thenReturn(orderType);
 		when(modelService.objectType(eq("Customer"), eq(domain), eq("en"))).thenReturn(customerType);
-		when(modelService.deletionImpact(eq("Order"), eq(user), eq("en"))).thenReturn(new DeletionImpact(List.of()));
+		when(modelService.deletionImpact(eq("Order"), eq(user), eq("en"))).thenReturn(new DeletionImpact(List.of(), References.EMPTY));
 
 		// Scoped agent reading allowed class attributes succeeds.
 		modelMvc.perform(get("/ontology/model/attributes")

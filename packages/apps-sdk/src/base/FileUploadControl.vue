@@ -6,11 +6,11 @@ import type { PanelHumanOperationDispatchResponse } from "@ontomato/contracts/pa
 import type { PanelOperationCall } from "@ontomato/contracts/panel-manifest";
 import type { PanelOwnerOperationDescriptor } from "@ontomato/contracts/panel-operations";
 import { panelUploadExtensions, panelUploadSize, writePanelUploadInput, type PanelUploadDeclaration, type PanelUploadReceipt } from "@ontomato/contracts/panel-upload";
-import { usePanelContext, useProjectionSlot } from "../panel/context";
-import { useMember, useMemberOperations } from "../panel/member";
-import { stageOperationUploads } from "../panel/operation-uploads";
-import { formatOperationOutcome, isOperationReady, resolveBoundOperationParams, resolveOperationTarget } from "./operation-dispatch";
-import { isActionValuesEnvelope, wrapActionOperationInput } from "./operation-input-schema";
+import { usePanelContext, useProjectionSlot } from "@ontomato/panel-runtime/core/context";
+import { useMember, useMemberOperations } from "@ontomato/panel-runtime/core/member";
+import { stageOperationUploads } from "@ontomato/panel-runtime/core/operation-uploads";
+import { formatOperationOutcome, isOperationReady, resolveBoundOperationParams, resolveOperationTarget } from "@ontomato/panel-runtime/core/operation-dispatch";
+import { isActionValuesEnvelope, wrapActionOperationInput } from "@ontomato/panel-runtime/core/operation-input-schema";
 import UnavailableTooltip from "./UnavailableTooltip.vue";
 
 /**

@@ -10,10 +10,12 @@ import { panelAuthoringManifestSchema } from "@ontomato/contracts/panel-authorin
 import { panelAddress, type ProductPanelReadRequest } from "@ontomato/contracts/panel-host";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import {
+  CHANGE_OBJECT_PERMISSION,
   DELETE_METRIC_VIEW,
   EXPLAIN_FUNCTION_DRAFT,
   FUNCTION,
   METRIC_VIEW,
+  PERMISSION_POLICY,
   TEST_EXECUTE_METRIC_VIEW,
   TEST_METRIC_VIEW,
   platformObjectTypes,
@@ -24,12 +26,12 @@ import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { provideUnsavedChanges } from "@ontomato/platform-shell";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import catalogSource from "../../../../../packages/ontology-manager/resources/builtin-panels/metric-views/panel.json";
-import catalogHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/metric-views/panel.html?raw";
-import catalogModule from "../../../../../packages/ontology-manager/resources/builtin-panels/metric-views/panel.mjs?raw";
-import detailSource from "../../../../../packages/ontology-manager/resources/builtin-panels/metric-view-detail/panel.json";
-import detailHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/metric-view-detail/panel.html?raw";
-import detailModule from "../../../../../packages/ontology-manager/resources/builtin-panels/metric-view-detail/panel.mjs?raw";
+import catalogSource from "../../../../../packages/builtin-panels/ontology/metric-views/panel.json";
+import catalogHtml from "../../../../../packages/builtin-panels/ontology/metric-views/panel.html?raw";
+import catalogModule from "../../../../../packages/builtin-panels/ontology/metric-views/panel.mjs?raw";
+import detailSource from "../../../../../packages/builtin-panels/ontology/metric-view-detail/panel.json";
+import detailHtml from "../../../../../packages/builtin-panels/ontology/metric-view-detail/panel.html?raw";
+import detailModule from "../../../../../packages/builtin-panels/ontology/metric-view-detail/panel.mjs?raw";
 import {
   installPlatform,
   leaveFrame,
@@ -114,6 +116,20 @@ const functionTypeEntry = platformTypeTableEntrySchema.parse({
   }],
 });
 
+const permissionPolicyTypeEntry = platformTypeTableEntrySchema.parse({
+  ...platformObjectTypes[PERMISSION_POLICY],
+  operations: [
+    {
+      id: CHANGE_OBJECT_PERMISSION,
+      kind: "action",
+      effect: "write",
+      batch: false,
+      inputSchema: { type: "object" },
+      target: { source: "none" },
+    },
+  ],
+});
+
 const catalogue = components.map((component) =>
   appsSdkComponentCatalogEntrySchema.parse({
     ...component,
@@ -139,7 +155,7 @@ function buildPanel(
       if (!("component" in definition)) throw new Error(`Expected an authored projection for ${memberName}`);
       const { projection, placement } = expandPanelAuthoringMember(memberName, definition, {
         state: manifest.state,
-        typeTable: { objectTypes: { [METRIC_VIEW]: metricViewTypeEntry, [FUNCTION]: functionTypeEntry } },
+        typeTable: { objectTypes: { [METRIC_VIEW]: metricViewTypeEntry, [FUNCTION]: functionTypeEntry, [PERMISSION_POLICY]: permissionPolicyTypeEntry } },
         components: catalogue,
       });
       projections.set(definition.id!, {
@@ -720,7 +736,7 @@ afterEach(() => {
 });
 
 describe("metric-views two-entry builtin panels", () => {
-  it("renders full-width catalog without batch status controls, navigates to detail on row click, and navigates to create mode on New Metric View", async () => {
+  it("renders full-width catalog without batch status controls or New Metric View button, and navigates to detail on row click", async () => {
     const harness = mountMetricViewsApp(CATALOG_PATH);
     const mounted = await harness.open();
     try {
@@ -762,28 +778,19 @@ describe("metric-views two-entry builtin panels", () => {
       expect(mounted.element.querySelector(".mv-detail-page .sdk-page-header-back")?.textContent?.trim()).toBe("Back to metric views");
       expect(mounted.element.querySelector(".mv-detail-page .sdk-owner-form-actions")).toBeNull();
 
-      // Back navigates cleanly to catalog when clean.
+      // Back navigates cleanly to catalog when clean, and catalog exposes no "New Metric View" button.
       mounted.element.querySelector<HTMLButtonElement>(".mv-detail-page .sdk-page-header-back")!.click();
       await waitFor(
         () =>
           harness.router.currentRoute.value.path === CATALOG_PATH
-          && mounted.element.querySelector(".mv-page")?.textContent?.includes("New Metric View") === true,
+          && mounted.element.querySelector(".mv-page")?.textContent?.includes("Revenue") === true,
         "returned to catalog from clean detail",
       );
 
-      // Clicking "New Metric View" in catalog header navigates to detail entry in create mode.
       const newBtn = Array.from(mounted.element.querySelectorAll<HTMLButtonElement>(".mv-page .sdk-page-header button")).find(
         (b) => b.textContent?.trim() === "New Metric View",
       );
-      expect(newBtn).toBeTruthy();
-      newBtn!.click();
-      await waitFor(
-        () =>
-          harness.router.currentRoute.value.path === DETAIL_PATH
-          && harness.router.currentRoute.value.query.mode === "create"
-          && mounted.element.querySelector('[data-field="/name"] input') !== null,
-        "navigated to detail entry in create mode",
-      );
+      expect(newBtn).toBeUndefined();
     } finally {
       mounted.app.unmount();
     }
@@ -850,63 +857,16 @@ describe("metric-views two-entry builtin panels", () => {
     }
   });
 
-  it("supports create mode on detail entry: live title, save converges URL to ?selected=<id>, and discard returns to catalog", async () => {
-    const harness = mountMetricViewsApp(panelAddress(DETAIL_PATH, { mode: "create" }));
-    harness.setNextCreatedKey("mv-99");
+  it("shows missing state on legacy ?mode=create detail URL without mounting a create form", async () => {
+    const harness = mountMetricViewsApp(`${DETAIL_PATH}?mode=create`);
     const mounted = await harness.open();
     try {
       await waitFor(
-        () =>
-          mounted.element.querySelector<HTMLInputElement>('[data-field="/name"] input')?.disabled === false
-          && harness.controller() !== null
-          && (harness.context()?.forms?.some((f) => f.member === "definition") ?? false),
-        "create form mounted and writable on detail entry",
+        () => mounted.element.textContent?.includes("Metric view not found or deleted") === true,
+        "legacy mode=create detail URL renders missing state",
       );
-
-      expect(mounted.element.querySelector(".mv-detail-title")?.textContent?.trim()).toBe("New Metric View");
-      const removeWrap = mounted.element.querySelector<HTMLElement>(".mv-detail-remove");
-      expect(removeWrap?.style.display).toBe("none");
-
-      // Filling /name updates create title reactively and enables header Save.
-      const filled = await harness.controller()!.fillForm!({ member: "definition", values: { "/name": "Draft GMV" } });
-      expect(filled).toEqual(expect.objectContaining({ ok: true, filledFields: ["/name"] }));
-      await waitFor(
-        () => mounted.element.querySelector(".mv-detail-title")?.textContent?.trim() === "Draft GMV",
-        "create title updates reactively from live draft",
-      );
-
-      // Clicking header Save persists the metric and converges URL to ?selected=mv-99 without mode.
-      const saveBtn = mounted.element.querySelector<HTMLButtonElement>(".sdk-page-header button.sdk-page-header-action.primary")!;
-      await waitFor(() => !saveBtn.disabled, "header Save enabled for create draft");
-      saveBtn.click();
-      await waitFor(
-        () =>
-          harness.router.currentRoute.value.path === DETAIL_PATH
-          && harness.router.currentRoute.value.query.selected === "mv-99"
-          && harness.router.currentRoute.value.query.mode === undefined
-          && mounted.element.querySelector(".sdk-page-header")?.textContent?.includes("Metric mv-99") === true,
-        "create save converged detail URL to selected=mv-99 and cleared mode",
-      );
-
-      // Open create mode again and discard via header Discard -> returns to catalog.
-      await harness.router.push(panelAddress(DETAIL_PATH, { mode: "create" }));
-      await waitFor(
-        () =>
-          mounted.element.querySelector(".mv-detail-title")?.textContent?.trim() === "New Metric View"
-          && mounted.element.querySelector<HTMLInputElement>('[data-field="/name"] input')?.value === "",
-        "re-entered create mode",
-      );
-      const nameInput = mounted.element.querySelector<HTMLInputElement>('[data-field="/name"] input')!;
-      nameInput.value = "Discard Me";
-      nameInput.dispatchEvent(new Event("input", { bubbles: true }));
-      const discardBtn = () => mounted.element.querySelector<HTMLButtonElement>(".sdk-page-header button.sdk-page-header-action.secondary");
-      await waitFor(() => discardBtn() !== null, "header Discard shown in create mode");
-      discardBtn()!.click();
-      await clickMessageBoxButton("Discard");
-      await waitFor(
-        () => harness.router.currentRoute.value.path === CATALOG_PATH,
-        "discarding create draft navigates back to catalog",
-      );
+      expect(mounted.element.querySelector('[data-field="/name"] input')).toBeNull();
+      expect(harness.reads.some((r) => r.memberPath[0]?.member === "definition")).toBe(false);
     } finally {
       mounted.app.unmount();
     }
@@ -1162,10 +1122,19 @@ describe("metric-views two-entry builtin panels", () => {
         () => harness.context()?.state?.testTab === "json" && harness.context()?.state?.testSource === "binding:0",
         "dialog switched to binding:0 and json tab before closing",
       );
-      const closeBtn = Array.from(document.body.querySelectorAll<HTMLButtonElement>("button")).find(
-        (b) => b.textContent?.trim() === "Close",
-      );
-      closeBtn!.click();
+      // The dialog's own close button is the only close entry: every footer button is a test action that keeps the
+      // dialog open.
+      const testDialog = document.body.querySelector(".mv-test-body")!.closest<HTMLElement>(".el-dialog")!;
+      const footerButtons = Array.from(testDialog.querySelectorAll<HTMLButtonElement>(".el-dialog__footer button"));
+      expect(footerButtons.length).toBeGreaterThan(0);
+      for (const button of footerButtons) {
+        await waitFor(() => !button.disabled, "footer button enabled");
+        const callsBefore = harness.readCalls.length;
+        button.click();
+        await waitFor(() => harness.readCalls.length > callsBefore, "footer button dispatched a test");
+        expect(document.body.querySelector(".mv-test-body")).not.toBeNull();
+      }
+      testDialog.querySelector<HTMLButtonElement>(".el-dialog__headerbtn")!.click();
       await waitFor(
         () => document.body.querySelector(".mv-test-body") === null,
         "dialog closed",

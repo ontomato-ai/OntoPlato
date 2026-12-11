@@ -1,0 +1,238 @@
+<!--
+  Action detail: single-row <page-header> with action and draft controls, above the trial summary and three detail tabs.
+-->
+<style>
+  [v-cloak] { display: none; }
+  .ac-detail-page {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 100%;
+    container: action-detail-page / inline-size;
+  }
+  .ac-detail-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+    min-width: 0;
+    padding: var(--spacing-md) var(--page-gutter) var(--page-content-gap);
+  }
+  .ac-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-sm);
+    min-width: 0;
+  }
+  .ac-section h3 {
+    margin: var(--spacing-xs) 0 0;
+    color: var(--sdk-text-color-primary);
+    font-size: var(--text-sm);
+    font-weight: var(--font-semibold);
+  }
+  .ac-hint {
+    margin: 0;
+    color: var(--sdk-text-color-secondary);
+    font-size: var(--text-sm);
+    line-height: 1.6;
+  }
+  .ac-trial-bar {
+    display: grid;
+    gap: var(--spacing-xs);
+    min-width: 0;
+  }
+  .ac-explain-banner {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: var(--spacing-xs) var(--spacing-sm);
+    border: 1px solid var(--ui-divider);
+    border-radius: var(--radius-sm);
+    background: var(--ui-fill-tertiary);
+    color: var(--sdk-text-color-secondary);
+    font-size: var(--text-xs);
+    line-height: 1.5;
+  }
+  .ac-explain-banner.is-failed {
+    border-color: var(--sdk-color-danger-light-7, var(--ui-divider));
+    background: var(--sdk-color-danger-light-9, var(--ui-fill-tertiary));
+    color: var(--sdk-color-danger-text, var(--sdk-color-danger));
+  }
+  .ac-explain-banner.is-warning {
+    border-color: var(--sdk-color-warning-light-7, var(--ui-divider));
+    background: var(--sdk-color-warning-light-9, var(--ui-fill-tertiary));
+    color: var(--sdk-color-warning-text, var(--sdk-color-warning));
+  }
+  .ac-explain-banner-title {
+    margin: 0;
+    font-weight: var(--font-medium);
+  }
+  .ac-explain-banner-detail {
+    margin: 0;
+    word-break: break-word;
+  }
+  .ac-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-xs);
+    border-bottom: 1px solid var(--ui-divider);
+  }
+  .ac-tab {
+    padding: var(--spacing-xs) var(--spacing-sm);
+    border: none;
+    border-bottom: 2px solid transparent;
+    background: none;
+    cursor: pointer;
+    color: var(--sdk-text-color-regular);
+    font: inherit;
+    font-size: var(--text-sm);
+  }
+  .ac-tab[aria-selected="true"] {
+    border-bottom-color: var(--sdk-color-primary);
+    color: var(--brand-link);
+    font-weight: var(--font-semibold);
+  }
+  .ac-form-wrap {
+    min-width: 0;
+  }
+  .ac-form-wrap .sdk-owner-form,
+  .ac-form-wrap .sdk-owner-form-inner {
+    height: auto;
+  }
+  .ac-form-wrap .sdk-owner-form-body {
+    overflow: visible;
+  }
+  .ac-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--spacing-md);
+    padding: var(--spacing-2xl) var(--page-gutter);
+    text-align: center;
+  }
+  .ac-note {
+    margin: 0;
+    padding: var(--spacing-lg) var(--page-gutter);
+    color: var(--sdk-text-color-secondary);
+    font-size: var(--text-sm);
+    text-align: center;
+  }
+  .ac-failure {
+    color: var(--sdk-color-danger-text);
+  }
+
+  @container action-detail-page (max-width: 640px) {
+    .ac-detail-body {
+      padding-block: var(--spacing-sm) var(--page-content-gap);
+      gap: var(--spacing-sm);
+    }
+  }
+</style>
+<div id="app" v-cloak>
+  <section class="ac-detail-page">
+    <page-header
+      :back-label="t('back')"
+      :draft="detailDraft"
+      @back="goBack"
+    >
+      <template #title>
+        <projection v-if="selectedKey" slot="header" :values="{ fallbackTitle: selectedKey }"></projection>
+        <h1 v-else>{{ t('pageTitle') }}</h1>
+      </template>
+      <template v-if="detailReady" #actions>
+        <projection slot="reExplain" :values="{ disabled: draftDirty, title: draftDirty ? t('reExplainSaveFirst') : undefined }" @done="onReExplainDone"></projection>
+        <projection slot="trial" :values="{ disabled: trialDisabled, title: trialDisabledReason || undefined }" @done="onTrialDone"></projection>
+        <projection v-if="showPublish" slot="publish" :values="{ parameters: publishParameters, disabled: publishDisabled, title: publishDisabledReason || undefined }" @done="onPublishDone"></projection>
+        <projection slot="remove" @done="onRemoveDone"></projection>
+      </template>
+    </page-header>
+
+    <div v-if="!selectedKey" class="ac-state">
+      <sdk-empty :description="t('missing')"></sdk-empty>
+    </div>
+    <p v-else-if="recordStatus === 'loading' || recordStatus === 'awaiting'" class="ac-note" role="status">
+      {{ t('loading') }}
+    </p>
+    <div v-else-if="recordStatus === 'forbidden'" class="ac-state">
+      <p class="ac-note ac-failure" role="alert">{{ t('forbidden') }}</p>
+    </div>
+    <div v-else-if="recordStatus === 'error'" class="ac-state">
+      <sdk-empty :description="errorText"></sdk-empty>
+      <sdk-button @click="retry">{{ t('retry') }}</sdk-button>
+    </div>
+    <div v-else-if="recordStatus !== 'ready'" class="ac-state">
+      <sdk-empty :description="t('missing')"></sdk-empty>
+    </div>
+    <section v-else class="ac-detail-body">
+      <div class="ac-trial-bar" role="group" :aria-label="t('trial')" :aria-busy="trialStatus == null">
+        <projection slot="trialSummary"></projection>
+        <div
+          v-if="writeScopeDrift === true"
+          class="ac-explain-banner is-warning"
+          role="alert"
+        >
+          <p class="ac-explain-banner-title">{{ t("writeScopeDriftTitle") }}</p>
+          <p v-if="writeScopeDriftDetail" class="ac-explain-banner-detail">{{ writeScopeDriftDetail }}</p>
+        </div>
+        <div
+          v-if="explanationStatus === 'failed'"
+          class="ac-explain-banner is-failed"
+          role="alert"
+        >
+          <p class="ac-explain-banner-title">{{ t("explanationFailed") }}</p>
+          <p v-if="explanationError" class="ac-explain-banner-detail">{{ explanationError }}</p>
+        </div>
+        <div
+          v-else-if="explanationStatus === 'running'"
+          class="ac-explain-banner"
+          role="status"
+        >
+          <p class="ac-explain-banner-title">{{ t("explanationRunning") }}</p>
+        </div>
+        <p v-if="publishDisabledReason && explanationStatus !== 'failed' && explanationStatus !== 'running'" class="ac-hint" role="status">{{ publishDisabledReason }}</p>
+      </div>
+      <div class="ac-tabs" role="tablist">
+        <button
+          v-for="tab in tabs"
+          :key="tab.key"
+          type="button"
+          class="ac-tab"
+          role="tab"
+          :aria-selected="activeTab === tab.key"
+          @click="activeTab = tab.key"
+        >
+          {{ t(tab.label) }}
+        </button>
+      </div>
+
+      <!-- Definition tab: owner-declared ObjectForm for editing an existing action. -->
+      <div class="ac-form-wrap" v-show="activeTab === 'definition'">
+        <projection slot="form" @saved="onFormSaved"></projection>
+      </div>
+
+      <!-- Derived definition tab: summary, grouped effects, selectable parameters, and submission conditions. -->
+      <section v-if="activeTab === 'derived'" class="ac-section">
+        <p class="ac-hint">{{ t("derivedHint") }}</p>
+        <projection slot="derivedSummary"></projection>
+
+        <h3>{{ t("effects") }}</h3>
+        <projection slot="derivedEffects" @navigate-child="onNavigateChild"></projection>
+
+        <h3>{{ t("parameters") }}</h3>
+        <projection slot="derivedParameters" @navigate-child="onNavigateChild"></projection>
+
+        <h3>{{ t("conditions") }}</h3>
+        <projection slot="derivedConditions" @navigate-child="onNavigateChild"></projection>
+      </section>
+
+      <!-- Code explanation tab: generic AnnotatedCode bound to owner-projected annotatedExplanation. -->
+      <section v-if="activeTab === 'code'" class="ac-section">
+        <projection slot="explanation" @select-ref="onSelectRef"></projection>
+      </section>
+
+      <section v-if="detailReady && activeTab === 'permissions'" class="ac-section" data-tab="permissions">
+        <projection slot="permissions"></projection>
+      </section>
+    </section>
+  </section>
+</div>

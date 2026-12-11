@@ -3,7 +3,7 @@ import {EXECUTION_CONTEXT_HEADER,previewExecutionContextHeader} from '@ontomato/
 import { defineComponent,ref,watch,h,type App } from "vue";
 import { ElCheckbox } from "element-plus";
 import { confirmDanger } from "@ontomato/platform-shell";
-import { workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 import { APPLICATION } from "@ontomato/contracts/platform-object-types";
 import { HOME_PREFERENCES_CHANGED } from "./features/home/api";
 import type { Router } from "vue-router";
@@ -15,17 +15,18 @@ import {
   type AppHostPreferences,
 } from "@ontomato/contracts/app-host";
 import type { PlatformPreferences } from "@ontomato/platform-admin";
-import { workbenchAuth } from "@ontomato/workbench-ui/utils/auth";
+import { workbenchAuth } from "@ontomato/platform-core/utils/auth";
 import { readRuntimeConfig } from "./config";
-import {fetchWorkbench,nodeApiRequest} from '@ontomato/workbench-ui';
+import { fetchWorkbench, nodeApiRequest } from '@ontomato/platform-core';
 import {invalidateProductData} from '@ontomato/contracts/product-invalidation';
 import {installAppBridge} from './app-bridge';
-import type {PanelObjectChange} from './panel-host';
+import type {PanelObjectChange} from '@ontomato/panel-runtime';
 import type {PanelCandidateOperationSource} from '@ontomato/contracts/panel-host';
-import {panelHumanOperationDispatchResponseSchema,panelHumanOperationPreparationSchema,type PanelHumanOperationConfirmation,type PanelUseRef,type PanelOperationConfirmationResult} from '@ontomato/contracts/panel-agent';
+import {panelHumanOperationDispatchResponseSchema,panelHumanOperationPreparationSchema,type PanelHumanOperationConfirmation,type PanelHumanOperationDispatchResponse,type PanelUseRef,type PanelOperationConfirmationResult} from '@ontomato/contracts/panel-agent';
 import type {PanelOperationImpact} from '@ontomato/contracts/panel-operations';
 import {panelUploadSize} from '@ontomato/contracts/panel-upload';
 import {servePageComposerKey,type PageComposerExpand,type PageComposerRequest,type ServePageComposer} from '@ontomato/agent-shell-ui';
+import { configurePlatformPanelRuntime } from "./panel-runtime-setup";
 
 const executionBindings = new WeakMap<object, AppExecutionContext>();
 const publishedFrames=new WeakMap<object,string>();
@@ -97,7 +98,7 @@ export function expandDeclaredComposer(entry:PageComposerRequest){
 /** Both mounts use Node's frozen confirmation and dispatch under the same placement. */
 export async function confirmPanelIntent(
   scope:PanelUseRef | PanelCandidateOperationSource,intentId:string,changed?: (change:PanelObjectChange)=>void,admit?:(operationId:string)=>void,
-  options?:{onConfirmed?:()=>void;skipDialog?:boolean;appendTo?:HTMLElement;beforeDispatch?:()=>Promise<void>|void},
+  options?:{onConfirmed?:()=>void;skipDialog?:boolean;appendTo?:HTMLElement;beforeDispatch?:()=>Promise<void>|void;onDispatched?:(response:PanelHumanOperationDispatchResponse)=>void},
 ):Promise<PanelOperationConfirmationResult>{
   const candidate = "kind" in scope;
   const query = new URLSearchParams(candidate ? { source: JSON.stringify(scope) } : scope);
@@ -119,6 +120,8 @@ export async function confirmPanelIntent(
   const answer=await sent.json();
   if(!sent.ok)throw new Error(answer.error?.message??'Operation request failed');
   const response=panelHumanOperationDispatchResponseSchema.parse(answer);
+  // The page hears the answer while it still shows what the write ran on, before the changes below reach it.
+  options?.onDispatched?.(response);
   // What the owner reports changed reaches the page the way a conversation's change does: every shown object is read again.
   const outcome=response.kind==='dispatched'?response.outcome:null;
   const affected=outcome && 'affected' in outcome ? outcome.affected : undefined;
@@ -200,6 +203,7 @@ export function installAppHost(options: {
   const { preferences } = options;
   hostRouter = options.router;
   hostPreferences = preferences;
+  configurePlatformPanelRuntime();
   const current = (): AppHostPreferences => ({ locale: preferences.locale.value, theme: preferences.theme.value });
   (window as Window & { [APP_HOST_GLOBAL]?: AppHost })[APP_HOST_GLOBAL] = {
     snapshot() {

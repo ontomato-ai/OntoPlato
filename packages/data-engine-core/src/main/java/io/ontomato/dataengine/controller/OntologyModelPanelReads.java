@@ -30,6 +30,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.Objects;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
@@ -193,9 +194,9 @@ public class OntologyModelPanelReads {
         return new ModelRelationFacts(classes, relationships, edges);
     }
 
-    private record AttributeCenterKey(String className, String name) {}
+    record AttributeCenterKey(String className, String name) {}
 
-    private static AttributeCenterKey attributeCenterKey(String primaryKey) {
+    static AttributeCenterKey attributeCenterKey(String primaryKey) {
         Object value;
         try {
             value = JSON.parse(primaryKey);
@@ -368,11 +369,14 @@ public class OntologyModelPanelReads {
                 "fields", fields, "fieldLabels", fieldLabels, "tones", Map.of("primaryKey", tone), "outputs", outputs);
     }
 
-    public String productGraphLabel(SubjectContext subject, String className) {
-        requireRead(subject);
-        var view = model.objectType(className, subject.identity().domainId(),
-                LocaleContextHolder.getLocale().toLanguageTag());
-        return view.displayLabel();
+    public Map<String, String> productGraphLabels(SubjectContext subject, Set<String> classNames) {
+        if (classNames.isEmpty() || !mayRead(subject).allowed()) return Map.of();
+        var result = new LinkedHashMap<String, String>();
+        var domain = subject.identity().domainId();
+        var language = LocaleContextHolder.getLocale().toLanguageTag();
+        for (var type : model.objectTypes(domain, language))
+            if (classNames.contains(type.className())) result.put(type.className(), type.displayLabel());
+        return result;
     }
 
     @Bean
@@ -808,8 +812,12 @@ public class OntologyModelPanelReads {
     }
 
     private void requireRead(SubjectContext subject) {
-        var decision = authorization.decide(subject, new Management(OntologyModelController.Operations.READ));
+        var decision = mayRead(subject);
         if (!decision.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, decision.reason());
+    }
+
+    private AuthorizationService.Decision mayRead(SubjectContext subject) {
+        return authorization.decide(subject, new Management(OntologyModelController.Operations.READ));
     }
 
     private interface ScopedModelReader {

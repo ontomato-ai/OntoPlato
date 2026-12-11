@@ -21,4 +21,4 @@ export type {
   PlatformGraphStatus,
   PlatformGraphTypeCount,
   PlatformObjectGraph,
-} from "../panel/platform-objects";
+} from "@ontomato/panel-runtime/core/platform-objects";

@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { createRouter, createWebHashHistory } from "vue-router";
-import { createPanelBackController } from "@ontomato/platform-shell";
+import { createPanelBackController } from "@ontomato/panel-runtime";
 
 it("pops each pushed entry detail in order, restoring the previous entry's query", async () => {
   const origin = "/ontology/organization?tab=positions";

@@ -1,9 +1,9 @@
 import { ORG_UNIT, PERMISSION_POLICY, ROLE, USER } from "@ontomato/contracts/platform-object-types";
 import {
-  defaultReadRegistration, readyPayload, renderReadPayload, type RegisteredDataReadContext,
-  type RegisteredDataReadRegistration, type RegisteredJavaCall,
+  defaultReadRegistration, defaultRegisteredJavaCall, ownerReadRegistration, readyPayload, renderReadPayload,
+  type RegisteredDataReadContext, type RegisteredDataReadRegistration, type RegisteredJavaCall,
 } from "../product-panels/registered-data-read";
-import { presentPolicyForm } from "./panel-reads";
+import { presentPolicyForm, presentPolicyQuery } from "./panel-reads";
 import { loadPolicyWorkbenchCatalog } from "./policy-catalog";
 
 function withPrimaryKey(selection: RegisteredDataReadContext["selection"], parameters: Record<string, unknown>) {
@@ -16,8 +16,8 @@ async function effectiveAccessCall({ selection, params, owner, credentials, cach
     type: selection.typeId, name: selection.method,
     parameters: withPrimaryKey(selection, {
       ...(category && { category }),
-      workbenchCatalog: await cache.read("governance-workbench-catalog",
-        () => loadPolicyWorkbenchCatalog(owner.domainId, credentials.locale)),
+      workbenchCatalog: await cache.read("governance-workbench-catalog-distribution",
+        () => loadPolicyWorkbenchCatalog(owner.domainId, credentials.locale, true)),
     }),
   };
 }
@@ -37,11 +37,22 @@ function customJavaRead(
 
 export const governanceDataReadRegistrations: RegisteredDataReadRegistration[] = [
   defaultReadRegistration(ROLE, "query"),
-  defaultReadRegistration(PERMISSION_POLICY, "query"),
+  ownerReadRegistration(PERMISSION_POLICY, "query", context => ({
+    call: defaultRegisteredJavaCall(context),
+    present: payload => renderReadPayload(payload,
+      value => presentPolicyQuery(value, context.credentials, context.owner.domainId)),
+  })),
   defaultReadRegistration(ORG_UNIT, "members"),
   defaultReadRegistration(ORG_UNIT, "positions"),
   defaultReadRegistration(USER, "query"),
   customJavaRead(USER, "effectiveAccess", effectiveAccessCall),
+  customJavaRead(USER, "effectiveAccessCounts", async ({ selection, owner, credentials, cache }) => ({
+    type: USER, name: "effectiveAccessCounts",
+    parameters: withPrimaryKey(selection, {
+      workbenchCatalog: await cache.read("governance-workbench-catalog-distribution",
+        () => loadPolicyWorkbenchCatalog(owner.domainId, credentials.locale, true)),
+    }),
+  })),
   customJavaRead(ROLE, "effectiveAccess", effectiveAccessCall),
   defaultReadRegistration(ROLE, "options"),
   defaultReadRegistration(ROLE, "resolve"),
@@ -68,7 +79,7 @@ export const governanceDataReadRegistrations: RegisteredDataReadRegistration[] =
           },
         }],
         present: results => renderReadPayload(readyPayload(results[0]).payload,
-          value => presentPolicyForm(value, owner.domainId)),
+          value => presentPolicyForm(value, owner.domainId, credentials.locale)),
       };
     },
   },

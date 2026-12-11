@@ -9,7 +9,7 @@ import FrameConversationApplicationHost from "../FrameConversationApplicationHos
  * localized description to the shell, whose page composers otherwise keep the platform's generic line.
  */
 const businessWorkbenchProps = vi.hoisted(() => ({ current: null as Record<string, unknown> | null }));
-vi.mock("@ontomato/workbench-ui/features/workbench", () => ({
+vi.mock("@ontomato/platform-web/features/workbench", () => ({
   BusinessWorkbench: defineComponent({
     props: ["composerPlaceholder"],
     setup(props) {

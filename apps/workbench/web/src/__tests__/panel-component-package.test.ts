@@ -1,13 +1,13 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { createApp, h, ref } from "vue";
 import { createI18n } from "vue-i18n";
-import publicEn from "@ontomato/workbench-ui/locales/en";
+import publicEn from "@ontomato/platform-core/locales/en";
 import type { DirectPanelManifest } from "@ontomato/contracts/panel-manifest";
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
 import type { ComponentPackageResponse } from "@ontomato/contracts/component-packages";
-import { createDirectPanelInstance } from "../../../../../packages/apps-sdk/src/panel/direct";
-import PanelMember from "../../../../../packages/apps-sdk/src/panel/PanelMember.vue";
-import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
+import { createDirectPanelInstance } from "@ontomato/panel-runtime/core/direct";
+import PanelMember from "@ontomato/panel-runtime/core/PanelMember.vue";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
 import { noOperations } from "./panel-frame";
 
 /*
@@ -79,7 +79,7 @@ it("draws an installed package's component from its release, with the platform's
 });
 
 it("gives component packages @ontomato/sdk/ui with untouched primitive identity and rejects direct element-plus imports", async () => {
-  const { packageComponent } = await import("../../../../../packages/apps-sdk/src/panel/component-packages");
+  const { packageComponent } = await import("@ontomato/panel-runtime/core/component-packages");
   const { SdkButton } = await import("../../../../../packages/apps-sdk/src/ui/SdkButton");
   const { ElTag } = await import("element-plus");
   const uiRoot = "/apps-sdk/component-packages/example-ui/1.0.0-def/";
@@ -113,10 +113,10 @@ it("gives component packages @ontomato/sdk/ui with untouched primitive identity 
 });
 
 it("exposes member reads and execution to installed components, keeps the panel script boundary, and blocks bare echarts", async () => {
-  const { packageComponent } = await import("../../../../../packages/apps-sdk/src/panel/component-packages");
+  const { packageComponent } = await import("@ontomato/panel-runtime/core/component-packages");
   const panelEntry = await import("../../../../../packages/apps-sdk/src/entries/panel");
 
-  const memberApi = await import("../../../../../packages/apps-sdk/src/panel/member-api");
+  const memberApi = await import("@ontomato/panel-runtime/core/member-api");
   expect("useMemberData" in panelEntry).toBe(false);
   expect("useMemberRead" in panelEntry).toBe(false);
   expect("useMemberOperation" in panelEntry).toBe(false);

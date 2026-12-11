@@ -21,7 +21,7 @@ import { createAttachmentTray } from "../composer-attachments";
 const props = defineProps<{
   /** The page's address, as the counter opens it beside the message. */
   page: string;
-  labels: Pick<ShellLabels, "placeholder" | "send" | "stop" | "agent" | "pageAgentUnavailable" | "collapseComposer" | "expandComposer" | "attachments">;
+  labels: Pick<ShellLabels, "placeholder" | "send" | "stop" | "agent" | "pageAgentUnavailable" | "collapseComposer" | "expandComposer" | "attachments" | "shortcuts">;
   /** The page's own skill declaration, when it has one; it is the one the page hands its conversation too. */
   pageSkill?: PageSkillContext;
 }>();
@@ -101,8 +101,9 @@ watch(
 );
 /** The agent the message goes to: the one chosen here, else the one selected when the page opened. */
 const agentId = computed(() => chosen.value ?? agents.value[0]?.id ?? null);
+const selectedAgent = computed(() => agents.value.find((agent) => agent.id === agentId.value) ?? null);
 /** The files the message carries, as that agent can use them; another agent starts without them. */
-const tray = createAttachmentTray(() => agents.value.find((agent) => agent.id === agentId.value)?.attachments ?? null);
+const tray = createAttachmentTray(() => selectedAgent.value?.attachments ?? null);
 watch(agentId, () => tray.clear());
 /** A message carrying files is on its way while they upload; the box holds the next one back. */
 const asking = ref(false);
@@ -192,7 +193,7 @@ onBeforeUnmount(() => withdraw?.());
 <template>
   <div v-if="agents.length || candidatesError !== null" class="page-ask">
     <p v-if="candidatesError" class="page-ask-error" role="alert">{{ candidatesError }}</p>
-    <ShellComposer floating :busy="false" :sending="asking" :disabled="!agentId" :labels="labels" :tray="tray" :entry="entry" @send="ask">
+    <ShellComposer floating :busy="false" :sending="asking" :disabled="!agentId" :labels="labels" :tray="tray" :shortcuts="selectedAgent?.shortcuts" :entry="entry" @send="ask">
       <template v-if="agents.length" #agent>
         <AgentPicker variant="pill" :agents="agents" :agent-id="agentId" :label="labels.agent" @select="chosen = $event" />
       </template>

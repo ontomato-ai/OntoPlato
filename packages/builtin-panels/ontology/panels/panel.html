@@ -1,0 +1,103 @@
+<!--
+  Panels catalog (product layer): full-width directory of domain-available panels powered by `ObjectList`,
+  plus an unavailable panels section.
+-->
+<style>
+  [v-cloak] { display: none; }
+  .pd-page {
+    min-width: 0;
+    background: var(--sdk-bg-color);
+    container: pd-page / inline-size;
+  }
+
+  .pd-catalog {
+    gap: var(--spacing-lg);
+    min-width: 0;
+    padding: var(--spacing-lg) var(--page-gutter) var(--page-content-gap);
+  }
+
+  .pd-list-slot {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .pd-filter-select {
+    width: 9.5rem;
+  }
+
+  .pd-unavailable-section {
+    flex: 0 1 auto;
+    max-height: 40%;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-xs);
+    padding: var(--spacing-md);
+    border: 1px solid var(--sdk-border-color, var(--ui-border));
+    border-radius: var(--radius-md);
+    background: var(--sdk-bg-color);
+    min-width: 0;
+  }
+
+  .pd-section-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-sm);
+  }
+
+  .pd-section-title {
+    margin: 0;
+    font-size: var(--text-base, var(--text-sm));
+    font-weight: var(--font-semibold);
+    color: var(--sdk-text-color-primary);
+  }
+
+  @container pd-page (max-width: 48rem) {
+    .pd-filter-select {
+      width: 8.5rem;
+    }
+  }
+</style>
+
+<div id="app" v-cloak>
+  <section class="pd-page sdk-table-page">
+    <page-header :title="t('panel.name')" :description="t('panel.description')">
+      <template #actions>
+        <sdk-button text :aria-label="t('action.refresh')" :title="t('action.refresh')" @click="refresh">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+            <path d="M21 3v5h-5" />
+            <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+            <path d="M8 16H3v5" />
+          </svg>
+        </sdk-button>
+      </template>
+    </page-header>
+
+    <div class="pd-catalog sdk-table-page-body">
+      <projection slot="catalogue" class="pd-list-slot sdk-table-page-slot" @choose="openDetail">
+        <template #filters>
+          <sdk-segmented v-model="scopeModel" :options="scopeOptions" size="default"></sdk-segmented>
+          <sdk-select v-model="sortModel" class="pd-filter-select" :aria-label="t('list.sort')">
+            <sdk-option value="updated" :label="t('sort.updated')"></sdk-option>
+            <sdk-option value="name" :label="t('sort.name')"></sdk-option>
+          </sdk-select>
+          <sdk-select v-model="templateFilterModel" class="pd-filter-select" :aria-label="t('list.template')">
+            <sdk-option value="all" :label="t('template.all')"></sdk-option>
+            <sdk-option value="template" :label="t('template.only')"></sdk-option>
+            <sdk-option value="ordinary" :label="t('template.ordinary')"></sdk-option>
+          </sdk-select>
+        </template>
+      </projection>
+
+      <section v-show="hasUnavailablePanels" class="pd-unavailable-section">
+        <div class="pd-section-bar">
+          <h2 class="pd-section-title">{{ t('unavailable.title') }}</h2>
+        </div>
+        <projection slot="unavailableList" @choose="openDetail"></projection>
+      </section>
+    </div>
+  </section>
+</div>

@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Asset;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
 import io.ontomato.dataengine.service.sys.impl.MemberSubjectAttributeLookup;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -50,6 +52,7 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 
 /** A batch status change reads, changes only the status and saves each metric in its own transaction. */
 class MetricViewSetStatusTest {
+  private final CoreAssetProductReferences products = mock(CoreAssetProductReferences.class);
   private static final String DSL = """
       {"answer":{"steps":[{"graph":{"patterns":[{"objects":[{"idx":0,"variable":"e","class":"/Employee"}]}]},
       "output":{"fields":[{"expr":"'shared calculation'","as":"code"}]}}]}}
@@ -80,6 +83,7 @@ class MetricViewSetStatusTest {
     ReflectionTestUtils.setField(service, "metricViewStatusWriter", statusWriter);
     ReflectionTestUtils.setField(service, "functionDao", functionDao);
     ReflectionTestUtils.setField(service, "adminService", adminService);
+    ReflectionTestUtils.setField(service, "productReferences", products);
     ReflectionTestUtils.setField(service, "langService", langService);
     ReflectionTestUtils.setField(service, "subjectValues",
         new SubjectValueResolver(mock(MemberSubjectAttributeLookup.class)));
@@ -99,6 +103,22 @@ class MetricViewSetStatusTest {
     when(metricViewDao.save(any())).thenAnswer(call -> call.getArgument(0));
     when(functionDao.save(any(), anyString())).thenAnswer(call -> call.getArgument(0));
     when(metricViewDao.queryList(any(), any(), any(), any())).thenReturn(List.of());
+  }
+
+  @Test
+  void refusesStatusChangesThatTakeReferencedMetricsOffline() {
+    var live = metric("live", MetricView.ORIGIN_USER);
+    live.setStatus(MetricView.STATUS_PUBLISHED);
+    put(live);
+    put(metric("draft", MetricView.ORIGIN_USER));
+    when(products.refusal(any(), eq(Asset.METRIC_VIEW), anyString(), eq("en"), eq(true))).thenReturn("Clear the projection");
+
+    var result = service.setStatus("domain-a", List.of("live"), MetricView.STATUS_PENDING_REVIEW, "en").getFirst();
+    assertEquals("METRIC_VIEW_REFERENCED", result.refusal().code());
+    assertEquals("Clear the projection", result.refusal().getMessage());
+    var unused = service.setStatus("domain-a", List.of("draft"), MetricView.STATUS_UNUSED, "en").getFirst();
+    assertEquals("METRIC_VIEW_REFERENCED", unused.refusal().code());
+    verifyNoInteractions(statusWriter);
   }
 
   @Test
@@ -202,16 +222,12 @@ class MetricViewSetStatusTest {
   void grantsOnlyAtFirstPublicationIncludingAfterRetirementAndRestore() {
     MetricView definition = metric("m1", MetricView.ORIGIN_USER);
     put(definition);
-    doCallRealMethod().when(publication).requireSelection(any());
     doAnswer(call -> {
       MetricView stored = call.getArgument(0);
       put(stored);
       return null;
     }).when(statusWriter).save(any());
 
-    var refused = service.setStatus("domain-a", List.of("m1"), MetricView.STATUS_PUBLISHED, "en").getFirst();
-    assertEquals("FIRST_PUBLICATION_AUDIENCE_REQUIRED", refused.refusal().code());
-    verify(statusWriter, never()).save(any());
     var selected = new Selection(Audience.policy, "policy-one");
     var first = service.setStatus("domain-a", List.of("m1"), MetricView.STATUS_PUBLISHED, "en", selected).getFirst();
     assertEquals(MetricView.STATUS_PUBLISHED, first.data().getStatus());
@@ -219,6 +235,7 @@ class MetricViewSetStatusTest {
     var restored = service.setStatus("domain-a", List.of("m1"), MetricView.STATUS_PUBLISHED, "en",
         new Selection(Audience.domain, null)).getFirst();
     assertEquals(MetricView.STATUS_PUBLISHED, restored.data().getStatus());
+    verify(publication).validateFirstPublication(any(), eq(selected));
     verify(publication).grantUse(any(), eq(access(definition, Verb.USE).target()), eq(selected));
     verify(publication, times(1)).grantUse(any(), any(), any());
   }

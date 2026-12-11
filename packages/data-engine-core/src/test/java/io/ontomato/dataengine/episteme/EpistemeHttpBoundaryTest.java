@@ -50,4 +50,36 @@ class EpistemeHttpBoundaryTest {
             .andExpect(status().isOk());
         verify(reads).search(any(), any());
     }
+    @Test void linkEndpointsRespectObjectIdentityAndSelectedVersionAcrossJackson() throws Exception {
+        var reads = mock(EpistemeReadService.class);
+        var accessService = mock(QueryAccessService.class);
+        var access = mock(QueryAccessService.Access.class);
+        when(accessService.access(any())).thenReturn(access);
+        var controller = spy(new EpistemeController(null, null, null, null, null, reads, accessService, null, null, null, null));
+        doReturn(Map.of("review", "review-action")).when(controller).capabilities();
+        when(reads.liveObject(access, "Pump", "P-204")).thenReturn(JSONObject.of("properties", List.of()));
+        when(reads.filteredPassages(eq(access), any())).thenReturn(List.of());
+        when(reads.query(eq(access), anyString(), any(), eq(10000))).thenReturn(new com.alibaba.fastjson2.JSONArray());
+        when(reads.one(access, "document", "doc")).thenReturn(JSONObject.of("id", "doc", "current_version_id", "latest"));
+        when(reads.one(access, "version", "historic")).thenReturn(JSONObject.of("id", "historic", "document_id", "doc", "parse_revision", 1));
+        var mvc = MockMvcBuilders.standaloneSetup(controller)
+            .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
+        var result = mvc.perform(post("/episteme/object-backlinks").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"space_id\":\"space\",\"class_name\":\"Pump\",\"object_id\":\"P-204\"}"))
+            .andExpect(status().isOk()).andReturn();
+        var body = JSONObject.parseObject(result.getResponse().getContentAsString());
+        assertTrue(body.getBooleanValue("canReview"));
+        assertFalse(body.getBooleanValue("canAddAlias"));
+        assertEquals("P-204", body.getJSONObject("object").getString("objectId"));
+        mvc.perform(post("/episteme/document-links").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"document_id\":\"doc\",\"version_id\":\"historic\"}"))
+            .andExpect(status().isOk());
+        verify(reads).one(access, "version", "historic");
+        verify(reads, never()).one(access, "version", "latest");
+        mvc.perform(post("/episteme/document-graph").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"space_id\":\"space\"}"))
+            .andExpect(status().isOk());
+        verify(reads, atLeastOnce()).one(access, "space", "space");
+    }
+
 }

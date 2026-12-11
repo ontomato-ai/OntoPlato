@@ -27,6 +27,7 @@ export const runtimeBusinessCallbacksSchema = z.object({
   governance: runtimeBusinessCallbackSchema.optional(),
   knowledgeSubmit: runtimeBusinessCallbackSchema.optional(),
   knowledge: runtimeBusinessCallbackSchema.optional(),
+  diagnosisEvidence: runtimeBusinessCallbackSchema.optional(),
 }).strict();
 export type RuntimeBusinessCallback = z.infer<typeof runtimeBusinessCallbackSchema>;
 export type RuntimeBusinessCallbacks = z.infer<typeof runtimeBusinessCallbacksSchema>;

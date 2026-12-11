@@ -5,7 +5,8 @@ import { useI18n } from "vue-i18n";
 import { ElButton } from "element-plus";
 import { DataState } from "@ontomato/foundation-ui/data-state";
 import { onDocumentVisibility } from "@ontomato/foundation-ui/visibility";
-import { isTransientTransportFailure, PageLoadingPlaceholder, PanelHost, PlatformPageHeader, panelOverlayContainerKey, panelUnavailable, useApplicationFrame, useApplicationTheme, useAppTheme, useUnsavedChanges, type PanelHostLabels, type PanelHostPort, type PanelInstanceView } from "@ontomato/platform-shell";
+import { PageLoadingPlaceholder, PlatformPageHeader, useApplicationFrame, useApplicationTheme, useAppTheme, useUnsavedChanges } from "@ontomato/platform-shell";
+import { isTransientTransportFailure, PanelHost, panelOverlayContainerKey, panelUnavailable, type PanelHostLabels, type PanelHostPort, type PanelInstanceView } from "@ontomato/panel-runtime";
 import {
   applicationPanelAddress,
   panelAddressState,
@@ -18,13 +19,13 @@ import { localizedApplicationText } from "@ontomato/contracts/application-metada
 import { applicationFrameContextOf, isApplicationPanelUse, isFrameConversationEntry, isNativeApplicationEntry, type ApplicationOpenResponse, type ApplicationPanelUse, type BundledPanelProjection, type ProductPanel } from "@ontomato/contracts/product-panels";
 import type { DisplayLoad, DisplayPageAddressInput } from "@ontomato/contracts/agent-presentation";
 import { PageComposer, pagePaneElementKey, usePageCounter, type DisplayObjectRefresh, type DisplayPageController, type DisplayStateUpdate } from "@ontomato/agent-shell-ui";
-import { ApiRequestError } from "@ontomato/workbench-ui";
-import { attachmentLabels } from "@ontomato/workbench-ui/composables/useShellLabels";
+import { ApiRequestError } from "@ontomato/platform-core";
+import { attachmentLabels } from "@ontomato/platform-core/composables/useShellLabels";
 import type { PageContext } from "@ontomato/contracts/page-context";
 import type { PageSkillContext } from "@ontomato/contracts/page-context";
 import { APPLICATION, FAVORITE, PRODUCT_PANEL } from "@ontomato/contracts/platform-object-types";
 import { HOME_PREFERENCES_CHANGED, readHomePanel, saveHomePanel } from "../features/home/api";
-import { panelHasInlineConversationEntry, platformPanelHost, resolveApplicationEntry, type PanelObjectChange } from "../panel-host";
+import { panelHasInlineConversationEntry, platformPanelHost, resolveApplicationEntry, type PanelObjectChange } from "@ontomato/panel-runtime";
 import { registerKeptPageAddressResolver } from "../kept-page-address";
 import { panelEntryInputs, routeOpenedEntry } from "../panel-entries";
 import {
@@ -34,7 +35,7 @@ import {
   type PanelFrameRegistration,
 } from "../application-frame-context";
 import { usePanelConversationDisplay, type DisplayedPanel } from "../panel-conversation-display";
-import { usePanelSessionRuns } from "../panel-session-runs";
+import { usePanelSessionRuns } from "@ontomato/panel-runtime";
 import EntryUnit from "./EntryUnit.vue";
 import EntryResolutionFailure from "../EntryResolutionFailure.vue";
 import { usePlatformDataStateLabels } from "../data-state-labels";

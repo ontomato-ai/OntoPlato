@@ -1,4 +1,4 @@
-import type { TextHighlightRange } from "../panel/platform-objects";
+import type { TextHighlightRange } from "@ontomato/panel-runtime/core/platform-objects";
 
 /** One contiguous slice of a plain text string, marked when it falls within an adapter-supplied highlight range. */
 export interface TextSegment {

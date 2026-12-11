@@ -6,14 +6,14 @@ import { randomId } from "@ontomato/contracts/random-id";
 import type { PanelOwnerOperationDescriptor } from "@ontomato/contracts/panel-operations";
 import { panelRecordObjectRef, type PanelRowActionTone } from "@ontomato/contracts/panel-projection";
 import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
-import { panelContextKey, projectionKey } from "../panel/context";
-import { classifyDispatchResponseForAction } from "../panel/instance";
-import { panelMemberKey, useMemberOutput } from "../panel/member";
-import { missingOperationDescriptorResult } from "../panel/member-operations";
-import { matchesExpectedCheckedKeys, matchesExpectedTarget } from "../panel/operation-binding";
-import type { PlatformObjectRecord } from "../panel/platform-objects";
-import { projectionElement } from "../panel/projection-element";
-import { useDataStateLabels } from "./data-state-labels";
+import { panelContextKey, projectionKey } from "@ontomato/panel-runtime/core/context";
+import { classifyDispatchResponseForAction } from "@ontomato/panel-runtime/core/instance";
+import { panelMemberKey, useMemberOutput } from "@ontomato/panel-runtime/core/member";
+import { missingOperationDescriptorResult } from "@ontomato/panel-runtime/core/member-operations";
+import { matchesExpectedCheckedKeys, matchesExpectedTarget } from "@ontomato/panel-runtime/core/operation-binding";
+import type { PlatformObjectRecord } from "@ontomato/panel-runtime/core/platform-objects";
+import { projectionElement } from "@ontomato/panel-runtime/core/projection-element";
+import { useDataStateLabels } from "@ontomato/panel-runtime/core/data-state-labels";
 import { useMemberDatumWhenNotGiven } from "./display-value";
 import StatusDot from "./StatusDot.vue";
 import {
@@ -26,8 +26,8 @@ import {
   type OperationOutcome,
   agentOperationSecretRefusal,
   agentOperationUploadRefusal,
-} from "./operation-dispatch";
-import { hasAgentOperationSecretInput } from "./operation-input-schema";
+} from "@ontomato/panel-runtime/core/operation-dispatch";
+import { hasAgentOperationSecretInput } from "@ontomato/panel-runtime/core/operation-input-schema";
 import OperationButton from "./OperationButton.vue";
 import OperationBatchReceipt from "./OperationBatchReceipt.vue";
 import OperationInputDialog from "./OperationInputDialog.vue";
@@ -441,7 +441,7 @@ onBeforeUnmount(clearHeaderActionHandlers);
         </div>
         <div class="sdk-object-header-identity">
           <div class="sdk-object-header-title-line">
-            <h2 v-if="resolvedTitle" class="sdk-object-header-title">{{ resolvedTitle }}</h2>
+            <h2 v-if="resolvedTitle" class="sdk-object-header-title" :title="resolvedTitle">{{ resolvedTitle }}</h2>
             <template v-if="resolvedStatus">
               <StatusDot v-if="statusStyle === 'dot'" :tone="resolvedStatusTone || 'default'" />
               <span
@@ -457,6 +457,7 @@ onBeforeUnmount(clearHeaderActionHandlers);
             v-if="resolvedSubtitle"
             class="sdk-object-header-subtitle"
             :class="{ 'is-identifier': subtitleStyle === 'identifier' }"
+            :title="resolvedSubtitle"
           >{{ resolvedSubtitle }}</p>
         </div>
         <div v-if="$slots.actions || inlineOperations.length > 0 || moreOperations.length > 0" class="sdk-object-header-actions">

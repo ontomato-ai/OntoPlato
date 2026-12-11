@@ -7,7 +7,6 @@ import java.util.Objects;
 import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -41,6 +40,7 @@ import cn.dev33.satoken.jwt.StpLogicJwtForSimple;
 import cn.dev33.satoken.router.SaRouter;
 import cn.dev33.satoken.session.SaSession;
 import cn.dev33.satoken.session.SaSessionCustomUtil;
+import cn.dev33.satoken.spring.SaTokenContextRegister;
 import cn.dev33.satoken.spring.SpringMVCUtil;
 import cn.dev33.satoken.spring.pathmatch.SaPathMatcherHolder;
 import cn.dev33.satoken.stp.StpLogic;
@@ -88,7 +88,12 @@ public class BaseConfiguration implements WebMvcConfigurer {
 
     @Bean
     SaServletFilter getSaServletFilter(SSOProps ssoProps, UserSvc userSvc,
-            WorkbenchServiceAuthentication workbench, PraxisServiceAuthentication praxisAuth) throws IOException {
+            WorkbenchServiceAuthentication workbench, PraxisServiceAuthentication praxisAuth,
+            SaTokenContextRegister saTokenContextRegister) throws IOException {
+        // Sa-Token's context register installs PathPatternParser as the global route matcher, which rejects the Ant
+        // patterns below (such as "/**/*.js"). Taking the register as a parameter builds this filter after it, so the
+        // Ant matcher Spring MVC also uses here is in place before the server accepts its first request.
+        SaStrategy.instance.routeMatcher = SaPathMatcherHolder.getPathMatcher()::match;
         var publicQueryPaths = OntologyQueryOpenApi.dataEnginePaths();
         return new SaServletFilter()
                 // validate all
@@ -177,15 +182,6 @@ public class BaseConfiguration implements WebMvcConfigurer {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The handler has no registered access rule");
             }
         })).addPathPatterns("/**");
-    }
-
-    @Bean
-    CommandLineRunner saCustomRegister() {
-        return a -> {
-            SaStrategy.instance.routeMatcher = (pattern, path) -> {
-                return SaPathMatcherHolder.getPathMatcher().match(pattern, path);
-            };
-        };
     }
 
 }

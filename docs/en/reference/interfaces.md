@@ -18,10 +18,10 @@ The platform publishes two fixed MCP services, both using **stateless Streamable
 | Service | Endpoint path | Capabilities |
 | --- | --- | --- |
 | Analysis agents service | `/mcp/analysis-agents` | Lists **enabled business agents in the current domain for which the caller holds `USE` permission**, submits a question and immediately returns a task ID, and polls status and the final answer by task ID; if a report is generated, returns a PDF link that must be downloaded with the same credentials |
-| Operations agent service | `/mcp/ops-agent` | Sends a message to start diagnosis, continues a conversation with a session ID, or retrieves the latest turn result using only the session ID; each call waits at most 50 seconds and returns `running` for follow-up polling if unfinished. Provides read-only evidence collection only, and requires `USE` permission on the domain's `ops-diagnosis` agent |
+| Quality diagnosis agent service | `/mcp/ops-agent` | Sends a message to start diagnosis, continues a conversation with a session ID, or retrieves the latest turn result using only the session ID; each call waits at most 50 seconds and returns `running` for follow-up polling if unfinished. Provides read-only evidence collection only, and requires `USE` permission on the domain's `ops-diagnosis` agent |
 
 - **Authentication**: pass a target-domain **API Key** (created by the member under **API keys** in the bottom-left account menu, or batch-issued by a domain administrator under **Permissions → Members**) or a valid sign-in token (`tk`); when both are provided, the API Key takes precedence. On authentication or authorization failure, the error is returned as a JSON string `{success: false, error}` inside the tool result's `content[].text` (callers must parse that JSON string) without terminating the MCP connection.
-- **Shared sessions and history**: sessions created via published MCP share storage with the platform UI and can be viewed and continued under "Recent conversations" in the workbench or Operations diagnosis page.
+- **Shared sessions and history**: sessions created via published MCP share storage with the platform UI and can be viewed and continued under "Recent conversations" in the workbench or Quality diagnosis page.
 
 ## Call the ontology HTTP API directly
 

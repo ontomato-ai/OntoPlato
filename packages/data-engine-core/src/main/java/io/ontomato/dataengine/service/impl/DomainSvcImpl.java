@@ -33,7 +33,7 @@ import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.FunctionReExplainJobService;
 import io.ontomato.dataengine.service.QueryJobService;
-import io.ontomato.dataengine.service.agent.AgentPresetsClient;
+import io.ontomato.dataengine.productstorage.PresetAgentInitializer;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import io.ontomato.dataengine.service.authorization.ApplicationEntryPolicies;
 import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
@@ -62,7 +62,7 @@ public class DomainSvcImpl {
     private final io.ontomato.dataengine.service.sys.impl.DomainMembershipSvc memberships;
     private final io.ontomato.dataengine.dao.sys.SysDomainMembershipDao membershipDao;
     
-    private final AgentPresetsClient agentPresets;
+    private final PresetAgentInitializer presetAgentInitializer;
     private final PresetAgentPolicies presetPolicies;
     private final ApplicationEntryPolicies entryPolicies;
 
@@ -74,6 +74,10 @@ public class DomainSvcImpl {
     
     @Autowired
     private AdminService adminService;
+
+    @Autowired
+    @org.springframework.context.annotation.Lazy
+    private io.ontomato.dataengine.episteme.EpistemeStartupReconciler episteme;
 
     @Autowired
     private PraxisDomainProvisioner praxisDomainProvisioner;
@@ -161,7 +165,7 @@ public class DomainSvcImpl {
 
                 // Initialize default object grants before preset agents so administrator preset grants reuse the admin object policy.
                 entryPolicies.initializeDomain(id, userRoleId, adminRoleId);
-                presetPolicies.initialize(id, List.of(OntologyAgentStore.RETRIEVER), false);
+                presetPolicies.initialize(id, List.of(OntologyAgentStore.RETRIEVER));
                 return id;
             });
         }
@@ -172,12 +176,9 @@ public class DomainSvcImpl {
         // 10. Create jsonRule
         adminService.initializeOntologyRule(domainId);
 
-        try {
-            agentPresets.initialize(domainId);
-        } catch (Exception e) {
-            // 工作台不可达时由工作台启动阶段的全域补齐（initializeExistingDomainPresetAgents）兜底
-            log.warn("failed to initialize preset agents for domain[{}]: {}", domainId, e.getMessage());
-        }
+        episteme.initializeDomain(domainId);
+
+        presetAgentInitializer.initializeDomain(domainId);
         if (praxisDomainProvisioner != null) {
             praxisDomainProvisioner.provisionAsync(domainId);
         }

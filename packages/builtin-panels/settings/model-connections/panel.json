@@ -1,0 +1,640 @@
+{
+  "manifest": {
+    "state": {
+      "selected": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:ModelConnection"
+        },
+        "deepLink": true
+      },
+      "creatingConnection": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        }
+      },
+      "modelDialog": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
+      "modelTab": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
+      "editingModel": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:ModelEntry"
+        }
+      },
+      "discoverDialog": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        }
+      }
+    },
+    "members": {
+      "connections": {
+        "component": "ObjectList",
+        "type": "platform:ModelConnection",
+        "data": {
+          "rows": "list"
+        },
+        "state": {
+          "selected": "selected"
+        },
+        "config": {
+          "layout": "list",
+          "searchable": true,
+          "searchFields": [
+            "label",
+            "providerLabel"
+          ],
+          "searchPlaceholder": "connections.search",
+          "statusStyle": "dot",
+          "statusField": "statusLabel",
+          "subtitleField": "summary",
+          "fallbackToFirst": true,
+          "emptyText": "connections.empty",
+          "noMatchText": "connections.noMatch"
+        },
+        "name": "Model providers",
+        "description": "Model providers configured in the current domain",
+        "id": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-100000000001"
+      },
+      "connectionHeader": {
+        "component": "ObjectHeader",
+        "target": "selected",
+        "data": {
+          "record": "record"
+        },
+        "name": "Selected provider summary",
+        "description": "Displays the selected provider name, provider type, and read-only metadata outputs",
+        "id": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-100000000002"
+      },
+      "connectionForm": {
+        "component": "ObjectForm",
+        "target": "selected",
+        "data": {
+          "form": "form"
+        },
+        "operation": "platform:ModelConnection.save",
+        "config": {
+          "actions": "none",
+          "columns": 2
+        },
+        "name": "Provider settings form",
+        "description": "Edit provider type, API base URL, API key, and extra headers of the selected provider",
+        "id": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-100000000003"
+      },
+      "connectionCreateForm": {
+        "component": "ObjectForm",
+        "type": "platform:ModelConnection",
+        "data": {
+          "createForm": "createForm"
+        },
+        "operation": "platform:ModelConnection.save",
+        "config": {
+          "actions": "footer",
+          "columns": 2
+        },
+        "name": "New provider form",
+        "description": "Create a new model provider in this domain",
+        "id": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-100000000004"
+      },
+      "deleteConnection": {
+        "component": "OperationButton",
+        "target": "selected",
+        "operation": "modelConnections.delete",
+        "config": {
+          "type": "danger",
+          "icon": "trash-2"
+        },
+        "name": "Delete provider",
+        "description": "Delete the selected provider and its models after confirming impact",
+        "id": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-100000000005"
+      },
+      "modelsList": {
+        "component": "ObjectList",
+        "target": "selected",
+        "data": {
+          "rows": "models"
+        },
+        "operations": {
+          "testModel": {
+            "operation": "modelConnections.test",
+            "type": "platform:ModelConnection",
+            "params": {
+              "modelName": {
+                "row": "primaryKey"
+              }
+            }
+          },
+          "deleteModel": {
+            "operation": "modelEntries.delete",
+            "type": "platform:ModelEntry",
+            "target": "row"
+          }
+        },
+        "config": {
+          "layout": "table",
+          "searchable": false,
+          "fallbackToFirst": false,
+          "groupBy": "typeLabel",
+          "rowResultDisplay": "expand",
+          "emptyText": "models.empty",
+          "columns": [
+            {
+              "key": "nameParts",
+              "labelKey": "models.colName",
+              "minWidth": 180
+            },
+            {
+              "key": "specs",
+              "labelKey": "models.colSpecs",
+              "minWidth": 120,
+              "wrap": true
+            }
+          ],
+          "rowActions": {
+            "maxVisible": 3,
+            "items": [
+              {
+                "kind": "operation",
+                "operation": "testModel",
+                "labelKey": "models.test"
+              },
+              {
+                "kind": "local",
+                "id": "edit",
+                "labelKey": "models.edit",
+                "tone": "primary"
+              },
+              {
+                "kind": "operation",
+                "operation": "deleteModel",
+                "labelKey": "models.delete",
+                "tone": "danger"
+              }
+            ]
+          }
+        },
+        "name": "Provider models",
+        "description": "Public chat and embedding models configured under the selected provider",
+        "id": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-100000000006"
+      },
+      "createModelForm": {
+        "component": "ObjectForm",
+        "target": "selected",
+        "data": {
+          "form": "createModelForm"
+        },
+        "operation": "modelConnections.addModel",
+        "config": {
+          "actions": "footer",
+          "columns": 2
+        },
+        "name": "Add model form",
+        "description": "Add a chat or embedding model under the selected provider",
+        "id": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-100000000007"
+      },
+      "editModelForm": {
+        "component": "ObjectForm",
+        "target": "editingModel",
+        "data": {
+          "form": "form"
+        },
+        "operation": "platform:ModelEntry.save",
+        "config": {
+          "actions": "footer",
+          "columns": 2
+        },
+        "name": "Edit model form",
+        "description": "Edit a model's public name, upstream ID, type, and parameters",
+        "id": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-100000000008"
+      },
+      "discoverModels": {
+        "component": "PanelData",
+        "type": "platform:ModelConnection",
+        "operation": "modelConnections.discover",
+        "name": "Discover models",
+        "description": "Fetch candidate model IDs using the current provider form draft",
+        "id": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-100000000009"
+      },
+      "usagesList": {
+        "component": "ObjectList",
+        "target": "selected",
+        "data": {
+          "rows": "usages"
+        },
+        "config": {
+          "layout": "table",
+          "searchable": false,
+          "fallbackToFirst": false,
+          "emptyText": "usages.empty",
+          "columns": [
+            {
+              "key": "where",
+              "labelKey": "usages.colWhere",
+              "minWidth": 180
+            },
+            {
+              "key": "model",
+              "labelKey": "usages.colModel",
+              "minWidth": 160
+            }
+          ]
+        },
+        "name": "Provider references",
+        "description": "Domain defaults, system background tasks, and ontology agents using models under the selected provider",
+        "id": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-10000000000b"
+      }
+    }
+  },
+  "content": {
+    "messages": {
+      "en": {
+        "panel.name": "Providers & models",
+        "panel.description": "Manage domain model providers and public chat or embedding models routed through the gateway.",
+        "connections.title": "Providers",
+        "connections.search": "Search providers",
+        "connections.noMatch": "No matching providers.",
+        "connections.add": "Add provider",
+        "connections.addTitle": "Add provider",
+        "connections.empty": "No providers configured yet.",
+        "connections.emptyHint": "Add a provider to start configuring chat and embedding models.",
+        "connections.settings": "Provider settings",
+        "connections.saved": "Provider saved.",
+        "connections.created": "Provider created.",
+        "connections.deleted": "Provider deleted.",
+        "models.title": "Models",
+        "models.empty": "No models under this provider yet.",
+        "models.discover": "Fetch model list",
+        "models.add": "Add model",
+        "models.addTitle": "Add model",
+        "models.editTitle": "Edit model",
+        "models.colName": "Public name",
+        "models.colSpecs": "Specifications",
+        "models.followDirectory": "Follow directory",
+        "models.test": "Test",
+        "models.edit": "Edit",
+        "models.delete": "Delete",
+        "models.saved": "Model saved.",
+        "models.testChatOk": "{name}: connected ({reply})",
+        "models.testEmbeddingOk": "{name}: connected ({dimensions} dimensions)",
+        "models.testFailed": "{name}: test failed — {message}",
+        "discover.title": "Fetch models from {name}",
+        "discover.search": "Filter model IDs…",
+        "discover.loading": "Fetching model list…",
+        "discover.empty": "No models returned by upstream.",
+        "discover.noMatch": "No matching models.",
+        "discover.failed": "Unable to fetch model list: {message}",
+        "discover.retry": "Retry",
+        "discover.manual": "Add manually",
+        "discover.added": "Added",
+        "discover.addNamed": "Add {id}",
+        "discover.apiBaseRequired": "Enter the API base URL first.",
+        "discover.invalidConnection": "Fix the provider settings errors before fetching models.",
+        "usages.title": "Where this provider is used",
+        "usages.empty": "No references yet.",
+        "usages.colWhere": "Used by",
+        "usages.colModel": "Model"
+      },
+      "zh-CN": {
+        "panel.name": "服务商和模型",
+        "panel.description": "维护域内模型服务商及经网关路由的公开对话、向量模型。",
+        "connections.title": "服务商",
+        "connections.search": "搜索服务商",
+        "connections.noMatch": "没有匹配的服务商。",
+        "connections.add": "新建服务商",
+        "connections.addTitle": "新建服务商",
+        "connections.empty": "还没有配置服务商。",
+        "connections.emptyHint": "先新建一个服务商，再在其下添加对话或向量模型。",
+        "connections.settings": "服务商配置",
+        "connections.saved": "服务商已保存。",
+        "connections.created": "服务商已创建。",
+        "connections.deleted": "服务商已删除。",
+        "models.title": "模型",
+        "models.empty": "该服务商下还没有模型。",
+        "models.discover": "拉取模型列表",
+        "models.add": "添加模型",
+        "models.addTitle": "添加模型",
+        "models.editTitle": "编辑模型",
+        "models.colName": "公开名",
+        "models.colSpecs": "规格",
+        "models.followDirectory": "还原为跟随目录",
+        "models.test": "测试连接",
+        "models.edit": "编辑",
+        "models.delete": "删除",
+        "models.saved": "模型已保存。",
+        "models.testChatOk": "{name}：连接正常（{reply}）",
+        "models.testEmbeddingOk": "{name}：连接正常（{dimensions} 维）",
+        "models.testFailed": "{name}：测试失败 — {message}",
+        "discover.title": "从 {name} 拉取模型列表",
+        "discover.search": "搜索模型 ID…",
+        "discover.loading": "正在拉取模型列表…",
+        "discover.empty": "上游未返回模型列表。",
+        "discover.noMatch": "没有匹配的模型。",
+        "discover.failed": "无法拉取模型列表：{message}",
+        "discover.retry": "重试",
+        "discover.manual": "手动添加",
+        "discover.added": "已添加",
+        "discover.addNamed": "添加 {id}",
+        "discover.apiBaseRequired": "请先填写 API 地址。",
+        "discover.invalidConnection": "请先修正服务商配置中的错误后再拉取模型列表。",
+        "usages.title": "引用此服务商",
+        "usages.empty": "暂无引用",
+        "usages.colWhere": "使用方",
+        "usages.colModel": "模型"
+      },
+      "zh-TW": {
+        "panel.name": "服務商與模型",
+        "panel.description": "維護域內模型服務商及經閘道路由的公開對話與向量模型。",
+        "connections.title": "服務商",
+        "connections.search": "搜尋服務商",
+        "connections.noMatch": "沒有符合的服務商。",
+        "connections.add": "新增服務商",
+        "connections.addTitle": "新增服務商",
+        "connections.empty": "尚未設定任何服務商。",
+        "connections.emptyHint": "請先新增服務商，再於其下新增對話或向量模型。",
+        "connections.settings": "服務商設定",
+        "connections.saved": "服務商已儲存。",
+        "connections.created": "服務商已建立。",
+        "connections.deleted": "服務商已刪除。",
+        "models.title": "模型",
+        "models.empty": "此服務商下尚無模型。",
+        "models.discover": "取得模型清單",
+        "models.add": "新增模型",
+        "models.addTitle": "新增模型",
+        "models.editTitle": "編輯模型",
+        "models.colName": "公開名稱",
+        "models.colSpecs": "規格",
+        "models.followDirectory": "還原為跟隨目錄",
+        "models.test": "測試連線",
+        "models.edit": "編輯",
+        "models.delete": "刪除",
+        "models.saved": "模型已儲存。",
+        "models.testChatOk": "{name}：連線正常（{reply}）",
+        "models.testEmbeddingOk": "{name}：連線正常（{dimensions} 維）",
+        "models.testFailed": "{name}：測試失敗 — {message}",
+        "discover.title": "從 {name} 取得模型清單",
+        "discover.search": "搜尋模型 ID…",
+        "discover.loading": "正在取得模型清單…",
+        "discover.empty": "上游未回傳模型清單。",
+        "discover.noMatch": "沒有符合的模型。",
+        "discover.failed": "無法取得模型清單：{message}",
+        "discover.retry": "重試",
+        "discover.manual": "手動新增",
+        "discover.added": "已新增",
+        "discover.addNamed": "新增 {id}",
+        "discover.apiBaseRequired": "請先填寫 API 位址。",
+        "discover.invalidConnection": "請先修正服務商設定中的錯誤後再取得模型清單。",
+        "usages.title": "引用此服務商",
+        "usages.empty": "暫無引用",
+        "usages.colWhere": "使用方",
+        "usages.colModel": "模型"
+      },
+      "ja": {
+        "panel.name": "プロバイダーとモデル",
+        "panel.description": "ドメインのモデルプロバイダーと、ゲートウェイ経由でルーティングされる公開チャットモデル・埋め込みモデルを管理します。",
+        "connections.title": "プロバイダー",
+        "connections.search": "プロバイダーを検索",
+        "connections.noMatch": "一致するプロバイダーはありません。",
+        "connections.add": "プロバイダーを追加",
+        "connections.addTitle": "プロバイダーを追加",
+        "connections.empty": "プロバイダーはまだ設定されていません。",
+        "connections.emptyHint": "まずプロバイダーを追加し、その下にチャットモデルや埋め込みモデルを追加してください。",
+        "connections.settings": "プロバイダー設定",
+        "connections.saved": "プロバイダーを保存しました。",
+        "connections.created": "プロバイダーを作成しました。",
+        "connections.deleted": "プロバイダーを削除しました。",
+        "models.title": "モデル",
+        "models.empty": "このプロバイダーにはまだモデルがありません。",
+        "models.discover": "モデル一覧を取得",
+        "models.add": "モデルを追加",
+        "models.addTitle": "モデルを追加",
+        "models.editTitle": "モデルを編集",
+        "models.colName": "公開名",
+        "models.colSpecs": "仕様",
+        "models.followDirectory": "カタログに従う",
+        "models.test": "接続をテスト",
+        "models.edit": "編集",
+        "models.delete": "削除",
+        "models.saved": "モデルを保存しました。",
+        "models.testChatOk": "{name}：接続正常（{reply}）",
+        "models.testEmbeddingOk": "{name}：接続正常（{dimensions} 次元）",
+        "models.testFailed": "{name}：テスト失敗 — {message}",
+        "discover.title": "{name} からモデル一覧を取得",
+        "discover.search": "モデル ID で絞り込み…",
+        "discover.loading": "モデル一覧を取得しています…",
+        "discover.empty": "上流からモデルが返されませんでした。",
+        "discover.noMatch": "一致するモデルはありません。",
+        "discover.failed": "モデル一覧を取得できません：{message}",
+        "discover.retry": "再試行",
+        "discover.manual": "手動で追加",
+        "discover.added": "追加済み",
+        "discover.addNamed": "{id} を追加",
+        "discover.apiBaseRequired": "先に API ベース URL を入力してください。",
+        "discover.invalidConnection": "モデル一覧を取得する前に、プロバイダー設定のエラーを修正してください。",
+        "usages.title": "このプロバイダーの使用箇所",
+        "usages.empty": "まだ参照はありません。",
+        "usages.colWhere": "使用箇所",
+        "usages.colModel": "モデル"
+      },
+      "de": {
+        "panel.name": "Anbieter & Modelle",
+        "panel.description": "Modellanbieter der Domäne sowie öffentliche Chat- und Embedding-Modelle verwalten, die über das Gateway geroutet werden.",
+        "connections.title": "Anbieter",
+        "connections.search": "Anbieter suchen",
+        "connections.noMatch": "Keine passenden Anbieter.",
+        "connections.add": "Anbieter hinzufügen",
+        "connections.addTitle": "Anbieter hinzufügen",
+        "connections.empty": "Noch keine Anbieter konfiguriert.",
+        "connections.emptyHint": "Fügen Sie einen Anbieter hinzu, um Chat- und Embedding-Modelle zu konfigurieren.",
+        "connections.settings": "Anbietereinstellungen",
+        "connections.saved": "Anbieter gespeichert.",
+        "connections.created": "Anbieter erstellt.",
+        "connections.deleted": "Anbieter gelöscht.",
+        "models.title": "Modelle",
+        "models.empty": "Für diesen Anbieter gibt es noch keine Modelle.",
+        "models.discover": "Modellliste abrufen",
+        "models.add": "Modell hinzufügen",
+        "models.addTitle": "Modell hinzufügen",
+        "models.editTitle": "Modell bearbeiten",
+        "models.colName": "Öffentlicher Name",
+        "models.colSpecs": "Spezifikationen",
+        "models.followDirectory": "Katalog folgen",
+        "models.test": "Verbindung testen",
+        "models.edit": "Bearbeiten",
+        "models.delete": "Löschen",
+        "models.saved": "Modell gespeichert.",
+        "models.testChatOk": "{name}: verbunden ({reply})",
+        "models.testEmbeddingOk": "{name}: verbunden ({dimensions} Dimensionen)",
+        "models.testFailed": "{name}: Test fehlgeschlagen — {message}",
+        "discover.title": "Modelle von {name} abrufen",
+        "discover.search": "Modell-IDs filtern…",
+        "discover.loading": "Modellliste wird abgerufen…",
+        "discover.empty": "Upstream hat keine Modelle zurückgegeben.",
+        "discover.noMatch": "Keine passenden Modelle.",
+        "discover.failed": "Modellliste kann nicht abgerufen werden: {message}",
+        "discover.retry": "Erneut versuchen",
+        "discover.manual": "Manuell hinzufügen",
+        "discover.added": "Hinzugefügt",
+        "discover.addNamed": "{id} hinzufügen",
+        "discover.apiBaseRequired": "Geben Sie zuerst die API-Basis-URL ein.",
+        "discover.invalidConnection": "Beheben Sie die Fehler in den Anbietereinstellungen, bevor Sie Modelle abrufen.",
+        "usages.title": "Verwendung dieses Anbieters",
+        "usages.empty": "Noch keine Referenzen.",
+        "usages.colWhere": "Verwendet von",
+        "usages.colModel": "Modell"
+      },
+      "fr": {
+        "panel.name": "Fournisseurs et modèles",
+        "panel.description": "Gérez les fournisseurs de modèles du domaine et les modèles publics de discussion ou de vectorisation routés via la passerelle.",
+        "connections.title": "Fournisseurs",
+        "connections.search": "Rechercher des fournisseurs",
+        "connections.noMatch": "Aucun fournisseur correspondant.",
+        "connections.add": "Ajouter un fournisseur",
+        "connections.addTitle": "Ajouter un fournisseur",
+        "connections.empty": "Aucun fournisseur configuré pour le moment.",
+        "connections.emptyHint": "Ajoutez un fournisseur pour commencer à configurer des modèles de discussion et de vectorisation.",
+        "connections.settings": "Paramètres du fournisseur",
+        "connections.saved": "Fournisseur enregistré.",
+        "connections.created": "Fournisseur créé.",
+        "connections.deleted": "Fournisseur supprimé.",
+        "models.title": "Modèles",
+        "models.empty": "Aucun modèle pour ce fournisseur pour le moment.",
+        "models.discover": "Récupérer la liste des modèles",
+        "models.add": "Ajouter un modèle",
+        "models.addTitle": "Ajouter un modèle",
+        "models.editTitle": "Modifier le modèle",
+        "models.colName": "Nom public",
+        "models.colSpecs": "Spécifications",
+        "models.followDirectory": "Suivre le catalogue",
+        "models.test": "Tester la connexion",
+        "models.edit": "Modifier",
+        "models.delete": "Supprimer",
+        "models.saved": "Modèle enregistré.",
+        "models.testChatOk": "{name} : connexion réussie ({reply})",
+        "models.testEmbeddingOk": "{name} : connexion réussie ({dimensions} dimensions)",
+        "models.testFailed": "{name} : échec du test — {message}",
+        "discover.title": "Récupérer les modèles de {name}",
+        "discover.search": "Filtrer les ID de modèle…",
+        "discover.loading": "Récupération de la liste des modèles…",
+        "discover.empty": "Aucun modèle renvoyé par le service amont.",
+        "discover.noMatch": "Aucun modèle correspondant.",
+        "discover.failed": "Impossible de récupérer la liste des modèles : {message}",
+        "discover.retry": "Réessayer",
+        "discover.manual": "Ajouter manuellement",
+        "discover.added": "Ajouté",
+        "discover.addNamed": "Ajouter {id}",
+        "discover.apiBaseRequired": "Saisissez d'abord l'URL de base de l'API.",
+        "discover.invalidConnection": "Corrigez les erreurs des paramètres du fournisseur avant de récupérer les modèles.",
+        "usages.title": "Utilisations de ce fournisseur",
+        "usages.empty": "Aucune référence pour le moment.",
+        "usages.colWhere": "Utilisé par",
+        "usages.colModel": "Modèle"
+      },
+      "it": {
+        "panel.name": "Provider e modelli",
+        "panel.description": "Gestisci i provider di modelli del dominio e i modelli pubblici di chat o embedding instradati tramite il gateway.",
+        "connections.title": "Provider",
+        "connections.search": "Cerca provider",
+        "connections.noMatch": "Nessun provider corrispondente.",
+        "connections.add": "Aggiungi provider",
+        "connections.addTitle": "Aggiungi provider",
+        "connections.empty": "Nessun provider ancora configurato.",
+        "connections.emptyHint": "Aggiungi un provider per iniziare a configurare modelli di chat ed embedding.",
+        "connections.settings": "Impostazioni provider",
+        "connections.saved": "Provider salvato.",
+        "connections.created": "Provider creato.",
+        "connections.deleted": "Provider eliminato.",
+        "models.title": "Modelli",
+        "models.empty": "Nessun modello ancora presente in questo provider.",
+        "models.discover": "Recupera elenco modelli",
+        "models.add": "Aggiungi modello",
+        "models.addTitle": "Aggiungi modello",
+        "models.editTitle": "Modifica modello",
+        "models.colName": "Nome pubblico",
+        "models.colSpecs": "Specifiche",
+        "models.followDirectory": "Segui il catalogo",
+        "models.test": "Testa connessione",
+        "models.edit": "Modifica",
+        "models.delete": "Elimina",
+        "models.saved": "Modello salvato.",
+        "models.testChatOk": "{name}: connesso ({reply})",
+        "models.testEmbeddingOk": "{name}: connesso ({dimensions} dimensioni)",
+        "models.testFailed": "{name}: test non riuscito — {message}",
+        "discover.title": "Recupera modelli da {name}",
+        "discover.search": "Filtra ID modello…",
+        "discover.loading": "Recupero elenco modelli…",
+        "discover.empty": "Nessun modello restituito dal servizio upstream.",
+        "discover.noMatch": "Nessun modello corrispondente.",
+        "discover.failed": "Impossibile recuperare l'elenco modelli: {message}",
+        "discover.retry": "Riprova",
+        "discover.manual": "Aggiungi manualmente",
+        "discover.added": "Aggiunto",
+        "discover.addNamed": "Aggiungi {id}",
+        "discover.apiBaseRequired": "Inserisci prima l'URL base API.",
+        "discover.invalidConnection": "Correggi gli errori nelle impostazioni del provider prima di recuperare i modelli.",
+        "usages.title": "Dove viene usato questo provider",
+        "usages.empty": "Nessun riferimento ancora.",
+        "usages.colWhere": "Usato da",
+        "usages.colModel": "Modello"
+      },
+      "ar": {
+        "panel.name": "المزودون والنماذج",
+        "panel.description": "إدارة مزوّدي النماذج في النطاق ونماذج المحادثة أو التضمين العامة الموجّهة عبر البوابة.",
+        "connections.title": "المزوّدون",
+        "connections.search": "البحث في المزوّدين",
+        "connections.noMatch": "لا يوجد مزوّدون مطابقون.",
+        "connections.add": "إضافة مزوّد",
+        "connections.addTitle": "إضافة مزوّد",
+        "connections.empty": "لم يتم إعداد أي مزوّد بعد.",
+        "connections.emptyHint": "أضف مزوّدًا لبدء إعداد نماذج المحادثة والتضمين.",
+        "connections.settings": "إعدادات المزوّد",
+        "connections.saved": "تم حفظ المزوّد.",
+        "connections.created": "تم إنشاء المزوّد.",
+        "connections.deleted": "تم حذف المزوّد.",
+        "models.title": "النماذج",
+        "models.empty": "لا توجد نماذج لدى هذا المزوّد بعد.",
+        "models.discover": "جلب قائمة النماذج",
+        "models.add": "إضافة نموذج",
+        "models.addTitle": "إضافة نموذج",
+        "models.editTitle": "تعديل النموذج",
+        "models.colName": "الاسم العام",
+        "models.colSpecs": "المواصفات",
+        "models.followDirectory": "اتباع الدليل",
+        "models.test": "اختبار الاتصال",
+        "models.edit": "تعديل",
+        "models.delete": "حذف",
+        "models.saved": "تم حفظ النموذج.",
+        "models.testChatOk": "{name}: متصل ({reply})",
+        "models.testEmbeddingOk": "{name}: متصل ({dimensions} بُعدًا)",
+        "models.testFailed": "{name}: فشل الاختبار — {message}",
+        "discover.title": "جلب النماذج من {name}",
+        "discover.search": "تصفية معرّفات النماذج…",
+        "discover.loading": "جارٍ جلب قائمة النماذج…",
+        "discover.empty": "لم تُرجع الخدمة الأصلية أي نماذج.",
+        "discover.noMatch": "لا توجد نماذج مطابقة.",
+        "discover.failed": "تعذّر جلب قائمة النماذج: {message}",
+        "discover.retry": "إعادة المحاولة",
+        "discover.manual": "إضافة يدويًا",
+        "discover.added": "تمت الإضافة",
+        "discover.addNamed": "إضافة {id}",
+        "discover.apiBaseRequired": "أدخل عنوان URL الأساسي لواجهة API أولًا.",
+        "discover.invalidConnection": "أصلح الأخطاء في إعدادات المزوّد قبل جلب النماذج.",
+        "usages.title": "أماكن استخدام هذا المزوّد",
+        "usages.empty": "لا توجد مراجع بعد.",
+        "usages.colWhere": "مُستخدم بواسطة",
+        "usages.colModel": "النموذج"
+      }
+    }
+  }
+}

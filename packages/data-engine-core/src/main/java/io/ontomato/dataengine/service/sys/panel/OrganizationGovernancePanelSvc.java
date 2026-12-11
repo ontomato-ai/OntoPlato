@@ -1243,8 +1243,9 @@ public class OrganizationGovernancePanelSvc {
         JSONArray roleRefs = new JSONArray();
         List<String> roleTags = new ArrayList<>();
         for (SysRole role : roles) {
-            roleRefs.add(ref(ROLE_TYPE, role.getId(), role.getRoleName()));
-            roleTags.add(role.getRoleName());
+            String roleName = DomainMemberPolicy.displayName(DomainMemberPolicy.isReservedRole(role), role.getRoleName(), copy);
+            roleRefs.add(ref(ROLE_TYPE, role.getId(), roleName));
+            roleTags.add(roleName);
         }
         fields.put("roles", roleRefs);
         fields.put("roleCount", roles.size());
@@ -1289,8 +1290,9 @@ public class OrganizationGovernancePanelSvc {
         JSONArray roleRefs = new JSONArray();
         List<String> roleTags = new ArrayList<>();
         for (SysRole role : roles) {
-            roleRefs.add(ref(ROLE_TYPE, role.getId(), role.getRoleName()));
-            roleTags.add(role.getRoleName());
+            String roleName = DomainMemberPolicy.displayName(DomainMemberPolicy.isReservedRole(role), role.getRoleName(), copy);
+            roleRefs.add(ref(ROLE_TYPE, role.getId(), roleName));
+            roleTags.add(roleName);
         }
         fields.put("roles", roleRefs);
         fields.put("roleCount", roles.size());

@@ -11,12 +11,14 @@ import {
 } from "@ontomato/contracts/panel-host";
 import { readSseData } from "@ontomato/contracts/sse";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
-import { workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 import { writeBundledAppSdkFixture } from "../../../../../packages/workbench-server/src/__tests__/fixtures/bundled-app-sdk";
 import { openPanelLiveReadLoopback } from "../../../../../packages/workbench-server/src/__tests__/fixtures/panel-live-read-loopback";
 import { config } from "../../../../../packages/workbench-server/src/config/application";
 import { overrideContentPaths } from "../../../../../packages/workbench-server/src/content/layout";
+import { resetBuiltinProductsRegistry, setBuiltinProductsRegistry } from "../../../../../packages/workbench-server/src/infrastructure/builtin-product-registry";
 import { workbenchLogging } from "../../../../../packages/workbench-server/src/logging/logger";
+import type { BuiltinProductPanelInput, BuiltinProductProjectionInput } from "@ontomato/contracts/product-panels";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import { applicationId, expandLogsPanel, logColumns, mountLogsPanel, use } from "./ops-live-logs-fixture";
 import { leaveFrame, READER, warmPanelComponents } from "./panel-frame";
@@ -67,6 +69,7 @@ afterEach(async () => {
   window.dispatchEvent(new Event("pageshow"));
   await loopback?.close();
   loopback = undefined;
+  resetBuiltinProductsRegistry();
   const outcomes = await Promise.all(responses.splice(0));
   config.dataQuery.baseUrl = previousQueryBase;
   vi.unstubAllEnvs();
@@ -135,16 +138,12 @@ it.each([
 ] as const)("delivers Java HTTP $status only to the right column", async ({ status, response, oldRows }) => {
   const reason = response.status === "forbidden" ? response.reason : response.message;
   const { panel, projections } = expandLogsPanel();
-  const definitions = { ...projections, [panel.id]: panel };
-  query.mockImplementation(async (_sql: string, [fields]: [string | string[]]) => ({
-    rows: [fields].flat().map(id => {
-      const definition = definitions[id]!;
-      return {
-        ...definition, definition, createdAt: new Date(definition.createdAt), updatedAt: new Date(definition.updatedAt),
-        storageVersion: "1",
-      };
-    }),
-  }));
+  setBuiltinProductsRegistry(
+    new Map([[panel.id, panel as unknown as BuiltinProductPanelInput]]),
+    new Map(Object.entries(projections).map(([id, projection]) => [id, projection as unknown as BuiltinProductProjectionInput])),
+    new Date(panel.createdAt),
+  );
+  query.mockResolvedValue({ rows: [] });
 
   const first = {
     id: randomUUID(), time: new Date().toISOString(), level: "INFO" as const, module: "java-fixture", instanceId: null,

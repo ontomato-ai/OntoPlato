@@ -1629,7 +1629,11 @@
   },
   {
     "key": "PanelForm.publicationAccess.invalidKind",
-    "value": "使用範圍僅支援本網域全員或指定物件策略"
+    "value": "使用範圍僅支援僅自己、本域全員或指定物件策略"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyForbidden",
+    "value": "需要權限與策略管理權限才能指定物件策略"
   },
   {
     "key": "PanelForm.publicationAccess.policyRequired",
@@ -2400,42 +2404,6 @@
     "value": "{name} · {endpoint}"
   },
   {
-    "key": "panels.productCatalog.grantView",
-    "value": "檢視"
-  },
-  {
-    "key": "panels.productCatalog.application.grantDomain",
-    "value": "本域成員"
-  },
-  {
-    "key": "panels.productCatalog.application.grantVerb",
-    "value": "權限"
-  },
-  {
-    "key": "panels.productCatalog.application.grantUse",
-    "value": "使用"
-  },
-  {
-    "key": "panels.productCatalog.application.grantEdit",
-    "value": "維護"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantDomain",
-    "value": "域內成員"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantVerb",
-    "value": "權限"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantUse",
-    "value": "使用"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantEdit",
-    "value": "編輯"
-  },
-  {
     "key": "panels.workflow.fields.name",
     "value": "流程名稱"
   },
@@ -2870,5 +2838,57 @@
   {
     "key": "Episteme.errors.EPISTEME_PROCESSING_FAILED",
     "value": "文件處理失敗，請檢查文件後重試"
+  },
+  {
+    "key": "CoreAssetReferences.actionDelete",
+    "value": "此動作仍被引用，無法刪除。"
+  },
+  {
+    "key": "CoreAssetReferences.actionOffline",
+    "value": "此動作仍被引用，無法下線。"
+  },
+  {
+    "key": "CoreAssetReferences.metricViewDelete",
+    "value": "此指標檢視仍被引用，無法刪除。"
+  },
+  {
+    "key": "CoreAssetReferences.metricViewOffline",
+    "value": "此指標檢視仍被引用，無法下線。"
+  },
+  {
+    "key": "CoreAssetReferences.functionDelete",
+    "value": "此函式仍被引用，無法刪除。"
+  },
+  {
+    "key": "CoreAssetReferences.objectTypeDelete",
+    "value": "此物件類型仍被引用，無法刪除。"
+  },
+  {
+    "key": "CoreAssetReferences.panels",
+    "value": "面板：{names}。"
+  },
+  {
+    "key": "CoreAssetReferences.projections",
+    "value": "投影：{names}。"
+  },
+  {
+    "key": "CoreAssetReferences.objectDetails",
+    "value": "物件詳情設定：{names}。"
+  },
+  {
+    "key": "CoreAssetReferences.hidden",
+    "value": "另有 {count} 處你無權檢視的引用。"
+  },
+  {
+    "key": "CoreAssetReferences.clearProducts",
+    "value": "請先到對應的面板或投影中解除引用。"
+  },
+  {
+    "key": "CoreAssetReferences.clearObjectDetails",
+    "value": "請先到「物件詳情設定」中解除繫結。"
+  },
+  {
+    "key": "CoreAssetReferences.objectDetailLabel",
+    "value": "物件詳情設定 · {panel}"
   }
 ]

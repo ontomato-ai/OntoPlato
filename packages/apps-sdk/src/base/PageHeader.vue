@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, inject } from "vue";
 import { useI18n } from "vue-i18n";
-import { panelContextKey } from "../panel/context";
-import type { PageHeaderDraft, PageHeaderLabels } from "./page-header-types";
+import { panelContextKey } from "@ontomato/panel-runtime/core/context";
+import type { PageHeaderDraft, PageHeaderLabels } from "@ontomato/panel-runtime/core/page-header-types";
 
 /**
  * Pure presentational page header aligned with the platform's page architecture: optional leading badge/icon, explicit
@@ -120,6 +120,7 @@ function handleSave() {
     <div class="sdk-page-header-row">
       <div v-if="$slots.leading || backLabel || $slots.title || resolvedTitle || $slots.description || description" class="sdk-page-header-text">
         <div v-if="$slots.leading || backLabel || $slots.title || resolvedTitle" class="sdk-page-header-heading">
+          <span v-if="!nested && ($slots.title || resolvedTitle)" :data-application-identity-host="backLabel ? 'detail' : 'page'" />
           <span v-if="$slots.leading" class="sdk-page-header-leading"><slot name="leading" /></span>
           <button v-if="backLabel" type="button" class="sdk-page-header-back" @click="emit('back')">
             <svg
@@ -141,7 +142,7 @@ function handleSave() {
           </button>
           <span v-if="backLabel && ($slots.title || resolvedTitle)" class="sdk-page-header-back-divider" aria-hidden="true" />
           <div v-if="$slots.title" class="sdk-page-header-title-slot"><slot name="title" /></div>
-          <h1 v-else-if="resolvedTitle" class="sdk-page-header-title">{{ resolvedTitle }}</h1>
+          <h1 v-else-if="resolvedTitle" class="sdk-page-header-title" :title="resolvedTitle">{{ resolvedTitle }}</h1>
         </div>
         <div v-if="$slots.description" class="sdk-page-header-description"><slot name="description" /></div>
         <p v-else-if="description" class="sdk-page-header-description">{{ description }}</p>
