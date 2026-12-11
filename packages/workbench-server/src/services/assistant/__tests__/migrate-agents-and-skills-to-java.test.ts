@@ -408,14 +408,11 @@ describe("migrateAgentsAndSkillsToJavaStorage", () => {
     expect(byName.get("dom-a/missing-md/README.md")?.content.toString("utf8")).toBe("No SKILL.md here\n");
     expect(byName.get("dom-a/oversized-skill/huge.txt")?.content.length).toBe(DOMAIN_SKILL_MAX_PACKAGE_BYTES + 1024);
 
-    // Summary warn log lists each unreadable skill and the backup archive path.
+    // Summary warn log lists counts and the backup archive path in message.
     expect(loggerMocks.warn).toHaveBeenCalledWith(
-      "Migrated assistant agents and domain skills to Java unified storage with warnings",
-      expect.objectContaining({
-        backupArchivePath: summary.backupArchivePath,
-        unreadableSkillsCount: 4,
-        corruptedAgentsCount: 1,
-      }),
+      expect.stringContaining(
+        `corruptedAgents=1 unreadableSkills=4 backupArchivePath=${summary.backupArchivePath}`,
+      ),
     );
   });
 

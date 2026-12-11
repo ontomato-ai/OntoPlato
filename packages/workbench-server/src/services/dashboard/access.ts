@@ -3,11 +3,16 @@ import type { z } from "zod";
 import type { PoolClient } from "pg";
 import { t } from "../../i18n";
 import { HttpError } from "../../utils/errors";
+import { zodIssuesToFieldErrors } from "../../utils/error-normalizer";
 import { requireOwner } from "../../utils/owner-guard";
 import { getDashboard } from "./store";
 export function parseDashboardInput<T>(schema: z.ZodType<T>, input: unknown): T {
   const result = schema.safeParse(input);
-  if (!result.success) throw new HttpError(400, "Invalid dashboard request", "INVALID_REQUEST", { issues: result.error.issues });
+  if (!result.success) {
+    throw new HttpError(400, "Invalid dashboard request", "INVALID_REQUEST", undefined, {
+      fieldErrors: zodIssuesToFieldErrors(result.error.issues),
+    });
+  }
   return result.data;
 }
 

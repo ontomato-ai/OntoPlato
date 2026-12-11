@@ -457,7 +457,7 @@ it("reports an ordinary Java append failure as an error rather than permission l
   const stream = postReads([appendMember]);
   await vi.advanceTimersByTimeAsync(0);
   expect(stream.frames()).toEqual([
-    { kind: "status", index: 0, response: { status: "error", message: "owner store down" } },
+    { kind: "status", index: 0, response: { status: "error", error: { code: "INTERNAL_ERROR", detail: "owner store down" } } },
   ]);
 });
 
@@ -580,7 +580,7 @@ it("ends all affected sources with the batch admission error and sends no succes
   await vi.advanceTimersByTimeAsync(0);
   workbench.emit(22, { source: "data-agent", message: "Late workbench callback" });
 
-  const response = { status: "error", message: "Panel admission service unavailable" };
+  const response = { status: "error", error: { code: "UPSTREAM_UNAVAILABLE", detail: "Panel admission service unavailable" } };
   expect({
     whileRenewalPending,
     finalFrames: stream.frames(),
@@ -605,7 +605,7 @@ it("returns placement refusal and owner append failure at their indices without 
 
   const statuses = [
     { kind: "status", index: 0, response: { status: "forbidden", reason: "Projection access denied" } },
-    { kind: "status", index: 1, response: { status: "error", message: "Backend log source unavailable" } },
+    { kind: "status", index: 1, response: { status: "error", error: { code: "INTERNAL_ERROR", detail: "Backend log source unavailable" } } },
   ];
   expect(stream.frames()).toEqual(statuses);
   expect(mocks.subscribe).not.toHaveBeenCalled();

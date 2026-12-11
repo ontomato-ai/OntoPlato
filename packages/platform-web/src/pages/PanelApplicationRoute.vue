@@ -35,10 +35,9 @@ import {
   type PanelFrameRegistration,
 } from "../application-frame-context";
 import { usePanelConversationDisplay, type DisplayedPanel } from "../panel-conversation-display";
-import { usePanelSessionRuns } from "@ontomato/panel-runtime";
+import { useDataStateLabels, usePanelSessionRuns } from "@ontomato/panel-runtime";
 import EntryUnit from "./EntryUnit.vue";
 import EntryResolutionFailure from "../EntryResolutionFailure.vue";
-import { usePlatformDataStateLabels } from "../data-state-labels";
 import { hostThemeMode } from "../app-host";
 import { useApplicationCatalog } from "../catalog";
 
@@ -91,7 +90,7 @@ const emit = defineEmits<{
 const route = useRoute();
 const router = useRouter();
 const { t, locale, fallbackLocale } = useI18n();
-const dataStateLabels = usePlatformDataStateLabels();
+const dataStateLabels = useDataStateLabels();
 const pageCounter = usePageCounter();
 /** The language a panel's own name is given in: the reader's, else the deployment's default. */
 const language = computed(() => ({ locale: locale.value, fallback: String(fallbackLocale.value) }));
@@ -1059,7 +1058,7 @@ function reportDirty(page: KeptPage, dirty: boolean) {
           <PlatformPageHeader :title="pageName" />
           <section class="panel-application-status platform-page-gutter">
             <h2>{{ t("home.personalLayoutReadFailed") }}</h2>
-            <DataState :result="{ status: 'error', message, retry }" :labels="dataStateLabels" />
+            <DataState :result="{ status: 'error', error: { code: 'PERSONAL_LAYOUT_READ_FAILED', ...(message ? { message } : {}) }, retry }" :labels="dataStateLabels" />
           </section>
         </template>
       </PanelHost>

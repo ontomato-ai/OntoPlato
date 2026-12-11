@@ -69,7 +69,10 @@ export async function lookupSessionRegistryRows(
     return parseRows(sessionId, resp.text);
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
-    logger.warn("Session registry lookup failed", { error: msg });
+    logger.warn(
+      `Session registry lookup failed sessionId=${sessionId}`,
+      error instanceof Error ? error : new Error(msg),
+    );
     return { rows: [], error: msg };
   }
 }

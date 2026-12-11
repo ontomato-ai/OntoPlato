@@ -5,18 +5,18 @@ import type { AssistantCredentials } from "../../platform/agent-runtime/runtime"
 import { HttpError } from "../../utils/errors";
 import type { ProductOwner } from "../product-governance/service-authentication";
 import { requireCurrentDefinitionUse } from "./access";
-import { objectDetailOperationText } from "./object-detail-operation-locales";
+import { tForLocale as objectDetailOperationText } from "../../i18n";
 
 type ObjectDetailResolution = { kind: "configured"; panelId: string } | { kind: "unconfigured" };
 type ObjectDetailPanelMapping = { className: string; panelId: string };
 
-export async function findObjectDetailPanelId(domainId: string, className: string, _client?: unknown): Promise<string | null> {
+export async function findObjectDetailPanelId(domainId: string, className: string): Promise<string | null> {
   const record = await getStoredProduct(domainId, "OBJECT_DETAIL", className);
   const panelId = record?.definition?.panelId;
   return typeof panelId === "string" && panelId.length > 0 ? panelId : null;
 }
 
-export async function findDetailPanel(domainId: string, panelId: string, _client?: unknown) {
+export async function findDetailPanel(domainId: string, panelId: string) {
   const panel = await findCurrentProduct(domainId, "panel", panelId);
   if (!panel) return { status: "missing" } as const;
   const parsed = productPanelSchema.safeParse(currentProductRecord(panel, false));
@@ -24,7 +24,7 @@ export async function findDetailPanel(domainId: string, panelId: string, _client
   return { status: "available", panel: parsed.data } as const;
 }
 
-export async function requireDetailPanel(domainId: string, panelId: string, locale: string | undefined, _client?: unknown) {
+export async function requireDetailPanel(domainId: string, panelId: string, locale: string | undefined) {
   const result = await findDetailPanel(domainId, panelId);
   if (result.status === "missing") throw new HttpError(404, objectDetailOperationText(locale, "panels.objectDetail.missingTarget"), "PRODUCT_NOT_FOUND");
   if (result.status === "invalid") throw new HttpError(404, objectDetailOperationText(locale, "panels.objectDetail.invalidTarget"), "PRODUCT_UNAVAILABLE");
@@ -46,7 +46,6 @@ export async function resolveObjectDetail(
 export async function classesUsingDetailPanel(
   domainId: string,
   panelId: string,
-  _client?: unknown,
 ): Promise<string[]> {
   const response = await listStoredProducts({
     domainId,
@@ -60,7 +59,6 @@ export async function classesUsingDetailPanel(
 
 export async function listObjectDetailPanelMappings(
   domainId: string,
-  _client?: unknown,
 ): Promise<ObjectDetailPanelMapping[]> {
   const response = await listStoredProducts({
     domainId,

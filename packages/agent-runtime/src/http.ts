@@ -74,8 +74,8 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
       const attribution = getServiceLogContext(), started = performance.now();
       res.once("close", () => {
         if (req.path === "/health" || req.path === "/v1/logs") return;
-        withServiceLogContext(attribution, () => runtimeLogger.info("request completed", {
-          kind: "http", method: req.method, path: req.path, status: res.headersSent ? res.statusCode : null,
+        withServiceLogContext(attribution, () => runtimeLogger.http({
+          level: "info", message: "request completed", method: req.method, path: req.path, status: res.headersSent ? res.statusCode : null,
           durationMs: Math.floor(performance.now() - started), outcome: !res.writableFinished ? "cancelled" : res.statusCode >= 400 ? "failure" : "success",
         }));
       });

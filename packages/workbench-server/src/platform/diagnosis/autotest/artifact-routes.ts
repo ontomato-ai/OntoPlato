@@ -20,6 +20,8 @@ import path from "node:path";
 import AdmZip from "adm-zip";
 import { Request, Response, Router } from "express";
 import { createLogger } from "../../../logging/logger";
+import { HttpError } from "../../../utils/errors";
+import { sendError } from "../../../utils/http-error-response";
 import { autotestConfig } from "./config";
 import { loadRunMeta } from "./results/store";
 import type { AuthenticatedRequest } from "../../../utils/request-identity";
@@ -54,13 +56,13 @@ function guardArtifactDir(req: Request, res: Response): string | null {
   const meta = loadRunMeta(runId);
   const domainId = (req as AuthenticatedRequest).domainId;
   if (!domainId || meta?.domainId !== domainId) {
-    res.status(404).json({ success: false, error: "Run not found" });
+    sendError(res, new HttpError(404, "Run not found"));
     return null;
   }
 
   const artifactDir = resolveCaseArtifactDir(autotestConfig.dataDir, runId, caseId);
   if (!artifactDir) {
-    res.status(404).json({ success: false, error: "Case artifacts not found" });
+    sendError(res, new HttpError(404, "Case artifacts not found"));
     return null;
   }
 
@@ -83,15 +85,14 @@ router.get("/", (req: Request, res: Response<HttpResponse<WorkspaceManifest>>) =
 
     const manifest = loadManifestAtArtifactDir(artifactDir, "");
     if (!manifest) {
-      res.status(404).json({ success: false, error: "Manifest not found" });
+      sendError(res, new HttpError(404, "Manifest not found"));
       return;
     }
 
     res.json({ success: true, data: manifest });
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    logger.error("Failed to get case manifest", { error: msg });
-    res.status(500).json({ success: false, error: msg });
+    logger.error("Failed to get case manifest", error instanceof Error ? error : new Error(String(error)));
+    sendError(res, error, 500);
   }
 });
 
@@ -106,9 +107,8 @@ router.get("/tree", (req: Request, res: Response<HttpResponse<ArtifactFileTreeNo
     const tree = buildArtifactFileTree(artifactDir);
     res.json({ success: true, data: tree });
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    logger.error("Failed to list case artifact tree", { error: msg });
-    res.status(500).json({ success: false, error: msg });
+    logger.error("Failed to list case artifact tree", error instanceof Error ? error : new Error(String(error)));
+    sendError(res, error, 500);
   }
 });
 
@@ -122,12 +122,12 @@ router.get("/files/*", async (req: Request, res: Response<HttpResponse<ArtifactF
 
     const filePath = req.params[0];
     if (!filePath) {
-      res.status(400).json({ success: false, error: "File path is required" });
+      sendError(res, new HttpError(400, "File path is required"));
       return;
     }
 
     if (filePath.includes("..") || path.isAbsolute(filePath)) {
-      res.status(400).json({ success: false, error: "Invalid file path" });
+      sendError(res, new HttpError(400, "Invalid file path"));
       return;
     }
 
@@ -135,21 +135,20 @@ router.get("/files/*", async (req: Request, res: Response<HttpResponse<ArtifactF
 
     // Security: ensure resolved path stays within artifact directory
     if (!fullPath) {
-      res.status(400).json({ success: false, error: "Invalid file path" });
+      sendError(res, new HttpError(400, "Invalid file path"));
       return;
     }
 
     const preview = await readPhysicalFilePreview(fullPath);
     if (!preview) {
-      res.status(404).json({ success: false, error: "File not found" });
+      sendError(res, new HttpError(404, "File not found"));
       return;
     }
 
     res.json({ success: true, data: preview });
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    logger.error("Failed to serve case artifact file", { error: msg });
-    res.status(500).json({ success: false, error: msg });
+    logger.error("Failed to serve case artifact file", error instanceof Error ? error : new Error(String(error)));
+    sendError(res, error, 500);
   }
 });
 
@@ -172,10 +171,9 @@ router.get("/download", (req: Request, res: Response) => {
     res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
     res.send(zipBuffer);
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    logger.error("Failed to create case artifact archive", { error: msg });
+    logger.error("Failed to create case artifact archive", error instanceof Error ? error : new Error(String(error)));
     if (!res.headersSent) {
-      res.status(500).json({ success: false, error: msg });
+      sendError(res, error, 500);
     }
   }
 });
@@ -193,16 +191,15 @@ router.get("/timeline", (req: Request, res: Response<HttpResponse<TimelineEvent[
     const timelinePath = path.join(artifactDir, WORKSPACE_DIRS.DIAGNOSTICS, "timeline.json");
     const stored = readArtifactFile(timelinePath);
     if (stored === null) {
-      res.status(404).json({ success: false, error: "Timeline not found" });
+      sendError(res, new HttpError(404, "Timeline not found"));
       return;
     }
 
     const timeline = JSON.parse(stored);
     res.json({ success: true, data: timeline });
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    logger.error("Failed to get case timeline", { error: msg });
-    res.status(500).json({ success: false, error: msg });
+    logger.error("Failed to get case timeline", error instanceof Error ? error : new Error(String(error)));
+    sendError(res, error, 500);
   }
 });
 
@@ -219,16 +216,15 @@ router.get("/flowchart", (req: Request, res: Response<HttpResponse<Flowchart>>) 
     const flowchartPath = path.join(artifactDir, WORKSPACE_DIRS.DIAGNOSTICS, "flowchart.json");
     const stored = readArtifactFile(flowchartPath);
     if (stored === null) {
-      res.status(404).json({ success: false, error: "Flowchart not found" });
+      sendError(res, new HttpError(404, "Flowchart not found"));
       return;
     }
 
     const flowchart = JSON.parse(stored);
     res.json({ success: true, data: flowchart });
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    logger.error("Failed to get case flowchart", { error: msg });
-    res.status(500).json({ success: false, error: msg });
+    logger.error("Failed to get case flowchart", error instanceof Error ? error : new Error(String(error)));
+    sendError(res, error, 500);
   }
 });
 

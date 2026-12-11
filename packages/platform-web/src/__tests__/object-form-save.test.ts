@@ -897,7 +897,7 @@ describe("ReferenceChoice refresh", () => {
     const select = wrapper.findComponent({ name: "ElSelect" });
     await (select.props("remoteMethod") as (word: string) => Promise<void>)("needle");
     read.mockRejectedValueOnce(new Error("private transport detail"))
-      .mockResolvedValueOnce({ status: "error", message: "private owner detail" });
+      .mockResolvedValueOnce({ status: "error", error: { code: "OWNER_FAILED", detail: "private owner detail" } });
     await wrapper.get('button[aria-label="common.refresh"]').trigger("click");
     await flushPromises();
     expect(wrapper.get('[role="alert"]').text()).not.toContain("private");

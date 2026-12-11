@@ -324,12 +324,10 @@ describe("migrateProductObjectsToJavaStorage", () => {
     expect(sentItem.references).toEqual([
       { targetKind: "PROJECTION", targetId: "proj-9", usage: "member.projection" },
     ]);
-    // Both per-row warn and summary warn logged with full corruptedItems list
+    // Both per-row warn and summary warn logged with troubleshooting IDs/counts in message
     expect(loggerMocks.warn).toHaveBeenCalledTimes(2);
-    expect(loggerMocks.warn.mock.calls[1]![1]).toMatchObject({
-      corruptedCount: 1,
-      corruptedItems: summary.corruptedItems,
-    });
+    expect(loggerMocks.warn.mock.calls[0]![0]).toContain("domainId=dom-2 kind=PANEL id=panel-broken");
+    expect(loggerMocks.warn.mock.calls[1]![0]).toContain("corrupted=1");
   });
 
   it("aborts startup without dropping legacy tables or writing schema_migrations when Java migrate fails", async () => {

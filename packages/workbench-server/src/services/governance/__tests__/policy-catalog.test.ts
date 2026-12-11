@@ -103,7 +103,7 @@ describe("loadPolicyWorkbenchCatalog", () => {
       { id: "agent-renamed-preset", label: "学院助手", description: "定制描述" },
       { id: "agent-custom", label: "Teaching Assistant" },
     ]);
-    expect(channelAgentsMock).toHaveBeenCalledWith("d1", { query: queryMock });
+    expect(channelAgentsMock).toHaveBeenCalledWith("d1");
   });
 
   it("switches preset agent names to English when requested locale is en and localizes distribution presets", async () => {

@@ -52,6 +52,7 @@ import {
 import { PlatformObjectRefusal, selectedKey } from "@ontomato/panel-runtime/core/platform-objects";
 import { projectionElement } from "@ontomato/panel-runtime/core/projection-element";
 import type { PanelFieldValue } from "@ontomato/panel-runtime/core/state";
+import { errorBodyFromCaught } from "@ontomato/panel-runtime/core/member-data-state";
 import { useDataStateLabels } from "@ontomato/panel-runtime/core/data-state-labels";
 import { formSecretPaths } from "./form-secret-fields";
 import type { ObjectFormUnsavedSwitchMode } from "@ontomato/panel-runtime/core/object-form-types";
@@ -1139,9 +1140,10 @@ const shown = computed<DataStateResult<PanelFormDescription>>(() => {
   }
   if (failure.value) {
     const { reason, retry } = failure.value;
-    return reason instanceof MemberDataUnavailable && reason.state.status !== "error"
-      ? reason.state
-      : { status: "error", message: reason.message, retry };
+    if (reason instanceof MemberDataUnavailable) {
+      return reason.state.status === "error" ? { status: "error", error: reason.state.error, retry } : reason.state;
+    }
+    return { status: "error", error: errorBodyFromCaught(reason, "FORM_READ_FAILED"), retry };
   }
   if (loading.value) return { status: "loading" };
   return description.value ? { status: "ready", value: description.value } : { status: "awaiting" };

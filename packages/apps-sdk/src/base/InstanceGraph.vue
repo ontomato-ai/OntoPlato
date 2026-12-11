@@ -366,10 +366,11 @@ function createMemberGraphSource(ctx: PanelMemberContext): PlatformObjectGraph {
     if (state.status === "ready") return state.value as unknown as T;
     if (state.status === "forbidden") throw new MemberReadForbiddenError(state.reason?.trim() || "");
     if (state.status === "error") {
-      if (state.code === "GRAPH_VERSION_CHANGED" || state.message.includes("GRAPH_VERSION_CHANGED")) {
-        throw new MemberVersionChangedError(state.message);
+      const msg = state.error.message ?? state.error.code;
+      if (state.error.code === "GRAPH_VERSION_CHANGED" || msg.includes("GRAPH_VERSION_CHANGED")) {
+        throw new MemberVersionChangedError(msg);
       }
-      throw new Error(state.message);
+      throw new Error(msg);
     }
     throw new Error(t("platform.dataAwaiting"));
   };
@@ -2254,7 +2255,7 @@ onMounted(() => {
 
     <DataState
       v-if="drawnNodeCount === 0 && (forbidden || errorMessage)"
-      :result="forbidden ? (forbiddenReason ? { status: 'forbidden', reason: forbiddenReason } : { status: 'forbidden' }) : { status: 'error', message: errorMessage ?? '', retry: reload }"
+      :result="forbidden ? (forbiddenReason ? { status: 'forbidden', reason: forbiddenReason } : { status: 'forbidden' }) : { status: 'error', error: { code: 'GRAPH_LOAD_FAILED', ...(errorMessage ? { message: errorMessage } : {}) }, retry: reload }"
       :labels="dataStateLabels"
       :data-graph-state="forbidden ? 'forbidden' : 'error'"
       fill

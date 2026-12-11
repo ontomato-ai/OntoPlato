@@ -18,25 +18,25 @@ import type { AssistantSkillView } from "../assistant/skills";
 import type { AssistantOwner } from "../assistant/store";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import type { OntologyElementRef } from "@ontomato/contracts/product-panels";
-import { externalMcpOperationOwner } from "../mcp/external-mcp-panel";
-import { feedbackExportOwner } from "../admin/feedback-export-operation";
-import { agentDefinitionOperationOwner } from "../assistant/definition-operation-owner";
-import { objectDetailOperationOwner } from "./object-detail-operation-owner";
-import { agentSessionOperationOwner } from "../assistant/session-operation-owner";
-import { platformHomeOperationOwner } from "../platform-home/panel-operations";
+import { externalMcpOperations } from "../mcp/external-mcp-panel";
+import { feedbackExportOperations } from "../admin/feedback-export-operation";
+import { agentDefinitionOperations } from "../assistant/definition-operation-owner";
+import { objectDetailOperations } from "./object-detail-operation-owner";
+import { agentSessionOperations } from "../assistant/session-operation-owner";
+import { platformHomeOperations } from "../platform-home/panel-operations";
 import { ownerOperationCatalog } from "./owner-operation-catalog";
 import { deletePublishedApplicationOperation } from "./application-delete-operation";
 import { applicationPanelWriteOperation } from "./application-write-operations";
 import { declaredServerOperation, type SpecialWrite } from "./declared-operation-executor";
-import { operationTextFor, type BoundOperation, type OperationOwner } from "./owner-operation";
+import { catalogTextFor, type BoundOperation, type OperationOwner } from "./owner-operation";
 import { governanceCompositeReads } from "../governance/composite-operation-reads";
 import { governanceCompositeWrites } from "../governance/object-permission-reads";
-import { diagnosisOperationOwner } from "../ops-diagnosis/panel-operations";
-import { caseSetOperationOwner } from "../ops-diagnosis/case-sets-panel";
-import { builderProjectOperationOwner } from "../app-builder/project-operations";
-import { dashboardOperationOwner } from "../dashboard/panel-operations";
-import { skillOperationOwner } from "../skills/panel-operation-owner";
-import { productCatalogOperationOwner } from "./product-catalog-operation-owner";
+import { diagnosisOperations } from "../ops-diagnosis/panel-operations";
+import { caseSetOperations } from "../ops-diagnosis/case-sets-panel";
+import { builderProjectOperations } from "../app-builder/project-operations";
+import { dashboardOperations } from "../dashboard/panel-operations";
+import { skillOperations } from "../skills/panel-operation-owner";
+import { productCatalogOperations } from "./product-catalog-operation-owner";
 import { HttpError } from "../../utils/errors";
 import { cachedZodToJsonSchema, cachedZodToRuntimeJsonSchema, deepFreeze } from "../../utils/zod-json-schema";
 import { tForLocale } from "../../i18n";
@@ -253,25 +253,11 @@ export interface PanelReadServerOperation extends OperationInputDescription {
 
 export type PanelServerOperation = PanelWriteServerOperation | PanelReadServerOperation;
 
-const operationOwners: OperationOwner[] = [
-  agentSessionOperationOwner,
-  agentDefinitionOperationOwner,
-  {
-    operations: ownerOperationCatalog.operations,
-    text: operationTextFor(ownerOperationCatalog.locales),
-    calls: { labels: {}, writes: governanceCompositeWrites },
-  },
-  platformHomeOperationOwner,
-  builderProjectOperationOwner,
-  dashboardOperationOwner,
-  productCatalogOperationOwner,
-  objectDetailOperationOwner,
-  feedbackExportOwner,
-  diagnosisOperationOwner,
-  caseSetOperationOwner,
-  externalMcpOperationOwner,
-  skillOperationOwner,
-];
+const javaOperationOwner: OperationOwner = {
+  operations: ownerOperationCatalog.operations,
+  text: catalogTextFor(ownerOperationCatalog.locales),
+  calls: { writes: governanceCompositeWrites },
+};
 
 const specialWrites = new Map<string, SpecialWrite>([
   ["deletePublishedApplication", deletePublishedApplicationOperation],
@@ -279,7 +265,20 @@ const specialWrites = new Map<string, SpecialWrite>([
 ]);
 
 const registrations: readonly PanelServerOperation[] = [
-  ...operationOwners.flatMap(owner => owner.operations.map(operation => declaredServerOperation(operation, owner, governanceCompositeReads, specialWrites))),
+  ...javaOperationOwner.operations.map(operation =>
+    declaredServerOperation(operation, javaOperationOwner, governanceCompositeReads, specialWrites)),
+  ...agentSessionOperations,
+  ...agentDefinitionOperations,
+  ...platformHomeOperations,
+  ...builderProjectOperations,
+  ...dashboardOperations,
+  ...productCatalogOperations,
+  ...objectDetailOperations,
+  ...feedbackExportOperations,
+  ...diagnosisOperations,
+  ...caseSetOperations,
+  ...externalMcpOperations,
+  ...skillOperations,
 ];
 const jsonSchema = (schema: z.ZodTypeAny) => cachedZodToJsonSchema(schema, { effectStrategy: "input" });
 const runtimeJsonSchema = (schema: z.ZodTypeAny) => cachedZodToRuntimeJsonSchema(schema, { effectStrategy: "input" });

@@ -76,6 +76,7 @@ export {
   type PanelSdkCatalogPort,
 } from "./sdk-catalog";
 
+export { useDataStateLabels } from "./core/data-state-labels";
 export {
   provideUnsavedChanges,
   useLeaveConfirmation,
