@@ -113,7 +113,7 @@ beforeEach(() => {
     if (rawUrl.includes("/internal/workbench-panel-reads")) {
       const body = JSON.parse(String(init?.body ?? "{}")) as { kind?: string; panelId?: string };
       if (body.kind === "admit-entry") {
-        const panelId = body.panelId ?? homeUse.panelId;
+        const panelId = body.panelId ?? ("panelId" in homeUse ? homeUse.panelId : "");
         const allowed = state.grantedPanelIds.has(panelId);
         return Response.json({
           viewer: { userId: owner.userId, domainId: owner.domainId },
