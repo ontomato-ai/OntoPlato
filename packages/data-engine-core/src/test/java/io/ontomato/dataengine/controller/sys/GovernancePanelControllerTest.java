@@ -20,6 +20,7 @@ import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.config.AuthExceptionHandler;
 import io.ontomato.dataengine.config.BaseControllerAdvice;
 import io.ontomato.dataengine.config.ControllerConst;
+import io.ontomato.dataengine.config.DatabaseExceptionAdvice;
 import io.ontomato.dataengine.config.ManagementEndpointConfig;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.sys.SysDomain;
@@ -436,14 +437,14 @@ class GovernancePanelControllerTest {
     }
 
     @Test
-    void delegatesDatabaseExceptionsToBaseControllerAdviceInsteadOfSwallowingSql() throws Exception {
+    void delegatesDatabaseExceptionsToDatabaseExceptionAdviceInsteadOfSwallowingSql() throws Exception {
         User caller = mock(User.class);
         when(caller.getDomainId()).thenReturn("d1");
         PermissionPolicyGovernancePanelSvc policies = mock(PermissionPolicyGovernancePanelSvc.class);
         when(policies.save(eq(caller), any(), any()))
                 .thenThrow(new org.springframework.dao.DataIntegrityViolationException("ERROR: duplicate key value violates unique constraint \"sys_post_pkey\""));
         var mvc = MockMvcBuilders.standaloneSetup(new GovernancePanelController(null, null, policies, null, null, null))
-                .setControllerAdvice(new BaseControllerAdvice())
+                .setControllerAdvice(new DatabaseExceptionAdvice(), new BaseControllerAdvice())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
 
         try (var identity = mockStatic(SystemUtils.class)) {
@@ -454,7 +455,7 @@ class GovernancePanelControllerTest {
                             {"values": {"postName": "dup", "postType": 3}}
                             """))
                     .andExpect(status().isInternalServerError())
-                    .andExpect(jsonPath("$.code").value(BaseControllerAdvice.DATABASE_ERROR_CODE))
+                    .andExpect(jsonPath("$.code").value(DatabaseExceptionAdvice.DATABASE_ERROR_CODE))
                     .andExpect(jsonPath("$.message").doesNotExist());
         }
     }
