@@ -220,7 +220,7 @@ class DomainDefaultObjectGrantsTest {
             var uses = declaration == null ? null : declaration.getList("panelUses", ApplicationPanelUse.class);
             if (uses == null) continue;
             for (var use : uses) {
-                if (use != null && use.isDetailEntry()) {
+                if (use != null && use.hasDetailOf()) {
                     result.add(ApplicationEntryEvents.entryId(appId, use.id()));
                 }
             }
@@ -233,7 +233,7 @@ class DomainDefaultObjectGrantsTest {
             var uses = raw == null ? null : raw.getList("panelUses", ApplicationPanelUse.class);
             if (uses == null) continue;
             for (var use : uses) {
-                if (use != null && use.isDetailEntry()) {
+                if (use != null && use.hasDetailOf()) {
                     result.add(ApplicationEntryEvents.entryId(appId, use.id()));
                 }
             }
