@@ -13,9 +13,12 @@ import io.ontomato.dataengine.service.*;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.authorization.AuthorizationSubjects;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes.PolicyKind;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes.PolicyRef;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.RoleResolution;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.authorization.ManagementOperations;
+import io.ontomato.dataengine.service.authorization.ObjectSave;
 import io.ontomato.dataengine.service.impl.*;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.config.BusinessConfig;
@@ -299,12 +302,16 @@ class ActionTrialPostgresIntegrationTest {
       var metrics=spy(new MetricViewServiceImpl());ReflectionTestUtils.setField(metrics,"abcProgramService",programs);ReflectionTestUtils.setField(metrics,"adminService",admin);
       ReflectionTestUtils.setField(metrics, "subjectValues", new SubjectValueResolver(mock(MemberSubjectAttributeLookup.class)));
       var metricSubjects = mock(AuthorizationSubjects.class);
+      var metricRole = "metric-author";
+      var metricPolicy = "metric-save";
       when(metricSubjects.resolveRoles(owner.getDomainId(), owner.getId())).thenReturn(
-          new RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), false));
+          new RoleResolution(Set.of(metricRole), Set.of(metricRole), List.of(), Set.of(), Map.of(), false));
       var metricPolicies = mock(JdbcAuthorizationStore.class);
-      when(metricPolicies.policies(owner.getDomainId(), Set.of())).thenReturn(List.of());
+      when(metricPolicies.policies(owner.getDomainId(), Set.of(metricRole))).thenReturn(
+          List.of(new PolicyRef(metricRole, metricPolicy, PolicyKind.MANAGEMENT)));
+      when(metricPolicies.managementOperations(owner.getDomainId(), Set.of(metricPolicy))).thenReturn(Set.of(ObjectSave.METRIC));
       var metricAuthorization = new AuthorizationService(metricSubjects, metricPolicies,
-          new ManagementOperations(List.of()), mock(MemberCapabilityGrantLookup.class), mock(UserPermissionSvc.class));
+          new ManagementOperations(List.of(new ObjectSave())), mock(MemberCapabilityGrantLookup.class), mock(UserPermissionSvc.class));
       ReflectionTestUtils.setField(metrics, "definitions", new CapabilityDefinitions(metricAuthorization, identity));
       @SuppressWarnings("unchecked")
       var classDefs = (List<Map<String, Object>>) ontology.rule(access).get("classDef");

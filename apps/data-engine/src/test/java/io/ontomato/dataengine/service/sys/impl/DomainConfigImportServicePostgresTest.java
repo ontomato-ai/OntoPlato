@@ -38,6 +38,7 @@ import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
 import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.authorization.ManagementOperations;
 import io.ontomato.dataengine.service.authorization.ObjectSave;
+import io.ontomato.dataengine.controller.BusinessConfigController;
 import io.ontomato.dataengine.service.authorization.PolicyTypes;
 import io.ontomato.dataengine.service.impl.ActionServiceImpl;
 import io.ontomato.dataengine.service.impl.AdminServiceImpl;
@@ -81,7 +82,7 @@ class DomainConfigImportServicePostgresTest {
     private static final String DOMAIN = "target";
     private static final String ADMIN = "administrator";
     private static final String POLICY = "saved-policy";
-    private static final String MGMT_OP = "domain.settings.read";
+    private static final String MGMT_OP = "settings.general.read";
     private static final String PYTHON_CODE = "# ontomato-python:2\nprint('ok')";
     private final PostgresTestDatabase database = new PostgresTestDatabase();
     private final ObjectMapper json = new ObjectMapper();
@@ -179,8 +180,7 @@ class DomainConfigImportServicePostgresTest {
         var postSvc = new PostSvcImpl(postDao, null, rolePosts, domainPolicy);
         new AuthorizationSchemaUpgrade(jdbc, roleDao, postSvc, rolePosts).run();
         jdbc.update("INSERT INTO sys_post(id, domain_id, post_name, post_type) VALUES (?, ?, 'Saved policy', ?)", POLICY, DOMAIN, PolicyTypes.OBJECT);
-        var managementOps = new ManagementOperations(List.of(new ObjectSave(), () -> List.of(
-                new ManagementOperations.Operation(MGMT_OP, "Read settings", ManagementOperations.Access.READ))));
+        var managementOps = new ManagementOperations(List.of(new ObjectSave(), new BusinessConfigController.Operations()));
         var authorization = new AuthorizationPolicies(new JdbcAuthorizationStore(jdbc, domainPolicy),
                 managementOps, null, actionDao, admin, functionDao, metricViewDao, null);
         var vectors = mock(VectorRebuildService.class);

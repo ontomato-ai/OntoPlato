@@ -45,11 +45,10 @@ class DomainConfigControllerTest {
     private final ObjectMapper json = new ObjectMapper();
     private final AuthorizationPolicies policyOwner = new AuthorizationPolicies(
             null,
-            new ManagementOperations(List.of(() -> List.of(
-                    new ManagementOperations.Operation("skills.library.read", "Read skills", ManagementOperations.Access.READ),
-                    new ManagementOperations.Operation("skills.library.change", "Change skills", ManagementOperations.Access.CHANGE),
-                    new ManagementOperations.Operation("records.audit.read", "Read audit", ManagementOperations.Access.READ),
-                    new ManagementOperations.Operation("records.monitoring.read", "Read monitoring", ManagementOperations.Access.READ)))),
+            new ManagementOperations(List.of(new AuditLogController.Operations(), new MaintenanceController.Operations(),
+                    () -> List.of(
+                            new ManagementOperations.Operation("skills.library.read", "Read skills", ManagementOperations.Access.READ),
+                            new ManagementOperations.Operation("skills.library.change", "Change skills", ManagementOperations.Access.CHANGE)))),
             null, null, null, null, null, null);
     private final AuthorizationPolicyGovernanceController policies = new AuthorizationPolicyGovernanceController(
             null, identity, null, policyOwner, null, null, null, null, null, null);
