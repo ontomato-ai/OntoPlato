@@ -12,7 +12,7 @@ Full-width detail page for one domain member (`platform:User`).
 
 ## Header operations
 - `resetPasswordBtn.resetPassword` (`users.resetPassword`): prompts the user to enter a new secret password (global account impact). Assistants cannot enter secret values.
-- `revokeApiKeyBtn.revokeApiKey` (`users.revokeApiKey`): revokes all of the member's API keys in the current domain after impact confirmation; shown only when admitted by the owner (`hideWhenUnavailable: true`, domain administrators only, and only while the member has a key). Members create and delete their own keys from the account menu; administrators cannot issue a single key here (use the members catalog batch issuance).
+- `revokeApiKeyBtn.revokeApiKey` (`users.revokeApiKey`): revokes all of the member's API keys in the current domain after impact confirmation; shown only when admitted by the owner (`hideWhenUnavailable: true`, requires `member-api-keys` change permission, and only while the member has a key). Members create and delete their own keys from the account menu; a single key cannot be issued here (use the members catalog batch issuance).
 - `removeBtn.remove` (`users.remove`): removes the member from the current domain after impact confirmation and navigates back to the catalog; built-in domain administrators are protected by owner unavailability.
 - Save and Discard live in the page header (`page-header :draft`), never at the foot of the form.
 

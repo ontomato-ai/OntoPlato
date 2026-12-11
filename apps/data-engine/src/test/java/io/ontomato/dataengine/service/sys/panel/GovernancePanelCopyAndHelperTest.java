@@ -16,7 +16,6 @@ import static org.mockito.Mockito.when;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.controller.sys.GovernancePanelController;
-import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.core.utils.UserEncryptUtil;
 import io.ontomato.dataengine.dao.sys.SysDomain;
 import io.ontomato.dataengine.dao.sys.SysDomainDao;
@@ -32,10 +31,7 @@ import io.ontomato.dataengine.dao.sys.SysUserDao;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import io.ontomato.dataengine.service.authorization.ManagementOperations;
-import io.ontomato.dataengine.service.sys.ApplicationRegistry;
 import io.ontomato.dataengine.service.sys.OrganizationSvc;
-import io.ontomato.dataengine.service.sys.OrganizationSvc.UserOrganizationAuthorization;
-import io.ontomato.dataengine.service.sys.RoleResolution;
 import io.ontomato.dataengine.service.sys.RoleSvc;
 import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 import io.ontomato.dataengine.service.sys.UserSvc;
@@ -262,7 +258,6 @@ class GovernancePanelCopyAndHelperTest {
         UserSvc userSvc = mock(UserSvc.class);
         RoleSvc roleSvc = mock(RoleSvc.class);
         UserPermissionSvc userPermissionSvc = mock(UserPermissionSvc.class);
-        ApplicationRegistry appRegistry = mock(ApplicationRegistry.class);
         SysUserDao userDao = mock(SysUserDao.class);
         SysRoleDao roleDao = mock(SysRoleDao.class);
         SysDomainDao domainDao = mock(SysDomainDao.class);
@@ -308,13 +303,7 @@ class GovernancePanelCopyAndHelperTest {
                         new ApiKeyBatchResult("u1", "alice_ops", true, "otm_new"),
                         new ApiKeyBatchResult("u2", "bob_dev", false, null)));
 
-        User administrator = mock(User.class);
-        when(administrator.getId()).thenReturn("org-admin");
-        var organization = new UserOrganizationAuthorization(List.of(), List::of, Set.of(), Map.of());
-        when(userPermissionSvc.resolveRoles("org-admin", "d1"))
-                .thenReturn(new RoleResolution(Set.of("admin-role"), Set.of(), organization, true));
-
-        JSONObject batch = svc.issueApiKeyBatch("d1", "all", null, false, administrator, GovernancePanelCopy.of("en"));
+        JSONObject batch = svc.issueApiKeyBatch("d1", "all", null, false, GovernancePanelCopy.of("en"));
         assertEquals(1, batch.getIntValue("issuedCount"));
         assertEquals(1, batch.getIntValue("skippedCount"));
         assertEquals(List.of("u1"), batch.getList("issuedUserIds", String.class));

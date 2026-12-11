@@ -27,7 +27,6 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.ontomato.dataengine.core.bean.Page;
-import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.core.exception.ServiceException;
 import io.ontomato.dataengine.core.utils.UserEncryptUtil;
 import io.ontomato.dataengine.dao.sys.CSysDomainMembership;
@@ -206,13 +205,13 @@ public class UserGovernancePanelSvc {
 
     public record QueryWithOperationReasons(JSONObject value, Map<String, Map<String, String>> operationReasons) {}
 
-    public QueryWithOperationReasons queryWithOperationReasons(MemberPage page, boolean administrator,
+    public QueryWithOperationReasons queryWithOperationReasons(MemberPage page, Map<String, String> authorizationRefusals,
             List<String> operations, GovernancePanelCopy copy) {
         Map<String, Map<String, String>> reasons = new LinkedHashMap<>();
         for (UserInfo info : page.members()) {
             Map<String, String> byOperation = new LinkedHashMap<>();
             for (String operation : operations) {
-                byOperation.put(operation, operationRefusal(operation, administrator, copy,
+                byOperation.put(operation, operationRefusal(operation, authorizationRefusals, copy,
                         () -> new MemberOperationFacts(info.getIsAdmin(), info.isHasApiKey())));
             }
             reasons.put(info.getId(), byOperation);
@@ -222,21 +221,21 @@ public class UserGovernancePanelSvc {
 
     public record OperationInspection(String name, String operation, List<String> ids) {}
 
-    public JSONObject inspectOperations(String domainId, boolean administrator,
+    public JSONObject inspectOperations(String domainId, Map<String, String> authorizationRefusals,
             List<OperationInspection> inspections, GovernancePanelCopy copy) {
         var ids = inspections.stream()
-                .filter(item -> item.ids() != null && (administrator || !inspectsApiKeys(item)))
+                .filter(item -> item.ids() != null && authorizationRefusals.get(item.operation()) == null)
                 .flatMap(item -> item.ids().stream()).collect(Collectors.toSet());
         var memberships = membershipsById(domainId, ids);
-        var keyHolders = userSvc.apiKeyHolders(domainId, ids);
+        var keyHolders = ids.isEmpty() ? Set.<String>of() : userSvc.apiKeyHolders(domainId, ids);
         JSONObject result = new JSONObject();
         for (var item : inspections) {
             if (MemberOperation.ISSUE_API_KEY_BATCH.id().equals(item.operation())) {
                 result.put(item.name(), java.util.Collections.singletonList(
-                        administrator ? null : copy.get("user.unavailable.apiKeyAdminOnly")));
+                        authorizationRefusals.get(item.operation())));
                 continue;
             }
-            result.put(item.name(), item.ids().stream().map(id -> operationRefusal(item.operation(), administrator, copy, () -> {
+            result.put(item.name(), item.ids().stream().map(id -> operationRefusal(item.operation(), authorizationRefusals, copy, () -> {
                 var member = requireMembership(memberships.get(id), copy);
                 return new MemberOperationFacts(member.getIsAdmin(), keyHolders.contains(id));
             })).toList());
@@ -797,10 +796,11 @@ public class UserGovernancePanelSvc {
 
     private record MemberOperationFacts(Integer isAdmin, boolean hasKey) {}
 
-    private static String operationRefusal(String operation, boolean administrator, GovernancePanelCopy copy,
-            Supplier<MemberOperationFacts> facts) {
+    private static String operationRefusal(String operation, Map<String, String> authorizationRefusals,
+            GovernancePanelCopy copy, Supplier<MemberOperationFacts> facts) {
         var definition = MemberOperation.of(operation);
-        if (!administrator && definition.inspectsApiKeys()) return copy.get("user.unavailable.apiKeyAdminOnly");
+        String authorizationRefusal = authorizationRefusals.get(definition.id());
+        if (authorizationRefusal != null) return authorizationRefusal;
         var fact = facts.get();
         return switch (definition) {
             case REMOVE -> deleteRefusalReason(fact.isAdmin(), copy);
@@ -809,8 +809,7 @@ public class UserGovernancePanelSvc {
         };
     }
 
-    public JSONObject revokeApiKey(String domainId, String userId, User caller, GovernancePanelCopy copy) {
-        requireDomainAdmin(caller, domainId, copy);
+    public JSONObject revokeApiKey(String domainId, String userId, GovernancePanelCopy copy) {
         requireMembership(domainId, userId, copy);
         if (!userSvc.apiKeyHolders(domainId, Set.of(userId)).contains(userId)) {
             throw new GovernancePanelRefusal("USER_API_KEY_NOT_FOUND", copy.get("user.unavailable.apiKeyMissing"));
@@ -819,8 +818,7 @@ public class UserGovernancePanelSvc {
         return JSONObject.of("id", userId);
     }
 
-    public JSONObject inspectApiKeyBatch(String domainId, String scope, List<String> requestedUserIds, boolean regenerate, User caller, GovernancePanelCopy copy) {
-        requireDomainAdmin(caller, domainId, copy);
+    public JSONObject inspectApiKeyBatch(String domainId, String scope, List<String> requestedUserIds, boolean regenerate, GovernancePanelCopy copy) {
         List<SysDomainMembership> targets = resolveApiKeyBatchTargets(domainId, scope, requestedUserIds, copy);
         long existingKeyCount = userSvc.apiKeyHolders(domainId,
                 targets.stream().map(SysDomainMembership::getUserId).toList()).size();
@@ -833,8 +831,7 @@ public class UserGovernancePanelSvc {
                 "issueCount", issueCount);
     }
 
-    public JSONObject issueApiKeyBatch(String domainId, String scope, List<String> requestedUserIds, boolean regenerate, User caller, GovernancePanelCopy copy) {
-        requireDomainAdmin(caller, domainId, copy);
+    public JSONObject issueApiKeyBatch(String domainId, String scope, List<String> requestedUserIds, boolean regenerate, GovernancePanelCopy copy) {
         List<SysDomainMembership> targets = resolveApiKeyBatchTargets(domainId, scope, requestedUserIds, copy);
         List<String> targetIds = targets.stream().map(SysDomainMembership::getUserId).toList();
 
@@ -1193,12 +1190,6 @@ public class UserGovernancePanelSvc {
     private boolean isBuiltInAccount(String userId) {
         return SystemUtils.SUPER_ADMIN.equals(userId) || !membershipDao.queryList(
                 CSysDomainMembership.builder().userIdEqual(userId).isAdmin(1).build()).isEmpty();
-    }
-
-    private void requireDomainAdmin(User caller, String domainId, GovernancePanelCopy copy) {
-        if (!userPermissionSvc.resolveRoles(caller.getId(), domainId).administrator()) {
-            throw new GovernancePanelRefusal("USER_API_KEY_ADMIN_ONLY", copy.get("user.unavailable.apiKeyAdminOnly"));
-        }
     }
 
     private static boolean isStrongPassword(String password) {
