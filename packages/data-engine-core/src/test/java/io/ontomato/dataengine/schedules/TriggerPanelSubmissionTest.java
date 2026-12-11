@@ -74,4 +74,29 @@ class TriggerPanelSubmissionTest {
         TriggerPanelSubmission.project(object("values", values, "submittedFields", array().add("/a~1b~0")), key -> key));
     assertEquals(object("task", object()), TriggerPanelSubmission.project(object("values", values, "submittedFields", array()), key -> key));
   }
+
+  @Test
+  void draftErrorsApplySingleJavaValidationForTitleLimitFrequencyBoundsAndTargetKind() {
+    var longTitle = "x".repeat(201);
+    var appErrors = TriggerPanelSubmission.draftErrors(object(),
+        object("task", object("title", longTitle, "targetKind", "application", "appId", "agents")), null, key -> key);
+    assertEquals("/task/title", appErrors.at("/0/field").asText());
+    assertEquals("value_too_long", appErrors.at("/0/code").asText());
+
+    var actionErrors = TriggerPanelSubmission.draftErrors(object(),
+        object("task", object("title", longTitle, "targetKind", "action", "targetId", "act-1")), null, key -> key);
+    assertTrue(actionErrors.isEmpty());
+
+    var freqErrors = TriggerPanelSubmission.draftErrors(object(),
+        object("task", object("frequency", object("kind", "interval", "every", 1001, "unit", "hour"))),
+        "/task/frequency", key -> "limit:{limit}");
+    assertEquals("/task/frequency/every", freqErrors.at("/0/field").asText());
+    assertEquals("invalid_format", freqErrors.at("/0/code").asText());
+    assertEquals("limit:1000", freqErrors.at("/0/message").asText());
+
+    var mailboxErrors = TriggerPanelSubmission.draftErrors(object(),
+        object("task", object("targetKind", "agentMailbox")), "/task/targetKind", key -> key);
+    assertEquals("/task/targetKind", mailboxErrors.at("/0/field").asText());
+    assertEquals("invalid_option", mailboxErrors.at("/0/code").asText());
+  }
 }
