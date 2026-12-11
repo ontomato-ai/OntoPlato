@@ -693,6 +693,7 @@ describe("ObjectForm save", () => {
       named: [],
       response: {
         kind: "not-dispatched",
+        intentId: "save-intent-not-dispatched",
         code: "CONFIRMATION_EXPIRED",
         message: notDispatchedMessage,
       },
