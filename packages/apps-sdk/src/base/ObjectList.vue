@@ -258,6 +258,7 @@ const RESERVED_MEMBER_INPUTS = new Set([
   "rowActionIconVariant",
   "metaField",
   "localRowActionAvailability",
+  "rowOpenEntryPath",
 ]);
 
 interface ParsedListData {
@@ -456,6 +457,8 @@ const props = withDefaults(
     metaField?: string;
     /** Optional runtime disabled state and hover reason for `kind: "local"` row actions, keyed by local action `id`. */
     localRowActionAvailability?: Readonly<Record<string, { readonly disabled?: boolean; readonly reason?: string } | undefined>>;
+    /** Optional target platform entry path opened by the panel's `@choose` handler; disables row activation and pointer styling when unopenable. */
+    rowOpenEntryPath?: string | null;
   }>(),
   {
     layout: "auto",
@@ -511,6 +514,7 @@ const props = withDefaults(
     rowActionIconVariant: undefined,
     metaField: undefined,
     localRowActionAvailability: undefined,
+    rowOpenEntryPath: undefined,
   },
 );
 
@@ -785,7 +789,12 @@ const hasChooseListener = Boolean(
 const hasUpdateSelectedListener = Boolean(
   vnodeProps && (typeof vnodeProps["onUpdate:selected"] === "function" || Array.isArray(vnodeProps["onUpdate:selected"])),
 );
-const rowSelectable = hasSelectedBinding || hasChooseListener || hasUpdateSelectedListener;
+const rowChooseAllowed = computed(() =>
+  props.rowOpenEntryPath === undefined ? true : canOpen(props.rowOpenEntryPath),
+);
+const rowSelectable = computed(
+  () => hasSelectedBinding || hasUpdateSelectedListener || (hasChooseListener && rowChooseAllowed.value),
+);
 const cardHeaderActions = computed(() => isCards.value && props.rowActions?.placement === "header");
 const usesCursorPages = computed(() => pageMode === "cursor" && props.pagination === "pages");
 const activePageSize = ref(props.pageSize > 0 ? props.pageSize : 20);
@@ -2957,7 +2966,7 @@ function rowOpenablePath(row: PlatformObjectRecord): string | null {
 }
 
 function isRowActivatable(row: PlatformObjectRecord): boolean {
-  return rowSelectable || Boolean(rowOpenablePath(row));
+  return rowSelectable.value || Boolean(rowOpenablePath(row));
 }
 
 const showLeadingIcon = computed(() => Boolean(props.leadingIconField));
@@ -3076,7 +3085,7 @@ function choose(row: PlatformObjectRecord) {
     void panel.navigate(openTarget);
     return;
   }
-  if (!rowSelectable) {
+  if (!rowSelectable.value) {
     return;
   }
   const identity = rowIdentityKey(row);
@@ -3085,7 +3094,7 @@ function choose(row: PlatformObjectRecord) {
     : rowSelectionValue(row);
   const finish = () => {
     highlightedIdentity.value = identity;
-    if (hasChooseListener) {
+    if (hasChooseListener && rowChooseAllowed.value) {
       activeRowLabel.value = next ? (row.label || row.primaryKey) : null;
       emit("choose", next);
     }
@@ -3199,7 +3208,7 @@ function onRowKeydown(row: PlatformObjectRecord, event: KeyboardEvent) {
       toggleRowExpanded(row);
       return;
     }
-    if (!rowSelectable) return;
+    if (!rowSelectable.value) return;
     event.preventDefault();
     choose(row);
     return;

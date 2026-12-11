@@ -652,7 +652,7 @@
               <projection slot="memberProjectionHeader" :values="{ fallbackTitle: memberProjectionKey }">
                 <template #actions>
                   <div class="pd-detail-actions">
-                    <sdk-button size="small" type="primary" plain @click="openMemberProjection">
+                    <sdk-button v-if="canOpenProjectionDetail" size="small" type="primary" plain @click="openMemberProjection">
                       {{ t('members.openInProjections') }}
                     </sdk-button>
                     <sdk-button size="small" text @click="clearMemberProjection">{{ t('action.close') }}</sdk-button>
@@ -669,7 +669,9 @@
           <div class="pd-card">
             <div class="pd-section-bar">
               <h2 class="pd-section-title">{{ t('usage.referenceGraph') }}</h2>
-              <sdk-button size="small" @click="openAddress('/ontology/applications')">{{ t('action.allApplications') }}</sdk-button>
+              <entry-link appearance="button" button-size="small" to="/ontology/applications" hide-when-unavailable @navigate="openAddress('/ontology/applications')">
+                {{ t('action.allApplications') }}
+              </entry-link>
             </div>
             <projection slot="referenceGraph" @open="onOpenAssetGraph"></projection>
           </div>
@@ -682,7 +684,21 @@
             slot="usedByList"
             @navigate="onNavigateReference"
             @row-action="onUsedByRowAction"
-          ></projection>
+          >
+            <template #actions="{ ref }">
+              <entry-link
+                v-if="ref?.className === 'platform:ApplicationPanelUse' && ref?.primaryKey"
+                appearance="button"
+                button-type="text"
+                button-size="small"
+                :to="ref.primaryKey"
+                hide-when-unavailable
+                @navigate="openAddress(ref.primaryKey)"
+              >
+                {{ t('action.inspect') }}
+              </entry-link>
+            </template>
+          </projection>
           <div class="pd-usage-skills">
             <h2 class="pd-section-title">{{ t('usage.skills') }}</h2>
             <info-banner tone="info" :text="t('usage.skillsNote')"></info-banner>

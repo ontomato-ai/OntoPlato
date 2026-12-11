@@ -548,7 +548,7 @@
             <h3 class="proj-card-title">{{ t('section.usedBy') }}</h3>
             <span class="proj-muted">{{ t('usedBy.count', { count: usedByCount }) }}</span>
           </div>
-          <projection slot="usedByList" @choose="onChoosePanel" @navigate="onNavigateReference"></projection>
+          <projection slot="usedByList" :values="{ rowOpenEntryPath: '/ontology/panels/detail' }" @choose="onChoosePanel" @navigate="onNavigateReference"></projection>
           <p v-if="hiddenUsedByCount > 0" class="proj-muted">
             {{ t('usedBy.hiddenHint', { count: hiddenUsedByCount }) }}
           </p>

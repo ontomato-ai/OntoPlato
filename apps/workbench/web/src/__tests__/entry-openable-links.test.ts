@@ -509,6 +509,89 @@ describe("shared entry link & display degradation when target entry cannot be op
     expect(selectNavigate).toHaveBeenCalledWith("/browser/views?selected=ord-1");
   });
 
+  it("ObjectList reactively toggles row clickability when a panel passes rowOpenEntryPath for a cross-entry @choose", async () => {
+    const allowed = ref(false);
+    const onChoose = vi.fn();
+    const manifest: DirectPanelManifest = {
+      state: {},
+      members: {
+        relations: { target: { projectionId: "p-relations-cond" } },
+      },
+    };
+    const projection: DirectProjection = {
+      id: "p-relations-cond",
+      name: "Relations",
+      description: "",
+      domainId: "d",
+      ownerId: "o",
+      revision: 1,
+      createdAt: "",
+      updatedAt: "",
+      editable: false,
+      visibility: "domain",
+      componentId: "@ontomato/sdk:ObjectList",
+      inputs: {},
+      outputs: {},
+      data: { rows: { source: { type: { kind: "PlatformObjectType", id: OBJECT_TYPE } }, read: "list", params: {} } },
+      config: {
+        layout: "table",
+        searchable: false,
+        showFooter: false,
+        columns: [{ key: "label", label: "Relation" }],
+      },
+    };
+    const instance = createDirectPanelInstance(manifest, {
+      pageKey: "entry-openable-object-list-cond-choose",
+      url: () => "/ontology/objects",
+      label: () => "Objects",
+      text: createPanelText({}, ref("en"), "en"),
+      ...noOperations,
+      readProjection: async () => projection,
+      read: async () => ({
+        status: "ready",
+        value: [
+          { primaryKey: "rel-1", className: OBJECT_TYPE, label: "Order -> Item", fields: {} },
+        ] as never,
+      }),
+      navigate: vi.fn(async () => undefined),
+      canOpenEntry: (address: string) => allowed.value && address.split("?", 1)[0] === "/ontology/relations/detail",
+    });
+    const container = document.createElement("div");
+    document.body.append(container);
+    const i18n = createI18n({ legacy: false, locale: "en", fallbackLocale: "en", messages: { en: publicEn } });
+    const app = createApp({
+      render: () => h(PanelMember, {
+        instance,
+        member: "relations",
+        values: { rowOpenEntryPath: "/ontology/relations/detail" },
+        onChoose,
+      }),
+    });
+    app.use(i18n);
+    app.use(ElementPlus);
+    app.mount(container);
+    cleanups.push(() => app.unmount());
+
+    await vi.waitFor(() => {
+      expect(container.querySelectorAll("tbody tr")).toHaveLength(1);
+    });
+
+    const row = container.querySelector<HTMLTableRowElement>("tbody tr")!;
+    // Unopenable: row renders as non-selectable and clicking does not emit choose.
+    expect(row.classList.contains("is-non-selectable")).toBe(true);
+    row.click();
+    await nextTick();
+    expect(onChoose).not.toHaveBeenCalled();
+
+    // Once entry becomes openable, row reactively becomes clickable and emits choose.
+    allowed.value = true;
+    await nextTick();
+    expect(row.classList.contains("is-non-selectable")).toBe(false);
+    row.click();
+    await nextTick();
+    expect(onChoose).toHaveBeenCalledWith({ className: OBJECT_TYPE, primaryKey: "rel-1" });
+  });
+
   it("ProductAssetGraph removes interactive attributes and click/Enter navigation on unopenable nodes", async () => {
     const graph: ProductAssetGraphData = {
       nodes: [

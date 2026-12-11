@@ -185,6 +185,7 @@
       <projection
         slot="runs"
         class="ops-case-fill"
+        :values="{ rowOpenEntryPath: '/ops/results' }"
         @choose="openRun"
         @operation-done="onRunRowOperationDone"
       ></projection>
