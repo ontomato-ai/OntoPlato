@@ -2,6 +2,7 @@ import express from "express";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { parsePlatformErrorBody } from "@ontomato/contracts/error-body";
 import { errorHandler } from "../../middleware";
 import { HttpError } from "../../../utils/errors";
 
@@ -239,6 +240,30 @@ describe("PUT /api/platform/applications/:id/panel-uses", () => {
     expect(res.status).toBe(502);
     expect(res.body).toMatchObject({ error: { code: "APPLICATION_REGISTRATION_MISMATCH" } });
     expect(mocks.validateApplicationPanelReferences).not.toHaveBeenCalled();
+    expect(mocks.backendPut).not.toHaveBeenCalled();
+  });
+
+  it("returns a PlatformErrorBody-aligned localized refusal with params when a referenced panel is missing", async () => {
+    mocks.backendPost.mockResolvedValueOnce(responseText({ success: true, data: { references: baseReferences } }));
+    mocks.validateApplicationPanelReferences.mockRejectedValueOnce(
+      new HttpError(
+        400,
+        "面板「panel-missing」不存在或不是当前定义。",
+        "INVALID_PANEL_REFERENCE",
+        { panelId: "panel-missing" },
+        { params: { panelId: "panel-missing" } },
+      ),
+    );
+
+    const res = await putPanelUses("app-orders", updateBody, "", { "Accept-Language": "zh-CN" });
+
+    expect(res.status).toBe(400);
+    expect(parsePlatformErrorBody(res.body.error)).toMatchObject({
+      code: "INVALID_PANEL_REFERENCE",
+      message: "面板「panel-missing」不存在或不是当前定义。",
+      params: { panelId: "panel-missing" },
+    });
+    expect(res.body.details).toEqual({ panelId: "panel-missing" });
     expect(mocks.backendPut).not.toHaveBeenCalled();
   });
 });

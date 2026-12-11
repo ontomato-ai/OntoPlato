@@ -435,10 +435,15 @@
         <projection
           v-if="entryDialogOpen && editingEntryId"
           slot="entryForm"
+          :values="{ mode: editingEntryId === '__new__' ? 'create' : 'edit' }"
           @saved="onEntryFormSaved"
           @discarded="closeEntryDialog"
           @cancel="closeEntryDialog"
-        ></projection>
+        >
+          <template #field-panelId>
+            <projection slot="entryPanelPicker"></projection>
+          </template>
+        </projection>
       </div>
     </sdk-dialog>
   </section>

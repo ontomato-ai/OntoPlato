@@ -453,7 +453,7 @@ const components: readonly ComponentMetadata[] = [
     configProps: [
       "fixedFields", "initialValues", "layout", "labelPosition", "labelWidth", "actions", "presentation", "groups", "cardColumns",
       "activeGroup", "allowStepJump", "unassignedFields", "showToc", "columns", "showChangeSummary", "emptyText",
-      "changeSummaryTitle", "submitLabel", "persistDraft", "unsavedSwitchMode", "disabled",
+      "changeSummaryTitle", "submitLabel", "persistDraft", "unsavedSwitchMode", "mode", "disabled",
     ],
   }),
   defineComponentMeta({

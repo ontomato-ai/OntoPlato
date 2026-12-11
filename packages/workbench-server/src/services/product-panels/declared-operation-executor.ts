@@ -168,17 +168,6 @@ function readDeclaredOwner(operation: BoundOperation, host: PanelOperationHost, 
 async function targetLabel(operation: BoundOperation, host: PanelOperationHost, target: PanelRecordTarget, input?: Record<string, unknown>) {
   if (operation.targetLabelKey) return operation.text(host.locale, operation.targetLabelKey);
   const record = operation.record!;
-  if (record.method === "GET") {
-    const path = record.path.replace("{id}", encodeURIComponent(target.primaryKey));
-    const response = await host.request(DATA_QUERY_GATEWAY + path, { method: "GET" });
-    const body: unknown = await response.json();
-    if (!response.ok) {
-      const refusal = objectValidator<{ error: { code: string; message: string } }>(record.errorSchema).safeParse(body);
-      if (refusal.success) throw new HttpError(response.status, refusal.data.error.message, refusal.data.error.code);
-      throw new HttpError(response.status, `HTTP ${response.status}`, undefined, refusal.error.issues);
-    }
-    return z.object({ [record.labelField]: identity }).parse(body)[record.labelField];
-  }
   const data = record.body === "call"
     ? await readDeclaredOwner(operation, {
         ...host,
@@ -404,12 +393,15 @@ function multipartBody(body: Record<string, unknown>, declaration: NonNullable<N
   return form;
 }
 
-async function postDeclaredEnvelope(operation: BoundOperation, host: PanelOperationHost, body: Record<string, unknown> | FormData) {
+async function postDeclaredEnvelope(
+  operation: BoundOperation, host: PanelOperationHost, body: Record<string, unknown> | FormData, intentId?: string,
+) {
   const request = operation.request!;
   const errorMessage = operation.requestErrorKey && operation.text(host.locale, operation.requestErrorKey, { path: request.path });
+  const headers = intentId ? { "Idempotency-Key": intentId } : undefined;
   if (!(body instanceof FormData)) return ownerPost(host, request.path, body, ownerEnvelopeSchema,
-    errorMessage, request.validationErrorStatus, request.authErrors);
-  const response = await host.request(`${DATA_QUERY_GATEWAY}${request.path}`, { method: "POST", body });
+    errorMessage, request.validationErrorStatus, request.authErrors, headers);
+  const response = await host.request(`${DATA_QUERY_GATEWAY}${request.path}`, { method: "POST", headers, body });
   if (!response.ok && response.status !== 403 && response.status !== 422) {
     throw new HttpError(response.status, errorMessage ?? `Owner request failed: ${request.path}`, "OWNER_UNAVAILABLE");
   }
@@ -519,7 +511,7 @@ export async function executeDeclaredWrite(operation: BoundOperation, host: Pane
       if (request.response === "ownerReceipt") {
         const response = await requestOwnerPost(host, request.path, body, {
           authErrors: request.authErrors,
-          headers: request.intentHeader && { [request.intentHeader]: intentId! },
+          headers: intentId ? { "Idempotency-Key": intentId } : undefined,
         });
         const receipt = await readOwnerReceipt(response);
         if (receipt.kind !== "success") {
@@ -546,7 +538,7 @@ export async function executeDeclaredWrite(operation: BoundOperation, host: Pane
           const { code, messageKey } = request.multipart!.invalidJson;
           return { outcome: { kind: "refusal", code, message: operation.text(host.locale, messageKey) } };
         }
-        const envelope = await postDeclaredEnvelope(operation, host, transport);
+        const envelope = await postDeclaredEnvelope(operation, host, transport, intentId);
         if (!envelope.success) return {
           outcome: request.refusalCode
             ? { kind: "refusal", code: request.refusalCode, message: envelope.message ?? operation.text(host.locale, request.failureKey!) }
@@ -769,16 +761,12 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
     execute,
   };
   if (operation.kind === "form.save") {
-    const checkDraft = operation.formDraftCheck && objectValidator(operation.formDraftCheck);
     return {
       ...write, kind: "form.save", batch: false, create: operation.create,
       ...(operation.fixedForm && { inputForm: fixedInputForm(operation) }),
       targetSchema: operation.formTarget === "draft" ? panelFormTargetSchema.options[1]
         : operation.create ? z.discriminatedUnion("kind", [selectedTarget, panelFormTargetSchema.options[1]]) : selectedTarget,
-      draftInput: input => {
-        checkDraft?.parse(input);
-        return input.values as RuntimeJsonObject;
-      },
+      draftInput: input => input.values as RuntimeJsonObject,
     };
   }
   if (operation.target.source !== "input") return { ...write, kind: "action", batch: false, uploads, targetSchema: z.null() };

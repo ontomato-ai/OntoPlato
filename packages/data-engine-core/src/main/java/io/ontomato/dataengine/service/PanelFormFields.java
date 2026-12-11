@@ -53,6 +53,10 @@ public final class PanelFormFields {
     return JSONObject.of("kind", "select", "options", options);
   }
 
+  public static JSONObject reference(String objectType, boolean multiple) {
+    return JSONObject.of("kind", "reference", "objectType", objectType, "multiple", multiple);
+  }
+
   public static JSONObject switchControl() {
     return JSONObject.of("kind", "switch");
   }

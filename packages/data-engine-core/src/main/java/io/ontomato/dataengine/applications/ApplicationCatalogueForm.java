@@ -186,7 +186,7 @@ public final class ApplicationCatalogueForm {
             entryIdField,
             field("/pageKey", "pageKey", PanelFormFields.text(false), STRING, true),
             field("/path", "address", PanelFormFields.text(false), STRING, true),
-            field("/panelId", "panelId", PanelFormFields.text(false), STRING, true),
+            field("/panelId", "panelId", PanelFormFields.reference("platform:ProductPanel", false), STRING, true),
             field("/names", "entryNames", localizedText(List.of(), false), STRING_MAP, true),
             field("/inMenu", "inMenu", PanelFormFields.switchControl(), BOOLEAN, false),
             field("/descriptions", "entryDescriptions", localizedText(List.of(), true), STRING_MAP, false),

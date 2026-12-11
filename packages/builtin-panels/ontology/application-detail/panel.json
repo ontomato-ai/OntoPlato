@@ -296,6 +296,16 @@
         },
         "id": "builtin-product-9a4e1c2b-7f05-4d8a-9c31-6e2b4d8f1a04"
       },
+      "entryPanelPicker": {
+        "component": "ReferencePicker",
+        "name": "Entry panel picker",
+        "description": "Searches and selects a usable panel in this domain for the entry's panelId field.",
+        "type": "platform:ProductPanel",
+        "data": {
+          "options": "options"
+        },
+        "id": "builtin-product-9a4e1c2b-7f05-4d8a-9c31-6e2b4d8f1a23"
+      },
       "entriesForm": {
         "component": "ObjectForm",
         "target": "selected",

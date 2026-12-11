@@ -180,11 +180,12 @@ class TriggerPanelReads {
   }
 
   private static ObjectNode withFormFacts(ObjectNode form, Map<String, Object> parameters, LangService lang) {
-    form.set("targetKindLabels", JSON.valueToTree(PlatformTasks.targetKindLabels(labels(lang))));
+    var text = labels(lang);
+    form.set("targetKindLabels", JSON.valueToTree(PlatformTasks.targetKindLabels(text)));
     form.set("frequencyValueSchema", TaskDefinition.frequencyValueSchema());
-    var frequency = parameters.containsKey("frequency") ? JSON.valueToTree(parameters.get("frequency"))
-        : form.path("task").path("frequency");
-    form.set("frequencyErrors", JSON.valueToTree(TaskDefinition.frequencyErrors(frequency)));
+    var rawValues = parameters.containsKey("values") ? JSON.valueToTree(parameters.get("values")) : null;
+    var changedField = optional(parameters, "changedField");
+    form.set("draftErrors", TriggerPanelSubmission.draftErrors(form.path("task"), rawValues, changedField, text));
     return form;
   }
 
