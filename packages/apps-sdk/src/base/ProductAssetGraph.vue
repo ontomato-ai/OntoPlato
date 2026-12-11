@@ -6,6 +6,7 @@ import { ElTooltip } from "element-plus/es/components/tooltip/index";
 import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
 import { useMember, useMemberData, useMemberOutput, useMemberParam } from "@ontomato/panel-runtime/core/member";
 import { useDataStateLabels } from "@ontomato/panel-runtime/core/data-state-labels";
+import { useEntryOpenable } from "./entry-navigation";
 import { SdkDialog } from "../ui/SdkDialog";
 import {
   computeProductAssetGraphLayout,
@@ -82,6 +83,10 @@ const graphDatum = (() => {
 })();
 
 const navigateParam = member ? useMemberParam("navigate") : null;
+const { panel, canOpenReference } = useEntryOpenable();
+const hasLocalNavigateOutput = computed(() =>
+  Boolean(panel && member && panel.manifest.members[member.key]?.outputs?.navigate),
+);
 
 const i18n = (() => {
   try {
@@ -343,9 +348,15 @@ function edgePath(edge: ProductAssetGraphEdge): string {
   return current ? productAssetEdgePath(edge, current.positions) : "";
 }
 
+function isNodeOpenable(node: ProductAssetGraphNode): boolean {
+  const target = resolveProductAssetTarget(node);
+  if (!target) return false;
+  return hasLocalNavigateOutput.value || canOpenReference(target.ref);
+}
+
 function activateNode(node: ProductAssetGraphNode): void {
   const target = resolveProductAssetTarget(node);
-  if (!target) return;
+  if (!target || !isNodeOpenable(node)) return;
   if (navigateParam) {
     navigateParam.set({ className: target.ref.className, primaryKey: target.ref.primaryKey });
   }
@@ -555,17 +566,17 @@ defineExpose({ fit, zoomIn, zoomOut, actualSize, scale });
               v-for="node in resolvedGraph.nodes"
               :key="node.id"
               :transform="`translate(${layout.positions.get(node.id)?.x ?? 0},${layout.positions.get(node.id)?.y ?? 0})`"
-              :class="['node', { 'is-asset': Boolean(node.assetId) }]"
-              :role="node.assetId ? 'link' : undefined"
-              :tabindex="node.assetId ? 0 : undefined"
+              :class="['node', { 'is-asset': isNodeOpenable(node) }]"
+              :role="isNodeOpenable(node) ? 'link' : undefined"
+              :tabindex="isNodeOpenable(node) ? 0 : undefined"
               :data-product-graph-node="node.id"
               :data-product-graph-asset-id="node.assetId ?? undefined"
               @mouseenter="focusedNode = node.id"
               @mouseleave="focusedNode = null"
               @focus="focusedNode = node.id"
               @blur="focusedNode = null"
-              @click="activateNode(node)"
-              @keydown.enter.prevent="activateNode(node)"
+              @click="isNodeOpenable(node) ? activateNode(node) : undefined"
+              @keydown.enter.prevent="isNodeOpenable(node) ? activateNode(node) : undefined"
             >
               <title>{{ node.name }} · {{ nodeKindLabel(node) }} · {{ node.assetId ?? node.id }}</title>
               <rect :width="PRODUCT_ASSET_CARD_WIDTH" :height="PRODUCT_ASSET_CARD_HEIGHT" rx="6" />

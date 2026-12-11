@@ -2,6 +2,7 @@ import { computed, defineComponent, h, onBeforeUnmount, ref, resolveComponent, w
 import {
   mountPanel,
   panelAddress,
+  useCanOpenEntry,
   useListRowSlot,
   usePanelBack,
   usePanelContext,
@@ -322,8 +323,10 @@ await mountPanel({
       if (!browseDataAddress.value) return;
       void navigate(browseDataAddress.value).catch(() => undefined);
     };
+    const canOpenEntry = useCanOpenEntry();
+    const canOpenRelation = computed(() => canOpenEntry("/ontology/relations/detail"));
     const openRelation = reference => {
-      if (!reference?.primaryKey) return;
+      if (!canOpenRelation.value || !reference?.primaryKey) return;
       void navigate(panelAddress("/ontology/relations/detail", { selected: reference.primaryKey })).catch(() => undefined);
     };
 
@@ -367,6 +370,7 @@ await mountPanel({
       openPanelsDirectory,
       browseDataAddress,
       browseData,
+      canOpenRelation,
       openRelation,
     };
   },

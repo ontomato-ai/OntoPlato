@@ -6,12 +6,15 @@ import publicEn from "@ontomato/platform-core/locales/en";
 import type { DirectPanelManifest } from "@ontomato/contracts/panel-manifest";
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
 import { METRIC_VIEW, OBJECT_TYPE } from "@ontomato/contracts/panel-client-requests";
+import { PRODUCT_PANEL } from "@ontomato/contracts/platform-object-types";
 import { panelContextKey, type PanelContext } from "@ontomato/panel-runtime/core/context";
 import { createDirectPanelInstance } from "@ontomato/panel-runtime/core/direct";
 import PanelMember from "@ontomato/panel-runtime/core/PanelMember.vue";
 import { createPanelText } from "@ontomato/panel-runtime/core/text";
 import EntryLink from "../../../../../packages/apps-sdk/src/base/EntryLink.vue";
 import ObjectRefCard from "../../../../../packages/apps-sdk/src/base/ObjectRefCard.vue";
+import ProductAssetGraph from "../../../../../packages/apps-sdk/src/base/ProductAssetGraph.vue";
+import type { ProductAssetGraphData, ProductAssetGraphTarget } from "../../../../../packages/apps-sdk/src/base/product-asset-graph-types";
 import RecordTemplate from "../../../../../packages/apps-sdk/src/base/RecordTemplate.vue";
 import TypedValue from "../../../../../packages/apps-sdk/src/base/TypedValue.vue";
 import { provideEntryTargets } from "../../../../../packages/apps-sdk/src/base/entry-navigation";
@@ -240,5 +243,406 @@ describe("shared entry link & display degradation when target entry cannot be op
     await nextTick();
     const link = container.querySelector(".sdk-entry-link");
     expect(link?.textContent?.trim()).toBe("Ops Agent");
+  });
+
+  it("ObjectList degrades unopenable single and array reference cells to plain text while keeping openable references clickable", async () => {
+    const manifest: DirectPanelManifest = {
+      state: {},
+      members: {
+        list: { target: { projectionId: "p-list-refs" } },
+      },
+    };
+    const projection: DirectProjection = {
+      id: "p-list-refs",
+      name: "Ref List",
+      description: "",
+      domainId: "d",
+      ownerId: "o",
+      revision: 1,
+      createdAt: "",
+      updatedAt: "",
+      editable: false,
+      visibility: "domain",
+      componentId: "@ontomato/sdk:ObjectList",
+      inputs: {},
+      outputs: {},
+      data: { rows: { source: { type: { kind: "PlatformObjectType", id: "platform:User" } }, read: "query", params: {} } },
+      config: {
+        layout: "table",
+        searchable: false,
+        showFooter: false,
+        columns: [
+          { key: "label", label: "Name" },
+          { key: "metric", label: "Metric" },
+          { key: "roles", label: "Roles", kind: "tags" },
+        ],
+      },
+    };
+    const onNavigate = vi.fn();
+    const instance = createDirectPanelInstance(manifest, {
+      pageKey: "entry-openable-object-list-refs",
+      url: () => "/members",
+      label: () => "Members",
+      text: createPanelText({}, ref("en"), "en"),
+      ...noOperations,
+      readProjection: async () => projection,
+      read: async () => ({
+        status: "ready",
+        value: {
+          total: 2,
+          rows: [
+            {
+              primaryKey: "u-1",
+              className: "platform:User",
+              label: "Alice",
+              fields: {
+                metric: { kind: "reference", className: METRIC_VIEW, primaryKey: "mv-1", label: "Revenue" },
+                roles: [
+                  { kind: "reference", className: "platform:Role", primaryKey: "r-1", label: "Analyst" },
+                  { kind: "reference", className: "platform:PermissionPolicy", primaryKey: "pol-1", label: "Restricted Policy" },
+                ],
+              },
+            },
+            {
+              primaryKey: "u-2",
+              className: "platform:User",
+              label: "Bob",
+              fields: {
+                metric: { kind: "reference", className: "platform:Role", primaryKey: "r-2", label: "Viewer" },
+                roles: [],
+              },
+            },
+          ],
+        } as never,
+      }),
+      navigate: vi.fn(async () => undefined),
+      canOpenEntry: (address: string) => address.split("?", 1)[0] === "/permissions/roles/detail",
+    });
+    const container = document.createElement("div");
+    document.body.append(container);
+    const i18n = createI18n({ legacy: false, locale: "en", fallbackLocale: "en", messages: { en: publicEn } });
+    const app = createApp({
+      render: () => h(PanelMember, { instance, member: "list", onNavigate }),
+    });
+    app.use(i18n);
+    app.use(ElementPlus);
+    app.mount(container);
+    cleanups.push(() => app.unmount());
+
+    await vi.waitFor(() => {
+      expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
+    });
+
+    const refButtons = [...container.querySelectorAll<HTMLButtonElement>("button.sdk-object-ref-link")];
+    expect(refButtons.map((btn) => btn.textContent?.trim())).toEqual(["Analyst", "Viewer"]);
+
+    const plainRefs = [...container.querySelectorAll<HTMLElement>(".sdk-object-ref-text")];
+    expect(plainRefs.map((el) => el.textContent?.trim())).toEqual(["Revenue", "Restricted Policy"]);
+
+    // Clicking degraded text does not trigger navigate; clicking openable button does.
+    plainRefs[0]!.click();
+    plainRefs[1]!.click();
+    expect(onNavigate).not.toHaveBeenCalled();
+
+    refButtons[0]!.click();
+    expect(onNavigate).toHaveBeenCalledWith(
+      { className: "platform:Role", primaryKey: "r-1", label: "Analyst" },
+      "roles",
+    );
+  });
+
+  it("ObjectList disables unopenable openOutput row clicks while preserving in-page selection and @choose", async () => {
+    // 1. Pure openOutput table without selection binding: unopenable row loses clickable styling and navigation.
+    const pureNavigate = vi.fn(async () => undefined);
+    const pureManifest: DirectPanelManifest = {
+      state: {},
+      members: {
+        list: { target: { projectionId: "p-list-open-only" } },
+      },
+    };
+    const pureProjection: DirectProjection = {
+      id: "p-list-open-only",
+      name: "Shortcuts",
+      description: "",
+      domainId: "d",
+      ownerId: "o",
+      revision: 1,
+      createdAt: "",
+      updatedAt: "",
+      editable: false,
+      visibility: "domain",
+      componentId: "@ontomato/sdk:ObjectList",
+      inputs: {},
+      outputs: {},
+      data: { rows: { source: { type: { kind: "PlatformObjectType", id: "platform:Favorite" } }, read: "list", params: {} } },
+      config: {
+        layout: "table",
+        searchable: false,
+        showFooter: false,
+        pinPrimaryColumn: true,
+        openOutput: "openPath",
+        columns: [{ key: "label", label: "Name" }],
+      },
+    };
+    const pureInstance = createDirectPanelInstance(pureManifest, {
+      pageKey: "entry-openable-object-list-pure-open",
+      url: () => "/home",
+      label: () => "Home",
+      text: createPanelText({}, ref("en"), "en"),
+      ...noOperations,
+      readProjection: async () => pureProjection,
+      read: async () => ({
+        status: "ready",
+        value: [
+          { primaryKey: "fav-1", className: "platform:Favorite", label: "Sales Board", fields: {}, outputs: { openPath: "/dashboards?id=1" } },
+          { primaryKey: "fav-2", className: "platform:Favorite", label: "Admin Members", fields: {}, outputs: { openPath: "/permissions/members" } },
+        ] as never,
+      }),
+      navigate: pureNavigate,
+      canOpenEntry: (address: string) => address.split("?", 1)[0] === "/dashboards",
+    });
+
+    const container = document.createElement("div");
+    document.body.append(container);
+    const i18n = createI18n({ legacy: false, locale: "en", fallbackLocale: "en", messages: { en: publicEn } });
+    const pureApp = createApp({
+      render: () => h(PanelMember, { instance: pureInstance, member: "list" }),
+    });
+    pureApp.use(i18n);
+    pureApp.use(ElementPlus);
+    pureApp.mount(container);
+    cleanups.push(() => pureApp.unmount());
+
+    await vi.waitFor(() => {
+      expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
+    });
+
+    const pureRows = [...container.querySelectorAll<HTMLTableRowElement>("tbody tr")];
+    expect(pureRows[0]!.classList.contains("is-non-selectable")).toBe(false);
+    expect(pureRows[0]!.querySelector("button.sdk-object-list-primary-link")).not.toBeNull();
+    expect(pureRows[1]!.classList.contains("is-non-selectable")).toBe(true);
+    expect(pureRows[1]!.querySelector("button.sdk-object-list-primary-link")).toBeNull();
+
+    pureRows[1]!.click();
+    await nextTick();
+    expect(pureNavigate).not.toHaveBeenCalled();
+
+    pureRows[0]!.click();
+    await nextTick();
+    expect(pureNavigate).toHaveBeenCalledWith("/dashboards?id=1");
+
+    // 2. openOutput combined with outputs.selected + @choose: unopenable row skips navigation but still selects and emits choose.
+    const selectNavigate = vi.fn(async () => undefined);
+    const onChoose = vi.fn();
+    const selectManifest: DirectPanelManifest = {
+      state: {
+        picked: {
+          type: { kind: "object", objectType: OBJECT_TYPE },
+          personal: false,
+          deepLink: false,
+          external: false,
+        },
+      },
+      members: {
+        list: {
+          target: { projectionId: "p-list-open-select" },
+          outputs: { selected: { state: "picked" } },
+        },
+      },
+    };
+    const selectProjection: DirectProjection = {
+      ...pureProjection,
+      id: "p-list-open-select",
+      outputs: { selected: { kind: "object", objectType: OBJECT_TYPE } },
+      data: { rows: { source: { type: { kind: "PlatformObjectType", id: OBJECT_TYPE } }, read: "list", params: {} } },
+      config: {
+        layout: "table",
+        searchable: false,
+        showFooter: false,
+        openOutput: "detailPath",
+        columns: [{ key: "label", label: "Name" }],
+      },
+    };
+    const selectInstance = createDirectPanelInstance(selectManifest, {
+      pageKey: "entry-openable-object-list-select-open",
+      url: () => "/browser",
+      label: () => "Browser",
+      text: createPanelText({}, ref("en"), "en"),
+      ...noOperations,
+      readProjection: async () => selectProjection,
+      read: async () => ({
+        status: "ready",
+        value: [
+          { primaryKey: "ord-1", className: OBJECT_TYPE, label: "Openable Order", fields: {}, outputs: { detailPath: "/browser/views?selected=ord-1" } },
+          { primaryKey: "ord-2", className: OBJECT_TYPE, label: "Blocked Order", fields: {}, outputs: { detailPath: "/ontology/panels/detail?selected=ord-2" } },
+        ] as never,
+      }),
+      navigate: selectNavigate,
+      canOpenEntry: (address: string) => address.split("?", 1)[0] === "/browser/views",
+    });
+
+    const container2 = document.createElement("div");
+    document.body.append(container2);
+    const selectApp = createApp({
+      render: () => h(PanelMember, { instance: selectInstance, member: "list", onChoose }),
+    });
+    selectApp.use(i18n);
+    selectApp.use(ElementPlus);
+    selectApp.mount(container2);
+    cleanups.push(() => selectApp.unmount());
+
+    await vi.waitFor(() => {
+      expect(container2.querySelectorAll("tbody tr")).toHaveLength(2);
+    });
+
+    const selectRows = [...container2.querySelectorAll<HTMLTableRowElement>("tbody tr")];
+    // Blocked row does not navigate, but still updates outputs.selected and emits choose.
+    selectRows[1]!.click();
+    await nextTick();
+    expect(selectNavigate).not.toHaveBeenCalled();
+    expect(selectInstance.state.values.value.picked).toEqual({ className: OBJECT_TYPE, primaryKey: "ord-2" });
+    expect(onChoose).toHaveBeenCalledWith({ className: OBJECT_TYPE, primaryKey: "ord-2" });
+
+    // Openable row navigates directly.
+    selectRows[0]!.click();
+    await nextTick();
+    expect(selectNavigate).toHaveBeenCalledWith("/browser/views?selected=ord-1");
+  });
+
+  it("ObjectList reactively toggles row clickability when a panel passes rowOpenEntryPath for a cross-entry @choose", async () => {
+    const allowed = ref(false);
+    const onChoose = vi.fn();
+    const manifest: DirectPanelManifest = {
+      state: {},
+      members: {
+        relations: { target: { projectionId: "p-relations-cond" } },
+      },
+    };
+    const projection: DirectProjection = {
+      id: "p-relations-cond",
+      name: "Relations",
+      description: "",
+      domainId: "d",
+      ownerId: "o",
+      revision: 1,
+      createdAt: "",
+      updatedAt: "",
+      editable: false,
+      visibility: "domain",
+      componentId: "@ontomato/sdk:ObjectList",
+      inputs: {},
+      outputs: {},
+      data: { rows: { source: { type: { kind: "PlatformObjectType", id: OBJECT_TYPE } }, read: "list", params: {} } },
+      config: {
+        layout: "table",
+        searchable: false,
+        showFooter: false,
+        columns: [{ key: "label", label: "Relation" }],
+      },
+    };
+    const instance = createDirectPanelInstance(manifest, {
+      pageKey: "entry-openable-object-list-cond-choose",
+      url: () => "/ontology/objects",
+      label: () => "Objects",
+      text: createPanelText({}, ref("en"), "en"),
+      ...noOperations,
+      readProjection: async () => projection,
+      read: async () => ({
+        status: "ready",
+        value: [
+          { primaryKey: "rel-1", className: OBJECT_TYPE, label: "Order -> Item", fields: {} },
+        ] as never,
+      }),
+      navigate: vi.fn(async () => undefined),
+      canOpenEntry: (address: string) => allowed.value && address.split("?", 1)[0] === "/ontology/relations/detail",
+    });
+    const container = document.createElement("div");
+    document.body.append(container);
+    const i18n = createI18n({ legacy: false, locale: "en", fallbackLocale: "en", messages: { en: publicEn } });
+    const app = createApp({
+      render: () => h(PanelMember, {
+        instance,
+        member: "relations",
+        values: { rowOpenEntryPath: "/ontology/relations/detail" },
+        onChoose,
+      }),
+    });
+    app.use(i18n);
+    app.use(ElementPlus);
+    app.mount(container);
+    cleanups.push(() => app.unmount());
+
+    await vi.waitFor(() => {
+      expect(container.querySelectorAll("tbody tr")).toHaveLength(1);
+    });
+
+    const row = container.querySelector<HTMLTableRowElement>("tbody tr")!;
+    // Unopenable: row renders as non-selectable and clicking does not emit choose.
+    expect(row.classList.contains("is-non-selectable")).toBe(true);
+    row.click();
+    await nextTick();
+    expect(onChoose).not.toHaveBeenCalled();
+
+    // Once entry becomes openable, row reactively becomes clickable and emits choose.
+    allowed.value = true;
+    await nextTick();
+    expect(row.classList.contains("is-non-selectable")).toBe(false);
+    row.click();
+    await nextTick();
+    expect(onChoose).toHaveBeenCalledWith({ className: OBJECT_TYPE, primaryKey: "rel-1" });
+  });
+
+  it("ProductAssetGraph removes interactive attributes and click/Enter navigation on unopenable nodes", async () => {
+    const graph: ProductAssetGraphData = {
+      nodes: [
+        { id: "asset:app-1", assetId: "app-1", name: "Ops Suite", kind: "application", category: "bundle" },
+        { id: "asset:page-1", assetId: "page-1", name: "Overview Panel", kind: "page", category: "composition" },
+        { id: "asset:proj-1", assetId: "proj-1", name: "Order List", kind: "object-projection", category: "element" },
+      ],
+      edges: [
+        { source: "asset:app-1", target: "asset:page-1", relation: "contains" },
+        { source: "asset:page-1", target: "asset:proj-1", relation: "contains" },
+      ],
+    };
+    const opened: ProductAssetGraphTarget[] = [];
+    const navigated: ProductAssetGraphTarget[] = [];
+    const { container } = mountWithOpenable(
+      () => h(ProductAssetGraph, {
+        graph,
+        onOpen: (target: ProductAssetGraphTarget) => opened.push(target),
+        onNavigate: (target: ProductAssetGraphTarget) => navigated.push(target),
+      }),
+      { openablePaths: ["/ontology/panels/detail"] },
+    );
+    await nextTick();
+
+    const appNode = container.querySelector<SVGGElement>("[data-product-graph-node='asset:app-1']")!;
+    const pageNode = container.querySelector<SVGGElement>("[data-product-graph-node='asset:page-1']")!;
+    const projNode = container.querySelector<SVGGElement>("[data-product-graph-node='asset:proj-1']")!;
+
+    // Unopenable nodes lose is-asset, role, tabindex, and click/Enter activation while keeping their labels.
+    for (const blocked of [appNode, projNode]) {
+      expect(blocked.classList.contains("is-asset")).toBe(false);
+      expect(blocked.getAttribute("role")).toBeNull();
+      expect(blocked.getAttribute("tabindex")).toBeNull();
+      blocked.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      blocked.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    }
+    expect(appNode.textContent).toContain("Ops Suite");
+    expect(projNode.textContent).toContain("Order List");
+    expect(opened).toHaveLength(0);
+    expect(navigated).toHaveLength(0);
+
+    // Openable node retains is-asset, role="link", tabindex="0", and emits open/navigate on click and Enter.
+    expect(pageNode.classList.contains("is-asset")).toBe(true);
+    expect(pageNode.getAttribute("role")).toBe("link");
+    expect(pageNode.getAttribute("tabindex")).toBe("0");
+    pageNode.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(opened).toHaveLength(1);
+    expect(opened[0]).toMatchObject({ assetId: "page-1", className: PRODUCT_PANEL, primaryKey: "page-1" });
+    expect(navigated).toEqual(opened);
+
+    pageNode.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(opened).toHaveLength(2);
   });
 });

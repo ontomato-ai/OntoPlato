@@ -349,7 +349,7 @@
             </span>
           </sdk-tooltip>
         </div>
-        <projection slot="rolePoliciesList" @choose="openPolicyRow" @navigate="onListNavigate">
+        <projection slot="rolePoliciesList" :values="{ rowOpenEntryPath: policyDetailPath }" @choose="openPolicyRow" @navigate="onListNavigate">
           <template #actions="{ ref }">
             <sdk-tooltip
               v-if="canRemovePolicies"
@@ -398,7 +398,7 @@
             </span>
           </sdk-tooltip>
         </div>
-        <projection slot="roleMembersList" @choose="openMemberRow" @navigate="onListNavigate">
+        <projection slot="roleMembersList" :values="{ rowOpenEntryPath: memberDetailPath }" @choose="openMemberRow" @navigate="onListNavigate">
           <template #actions="{ ref }">
             <sdk-tooltip
               v-if="canRemoveMembers"
