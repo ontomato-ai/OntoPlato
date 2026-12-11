@@ -389,9 +389,9 @@ describe("action panel server operations", () => {
 
   it("reads the system-action delete reason from its owner", async () => {
     const reason = "系统自带动作不能删除";
-    const { refusals, reads } = await refusalsOf(action(DELETE_ACTION), [actionTarget], () => ready({ reason }));
+    const { refusals, reads } = await refusalsOf(action(DELETE_ACTION), [actionTarget], () => ready([reason]));
     expect(refusals).toEqual([{ reason }]);
-    expect(reads).toEqual([{ call: { type: ACTION, name: "deleteRefusal", parameters: { primaryKey: "a1" } } }]);
+    expect(reads).toEqual([{ call: { type: ACTION, name: "deleteRefusal", parameters: { operation: DELETE_ACTION, primaryKeys: ["a1"] } } }]);
   });
 
   it("deletes by id, keeps an explicit owner code as the refusal and an unclassified delete as a failure", async () => {

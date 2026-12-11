@@ -231,11 +231,11 @@ describe("metric and function panel server operations", () => {
   it("reads the system-metric delete reason from its owner and allows an ordinary metric", async () => {
     const operation = action(DELETE_METRIC_VIEW);
     const reason = "系统自带指标不能删除";
-    const protectedMetric = await refusalsOf(operation, [metricTarget], () => ready({ reason }));
+    const protectedMetric = await refusalsOf(operation, [metricTarget], () => ready([reason]));
     expect(protectedMetric.refusals).toEqual([{ reason }]);
-    expect(protectedMetric.reads).toEqual([{ call: { type: METRIC_VIEW, name: "deleteRefusal", parameters: { primaryKey: "m1" } } }]);
+    expect(protectedMetric.reads).toEqual([{ call: { type: METRIC_VIEW, name: "deleteRefusal", parameters: { operation: DELETE_METRIC_VIEW, primaryKeys: ["m1"] } } }]);
 
-    expect((await refusalsOf(operation, [metricTarget], () => ready({ reason: null }))).refusals).toEqual([undefined]);
+    expect((await refusalsOf(operation, [metricTarget], () => ready([null]))).refusals).toEqual([undefined]);
   });
 
   it("describes the metric delete impact with the bindings it takes along", async () => {
@@ -515,11 +515,11 @@ describe("metric and function panel server operations", () => {
   it("says why the function delete is unavailable in the owner's words, and nothing when the owner would allow it", async () => {
     const remove = action(DELETE_FUNCTION);
     const reason = "Function referenced by MetricView cannot be modified or deleted";
-    const referenced = await refusalsOf(remove, [functionTarget], () => ready({ reason }));
+    const referenced = await refusalsOf(remove, [functionTarget], () => ready([reason]));
     expect(referenced.refusals).toEqual([{ reason }]);
-    expect(referenced.reads).toEqual([{ call: { type: FUNCTION, name: "deleteRefusal", parameters: { primaryKey: "f1" } } }]);
+    expect(referenced.reads).toEqual([{ call: { type: FUNCTION, name: "deleteRefusal", parameters: { operation: DELETE_FUNCTION, primaryKeys: ["f1"] } } }]);
 
-    expect((await refusalsOf(remove, [functionTarget], () => ready({ reason: null }))).refusals).toEqual([undefined]);
+    expect((await refusalsOf(remove, [functionTarget], () => ready([null]))).refusals).toEqual([undefined]);
     await expect(refusalsOf(remove, [functionTarget], () => ({ status: "error", code: "FUNCTION_NOT_FOUND", error: "Function not found" })))
       .rejects.toMatchObject({ response: { status: "error", error: { code: "FUNCTION_NOT_FOUND" } } });
   });

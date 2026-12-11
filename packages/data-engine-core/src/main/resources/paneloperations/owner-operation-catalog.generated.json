@@ -132,7 +132,6 @@
       "summaryKey" : "panels.confirmation.removeUserImpact"
     },
     "availability" : {
-      "kind" : "refusals",
       "read" : "operationRefusals"
     }
   }, {
@@ -310,7 +309,6 @@
       "summaryKey" : "panels.confirmation.revokeUserApiKeyImpact"
     },
     "availability" : {
-      "kind" : "refusals",
       "read" : "operationRefusals"
     }
   }, {
@@ -493,7 +491,6 @@
       } ]
     },
     "availability" : {
-      "kind" : "decision",
       "read" : "defineAccess"
     }
   }, {
@@ -547,7 +544,6 @@
       "summaryKey" : "panels.confirmation.deletePermissionAttributeImpact"
     },
     "availability" : {
-      "kind" : "decision",
       "read" : "defineAccess"
     }
   }, {
@@ -685,7 +681,6 @@
       "summaryKey" : "panels.confirmation.deleteRoleImpact"
     },
     "availability" : {
-      "kind" : "refusal",
       "read" : "deleteRefusal"
     }
   }, {
@@ -749,7 +744,6 @@
       } ]
     },
     "availability" : {
-      "kind" : "refusal",
       "read" : "assignRefusal"
     }
   }, {
@@ -813,7 +807,6 @@
       } ]
     },
     "availability" : {
-      "kind" : "refusal",
       "read" : "assignRefusal"
     }
   }, {
@@ -877,7 +870,6 @@
       } ]
     },
     "availability" : {
-      "kind" : "refusal",
       "read" : "assignRefusal"
     }
   }, {
@@ -941,7 +933,6 @@
       } ]
     },
     "availability" : {
-      "kind" : "refusal",
       "read" : "assignRefusal"
     }
   }, {
@@ -995,7 +986,6 @@
       "summaryKey" : "panels.confirmation.deletePermissionPolicyImpact"
     },
     "availability" : {
-      "kind" : "refusal",
       "read" : "deleteRefusal"
     }
   }, {
@@ -1159,7 +1149,6 @@
       "failureKey" : "panels.governance.error.inspectOrgUnitDeletion"
     },
     "availability" : {
-      "kind" : "refusal",
       "read" : "deleteRefusal"
     }
   }, {
@@ -1403,7 +1392,6 @@
       }
     },
     "availability" : {
-      "kind" : "refusal",
       "read" : "deleteRefusal"
     }
   }, {
@@ -1549,7 +1537,6 @@
       }
     },
     "availability" : {
-      "kind" : "refusal",
       "read" : "deleteRefusal"
     }
   }, {
@@ -1998,12 +1985,7 @@
       "targetField" : "id"
     },
     "availability" : {
-      "kind" : "conclusions",
-      "read" : "lifecycleState",
-      "missing" : {
-        "code" : "WORKFLOW_NOT_FOUND",
-        "reasonKey" : "panels.workflow.notFound"
-      }
+      "read" : "lifecycleState"
     },
     "impact" : {
       "path" : "/workflow/panel/activate/inspect",
@@ -2065,12 +2047,7 @@
       "targetField" : "id"
     },
     "availability" : {
-      "kind" : "conclusions",
-      "read" : "lifecycleState",
-      "missing" : {
-        "code" : "WORKFLOW_NOT_FOUND",
-        "reasonKey" : "panels.workflow.notFound"
-      }
+      "read" : "lifecycleState"
     },
     "impact" : {
       "path" : "/workflow/panel/deactivate/inspect",
@@ -2126,12 +2103,7 @@
       "targetField" : "id"
     },
     "availability" : {
-      "kind" : "conclusions",
-      "read" : "lifecycleState",
-      "missing" : {
-        "code" : "WORKFLOW_NOT_FOUND",
-        "reasonKey" : "panels.workflow.notFound"
-      }
+      "read" : "lifecycleState"
     },
     "impact" : {
       "path" : "/workflow/panel/delete/inspect",
@@ -2654,7 +2626,6 @@
       "httpErrors" : "ownerRead"
     },
     "availability" : {
-      "kind" : "refusals",
       "read" : "approvalRefusals"
     },
     "doneKey" : "panels.knowledge.approved",
@@ -2841,7 +2812,6 @@
       "targetField" : "id"
     },
     "availability" : {
-      "kind" : "refusal",
       "read" : "deleteRefusal"
     },
     "impact" : {
@@ -3797,10 +3767,7 @@
       "httpErrors" : "ownerCode"
     },
     "availability" : {
-      "kind" : "refusals",
-      "read" : "operationRefusals",
-      "parameters" : "primaryKeys",
-      "primaryKeyParts" : 2
+      "read" : "operationRefusals"
     },
     "result" : {
       "valueField" : "value",
@@ -3958,10 +3925,7 @@
       "httpErrors" : "ownerCode"
     },
     "availability" : {
-      "kind" : "refusals",
-      "read" : "operationRefusals",
-      "parameters" : "primaryKeys",
-      "primaryKeyParts" : 2
+      "read" : "operationRefusals"
     },
     "result" : {
       "valueField" : "value",
@@ -4750,7 +4714,6 @@
       "targetField" : "id"
     },
     "availability" : {
-      "kind" : "refusal",
       "read" : "deleteRefusal"
     },
     "impact" : {
@@ -5134,7 +5097,6 @@
       "allowEmptyLabel" : true
     },
     "availability" : {
-      "kind" : "refusal",
       "read" : "deleteRefusal"
     },
     "impact" : {

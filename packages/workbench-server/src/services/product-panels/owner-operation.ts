@@ -17,8 +17,6 @@ export type OwnerReadRequest = { path: string; authErrors?: OwnerAuthErrorPolicy
   | { httpErrors: "ownerCode"; failureCode?: never; failureKey?: never }
 );
 
-type MissingOwnerObject = { code: string; reasonKey: string };
-
 type ImpactFailure = {
   failureCode?: string; failureKey?: string; failureStatus?: number; ownerRefusalCode?: boolean; authErrors?: OwnerAuthErrorPolicy;
 };
@@ -26,7 +24,7 @@ type ImpactFailure = {
 export interface DeclaredOperation extends PanelOperationDeclaration {
   objectType: string;
   labelKey: string;
-  targetKey?: { format: "uuid" } | { const: string } | { maxLength: number };
+  targetKey?: { const: string };
   targetLabelKey?: string;
   trimInput?: readonly string[];
   formErrorKeys?: { draft: string; existing: string };
@@ -42,10 +40,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   /** A form save that a projection binds by operation ID. */
   formBinding?: "operation";
   permission: string | readonly string[];
-  availability?:
-    | { kind: "refusal" | "decision"; read: string }
-    | { kind: "refusals"; read: string; parameters?: "primaryKeys"; primaryKeyParts?: number }
-    | { kind: "conclusions"; read: string; missing: MissingOwnerObject };
+  availability?: { read: string };
   record?: OwnerReadRequest & { labelField?: string; allowEmptyLabel?: boolean };
   doneKey?: string;
   fields?: Record<string, { titleKey: string; descriptionKey?: string; format?: string }>;
@@ -61,7 +56,6 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
         totalField?: string;
         list?: { field: string; emptyKey: string; separatorKey: string };
         defaults?: Record<string, number>;
-        option?: { labelKey: string; checked: boolean };
       }
   );
   request?: {
@@ -69,7 +63,6 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     body?: "input" | "call";
     targetField?: string;
     targetArrayField?: string;
-    optionField?: string;
     defaults?: RuntimeJsonObject;
     inputDefaults?: RuntimeJsonObject;
     batch?: { groupBy: string | { source: "input" }; idsField: string };
@@ -93,11 +86,9 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     value?: RuntimeJsonObject;
     valueField?: string;
     fields?: string[];
-    created?: AffectedIdentity | false;
+    created?: AffectedIdentity;
     removed?: AffectedIdentity[];
-    includeType?:
-      | (AffectedIdentity & { objectType: string; addType?: string })
-      | { from: string; objectType: string; when: true };
+    includeType?: AffectedIdentity & { objectType: string; addType?: string };
     download?: { from: string; titleKey: string; summaryKey: string };
   } & (
     | { objectTypes: string[]; objects: AffectedIdentity[] }

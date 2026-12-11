@@ -286,9 +286,9 @@ describe("governance panel server operations", () => {
     const refusals = { [REMOVE_USER]: [null, null, "Built-in administrator cannot be removed"],
       [REVOKE_USER_API_KEY]: ["No API key", null, null] };
     for (const [operation, reasons] of Object.entries(refusals)) {
-      const decided = await refusalsOf(anyWriteOp(operation), targets, () => ready({ [operation]: reasons }));
+      const decided = await refusalsOf(anyWriteOp(operation), targets, () => ready(reasons));
       expect(decided.reads).toEqual([{ call: { type: USER, name: "operationRefusals", parameters: {
-        inspections: [{ name: operation, operation, ids: ["u-1", "u-2", "u-admin"] }],
+        operation, primaryKeys: ["u-1", "u-2", "u-admin"],
       } } }]);
       expect(decided.refusals).toEqual(reasons.map(reason => reason === null ? undefined : { reason }));
     }
@@ -681,14 +681,19 @@ describe("governance panel server operations", () => {
   it("decides user attribute writes by the owner's define access and keeps its field refusals", async () => {
     const target = { kind: "object" as const, objectType: PERMISSION_ATTRIBUTE, primaryKey: "empNo" };
     for (const opId of [`${PERMISSION_ATTRIBUTE}.save`, DELETE_PERMISSION_ATTRIBUTE]) {
-      const denied = await refusalsOf(anyWriteOp(opId), [target], () => ready({
-        allowed: false, code: "PERMISSION_ATTRIBUTE_DEFINER_REQUIRED", reason: "Only domain administrators",
-      }));
-      expect(denied.reads).toEqual([{ call: { type: PERMISSION_ATTRIBUTE, name: "defineAccess", parameters: {} } }]);
+      const denied = await refusalsOf(anyWriteOp(opId), [target], () => ready(["Only domain administrators"]));
+      expect(denied.reads).toEqual([{ call: { type: PERMISSION_ATTRIBUTE, name: "defineAccess", parameters: {
+        operation: opId, primaryKeys: ["empNo"],
+      } } }]);
       expect(denied.refusals).toEqual([{ reason: "Only domain administrators" }]);
-      const allowed = await refusalsOf(anyWriteOp(opId), [target], () => ready({ allowed: true, code: null, reason: null }));
+      const allowed = await refusalsOf(anyWriteOp(opId), [target], () => ready([null]));
       expect(allowed.refusals).toEqual([undefined]);
     }
+    const targetless = await refusalsOf(anyWriteOp(`${PERMISSION_ATTRIBUTE}.save`), [null], () => ready(["Only domain administrators"]));
+    expect(targetless.reads).toEqual([{ call: { type: PERMISSION_ATTRIBUTE, name: "defineAccess", parameters: {
+      operation: `${PERMISSION_ATTRIBUTE}.save`, primaryKeys: null,
+    } } }]);
+    expect(targetless.refusals).toEqual([{ reason: "Only domain administrators" }]);
 
     const errors = [{ field: "/matchField", code: "invalid_option", message: "Field age must be a text field" }];
     const { host, sent } = hostWith(path => new Response(JSON.stringify(path.endsWith("/save")
@@ -717,8 +722,8 @@ describe("governance panel server operations", () => {
 
     for (const opId of [ADD_ROLE_MEMBERS, REMOVE_ROLE_MEMBERS, ADD_ROLE_POLICIES, REMOVE_ROLE_POLICIES]) {
       const { refusals, reads } = await refusalsOf(targetedActionOp(opId), [{ kind: "object", objectType: ROLE, primaryKey: "r-member" }],
-        () => ready({ reason: "Managed by domain lifecycle" }));
-      expect(reads).toEqual([{ call: { type: ROLE, name: "assignRefusal", parameters: { primaryKey: "r-member" } } }]);
+        () => ready(["Managed by domain lifecycle"]));
+      expect(reads).toEqual([{ call: { type: ROLE, name: "assignRefusal", parameters: { operation: opId, primaryKeys: ["r-member"] } } }]);
       expect(refusals).toEqual([{ reason: "Managed by domain lifecycle" }]);
     }
 

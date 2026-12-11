@@ -676,8 +676,10 @@ class GovernancePanelReadsTest {
                 var batch = readsByName.get(name).handler().read(subject, Map.of("primaryKey", "reserved"));
                 assertEquals(new JSONArray(), batch);
             }
-            assertSame(available, readsByName.get("assignRefusal").handler().read(subject, selected));
-            assertSame(reserved, readsByName.get("assignRefusal").handler().read(subject, Map.of("primaryKey", "reserved")));
+            assertEquals(java.util.Collections.singletonList(null), readsByName.get("assignRefusal").handler().read(subject,
+                    Map.of("operation", "roles.addMembers", "primaryKeys", List.of("r1"), "domainId", "other")));
+            assertEquals(List.of("Managed by domain membership"), readsByName.get("assignRefusal").handler().read(subject,
+                    Map.of("operation", "roles.addMembers", "primaryKeys", List.of("reserved"))));
         }
     }
 
@@ -686,17 +688,34 @@ class GovernancePanelReadsTest {
         var define = new Management(UserController.Operations.ATTRIBUTES_DEFINE);
         var denied = new Decision(false, "MANAGEMENT_FORBIDDEN", "denied");
         when(authorization.decide(subject, define)).thenReturn(denied);
-        assertSame(denied, reads.permissionAttributeDefineAccess().handler().read(subject, Map.of()));
+        assertEquals(List.of("denied"), reads.permissionAttributeDefineAccess().handler().read(subject, Map.of("operation", "platform:PermissionAttribute.save")));
         verifyNoInteractions(attributes);
 
         var allowed = new Decision(true, null, null);
         when(authorization.decide(subject, define)).thenReturn(allowed);
         when(attributes.defineRefusal(eq(DOMAIN), eq("viewer"), any())).thenReturn("Only administrators");
-        assertEquals(new Decision(false, "PERMISSION_ATTRIBUTE_DEFINER_REQUIRED", "Only administrators"),
-                reads.permissionAttributeDefineAccess().handler().read(subject, Map.of()));
+        assertEquals(List.of("Only administrators"),
+                reads.permissionAttributeDefineAccess().handler().read(subject, Map.of("operation", "platform:PermissionAttribute.save")));
+        assertEquals(List.of("Only administrators", "Only administrators"),
+                reads.permissionAttributeDefineAccess().handler().read(subject,
+                        Map.of("operation", "permissionAttributes.delete", "primaryKeys", List.of("a1", "a2"))));
 
         when(attributes.defineRefusal(eq(DOMAIN), eq("viewer"), any())).thenReturn(null);
-        assertSame(allowed, reads.permissionAttributeDefineAccess().handler().read(subject, Map.of()));
+        assertEquals(java.util.Collections.singletonList(null),
+                reads.permissionAttributeDefineAccess().handler().read(subject, Map.of("operation", "platform:PermissionAttribute.save")));
+
+        allow(UserController.Operations.ATTRIBUTES_READ);
+        var queryPayload = JSONObject.of("rows", JSONArray.of(JSONObject.of("primaryKey", "empNo")), "total", 1);
+        when(attributes.query(eq(DOMAIN), isNull(), eq(1), eq(20), any())).thenReturn(queryPayload);
+        when(attributes.defineRefusal(eq(DOMAIN), eq("viewer"), any())).thenReturn("Only administrators");
+        var queryHandler = (WorkbenchPanelRead.RowOperationsHandler) reads.permissionAttributePanelQuery().handler();
+        var withRowOps = (WorkbenchPanelRead.RowOperationsResult) queryHandler.read(subject, Map.of(),
+                List.of("permissionAttributes.delete"));
+        assertSame(queryPayload, withRowOps.payload());
+        assertEquals(
+                Map.of("platform:PermissionAttribute", Map.of("empNo", Map.of("permissionAttributes.delete",
+                        new WorkbenchPanelRead.RowOperationAvailability("Only administrators")))),
+                withRowOps.rowOperations());
     }
 
     @Test
@@ -857,24 +876,24 @@ class GovernancePanelReadsTest {
         when(organization.inspectMembershipRemove(eq(DOMAIN), eq("member-1"), any())).thenReturn(JSONObject.of("available", true));
         when(organization.inspectPositionDelete(eq(DOMAIN), eq("position-1"), any())).thenReturn(JSONObject.of(
                 "available", false, "reason", "Position has assignments"));
-        assertEquals(JSONObject.of("reason", "Role has members"),
-                role.handler().read(subject, Map.of("primaryKey", "r1", "domainId", "outside")));
-        assertEquals(JSONObject.of("reason", "Reserved policy"),
-                policy.handler().read(subject, Map.of("primaryKey", "p1")));
+        assertEquals(List.of("Role has members"),
+                role.handler().read(subject, Map.of("operation", "roles.delete", "primaryKeys", List.of("r1"), "domainId", "outside")));
+        assertEquals(List.of("Reserved policy"),
+                policy.handler().read(subject, Map.of("operation", "permissionPolicies.delete", "primaryKeys", List.of("p1"))));
         var inspection = publicData("/panel/governance/org-units/delete/inspect", "{\"id\":\"org-1\"}");
         assertEquals(true, inspection.getBoolean("available"));
         assertEquals(1, inspection.getInteger("descendantCount"));
-        assertEquals(JSONObject.of("reason", null), unit.handler().read(subject, Map.of("primaryKey", "org-1")));
-        assertEquals(JSONObject.of("reason", null), unit.handler().read(subject, Map.of("primaryKey", "org-2")));
-        assertEquals(JSONObject.of("reason", null),
-                membership.handler().read(subject, Map.of("primaryKey", "member-1")));
-        assertEquals(JSONObject.of("reason", "Position has assignments"),
-                position.handler().read(subject, Map.of("primaryKey", "position-1")));
+        assertEquals(java.util.Arrays.asList(null, null),
+                unit.handler().read(subject, Map.of("operation", "orgUnits.delete", "primaryKeys", List.of("org-1", "org-2"))));
+        assertEquals(java.util.Collections.singletonList(null),
+                membership.handler().read(subject, Map.of("operation", "orgMemberships.remove", "primaryKeys", List.of("member-1"))));
+        assertEquals(List.of("Position has assignments"),
+                position.handler().read(subject, Map.of("operation", "orgPositions.delete", "primaryKeys", List.of("position-1"))));
 
         var missing = new GovernancePanelRefusal("ORG_UNIT_NOT_FOUND", "Organization not found");
         when(organization.unitDeleteRefusal(eq(DOMAIN), eq("outside"), any())).thenThrow(missing);
-        assertSame(missing, assertThrows(GovernancePanelRefusal.class,
-                () -> unit.handler().read(subject, Map.of("primaryKey", "outside"))));
+        assertEquals(List.of("Organization not found"),
+                unit.handler().read(subject, Map.of("operation", "orgUnits.delete", "primaryKeys", List.of("outside"))));
     }
 
     @Test

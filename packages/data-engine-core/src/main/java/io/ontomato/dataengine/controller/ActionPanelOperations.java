@@ -69,7 +69,7 @@ public final class ActionPanelOperations {
                 .fluentPut("record", record())
                 .fluentPut("request", request("/action/delete", "ACTION_DELETE_FAILED", "deleteFailed")
                         .fluentPut("targetField", "id"))
-                .fluentPut("availability", of("kind", "refusal", "read", "deleteRefusal"))
+                .fluentPut("availability", of("read", "deleteRefusal"))
                 .fluentPut("impact", request(DELETE_IMPACT_PATH, "ACTION_UNAVAILABLE", "targetReadFailed")
                         .fluentPut("fromOwner", true).fluentPut("httpErrors", "ownerRecord"))
                 .fluentPut("doneKey", COPY + "deleted")

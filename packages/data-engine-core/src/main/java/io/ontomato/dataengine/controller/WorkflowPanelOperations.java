@@ -82,8 +82,7 @@ public final class WorkflowPanelOperations {
                         .fluentPut("labelField", "name"))
                 .fluentPut("request", request("/workflow/" + action.verb, "WORKFLOW_" + action.name() + "_FAILED",
                         deleting ? "deleteFailed" : "writeFailed").fluentPut("targetField", "id"))
-                .fluentPut("availability", of("kind", "conclusions", "read", "lifecycleState",
-                        "missing", of("code", NOT_FOUND, "reasonKey", COPY + "notFound")))
+                .fluentPut("availability", of("read", "lifecycleState"))
                 .fluentPut("impact", request("/workflow/panel/" + action.verb + "/inspect", READ_FAILURE, "targetReadFailed")
                         .fluentPut("fromOwner", true).fluentPut("failureStatus", 404).fluentPut("ownerRefusalCode", true))
                 .fluentPut("doneKey", COPY + action.done)

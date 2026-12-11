@@ -52,7 +52,7 @@ final class BusinessKnowledgePanelOperations {
         var empty = schema(of(), false);
         var approve = operation(APPROVE, "approve", "action", true, selected, empty, empty)
                 .fluentPut("record", record)
-                .fluentPut("availability", of("kind", "refusals", "read", REFUSAL_READ))
+                .fluentPut("availability", of("read", REFUSAL_READ))
                 .fluentPut("doneKey", COPY + "approved")
                 .fluentPut("request", of("path", PATH + "/approve", "body", "call", "response", "ownerReceipt"))
                 .fluentPut("result", of("objects", List.of(target), "objectTypes", List.of(TYPE)));

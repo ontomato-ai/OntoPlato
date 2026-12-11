@@ -5,10 +5,9 @@ import { DATA_QUERY_GATEWAY } from "@ontomato/contracts/panel-client-requests";
 import { HttpError } from "../../utils/errors";
 import { BackendResponseError } from "../../utils/backend-client";
 import { normalizeErrorBody } from "../../utils/error-normalizer";
-import { readyPayload } from "./registered-data-read";
 import type { PanelOwnerReceipt } from "./owner-operation";
 import type {
-  PanelOperationAvailability, PanelOperationHost, PanelOperationTarget, SinglePanelOperationOutcome,
+  PanelOperationHost, PanelOperationTarget, SinglePanelOperationOutcome,
 } from "./server-operations";
 
 export const ownerEnvelopeSchema = z.object({
@@ -106,19 +105,6 @@ export async function ownerPost<Envelope>(
     throw new BackendResponseError(response.status, await response.text(), response.headers);
   if (!response.ok) throw new HttpError(response.status, `Owner request failed: ${path}`, "OWNER_UNAVAILABLE");
   return schema.parse(await response.json());
-}
-
-export const deleteRefusalPayloadSchema = z.object({ reason: z.string().min(1).max(500).nullable() }).strict();
-
-/** A refusal its Java owner answers for each target, `{ reason }` or a null reason, read by a per-target read item. */
-export function refusalRead(type: string, name: string): PanelOperationAvailability<undefined, z.infer<typeof deleteRefusalPayloadSchema>> {
-  return {
-    read: targets => ({
-      reads: targets.map(target => ({ call: { type, name, parameters: { primaryKey: target!.primaryKey } } })),
-      facts: results => results.map(result => deleteRefusalPayloadSchema.parse(readyPayload(result).payload)),
-    }),
-    refuse: ({ facts }) => facts.reason === null ? undefined : { reason: facts.reason },
-  };
 }
 
 type OwnerReadFailure = { authErrors?: OwnerAuthErrorPolicy } & (

@@ -529,9 +529,20 @@ public class ActionController {
 
 	@Bean
 	WorkbenchPanelRead actionPanelDeleteRefusal() {
-		return new WorkbenchPanelRead("platform:Action", "deleteRefusal", (subject, parameters) ->
-				JSONObject.of("reason", actionService.deleteRefusal((String) parameters.get("primaryKey"),
-						LocaleContextHolder.getLocale().toLanguageTag(), subject)));
+		return new WorkbenchPanelRead("platform:Action", "deleteRefusal", (subject, parameters) -> {
+			var keys = WorkbenchPanelRead.availabilityPrimaryKeys(parameters);
+			String lang = LocaleContextHolder.getLocale().toLanguageTag();
+			var reasons = new ArrayList<String>(keys.size());
+			for (String key : keys) {
+				try {
+					reasons.add(actionService.deleteRefusal(key, lang, subject));
+				} catch (OwnerRefusal refusal) {
+					if ("ACTION_NOT_FOUND".equals(refusal.code())) reasons.add(refusal.getMessage());
+					else throw refusal;
+				}
+			}
+			return reasons;
+		});
 	}
 
 	@Bean

@@ -2604,8 +2604,8 @@ it.each([false, true])("confirms or cancels a Function delete through its regist
   const backend = mocks.backend.getMockImplementation()!;
   mocks.backend.mockImplementation(async (name: string, url: string, ...args: unknown[]) => {
     if (!url.endsWith("/internal/workbench-panel-reads")) return backend(name, url, ...args);
-    expect(args[0]).toMatchObject({ reads: [{ call: { type: FUNCTION, name: "deleteRefusal", parameters: { primaryKey: "fn-1" } } }] });
-    return { text: JSON.stringify({ viewer: owner, results: [{ status: "ready", payload: { reason: null } }] }) };
+    expect(args[0]).toMatchObject({ reads: [{ call: { type: FUNCTION, name: "deleteRefusal", parameters: { operation: DELETE_FUNCTION, primaryKeys: ["fn-1"] } } }] });
+    return { text: JSON.stringify({ viewer: owner, results: [{ status: "ready", payload: [null] }] }) };
   });
   const remove = vi.fn(() => Response.json({ success: true }));
   vi.mocked(fetch).mockImplementation(async (url, init) => {

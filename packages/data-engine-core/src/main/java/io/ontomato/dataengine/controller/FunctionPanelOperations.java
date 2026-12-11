@@ -69,7 +69,7 @@ final class FunctionPanelOperations {
                 .fluentPut("record", record())
                 .fluentPut("request", request("/function/delete", "FUNCTION_DELETE_FAILED", "deleteFailed")
                         .fluentPut("targetField", "id"))
-                .fluentPut("availability", of("kind", "refusal", "read", "deleteRefusal"))
+                .fluentPut("availability", of("read", "deleteRefusal"))
                 .fluentPut("impact", request(DELETE_IMPACT_PATH, "FUNCTION_UNAVAILABLE", "readUnavailable")
                         .fluentPut("fromOwner", true).fluentPut("httpErrors", "ownerRecord"))
                 .fluentPut("doneKey", COPY + "deleted")

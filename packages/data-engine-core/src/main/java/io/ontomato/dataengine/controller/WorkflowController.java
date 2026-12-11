@@ -795,11 +795,20 @@ public class WorkflowController {
     @Bean
     WorkbenchPanelRead workflowPanelLifecycleState() {
         return new WorkbenchPanelRead("platform:Workflow", "lifecycleState", (subject, parameters) -> {
-            var workflow = requirePanelWorkflow(subject, (String) parameters.get("primaryKey"));
-            String locale = panelLocale();
-            return JSONObject.of("id", workflow.getId(), "operations",
-                    WorkflowPanelRecords.lifecycle(workflow, WorkflowPanelRecords.LIFECYCLE_OPERATIONS,
-                            key -> panelText(locale, key)));
+            String operation = parameters.get("operation") instanceof String id ? id : null;
+            if (operation == null || !WorkflowPanelRecords.LIFECYCLE_OPERATIONS.contains(operation)) {
+                throw new OwnerRefusal("PANEL_OPERATION_READ_UNAVAILABLE", "Workflow does not own operation " + operation);
+            }
+            var keys = WorkbenchPanelRead.availabilityPrimaryKeys(parameters);
+            String domain = subject.identity().domainId();
+            var locale = LocaleContextHolder.getLocale();
+            String lang = panelLocale();
+            return keys.stream().map(id -> {
+                Workflow workflow = readWorkflow(id, null, domain);
+                if (workflow == null) return WorkflowPanelOperations.text(locale, "notFound");
+                String key = WorkflowPanelRecords.refusal(workflow, operation);
+                return key == null ? null : panelText(lang, key);
+            }).toList();
         });
     }
 

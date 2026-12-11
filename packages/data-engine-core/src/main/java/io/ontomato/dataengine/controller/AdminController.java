@@ -668,19 +668,14 @@ public class AdminController {
     WorkbenchPanelRead businessKnowledgePanelApprovalRefusals(ManagementRequestAccess management) {
         return new WorkbenchPanelRead(BussinessKnowledgeForm.OBJECT_TYPE, REFUSAL_READ, (subject, parameters) -> {
             management.require(subject, Operations.KNOWLEDGE_READ);
+            if (!APPROVE.equals(parameters.get("operation"))) {
+                throw invalidInput("approvalInspection");
+            }
             var statuses = knowledgeService.approvalStatuses(
-                    subject.identity().domainId(), approvalIds(approvalInspectionIds(parameters)));
+                    subject.identity().domainId(), approvalIds(parameters.get("primaryKeys")));
             var locale = LocaleContextHolder.getLocale();
-            return Map.of(APPROVE, statuses.stream().map(status -> approvalRefusal(locale, status)).toList());
+            return statuses.stream().map(status -> approvalRefusal(locale, status)).toList();
         });
-    }
-
-    private static Object approvalInspectionIds(Map<String, Object> parameters) {
-        if (!(parameters.get("inspections") instanceof List<?> inspections) || inspections.size() != 1
-                || !(inspections.getFirst() instanceof Map<?, ?> inspection)
-                || !APPROVE.equals(inspection.get("operation")) || !APPROVE.equals(inspection.get("name")))
-            throw invalidInput("approvalInspection");
-        return inspection.get("ids");
     }
 
     private static List<String> approvalIds(Object value) {

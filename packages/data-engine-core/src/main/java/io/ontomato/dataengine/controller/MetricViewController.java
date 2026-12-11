@@ -304,9 +304,20 @@ public class MetricViewController {
 	
 	@Bean
 	WorkbenchPanelRead metricViewPanelDeleteRefusal() {
-		return new WorkbenchPanelRead("platform:MetricView", "deleteRefusal", (subject, parameters) ->
-				JSONObject.of("reason", metricViewService.systemDeletionRefusal((String) parameters.get("primaryKey"),
-						LocaleContextHolder.getLocale().toLanguageTag(), subject)));
+		return new WorkbenchPanelRead("platform:MetricView", "deleteRefusal", (subject, parameters) -> {
+			var keys = WorkbenchPanelRead.availabilityPrimaryKeys(parameters);
+			String lang = LocaleContextHolder.getLocale().toLanguageTag();
+			var reasons = new ArrayList<String>(keys.size());
+			for (String key : keys) {
+				try {
+					reasons.add(metricViewService.systemDeletionRefusal(key, lang, subject));
+				} catch (OwnerRefusal refusal) {
+					if ("METRIC_VIEW_NOT_FOUND".equals(refusal.code())) reasons.add(refusal.getMessage());
+					else throw refusal;
+				}
+			}
+			return reasons;
+		});
 	}
 
 	@Bean

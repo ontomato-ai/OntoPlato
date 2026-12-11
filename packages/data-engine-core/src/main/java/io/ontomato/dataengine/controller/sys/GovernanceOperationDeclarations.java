@@ -67,7 +67,7 @@ public final class GovernanceOperationDeclarations {
                         "removed", impact("removeUserImpact"),
                         types(MEMBER, ROLE, UNIT, MEMBERSHIP, POSITION, GRANT))
                         .fluentPut("batch", true)
-                        .fluentPut("availability", availability("refusals", "operationRefusals")),
+                        .fluentPut("availability", availability("operationRefusals")),
                 selected(MEMBER, "users.resetPassword", "user", UserController.Operations.RESET_PASSWORD,
                         schema(of("newPassword", ID), "newPassword"), SAVED_ID,
                         "reset-password",
@@ -87,12 +87,12 @@ public final class GovernanceOperationDeclarations {
                         result(types(MEMBER), identity(TARGET_ID, MEMBER)))
                         .fluentPut("doneKey", MEMBER.label("apiKeyRevoked"))
                         .fluentPut("impact", impact("revokeUserApiKeyImpact"))
-                        .fluentPut("availability", availability("refusals", "operationRefusals")),
+                        .fluentPut("availability", availability("operationRefusals")),
                 issueKeys);
     }
 
     private static List<JSONObject> attributes() {
-        var defineAccess = availability("decision", "defineAccess");
+        var defineAccess = availability("defineAccess");
         return List.of(
                 save(ATTRIBUTE, UserController.Operations.ATTRIBUTES_DEFINE, ATTRIBUTE_DEPENDENTS)
                         .fluentPut("availability", defineAccess),
@@ -108,7 +108,7 @@ public final class GovernanceOperationDeclarations {
                         identity("data.changedUserIds", MEMBER), identity("data.changedPolicyIds", POLICY)),
                 delete(ROLE, "roles.delete", "role", RoleController.Operations.DELETE, "delete",
                         "deleted", impact("deleteRoleImpact"), types(ROLE, MEMBER, GRANT))
-                        .fluentPut("availability", availability("refusal", "deleteRefusal")),
+                        .fluentPut("availability", availability("deleteRefusal")),
                 roleRelation("roles.addMembers", "add-members", "userIds", MEMBER),
                 roleRelation("roles.removeMembers", "remove-members", "userIds", MEMBER),
                 roleRelation("roles.addPolicies", "add-policies", "policyIds", POLICY),
@@ -120,7 +120,7 @@ public final class GovernanceOperationDeclarations {
                 delete(POLICY, "permissionPolicies.delete", "policy", AuthorizationPolicies.CHANGE, "delete",
                         "deleted",
                         impact("deletePermissionPolicyImpact"), types(POLICY, ROLE))
-                        .fluentPut("availability", availability("refusal", "deleteRefusal")));
+                        .fluentPut("availability", availability("deleteRefusal")));
     }
 
     private static List<JSONObject> organization() {
@@ -138,7 +138,7 @@ public final class GovernanceOperationDeclarations {
                                 .fluentPut("failureStatus", 502)
                                 .fluentPut("failureKey", error("inspectOrgUnitDeletion")),
                         types(UNIT, MEMBERSHIP, POSITION, GRANT))
-                        .fluentPut("availability", availability("refusal", "deleteRefusal")),
+                        .fluentPut("availability", availability("deleteRefusal")),
                 selected(UNIT, "orgUnits.addMember", "orgUnit", OrganizationController.Operations.MEMBERSHIP_ADD,
                         schema(of("userId", ID), "userId"), membershipResult(false),
                         "add-member",
@@ -156,7 +156,7 @@ public final class GovernanceOperationDeclarations {
                                         CONFIRMATION + "removeOrgMembershipPositionsSeparator", "emptyKey",
                                         CONFIRMATION + "removeOrgMembershipImpactNoPositions")),
                         types(MEMBERSHIP, UNIT, POSITION, GRANT), identity("data.orgId", UNIT))
-                        .fluentPut("availability", availability("refusal", "deleteRefusal")),
+                        .fluentPut("availability", availability("deleteRefusal")),
                 save(POSITION, OrganizationController.Operations.POSITION_SAVE, types(POSITION, UNIT), identity("data.orgId", UNIT)),
                 delete(POSITION, "orgPositions.delete", "position", OrganizationController.Operations.POSITION_DELETE, "delete",
                         "deleted",
@@ -165,7 +165,7 @@ public final class GovernanceOperationDeclarations {
                                 .fluentPut("failureKey", error("inspectRemovalImpact")).fluentPut("failureStatus", 502)
                                 .fluentPut("defaults", of("roleCount", 0, "scopeCount", 0)),
                         types(POSITION, UNIT, GRANT), identity("data.orgId", UNIT))
-                        .fluentPut("availability", availability("refusal", "deleteRefusal")),
+                        .fluentPut("availability", availability("deleteRefusal")),
                 grantSave,
                 delete(GRANT, "orgGrants.delete", "grant", OrganizationController.Operations.GRANT_DELETE, "delete",
                         "deleted",
@@ -187,7 +187,7 @@ public final class GovernanceOperationDeclarations {
                 schema(of(inputField, array(ID).fluentPut("minItems", 1)), inputField), SAVED_ID,
                 path,
                 result(types(ROLE, MEMBER, POLICY), identity(TARGET_ID, ROLE), identity("input." + inputField, related)))
-                .fluentPut("availability", availability("refusal", "assignRefusal"));
+                .fluentPut("availability", availability("assignRefusal"));
     }
 
     private static JSONObject delete(Owner owner, String id, String input, String permission,
@@ -242,8 +242,8 @@ public final class GovernanceOperationDeclarations {
         return of("summaryKey", CONFIRMATION + summary);
     }
 
-    private static JSONObject availability(String kind, String read) {
-        return of("kind", kind, "read", read);
+    private static JSONObject availability(String read) {
+        return of("read", read);
     }
 
     private static JSONObject result(List<String> types, JSONObject... objects) {
