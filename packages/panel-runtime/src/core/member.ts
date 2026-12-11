@@ -258,7 +258,7 @@ export function useMemberOutput(name: string, getter: () => RuntimeJsonValue | n
   const { instance } = usePanelContext();
   watch(getter, (value) => {
     instance.setMemberOutput(current.key, name, value);
-  }, { immediate: true, flush: "sync" });
+  }, { immediate: true });
   onBeforeUnmount(() => {
     instance.setMemberOutput(current.key, name, null);
   });

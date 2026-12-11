@@ -1140,7 +1140,7 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
                   instance.setMemberOutput(member, outputName, valid ? (raw as RuntimeJsonValue) : null);
                 }
               },
-              { immediate: true, flush: "sync" },
+              { immediate: true },
             );
           }
           onScopeDispose(() => {
