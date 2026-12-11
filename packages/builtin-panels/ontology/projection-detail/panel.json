@@ -361,7 +361,8 @@
               "labelKey": "usedBy.colId",
               "minWidth": 180
             }
-          ]
+          ],
+          "rowOpenEntryPath": "/ontology/panels/detail"
         },
         "name": "投影详情 · 使用方",
         "description": "哪些面板把这条投影放在自己的页面里。",

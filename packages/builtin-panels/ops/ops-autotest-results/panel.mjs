@@ -2,6 +2,7 @@ import { computed, watch } from "vue";
 import {
   mountPanel,
   panelAddress,
+  useCanOpenEntry,
   usePanelContext,
   usePanelOutput,
 } from "@ontomato/sdk/panel";
@@ -17,6 +18,7 @@ const VALID_VERDICTS = new Set(["all", "correct", "wrong", "abnormal"]);
 await mountPanel({
   setup() {
     const { instance, navigate, t } = usePanelContext();
+    const canOpenEntry = useCanOpenEntry();
     const values = instance.state.values;
 
     const selected = computed(() => values.value.selected ?? null);
@@ -86,9 +88,11 @@ await mountPanel({
       instance.state.setState({ selected: null, verdict: "all" });
     }
 
+    const canOpenCaseArtifact = computed(() => canOpenEntry(caseDetailPath.value));
+
     function openCaseArtifact(ref) {
       const primaryKey = ref?.primaryKey;
-      if (!primaryKey) return;
+      if (!canOpenCaseArtifact.value || !primaryKey) return;
       void navigate(panelAddress(caseDetailPath.value, { selected: primaryKey })).catch(() => undefined);
     }
 
@@ -104,6 +108,8 @@ await mountPanel({
       verdictOptions,
       refresh,
       clearSelection,
+      caseDetailPath,
+      canOpenCaseArtifact,
       openCaseArtifact,
       onDeleteDone,
     };
