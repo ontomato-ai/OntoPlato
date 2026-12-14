@@ -31,19 +31,22 @@ export async function parseEvidence(bytes: Uint8Array, filename: string, version
       location: { ...block.location, ...(rowLocations[index + 1] ?? {}), tableRow: index + 1 },
     }] : [])];
   });
-  const chunked = evidence.flatMap(block => {
+  type EvidenceBlock = (typeof evidence)[number];
+  type ChunkedLocation = EvidenceBlock["location"] & { chunkStart?: number; chunkEnd?: number };
+  type ChunkedBlock<T = EvidenceBlock> = T extends EvidenceBlock ? Omit<T, "location"> & { location: ChunkedLocation } : never;
+  const chunked = evidence.flatMap<ChunkedBlock>(block => {
     if (("kind" in block && block.kind && block.kind !== "text") || block.text.length <= chunking.maxLength) return [block];
-    const pieces: typeof block[] = [];
+    const pieces: ChunkedBlock[] = [];
     let start = 0;
     while (start < block.text.length) {
       let end = Math.min(start + chunking.maxLength, block.text.length);
       if (end < block.text.length && /[\uD800-\uDBFF]/.test(block.text[end - 1]) && /[\uDC00-\uDFFF]/.test(block.text[end])) end--;
-      const location = { ...block.location, chunkStart: start, chunkEnd: end };
-      if (location.kind === "text" && "start" in location) {
-        Object.assign(location, { start: Number(block.location.start) + start, end: Number(block.location.start) + end,
+      const location: ChunkedLocation = block.location.kind === "text" && "start" in block.location && "startLine" in block.location
+        ? { ...block.location, chunkStart: start, chunkEnd: end,
+          start: Number(block.location.start) + start, end: Number(block.location.start) + end,
           startLine: Number(block.location.startLine) + (block.text.slice(0, start).match(/\n/g)?.length ?? 0),
-          endLine: Number(block.location.startLine) + (block.text.slice(0, end - 1).match(/\n/g)?.length ?? 0) });
-      }
+          endLine: Number(block.location.startLine) + (block.text.slice(0, end - 1).match(/\n/g)?.length ?? 0) }
+        : { ...block.location, chunkStart: start, chunkEnd: end };
       pieces.push({ ...block, text: block.text.slice(start, end), location });
       if (end === block.text.length) break;
       start = end - chunking.overlap;

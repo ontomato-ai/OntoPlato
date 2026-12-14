@@ -27,9 +27,12 @@ it("expands a chosen identity and lets readers verify both sources at their save
 });
 it("does not attach a late expansion to a different selected object", async () => {
   let finish!: (value: unknown) => void;
-  const request = vi.fn().mockResolvedValueOnce({ objects })
-    .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
-    .mockResolvedValueOnce({ links: [{ ...link, documentId: "B-guide", documentTitle: "B guide" }] });
+  const request = vi.fn(async (path: string, body?: unknown) => {
+    const params = body as { version_id?: string; object_id?: string } | undefined;
+    if (path === "/document-links") return params?.version_id ? { objects } : { relations: [] };
+    if (params?.object_id === "A") return new Promise(resolve => { finish = resolve; });
+    return { links: [{ ...link, documentId: "B-guide", documentTitle: "B guide" }] };
+  });
   render(request); await flushPromises();
   await wrapper!.findAll("button.object")[0].trigger("click");
   await wrapper!.findAll("button.object")[1].trigger("click"); await flushPromises();
@@ -66,7 +69,13 @@ it("preserves the chosen object's evidence when switching between graph and list
 });
 it("does not show a previous version's pending graph after the reader switches versions", async () => {
   let finish!: (value: unknown) => void;
-  const request = vi.fn().mockImplementationOnce(() => new Promise(resolve => { finish = resolve; })).mockResolvedValueOnce({ objects: [objects[1]] });
+  const request = vi.fn(async (path: string, body?: unknown) => {
+    const params = body as { version_id?: string } | undefined;
+    if (path === "/document-links" && params?.version_id === "v1") return new Promise(resolve => { finish = resolve; });
+    if (path === "/document-links" && params?.version_id === "v2") return { objects: [objects[1]] };
+    if (path === "/document-links") return { relations: [] };
+    return { links: [] };
+  });
   render(request); await wrapper!.setProps({ versionId: "v2" }); await flushPromises();
   finish({ objects: [objects[0]] }); await flushPromises();
   await wrapper!.get("button.object").trigger("click");

@@ -46,7 +46,6 @@
 
 阅读器的「文档关系」支持手动添加同一知识库内的「引用」「补充」「替代」「相关」关系，支持说明与移除。方向按来源文档指向目标文档记录；移除将关系归档。「替代」仅表达联系，不自动下线旧文档。文档图谱同时显示手动关系与共同对象关联，选中连线可查看类型、方向和说明。写入通过 `save-document-relation` Action，必须有来源文档操作权限，且两个文档与所属空间均可读；关系读取也重新验证两端文档权限。手动关系存储于 `episteme_document_relation`，不作为已确认的原文声称。
 
-
 入库注册经同一 `POST /action/execute` 的 JSON 请求形式执行，保留原有 Action 授权和幂等检查，避免文件 Base64 内容受 multipart 普通字段限制。Action JSON 使用独立的有界消息转换器容纳 Base64 膨胀，其他 JSON 与 multipart 接口保留原有限制；知识文件仍限定单个 48 MiB、单批合计 64 MiB。后端拒绝大小时保留 HTTP 413，不转换为通用 503。
 
 检索接受 `query`、`space_id`、`mode`、`limit`、`object_ids`、`object_type`、`document_type`、`state`、`from`、`to`，以及可选 `definitionId`、`parameters`。`state` 支持 `active`、`draft`、`offline`；`from`、`to` 过滤版本创建时间。已发布 Definition 在服务端执行，空范围不会回退为全库。
