@@ -301,7 +301,7 @@ For ad-hoc workflows without a business fact class, Praxis `workflow_case` holds
 
 ## 6. Configuring task triggers
 
-Task Triggers support schedules, manual invocation, and events. Scheduled Triggers start Workflows, execute Actions, or post AgentMailbox items; event Triggers support HTTP, Kafka, RabbitMQ, ActiveMQ, and platform domain/Agent signals. Discover targets with `trigger-targets`, then read [Trigger ingress recipes](references/examples/trigger-ingress.md):
+Task Triggers support schedules, manual invocation, and events. Scheduled Triggers run an agent with instructions (single path: `activation.kind="application"`, `id="agents"`, `formRevision="agents-v1"`, and `values` with `agentId` and `instruction`; never use `agentMailbox` for scheduled agent tasks), invoke other application capabilities, start Workflows, or execute Actions; event Triggers support HTTP, Kafka, RabbitMQ, ActiveMQ, and platform domain/Agent signals. Discover targets with `trigger-targets`, then read [Trigger ingress recipes](references/examples/trigger-ingress.md):
 
 ```bash
 node <this-skill>/scripts/client.mjs trigger-targets

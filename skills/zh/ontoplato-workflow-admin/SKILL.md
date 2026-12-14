@@ -301,7 +301,7 @@ node <this-skill>/scripts/client.mjs wf-delete <workflowId>       # 仅草稿/�
 
 ## 6. 配置任务触发（Trigger）
 
-任务触发支持定时、手动和事件三种入口。定时 Trigger 可启动 Workflow、执行 Action，或投递 AgentMailbox；事件 Trigger 支持 HTTP、Kafka、RabbitMQ、ActiveMQ 和平台领域/Agent 信号。先通过 `trigger-targets` 获取当前域可用目标 ID，再读[Trigger 与 HTTP/MQ 示例](references/examples/trigger-ingress.md)：
+任务触发支持定时、手动和事件三种入口。定时 Trigger 可按指令运行智能体（唯一路径：`activation.kind="application"`、`id="agents"`、`formRevision="agents-v1"`，`values` 含 `agentId` 与 `instruction`，切勿用 `agentMailbox` 创建定时智能体任务）、运行其他应用能力、启动 Workflow 或执行 Action；事件 Trigger 支持 HTTP、Kafka、RabbitMQ、ActiveMQ 和平台领域/Agent 信号。先通过 `trigger-targets` 获取当前域可用目标 ID，再读[Trigger 与 HTTP/MQ 示例](references/examples/trigger-ingress.md)：
 
 ```bash
 node <this-skill>/scripts/client.mjs trigger-targets

@@ -11,14 +11,18 @@ import { ownerTranslate } from "./owner-translate";
 const action = platformTaskSchema.parse(examples.creates[0].response);
 const app = platformTaskSchema.parse(examples.creates.find(item => item.name === "agents-instruction")!.response);
 const namedApp = { id: "agents", name: "Agents", icon: "bot", description: null, available: true, unavailableReason: null, taskCount: 1 };
+const operationsApp = { id: "operations", name: "Quality diagnosis", icon: "diagnosis", description: null, available: true, unavailableReason: null, taskCount: 0 };
 
 const targetKindLabels = [
-  { key: "application", label: "Application" }, { key: "action", label: "Action" }, { key: "workflow", label: "Workflow" },
+  { key: "agent", label: "Agent" },
+  { key: "application", label: "Application" },
+  { key: "action", label: "Action" },
+  { key: "workflow", label: "Workflow" },
 ];
 const targets: PlatformTriggerTargets & { applications: typeof namedApp[] } = {
   actions: [{ id: "correct-status", name: "Update status", description: null }],
   workflows: [{ id: "daily-report", name: "Daily report", description: null }],
-  applications: [namedApp],
+  applications: [namedApp, operationsApp],
 };
 const translate = (key: string) => key;
 
@@ -170,6 +174,61 @@ it("projects typed native inputs, clears them when changing the target, and lets
   expect(create.save).toEqual({ method: "POST", path: "/platform/triggers/panel-operation/create", bodySchema: { type: "object" } });
   expect(create.fields.find(field => field.path === "/task/coauthorIds")?.control).toMatchObject({ kind: "reference", multiple: true });
   expect(readApplicationForm).not.toHaveBeenCalled();
+});
+
+it("defaults create and stored agent tasks to the single agent path, hides agents under application, and never falls back to workflows for agentMailbox", async () => {
+  const readApplicationForm = vi.fn(async (appId: string, request) => ({
+    appId,
+    formRevision: `${appId}-v1`,
+    fields: [
+      { key: "agentId", label: "Agent", type: "select" as const, required: true, defaultValue: null, help: null, refreshOnChange: false,
+        options: [{ value: "11111111-1111-4111-8111-111111111111", label: "Analyst", disabled: false, disabledReason: null, description: null }] },
+      { key: "instruction", label: "Instruction", type: "text" as const, required: true, defaultValue: null, help: null, multiline: true, placeholder: null, maxLength: 4000 },
+    ],
+    values: { agentId: request.values.agentId ?? "", instruction: request.values.instruction ?? "" },
+    summary: [],
+    errors: [],
+    submittable: false,
+  }));
+
+  const createDefault = panelFormDescriptionSchema.parse(await presentTriggerForm(
+    undefined, action.timeZone, {}, targets, { targetKindLabels, frequencyValueSchema, draftErrors: [] }, readApplicationForm, translate,
+  ));
+  expect(createDefault.values.task).toMatchObject({ targetKind: "agent", appId: "agents" });
+  expect(createDefault.fields.some(field => field.path === "/task/appId")).toBe(false);
+  expect(createDefault.fields.some(field => field.path === "/task/targetId")).toBe(false);
+  expect(createDefault.fields.some(field => field.path === "/agentId")).toBe(true);
+  expect(createDefault.fields.some(field => field.path === "/instruction")).toBe(true);
+
+  const editAgent = panelFormDescriptionSchema.parse(await presentTriggerForm(
+    app, action.timeZone, {}, targets, { targetKindLabels, frequencyValueSchema, draftErrors: [] }, readApplicationForm, translate,
+  ));
+  if (app.targetKind !== "application") throw new Error("Expected application trigger fixture");
+  expect(editAgent.values.task).toMatchObject({ targetKind: "agent", appId: "agents" });
+  expect(editAgent.fields.some(field => field.path === "/task/appId")).toBe(false);
+  expect(editAgent.values).toMatchObject({ agentId: app.content.agentId, instruction: app.content.instruction });
+
+  const switchToApp = panelFormDescriptionSchema.parse(await presentTriggerForm(
+    undefined, action.timeZone, { changedField: "/task/targetKind", values: { task: { targetKind: "application" } } },
+    targets, { targetKindLabels, frequencyValueSchema, draftErrors: [] }, readApplicationForm, translate,
+  ));
+  const appField = switchToApp.fields.find(field => field.path === "/task/appId");
+  expect(appField?.control).toMatchObject({
+    kind: "select",
+    options: [expect.objectContaining({ value: "operations", label: "Quality diagnosis" })],
+  });
+  expect(appField?.control.kind === "select" && appField.control.options.some(opt => opt.value === "agents")).toBe(false);
+
+  const mailboxDraft = panelFormDescriptionSchema.parse(await presentTriggerForm(
+    undefined, action.timeZone,
+    { values: { task: { targetKind: "agentMailbox", targetId: "agent-1" } } },
+    targets,
+    { targetKindLabels, frequencyValueSchema, draftErrors: [{ field: "/task/targetKind", code: "invalid_option", message: "Invalid option" }] },
+    readApplicationForm, translate,
+  ));
+  expect(mailboxDraft.fields.some(field => field.path === "/task/targetId")).toBe(false);
+  expect(mailboxDraft.fields.some(field => field.path === "/task/appId")).toBe(false);
+  expect(mailboxDraft.errors).toEqual([{ field: "/task/targetKind", code: "invalid_option", message: "Invalid option" }]);
 });
 
 it("forwards Java owner draft validation errors directly without duplicating Zod validation", async () => {

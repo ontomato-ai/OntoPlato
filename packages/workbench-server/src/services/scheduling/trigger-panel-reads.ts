@@ -26,10 +26,15 @@ type CapabilityDraftContent = {
   goalText?: string | null;
 };
 
+const AGENT_TARGET_KIND = "agent";
+const AGENT_APP_ID = "agents";
+
+type PanelTargetKind = typeof AGENT_TARGET_KIND | PlatformTask["targetKind"];
+
 type PanelTaskSettings = {
   title: string;
   description: string | null;
-  targetKind: PlatformTask["targetKind"];
+  targetKind: PanelTargetKind;
   appId: string;
   targetId: string;
   executorId: string | null;
@@ -50,12 +55,13 @@ function capabilityContent(task: PlatformTask | undefined): CapabilityDraftConte
 }
 
 function initialTaskSettings(task: PlatformTask | undefined, timeZone: string): PanelTaskSettings {
+  const isAgentTask = !task || (task.targetKind === "application" && task.appId === AGENT_APP_ID);
   return {
     title: task?.title ?? "",
     description: task?.description ?? "",
-    targetKind: task?.targetKind ?? "application",
-    appId: task?.appId ?? "",
-    targetId: task?.targetId ?? "",
+    targetKind: isAgentTask ? AGENT_TARGET_KIND : task.targetKind,
+    appId: isAgentTask ? AGENT_APP_ID : task.targetKind === "application" ? task.appId : "",
+    targetId: isAgentTask || task.targetKind === "application" ? "" : task.targetId,
     executorId: task?.executorId ?? null,
     coauthorIds: task?.coauthorIds ?? [],
     frequency: task?.frequency ?? frequencyOf(frequencyDraft()),
@@ -79,9 +85,11 @@ function mergeTaskSettings(
 ): PanelTaskSettings {
   const targetKind = supplied.targetKind ?? current.targetKind;
   const sameKind = targetKind === current.targetKind;
-  const selected = targetKind === "application"
-    ? { appId: supplied.appId ?? (sameKind ? current.appId : ""), targetId: "" }
-    : { appId: "", targetId: supplied.targetId ?? (sameKind ? current.targetId : "") };
+  const selected = targetKind === AGENT_TARGET_KIND
+    ? { appId: AGENT_APP_ID, targetId: "" }
+    : targetKind === "application"
+      ? { appId: supplied.appId ?? (sameKind ? current.appId : ""), targetId: "" }
+      : { appId: "", targetId: supplied.targetId ?? (sameKind ? current.targetId : "") };
   const stored = !resetContent && sameKind && selected.targetId === current.targetId ? current.capabilityContent : {};
   const draft = supplied.capabilityContent;
   const content = targetKind === "action"
@@ -375,7 +383,7 @@ const option = (value: string, label: string, description: string | null = null,
 
 
 function settingsFields(
-  targetKind: PlatformTask["targetKind"], options: ReturnType<typeof option>[], creating: boolean,
+  targetKind: PanelTargetKind, options: ReturnType<typeof option>[], creating: boolean,
   targetKindLabels: readonly TargetKindLabel[], frequencyValueSchema: RuntimeJsonObject,
   frequencyHelp: string, translate: Translate,
 ): PanelFormField[] {
@@ -390,15 +398,19 @@ function settingsFields(
   const jsonObject = (key: string): PanelFormField => ({
     ...capability(key), valueSchema: { type: "object" }, control: { kind: "code", language: "json" },
   });
+  const isApplicationBacked = targetKind === AGENT_TARGET_KIND || targetKind === "application";
+  const targetSelectorField: PanelFormField[] = targetKind === "application"
+    ? [{ ...field("appId", true), refreshOnChange: true, control: { kind: "select", options } }]
+    : targetKind === "action" || targetKind === "workflow"
+      ? [{ ...field("targetId", true), refreshOnChange: true, control: { kind: "select", options } }]
+      : [];
   return [
-    { ...field("title", true), control: { kind: "text", maxLength: targetKind === "application" ? PLATFORM_SCHEDULE_TITLE_MAX : 255 } },
+    { ...field("title", true), control: { kind: "text", maxLength: isApplicationBacked ? PLATFORM_SCHEDULE_TITLE_MAX : 255 } },
     { ...field("description"), control: { kind: "text", multiline: true } },
     { ...field("targetKind", true), refreshOnChange: true, control: {
       kind: "select", options: targetKindLabels.map(({ key, label }) => option(key, label)),
     } },
-    { ...field(targetKind === "application" ? "appId" : "targetId", true), refreshOnChange: true,
-      control: { kind: "select", options },
-    },
+    ...targetSelectorField,
     ...(targetKind === "action" ? [
       jsonObject("parameters"),
       { ...capability("runStartParameters"), control: { kind: "string-array" as const }, valueSchema: stringArraySchema,
@@ -446,8 +458,23 @@ export async function presentTriggerForm(
   const errors: FormFieldError[] = [...draftErrors];
   const changed = params.changedField;
   const validate = draftErrors.length === 0 && params.values !== undefined && changed == null;
-  if (!task && supplied.appId === undefined && params.defaultAppId && applications.some(app => app.id === params.defaultAppId && app.available))
-    current.appId = params.defaultAppId;
+  if (!task && supplied.targetKind === undefined) {
+    if (supplied.appId !== undefined && supplied.appId !== "" && supplied.appId !== AGENT_APP_ID) {
+      current.targetKind = "application";
+      current.appId = "";
+    } else if (supplied.appId === undefined && params.defaultAppId) {
+      if (params.defaultAppId === AGENT_TARGET_KIND || params.defaultAppId === AGENT_APP_ID) {
+        current.targetKind = AGENT_TARGET_KIND;
+        current.appId = AGENT_APP_ID;
+      } else if (params.defaultAppId === "application" || params.defaultAppId === "action" || params.defaultAppId === "workflow") {
+        current.targetKind = params.defaultAppId;
+        current.appId = "";
+      } else if (applications.some(app => app.id === params.defaultAppId && app.id !== AGENT_APP_ID && app.available)) {
+        current.targetKind = "application";
+        current.appId = params.defaultAppId;
+      }
+    }
+  }
   const resetTarget = changed === "/task/targetKind";
   const resetContent = resetTarget || changed === "/task/appId" || changed === "/task/targetId";
   const settings = mergeTaskSettings(current, {
@@ -456,28 +483,60 @@ export async function presentTriggerForm(
     ...(resetContent && { capabilityContent: {} }),
     timeZone: current.timeZone,
   }, resetContent);
+  const isAgent = settings.targetKind === AGENT_TARGET_KIND;
   const isApp = settings.targetKind === "application";
-  const selectedId = isApp ? settings.appId : settings.targetId;
-  const targetPath = isApp ? "/task/appId" : "/task/targetId";
-  const options = isApp ? applications.map(app => ({
-    ...option(app.id, app.name, app.description, app.unavailableReason), ...(app.icon && { icon: app.icon }),
-  })) : (settings.targetKind === "action" ? actions : workflows).map(target => option(target.id, target.name, target.description));
-  const selected = options.find(entry => entry.value === selectedId);
-  const unavailable = translate(isApp ? "platformSchedules.form.appUnknown" : "platformSchedules.form.targetUnavailable");
-  if (selectedId && !selected) options.push(option(selectedId, selectedId, null, unavailable));
-  if ((selectedId && (!selected || selected.disabled)) || (validate && !selectedId)) {
-    if (!errors.some(item => item.field === targetPath)) {
-      errors.push({ field: targetPath, code: selectedId ? "invalid_option" : "required",
-        message: selected?.disabledReason ?? (selectedId ? unavailable : translate("platformSchedules.notice.noApplication")) });
+  const isAction = settings.targetKind === "action";
+  const isWorkflow = settings.targetKind === "workflow";
+  const agentApp = applications.find(app => app.id === AGENT_APP_ID);
+  const nonAgentApplications = applications.filter(app => app.id !== AGENT_APP_ID);
+  const options = isApp
+    ? nonAgentApplications.map(app => ({
+        ...option(app.id, app.name, app.description, app.unavailableReason), ...(app.icon && { icon: app.icon }),
+      }))
+    : isAction
+      ? actions.map(target => option(target.id, target.name, target.description))
+      : isWorkflow
+        ? workflows.map(target => option(target.id, target.name, target.description))
+        : [];
+  let selectedAppLabel: string | undefined;
+  let formAppId: string | undefined;
+  if (isAgent) {
+    if (!agentApp || !agentApp.available) {
+      if (!errors.some(item => item.field === "/task/targetKind")) {
+        errors.push({
+          field: "/task/targetKind",
+          code: "invalid_option",
+          message: agentApp?.unavailableReason ?? translate("platformSchedules.form.appUnknown"),
+        });
+      }
+    } else {
+      formAppId = AGENT_APP_ID;
+      selectedAppLabel = targetKindLabels.find(item => item.key === AGENT_TARGET_KIND)?.label ?? agentApp.name;
+    }
+  } else if (isApp || isAction || isWorkflow) {
+    const selectedId = isApp ? settings.appId : settings.targetId;
+    const targetPath = isApp ? "/task/appId" : "/task/targetId";
+    const selected = options.find(entry => entry.value === selectedId);
+    const unavailable = translate(isApp ? "platformSchedules.form.appUnknown" : "platformSchedules.form.targetUnavailable");
+    if (selectedId && !selected) options.push(option(selectedId, selectedId, null, unavailable));
+    if ((selectedId && (!selected || selected.disabled)) || (validate && !selectedId)) {
+      if (!errors.some(item => item.field === targetPath)) {
+        errors.push({ field: targetPath, code: selectedId ? "invalid_option" : "required",
+          message: selected?.disabledReason ?? (selectedId ? unavailable : translate("platformSchedules.notice.noApplication")) });
+      }
+    }
+    if (isApp && selected && !selected.disabled) {
+      formAppId = settings.appId;
+      selectedAppLabel = selected.label;
     }
   }
 
-  const sameApp = task?.targetKind === "application" && task.appId === settings.appId;
+  const sameApp = formAppId !== undefined && task?.targetKind === "application" && task.appId === formAppId;
   const stored = sameApp ? task.content : {};
   const parameters = extractDraftParameters(params.values);
-  const form = isApp && selected && !selected.disabled ? await readApplicationForm(settings.appId, {
+  const form = formAppId !== undefined ? await readApplicationForm(formAppId, {
     values: resetContent ? {} : {
-      ...(!task && settings.appId === "agents" && params.defaultAgentId ? { agentId: params.defaultAgentId } : {}),
+      ...(!task && formAppId === AGENT_APP_ID && params.defaultAgentId ? { agentId: params.defaultAgentId } : {}),
       ...stored, ...parameters,
     },
     changedField: changed != null && !changed.startsWith("/task/") ? formFieldKey(changed, "/") : null,
@@ -495,7 +554,7 @@ export async function presentTriggerForm(
   return {
     fields: [...settingsFields(settings.targetKind, options, task === undefined, targetKindLabels, frequencyValueSchema, frequencyHelp, translate), ...(form?.fields.map(typedField) ?? [])],
     sections: [
-      ...(form ? [{ key: "application", title: translate("platformSchedules.form.content", { app: selected!.label }),
+      ...(form ? [{ key: "application", title: translate("platformSchedules.form.content", { app: selectedAppLabel! }),
         ...(form.fields.length === 0 && { hint: translate("platformSchedules.form.noFields") }) }] : []),
       { key: "notifications", title: translate("platformSchedules.form.after") },
     ],

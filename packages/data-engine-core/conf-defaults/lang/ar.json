@@ -2228,6 +2228,10 @@
     "value": "الكل"
   },
   {
+    "key": "platformSchedules.targetKind.agent",
+    "value": "وكيل"
+  },
+  {
     "key": "platformSchedules.targetKind.application",
     "value": "تطبيق"
   },

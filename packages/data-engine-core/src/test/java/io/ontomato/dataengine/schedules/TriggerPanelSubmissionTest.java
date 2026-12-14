@@ -94,9 +94,54 @@ class TriggerPanelSubmissionTest {
     assertEquals("invalid_format", freqErrors.at("/0/code").asText());
     assertEquals("limit:1000", freqErrors.at("/0/message").asText());
 
+    var agentDraftErrors = TriggerPanelSubmission.draftErrors(object(),
+        object("task", object("title", "Daily agent briefing", "targetKind", "agent")), null, key -> key);
+    assertTrue(agentDraftErrors.isEmpty());
+
     var mailboxErrors = TriggerPanelSubmission.draftErrors(object(),
         object("task", object("targetKind", "agentMailbox")), "/task/targetKind", key -> key);
     assertEquals("/task/targetKind", mailboxErrors.at("/0/field").asText());
     assertEquals("invalid_option", mailboxErrors.at("/0/code").asText());
+  }
+
+  @Test
+  void agentTargetKindNormalizesToApplicationAgentsPathOnCreateAndPartialSave() {
+    var createInput = parse("""
+        {"values":{"agentId":"11111111-1111-4111-8111-111111111111","instruction":"Summarize pending alerts",
+          "task":{"title":"Daily alert summary","targetKind":"agent","timeZone":"UTC","enabled":true}}}
+        """);
+    when(tasks.form("agents", parse("""
+        {"values":{"agentId":"11111111-1111-4111-8111-111111111111","instruction":"Summarize pending alerts"},
+         "changedField":null,"taskId":null,"timeZone":"UTC"}
+        """), "zh-CN")).thenReturn(parse("""
+        {"values":{"agentId":"11111111-1111-4111-8111-111111111111","instruction":"Summarize pending alerts"},
+         "formRevision":"agents-v1","errors":[],"fields":[]}
+        """));
+    var created = TriggerPanelSubmission.prepare(tasks, object(), createInput, "zh-CN", key -> key);
+    assertTrue(created.enabled());
+    assertEquals(parse("""
+        {"kind":"application","id":"agents","formRevision":"agents-v1",
+         "values":{"agentId":"11111111-1111-4111-8111-111111111111","instruction":"Summarize pending alerts"}}
+        """), created.body().at("/content/activation"));
+
+    var existing = parse("""
+        {"id":"existing-agent-task","targetKind":"application","appId":"agents","title":"Daily alert summary",
+         "timeZone":"UTC","content":{"agentId":"11111111-1111-4111-8111-111111111111","instruction":"Old"}}
+        """);
+    var partialInput = parse("""
+        {"values":{"instruction":"Updated instruction"},"submittedFields":["/instruction"],"revision":3}
+        """);
+    when(tasks.form("agents", parse("""
+        {"values":{"agentId":"11111111-1111-4111-8111-111111111111","instruction":"Updated instruction"},
+         "changedField":null,"taskId":"existing-agent-task","timeZone":"UTC"}
+        """), "zh-CN")).thenReturn(parse("""
+        {"values":{"agentId":"11111111-1111-4111-8111-111111111111","instruction":"Updated instruction"},
+         "formRevision":"agents-v1","errors":[],"fields":[]}
+        """));
+    var updated = TriggerPanelSubmission.prepare(tasks, existing, partialInput, "zh-CN", key -> key);
+    assertEquals(parse("""
+        {"kind":"application","id":"agents","formRevision":"agents-v1",
+         "values":{"agentId":"11111111-1111-4111-8111-111111111111","instruction":"Updated instruction"}}
+        """), updated.body().at("/content/activation"));
   }
 }

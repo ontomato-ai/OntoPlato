@@ -2,6 +2,35 @@
 
 Every Trigger uses `title`, `content.source`, `content.activation`, and `frequency`. Event triggers require `source.kind="event"`, an event `ingress`, and `frequency.kind="event"`.
 
+## Scheduled Agent run (single path)
+
+To run an agent with instructions on a schedule, always use the `application` / `agents` path (exposed as target type `agent` in the Task Triggers panel form). Do not use `agentMailbox` for scheduled agent tasks:
+
+```json
+{
+  "title": "Daily 9am summary",
+  "description": "Run the chosen agent on a daily schedule.",
+  "executorId": "ops-admin",
+  "content": {
+    "source": { "kind": "schedule" },
+    "activation": {
+      "kind": "application",
+      "id": "agents",
+      "formRevision": "agents-v1",
+      "values": {
+        "agentId": "<agentUuid>",
+        "instruction": "Summarize today's pending work items and list recommended actions."
+      }
+    }
+  },
+  "frequency": { "kind": "daily", "time": "09:00" },
+  "timeZone": "Asia/Shanghai",
+  "notifyEmail": null
+}
+```
+
+`values.agentId` must be the UUID of an enabled agent the executor is permitted to use in the current domain. Each run produces a scheduled conversation linked from trigger run history.
+
 ## Scheduled Agent workflow
 
 ```json
@@ -122,7 +151,7 @@ Use `ingress.kind="platform"` with `domain.event` or `agent.signal`, then submit
 
 ## Manual Action and AgentMailbox
 
-Manual triggers use `source.kind="manual"`. Action activation uses `kind="action"` plus `parameters`; AgentMailbox uses `kind="agentMailbox"` plus `instruction`, `outputMode`, `timeoutMs`, `input`, `executeAs`, and `onBehalfOf`. Manual sources never fire on the clock.
+Manual triggers use `source.kind="manual"`. Action activation uses `kind="action"` plus `parameters`. `agentMailbox` is reserved for direct Praxis workflow-engine pull-task / event delivery via backend API (`instruction`, `outputMode`, `timeoutMs`, `input`, `executeAs`, `onBehalfOf`) and is not exposed in the Task Triggers panel form or filters; use the `application` / `agents` recipe above for scheduled agent runs. Manual sources never fire on the clock.
 
 ## Acceptance
 

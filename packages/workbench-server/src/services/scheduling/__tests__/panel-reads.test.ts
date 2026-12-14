@@ -52,7 +52,10 @@ async function prepareRegisteredTriggerRead(
 
 const rowFacts = (task: unknown) => ({ task, attention: { isRunning: false, needsIntervention: false, attentionGroup: "idle" } });
 const targetKindLabels = [
-  { key: "application", label: "Application" }, { key: "action", label: "Action" }, { key: "workflow", label: "Workflow" },
+  { key: "agent", label: "Agent" },
+  { key: "application", label: "Application" },
+  { key: "action", label: "Action" },
+  { key: "workflow", label: "Workflow" },
 ];
 
 const formFacts = { targetKindLabels, frequencyValueSchema: { anyOf: [] }, draftErrors: [] };

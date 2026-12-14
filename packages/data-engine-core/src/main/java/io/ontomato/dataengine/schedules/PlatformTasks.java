@@ -43,6 +43,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 public class PlatformTasks {
   public static final String CHANGE = "trigger.lifecycle.change";
+  static final String AGENT_TARGET_KIND = "agent";
+  static final String AGENT_APP_ID = "agents";
 
   @org.springframework.stereotype.Component
   static final class Operations implements ManagementOperations.Contributor {
@@ -250,8 +252,15 @@ public class PlatformTasks {
     return panelRows(subject, tasks);
   }
 
+  static String panelTargetKind(TaskDefinition task) {
+    return task.application() && AGENT_APP_ID.equals(task.appId()) ? AGENT_TARGET_KIND : task.targetKind();
+  }
+
   private static boolean matchesScope(TaskDefinition task, String scope) {
-    return scope == null || scope.isEmpty() || scope.equals(task.targetKind()) || scope.equals(task.appId());
+    if (scope == null || scope.isEmpty()) return true;
+    if (AGENT_TARGET_KIND.equals(scope)) return AGENT_TARGET_KIND.equals(panelTargetKind(task));
+    if ("application".equals(scope)) return "application".equals(panelTargetKind(task));
+    return scope.equals(task.targetKind()) || scope.equals(task.appId());
   }
 
   private static boolean matchesWorkspace(Trigger task, String workspace, String selectedTask, String agentId) {
@@ -289,7 +298,7 @@ public class PlatformTasks {
             "count", groups.getOrDefault(key, 0L)));
       return result;
     }
-    var groups = tasks.stream().filter(task -> runs.containsKey(task.id())).map(task -> task.definition().targetKind())
+    var groups = tasks.stream().filter(task -> runs.containsKey(task.id())).map(task -> panelTargetKind(task.definition()))
         .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
     result.add(object("key", "", "label", label.apply("platformSchedules.panelFields.allApplications"),
         "count", runs.size()));
@@ -299,10 +308,11 @@ public class PlatformTasks {
   }
 
   static List<TargetKindLabel> targetKindLabels(Function<String, String> label) {
-    return List.of(new TargetKindLabel("application", label.apply("platformSchedules.targetKind.application")),
+    return List.of(
+        new TargetKindLabel(AGENT_TARGET_KIND, label.apply("platformSchedules.targetKind.agent")),
+        new TargetKindLabel("application", label.apply("platformSchedules.targetKind.application")),
         new TargetKindLabel("action", label.apply("Trigger.effect.action")),
-        new TargetKindLabel("workflow", label.apply("platformSchedules.targetKind.workflow")),
-        new TargetKindLabel("agentMailbox", "Agent"));
+        new TargetKindLabel("workflow", label.apply("platformSchedules.targetKind.workflow")));
   }
 
   private List<Trigger> readable(SubjectContext subject, String app, String kind, String status) {

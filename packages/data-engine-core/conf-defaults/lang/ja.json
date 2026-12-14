@@ -2228,6 +2228,10 @@
     "value": "すべて"
   },
   {
+    "key": "platformSchedules.targetKind.agent",
+    "value": "エージェント"
+  },
+  {
     "key": "platformSchedules.targetKind.application",
     "value": "アプリケーション"
   },

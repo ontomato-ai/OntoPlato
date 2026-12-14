@@ -79,6 +79,30 @@ class TriggerPanelOperationsTest {
   }
 
   @Test
+  void draftCreationWithAgentTargetKindWritesCanonicalApplicationAgentsActivation() throws Exception {
+    when(tasks.form(eq("agents"), any(), eq("zh-CN"))).thenReturn(parse("""
+        {"values":{"agentId":"11111111-1111-4111-8111-111111111111","instruction":"检查异常指标"},
+         "formRevision":"agents-v1","errors":[],"fields":[]}
+        """));
+    when(tasks.create(eq(INTENT), any(), eq("zh-CN"), eq(true))).thenAnswer(invocation -> {
+      JsonNode body = invocation.getArgument(1);
+      assertEquals(parse("""
+          {"kind":"application","id":"agents","formRevision":"agents-v1",
+           "values":{"agentId":"11111111-1111-4111-8111-111111111111","instruction":"检查异常指标"}}
+          """), body.at("/content/activation"));
+      return new PlatformTasks.Created(object("id", INTENT.toString()), true);
+    });
+    var input = parse("""
+        {"values":{"agentId":"11111111-1111-4111-8111-111111111111","instruction":"检查异常指标",
+          "task":{"title":"每日指标巡检","targetKind":"agent","timeZone":"UTC","enabled":true}},
+         "submittedFields":[]}
+        """);
+    http.perform(panel("create", object("kind", "draft", "id", "client-draft"), input)
+            .header("Idempotency-Key", INTENT).locale(Locale.SIMPLIFIED_CHINESE))
+        .andExpect(status().isCreated()).andExpect(jsonPath("$.data.id").value(INTENT.toString()));
+  }
+
+  @Test
   void manualUsesCallerPreviewAndLocalizesTheReturnedWorkflowOutcome() throws Exception {
     when(tasks.manual(ID, INTENT, "zh-TW", true)).thenThrow(
         new ScheduleException(422, PreviewExecution.WRITE_CODE, PreviewExecution.WRITE_MESSAGE));

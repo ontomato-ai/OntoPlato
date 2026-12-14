@@ -2228,6 +2228,10 @@
     "value": "全部"
   },
   {
+    "key": "platformSchedules.targetKind.agent",
+    "value": "智慧體"
+  },
+  {
     "key": "platformSchedules.targetKind.application",
     "value": "應用"
   },

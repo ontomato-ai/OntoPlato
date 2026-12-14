@@ -143,10 +143,57 @@ class TriggerPanelReadsTest {
         .add(object("key", "running", "label", "platformSchedules.attention.running", "count", 0L)),
         counts.read(subject, Map.of("by", "attention")));
     var kinds = (JsonNode) counts.read(subject, Map.of());
+    assertEquals(5, kinds.size());
+    assertEquals("", kinds.at("/0/key").asText());
     assertEquals(2, kinds.at("/0/count").asInt());
+    assertEquals("agent", kinds.at("/1/key").asText());
+    assertEquals("platformSchedules.targetKind.agent", kinds.at("/1/label").asText());
     assertEquals(1, kinds.at("/1/count").asInt());
+    assertEquals("application", kinds.at("/2/key").asText());
     assertEquals(0, kinds.at("/2/count").asInt());
-    assertEquals(1, kinds.at("/3/count").asInt());
+    assertEquals("action", kinds.at("/3/key").asText());
+    assertEquals(0, kinds.at("/3/count").asInt());
+    assertEquals("workflow", kinds.at("/4/key").asText());
+    assertEquals(1, kinds.at("/4/count").asInt());
+    for (var entry : kinds) {
+      assertNotEquals("agentMailbox", entry.path("key").asText());
+    }
+    var byAgentScope = JSON.valueToTree(catalogue.read(subject, Map.of("scope", "agent")));
+    assertEquals(1, byAgentScope.size());
+    assertEquals("recent", byAgentScope.at("/0/task/id").asText());
+    var byApplicationScope = JSON.valueToTree(catalogue.read(subject, Map.of("scope", "application")));
+    assertEquals(0, byApplicationScope.size());
+  }
+
+  @Test
+  void targetKindLabelsAreLocalizedAcrossAllEightLanguagePacksWithoutAgentMailbox() throws Exception {
+    var expectedAgent = Map.of(
+        "en", "Agent",
+        "zh-CN", "智能体",
+        "zh-TW", "智慧體",
+        "ja", "エージェント",
+        "ar", "وكيل",
+        "fr", "Agent",
+        "de", "Agent",
+        "it", "Agente");
+    for (var locale : expectedAgent.keySet()) {
+      var entries = com.alibaba.fastjson2.JSON.parseArray(
+          java.nio.file.Files.readString(java.nio.file.Path.of("conf-defaults/lang/" + locale + ".json")));
+      var pack = new java.util.HashMap<String, String>();
+      for (var item : entries) {
+        var entry = (com.alibaba.fastjson2.JSONObject) item;
+        pack.put(entry.getString("key"), entry.getString("value"));
+      }
+      var labels = PlatformTasks.targetKindLabels(key -> {
+        var value = pack.get(key);
+        assertNotNull(value, locale + " missing key " + key);
+        assertFalse(value.isBlank(), locale + " blank key " + key);
+        return value;
+      });
+      assertEquals(List.of("agent", "application", "action", "workflow"),
+          labels.stream().map(PlatformTasks.TargetKindLabel::key).toList(), locale);
+      assertEquals(expectedAgent.get(locale), labels.get(0).label(), locale);
+    }
   }
 
   @Test

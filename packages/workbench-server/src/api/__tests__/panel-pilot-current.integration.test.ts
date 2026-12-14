@@ -175,7 +175,10 @@ const pilotOwnerRead: PanelFixtureRead = async (call, owner, viewer) => {
     });
     const formFacts = {
       targetKindLabels: [
-        { key: "application", label: "应用" }, { key: "action", label: "动作" }, { key: "workflow", label: "流程" },
+        { key: "agent", label: "智能体" },
+        { key: "application", label: "应用" },
+        { key: "action", label: "动作" },
+        { key: "workflow", label: "流程" },
       ],
       frequencyValueSchema: { anyOf: [] }, draftErrors: [],
     };
@@ -1003,16 +1006,19 @@ it("reads back stable member keys and named data, and leaves the record intact a
     status: "ready", value: { revision: task.revision, values: { task: { title: task.title, frequency: task.frequency } } },
   });
   expect(await (await read("create", "createForm", {})).json()).toMatchObject({
-    status: "ready", value: { values: { task: { appId: "", timeZone: task.timeZone } } },
+    status: "ready", value: { values: { task: { targetKind: "agent", appId: task.appId, timeZone: task.timeZone } } },
   });
   expect(await (await read("create", "createForm", { defaultAppId: task.appId })).json()).toMatchObject({
     status: "ready", value: {
-      values: { task: { appId: task.appId } },
-      fields: expect.arrayContaining([expect.objectContaining({
-        path: "/task/appId", readOnly: false, control: {
-          kind: "select", options: expect.arrayContaining([expect.objectContaining({ value: task.appId, label: "应用名称" })]),
-        },
-      })]),
+      values: { task: { targetKind: "agent", appId: task.appId } },
+      fields: expect.arrayContaining([
+        expect.objectContaining({
+          path: "/task/targetKind", readOnly: false, control: {
+            kind: "select", options: expect.arrayContaining([expect.objectContaining({ value: "agent", label: "智能体" })]),
+          },
+        }),
+        expect.objectContaining({ path: "/agentId", readOnly: false }),
+      ]),
     },
   });
   expect(await (await read("history", "runs", { task: taskRef })).json()).toEqual({

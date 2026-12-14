@@ -2228,6 +2228,10 @@
     "value": "Toutes"
   },
   {
+    "key": "platformSchedules.targetKind.agent",
+    "value": "Agent"
+  },
+  {
     "key": "platformSchedules.targetKind.application",
     "value": "Application"
   },

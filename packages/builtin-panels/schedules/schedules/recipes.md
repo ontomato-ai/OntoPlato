@@ -1,14 +1,14 @@
 # 任务触发
 
-这一页是平台侧栏（`/schedules`）与本体管理器能力层（`/ontology/assets/triggers`）共用的「任务触发」面板，列出当前读者在域内有权查看的任务触发（`platform:Trigger`），覆盖应用（含智能体、质量诊断、知识治理等应用能力）、动作与流程三类目标（`targetKind`：`application` / `action` / `workflow`）。
+这一页是平台侧栏（`/schedules`）与本体管理器能力层（`/ontology/assets/triggers`）共用的「任务触发」面板，列出当前读者在域内有权查看的任务触发（`platform:Trigger`），覆盖智能体、应用（如质量诊断等其他应用能力）、动作与流程四类目标（面板目标类型：`agent` / `application` / `action` / `workflow`；其中「智能体」背后走唯一的应用能力路径 `application` / `agents`，不再使用 `agentMailbox`）。
 
 当前维护页是严格只读的：不显示新建、编辑、发布、启停、立即运行或删除入口，也不把写操作作为页面动作推荐。嵌入式 Agent 工作区的 `workspace=agent` 表单流程不属于维护页，仍保留原能力。
 
 ## 页面上有什么
 
-- `appFilter.counts`：按目标类型分组的数量（`platform:Trigger.counts`，`by: "targetKind"`：全部、应用、动作、流程）。
-- `tasks.rows`：可读的任务触发卡片列表（`platform:Trigger.catalogue`）。每行 `fields` 包含 `targetKind`（`application` / `action` / `workflow`）、`targetId`、`targetName`、`status`（`PENDING_REVIEW` / `PUBLISHED` / `UNUSED`）、`definitionStatus`、`version`（发布版本）、`reviewedBy`（审阅人）、`executorId`（到点执行人原始 ID）、`executorName`（到点执行人展示名）、`coauthorIds`（共同作者）、`settings`、`state`、`stateLabel`、`pauseReason`、`pauseCode`、`nextRun`、`lastRun`（本地化上次运行状态）、`lastRunStatus`（上次运行原始状态码）、`frequency`、`timeZone`、`notifyEmail`、`lastRunAt`、`lastRunSummary` 与 `latestResultPath`。有最近结果时，`latestResultLink` 是 `{ kind: "json", value: <resultLink> }` 形式的结构化结果链接；`resultLink.object` 存在时为 `{ className, primaryKey }` 对象引用。
-- 状态 `app`：按目标类型（`application` / `action` / `workflow`）或应用 ID 筛选，空为全部。
+- `appFilter.counts`：按目标类型分组的数量（`platform:Trigger.counts`，`by: "targetKind"`：全部、智能体、应用、动作、流程；不含 `agentMailbox`）。
+- `tasks.rows`：可读的任务触发卡片列表（`platform:Trigger.catalogue`）。每行 `fields` 包含 `targetKind`（底层存储值 `application` / `action` / `workflow`，其中定时智能体任务对应 `targetKind: "application"` 且 `application: "agents"`）、`targetId`、`targetName`、`status`（`PENDING_REVIEW` / `PUBLISHED` / `UNUSED`）、`definitionStatus`、`version`（发布版本）、`reviewedBy`（审阅人）、`executorId`（到点执行人原始 ID）、`executorName`（到点执行人展示名）、`coauthorIds`（共同作者）、`settings`、`state`、`stateLabel`、`pauseReason`、`pauseCode`、`nextRun`、`lastRun`（本地化上次运行状态）、`lastRunStatus`（上次运行原始状态码）、`frequency`、`timeZone`、`notifyEmail`、`lastRunAt`、`lastRunSummary` 与 `latestResultPath`。有最近结果时，`latestResultLink` 是 `{ kind: "json", value: <resultLink> }` 形式的结构化结果链接；`resultLink.object` 存在时为 `{ className, primaryKey }` 对象引用。
+- 状态 `app`：按目标类型（`agent` / `application` / `action` / `workflow`）或应用 ID（如 `agents` / `operations`）筛选，空为全部。
 - 状态 `status`：按定义状态（`PENDING_REVIEW` / `PUBLISHED` / `UNUSED`）筛选，空为全部。
 - 状态 `search`：按标题、目标名称、配置摘要或频率搜索。
 - 外部状态 `chatPath`：宿主可选配置的会话打开地址，默认空。结果链接结构化标出 `object: { className: "platform:AgentSession", primaryKey }` 且该值非空时，面板用 `<chatPath>?sessionId=<primaryKey>` 打开；未配置或结果对象不是会话时，仍打开提供方自己的 `resultLink.path`。
@@ -28,9 +28,11 @@
 
 以下流程只适用于嵌入式 Agent 工作区，不适用于 `/schedules` 或 `/ontology/assets/triggers` 维护页。
 
-**编辑**：用 `present` 设置 `selectedTask` 为 `{ className: "platform:Trigger", primaryKey: "<任务触发ID>" }` 且 `compose: "edit"` 打开表单。读 `editForm.form` 确认字段，再用 `fill_form({ member: "editForm", values })` 填写。`task` 下是标题、说明、目标类别（`targetKind`）、目标（`appId` 或 `targetId`）、原生目标参数（`capabilityContent`）、到点执行人（`executorId`）、共同作者（`coauthorIds`）、频率、时区和通知邮箱；应用能力自己的参数在根上。
+**编辑**：用 `present` 设置 `selectedTask` 为 `{ className: "platform:Trigger", primaryKey: "<任务触发ID>" }` 且 `compose: "edit"` 打开表单。读 `editForm.form` 确认字段，再用 `fill_form({ member: "editForm", values })` 填写。`task` 下是标题、说明、目标类别（`targetKind`：`agent` / `application` / `action` / `workflow`）、目标（`application` 填 `appId`，`action`/`workflow` 填 `targetId`，`agent` 无需填 `appId` 或 `targetId`）、原生目标参数（`capabilityContent`）、到点执行人（`executorId`）、共同作者（`coauthorIds`）、频率、时区和通知邮箱；智能体与应用能力自己的参数在根上（定时智能体为根上的 `agentId` 与 `instruction`）。
 
-**新建**：用 `present` 设置 `selectedTask: null` 与 `compose: "new"` 打开新建表单。读 `newForm.createForm`，用 `fill_form({ member: "newForm", values })` 填写。先定 `task.targetKind` 与 `task.appId` / `task.targetId`（改动带 `refreshOnChange` 的选项后按更新后的表单填）。`task.enabled` 为 `true` 时直接发布并启用（需有相应发布资格），为 `false` 时保存为待审核（`PENDING_REVIEW`）。
+**新建**：用 `present` 设置 `selectedTask: null` 与 `compose: "new"` 打开新建表单。读 `newForm.createForm`，用 `fill_form({ member: "newForm", values })` 填写：
+- **让智能体按时执行指令（唯一写法）**：`task.targetKind` 选 `"agent"`（新建表单默认即为 `"agent"`，无需填写 `task.appId` 或 `task.targetId`，切勿填写 `agentMailbox`），从表单 `agentId` 字段的候选项中选目标智能体 ID 填到根上的 `agentId`，指令填到根上的 `instruction`，再填 `task.title`、`task.frequency` 与 `task.enabled`；后台统一落到唯一可用路径 `application / agents`。
+- **其他目标**：先定 `task.targetKind`（`"application"` / `"action"` / `"workflow"`）与对应 `task.appId` / `task.targetId`（改动带 `refreshOnChange` 的选项后按更新后的表单填）。`task.enabled` 为 `true` 时直接发布并启用（需有相应发布资格），为 `false` 时保存为待审核（`PENDING_REVIEW`）。
 
 频率五种写法：`{"kind":"interval","every":2,"unit":"hour"}`（unit 为 minute/hour/day）、`{"kind":"daily","time":"09:00"}`、`{"kind":"weekly","weekday":1,"time":"09:00"}`（1=周一…7=周日）、`{"kind":"monthly","day":1,"time":"09:00"}`、`{"kind":"cron","expression":"0 30 2 * * *"}`（六段，秒在最前）。时区用 IANA 名称，如 `Asia/Shanghai`。
 

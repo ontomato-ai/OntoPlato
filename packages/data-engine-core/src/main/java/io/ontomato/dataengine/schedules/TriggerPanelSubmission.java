@@ -17,7 +17,9 @@ import java.util.function.Function;
 record TriggerPanelSubmission(ObjectNode body, boolean enabled) {
   private static final Set<String> SETTINGS = Set.of("title", "description", "targetKind", "appId", "targetId",
       "executorId", "coauthorIds", "frequency", "timeZone", "notifyEmail", "enabled", "capabilityContent");
-  private static final Set<String> TARGETS = Set.of("application", "action", "workflow");
+  private static final String AGENT_TARGET_KIND = PlatformTasks.AGENT_TARGET_KIND;
+  private static final String AGENT_APP_ID = PlatformTasks.AGENT_APP_ID;
+  private static final Set<String> TARGETS = Set.of(AGENT_TARGET_KIND, "application", "action", "workflow");
   private static final Set<String> CAPABILITY = Set.of("parameters", "runStartParameters", "inputs", "requester", "goalText");
   private static final String EMAIL_PATTERN =
       "(?i)^(?!\\.)(?!.*\\.\\.)([a-z0-9_'+\\-.]*)[a-z0-9_+-]@([a-z0-9][a-z0-9-]*\\.)+[a-z]{2,}$";
@@ -40,8 +42,8 @@ record TriggerPanelSubmission(ObjectNode body, boolean enabled) {
     validateDraft(settings, values, fields);
     if (!fields.errors.isEmpty() || changedField != null) return fields.errors;
     var supplied = (ObjectNode) settings;
-    var kind = supplied.path("targetKind").asText(existing.path("targetKind").asText("application"));
-    validateBusinessFields(existing, supplied, kind, fields);
+    var panelKind = supplied.path("targetKind").asText(existingPanelTargetKind(existing));
+    validateBusinessFields(existing, supplied, panelKind, fields);
     return fields.errors;
   }
 
@@ -57,15 +59,15 @@ record TriggerPanelSubmission(ObjectNode body, boolean enabled) {
     fields.requireValid();
 
     var supplied = (ObjectNode) settings;
-    var kind = supplied.path("targetKind").asText(existing.path("targetKind").asText("application"));
-    if (!TARGETS.contains(kind)) {
+    var panelKind = supplied.path("targetKind").asText(existingPanelTargetKind(existing));
+    if (!TARGETS.contains(panelKind)) {
       fields.add("/task/targetKind", "invalid_option", "invalidOption");
       fields.requireValid();
     }
+    var kind = canonicalTargetKind(panelKind);
     var application = "application".equals(kind);
     var sameKind = kind.equals(existing.path("targetKind").asText());
-    var idName = application ? "appId" : "targetId";
-    var id = supplied.path(idName).asText(sameKind ? existing.path(idName).asText("") : "");
+    var id = targetIdValue(existing, supplied, panelKind, sameKind);
     var storedContent = existing.path("content");
     var timeZone = supplied.path("timeZone");
     if (timeZone.isMissingNode()) timeZone = existing.path("timeZone");
@@ -111,7 +113,7 @@ record TriggerPanelSubmission(ObjectNode body, boolean enabled) {
       }
     }
 
-    var validated = validateBusinessFields(existing, supplied, kind, fields);
+    var validated = validateBusinessFields(existing, supplied, panelKind, fields);
     fields.requireValid();
 
     var body = object("title", validated.title(),
@@ -127,11 +129,28 @@ record TriggerPanelSubmission(ObjectNode body, boolean enabled) {
 
   private record ValidatedFields(String title, String address) {}
 
-  private static ValidatedFields validateBusinessFields(JsonNode existing, ObjectNode supplied, String kind, Fields fields) {
+  private static String existingPanelTargetKind(JsonNode existing) {
+    var kind = existing.path("targetKind").asText("");
+    if ("application".equals(kind) && AGENT_APP_ID.equals(existing.path("appId").asText())) return AGENT_TARGET_KIND;
+    return kind.isEmpty() ? "application" : kind;
+  }
+
+  private static String canonicalTargetKind(String panelKind) {
+    return AGENT_TARGET_KIND.equals(panelKind) ? "application" : panelKind;
+  }
+
+  private static String targetIdValue(JsonNode existing, ObjectNode supplied, String panelKind, boolean sameKind) {
+    if (AGENT_TARGET_KIND.equals(panelKind)) return AGENT_APP_ID;
+    var idName = "application".equals(panelKind) ? "appId" : "targetId";
+    return supplied.path(idName).asText(sameKind ? existing.path(idName).asText("") : "");
+  }
+
+  private static ValidatedFields validateBusinessFields(JsonNode existing, ObjectNode supplied, String panelKind, Fields fields) {
+    var kind = canonicalTargetKind(panelKind);
     var application = "application".equals(kind);
     var sameKind = kind.equals(existing.path("targetKind").asText());
     var idName = application ? "appId" : "targetId";
-    var id = supplied.path(idName).asText(sameKind ? existing.path(idName).asText("") : "");
+    var id = targetIdValue(existing, supplied, panelKind, sameKind);
     var title = supplied.path("title").asText(existing.path("title").asText("")).strip();
     var limit = application ? 200 : 255;
     if (title.isEmpty()) fields.add("/task/title", "required", "required");
