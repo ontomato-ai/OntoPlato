@@ -201,6 +201,7 @@ public enum DomainDataTable {
             "sys_identity_plugin_sync_run",
             "platform_deployment_identity",
             "data_engine_migration",
+            "builtin_entry_dependency_baseline",
             "session_registry",
             "check_v2",
             "executed_query_lineage",

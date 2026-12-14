@@ -76,6 +76,16 @@ public class GovernedEntryDependencies {
         return compileEntries(domainId, registeredRoots(domainId, entryKeys));
     }
 
+    /** Compiles the domain-independent built-in dependencies of every registered built-in application entry. */
+    @Transactional(readOnly = true)
+    public List<Entry> readBuiltinEntries() {
+        var roots = ApplicationEntryEvents.rootsInDomain(applications, null, null);
+        return roots.entrySet().stream()
+                .map(entry -> new Entry(entry.getKey(), entry.getValue(),
+                        compile(entry.getValue(), this::builtinDefinition)))
+                .toList();
+    }
+
     @Transactional(readOnly = true)
     public List<Entry> readCandidates(String domainId, List<InitialEntryRoot> candidates) {
         var roots = new LinkedHashMap<String, Roots>();
@@ -134,11 +144,16 @@ public class GovernedEntryDependencies {
 
     private JsonNode definition(String domainId, Target target) {
         if (BuiltinProductIds.isReserved(target.id())) {
-            var item = builtins.get(target.kind(), target.id());
-            return item == null ? null : item.definition();
+            return builtinDefinition(target);
         }
         var row = store.find(new Key(domainId, target.kind(), target.id()), true, false);
         return row == null ? null : row.definition();
+    }
+
+    private JsonNode builtinDefinition(Target target) {
+        if (!BuiltinProductIds.isReserved(target.id())) return null;
+        var item = builtins.get(target.kind(), target.id());
+        return item == null ? null : item.definition();
     }
 
     private List<Dependency> compile(Roots roots, Function<Target, JsonNode> definitions) {

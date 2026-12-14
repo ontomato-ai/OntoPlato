@@ -6,7 +6,6 @@ import io.ontomato.dataengine.dao.sys.SysRolePostRltDao;
 import io.ontomato.dataengine.migration.DataEngineMigration;
 import io.ontomato.dataengine.productstorage.GovernedEntryDependencies;
 import io.ontomato.dataengine.service.authorization.ApplicationEntryPolicies;
-import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
 import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
@@ -208,8 +207,7 @@ public class P9AuthorizationModelMigration implements DataEngineMigration {
             var required = dependencies.readRegistered(key.domain(), grant.getValue()).stream()
                     .map(entry -> new GovernedEntryDependencies.Entry(entry.entryKey(), entry.roots(),
                             entry.dependencies().stream().filter(dependency -> dependency.missingTarget()
-                                    || dependency.presetKind() != null || AuthorizationPolicies.builtinProduct(
-                                            Kind.valueOf(dependency.objectType()), dependency.objectKey())).toList()))
+                                    || ApplicationEntryPolicies.isBuiltinDependency(dependency)).toList()))
                     .toList();
             missing.addAll(entries.grantEntryDependencies(key.domain(), key.policy(), required));
         }

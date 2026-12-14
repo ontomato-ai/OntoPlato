@@ -5,9 +5,11 @@ import com.fasterxml.jackson.core.StreamReadFeature;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectReader;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import io.ontomato.dataengine.service.authorization.ApplicationEntryPolicies;
 import java.io.IOException;
 import java.util.ArrayList;
 import org.springframework.beans.factory.InitializingBean;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.DependsOn;
@@ -77,7 +79,18 @@ public class ApplicationCatalogUpgrade implements InitializingBean {
             .build().readerFor(ApplicationCatalog.Builtin.class);
 
         private final ApplicationCatalog catalog;
-        public Builtins(ApplicationCatalog catalog) { this.catalog = catalog; }
+        private final ApplicationEntryPolicies entryPolicies;
+
+        @Autowired
+        public Builtins(ApplicationCatalog catalog, ApplicationEntryPolicies entryPolicies) {
+            this.catalog = catalog;
+            this.entryPolicies = entryPolicies;
+        }
+
+        public Builtins(ApplicationCatalog catalog) {
+            this(catalog, null);
+        }
+
         @Override
         public void run(ApplicationArguments args) throws IOException {
             reconcile();
@@ -88,6 +101,9 @@ public class ApplicationCatalogUpgrade implements InitializingBean {
             for (var resource : new PathMatchingResourcePatternResolver().getResources("classpath*:applications/*.json"))
                 declarations.add(readDeclaration(resource));
             catalog.reconcileBuiltins("data-engine", declarations);
+            if (entryPolicies != null) {
+                entryPolicies.reconcileBuiltinEntryDependencies();
+            }
         }
 
         static ApplicationCatalog.Builtin readDeclaration(Resource resource) throws IOException {
