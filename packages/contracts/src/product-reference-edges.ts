@@ -86,6 +86,12 @@ export const builtinProductCatalogItemSchema = z.discriminatedUnion("kind", [
     references: z.array(productReferenceEdgeSchema),
     definition: builtinProductProjectionInputSchema,
   }).strict(),
+  z.object({
+    kind: z.literal("COMPONENT"),
+    id: z.string().min(1),
+    name: z.string(),
+    references: z.array(productReferenceEdgeSchema),
+  }).strict(),
 ]);
 
 export type BuiltinProductCatalogItem = z.infer<typeof builtinProductCatalogItemSchema>;

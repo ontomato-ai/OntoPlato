@@ -40,7 +40,9 @@ class GovernedProductStorageServiceTest {
     private final AuditLogDao audit = mock(AuditLogDao.class);
     private final BuiltinProductCatalog builtins = new BuiltinProductCatalog(new BuiltinProductCatalog.Catalog(2, List.of(
             new BuiltinProductCatalog.Item(Kind.PANEL, "builtin-product-example", "Fixed", true,
-                    List.of(new Reference(TargetKind.OBJECT_TYPE, "Example", "panel.object-detail-class")), null))));
+                    List.of(new Reference(TargetKind.OBJECT_TYPE, "Example", "panel.object-detail-class")), null),
+            new BuiltinProductCatalog.Item(Kind.COMPONENT, "@ontomato/sdk:AgentChat", "AgentChat", null,
+                    List.of(), null))));
     private final GovernedProductStorageService storage = new GovernedProductStorageService(store,
             new TransactionTemplate(manager), builtins, authorization, policies, apps, audit);
     private final SubjectContext subject = new SubjectContext(new VerifiedIdentity(DOMAIN, "editor",
@@ -199,6 +201,8 @@ class GovernedProductStorageServiceTest {
         when(store.exists(key(Kind.COMPONENT, "custom"))).thenReturn(true);
         assertTrue(storage.registered(DOMAIN, Kind.PANEL, "builtin-product-example"));
         assertFalse(storage.registered(DOMAIN, Kind.PROJECTION, "builtin-product-example"));
+        assertTrue(storage.registered(DOMAIN, Kind.COMPONENT, "@ontomato/sdk:AgentChat"));
+        assertFalse(storage.registered(DOMAIN, Kind.COMPONENT, "@ontomato/sdk:Unknown"));
         assertTrue(storage.registered(DOMAIN, Kind.COMPONENT, "custom"));
         assertFalse(storage.registered("another", Kind.COMPONENT, "custom"));
     }

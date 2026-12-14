@@ -2,6 +2,7 @@ package io.ontomato.dataengine.service.sys.panel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -72,6 +73,12 @@ class DomainMemberDisplayNameTest {
         reservedPolicy.setPostName("域成员默认对象策略");
         reservedPolicy.setPostType(PolicyTypes.OBJECT);
 
+        SysPostInfo reservedMgmtPolicy = new SysPostInfo();
+        reservedMgmtPolicy.setId("p-default-mgmt");
+        reservedMgmtPolicy.setDomainId(domainId);
+        reservedMgmtPolicy.setPostName(DomainMemberPolicy.MANAGEMENT_POLICY_NAME);
+        reservedMgmtPolicy.setPostType(PolicyTypes.MANAGEMENT);
+
         SysPostInfo regularPolicy = new SysPostInfo();
         regularPolicy.setId("p-editors");
         regularPolicy.setDomainId(domainId);
@@ -80,8 +87,8 @@ class DomainMemberDisplayNameTest {
 
         PostSvc postSvc = mock(PostSvc.class);
         Page<SysPostInfo> postPage = new Page<>();
-        postPage.setData(List.of(reservedPolicy, regularPolicy));
-        postPage.setTotalRows(2);
+        postPage.setData(List.of(reservedPolicy, reservedMgmtPolicy, regularPolicy));
+        postPage.setTotalRows(3);
         when(postSvc.getPostPage(1, 20, null, domainId)).thenReturn(postPage);
         SysRolePostRltDao rolePostDao = mock(SysRolePostRltDao.class);
         when(rolePostDao.queryList(any())).thenReturn(List.of());
@@ -314,12 +321,12 @@ class DomainMemberDisplayNameTest {
                 CREATE TABLE object_policy_grant (
                     domain_id text, policy_id text, target_kind text, target_key text, verb text, scope jsonb)
                 """);
-        jdbc.update("INSERT INTO sys_post VALUES ('p-default', ?, ?, '域成员默认对象策略'), ('p-editors', ?, ?, 'Editors')",
-                domainId, PolicyTypes.OBJECT, domainId, PolicyTypes.OBJECT);
+        jdbc.update("INSERT INTO sys_post VALUES ('p-default', ?, ?, '域成员默认对象策略'), ('p-default-mgmt', ?, ?, ?), ('p-editors', ?, ?, 'Editors')",
+                domainId, PolicyTypes.OBJECT, domainId, PolicyTypes.MANAGEMENT, DomainMemberPolicy.MANAGEMENT_POLICY_NAME, domainId, PolicyTypes.OBJECT);
         jdbc.update("INSERT INTO sys_role VALUES ('r-member', ?, 'domain_member', ?), ('r-analyst', ?, 'Analyst', 0)",
                 domainId, DomainMemberPolicy.ROLE_TYPE, domainId);
-        jdbc.update("INSERT INTO sys_role_post_rlt VALUES ('r-member', 'p-default', ?), ('r-analyst', 'p-editors', ?)",
-                PolicyTypes.OBJECT, PolicyTypes.OBJECT);
+        jdbc.update("INSERT INTO sys_role_post_rlt VALUES ('r-member', 'p-default', ?), ('r-member', 'p-default-mgmt', ?), ('r-analyst', 'p-editors', ?)",
+                PolicyTypes.OBJECT, PolicyTypes.MANAGEMENT, PolicyTypes.OBJECT);
         return jdbc;
     }
 
@@ -338,9 +345,13 @@ class DomainMemberDisplayNameTest {
 
         JSONArray policyRows = policyPanel.query(domainId, null, 1, 20, copy).getJSONArray("rows");
         JSONObject reservedPolicyRow = findRow(policyRows, "p-default");
+        JSONObject reservedMgmtRow = findRow(policyRows, "p-default-mgmt");
         JSONObject regularPolicyRow = findRow(policyRows, "p-editors");
         assertEquals(expectedReservedName, reservedPolicyRow.getString("label"));
         assertEquals(expectedReservedName, reservedPolicyRow.getJSONObject("fields").getString("postName"));
+        assertEquals(expectedReservedName, reservedMgmtRow.getString("label"));
+        assertEquals(expectedReservedName, reservedMgmtRow.getJSONObject("fields").getString("postName"));
+        assertTrue(reservedMgmtRow.getJSONObject("fields").getBooleanValue("isDomainMemberDefault"));
         assertEquals("Editors", regularPolicyRow.getString("label"));
 
         JSONArray roleRows = rolePanel.query(domainId, null, 1, 20, copy).getJSONArray("rows");

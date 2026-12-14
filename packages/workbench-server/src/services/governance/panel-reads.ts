@@ -73,17 +73,18 @@ export async function presentPolicyForm(payload: unknown, domainId: string, loca
           field: "",
           levels: [],
         };
+        const restriction = object.missingTarget
+          ? tForLocale(locale, "panels.favorite.objectUnavailable") : object.restriction;
         return {
           ...(missing || row),
           requiredVerb: object.verb,
           grantedTier: object.grantedTier,
           grantable: object.grantable,
           gap: !object.alreadyGranted,
-          restriction: object.missingTarget
-            ? tForLocale(locale, "panels.favorite.objectUnavailable") : object.restriction,
-          existingScopes: object.existingScopes,
-          targetClass: object.targetClass,
-          targetKeyField: object.targetKeyField,
+          ...(restriction !== undefined && { restriction }),
+          ...(object.existingScopes !== undefined && { existingScopes: object.existingScopes }),
+          ...(object.targetClass !== undefined && { targetClass: object.targetClass }),
+          ...(object.targetKeyField !== undefined && { targetKeyField: object.targetKeyField }),
         };
       }),
 

@@ -183,6 +183,11 @@ public class DomainMemberPolicy {
         return policies.getFirst();
     }
 
+    public Set<String> reservedPolicyIds(String domainId) {
+        return new HashSet<>(jdbc.queryForList("SELECT rp.post_id " + RESERVED_POLICY_LINKS,
+                String.class, domainId, ROLE_TYPE));
+    }
+
     public Set<String> reservedPolicyIds(String domainId, Collection<String> ids) {
         if (ids.isEmpty()) return Set.of();
         var params = new ArrayList<Object>(ids.size() + 2);

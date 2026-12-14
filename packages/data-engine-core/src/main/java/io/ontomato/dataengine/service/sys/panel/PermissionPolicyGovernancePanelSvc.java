@@ -665,9 +665,14 @@ public class PermissionPolicyGovernancePanelSvc {
     }
 
     private Set<String> reservedPolicyIdsFor(String domainId, Collection<String> ids) {
+        Set<String> result = new LinkedHashSet<>();
+        if (domainMemberPolicy != null) {
+            Set<String> domainReserved = domainMemberPolicy.reservedPolicyIds(domainId);
+            if (domainReserved != null) result.addAll(domainReserved);
+        }
         String defaultId = defaultObjectPolicyId(domainId);
-        if (defaultId != null) return Set.of(defaultId);
-        return reservedPolicies(domainId, ids);
+        if (defaultId != null) result.add(defaultId);
+        return result;
     }
 
     private Set<String> reservedPolicies(String domainId, Collection<String> ids) {

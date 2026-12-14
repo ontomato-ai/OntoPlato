@@ -55,19 +55,28 @@ test("builtin catalog covers all shipped panels and projections with unique buil
   const shippedPanels = listBuiltinPanels();
   const panels = catalog.items.filter((item) => item.kind === "PANEL");
   const projections = catalog.items.filter((item) => item.kind === "PROJECTION");
+  const components = catalog.items.filter((item) => item.kind === "COMPONENT");
 
   assert.equal(panels.length, shippedPanels.length, "Expected one catalog PANEL item per shipped builtin panel");
-  assert.equal(panels.length + projections.length, catalog.items.length);
+  assert.equal(panels.length + projections.length + components.length, catalog.items.length);
   assert.ok(projections.length > 0, "Expected expanded builtin projections in catalog");
+  assert.ok(components.length > 0, "Expected built-in SDK components in catalog");
 
   const seenIds = new Set();
   for (let index = 0; index < catalog.items.length; index++) {
     const item = catalog.items[index];
-    assert.ok(
-      typeof item.id === "string" && item.id.startsWith(BUILTIN_PREFIX) && item.id.length > BUILTIN_PREFIX.length,
-      `Expected builtin-product-* ID, got '${item.id}'`,
-    );
-    assert.equal(seenIds.has(item.id), false, `Duplicate builtin ID '${item.id}' across panels and projections`);
+    if (item.kind === "COMPONENT") {
+      assert.ok(
+        typeof item.id === "string" && item.id.startsWith("@ontomato/sdk:") && item.id.length > "@ontomato/sdk:".length,
+        `Expected @ontomato/sdk:* ID, got '${item.id}'`,
+      );
+    } else {
+      assert.ok(
+        typeof item.id === "string" && item.id.startsWith(BUILTIN_PREFIX) && item.id.length > BUILTIN_PREFIX.length,
+        `Expected builtin-product-* ID, got '${item.id}'`,
+      );
+    }
+    assert.equal(seenIds.has(item.id), false, `Duplicate builtin ID '${item.id}' across catalog items`);
     seenIds.add(item.id);
 
     if (index > 0) {
@@ -91,6 +100,18 @@ test("builtin catalog covers all shipped panels and projections with unique buil
 
   const panelIds = new Set(panels.map((item) => item.id));
   const projectionIds = new Set(projections.map((item) => item.id));
+  const componentIds = new Set(components.map((item) => item.id));
+
+  for (const projection of projections) {
+    for (const ref of projection.references) {
+      if (ref.targetKind === "COMPONENT") {
+        assert.ok(
+          componentIds.has(ref.targetId),
+          `Builtin projection '${projection.id}' references missing SDK component '${ref.targetId}'`,
+        );
+      }
+    }
+  }
 
   for (const panel of panels) {
     assert.equal(typeof panel.template, "boolean");

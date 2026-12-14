@@ -16,9 +16,16 @@ class BuiltinProductCatalogTest {
         var catalog = new BuiltinProductCatalog(json);
         assertEquals(63, catalog.list(Kind.PANEL).size());
         assertFalse(catalog.list(Kind.PROJECTION).isEmpty());
+        assertFalse(catalog.list(Kind.COMPONENT).isEmpty());
+        assertTrue(catalog.exists(Kind.COMPONENT, "@ontomato/sdk:AgentChat"));
+        assertTrue(catalog.exists(Kind.COMPONENT, "@ontomato/sdk:ObjectList"));
         for (var kind : Kind.values()) {
-            for (var item : catalog.list(kind))
-                assertTrue(BuiltinProductIds.isValid(item.id()), item::id);
+            for (var item : catalog.list(kind)) {
+                if (kind == Kind.COMPONENT)
+                    assertTrue(item.id().startsWith("@ontomato/sdk:"), item::id);
+                else
+                    assertTrue(BuiltinProductIds.isValid(item.id()), item::id);
+            }
         }
 
         var declarations = new PathMatchingResourcePatternResolver().getResources("classpath*:applications/*.json");

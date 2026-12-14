@@ -308,6 +308,12 @@ test("builtinProductCatalogSchema validates the build-time builtin catalog struc
           { targetKind: "COMPONENT", targetId: "@ontomato/sdk:ObjectList", usage: "projection.component" },
         ],
       },
+      {
+        kind: "COMPONENT",
+        id: "@ontomato/sdk:ObjectList",
+        name: "ObjectList",
+        references: [],
+      },
     ],
   };
   assert.deepEqual(builtinProductCatalogSchema.parse(sample), sample);

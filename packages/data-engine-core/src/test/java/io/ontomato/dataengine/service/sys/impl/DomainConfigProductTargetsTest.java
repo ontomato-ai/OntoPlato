@@ -21,16 +21,22 @@ class DomainConfigProductTargetsTest {
         var row = new DomainConfigPackage.Row(DomainDataTable.OBJECT_POLICY_GRANT, 1, Map.of(), Map.of());
         var grants = Map.of(new RegistrationTarget(Kind.PANEL, "builtin-product-example"), row,
                 new RegistrationTarget(Kind.COMPONENT, "domain-component"), row,
+                new RegistrationTarget(Kind.COMPONENT, "@ontomato/sdk:AgentChat"), row,
                 new RegistrationTarget(Kind.PROJECTION, "domain-projection"), row,
                 new RegistrationTarget(Kind.AGENT, "domain-agent"), row,
-                new RegistrationTarget(Kind.SKILL, "domain-skill"), row);
+                new RegistrationTarget(Kind.SKILL, "domain-skill"), row,
+                new RegistrationTarget(Kind.ENTRY, "object-detail:Customer"), row);
         when(products.registered("target", ProductStorageTypes.Kind.PANEL, "builtin-product-example")).thenReturn(true);
         when(products.registered("target", ProductStorageTypes.Kind.COMPONENT, "domain-component")).thenReturn(true);
+        when(products.registered("target", ProductStorageTypes.Kind.COMPONENT, "@ontomato/sdk:AgentChat")).thenReturn(true);
         when(products.registered("target", ProductStorageTypes.Kind.PROJECTION, "domain-projection")).thenReturn(true);
         when(products.registered("target", ProductStorageTypes.Kind.AGENT, "domain-agent")).thenReturn(true);
         when(products.registered("target", ProductStorageTypes.Kind.SKILL, "domain-skill")).thenReturn(true);
+        when(products.registered("target", ProductStorageTypes.Kind.OBJECT_DETAIL, "Customer")).thenReturn(true);
         assertDoesNotThrow(() -> imports.requireExternalTargets("target", grants));
         assertThrows(IllegalArgumentException.class, () -> imports.requireExternalTargets("other", grants));
+        assertThrows(IllegalArgumentException.class, () -> imports.requireExternalTargets("target",
+                Map.of(new RegistrationTarget(Kind.ENTRY, "object-detail:"), row)));
         verifyNoInteractions(registrations);
     }
 

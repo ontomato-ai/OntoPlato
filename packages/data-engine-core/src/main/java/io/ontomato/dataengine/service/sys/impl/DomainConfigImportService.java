@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.ontomato.dataengine.productstorage.GovernedEntryDependencies;
 import io.ontomato.dataengine.productstorage.GovernedProductStorageService;
 import io.ontomato.dataengine.productstorage.ProductStorageTypes;
 import io.ontomato.dataengine.bean.function.Function;
@@ -524,7 +525,9 @@ public class DomainConfigImportService {
 
     void requireExternalTargets(String domain, Map<RegistrationTarget, Row> external) {
         var javaTargets = external.keySet().stream().filter(target -> JAVA_KINDS.contains(target.kind()))
-                .filter(target -> target.kind() != Kind.AGENT || OntologyAgentStore.RETRIEVER.equals(target.key())).toList();
+                .filter(target -> target.kind() != Kind.AGENT || OntologyAgentStore.RETRIEVER.equals(target.key()))
+                .filter(target -> !isObjectDetailEntry(target))
+                .toList();
         Map<RegistrationTarget, Integer> matches = new HashMap<>();
         if (!javaTargets.isEmpty()) {
             registrations.registeredTargets(new RegistrationRequest(javaTargets)).getData()
@@ -534,11 +537,23 @@ public class DomainConfigImportService {
                 .filter(target -> target.kind() != Kind.AGENT || !OntologyAgentStore.RETRIEVER.equals(target.key()))
                 .filter(target -> products.registered(domain, ProductStorageTypes.Kind.valueOf(target.kind().name()), target.key()))
                 .forEach(target -> matches.put(target, 1));
+        external.keySet().stream().filter(DomainConfigImportService::isObjectDetailEntry)
+                .filter(target -> {
+                    String detailId = target.key().substring(GovernedEntryDependencies.OBJECT_DETAIL_PREFIX.length());
+                    return !detailId.isEmpty()
+                            && products.registered(domain, ProductStorageTypes.Kind.OBJECT_DETAIL, detailId);
+                })
+                .forEach(target -> matches.put(target, 1));
         external.forEach((target, row) -> {
             int count = matches.getOrDefault(target, 0);
             if (count != 1) throw row.invalid((count == 0 ? "no owner registration" : "multiple owner registrations")
                     + " for " + target.kind() + ", key " + target.key());
         });
+    }
+
+    private static boolean isObjectDetailEntry(RegistrationTarget target) {
+        return target.kind() == Kind.ENTRY
+                && target.key().startsWith(GovernedEntryDependencies.OBJECT_DETAIL_PREFIX);
     }
 
     public ImportResult replace(ImportRequest request, User actor, Locale locale) {

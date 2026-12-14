@@ -336,6 +336,10 @@ public class JdbcAuthorizationStore {
         return members.require(domainId);
     }
 
+    public Set<String> reservedPolicyIds(String domainId) {
+        return members.reservedPolicyIds(domainId);
+    }
+
     public List<AuthorizationPolicies.ObjectPolicyCandidate> objectPolicyCandidates(String domainId) {
         List<AuthorizationPolicies.ObjectPolicyCandidate> policies = jdbc.query("""
                 SELECT id, post_name FROM sys_post

@@ -75,6 +75,15 @@ export async function generateBuiltinProductCatalog(repoRoot = REPO_ROOT) {
       definition: projection,
     });
   }
+  for (const component of components) {
+    const packageName = component.module.split("/", component.module.startsWith("@") ? 2 : 1).join("/");
+    items.push({
+      kind: "COMPONENT",
+      id: `${packageName}:${component.componentId}`,
+      name: component.componentId,
+      references: [],
+    });
+  }
 
   items.sort((left, right) => compareAscii(left.kind, right.kind) || compareAscii(left.id, right.id));
 

@@ -13,6 +13,7 @@ import { resetBuiltinProductsRegistry, setBuiltinProductsRegistry } from "../../
 import { backendPost } from "../../../utils/backend-client";
 import { registeredPanelOperation, type PanelOperationHost } from "../../product-panels/server-operations";
 import { assistantStore, type AgentRow } from "../../assistant/store";
+import { panelFormDescriptionSchema } from "@ontomato/contracts/panel-projection";
 import { presentPolicyForm } from "../panel-reads";
 import {
   computePolicyEntryCompanionChanges,
@@ -225,6 +226,7 @@ describe("policy access", () => {
       },
       entryRoots,
     }, domainId, "en");
+    expect(() => panelFormDescriptionSchema.parse(form)).not.toThrow();
     expect(form.values).toMatchObject({ entryTree: { applications: [{ entries: [{
       id: entryId,
       objects: [

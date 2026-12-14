@@ -2,6 +2,384 @@
   "schemaVersion": 2,
   "items": [
     {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:AgentArtifactPreview",
+      "name": "AgentArtifactPreview",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:AgentAvatar",
+      "name": "AgentAvatar",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:AgentChat",
+      "name": "AgentChat",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:AgentPicker",
+      "name": "AgentPicker",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:AnnotatedCode",
+      "name": "AnnotatedCode",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:AppMenu",
+      "name": "AppMenu",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:AppPreview",
+      "name": "AppPreview",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:CodeEditor",
+      "name": "CodeEditor",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:ConversationEntry",
+      "name": "ConversationEntry",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:CurrentEntry",
+      "name": "CurrentEntry",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:EChart",
+      "name": "EChart",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:EffectivePermissionsView",
+      "name": "EffectivePermissionsView",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:EntryLink",
+      "name": "EntryLink",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:FileBundleEditor",
+      "name": "FileBundleEditor",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:FileUploadControl",
+      "name": "FileUploadControl",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:FormFields",
+      "name": "FormFields",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:GraphCanvas",
+      "name": "GraphCanvas",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:GroupedGrid",
+      "name": "GroupedGrid",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:HtmlPreview",
+      "name": "HtmlPreview",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:InfoBanner",
+      "name": "InfoBanner",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:InstanceGraph",
+      "name": "InstanceGraph",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:InteractiveGraphCanvas",
+      "name": "InteractiveGraphCanvas",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:LogTerminal",
+      "name": "LogTerminal",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:MarkdownView",
+      "name": "MarkdownView",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:MetricCard",
+      "name": "MetricCard",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:MetricChart",
+      "name": "MetricChart",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:MetricTable",
+      "name": "MetricTable",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:MetricViewData",
+      "name": "MetricViewData",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:ModelingGraphEditor",
+      "name": "ModelingGraphEditor",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:ObjectCount",
+      "name": "ObjectCount",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:ObjectForm",
+      "name": "ObjectForm",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:ObjectFormFields",
+      "name": "ObjectFormFields",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:ObjectHeader",
+      "name": "ObjectHeader",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:ObjectList",
+      "name": "ObjectList",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:ObjectPermissions",
+      "name": "ObjectPermissions",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:ObjectRefCard",
+      "name": "ObjectRefCard",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:ObjectRelations",
+      "name": "ObjectRelations",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:ObjectSummary",
+      "name": "ObjectSummary",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:ObjectTextReader",
+      "name": "ObjectTextReader",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:ObjectTitle",
+      "name": "ObjectTitle",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:ObjectTree",
+      "name": "ObjectTree",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:OntologyTypeGraph",
+      "name": "OntologyTypeGraph",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:OperationButton",
+      "name": "OperationButton",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:OperationResult",
+      "name": "OperationResult",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:PageHeader",
+      "name": "PageHeader",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:PanelData",
+      "name": "PanelData",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:PathTree",
+      "name": "PathTree",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:PickerDialog",
+      "name": "PickerDialog",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:ProductAssetGraph",
+      "name": "ProductAssetGraph",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:Projection",
+      "name": "Projection",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:RecordGraph",
+      "name": "RecordGraph",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:RecordTemplate",
+      "name": "RecordTemplate",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:ReferencePicker",
+      "name": "ReferencePicker",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:ScheduledTaskSummaryList",
+      "name": "ScheduledTaskSummaryList",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:SectionGroup",
+      "name": "SectionGroup",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:SegmentedControl",
+      "name": "SegmentedControl",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:SegmentedTextReader",
+      "name": "SegmentedTextReader",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:ServiceLogColumn",
+      "name": "ServiceLogColumn",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:TablePreview",
+      "name": "TablePreview",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:TestcaseWorkbench",
+      "name": "TestcaseWorkbench",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:TwoPaneLayout",
+      "name": "TwoPaneLayout",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:TypedValue",
+      "name": "TypedValue",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:WorkbenchLayout",
+      "name": "WorkbenchLayout",
+      "references": []
+    },
+    {
       "kind": "PANEL",
       "id": "builtin-product-agent-detail",
       "name": "智能体详情",
