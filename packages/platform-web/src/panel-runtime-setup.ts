@@ -14,6 +14,7 @@ import {
 import { canOpenEntry } from "./entry-access";
 import { panelEntryInputs } from "./panel-entries";
 import { panelNavigator } from "./panel-navigate";
+import { installActiveServiceManager } from "./shell";
 
 export function configurePlatformPanelRuntime(): void {
   configurePanelRuntimeHost({
@@ -24,6 +25,7 @@ export function configurePlatformPanelRuntime(): void {
     servePageComposer: (expand) => servePageComposer(expand),
     createNavigator: (router, beside) => panelNavigator(router, beside),
     canOpenEntry: (address) => canOpenEntry(address, maybePlatformRouter()),
+    installPanelApp: (app) => installActiveServiceManager(app),
     applicationPreviewFrame: {
       component: ApplicationFrameHost,
       hostKey: applicationFrameHostKey,

@@ -14,6 +14,7 @@ export const baseComponents = {
   InfoBanner: () => import("./base/InfoBanner.vue").then(module => module.default),
   ObjectRefCard: () => import("./base/ObjectRefCard.vue").then(module => module.default),
   MetricCard: () => import("./base/MetricCard.vue").then(module => module.default),
+  MetricViewData: () => import("./base/MetricViewData.vue").then(module => module.default),
   ObjectForm: () => import("./base/ObjectForm.vue").then(module => module.default),
   ObjectFormFields: () => import("./base/ObjectFormFields.vue").then(module => module.default),
   TestcaseWorkbench: () => import("./base/TestcaseWorkbench.vue").then(module => module.default),

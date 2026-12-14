@@ -1328,6 +1328,7 @@ async function mountCoded(
     install(app) {
       app.use(workbenchI18n());
       provideGlobalConfig(Vue.computed(() => ({ locale: language.elementLocale(global.locale.value) })), app, true);
+      getPanelRuntimeHost().installPanelApp?.(app);
       app.provide(servePageComposerKey, serveComposer);
       app.provide(panelChatHostKey, chatHost);
       if (feed?.stream) app.provide(pageSessionStream, feed.stream);

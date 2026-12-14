@@ -272,6 +272,7 @@ export async function mountApplicationPreviewFrame(
   const app = Vue.createApp(Root);
   app.use(router);
   app.use(i18n);
+  getPanelRuntimeHost().installPanelApp?.(app);
   provideGlobalConfig(Vue.computed(() => ({ locale: language.elementLocale(global.locale.value) })), app, true);
   app.mount(hostEl);
 

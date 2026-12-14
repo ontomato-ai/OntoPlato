@@ -2,12 +2,12 @@ import "element-plus/dist/index.css";
 import "element-plus/theme-chalk/dark/css-vars.css";
 // Design foundation shared with the workbench (type, spacing, shape, density, elevation, motion, component variables).
 import "@ontomato/design-tokens/foundation.css";
-import { computed } from "vue";
+import { computed, type App } from "vue";
 import { brandProperties, ontomatoBrand } from "@ontomato/design-tokens";
 import { useTheme } from "@ontomato/platform-core/composables/useTheme";
 import { workbenchI18n, workbenchLanguage, type SupportedLocale } from "@ontomato/platform-core/i18n";
 import { managerDestination } from "@ontomato/platform-shell/legacy-manager";
-import { createManager } from "./manager-context";
+import { createManager, type Manager } from "./manager-context";
 import { managerNavigation } from "./manager-navigation";
 import type { ManagerAuthFailureStatus, ManagerCredential, ManagerDataFallbacks } from "./manager-api";
 import { managerMessages, managerMessageTree } from "@ontomato/platform-core/ontology-i18n";
@@ -107,6 +107,13 @@ export function installServiceMessages(platformLocales: Readonly<Record<string, 
   return i18n;
 }
 
+let activeServiceManager: Manager | null = null;
+
+/** Installs the active service manager providers onto a secondary Vue app (e.g., App Builder preview frame). */
+export function installActiveServiceManager(app: App): void {
+  activeServiceManager?.install(app);
+}
+
 /** The Manager pages' state for this page load, following the page's preferences and text. */
 export function createServiceManager(options: {
   preferences: ManagerShellPreferences;
@@ -115,7 +122,7 @@ export function createServiceManager(options: {
   onAuthFailure: (status: ManagerAuthFailureStatus) => void;
 }) {
   const { preferences, i18n } = options;
-  return createManager({
+  const manager = createManager({
     apiBase: readRuntimeConfig().apiBase,
     credential: options.credential,
     theme: preferences.theme,
@@ -124,6 +131,8 @@ export function createServiceManager(options: {
     dataFallbacks: MANAGER_DATA_FALLBACKS,
     onAuthFailure: options.onAuthFailure,
   });
+  activeServiceManager = manager;
+  return manager;
 }
 
 /** All operations and settings entries are now catalog-driven (built-in panels or E0 `kind: "native"` entries). */
