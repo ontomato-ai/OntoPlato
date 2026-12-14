@@ -126,7 +126,7 @@ class OfflineEntryDependencyPostgresTest {
                     mock(PresetAgentInitializer.class), jdbc, transactions);
 
             String policyId = members.require(domain).policyId();
-            var entryTarget = new ObjectTarget(domain, Kind.ENTRY, "agents/agents-agent-settings");
+            var entryTarget = new ObjectTarget(domain, Kind.ENTRY, "agents/agents-agent-detail");
             var chatProjection = new ObjectTarget(domain, Kind.PROJECTION, "builtin-product-9c8d4f2a-7e31-4b9c-a512-3f6e9b2d4c81");
             grants.grantObject(new io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectGrant(
                     policyId, entryTarget, Verb.ENTER, null));
@@ -146,7 +146,7 @@ class OfflineEntryDependencyPostgresTest {
 
             // 3. Simulating a new version adding the projection (absent from prior baseline) backfills it again.
             jdbc.update("DELETE FROM builtin_entry_dependency_baseline WHERE entry_key = ? AND object_key = ?",
-                    "agents/agents-agent-settings", chatProjection.id());
+                    "agents/agents-agent-detail", chatProjection.id());
             builtins.reconcile();
             assertFalse(grants.objectGrants(chatProjection, Verb.USE, Set.of(policyId)).isEmpty());
         }

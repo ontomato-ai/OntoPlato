@@ -41,7 +41,7 @@ class MemberPermissionPolicyDirectoryTest {
             List.of(call.<RowMapper<?>>getArgument(1).mapRow(row, 0)));
 
         var domainMemberPolicy = mock(DomainMemberPolicy.class);
-        when(domainMemberPolicy.require("domain")).thenReturn(new PolicyRef("dm-role", "dm-policy", PolicyKind.OBJECT));
+        when(domainMemberPolicy.reservedPolicyIds("domain")).thenReturn(Set.of("dm-policy", "dm-mgmt-policy"));
         var directory = new MemberPermissionPolicyDirectory(db, domainMemberPolicy);
         assertEquals(List.of(new Policy("post", "Data", 2, true, "0")), directory.listPolicies("domain"));
         assertEquals(List.of(new RolePolicy("role", "post")), directory.listRolePolicies("domain"));

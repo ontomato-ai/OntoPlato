@@ -71,13 +71,13 @@ public class PostSvcImpl implements PostSvc {
     @Override
     public Page<SysPostInfo> getPostPage(Integer pageNum, Integer pageSize, String postName, String domainId) {
         List<SysPost> all = postDao.queryList(CSysPost.builder().domainIdEqual(domainId).build());
-        String reservedPolicyId = domainMemberPolicy.require(domainId).policyId();
+        Set<String> reservedPolicyIds = domainMemberPolicy.reservedPolicyIds(domainId);
         GovernancePanelCopy copy = GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag());
         List<SysPost> matched = all.stream()
                 .filter(post -> DomainMemberPolicy.matchesDisplayName(
-                        Objects.equals(reservedPolicyId, post.getId()), post.getPostName(), postName, copy))
+                        reservedPolicyIds.contains(post.getId()), post.getPostName(), postName, copy))
                 .sorted(Comparator.comparing(
-                        post -> DomainMemberPolicy.displayName(Objects.equals(reservedPolicyId, post.getId()), post.getPostName(), copy),
+                        post -> DomainMemberPolicy.displayName(reservedPolicyIds.contains(post.getId()), post.getPostName(), copy),
                         Comparator.nullsLast(String::compareToIgnoreCase)))
                 .toList();
         int safePage = pageNum == null || pageNum < 1 ? 1 : pageNum;

@@ -39,26 +39,26 @@ public class MemberPermissionPolicyDirectory {
     }
 
     public List<Policy> listPolicies(String domainId) {
-        String reservedPolicyId = domainMemberPolicy.require(domainId).policyId();
+        Set<String> reservedPolicyIds = domainMemberPolicy.reservedPolicyIds(domainId);
         return db.query("""
             SELECT id, post_name, post_type, full_data, parent_id
             FROM sys_post WHERE domain_id=? ORDER BY id
             """, (row, index) -> {
                 String id = row.getString("id");
                 return new Policy(id,
-                    DomainMemberPolicy.displayName(id.equals(reservedPolicyId), row.getString("post_name")),
+                    DomainMemberPolicy.displayName(reservedPolicyIds.contains(id), row.getString("post_name")),
                     row.getObject("post_type", Integer.class), row.getInt("full_data") == 1, row.getString("parent_id"));
             }, domainId);
     }
 
     public List<PolicyName> policyNamesInDomain(String domainId, Set<String> policyIds) {
         if (policyIds.isEmpty()) return List.of();
-        String reservedPolicyId = domainMemberPolicy.require(domainId).policyId();
+        Set<String> reservedPolicyIds = domainMemberPolicy.reservedPolicyIds(domainId);
         return db.query("SELECT id, post_name FROM sys_post WHERE domain_id=? AND id = ANY (?)",
             (row, index) -> {
                 String id = row.getString("id");
                 return new PolicyName(id,
-                    DomainMemberPolicy.displayName(id.equals(reservedPolicyId), row.getString("post_name")));
+                    DomainMemberPolicy.displayName(reservedPolicyIds.contains(id), row.getString("post_name")));
             },
             domainId, new SqlArrayValue("varchar", policyIds.toArray()));
     }
