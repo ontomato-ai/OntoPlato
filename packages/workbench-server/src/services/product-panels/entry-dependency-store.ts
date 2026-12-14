@@ -31,8 +31,7 @@ export async function readCompiledPanelDependencies(client: QueryClient, domainI
   if (!panelIds.length) return new Map();
   const { rows } = await client.query<{ panel_id: string } & CompiledEntryDependencies>(
     `SELECT panel_id,dependencies FROM ${table()}
-     WHERE domain_id IN ($1,'') AND panel_id=ANY($2::text[])
-     ORDER BY CASE WHEN domain_id='' THEN 1 ELSE 0 END ASC`, [domainId, panelIds],
+     WHERE domain_id IN ($1,'') AND panel_id=ANY($2::text[])`, [domainId, panelIds],
   );
   return new Map(rows.map(({ panel_id, ...facts }) => [panel_id, facts]));
 }
@@ -46,8 +45,7 @@ export async function readBoundEntryDependencies(client: QueryClient, domainId: 
   if (!entryIds.length) return new Map<string, BoundEntryDependencies>();
   const { rows } = await client.query<BoundEntryDependencies>(
     `SELECT entry_id AS "entryId",panel_id AS "panelId",inputs,dependencies FROM ${boundTable()}
-     WHERE domain_id IN ($1,'') AND entry_id=ANY($2::text[])
-     ORDER BY CASE WHEN domain_id='' THEN 1 ELSE 0 END ASC`, [domainId, entryIds],
+     WHERE domain_id IN ($1,'') AND entry_id=ANY($2::text[])`, [domainId, entryIds],
   );
   return new Map(rows.map(row => [row.entryId, row]));
 }

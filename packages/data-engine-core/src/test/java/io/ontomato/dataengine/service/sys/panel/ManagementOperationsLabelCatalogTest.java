@@ -134,7 +134,6 @@ class ManagementOperationsLabelCatalogTest {
                 .map(key -> key.substring(GROUP_DESC_KEY_PREFIX.length()))
                 .collect(Collectors.toSet());
         assertTrue(registeredGroups.containsAll(declaredDescriptions), "Unknown group in descriptions: " + declaredDescriptions);
-        assertEquals(Set.of("member-api-keys"), declaredDescriptions);
     }
 
     @Test

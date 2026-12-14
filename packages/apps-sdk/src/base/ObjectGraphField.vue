@@ -64,6 +64,7 @@ function includeAdjacent() {
     :field="field.field.value"
     :path="field.field.value.path"
     :error="field.error.value ?? readError ?? undefined"
+    :immediate-error="Boolean(readError)"
     :changed="field.changed.value"
     :disabled="field.disabled.value"
     :value="field.value.value"

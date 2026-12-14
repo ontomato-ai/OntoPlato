@@ -1117,10 +1117,9 @@ export async function readPlatformOntologyCounts(
   const readers = new PlatformOntologyOwnerReaders(owner, credentials);
   const response = await presentPlatformOntologyCounts(types, type => readers.count(type));
 
-  logger.info("platform ontology counts read", {
-    durationMs: Math.round(performance.now() - started),
-    ownerCalls: readers.ownerCallCount,
-  });
+  logger.info(
+    `platform ontology counts read durationMs=${Math.round(performance.now() - started)} ownerCalls=${readers.ownerCallCount}`,
+  );
 
   return response;
 }
@@ -1991,14 +1990,9 @@ export async function readPlatformOntologyNeighbors(
         : { status: relation.status, reason: relation.reason, edges: [] };
     },
   });
-  logger.info("platform ontology neighbors read", {
-    durationMs: Math.round(performance.now() - started),
-    nodeType: input.node.className,
-    relationCount: applicable.length,
-    ownerCalls: readers.ownerCallCount,
-    neighborCount: response.neighbors.length,
-    edgeCount: response.total,
-  });
+  logger.info(
+    `platform ontology neighbors read durationMs=${Math.round(performance.now() - started)} nodeType=${input.node.className} relationCount=${applicable.length} ownerCalls=${readers.ownerCallCount} neighborCount=${response.neighbors.length} edgeCount=${response.total}`,
+  );
   return response;
 }
 

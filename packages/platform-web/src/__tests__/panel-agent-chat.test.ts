@@ -390,7 +390,6 @@ describe("AgentChat registered member", () => {
           id: "report:create-ppt",
           label: "Create PPT",
           prompt: "Generate a PPT.",
-          promptWithLatestReport: "Generate PPT for {{latestReportPath}}",
         }],
       }],
       history: () => tail(registeredSession, {
@@ -405,7 +404,7 @@ describe("AgentChat registered member", () => {
     (chatWithShortcut.member().querySelector(".composer-shortcut-item") as HTMLButtonElement).click();
     await vi.waitFor(() => {
       const textarea = chatWithShortcut.member().querySelector("textarea") as HTMLTextAreaElement;
-      expect(textarea.value).toBe("Generate PPT for outputs/reports/sales/report.md");
+      expect(textarea.value).toBe("Generate a PPT.");
     });
     expect(chatWithShortcut.calls).toHaveLength(0);
 

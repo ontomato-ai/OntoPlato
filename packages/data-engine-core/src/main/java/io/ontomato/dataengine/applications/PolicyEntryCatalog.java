@@ -12,18 +12,7 @@ public final class PolicyEntryCatalog {
 
     public record EntryRoot(String entryId, String appId, String useId, String label, List<String> panelIds,
                             List<String> agentIds, boolean entryEntitlement,
-                            @JsonInclude(JsonInclude.Include.NON_NULL) ApplicationEntryEvents.BoundPanelRoot boundPanelRoot,
-                            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<ApplicationEntryEvents.BoundEntryRoot> detailBoundRoots) {
-        public EntryRoot {
-            detailBoundRoots = detailBoundRoots == null ? List.of() : List.copyOf(detailBoundRoots);
-        }
-
-        public EntryRoot(String entryId, String appId, String useId, String label, List<String> panelIds,
-                         List<String> agentIds, boolean entryEntitlement,
-                         ApplicationEntryEvents.BoundPanelRoot boundPanelRoot) {
-            this(entryId, appId, useId, label, panelIds, agentIds, entryEntitlement, boundPanelRoot, List.of());
-        }
-    }
+                            @JsonInclude(JsonInclude.Include.NON_NULL) ApplicationEntryEvents.BoundPanelRoot boundPanelRoot) {}
 
     public static List<EntryRoot> list(ApplicationCatalog catalog, String domainId,
             Set<String> entryIds, Locale locale) {
@@ -32,14 +21,13 @@ public final class PolicyEntryCatalog {
             var app = application.application();
             var appId = app.getString("id");
             var uses = application.entries();
-            var roots = ApplicationEntryEvents.grantableRoots(app, uses);
+            var roots = ApplicationEntryEvents.roots(app, uses);
             for (var use : uses) {
-                if (use.hasDetailOf()) continue;
                 var entryId = ApplicationEntryEvents.entryId(appId, use.id());
                 if (!entryIds.isEmpty() && !entryIds.contains(entryId)) continue;
                 var root = roots.getOrDefault(entryId, ApplicationEntryEvents.Roots.EMPTY);
                 result.add(new EntryRoot(entryId, appId, use.id(), use.displayName(locale),
-                        root.panelIds(), root.agentIds(), false, root.boundPanelRoot(), root.detailBoundRoots()));
+                        root.panelIds(), root.agentIds(), false, root.boundPanelRoot()));
             }
         }
         return result;

@@ -898,7 +898,7 @@ describe("metric-views two-entry builtin panels", () => {
       );
 
       // Error state renders in place with fallback title in header and unmounts definition.
-      harness.setHeaderOverride(() => ({ status: "error", message: "Metric service temporarily unavailable" }));
+      harness.setHeaderOverride(() => ({ status: "error", error: { code: "PANEL_READ_FAILED", message: "Metric service temporarily unavailable" } }));
       // Trigger refresh via error retry or instance refresh by reloading selection.
       await harness.router.push(panelAddress(DETAIL_PATH, { selected: "mv-2" }));
       await waitFor(

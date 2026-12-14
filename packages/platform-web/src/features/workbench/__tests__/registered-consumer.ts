@@ -17,13 +17,12 @@ import { installPlatform, nothingAt } from "../../../__tests__/panel-frame";
 import { resetApplicationCatalog } from "../../../catalog";
 import NativeConversationPanel from "../../../pages/NativeConversationPanel.vue";
 import { workbenchPages } from "../../../workbench-routes";
-import { workbenchApplications } from "../../../../../workbench-server/src/services/applications/builtins";
-import { ontologyServiceAccessKey, openOntologyServiceAccess } from "../../../ontology-service";
+import { builtinApplications } from "../../../__tests__/fixtures";
 import { workbenchI18n } from "@ontomato/platform-core/i18n";
 
 const date = "2026-11-30T00:00:00.000Z";
 const path = platformRoutes.chat.path;
-const declaredUse = workbenchApplications.find(app => app.id === "agents")?.declaration.panelUses?.find(entry => entry.id === "agents");
+const declaredUse = builtinApplications().find(app => app.id === "agents")?.declaration.panelUses?.find(entry => entry.id === "agents");
 if (!declaredUse || !isApplicationPanelUse(declaredUse)) throw new Error("The native agents entry has no registered conversation use");
 const use: ApplicationPanelUse = declaredUse;
 
@@ -120,7 +119,7 @@ export async function mountRegisteredConsumer(options: Options = {}) {
     if (request.path === "/api/workbench-appearance") return Response.json({ brand: { name: "Agents" } });
     if (request.path === "/api/assistant/agents") {
       const result = await directory();
-      if (result.status === "error") return Response.json({ error: { code: "UNAVAILABLE", message: result.message } }, { status: 503 });
+      if (result.status === "error") return Response.json({ success: false, error: result.error }, { status: 503 });
       const ids = result.status === "ready" && Array.isArray(result.value)
         ? new Set(result.value.map(item => (item as { primaryKey: string }).primaryKey)) : new Set();
       return Response.json({ agents: [sales, retired, analyst].filter(agent => ids.has(agent.id)) });
@@ -228,7 +227,6 @@ export async function mountRegisteredConsumer(options: Options = {}) {
     plugins: [router, workbenchI18n(), ElementPlus],
     provide: {
       [platformPageAccessKey as symbol]: () => true,
-      [ontologyServiceAccessKey as symbol]: openOntologyServiceAccess,
       [pilotPageKey as symbol]: () => (address: string) => address.split("?")[0] === platformRoutes.dashboards.path
         ? { id: "panel-application", instance: platformRoutes.dashboards.path, component: board, props: { address } } : null,
     },

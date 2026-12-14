@@ -15,7 +15,7 @@ import { onDocumentVisibility } from "@ontomato/foundation-ui/visibility";
 import type { MemberDataAppendConsume } from "@ontomato/panel-runtime/core/direct";
 import type { PanelWriteResult } from "@ontomato/panel-runtime/core/instance";
 import { readerDataState, useMember, useMemberRead, type PanelMemberContext } from "@ontomato/panel-runtime/core/member";
-import { type MemberDataState, type MemberReadyData, withMemberReadRetry } from "@ontomato/panel-runtime/core/member-data-state";
+import { errorBodyFromCaught, type MemberDataState, type MemberReadyData, withMemberReadRetry } from "@ontomato/panel-runtime/core/member-data-state";
 import { createAgentSessionReadState, type AgentSessionReplyValue } from "./session-read";
 
 interface AgentSessionReader {
@@ -44,7 +44,7 @@ interface Selection {
 
 export function sessionReadDenied(result: MemberDataState): boolean {
   // The owner deliberately uses NOT_FOUND for an unowned session.
-  return result.status === "forbidden" || (result.status === "error" && result.code === "NOT_FOUND");
+  return result.status === "forbidden" || (result.status === "error" && result.error.code === "NOT_FOUND");
 }
 
 function mergeHistoryProcess(older: AgentSessionRunValue | undefined, newer: AgentSessionRunValue) {
@@ -62,7 +62,7 @@ function successfulReceipt(receipt: PanelWriteResult) {
 }
 
 function readFailure(reason: unknown): MemberDataState {
-  return { status: "error", message: reason instanceof Error ? reason.message : String(reason) };
+  return { status: "error", error: errorBodyFromCaught(reason, "SESSION_READ_FAILED") };
 }
 
 function createReader(member: PanelMemberContext) {

@@ -20,7 +20,7 @@ export class ModelGatewayProcess {
 
   static async start(python: string): Promise<ModelGatewayProcess> {
     const child = spawn(python, [SERVER], { stdio: ["ignore", "pipe", "pipe"] });
-    child.stderr.on("data", (chunk: Buffer) => runtimeLogger.info("model gateway", { kind: "downstream", target: "model-gateway", message: chunk.toString().trim() }));
+    child.stderr.on("data", (chunk: Buffer) => runtimeLogger.downstream({ target: "model-gateway", message: chunk.toString().trim() || "model gateway" }));
     const ports = await new Promise<{ control: number; data: number }>((resolve, reject) => {
       let out = "";
       child.once("error", reject);

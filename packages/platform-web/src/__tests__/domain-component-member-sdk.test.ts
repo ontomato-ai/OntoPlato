@@ -203,7 +203,7 @@ it("handles write receipts and observation lifecycles in a mounted member", asyn
     await vi.waitFor(() => expect(historyCalls()).toBe(before + 1));
     expect(live.closed).toBe(false);
     expect(follow("reply")).toHaveLength(1);
-    live.handlers.end({ status: "error", message: "Observation ended" });
+    live.handlers.end({ status: "error", error: { code: "OBSERVATION_ENDED", message: "Observation ended" } });
     await vi.waitFor(() => expect(live.closed).toBe(true));
     tail = history(cut(2).snapshot, "same-run-new-seed");
     click("answer");

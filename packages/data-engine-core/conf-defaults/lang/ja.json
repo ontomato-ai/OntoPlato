@@ -2894,5 +2894,37 @@
   {
     "key": "PanelForm.error.valueTooLong",
     "value": "{max} 文字以内で入力してください。"
+  },
+  {
+    "key": "Action.trialMissingSampleData",
+    "value": "サンドボックスにオブジェクトタイプ「{0}」のサンプルデータがないため、試行を完了できません。試行フォーム下部の「カスタムサンプルデータ（JSON）」を開いてサンプルレコードを入力し、もう一度お試しください。"
+  },
+  {
+    "key": "Action.trialMissingSampleDataGeneric",
+    "value": "サンドボックスにこのアクションが参照するオブジェクトのサンプルデータがありません。試行フォーム下部の「カスタムサンプルデータ（JSON）」を開いてサンプルレコードを入力し、もう一度お試しください。"
+  },
+  {
+    "key": "panels.action.trial.fields.output",
+    "value": "戻り値"
+  },
+  {
+    "key": "panels.action.trial.fields.technicalDetail",
+    "value": "技術詳細"
+  },
+  {
+    "key": "panels.action.trial.completedNoOutput",
+    "value": "アクションは完了しました（追加の戻り値はありません）。"
+  },
+  {
+    "key": "panels.action.trial.outputRowCount",
+    "value": "{0} 件の結果が返されました（完全な内容は技術詳細を開いて確認してください）。"
+  },
+  {
+    "key": "panels.action.trial.executionFailed",
+    "value": "サンドボックス試行の実行に失敗しました（エラーコード: ACTION_TRIAL_EXECUTION_FAILED）。元のエラー内容は下の技術詳細を開いて確認してください。"
+  },
+  {
+    "key": "panels.action.trial.technicalDetailToggle",
+    "value": "元の技術詳細を表示"
   }
 ]

@@ -215,7 +215,10 @@ it("reports a name failure to the registered read and refuses an initial continu
   await continuous.admit!(context);
   const release = await continuous.open(context, undefined, sink);
   try {
-    await vi.waitFor(() => expect(sink.end).toHaveBeenCalledWith({ status: "error", ...missingTaskName }));
+    await vi.waitFor(() => expect(sink.end).toHaveBeenCalledWith({
+      status: "error",
+      error: { code: missingTaskName.code, detail: missingTaskName.message },
+    }));
     expect(sink.value).not.toHaveBeenCalled();
     expect(sink.append).not.toHaveBeenCalled();
   } finally {
@@ -235,7 +238,10 @@ it("ends a registered task observation with the named error after a ready snapsh
     expect(sink.value).toHaveBeenCalledWith(expect.objectContaining({ status: "ready" }));
 
     upstream.send({ type: "error", error: missingTaskName });
-    await vi.waitFor(() => expect(sink.end).toHaveBeenCalledWith({ status: "error", ...missingTaskName }));
+    await vi.waitFor(() => expect(sink.end).toHaveBeenCalledWith({
+      status: "error",
+      error: { code: missingTaskName.code, detail: missingTaskName.message },
+    }));
     expect(sink.value).toHaveBeenCalledOnce();
     expect(sink.append).not.toHaveBeenCalled();
   } finally {

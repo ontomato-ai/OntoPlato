@@ -462,7 +462,7 @@ it("rejects form value keys written as pointers before requesting the model owne
     source: use, memberPath: [{ member: "create" }], dataName: "form", inputs: {},
     runtimeParams: { values, changedField: null },
   });
-  expect(await form.json()).toMatchObject({ status: "error", message: expect.stringContaining('values key "/className"') });
+  expect(await form.json()).toMatchObject({ status: "error", error: { message: expect.stringContaining('values key "/className"') } });
   const save = await request("POST", "panel-operations/intents", {
     applicationId: use.applicationId, useId: use.useId, operationId: "create.save",
     call: { target: { kind: "draft" }, input: { values } },

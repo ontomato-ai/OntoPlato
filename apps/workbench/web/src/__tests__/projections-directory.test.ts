@@ -760,7 +760,7 @@ async function mountProjectionsApp(options: MountOptions = {}) {
         const fixture = FIXTURES[key];
         if (!fixture) return Response.json({ status: "empty" });
         if (fixture.status === "forbidden") return Response.json({ status: "forbidden" });
-        if (fixture.status === "error") return Response.json({ status: "error", message: fixture.errorMessage });
+        if (fixture.status === "error") return Response.json({ status: "error", error: { code: "PANEL_READ_FAILED", message: fixture.errorMessage } });
         const domainShared = fixture.id === "proj-a" ? sharedState : Boolean(fixture.domainShared);
         return Response.json({
           status: "ready",
@@ -965,6 +965,7 @@ async function mountProjectionsApp(options: MountOptions = {}) {
       entry: { path: "/ontology", renderer: "panels" },
       scheduleAdapter: null,
       releaseId: null,
+      entryPaths: [catalogUse.path, detailUse.path, "/ontology/panels/detail", "/ontology/applications/detail"],
       panelUses: [catalogUse, detailUse],
     },
   ];

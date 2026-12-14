@@ -6,9 +6,9 @@
   "scripts": {
     "build": "node build.mjs",
     "build:binaries": "node build.mjs --binaries-only",
-    "check": "node build.mjs --check && node check-parity.mjs",
-    "check:parity": "node check-parity.mjs",
-    "update:manifest": "node check-parity.mjs --update-manifest"
+    "check": "node build.mjs --check && node --import ../contracts/node_modules/tsx/dist/loader.mjs check-parity.mjs",
+    "check:parity": "node --import ../contracts/node_modules/tsx/dist/loader.mjs check-parity.mjs",
+    "update:manifest": "node --import ../contracts/node_modules/tsx/dist/loader.mjs check-parity.mjs --update-manifest"
   },
   "dependencies": {
     "@ontomato/contracts": "workspace:*",

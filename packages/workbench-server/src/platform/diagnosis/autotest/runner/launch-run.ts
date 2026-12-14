@@ -1,7 +1,7 @@
 import { tApp, tForLocale } from "../../../../i18n";
 import { HttpError } from "../../../../utils/errors";
 import { autotestConfig } from "../config";
-import { importCaseSet } from "../cases/repository";
+import { caseSetImportProblem, importCaseSet, InvalidCaseSetImport } from "../cases/repository";
 import type { RunConfig } from "../types";
 import { isRunActive, startRun } from "./run-controller";
 import type { RunMeta } from "@ontomato/contracts/autotest";
@@ -50,8 +50,14 @@ export async function launchAutotestRun(input: LaunchAutotestRunInput): Promise<
     const tempName = input.locale
       ? tForLocale(input.locale, "panels.ops.testRun.tempCaseSetName", { ts: Date.now() })
       : tApp("diag.autotest.routes.0", { p0: Date.now() });
-    const { caseSet } = importCaseSet(tempName, input.temporaryCases, input.domainId);
-    resolvedCaseSetId = caseSet.id;
+    try {
+      const { caseSet } = importCaseSet(tempName, input.temporaryCases, input.domainId);
+      resolvedCaseSetId = caseSet.id;
+    } catch (error) {
+      if (!(error instanceof InvalidCaseSetImport)) throw error;
+      const problem = caseSetImportProblem(error, input.locale);
+      throw Object.assign(new HttpError(400, problem.message ?? error.message, problem.code), { problem });
+    }
   }
 
   if (!resolvedCaseSetId) {

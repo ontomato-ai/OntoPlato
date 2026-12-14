@@ -280,7 +280,7 @@ async function backendRequest(
 
     const abortBridge = createAbortBridge(signal, timeoutMs);
     const started = performance.now();
-    let outcome = "success";
+    let outcome: "success" | "failure" | "cancelled" = "success";
     let completed: BufferedBackendResponse | Response | undefined;
     try {
       const headers = new Headers(logHeaders());
@@ -322,7 +322,7 @@ async function backendRequest(
         }
       }
       if (!omitSuccess)
-        logger.info("ontology call completed", { kind: "downstream", target: "ontology", durationMs: Math.floor(performance.now() - started), outcome });
+        logger.downstream({ message: "ontology call completed", target: "ontology", durationMs: Math.floor(performance.now() - started), outcome });
     }
 
     if (
@@ -341,9 +341,7 @@ async function backendRequest(
       const delay = RETRY_BASE_DELAY_MS * Math.pow(2, attempt);
       logger.warn(
         tApp("foundation.backend.retry", { attempt: attempt + 1, delay, endpoint }),
-        {
-          error: lastError.message,
-        }
+        lastError,
       );
       await new Promise((resolve) => setTimeout(resolve, delay));
     }

@@ -395,7 +395,7 @@ function cardOperation(task: ScheduledTaskSummaryItem, name: string) {
   if (rowOperation?.available === false) reason = rowOperation.unavailable?.reason || t("platform.dataForbidden");
   else if (descriptor?.unavailable) reason = descriptor.unavailable.reason || t("platform.memberUnavailable");
   else if (state?.status === "forbidden") reason = state.reason || t("platform.dataForbidden");
-  else if (state?.status === "error") reason = state.message;
+  else if (state?.status === "error") reason = state.error.message || state.error.code;
   else if (state?.status === "loading") reason = t("platformSchedules.notice.loading");
   else if (!descriptor || !binding || target === undefined) reason = t("platform.memberUnavailable");
   else if (name === toggleOperation && (descriptor.effect !== "write" || target?.kind !== "object" || task.revision == null)) {

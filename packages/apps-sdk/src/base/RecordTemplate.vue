@@ -128,7 +128,7 @@ const resolvedData = computed<ResolvedTemplateData>(() => {
       record: null,
       row: null,
       columnTypes: {},
-      notice: current.message || translate("platform.dataUnreachable"),
+      notice: current.error.message || translate("platform.dataUnreachable"),
     };
   }
   if (boundDatum.name === "result") {

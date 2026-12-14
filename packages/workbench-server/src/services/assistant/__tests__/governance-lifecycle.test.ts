@@ -7,7 +7,7 @@ vi.mock("../execution-setting",()=>({resolveAgentExecution:mocks.resolveExecutio
 vi.mock("../store",()=>({assistantStore:{agent:mocks.agent,agents:mocks.agents,session:mocks.session,turn:mocks.turn,turns:mocks.turns,create:mocks.create,reserve:mocks.reserve,admitted:mocks.admitted,settled:mocks.settled,recordRetrievalScope:mocks.scope,governanceWindow:mocks.record,recordGovernanceWindow:mocks.recordWindow,isBuilderRun:async()=>false}}));
 vi.mock("../governance",()=>({closeGovernanceWindow:mocks.close}));
 vi.mock("../authoring",()=>({closeAuthoringRun:mocks.closeAuthoring}));
-vi.mock("../../../core/skills/registry/manager",()=>({
+vi.mock("../../skills/registry-manager",()=>({
   skillRegistryManager:{
     forDomain:vi.fn(async()=>({
       getSkillByRef:(ref:{name:string})=>{

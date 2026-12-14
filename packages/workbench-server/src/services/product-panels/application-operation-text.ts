@@ -1,4 +1,3 @@
-import { operationTextFor } from "./owner-operation";
-import { ownerOperationCatalog } from "./owner-operation-catalog";
+import { tForLocale } from "../../i18n";
 
-export const applicationOperationText = operationTextFor(ownerOperationCatalog.locales);
+export const applicationOperationText = tForLocale;

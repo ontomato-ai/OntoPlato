@@ -103,10 +103,10 @@ export function useGraphRecords(
       return { nodes: [], links: [], loading: false, error: t("platform.dataForbidden"), edgesNotice: null, coverageNotice: null, isPartialGraph: false };
     }
     if (n.status === "error") {
-      return { nodes: [], links: [], loading: false, error: n.message, edgesNotice: null, coverageNotice: null, isPartialGraph: false };
+      return { nodes: [], links: [], loading: false, error: n.error.message || t("platform.errorGenericFallback"), edgesNotice: null, coverageNotice: null, isPartialGraph: false };
     }
     if (e.status === "error") {
-      return { nodes: [], links: [], loading: false, error: e.message, edgesNotice: null, coverageNotice: null, isPartialGraph: false };
+      return { nodes: [], links: [], loading: false, error: e.error.message || t("platform.errorGenericFallback"), edgesNotice: null, coverageNotice: null, isPartialGraph: false };
     }
     const edgesForbidden = e.status === "forbidden";
     const edgesNotice = edgesForbidden ? t("platform.graphEdgesForbidden") : null;

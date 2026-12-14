@@ -8,7 +8,7 @@ import type { FormFieldError } from "@ontomato/contracts/form-fields";
 import type { ModelSelection } from "@ontomato/contracts/model-settings";
 import { EXTERNAL_MCP_SERVICE, OBJECT_TYPE, RELATIONSHIP, SKILL, USER, AGENT_DEFINITION } from "@ontomato/contracts/panel-client-requests";
 import { tForLocale } from "../../i18n";
-import { agentDefinitionOperationText } from "./definition-operation-locales";
+import { tForLocale as agentDefinitionOperationText } from "../../i18n";
 import { checksModelSelection, unavailableChatModelMessage } from "../../platform/agent-runtime/model-selection";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { HttpError } from "../../utils/errors";

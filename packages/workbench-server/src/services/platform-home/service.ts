@@ -29,7 +29,7 @@ import { assistantStore } from "../assistant/store";
 import { platformHomeStore, type PlatformHomeOwner } from "./store";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { HttpError } from "../../utils/errors";
-import { platformHomeOperationText } from "./operation-locales";
+import { tForLocale as platformHomeOperationText } from "../../i18n";
 import { readCurrentPanel, requireCurrentProduct } from "../product-panels/current";
 
 const favoriteKey = (item: Pick<HomeItemRef, "kind" | "id">) => `${item.kind}:${item.id}`;

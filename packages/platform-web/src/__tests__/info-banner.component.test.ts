@@ -121,7 +121,7 @@ it("hides a template banner whose bound field has no value, and draws it once th
 
 it("keeps a hideWhenEmpty template banner whose read failed, while forbidden, awaiting and empty stay hidden", async () => {
   const i18n = createI18n({ legacy: false, locale: "en", messages: { en: publicEn } });
-  const datum = shallowRef<MemberDataState>({ status: "error", message: "Card status read failed" });
+  const datum = shallowRef<MemberDataState>({ status: "error", error: { code: "CARD_STATUS_READ_FAILED", message: "Card status read failed" } });
   const member: PanelMemberContext = {
     key: "cardsNotice",
     projection: {

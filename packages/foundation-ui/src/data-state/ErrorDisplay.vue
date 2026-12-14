@@ -5,24 +5,10 @@ import type { PlatformErrorBody } from "@ontomato/contracts/error-body";
 import { copyText } from "../clipboard";
 import type { ErrorDisplayLabels } from "./types";
 
-const TECHNICAL_TEXT_PATTERNS: readonly RegExp[] = [
-  /^\s*[[{][\s\S]*[\]}]\s*$/,
-  /^\s*(?:HTTP\s*)?[45]\d{2}\b(?:\s*[:-])/i,
-  /\n\s*at\s+\S+\s*\(/,
-  /\b(?:TypeError|ReferenceError|SyntaxError|RangeError|AxiosError|FetchError|NullPointerException|IllegalStateException|IllegalArgumentException|ResponseStatusException)\b/,
-  /\b(?:ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ERR_INVALID_URL)\b/,
-];
-
-function isLikelyTechnicalText(text: string): boolean {
-  const trimmed = text.trim();
-  return Boolean(trimmed) && TECHNICAL_TEXT_PATTERNS.some((pattern) => pattern.test(trimmed));
-}
-
 /**
  * Shared error presentation consuming only the unified `@ontomato/contracts/error-body` format:
- * - Shows `error.message` directly when it is a reader-facing sentence.
- * - Falls back to `labels.genericMessage` plus `code` and `correlationId` when `message` is absent
- *   or contains raw technical payloads (JSON, stack traces, HTTP status prefixes).
+ * - Shows `error.message` directly when present (tier 2 owner-localized message).
+ * - Falls back to `labels.genericMessage` plus `code` and `correlationId` when `message` is absent (tier 3).
  * - Keeps `detail` collapsed by default with a one-click copy action.
  */
 const props = defineProps<{
@@ -47,17 +33,11 @@ const resolvedLabels = computed<ErrorDisplayLabels>(() => ({
 }));
 
 const rawMessage = computed(() => props.error.message?.trim() ?? "");
-const messageIsTechnical = computed(() => Boolean(rawMessage.value) && isLikelyTechnicalText(rawMessage.value));
-const isTier3Fallback = computed(() => !rawMessage.value || messageIsTechnical.value);
+const isTier3Fallback = computed(() => !rawMessage.value);
 
 const headline = computed(() => (isTier3Fallback.value ? resolvedLabels.value.genericMessage : rawMessage.value));
 
-const technicalDetail = computed(() => {
-  const parts: string[] = [];
-  if (props.error.detail?.trim()) parts.push(props.error.detail.trim());
-  if (messageIsTechnical.value && !parts.includes(rawMessage.value)) parts.push(rawMessage.value);
-  return parts.join("\n\n");
-});
+const technicalDetail = computed(() => props.error.detail?.trim() ?? "");
 
 const showMetadata = computed(() => isTier3Fallback.value || Boolean(props.error.correlationId));
 

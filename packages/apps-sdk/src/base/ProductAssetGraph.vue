@@ -83,10 +83,7 @@ const graphDatum = (() => {
 })();
 
 const navigateParam = member ? useMemberParam("navigate") : null;
-const { panel, canOpenReference } = useEntryOpenable();
-const hasLocalNavigateOutput = computed(() =>
-  Boolean(panel && member && panel.manifest.members[member.key]?.outputs?.navigate),
-);
+const { canOpenReference } = useEntryOpenable();
 
 const i18n = (() => {
   try {
@@ -351,7 +348,7 @@ function edgePath(edge: ProductAssetGraphEdge): string {
 function isNodeOpenable(node: ProductAssetGraphNode): boolean {
   const target = resolveProductAssetTarget(node);
   if (!target) return false;
-  return hasLocalNavigateOutput.value || canOpenReference(target.ref);
+  return canOpenReference(target.ref, { memberKey: member?.key });
 }
 
 function activateNode(node: ProductAssetGraphNode): void {

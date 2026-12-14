@@ -26,12 +26,8 @@ const VERSION = "9.9.9-test";
 
 const ownerOperationCatalogPath = "packages/data-engine-core/src/main/resources/paneloperations/owner-operation-catalog.generated.json";
 const ownerOperationCatalog = { operations: [{ id: "fixture-operation" }], locales: { en: { "fixture.label": "Fixture" } } };
-
-const mcpOperationCatalogPath = "packages/agent-runtime/src/mcp-operation-catalog.json";
-const mcpOperationCatalog = { operations: [{ id: "externalMcp.check" }], locales: { en: { "fixture.mcp": "Check" } } };
 const ownerOperationCatalogs = {
   [ownerOperationCatalogPath]: ownerOperationCatalog,
-  [mcpOperationCatalogPath]: mcpOperationCatalog,
 };
 
 function writeOwnerOperationCatalogs(root) {
@@ -81,6 +77,9 @@ packages: {}
   mkdirSync(join(dir, "skills/en/ontoplato-app-builder"), { recursive: true });
   writeFileSync(join(dir, "skills/en/ontoplato-app-builder/SKILL.md"), appName);
   writeOwnerOperationCatalogs(dir);
+  const applications = join(dir, "packages/data-engine-core/src/main/resources/applications");
+  mkdirSync(applications, { recursive: true });
+  writeFileSync(join(applications, "fixture.json"), '{"id":"fixture"}');
   git(["add", "."]);
   git(["-c", "user.name=wb", "-c", "user.email=wb@t", "commit", "-m", "init"]);
   return dir;
@@ -234,7 +233,7 @@ test("buildWorkbenchImage builds the final image, writes build-info.json, and ta
     "tools/workbench/runtime-layout.mjs",
     "tools/workbench/stage-app.mjs",
     "tools/workbench/builtin-panels.mjs",
-    "tools/workbench/java-applications.json",
+    "workspace/packages/data-engine-core/src/main/resources/applications/fixture.json",
     "tools/build-support.mjs",
     "runtime-requirements.txt",
     "launch.sh",
@@ -491,11 +490,13 @@ test("only formal CI tags select the base SDK version", () => {
 test("the panel bundle contains the panels referenced by the built-in entry declarations", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "builtin-panel-bundle-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
+  const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
   const owner = join(root, "packages/builtin-panels");
   const panelFolder = join(owner, "ontology/catalogue");
   const javaDirectory = join(root, "packages/data-engine-core/src/main/resources/applications");
   mkdirSync(panelFolder, { recursive: true });
   mkdirSync(javaDirectory, { recursive: true });
+  copyFileSync(join(repoRoot, "packages/builtin-panels/index.mjs"), join(owner, "index.mjs"));
   const panelId = "builtin-product-catalogue";
   const registration = { panels: [{ id: panelId }] };
   writeFileSync(join(panelFolder, "registration.json"), JSON.stringify(registration));
@@ -570,7 +571,6 @@ test("every shipped builtin panel and application entry passes stageBuiltinPanel
     import { existsSync, readdirSync, readFileSync } from "node:fs";
     import { join } from "node:path";
     import * as panelCheck from ${JSON.stringify(pathToFileURL(join(repoRoot, "packages/contracts/src/panel-check.ts")).href)};
-    import { workbenchApplications } from ${JSON.stringify(pathToFileURL(join(repoRoot, "packages/workbench-server/src/services/applications/builtins.ts")).href)};
     import { checkBuiltinPanelSource } from ${JSON.stringify(pathToFileURL(join(repoRoot, "skills/en/ontoplato-app-builder/scripts/panel-check.mjs")).href)};
     import { javaBuiltinApplications, stageBuiltinPanels } from ${JSON.stringify(pathToFileURL(join(repoRoot, "scripts/workbench/builtin-panels.mjs")).href)};
 
@@ -586,7 +586,7 @@ test("every shipped builtin panel and application entry passes stageBuiltinPanel
         const { name } = JSON.parse(readFileSync(join(absolute, "package.json"), "utf8"));
         return { name, absolute };
       });
-    const applications = [...javaBuiltinApplications(root), ...workbenchApplications];
+    const applications = javaBuiltinApplications(root);
     await stageBuiltinPanels({
       directory: ${JSON.stringify(outDir)},
       members,
@@ -606,4 +606,44 @@ test("every shipped builtin panel and application entry passes stageBuiltinPanel
   assert.ok(summary.panels >= 18, `Expected at least 18 staged builtin panels, got ${summary.panels}`);
   assert.ok(summary.applications >= 1, `Expected built-in applications, got ${summary.applications}`);
   assert.ok(summary.draftOps >= 1, `Expected real draftReadOperationIds, got ${summary.draftOps}`);
+});
+
+test("staged builtin-panels.mjs runs from an isolated /tmp/tools/workbench layout outside the workspace", async (t) => {
+  const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+  const stagedTools = mkdtempSync(join(tmpdir(), "staged-workbench-tools-"));
+  const workspaceRoot = mkdtempSync(join(tmpdir(), "staged-workbench-workspace-"));
+  t.after(() => {
+    rmSync(stagedTools, { recursive: true, force: true });
+    rmSync(workspaceRoot, { recursive: true, force: true });
+  });
+
+  const toolScript = join(stagedTools, "tools/workbench/builtin-panels.mjs");
+  mkdirSync(dirname(toolScript), { recursive: true });
+  copyFileSync(join(repoRoot, "scripts/workbench/builtin-panels.mjs"), toolScript);
+
+  const owner = join(workspaceRoot, "packages/builtin-panels");
+  const panelFolder = join(owner, "ontology/isolated");
+  mkdirSync(panelFolder, { recursive: true });
+  copyFileSync(join(repoRoot, "packages/builtin-panels/index.mjs"), join(owner, "index.mjs"));
+  writeFileSync(join(panelFolder, "registration.json"), JSON.stringify({ panels: [{ id: "builtin-product-isolated" }] }));
+  writeFileSync(join(panelFolder, "panel.json"), JSON.stringify({ manifest: { state: {}, members: {} } }));
+  writeFileSync(join(panelFolder, "panel.html"), '<div id="app"></div>');
+  writeFileSync(join(panelFolder, "panel.mjs"), 'import { mountPanel } from "@ontomato/sdk/panel";');
+
+  const { stageBuiltinPanels: stagedStageBuiltinPanels } = await import(pathToFileURL(toolScript).href);
+  const outDir = join(workspaceRoot, "dist/builtin-panels");
+  await stagedStageBuiltinPanels({
+    directory: outDir,
+    members: [{ name: "@ontomato/builtin-panels", absolute: owner }],
+    applications: [],
+    checks: {
+      builtinApplicationPanelUseSchema: { safeParse: () => ({ success: true }) },
+      builtinNativeEntrySchema: { safeParse: () => ({ success: true }) },
+      builtinProductIdSchema: { safeParse: data => ({ success: true, data }) },
+      panelAuthoringManifestSchema: { safeParse: data => ({ success: true, data }) },
+    },
+    checkSource: checkBuiltinPanelSource,
+  });
+
+  assert.deepEqual(JSON.parse(readFileSync(join(outDir, "index.json"), "utf8")), ["ontology/isolated"]);
 });

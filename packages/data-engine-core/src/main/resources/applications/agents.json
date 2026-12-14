@@ -1,0 +1,113 @@
+{
+  "id": "agents",
+  "kind": "native",
+  "rail": "top",
+  "category": "business",
+  "sort": 10,
+  "entry": {
+    "entryKey": "agents",
+    "path": "/agents",
+    "renderer": "agents",
+    "home": "/agents/chat"
+  },
+  "scheduleAdapter": "java:agents",
+  "allowStandalone": false,
+  "declaration": {
+    "names": {
+      "en": "Agent platform",
+      "zh-CN": "智能体平台",
+      "ja": "エージェントプラットフォーム",
+      "ar": "منصة الوكلاء",
+      "zh-TW": "智能體平台",
+      "fr": "Plateforme d'agents",
+      "de": "Agentenplattform",
+      "it": "Piattaforma agenti"
+    },
+    "descriptions": {
+      "en": "Chat with an agent and get answers, analysis and reports from your data",
+      "zh-CN": "与智能体对话，基于数据获得回答、分析和报告",
+      "ja": "エージェントと対話し、データに基づく回答・分析・レポートを得られます",
+      "ar": "تحدث مع وكيل واحصل على إجابات وتحليلات وتقارير من بياناتك",
+      "zh-TW": "與智能體對話，基於資料取得回答、分析與報告",
+      "fr": "Discutez avec un agent et obtenez réponses, analyses et rapports à partir de vos données",
+      "de": "Mit einem Agenten sprechen und Antworten, Analysen und Berichte aus Ihren Daten erhalten",
+      "it": "Conversa con un agente e ottieni risposte, analisi e report dai tuoi dati"
+    },
+    "icon": "agents",
+    "groups": [],
+    "panelUses": [
+      {
+        "id": "agents",
+        "pageKey": "agents",
+        "path": "/agents/chat",
+        "panelId": "builtin-product-agents-conversation",
+        "inputs": {
+          "diagnosisPath": {
+            "literal": "/ops/diagnosis"
+          },
+          "sessionApplicationId": {
+            "literal": "agents"
+          }
+        },
+        "pageComposer": "none",
+        "names": {
+          "en": "Agent platform",
+          "zh-CN": "智能体平台",
+          "ja": "エージェントプラットフォーム",
+          "ar": "منصة الوكلاء",
+          "zh-TW": "智能體平台",
+          "fr": "Plateforme d'agents",
+          "de": "Agentenplattform",
+          "it": "Piattaforma agenti"
+        }
+      },
+      {
+        "id": "agents-agent-settings",
+        "pageKey": "agents-agent-settings",
+        "names": {
+          "en": "Agent settings",
+          "zh-CN": "智能体设置",
+          "zh-TW": "智慧體設定",
+          "ja": "エージェント設定",
+          "de": "Agent-Einstellungen",
+          "fr": "Paramètres des agents",
+          "it": "Impostazioni agenti",
+          "ar": "إعدادات الوكيل"
+        },
+        "inMenu": false,
+        "panelId": "builtin-product-agent-settings",
+        "path": "/agents/settings",
+        "inputs": {
+          "detailPath": {
+            "literal": "/agents/settings/detail"
+          },
+          "builderMode": {
+            "literal": true
+          }
+        }
+      },
+      {
+        "id": "agents-agent-detail",
+        "pageKey": "agents-agent-detail",
+        "names": {
+          "en": "Agent detail",
+          "zh-CN": "智能体详情",
+          "zh-TW": "智慧體詳情",
+          "ja": "エージェント詳細",
+          "de": "Agent-Details",
+          "fr": "Détail de l'agent",
+          "it": "Dettaglio agente",
+          "ar": "تفاصيل الوكيل"
+        },
+        "inMenu": false,
+        "panelId": "builtin-product-agent-detail",
+        "path": "/agents/settings/detail",
+        "inputs": {
+          "catalogPath": {
+            "literal": "/agents/settings"
+          }
+        }
+      }
+    ]
+  }
+}

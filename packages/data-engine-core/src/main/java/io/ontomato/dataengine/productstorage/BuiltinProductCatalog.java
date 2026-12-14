@@ -2,6 +2,7 @@ package io.ontomato.dataengine.productstorage;
 
 import static io.ontomato.dataengine.productstorage.ProductStorageTypes.*;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.util.List;
@@ -16,7 +17,8 @@ import org.springframework.stereotype.Component;
 @Component
 @Lazy
 public class BuiltinProductCatalog {
-    public record Item(Kind kind, String id, String name, Boolean template, List<Reference> references) {}
+    public record Item(Kind kind, String id, String name, Boolean template, List<Reference> references,
+                       JsonNode definition) {}
     public record Catalog(int schemaVersion, List<Item> items) {}
 
     private final List<Item> items;
@@ -28,7 +30,7 @@ public class BuiltinProductCatalog {
     }
 
     public BuiltinProductCatalog(Catalog catalog) {
-        if (catalog.schemaVersion() != 1)
+        if (catalog.schemaVersion() != 2)
             throw new IllegalArgumentException("Unsupported builtin product catalog schema: " + catalog.schemaVersion());
         items = List.copyOf(catalog.items());
         byTarget = items.stream().collect(Collectors.toUnmodifiableMap(

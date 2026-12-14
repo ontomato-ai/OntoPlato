@@ -5,13 +5,13 @@ import { useI18n } from "vue-i18n";
 import { DataState } from "@ontomato/foundation-ui/data-state";
 import { PlatformPageHeader } from "@ontomato/platform-shell";
 import { entryResolutionFailureFor } from "./entry-resolution-failure";
-import { usePlatformDataStateLabels } from "./data-state-labels";
+import { useDataStateLabels } from "@ontomato/panel-runtime";
 
 const props = defineProps<{ failure?: { message: string; retry: () => void } }>();
 const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
-const labels = usePlatformDataStateLabels();
+const labels = useDataStateLabels();
 const message = computed(() => props.failure?.message ?? entryResolutionFailureFor(route.path));
 
 function retry() {
@@ -27,7 +27,7 @@ function retry() {
   <section v-if="message !== null" class="entry-resolution-failure">
     <PlatformPageHeader :title="t('platform.entryReadFailed')" />
     <div class="entry-resolution-failure-body platform-page-gutter">
-      <DataState :result="{ status: 'error', message, retry }" :labels="labels" fill />
+      <DataState :result="{ status: 'error', error: { code: 'ENTRY_RESOLUTION_FAILED', ...(message ? { message } : {}) }, retry }" :labels="labels" fill />
     </div>
   </section>
 </template>

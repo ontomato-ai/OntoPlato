@@ -122,7 +122,7 @@ it("isolates a throwing consumer and a malformed indexed frame from a healthy me
   const resumed = eventStream();
 
   const available = { status: "ready", value: "Still streaming" };
-  const failure = { status: "error", code: "OWNER_FAILED", message: "Source unavailable" };
+  const failure = { status: "error", error: { code: "OWNER_FAILED", message: "Source unavailable" } };
   wire.send(
     { kind: "append", index: 0, items: ["broken"], position: 2 },
     { kind: "append", index: 1, items: [], position: 3 },
@@ -136,11 +136,11 @@ it("isolates a throwing consumer and a malformed indexed frame from a healthy me
   expect(malformed.append).not.toHaveBeenCalled();
   expect(broken.end).toHaveBeenCalledTimes(1);
   expect(broken.end).toHaveBeenCalledWith({
-    status: "error", code: "PANEL_LIVE_READ_DELIVERY_INVALID", message: "Cannot apply log batch",
+    status: "error", error: { code: "PANEL_LIVE_READ_DELIVERY_INVALID", detail: "Cannot apply log batch" },
   });
   expect(malformed.end).toHaveBeenCalledTimes(1);
   expect(malformed.end).toHaveBeenCalledWith(expect.objectContaining({
-    status: "error", code: "PANEL_LIVE_READ_DELIVERY_INVALID",
+    status: "error", error: expect.objectContaining({ code: "PANEL_LIVE_READ_DELIVERY_INVALID" }),
   }));
   expect(value.mock.calls).toEqual([[available, "working"]]);
   expect(healthy.end).not.toHaveBeenCalled();

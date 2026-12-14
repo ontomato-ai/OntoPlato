@@ -15,7 +15,7 @@ import { readerDataState, type PanelMemberContext } from "@ontomato/panel-runtim
 import type { PlatformObjectRecord } from "@ontomato/panel-runtime/core/platform-objects";
 import type { PanelText } from "@ontomato/panel-runtime/core/text";
 import { resolveLocalizedText } from "./localized-text";
-import { isRecordChildReference, isRecordFiles, isRecordReference, isRecordTag } from "./record-field";
+import { isRecordChildReference, isRecordDetails, isRecordFiles, isRecordReference, isRecordTag } from "./record-field";
 
 /** Supported display modes for `TypedValue` and `RecordTemplate` field formatting. */
 export type TypedValueKind =
@@ -281,7 +281,7 @@ export function inferValueKind(
     return "reference";
   }
   if (isRecordTag(value as PanelRecordFieldValue | undefined)) return "tag";
-  if (isRecordFiles(value as PanelRecordFieldValue | undefined)) return "text";
+  if (isRecordFiles(value as PanelRecordFieldValue | undefined) || isRecordDetails(value as PanelRecordFieldValue | undefined)) return "text";
   if (isLocalizedField(value)) return "localized";
   if (Array.isArray(value)) return "list";
   if (typeof value === "boolean") return "boolean";

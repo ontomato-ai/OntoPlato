@@ -1,5 +1,5 @@
 import { computed, watch } from "vue";
-import { mountPanel, panelAddress, useCanOpenEntry, usePanelContext, usePanelOutput } from "@ontomato/sdk/panel";
+import { mountPanel, panelAddress, usePanelContext, usePanelOutput } from "@ontomato/sdk/panel";
 
 /*
  * Built-in autotest case artifact panel: keeps the left 280px AutotestRun list context
@@ -27,8 +27,6 @@ await mountPanel({
   setup() {
     const context = usePanelContext();
     const { instance, navigate, navigateBack, t } = context;
-    const canOpenEntry = useCanOpenEntry();
-    const canOpenRun = computed(() => canOpenEntry(RESULTS_PATH));
 
     const selected = computed(() => instance.state.values.value.selected ?? null);
     const activeRun = computed(() => instance.state.values.value.activeRun ?? null);
@@ -124,7 +122,7 @@ await mountPanel({
 
     function openRun(ref) {
       const runId = ref?.primaryKey;
-      if (!canOpenRun.value || !runId) return;
+      if (!runId) return;
       void navigate(panelAddress(RESULTS_PATH, { selected: runId })).catch(() => undefined);
     }
 
@@ -152,7 +150,6 @@ await mountPanel({
       hasEvidence,
       showGaps,
       goBack,
-      canOpenRun,
       openRun,
       onRunRowOperationDone,
       refresh,

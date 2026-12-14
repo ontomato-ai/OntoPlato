@@ -12,7 +12,7 @@ import { readDefinition } from "../business-definitions/definitions";
 import { type ProductGraphAuthorizationFacts } from "../governance/policy-access";
 import { presentAuthorizationEdges } from "../product-assets/ontology";
 import type { ProductOwner } from "../product-governance/service-authentication";
-import { buildProductAssetGraphFromStorage, resolveObjectTypeLabel } from "./asset-graph";
+import { buildProductAssetGraph, resolveObjectTypeLabel } from "./asset-graph";
 import { localReadRegistration, type PanelReadSelection, type RegisteredDataReadRegistration } from "./registered-data-read";
 
 async function resolveDefinitionGraphName(owner: ProductOwner, id: string, locale: string) {
@@ -82,7 +82,7 @@ export async function readProductAssetGraph(
     assistantStore.agents(domainId),
   ]);
 
-  const graph = buildProductAssetGraphFromStorage({
+  const graph = buildProductAssetGraph({
     panels: facts.panels.map(panel => ({
       id: panel.id,
       name: panel.name,

@@ -29,7 +29,7 @@ it.each(["body", "query", "params"] as const)("validates the HTTP %s boundary be
     location === "body" ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ value }) } : {});
   const invalid = await request("x");
   expect(invalid.status).toBe(400);
-  expect(await invalid.json()).toMatchObject({ success: false, details: [{ field: "value" }] });
+  expect(await invalid.json()).toMatchObject({ success: false, error: { code: "VALIDATION_ERROR", fieldErrors: [expect.objectContaining({ field: "value" })] } });
   const valid = await request("valid");
   expect(valid.status).toBe(200);
   expect(await valid.json()).toEqual({ value: "valid" });
@@ -38,5 +38,5 @@ it("rejects requests that exceed the configured rate budget", async () => {
   expect((await fetch(`${base}/limited`)).status).toBe(200);
   const rejected = await fetch(`${base}/limited`);
   expect(rejected.status).toBe(429);
-  expect(await rejected.json()).toMatchObject({ success: false, code: "RATE_LIMITED" });
+  expect(await rejected.json()).toMatchObject({ success: false, error: { code: "RATE_LIMITED" } });
 });

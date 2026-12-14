@@ -1,10 +1,10 @@
 import { expect, it } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
-import { workbenchApplications } from "../../../workbench-server/src/services/applications/builtins";
+import { builtinApplications } from "./fixtures";
 import { schedulePages } from "../workbench-routes";
 
 it("publishes the scheduled task panel at the same native address and admission", async () => {
-  const { entry, declaration } = workbenchApplications.find(app => app.id === "schedules")!;
+  const { entry, declaration } = builtinApplications().find(app => app.id === "schedules")!;
   expect(entry).toMatchObject({ path: "/schedules", home: "/schedules" });
   expect(declaration.panelUses).toMatchObject([{
     path: "/schedules", pageKey: "schedules", panelId: "builtin-product-scheduled-tasks",

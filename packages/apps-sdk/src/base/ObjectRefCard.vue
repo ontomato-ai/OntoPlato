@@ -283,7 +283,7 @@ const resolved = computed<ResolvedCard>(() => {
       icon: "",
       badge: "",
       badgeTone: undefined,
-      notice: current.message || translate("platform.dataUnreachable"),
+      notice: current.error.message || translate("platform.dataUnreachable"),
     };
   }
 
@@ -351,16 +351,11 @@ const resolvedEmptyText = computed(() =>
   }) || "—",
 );
 
-const hasLocalNavigateOutput = computed(() => {
-  if (!panel || !slot) return false;
-  const outputs = panel.manifest.members[slot.slot]?.outputs;
-  const fieldKey = props.field;
-  const output = fieldKey && outputs?.[fieldKey] ? fieldKey : "navigate";
-  return Boolean(outputs?.[output]);
-});
-
 const isTargetOpenable = computed(() =>
-  Boolean(resolved.value.ref && (hasLocalNavigateOutput.value || canOpenReference(resolved.value.ref))),
+  Boolean(resolved.value.ref && canOpenReference(resolved.value.ref, {
+    memberKey: slot?.slot,
+    fieldKey: props.field,
+  })),
 );
 
 const isInteractive = computed(() =>

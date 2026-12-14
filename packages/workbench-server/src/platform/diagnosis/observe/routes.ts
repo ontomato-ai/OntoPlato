@@ -26,6 +26,7 @@ import {
 import { assistantEvidenceReader } from "./workspaces/assistant-source";
 import { parseTurnKey } from "../../../logging/log-context";
 import { HttpError } from "../../../utils/errors";
+import { sendError } from "../../../utils/http-error-response";
 import type {
   BackendLogQueryParams,
 } from "./types";
@@ -114,9 +115,8 @@ router.get(
       const sources = listLogSources();
       res.json({ success: true, data: sources });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      logger.error("Failed to list log sources", { error: msg });
-      res.status(500).json({ success: false, error: msg });
+      logger.error("Failed to list log sources", error instanceof Error ? error : new Error(String(error)));
+      sendError(res, error, 500);
     }
   },
 );
@@ -132,8 +132,7 @@ router.get(
       const config = getLogSourceConfig();
       res.json({ success: true, data: config });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      res.status(500).json({ success: false, error: msg });
+      sendError(res, error, 500);
     }
   },
 );
@@ -165,14 +164,11 @@ router.put(
 
       setLogSourceConfig(config);
       refreshLiveLogSources();
-      logger.info("Log source config updated", {
-        backendNodeCount: config.backendNodes.length,
-      });
+      logger.info(`Log source config updated backendNodeCount=${config.backendNodes.length}`);
 
       res.json({ success: true, data: config });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      res.status(500).json({ success: false, error: msg });
+      sendError(res, error, 500);
     }
   },
 );
@@ -190,9 +186,7 @@ router.post(
       const { sourceType } = req.body as { sourceType?: LogSourceType };
 
       if (!sourceType) {
-        res
-          .status(400)
-          .json({ success: false, error: "sourceType is required" });
+        sendError(res, new HttpError(400, "sourceType is required"));
         return;
       }
 
@@ -201,9 +195,8 @@ router.post(
       });
       res.json({ success: true, data: result });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      logger.error("Probe failed", { error: msg });
-      res.status(500).json({ success: false, error: msg });
+      logger.error("Probe failed", error instanceof Error ? error : new Error(String(error)));
+      sendError(res, error, 500);
     }
   },
 );
@@ -228,10 +221,7 @@ router.post(
       };
 
       if (!startTime) {
-        res.status(400).json({
-          success: false,
-          error: "startTime is required",
-        });
+        sendError(res, new HttpError(400, "startTime is required"));
         return;
       }
 
@@ -243,9 +233,8 @@ router.post(
         data: { appLogCount: appLogs.length, llmLogCount: 0 },
       });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      logger.error("Parse failed", { error: msg });
-      res.status(500).json({ success: false, error: msg });
+      logger.error("Parse failed", error instanceof Error ? error : new Error(String(error)));
+      sendError(res, error, 500);
     }
   },
 );
@@ -278,8 +267,7 @@ router.get(
       );
       res.json({ success: true, data: summary });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      res.status(500).json({ success: false, error: msg });
+      sendError(res, error, 500);
     }
   },
 );
@@ -309,7 +297,7 @@ router.post(
       };
 
       if (!turnKey) {
-        res.status(400).json({ success: false, error: "turnKey is required" });
+        sendError(res, new HttpError(400, "turnKey is required"));
         return;
       }
 
@@ -338,9 +326,8 @@ router.post(
       });
       res.status(201).json({ success: true, data: manifest });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      logger.error("Failed to create turn workspace", { error: msg });
-      res.status(500).json({ success: false, error: msg });
+      logger.error("Failed to create turn workspace", error instanceof Error ? error : new Error(String(error)));
+      sendError(res, error, 500);
     }
   },
 );
@@ -371,8 +358,7 @@ router.get(
         }));
       res.json({ success: true, data: turns });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      res.status(500).json({ success: false, error: msg });
+      sendError(res, error, 500);
     }
   },
 );
@@ -391,9 +377,7 @@ router.get(
       const manifest = loadManifest(req.params.turnKey);
 
       if (!manifest) {
-        res
-          .status(404)
-          .json({ success: false, error: "Turn workspace not found" });
+        sendError(res, new HttpError(404, "Turn workspace not found"));
         return;
       }
 
@@ -410,8 +394,7 @@ router.get(
         },
       });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      res.status(500).json({ success: false, error: msg });
+      sendError(res, error, 500);
     }
   },
 );
@@ -426,9 +409,7 @@ router.delete(
     try {
       const deleted = deleteWorkspace(req.params.turnKey);
       if (!deleted) {
-        res
-          .status(404)
-          .json({ success: false, error: "Turn workspace not found" });
+        sendError(res, new HttpError(404, "Turn workspace not found"));
         return;
       }
       await clearArtifactRetentionBestEffort(
@@ -437,8 +418,7 @@ router.delete(
       );
       res.json({ success: true });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      res.status(500).json({ success: false, error: msg });
+      sendError(res, error, 500);
     }
   },
 );
@@ -453,15 +433,12 @@ router.get(
     try {
       const tree = getFileTree(req.params.turnKey);
       if (!tree) {
-        res
-          .status(404)
-          .json({ success: false, error: "Turn workspace not found" });
+        sendError(res, new HttpError(404, "Turn workspace not found"));
         return;
       }
       res.json({ success: true, data: tree });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      res.status(500).json({ success: false, error: msg });
+      sendError(res, error, 500);
     }
   },
 );
@@ -478,21 +455,18 @@ router.get(
       const relativePath = req.params[0] || "";
 
       if (!relativePath) {
-        res
-          .status(400)
-          .json({ success: false, error: "File path is required" });
+        sendError(res, new HttpError(400, "File path is required"));
         return;
       }
 
       const preview = await readWorkspaceFilePreview(turnKey, relativePath);
       if (preview === null) {
-        res.status(404).json({ success: false, error: "File not found" });
+        sendError(res, new HttpError(404, "File not found"));
         return;
       }
       res.json({ success: true, data: preview });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      res.status(500).json({ success: false, error: msg });
+      sendError(res, error, 500);
     }
   },
 );
@@ -506,9 +480,7 @@ router.get("/turns/:turnKey/download", ...readTurn, (req: Request, res: Response
     const zipBuffer = createWorkspaceZip(turnKey);
 
     if (!zipBuffer) {
-      res
-        .status(404)
-        .json({ success: false, error: "Turn workspace not found" });
+      sendError(res, new HttpError(404, "Turn workspace not found"));
       return;
     }
 
@@ -519,8 +491,7 @@ router.get("/turns/:turnKey/download", ...readTurn, (req: Request, res: Response
     );
     res.send(zipBuffer);
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    res.status(500).json({ success: false, error: msg });
+    sendError(res, error, 500);
   }
 });
 
@@ -537,16 +508,13 @@ router.get(
         `${WORKSPACE_DIRS.DIAGNOSTICS}/timeline.json`,
       );
       if (!stored) {
-        res
-          .status(404)
-          .json({ success: false, error: "Stored timeline not found" });
+        sendError(res, new HttpError(404, "Stored timeline not found"));
         return;
       }
 
       res.json({ success: true, data: JSON.parse(stored) });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      res.status(500).json({ success: false, error: msg });
+      sendError(res, error, 500);
     }
   },
 );
@@ -564,16 +532,13 @@ router.get(
         `${WORKSPACE_DIRS.DIAGNOSTICS}/flowchart.json`,
       );
       if (!stored) {
-        res
-          .status(404)
-          .json({ success: false, error: "Stored flowchart not found" });
+        sendError(res, new HttpError(404, "Stored flowchart not found"));
         return;
       }
 
       res.json({ success: true, data: JSON.parse(stored) });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      res.status(500).json({ success: false, error: msg });
+      sendError(res, error, 500);
     }
   },
 );
@@ -604,7 +569,7 @@ router.get(
       };
 
       if (!params.turnKey) {
-        res.status(400).json({ success: false, error: "turnKey is required" });
+        sendError(res, new HttpError(400, "turnKey is required"));
         return;
       }
 
@@ -613,8 +578,7 @@ router.get(
       });
       res.json({ success: true, data: logs });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      res.status(500).json({ success: false, error: msg });
+      sendError(res, error, 500);
     }
   },
 );

@@ -2894,5 +2894,37 @@
   {
     "key": "PanelForm.error.valueTooLong",
     "value": "Doit contenir au maximum {max} caractères."
+  },
+  {
+    "key": "Action.trialMissingSampleData",
+    "value": "Le bac à sable ne contient aucune donnée d’exemple pour le type d’objet « {0} ». Dépliez « Données d’exemple personnalisées (JSON) » dans le formulaire d’essai pour ajouter quelques exemples puis réessayez."
+  },
+  {
+    "key": "Action.trialMissingSampleDataGeneric",
+    "value": "Le bac à sable ne contient pas de données d’exemple pour les objets utilisés par cette action. Dépliez « Données d’exemple personnalisées (JSON) » dans le formulaire d’essai pour fournir des exemples puis réessayez."
+  },
+  {
+    "key": "panels.action.trial.fields.output",
+    "value": "Résultat renvoyé"
+  },
+  {
+    "key": "panels.action.trial.fields.technicalDetail",
+    "value": "Détails techniques"
+  },
+  {
+    "key": "panels.action.trial.completedNoOutput",
+    "value": "Action exécutée sans valeur de retour supplémentaire."
+  },
+  {
+    "key": "panels.action.trial.outputRowCount",
+    "value": "{0} éléments renvoyés (dépliez les détails techniques pour consulter le contenu complet)."
+  },
+  {
+    "key": "panels.action.trial.executionFailed",
+    "value": "L’exécution de l’essai en bac à sable a échoué (code : ACTION_TRIAL_EXECUTION_FAILED). Dépliez les détails techniques ci-dessous pour consulter l’erreur brute."
+  },
+  {
+    "key": "panels.action.trial.technicalDetailToggle",
+    "value": "Afficher les détails techniques bruts"
   }
 ]

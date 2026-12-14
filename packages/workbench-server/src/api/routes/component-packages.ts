@@ -3,10 +3,12 @@ import multer from "multer";
 import { runtimeRelativePathSchema } from "@ontomato/contracts/agent-runtime-values";
 import { appsSdkBuildSchema } from "@ontomato/contracts/apps-sdk";
 import {
-  componentPackageInstallRequestSchema, componentPackageParamsSchema,
+  COMPONENT_PACKAGE_INCOMPATIBLE, componentPackageInstallRequestSchema, componentPackageParamsSchema,
+  componentPackageUpgradeErrorSchema,
 } from "@ontomato/contracts/component-packages";
 import { credentialsFromRequest, type AuthenticatedRequest } from "../../utils/request-identity";
 import { HttpError } from "../../utils/errors";
+import { normalizeErrorBody } from "../../utils/error-normalizer";
 import { componentPackageAssetsPath, inspectComponentPackage } from "../../services/component-packages/release";
 import {
   componentPackageArtifactDirectory, installComponentPackage, readComponentPackage, requireCompatibleComponentPackage, type CheckComponentPackageUpgrade,
@@ -56,12 +58,26 @@ export function createComponentPackagesRouter(
     // Only this route sets deployment scope, after the maintenance guard succeeds.
     const actor = { userId, userName, domainId, roles, loginCode, domainName,
       credentials: credentialsFromRequest(caller), diagnosticsScope: "deployment" as const };
-    if (input.data.mode === "inspect") {
-      await requireCompatibleComponentPackage(await readComponentPackage(release.name), release, actor, checkUpgrade);
-      res.json(release);
-      return;
+    try {
+      if (input.data.mode === "inspect") {
+        await requireCompatibleComponentPackage(await readComponentPackage(release.name), release, actor, checkUpgrade);
+        res.json(release);
+        return;
+      }
+      res.json(await installComponentPackage(release, assets, actor, checkUpgrade));
+    } catch (error) {
+      if (error instanceof HttpError && error.code === COMPONENT_PACKAGE_INCOMPATIBLE && error.details !== undefined) {
+        res.status(409).json(
+          componentPackageUpgradeErrorSchema.parse({
+            success: false,
+            error: normalizeErrorBody(error, { status: 409, source: "workbench" }),
+            details: error.details,
+          }),
+        );
+        return;
+      }
+      throw error;
     }
-    res.json(await installComponentPackage(release, assets, actor, checkUpgrade));
   }));
   router.get("/:name", asyncHandler(async (req, res) => {
     const params = componentPackageParamsSchema.safeParse(req.params);

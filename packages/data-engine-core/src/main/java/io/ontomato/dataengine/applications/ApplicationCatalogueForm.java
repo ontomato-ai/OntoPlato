@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONException;
 import com.alibaba.fastjson2.JSONObject;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.ontomato.dataengine.paneloperations.PanelOperationBundles;
 import io.ontomato.dataengine.service.PanelFormErrors;
 import io.ontomato.dataengine.service.PanelFormFields;
 import java.util.List;
@@ -45,20 +46,15 @@ public final class ApplicationCatalogueForm {
     private static final JSONObject USE_SCHEMA = objectSchema(JSONObject.of(
         "id", STRING, "pageKey", STRING, "panelId", STRING, "path", STRING,
         "names", STRING_MAP, "descriptions", STRING_MAP, "icon", STRING, "groupKey", STRING, "inputs", INPUTS,
-        "defaultAgent", DEFAULT_AGENT, "pageComposer", PAGE_COMPOSER, "inMenu", BOOLEAN, "detailOf", STRING),
+        "defaultAgent", DEFAULT_AGENT, "pageComposer", PAGE_COMPOSER, "inMenu", BOOLEAN),
         List.of("id", "pageKey", "panelId", "path", "names"));
 
-    private static final List<Locale> LOCALES = List.of("en", "zh-CN", "zh-TW", "ja", "fr", "de", "it", "ar")
-        .stream().map(Locale::forLanguageTag).toList();
     private final Locale locale;
     private final ResourceBundle copy;
 
     public ApplicationCatalogueForm(Locale requested) {
-        var language = Locale.forLanguageTag(requested == null ? "en" : requested.getLanguage());
-        locale = requested != null && LOCALES.contains(requested) ? requested
-            : LOCALES.contains(language) ? language : Locale.ENGLISH;
-        copy = ResourceBundle.getBundle("application_catalogue_form", locale,
-            ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES));
+        locale = PanelOperationBundles.normalizeLocale(requested);
+        copy = PanelOperationBundles.bundle("application_catalogue_form", locale);
     }
 
     static String notFoundMessage(Locale requested) {
@@ -170,7 +166,7 @@ public final class ApplicationCatalogueForm {
     }
 
     private JSONObject localizedText(List<String> requiredLocales, boolean multiline) {
-        var languages = LOCALES.stream()
+        var languages = PanelOperationBundles.SUPPORTED_LOCALES.stream()
             .map(language -> JSONObject.of("code", language.toLanguageTag(), "label", language.getDisplayName(locale)))
             .toList();
         return JSONObject.of("kind", "localized-text", "primaryLocale", locale.toLanguageTag(), "locales", languages,
@@ -186,10 +182,9 @@ public final class ApplicationCatalogueForm {
             entryIdField,
             field("/pageKey", "pageKey", PanelFormFields.text(false), STRING, true),
             field("/path", "address", PanelFormFields.text(false), STRING, true),
-            field("/panelId", "panelId", PanelFormFields.text(false), STRING, true),
+            field("/panelId", "panelId", PanelFormFields.reference("platform:ProductPanel", false), STRING, true),
             field("/names", "entryNames", localizedText(List.of(), false), STRING_MAP, true),
             field("/inMenu", "inMenu", PanelFormFields.switchControl(), BOOLEAN, false),
-            field("/detailOf", "detailOf", PanelFormFields.text(false), STRING, false),
             field("/descriptions", "entryDescriptions", localizedText(List.of(), true), STRING_MAP, false),
             field("/groupKey", "menuGroup", PanelFormFields.text(false), STRING, false),
             field("/defaultAgent", "defaultAgent", PanelFormFields.select(new JSONArray()), DEFAULT_AGENT, false),
@@ -207,7 +202,6 @@ public final class ApplicationCatalogueForm {
             inputs,
             field("/names", "entryNames", localizedText(List.of(), false), STRING_MAP, true),
             field("/inMenu", "inMenu", PanelFormFields.switchControl(), BOOLEAN, false),
-            field("/detailOf", "detailOf", PanelFormFields.text(false), STRING, false),
             field("/descriptions", "entryDescriptions", localizedText(List.of(), true), STRING_MAP, false),
             field("/groupKey", "menuGroup", PanelFormFields.text(false), STRING, false),
             field("/defaultAgent", "defaultAgent", PanelFormFields.select(new JSONArray()), DEFAULT_AGENT, false));
@@ -274,12 +268,10 @@ public final class ApplicationCatalogueForm {
         if (!(values.get("icon") instanceof String icon)) {
             errors.requiredString(values, "icon", prefix + "/icon");
         } else if (icon.length() > ICON_MAX_LENGTH) {
-            errors.valueTooLong(prefix + "/icon", valueTooLongMessage(bundle, ICON_MAX_LENGTH));
+            errors.valueTooLong(
+                    prefix + "/icon",
+                    PanelFormFields.valueTooLongMessage(bundle.getLocale().toLanguageTag(), ICON_MAX_LENGTH));
         }
-    }
-
-    private static String valueTooLongMessage(ResourceBundle bundle, int maxLength) {
-        return bundle.getString("error.valueTooLong").replace("{max}", Integer.toString(maxLength));
     }
 
     private static void validateNames(JSONObject values, String path, PanelFormErrors errors) {
@@ -352,29 +344,10 @@ public final class ApplicationCatalogueForm {
         if (use.containsKey("icon") && (!(use.get("icon") instanceof String text) || text.isBlank())) {
             errors.invalidObject("/icon", "Expected a nonblank icon");
         }
-        if (use.containsKey("detailOf") && use.get("detailOf") != null
-                && (!(use.get("detailOf") instanceof String text) || !ApplicationCatalog.validEntryKey(text))) {
-            errors.invalidObject("/detailOf", "Expected an entry ID in this application");
-        }
         validatePath(use, "/path", root, errors);
         if (!errors.isEmpty()) return errors.list();
         try {
-            var candidate = use.toJavaObject(ApplicationPanelUse.class);
-            var combined = new java.util.ArrayList<ApplicationPanelUse>();
-            boolean replaced = false;
-            var existingUses = app.getList("panelUses", ApplicationPanelUse.class);
-            if (existingUses != null) {
-                for (var existingUse : existingUses) {
-                    if (existingUse.id().equals(candidate.id())) {
-                        combined.add(candidate);
-                        replaced = true;
-                    } else {
-                        combined.add(existingUse);
-                    }
-                }
-            }
-            if (!replaced) combined.add(candidate);
-            var canonical = ApplicationPanelUse.canonical(combined);
+            var canonical = ApplicationPanelUse.canonical(List.of(use.toJavaObject(ApplicationPanelUse.class)));
             ApplicationCatalog.validateUseGroups(canonical, app.getList("groups", ApplicationCatalog.Group.class));
         } catch (ResponseStatusException | JSONException error) {
             errors.invalidObject("/id", error);
@@ -421,10 +394,6 @@ public final class ApplicationCatalogueForm {
             if (use.containsKey("icon") && (!(use.get("icon") instanceof String text) || text.isBlank())) {
                 errors.invalidObject(path + "/icon", "Expected a nonblank icon");
             }
-            if (use.containsKey("detailOf") && use.get("detailOf") != null
-                    && (!(use.get("detailOf") instanceof String text) || !ApplicationCatalog.validEntryKey(text))) {
-                errors.invalidObject(path + "/detailOf", "Expected an entry ID in this application");
-            }
             validatePath(use, path + "/path", root, errors);
         }
         if (!errors.isEmpty()) return;
@@ -440,9 +409,9 @@ public final class ApplicationCatalogueForm {
             var canonical = ApplicationPanelUse.canonical(values.getJSONArray("panelUses").toJavaList(ApplicationPanelUse.class));
             ApplicationCatalog.validateUseGroups(canonical, declaration.getList("groups", ApplicationCatalog.Group.class));
             if (create) {
-                var grantableIds = canonical.stream().filter(entry -> !entry.hasDetailOf()).map(ApplicationPanelUse::id).toList();
-                if (!grantableIds.containsAll(values.getList("initialOpenEntryIds", String.class)))
-                    errors.invalidOption("/initialOpenEntryIds", "Use grantable (non-detail) entry IDs declared in the entry list");
+                var ids = canonical.stream().map(ApplicationPanelUse::id).toList();
+                if (!ids.containsAll(values.getList("initialOpenEntryIds", String.class)))
+                    errors.invalidOption("/initialOpenEntryIds", "Use IDs declared in the entry list");
             }
         } catch (ResponseStatusException | JSONException error) {
             errors.invalidObject("/panelUses", error);

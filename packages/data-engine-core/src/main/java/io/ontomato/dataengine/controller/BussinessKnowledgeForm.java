@@ -124,13 +124,17 @@ public final class BussinessKnowledgeForm {
     private static JSONArray fields(String lang, LangService langService, KnowledgeTagConfig tagConfig) {
         var labels = rowFieldLabels(lang, langService);
         JSONArray fields = new JSONArray();
-        fields.add(field("/knowledgeTitle", langService.get(lang, "Admin.knowledge.form.title"),
-                new JSONObject()
-                        .fluentPut("kind", "text")
-                        .fluentPut("multiline", false)
-                        .fluentPut("maxLength", TITLE_MAX_LENGTH)
-                        .fluentPut("placeholder", langService.get(lang, "Admin.knowledge.form.titlePlaceholder")),
-                PanelFormFields.stringSchema(TITLE_MAX_LENGTH), true));
+        fields.add(PanelFormFields.textField(
+                "/knowledgeTitle",
+                langService.get(lang, "Admin.knowledge.form.title"),
+                false,
+                langService.get(lang, "Admin.knowledge.form.titlePlaceholder"),
+                TITLE_MAX_LENGTH,
+                true,
+                false,
+                null,
+                null,
+                false));
         fields.add(field("/knowledgeText", labels.getString("knowledgeText"),
                 new JSONObject()
                         .fluentPut("kind", "text")

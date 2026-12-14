@@ -46,7 +46,7 @@ import {
   type BuilderProjectSummary,
 } from "./project-service";
 
-import { builderOperationText } from "./project-operation-locales";
+import { tForLocale as builderOperationText } from "../../i18n";
 
 const shortCommit = (commit: string) => commit.slice(0, 7);
 

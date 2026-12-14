@@ -1437,7 +1437,7 @@ describe("business-knowledge builtin panel Save button aligns with form.canSubmi
       },
       formReadResponse: () => {
         if (!shouldFail) return null;
-        return Response.json({ status: "error", message: "Form load failed" }, { status: 500 });
+        return Response.json({ status: "error", error: { code: "PANEL_READ_FAILED", message: "Form load failed" } }, { status: 500 });
       },
     });
     const { app, element } = await route.open();

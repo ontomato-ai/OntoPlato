@@ -186,7 +186,7 @@ const parsedSource = computed<ParsedSource>(() => {
   if (current.status === "forbidden") return { state: "forbidden", notice: translate("platform.dataForbidden") };
   if (current.status === "awaiting") return { state: "awaiting", notice: translate("platform.dataAwaiting") };
   if (current.status === "error") {
-    return { state: "error", notice: current.message || translate("platform.dataUnreachable") };
+    return { state: "error", notice: current.error.message || translate("platform.dataUnreachable") };
   }
 
   const value = current.value;

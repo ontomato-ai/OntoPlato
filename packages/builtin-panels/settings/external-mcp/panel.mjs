@@ -22,7 +22,7 @@ await mountPanel({
     RowSlotRunner,
   },
   setup() {
-    const { instance, notify, refreshing, refreshObjects, t } = usePanelContext();
+    const { instance, refreshing, refreshObjects, t } = usePanelContext();
     const values = instance.state.values;
 
     const resultVersions = new WeakMap();
@@ -81,12 +81,10 @@ await mountPanel({
 
     function onCreated() {
       createOpen.value = false;
-      notify({ kind: "success", text: t("services.created") });
     }
 
     function onEdited() {
       closeEdit();
-      notify({ kind: "success", text: t("services.saved") });
     }
 
     function onRowAction({ id, ref: rowRef }) {

@@ -27,10 +27,8 @@ function client() {
     execute: vi.fn().mockResolvedValue(output),
   };
 }
-// The rejected reply is logged as JSON so it can be inspected later; the wording around it is free.
-function loggedOutput() {
-  const message = model.warn.mock.calls[0][0] as string;
-  return JSON.parse(message.slice(message.indexOf("{")));
+function loggedMessage() {
+  return model.warn.mock.calls[0][0] as string;
 }
 beforeEach(() => { vi.resetAllMocks(); });
 
@@ -45,7 +43,9 @@ describe("metric reference planning output boundary", () => {
       details: { stage: "dashboard.reference-planner.system", issues: [expect.objectContaining({ path: ["groups", 0, "metrics"] })] },
     });
     expect(model.run).toHaveBeenCalledTimes(2);
-    expect(loggedOutput()).toMatchObject({ stage: "dashboard.reference-planner.system", rawOutput: raw });
+    expect(loggedMessage()).toContain(`stage=dashboard.reference-planner.system attempt=1`);
+    expect(loggedMessage()).toContain(`outputLength=${raw.length}`);
+    expect(loggedMessage()).not.toContain(raw);
     expect(api.settle).not.toHaveBeenCalled();
   });
 
@@ -164,7 +164,9 @@ describe("metric reference planning output boundary", () => {
         expect.objectContaining({ path: ["fields"] }), expect.objectContaining({ code: "unrecognized_keys", keys: ["unexpected"] }),
       ]) },
     });
-    expect(loggedOutput()).toMatchObject({ stage: "dashboard.reference-fields.system", rawOutput: raw });
+    expect(loggedMessage()).toContain(`stage=dashboard.reference-fields.system attempt=1`);
+    expect(loggedMessage()).toContain(`outputLength=${raw.length}`);
+    expect(loggedMessage()).not.toContain(raw);
   });
 
   it("identifies the JSON parsing failure", async () => {
@@ -172,7 +174,9 @@ describe("metric reference planning output boundary", () => {
     await expect(mapMetricFields("bar", "Counts", output)).rejects.toMatchObject({
       status: 502, code: "DASHBOARD_PLAN_INVALID", message: expect.stringContaining("JSON:"),
     });
-    expect(loggedOutput().rawOutput).toBe('{"fields":');
+    expect(loggedMessage()).toContain(`stage=dashboard.reference-fields.system attempt=1`);
+    expect(loggedMessage()).toContain(`outputLength=${'{"fields":'.length}`);
+    expect(loggedMessage()).not.toContain('{"fields":');
   });
 
   it("rejects the recorded translated-role reply during creation as a planning error", async () => {
@@ -187,7 +191,9 @@ describe("metric reference planning output boundary", () => {
         expect.objectContaining({ path: ["fields"], code: "unrecognized_keys", keys: ["角色", "数值"] }),
       ]) },
     });
-    expect(loggedOutput()).toMatchObject({ stage: "dashboard.reference-fields.system", rawOutput: raw });
+    expect(loggedMessage()).toContain(`stage=dashboard.reference-fields.system attempt=1`);
+    expect(loggedMessage()).toContain(`outputLength=${raw.length}`);
+    expect(loggedMessage()).not.toContain(raw);
   });
 
   it("accepts optional roles and array roles without making them interchangeable", async () => {
@@ -215,7 +221,9 @@ describe("metric reference planning output boundary", () => {
     await expect(mapMetricFields("bar", "Counts", output)).rejects.toMatchObject({
       status: 502, code: "DASHBOARD_PLAN_INVALID", message: expect.stringContaining("fields.yAxis: Missing output column: missing"),
     });
-    expect(loggedOutput().rawOutput).toBe(raw);
+    expect(loggedMessage()).toContain(`stage=dashboard.reference-fields.system attempt=1`);
+    expect(loggedMessage()).toContain(`outputLength=${raw.length}`);
+    expect(loggedMessage()).not.toContain(raw);
   });
 
   it("checks numeric and scalar results at the planning boundary", async () => {

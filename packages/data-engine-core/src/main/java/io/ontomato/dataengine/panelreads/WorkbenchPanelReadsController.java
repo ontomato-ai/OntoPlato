@@ -49,7 +49,7 @@ public final class WorkbenchPanelReadsController {
     public record Open(Entry entry, List<VisibleKind> visibleKinds) implements Request {}
     public record Locate(List<EntryKey> entries) implements Request {}
     public record Read(ViewerKey viewer, List<ReadItem> reads) implements Request {}
-    public record AdmitEntry(String applicationId, String useId) implements Request {}
+    public record AdmitEntry(String applicationId, String useId, String panelId) implements Request {}
     public record Entry(String path, String applicationId, String useId) {}
     public record EntryKey(String applicationId, String useId, SourceKind kind) {}
     public record VisibleKind(Kind kind, Set<Verb> verbs) {}

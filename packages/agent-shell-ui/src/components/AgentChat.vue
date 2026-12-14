@@ -8,7 +8,6 @@ import { displayQuestions, shellContextKey, shellQuestions, type ShellContext } 
 import { displayLink, type ConversationDisplay } from "../conversation-display";
 import { conversationStreamShell, pageSessionStream } from "../session-run-notices";
 import type { ComposerEntry } from "../page-composer-entry";
-import { latestReportPathInConversation } from "../shortcuts";
 import { registeredConversationItems } from "../view";
 import type {
   ArtifactRendererOverride,
@@ -62,9 +61,6 @@ watch(display, (current, _, onCleanup) => {
 }, { immediate: true });
 
 const items = computed(() => registeredConversationItems(props.conversation));
-const latestReportPath = computed(() =>
-  latestReportPathInConversation(props.conversation.messages, props.conversation.artifacts),
-);
 const artifactRevision = ref(0);
 watch(() => props.conversation.artifacts.map((artifact) => artifact.id).join(":"), () => {
   artifactRevision.value++;
@@ -180,7 +176,6 @@ provide(shellContextKey, {
       :description="description"
       :entry="entry"
       :question-dock="display()?.questionDock.value"
-      :latest-report-path="latestReportPath"
       v-model:draft="draft"
       @expand="emit('expand')"
       @send="actions.send"

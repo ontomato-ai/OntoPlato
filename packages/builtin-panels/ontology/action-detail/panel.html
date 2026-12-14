@@ -53,9 +53,24 @@
     line-height: 1.5;
   }
   .ac-explain-banner.is-failed {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-sm);
     border-color: var(--sdk-color-danger-light-7, var(--ui-divider));
     background: var(--sdk-color-danger-light-9, var(--ui-fill-tertiary));
     color: var(--sdk-color-danger-text, var(--sdk-color-danger));
+  }
+  .ac-explain-banner-content {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1 1 240px;
+    min-width: 0;
+  }
+  .ac-explain-banner-actions {
+    flex-shrink: 0;
   }
   .ac-explain-banner.is-warning {
     border-color: var(--sdk-color-warning-light-7, var(--ui-divider));
@@ -140,7 +155,6 @@
         <h1 v-else>{{ t('pageTitle') }}</h1>
       </template>
       <template v-if="detailReady" #actions>
-        <projection slot="reExplain" :values="{ disabled: draftDirty, title: draftDirty ? t('reExplainSaveFirst') : undefined }" @done="onReExplainDone"></projection>
         <projection slot="trial" :values="{ disabled: trialDisabled, title: trialDisabledReason || undefined }" @done="onTrialDone"></projection>
         <projection v-if="showPublish" slot="publish" :values="{ parameters: publishParameters, disabled: publishDisabled, title: publishDisabledReason || undefined }" @done="onPublishDone"></projection>
         <projection slot="remove" @done="onRemoveDone"></projection>
@@ -179,8 +193,13 @@
           class="ac-explain-banner is-failed"
           role="alert"
         >
-          <p class="ac-explain-banner-title">{{ t("explanationFailed") }}</p>
-          <p v-if="explanationError" class="ac-explain-banner-detail">{{ explanationError }}</p>
+          <div class="ac-explain-banner-content">
+            <p class="ac-explain-banner-title">{{ t("explanationFailed") }}</p>
+            <p v-if="explanationError" class="ac-explain-banner-detail">{{ explanationError }}</p>
+          </div>
+          <div class="ac-explain-banner-actions">
+            <projection slot="reExplain" :values="{ disabled: draftDirty, title: draftDirty ? t('reExplainSaveFirst') : undefined }" @done="onReExplainDone"></projection>
+          </div>
         </div>
         <div
           v-else-if="explanationStatus === 'running'"

@@ -16,6 +16,6 @@ systemConfigRouter.post("/system-config/general", wrap(async (req, res) => {
   const { outcome, ownerStatus } = await executeDeclaredWrite(operation, operationHost(actor), target,
     { values: req.body }, handler.resultSchema);
   if (outcome.kind !== "success" && ownerStatus === 400)
-    throw new HttpError(400, "Invalid request", "INVALID_REQUEST", outcome.errors);
+    throw new HttpError(400, "Invalid request", "INVALID_REQUEST", outcome.errors, { fieldErrors: outcome.errors });
   res.status(outcome.kind === "success" ? 200 : outcome.kind === "refusal" ? 422 : 500).json(outcome);
 }));

@@ -113,6 +113,16 @@ export const panelRecordTagFieldValueSchema = z.object({
 
 export type PanelRecordTagFieldValue = z.infer<typeof panelRecordTagFieldValueSchema>;
 
+/** Collapsible secondary or technical detail carried directly as a record field value (collapsed by default). */
+export const panelRecordDetailsFieldValueSchema = z.object({
+  kind: z.literal("details"),
+  summary: z.string().min(1),
+  content: z.string(),
+  monospace: z.boolean().optional(),
+}).strict();
+
+export type PanelRecordDetailsFieldValue = z.infer<typeof panelRecordDetailsFieldValueSchema>;
+
 /** Allowed element types inside an array-valued record field. */
 export const panelRecordFieldArrayItemSchema = z.union([
   panelRecordFieldScalarSchema,
@@ -135,6 +145,7 @@ export const panelRecordFieldValueSchema = z.union([
   panelRecordJsonFieldValueSchema,
   panelRecordFilesFieldValueSchema,
   panelRecordTagFieldValueSchema,
+  panelRecordDetailsFieldValueSchema,
   z.array(panelRecordFieldArrayItemSchema),
 ]);
 

@@ -52,6 +52,7 @@ import {
 import { PlatformObjectRefusal, selectedKey } from "@ontomato/panel-runtime/core/platform-objects";
 import { projectionElement } from "@ontomato/panel-runtime/core/projection-element";
 import type { PanelFieldValue } from "@ontomato/panel-runtime/core/state";
+import { errorBodyFromCaught } from "@ontomato/panel-runtime/core/member-data-state";
 import { useDataStateLabels } from "@ontomato/panel-runtime/core/data-state-labels";
 import { formSecretPaths } from "./form-secret-fields";
 import type { ObjectFormUnsavedSwitchMode } from "@ontomato/panel-runtime/core/object-form-types";
@@ -637,33 +638,11 @@ function updateSelectedCaseField(fieldKey: TestcaseFieldKey, nextValue: string) 
     i === idx ? { ...item, [fieldKey]: nextValue } : item
   ));
   isEditingJson.value = false;
-  // Clear field error on the edited field once modified; when caseId changes, also clear stale
-  // duplicate-ID errors on other cases whose ID is no longer duplicated.
+  // Clear the edited field's own error once modified; server validation remains the sole authority for uniqueness.
   const errorPath = `/cases/${idx}/${fieldKey}`;
-  const nextErrors = { ...errors.value };
-  let errorsChanged = false;
-  if (errorPath in nextErrors) {
+  if (errorPath in errors.value) {
+    const nextErrors = { ...errors.value };
     delete nextErrors[errorPath];
-    errorsChanged = true;
-  }
-  if (fieldKey === "caseId") {
-    const counts = new Map<string, number>();
-    for (const item of nextCases) {
-      const id = item.caseId.trim();
-      if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
-    }
-    for (const path of Object.keys(nextErrors)) {
-      const match = /^\/cases\/(\d+)\/caseId$/.exec(path);
-      if (!match) continue;
-      const otherIdx = Number(match[1]);
-      const otherId = nextCases[otherIdx]?.caseId.trim() ?? "";
-      if (otherId && (counts.get(otherId) ?? 0) <= 1) {
-        delete nextErrors[path];
-        errorsChanged = true;
-      }
-    }
-  }
-  if (errorsChanged) {
     errors.value = nextErrors;
   }
   commitCasesMutation(nextCases, { syncJson: true });
@@ -1161,9 +1140,10 @@ const shown = computed<DataStateResult<PanelFormDescription>>(() => {
   }
   if (failure.value) {
     const { reason, retry } = failure.value;
-    return reason instanceof MemberDataUnavailable && reason.state.status !== "error"
-      ? reason.state
-      : { status: "error", message: reason.message, retry };
+    if (reason instanceof MemberDataUnavailable) {
+      return reason.state.status === "error" ? { status: "error", error: reason.state.error, retry } : reason.state;
+    }
+    return { status: "error", error: errorBodyFromCaught(reason, "FORM_READ_FAILED"), retry };
   }
   if (loading.value) return { status: "loading" };
   return description.value ? { status: "ready", value: description.value } : { status: "awaiting" };

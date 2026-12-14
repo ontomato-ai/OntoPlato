@@ -2,14 +2,17 @@ package io.ontomato.dataengine.controller.sys;
 
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.ontomato.dataengine.config.ControllerConst;
 import io.ontomato.dataengine.core.bean.User;
-import io.ontomato.dataengine.logging.ServiceLogContext;
+import io.ontomato.dataengine.service.OwnerFieldRefusal;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelRefusal;
 import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
 import io.ontomato.dataengine.service.sys.panel.OrganizationGovernancePanelSvc;
 import io.ontomato.dataengine.service.sys.panel.PermissionAttributeGovernancePanelSvc;
@@ -23,7 +26,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -41,7 +43,6 @@ import org.springframework.web.server.ResponseStatusException;
  * <p>Endpoints return the standard owner envelope
  * ({@code success}, {@code data}, or refusal {@code code}/{@code message}/{@code errors}).
  */
-@Slf4j
 @RestController
 @RequestMapping("/panel/governance")
 @RequiredArgsConstructor
@@ -69,7 +70,7 @@ public class GovernancePanelController {
     public JSONObject saveUser(
             @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
             @RequestBody(required = false) JSONObject body) {
-        return run(() -> userPanelSvc.save(domainId(), unwrapSavePayload(body), copy(lang)));
+        return runReceipt(() -> userPanelSvc.save(domainId(), unwrapSavePayload(body), copy(lang)));
     }
 
     @ManagementEndpoint(UserController.Operations.REMOVE)
@@ -77,7 +78,7 @@ public class GovernancePanelController {
     public JSONObject removeUser(
             @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
             @RequestBody(required = false) JSONObject body) {
-        return run(() -> userPanelSvc.delete(domainId(), safe(body).getString("id"), copy(lang)));
+        return runReceipt(() -> userPanelSvc.delete(domainId(), safe(body).getString("id"), copy(lang)));
     }
 
     @ManagementEndpoint(UserController.Operations.RESET_PASSWORD)
@@ -85,7 +86,7 @@ public class GovernancePanelController {
     public JSONObject resetUserPassword(
             @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
             @RequestBody(required = false) JSONObject body) {
-        return run(() -> {
+        return runReceipt(() -> {
             JSONObject req = safe(body);
             return userPanelSvc.resetPassword(domainId(), req.getString("id"), req.getString("newPassword"), copy(lang));
         });
@@ -95,7 +96,7 @@ public class GovernancePanelController {
     public JSONObject addUserMember(
             @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
             @RequestBody(required = false) JSONObject body) {
-        return run(() -> {
+        return runReceipt(() -> {
             JSONObject req = safe(body);
             return userPanelSvc.addToDomain(
                     domainId(),
@@ -110,7 +111,7 @@ public class GovernancePanelController {
     public JSONObject revokeApiKey(
             @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
             @RequestBody(required = false) JSONObject body) {
-        return run(() -> userPanelSvc.revokeApiKey(domainId(), safe(body).getString("id"), copy(lang)));
+        return runReceipt(() -> userPanelSvc.revokeApiKey(domainId(), safe(body).getString("id"), copy(lang)));
     }
     @ManagementEndpoint(UserController.Operations.API_KEYS_INSPECT)
     @PostMapping("/users/api-key/batch/inspect")
@@ -134,7 +135,7 @@ public class GovernancePanelController {
             @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
             @RequestBody(required = false) JSONObject body, HttpServletRequest request) {
         CredentialDelivery.requireInteractiveLogin(request);
-        return run(() -> {
+        return runReceipt(() -> {
             JSONObject req = safe(body);
             return userPanelSvc.issueApiKeyBatch(
                     domainId(),
@@ -161,7 +162,7 @@ public class GovernancePanelController {
     public JSONObject savePermissionAttribute(
             @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
             @RequestBody(required = false) JSONObject body) {
-        return run(() -> attributePanelSvc.save(domainId(), curUser().getId(), unwrapSavePayload(body), copy(lang)));
+        return runReceipt(() -> attributePanelSvc.save(domainId(), curUser().getId(), unwrapSavePayload(body), copy(lang)));
     }
 
     @ManagementEndpoint(UserController.Operations.ATTRIBUTES_DEFINE)
@@ -169,7 +170,7 @@ public class GovernancePanelController {
     public JSONObject deletePermissionAttribute(
             @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
             @RequestBody(required = false) JSONObject body) {
-        return run(() -> attributePanelSvc.delete(domainId(), curUser().getId(), safe(body).getString("id"), copy(lang)));
+        return runReceipt(() -> attributePanelSvc.delete(domainId(), curUser().getId(), safe(body).getString("id"), copy(lang)));
     }
 
     // -------------------------------------------------------------------------
@@ -193,7 +194,7 @@ public class GovernancePanelController {
     public JSONObject addRoleMembers(
             @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
             @RequestBody(required = false) JSONObject body) {
-        return run(() -> {
+        return runReceipt(() -> {
             JSONObject req = safe(body);
             return rolePanelSvc.addMembers(domainId(), req.getString("id"), stringList(req.get("userIds")), copy(lang));
         });
@@ -204,7 +205,7 @@ public class GovernancePanelController {
     public JSONObject removeRoleMembers(
             @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
             @RequestBody(required = false) JSONObject body) {
-        return run(() -> {
+        return runReceipt(() -> {
             JSONObject req = safe(body);
             return rolePanelSvc.removeMembers(domainId(), req.getString("id"), stringList(req.get("userIds")), copy(lang));
         });
@@ -215,7 +216,7 @@ public class GovernancePanelController {
     public JSONObject addRolePolicies(
             @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
             @RequestBody(required = false) JSONObject body) {
-        return run(() -> {
+        return runReceipt(() -> {
             JSONObject req = safe(body);
             return rolePanelSvc.addPolicies(domainId(), req.getString("id"), stringList(req.get("policyIds")), copy(lang));
         });
@@ -226,7 +227,7 @@ public class GovernancePanelController {
     public JSONObject removeRolePolicies(
             @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
             @RequestBody(required = false) JSONObject body) {
-        return run(() -> {
+        return runReceipt(() -> {
             JSONObject req = safe(body);
             return rolePanelSvc.removePolicies(domainId(), req.getString("id"), stringList(req.get("policyIds")), copy(lang));
         });
@@ -236,7 +237,7 @@ public class GovernancePanelController {
     public JSONObject saveRole(
             @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
             @RequestBody(required = false) JSONObject body) {
-        return run(() -> rolePanelSvc.save(domainId(), unwrapSavePayload(body), copy(lang)));
+        return runReceipt(() -> rolePanelSvc.save(domainId(), unwrapSavePayload(body), copy(lang)));
     }
 
     @ManagementEndpoint(RoleController.Operations.DELETE)
@@ -244,7 +245,7 @@ public class GovernancePanelController {
     public JSONObject deleteRole(
             @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
             @RequestBody(required = false) JSONObject body) {
-        return run(() -> rolePanelSvc.delete(domainId(), safe(body).getString("id"), copy(lang)));
+        return runReceipt(() -> rolePanelSvc.delete(domainId(), safe(body).getString("id"), copy(lang)));
     }
 
     // -------------------------------------------------------------------------
@@ -269,7 +270,7 @@ public class GovernancePanelController {
     public JSONObject savePolicy(
             @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
             @RequestBody(required = false) JSONObject body) {
-        return run(() -> policyPanelSvc.save(domainUser(), unwrapSavePayload(body), copy(lang)));
+        return runReceipt(() -> policyPanelSvc.save(domainUser(), unwrapSavePayload(body), copy(lang)));
     }
 
     @ManagementEndpoint(AuthorizationPolicies.CHANGE)
@@ -277,7 +278,7 @@ public class GovernancePanelController {
     public JSONObject deletePolicy(
             @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
             @RequestBody(required = false) JSONObject body) {
-        return run(() -> policyPanelSvc.delete(domainId(), safe(body).getString("id"), copy(lang)));
+        return runReceipt(() -> policyPanelSvc.delete(domainId(), safe(body).getString("id"), copy(lang)));
     }
 
     // -------------------------------------------------------------------------
@@ -295,7 +296,7 @@ public class GovernancePanelController {
     public JSONObject saveOrgUnit(
             @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
             @RequestBody(required = false) JSONObject body) {
-        return run(() -> {
+        return runReceipt(() -> {
             JSONObject req = safe(body);
             return orgPanelSvc.saveUnit(domainId(), req.getString("id"), req, copy(lang));
         });
@@ -313,14 +314,14 @@ public class GovernancePanelController {
     public JSONObject deleteOrgUnit(
             @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
             @RequestBody(required = false) JSONObject body) {
-        return run(() -> orgPanelSvc.deleteUnit(domainId(), safe(body).getString("id"), copy(lang)));
+        return runReceipt(() -> orgPanelSvc.deleteUnit(domainId(), safe(body).getString("id"), copy(lang)));
     }
     @ManagementEndpoint(OrganizationController.Operations.MEMBERSHIP_ADD)
     @PostMapping("/org-units/add-member")
     public JSONObject addOrgUnitMember(
             @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
             @RequestBody(required = false) JSONObject body) {
-        return run(() -> {
+        return runReceipt(() -> {
             JSONObject req = safe(body);
             return orgPanelSvc.addUnitMember(domainId(), req.getString("id"), req.getString("userId"), copy(lang));
         });
@@ -338,7 +339,7 @@ public class GovernancePanelController {
     public JSONObject setOrgMembershipLocked(
             @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
             @RequestBody(required = false) JSONObject body) {
-        return run(() -> {
+        return runReceipt(() -> {
             JSONObject req = safe(body);
             return orgPanelSvc.setMembershipLocked(domainId(), req.getString("id"), req.getBoolean("locked"), copy(lang));
         });
@@ -356,7 +357,7 @@ public class GovernancePanelController {
     public JSONObject removeOrgMembership(
             @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
             @RequestBody(required = false) JSONObject body) {
-        return run(() -> orgPanelSvc.removeMembership(domainId(), safe(body).getString("id"), copy(lang)));
+        return runReceipt(() -> orgPanelSvc.removeMembership(domainId(), safe(body).getString("id"), copy(lang)));
     }
     @ManagementEndpoint(OrganizationController.Operations.READ)
     @PostMapping("/org-positions/record")
@@ -370,7 +371,7 @@ public class GovernancePanelController {
     public JSONObject saveOrgPosition(
             @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
             @RequestBody(required = false) JSONObject body) {
-        return run(() -> {
+        return runReceipt(() -> {
             JSONObject req = safe(body);
             return orgPanelSvc.savePosition(domainId(), req.getString("id"), req, copy(lang));
         });
@@ -388,7 +389,7 @@ public class GovernancePanelController {
     public JSONObject deleteOrgPosition(
             @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
             @RequestBody(required = false) JSONObject body) {
-        return run(() -> orgPanelSvc.deletePosition(domainId(), safe(body).getString("id"), copy(lang)));
+        return runReceipt(() -> orgPanelSvc.deletePosition(domainId(), safe(body).getString("id"), copy(lang)));
     }
     @ManagementEndpoint(OrganizationController.Operations.READ)
     @PostMapping("/org-grants/record")
@@ -402,7 +403,7 @@ public class GovernancePanelController {
     public JSONObject saveOrgGrant(
             @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
             @RequestBody(required = false) JSONObject body) {
-        return run(() -> {
+        return runReceipt(() -> {
             JSONObject req = safe(body);
             return orgPanelSvc.saveGrant(domainId(), req.getString("id"), req, copy(lang));
         });
@@ -413,43 +414,65 @@ public class GovernancePanelController {
     public JSONObject deleteOrgGrant(
             @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
             @RequestBody(required = false) JSONObject body) {
-        return run(() -> orgPanelSvc.deleteGrant(domainId(), safe(body).getString("id"), copy(lang)));
+        return runReceipt(() -> orgPanelSvc.deleteGrant(domainId(), safe(body).getString("id"), copy(lang)));
     }
 
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
 
+    private JSONObject runReceipt(Supplier<Object> action) {
+        try {
+            Object data = action.get();
+            return JSONObject.of("kind", "success", "data", data == null ? JSONObject.of() : data);
+        } catch (OwnerRefusal e) {
+            return refusalReceipt(e);
+        } catch (ResponseStatusException e) {
+            String code = statusRefusalCode(e);
+            String message = e.getReason() != null ? e.getReason() : (e.getMessage() != null ? e.getMessage() : code);
+            return JSONObject.of("kind", "refusal", "code", code, "message", message);
+        }
+    }
+
+    private static JSONObject refusalReceipt(OwnerRefusal refusal) {
+        String message = refusal.getMessage() != null ? refusal.getMessage() : refusal.code();
+        JSONObject receipt = JSONObject.of("kind", "refusal", "code", refusal.code(), "message", message);
+        List<ObjectNode> fieldErrors = refusal instanceof GovernancePanelRefusal governance
+                ? governance.fieldErrors()
+                : refusal instanceof OwnerFieldRefusal field ? field.errors() : List.of();
+        if (!fieldErrors.isEmpty()) {
+            JSONArray array = new JSONArray();
+            for (ObjectNode error : fieldErrors) {
+                array.add(JSONObject.parseObject(error.toString()));
+            }
+            receipt.put("errors", array);
+        }
+        return receipt;
+    }
+
+    private static String statusRefusalCode(ResponseStatusException e) {
+        return e.getStatusCode().value() == HttpStatus.FORBIDDEN.value()
+                ? "FORBIDDEN"
+                : e.getStatusCode().value() == HttpStatus.NOT_FOUND.value()
+                        ? "POLICY_NOT_FOUND"
+                        : "POLICY_INVALID_INPUT";
+    }
+
     private JSONObject run(Supplier<Object> action) {
         JSONObject ret = new JSONObject();
         try {
             ret.put("data", action.get());
             ret.put("success", true);
-        } catch (OwnerRefusal e) {
-            e.writeTo(ret);
-            String correlationId = ServiceLogContext.capture().get("correlationId");
-            if (correlationId != null && !correlationId.isBlank()) {
-                ret.put("correlationId", correlationId);
-            }
         } catch (ResponseStatusException e) {
-            String code = e.getStatusCode().value() == HttpStatus.FORBIDDEN.value()
-                    ? "FORBIDDEN"
-                    : e.getStatusCode().value() == HttpStatus.NOT_FOUND.value()
-                            ? "POLICY_NOT_FOUND"
-                            : "POLICY_INVALID_INPUT";
-            new io.ontomato.dataengine.service.sys.panel.GovernancePanelRefusal(
-                    code, e.getReason() != null ? e.getReason() : e.getMessage()).writeTo(ret);
-        } catch (Exception e) {
-            log.error(e.getMessage(), e);
-            ret.put("success", false);
-            ret.put("message", e.getMessage());
+            new GovernancePanelRefusal(
+                    statusRefusalCode(e), e.getReason() != null ? e.getReason() : e.getMessage()).writeTo(ret);
         }
         return ret;
     }
 
     private User curUser() {
         User user = SystemUtils.getCurUser();
-        SystemUtils.assertNotEmpty(user, "Credentials have expired!");
+        SystemUtils.assertNotEmpty(user, GovernanceRefusals.currentCopy().get("auth.error.credentialExpired"));
         return user;
     }
 

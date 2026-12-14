@@ -1,5 +1,5 @@
 import { sdkGenericPanelReadResultShapes as sdkResults } from "../panel-operations";
-import { DELETE_SKILL, EXPORT_SKILL, IMPORT_SKILL, SKILL } from "../platform-object-identifiers";
+import { DELETE_SKILL, DOWNLOAD_SKILL_FILE, EXPORT_SKILL, IMPORT_SKILL, SKILL } from "../platform-object-identifiers";
 import { countRead, describeType, referenceReads, type OwnerObjectDeclaration } from "../platform-read-declarations";
 
 export const skillTypes: Readonly<Record<string, OwnerObjectDeclaration>> = {
@@ -25,6 +25,6 @@ export const skillTypes: Readonly<Record<string, OwnerObjectDeclaration>> = {
         result: sdkResults.panelRecord,
       },
     },
-    operations: [IMPORT_SKILL, DELETE_SKILL, EXPORT_SKILL],
+    operations: [IMPORT_SKILL, DELETE_SKILL, EXPORT_SKILL, DOWNLOAD_SKILL_FILE],
   },
 };

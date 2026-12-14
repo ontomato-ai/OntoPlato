@@ -13,6 +13,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.ontomato.dataengine.config.ControllerConst;
+import io.ontomato.dataengine.paneloperations.PanelOperationBundles;
 import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
 import io.ontomato.dataengine.service.OntologyModelException;
 import io.ontomato.dataengine.service.OntologyModelService.AttributeView;
@@ -27,9 +28,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.ResourceBundle;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.springframework.http.HttpStatus;
@@ -474,18 +473,7 @@ public class OntologyModelPanelOperations {
     }
 
     private static String text(String lang, String key, Map<String, ?> params) {
-        var requested = lang == null ? Locale.ENGLISH : Locale.forLanguageTag(lang.trim().replace('_', '-'));
-        if ("zh".equals(requested.getLanguage())) {
-            requested = Locale.forLanguageTag("Hant".equals(requested.getScript())
-                    || List.of("TW", "HK", "MO").contains(requested.getCountry()) ? "zh-TW" : "zh-CN");
-        }
-        String result = ResourceBundle.getBundle(COPY, requested,
-                ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES))
-                .getString(key);
-        for (var param : params.entrySet()) {
-            result = result.replace("{" + param.getKey() + "}", String.valueOf(param.getValue()));
-        }
-        return result;
+        return PanelOperationBundles.format(COPY, lang, key, params);
     }
 
     @ExceptionHandler({OntologyModelException.class, AgentHttpException.class, ResponseStatusException.class,

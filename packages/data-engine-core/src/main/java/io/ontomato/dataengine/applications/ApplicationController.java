@@ -38,7 +38,6 @@ public class ApplicationController {
         }
     }
 
-    public static final String DECLARATIONS = "/platform/applications/self/declarations";
     public static final String PANEL_USES_BY_PANEL = "/platform/applications/panel-uses/by-panel";
     private final ApplicationCatalog catalog;
     private final SaTokenIdentityService identity;
@@ -51,7 +50,6 @@ public class ApplicationController {
         if (user == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         return user;
     }
-    public record Batch(List<ApplicationCatalog.Builtin> applications) {}
     public record Connected(String id, ApplicationCatalog.Declaration declaration, String upstream, String upstreamPrefix) {}
     /** Domain applications submit their entry and uses inside their assigned application path. */
     public record PanelEntry(String path, String renderer) {}
@@ -367,12 +365,6 @@ public class ApplicationController {
     @Owned
     public R<JSONObject> connected(@RequestBody Connected body) {
         return R.of(catalog.connected(body.id(), body.declaration(), body.upstream(), body.upstreamPrefix(), current()));
-    }
-    @PostMapping(DECLARATIONS)
-    public R<?> declare(HttpServletRequest request, @RequestBody Batch batch) {
-        String service = authentication.authenticate(request);
-        catalog.reconcileBuiltins(service, batch.applications());
-        return R.of(Map.of("serviceId", service, "applicationIds", batch.applications().stream().map(ApplicationCatalog.Builtin::id).toList()));
     }
     @GetMapping(value = "/platform/applications", params = "purpose=navigation")
     public R<?> navigation(@RequestParam(defaultValue = "false") boolean countOnly) {

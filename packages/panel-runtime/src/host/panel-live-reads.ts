@@ -13,7 +13,7 @@ import {
 import { invokePanelLiveCallback } from "@ontomato/contracts/panel-live-callbacks";
 import { readSseData, sseReconnectDelay } from "@ontomato/contracts/sse";
 import { documentVisible, onDocumentVisibility } from "@ontomato/foundation-ui/visibility";
-import { nodeApiRequest } from "@ontomato/platform-core";
+import { ApiRequestError, nodeApiRequest } from "@ontomato/platform-core";
 
 export interface PlatformLiveReadHandlers {
   append(items: readonly unknown[], position: string | number, gap?: boolean): void | Promise<void>;
@@ -48,8 +48,8 @@ function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error);
 }
 
-function responseError(message: string, code = "PANEL_LIVE_READ_DELIVERY_INVALID"): ProductPanelReadResponse {
-  return { status: "error", message: message || "Continuous read failed", code };
+function responseError(detail: string, code = "PANEL_LIVE_READ_DELIVERY_INVALID"): ProductPanelReadResponse {
+  return { status: "error", error: { code, ...(detail.trim() ? { detail: detail.trim() } : {}) } };
 }
 
 function reportObserverCallbackError(observer: LiveObserver, error: unknown) {
@@ -195,8 +195,13 @@ function liveReadsIn(execution: ExecutionKind) {
       const status = error && typeof error === "object" && "status" in error ? error.status : undefined;
       if (typeof status === "number") {
         const message = errorMessage(error);
-        endObserved(observed, status === 403 ? { status: "forbidden", reason: message }
-          : responseError(message, "PANEL_LIVE_READ_OPEN_REFUSED"));
+        if (status === 403) {
+          endObserved(observed, { status: "forbidden", reason: message });
+        } else if (error instanceof ApiRequestError && error.problem) {
+          endObserved(observed, { status: "error", error: error.problem });
+        } else {
+          endObserved(observed, responseError(message, "PANEL_LIVE_READ_OPEN_REFUSED"));
+        }
         return;
       }
       scheduleReconnect(opening);

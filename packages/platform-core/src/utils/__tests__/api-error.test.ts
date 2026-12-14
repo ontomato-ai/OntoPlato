@@ -19,15 +19,17 @@ describe("web API errors", () => {
     vi.unstubAllGlobals();
   });
 
-  it("preserves the backend code and payload for overwrite confirmation", async () => {
+  it("preserves the backend code and params on unified error body", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(
         jsonResponse(409, {
           success: false,
-          error: "Skill growth-rate-calc already exists. Overwrite it?",
-          code: "SKILL_EXISTS",
-          details: { skillId: "growth-rate-calc" },
+          error: {
+            code: "SKILL_EXISTS",
+            message: "Skill growth-rate-calc already exists. Overwrite it?",
+            params: { skillId: "growth-rate-calc" },
+          },
         })
       )
     );
@@ -35,7 +37,7 @@ describe("web API errors", () => {
     const request = nodeApiPostFormData("/skills/import", new FormData());
     await expect(request).rejects.toMatchObject({
       code: "SKILL_EXISTS",
-      payload: { details: { skillId: "growth-rate-calc" } },
+      problem: { code: "SKILL_EXISTS", params: { skillId: "growth-rate-calc" } },
     });
   });
 
@@ -45,8 +47,13 @@ describe("web API errors", () => {
       vi.fn().mockResolvedValue(
         jsonResponse(400, {
           success: false,
-          error: "Request validation failed",
-          details: [{ field: "type", message: "Visualization skills must use the executable type" }],
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Request validation failed",
+            fieldErrors: [
+              { field: "type", code: "invalid_option", message: "Visualization skills must use the executable type" },
+            ],
+          },
         })
       )
     );

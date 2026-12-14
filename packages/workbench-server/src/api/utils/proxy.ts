@@ -2,6 +2,7 @@ import { logHeaders } from "@ontomato/service-logging";
 import { Request, Response } from "express";
 import { Readable } from "node:stream";
 import { sendError } from "../../utils/http-error-response";
+import { backendDispatcher } from "../../utils/backend-client";
 import {
   getLocaleFromRequest,
   getTokenFromRequest,
@@ -87,6 +88,7 @@ export async function proxyUpstream(
       headers,
       body,
       duplex: "half",
+      dispatcher: backendDispatcher,
     } as Parameters<typeof fetch>[1]);
     if (onResponse) await onResponse(upstreamRes);
     return proxyResponse(upstreamRes, res);

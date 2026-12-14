@@ -1,3 +1,4 @@
+import path from "node:path";
 import { NextFunction, Request, Response, Router } from "express";
 import multer from "multer";
 import { skillManager } from "../../services/skills/skill-manager";
@@ -5,7 +6,7 @@ import { filterReadableAgentDefinitions } from "../../services/assistant/definit
 import { InvalidSkillPackageError } from "../../core/skills/manifest";
 import { t, tApp } from "../../i18n";
 import { credentialsFromRequest, type AuthenticatedRequest } from "../../utils/request-identity";
-import { asyncHandler, sendError } from "../utils/http";
+import { asyncHandler, buildAttachmentContentDisposition, sendError } from "../utils/http";
 import { HttpError } from "../../utils/errors";
 const router: ReturnType<typeof Router> = Router();
 const upload = multer({ storage: multer.memoryStorage() });
@@ -72,9 +73,20 @@ router.get(
   "/:id/file",
   requireDomain,
   asyncHandler(async (req: Request, res: Response) => {
-    const content = await skillManager.readSkillFile((req as AuthenticatedRequest).domainId!, req.params.id,
-      String(req.query.path ?? ""), credentialsFromRequest(req as AuthenticatedRequest));
-    res.json({ success: true, content });
+    const requestedPath = String(req.query.path ?? "");
+    const domainId = (req as AuthenticatedRequest).domainId!;
+    const credentials = credentialsFromRequest(req as AuthenticatedRequest);
+    if (req.query.download === "true" || req.query.download === "1") {
+      const bytes = await skillManager.readSkillFileBytes(domainId, req.params.id, requestedPath, credentials);
+      const basename = path.posix.basename(requestedPath) || "download.bin";
+      res.setHeader("Content-Type", "application/octet-stream");
+      res.setHeader("Content-Disposition", buildAttachmentContentDisposition(basename));
+      res.setHeader("Cache-Control", "no-store");
+      res.send(bytes);
+      return;
+    }
+    const preview = await skillManager.previewSkillFile(domainId, req.params.id, requestedPath, credentials);
+    res.json({ success: true, content: preview.content, binary: preview.binary, size: preview.size });
   })
 );
 

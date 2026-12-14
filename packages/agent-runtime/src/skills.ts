@@ -12,6 +12,7 @@ import {
 import path from "node:path";
 import { parse } from "yaml";
 import {
+  decodeSkillFileUtf8,
   runtimeRegisterSkillRequestSchema,
   standardSkillFrontmatterSchema,
   type RuntimeSkillRef,
@@ -84,9 +85,25 @@ export class SkillRegistry {
   ): Promise<RuntimeRegisteredSkill> {
     const pkg = runtimeRegisterSkillRequestSchema.parse(body);
     this.authorize(host, domain, pkg.skill, true);
-    const front = pkg.files
-      .find((f) => f.path === "SKILL.md")!
-      .content.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+    const skillMdText = decodeSkillFileUtf8(
+      pkg.files.find((f) => f.path === "SKILL.md")!.content,
+    );
+    if (skillMdText === null) {
+      throw new RuntimeError(
+        400,
+        "INVALID_REQUEST",
+        "SKILL.md must be valid UTF-8",
+      );
+    }
+    const configFile = pkg.files.find((f) => f.path === "ontoplato.json");
+    if (configFile && decodeSkillFileUtf8(configFile.content) === null) {
+      throw new RuntimeError(
+        400,
+        "INVALID_REQUEST",
+        "ontoplato.json must be valid UTF-8",
+      );
+    }
+    const front = skillMdText.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
     const parsed = standardSkillFrontmatterSchema.safeParse(front ? parse(front[1]!) : null);
     if (!parsed.success || parsed.data.name !== pkg.skill.name)
       throw new RuntimeError(
@@ -111,7 +128,7 @@ export class SkillRegistry {
       for (const file of files) {
         const target = path.join(temp, file.path);
         await mkdir(path.dirname(target), { recursive: true });
-        await writeFile(target, file.content, { mode: 0o444 });
+        await writeFile(target, Buffer.from(file.content, "base64"), { mode: 0o444 });
       }
       await makeSkillReadable(temp);
       try {

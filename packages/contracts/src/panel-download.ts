@@ -1,9 +1,15 @@
 import { z } from "zod";
 
-export const panelDownloadMimeSchema = z.enum(["image/png", "text/csv", "application/zip", "application/pdf"]);
+export const panelDownloadMimeSchema = z.enum([
+  "image/png",
+  "text/csv",
+  "application/zip",
+  "application/pdf",
+  "application/octet-stream",
+]);
 export type PanelDownloadMime = z.infer<typeof panelDownloadMimeSchema>;
 
-const extensions: Record<PanelDownloadMime, string> = {
+const extensions: Partial<Record<PanelDownloadMime, string>> = {
   "image/png": ".png",
   "text/csv": ".csv",
   "application/zip": ".zip",
@@ -17,7 +23,8 @@ export const panelDownloadBasenameSchema = z.string().min(1).max(PANEL_DOWNLOAD_
 );
 
 function matchesExtension(mime: PanelDownloadMime, name: string): boolean {
-  return name.toLowerCase().endsWith(extensions[mime]);
+  const expected = extensions[mime];
+  return expected === undefined || name.toLowerCase().endsWith(expected);
 }
 
 const extensionError = "The file extension must match the download MIME type";

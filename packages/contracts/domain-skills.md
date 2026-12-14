@@ -57,13 +57,16 @@ importing a package with an existing name replaces the whole package after
 confirmation. Packages are not edited in place, and there is no domain-wide enablement: an
 agent uses exactly the skills selected in its definition.
 
-At new-run preparation the workbench publishes the selected domain directory's
+At new-run preparation the workbench publishes the selected domain package's
 exact files with `POST /v1/skills`, using its existing service credential and the
-verified `X-Domain-Id`. The stored source directory owns the package; the runtime
-owns immutable published versions. An import replaces that source; successful run
+verified `X-Domain-Id`. Java product storage owns the persisted package; the runtime
+owns immutable published versions. An import replaces that package; successful run
 preparation publishes it before admission. Publication failure prevents the run,
-with no stale-package fallback. This reuses UTF-8 package transport; import and
-publication reject non-UTF-8 files, without replacement decoding or dropping files.
+with no stale-package fallback. Every file in the package JSON is carried as
+canonical Base64 of its raw bytes (no `encoding` field), up to 20 MiB total decoded
+bytes; only `SKILL.md` and optional `ontoplato.json` are decoded as strict UTF-8,
+while arbitrary binary assets (such as `.docx`, `.xlsx`, and images) are stored and
+unpacked verbatim.
 
 Preparation carries the publication response's ref and digest into admission.
 The runtime resolves that pair and stores `resolvedSkills`. Active runs keep

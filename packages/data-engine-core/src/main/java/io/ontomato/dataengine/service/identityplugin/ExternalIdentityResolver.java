@@ -17,6 +17,7 @@ import io.ontomato.dataengine.service.sys.RoleSvc;
 import io.ontomato.dataengine.service.sys.bean.UserDetail;
 import io.ontomato.dataengine.service.sys.bean.UserDetailFactory;
 import io.ontomato.dataengine.service.sys.impl.DomainMembershipSvc;
+import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
 import io.ontomato.dataengine.util.SystemUtils;
 import lombok.RequiredArgsConstructor;
 
@@ -70,7 +71,9 @@ public class ExternalIdentityResolver {
      */
     public UserDetail resolve(String pluginId, VerifiedExternalIdentity identity, AuthPolicy policy) {
         if (identity == null || identity.loginCode() == null || identity.loginCode().isBlank()) {
-            throw new IdentityPluginException(400, "INVALID_REQUEST", "identity.loginCode is required");
+            throw new IdentityPluginException(400, "INVALID_REQUEST",
+                    GovernanceRefusals.currentCopy().get("auth.error.invalidLoginRequest"),
+                    "identity.loginCode is required");
         }
         String loginCode = identity.loginCode().trim();
 
@@ -80,6 +83,7 @@ public class ExternalIdentityResolver {
         }
         if (!policy.autoProvision()) {
             throw new IdentityPluginException(403, "ACCOUNT_NOT_FOUND",
+                    GovernanceRefusals.currentCopy().get("auth.error.accountNotFound"),
                     "Local account [" + loginCode + "] does not exist");
         }
 
@@ -124,15 +128,18 @@ public class ExternalIdentityResolver {
         }
         if (rows.size() > 1) {
             throw new IdentityPluginException(403, "ACCOUNT_AMBIGUOUS",
+                    GovernanceRefusals.currentCopy().get("auth.error.accountAmbiguous"),
                     "Multiple local accounts share loginCode [" + loginCode + "]");
         }
         SysUser user = rows.getFirst();
         if (isBuiltinUserId(user.getId())) {
             throw new IdentityPluginException(403, "BUILTIN_ACCOUNT_FORBIDDEN",
+                    GovernanceRefusals.currentCopy().get("auth.error.builtinAccountForbidden"),
                     "Built-in administrator accounts must sign in locally");
         }
         if (!Objects.equals(1, user.getActive()) || !Objects.equals(1, user.getEnable())) {
             throw new IdentityPluginException(403, "ACCOUNT_DISABLED",
+                    GovernanceRefusals.currentCopy().get("auth.error.accountDisabled"),
                     "Local account [" + loginCode + "] is disabled or deleted");
         }
         return UserDetailFactory.from(user);

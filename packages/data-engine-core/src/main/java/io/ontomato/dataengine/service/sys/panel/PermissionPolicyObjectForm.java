@@ -326,7 +326,6 @@ public class PermissionPolicyObjectForm {
         Set<String> savedCreateKinds = new LinkedHashSet<>();
         Set<String> savedEntries = new LinkedHashSet<>();
         Set<String> validCreateKinds = PermissionPolicyGrantVocabulary.creationKinds();
-        Set<String> detailEntries = detailEntryIds(domainId);
 
         for (ObjectGrant grant : savedGrants) {
             Kind kind = grant.target().kind();
@@ -335,9 +334,7 @@ public class PermissionPolicyObjectForm {
                     savedCreateKinds.add(kind.name());
                 }
             } else if (kind == Kind.ENTRY && grant.verb() == Verb.ENTER) {
-                if (!detailEntries.contains(grant.target().id())) {
-                    savedEntries.add(grant.target().id());
-                }
+                savedEntries.add(grant.target().id());
             } else if (kind == Kind.ACTION && grant.verb() == Verb.EXECUTE) {
                 savedActionGrants.add(grant);
             } else {
@@ -598,20 +595,16 @@ public class PermissionPolicyObjectForm {
 
         if (patch.containsKey(ENTRIES_FIELD)) {
             List<ObjectGrant> parsed = new ArrayList<>();
-            Set<String> detailEntries = detailEntryIds(domainId);
             Set<ObjectGrant> existing = currentGrants.stream()
                     .filter(g -> g.target().kind() == Kind.ENTRY && g.verb() == Verb.ENTER)
                     .collect(Collectors.toCollection(LinkedHashSet::new));
-            Set<String> existingIds = existing.stream()
-                    .map(g -> g.target().id())
-                    .filter(id -> !detailEntries.contains(id))
-                    .collect(Collectors.toSet());
+            Set<String> existingIds = existing.stream().map(g -> g.target().id()).collect(Collectors.toSet());
             Set<String> knownIds = applicationCatalog == null
                     ? null
                     : entryCatalog(domainId, copy).stream()
                             .map(EntryItem::id)
                             .collect(Collectors.toSet());
-            parseEntries(domainId, policyId, patch.get(ENTRIES_FIELD), knownIds, existingIds, detailEntries, parsed, errors, copy);
+            parseEntries(domainId, policyId, patch.get(ENTRIES_FIELD), knownIds, existingIds, parsed, errors, copy);
             Set<ObjectGrant> desired = new LinkedHashSet<>(parsed);
             existing.stream().filter(g -> !desired.contains(g)).forEach(toRemove::add);
             desired.stream().filter(g -> !existing.contains(g)).forEach(toAdd::add);
@@ -970,10 +963,6 @@ public class PermissionPolicyObjectForm {
      * member's effective-permission page and the policy form both read the same list, so an entry reads the same in
      * both places.
      */
-    public Set<String> detailEntryIds(String domainId) {
-        return applicationCatalog == null ? Set.of() : applicationCatalog.detailEntryIds(domainId);
-    }
-
     public List<EntryItem> entryCatalog(String domainId, GovernancePanelCopy copy) {
         List<EntryItem> items = new ArrayList<>();
         Set<String> seen = new LinkedHashSet<>();
@@ -992,7 +981,7 @@ public class PermissionPolicyObjectForm {
                 }
             }
             for (var use : application.entries()) {
-                if (use == null || nonBlank(use.id()) == null || use.hasDetailOf()) continue;
+                if (use == null || nonBlank(use.id()) == null) continue;
                 String entryId = ApplicationEntryEvents.entryId(appId, use.id());
                 if (!seen.add(entryId)) continue;
                 String entryLabel = use.displayName(copy.locale());
@@ -1057,7 +1046,6 @@ public class PermissionPolicyObjectForm {
             Object raw,
             Set<String> knownIds,
             Set<String> existingIds,
-            Set<String> detailEntryIds,
             List<ObjectGrant> out,
             List<ObjectNode> errors,
             GovernancePanelCopy copy) {
@@ -1074,8 +1062,7 @@ public class PermissionPolicyObjectForm {
                 continue;
             }
             String entryId = value.trim();
-            if (detailEntryIds.contains(entryId)
-                    || (knownIds != null && !knownIds.contains(entryId) && !existingIds.contains(entryId))) {
+            if (knownIds != null && !knownIds.contains(entryId) && !existingIds.contains(entryId)) {
                 errors.add(fieldError("/" + ENTRIES_FIELD, "invalid_option",
                         copy.format("policy.error.unknownChoice", Map.of("value", entryId))));
                 continue;

@@ -84,7 +84,9 @@ export function readerDataState(state: Readonly<ComputedRef<MemberDataState>>): 
   const { t } = useI18n();
   return computed(() => {
     const shown = state.value;
-    return shown.status === "error" && shown.unreachable ? { ...shown, message: t("platform.dataUnreachable") } : shown;
+    return shown.status === "error" && shown.unreachable
+      ? { ...shown, error: { ...shown.error, message: t("platform.dataUnreachable") } }
+      : shown;
   });
 }
 
@@ -211,14 +213,24 @@ export function useParameterizedMemberData(name: string) {
       return;
     }
     state.value = { status: "loading", previous };
-    const result = await Promise.resolve().then(() => read(params))
-      .catch(() => ({ status: "error", message: "", unreachable: true }) as const);
+    const result: MemberDataState = await Promise.resolve().then(() => read(params))
+      .catch(() => ({ status: "error", error: { code: "NETWORK_UNREACHABLE" }, unreachable: true }) as const);
     if (reading !== sequence) return;
     if (result.status === "ready") previous = result;
     else if (result.status !== "error") previous = undefined;
     // Parameterized readers can receive owner transport or schema diagnostics in an error response.
     // Show the shared localized read failure instead of formatting that text in the control.
-    const safe = result.status === "error" ? { ...result, message: "", unreachable: true as const } : result;
+    const safe = result.status === "error"
+      ? {
+          ...result,
+          error: {
+            code: result.error.code,
+            ...(result.error.correlationId ? { correlationId: result.error.correlationId } : {}),
+            ...(result.error.detail ? { detail: result.error.detail } : {}),
+          },
+          unreachable: true as const,
+        }
+      : result;
     state.value = withMemberReadRetry(safe, previous, () => { void refresh(params); });
   }
   return { state: readerDataState(computed(() => state.value)), refresh };

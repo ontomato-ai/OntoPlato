@@ -274,12 +274,9 @@ export function managementPanel(type, checks, typeTable, {
   });
   const application = {
     entry: { path: catalogPath, renderer: "panels" },
-    initialOpenEntryIds: [`${id}-catalog-use`],
+    initialOpenEntryIds: [`${id}-catalog-use`, `${id}-detail-use`],
     declaration: { names: { en: title }, descriptions: { en: `Manage ${title}` }, icon: "app-window", groups: [] },
-    panelUses: [
-      use("catalog", catalogPath, title),
-      { ...use("detail", detailPath, `${title} detail`), inMenu: false, detailOf: `${id}-catalog-use` },
-    ],
+    panelUses: [use("catalog", catalogPath, title), { ...use("detail", detailPath, `${title} detail`), inMenu: false }],
   };
   return { application, panels: [catalog, detail], entry: catalogPath };
 }

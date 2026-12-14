@@ -139,21 +139,23 @@ runtime design for crash recovery and deletion order.
 ```ts
 type PublishSkill = {
   skill: SkillRef;
-  files: {path:string; content:string}[]; // UTF-8 source files in this batch
+  files: {path:string; content:string}[]; // canonical Base64 raw bytes (no encoding field), <= 20 MiB decoded total
 };
 type PublishedSkill = RuntimeSkillVersion & { description: string };
 ```
 
-A package is a directory with standard `SKILL.md`, scripts and references.
-Frontmatter uses only [Agent Skills specification](https://agentskills.io/specification)
-fields; no runtime manifest metadata is required. Name must match the directory,
-be unique in the selected run, and description must be nonempty. The runtime
-validates portable paths, duplicate files and package bounds; no absolute paths,
-traversal, links, remote fetching or host-directory imports. UTF-8 is sufficient
-for the three source packages in scope; binary package transport is deferred.
+A package is a directory with standard `SKILL.md`, scripts, references, and
+optional binary assets (templates, images, etc.). Frontmatter uses only
+[Agent Skills specification](https://agentskills.io/specification) fields; no
+runtime manifest metadata is required. Name must match the directory, be unique
+in the selected run, and description must be nonempty. The runtime validates
+portable paths, duplicate files, canonical Base64 content, strict UTF-8
+`SKILL.md`, and the 20 MiB decoded byte limit; no absolute paths, traversal,
+links, remote fetching, or host-directory imports. Every file is written to disk
+as its exact decoded raw bytes.
 
-Compute SHA-256 from the UTF-8 canonical JSON array of `[path,content]` pairs,
-sorted by path without Unicode/newline rewriting. Store immutable files by
+Compute SHA-256 from the canonical JSON array of `[path,content]` pairs (where
+`content` is canonical Base64), sorted by path without byte rewriting. Store immutable files by
 namespace/name/digest on the runtime volume and store matching metadata in PG.
 Identical publication is idempotent. Hosts select and authorize package content
 during preparation and bind the publication response's ref and digest into

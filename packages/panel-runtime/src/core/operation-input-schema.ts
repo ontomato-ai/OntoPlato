@@ -6,7 +6,20 @@ import { cloneJsonValue, jsonValuesEqual } from "./form-values";
 import { isBrowserFile, isPanelFileInput } from "./operation-uploads";
 import { applyOperationInputInitialValues } from "./operation-prefill";
 
-export type OperationInputFieldKind = "text" | "password" | "textarea" | "select" | "number" | "integer" | "boolean" | "file";
+export type OperationInputFieldKind =
+  | "text"
+  | "password"
+  | "textarea"
+  | "select"
+  | "number"
+  | "integer"
+  | "boolean"
+  | "file"
+  | "datetime"
+  | "string-array"
+  | "number-array"
+  | "json-object"
+  | "json-array";
 
 export interface OperationInputOption {
   readonly value: RuntimeJsonValue;
@@ -17,6 +30,7 @@ export interface OperationInputField {
   readonly name: string;
   readonly label: string;
   readonly description?: string;
+  readonly placeholder?: string;
   readonly kind: OperationInputFieldKind;
   readonly required: boolean;
   readonly defaultValue: RuntimeJsonValue | undefined;
@@ -25,8 +39,12 @@ export interface OperationInputField {
   readonly max?: number;
   /** Declared upload constraints when `kind === "file"`. */
   readonly upload?: PanelUploadDeclaration;
-  /** JSON Pointer within the operation input where this field writes when nested (e.g. `/files/doc`). */
+  /** JSON Pointer within the operation input where this field writes when nested (e.g. `/files/doc`, `/parameters/id`). */
   readonly inputPointer?: string;
+  /** When true, the dialog places this field inside a default-collapsed disclosure section. */
+  readonly collapsible?: boolean;
+  /** When true on a JSON field, validates JSON object syntax while keeping the emitted value as a string. */
+  readonly serializeAsString?: boolean;
 }
 
 interface RawSchema {
@@ -40,8 +58,21 @@ interface RawSchema {
   maximum?: unknown;
   properties?: unknown;
   required?: unknown;
+  items?: unknown;
+  examples?: unknown;
+  contentMediaType?: unknown;
+  "x-collapsible"?: unknown;
   anyOf?: unknown;
   oneOf?: unknown;
+}
+
+/** Optional localized purpose description declared on the root `inputSchema` of an operation. */
+export function operationInputDescription(
+  inputSchema: Record<string, RuntimeJsonValue> | undefined,
+): string | undefined {
+  if (!inputSchema) return undefined;
+  const description = (inputSchema as RawSchema).description;
+  return typeof description === "string" && description.trim() ? description.trim() : undefined;
 }
 
 function isObjectRecord(value: unknown): value is Record<string, unknown> {
@@ -95,15 +126,36 @@ function enumOptions(schema: RawSchema): readonly OperationInputOption[] {
   }));
 }
 
-function resolveKind(schema: RawSchema): { kind: OperationInputFieldKind; options?: readonly OperationInputOption[] } {
+function resolveKind(schema: RawSchema): {
+  kind: OperationInputFieldKind;
+  options?: readonly OperationInputOption[];
+  serializeAsString?: boolean;
+} {
   const options = enumOptions(schema);
   if (options.length > 0) return { kind: "select", options };
   const type = primaryType(schema.type);
   if (type === "boolean") return { kind: "boolean" };
   if (type === "integer") return { kind: "integer" };
   if (type === "number") return { kind: "number" };
+  if (type === "array") {
+    const itemType = isObjectRecord(schema.items) ? primaryType((schema.items as RawSchema).type) : undefined;
+    if (itemType === "number" || itemType === "integer") return { kind: "number-array" };
+    if (itemType === "object") return { kind: "json-array" };
+    return { kind: "string-array" };
+  }
+  if (type === "object" && !isObjectRecord(schema.properties)) return { kind: "json-object" };
+  if (schema.format === "date-time") return { kind: "datetime" };
+  if (schema.contentMediaType === "application/json" && schema.format === "textarea") {
+    return { kind: "json-object", serializeAsString: true };
+  }
   if (schema.format === "textarea") return { kind: "textarea" };
   return { kind: "text" };
+}
+
+function schemaPlaceholder(schema: RawSchema): string | undefined {
+  if (!Array.isArray(schema.examples) || schema.examples.length === 0) return undefined;
+  const first = schema.examples[0];
+  return typeof first === "string" && first.trim() ? first : undefined;
 }
 
 /**
@@ -228,63 +280,74 @@ export function operationInputFields(
     Array.isArray(root.required) ? root.required.filter((item): item is string => typeof item === "string") : [],
   );
   const fields: OperationInputField[] = [];
+  function buildField(
+    fieldName: string,
+    fallbackLabel: string,
+    schema: RawSchema,
+    path: string,
+    isRequired: boolean,
+    inputPointer?: string,
+  ): OperationInputField {
+    const directUpload = uploadsByPointer.get(path);
+    const placeholder = schemaPlaceholder(schema);
+    const collapsible = schema["x-collapsible"] === true;
+    if (directUpload) {
+      return {
+        name: fieldName,
+        label: (typeof schema.title === "string" && schema.title.trim()) || fallbackLabel,
+        ...(typeof schema.description === "string" && schema.description.trim() ? { description: schema.description } : {}),
+        kind: "file",
+        required: isRequired,
+        defaultValue: undefined,
+        upload: directUpload,
+        ...(inputPointer ? { inputPointer } : {}),
+        ...(collapsible ? { collapsible: true } : {}),
+      };
+    }
+    const secret = declared.some(pointer => panelSecretPathsOverlap(path, pointer));
+    const { kind, options, serializeAsString } = secret
+      ? { kind: "password" as const, options: undefined, serializeAsString: undefined }
+      : resolveKind(schema);
+    return {
+      name: fieldName,
+      label: (typeof schema.title === "string" && schema.title.trim()) || fallbackLabel,
+      ...(typeof schema.description === "string" && schema.description.trim() ? { description: schema.description } : {}),
+      ...(placeholder ? { placeholder } : {}),
+      kind,
+      required: isRequired,
+      defaultValue: secret || schema.default === undefined ? undefined : cloneJsonValue(schema.default as RuntimeJsonValue),
+      ...(options ? { options } : {}),
+      ...(typeof schema.minimum === "number" ? { min: schema.minimum } : {}),
+      ...(typeof schema.maximum === "number" ? { max: schema.maximum } : {}),
+      ...(inputPointer ? { inputPointer } : {}),
+      ...(collapsible ? { collapsible: true } : {}),
+      ...(serializeAsString ? { serializeAsString: true } : {}),
+    };
+  }
+
   for (const [name, rawProperty] of Object.entries(root.properties)) {
     if (excludeKeys.has(name) || !isObjectRecord(rawProperty)) continue;
     const schema = unwrapNullableSchema(rawProperty as RawSchema);
     const path = (enveloped ? "/values" : "") + panelInputPointer(name);
-    const directUpload = uploadsByPointer.get(path);
-    if (directUpload) {
-      fields.push({
-        name,
-        label: (typeof schema.title === "string" && schema.title.trim()) || name,
-        ...(typeof schema.description === "string" && schema.description.trim() ? { description: schema.description } : {}),
-        kind: "file",
-        required: required.has(name),
-        defaultValue: undefined,
-        upload: directUpload,
-      });
+    if (uploadsByPointer.has(path)) {
+      fields.push(buildField(name, name, schema, path, required.has(name)));
       continue;
     }
-    const nestedPrefix = `${path}/`;
-    const hasNestedUploads = !enveloped && uploads.some(upload => upload.input.startsWith(nestedPrefix));
-    if (hasNestedUploads && primaryType(schema.type) === "object" && isObjectRecord(schema.properties)) {
+    if (!enveloped && primaryType(schema.type) === "object" && isObjectRecord(schema.properties)) {
       const nestedRequired = new Set(
         Array.isArray(schema.required) ? schema.required.filter((item): item is string => typeof item === "string") : [],
       );
       for (const [childName, childRaw] of Object.entries(schema.properties)) {
         if (!isObjectRecord(childRaw)) continue;
         const childPath = path + panelInputPointer(childName);
-        const childUpload = uploadsByPointer.get(childPath);
-        if (!childUpload || excludeKeys.has(childName) || excludeKeys.has(childPath)) continue;
+        if (excludeKeys.has(childName) || excludeKeys.has(childPath)) continue;
         const childSchema = unwrapNullableSchema(childRaw as RawSchema);
-        fields.push({
-          name: childPath,
-          label: (typeof childSchema.title === "string" && childSchema.title.trim()) || childName,
-          ...(typeof childSchema.description === "string" && childSchema.description.trim()
-            ? { description: childSchema.description }
-            : {}),
-          kind: "file",
-          required: required.has(name) && nestedRequired.has(childName),
-          defaultValue: undefined,
-          upload: childUpload,
-          inputPointer: childPath,
-        });
+        const isChildRequired = required.has(name) && nestedRequired.has(childName);
+        fields.push(buildField(childPath, childName, childSchema, childPath, isChildRequired, childPath));
       }
       continue;
     }
-    const secret = declared.some(pointer => panelSecretPathsOverlap(path, pointer));
-    const { kind, options } = secret ? { kind: "password" as const, options: undefined } : resolveKind(schema);
-    fields.push({
-      name,
-      label: (typeof schema.title === "string" && schema.title.trim()) || name,
-      ...(typeof schema.description === "string" && schema.description.trim() ? { description: schema.description } : {}),
-      kind,
-      required: required.has(name),
-      defaultValue: secret || schema.default === undefined ? undefined : cloneJsonValue(schema.default as RuntimeJsonValue),
-      ...(options ? { options } : {}),
-      ...(typeof schema.minimum === "number" ? { min: schema.minimum } : {}),
-      ...(typeof schema.maximum === "number" ? { max: schema.maximum } : {}),
-    });
+    fields.push(buildField(name, name, schema, path, required.has(name)));
   }
   return fields;
 }
@@ -306,6 +369,14 @@ export function initialOperationInputDraft(
       draft[field.name] = typeof field.defaultValue === "number" ? String(field.defaultValue) : "";
     } else if (field.kind === "select") {
       draft[field.name] = field.defaultValue !== undefined ? cloneJsonValue(field.defaultValue) : undefined;
+    } else if (field.kind === "string-array" || field.kind === "number-array") {
+      draft[field.name] = Array.isArray(field.defaultValue)
+        ? field.defaultValue.map(item => String(item)).join("\n")
+        : typeof field.defaultValue === "string" ? field.defaultValue : "";
+    } else if (field.kind === "json-object" || field.kind === "json-array") {
+      draft[field.name] = typeof field.defaultValue === "string"
+        ? field.defaultValue
+        : field.defaultValue !== undefined ? JSON.stringify(field.defaultValue, null, 2) : "";
     } else {
       draft[field.name] = typeof field.defaultValue === "string" ? field.defaultValue : "";
     }
@@ -316,11 +387,52 @@ export function initialOperationInputDraft(
 export type OperationInputValidationIssue =
   | { readonly kind: "required"; readonly field: OperationInputField }
   | { readonly kind: "number"; readonly field: OperationInputField }
-  | { readonly kind: "integer"; readonly field: OperationInputField };
+  | { readonly kind: "integer"; readonly field: OperationInputField }
+  | { readonly kind: "number-array"; readonly field: OperationInputField }
+  | { readonly kind: "json-object"; readonly field: OperationInputField }
+  | { readonly kind: "json-array"; readonly field: OperationInputField };
+
+function parseStringArrayInput(text: string): string[] {
+  const trimmed = text.trim();
+  if (trimmed.startsWith("[")) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (Array.isArray(parsed) && parsed.every(item => typeof item === "string")) {
+        return parsed;
+      }
+    } catch {
+      // Fall back to line-delimited items.
+    }
+  }
+  return trimmed.split(/\r?\n/u).map(line => line.trim()).filter(line => line.length > 0);
+}
+
+function parseNumberArrayInput(text: string): number[] | null {
+  const trimmed = text.trim();
+  if (trimmed.startsWith("[")) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (Array.isArray(parsed) && parsed.every(item => typeof item === "number" && Number.isFinite(item))) {
+        return parsed;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+  const tokens = trimmed.split(/[\r\n,]+/u).map(token => token.trim()).filter(token => token.length > 0);
+  const numbers: number[] = [];
+  for (const token of tokens) {
+    const parsed = Number(token);
+    if (!Number.isFinite(parsed)) return null;
+    numbers.push(parsed);
+  }
+  return numbers;
+}
 
 /**
- * Validates the dialog draft against required and numeric/integer constraints and builds the input object
- * passed to operation execution (which may contain browser `File` objects prior to shared upload staging).
+ * Validates the dialog draft against required, numeric/integer, and structured JSON/array constraints and builds the
+ * input object passed to operation execution (which may contain browser `File` objects prior to shared upload staging).
  */
 export function buildOperationInput(
   fields: readonly OperationInputField[],
@@ -329,22 +441,26 @@ export function buildOperationInput(
   const issues: OperationInputValidationIssue[] = [];
   let value: Record<string, unknown> = {};
 
+  const assign = (field: OperationInputField, fieldValue: unknown) => {
+    if (field.inputPointer) {
+      value = writePanelUploadInput(value, field.inputPointer, fieldValue);
+    } else {
+      value[field.name] = fieldValue;
+    }
+  };
+
   for (const field of fields) {
     const raw = draft[field.name];
     if (field.kind === "file") {
       if (isBrowserFile(raw) || isPanelFileInput(raw)) {
-        if (field.inputPointer) {
-          value = writePanelUploadInput(value, field.inputPointer, raw);
-        } else {
-          value[field.name] = raw;
-        }
+        assign(field, raw);
       } else if (field.required) {
         issues.push({ kind: "required", field });
       }
       continue;
     }
     if (field.kind === "boolean") {
-      value[field.name] = Boolean(raw);
+      assign(field, Boolean(raw));
       continue;
     }
     if (field.kind === "number" || field.kind === "integer") {
@@ -362,7 +478,7 @@ export function buildOperationInput(
         issues.push({ kind: "integer", field });
         continue;
       }
-      value[field.name] = parsed;
+      assign(field, parsed);
       continue;
     }
     if (field.kind === "select") {
@@ -370,16 +486,79 @@ export function buildOperationInput(
         if (field.required) issues.push({ kind: "required", field });
         continue;
       }
-      value[field.name] = raw as RuntimeJsonValue;
+      assign(field, raw as RuntimeJsonValue);
+      continue;
+    }
+    if (field.kind === "string-array") {
+      const text = typeof raw === "string" ? raw : "";
+      if (!text.trim()) {
+        if (field.required) issues.push({ kind: "required", field });
+        continue;
+      }
+      assign(field, parseStringArrayInput(text));
+      continue;
+    }
+    if (field.kind === "number-array") {
+      const text = typeof raw === "string" ? raw : "";
+      if (!text.trim()) {
+        if (field.required) issues.push({ kind: "required", field });
+        continue;
+      }
+      const parsed = parseNumberArrayInput(text);
+      if (parsed === null) {
+        issues.push({ kind: "number-array", field });
+        continue;
+      }
+      assign(field, parsed);
+      continue;
+    }
+    if (field.kind === "json-object") {
+      const text = typeof raw === "string" ? raw.trim() : "";
+      if (!text) {
+        if (field.required) issues.push({ kind: "required", field });
+        continue;
+      }
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        issues.push({ kind: "json-object", field });
+        continue;
+      }
+      if (!isObjectRecord(parsed)) {
+        issues.push({ kind: "json-object", field });
+        continue;
+      }
+      assign(field, field.serializeAsString ? text : parsed);
+      continue;
+    }
+    if (field.kind === "json-array") {
+      const text = typeof raw === "string" ? raw.trim() : "";
+      if (!text) {
+        if (field.required) issues.push({ kind: "required", field });
+        continue;
+      }
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        issues.push({ kind: "json-array", field });
+        continue;
+      }
+      if (!Array.isArray(parsed) || !parsed.every(isObjectRecord)) {
+        issues.push({ kind: "json-array", field });
+        continue;
+      }
+      assign(field, parsed);
       continue;
     }
     const text = typeof raw === "string" ? raw : "";
     if (!text.trim()) {
       if (field.required) issues.push({ kind: "required", field });
-      else if (field.defaultValue === "" || text !== "") value[field.name] = text;
+      else if (field.defaultValue === "" || text !== "") assign(field, text);
       continue;
     }
-    value[field.name] = text;
+    assign(field, text);
   }
 
   return issues.length > 0 ? { ok: false, issues } : { ok: true, value };

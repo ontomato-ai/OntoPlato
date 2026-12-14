@@ -32,6 +32,7 @@ import io.ontomato.dataengine.service.PraxisServiceAuthentication;
 import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
 import io.ontomato.dataengine.service.sys.UserSvc;
 import io.ontomato.dataengine.service.sys.impl.SaTokenDaoImpl;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 
 import cn.dev33.satoken.context.SaHolder;
 import cn.dev33.satoken.filter.SaServletFilter;
@@ -160,7 +161,9 @@ public class BaseConfiguration implements WebMvcConfigurer {
                         // Return 401
                         if (publicQueryPaths.contains(requestPath) || SaHolder.getRequest().isAjax()) {
                             SpringMVCUtil.getResponse().setStatus(401);
-                            SaRouter.back(SaResult.error("Not logged in").setCode(401).set("data", ssoProps.getAuthUrl()));
+                            String notLoggedIn = GovernancePanelCopy.of(servletRequest.getHeader(ControllerConst.LANG_HEADER_KEY))
+                                    .get("auth.error.notLoggedIn");
+                            SaRouter.back(SaResult.error(notLoggedIn).setCode(401).set("data", ssoProps.getAuthUrl()));
                         } else {
                             // Non-Ajax request, perform a redirect
                             String back = SaFoxUtil.joinParam(SaHolder.getRequest().getUrl(), SpringMVCUtil.getRequest().getQueryString());

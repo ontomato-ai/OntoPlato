@@ -1,10 +1,8 @@
 # Application catalog
 
 Java owns application identity and navigation metadata. Bundled declarations live in
-`resources/applications/*.json` and in the workbench's `services/applications/builtins.ts`.
-The workbench submits `{applications: [...]}` to
-`POST /platform/applications/self/declarations` with the existing
-`X-Ontomato-Query-Service-Token`; the response data contains `serviceId` and `applicationIds`.
+`resources/applications/*.json`. Data Engine reconciles them at startup after its database migrations.
+Workbench reads the application catalog from Data Engine.
 Application pages and scheduling implementations remain with their owning modules.
 
 Browser calls use `/api/data-query` before the Java paths below. Responses use the

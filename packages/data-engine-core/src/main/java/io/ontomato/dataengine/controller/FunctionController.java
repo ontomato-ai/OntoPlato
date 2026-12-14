@@ -18,11 +18,12 @@ import static io.ontomato.dataengine.service.authorization.CapabilityDefinitions
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
+import io.ontomato.dataengine.paneloperations.PanelOperationBundles;
 import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.Declaration;
+import io.ontomato.dataengine.paneloperations.PanelOperationCommonCopy;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.i18n.LocaleContextHolder;
 
@@ -169,43 +170,55 @@ public class FunctionController {
 	public ResponseEntity<JSONObject> savePanelFunction(
 			@RequestHeader(ControllerConst.LANG_HEADER_KEY) String lang,
 			@RequestBody FunctionPanelOperations.SaveCall call) {
-		var locale = Locale.forLanguageTag(lang);
-		var target = call.target();
-		var input = call.input();
-		if (target == null || input == null || input.values() == null) {
-			throw FunctionPanelOperations.invalidInput(locale, "saveInputRequired");
+		var locale = PanelOperationBundles.normalizeLocale(lang);
+		try {
+			var target = call.target();
+			var input = call.input();
+			if (target == null || input == null || input.values() == null) {
+				throw FunctionPanelOperations.invalidInput(locale, "saveInputRequired");
+			}
+			String id = target.draft() ? null : target.selectedId(List.of(FunctionPanelOperations.TYPE), locale);
+			if (input.values().containsKey("id") && (id == null || !id.equals(input.values().get("id")))) {
+				return ResponseEntity.badRequest().body(FunctionPanelOperations.idMismatch(target.draft(), locale));
+			}
+			return ResponseEntity.ok(FunctionPanelOperations.saveReceipt(
+					save(lang, FunctionPanelOperations.saveBody(input, id, locale)), locale));
+		} catch (ResponseStatusException error) {
+			if (error.getStatusCode().value() == 400) {
+				String message = error.getReason() != null && !error.getReason().isBlank()
+						? error.getReason() : PanelOperationCommonCopy.saveFailed(locale);
+				return ResponseEntity.badRequest().body(
+						FunctionPanelOperations.receiptError("refusal", "INVALID_REQUEST", message));
+			}
+			throw error;
 		}
-		String id = target.draft() ? null : target.selectedId(List.of(FunctionPanelOperations.TYPE), locale);
-		if (input.values().containsKey("id") && (id == null || !id.equals(input.values().get("id")))) {
-			return ResponseEntity.badRequest().body(FunctionPanelOperations.idMismatch(target.draft(), locale));
-		}
-		return ResponseEntity.ok(save(lang, FunctionPanelOperations.saveBody(input, id, locale)));
 	}
 
 	@PostMapping(FunctionPanelOperations.PATH + "/explain-draft")
 	public ResponseEntity<JSONObject> explainPanelFunctionDraft(
 			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, defaultValue = "en") String lang,
 			@RequestBody FunctionPanelOperations.ExplainCall call) {
-		var locale = Locale.forLanguageTag(lang);
+		var locale = PanelOperationBundles.normalizeLocale(lang);
 		if (call.input() == null || call.input().draft() == null || call.input().parameters() == null) {
 			return ResponseEntity.badRequest().body(
-					FunctionPanelOperations.explainError("INVALID_REQUEST", locale, "draftInputRequired"));
+					FunctionPanelOperations.explainError("refusal", "INVALID_REQUEST", locale, "draftInputRequired"));
 		}
 		try {
 			var body = FunctionPanelOperations.explainBody(call, locale);
 			if (body == null) return ResponseEntity.badRequest().body(
-					FunctionPanelOperations.explainError("FUNCTION_FILES_REQUIRED", locale, "filesRequired"));
+					FunctionPanelOperations.explainError("refusal", "FUNCTION_FILES_REQUIRED", locale, "filesRequired"));
 			var response = explainDraft(lang, body);
 			if (!response.getBooleanValue("success")) {
 				return ResponseEntity.unprocessableEntity().body(FunctionPanelOperations.explainRefusal(response, locale));
 			}
-			response.put("data", JSONObject.of("kind", "json", "value", response.get("data")));
-			return ResponseEntity.ok(response);
+			return ResponseEntity.ok(JSONObject.of("kind", "success",
+					"data", JSONObject.of("kind", "json", "value", response.get("data"))));
 		} catch (ResponseStatusException error) {
 			if (error.getStatusCode().value() == 403) throw error;
 			// The original panel client preserves the status of an unsuccessful owner request.
+			String kind = error.getStatusCode().is5xxServerError() ? "failure" : "refusal";
 			return ResponseEntity.status(error.getStatusCode()).body(FunctionPanelOperations.explainError(
-					"OWNER_UNAVAILABLE", locale, "explainOwnerUnavailable"));
+					kind, "OWNER_UNAVAILABLE", locale, "explainOwnerUnavailable"));
 		}
 	}
 
@@ -443,9 +456,20 @@ public class FunctionController {
 
 	@Bean
 	WorkbenchPanelRead functionPanelDeleteRefusal() {
-		return new WorkbenchPanelRead("platform:Function", "deleteRefusal", (subject, parameters) ->
-				JSONObject.of("reason", functionService.deleteRefusal((String) parameters.get("primaryKey"),
-						LocaleContextHolder.getLocale().toLanguageTag(), subject)));
+		return new WorkbenchPanelRead("platform:Function", "deleteRefusal", (subject, parameters) -> {
+			var keys = WorkbenchPanelRead.availabilityPrimaryKeys(parameters);
+			String lang = LocaleContextHolder.getLocale().toLanguageTag();
+			var reasons = new ArrayList<String>(keys.size());
+			for (String key : keys) {
+				try {
+					reasons.add(functionService.deleteRefusal(key, lang, subject));
+				} catch (OwnerRefusal refusal) {
+					if ("FUNCTION_NOT_FOUND".equals(refusal.code())) reasons.add(refusal.getMessage());
+					else throw refusal;
+				}
+			}
+			return reasons;
+		});
 	}
 
 	@Bean

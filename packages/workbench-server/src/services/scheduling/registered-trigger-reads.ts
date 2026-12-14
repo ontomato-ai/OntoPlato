@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { formFieldErrorSchema } from "@ontomato/contracts/form-fields";
 import { APPLICATION, TRIGGER } from "@ontomato/contracts/platform-object-types";
 import { runtimeJsonObjectSchema, type RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { panelReadParameterSchemas, type PanelRecord } from "@ontomato/contracts/panel-projection";
@@ -6,7 +7,7 @@ import {
   platformScheduleFormRequestSchema, platformTaskListSchema,
   platformTaskSchema, platformTaskStatusSchema, platformTriggerTargetsSchema,
 } from "@ontomato/contracts/platform-schedules";
-import { createTriggerReadPresenter, presentTriggerForm, scheduledTaskDraftFrequency } from "./trigger-panel-reads";
+import { createTriggerReadPresenter, presentTriggerForm } from "./trigger-panel-reads";
 import { resolveLocale, tForLocale } from "../../i18n";
 import { HttpError } from "../../utils/errors";
 import type { JavaPanelReadResult, PreparedOwnerReadFacts } from "../product-panels/java-panel-reads";
@@ -23,7 +24,7 @@ const applicationAccess = z.object({ inspection: decision, caseSets: decision })
 const draftForm = platformTaskListSchema.pick({ timeZone: true }).extend({
   targetKindLabels: z.array(z.object({ key: z.string(), label: z.string() })),
   frequencyValueSchema: runtimeJsonObjectSchema,
-  frequencyErrors: z.array(z.string()),
+  draftErrors: z.array(formFieldErrorSchema),
 });
 const storedForm = draftForm.omit({ timeZone: true }).extend({ task: platformTaskSchema, edit: decision });
 const triggerRowFacts = z.object({
@@ -65,12 +66,12 @@ function prepareTriggerForm(
       defaultAgentId: panelReadParameterSchemas.keyword.optional().parse(params.defaultAgentId),
     }),
   };
-  const frequency = scheduledTaskDraftFrequency(changes.values);
   return {
     facts: [
       { call: { type: TRIGGER, name: draft ? "createForm" : "form", parameters: {
         ...(!draft && { primaryKey: selection.primaryKey! }),
-        ...(frequency !== undefined && { frequency }),
+        ...(changes.values !== undefined && { values: changes.values }),
+        ...(changes.changedField != null && { changedField: changes.changedField }),
       } } },
       { call: { type: TRIGGER, name: "targets", parameters: {} } },
       ...applicationFacts,

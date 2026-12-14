@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -94,7 +95,9 @@ class OntologyAgentDefinitionsTest {
     assertEquals(
         List.of("SKILL.md", "scripts/dataset.mjs"),
         publishedFiles.getFirst().stream().map(file -> file.get("path")).toList());
-    assertEquals("# 取数交付 ZH\n", publishedFiles.getFirst().getFirst().get("content"));
+    assertEquals(
+        Base64.getEncoder().encodeToString("# 取数交付 ZH\n".getBytes(StandardCharsets.UTF_8)),
+        publishedFiles.getFirst().getFirst().get("content"));
   }
 
   @Test
@@ -119,7 +122,9 @@ class OntologyAgentDefinitionsTest {
     assertEquals(
         List.of("SKILL.md", "scripts/generation.mjs"),
         publishedFiles.get(1).stream().map(file -> file.get("path")).toList());
-    assertEquals("# 能力构建 ZH\n", publishedFiles.get(1).getFirst().get("content"));
+    assertEquals(
+        Base64.getEncoder().encodeToString("# 能力构建 ZH\n".getBytes(StandardCharsets.UTF_8)),
+        publishedFiles.get(1).getFirst().get("content"));
   }
 
   @Test

@@ -17,6 +17,7 @@
     "./code": "./src/entries/code.ts",
     "./preview": "./src/entries/preview.ts",
     "./chat": "./src/entries/chat.ts",
+    "./report-actions": "./src/chat/ReportArtifactActions.vue",
     "./echarts": "./src/entries/echarts.js"
   },
   "scripts": {

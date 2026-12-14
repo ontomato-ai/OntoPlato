@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { errorBodyParamsSchema } from "./error-body";
+import { platformErrorBodySchema } from "./error-body";
 import { applicationAssetManifestSchema } from "./application-assets";
 import { runtimeJsonObjectSchema, runtimeJsonValueSchema } from "./agent-runtime-values";
 import {
@@ -250,11 +250,7 @@ const panelReadResults = [
   z.object({ status: z.literal("empty") }).strict(),
   z.object({
     status: z.literal("error"),
-    message: z.string().min(1),
-    code: z.string().min(1).optional(),
-    params: errorBodyParamsSchema.optional(),
-    correlationId: z.string().min(1).optional(),
-    detail: z.string().min(1).optional(),
+    error: platformErrorBodySchema,
   }).strict(),
   z.object({ status: z.literal("forbidden"), reason: z.string().min(1).optional() }).strict(),
 ] as const;

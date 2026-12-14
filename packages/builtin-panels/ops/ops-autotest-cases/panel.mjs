@@ -68,7 +68,7 @@ await mountPanel({
           return;
         }
         if (outcome.kind === "refusal" && Array.isArray(outcome.errors) && outcome.errors.length > 0) {
-          const nameIssue = outcome.errors.find((issue) => issue.field === "/name" || issue.field === "name");
+          const nameIssue = outcome.errors.find((issue) => issue.field === "/name");
           if (nameIssue?.message) {
             importNameError.value = nameIssue.message;
             const otherIssue = outcome.errors.find((issue) => issue !== nameIssue && issue.message);
@@ -79,6 +79,15 @@ await mountPanel({
         importError.value = outcome.message || t("import.failed");
       },
       onError(error) {
+        if (error && error.code === "FIELD_VALIDATION_FAILED" && Array.isArray(error.details)) {
+          const nameIssue = error.details.find((issue) => issue?.field === "/name");
+          if (nameIssue?.message) {
+            importNameError.value = nameIssue.message;
+            const otherIssue = error.details.find((issue) => issue !== nameIssue && issue?.message);
+            importError.value = otherIssue?.message ?? "";
+            return;
+          }
+        }
         importError.value = error instanceof Error ? error.message : t("import.failed");
       },
     });

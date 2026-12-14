@@ -13,7 +13,6 @@ class BuiltinProductCatalogTest {
     @Test
     void realCatalogCoversAllBuiltinApplicationPanelsAndFrames() throws Exception {
         var json = new ObjectMapper();
-        // The production loader accepts catalog schema version 1.
         var catalog = new BuiltinProductCatalog(json);
         assertEquals(63, catalog.list(Kind.PANEL).size());
         assertFalse(catalog.list(Kind.PROJECTION).isEmpty());
@@ -43,10 +42,12 @@ class BuiltinProductCatalogTest {
     void readsVersionedItemsAndMatchesReferencesByKindAndId() throws Exception {
         var json = new ObjectMapper();
         var source = json.readValue("""
-                {"schemaVersion":1, "items":[
+                {"schemaVersion":2, "items":[
                   {"kind":"PANEL","id":"builtin-product-panel","name":"Panel","template":false,
+                   "definition":{"manifest":{"state":{},"members":{}}},
                    "references":[{"targetKind":"PROJECTION","targetId":"builtin-product-projection","usage":"member.projection"}]},
                   {"kind":"PROJECTION","id":"builtin-product-projection","name":"Projection",
+                   "definition":{"componentId":"sdk/dashboard"},
                    "references":[{"targetKind":"COMPONENT","targetId":"sdk/dashboard","usage":"projection.component"}]}
                 ]}
                 """, BuiltinProductCatalog.Catalog.class);
@@ -54,10 +55,11 @@ class BuiltinProductCatalogTest {
         assertTrue(catalog.exists(Kind.PANEL, "builtin-product-panel"));
         assertFalse(catalog.exists(Kind.PROJECTION, "builtin-product-panel"));
         var panel = catalog.get(Kind.PANEL, "builtin-product-panel");
+        assertTrue(panel.definition().required("manifest").isObject());
         assertEquals(List.of(panel), catalog.list(Kind.PANEL));
         assertEquals(List.of(panel), catalog.findReferencing(TargetKind.PROJECTION, "builtin-product-projection"));
         assertTrue(catalog.findReferencing(TargetKind.PANEL, "builtin-product-projection").isEmpty());
         assertThrows(IllegalArgumentException.class,
-                () -> new BuiltinProductCatalog(new BuiltinProductCatalog.Catalog(2, source.items())));
+                () -> new BuiltinProductCatalog(new BuiltinProductCatalog.Catalog(1, source.items())));
     }
 }

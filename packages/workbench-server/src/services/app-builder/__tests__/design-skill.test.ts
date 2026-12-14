@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { platformSkillRef } from "@ontomato/contracts/agent-runtime-skills";
-import { skillRegistryManager } from "../../../core/skills/registry/manager";
+import { skillRegistryManager } from "../../skills/registry-manager";
 import { APP_BUILDER_SKILL, appBuilderSkills } from "../definition";
 
 it("gives the app-builder system agent every platform skill in the catalogue, without a list of its own", async () => {

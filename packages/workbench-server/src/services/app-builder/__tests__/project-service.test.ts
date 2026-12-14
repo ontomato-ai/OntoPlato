@@ -33,7 +33,7 @@ import {
 } from "../project-service";
 import { decodeFileText, parseApplicationSource, serializeApplicationSource, type ApplicationSourceManifest } from "../source-codec";
 
-vi.mock("../../../core/skills/registry/manager", () => ({ skillRegistryManager: {} }));
+vi.mock("../../skills/registry-manager", () => ({ skillRegistryManager: {} }));
 vi.mock("../../../infrastructure/postgres", async original => ({
   ...await original<typeof import("../../../infrastructure/postgres")>(),
   getPostgresPool: () => ({ connect: async () => transactionClient(), query: async () => ({ rows: [] }) }),
@@ -364,7 +364,7 @@ beforeEach(() => {
     }
     if (url.pathname === "/internal/product-storage/list") {
       const { kind, domainId, ids } = values as { kind: "PANEL" | "PROJECTION" | "COMPONENT" | "OBJECT_DETAIL"; domainId?: string; ids?: string[] };
-      if (kind !== "PANEL" && kind !== "PROJECTION") return answer({ items: [], total: 0, nextCursor: null });
+      if (kind !== "PANEL" && kind !== "PROJECTION") return answer({ items: [], total: 0 });
       const map = kind === "PANEL" ? current.panel : current.projection;
       const items = [...map.values()]
         .filter(row => (!domainId || row.domainId === domainId) && (!ids || ids.includes(row.id)))
@@ -381,7 +381,7 @@ beforeEach(() => {
           createdAt: row.createdAt.toISOString(),
           updatedAt: row.updatedAt.toISOString(),
         }));
-      return answer({ items, total: items.length, nextCursor: null });
+      return answer({ items, total: items.length });
     }
     if (url.pathname === "/internal/product-storage/get") {
       const { kind, domainId, ids } = values as { kind: "PANEL" | "PROJECTION"; domainId: string; ids: string[] };

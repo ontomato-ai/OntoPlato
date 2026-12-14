@@ -1,3 +1,4 @@
+import { parsePlatformErrorBody } from "@ontomato/contracts/error-body";
 import { assistantAgentDefinitionListSchema, assistantAgentDefinitionSchema, assistantAgentPanelValuesSchema, assistantAgentPanelUpdateValuesSchema, type AssistantAgentDefinitionSummary } from "@ontomato/contracts/assistant-chat";
 import { AGENT_DEFINITION } from "@ontomato/contracts/panel-client-requests";
 import { panelFormDescriptionSchema } from "@ontomato/contracts/panel-projection";
@@ -18,11 +19,26 @@ async function definitionRequest(requests: PlatformRequests, path: string, init:
   } catch (error) {
     // The bridge's HTTP error carries the owner's body. The form owner names fields by JSON Pointer.
     const payload = (error as { payload?: unknown }).payload as {
-      error?: string | { message: string }; details?: { fields?: { field: string; message: string }[] };
+      error?: unknown;
+      errors?: { field: string; message?: string; code?: string }[];
     } | undefined;
-    if (!payload?.error) throw error;
-    const fields = Object.fromEntries((payload.details?.fields ?? []).map(field => [field.field, field.message]));
-    throw new PlatformObjectRefusal(typeof payload.error === "string" ? payload.error : payload.error.message, fields, { cause: error });
+    const problem = parsePlatformErrorBody(payload?.error);
+    if (problem) {
+      const fields = Object.fromEntries(
+        (problem.fieldErrors ?? payload?.errors ?? []).map(field => [field.field, field.message ?? field.code ?? ""]),
+      );
+      throw new PlatformObjectRefusal(problem.message ?? problem.code, fields, { cause: error });
+    }
+    const legacyError = payload?.error as string | { message?: string } | undefined;
+    if (!legacyError) throw error;
+    const fields = Object.fromEntries(
+      (payload?.errors ?? []).map(field => [field.field, field.message ?? field.code ?? ""]),
+    );
+    throw new PlatformObjectRefusal(
+      typeof legacyError === "string" ? legacyError : (legacyError.message ?? "Request failed"),
+      fields,
+      { cause: error },
+    );
   }
 }
 

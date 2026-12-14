@@ -53,7 +53,7 @@ import { prepareAnalystRun, type AssistantPreparation } from "../prepare";
 import { prepareAppBuilderRun } from "../../app-builder/prepare";
 import { executionBusinessCallbacks } from "../execution-callback";
 import { unwrapCallbackCredential } from "../../agent-runtime/callback-credential";
-import { skillRegistryManager } from "../../../core/skills/registry/manager";
+import { skillRegistryManager } from "../../skills/registry-manager";
 import type { RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 
 const sessionId = "11111111-1111-4111-8111-111111111111";

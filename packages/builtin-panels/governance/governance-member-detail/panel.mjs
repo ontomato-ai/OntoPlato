@@ -439,9 +439,7 @@ await mountPanel({
       instance.state.set("tab", nextTab);
     }
 
-    function onEditSaved() {
-      notify({ kind: "success", text: t("profile.saved") });
-    }
+    function onEditSaved() {}
 
     async function goToPolicies() {
       if (editDraft.value?.dirty && confirmLeaveUnsaved && !(await confirmLeaveUnsaved())) return;

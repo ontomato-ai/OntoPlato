@@ -1,8 +1,10 @@
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { isApplicationPanelUse, isFrameConversationEntry } from "@ontomato/contracts/product-panels";
+import { readBuiltinApplications } from "./fixtures";
 import { listBuiltinPanels } from "@ontomato/builtin-panels";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, it, vi } from "vitest";
 import { components } from "../../../../../apps-sdk/src/catalogue";
 
 const { query } = vi.hoisted(() => ({ query: vi.fn() }));
@@ -25,8 +27,7 @@ vi.mock("../../app-builder/sdk", () => ({
 
 
 const { registerBuiltinProducts } = await import("../../product-panels/builtin-products");
-const { validateBuiltinApplicationReferences } = await import("../register");
-const { workbenchApplications } = await import("../builtins");
+const { validateApplicationPanelReferences } = await import("../../product-panels/current");
 
 async function stageShippedPanels() {
   const bundle = await mkdtemp(path.join(os.tmpdir(), "builtin-startup-validation-"));
@@ -46,49 +47,24 @@ beforeEach(() => {
   query.mockResolvedValue({ rows: [] });
 });
 
-it("validates the shipped built-in application registration chain without an ops frame", async () => {
+it("validates the shipped built-in application frame and conversation references", async () => {
   const bundle = await stageShippedPanels();
   try {
     await registerBuiltinProducts(bundle);
 
-    await expect(validateBuiltinApplicationReferences(workbenchApplications)).resolves.toBeUndefined();
+    for (const { declaration, framePanelId } of readBuiltinApplications()) {
+      const entries = declaration.panelUses ?? [];
+      const frameConversationEntryIds = entries.filter(isFrameConversationEntry).map(entry => entry.id);
+      if (framePanelId === undefined && !frameConversationEntryIds.length) continue;
+      await validateApplicationPanelReferences({
+        domainId: null,
+        framePanelId,
+        frameConversationEntryIds,
+        uses: entries.filter(isApplicationPanelUse).map(({ id, panelId, pageComposer }) => ({ id, panelId, pageComposer })),
+        delivery: { panels: [], projections: [] },
+      });
+    }
   } finally {
     await rm(bundle, { recursive: true, force: true });
   }
-});
-
-it("keeps Workbench built-in detail entries out of domain defaults and 4.1.9 permission mappings while retaining Turn evidence", async () => {
-  const detailEntries = new Set<string>();
-  for (const app of workbenchApplications) {
-    for (const use of app.declaration.panelUses ?? []) {
-      if ("detailOf" in use && typeof use.detailOf === "string" && use.detailOf.trim()) {
-        detailEntries.add(`${app.id}/${use.id}`);
-      }
-    }
-  }
-  expect(detailEntries).toEqual(new Set([
-    "home/home-object-detail-body",
-    "agents/agents-agent-detail",
-    "operations/ops-autotest-case-artifact",
-  ]));
-  expect(detailEntries.has("operations/ops-turn-evidence")).toBe(false);
-
-  const authDir = path.resolve(import.meta.dirname, "../../../../../data-engine-core/src/main/resources/authorization");
-  const defaults = JSON.parse(await readFile(path.join(authDir, "domain-default-object-grants.json"), "utf8")) as {
-    entries: Record<string, { keys: string[] }>;
-  };
-  const allDefaultEntries = new Set(Object.values(defaults.entries).flatMap(group => group.keys));
-  for (const detailKey of detailEntries) {
-    expect(allDefaultEntries.has(detailKey)).toBe(false);
-  }
-  expect(allDefaultEntries.has("operations/ops-turn-evidence")).toBe(true);
-
-  const mappings = JSON.parse(await readFile(path.join(authDir, "v419-permission-mappings.json"), "utf8")) as Array<{
-    target?: { kind?: string; key?: string };
-  }>;
-  const mappedEntries = new Set(mappings.filter(r => r.target?.kind === "ENTRY").map(r => r.target?.key));
-  for (const detailKey of detailEntries) {
-    expect(mappedEntries.has(detailKey)).toBe(false);
-  }
-  expect(mappedEntries.has("operations/ops-turn-evidence")).toBe(true);
 });

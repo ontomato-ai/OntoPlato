@@ -14,6 +14,8 @@ import io.ontomato.dataengine.service.sys.panel.OrganizationGovernancePanelSvc;
 import io.ontomato.dataengine.service.sys.panel.PermissionAttributeGovernancePanelSvc;
 import io.ontomato.dataengine.service.sys.panel.PermissionPolicyGovernancePanelSvc;
 import io.ontomato.dataengine.service.sys.panel.RoleGovernancePanelSvc;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +36,7 @@ class GovernancePanelReads {
     private static final String ORG_MEMBERSHIP = "platform:OrgMembership";
     private static final String ORG_POSITION = "platform:OrgPosition";
     private static final String ORG_GRANT = "platform:OrgGrant";
+    private static final String DELETE_PERMISSION_ATTRIBUTE = "permissionAttributes.delete";
     private static final String DELETE_PERMISSION_POLICY = "permissionPolicies.delete";
     private static final String REMOVE_ORG_MEMBERSHIP = "orgMemberships.remove";
     private static final String DELETE_ORG_POSITION = "orgPositions.delete";
@@ -58,12 +61,27 @@ class GovernancePanelReads {
 
     @Bean
     WorkbenchPanelRead permissionAttributePanelQuery() {
-        return attribute("query", (subject, copy, p) -> {
-            var page = (Map<?, ?>) p.getOrDefault("page", Map.of());
-            return attributes.query(subject.identity().domainId(), (String) p.get("search"),
-                    GovernancePanelController.positiveInt((Integer) page.get("number"), 1),
-                    GovernancePanelController.clampPageSize((Integer) page.get("size"), 20), copy);
-        });
+        return readSubjectRowOperations(PERMISSION_ATTRIBUTE, "query", UserController.Operations.ATTRIBUTES_READ,
+                (subject, copy, p, rowOperations) -> {
+                    var page = (Map<?, ?>) p.getOrDefault("page", Map.of());
+                    var value = attributes.query(subject.identity().domainId(), (String) p.get("search"),
+                            GovernancePanelController.positiveInt((Integer) page.get("number"), 1),
+                            GovernancePanelController.clampPageSize((Integer) page.get("size"), 20), copy);
+                    if (rowOperations.isEmpty()) return value;
+                    if (!rowOperations.stream().allMatch(DELETE_PERMISSION_ATTRIBUTE::equals))
+                        throw new OwnerRefusal("PANEL_OPERATION_READ_UNAVAILABLE",
+                                "The user attribute list does not carry the requested row operation");
+                    var rows = value.getJSONArray("rows");
+                    if (rows == null || rows.isEmpty()) return new WorkbenchPanelRead.RowOperationsResult(value, Map.of());
+                    String reason = defineAccessReason(subject, copy);
+                    var byPrimaryKey = new LinkedHashMap<String, Map<String, WorkbenchPanelRead.RowOperationAvailability>>();
+                    for (int i = 0; i < rows.size(); i++) {
+                        String key = rows.getJSONObject(i).getString("primaryKey");
+                        byPrimaryKey.put(key, Map.of(DELETE_PERMISSION_ATTRIBUTE,
+                                new WorkbenchPanelRead.RowOperationAvailability(reason)));
+                    }
+                    return new WorkbenchPanelRead.RowOperationsResult(value, Map.of(PERMISSION_ATTRIBUTE, byPrimaryKey));
+                });
     }
 
     @Bean
@@ -91,13 +109,17 @@ class GovernancePanelReads {
     @Bean
     WorkbenchPanelRead permissionAttributeDefineAccess() {
         return new WorkbenchPanelRead(PERMISSION_ATTRIBUTE, "defineAccess", (subject, parameters) -> {
-            var decision = authorization.decide(subject, new Management(UserController.Operations.ATTRIBUTES_DEFINE));
-            if (!decision.allowed()) return decision;
-            String refusal = attributes.defineRefusal(subject.identity().domainId(), subject.identity().userId(),
+            var keys = WorkbenchPanelRead.optionalAvailabilityPrimaryKeys(parameters);
+            String reason = defineAccessReason(subject,
                     GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag()));
-            return refusal == null ? decision
-                    : new AuthorizationService.Decision(false, "PERMISSION_ATTRIBUTE_DEFINER_REQUIRED", refusal);
+            return keys == null ? Collections.singletonList(reason) : Collections.nCopies(keys.size(), reason);
         });
+    }
+
+    private String defineAccessReason(SubjectContext subject, GovernancePanelCopy copy) {
+        var decision = authorization.decide(subject, new Management(UserController.Operations.ATTRIBUTES_DEFINE));
+        if (!decision.allowed()) return decision.reason();
+        return attributes.defineRefusal(subject.identity().domainId(), subject.identity().userId(), copy);
     }
 
     @Bean
@@ -173,12 +195,14 @@ class GovernancePanelReads {
 
     @Bean
     WorkbenchPanelRead rolePanelAssignRefusal() {
-        return role("assignRefusal", (domain, copy, p) -> roles.assignRefusal(domain, primaryKey(p), copy));
+        return role("assignRefusal", (domain, copy, p) ->
+                refusalList(p, key -> roles.assignRefusal(domain, key, copy).getString("reason")));
     }
 
     @Bean
     WorkbenchPanelRead rolePanelDeleteRefusal() {
-        return role("deleteRefusal", (domain, copy, p) -> roles.deleteRefusal(domain, primaryKey(p), copy));
+        return role("deleteRefusal", (domain, copy, p) ->
+                refusalList(p, key -> roles.deleteRefusal(domain, key, copy).getString("reason")));
     }
 
     @Bean
@@ -276,7 +300,7 @@ class GovernancePanelReads {
     @Bean
     WorkbenchPanelRead policyPanelDeleteRefusal() {
         return policy("deleteRefusal", (subject, copy, p) ->
-                policies.deleteRefusal(subject.identity().domainId(), primaryKey(p), copy));
+                refusalList(p, key -> policies.deleteRefusal(subject.identity().domainId(), key, copy).getString("reason")));
     }
 
     @Bean
@@ -314,7 +338,7 @@ class GovernancePanelReads {
     @Bean
     WorkbenchPanelRead orgUnitPanelDeleteRefusal() {
         return org(ORG_UNIT, "deleteRefusal", (domain, copy, p) ->
-                organization.unitDeleteRefusal(domain, primaryKey(p), copy));
+                refusalList(p, key -> organization.unitDeleteRefusal(domain, key, copy).getString("reason")));
     }
 
     @Bean
@@ -371,7 +395,7 @@ class GovernancePanelReads {
     @Bean
     WorkbenchPanelRead orgMembershipPanelDeleteRefusal() {
         return org(ORG_MEMBERSHIP, "deleteRefusal", (domain, copy, p) ->
-                JSONObject.of("reason", organization.inspectMembershipRemove(domain, primaryKey(p), copy).getString("reason")));
+                refusalList(p, key -> organization.inspectMembershipRemove(domain, key, copy).getString("reason")));
     }
 
     @Bean
@@ -382,7 +406,7 @@ class GovernancePanelReads {
     @Bean
     WorkbenchPanelRead orgPositionPanelDeleteRefusal() {
         return org(ORG_POSITION, "deleteRefusal", (domain, copy, p) ->
-                JSONObject.of("reason", organization.inspectPositionDelete(domain, primaryKey(p), copy).getString("reason")));
+                refusalList(p, key -> organization.inspectPositionDelete(domain, key, copy).getString("reason")));
     }
 
     @Bean
@@ -449,6 +473,23 @@ class GovernancePanelReads {
         var decision = authorization.decide(subject, new Management(operation));
         if (!decision.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, decision.reason());
         return read.apply(GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag()));
+    }
+
+    private static List<String> refusalList(Map<String, Object> parameters, Function<String, String> reasonFor) {
+        var keys = WorkbenchPanelRead.availabilityPrimaryKeys(parameters);
+        var reasons = new ArrayList<String>(keys.size());
+        for (String key : keys) {
+            try {
+                reasons.add(reasonFor.apply(key));
+            } catch (OwnerRefusal refusal) {
+                if (refusal.code() != null && refusal.code().endsWith("_NOT_FOUND")) {
+                    reasons.add(refusal.getMessage());
+                } else {
+                    throw refusal;
+                }
+            }
+        }
+        return reasons;
     }
 
     private static String primaryKey(Map<String, Object> parameters) {

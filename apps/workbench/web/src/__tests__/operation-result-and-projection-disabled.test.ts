@@ -113,6 +113,24 @@ describe("OperationResult", () => {
       app.unmount();
     }
   });
+
+  it("renders nothing inline for file download results so toolbar buttons are never pushed out of alignment", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const app = createApp(defineComponent({
+      setup: () => () => h(OperationResult, {
+        result: { kind: "file", name: "diagnostics.zip", mime: "application/zip" },
+      }),
+    }));
+    app.use(makeI18n()).use(ElementPlus).mount(host);
+    try {
+      await nextTick();
+      expect(host.querySelector(".sdk-operation-result")).toBeNull();
+      expect(host.textContent?.trim()).toBe("");
+    } finally {
+      app.unmount();
+    }
+  });
 });
 
 describe("<Projection :values> and OperationButton draft read behavior", () => {

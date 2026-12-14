@@ -20,6 +20,7 @@ import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.config.AuthExceptionHandler;
 import io.ontomato.dataengine.config.BaseControllerAdvice;
 import io.ontomato.dataengine.config.ControllerConst;
+import io.ontomato.dataengine.config.DatabaseExceptionAdvice;
 import io.ontomato.dataengine.config.ManagementEndpointConfig;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.sys.SysDomain;
@@ -99,7 +100,7 @@ class GovernancePanelControllerTest {
                             """))
                     .andExpect(status().isOk())
                     .andExpect(content().json("""
-                            {"success":true,"data":{"id":"u1"}}
+                            {"kind":"success","data":{"id":"u1"}}
                             """, org.springframework.test.json.JsonCompareMode.STRICT));
         }
     }
@@ -112,6 +113,7 @@ class GovernancePanelControllerTest {
         when(policies.save(eq(caller), any(), any()))
                 .thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Management permission denied"));
         var mvc = MockMvcBuilders.standaloneSetup(new GovernancePanelController(null, null, policies, null, null, null))
+                .setControllerAdvice(new BaseControllerAdvice())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
 
         try (var identity = mockStatic(SystemUtils.class)) {
@@ -127,7 +129,7 @@ class GovernancePanelControllerTest {
                             """))
                     .andExpect(status().isOk())
                     .andExpect(content().json("""
-                            {"success":false,"code":"FORBIDDEN","message":"Management permission denied"}
+                            {"kind":"refusal","code":"FORBIDDEN","message":"Management permission denied"}
                             """, org.springframework.test.json.JsonCompareMode.STRICT));
         }
     }
@@ -140,6 +142,7 @@ class GovernancePanelControllerTest {
         when(policies.save(eq(caller), any(), any()))
                 .thenThrow(new OwnerFieldRefusal(PostSvc.POLICY_NAME_EXISTS, "/postName", "already_exists", "该类型下已有同名策略"));
         var mvc = MockMvcBuilders.standaloneSetup(new GovernancePanelController(null, null, policies, null, null, null))
+                .setControllerAdvice(new BaseControllerAdvice())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
 
         try (var identity = mockStatic(SystemUtils.class)) {
@@ -155,7 +158,7 @@ class GovernancePanelControllerTest {
                     .andExpect(status().isOk())
                     .andExpect(content().json("""
                             {
-                              "success": false,
+                              "kind": "refusal",
                               "code": "POLICY_NAME_EXISTS",
                               "message": "该类型下已有同名策略",
                               "errors": [
@@ -297,7 +300,7 @@ class GovernancePanelControllerTest {
                             {"scope":"selected","userIds":["u-target"],"regenerate":false}
                             """))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.success").value(true))
+                    .andExpect(jsonPath("$.kind").value("success"))
                     .andExpect(jsonPath("$.data.issuedCount").value(1));
             mvc.perform(post("/panel/governance/users/revoke-api-key")
                     .contentType(MediaType.APPLICATION_JSON)
@@ -305,7 +308,7 @@ class GovernancePanelControllerTest {
                             {"id":"u-target"}
                             """))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.success").value(true))
+                    .andExpect(jsonPath("$.kind").value("success"))
                     .andExpect(jsonPath("$.data.id").value("u-target"));
             mvc.perform(post("/user/issueApiKeyBatch")
                     .contentType(MediaType.APPLICATION_JSON)
@@ -424,12 +427,36 @@ class GovernancePanelControllerTest {
                                 {"userId":"admin-other","roleIds":[]}
                                 """))
                         .andExpect(status().isOk())
-                        .andExpect(jsonPath("$.success").value(false))
+                        .andExpect(jsonPath("$.kind").value("refusal"))
                         .andExpect(jsonPath("$.code").value("MEMBER_DOMAIN_ADMIN_ELSEWHERE"))
                         .andExpect(jsonPath("$.message").value("内置域管理员不能加入其他域。"));
             }
         } finally {
             org.springframework.context.i18n.LocaleContextHolder.resetLocaleContext();
+        }
+    }
+
+    @Test
+    void delegatesDatabaseExceptionsToDatabaseExceptionAdviceInsteadOfSwallowingSql() throws Exception {
+        User caller = mock(User.class);
+        when(caller.getDomainId()).thenReturn("d1");
+        PermissionPolicyGovernancePanelSvc policies = mock(PermissionPolicyGovernancePanelSvc.class);
+        when(policies.save(eq(caller), any(), any()))
+                .thenThrow(new org.springframework.dao.DataIntegrityViolationException("ERROR: duplicate key value violates unique constraint \"sys_post_pkey\""));
+        var mvc = MockMvcBuilders.standaloneSetup(new GovernancePanelController(null, null, policies, null, null, null))
+                .setControllerAdvice(new DatabaseExceptionAdvice(), new BaseControllerAdvice())
+                .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
+
+        try (var identity = mockStatic(SystemUtils.class)) {
+            identity.when(SystemUtils::getCurUser).thenReturn(caller);
+            mvc.perform(post("/panel/governance/policies/save")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                            {"values": {"postName": "dup", "postType": 3}}
+                            """))
+                    .andExpect(status().isInternalServerError())
+                    .andExpect(jsonPath("$.code").value(DatabaseExceptionAdvice.DATABASE_ERROR_CODE))
+                    .andExpect(jsonPath("$.message").doesNotExist());
         }
     }
 

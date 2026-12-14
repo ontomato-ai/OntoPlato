@@ -18,8 +18,10 @@ export async function cleanupExpiredArtifacts(now = Date.now()): Promise<number>
   try {
     kept = await getArtifactRetentionSnapshot();
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    logger.error("Artifact cleanup aborted because retention state is unavailable", { error: msg });
+    logger.error(
+      "Artifact cleanup aborted because retention state is unavailable",
+      error instanceof Error ? error : new Error(String(error)),
+    );
     return 0;
   }
 
@@ -50,7 +52,7 @@ export async function cleanupExpiredArtifacts(now = Date.now()): Promise<number>
     if (deleteRun(run.runId)) removed++;
   }
 
-  logger.info("Artifact cleanup completed", { removed });
+  logger.info(`Artifact cleanup completed removed=${removed}`);
   return removed;
 }
 
@@ -61,9 +63,10 @@ export function startArtifactCleanupScheduler(): void {
 
 function runCleanup(): void {
   void cleanupExpiredArtifacts().catch((error) => {
-    logger.error("Artifact cleanup failed", {
-      error: error instanceof Error ? error.message : String(error),
-    });
+    logger.error(
+      "Artifact cleanup failed",
+      error instanceof Error ? error : new Error(String(error)),
+    );
   });
 }
 

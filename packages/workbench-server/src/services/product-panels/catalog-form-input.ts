@@ -54,7 +54,7 @@ function holdingField(patterns: readonly string[][], path: readonly (string | nu
 }
 
 export async function inputRefusal({ issues, fields, input }: InputRefusal, locale?: string): Promise<Extract<SinglePanelOperationOutcome, { kind: "refusal" }>> {
-  logger.warn("A product catalog write was refused for values that do not fit", { issues: JSON.stringify(issues).slice(0, 4096) });
+  logger.warn(`A product catalog write was refused for values that do not fit issueCount=${issues.length}`);
   const refused = { kind: "refusal" as const, code: "INVALID_REQUEST", message: tForLocale(locale, "panels.productCatalog.inputInvalid") };
   if (!fields) return refused;
   const patterns = fieldPatterns(await fields());

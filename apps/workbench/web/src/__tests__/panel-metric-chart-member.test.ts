@@ -115,7 +115,7 @@ it("shows the owner's empty answer, a refusal and a reason in the product's one 
   await vi.waitFor(() => expect(element.querySelector('[data-state="empty"]')?.textContent).toBe(englishMessages.ontology.ovNoChartData));
   expect(element.querySelector(".drawn")).toBeNull();
 
-  result.value = { status: "error", message: "Parameter term is required" };
+  result.value = { status: "error", error: { code: "PANEL_READ_FAILED", message: "Parameter term is required" } };
   await vi.waitFor(() => expect(element.querySelector('[role="alert"]')?.textContent).toBe("Parameter term is required"));
 
   // The card itself unreadable: its state stands for the chart, whatever the output is.

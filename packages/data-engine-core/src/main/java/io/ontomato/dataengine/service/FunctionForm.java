@@ -78,11 +78,12 @@ public final class FunctionForm {
     boolean product = Function.OPERATION_PRODUCT.equals(operation);
     JSONArray fields = new JSONArray();
     fields.add(
-        PanelFormFields.field(
+        PanelFormFields.textField(
             "/name",
             text(langService, lang, "PanelForm.name"),
-            PanelFormFields.text(false, NAME_MAX_LENGTH),
-            PanelFormFields.stringSchema(NAME_MAX_LENGTH),
+            false,
+            null,
+            NAME_MAX_LENGTH,
             true,
             readOnlyReason != null,
             readOnlyReason,

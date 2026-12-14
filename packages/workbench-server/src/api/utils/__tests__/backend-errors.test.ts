@@ -5,7 +5,7 @@ import { OntologyRetrievalClient } from "../../../services/assistant/ontology-re
 import { assertAppBuilderAccess } from "../../../services/app-builder/access";
 import { wrap } from "../agent-host";
 
-vi.mock("../../../logging/logger", () => ({ createLogger: () => ({ error() {}, warn() {}, info() {}, debug() {} }) }));
+vi.mock("../../../logging/logger", () => ({ createLogger: () => ({ error() {}, warn() {}, info() {}, debug() {}, http() {}, downstream() {} }) }));
 vi.mock("../../../config/application", () => ({ config: { dataQuery: { baseUrl: "http://engine" } } }));
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 

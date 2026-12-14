@@ -10,6 +10,7 @@ import type { AssistantCredentials } from "../../platform/agent-runtime/runtime"
 import { backendGet, buildBackendHeaders } from "../../utils/backend-client";
 import { HttpError } from "../../utils/errors";
 import { platformHomeStore, type PlatformHomeOwner } from "../platform-home/store";
+import { admitEntryViaJava } from "./java-panel-reads";
 
 const responseSchema = z.object({ success: z.literal(true), data: applicationEntryResolutionSchema });
 const registeredResponseSchema = z.object({
@@ -41,10 +42,21 @@ export function withPanelReadRegistration<T extends Pick<ApplicationEntryResolut
   return { ...entry, registration: { panelId: use?.panelId ?? null, framePanelId: entry.framePanelId ?? null, inputs: use?.inputs } };
 }
 
-export async function personalEntry<T extends Pick<ApplicationEntryResolution, "applicationId" | "use">>(entry: T, owner?: PlatformHomeOwner): Promise<T> {
+export async function personalEntry<T extends Pick<ApplicationEntryResolution, "applicationId" | "use">>(
+  entry: T,
+  owner: PlatformHomeOwner | undefined,
+  credentials: AssistantCredentials,
+): Promise<T> {
   if (entry.applicationId === "home" && entry.use.id === "home" && owner && isApplicationPanelUse(entry.use)) {
     const homePanelId = await platformHomeStore.homePanelId(owner);
-    if (homePanelId !== null) return { ...entry, use: { ...entry.use, panelId: homePanelId } };
+    if (homePanelId !== null && homePanelId !== entry.use.panelId) {
+      const decision = await admitEntryViaJava(
+        { applicationId: entry.applicationId, useId: entry.use.id, panelId: homePanelId },
+        credentials,
+      );
+      if (decision.status !== "ready") return entry;
+      return { ...entry, use: { ...entry.use, panelId: homePanelId } };
+    }
   }
   return entry;
 }
@@ -74,7 +86,7 @@ export async function requirePanelEntry(
   });
   const { data } = responseSchema.parse(JSON.parse(response.text));
   if ("applicationId" in ref) requireMatchingRef(data, ref);
-  return personalEntry(data, owner);
+  return personalEntry(data, owner, credentials);
 }
 
 /** Internal routing facts. The consumer separately checks access to the panel and its members. */
@@ -88,7 +100,7 @@ export async function readRegisteredPanelEntry(credentials: AssistantCredentials
     }), retries: 1 });
   const { data } = registeredResponseSchema.parse(JSON.parse(reply.text));
   requireMatchingRef(data, ref);
-  return personalEntry(withPanelReadRegistration(data), owner);
+  return personalEntry(withPanelReadRegistration(data), owner, credentials);
 }
 
 export async function requirePanelUseEntry(

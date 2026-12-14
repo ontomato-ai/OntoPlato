@@ -477,19 +477,8 @@ class AuthorizationPolicyGovernanceControllerTest {
                 "from", policyType, "to", actionType, "direction", "incoming", "domainId", "other")));
         verify(store).policyActionGrants("domain", "selected");
         verify(store).actionPolicyGrants("domain", "approve");
-        verify(catalog, times(2)).detailEntryIds("domain");
-        verifyNoMoreInteractions(store, catalog);
-        verifyNoInteractions(subjects);
-    }
-
-    @Test
-    void grantEntriesRejectsDetailEntriesAtAuthorizationBoundary() throws Exception {
-        permissions(true, true);
-        when(catalog.detailEntryIds("domain")).thenReturn(Set.of("app/detail"));
-
-        http.perform(rpc("/entries:grant", "{\"policyId\":\"selected\",\"entryIds\":[\"app/detail\"],\"acceptedObjects\":[]}"))
-                .andExpect(status().isBadRequest());
-        verify(store, never()).grantObject(any());
+        verifyNoMoreInteractions(store);
+        verifyNoInteractions(subjects, catalog);
     }
 
     private void permissions(boolean read, boolean change) {

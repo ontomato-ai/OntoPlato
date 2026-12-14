@@ -63,7 +63,7 @@ const secondAction = { kind: "object" as const, objectType: ACTION, primaryKey: 
 
 describe("Action operation owner locales", () => {
   const english = Object.entries(ownerOperationCatalog.locales.en).filter(([key]) =>
-    key.startsWith("panels.action.") || /^panels\.confirmation\.(delete|publish)ActionImpact$/.test(key));
+    key.startsWith("panels.action.") || key.startsWith("panels.common.") || /^panels\.confirmation\.(delete|publish)ActionImpact$/.test(key));
   const placeholders = (message: string) => (message.match(/\{\w+\}/g) ?? []).sort();
   const errorCopy = /(?:Failed|Interrupted|Timeout|draftIdPresent|targetIdMismatch)$/;
 
@@ -181,7 +181,7 @@ describe("action panel server operations", () => {
     const sandboxCapability = {
       status: "passed", supported: true, canCreateAndDrop: true, reason: "Allowed", probeNote: "Probe removed", details: {},
     };
-    const { host, sent } = hostWith(() => Response.json({ success: true, data: { sandboxCapability } }));
+    const { host, sent } = hostWith(() => Response.json({ kind: "success", data: { sandboxCapability } }));
     expect(checkPermission.targetSchema.parse(null)).toBeNull();
     await expect(checkPermission.execute(host)).resolves.toMatchObject({
       kind: "success", data: { sandboxCapability },
@@ -192,20 +192,24 @@ describe("action panel server operations", () => {
     }]);
   });
 
-  it("asks non-admins to contact a domain administrator when Java denies the check", async () => {
-    const { host } = hostWith(() => new Response(null, { status: 403 }));
+  it("turns a Java management 403 into a structured refusal on sandbox permission check", async () => {
+    const message = "You do not have permission to perform this management operation.";
+    const { host } = hostWith(() => Response.json(
+      { code: "MANAGEMENT_FORBIDDEN", message, correlationId: "corr-sandbox-403" },
+      { status: 403 },
+    ));
     await expect(checkPermission.execute({ ...host, locale: "en" })).resolves.toEqual({
-      kind: "refusal", code: "SANDBOX_CHECK_FORBIDDEN",
-      message: "Ask a domain administrator to check permissions in Data Adapters settings.",
+      kind: "refusal", code: "MANAGEMENT_FORBIDDEN", message,
     });
   });
 
-  it("uses the same localized owner failure when either panel receives an unclassified sandbox failure", async () => {
-    const { host } = hostWith(() => Response.json({ success: false }));
+  it("passes through the owner failure receipt on either panel for sandbox check", async () => {
+    const failure = { kind: "failure", code: "SANDBOX_CHECK_FAILED", message: "Impossible de vérifier les permissions sandbox." };
+    const { host } = hostWith(() => Response.json(failure));
     const localized = { ...host, locale: "fr" };
     const actionResult = await checkPermission.execute(localized);
     const adapter = action(CHECK_DATA_ADAPTER_SANDBOX_PERMISSION);
-    expect(actionResult).toMatchObject({ kind: "failure", code: "SANDBOX_CHECK_FAILED", message: expect.any(String) });
+    expect(actionResult).toEqual(failure);
     expect(await adapter.execute(localized, { kind: "object", objectType: DATA_ADAPTER_CONFIG, primaryKey: "domain" }, {}))
       .toEqual(actionResult);
   });
@@ -260,10 +264,10 @@ describe("action panel server operations", () => {
     const text = ownerOperationCatalog.locales[locale];
     await expect(operation.execute({ ...host, locale }, { kind: "draft" }, {
       values: { name: "Approve order", id: null },
-    })).rejects.toMatchObject({ code: "TARGET_ID_MISMATCH", message: text["panels.action.draftIdPresent"] });
+    })).rejects.toMatchObject({ code: "TARGET_ID_MISMATCH", message: text["panels.common.draftIdPresent"] });
     await expect(operation.execute({ ...host, locale }, actionTarget, {
       values: { name: "Approve order", id: secondAction.primaryKey },
-    })).rejects.toMatchObject({ code: "TARGET_ID_MISMATCH", message: text["panels.action.targetIdMismatch"] });
+    })).rejects.toMatchObject({ code: "TARGET_ID_MISMATCH", message: text["panels.common.targetIdMismatch"] });
     expect(sent).toHaveLength(0);
   });
 
@@ -273,7 +277,7 @@ describe("action panel server operations", () => {
     const text = ownerOperationCatalog.locales[locale];
     const missing = hostWith(() => Response.json({ success: false }));
     await expect(operation.targetLabel!({ ...missing.host, locale }, actionTarget))
-      .rejects.toMatchObject({ code: "ACTION_UNAVAILABLE", message: text["panels.action.targetReadFailed"] });
+      .rejects.toMatchObject({ code: "ACTION_UNAVAILABLE", message: text["panels.common.targetReadFailed"] });
 
     const message = "Owner-provided reason";
     const refused = hostWith(() => Response.json({ success: false, message }));
@@ -385,9 +389,9 @@ describe("action panel server operations", () => {
 
   it("reads the system-action delete reason from its owner", async () => {
     const reason = "系统自带动作不能删除";
-    const { refusals, reads } = await refusalsOf(action(DELETE_ACTION), [actionTarget], () => ready({ reason }));
+    const { refusals, reads } = await refusalsOf(action(DELETE_ACTION), [actionTarget], () => ready([reason]));
     expect(refusals).toEqual([{ reason }]);
-    expect(reads).toEqual([{ call: { type: ACTION, name: "deleteRefusal", parameters: { primaryKey: "a1" } } }]);
+    expect(reads).toEqual([{ call: { type: ACTION, name: "deleteRefusal", parameters: { operation: DELETE_ACTION, primaryKeys: ["a1"] } } }]);
   });
 
   it("deletes by id, keeps an explicit owner code as the refusal and an unclassified delete as a failure", async () => {

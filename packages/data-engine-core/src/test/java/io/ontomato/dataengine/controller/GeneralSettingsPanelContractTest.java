@@ -128,10 +128,10 @@ class GeneralSettingsPanelContractTest {
         var patch = """
                 {"values":{"knowledgeMaxResult":-1,"dslCookerTimeoutSeconds":"3","extra":true,"lang":"fr"}}
                 """;
-        var response = save(patch);
-        assertFalse(response.path("success").booleanValue());
+        var response = save(patch, 400);
+        assertEquals("refusal", response.path("kind").asText());
         assertEquals("INVALID_GENERAL_SETTING", response.path("code").asText());
-        assertEquals(400, response.path("status").asInt());
+        assertFalse(response.has("status"));
         assertEquals(List.of("/knowledgeMaxResult", "/dslCookerTimeoutSeconds", "/extra", "/lang"),
                 java.util.stream.StreamSupport.stream(response.path("errors").spliterator(), false)
                         .map(error -> error.path("field").asText()).toList());
@@ -143,7 +143,7 @@ class GeneralSettingsPanelContractTest {
         var unchanged = save("""
                 {"values":{"knowledgeMaxResult":1,"dslCookerTimeoutSeconds":3,"lang":"zh-TW"}}
                 """);
-        assertTrue(unchanged.path("success").booleanValue());
+        assertEquals("success", unchanged.path("kind").asText());
         verify(configs, never()).set(any(), anyString());
 
         var patch = """
@@ -151,7 +151,7 @@ class GeneralSettingsPanelContractTest {
                  "submittedFields":["/knowledgeMaxResult","/dslCookerTimeoutSeconds"]}
                 """;
         var saved = save(patch);
-        assertTrue(saved.path("success").booleanValue());
+        assertEquals("success", saved.path("kind").asText());
         assertEquals(6, stored.getKnowledgeMaxResult());
         assertEquals(25_000L, stored.getDslCookerTimeout());
         assertEquals("uninstalled", stored.getLang());
@@ -177,23 +177,27 @@ class GeneralSettingsPanelContractTest {
 
         var rejected = save("""
                 {"values":{"episteme":{"schema":"episteme_spoofed"}}}
-                """);
-        assertFalse(rejected.path("success").booleanValue());
+                """, 400);
+        assertEquals("refusal", rejected.path("kind").asText());
         assertEquals("INVALID_GENERAL_SETTING", rejected.path("code").asText());
         verify(configs, never()).set(any(), anyString());
 
         var saved = save("""
                 {"values":{"knowledgeMaxResult":8}}
                 """);
-        assertTrue(saved.path("success").booleanValue());
+        assertEquals("success", saved.path("kind").asText());
         assertEquals("episteme_settings", stored.getEpisteme().getSchema());
         verify(configs).set(stored, "settings-domain");
     }
 
     private JsonNode save(String request) throws Exception {
+        return save(request, 200);
+    }
+
+    private JsonNode save(String request, int expectedStatus) throws Exception {
         var result = MockMvcBuilders.standaloneSetup(controller).build()
                 .perform(post("/businessConfig/saveGeneral").contentType(MediaType.APPLICATION_JSON).content(request))
-                .andExpect(status().isOk()).andReturn();
+                .andExpect(status().is(expectedStatus)).andReturn();
         return json.readTree(result.getResponse().getContentAsByteArray());
     }
 

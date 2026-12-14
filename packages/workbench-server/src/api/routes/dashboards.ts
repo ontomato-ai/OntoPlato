@@ -1,4 +1,7 @@
-import { Router, type Router as ExpressRouter } from "express";
+import { Router, type NextFunction, type Request, type Response, type Router as ExpressRouter } from "express";
+import { CHART_SOURCE_IN_USE, chartSourceInUseErrorSchema } from "@ontomato/contracts/product-panels";
+import { HttpError } from "../../utils/errors";
+import { normalizeErrorBody } from "../../utils/error-normalizer";
 
 import { getOwnedDashboard, listDashboardGroups, parseDashboardInput } from "../../services/dashboard/access";
 import { createDashboardFromDataset } from "../../services/dashboard/create-from-analysis";
@@ -19,12 +22,29 @@ import {
 } from "../../services/dashboard/mutations";
 import { listDashboards } from "../../services/dashboard/store";
 import { requireDomainId, credentialsFromRequest, type AuthenticatedRequest } from "../../utils/request-identity";
-import { asyncHandler } from "../utils/http";
+import { sendError } from "../utils/http";
 import { dashboardCardRequestSchema, dashboardAuthoring } from "@ontomato/contracts/dashboard";
 import { dashboardCreateFromDatasetSchema, dashboardAddDatasetSchema, dashboardAddChartFileSchema } from "@ontomato/contracts/dashboard-artifacts";
 import { DashboardMetricClient } from "../../services/dashboard/metric-client";
 import { queryMetricCard, metricCardParameterForm, saveMetricCardParameters } from "../../services/dashboard/metric-data";
 const router: ExpressRouter = Router();
+function asyncHandler(fn: (req: Request, res: Response, next: NextFunction) => Promise<void>) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    Promise.resolve(fn(req, res, next)).catch((error) => {
+      if (error instanceof HttpError && error.code === CHART_SOURCE_IN_USE && error.details !== undefined) {
+        res.status(409).json(
+          chartSourceInUseErrorSchema.parse({
+            success: false,
+            error: normalizeErrorBody(error, { status: 409, source: "workbench" }),
+            details: error.details,
+          }),
+        );
+        return;
+      }
+      sendError(res, error);
+    });
+  };
+}
 function metricContext(req: AuthenticatedRequest) {
   const domainId = requireDomainId(req);
   return {

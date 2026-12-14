@@ -42,7 +42,7 @@ export const applicationCatalogueQueryResultSchema = z.object({
 }).strict();
 
 export const applicationEntryAdmissionSchema = z.object({
-  state: z.enum(["domain", "policy", "none", "follows"]),
+  state: z.enum(["domain", "policy", "none"]),
   label: z.string(),
   domainWide: z.boolean(),
   policyNames: z.array(z.string()),

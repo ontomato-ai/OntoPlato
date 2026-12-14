@@ -2894,5 +2894,37 @@
   {
     "key": "PanelForm.error.valueTooLong",
     "value": "Può contenere al massimo {max} caratteri."
+  },
+  {
+    "key": "Action.trialMissingSampleData",
+    "value": "Nella sandbox mancano dati di esempio per il tipo di oggetto «{0}». Espandi «Dati di esempio personalizzati (JSON)» nel modulo di prova per aggiungere alcuni record di esempio e riprova."
+  },
+  {
+    "key": "Action.trialMissingSampleDataGeneric",
+    "value": "Nella sandbox mancano dati di esempio per gli oggetti usati da questa azione. Espandi «Dati di esempio personalizzati (JSON)» nel modulo di prova per inserire record di esempio e riprova."
+  },
+  {
+    "key": "panels.action.trial.fields.output",
+    "value": "Valore restituito"
+  },
+  {
+    "key": "panels.action.trial.fields.technicalDetail",
+    "value": "Dettagli tecnici"
+  },
+  {
+    "key": "panels.action.trial.completedNoOutput",
+    "value": "Azione completata senza valore di ritorno aggiuntivo."
+  },
+  {
+    "key": "panels.action.trial.outputRowCount",
+    "value": "Restituiti {0} elementi (espandi i dettagli tecnici per visualizzarli)."
+  },
+  {
+    "key": "panels.action.trial.executionFailed",
+    "value": "Esecuzione della prova in sandbox non riuscita (codice: ACTION_TRIAL_EXECUTION_FAILED). Espandi i dettagli tecnici qui sotto per vedere l’errore originale."
+  },
+  {
+    "key": "panels.action.trial.technicalDetailToggle",
+    "value": "Mostra dettagli tecnici grezzi"
   }
 ]

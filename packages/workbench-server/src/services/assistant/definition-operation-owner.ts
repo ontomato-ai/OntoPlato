@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { agentHostCreateSessionResponseSchema, agentHostCreateSessionSchema, agentHostErrorSchema } from "@ontomato/contracts/agent-host";
-import { runtimeJsonObjectSchema } from "@ontomato/contracts/agent-runtime-values";
+import { runtimeIdSchema, runtimeJsonObjectSchema } from "@ontomato/contracts/agent-runtime-values";
 import { assistantAgentDefinitionSchema } from "@ontomato/contracts/assistant-chat";
 import { formFieldErrorSchema } from "@ontomato/contracts/form-fields";
 import { AGENT_DEFINITION, DELETE_AGENT } from "@ontomato/contracts/panel-client-requests";
@@ -8,19 +8,27 @@ import { panelFormSaveInputSchema } from "@ontomato/contracts/panel-projection";
 import { AGENT_SESSION, CREATE_AGENT_SESSION, PRODUCT_PROJECTION } from "@ontomato/contracts/platform-object-identifiers";
 import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { readStoredProductUsedBy } from "../../infrastructure/product-storage-client";
-import { cachedZodToRuntimeJsonSchema } from "../../utils/zod-json-schema";
-import { agentDefinitionOperationText } from "./definition-operation-locales";
+import { tForLocale as agentDefinitionOperationText } from "../../i18n";
 import { HttpError } from "../../utils/errors";
 import { requireAgent } from "./authorization";
 import { assistantName } from "./labels";
 import { assistantStore, type AgentRow } from "./store";
 import {
-  agentDefinitionDeletionRestriction, createAgentDefinitionSnapshot, projectAgentDefinitionSkills, saveAgentDefinitionSnapshot,
+  agentDefinitionDeletionRestriction, createAgentDefinitionSnapshot, presentAgentInUseProjections,
+  projectAgentDefinitionSkills, saveAgentDefinitionSnapshot,
 } from "./definitions";
+import {
+  doneMessage,
+  formTargetSchema,
+  inspectImpact,
+  runWithHttpRefusal,
+  selectedTargetSchema,
+  targetIdentity,
+} from "../product-panels/local-operations";
 import type {
-  PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelOperationTarget, PanelRecordTarget,
+  PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelOperationTarget, PanelRecordTarget, PanelWriteServerOperation,
 } from "../product-panels/server-operations";
-import type { DeclaredOperation, OperationOwner, PanelOwnerReceipt } from "../product-panels/owner-operation";
+import type { PanelOwnerReceipt } from "../product-panels/owner-operation";
 import { readyPayload } from "../product-panels/registered-data-read";
 import { panelOperationStore } from "../product-panels/operation-store";
 import { AgentDefinitionFieldError, agentDefinitionSave, parseAgentDefinitionForm, parseAgentDefinitionUpdateForm } from "./definition-form-schema";
@@ -83,23 +91,18 @@ const inspectDelete: PanelImpactInspector["inspect"] = async (host, [call]) => {
     targetKind: "AGENT",
     targetId: primaryKey,
     allDomains: false,
-  });
-  if (usedBy.projections.length > 0) {
+    filterByViewer: true,
+  }, host.initiator.credentials);
+  if (usedBy.projections.length > 0 || usedBy.hiddenCounts.projections > 0) {
     const locale = host.locale ?? host.initiator.credentials.locale ?? "en";
-    const projections = usedBy.projections.map(projection => ({
-      id: projection.id,
-      name: projection.name || projection.id,
-    }));
-    const projectionNames = new Intl.ListFormat(locale, { type: "conjunction" }).format(projections.map(p => p.name));
+    const { projections, hiddenCount, message } = presentAgentInUseProjections(usedBy, locale);
     return {
-      summary: agentDefinitionOperationText(locale, "panels.agentDefinition.inUseByProjections", {
-        projections: projectionNames,
-      }),
+      summary: message,
       objects: projections.map(projection => ({
         target: { objectType: PRODUCT_PROJECTION, primaryKey: projection.id },
         label: projection.name,
       })),
-      total: projections.length,
+      total: projections.length + hiddenCount,
     };
   }
   return {
@@ -182,18 +185,7 @@ async function saveDefinition(host: PanelOperationHost, target: PanelOperationTa
 
 const createSessionInput = agentHostCreateSessionSchema.omit({ agentId: true });
 const createSessionResult = z.object({ sessionId: agentHostCreateSessionResponseSchema.shape.session.shape.id }).strict();
-const schema = (value: z.ZodTypeAny) => cachedZodToRuntimeJsonSchema(value, { effectStrategy: "input" });
-const targetIdentity = { from: "target" };
-
-function definitionAction(id: string, label: string, input: z.ZodTypeAny, output: z.ZodTypeAny,
-  extra: Pick<DeclaredOperation, "call" | "targetLabelCall" | "result" | "candidatePreview" | "doneKey" | "impact" | "availability">): DeclaredOperation {
-  return {
-    id, kind: "action", effect: "write", batch: false, objectType: AGENT_DEFINITION,
-    target: { source: "input", input: "agent" }, targetKey: { format: "uuid" }, permission: [],
-    labelKey: `panels.agentDefinition.${label}`,
-    inputSchema: schema(input), resultSchema: schema(output), ...extra,
-  };
-}
+const agentTargetSchema = selectedTargetSchema(AGENT_DEFINITION, runtimeIdSchema);
 
 async function deleteDefinition(host: PanelOperationHost, target: PanelRecordTarget): Promise<PanelOwnerReceipt> {
   const restriction = await systemDeletionRestriction(host, target);
@@ -208,51 +200,100 @@ async function admittedAgentLabel({ initiator }: PanelOperationHost, { primaryKe
   return assistantName(agent, initiator.credentials.locale);
 }
 
-export const agentDefinitionOperationOwner: OperationOwner = {
-  operations: [
-    {
-      id: saveId, kind: "form.save", effect: "write", batch: false, objectType: AGENT_DEFINITION,
-      target: { source: "draft" }, targetKey: { format: "uuid" }, permission: [], create: true,
-      labelKey: "panels.agentDefinition.save", inputSchema: schema(inputSchema), resultSchema: schema(resultSchema),
-      call: { name: "saveDefinition", response: "ownerReceipt" },
-      result: {
-        valueField: "value", objects: [{ objectType: AGENT_DEFINITION, from: "data.savedId" }], objectTypes: [AGENT_DEFINITION],
-      },
+export const agentDefinitionOperations: readonly PanelWriteServerOperation[] = [
+  {
+    handlerRef: saveId,
+    binding: { kind: "PlatformObjectType", id: AGENT_DEFINITION },
+    labelKey: "panels.agentDefinition.save",
+    kind: "form.save",
+    effect: "write",
+    batch: false,
+    create: true,
+    targetType: AGENT_DEFINITION,
+    targetSchema: formTargetSchema(AGENT_DEFINITION, runtimeIdSchema),
+    inputSchema,
+    resultSchema,
+    draftInput,
+    projectResult(data, view) {
+      const saved = resultSchema.parse(data);
+      return "id" in saved ? projectAgentDefinitionSkills(saved, view) : saved;
     },
-    definitionAction(DELETE_AGENT, "delete", emptyResultSchema, emptyResultSchema, {
-      call: { name: "deleteDefinition", response: "ownerReceipt" }, targetLabelCall: "definition",
-      doneKey: "panels.agentDefinition.deleted", impact: { call: "deleteDefinition" },
-      availability: { kind: "owner", plan: "deleteDefinition" },
-      result: { objects: [targetIdentity], removed: [targetIdentity], objectTypes: [AGENT_DEFINITION] },
-    }),
-    definitionAction(CREATE_AGENT_SESSION, "createSession", createSessionInput, createSessionResult, {
-      call: { name: "createPanelAgentSession", response: "ownerReceipt" }, targetLabelCall: "admittedAgent", candidatePreview: true,
-      result: { created: { objectType: AGENT_SESSION, from: "data.sessionId" } },
-    }),
-  ],
-  text: agentDefinitionOperationText,
-  inputSchemas: { [saveId]: inputSchema, [CREATE_AGENT_SESSION]: createSessionInput },
-  resultSchemas: { [saveId]: resultSchema, [CREATE_AGENT_SESSION]: createSessionResult },
-  formHooks: {
-    [saveId]: {
-      draftInput,
-      projectResult(data, view) {
-        const saved = resultSchema.parse(data);
-        return "id" in saved ? projectAgentDefinitionSkills(saved, view) : saved;
-      },
-    },
-  },
-  calls: {
-    impacts: { deleteDefinition: inspectDelete },
-    availability: { deleteDefinition: deleteAvailability },
-    labels: { definition: definitionLabel, admittedAgent: admittedAgentLabel },
-    writes: {
-      saveDefinition: (host, target, input, intentId) => saveDefinition(host, target!, input, intentId),
-      deleteDefinition,
-      createPanelAgentSession: (host, target, input, intentId) => createPanelAgentSession(host, target!, input, intentId, intentId),
+    execute(host, target, input, intentId) {
+      return runWithHttpRefusal(async () => {
+        const receipt = await saveDefinition(host, target, inputSchema.parse(input), intentId);
+        if (receipt.kind !== "success") return receipt;
+        const savedId = runtimeIdSchema.parse(receipt.data.savedId);
+        const data = resultSchema.parse(receipt.data.value);
+        const saved = { objectType: AGENT_DEFINITION, primaryKey: savedId };
+        return {
+          kind: "success",
+          data,
+          ...(target.kind === "draft" && { created: saved }),
+          ...(receipt.message !== undefined && { message: receipt.message }),
+          affected: { objects: [saved], objectTypes: [AGENT_DEFINITION] },
+        };
+      });
     },
   },
-};
+  {
+    handlerRef: DELETE_AGENT,
+    binding: { kind: "PlatformOperation", id: DELETE_AGENT },
+    labelKey: "panels.agentDefinition.delete",
+    kind: "action",
+    effect: "write",
+    batch: false,
+    targetType: AGENT_DEFINITION,
+    targetInput: "agent",
+    targetSchema: agentTargetSchema,
+    targetLabel: definitionLabel,
+    done: doneMessage("panels.agentDefinition.deleted"),
+    availability: deleteAvailability,
+    inspectImpact: inspectImpact(DELETE_AGENT, inspectDelete),
+    inputSchema: emptyResultSchema,
+    resultSchema: emptyResultSchema,
+    execute(host, target) {
+      return runWithHttpRefusal(async () => {
+        const recordTarget = target as PanelRecordTarget;
+        const receipt = await deleteDefinition(host, recordTarget);
+        if (receipt.kind !== "success") return receipt;
+        const removed = targetIdentity(recordTarget);
+        return {
+          kind: "success",
+          data: {},
+          ...(receipt.message !== undefined && { message: receipt.message }),
+          affected: { objects: [removed], removed: [removed], objectTypes: [AGENT_DEFINITION] },
+        };
+      });
+    },
+  },
+  {
+    handlerRef: CREATE_AGENT_SESSION,
+    binding: { kind: "PlatformOperation", id: CREATE_AGENT_SESSION },
+    labelKey: "panels.agentDefinition.createSession",
+    kind: "action",
+    effect: "write",
+    batch: false,
+    candidatePreview: true,
+    targetType: AGENT_DEFINITION,
+    targetInput: "agent",
+    targetSchema: agentTargetSchema,
+    targetLabel: admittedAgentLabel,
+    inputSchema: createSessionInput,
+    resultSchema: createSessionResult,
+    execute(host, target, input, intentId) {
+      return runWithHttpRefusal(async () => {
+        const receipt = await createPanelAgentSession(host, target as PanelRecordTarget, createSessionInput.parse(input), intentId, intentId);
+        if (receipt.kind !== "success") return receipt;
+        const data = createSessionResult.parse(receipt.data);
+        return {
+          kind: "success",
+          data,
+          created: { objectType: AGENT_SESSION, primaryKey: data.sessionId },
+        };
+      });
+    },
+  },
+];
 
 /** The intent determines who can start the session. The session ID is the owner write's idempotency key. */
 export async function createPanelAgentSession(host: PanelOperationHost, { primaryKey: agentId }: PanelRecordTarget,

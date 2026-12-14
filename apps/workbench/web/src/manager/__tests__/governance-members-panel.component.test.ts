@@ -243,8 +243,25 @@ async function mountMembersPanel(options?: {
           };
         }
         if (slot === "assignRolesForm") {
-          // Mirrors the real server: before assigningMember is selected, assignRolesForm admits no save descriptor.
-          return { status: "ready", value: {} as never };
+          // Mirrors the real server: with null target, management-permission refusal is still surfaced while authorized null-target stays omitted.
+          return {
+            status: "ready",
+            value: options?.unavailable?.create
+              ? {
+                  save: {
+                    handlerRef: `${USER}.save`,
+                    label: "保存用户",
+                    kind: "form.save",
+                    effect: "write",
+                    batch: false,
+                    target: { source: "draft", slot },
+                    inputSchema: { type: "object", properties: {} },
+                    resultSchema: { type: "object" },
+                    unavailable: { code: "MANAGEMENT_FORBIDDEN", reason: options.unavailable.create },
+                  },
+                } as never
+              : ({} as never),
+          };
         }
         if (slot === "addMemberSubmit") {
           return {

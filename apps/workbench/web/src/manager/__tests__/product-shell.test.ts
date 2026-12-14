@@ -392,7 +392,8 @@ describe("本体服务的一条侧栏", () => {
 
   it.each([
     [["ontology-modeling", "audit-logs"], "/wenshu/ontology-manager/", "#/ontology/playground"],
-    [["data-browser", "audit-logs"], "/wenshu/ontology-manager/", "#/browser/data"],
+    // The object browser sits on the top rail with the business applications, so the ontology landing passes it by.
+    [["data-browser", "audit-logs"], "/wenshu/ontology-manager/", "#/settings/records/audit-log"],
     [["ontology-modeling", "system-monitoring"], "/wenshu/ontology-manager/#/admin", "#/settings/records/system-monitor"],
     [["audit-logs"], "/wenshu/ontology-manager/#/objects/Order", "#/settings/records/audit-log"],
     [["audit-logs"], "/wenshu/ontology-manager/", "#/settings/records/audit-log"],

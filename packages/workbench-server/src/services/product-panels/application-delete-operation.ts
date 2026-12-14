@@ -5,10 +5,11 @@ import { HttpError } from "../../utils/errors";
 import { applicationCatalogueClient } from "./application-catalogue";
 import { applicationOperationText } from "./application-operation-text";
 import { applicationOnlyProducts, applicationProductSchema, deleteApplicationProducts, type ApplicationProduct } from "./application-products";
+import { applicationTargetLabel } from "./application-write-operations";
 import { catalogWriteRefusal } from "./catalog-write-refusal";
+import { inspectImpact, selectedTargetSchema } from "./local-operations";
 import { readyPayload } from "./registered-data-read";
-import type { SpecialWrite } from "./declared-operation-executor";
-import type { PanelOperationAvailability, PanelRecordTarget } from "./server-operations";
+import type { PanelOperationAvailability, PanelRecordTarget, PanelWriteServerOperation } from "./server-operations";
 
 function applicationDeleteRefusal(canMaintain: boolean | undefined, locale?: string) {
   if (canMaintain === undefined)
@@ -18,6 +19,7 @@ function applicationDeleteRefusal(canMaintain: boolean | undefined, locale?: str
 }
 
 const applicationDeleteAvailabilitySchema = z.object({ canMaintain: z.boolean() });
+const emptyObjectSchema = z.object({}).strict();
 
 /** An application deletes for whoever maintains it; one the catalogue no longer has is refused as undecided. */
 const applicationDeletion: PanelOperationAvailability<undefined, boolean | undefined> = {
@@ -35,9 +37,19 @@ const productObjectType = { panel: PRODUCT_PANEL, projection: PRODUCT_PROJECTION
 const productLabel = ({ kind, name }: ApplicationProduct, locale?: string) =>
   applicationOperationText(locale, `panels.productCatalog.application.${kind}Label`, { name });
 
-export const deletePublishedApplicationOperation: SpecialWrite = {
+export const deletePublishedApplicationOperation: PanelWriteServerOperation = {
+  handlerRef: "applications.delete",
+  binding: { kind: "PlatformOperation", id: "applications.delete" },
+  labelKey: "panels.productCatalog.applicationOperation.delete",
+  kind: "action",
+  effect: "write",
+  batch: false,
+  targetType: APPLICATION,
+  targetInput: "application",
+  targetSchema: selectedTargetSchema(APPLICATION),
+  targetLabel: applicationTargetLabel("delete"),
   availability: applicationDeletion,
-  async inspect({ initiator, locale }, [call]) {
+  inspectImpact: inspectImpact("applications.delete", async ({ initiator, locale }, [call]) => {
     const { primaryKey } = call.target as PanelRecordTarget;
     const detail = await applicationCatalogueClient(initiator.credentials).record(primaryKey);
     if (!detail.canMaintain) throw new HttpError(403, applicationOperationText(locale ?? initiator.credentials.locale, "panels.productCatalog.application.editRequired"), "PRODUCT_FORBIDDEN");
@@ -61,9 +73,11 @@ export const deletePublishedApplicationOperation: SpecialWrite = {
       option: { label: applicationOperationText(language, "panels.productCatalog.application.deleteProductsOption"), checked: true },
       basis: { products },
     };
-  },
-  async execute({ locale, executor: { owner, credentials } }, target, basis, option) {
-    const id = target.primaryKey;
+  }),
+  inputSchema: emptyObjectSchema,
+  resultSchema: emptyObjectSchema,
+  async execute({ locale, executor: { owner, credentials } }, target, _input, _intentId, basis, option) {
+    const id = (target as PanelRecordTarget).primaryKey;
     try {
       const { deletePublishedApplication } = await import("../app-builder/project-service");
       await deletePublishedApplication(owner, credentials, id);

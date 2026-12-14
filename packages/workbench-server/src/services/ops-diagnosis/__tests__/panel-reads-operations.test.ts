@@ -194,10 +194,10 @@ it("validates the registered conversation panel and its application-provided dia
   const { checkBuiltinPanelSource } = await import(path.resolve(root, "skills/en/ontoplato-app-builder/scripts/panel-check.mjs"));
   await checkBuiltinPanelSource(builtinPanelDir("agents-conversation"),
     { ...panelCheck, draftReadOperationIds: [] });
-  const { workbenchApplications } = await import("../../applications/builtins");
-  const doctorEntry = workbenchApplications.find(app => app.id === "operations")!.declaration.panelUses!
+  const { readBuiltinApplication } = await import("../../applications/__tests__/fixtures");
+  const doctorEntry = readBuiltinApplication("operations").declaration.panelUses!
     .find(use => use.id === "ops-diagnosis")!;
-  const conversation = workbenchApplications.find(app => app.id === "agents")!.declaration.panelUses!.find(use => use.id === "agents");
+  const conversation = readBuiltinApplication("agents").declaration.panelUses!.find(use => use.id === "agents");
   expect(conversation).toMatchObject({ panelId: "builtin-product-agents-conversation", inputs: { diagnosisPath: { literal: doctorEntry.path } } });
 });
 
@@ -326,8 +326,9 @@ it.each([
   { name: "unreadable source", doctor: true, enabled: true, use: true, entry: true, readable: false, available: false },
 ])("admits the registered diagnosis action for $name", async scenario => {
   const { assistantStore } = await import("../../assistant/store");
-  const { workbenchApplications, opsDiagnosisPath } = await import("../../applications/builtins");
-  const ops = workbenchApplications.find(app => app.id === "operations")!;
+  const { opsDiagnosisPath } = await import("../../applications/builtins");
+  const { readBuiltinApplication } = await import("../../applications/__tests__/fixtures");
+  const ops = readBuiltinApplication("operations");
   const host = makeHost();
   const { owner, credentials } = host.executor;
   const target = { kind: "object" as const, objectType: AGENT_SESSION, primaryKey: "source" };
@@ -431,7 +432,7 @@ describe("Observe and Autotest panel owner reads and operations", () => {
     await expect(presentRegisteredOpsRead(OPS_KNOWLEDGE, "files", {
       status: "error", error: "Management owner unavailable", code: "DEPENDENCY_UNAVAILABLE",
     })).rejects.toMatchObject({ response: {
-      status: "error", message: "Management owner unavailable", code: "DEPENDENCY_UNAVAILABLE",
+      status: "error", error: { code: "DEPENDENCY_UNAVAILABLE", message: "Management owner unavailable" },
     } });
     expect(mocks.assertManagement).not.toHaveBeenCalled();
     await expect(presentRegisteredOpsRead(OPS_KNOWLEDGE, "files", {
@@ -789,7 +790,7 @@ describe("Observe and Autotest panel owner reads and operations", () => {
     await expect(presentRegisteredOpsRead(DSL_QUERY, "form", {
       status: "error", error: "Management owner unavailable", code: "DEPENDENCY_UNAVAILABLE",
     })).rejects.toMatchObject({ response: {
-      status: "error", message: "Management owner unavailable", code: "DEPENDENCY_UNAVAILABLE",
+      status: "error", error: { code: "DEPENDENCY_UNAVAILABLE", message: "Management owner unavailable" },
     } });
     await expect(presentRegisteredOpsRead(DSL_QUERY, "form", {
       status: "ready", payload: "wrong-approval",
@@ -1053,12 +1054,19 @@ describe("Observe and Autotest panel owner reads and operations", () => {
       message: expect.stringContaining("未找到对应的会话"),
     });
 
-    // Runtime history failure degrades gracefully to cached question / turnKey.
-    runMessagesSpy.mockRejectedValueOnce(new Error("runtime pruned"));
-    const fallbackRows = await enAdapter.sessionTurns(sessionId);
-    expect(fallbackRows.map((row) => row.label)).toEqual([
-      `turn.${sessionId}.2`,
-      "Cached first question",
+    // Runtime history failure propagates directly instead of being swallowed into cached question / turnKey.
+    runMessagesSpy.mockRejectedValueOnce(new Error("runtime unavailable"));
+    await expect(enAdapter.sessionTurns(sessionId)).rejects.toThrow("runtime unavailable");
+
+    // Empty runtime messages produce an empty question rather than substituting turnKey or cached manifest text.
+    runMessagesSpy.mockResolvedValueOnce([
+      { runId: "run-1", messages: [] },
+      { runId: "run-2", messages: [] },
+    ] as unknown as RuntimeRunMessages);
+    const emptyRows = await enAdapter.sessionTurns(sessionId);
+    expect(emptyRows.map((row) => ({ key: row.primaryKey, label: row.label, question: row.fields.question }))).toEqual([
+      { key: `turn.${sessionId}.2`, label: "", question: "" },
+      { key: `turn.${sessionId}.1`, label: "", question: "" },
     ]);
 
     domainSessionSpy.mockRestore();
@@ -1066,15 +1074,17 @@ describe("Observe and Autotest panel owner reads and operations", () => {
     runMessagesSpy.mockRestore();
   });
 
-  it("removes duplicated row actions from ops-turn-evidence and ops-autotest-results left lists and keeps sessionTurns wired", () => {
+  it("removes duplicated row actions from ops-turn-evidence and ops-autotest-results left lists and keeps sessionTurns wired without pickedSessionTurn state", () => {
     const turnDesc = JSON.parse(fs.readFileSync(path.resolve(builtinPanelDir("ops-turn-evidence"), "panel.json"), "utf8"));
     expect(Object.keys(turnDesc.manifest.members.turns.operations)).toEqual(["build"]);
     expect(turnDesc.manifest.members.turns.config.rowActions).toBeUndefined();
+    expect(turnDesc.manifest.state).not.toHaveProperty("pickedSessionTurn");
     expect(turnDesc.manifest.members.sessionTurns).toMatchObject({
       component: "ObjectList",
       type: TURN_EVIDENCE,
       data: { rows: { read: "sessionTurns", params: { sessionId: { state: "sessionId" } } } },
     });
+    expect(turnDesc.manifest.members.sessionTurns.state).toBeUndefined();
 
     const resultsDesc = JSON.parse(fs.readFileSync(path.resolve(builtinPanelDir("ops-autotest-results"), "panel.json"), "utf8"));
     expect(resultsDesc.manifest.members.runs.operations).toBeUndefined();

@@ -718,7 +718,7 @@ describe("ObjectList / ObjectSummary / ObjectTitle / SdkOverlay parity pack", ()
     expect(wrapper.find(".status-probe").text()).toBe("count=2;total=12;error=none;refreshing=false");
 
     // Transition to error carrying `previous`: rows stay rendered and top error alert with retry appears automatically.
-    datumState.value = { status: "error", message: "Audit query timed out", retry: retryFn, previous: firstReady };
+    datumState.value = { status: "error", error: { code: "AUDIT_QUERY_TIMEOUT", message: "Audit query timed out" }, retry: retryFn, previous: firstReady };
     await flushPromises();
 
     expect(wrapper.findAll("tbody tr")).toHaveLength(2);
@@ -738,7 +738,7 @@ describe("ObjectList / ObjectSummary / ObjectTitle / SdkOverlay parity pack", ()
     expect(wrapper.find(".status-probe").text()).toBe("count=2;total=12;error=none;refreshing=true");
 
     // Error without `previous` (e.g. after target switch or forbidden): no stale rows or preserved-error banner.
-    datumState.value = { status: "error", message: "Fatal target error" };
+    datumState.value = { status: "error", error: { code: "FATAL_TARGET_ERROR", message: "Fatal target error" } };
     await flushPromises();
     expect(wrapper.findAll("tbody tr")).toHaveLength(0);
     expect(wrapper.find(".sdk-object-list-preserved-error").exists()).toBe(false);

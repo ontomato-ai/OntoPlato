@@ -167,27 +167,3 @@ it("moves legacy schedule taskId into flat selectedTask without losing other que
   expect(result.searchParams.get("taskId")).toBeNull();
   expect(detailSelectionAddress(DETAIL_SELECTIONS, converted)).toBeNull();
 });
-
-it("moves autotest results runId into flat selected without losing other query parameters", () => {
-  const converted = detailSelectionAddress(DETAIL_SELECTIONS, "/ops/results?runId=run-older&verdict=wrong")!;
-  expect(panelAddressState(converted)).toEqual({ selected: "run-older", verdict: "wrong" });
-  const result = new URL(converted, "http://page.invalid");
-  expect(result.searchParams.get("runId")).toBeNull();
-  expect(detailSelectionAddress(DETAIL_SELECTIONS, converted)).toBeNull();
-
-  expect(open("/ops/results?runId=platform%3AAutotestRun~run-older")).toEqual({
-    path: "/ops/results", state: { selected: "run-older" },
-  });
-
-  // Explicit selected wins over legacy runId while still consuming runId.
-  const explicit = detailSelectionAddress(DETAIL_SELECTIONS, "/ops/results?selected=run-explicit&runId=run-older")!;
-  expect(panelAddressState(explicit)).toEqual({ selected: "run-explicit" });
-  expect(new URL(explicit, "http://page.invalid").searchParams.get("runId")).toBeNull();
-
-  // Bare, canonical selected, and empty runId addresses are left alone.
-  expect(open("/ops/results")).toBeNull();
-  expect(open("/ops/results?selected=run-older")).toBeNull();
-  expect(open("/ops/results?runId=")).toBeNull();
-  expect(open("/ops/results?runId=%20%20")).toBeNull();
-  expect(open("/ops/results?runId=platform%3AAutotestRun~")).toBeNull();
-});

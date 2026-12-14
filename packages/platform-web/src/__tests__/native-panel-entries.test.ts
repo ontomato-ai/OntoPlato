@@ -15,7 +15,6 @@ import { useConversationDisplay } from "@ontomato/agent-shell-ui";
 import { pilotPageKey, platformPageAccessKey } from "@ontomato/platform-shell";
 import { PanelHost } from "@ontomato/panel-runtime";
 import { BusinessWorkbench } from "@ontomato/platform-web/features/workbench";
-import { ontologyServiceAccessKey, openOntologyServiceAccess } from "../ontology-service";
 import type { PanelHumanOperationPreparation } from "@ontomato/contracts/panel-agent";
 import type { ProductPanelLiveReadItem } from "@ontomato/contracts/panel-host";
 import ElementPlus, { ElMessageBox } from "element-plus";
@@ -417,7 +416,6 @@ async function openConversationWorkbench() {
     plugins: [router, workbenchI18n(), ElementPlus],
     provide: {
       [platformPageAccessKey as symbol]: () => true,
-      [ontologyServiceAccessKey as symbol]: openOntologyServiceAccess,
       [pilotPageKey as symbol]: () => (address: string) => address === "/dashboards"
         ? { id: "panel-application", instance: address, component: sidePage, props: {} } : null,
     },

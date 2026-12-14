@@ -35,7 +35,6 @@ export const agentSkillShortcutSchema = z
     id: z.string().min(1).max(160),
     label: z.string().min(1).max(80),
     prompt: z.string().min(1).max(2000),
-    promptWithLatestReport: z.string().min(1).max(2000).optional(),
   })
   .strict();
 

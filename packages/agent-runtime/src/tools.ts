@@ -42,7 +42,7 @@ async function openMcp(
       headers.set(name, value);
     headers.set("X-Correlation-Id", correlationId);
     const started = performance.now();
-    let outcome = "failure";
+    let outcome: "success" | "failure" = "failure";
     try {
     const response = await fetch(url, {
       ...init,
@@ -52,7 +52,7 @@ async function openMcp(
     outcome = response.ok ? "success" : "failure";
     return response;
     } finally {
-      runtimeLogger.info("MCP call completed", { kind: "downstream", target: `mcp:${config.id}`, durationMs: Math.floor(performance.now() - started), outcome: signal.aborted ? "cancelled" : outcome });
+      runtimeLogger.downstream({ message: "MCP call completed", target: `mcp:${config.id}`, durationMs: Math.floor(performance.now() - started), outcome: signal.aborted ? "cancelled" : outcome });
     }
   };
   try {

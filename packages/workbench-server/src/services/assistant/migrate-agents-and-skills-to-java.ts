@@ -21,7 +21,7 @@ import {
   parseSkillMarkdown,
   SkillIdSchema,
 } from "../../core/skills/manifest";
-import { parseSkillPackage } from "../../core/skills/package";
+import { decodeSkillPackageText, parseSkillPackage } from "../../core/skills/package";
 import { getPostgresPool, getSchemaName, qualifiedTable } from "../../infrastructure/postgres";
 import { migrateStoredProducts } from "../../infrastructure/product-storage-client";
 import { createLogger } from "../../logging/logger";
@@ -148,7 +148,9 @@ function buildAgentMigrationItem(
       reason,
     };
     corruptedAgents.push(entry);
-    logger.warn("Preserving damaged assistant_agents record verbatim during migration to Java storage", entry);
+    logger.warn(
+      `Preserving damaged assistant_agents record verbatim during migration to Java storage domainId=${entry.domainId} id=${entry.id} reason=${entry.reason}`,
+    );
   }
 
   const definition: Record<string, unknown> = {
@@ -198,7 +200,6 @@ function readValidDomainSkillPackage(
     return { ok: false, reason: `Invalid skill identifier '${skillId}'.` };
   }
 
-  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   const files: DomainSkillFile[] = [];
   let totalBytes = 0;
 
@@ -228,13 +229,7 @@ function readValidDomainSkillPackage(
       if (totalBytes > DOMAIN_SKILL_MAX_PACKAGE_BYTES) {
         return `Skill package exceeds maximum size of ${DOMAIN_SKILL_MAX_PACKAGE_BYTES} bytes`;
       }
-      let content: string;
-      try {
-        content = decoder.decode(raw);
-      } catch (error) {
-        return `Non-UTF-8 file ${relative}: ${toErrorMessage(error)}`;
-      }
-      files.push({ path: normalized, content });
+      files.push({ path: normalized, content: raw.toString("base64") });
     }
     return undefined;
   };
@@ -252,7 +247,7 @@ function readValidDomainSkillPackage(
   const skillMd = files.find(file => file.path === "SKILL.md")!;
   let parsedMd;
   try {
-    parsedMd = parseSkillMarkdown(skillMd.content);
+    parsedMd = parseSkillMarkdown(decodeSkillPackageText(skillMd.content, "SKILL.md"));
   } catch (error) {
     return { ok: false, reason: toErrorMessage(error) };
   }
@@ -264,7 +259,7 @@ function readValidDomainSkillPackage(
   const configFile = files.find(file => file.path === ONTOPLATO_SKILL_CONFIG_FILE);
   if (configFile) {
     try {
-      const config = parseOntoplatoConfig(configFile.content);
+      const config = parseOntoplatoConfig(decodeSkillPackageText(configFile.content, ONTOPLATO_SKILL_CONFIG_FILE));
       if (config.selectionScope === "system-only") {
         return { ok: false, reason: "Domain skill packages cannot declare selectionScope: system-only." };
       }
@@ -540,9 +535,9 @@ export async function migrateAgentsAndSkillsToJavaStorage(
   await client.query("SELECT pg_advisory_lock(hashtext($1::text))", [AGENTS_AND_SKILLS_MIGRATION_LOCK_KEY]);
   try {
     if (await isMigrationApplied(client)) {
-      logger.debug("Agents and domain skills migration to Java storage already applied; skipping", {
-        version: AGENTS_AND_SKILLS_MIGRATION_VERSION,
-      });
+      logger.debug(
+        `Agents and domain skills migration to Java storage already applied; skipping version=${AGENTS_AND_SKILLS_MIGRATION_VERSION}`,
+      );
       return {
         skipped: true,
         total: 0,
@@ -656,27 +651,13 @@ export async function migrateAgentsAndSkillsToJavaStorage(
       backupArchivePath,
     };
 
-    const logPayload = {
-      version: AGENTS_AND_SKILLS_MIGRATION_VERSION,
-      total: summary.total,
-      countsByKind: summary.countsByKind,
-      inserted: summary.inserted,
-      skippedExisting: summary.skippedExisting,
-      skippedMissingDomainsCount: summary.skippedMissingDomains.length,
-      skippedMissingDomains: summary.skippedMissingDomains,
-      corruptedAgentsCount: summary.corruptedAgents.length,
-      corruptedAgents: summary.corruptedAgents,
-      unreadableSkillsCount: summary.unreadableSkills.length,
-      unreadableSkills: summary.unreadableSkills,
-      backupArchivePath: summary.backupArchivePath,
-    };
+    const summaryText = `version=${AGENTS_AND_SKILLS_MIGRATION_VERSION} total=${summary.total} agents=${summary.countsByKind.AGENT} skills=${summary.countsByKind.SKILL} inserted=${summary.inserted} skippedExisting=${summary.skippedExisting} skippedMissingDomains=${summary.skippedMissingDomains.length} corruptedAgents=${summary.corruptedAgents.length} unreadableSkills=${summary.unreadableSkills.length}${summary.backupArchivePath ? ` backupArchivePath=${summary.backupArchivePath}` : ""}`;
     if (summary.corruptedAgents.length > 0 || summary.unreadableSkills.length > 0) {
       logger.warn(
-        "Migrated assistant agents and domain skills to Java unified storage with warnings",
-        logPayload,
+        `Migrated assistant agents and domain skills to Java unified storage with warnings ${summaryText}`,
       );
     } else {
-      logger.info("Migrated assistant agents and domain skills to Java unified storage", logPayload);
+      logger.info(`Migrated assistant agents and domain skills to Java unified storage ${summaryText}`);
     }
     return summary;
   } finally {

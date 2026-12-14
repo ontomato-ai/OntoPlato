@@ -21,16 +21,6 @@
         "fr": "Relis la compétence actuelle ontoplato-report et génère un fichier PowerPoint (.pptx) téléchargeable à partir du rapport d'analyse de cette conversation. Conserve les preuves et le périmètre et renvoie le lien du nouveau fichier .pptx.",
         "it": "Rileggi la skill attuale ontoplato-report e genera un file PowerPoint (.pptx) scaricabile dal rapporto di analisi di questa conversazione. Mantieni prove e ambito e restituisci il link al nuovo file .pptx.",
         "ar": "أعد قراءة المهارة الحالية ontoplato-report وأنشئ ملف PowerPoint (.pptx) قابلًا للتنزيل من تقرير التحليل في هذه المحادثة مع الحفاظ على الأدلة ونطاق التحليل، وأعد رابط ملف .pptx الجديد."
-      },
-      "promptWithLatestReport": {
-        "en": "Read the current ontoplato-report skill and regenerate this report as a downloadable PowerPoint (.pptx), even if a PPT already exists. Preserve evidence and scope; return the newly generated .pptx link. Report: {{latestReportPath}}",
-        "zh-CN": "请先重新读取当前 ontoplato-report 技能，按最新制作流程重新生成这份报告的 PowerPoint（.pptx）。即使已有 PPT 也请重新生成，保留原有证据和分析范围，返回新生成的 .pptx 文件链接。报告：{{latestReportPath}}",
-        "zh-TW": "請先重新讀取目前 ontoplato-report 技能，依最新流程重新產生這份報告的 PowerPoint（.pptx）。即使已有 PPT 也請重新產生，保留原有證據與分析範圍，回傳新產生的 .pptx 連結。報告：{{latestReportPath}}",
-        "ja": "現在の ontoplato-report スキルを読み直し、このレポートの PowerPoint（.pptx）を最新の手順で再生成してください。既存の PPT があっても再生成し、根拠と分析範囲を保ち、新しい .pptx へのリンクを返してください。レポート：{{latestReportPath}}",
-        "de": "Lies den aktuellen Skill ontoplato-report erneut und erstelle aus diesem Bericht eine neue PowerPoint-Datei (.pptx), auch wenn bereits eine PPT existiert. Behalte Belege und Umfang bei und gib den Link zur neuen .pptx-Datei zurück. Bericht: {{latestReportPath}}",
-        "fr": "Relis la compétence actuelle ontoplato-report et régénère ce rapport en PowerPoint (.pptx), même si un PPT existe déjà. Conserve les preuves et le périmètre et renvoie le lien du nouveau fichier .pptx. Rapport : {{latestReportPath}}",
-        "it": "Rileggi la skill attuale ontoplato-report e rigenera il PowerPoint (.pptx) di questo rapporto, anche se esiste già. Mantieni prove e ambito e restituisci il link al nuovo file .pptx. Rapporto: {{latestReportPath}}",
-        "ar": "أعد قراءة المهارة الحالية ontoplato-report وأعد إنشاء PowerPoint (.pptx) لهذا التقرير، حتى لو كان عرض موجودًا. حافظ على الأدلة ونطاق التحليل وأعد رابط ملف .pptx الجديد. التقرير: {{latestReportPath}}"
       }
     }
   ]

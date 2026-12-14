@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
-import type { RuntimeJsonObject, RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
+import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
+import type { FormFieldError } from "@ontomato/contracts/form-fields";
 import { expect, it, vi } from "vitest";
 import { panelFormDescriptionSchema } from "@ontomato/contracts/panel-projection";
 import { platformSchedulePauseReasonSchema, platformTaskSchema, type PlatformTask, type PlatformTriggerTargets } from "@ontomato/contracts/platform-schedules";
@@ -27,18 +27,6 @@ const frequencyValueSchema: RuntimeJsonObject = { anyOf: [
   { properties: { kind: { const: "weekly" }, weekday: { minimum: 1, maximum: 7 } } },
   { properties: { kind: { const: "monthly" }, day: { minimum: 1, maximum: 31 } } },
 ] };
-
-// Match the cutover capture's canonical JSON for the entire declared body.
-function bodySchemaDigest(schema: RuntimeJsonValue) {
-  function normalize(value: RuntimeJsonValue): RuntimeJsonValue {
-    if (Array.isArray(value)) return value.map(normalize);
-    if (value && typeof value === "object") {
-      return Object.fromEntries(Object.keys(value).sort().map(key => [key, normalize(value[key]!)]));
-    }
-    return value;
-  }
-  return createHash("sha256").update(JSON.stringify(normalize(schema))).digest("hex");
-}
 
 it("presents resolved application fields and passes through the owner's attention", () => {
   const [row] = createTriggerReadPresenter("en", translate).rows([{
@@ -126,11 +114,11 @@ it("presents an agent mailbox activation without losing its instruction and dele
 it("projects typed native inputs, clears them when changing the target, and lets an author choose a pending draft", async () => {
   const readApplicationForm = vi.fn(async () => { throw new Error("Unexpected application form"); });
   const form = (task: PlatformTask | undefined, params: Parameters<typeof presentTriggerForm>[2]) =>
-    presentTriggerForm(task, action.timeZone, params, targets, { targetKindLabels, frequencyValueSchema, frequencyErrors: [] }, readApplicationForm, translate);
+    presentTriggerForm(task, action.timeZone, params, targets, { targetKindLabels, frequencyValueSchema, draftErrors: [] }, readApplicationForm, translate);
   const edit = panelFormDescriptionSchema.parse(await form(action, {}));
   expect(edit.fields.find(field => field.path === "/task/capabilityContent/runStartParameters")?.control.kind).toBe("string-array");
   expect(edit.values.task).toMatchObject({ capabilityContent: action.content });
-  expect(bodySchemaDigest(edit.save.bodySchema)).toBe("2f4d0cd52e1a8149310ab85c767803b09db70ba4131de0da69181388e17b3efc");
+  expect(edit.save).toEqual({ method: "POST", path: "/platform/triggers/panel-operation/save", bodySchema: { type: "object" } });
   const changed = panelFormDescriptionSchema.parse(await form(action, {
     changedField: "/task/targetKind", values: { task: { targetKind: "workflow", capabilityContent: action.content } },
   }));
@@ -140,22 +128,21 @@ it("projects typed native inputs, clears them when changing the target, and lets
     values: { task: { title: "Nightly report", targetKind: "workflow", targetId: "daily-report", enabled: false } },
   }));
   expect(create.errors).toEqual([]);
-  expect(create.save.path).toContain("enabled=false");
-  expect(bodySchemaDigest(create.save.bodySchema)).toBe("b57cd5575464dec797a34b364de6e829b8509c7a2cd3a0af8a81a4b0917e8b5b");
+  expect(create.save).toEqual({ method: "POST", path: "/platform/triggers/panel-operation/create", bodySchema: { type: "object" } });
   expect(create.fields.find(field => field.path === "/task/coauthorIds")?.control).toMatchObject({ kind: "reference", multiple: true });
   expect(readApplicationForm).not.toHaveBeenCalled();
 });
 
-it("redraws a scheduled task form with the contract's validation in the reader's language, naming each limit", async () => {
+it("forwards Java owner draft validation errors directly without duplicating Zod validation", async () => {
   const readApplicationForm = vi.fn(async () => { throw new Error("Unexpected application form"); });
-  const form = (title: string, frequencyErrors: string[]) => presentTriggerForm(undefined, action.timeZone, {
+  const form = (title: string, draftErrors: FormFieldError[]) => presentTriggerForm(undefined, action.timeZone, {
     values: { task: { title, targetKind: "action", targetId: "correct-status", frequency: { kind: "interval", every: 1, unit: "hour" } } },
-  }, targets, { targetKindLabels, frequencyValueSchema, frequencyErrors }, readApplicationForm, ownerTranslate("zh-CN"));
-  expect((await form("x".repeat(256), [])).errors).toEqual([
+  }, targets, { targetKindLabels, frequencyValueSchema, draftErrors }, readApplicationForm, ownerTranslate("zh-CN"));
+  expect((await form("x".repeat(256), [{ field: "/task/title", code: "value_too_long", message: "最多 255 个字符。" }])).errors).toEqual([
     { field: "/task/title", code: "value_too_long", message: "最多 255 个字符。" },
   ]);
-  expect((await form("Nightly", ["every"])).errors).toEqual([
-    { field: "/task/frequency/every", code: "invalid_format", message: "格式不正确。" },
+  expect((await form("Nightly", [{ field: "/task/frequency/every", code: "invalid_format", message: "数字必须小于或等于 1000" }])).errors).toEqual([
+    { field: "/task/frequency/every", code: "invalid_format", message: "数字必须小于或等于 1000" },
   ]);
 });
 

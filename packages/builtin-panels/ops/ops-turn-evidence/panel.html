@@ -270,15 +270,15 @@
           <circle cx="11" cy="11" r="8"></circle>
           <path d="m21 21-4.3-4.3"></path>
         </svg>
-        <input
-          type="search"
+        <sdk-input
           class="ops-turn-search"
-          :value="searchText"
+          type="search"
+          :model-value="searchText"
           :placeholder="t('panel.searchPlaceholder')"
           :aria-label="t('panel.searchPlaceholder')"
-          @input="onSearchInput"
+          @update:model-value="onSearchInput"
           @keydown.enter.prevent="submitSearch"
-        />
+        ></sdk-input>
       </div>
       <p v-if="searchError" class="ops-turn-search-error" role="alert">{{ searchError }}</p>
       <div v-if="activeSessionId" class="ops-turn-session-picker" data-session-turns-picker>
@@ -291,7 +291,7 @@
             @click="clearSessionTurns"
           >×</button>
         </div>
-        <projection slot="sessionTurns" class="ops-turn-session-picker-list"></projection>
+        <projection slot="sessionTurns" class="ops-turn-session-picker-list" @choose="onChooseSessionTurn"></projection>
       </div>
       <projection
         slot="turns"

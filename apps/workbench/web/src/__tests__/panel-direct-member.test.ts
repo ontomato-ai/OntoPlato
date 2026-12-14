@@ -197,7 +197,7 @@ it("runs run-now through the owner's operation for the selected task, and says w
 
 it("shows no permission and the owner's reason in the product's one presentation", async () => {
   const { element } = open((request) => (request.dataName === "form"
-    ? { status: "forbidden" } : { status: "error", message: "The task service did not answer" }), { selectedTask: task("t-1") });
+    ? { status: "forbidden" } : { status: "error", error: { code: "PANEL_READ_FAILED", message: "The task service did not answer" } }), { selectedTask: task("t-1") });
   await vi.waitFor(() => {
     expect(element.textContent).toContain("You do not have access to this");
     expect(element.querySelector(".sdk-operation-button [role=alert]")?.textContent).toBe("The task service did not answer");

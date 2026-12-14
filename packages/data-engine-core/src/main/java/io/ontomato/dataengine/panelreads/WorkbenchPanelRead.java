@@ -61,6 +61,28 @@ public record WorkbenchPanelRead(String type, String name, Handler handler, bool
         });
     }
 
+    /** Parses the non-empty primaryKeys list from a unified operation-availability read call. */
+    public static List<String> availabilityPrimaryKeys(Map<String, Object> parameters) {
+        if (!(parameters.get("primaryKeys") instanceof List<?> raw) || raw.isEmpty()) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "Expected non-empty primaryKeys");
+        }
+        var keys = new java.util.ArrayList<String>(raw.size());
+        for (Object item : raw) {
+            if (!(item instanceof String key) || key.isEmpty()) {
+                throw new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.BAD_REQUEST, "Expected non-empty string primaryKeys");
+            }
+            keys.add(key);
+        }
+        return keys;
+    }
+
+    /** Parses the optional primaryKeys list (null for targetless availability calls) from a unified availability read. */
+    public static List<String> optionalAvailabilityPrimaryKeys(Map<String, Object> parameters) {
+        return parameters.get("primaryKeys") == null ? null : availabilityPrimaryKeys(parameters);
+    }
+
     /** A read value and the row-operation conclusions answered beside it, never inside the owner's payload shape. */
     public record RowOperationsResult(
             Object payload,

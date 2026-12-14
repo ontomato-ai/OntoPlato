@@ -310,7 +310,7 @@ function searchOptions(keyword = "") {
     if (result.status === "error") {
       optionsUnavailable.value = {
         status: "error",
-        message: result.unreachable ? t("platform.dataUnreachable") : (result.message || t("platform.dataUnreachable")),
+        message: result.unreachable ? t("platform.dataUnreachable") : (result.error.message || t("platform.dataUnreachable")),
       };
       offeredOptions.value = [];
     }
@@ -367,7 +367,7 @@ const unavailableNotice = computed<string | undefined>(() => {
     const state = rowsData!.value;
     if (state.status === "forbidden") return t("platform.dataForbidden");
     if (state.status === "awaiting") return t("platform.dataAwaiting");
-    if (state.status === "error") return state.message || t("platform.dataUnreachable");
+    if (state.status === "error") return state.error.message || t("platform.dataUnreachable");
     return undefined;
   }
   return optionsUnavailable.value?.message;

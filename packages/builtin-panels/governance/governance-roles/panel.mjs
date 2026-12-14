@@ -5,7 +5,6 @@ import {
   usePanelBack,
   usePanelContext,
   usePanelFormDraft,
-  usePanelOperation,
   copyText,
 } from "@ontomato/sdk/panel";
 
@@ -41,12 +40,6 @@ await mountPanel({
 
     const creating = computed(() => state.values.value.creating === true);
     const createDraft = usePanelFormDraft("createRoleForm", { when: creating });
-    const createRoleOp = usePanelOperation("createRoleForm", "save", { entry: false });
-    const createRoleUnavailableReason = computed(() => {
-      if (createRoleOp.state.value.status !== "ready") return "";
-      const reason = createRoleOp.state.value.value?.save?.unavailable?.reason;
-      return typeof reason === "string" ? reason.trim() : "";
-    });
 
     function closeDialogImmediate() {
       state.set("creating", false);
@@ -69,7 +62,6 @@ await mountPanel({
     }
 
     function openCreateDialog() {
-      if (createRoleUnavailableReason.value) return;
       state.set("creating", true);
     }
 
@@ -114,7 +106,6 @@ await mountPanel({
       openDetail,
       creating,
       createDraft,
-      createRoleUnavailableReason,
       openCreateDialog,
       handleDialogClose,
       requestCloseDialog,

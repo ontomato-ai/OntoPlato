@@ -1,0 +1,73 @@
+{
+  "id": "app-builder",
+  "kind": "native",
+  "rail": "apps",
+  "category": "build",
+  "sort": 1,
+  "entry": {
+    "entryKey": "app-builder",
+    "path": "/app-builder",
+    "renderer": "app-builder",
+    "home": "/app-builder"
+  },
+  "scheduleAdapter": null,
+  "allowStandalone": false,
+  "framePanelId": "builtin-product-platform-frame",
+  "declaration": {
+    "names": {
+      "en": "App builder",
+      "zh-CN": "应用构建",
+      "ja": "アプリビルダー",
+      "ar": "منشئ التطبيقات",
+      "zh-TW": "應用構建",
+      "fr": "Créateur d'applications",
+      "de": "App-Builder",
+      "it": "Generatore di app"
+    },
+    "descriptions": {
+      "en": "Build and publish applications from conversations",
+      "zh-CN": "通过对话构建并发布应用",
+      "ja": "会話からアプリを構築して公開",
+      "ar": "أنشئ التطبيقات وانشرها عبر المحادثات",
+      "zh-TW": "透過對話構建並發佈應用",
+      "fr": "Créez et publiez des applications à partir de conversations",
+      "de": "Anwendungen im Gespräch erstellen und veröffentlichen",
+      "it": "Crea e pubblica applicazioni dalle conversazioni"
+    },
+    "icon": "builder",
+    "groups": [
+      {
+        "key": "entry",
+        "names": {
+          "en": "Application entry",
+          "zh-CN": "应用入口"
+        },
+        "sort": 0
+      }
+    ],
+    "panelUses": [
+      {
+        "id": "app-builder",
+        "pageKey": "app-builder",
+        "panelId": "builtin-product-app-builder",
+        "path": "/app-builder",
+        "icon": "builder",
+        "pageComposer": "none",
+        "names": {
+          "en": "App builder",
+          "zh-CN": "应用构建",
+          "zh-TW": "應用構建",
+          "ja": "アプリ構築",
+          "de": "App-Builder",
+          "fr": "Constructeur d'applications",
+          "it": "Generatore di app",
+          "ar": "منشئ التطبيقات"
+        },
+        "descriptions": {
+          "en": "Build and publish applications from conversations",
+          "zh-CN": "通过对话构建并发布应用"
+        }
+      }
+    ]
+  }
+}

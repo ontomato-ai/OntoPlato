@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -12,6 +13,10 @@ import org.junit.jupiter.api.io.TempDir;
 
 class PlatformSkillLibraryTest {
   @TempDir Path tempDir;
+
+  private static String b64(String text) {
+    return Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8));
+  }
 
   private Path writeFile(Path root, String relative, String content) throws Exception {
     Path file = root.resolve(relative);
@@ -34,16 +39,30 @@ class PlatformSkillLibraryTest {
     assertEquals(
         List.of("SKILL.md", "references/dsl.md", "scripts/query.mjs"),
         zhFiles.stream().map(file -> file.get("path")).toList());
-    assertEquals("# 查询技能\n", zhFiles.get(0).get("content"));
+    assertEquals(b64("# 查询技能\n"), zhFiles.get(0).get("content"));
 
     var enFiles = library.readSkillFiles("ontoplato-query", "en-US");
     assertEquals(
         List.of("SKILL.md", "scripts/query.mjs"),
         enFiles.stream().map(file -> file.get("path")).toList());
-    assertEquals("# Query Skill\n", enFiles.get(0).get("content"));
+    assertEquals(b64("# Query Skill\n"), enFiles.get(0).get("content"));
 
     var defaultFiles = library.readSkillFiles("ontoplato-query", null);
-    assertEquals("# Query Skill\n", defaultFiles.get(0).get("content"));
+    assertEquals(b64("# Query Skill\n"), defaultFiles.get(0).get("content"));
+  }
+
+  @Test
+  void readsBinaryAssetsVerbatimAsBase64() throws Exception {
+    writeFile(tempDir, "en/ontoplato-query/SKILL.md", "# Query Skill\n");
+    byte[] png = new byte[] {(byte) 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, (byte) 0xff};
+    Path image = tempDir.resolve("en/ontoplato-query/assets/logo.png");
+    Files.createDirectories(image.getParent());
+    Files.write(image, png);
+
+    var library = new PlatformSkillLibrary(tempDir);
+    var files = library.readSkillFiles("ontoplato-query", "en");
+    assertEquals(List.of("SKILL.md", "assets/logo.png"), files.stream().map(f -> f.get("path")).toList());
+    assertArrayEquals(png, Base64.getDecoder().decode(files.get(1).get("content")));
   }
 
   @Test
@@ -54,7 +73,7 @@ class PlatformSkillLibraryTest {
     var files = library.readSkillFiles("ontoplato-data-retrieval", "zh");
     assertEquals(1, files.size());
     assertEquals("SKILL.md", files.getFirst().get("path"));
-    assertEquals("# Retrieval\n", files.getFirst().get("content"));
+    assertEquals(b64("# Retrieval\n"), files.getFirst().get("content"));
   }
 
   @Test
@@ -63,7 +82,7 @@ class PlatformSkillLibraryTest {
 
     var library = new PlatformSkillLibrary(tempDir.toString());
     var files = library.readSkillFiles("ontoplato-capability-builder", "en");
-    assertEquals(List.of(Map.of("path", "SKILL.md", "content", "# Builder\n")), files);
+    assertEquals(List.of(Map.of("path", "SKILL.md", "content", b64("# Builder\n"))), files);
   }
 
   @Test

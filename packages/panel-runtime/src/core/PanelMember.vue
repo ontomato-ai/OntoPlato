@@ -11,6 +11,7 @@ import { directPanelContext, PanelMemberUnavailable, type DirectPanelInstance, t
 import { localDraftStoreKey } from "./local-drafts";
 import { memberComponentId } from "./projection-element";
 import { declaredComponentProps, placementListeners } from "./projection-attrs";
+import { errorBodyFromCaught } from "./member-data-state";
 import { panelMemberHostHiddenKey, panelMemberHostVisibilityKey, panelMemberKey, type PanelMemberContext } from "./member";
 import { hasDeclaredComponentAncestor, useFormFieldSlot, useListRowSlot } from "./slot-context";
 import { useDataStateLabels } from "./data-state-labels";
@@ -122,8 +123,10 @@ const refused = computed(() => {
   const reason = failure.value ?? nested.value?.failure.value ?? null;
   if (!reason) return null;
   if (reason instanceof PanelMemberUnavailable)
-    return reason.status === 403 ? { status: "forbidden" as const } : { status: "error" as const, message: t("platform.memberUnavailable"), retry: load };
-  return { status: "error" as const, message: reason.message, retry: load };
+    return reason.status === 403
+      ? { status: "forbidden" as const }
+      : { status: "error" as const, error: { code: "MEMBER_UNAVAILABLE", message: t("platform.memberUnavailable") }, retry: load };
+  return { status: "error" as const, error: errorBodyFromCaught(reason, "MEMBER_LOAD_FAILED"), retry: load };
 });
 
 provide(panelContextKey, directPanelContext(props.instance));

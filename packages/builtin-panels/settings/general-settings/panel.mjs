@@ -8,15 +8,13 @@ const SETTINGS_REF = { className: "platform:GeneralSettings", primaryKey: "gener
 
 await mountPanel({
   setup() {
-    const { instance, notify, t } = usePanelContext();
+    const { instance, t } = usePanelContext();
     if (!instance.state.values.value.settings) {
       instance.state.set("settings", SETTINGS_REF);
     }
     const generalDraft = usePanelFormDraft("generalForm");
 
-    function onSettingsSaved() {
-      notify({ kind: "success", text: t("settings.saved") });
-    }
+    function onSettingsSaved() {}
 
     return {
       t,

@@ -416,7 +416,6 @@ await mountPanel({
       const key = cardPrimaryKey.value;
       closeCardDialog();
       if (key) refreshCard(key);
-      notify({ kind: "success", text: t("notice.parametersSaved") });
     }
 
     function onNavigateMetric(reference) {

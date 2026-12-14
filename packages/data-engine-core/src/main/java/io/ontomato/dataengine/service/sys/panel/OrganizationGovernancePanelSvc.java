@@ -17,6 +17,7 @@ import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper
 import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.selectControl;
 import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.stringList;
 import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.textControl;
+import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.textField;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
@@ -583,6 +584,7 @@ public class OrganizationGovernancePanelSvc {
             return JSONObject.of(
                     "id", recipient.id(),
                     "deleted", existed,
+                    "removed", existed ? List.of(recipient.id()) : List.of(),
                     "recipient", recipientIdentity(recipient),
                     "record", toGrantRecord(refreshed, recipient, copy));
         }
@@ -594,6 +596,7 @@ public class OrganizationGovernancePanelSvc {
         return JSONObject.of(
                 "id", recipient.id(),
                 "deleted", false,
+                "removed", List.of(),
                 "recipient", recipientIdentity(recipient),
                 "record", toGrantRecord(refreshed, recipient, copy));
     }
@@ -647,33 +650,9 @@ public class OrganizationGovernancePanelSvc {
 
         boolean editingRoot = !creating && SystemUtils.ROOT_PARENT_ID.equals(normalizeParentId(existing.getParentId()));
         JSONArray fields = new JSONArray();
-        fields.add(field(
-                "/name",
-                copy.get("org.unit.field.name"),
-                textControl(false, 100),
-                PanelFormFields.stringSchema(100),
-                true,
-                false,
-                null,
-                null,
-                null,
-                null,
-                null,
-                false));
+        fields.add(textField("/name", copy.get("org.unit.field.name"), false, 100, null, true, false, null, null, null));
         if (!creating) {
-            fields.add(field(
-                    "/code",
-                    copy.get("org.unit.field.code"),
-                    textControl(false, 255),
-                    PanelFormFields.stringSchema(255),
-                    true,
-                    false,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    false));
+            fields.add(textField("/code", copy.get("org.unit.field.code"), false, 255, null, true, false, null, null, null));
         }
         fields.add(field(
                 "/parentId",
@@ -688,19 +667,7 @@ public class OrganizationGovernancePanelSvc {
                 null,
                 null,
                 false));
-        fields.add(field(
-                "/description",
-                copy.get("org.unit.field.description"),
-                textControl(true, 1000, 3),
-                PanelFormFields.stringSchema(1000),
-                false,
-                false,
-                null,
-                null,
-                null,
-                null,
-                null,
-                false));
+        fields.add(textField("/description", copy.get("org.unit.field.description"), true, 1000, 3, false, false, null, null, null));
         fields.add(field(
                 "/sort",
                 copy.get("org.unit.field.sort"),
@@ -740,19 +707,19 @@ public class OrganizationGovernancePanelSvc {
         if (name == null) {
             errors.add(fieldError("/name", "required", copy.get("org.unit.error.nameRequired")));
         } else if (name.length() > 100) {
-            errors.add(fieldError("/name", "value_too_long", copy.format("common.error.valueTooLong", Map.of("max", 100))));
+            errors.add(fieldError("/name", "value_too_long", PanelFormFields.valueTooLongMessage(copy.tag(), 100)));
         }
         if (existing != null && values.containsKey("code")) {
             String code = nonBlank(values.getString("code"));
             if (code == null) {
                 errors.add(fieldError("/code", "required", copy.get("org.unit.error.codeBlank")));
             } else if (code.length() > 255) {
-                errors.add(fieldError("/code", "value_too_long", copy.format("common.error.valueTooLong", Map.of("max", 255))));
+                errors.add(fieldError("/code", "value_too_long", PanelFormFields.valueTooLongMessage(copy.tag(), 255)));
             }
         }
         String description = values.getString("description");
         if (description != null && description.trim().length() > 1000) {
-            errors.add(fieldError("/description", "value_too_long", copy.format("common.error.valueTooLong", Map.of("max", 1000))));
+            errors.add(fieldError("/description", "value_too_long", PanelFormFields.valueTooLongMessage(copy.tag(), 1000)));
         }
         String parentId = normalizeParentId(values.getString("parentId"));
         boolean editingRoot = existing != null
@@ -813,32 +780,8 @@ public class OrganizationGovernancePanelSvc {
                 null,
                 null,
                 false));
-        fields.add(field(
-                "/name",
-                copy.get("org.position.field.name"),
-                textControl(false, 100),
-                PanelFormFields.stringSchema(100),
-                true,
-                false,
-                null,
-                null,
-                null,
-                null,
-                null,
-                false));
-        fields.add(field(
-                "/description",
-                copy.get("org.position.field.description"),
-                textControl(true, 1000),
-                PanelFormFields.stringSchema(1000),
-                false,
-                false,
-                null,
-                null,
-                null,
-                null,
-                null,
-                false));
+        fields.add(textField("/name", copy.get("org.position.field.name"), false, 100, null, true, false, null, null, null));
+        fields.add(textField("/description", copy.get("org.position.field.description"), true, 1000, null, false, false, null, null, null));
         fields.add(field(
                 "/assigneeIds",
                 copy.get("org.position.field.assigneeIds"),
@@ -874,11 +817,11 @@ public class OrganizationGovernancePanelSvc {
         if (name == null) {
             errors.add(fieldError("/name", "required", copy.get("org.position.error.nameRequired")));
         } else if (name.length() > 100) {
-            errors.add(fieldError("/name", "value_too_long", copy.format("common.error.valueTooLong", Map.of("max", 100))));
+            errors.add(fieldError("/name", "value_too_long", PanelFormFields.valueTooLongMessage(copy.tag(), 100)));
         }
         String description = values.getString("description");
         if (description != null && description.trim().length() > 1000) {
-            errors.add(fieldError("/description", "value_too_long", copy.format("common.error.valueTooLong", Map.of("max", 1000))));
+            errors.add(fieldError("/description", "value_too_long", PanelFormFields.valueTooLongMessage(copy.tag(), 1000)));
         }
         Set<String> directMemberIds = ctx.membershipsByOrg.getOrDefault(orgId, List.of()).stream()
                 .map(SysOrgMembership::getUserId)

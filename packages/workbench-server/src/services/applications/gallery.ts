@@ -40,9 +40,12 @@ function prepareApplicationGalleryRead(
         throw favoritesResult.error;
       }
       if (!favoritesResult.ok) {
-        logger.warn("Failed to read personal favorites for application gallery", {
-          error: favoritesResult.error instanceof Error ? favoritesResult.error.message : String(favoritesResult.error),
-        });
+        logger.warn(
+          "Failed to read personal favorites for application gallery",
+          favoritesResult.error instanceof Error
+            ? favoritesResult.error
+            : new Error(String(favoritesResult.error)),
+        );
       }
       const favorites = favoritesResult.ok ? favoritesResult.items : [];
       const diagnostics = favoritesResult.ok

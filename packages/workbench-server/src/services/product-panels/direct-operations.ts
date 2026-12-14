@@ -376,6 +376,8 @@ type OperationDescription = ActionDescription | {
   target: PanelOwnerOperationDescriptor["target"];
   handler: PanelServerOperation;
   calls: AvailabilityCall[] | undefined;
+  /** Operation is not executable without a selected target; surface only a management refusal. */
+  managementRefusalOnly?: true;
 };
 
 function prepareActionDescription(
@@ -405,12 +407,23 @@ export function prepareOperationDescriptions(placement: Placement, inputs: Recor
       if (!skipDescriptionAdmission(error)) throw error;
       return [];
     }
-    return admitted ? [{
+    if (admitted) {
+      return [{
+        kind: "platform", name: bound.name,
+        handler: admitted.handler,
+        target: admitted.descriptor,
+        calls: availabilityCalls(bound, admitted, inputs, pinnedInputs),
+      }];
+    }
+    if (!bound.owner?.handler.managementPermissions?.length) return [];
+    const { descriptor } = resolveTarget(placement, bound, selection, pinnedInputs, locale);
+    return [{
       kind: "platform", name: bound.name,
-      handler: admitted.handler,
-      target: admitted.descriptor,
-      calls: availabilityCalls(bound, admitted, inputs, pinnedInputs),
-    }] : [];
+      handler: bound.owner.handler,
+      target: descriptor,
+      calls: undefined,
+      managementRefusalOnly: true,
+    }];
   });
 }
 

@@ -17,7 +17,7 @@ afterEach(async()=>{await new Promise<void>(resolve=>server.close(()=>resolve())
 function post(path:string,body:unknown){return fetch(base+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});}
 it("uses the shared rename body at the HTTP boundary before the writer",async()=>{
   const bad=await post("/modify",{id:"board",name:12});expect(bad.status).toBe(400);
-  expect(await bad.json()).toMatchObject({code:"INVALID_REQUEST",details:{issues:[expect.objectContaining({path:["name"]})]}});expect(mocks.rename).not.toHaveBeenCalled();
+  expect(await bad.json()).toMatchObject({success:false,error:{code:"INVALID_REQUEST",fieldErrors:[expect.objectContaining({field:"name"})]}});expect(mocks.rename).not.toHaveBeenCalled();
   const good=await post("/modify",{id:"board",name:" New name "});expect(good.status).toBe(200);
   expect(mocks.rename).toHaveBeenCalledWith("reader","domain",{id:"board",name:"New name"});
 });
@@ -51,7 +51,7 @@ it("enforces the ontoplato-dashboard skill contract on POST /add-chart-file",asy
 
   const bad=await post("/add-chart-file",{source:{sessionId:"not-a-uuid",runId,artifactId},target:{dashboardId:"board",groupId:"g1"}});
   expect(bad.status).toBe(400);
-  expect(await bad.json()).toMatchObject({code:"INVALID_REQUEST"});
+  expect(await bad.json()).toMatchObject({success:false,error:{code:"INVALID_REQUEST"}});
   expect(mocks.addChartFile).not.toHaveBeenCalled();
 
   const existing=await post("/add-chart-file",{source:{sessionId,runId,artifactId},title:" Top 5 ",target:{dashboardId:"board",groupId:"g1"}});
@@ -66,7 +66,7 @@ it("enforces the ontoplato-dashboard skill contract on POST /add-chart-file",asy
 it("enforces the ontoplato-dashboard skill contract on POST /add-dataset",async()=>{
   const bad=await post("/add-dataset",{dashboardId:"board",groupId:"g1",sessionId:"bad",datasetArtifactId:"22222222-2222-4222-8222-222222222222"});
   expect(bad.status).toBe(400);
-  expect(await bad.json()).toMatchObject({code:"INVALID_REQUEST"});
+  expect(await bad.json()).toMatchObject({success:false,error:{code:"INVALID_REQUEST"}});
   expect(mocks.addDataset).not.toHaveBeenCalled();
 
   const extra=await post("/add-dataset",{dashboardId:"board",groupId:"g1",sessionId:"11111111-1111-4111-8111-111111111111",datasetArtifactId:"22222222-2222-4222-8222-222222222222",unexpected:true});

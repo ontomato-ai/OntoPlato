@@ -4,6 +4,8 @@ import { resolveLocale, tForLocale } from "../i18n/index";
 import { runWithLogContext } from "../logging/log-context";
 import { createLogger } from "../logging/logger";
 import { AuthFailedError } from "../utils/backend-client";
+import { getRequestId } from "../logging/log-context";
+import { sendProblem } from "../utils/http-error-response";
 import { getApiKeyFromRequest, getTokenFromRequest } from "../utils/request";
 import type { AuthenticatedRequest } from "../utils/request-identity";
 import { verifyCredentialIdentity } from "./credential-identity";
@@ -47,10 +49,10 @@ export async function verifyRequestIdentity(req: Request): Promise<Authenticatio
     if (error instanceof AuthFailedError) {
       return { ok: false, status: 401, code: "AUTH_INVALID", error: tForLocale(locale, "auth.error.invalid") };
     }
-    logger.error("DataRAG identity verification unreachable", {
-      path: req.path,
-      cause: error instanceof Error ? error.message : String(error),
-    });
+    logger.error(
+      `DataRAG identity verification unreachable path=${req.path}`,
+      error instanceof Error ? error : new Error(String(error)),
+    );
     return {
       ok: false,
       status: 502,
@@ -77,7 +79,12 @@ export async function verifyRequestIdentity(req: Request): Promise<Authenticatio
 export async function authenticate(req: Request, res: Response, next: NextFunction): Promise<void> {
   const result = await verifyRequestIdentity(req);
   if (!result.ok) {
-    res.status(result.status).json({ success: false, code: result.code, error: result.error });
+    const correlationId = getRequestId()?.trim() || undefined;
+    sendProblem(res, result.status, {
+      code: result.code,
+      message: result.error,
+      ...(correlationId ? { correlationId } : {}),
+    });
     return;
   }
 

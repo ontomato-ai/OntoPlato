@@ -3,11 +3,14 @@ package io.ontomato.dataengine.controller;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -142,7 +145,7 @@ class AdminControllerKnowledgeTest {
 	}
 
 	@Test
-	void preparesOnlySelectedApprovalsFromOneDomainSnapshotWithoutWriting() {
+	void panelApproveApprovesPendingEntriesInOneRequestAndRefusesInvalidStatesWithoutWriting() {
 		var pending = knowledgeService.getBussinessKnowledge("domain-a").get("k1");
 		var approved = new KnowledgeEntity();
 		approved.setKnowledgeID("approved");
@@ -153,52 +156,64 @@ class AdminControllerKnowledgeTest {
 		untagged.setKnowledgeID("untagged");
 		untagged.setKnowledgeTitle("Legacy rule");
 		untagged.setKnowledgeText("Legacy body");
+		var blankText = new KnowledgeEntity();
+		blankText.setKnowledgeID("blank");
+		blankText.setKnowledgeTitle("Blank body");
+		blankText.setKnowledgeText("   ");
+		blankText.setStatus(0);
 		when(knowledgeService.getBussinessKnowledge("domain-a")).thenReturn(Map.of(
-				"k1", pending, "approved", approved, "untagged", untagged));
-		when(submissions.submissions("domain-a")).thenReturn(Map.of("k1", JSONObject.of(
-				"session_id", "session", "run_id", "run", "quote", "Evidence")));
+				"k1", pending, "approved", approved, "untagged", untagged, "blank", blankText));
 
 		LocaleContextHolder.setLocale(Locale.ENGLISH);
 		try {
-			var reply = controller.preparePanelKnowledgeApproval(calls("k1", "outside", "approved", "untagged"));
-			var results = reply.getJSONArray("data");
-			var body = results.getJSONObject(0).getJSONObject("body");
-			assertEquals(List.of("Business"), body.getList("knowledgeTags", String.class));
-			assertEquals(1, body.getIntValue("status"));
-			assertEquals(JSONObject.of("sessionId", "session", "runId", "run", "quote", "Evidence"), body.getJSONObject("submission"));
-			assertEquals("Business knowledge outside is not in this domain", results.getJSONObject(1).getJSONObject("refusal").getString("message"));
-			assertEquals("This business knowledge entry is already approved.", results.getJSONObject(2).getJSONObject("refusal").getString("message"));
-			assertEquals(List.of(), results.getJSONObject(3).getJSONObject("body").getList("knowledgeTags", String.class));
+			var pendingReceipt = controller.approvePanelKnowledge("en", approveCall("k1")).getBody();
+			assertEquals(JSONObject.of("kind", "success", "data", JSONObject.of()), pendingReceipt);
+			verify(knowledgeService).editBussinessKnowledge("k1", "Refund rule", "Within 7 days", 1, List.of("Business"), user);
+
+			var untaggedReceipt = controller.approvePanelKnowledge("en", approveCall("untagged")).getBody();
+			assertEquals(JSONObject.of("kind", "success", "data", JSONObject.of()), untaggedReceipt);
+			verify(knowledgeService).editBussinessKnowledge("untagged", "Legacy rule", "Legacy body", 1, List.of(), user);
 			assertNull(untagged.getKnowledgeTags());
-			verify(submissions).submissions("domain-a");
-			verifyNothingSaved();
+
+			var outsideReceipt = controller.approvePanelKnowledge("en", approveCall("outside")).getBody();
+			assertEquals(JSONObject.of("kind", "refusal", "code", "KNOWLEDGE_APPROVE_REFUSED",
+					"message", "Business knowledge outside is not in this domain"), outsideReceipt);
+
+			var approvedReceipt = controller.approvePanelKnowledge("en", approveCall("approved")).getBody();
+			assertEquals(JSONObject.of("kind", "refusal", "code", "KNOWLEDGE_APPROVE_REFUSED",
+					"message", "This business knowledge entry is already approved."), approvedReceipt);
+
+			var blankReceipt = controller.approvePanelKnowledge("zh-CN", approveCall("blank")).getBody();
+			assertEquals(JSONObject.of("kind", "refusal", "code", "KNOWLEDGE_APPROVE_REFUSED",
+					"message", "zh-CN:Admin.knowledge.textRequired"), blankReceipt);
+
+			verify(knowledgeService, never()).editBussinessKnowledge(eq("outside"), any(), any(), anyInt(), any(), any());
+			verify(knowledgeService, never()).editBussinessKnowledge(eq("approved"), any(), any(), anyInt(), any(), any());
+			verify(knowledgeService, never()).editBussinessKnowledge(eq("blank"), any(), any(), anyInt(), any(), any());
 		} finally {
 			LocaleContextHolder.resetLocaleContext();
 		}
 	}
 
 	@Test
-	void approvalNormalizesLegacyTagsAndKeepsOtherFields() {
-		var entry = JSONObject.of("knowledgeID", "k1", "knowledgeTags", null, "status", 0, "ownerExtension",
-				JSONObject.of("source", "import"));
-		var approved = BusinessKnowledgePanelOperations.approvalValues(entry);
-		assertEquals(JSONObject.of("knowledgeID", "k1", "knowledgeTags", List.of(), "status", 1, "ownerExtension",
-				JSONObject.of("source", "import")), approved);
-		assertEquals(0, entry.getIntValue("status"));
-	}
-
-	@Test
-	void refusesApprovalPreparationWhenTheDomainSnapshotContainsMalformedTags() {
-		var pending = knowledgeService.getBussinessKnowledge("domain-a").get("k1");
+	void panelApproveRefusesMalformedTagsWithoutTouchingStorage() {
 		var entry = new KnowledgeEntity();
 		entry.setKnowledgeID("malformed");
 		entry.setKnowledgeTitle("Older entry");
 		entry.setKnowledgeText("Body");
 		entry.setKnowledgeTags(Arrays.asList("topic", null));
-		when(knowledgeService.getBussinessKnowledge("domain-a")).thenReturn(Map.of("k1", pending, "malformed", entry));
-		var failure = assertThrows(OwnerRefusal.class, () -> controller.preparePanelKnowledgeApproval(calls("k1")));
-		assertEquals("PANEL_READ_OWNER_RESPONSE_INVALID", failure.code());
+		when(knowledgeService.getBussinessKnowledge("domain-a")).thenReturn(Map.of("malformed", entry));
+
+		var receipt = controller.approvePanelKnowledge("en", approveCall("malformed")).getBody();
+		assertEquals("refusal", receipt.getString("kind"));
+		assertEquals("PANEL_READ_OWNER_RESPONSE_INVALID", receipt.getString("code"));
 		verifyNothingSaved();
+	}
+
+	private static BusinessKnowledgePanelOperations.ApproveCall approveCall(String id) {
+		return new BusinessKnowledgePanelOperations.ApproveCall(
+				new BusinessKnowledgePanelOperations.Target("object", BussinessKnowledgeForm.OBJECT_TYPE, id),
+				Map.of());
 	}
 
 	@Test
@@ -266,8 +281,55 @@ class AdminControllerKnowledgeTest {
 				new JSONObject().fluentPut("knowledgeID", "missing").fluentPut("knowledgeText", "Within 14 days"));
 
 		assertFalse(ret.getBooleanValue("success"));
+		assertEquals("KNOWLEDGE_UNAVAILABLE", ret.getString("code"));
 		assertEquals("Business knowledge not found in the current domain", ret.getString("message"));
 		verifyNothingSaved();
+	}
+
+	@Test
+	void deleteRefusesMissingEntryAsOwnerRefusal() {
+		doThrow(new OwnerRefusal("KNOWLEDGE_UNAVAILABLE", "Business knowledge not found in the current domain"))
+				.when(knowledgeService).delBussinessKnowledge("missing", user);
+
+		JSONObject ret = controller.delBussinessKnowledge("en", new JSONObject().fluentPut("knowledgeID", "missing"));
+
+		assertFalse(ret.getBooleanValue("success"));
+		assertEquals("KNOWLEDGE_UNAVAILABLE", ret.getString("code"));
+		assertEquals("Business knowledge not found in the current domain", ret.getString("message"));
+	}
+
+	@Test
+	void unexpectedRuntimeExceptionsAreNotSwallowedByKnowledgeWriteEndpoints() {
+		var storageFailure = new IllegalStateException("Storage unavailable");
+		when(knowledgeService.addBussinessKnowledge(any(), any(), any(), anyInt(), any(), any())).thenThrow(storageFailure);
+		doThrow(storageFailure).when(knowledgeService).editBussinessKnowledge(any(), any(), any(), anyInt(), any(), any());
+		doThrow(storageFailure).when(knowledgeService).delBussinessKnowledge(any(), any());
+
+		assertSame(storageFailure, assertThrows(IllegalStateException.class,
+				() -> controller.addBussinessKnowledge("en", payload("", "Within 7 days"))));
+		assertSame(storageFailure, assertThrows(IllegalStateException.class,
+				() -> controller.editBussinessKnowledge("en", payload("k1", "Within 14 days"))));
+		assertSame(storageFailure, assertThrows(IllegalStateException.class,
+				() -> controller.delBussinessKnowledge("en", new JSONObject().fluentPut("knowledgeID", "k1"))));
+
+		var draftSave = new BusinessKnowledgePanelOperations.SaveCall(
+				new BusinessKnowledgePanelOperations.Target("draft", null, null),
+				new BusinessKnowledgePanelOperations.Submission(
+						Map.of("knowledgeTitle", "Refund rule", "knowledgeText", "Within 7 days", "status", 1, "knowledgeTags", List.of()),
+						null));
+		assertSame(storageFailure, assertThrows(IllegalStateException.class,
+				() -> controller.savePanelKnowledge("en", draftSave)));
+
+		var editSave = new BusinessKnowledgePanelOperations.SaveCall(
+				new BusinessKnowledgePanelOperations.Target("object", BussinessKnowledgeForm.OBJECT_TYPE, "k1"),
+				new BusinessKnowledgePanelOperations.Submission(
+						Map.of("knowledgeText", "Within 14 days"),
+						List.of("/knowledgeText")));
+		assertSame(storageFailure, assertThrows(IllegalStateException.class,
+				() -> controller.savePanelKnowledge("en", editSave)));
+
+		assertSame(storageFailure, assertThrows(IllegalStateException.class,
+				() -> controller.approvePanelKnowledge("en", approveCall("k1"))));
 	}
 
 	@Test
@@ -301,7 +363,8 @@ class AdminControllerKnowledgeTest {
 						Map.of("knowledgeTitle", overlong, "knowledgeText", "Within 7 days", "status", 1, "knowledgeTags", List.of()),
 						List.of("/knowledgeTitle", "/knowledgeText", "/status", "/knowledgeTags")));
 		JSONObject panelRet = controller.savePanelKnowledge("zh-CN", panelCall).getBody();
-		assertFalse(panelRet.getBooleanValue("success"));
+		assertFalse(panelRet.containsKey("success"));
+		assertEquals("refusal", panelRet.getString("kind"));
 		assertEquals("KNOWLEDGE_TITLE_TOO_LONG", panelRet.getString("code"));
 		var panelErrors = JSONObject.parseObject(panelRet.toJSONString()).getJSONArray("errors");
 		assertEquals("/knowledgeTitle", panelErrors.getJSONObject(0).getString("field"));

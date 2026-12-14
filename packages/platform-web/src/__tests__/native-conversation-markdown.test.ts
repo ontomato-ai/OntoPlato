@@ -16,8 +16,7 @@ import { platformRoutes } from "@ontomato/platform-shell/routes";
 import { BusinessWorkbench } from "@ontomato/platform-web/features/workbench";
 import { workbenchI18n } from "@ontomato/platform-core/i18n";
 import { installPlatform, nothingAt } from "./panel-frame";
-import { workbenchApplications } from "../../../workbench-server/src/services/applications/builtins";
-import { ontologyServiceAccessKey, openOntologyServiceAccess } from "../ontology-service";
+import { builtinApplications } from "./fixtures";
 import { resetApplicationCatalog } from "../catalog";
 import { workbenchPages } from "../workbench-routes";
 
@@ -50,7 +49,7 @@ function content(name: "agents-conversation" | "agents-picker") {
 }
 
 async function nativeReply(markdown: string, failFirstArtifactRead = false) {
-  const use = workbenchApplications.find(app => app.id === "agents")?.declaration.panelUses?.find(entry => entry.id === "agents");
+  const use = builtinApplications().find(app => app.id === "agents")?.declaration.panelUses?.find(entry => entry.id === "agents");
   if (!use || !isApplicationPanelUse(use)) throw new Error("Missing the agents/agents registered entry");
   const chat = content("agents-conversation");
   const picker = content("agents-picker");
@@ -134,7 +133,6 @@ async function nativeReply(markdown: string, failFirstArtifactRead = false) {
   }) }), { attachTo: document.body, global: {
     plugins: [router, workbenchI18n(), ElementPlus],
     provide: {
-      [ontologyServiceAccessKey as symbol]: openOntologyServiceAccess,
       [platformPageAccessKey as symbol]: () => true,
       [pilotPageKey as symbol]: () => (address: string) => address.split("?")[0] === platformRoutes.dashboards.path
         ? { id: "panel-application", instance: platformRoutes.dashboards.path, component: { render: () => h("div", "Paired dashboard") }, props: {} } : null,

@@ -1,0 +1,63 @@
+{
+  "id": "schedules",
+  "kind": "native",
+  "rail": "top",
+  "category": "business",
+  "sort": 30,
+  "entry": {
+    "entryKey": "schedules",
+    "path": "/schedules",
+    "renderer": "schedules",
+    "home": "/schedules"
+  },
+  "scheduleAdapter": null,
+  "allowStandalone": false,
+  "framePanelId": "builtin-product-platform-frame",
+  "declaration": {
+    "names": {
+      "en": "Task triggers",
+      "zh-CN": "任务触发",
+      "zh-TW": "任務觸發",
+      "ja": "タスクトリガー",
+      "de": "Aufgabenauslöser",
+      "fr": "Déclencheurs de tâches",
+      "it": "Trigger delle attività",
+      "ar": "مشغّلات المهام"
+    },
+    "descriptions": {
+      "en": "Run analyses and reports on a recurring schedule",
+      "zh-CN": "按周期自动运行分析与报告",
+      "ja": "アクション・ワークフロー・エージェント・品質診断・ナレッジガバナンスを定期実行",
+      "ar": "جدولة تشغيل الإجراءات وسير العمل والوكلاء وتشخيص الجودة وحوكمة المعرفة",
+      "zh-TW": "依週期自動觸發動作、流程、智能體、品質診斷與知識治理",
+      "fr": "Déclencher périodiquement actions, workflows, agents, diagnostics qualité et gouvernance des connaissances",
+      "de": "Aktionen, Workflows, Agenten, Qualitätsdiagnosen und Wissensgovernance zeitgesteuert auslösen",
+      "it": "Attiva periodicamente azioni, workflow, agenti, diagnostica qualità e governance della conoscenza"
+    },
+    "icon": "schedule",
+    "groups": [],
+    "panelUses": [
+      {
+        "id": "schedules-tasks",
+        "pageKey": "schedules",
+        "panelId": "builtin-product-scheduled-tasks",
+        "path": "/schedules",
+        "icon": "schedule",
+        "names": {
+          "en": "Task triggers",
+          "zh-CN": "任务触发",
+          "zh-TW": "任務觸發",
+          "ja": "タスクトリガー",
+          "de": "Aufgabenauslöser",
+          "fr": "Déclencheurs de tâches",
+          "it": "Trigger delle attività",
+          "ar": "مشغّلات المهام"
+        },
+        "descriptions": {
+          "en": "Schedule application tasks and review their execution history",
+          "zh-CN": "配置各应用的定时任务，查看执行记录与结果"
+        }
+      }
+    ]
+  }
+}

@@ -106,7 +106,7 @@ export function createStreamableMcpRouter(
         });
       } catch (error) {
         stopHeartbeat();
-        logger.error("MCP request failed", error);
+        logger.error("MCP request failed", error instanceof Error ? error : new Error(String(error)));
         await transport.close().catch(() => undefined);
         await server.close().catch(() => undefined);
         if (!res.headersSent) {

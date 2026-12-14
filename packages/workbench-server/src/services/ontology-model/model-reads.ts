@@ -36,7 +36,7 @@ import { BackendResponseError, backendGet, backendPost, buildBackendHeaders } fr
 import { HttpError } from "../../utils/errors";
 
 import type { ProductOwner } from "../product-governance/service-authentication";
-import { operationTextFor } from "../product-panels/owner-operation";
+import { catalogTextFor } from "../product-panels/owner-operation";
 import { ownerOperationCatalog } from "../product-panels/owner-operation-catalog";
 import {
   attributeViewSchema,
@@ -63,7 +63,7 @@ export interface OntologyModelFormParams {
 export type OntologyModelAction =
   typeof DELETE_OBJECT_TYPE | typeof DELETE_ATTRIBUTE | typeof DELETE_RELATIONSHIP | typeof SET_PRIMARY_KEY;
 
-const operationText = operationTextFor(ownerOperationCatalog.locales);
+const operationText = catalogTextFor(ownerOperationCatalog.locales);
 
 export interface OntologyModelReadAdapter {
   list(typeId: string, params?: OntologyModelListParams): Promise<PanelRecord[]>;

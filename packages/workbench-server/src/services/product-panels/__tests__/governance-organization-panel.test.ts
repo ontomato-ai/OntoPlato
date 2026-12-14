@@ -114,6 +114,12 @@ describe("governance-organization built-in panel contract & packaging", () => {
     ]);
     expect(desc.manifest.members.positionsList.config.rowActions.items.map((item: { id?: string; operation?: string }) =>
       item.id ?? item.operation)).toEqual(["editPosition", "setPermissions", "deletePosition"]);
+    expect(desc.manifest.members.positionsList.config.rowActions.items[0].availabilityOperation).toBe("editPositionForm.save");
+    expect(desc.manifest.members.positionsList.config.rowActions.items[1].availabilityOperation).toBe("grantForm.save");
+    expect(desc.manifest.members.grantsList.config.rowActions.items[0].availabilityOperation).toBe("grantForm.save");
+    expect(desc.manifest.members.grantAccess).toBeUndefined();
+    expect(desc.manifest.state.selectedOrgGrant).toBeUndefined();
+    expect(html).not.toContain("localRowActionAvailability");
     expect(desc.manifest.members.inheritedGrantsList).toBeUndefined();
     expect(desc.manifest.members.unitsList.component).toBe("ObjectTree");
     expect(desc.manifest.members.unitsList.config.parentField).toBe("parentId");

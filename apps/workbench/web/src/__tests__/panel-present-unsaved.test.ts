@@ -18,7 +18,7 @@ import { installCatalogueEntryGuard } from "../../../../../packages/platform-web
 import { resolveApplicationEntry } from "@ontomato/panel-runtime";
 import { pilotPageResolver } from "../../../../../packages/platform-web/src/pilot-pages";
 import { workbenchPages } from "../../../../../packages/platform-web/src/workbench-routes";
-import { workbenchApplications } from "../../../../../packages/workbench-server/src/services/applications/builtins";
+import { builtinApplications } from "../../../../../packages/platform-web/src/__tests__/fixtures";
 import { APPLICATION_ENTRY_PATH, installPlatform, leaveFrame, liveFormScenario, panelUse, type Sent } from "./panel-frame";
 import { presentationReceiptSchema, type PresentationFrame, type PresentationReceipt } from "@ontomato/contracts/agent-presentation";
 
@@ -47,7 +47,7 @@ vi.mock("@ontomato/foundation-ui/code", () => ({
     }),
   }),
 }));
-const declaredChatUse = workbenchApplications.find(app => app.id === "agents")?.declaration.panelUses?.find(entry => entry.id === "agents");
+const declaredChatUse = builtinApplications().find(app => app.id === "agents")?.declaration.panelUses?.find(entry => entry.id === "agents");
 if (!declaredChatUse || !isApplicationPanelUse(declaredChatUse)) throw new Error("The native chat route must have its registered use");
 const chatUse = declaredChatUse;
 

@@ -17,7 +17,8 @@ catalog → detail pattern. The template binds the platform type `platform:Agent
   edits, returns to the in-platform previous page (or `CATALOG_PATH` on a direct open), and the catalog keeps its state
   and refreshes its list. A missing or forbidden record is shown in place. The form mounts only when the record is ready.
 
-Both entries have `names`. The detail entry sets `inMenu: false` and `detailOf: "template-two-entry-catalog-use"`, so its access follows the catalog entry and the first publish's `initialOpenEntryIds` lists only the catalog entry; entry and admission rules are in [Application source](../../../GUIDE.md#application-source).
+Both entries have `names`. Because the detail entry sets `inMenu: false`, list it in the first publish's
+`initialOpenEntryIds` too; entry and admission rules are in [Application source](../../../GUIDE.md#application-source).
 
 Closing the dialog, Back and Escape all confirm a dirty form first. Unmount closed or unavailable forms and actions with
 `v-if`. Use `v-show` only to keep something mounted while it is merely hidden (as in step 3 below).

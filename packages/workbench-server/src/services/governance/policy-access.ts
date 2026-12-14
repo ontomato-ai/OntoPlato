@@ -3,7 +3,7 @@ import type { PoolClient } from "pg";
 import type { RuntimeJsonObject, RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { entryDependencySchema, entryRootsSchema, initialEntryCandidatesSchema, type InitialEntryRoot } from "@ontomato/contracts/entry-dependencies";
 import { panelRecordSchema, type PanelRecord, type PanelRecordFieldValue } from "@ontomato/contracts/panel-projection";
-import { isBuiltinProductId, isDomainComponentId } from "@ontomato/contracts/product-record-id";
+import { isDomainComponentId } from "@ontomato/contracts/product-record-id";
 import { config } from "../../config/application";
 import { getPostgresPool } from "../../infrastructure/postgres";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
@@ -158,23 +158,18 @@ type EntryRootLike = {
   panelIds: string[];
   agentIds: string[];
   boundPanelRoot?: { panelId: string; alsoUnbound: boolean } | null;
-  detailBoundRoots?: Array<{ entryId: string; panelId: string; alsoUnbound: boolean }> | null;
 };
 
 async function entryDependencyItems(
   domainId: string, entries: EntryRootLike[], entryPanels: Map<string, Set<string>>,
   client: Pick<PoolClient, "query"> = getPostgresPool(),
 ) {
-  const boundRootsFor = (entry: EntryRootLike) => [
-    ...(entry.boundPanelRoot ? [{ entryId: entry.entryId, ...entry.boundPanelRoot }] : []),
-    ...(entry.detailBoundRoots ?? []),
-  ];
-  const boundEntryIds = [...new Set(entries.flatMap(entry => boundRootsFor(entry).map(root => root.entryId)))];
+  const boundEntryIds = entries.filter(entry => entry.boundPanelRoot).map(entry => entry.entryId);
   const unboundPanelIdsByEntry = new Map<string, Set<string>>();
   for (const entry of entries) {
     const panels = new Set(entryPanels.get(entry.entryId) ?? entry.panelIds);
-    for (const root of boundRootsFor(entry)) {
-      if (!root.alsoUnbound) panels.delete(root.panelId);
+    if (entry.boundPanelRoot && !entry.boundPanelRoot.alsoUnbound) {
+      panels.delete(entry.boundPanelRoot.panelId);
     }
     unboundPanelIdsByEntry.set(entry.entryId, panels);
   }
@@ -205,9 +200,9 @@ async function entryDependencyItems(
     entryObjects.set(entry.entryId, new Map());
     entryWorkflowIds.set(entry.entryId, new Set());
     for (const id of entry.agentIds) add({ kind: "AGENT", id, verb: "USE" }, [entry.entryId]);
-    for (const root of boundRootsFor(entry)) {
-      add({ kind: "PANEL", id: root.panelId, verb: "USE" }, [entry.entryId]);
-      const bound = boundDependencies.get(root.entryId);
+    if (entry.boundPanelRoot) {
+      add({ kind: "PANEL", id: entry.boundPanelRoot.panelId, verb: "USE" }, [entry.entryId]);
+      const bound = boundDependencies.get(entry.entryId);
       for (const dep of bound?.dependencies ?? []) recordDependency(dep, [entry.entryId]);
     }
   }
@@ -226,11 +221,10 @@ async function loadEntryContext(viewer: AssistantCredentials, domainId: string, 
 }
 
 async function entryContext(domainId: string, roots: EntryRootsResult, entryIds: string[]) {
-  const client = getPostgresPool();
   const includeAll = entryIds.length === 0;
   const selected = new Set(entryIds);
   const detailIds = new Set(entryIds.filter(id => id.startsWith(objectDetailPrefix)));
-  const details = includeAll || detailIds.size ? await listObjectDetailPanelMappings(domainId, client) : [];
+  const details = includeAll || detailIds.size ? await listObjectDetailPanelMappings(domainId) : [];
   const detailPanels = new Map(details
     .map(({ className, panelId }) => [objectDetailPrefix + className, panelId] as const)
     .filter(([entryId]) => includeAll || detailIds.has(entryId)));
@@ -300,17 +294,8 @@ function fixedProduct({ kind, id }: ItemKey, { fixedProductIds }: WorkbenchObjec
   return (kind === "PANEL" || kind === "PROJECTION") && fixedProductIds[kind].has(id);
 }
 
-function isBuiltinProduct({ kind, id }: ItemKey) {
-  return (kind === "PANEL" || kind === "PROJECTION") && isBuiltinProductId(id);
-}
-
-function isRetiredBuiltinProduct(item: ItemKey, objects: WorkbenchObjects) {
-  return isBuiltinProduct(item) && !fixedProduct(item, objects);
-}
-
 function fixedByDistribution(item: ItemKey, objects: WorkbenchObjects) {
   return fixedProduct(item, objects)
-    || isBuiltinProduct(item)
     || (item.kind === "COMPONENT" && !isDomainComponentId(item.id))
     || (item.kind === "AGENT" && (item.id.startsWith("preset:") || objects.presetAgentIds.has(item.id)));
 }
@@ -399,7 +384,6 @@ function computePolicyEntryAccess(
       if (!allItems.has(key)) allItems.set(key, { kind: "ACTION", id: step.actionId, verb: "EXECUTE" });
     }
     const entryObjects: PolicyEntryAccessObject[] = [...allItems]
-      .filter(([, item]) => !isRetiredBuiltinProduct(item, objects))
       .map(([key, item]) => {
       const existing = matchingExistingGrants(existingGrants, item);
       const alreadyGranted = existing.length > 0;
@@ -454,19 +438,15 @@ function computePolicyEntryAccess(
 
 export async function readInitialEntryCandidates(domainId: string, entries: InitialEntryRoot[], locale?: string, client?: PoolClient) {
   const { entryObjects } = await entryDependencyItems(
-    domainId, entries.map(({ entryId, roots }) => ({
-      entryId, panelIds: roots.panelIds, agentIds: roots.agentIds,
-      boundPanelRoot: roots.boundPanelRoot, detailBoundRoots: roots.detailBoundRoots,
-    })),
+    domainId, entries.map(({ entryId, roots }) => ({ entryId, panelIds: roots.panelIds, agentIds: roots.agentIds, boundPanelRoot: roots.boundPanelRoot })),
     new Map(entries.map(({ entryId, roots }) => [entryId, new Set(roots.panelIds)])),
     client,
   );
-  const objects = await readPolicyWorkbenchObjects(domainId, locale, true, client);
+  const objects = await readPolicyWorkbenchObjects(domainId, locale, true);
   const label = labelFor(objects.catalog);
   return initialEntryCandidatesSchema.parse([...entryObjects].map(([entryId, candidates]) => ({
     entryId,
     objects: [...candidates.values()]
-      .filter(item => !isRetiredBuiltinProduct(item, objects))
       .map(item => ({
         ...item,
         fixed: fixedByDistribution(item, objects),

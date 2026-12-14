@@ -316,7 +316,7 @@ export async function migratePresentationContract(
       for (const section of payload.sections) section.markdown = `${reason}\n\n${section.markdown}`;
       payload.activities = [];
       terminalSkips.push(row.id);
-      logger.warn(reason, { taskId: row.id });
+      logger.warn(`${reason} taskId=${row.id}`);
     }
     const requestSeq = row.analysis_payload?.requestSeq;
     await client.query(

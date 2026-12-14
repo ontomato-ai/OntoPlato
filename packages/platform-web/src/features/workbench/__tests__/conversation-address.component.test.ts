@@ -7,7 +7,6 @@ import { AgentShell } from "@ontomato/agent-shell-ui";
 import { pilotPageKey, platformPageAccessKey } from "@ontomato/platform-shell";
 import { workbenchI18n } from "@ontomato/platform-core/i18n";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
-import { ontologyServiceAccessKey, openOntologyServiceAccess } from "../../../ontology-service";
 import BusinessWorkbench from "../components/BusinessWorkbench.vue";
 import { displayOf } from "./shell";
 
@@ -88,7 +87,6 @@ async function openFeedbackPage() {
         withConversation: true, scrollsItself: true, address: pagePath }],
     },
     global: { plugins: [workbenchI18n(), ElementPlus, router], provide: {
-      [ontologyServiceAccessKey as symbol]: openOntologyServiceAccess,
       [platformPageAccessKey as symbol]: () => true,
       // The assembly's pages beside this conversation: the feedback page, by its own navigation; never the conversation.
       [pilotPageKey as symbol]: (setPage: (address: string) => void) => (address: string) => address.split("?")[0] === pagePath

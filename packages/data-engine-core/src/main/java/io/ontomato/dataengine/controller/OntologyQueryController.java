@@ -27,7 +27,11 @@ public class OntologyQueryController {
 
   @ExceptionHandler(SandboxException.class)
   public ResponseEntity<JSONObject> sandboxFailure(SandboxException failure) {
-    return ResponseEntity.status(failure.getStatusCode()).body(JSONObject.of("code",failure.getCode(),"message",failure.getReason()));
+    JSONObject body = JSONObject.of("code", failure.getCode(), "message", failure.getReason());
+    if (!failure.missingClasses().isEmpty()) {
+      body.put("missingClasses", failure.missingClasses());
+    }
+    return ResponseEntity.status(failure.getStatusCode()).body(body);
   }
   private final QueryAccessService authorization;
   private final OntologyQueryService ontology;

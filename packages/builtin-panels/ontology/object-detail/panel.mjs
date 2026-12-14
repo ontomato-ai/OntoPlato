@@ -12,7 +12,7 @@ const OBJECT_TYPE = "platform:ObjectType";
 
 await mountPanel({
   setup() {
-    const { instance, t, navigate, navigateBack, notify } = usePanelContext();
+    const { instance, t, navigate, navigateBack } = usePanelContext();
     const rootRef = ref(null);
     const narrow = usePanelNarrow(rootRef);
     const dialogWidth = computed(() => (narrow.value ? "94%" : "560px"));
@@ -92,7 +92,6 @@ await mountPanel({
 
     function onDetailPanelSaved() {
       configureDialog.value = false;
-      notify({ kind: "success", text: t("od.savedNotice") });
     }
 
     function onDetailPanelCleared(outcome) {

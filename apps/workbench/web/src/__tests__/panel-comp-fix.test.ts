@@ -565,7 +565,7 @@ describe("official component generality fixes (Items 1-4)", () => {
       initial: { selected: { className: APPLICATION, primaryKey: "app-1" } },
       answer(request) {
         if (request.operations) {
-          return { status: "error", message: "Availability read failed" };
+          return { status: "error", error: { code: "PANEL_READ_FAILED", message: "Availability read failed" } };
         }
         return ready({
           primaryKey: "app-1",

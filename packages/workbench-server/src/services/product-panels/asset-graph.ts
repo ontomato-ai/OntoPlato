@@ -7,25 +7,10 @@ import { tForLocale } from "../../i18n";
 
 type GraphNode = ProductGraph["nodes"][number];
 type GraphEdge = ProductGraph["edges"][number];
-type PanelSource = Pick<ProductPanel, "id" | "name" | "revision" | "template"> & {
+type PanelMemberSource = Pick<ProductPanel, "id"> & {
   manifest: Pick<ProductPanel["manifest"], "members">;
 };
-type ProjectionSource = Pick<ProductProjection, "id" | "name" | "revision"> & { readonly shared?: boolean } & Parameters<typeof projectionReadReferences>[0];
-
-export interface AssetGraphSources {
-  panels: readonly PanelSource[];
-  projections: readonly ProjectionSource[];
-  applications: readonly {
-    id: string;
-    name: string;
-    framePanelId?: string;
-    panelIds: readonly string[];
-    defaultAgentIds: readonly string[];
-  }[];
-  agents: readonly { id: string; name: string }[];
-  objectDetailMappings: readonly { className: string; panelId: string }[];
-  objectTypeLabel: (className: string) => string;
-}
+type ProjectionReferenceSource = Pick<ProductProjection, "id"> & Parameters<typeof projectionReadReferences>[0];
 
 export function createAssetGraph() {
   const nodes = new Map<string, GraphNode>();
@@ -73,7 +58,7 @@ export function objectTypeGraphNode(className: string, name: string): GraphNode 
   return { id: `object-type:${className}`, name, kind: "object-type", category: "ontology" };
 }
 
-export function panelGraphMembers(panel: Pick<PanelSource, "id" | "manifest">) {
+export function panelGraphMembers(panel: PanelMemberSource) {
   const members: { kind: "panel" | "projection"; id: string }[] = [];
   for (const { target } of Object.values(panel.manifest.members)) {
     if ("projectionId" in target) {
@@ -93,7 +78,7 @@ export function panelGraphMembers(panel: Pick<PanelSource, "id" | "manifest">) {
 }
 
 export function addProjectionGraphReferences(
-  graph: ReturnType<typeof createAssetGraph>, projection: ProjectionSource, objectTypeLabel: AssetGraphSources["objectTypeLabel"],
+  graph: ReturnType<typeof createAssetGraph>, projection: ProjectionReferenceSource, objectTypeLabel: (className: string) => string,
   source = `asset:${projection.id}`,
 ) {
   for (const ref of projectionReadReferences(projection)) {
@@ -174,58 +159,7 @@ function keepBusinessFacing(graph: ProductGraph): ProductGraph {
   };
 }
 
-export function buildProductAssetGraph(sources: AssetGraphSources): ProductGraph {
-  const graph = createAssetGraph();
-  const panelIds = new Set(sources.panels.map(panel => panel.id));
-  const projectionById = new Map(sources.projections.map(projection => [projection.id, projection]));
-  const memberProjections = new Map<string, Set<string>>();
-  for (const panel of sources.panels) {
-    const ids = new Set(panelGraphMembers(panel).filter(member => member.kind === "projection").map(member => member.id));
-    if (ids.size) memberProjections.set(panel.id, ids);
-  }
-  // A member projection is part of its panel, not an asset of its own; only a shared one stands on its own here too.
-  const drawnProjections = sources.projections.filter(projection =>
-    ![...memberProjections.values()].some(ids => ids.has(projection.id)) || projection.shared === true);
-  const drawnProjectionIds = new Set(drawnProjections.map(projection => projection.id));
-
-  for (const app of sources.applications) graph.addNode(assetGraphNode("application", app));
-  for (const panel of sources.panels) graph.addNode(assetGraphNode("panel", panel));
-  for (const projection of drawnProjections) graph.addNode(assetGraphNode("projection", projection));
-  for (const agent of sources.agents) {
-    graph.addNode({ id: `agent:${agent.id}`, name: agent.name, kind: "AgentDefinition", category: "ontology" });
-  }
-
-  for (const app of sources.applications) {
-    const source = `asset:${app.id}`;
-    const panels = app.framePanelId === undefined ? app.panelIds : [app.framePanelId, ...app.panelIds];
-    for (const id of panels) {
-      if (panelIds.has(id)) graph.addEdge(source, `asset:${id}`, "navigates");
-    }
-    for (const id of app.defaultAgentIds) graph.addEdge(source, `agent:${id}`, "identity");
-  }
-  for (const panel of sources.panels) {
-    for (const { kind, id } of panelGraphMembers(panel)) {
-      if ((kind === "panel" ? panelIds : drawnProjectionIds).has(id)) {
-        graph.addEdge(`asset:${panel.id}`, `asset:${id}`, "contains");
-      }
-    }
-    // The panel reaches the ontology through its own member projections.
-    for (const id of memberProjections.get(panel.id) ?? []) {
-      const projection = projectionById.get(id);
-      if (projection) addProjectionGraphReferences(graph, projection, sources.objectTypeLabel, `asset:${panel.id}`);
-    }
-  }
-  for (const { className, panelId } of sources.objectDetailMappings) {
-    if (!panelIds.has(panelId)) continue;
-    const node = objectTypeGraphNode(className, sources.objectTypeLabel(className));
-    graph.addNode(node);
-    graph.addEdge(`asset:${panelId}`, node.id, "renders", "ontology");
-  }
-  for (const projection of drawnProjections) addProjectionGraphReferences(graph, projection, sources.objectTypeLabel);
-  return keepBusinessFacing(graph.build());
-}
-
-export interface StorageAssetGraphSources {
+export interface AssetGraphSources {
   panels: readonly {
     id: string;
     name: string;
@@ -257,7 +191,7 @@ export interface StorageAssetGraphSources {
 function addProjectionStorageReferences(
   graph: ReturnType<typeof createAssetGraph>,
   references: readonly ProductReferenceEdge[],
-  sources: Pick<StorageAssetGraphSources, "objectTypeLabel" | "actionLabel" | "metricLabel">,
+  sources: Pick<AssetGraphSources, "objectTypeLabel" | "actionLabel" | "metricLabel">,
   source: string,
 ) {
   for (const edge of references) {
@@ -287,7 +221,7 @@ function addProjectionStorageReferences(
   }
 }
 
-export function buildProductAssetGraphFromStorage(sources: StorageAssetGraphSources): ProductGraph {
+export function buildProductAssetGraph(sources: AssetGraphSources): ProductGraph {
   const graph = createAssetGraph();
   const panelIds = new Set(sources.panels.map(panel => panel.id));
   const projectionById = new Map(sources.projections.map(projection => [projection.id, projection]));

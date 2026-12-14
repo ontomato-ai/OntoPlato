@@ -1,6 +1,6 @@
 import type { AgentRef } from "@ontomato/contracts/agent-channel";
 import { platformSkillRef, type RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
-import { skillRegistryManager } from "../../core/skills/registry/manager";
+import { skillRegistryManager } from "../skills/registry-manager";
 
 export const APP_BUILDER_KIND = "app-builder";
 export function isAppBuilderKind(kind: string) { return kind === APP_BUILDER_KIND; }

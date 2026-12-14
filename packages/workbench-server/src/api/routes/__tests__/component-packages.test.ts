@@ -67,7 +67,8 @@ it.each([
   const response = await post(upload(files, "install", "zip"));
   expect(response.status).toBe(400);
   expect(await response.json()).toMatchObject({
-    error: `${file}: release file '${resource}' is missing`,
+    success: false,
+    error: { message: `${file}: release file '${resource}' is missing` },
   });
   expect((await fetch(base + cataloguePath)).status).toBe(404);
 });
@@ -85,7 +86,7 @@ it("keeps the current release after a referenced upgrade conflict and serves onl
   const candidate = { ...release(), "dist/mark.svg": "<svg id=\"next\"/>" };
   const refused = await post(upload(candidate, "install", "directory"));
   expect(refused.status).toBe(409);
-  expect(await refused.json()).toMatchObject({ code: "COMPONENT_PACKAGE_INCOMPATIBLE", details: { package: name, scope: "deployment", changes } });
+  expect(await refused.json()).toMatchObject({ success: false, error: { code: "COMPONENT_PACKAGE_INCOMPATIBLE" }, details: { package: name, scope: "deployment", changes } });
   expect(await (await fetch(base + cataloguePath)).json()).toEqual(previous);
 
   const next = await post(upload(candidate, "install", "directory"));

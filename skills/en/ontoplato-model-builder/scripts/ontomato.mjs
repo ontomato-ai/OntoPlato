@@ -531,6 +531,18 @@ function die(message) {
   console.error(message);
   process.exit(1);
 }
+function isPlatformHostedSession(env = process.env) {
+  return env.ONTOMATO_SKILL_SCENARIO === "platform" || Boolean(env.ONTOMATO_EXECUTION_CALLBACK);
+}
+function assertDirectDbAllowed(cmd) {
+  if (isPlatformHostedSession()) {
+    die(
+      `${cmd} is unavailable in a platform-hosted session: platform-hosted sessions cannot connect directly to the business database.
+Output schema proposals (ontomato.mjs propose-schema @proposal.json) and SQL scripts here, then hand them to a human to execute on the database side.
+Do not ask the user for database passwords or connection strings, and do not suggest port forwarding or tunnels.`
+    );
+  }
+}
 function readInput(arg) {
   if (arg.startsWith("@")) return fs4.readFileSync(arg.slice(1), "utf8");
   return arg;
@@ -781,21 +793,23 @@ function usage() {
 async function main() {
   const argv = process.argv.slice(2);
   const cmd = argv[0];
-  if (cmd === "agent" && (isPlatformCallbackMode("agent") || process.env.ONTOMATO_SKILL_SCENARIO === "platform")) {
+  if (cmd === "agent" && (isPlatformCallbackMode("agent") || isPlatformHostedSession())) {
     await agentChannelCommand({}, argv.slice(1), {});
     return;
   }
-  if (cmd === "db-sql" || cmd === "propose-schema" || cmd === "db-import") {
+  if (cmd === "db-sql" || cmd === "db-import") {
+    assertDirectDbAllowed(cmd);
     const cfg = loadApplicationYml({ cwd: process.cwd(), skillDir: SKILL_DIR });
     if (cmd === "db-sql") {
       dbSql(cfg, argv.slice(1));
       return;
     }
-    if (cmd === "propose-schema") {
-      proposeSchema(cfg, argv.slice(1));
-      return;
-    }
     await dbImport(cfg, argv.slice(1));
+    return;
+  }
+  if (cmd === "propose-schema") {
+    const cfg = loadApplicationYml({ cwd: process.cwd(), skillDir: SKILL_DIR });
+    proposeSchema(cfg, argv.slice(1));
     return;
   }
   const httpCommands = /* @__PURE__ */ new Set([

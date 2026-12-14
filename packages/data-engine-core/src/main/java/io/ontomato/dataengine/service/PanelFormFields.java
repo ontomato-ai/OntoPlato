@@ -4,12 +4,25 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter.Feature;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The JSON of one field in a PanelFormDescription, as contracts/panel-projection.ts describes it: what the panel
  * renders, which value schema its consumers read, and whether the owner lets the caller edit it.
  */
 public final class PanelFormFields {
+  private static final String VALUE_TOO_LONG_KEY = "PanelForm.error.valueTooLong";
+  private static final String VALUE_TOO_LONG_FALLBACK = "Must be at most {max} characters.";
+  private static final List<String> SUPPORTED_LANG_PACKS =
+      List.of("en", "zh-CN", "zh-TW", "ja", "de", "fr", "it", "ar");
+  private static final Map<String, String> VALUE_TOO_LONG_CACHE = new ConcurrentHashMap<>();
+
   private PanelFormFields() {}
 
   public static JSONObject text(boolean multiline) {
@@ -38,6 +51,10 @@ public final class PanelFormFields {
 
   public static JSONObject select(JSONArray options) {
     return JSONObject.of("kind", "select", "options", options);
+  }
+
+  public static JSONObject reference(String objectType, boolean multiple) {
+    return JSONObject.of("kind", "reference", "objectType", objectType, "multiple", multiple);
   }
 
   public static JSONObject switchControl() {
@@ -123,6 +140,12 @@ public final class PanelFormFields {
       String readOnlyReason,
       String help,
       boolean refreshOnChange) {
+    if (control != null && "text".equals(control.getString("kind")) && !control.containsKey("maxLength")) {
+      Integer schemaMax = extractSchemaMaxLength(valueSchema);
+      if (schemaMax != null && schemaMax > 0) {
+        control.put("maxLength", schemaMax);
+      }
+    }
     JSONObject field =
         JSONObject.of(
             "path", path,
@@ -137,6 +160,41 @@ public final class PanelFormFields {
     return field;
   }
 
+  /**
+   * Builds a text field whose control and valueSchema are generated together from a single {@code maxLength}
+   * declaration.
+   */
+  public static JSONObject textField(
+      String path,
+      String label,
+      boolean multiline,
+      String placeholder,
+      Integer maxLength,
+      boolean required,
+      boolean readOnly,
+      String readOnlyReason,
+      String help,
+      boolean refreshOnChange) {
+    JSONObject control = text(multiline, placeholder, maxLength);
+    JSONObject valueSchema =
+        (maxLength != null && maxLength > 0) ? stringSchema(maxLength) : schema("string");
+    return field(path, label, control, valueSchema, required, readOnly, readOnlyReason, help, refreshOnChange);
+  }
+
+  private static Integer extractSchemaMaxLength(JSONObject schema) {
+    if (schema == null) return null;
+    Integer direct = schema.getInteger("maxLength");
+    if (direct != null) return direct;
+    JSONArray anyOf = schema.getJSONArray("anyOf");
+    if (anyOf != null) {
+      for (int i = 0; i < anyOf.size(); i++) {
+        Integer nested = extractSchemaMaxLength(anyOf.getJSONObject(i));
+        if (nested != null) return nested;
+      }
+    }
+    return null;
+  }
+
   public static JSONObject schema(String type) {
     return JSONObject.of("type", type);
   }
@@ -149,13 +207,69 @@ public final class PanelFormFields {
     return JSONObject.of("type", "string", "minLength", minLength, "maxLength", maxLength);
   }
 
+  /** Localized Level-1 validation copy for a string exceeding its declared storage width, backed by {@code lang/*.json}. */
+  public static String valueTooLongMessage(String lang, int maxLength) {
+    String pack = resolveLangPack(lang);
+    String template = VALUE_TOO_LONG_CACHE.computeIfAbsent(pack, PanelFormFields::loadValueTooLongTemplate);
+    return template.replace("{max}", Integer.toString(maxLength));
+  }
+
   /** Localized Level-1 validation copy for a string exceeding its declared storage width. */
   public static String valueTooLongMessage(LangService langService, String lang, int maxLength) {
-    String template = langService == null ? null : langService.get(lang, "PanelForm.error.valueTooLong");
-    if (template == null || template.isBlank() || "PanelForm.error.valueTooLong".equals(template)) {
-      template = "Must be at most {max} characters.";
+    String template = langService == null ? null : langService.get(lang, VALUE_TOO_LONG_KEY);
+    if (template == null || template.isBlank() || VALUE_TOO_LONG_KEY.equals(template)) {
+      return valueTooLongMessage(lang, maxLength);
     }
     return template.replace("{max}", Integer.toString(maxLength));
+  }
+
+  private static String resolveLangPack(String lang) {
+    if (lang == null || lang.isBlank()) return "en";
+    String normalized = lang.trim().replace('_', '-');
+    for (String supported : SUPPORTED_LANG_PACKS) {
+      if (supported.equalsIgnoreCase(normalized)) return supported;
+    }
+    Locale requested = Locale.forLanguageTag(normalized);
+    String language = requested.getLanguage();
+    if ("zh".equalsIgnoreCase(language)) {
+      String region = requested.getCountry();
+      if ("TW".equalsIgnoreCase(region) || "HK".equalsIgnoreCase(region) || "MO".equalsIgnoreCase(region)) {
+        return "zh-TW";
+      }
+      return "zh-CN";
+    }
+    for (String supported : SUPPORTED_LANG_PACKS) {
+      if (Locale.forLanguageTag(supported).getLanguage().equalsIgnoreCase(language)) return supported;
+    }
+    return "en";
+  }
+
+  private static String loadValueTooLongTemplate(String pack) {
+    String found = readLangPackEntry(pack, VALUE_TOO_LONG_KEY);
+    if (found != null) return found;
+    if (!"en".equals(pack)) {
+      String english = readLangPackEntry("en", VALUE_TOO_LONG_KEY);
+      if (english != null) return english;
+    }
+    return VALUE_TOO_LONG_FALLBACK;
+  }
+
+  private static String readLangPackEntry(String pack, String key) {
+    try (InputStream is = PanelFormFields.class.getClassLoader().getResourceAsStream("lang/" + pack + ".json")) {
+      if (is == null) return null;
+      JSONArray entries = JSONArray.parseArray(new String(is.readAllBytes(), StandardCharsets.UTF_8));
+      if (entries == null) return null;
+      for (int i = 0; i < entries.size(); i++) {
+        JSONObject item = entries.getJSONObject(i);
+        if (item != null && key.equals(item.getString("key"))) {
+          String value = item.getString("value");
+          if (value != null && !value.isBlank()) return value;
+        }
+      }
+      return null;
+    } catch (IOException e) {
+      return null;
+    }
   }
 
   /** Rejects a string wider than its backing storage column before persistence with a field-level error. */

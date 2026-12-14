@@ -165,7 +165,7 @@ describe("one display reads a member once", () => {
 
   it("ObjectHeader draws the record its parent handed it, and reads nothing for a title, a status or an error", () => {
     const { member, reads } = fakeMember({
-      data: { record: { status: "error", message: "The owner refused the read" } },
+      data: { record: { status: "error", error: { code: "PANEL_READ_FAILED", message: "The owner refused the read" } } },
     });
 
     const wrapper = mountIn(member, ObjectHeader, { record, subtitleField: "status" });
@@ -182,7 +182,7 @@ describe("one display reads a member once", () => {
 
   it("ObjectHeader publishes the handed record's own state, not a second read's failure", () => {
     const { member } = fakeMember({
-      data: { record: { status: "error", message: "The owner refused the read" } },
+      data: { record: { status: "error", error: { code: "PANEL_READ_FAILED", message: "The owner refused the read" } } },
     });
     const outputs: Record<string, unknown> = {};
 

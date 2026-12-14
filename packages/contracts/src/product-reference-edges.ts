@@ -8,6 +8,7 @@ import {
 } from "./platform-object-identifiers";
 import { platformObjectTypes, platformOperationOwners } from "./platform-object-types";
 import { builtinProductIdSchema } from "./product-record-id";
+import { builtinProductPanelInputSchema, builtinProductProjectionInputSchema } from "./product-panels";
 
 /** Unified kinds stored in Java `governed_product_object.kind` (Phase 1 active + Phase 2 reserved). */
 export const GOVERNED_PRODUCT_KINDS = [
@@ -31,14 +32,9 @@ export const REFERENCE_TARGET_KINDS = [
   "ACTION",
   "METRIC",
   "READ_FUNCTION",
-  "WRITE_FUNCTION",
   "AGENT",
   "SKILL",
   "DASHBOARD_CARD",
-  "APPLICATION",
-  "ENTRY",
-  "TRIGGER",
-  "WORKFLOW",
 ] as const;
 
 export const referenceTargetKindSchema = z.enum(REFERENCE_TARGET_KINDS);
@@ -81,19 +77,21 @@ export const builtinProductCatalogItemSchema = z.discriminatedUnion("kind", [
     name: z.string(),
     template: z.boolean(),
     references: z.array(productReferenceEdgeSchema),
+    definition: builtinProductPanelInputSchema,
   }).strict(),
   z.object({
     kind: z.literal("PROJECTION"),
     id: builtinProductIdSchema,
     name: z.string(),
     references: z.array(productReferenceEdgeSchema),
+    definition: builtinProductProjectionInputSchema,
   }).strict(),
 ]);
 
 export type BuiltinProductCatalogItem = z.infer<typeof builtinProductCatalogItemSchema>;
 
 export const builtinProductCatalogSchema = z.object({
-  schemaVersion: z.literal(1),
+  schemaVersion: z.literal(2),
   items: z.array(builtinProductCatalogItemSchema),
 }).strict();
 
@@ -378,11 +376,6 @@ export function extractProjectionReferenceEdges(definition: unknown): ProductRef
   return normalizeProductReferenceEdges(edges);
 }
 
-/** Extract structured outbound reference edges from a domain component definition. */
-export function extractDomainComponentReferenceEdges(_definition: unknown): ProductReferenceEdge[] {
-  return [];
-}
-
 /** Extract structured outbound reference edges for an object-detail panel mapping. */
 export function extractObjectDetailReferenceEdges(className: string, panelId: string): ProductReferenceEdge[] {
   const edges: ProductReferenceEdge[] = [];
@@ -416,9 +409,4 @@ export function extractAgentReferenceEdges(definition: unknown): ProductReferenc
     }
   }
   return normalizeProductReferenceEdges(edges);
-}
-
-/** Extract structured outbound reference edges from a domain skill package definition. */
-export function extractDomainSkillReferenceEdges(_definition: unknown): ProductReferenceEdge[] {
-  return [];
 }

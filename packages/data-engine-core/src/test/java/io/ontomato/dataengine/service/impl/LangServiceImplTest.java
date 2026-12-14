@@ -59,6 +59,23 @@ class LangServiceImplTest {
     }
 
     @Test
+    void normalizesTraditionalChineseAndRegionalLanguageTags() throws Exception {
+        Files.createDirectories(temp.resolve("lang"));
+        var shared = Files.createDirectories(temp.resolve("schedule-run-lang"));
+        for (var locale : List.of("en.json", "zh-CN.json", "zh-TW.json", "fr.json")) {
+            Files.copy(LANG.resolve(locale), temp.resolve("lang/" + locale));
+            Files.copy(SCHEDULE_RUN_LANG.resolve(locale), shared.resolve(locale));
+        }
+        var lang = langService(temp);
+        assertEquals(LangServiceImpl.scheduleRunMessages("zh-TW").get("platformSchedules.runStatus.workflowStarted"),
+                lang.apply("zh-Hant-HK", "platformSchedules.runStatus.workflowStarted"));
+        assertEquals(LangServiceImpl.scheduleRunMessages("zh-TW").get("platformSchedules.runStatus.workflowStarted"),
+                lang.apply("zh-HK", "platformSchedules.runStatus.workflowStarted"));
+        assertEquals(LangServiceImpl.scheduleRunMessages("fr").get("platformSchedules.panelManagement.disabled"),
+                lang.apply("fr-FR", "platformSchedules.panelManagement.disabled"));
+    }
+
+    @Test
     void aPackWithoutTheKeyFallsBackToEnglish() throws Exception {
         Files.createDirectories(temp.resolve("lang"));
         Files.copy(LANG.resolve("en.json"), temp.resolve("lang/en.json"));

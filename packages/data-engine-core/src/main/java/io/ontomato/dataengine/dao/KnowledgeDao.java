@@ -2,6 +2,7 @@ package io.ontomato.dataengine.dao;
 
 import com.alibaba.fastjson2.JSON;
 import com.pgvector.PGvector;
+import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.ai.EmbeddingService;
 import io.ontomato.dataengine.service.vector.VectorRetrievalGate;
 import jakarta.annotation.PostConstruct;
@@ -147,7 +148,7 @@ public class KnowledgeDao extends BaseDao {
                     knowledgeTags, creatorType, status, modifyTimestamp, new PGvector(embededVector));
         });
         if (saved == 0) {
-            throw new IllegalArgumentException("Business knowledge not found in the current domain");
+            throw new OwnerRefusal("KNOWLEDGE_UNAVAILABLE", "Business knowledge not found in the current domain");
         }
     }
 
@@ -188,7 +189,7 @@ public class KnowledgeDao extends BaseDao {
                 "SELECT COUNT(*) FROM " + TABLE_NAME + " WHERE knowledge_id = ? AND domain_id = ?",
                 Integer.class, knowledgeid, domainId);
         if (count == 0) {
-            throw new IllegalArgumentException("Business knowledge not found in the current domain");
+            throw new OwnerRefusal("KNOWLEDGE_UNAVAILABLE", "Business knowledge not found in the current domain");
         }
     }
 
@@ -196,7 +197,7 @@ public class KnowledgeDao extends BaseDao {
         int deleted = jdbcTemplate.update(
                 "DELETE FROM " + TABLE_NAME + " WHERE knowledge_id = ? AND domain_id = ?", knowledgeid, domainId);
         if (deleted == 0) {
-            throw new IllegalArgumentException("Business knowledge not found in the current domain");
+            throw new OwnerRefusal("KNOWLEDGE_UNAVAILABLE", "Business knowledge not found in the current domain");
         }
     }
 

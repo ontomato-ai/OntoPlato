@@ -15,9 +15,9 @@ import cn.dev33.satoken.stp.parameter.SaLoginParameter;
 import cn.hutool.core.net.url.UrlBuilder;
 import io.ontomato.dataengine.config.SSOProps;
 import io.ontomato.dataengine.core.bean.User;
-import io.ontomato.dataengine.core.exception.ServiceException;
 import io.ontomato.dataengine.core.utils.Constants;
 import io.ontomato.dataengine.core.utils.UserEncryptUtil;
+import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
 import io.ontomato.dataengine.service.identityplugin.ExternalIdentityResolver;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.Capability;
@@ -109,19 +109,19 @@ public class SSOSvcImpl implements SSOSvc {
             }
         }
         if (user == null) {
-            throw new ServiceException("Incorrect username or password!");
+            throw GovernanceRefusals.authInvalidCredentials();
         }
 
         boolean superAdmin = SystemUtils.SUPER_ADMIN.equals(user.getId());
         if (!superAdmin && !restrictedAllowedDomains.isEmpty()) {
             List<DomainOption> eligible = eligibleDomainsFor(user.getId(), restrictedAllowedDomains);
             if (eligible.isEmpty()) {
-                throw new ServiceException("The user has no accessible business domain!");
+                throw GovernanceRefusals.authNoAccessibleDomain();
             }
             if (!SystemUtils.isEmpty(domainId)) {
                 String trimmed = domainId.trim();
                 if (!restrictedAllowedDomains.contains(trimmed)) {
-                    throw new ServiceException("The user is not authorized to access the selected domain!");
+                    throw GovernanceRefusals.authDomainNotAuthorized();
                 }
                 domainId = trimmed;
             } else if (eligible.size() == 1) {
@@ -138,7 +138,7 @@ public class SSOSvcImpl implements SSOSvc {
             if (!superAdmin) {
                 return restrictedAllowedDomains.isEmpty() ? user : new RestrictedUser(user, restrictedAllowedDomains);
             }
-            throw new ServiceException("The user is not authorized to access the selected domain!");
+            throw GovernanceRefusals.authDomainNotAuthorized();
         }
         signInDomainUser(detail);
         return detail;
@@ -194,6 +194,7 @@ public class SSOSvcImpl implements SSOSvc {
         List<DomainOption> eligibleDomains = eligibleDomainsFor(account.getId(), plugin.authPolicy().allowedDomains());
         if (eligibleDomains.isEmpty()) {
             throw new IdentityPluginException(403, "NO_AVAILABLE_DOMAIN",
+                    GovernanceRefusals.currentCopy().get("auth.error.noAccessibleDomain"),
                     "Local account [" + account.getLoginCode() + "] has no accessible business domain");
         }
         String normalizedHint = (domainHint == null || domainHint.isBlank()) ? null : domainHint.trim();
@@ -201,6 +202,7 @@ public class SSOSvcImpl implements SSOSvc {
             boolean allowed = eligibleDomains.stream().anyMatch(d -> normalizedHint.equals(d.id()));
             if (!allowed) {
                 throw new IdentityPluginException(403, "DOMAIN_NOT_AUTHORIZED",
+                        GovernanceRefusals.currentCopy().get("auth.error.domainNotAuthorized"),
                         "The account is not authorized to access domain [" + normalizedHint + "]");
             }
             return issueSessionTicket(account.getId(), normalizedHint);
@@ -276,6 +278,7 @@ public class SSOSvcImpl implements SSOSvc {
         UserDetail detail = userSvc.getUserDetailByUserId(userId, domainId);
         if (detail == null) {
             throw new IdentityPluginException(403, "DOMAIN_NOT_AUTHORIZED",
+                    GovernanceRefusals.currentCopy().get("auth.error.domainNotAuthorized"),
                     "The user is not authorized to access domain [" + domainId + "]");
         }
         String ticket = LoginTicketStore.createTicket(signInDomainUser(detail));

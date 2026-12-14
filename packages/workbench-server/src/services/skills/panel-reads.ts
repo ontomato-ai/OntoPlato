@@ -169,14 +169,19 @@ export function createSkillReadAdapter(
     },
     async file(primaryKey: string, params: Record<string, unknown>) {
       const { path } = fileInputSchema.parse(params);
-      const content = libraryView
-        ? await skillManager.readFileFromEntry(libraryView.requireSkillById(primaryKey), path, viewer.locale)
-        : await skillManager.readSkillFile(owner.domainId, primaryKey, path, viewer);
+      const preview = libraryView
+        ? await skillManager.previewFileFromEntry(libraryView.requireSkillById(primaryKey), path)
+        : await skillManager.previewSkillFile(owner.domainId, primaryKey, path, viewer);
       return {
         primaryKey: path,
         label: path,
-        fieldLabels: { content: t("panels.skill.fields.content") },
-        fields: { content },
+        fieldLabels: {
+          content: t("panels.skill.fields.content"),
+          size: t("panels.skill.fields.size"),
+        },
+        fields: preview.binary
+          ? { content: "", binary: true, size: preview.size }
+          : { content: preview.content, binary: false, size: preview.size },
       };
     },
   };

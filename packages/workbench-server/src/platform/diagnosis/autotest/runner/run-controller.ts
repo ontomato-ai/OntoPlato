@@ -212,7 +212,7 @@ export function stopRun(runId: string): RunMeta {
   }
 
   cancelRunChain();
-  logger.info("Stopping run", { runId });
+  logger.info(`Stopping run runId=${runId}`);
 
   activeRun.meta.status = "stopping";
   activeRun.meta.updatedAt = new Date().toISOString();
@@ -221,7 +221,7 @@ export function stopRun(runId: string): RunMeta {
   // Abort all active case executions
   activeRun.globalAbort.abort();
   for (const [caseId, ac] of activeRun.abortControllers) {
-    logger.debug("Aborting active case", { runId, caseId });
+    logger.debug(`Aborting active case runId=${runId} caseId=${caseId}`);
     ac.abort();
   }
 
@@ -287,12 +287,9 @@ function startSingleRun(runConfig: RunConfig): RunMeta {
     completedCount: 0,
   };
 
-  logger.info("Run created", {
-    runId,
-    caseSetId: caseSet.id,
-    caseCount: caseSet.cases.length,
-    concurrency: runConfig.concurrency ?? autotestConfig.concurrency,
-  });
+  logger.info(
+    `Run created runId=${runId} caseSetId=${caseSet.id} caseCount=${caseSet.cases.length} concurrency=${runConfig.concurrency ?? autotestConfig.concurrency}`,
+  );
 
   broadcastEvent({
     type: "status_change",
@@ -489,11 +486,9 @@ function finalizeRun(runId: string): void {
   finishedRun.completedCount = results.length;
   saveRunMeta(finishedRun.meta);
 
-  logger.info("Run finalized", {
-    runId,
-    status: finalStatus,
-    summary,
-  });
+  logger.info(
+    `Run finalized runId=${runId} status=${finalStatus} total=${summary.total} correct=${summary.correct} wrong=${summary.wrong} abnormal=${summary.abnormal}`,
+  );
 
   // Release active run and launch any chained round before emitting terminal notifications
   // so listeners immediately observe `nextRunId` when the follow-up round is already live.
@@ -518,7 +513,10 @@ function finalizeRun(runId: string): void {
 }
 
 function handleRunExecutionFailure(runId: string, error: unknown): void {
-  logger.error("Run execution failed unexpectedly", { runId, error: String(error) });
+  logger.error(
+    `Run execution failed unexpectedly runId=${runId}`,
+    error instanceof Error ? error : new Error(String(error)),
+  );
   if (!activeRun || activeRun.meta.runId !== runId) {
     return;
   }
@@ -558,9 +556,10 @@ function startNextChainedRun(): RunMeta | null {
     return startSingleRun(chain.baseConfig);
   } catch (error) {
     runChain = null;
-    logger.error("Failed to start chained autotest run", {
-      error: error instanceof Error ? error.message : String(error),
-    });
+    logger.error(
+      "Failed to start chained autotest run",
+      error instanceof Error ? error : new Error(String(error)),
+    );
     return null;
   }
 }

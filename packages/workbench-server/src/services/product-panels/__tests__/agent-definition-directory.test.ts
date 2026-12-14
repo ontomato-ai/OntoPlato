@@ -6,7 +6,6 @@ import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { panelFormDescriptionSchema, panelRecordListSchema } from "@ontomato/contracts/panel-projection";
 import { AGENT_DEFINITION, DELETE_AGENT, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
 import { en } from "../../../i18n/locales/en";
-import { agentDefinitionOperationLocales } from "../../assistant/definition-operation-locales";
 import type { ObjectDecisionRequest, ObjectVisibilityRange } from "../../product-governance/authorization";
 import type { JavaPanelReadResult } from "../java-panel-reads";
 import { operationHost } from "../operation-host";
@@ -136,11 +135,12 @@ beforeEach(() => {
       }])) });
     }
     if (path === "/internal/product-storage/list") {
-      return Response.json({ items: [], total: 0, nextCursor: null });
+      return Response.json({ items: [], total: 0 });
     }
     if (path === "/internal/product-storage/references/used-by") {
       return Response.json({
         applications: [], frames: [], panels: [], projections: [], objectDetails: [], components: [], agents: [],
+        hiddenCounts: { panels: 0, projections: 0, components: 0, agents: 0 },
       });
     }
     throw new Error(`Unexpected owner request: ${init?.method} ${path}`);
@@ -416,7 +416,7 @@ it.each(systemIds)("checks view and edit separately for system agent %s", async 
   expect(rpcBodies("detail")).toEqual([]);
   const form = await readSystemAgentForm(id, systemFormFacts(id, false));
   expect(form.fields.find(field => field.path === "/modelSelection")).toMatchObject({
-    readOnly: true, readOnlyReason: agentDefinitionOperationLocales.en["panels.agentForm.editReadOnly"],
+    readOnly: true, readOnlyReason: en["panels.agentForm.editReadOnly"],
   });
   const host = operationHost(requester);
   const input = { values: { modelSelection }, submittedFields: ["/modelSelection"] };
@@ -566,9 +566,4 @@ it("keeps the history-preservation notice in the delete confirmation impact", as
   const impact = await remove.inspectImpact!.inspect(host, [{ target: target(customId), input: {} }]);
   expect(impact?.summary).toBe("This deletes the selected agent definition. Existing conversations remain in history.");
   expect(impact?.objects).toEqual([{ target: { objectType: AGENT_DEFINITION, primaryKey: customId }, label: "Custom" }]);
-});
-
-it.each(Object.entries(agentDefinitionOperationLocales))("provides all agent operation messages in %s", (_locale, messages) => {
-  expect(Object.keys(messages).sort()).toEqual(Object.keys(agentDefinitionOperationLocales.en).sort());
-  for (const message of Object.values(messages)) expect(message.trim()).not.toBe("");
 });

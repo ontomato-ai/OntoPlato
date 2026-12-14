@@ -75,6 +75,7 @@ await mountPanel({
     return {
       t,
       selectedKey,
+      filePath,
       detailStatus,
       detailReady,
       detailErrorText,

@@ -102,7 +102,7 @@ export function createChartProjectionService(dashboards: typeof dashboardChartSo
       const { projection, created } = await transaction(async client => {
         await lockProducts(client, owner);
         const card = await dashboards.forRegistration(owner, source, credentials, client);
-        const existing = await findCurrentProduct(owner.domainId, "projection", id, client);
+        const existing = await findCurrentProduct(owner.domainId, "projection", id);
         if (existing) {
           if (existing.definition.componentId !== METRIC_CHART_COMPONENT)
             throw new HttpError(409, "Chart identity already belongs to another projection", "PRODUCT_ID_CONFLICT");

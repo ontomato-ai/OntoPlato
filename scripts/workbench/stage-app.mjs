@@ -76,7 +76,6 @@ export function copyMember(from, to) {
 export function copyOwnerOperationCatalogs(fromRoot, toRoot) {
   for (const catalog of [
     "packages/data-engine-core/src/main/resources/paneloperations/owner-operation-catalog.generated.json",
-    "packages/agent-runtime/src/mcp-operation-catalog.json",
   ]) {
     const destination = join(toRoot, catalog);
     mkdirSync(dirname(destination), { recursive: true });
@@ -152,9 +151,8 @@ async function main() {
   const members = projects(root);
   if (record.web !== false) {
     const skillsDir = join(root, "skills");
-    const { prepareBuiltinPanels } = await import("./builtin-panels.mjs");
-    const javaApplications = JSON.parse(readFileSync(new URL("java-applications.json", import.meta.url), "utf8"));
-    await prepareBuiltinPanels(root, members, javaApplications);
+    const { javaBuiltinApplications, prepareBuiltinPanels } = await import("./builtin-panels.mjs");
+    await prepareBuiltinPanels(root, members, javaBuiltinApplications(root));
     cpSync(skillsDir, join(STAGE, "skills"), { recursive: true });
   }
   const provider = record.yamlProvider || "@ontomato/workbench-server";

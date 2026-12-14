@@ -601,9 +601,9 @@
   >
     <div v-if="styleDialogOpen && styleOptions" class="db-style-body">
       <label class="db-dialog-label" for="db-style-type">{{ t('dialog.styleType') }}</label>
-      <select id="db-style-type" v-model="styleSelection" :disabled="styleSaving" class="db-style-select">
-        <option v-for="choice in styleOptions.choices" :key="choice" :value="choice">{{ t('style.' + choice) }}</option>
-      </select>
+      <sdk-select id="db-style-type" v-model="styleSelection" :disabled="styleSaving" class="db-style-select">
+        <sdk-option v-for="choice in styleOptions.choices" :key="choice" :value="choice" :label="t('style.' + choice)"></sdk-option>
+      </sdk-select>
       <projection
         slot="chartStylePreview"
         :values="{ fileOverride: stylePreview }"

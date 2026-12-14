@@ -27,7 +27,7 @@ import {
   agentOperationSecretRefusal,
   agentOperationUploadRefusal,
 } from "@ontomato/panel-runtime/core/operation-dispatch";
-import { hasAgentOperationSecretInput } from "@ontomato/panel-runtime/core/operation-input-schema";
+import { hasAgentOperationSecretInput, operationInputDescription } from "@ontomato/panel-runtime/core/operation-input-schema";
 import OperationButton from "./OperationButton.vue";
 import OperationBatchReceipt from "./OperationBatchReceipt.vue";
 import OperationInputDialog from "./OperationInputDialog.vue";
@@ -215,7 +215,7 @@ const {
   failure: moreFailure,
   read: moreRead,
   receipt: moreReceipt,
-  lastResponse: moreLastResponse,
+  inlineReceipt: moreInlineReceipt,
   outcome: moreOutcome,
   named: moreNamed,
   inputDialogOpen: moreInputDialogOpen,
@@ -302,7 +302,7 @@ if (member.value) {
   useMemberOutput("status", () => recordData?.value.status ?? (record.value ? "ready" : null));
   useMemberOutput("errorMessage", () => {
     const current = recordData?.value;
-    return current?.status === "error" ? current.message : null;
+    return current?.status === "error" ? (current.error.message || t("platform.errorGenericFallback")) : null;
   });
 }
 
@@ -406,7 +406,7 @@ watch(
             };
           }
           const status = await runMoreOperation(operationName, item.descriptor, filteredInput, agentContext);
-          const dispatchedResponse = moreLastResponse.value ?? moreReceipt.value ?? agentContext?.completed?.response;
+          const dispatchedResponse = moreReceipt.value ?? agentContext?.completed?.response;
           if (dispatchedResponse) {
             return classifyDispatchResponseForAction(dispatchedResponse);
           }
@@ -521,17 +521,17 @@ onBeforeUnmount(clearHeaderActionHandlers);
         v-if="morePendingInputFields.length > 0"
         v-model="moreInputDialogOpen"
         :title="morePendingDescriptor?.label"
+        :description="operationInputDescription(morePendingDescriptor?.inputSchema)"
         :fields="morePendingInputFields"
         :server-errors="moreInputFieldErrors"
-        :auto-close="false"
         :busy="moreRunning"
         @confirm="confirmMoreInput"
       ></operation-input-dialog>
-      <div v-if="moreFailure || moreRead || moreReceipt" class="sdk-object-header-feedback">
+      <div v-if="moreFailure || moreRead || moreInlineReceipt" class="sdk-object-header-feedback">
         <p v-if="moreFailure" class="sdk-object-header-alert" role="alert">{{ moreFailure.message }}</p>
         <OperationResult v-if="moreRead" :result="moreRead" />
-        <template v-if="moreReceipt">
-          <p v-if="moreReceipt.kind === 'not-dispatched'" class="sdk-object-header-alert" role="alert">{{ moreReceipt.message }}</p>
+        <template v-if="moreInlineReceipt">
+          <p v-if="moreInlineReceipt.kind === 'not-dispatched'" class="sdk-object-header-alert" role="alert">{{ moreInlineReceipt.message }}</p>
           <p v-else-if="moreOutcome === null" class="sdk-object-header-alert" role="alert">{{ t("platform.operationUnknown", { message: "" }) }}</p>
           <OperationBatchReceipt v-else-if="moreOutcome.kind === 'batch'" :items="moreOutcome.items" :named="moreNamed" />
           <p v-else class="sdk-object-header-alert" role="alert" :data-outcome="moreOutcome.kind">{{ said(moreOutcome) }}</p>

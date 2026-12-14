@@ -204,7 +204,8 @@ public class OntologyModelPanelReads {
             return null;
         }
         if (value instanceof List<?> parts && parts.size() == 2
-                && parts.get(0) instanceof String className && parts.get(1) instanceof String name) {
+                && parts.get(0) instanceof String className && parts.get(1) instanceof String name
+                && !className.isEmpty() && !name.isEmpty()) {
             return new AttributeCenterKey(className, name);
         }
         return null;

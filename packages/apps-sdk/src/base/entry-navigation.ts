@@ -7,41 +7,32 @@ import {
   type EntryTargetMap,
   type PanelContext,
 } from "@ontomato/panel-runtime/core/context";
-import type { PlatformFieldReference } from "@ontomato/panel-runtime/core/platform-objects";
+import type {
+  PlatformChildFieldReference,
+  PlatformFieldReference,
+} from "@ontomato/panel-runtime/core/platform-objects";
 
 export { entryTargetsKey, provideEntryTargets, type EntryTargetMap };
 
-/**
- * Default platform entry paths for cross-entry object references.
- * In-page modal references (such as `platform:OrgPosition`) are intentionally omitted so they remain local actions.
- */
-export const DEFAULT_OBJECT_ENTRY_PATHS: Readonly<Record<string, string>> = Object.freeze({
-  "platform:ObjectType": "/ontology/objects",
-  "platform:RelationType": "/ontology/relations/detail",
-  "platform:MetricView": "/ontology/metric-views/detail",
-  "platform:Function": "/ontology/functions/detail",
-  "platform:Action": "/ontology/actions/detail",
-  "platform:Skill": "/ontology/skills/detail",
-  "platform:ProductProjection": "/ontology/projections/detail",
-  "platform:ProductPanel": "/ontology/panels/detail",
-  "platform:Application": "/ontology/applications/detail",
-  "platform:AgentDefinition": "/ontology/agents/detail",
-  "platform:User": "/permissions/members/detail",
-  "platform:Role": "/permissions/roles/detail",
-  "platform:PermissionPolicy": "/permissions/policies/detail",
-  "platform:OrgUnit": "/permissions/organization",
-  "platform:Dashboard": "/dashboards",
-  "platform:ScheduledTask": "/schedules",
-  "platform:AutotestCaseSet": "/ops/autotest",
-  "platform:AutotestRun": "/ops/autotest/results",
-});
+export interface ReferenceOpenabilityOptions {
+  targetPath?: string | null;
+  memberKey?: string | null;
+  fieldKey?: string | null;
+}
 
-const CUSTOMER_OBJECT_DETAIL_PATH = "/browser/views";
+/** Projects a child object reference onto its owning parent reference for entry-target lookup. */
+export function childReferenceTarget(reference: PlatformChildFieldReference): PlatformFieldReference {
+  return {
+    className: reference.parent.objectType,
+    primaryKey: reference.parent.primaryKey,
+    label: reference.label || reference.primaryKey,
+  };
+}
 
 /**
- * Resolves the target entry path for an object reference.
- * Precedence: explicit `targetPath` > local `targetPaths` > panel-provided targets > default platform map > customer object detail.
- * Returns `null` when the reference has no mapped cross-entry destination (e.g. an in-page modal target).
+ * Resolves the explicit target entry path for an object reference.
+ * Precedence: explicit `targetPath` > local `targetPaths` > panel-provided targets (`provideEntryTargets`).
+ * Returns `null` when no explicit target entry path was supplied.
  */
 export function resolveReferenceEntryPath(
   reference: Pick<PlatformFieldReference, "className" | "primaryKey"> | null | undefined,
@@ -63,12 +54,6 @@ export function resolveReferenceEntryPath(
     const mapped = options.providedTargets[className];
     return typeof mapped === "string" && mapped.trim() ? mapped.trim() : null;
   }
-  if (Object.hasOwn(DEFAULT_OBJECT_ENTRY_PATHS, className)) {
-    return DEFAULT_OBJECT_ENTRY_PATHS[className]!;
-  }
-  if (!className.startsWith("platform:")) {
-    return CUSTOMER_OBJECT_DETAIL_PATH;
-  }
   return null;
 }
 
@@ -84,7 +69,7 @@ export function isEntryAddressOpenable(
 
 /**
  * Shared composable for SDK components (`EntryLink`, `ObjectSummary`, `ObjectRefCard`, `TypedValue`, `RecordTemplate`,
- * and list/graph components) to decide whether a target entry or object reference is openable by the current reader.
+ * and list/graph components) to decide whether an explicit entry address or mapped object reference is openable.
  */
 export function useEntryOpenable(localTargets?: MaybeRefOrGetter<EntryTargetMap | null | undefined>) {
   const panel = inject(panelContextKey, null);
@@ -92,6 +77,12 @@ export function useEntryOpenable(localTargets?: MaybeRefOrGetter<EntryTargetMap 
 
   function canOpen(address: string | null | undefined): boolean {
     return isEntryAddressOpenable(address, panel);
+  }
+
+  function hasLocalNavigateOutput(memberKey?: string | null, fieldKey?: string | null): boolean {
+    if (!panel || !memberKey) return false;
+    const outputs = panel.manifest.members[memberKey]?.outputs;
+    return Boolean((fieldKey && outputs?.[fieldKey]) || outputs?.navigate);
   }
 
   function resolveReferenceTarget(
@@ -107,13 +98,18 @@ export function useEntryOpenable(localTargets?: MaybeRefOrGetter<EntryTargetMap 
 
   function canOpenReference(
     reference: Pick<PlatformFieldReference, "className" | "primaryKey"> | null | undefined,
-    explicitTargetPath?: string | null,
+    optionsOrTargetPath?: string | null | ReferenceOpenabilityOptions,
   ): boolean {
-    if (explicitTargetPath !== undefined && explicitTargetPath !== null) {
-      return canOpen(explicitTargetPath);
+    const options: ReferenceOpenabilityOptions =
+      typeof optionsOrTargetPath === "string" || optionsOrTargetPath === null
+        ? { targetPath: optionsOrTargetPath }
+        : (optionsOrTargetPath ?? {});
+    if (hasLocalNavigateOutput(options.memberKey, options.fieldKey)) return true;
+    if (options.targetPath !== undefined && options.targetPath !== null) {
+      return canOpen(options.targetPath);
     }
     const target = resolveReferenceTarget(reference);
-    // Unmapped references (such as in-page modal targets) are not cross-entry links and stay interactive.
+    // References without an explicit entry target are not guessed to a platform route.
     if (target === null) return true;
     return canOpen(target);
   }
@@ -121,6 +117,7 @@ export function useEntryOpenable(localTargets?: MaybeRefOrGetter<EntryTargetMap 
   return {
     panel,
     canOpen,
+    hasLocalNavigateOutput,
     resolveReferenceTarget,
     canOpenReference,
   };

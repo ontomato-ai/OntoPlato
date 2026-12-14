@@ -3,15 +3,16 @@ import { isDeepStrictEqual } from "node:util";
 import {
   type DomainComponentInput, type registerDomainComponentRequestSchema, type updateDomainComponentRequestSchema,
 } from "@ontomato/contracts/domain-components";
+import type { ProductStorageUsedBy } from "@ontomato/contracts/java-product-storage";
 import { checkAuthoringDirectApiCalls, componentModuleImports, readModuleFacts } from "@ontomato/contracts/panel-module";
 import { DOMAIN_COMPONENT_PREFIX } from "@ontomato/contracts/product-record-id";
-import { extractDomainComponentReferenceEdges } from "@ontomato/contracts/product-reference-edges";
 import type { z } from "zod";
 import { getPostgresPool } from "../../infrastructure/postgres";
-import { findCurrentProducts, storedRecordToCurrentProductRow } from "../../infrastructure/product-current";
+import { storedRecordToCurrentProductRow } from "../../infrastructure/product-current";
 import {
   deleteStoredProduct,
   parseProductStorageConflict,
+  readStoredProductUsedBy,
   toStorageFirstPublication,
   upsertStoredProduct,
 } from "../../infrastructure/product-storage-client";
@@ -71,7 +72,7 @@ export async function registerDomainComponent(
       status: "ACTIVE",
       expectedRevision: 0,
       definition: input as unknown as Record<string, unknown>,
-      references: extractDomainComponentReferenceEdges(input),
+      references: [],
       firstPublication: toStorageFirstPublication(publicationAccess),
       enforceUserAuthorization: true,
     }, credentials);
@@ -92,39 +93,25 @@ async function currentForChange(owner: ProductOwner, credentials: AssistantCrede
   return row;
 }
 
-async function visibleUsage(
-  { rows, users, directPanels }: Awaited<ReturnType<typeof findComponentUsers>>,
-  domainId: string, credentials: AssistantCredentials,
-) {
-  const panels = new Map<string, { domainId: string | null; id: string }>(
-    rows.flatMap(row => [...users.get(productReferenceKey(row))?.entries() ?? []]),
-  );
-  for (const panel of directPanels) {
-    panels.set(productReferenceKey(panel), panel);
-  }
-  const [projections, panelRows] = await Promise.all([
-    findCurrentProducts(domainId, "projection", rows.map(({ id }) => id)),
-    findCurrentProducts(domainId, "panel", [...panels.values()].filter(panel => panel.domainId === null || panel.domainId === domainId).map(({ id }) => id)),
-  ]);
-  const projectionFacts = [...projections.values()];
-  const panelFacts = [...panelRows.values()];
-  const [projectionAccess, panelAccess] = await Promise.all([
-    currentDefinitionAccess("projection", projectionFacts, domainId, credentials, false),
-    currentDefinitionAccess("panel", panelFacts, domainId, credentials, false),
-  ]);
-  const visibleProjections = projectionFacts.filter((_, index) => projectionAccess.decisions[index].allowed).map(({ id }) => ({ id }));
-  const visiblePanels = panelFacts.filter((_, index) => panelAccess.decisions[index].allowed).map(({ id }) => ({ id }));
+function presentComponentUsage(usedBy: ProductStorageUsedBy) {
   return {
-    projections: visibleProjections,
-    panels: visiblePanels,
-    hiddenProjectionCount: rows.length - visibleProjections.length,
-    hiddenPanelCount: panels.size - visiblePanels.length,
+    projections: usedBy.projections.map(({ id }) => ({ id })),
+    panels: usedBy.panels.map(({ id }) => ({ id })),
+    hiddenProjectionCount: usedBy.hiddenCounts.projections,
+    hiddenPanelCount: usedBy.hiddenCounts.panels,
   };
 }
 
 export async function domainComponentUsedBy(owner: ProductOwner, credentials: AssistantCredentials, id: string) {
   await readDomainComponent(owner, credentials, id);
-  return visibleUsage(await findComponentUsers([id], getPostgresPool(), owner.domainId), owner.domainId, credentials);
+  const usedBy = await readStoredProductUsedBy({
+    domainId: owner.domainId,
+    targetKind: "COMPONENT",
+    targetId: id,
+    allDomains: false,
+    filterByViewer: true,
+  }, credentials);
+  return presentComponentUsage(usedBy);
 }
 
 export async function updateDomainComponent(
@@ -141,9 +128,18 @@ export async function updateDomainComponent(
       const panels = usage.users.get(productReferenceKey(row))?.values() ?? [];
       return declarationChanges(row.definition, current.declaration, input.declaration, panels);
     });
-    if (changes.length) throw new HttpError(409, "Component declaration changes fields that are in use", "COMPONENT_INCOMPATIBLE", {
-      ...await visibleUsage(usage, owner.domainId, credentials), fields: [...new Set(changes.map(change => change.field))],
-    });
+    if (changes.length) {
+      const usedBy = await readStoredProductUsedBy({
+        domainId: owner.domainId,
+        targetKind: "COMPONENT",
+        targetId: id,
+        allDomains: false,
+        filterByViewer: true,
+      }, credentials);
+      throw new HttpError(409, "Component declaration changes fields that are in use", "COMPONENT_INCOMPATIBLE", {
+        ...presentComponentUsage(usedBy), fields: [...new Set(changes.map(change => change.field))],
+      });
+    }
   }
   try {
     const { record } = await upsertStoredProduct({
@@ -155,7 +151,7 @@ export async function updateDomainComponent(
       status: "ACTIVE",
       expectedRevision: revision,
       definition: input as unknown as Record<string, unknown>,
-      references: extractDomainComponentReferenceEdges(input),
+      references: [],
       enforceUserAuthorization: true,
     }, credentials);
     return domainComponentRecord(storedRecordToCurrentProductRow(record), true);
@@ -169,10 +165,6 @@ export async function updateDomainComponent(
 
 export async function deleteDomainComponent(owner: ProductOwner, credentials: AssistantCredentials, id: string, revision: number) {
   await currentForChange(owner, credentials, id, revision);
-  const usage = await findComponentUsers([id], getPostgresPool(), owner.domainId);
-  if (usage.rows.length || usage.directPanels.length) {
-    throw new HttpError(409, "Component is in use", "COMPONENT_IN_USE", await visibleUsage(usage, owner.domainId, credentials));
-  }
   try {
     await deleteStoredProduct({
       domainId: owner.domainId,
@@ -188,8 +180,7 @@ export async function deleteDomainComponent(owner: ProductOwner, credentials: As
       throw new HttpError(409, "Definition changed; reload before editing", "PRODUCT_CONFLICT");
     }
     if (conflict?.kind === "OBJECT_IN_USE") {
-      const latest = await findComponentUsers([id], getPostgresPool(), owner.domainId);
-      throw new HttpError(409, "Component is in use", "COMPONENT_IN_USE", await visibleUsage(latest, owner.domainId, credentials));
+      throw new HttpError(409, "Component is in use", "COMPONENT_IN_USE", presentComponentUsage(conflict.error.usedBy));
     }
     throw error;
   }

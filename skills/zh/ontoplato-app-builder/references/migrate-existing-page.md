@@ -69,7 +69,7 @@
 
 ## 7. 搬进来挂在哪里：入口、准入与外框
 
-- **应用入口（`application.json`）**：应用 ID 以 `app-` 开头，入口路径在 `/applications/<app-id>/` 下。每个入口都写 `names`，不进菜单的详情页设 `inMenu: false` 并声明 `detailOf` 指向同应用内的所属列表入口；入口字段、菜单与准入按[应用源码结构](../GUIDE.md#应用源码结构)写，首次发布的 `initialOpenEntryIds` 只列可独立授予的目录/列表入口。入口之间跳转用 `@ontomato/sdk/panel` 的 `panelAddress(DETAIL_PATH, { selected: ref.primaryKey })` 生成扁平参数地址。
+- **应用入口（`application.json`）**：应用 ID 以 `app-` 开头，入口路径在 `/applications/<app-id>/` 下。每个入口都写 `names`，不进菜单的详情页设 `inMenu: false`；入口字段、菜单与准入按[应用源码结构](../GUIDE.md#应用源码结构)写，详情页设 `inMenu: false` 后同样要列入首次发布的 `initialOpenEntryIds`。入口之间跳转用 `@ontomato/sdk/panel` 的 `panelAddress(DETAIL_PATH, { selected: ref.primaryKey })` 生成扁平参数地址。
 - **外框面板**：不自写外框时，平台自动套用通用外框面板渲染应用菜单；只有多个入口需要共享外框级上下文（如全局“当前学期”切换）时，才自写应用外框面板，外框里标 `deepLink: true` 的状态会自动以 `frame.<name>` 形式出现在 URL 中。对话旁打开时不画外框，直接显示入口面板。
 
 ---

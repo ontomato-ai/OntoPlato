@@ -515,7 +515,7 @@ describe("ObjectForm settings parity", () => {
         read: async (request): Promise<ProductPanelReadResponse> => {
           if (request.operations) return { status: "ready", value: { save: saveDescriptor } as never };
           attempts += 1;
-          if (attempts === 1) return { status: "error", message: `${mode} backend unavailable` };
+          if (attempts === 1) return { status: "error", error: { code: "PANEL_READ_FAILED", message: `${mode} backend unavailable` } };
           return {
             status: "ready",
             value: {

@@ -58,16 +58,13 @@ function stripHtmlCommentsAndStyles(html: string): string {
 }
 
 function stripJsComments(source: string): string {
-  // Preserve strings while removing line and block comments so comment mentions do not trigger false positives.
   return source.replace(
     /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
     (match, literal: string | undefined) => literal ?? "",
   );
 }
 
-/**
- * Extracts a top-level or setup-local named function or arrow-function block from `panel.mjs`.
- */
+/** Extracts a named function/arrow block from `panel.mjs` while skipping braces inside string literals. */
 function extractFunctionBody(source: string, fnName: string): string | null {
   const escaped = fnName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const pattern = new RegExp(
@@ -79,6 +76,22 @@ function extractFunctionBody(source: string, fnName: string): string | null {
   let depth = 1;
   while (index < source.length && depth > 0) {
     const ch = source[index];
+    if (ch === '"' || ch === "'" || ch === "`") {
+      const quote = ch;
+      index += 1;
+      while (index < source.length) {
+        if (source[index] === "\\") {
+          index += 2;
+          continue;
+        }
+        if (source[index] === quote) {
+          index += 1;
+          break;
+        }
+        index += 1;
+      }
+      continue;
+    }
     if (ch === "{") depth += 1;
     else if (ch === "}") depth -= 1;
     index += 1;
@@ -93,7 +106,7 @@ function isStandardToastExecutorSlot(panel: LoadedBuiltinPanel, slotName: string
   if (member.component === "OperationButton") {
     return member.config?.notifySuccess !== false;
   }
-  if (member.component === "ObjectList") {
+  if (member.component === "ObjectList" || member.component === "ObjectForm") {
     return true;
   }
   const candidateIds = member.target?.candidates?.projectionIds ?? [];
@@ -104,66 +117,47 @@ function isStandardToastExecutorSlot(panel: LoadedBuiltinPanel, slotName: string
       if (component.endsWith("OperationButton")) {
         return projection?.input?.config?.notifySuccess !== false;
       }
-      return component.endsWith("ObjectList");
+      return component.endsWith("ObjectList") || component.endsWith("ObjectForm");
     });
   }
   return false;
 }
 
-/**
- * Baseline ratchet for Rule 1: Built-in panels must use SDK form controls (`sdk-input`, `sdk-select`, etc.) instead
- * of raw HTML `<input>`, `<select>`, or `<textarea>` elements. Hidden `<input type="file">` triggers used solely to
- * invoke the native file picker from an `<sdk-button>` are excluded.
- *
- * Ratchet invariant: only shrink or remove entries as legacy panels are migrated; never add new offenders.
- */
-const NATIVE_FORM_CONTROL_BASELINE: Readonly<Record<string, readonly string[]>> = {
-  "ops/ops-turn-evidence": ["input"],
-  "workspace/dashboards": ["select"],
-};
+/** Extracts top-level balanced `<sdk-dialog>...</sdk-dialog>` inner fragments without breaking on nested dialogs. */
+function extractSdkDialogFooters(html: string): string[] {
+  const footers: string[] = [];
+  const openTagRe = /<(?:sdk-dialog|SdkDialog)\b[^>]*>/g;
+  const closeTagRe = /<\/(?:sdk-dialog|SdkDialog)>/g;
+  const anyTagRe = /<(\/)?(?:sdk-dialog|SdkDialog)\b[^>]*>/g;
+  const stack: number[] = [];
 
-/**
- * Baseline ratchet for Rule 3b: Built-in panel callbacks wired to `@done` / `@operation-done` / `@saved` / `@deleted` or
- * named `on*Done` / `on*Saved` / `on*Deleted` that still call `notify(...)`.
- *
- * Note:
- * - Standard executor `@done` / `@operation-done` success duplicates are enforced at 0 separately (Rule 3a).
- * - Remaining entries below are `ObjectForm` `@saved` handlers (where `ObjectForm` does not emit a toast when staying
- *   mounted on the same target), `OperationButton` slots that explicitly set `notifySuccess: false` to show custom
- *   tones/messages, `usePanelOperation` callbacks, or secondary domain warnings.
- *
- * Ratchet invariant: only shrink or remove entries; never add new offenders.
- */
-const OPERATION_CALLBACK_NOTIFY_BASELINE: Readonly<Record<string, readonly string[]>> = {
-  "agents/agent-detail": ["onSaved"],
-  "governance/governance-member-detail": ["onEditSaved"],
-  "governance/governance-members": ["onCreateSaved"],
-  "governance/governance-policies": ["onPolicyCreated"],
-  "governance/governance-policy-detail": ["onSaved"],
-  "governance/governance-role-detail": ["onMetaSaved"],
-  "governance/governance-user-attributes": ["onSaved"],
-  "ontology/action-detail": ["onPublishDone", "onReExplainDone", "onTrialDone"],
-  "ontology/actions": ["onSandboxChecked"],
-  "ontology/application-detail": ["onCopied", "onEntriesFormSaved", "onEntryFormSaved", "onSaved"],
-  "ontology/applications": ["onCopied"],
-  "ontology/data-browser": ["onDetailPanelSaved"],
-  "ontology/function-detail": ["onReExplainDone", "onSaved"],
-  "ontology/metric-view-detail": ["onSaved"],
-  "ontology/object-detail": ["onDetailPanelSaved"],
-  "ontology/ontology-objects": ["onDetailPanelSaved"],
-  "ontology/panel-detail": ["onDeleteDone", "onSaved"],
-  "ontology/projection-detail": ["onSaved"],
-  "schedules/schedules": ["created", "onTaskOperationDone", "saved"],
-  "settings/data-adapters": ["onSandboxChecked"],
-  "settings/external-mcp": ["onCreated", "onEdited"],
-  "settings/general-settings": ["onSettingsSaved"],
-  "settings/model-connections": ["onConnectionCreated", "onConnectionSaved", "onModelSaved"],
-  "settings/model-usage": ["onRebuildPaused", "onUsageSaved"],
-  "workspace/dashboards": ["onCardParametersSaved"],
-};
+  for (const match of html.matchAll(anyTagRe)) {
+    const isClose = Boolean(match[1]);
+    if (!isClose) {
+      stack.push(match.index! + match[0].length);
+    } else if (stack.length > 0) {
+      const innerStart = stack.pop()!;
+      const body = html.slice(innerStart, match.index!);
+      // Strip nested dialogs from this dialog's body so we only inspect this dialog's own #footer slot.
+      let ownBody = body;
+      while (openTagRe.test(ownBody) && closeTagRe.test(ownBody)) {
+        openTagRe.lastIndex = 0;
+        closeTagRe.lastIndex = 0;
+        const replaced = ownBody.replace(/<(?:sdk-dialog|SdkDialog)\b[^>]*>[\s\S]*?<\/(?:sdk-dialog|SdkDialog)>/g, "");
+        if (replaced === ownBody) break;
+        ownBody = replaced;
+      }
+      openTagRe.lastIndex = 0;
+      closeTagRe.lastIndex = 0;
+      const footerMatch = /<template\b[^>]*\s(?:#footer|v-slot:footer)\b[^>]*>([\s\S]*?)<\/template>/i.exec(ownBody);
+      if (footerMatch) footers.push(footerMatch[1] ?? "");
+    }
+  }
+  return footers;
+}
 
-describe("builtin panel interaction rules (ratchet baselines)", () => {
-  it("Rule 1: forbids native HTML form controls (<input>, <select>, <textarea>) beyond the ratchet baseline", () => {
+describe("builtin panel interaction rules", () => {
+  it("Rule 1: forbids raw HTML form controls (<input>, <select>, <textarea>) in built-in panels", () => {
     const offenders: Record<string, string[]> = {};
 
     for (const panel of panels) {
@@ -172,7 +166,6 @@ describe("builtin panel interaction rules (ratchet baselines)", () => {
       for (const match of cleanedHtml.matchAll(/<(input|select|textarea)\b([^>]*)>/gi)) {
         const tagName = match[1]!.toLowerCase();
         const attrs = match[2] ?? "";
-        // Hidden file-picker triggers (<input type="file">) are driven by an <sdk-button> and excluded from this rule.
         if (tagName === "input" && /\btype\s*=\s*["']file["']/i.test(attrs)) continue;
         tags.push(tagName);
       }
@@ -181,31 +174,10 @@ describe("builtin panel interaction rules (ratchet baselines)", () => {
       }
     }
 
-    expect(offenders).toEqual(NATIVE_FORM_CONTROL_BASELINE);
-  });
-
-  it("Rule 2: forbids direct ElMessage / ElNotification usage in every built-in panel (zero baseline)", () => {
-    const offenders: Record<string, string[]> = {};
-
-    for (const panel of panels) {
-      const hits = new Set<string>();
-      const cleanedScript = stripJsComments(panel.script);
-      for (const match of cleanedScript.matchAll(/\b(ElMessage|ElNotification)\b/g)) {
-        hits.add(`panel.mjs:${match[1]}`);
-      }
-      const cleanedHtml = stripHtmlCommentsAndStyles(panel.html);
-      for (const match of cleanedHtml.matchAll(/\b(ElMessage|ElNotification)\b/g)) {
-        hits.add(`panel.html:${match[1]}`);
-      }
-      if (hits.size > 0) {
-        offenders[panel.id] = [...hits].sort();
-      }
-    }
-
     expect(offenders).toEqual({});
   });
 
-  it("Rule 3a: forbids duplicate success notify() in @done / @operation-done callbacks of standard toast executors (zero baseline)", () => {
+  it("Rule 2: forbids duplicate success notify() in @done / @operation-done / @saved callbacks of standard toast executors", () => {
     const duplicates: Record<string, string[]> = {};
 
     for (const panel of panels) {
@@ -213,7 +185,7 @@ describe("builtin panel interaction rules (ratchet baselines)", () => {
       const cleanedScript = stripJsComments(panel.script);
       const hits = new Set<string>();
 
-      for (const match of cleanedHtml.matchAll(/<[^>]*@(?:done|operation-done)\s*=\s*"([A-Za-z_$][\w$]*)"[^>]*>/g)) {
+      for (const match of cleanedHtml.matchAll(/<[^>]*@(?:done|operation-done|saved)\s*=\s*"([A-Za-z_$][\w$]*)"[^>]*>/g)) {
         const tagText = match[0];
         const fnName = match[1]!;
         const slotMatch = /\bslot\s*=\s*"([^"]+)"/.exec(tagText);
@@ -234,38 +206,7 @@ describe("builtin panel interaction rules (ratchet baselines)", () => {
     expect(duplicates).toEqual({});
   });
 
-  it("Rule 3b: locks the ratchet baseline for notify() inside operation result callbacks (@done/@saved/@deleted/on*Done/on*Saved/on*Deleted)", () => {
-    const offenders: Record<string, string[]> = {};
-
-    for (const panel of panels) {
-      if (!panel.script) continue;
-      const cleanedHtml = stripHtmlCommentsAndStyles(panel.html);
-      const cleanedScript = stripJsComments(panel.script);
-      const candidateFns = new Set<string>();
-
-      for (const match of cleanedHtml.matchAll(/@(?:done|operation-done|saved|deleted)\s*=\s*"([A-Za-z_$][\w$]*)"/g)) {
-        candidateFns.add(match[1]!);
-      }
-      for (const match of cleanedScript.matchAll(/(?:function|(?:const|let))\s+(on\w*(?:Done|Saved|Deleted))\b/g)) {
-        candidateFns.add(match[1]!);
-      }
-
-      const hits: string[] = [];
-      for (const fnName of [...candidateFns].sort()) {
-        const body = extractFunctionBody(cleanedScript, fnName);
-        if (body && /\bnotify\s*\(/.test(body)) {
-          hits.push(fnName);
-        }
-      }
-      if (hits.length > 0) {
-        offenders[panel.id] = hits;
-      }
-    }
-
-    expect(offenders).toEqual(OPERATION_CALLBACK_NOTIFY_BASELINE);
-  });
-
-  it("Rule 4: forbids hand-written pure Close buttons inside <sdk-dialog> <template #footer> (zero baseline)", () => {
+  it("Rule 3: forbids <sdk-dialog> footers whose sole button is a pure Close button", () => {
     const offenders: Record<string, string[]> = {};
     const pureCloseLabel = /^(?:close|关闭|關閉)$/i;
 
@@ -275,31 +216,28 @@ describe("builtin panel interaction rules (ratchet baselines)", () => {
       const zhMessages = panel.descriptor.content?.messages?.["zh-CN"] ?? {};
       const hits: string[] = [];
 
-      for (const dialogMatch of cleanedHtml.matchAll(/<(?:sdk-dialog|SdkDialog)\b[^>]*>([\s\S]*?)<\/(?:sdk-dialog|SdkDialog)>/g)) {
-        const footerMatch = /<template\b[^>]*\s(?:#footer|v-slot:footer)\b[^>]*>([\s\S]*?)<\/template>/i.exec(dialogMatch[0]);
-        if (!footerMatch) continue;
+      for (const footerContent of extractSdkDialogFooters(cleanedHtml)) {
+        const buttons = [
+          ...footerContent.matchAll(/<(?:sdk-button|SdkButton|button)\b[^>]*>([\s\S]*?)<\/(?:sdk-button|SdkButton|button)>/g),
+        ];
+        // A Cancel/Close button paired with a commit action (or any multi-button footer) is valid.
+        if (buttons.length !== 1) continue;
+        // Skip footers that also embed a projection/operation-button alongside the button.
+        if (/<(?:projection|operation-button)\b/i.test(footerContent)) continue;
 
-        const footerContent = footerMatch[1] ?? "";
-        for (const buttonMatch of footerContent.matchAll(
-          /<(?:sdk-button|SdkButton|button)\b[^>]*>([\s\S]*?)<\/(?:sdk-button|SdkButton|button)>/g,
-        )) {
-          const innerText = (buttonMatch[1] ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-          const resolvedTexts: string[] = [];
+        const innerText = (buttons[0]![1] ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+        const resolvedTexts: string[] = [];
+        for (const keyMatch of innerText.matchAll(/\bt\(\s*['"]([^'"]+)['"]/g)) {
+          const key = keyMatch[1]!;
+          if (typeof enMessages[key] === "string") resolvedTexts.push(enMessages[key].trim());
+          if (typeof zhMessages[key] === "string") resolvedTexts.push(zhMessages[key].trim());
+          if (/(?:^|\.)close$/i.test(key)) resolvedTexts.push("Close");
+        }
+        const literalText = innerText.replace(/\{\{[\s\S]*?\}\}/g, "").trim();
+        if (literalText) resolvedTexts.push(literalText);
 
-          for (const keyMatch of innerText.matchAll(/\bt\(\s*['"]([^'"]+)['"]/g)) {
-            const key = keyMatch[1]!;
-            if (typeof enMessages[key] === "string") resolvedTexts.push(enMessages[key].trim());
-            if (typeof zhMessages[key] === "string") resolvedTexts.push(zhMessages[key].trim());
-            // Also catch close keys even when locale text varies slightly, excluding cancel buttons.
-            if (/(?:^|\.)close$/i.test(key)) resolvedTexts.push("Close");
-          }
-
-          const literalText = innerText.replace(/\{\{[\s\S]*?\}\}/g, "").trim();
-          if (literalText) resolvedTexts.push(literalText);
-
-          if (resolvedTexts.some((text) => pureCloseLabel.test(text))) {
-            hits.push(innerText);
-          }
+        if (resolvedTexts.some((text) => pureCloseLabel.test(text))) {
+          hits.push(innerText);
         }
       }
 

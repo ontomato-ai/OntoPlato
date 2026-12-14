@@ -78,25 +78,23 @@ jobs:
         if: always()
         run: bash scripts/ci-test.sh cleanup
 
+  node-tests-plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: plan
+        run: echo "matrix=$(node scripts/ci-node-tests.mjs --github-matrix)" >> "$GITHUB_OUTPUT"
+
   node-tests:
+    needs: [node-tests-plan]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - name: packages
-            phase: node-tests-packages
-          - name: workbench-server
-            phase: node-tests-workbench-server
-          - name: platform-web
-            phase: node-tests-platform-web
-          - name: workbench-web-1
-            phase: node-tests-web
-            shard: 1/2
-          - name: workbench-web-2
-            phase: node-tests-web
-            shard: 2/2
+      matrix: ${{ fromJson(needs.node-tests-plan.outputs.matrix) }}
     env:
       CI_JOB_ID: ${{ github.run_id }}-${{ github.run_attempt }}-node-tests-${{ matrix.name }}
     steps:
@@ -106,7 +104,7 @@ jobs:
           fetch-depth: 0
 
       - name: Test (${{ matrix.name }})
-        run: bash scripts/ci-test.sh "${{ matrix.phase }}" ${{ matrix.shard }}
+        run: bash scripts/ci-test.sh node-tests "${{ matrix.phase }}" ${{ matrix.shard }}
 
       - name: Stop test containers
         if: always()

@@ -59,6 +59,23 @@ class EpistemeReadSecurityTest {
             reads.reasoningTerms(access, "What is the flow?", List.of("Pump"), 10));
         assertTrue(reads.reasoningTerms(access, "What is the flow?", List.of("Site"), 10).isEmpty());
     }
+    @Test void numericObjectCodesDoNotMatchFinancialFigures() {
+        var ontology = mock(OntologyQueryService.class);
+        var access = mock(QueryAccessService.Access.class);
+        when(ontology.rule(access)).thenReturn(Map.of("classDef", List.of(JSONObject.of(
+            "className", "Organization", "attrs", JSONArray.of(
+                JSONObject.of("name", "id", "primaryKey", true), JSONObject.of("name", "code"), JSONObject.of("name", "name"))))));
+        when(ontology.execute(any(), eq(access))).thenReturn(Map.of("data", List.of(Map.of("answer", List.of(
+            JSONObject.of("id", "10", "code", "2020", "name", "Campus Security"),
+            JSONObject.of("id", "BW0001", "code", "BW0001", "name", "Patrol Team"))))));
+        var reads = new EpistemeReadService(ontology, null, null, false, "public");
+        assertTrue(reads.candidates(access, "Revenue increased 10 percent in 2020.").isEmpty());
+        var candidates = reads.candidates(access, "Campus Security assigned BW0001 to Patrol Team.");
+        assertTrue(candidates.stream().anyMatch(row -> "Campus Security".equals(row.getString("text"))));
+        assertTrue(candidates.stream().anyMatch(row -> "BW0001".equals(row.getString("text"))));
+        assertTrue(candidates.stream().noneMatch(row -> "10".equals(row.getString("text"))));
+    }
+
     @Test void feedbackCannotExposeAHiddenSourcePassage() {
         var ontology = mock(OntologyQueryService.class);
         var access = mock(QueryAccessService.Access.class);

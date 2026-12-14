@@ -55,6 +55,11 @@ export function workbenchI18n(): WorkbenchI18n {
   return installedLanguage().i18n;
 }
 
+/** Current active UI locale when the workbench i18n instance has been installed, or undefined before startup. */
+export function currentWorkbenchLocale(): string | undefined {
+  return installed?.i18n.global.locale.value;
+}
+
 /**
  * Translation for module-level code (stores, utilities): the installed instance is fetched on each call, replacing the
  * original module-evaluation-time `const { t } = i18n.global`, so it still works when a module is evaluated before the language is installed.

@@ -13,8 +13,8 @@ const target = { kind: "object", objectType: GENERAL_SETTINGS, primaryKey: "gene
 const actor = { owner: { userId: "reader", domainId: "settings-domain" }, credentials: { token: "test-token", locale: "en" } };
 const message = "Enter a valid setting value.";
 
-async function postDirect(values: unknown, receipt: Record<string, unknown>) {
-  const fetch = vi.fn().mockResolvedValue(Response.json(receipt));
+async function postDirect(values: unknown, receipt: Record<string, unknown>, httpStatus = 200) {
+  const fetch = vi.fn().mockResolvedValue(Response.json(receipt, { status: httpStatus }));
   vi.stubGlobal("fetch", fetch);
   try {
     const req = {
@@ -46,8 +46,8 @@ describe("GeneralSettings.save", () => {
     [{ lang: "" }, "/lang", "invalid_option"],
   ] as const)("forwards %j and keeps the owner's field refusal", async (values, field, code) => {
     const errors = [{ field, code, message }];
-    const receipt = { success: false, status: 400, code: "INVALID_GENERAL_SETTING", message, errors };
-    const request = vi.fn().mockImplementation(async () => Response.json(receipt));
+    const receipt = { kind: "refusal", code: "INVALID_GENERAL_SETTING", message, errors };
+    const request = vi.fn().mockImplementation(async () => Response.json(receipt, { status: 400 }));
     const host = { initiator: actor, executor: actor, request, requestWorkbench: vi.fn() };
     const input = { values, submittedFields: [field] };
     expect(operation.inputSchema.parse(input)).toEqual(input);
@@ -61,23 +61,24 @@ describe("GeneralSettings.save", () => {
     })).toMatchObject({
       outcome: { kind: "refusal", code: "INVALID_GENERAL_SETTING", message, errors },
     });
-    expect(await postDirect(values, receipt)).toMatchObject({
+    expect(await postDirect(values, receipt, 400)).toMatchObject({
       status: 400, body: { error: { code: "INVALID_REQUEST" }, details: errors },
     });
   });
 
-  it("uses the owner locale when a failed save returns no message", async () => {
+  it("passes through the owner's localized failure receipt", async () => {
+    const receipt = { kind: "failure", code: "GENERAL_SETTINGS_SAVE_FAILED", message: "无法保存通用设置。" };
     const host = { initiator: actor, executor: actor, locale: "zh-CN",
-      request: vi.fn().mockResolvedValue(Response.json({ success: false })), requestWorkbench: vi.fn() };
+      request: vi.fn().mockResolvedValue(Response.json(receipt, { status: 422 })), requestWorkbench: vi.fn() };
     expect(await operation.execute(host, target, { values: {} }, "00000000-0000-4000-8000-000000000001"))
-      .toMatchObject({ kind: "failure", code: "GENERAL_SETTINGS_SAVE_FAILED", message: "无法保存通用设置。" });
+      .toEqual(receipt);
   });
 
   it("saves the fixed target and returns the owner values and refresh identities", async () => {
     expect(operation.targetSchema.safeParse({ ...target, primaryKey: "other" }).success).toBe(false);
     expect(operation.targetSchema.safeParse({ kind: "draft", objectType: GENERAL_SETTINGS }).success).toBe(false);
     const values = { knowledgeMaxResult: 10, dslCookerTimeoutSeconds: 90, lang: "en" };
-    const receipt = { success: true, data: values };
+    const receipt = { kind: "success", data: values };
     const host = { initiator: actor, executor: actor, request: vi.fn().mockResolvedValue(Response.json(receipt)), requestWorkbench: vi.fn() };
     const expected = {
       kind: "success", data: values,

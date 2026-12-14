@@ -40,7 +40,7 @@ const OperationButtonStub = defineComponent({
 });
 
 describe("ReportArtifactActions", () => {
-  it("renders report operations only for report.md files and opens the created dashboard", async () => {
+  it("renders report operations only for report.md files and opens the created dashboard in panel mode", async () => {
     const navigate = vi.fn(async () => undefined);
     const notify = vi.fn();
     const provide = {
@@ -67,5 +67,30 @@ describe("ReportArtifactActions", () => {
     await buttons[1]!.trigger("click");
     expect(notify).toHaveBeenCalledWith({ kind: "success", text: en.conversationResults.dashboardSaved });
     expect(navigate).toHaveBeenCalledWith("/dashboards?dashboardId=dash-99");
+  });
+
+  it("supports host-shell callback mode without duplicating component rules", async () => {
+    const downloadPdf = vi.fn(async () => undefined);
+    const createDashboard = vi.fn(async () => ({ id: "dash-42" }));
+
+    const nonReport = mount(ReportArtifactActions, {
+      props: { artifact: artifact("outputs/notes.md"), title: "Notes", downloadPdf, createDashboard },
+      global: { plugins: [i18n] },
+    });
+    expect(nonReport.findAll("button")).toHaveLength(0);
+
+    const report = mount(ReportArtifactActions, {
+      props: { artifact: artifact("outputs/reports/q4/report.md"), title: "Q4 Sales", downloadPdf, createDashboard },
+      global: { plugins: [i18n] },
+    });
+    const buttons = report.findAll("button");
+    expect(buttons.map((b) => b.text())).toEqual([en.conversationResults.pdf, en.conversationResults.dashboard]);
+
+    await buttons[0]!.trigger("click");
+    expect(downloadPdf).toHaveBeenCalledWith("art-1");
+
+    await buttons[1]!.trigger("click");
+    await vi.waitFor(() => expect(report.emitted("openDashboard")).toEqual([["dash-42"]]));
+    expect(createDashboard).toHaveBeenCalledWith("art-1", "Q4 Sales");
   });
 });

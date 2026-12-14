@@ -1,7 +1,6 @@
 package io.ontomato.dataengine.schedules;
 
 import static io.ontomato.dataengine.schedules.ScheduleJson.*;
-import static io.ontomato.dataengine.schedules.TriggerPanelCopy.invalidInput;
 import static io.ontomato.dataengine.service.FormFields.error;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -18,8 +17,33 @@ import java.util.function.Function;
 record TriggerPanelSubmission(ObjectNode body, boolean enabled) {
   private static final Set<String> SETTINGS = Set.of("title", "description", "targetKind", "appId", "targetId",
       "executorId", "coauthorIds", "frequency", "timeZone", "notifyEmail", "enabled", "capabilityContent");
-  private static final Set<String> TARGETS = Set.of("application", "action", "workflow", "agentMailbox");
+  private static final Set<String> TARGETS = Set.of("application", "action", "workflow");
   private static final Set<String> CAPABILITY = Set.of("parameters", "runStartParameters", "inputs", "requester", "goalText");
+  private static final String EMAIL_PATTERN =
+      "(?i)^(?!\\.)(?!.*\\.\\.)([a-z0-9_'+\\-.]*)[a-z0-9_+-]@([a-z0-9][a-z0-9-]*\\.)+[a-z]{2,}$";
+
+  private static ScheduleException invalidInput(Function<String, String> text, String key) {
+    return ScheduleJson.bad(text.apply("platformSchedules.panelInput." + key));
+  }
+
+  /** Evaluates panel draft values with the same validation rules used on save. */
+  static ArrayNode draftErrors(JsonNode existing, JsonNode rawValues, String changedField, Function<String, String> text) {
+    if (rawValues == null || rawValues.isMissingNode() || rawValues.isNull()) return array();
+    var fields = new Fields(text);
+    if (!rawValues.isObject()) {
+      fields.type("", rawValues, "invalid_object", "invalidObject");
+      return fields.errors;
+    }
+    var values = ((ObjectNode) rawValues).deepCopy();
+    var settings = values.remove("task");
+    if (settings == null) settings = object();
+    validateDraft(settings, values, fields);
+    if (!fields.errors.isEmpty() || changedField != null) return fields.errors;
+    var supplied = (ObjectNode) settings;
+    var kind = supplied.path("targetKind").asText(existing.path("targetKind").asText("application"));
+    validateBusinessFields(existing, supplied, kind, fields);
+    return fields.errors;
+  }
 
   static TriggerPanelSubmission prepare(PlatformTasks tasks, JsonNode existing, JsonNode input,
       String locale, Function<String, String> text) {
@@ -34,6 +58,10 @@ record TriggerPanelSubmission(ObjectNode body, boolean enabled) {
 
     var supplied = (ObjectNode) settings;
     var kind = supplied.path("targetKind").asText(existing.path("targetKind").asText("application"));
+    if (!TARGETS.contains(kind)) {
+      fields.add("/task/targetKind", "invalid_option", "invalidOption");
+      fields.requireValid();
+    }
     var application = "application".equals(kind);
     var sameKind = kind.equals(existing.path("targetKind").asText());
     var idName = application ? "appId" : "targetId";
@@ -83,31 +111,38 @@ record TriggerPanelSubmission(ObjectNode body, boolean enabled) {
       }
     }
 
+    var validated = validateBusinessFields(existing, supplied, kind, fields);
+    fields.requireValid();
+
+    var body = object("title", validated.title(),
+        "description", choice(supplied, existing, "description", JSON.getNodeFactory().textNode("")),
+        "frequency", choice(supplied, existing, "frequency", object("kind", "daily", "time", "09:00")),
+        "timeZone", timeZone, "notifyEmail", validated.address().isEmpty() ? null : validated.address(),
+        "executorId", choice(supplied, existing, "executorId", JSON.nullNode()),
+        "coauthorIds", choice(supplied, existing, "coauthorIds", array()),
+        "content", object("source", object("kind", "schedule"), "activation", activation));
+    if (input.has("revision")) body.set("revision", input.get("revision"));
+    return new TriggerPanelSubmission(body, supplied.path("enabled").asBoolean(true));
+  }
+
+  private record ValidatedFields(String title, String address) {}
+
+  private static ValidatedFields validateBusinessFields(JsonNode existing, ObjectNode supplied, String kind, Fields fields) {
+    var application = "application".equals(kind);
+    var sameKind = kind.equals(existing.path("targetKind").asText());
+    var idName = application ? "appId" : "targetId";
+    var id = supplied.path(idName).asText(sameKind ? existing.path(idName).asText("") : "");
     var title = supplied.path("title").asText(existing.path("title").asText("")).strip();
-    var limit = application && title.length() <= 255 ? 200 : 255;
+    var limit = application ? 200 : 255;
     if (title.isEmpty()) fields.add("/task/title", "required", "required");
     if (title.length() > limit) fields.add("/task/title", "value_too_long", "maxLength", "max", limit);
     if (id.isEmpty()) fields.add("/task/" + idName, "required", "required");
     var email = supplied.has("notifyEmail") ? supplied.path("notifyEmail") : existing.path("notifyEmail");
     var address = email.asText("").strip();
     if (address.length() > 320) fields.add("/task/notifyEmail", "value_too_long", "maxLength", "max", 320);
-    else if (!address.isEmpty() && !address.matches("(?i)^(?!\\.)(?!.*\\.\\.)([a-z0-9_'+\\-.]*)[a-z0-9_+-]@([a-z0-9][a-z0-9-]*\\.)+[a-z]{2,}$"))
+    else if (!address.isEmpty() && !address.matches(EMAIL_PATTERN))
       fields.add("/task/notifyEmail", "invalid_format", "invalidEmail");
-    if ("agentMailbox".equals(kind)) {
-      // The legacy schedule form projected this selection as a workflow without inputs.
-      fields.add("/task/capabilityContent/inputs", "required", "required");
-    }
-    fields.requireValid();
-
-    var body = object("title", title,
-        "description", choice(supplied, existing, "description", JSON.getNodeFactory().textNode("")),
-        "frequency", choice(supplied, existing, "frequency", object("kind", "daily", "time", "09:00")),
-        "timeZone", timeZone, "notifyEmail", address.isEmpty() ? null : address,
-        "executorId", choice(supplied, existing, "executorId", JSON.nullNode()),
-        "coauthorIds", choice(supplied, existing, "coauthorIds", array()),
-        "content", object("source", object("kind", "schedule"), "activation", activation));
-    if (input.has("revision")) body.set("revision", input.get("revision"));
-    return new TriggerPanelSubmission(body, supplied.path("enabled").asBoolean(true));
+    return new ValidatedFields(title, address);
   }
 
   private static JsonNode choice(JsonNode supplied, JsonNode stored, String name, JsonNode fallback) {
@@ -203,7 +238,6 @@ record TriggerPanelSubmission(ObjectNode body, boolean enabled) {
       fields.type(path, value, "invalid_object", "invalidObject");
       return;
     }
-    // The owner applies numeric bounds on write, with its existing frequency error details.
     for (var variant : TaskDefinition.frequencyValueSchema().get("anyOf")) {
       var properties = variant.get("properties");
       if (!properties.get("kind").get("const").equals(value.get("kind"))) continue;
@@ -222,6 +256,12 @@ record TriggerPanelSubmission(ObjectNode body, boolean enabled) {
           fields.add(fieldPath, child.isTextual() ? "required" : "invalid_format", child.isTextual() ? "required" : "invalidFormat");
       });
       if (!fieldNames(properties).containsAll(fieldNames(value))) fields.add(path, "invalid_option", "invalidOption");
+      var bound = TaskDefinition.frequencyBound(value);
+      if (bound != null) {
+        var key = bound.above() ? "platformSchedules.frequency.aboveMaximum" : "platformSchedules.frequency.belowMinimum";
+        fields.addMessage(path + "/" + bound.field(), "invalid_format",
+            fields.text.apply(key).replace("{limit}", String.valueOf(bound.limit())));
+      }
       return;
     }
     fields.add(path + "/kind", "invalid_option", "invalidOption");
@@ -244,12 +284,16 @@ record TriggerPanelSubmission(ObjectNode body, boolean enabled) {
     Fields(Function<String, String> text) { this.text = text; }
 
     void add(String field, String code, String rule) {
-      if (paths.add(field)) errors.add(error(field, code, text.apply("platformSchedules.validation." + rule)));
+      addMessage(field, code, text.apply("platformSchedules.validation." + rule));
     }
 
     void add(String field, String code, String rule, String parameter, int limit) {
-      if (paths.add(field)) errors.add(error(field, code,
-          text.apply("platformSchedules.validation." + rule).replace("{" + parameter + "}", String.valueOf(limit))));
+      addMessage(field, code,
+          text.apply("platformSchedules.validation." + rule).replace("{" + parameter + "}", String.valueOf(limit)));
+    }
+
+    void addMessage(String field, String code, String message) {
+      if (paths.add(field)) errors.add(error(field, code, message));
     }
 
     void type(String field, JsonNode value, String code, String rule) {

@@ -19,5 +19,5 @@ export async function syncRuntimeDefaultResources(): Promise<void> {
     });
   }
 
-  logger.info(tApp("foundation.log.resources.synced"), { runtimeRoot });
+  logger.info(`${tApp("foundation.log.resources.synced")} runtimeRoot=${runtimeRoot}`);
 }

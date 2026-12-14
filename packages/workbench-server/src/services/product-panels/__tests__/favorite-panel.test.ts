@@ -404,35 +404,14 @@ it("isolates 403/404 unavailable keys and 5xx/timeout row errors alongside healt
   expect(rows[4]!.error?.message).toBeUndefined();
 });
 
-it("reports dashboard and session list lookup failures as per-row errors instead of unavailable", async () => {
+it("surfaces whole-group dashboard and session lookup failures directly for DataState instead of fabricating duplicate error rows", async () => {
   const { listDashboards } = await import("../../dashboard/store");
   const { assistantStore } = await import("../../assistant/store");
-  state.dashboardIds = ["dash-1"];
-  state.pinnedSessions = ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"];
+  state.dashboardIds = ["dash-1", "dash-2"];
+  state.pinnedSessions = ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"];
   vi.mocked(listDashboards).mockRejectedValueOnce(new HttpError(500, "Dashboard store unavailable", "DASHBOARD_STORE_ERROR"));
   vi.mocked(assistantStore.ownedSessionsByIds).mockRejectedValueOnce(new Error("ETIMEDOUT reading sessions"));
 
-  const dashboardRows = await presentFavoriteRead("list", { targetGroup: "dashboards" }) as PanelRecord[];
-  expect(dashboardRows).toMatchObject([
-    {
-      className: DASHBOARD,
-      primaryKey: "dash-1",
-      label: "",
-      fields: { unavailable: false },
-      outputs: { openPath: "", unavailable: false },
-      error: { code: "DASHBOARD_STORE_ERROR", detail: "Dashboard store unavailable" },
-    },
-  ]);
-
-  const sessionRows = await presentFavoriteRead("list", { targetGroup: "sessions" }) as PanelRecord[];
-  expect(sessionRows).toMatchObject([
-    {
-      className: AGENT_SESSION,
-      primaryKey: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      label: "",
-      fields: { unavailable: false },
-      outputs: { openPath: "", unavailable: false },
-      error: { code: "INTERNAL_ERROR", detail: "ETIMEDOUT reading sessions" },
-    },
-  ]);
+  await expect(presentFavoriteRead("list", { targetGroup: "dashboards" })).rejects.toThrow("Dashboard store unavailable");
+  await expect(presentFavoriteRead("list", { targetGroup: "sessions" })).rejects.toThrow("ETIMEDOUT reading sessions");
 });

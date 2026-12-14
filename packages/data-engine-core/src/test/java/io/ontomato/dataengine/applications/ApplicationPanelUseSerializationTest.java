@@ -19,7 +19,7 @@ class ApplicationPanelUseSerializationTest {
         "list", "list", "demo-list", "/demo", null, Map.of("en", "Items"));
     private static final ApplicationPanelUse DETAIL = new ApplicationPanelUse(
         "detail", "detail", "demo-detail", "/demo/detail", null, Map.of("en", "Item"),
-        null, null, null, null, null, null, false, "list");
+        null, null, null, null, null, null, false);
 
     @RestController
     static class CatalogController {
@@ -38,10 +38,7 @@ class ApplicationPanelUseSerializationTest {
         var entries = mapper.readTree(response.getResponse().getContentAsString()).get("panelUses");
         assertFalse(entries.get(0).has("detailEntry"));
         assertFalse(entries.get(1).has("detailEntry"));
-        assertEquals("list", entries.get(1).get("detailOf").asText());
-        assertFalse(LIST.hasDetailOf());
-        assertTrue(DETAIL.hasDetailOf());
-        assertEquals("list", DETAIL.authorizationUseId());
+        assertFalse(entries.get(1).has("detailOf"));
     }
 
     @Test
@@ -49,6 +46,6 @@ class ApplicationPanelUseSerializationTest {
         var entries = JSON.parseArray(JSON.toJSONString(List.of(LIST, DETAIL)));
         assertFalse(entries.getJSONObject(0).containsKey("detailEntry"));
         assertFalse(entries.getJSONObject(1).containsKey("detailEntry"));
-        assertEquals("list", entries.getJSONObject(1).getString("detailOf"));
+        assertFalse(entries.getJSONObject(1).containsKey("detailOf"));
     }
 }

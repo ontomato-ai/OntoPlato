@@ -1,5 +1,6 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import { listBuiltinPanels } from "../packages/builtin-panels/index.mjs";
 
 function fieldPath(base, key) {
   if (typeof key === "number") return `${base}[${key}]`;
@@ -34,22 +35,16 @@ export function builtinPanelIconReport({ root, hasAppIcon }) {
   const violations = [];
   let panels = 0;
   const builtinRoot = join(root, "packages/builtin-panels");
-  if (!existsSync(builtinRoot)) return { panels, violations };
-  for (const domain of readdirSync(builtinRoot, { withFileTypes: true })) {
-    if (!domain.isDirectory() || domain.name === "node_modules" || domain.name.startsWith(".")) continue;
-    const domainDir = join(builtinRoot, domain.name);
-    for (const entry of readdirSync(domainDir, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
-      const file = join(domainDir, entry.name, "panel.json");
-      if (!existsSync(file)) continue;
-      panels += 1;
-      const document = JSON.parse(readFileSync(file, "utf8"));
-      for (const [member, declaration] of Object.entries(document.manifest?.members ?? {})) {
-        if (declaration.config === undefined) continue;
-        for (const { path, icon } of staticPanelIconReferences(declaration.config)) {
-          if (!hasAppIcon(icon)) {
-            violations.push(`${relative(root, file)}: member ${member} ${path} '${icon}' is not in the platform icon set`);
-          }
+  for (const { dir } of listBuiltinPanels(builtinRoot)) {
+    const file = join(dir, "panel.json");
+    if (!existsSync(file)) continue;
+    panels += 1;
+    const document = JSON.parse(readFileSync(file, "utf8"));
+    for (const [member, declaration] of Object.entries(document.manifest?.members ?? {})) {
+      if (declaration.config === undefined) continue;
+      for (const { path, icon } of staticPanelIconReferences(declaration.config)) {
+        if (!hasAppIcon(icon)) {
+          violations.push(`${relative(root, file)}: member ${member} ${path} '${icon}' is not in the platform icon set`);
         }
       }
     }

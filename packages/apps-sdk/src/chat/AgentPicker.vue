@@ -53,7 +53,7 @@ if (rows) useMemberOutput("selectedAgentDisplay", () => {
 const readError = computed(() => {
   const result = rows?.value;
   if (result?.status === "forbidden") return result.reason || t("platform.dataForbidden");
-  if (result?.status === "error") return result.message || t("platform.dataUnreachable");
+  if (result?.status === "error") return result.error.message || t("platform.dataUnreachable");
   return "";
 });
 

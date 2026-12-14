@@ -338,10 +338,11 @@ it.each([
   workbenchObserver.stop();
 });
 
-it("filters workbench live logs by level and matches keyword across message, stack, module, correlationId, and runId", async () => {
+it("filters workbench live logs by level and matches keyword across message, stack, module, correlationId, runId, sessionId, and backendNodeId", async () => {
   const errorOnly = await openLogs("workbench", undefined, { level: "error" });
   const keywordByStack = await openLogs("workbench", undefined, { keyword: "NullPointerTrace" });
   const keywordByCorrelation = await openLogs("workbench", undefined, { keyword: "corr-xyz-99" });
+  const keywordBySession = await openLogs("workbench", undefined, { keyword: "sess-abc-77" });
 
   const infoEvent = serviceLogEvent("workbench", "ordinary info line");
   for (const listener of listeners) listener(infoEvent);
@@ -352,7 +353,7 @@ it("filters workbench live logs by level and matches keyword across message, sta
       correlationId: "corr-xyz-99",
       domainId: null,
       runId: null,
-      sessionId: null,
+      sessionId: "sess-abc-77",
       stack: "Error: NullPointerTrace at handler.ts:42",
     }),
     level: "ERROR",
@@ -362,8 +363,10 @@ it("filters workbench live logs by level and matches keyword across message, sta
   expect(logMessages(errorOnly)).toEqual(["downstream failure"]);
   expect(logMessages(keywordByStack)).toEqual(["downstream failure"]);
   expect(logMessages(keywordByCorrelation)).toEqual(["downstream failure"]);
+  expect(logMessages(keywordBySession)).toEqual(["downstream failure"]);
 
   errorOnly.stop();
   keywordByStack.stop();
   keywordByCorrelation.stop();
+  keywordBySession.stop();
 });

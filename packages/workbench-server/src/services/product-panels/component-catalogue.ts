@@ -558,7 +558,7 @@ async function readPackagedProjectionComponent(componentId: string) {
 
 async function requireScopedDomainComponent(componentId: string, scope?: ComponentScope) {
   if (!scope || scope.domainId === null) return undefined;
-  const row = await domainComponentForProjection(scope.domainId, componentId, scope.client);
+  const row = await domainComponentForProjection(scope.domainId, componentId);
   if (!row) return;
   const usable = scope.componentUsable?.(row);
   if (usable === undefined) {
@@ -571,14 +571,14 @@ async function requireScopedDomainComponent(componentId: string, scope?: Compone
 
 /** Resolve declared domain components; strict authoring also requires every declaration to resolve. */
 export async function readPanelDomainComponents(
-  { domainId, credentials, client, componentUsable }: ComponentScope,
+  { domainId, credentials, componentUsable }: ComponentScope,
   components: Readonly<Record<string, string>> | undefined,
   options?: { strict?: boolean },
 ): Promise<Record<string, DomainComponentRuntime> | undefined> {
   const ids = [...new Set(Object.values(components ?? {}))];
   if (!ids.length) return undefined;
   const rows = domainId === null ? [] : (await Promise.all(
-    ids.map(id => domainComponentForProjection(domainId, id, client)),
+    ids.map(id => domainComponentForProjection(domainId, id)),
   )).filter(row => row !== undefined);
   if (options?.strict) {
     const present = new Set(rows.map(row => row.id));

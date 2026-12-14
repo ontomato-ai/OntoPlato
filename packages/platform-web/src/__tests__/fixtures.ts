@@ -1,7 +1,6 @@
 import { applicationCatalogSchema, builtinApplicationSchema, type BuiltinApplication } from "@ontomato/contracts/platform-identity";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { workbenchApplications } from "../../../workbench-server/src/services/applications/builtins";
 import { catalogPartition, nativeLayouts } from "../native-layouts";
 import { computed } from "vue";
 import { BookOpen, Network, Table2 } from "lucide-vue-next";
@@ -78,8 +77,7 @@ export function readApplicationDeclarations(directory: string): BuiltinApplicati
 }
 
 export function catalogFixture(additional: BuiltinApplication[] = []) {
-  const java = readApplicationDeclarations(join(__dirname, "../../../data-engine-core/src/main/resources/applications"));
-  return applicationCatalogSchema.parse([...workbenchApplications, ...java, ...additional]
+  return applicationCatalogSchema.parse([...builtinApplications(), ...additional]
     .map(({ declaration, ...app }) => {
       const panelUses = [...(declaration.panelUses ?? [])];
       const { entryKey, home, path } = app.entry;
@@ -87,7 +85,7 @@ export function catalogFixture(additional: BuiltinApplication[] = []) {
         panelUses.push({ id: entryKey, names: declaration.names, pageKey: entryKey, path: home ?? path, kind: "native" });
       }
       return { ...app, ...declaration, releaseId: null, panelUses,
-        ownerService: workbenchApplications.some(registered => registered.id === app.id) ? "workbench" : "data-engine",
+        ownerService: "data-engine",
         entryPaths: panelUses.map(use => use.path) };
     })
     .sort((a,b) => ["top","apps","bottom"].indexOf(a.rail) - ["top","apps","bottom"].indexOf(b.rail) || a.sort-b.sort || a.id.localeCompare(b.id)));
@@ -128,7 +126,8 @@ export function nativeEntryConflicts(
   const conflicts: string[] = [];
   for (const application of applications) {
     const layout = nativeLayouts[application.entry.renderer];
-    if (!layout) continue;
+    // An application whose layout lists no pages draws its own column from its entry table: it has no menu table to match.
+    if (!layout || !layout.sections.length && !layout.foot) continue;
     const listed = [...layout.sections.flatMap((section) => "paths" in section ? section.paths : []), ...(layout.foot ? [layout.foot] : [])]
       .filter((path) => !path.includes(":"));
     const uses = application.declaration.panelUses ?? [];

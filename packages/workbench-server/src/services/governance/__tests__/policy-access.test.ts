@@ -167,8 +167,6 @@ beforeEach(() => {
       { panel_id: "orders-panel", dependencies: [
         { objectType: "PANEL", objectKey: "orders-panel", verb: "USE" },
         { objectType: "PANEL", objectKey: "builtin-product-orders", verb: "USE" },
-        { objectType: "PANEL", objectKey: "builtin-product-unavailable", verb: "USE" },
-        { objectType: "PROJECTION", objectKey: "builtin-product-716368b3-d65b-40b7-8951-74fa65259873", verb: "USE" },
         { objectType: "PROJECTION", objectKey: "order-list", verb: "USE" },
         { objectType: "METRIC", objectKey: "metric-orders", verb: "USE" },
         { objectType: "COMPONENT", objectKey: "@ontomato/sdk:ObjectList", verb: "USE" },
@@ -230,7 +228,6 @@ describe("policy access", () => {
     ]));
     expect(ordersEntry?.objects.some(c => [
       "viewed-agent", "approval", "m-def-only", "fn-def-only", "@ontomato/sdk:ObjectList", "unrelated",
-      "builtin-product-unavailable", "builtin-product-716368b3-d65b-40b7-8951-74fa65259873",
     ].includes(c.id))).toBe(false);
     expect(ordersEntry?.usedCount).toBe(4);
     expect(ordersEntry?.missingCount).toBe(3);
@@ -311,80 +308,6 @@ describe("policy access", () => {
     expect(entry?.objects.map(o => o.id)).not.toContain("action-a");
   });
 
-  it("merges and deduplicates detail entry panels and bound-input dependencies under the owning list entry", async () => {
-    const listEntryId = "Shop/orders";
-    const detailEntryId = "Shop/order-detail";
-    const mergedRoots = {
-      ...rootFacts,
-      entries: [{
-        entryId: listEntryId,
-        appId: "Shop",
-        useId: "orders",
-        label: "Orders",
-        panelIds: ["orders-panel", "order-detail-panel"],
-        boundPanelRoot: { panelId: "orders-panel", inputs: { target: { literal: "list" } }, alsoUnbound: false },
-        detailBoundRoots: [{
-          entryId: detailEntryId,
-          panelId: "order-detail-panel",
-          inputs: { catalogPath: { literal: "/applications/Shop/orders" } },
-          alsoUnbound: false,
-        }],
-        agentIds: [],
-        entryEntitlement: true,
-      }],
-      existingGrants: [{ policyId, kind: "ENTRY", id: listEntryId, verb: "ENTER", scope: null }],
-      actions: [
-        { id: "shared-action", name: "Shared Action" },
-        { id: "detail-only-action", name: "Detail Action" },
-      ],
-      workflowStepActions: [],
-    };
-    const baseQuery = query.getMockImplementation()!;
-    query.mockImplementation(async (sql: string, params?: unknown[]) => {
-      if (sql.includes("product_bound_entry_panel_dependencies")) {
-        return {
-          rows: [
-            {
-              entryId: listEntryId,
-              panelId: "orders-panel",
-              inputs: { target: { literal: "list" } },
-              dependencies: [
-                { objectType: "PROJECTION", objectKey: "order-list", verb: "USE" },
-                { objectType: "ACTION", objectKey: "shared-action", verb: "EXECUTE" },
-              ],
-            },
-            {
-              entryId: detailEntryId,
-              panelId: "order-detail-panel",
-              inputs: { catalogPath: { literal: "/applications/Shop/orders" } },
-              dependencies: [
-                { objectType: "ACTION", objectKey: "shared-action", verb: "EXECUTE" },
-                { objectType: "ACTION", objectKey: "detail-only-action", verb: "EXECUTE" },
-              ],
-            },
-          ],
-        };
-      }
-      if (sql.includes("product_panel_entry_dependencies")) {
-        return { rows: [] };
-      }
-      return baseQuery(sql, params);
-    });
-
-    const { entryAccess } = await policyFormEntryFacts(domainId, mergedRoots, "en");
-    expect(entryAccess.entries.some(e => e.entryId === detailEntryId)).toBe(false);
-    const listObjects = entryAccess.entries.find(e => e.entryId === listEntryId)!.objects;
-    expect(listObjects.map(o => `${o.kind}:${o.id}`)).toEqual(expect.arrayContaining([
-      "PANEL:orders-panel",
-      "PANEL:order-detail-panel",
-      "PROJECTION:order-list",
-      "ACTION:shared-action",
-      "ACTION:detail-only-action",
-    ]));
-    // Shared action from both list and detail is deduplicated to a single dependency row.
-    expect(listObjects.filter(o => o.kind === "ACTION" && o.id === "shared-action")).toHaveLength(1);
-  });
-
   it("enforces fillPolicyEntryGaps boundaries: canManage, granted entry, empty list no-op, and rejects out-of-gap objects", async () => {
     // 1. Non-manager is rejected with 403.
     post.mockImplementationOnce(async () => json({ ...rootFacts, canManage: false, manageRefusal: "No manage permission" }));
@@ -410,10 +333,6 @@ describe("policy access", () => {
     await expect(fillPolicyEntryGaps(viewer, domainId, policyId, {
       entryId,
       objects: [{ kind: "PANEL", id: "builtin-product-orders", verb: "USE" }],
-    })).rejects.toMatchObject({ status: 400, code: "ENTRY_GAP_OBJECT_INVALID" });
-    await expect(fillPolicyEntryGaps(viewer, domainId, policyId, {
-      entryId,
-      objects: [{ kind: "PROJECTION", id: "builtin-product-716368b3-d65b-40b7-8951-74fa65259873", verb: "USE" }],
     })).rejects.toMatchObject({ status: 400, code: "ENTRY_GAP_OBJECT_INVALID" });
   });
 
@@ -504,8 +423,6 @@ describe("policy access", () => {
     const acceptedIds = (grantCall?.[2] as { acceptedObjects: Array<{ id: string }> }).acceptedObjects.map(o => o.id);
     expect(acceptedIds).not.toContain("orders-panel");
     expect(acceptedIds).not.toContain("builtin-product-orders");
-    expect(acceptedIds).not.toContain("builtin-product-unavailable");
-    expect(acceptedIds).not.toContain("builtin-product-716368b3-d65b-40b7-8951-74fa65259873");
     expect(acceptedIds).not.toContain("step-only");
   });
 
@@ -535,7 +452,6 @@ describe("policy access", () => {
         { kind: "AGENT", id: "custom-agent", verb: "USE", ownerFacts: { ownerId: "agent-owner", state: "PUBLISHED" } },
         { kind: "PANEL", id: "orders-panel", verb: "USE", ownerFacts: { ownerId: "panel-owner", state: "PUBLISHED" } },
         { kind: "PANEL", id: "builtin-product-orders", verb: "USE", fixedProduct: true },
-        { kind: "PANEL", id: "builtin-product-unavailable", verb: "USE" },
         { kind: "ACTION", id: "step-only", verb: "EXECUTE" },
       ]),
     }, expect.anything());

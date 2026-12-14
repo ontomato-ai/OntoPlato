@@ -122,7 +122,7 @@ export function createProductPanelReadRouter(authenticate: RequestHandler) {
           if (closers.has(index) || lifecycle.closed) return;
           const plan = prepared.plans[index];
           if (!plan?.ok || plan.kind !== "data") {
-            send({ kind: "status", index, response: { status: "error", message: "Continuous read is unavailable", code: "PANEL_LIVE_READ_UNAVAILABLE" } });
+            send({ kind: "status", index, response: { status: "error", error: { code: "PANEL_LIVE_READ_UNAVAILABLE", detail: "Continuous read is unavailable" } } });
             return;
           }
           let registration: ReturnType<typeof continuousRegistrationFor>;
@@ -133,7 +133,7 @@ export function createProductPanelReadRouter(authenticate: RequestHandler) {
             return;
           }
           if (!registration?.continuous) {
-            send({ kind: "status", index, response: { status: "error", message: "Read does not support continuous delivery", code: "PANEL_LIVE_READ_UNSUPPORTED" } });
+            send({ kind: "status", index, response: { status: "error", error: { code: "PANEL_LIVE_READ_UNSUPPORTED", detail: "Read does not support continuous delivery" } } });
             return;
           }
           const version = versions[index]!;
@@ -205,7 +205,7 @@ export function createProductPanelReadRouter(authenticate: RequestHandler) {
             if (admission.status !== "ready") refusal = admission;
             const plan = prepared.plans[index];
             if (!refusal && (!plan?.ok || plan.kind !== "data")) {
-              refusal = { status: "error", message: "Continuous read is unavailable", code: "PANEL_LIVE_READ_UNAVAILABLE" };
+              refusal = { status: "error", error: { code: "PANEL_LIVE_READ_UNAVAILABLE", detail: "Continuous read is unavailable" } };
             }
             if (!refusal && plan?.ok && plan.kind === "data") {
               try {

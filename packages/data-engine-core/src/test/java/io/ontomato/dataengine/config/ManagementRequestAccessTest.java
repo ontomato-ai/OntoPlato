@@ -669,7 +669,7 @@ class ManagementRequestAccessTest {
         mvc.perform(withJson(post("/businessConfig/testDataAdapter"), "{\"type\":\"duckdb\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(false));
         mvc.perform(post("/businessConfig/checkSandboxPermission"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.kind").value("success"));
         body(withJson(post("/businessConfig/useDataAdapter"), "{\"type\":\"duckdb\"}"), 200);
         mvc.perform(withJson(post("/businessConfig/useMultiDataSource"), "{\"dataSources\":[]}"))
                 .andExpect(status().isOk())

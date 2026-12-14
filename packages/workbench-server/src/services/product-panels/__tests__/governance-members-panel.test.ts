@@ -112,7 +112,11 @@ describe("governance members built-in panels", () => {
       expect(rowActionsCfg.width).toBe(120);
       expect(rowActionsCfg.items.find((entry) => entry.id === "detail")).toBeUndefined();
       expect(rowActionsCfg.items.find((entry) => entry.id === "permissions")).toBeUndefined();
-      expect(rowActionsCfg.items.find((entry) => entry.id === "assignRoles")).toMatchObject({ icon: "user-cog", tone: "primary" });
+      expect(rowActionsCfg.items.find((entry) => entry.id === "assignRoles")).toMatchObject({
+        icon: "user-cog",
+        tone: "primary",
+        availabilityOperation: "assignRolesForm.save",
+      });
       expect(rowActionsCfg.items.filter((entry) => entry.kind === "local")).toHaveLength(1);
       const columns = (listProjection?.config?.columns as Array<{ key: string; wrap?: boolean }>);
       expect(columns.find((col) => col.key === "roles")?.wrap).toBe(true);
@@ -293,7 +297,8 @@ describe("governance members built-in panels", () => {
       expect(catalogPanel!.content.html).not.toContain("panel.refresh");
       expect(catalogPanel!.content.module).not.toContain("if (saved?.primaryKey)");
       expect(catalogPanel!.content.module).toContain('usePanelOperation("batchApiKeySubmit", "issueApiKeyBatch"');
-      expect(catalogPanel!.content.html).toContain("batchApiKeyUnavailableReason");
+      expect(catalogPanel!.content.html).toContain('operation="batchApiKeySubmit.issueApiKeyBatch"');
+      expect(catalogPanel!.content.html).not.toContain("localRowActionAvailability");
       expect(detailPanel!.content.html).not.toContain("effectiveMetrics");
       expect(detailPanel!.content.html).not.toContain("columnsDialogOpen");
       expect(detailPanel!.content.html).not.toContain("member-access-table");

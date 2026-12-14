@@ -97,6 +97,17 @@
           "emptyText": "panel.fileChoose"
         },
         "id": "builtin-product-43c6d315-fab6-48cd-8c9c-fcd47ec12e15"
+      },
+      "downloadFile": {
+        "component": "OperationButton",
+        "target": "selected",
+        "operation": "skills.downloadFile",
+        "config": {
+          "type": "primary",
+          "icon": "download",
+          "showResult": false
+        },
+        "id": "builtin-product-9c84a7b2-5e31-4f10-8d26-7a4e1c9b3018"
       }
     }
   },

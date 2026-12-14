@@ -3,7 +3,6 @@ import {
   mountPanel,
   panelAddress,
   provideEntryTargets,
-  useCanOpenEntry,
   usePanelBack,
   usePanelContext,
   usePanelFormDraft,
@@ -53,18 +52,10 @@ function isOperationVisible(handle, name) {
   return !desc.unavailable || desc.unavailable.code === "MANAGEMENT_FORBIDDEN";
 }
 
-function operationUnavailableReason(handle, name) {
-  const unavailable = operationDescriptor(handle, name)?.unavailable;
-  return unavailable?.code === "MANAGEMENT_FORBIDDEN" && typeof unavailable.reason === "string"
-    ? unavailable.reason.trim()
-    : "";
-}
-
 await mountPanel({
   setup() {
     const { instance, navigate, navigateBack, notify, t } = usePanelContext();
     const state = instance.state.values;
-    const canOpenEntry = useCanOpenEntry();
     provideEntryTargets(() => ({
       "platform:PermissionPolicy": state.value.policyDetailPath,
       "platform:User": state.value.memberDetailPath,
@@ -72,8 +63,6 @@ await mountPanel({
     }));
     const policyDetailPath = computed(() => state.value.policyDetailPath ?? "");
     const memberDetailPath = computed(() => state.value.memberDetailPath ?? "");
-    const canOpenPolicyDetail = computed(() => canOpenEntry(policyDetailPath.value));
-    const canOpenMemberDetail = computed(() => canOpenEntry(memberDetailPath.value));
 
     const selected = computed(() => state.value.selected ?? null);
     const selectedKey = computed(() => selected.value?.primaryKey ?? "");
@@ -147,12 +136,6 @@ await mountPanel({
       () => (canAddPolicies.value || canAddMembers.value) && isOperationVisible(editMetaOp, "save"),
     );
 
-    const editMetaUnavailableReason = computed(() => operationUnavailableReason(editMetaOp, "save"));
-    const addPoliciesUnavailableReason = computed(() => operationUnavailableReason(addPoliciesOp, "addPolicies"));
-    const removePoliciesUnavailableReason = computed(() => operationUnavailableReason(removePoliciesOp, "removePolicies"));
-    const addMembersUnavailableReason = computed(() => operationUnavailableReason(addMembersOp, "addMembers"));
-    const removeMembersUnavailableReason = computed(() => operationUnavailableReason(removeMembersOp, "removeMembers"));
-
     const moreActionsOpen = ref(false);
     function closeMoreActions() {
       moreActionsOpen.value = false;
@@ -181,7 +164,6 @@ await mountPanel({
     );
 
     function openEditMeta() {
-      if (editMetaUnavailableReason.value) return;
       instance.state.set("editingMeta", true);
     }
 
@@ -201,17 +183,16 @@ await mountPanel({
 
     function onMetaSaved() {
       closeEditMetaImmediate();
-      notify({ kind: "success", text: t("roleDetail.metaSaved") });
     }
 
     // ---- Navigation from rows and reference cells ----
     function openPolicyRow(ref) {
-      if (!canOpenPolicyDetail.value || !ref?.primaryKey) return;
+      if (!ref?.primaryKey) return;
       void navigate(panelAddress(state.value.policyDetailPath, { selected: ref.primaryKey }));
     }
 
     function openMemberRow(ref) {
-      if (!canOpenMemberDetail.value || !ref?.primaryKey) return;
+      if (!ref?.primaryKey) return;
       void navigate(panelAddress(state.value.memberDetailPath, { selected: ref.primaryKey }));
     }
 
@@ -230,7 +211,6 @@ await mountPanel({
     const removingPolicyId = ref("");
 
     function openAddPolicies() {
-      if (addPoliciesUnavailableReason.value) return;
       instance.state.setState({ addingPolicies: true, pickedPolicies: [] });
     }
 
@@ -247,7 +227,7 @@ await mountPanel({
     }
 
     async function removeSinglePolicy(row) {
-      if (!row?.primaryKey || removingPolicyId.value || removePoliciesUnavailableReason.value) return;
+      if (!row?.primaryKey || removingPolicyId.value) return;
       removingPolicyId.value = row.primaryKey;
       try {
         const answer = await removePoliciesOp.run({ policyIds: [row.primaryKey] });
@@ -265,7 +245,6 @@ await mountPanel({
     const removingMemberId = ref("");
 
     function openAddMembers() {
-      if (addMembersUnavailableReason.value) return;
       instance.state.setState({ addingMembers: true, pickedMembers: [] });
     }
 
@@ -282,7 +261,7 @@ await mountPanel({
     }
 
     async function removeSingleMember(row) {
-      if (!row?.primaryKey || removingMemberId.value || removeMembersUnavailableReason.value) return;
+      if (!row?.primaryKey || removingMemberId.value) return;
       removingMemberId.value = row.primaryKey;
       try {
         const answer = await removeMembersOp.run({ userIds: [row.primaryKey] });
@@ -316,11 +295,6 @@ await mountPanel({
       canRemovePolicies,
       canAddMembers,
       canRemoveMembers,
-      editMetaUnavailableReason,
-      addPoliciesUnavailableReason,
-      removePoliciesUnavailableReason,
-      addMembersUnavailableReason,
-      removeMembersUnavailableReason,
       moreActionsOpen,
       closeMoreActions,
       requestGoBack,
@@ -334,8 +308,6 @@ await mountPanel({
       onMetaSaved,
       policyDetailPath,
       memberDetailPath,
-      canOpenPolicyDetail,
-      canOpenMemberDetail,
       openPolicyRow,
       openMemberRow,
       onListNavigate,

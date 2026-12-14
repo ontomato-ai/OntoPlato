@@ -18,6 +18,16 @@ describe("entry openability from loaded navigation catalogue", () => {
     expect(normalizeEntryAddress("")).toBeNull();
   });
 
+  it("does not guess openability while the navigation catalogue is loading or failed", () => {
+    const catalogue = useApplicationCatalog();
+    expect(catalogue.loading.value).toBe(true);
+    expect(canOpenEntry("/permissions/members/detail?selected=u1")).toBe(false);
+
+    catalogue.loading.value = false;
+    catalogue.error.value = "Network failure";
+    expect(canOpenEntry("/permissions/members/detail?selected=u1")).toBe(false);
+  });
+
   it("decides openability from entryPaths, app root/home, and legacy redirect targets", () => {
     const catalogue = useApplicationCatalog();
     catalogue.applications.value = [

@@ -115,13 +115,3 @@ export function getBuiltinProducts(kind: BuiltinProductKind, ids: readonly strin
 export function listBuiltinProducts(kind: BuiltinProductKind): readonly BuiltinProductRow[] {
   return kind === "panel" ? currentRegistry.panelList : currentRegistry.projectionList;
 }
-
-/** Check whether a built-in panel or projection ID is registered in memory. */
-export function hasBuiltinProduct(kind: BuiltinProductKind, id: string): boolean {
-  return kind === "panel" ? currentRegistry.panels.has(id) : currentRegistry.projections.has(id);
-}
-
-/** Alias of `hasBuiltinProduct` for callers checking registration membership. */
-export function isBuiltinProductRegistered(kind: BuiltinProductKind, id: string): boolean {
-  return hasBuiltinProduct(kind, id);
-}

@@ -8,7 +8,7 @@ vi.mock("../../../infrastructure/postgres", () => ({
   getSchemaName: () => state.schema,
   qualifiedTable: (name: string) => `"${state.schema}"."${name}"`,
 }));
-vi.mock("../../../logging/logger", () => ({ createLogger: () => ({ error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() }) }));
+vi.mock("../../../logging/logger", () => ({ createLogger: () => ({ error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn(), http: vi.fn(), downstream: vi.fn() }) }));
 
 import { runPostgresBusinessMigrations } from "../../../infrastructure/postgres-migrations/index";
 import { ensurePlatformEventCursorSchema } from "../../../infrastructure/postgres-migrations/20261103-platform-events/schema";

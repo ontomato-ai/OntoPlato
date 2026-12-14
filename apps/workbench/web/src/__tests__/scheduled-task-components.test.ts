@@ -408,7 +408,7 @@ it("keeps previous cards during a retry, shows the new answer, and clears cards 
   await nextTick();
   const originalCard = child(view, "article");
   const retry = () => { data.value = { status: "loading", previous }; };
-  data.value = { status: "error", message: "Owner reread failed", previous, retry };
+  data.value = { status: "error", error: { code: "PANEL_READ_FAILED", message: "Owner reread failed" }, previous, retry };
   await nextTick();
   expect(child(view, "article")).toBe(originalCard);
   expect(child(view, '[role="alert"]').textContent).toBe("Owner reread failed");

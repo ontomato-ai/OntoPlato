@@ -125,7 +125,7 @@ it("reopens the continuous task value through its own retry after an ordinary te
   try {
     const [observation] = fixture.observations;
     observation!.handlers.value!(ready(first, true));
-    observation!.handlers.end({ status: "error", message: "Task source closed" });
+    observation!.handlers.end({ status: "error", error: { code: "TASK_SOURCE_CLOSED", message: "Task source closed" } });
     await flushPromises();
     expect(fixture.text()).toBe(`error|${first}|1`);
     expect(observation!.stopped).toBe(true);

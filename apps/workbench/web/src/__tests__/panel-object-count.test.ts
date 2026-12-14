@@ -232,7 +232,7 @@ it("renders loading (…), empty (0), forbidden (—), and error (—) states wi
   resetMount();
 
   // Error
-  const third = mountCount(projection, () => ({ status: "error", message: "Backend unavailable" }));
+  const third = mountCount(projection, () => ({ status: "error", error: { code: "PANEL_READ_FAILED", message: "Backend unavailable" } }));
   await vi.waitFor(() => {
     const el = third.container.querySelector(".sdk-object-count");
     expect(el?.getAttribute("data-state")).toBe("error");
@@ -433,7 +433,7 @@ it("marks a failed badge read in place, explained on hover and focus, while forb
     data: { rows: { source: { type: { kind: "PlatformObjectType", id: FEEDBACK_RECORD } }, read: "query", params: {} } },
   };
 
-  const failed = mountCount(badgeProjection, () => ({ status: "error", message: "Count service unreachable" }));
+  const failed = mountCount(badgeProjection, () => ({ status: "error", error: { code: "PANEL_READ_FAILED", message: "Count service unreachable" } }));
   const badge = await vi.waitFor(() => {
     const el = failed.container.querySelector<HTMLElement>(".sdk-object-count-badge");
     expect(el?.getAttribute("data-state")).toBe("error");

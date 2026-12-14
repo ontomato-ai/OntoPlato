@@ -9,18 +9,97 @@ import type {
   PanelRecord,
 } from "@ontomato/contracts/panel-projection";
 import {
-  PLATFORM_SCHEDULE_TITLE_MAX, platformTaskInputSchema,
+  PLATFORM_SCHEDULE_TITLE_MAX,
   type PlatformScheduleApplication, type PlatformScheduleForm, type PlatformScheduleFormRequest,
-  type PlatformTask, type PlatformTaskRun, type PlatformTriggerTargets,
+  type PlatformTask, type PlatformTaskFrequency, type PlatformTaskRun, type PlatformTriggerTargets,
 } from "@ontomato/contracts/platform-schedules";
+import { frequencyDraft, frequencyOf } from "@ontomato/contracts/platform-schedule-frequency";
 import { scheduledTaskFieldLabels, scheduledTaskFrequencyText } from "@ontomato/contracts/platform-schedule-text";
-import { applicationDraftErrors, applicationFormErrors, scheduledTaskCreateDescription, scheduledTaskSaveDescription, taskInput, taskInputField } from "./panel-operations";
-import { mergeTaskSettings, parseScheduledTaskPanelDraft, scheduledTaskPanelSettings, type ScheduledTaskPanelSettings } from "./panel-task-values";
-import { scheduledDraftField, scheduleZodFieldErrors } from "./panel-zod-errors";
 
 type ReadApplicationForm = (appId: string, request: PlatformScheduleFormRequest) => Promise<PlatformScheduleForm>;
 
-export { scheduledTaskDraftFrequency } from "./panel-task-values";
+type CapabilityDraftContent = {
+  parameters?: RuntimeJsonObject;
+  runStartParameters?: string[];
+  inputs?: RuntimeJsonObject;
+  requester?: string | null;
+  goalText?: string | null;
+};
+
+type PanelTaskSettings = {
+  title: string;
+  description: string | null;
+  targetKind: PlatformTask["targetKind"];
+  appId: string;
+  targetId: string;
+  executorId: string | null;
+  coauthorIds: string[];
+  frequency: PlatformTaskFrequency;
+  timeZone: string;
+  notifyEmail: string | null;
+  enabled?: boolean;
+  capabilityContent: CapabilityDraftContent;
+};
+
+function capabilityContent(task: PlatformTask | undefined): CapabilityDraftContent {
+  switch (task?.targetKind) {
+    case "action": return { parameters: task.content.parameters, runStartParameters: task.content.runStartParameters ?? [] };
+    case "workflow": return { inputs: task.content.inputs, requester: task.content.requester ?? "", goalText: task.content.goalText ?? "" };
+    default: return {};
+  }
+}
+
+function initialTaskSettings(task: PlatformTask | undefined, timeZone: string): PanelTaskSettings {
+  return {
+    title: task?.title ?? "",
+    description: task?.description ?? "",
+    targetKind: task?.targetKind ?? "application",
+    appId: task?.appId ?? "",
+    targetId: task?.targetId ?? "",
+    executorId: task?.executorId ?? null,
+    coauthorIds: task?.coauthorIds ?? [],
+    frequency: task?.frequency ?? frequencyOf(frequencyDraft()),
+    timeZone: task?.timeZone ?? timeZone,
+    notifyEmail: task?.notifyEmail ?? "",
+    ...(task ? {} : { enabled: true }),
+    capabilityContent: capabilityContent(task),
+  };
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : undefined;
+}
+
+function mergeTaskSettings(
+  current: PanelTaskSettings,
+  supplied: Partial<PanelTaskSettings>,
+  resetContent = false,
+): PanelTaskSettings {
+  const targetKind = supplied.targetKind ?? current.targetKind;
+  const sameKind = targetKind === current.targetKind;
+  const selected = targetKind === "application"
+    ? { appId: supplied.appId ?? (sameKind ? current.appId : ""), targetId: "" }
+    : { appId: "", targetId: supplied.targetId ?? (sameKind ? current.targetId : "") };
+  const stored = !resetContent && sameKind && selected.targetId === current.targetId ? current.capabilityContent : {};
+  const draft = supplied.capabilityContent;
+  const content = targetKind === "action"
+    ? { parameters: draft?.parameters ?? stored.parameters ?? {}, runStartParameters: draft?.runStartParameters ?? stored.runStartParameters ?? [] }
+    : targetKind === "workflow"
+      ? { inputs: draft?.inputs ?? stored.inputs ?? {}, requester: draft?.requester ?? stored.requester ?? "", goalText: draft?.goalText ?? stored.goalText ?? "" }
+      : {};
+  return { ...current, ...supplied, targetKind, ...selected, capabilityContent: content };
+}
+
+function extractDraftParameters(values: Readonly<PanelFormValues> | undefined): FormValues {
+  if (!values) return {};
+  const parameters: FormValues = {};
+  for (const [key, value] of Object.entries(values)) {
+    if (key !== "task" && typeof value === "string") parameters[key] = value;
+  }
+  return parameters;
+}
 
 type NamedApplication = PlatformScheduleApplication & { name: string; icon?: string };
 export interface ScheduledApplicationsStatus {
@@ -288,7 +367,7 @@ function settingsFields(
   targetKindLabels: readonly TargetKindLabel[], frequencyValueSchema: RuntimeJsonObject,
   frequencyHelp: string, translate: Translate,
 ): PanelFormField[] {
-  const field = (key: keyof ScheduledTaskPanelSettings, required = false) => ({
+  const field = (key: keyof PanelTaskSettings, required = false) => ({
     path: formFieldPointer("/task/", key), label: translate(`platformSchedules.panelSettings.${key}`), required,
     readOnly: false, valueSchema: { type: "string" },
   });
@@ -343,24 +422,18 @@ export function createTriggerReadPresenter(locale: string, translate: Translate)
 export async function presentTriggerForm(
   task: PlatformTask | undefined, serviceZone: string, params: TaskCreateFormParams,
   { applications, actions, workflows }: PlatformTriggerTargets & { applications: NamedApplication[] },
-  { targetKindLabels, frequencyValueSchema, frequencyErrors }: {
+  { targetKindLabels, frequencyValueSchema, draftErrors }: {
     targetKindLabels: readonly TargetKindLabel[];
     frequencyValueSchema: RuntimeJsonObject;
-    frequencyErrors: readonly string[];
+    draftErrors: readonly FormFieldError[];
   },
   readApplicationForm: ReadApplicationForm, translate: Translate,
 ): Promise<PanelFormDescription> {
-  const current = scheduledTaskPanelSettings(task, serviceZone);
-  const draft = parseScheduledTaskPanelDraft(params.values ?? {});
-  const draftValid = draft.success && frequencyErrors.length === 0;
-  const supplied = draftValid ? draft.data.task : {};
-  const errors: FormFieldError[] = draft.success ? [] : scheduleZodFieldErrors(draft.error.issues, translate, scheduledDraftField);
-  errors.push(...frequencyErrors.map(field => ({
-    field: scheduledDraftField(["task", "frequency", field]), code: "invalid_format" as const,
-    message: translate("platformSchedules.validation.invalidFormat"),
-  })));
+  const current = initialTaskSettings(task, serviceZone);
+  const supplied = (asRecord(params.values?.task) ?? {}) as Partial<PanelTaskSettings>;
+  const errors: FormFieldError[] = [...draftErrors];
   const changed = params.changedField;
-  const validate = draftValid && params.values !== undefined && changed == null;
+  const validate = draftErrors.length === 0 && params.values !== undefined && changed == null;
   if (!task && supplied.appId === undefined && params.defaultAppId && applications.some(app => app.id === params.defaultAppId && app.available))
     current.appId = params.defaultAppId;
   const resetTarget = changed === "/task/targetKind";
@@ -381,13 +454,15 @@ export async function presentTriggerForm(
   const unavailable = translate(isApp ? "platformSchedules.form.appUnknown" : "platformSchedules.form.targetUnavailable");
   if (selectedId && !selected) options.push(option(selectedId, selectedId, null, unavailable));
   if ((selectedId && (!selected || selected.disabled)) || (validate && !selectedId)) {
-    errors.push({ field: targetPath, code: selectedId ? "invalid_option" : "required",
-      message: selected?.disabledReason ?? (selectedId ? unavailable : translate("platformSchedules.notice.noApplication")) });
+    if (!errors.some(item => item.field === targetPath)) {
+      errors.push({ field: targetPath, code: selectedId ? "invalid_option" : "required",
+        message: selected?.disabledReason ?? (selectedId ? unavailable : translate("platformSchedules.notice.noApplication")) });
+    }
   }
 
   const sameApp = task?.targetKind === "application" && task.appId === settings.appId;
   const stored = sameApp ? task.content : {};
-  const parameters: FormValues = draftValid ? draft.data.parameters : {};
+  const parameters = extractDraftParameters(params.values);
   const form = isApp && selected && !selected.disabled ? await readApplicationForm(settings.appId, {
     values: resetContent ? {} : {
       ...(!task && settings.appId === "agents" && params.defaultAgentId ? { agentId: params.defaultAgentId } : {}),
@@ -397,14 +472,14 @@ export async function presentTriggerForm(
     taskId: sameApp ? task.id : null,
     timeZone: settings.timeZone,
   }) : undefined;
-  if (validate) {
-    if (!isApp || form) {
-      const parsed = platformTaskInputSchema.safeParse(taskInput(settings, form));
-      if (!parsed.success) errors.push(...scheduleZodFieldErrors(parsed.error.issues, translate, path => taskInputField(path, settings.targetKind)));
-    }
-    if (form) errors.push(...applicationDraftErrors(form, parameters, translate));
+  if (validate && form) {
+    for (const key of Object.keys(parameters)) if (!Object.hasOwn(form.values, key))
+      errors.push({ field: formFieldPointer("/", key), code: "invalid_object", message: translate("platformSchedules.validation.invalidOption") });
+    for (const { key, required } of form.fields) if (required && !form.values[key].trim())
+      errors.push({ field: formFieldPointer("/", key), code: "required", message: translate("platformSchedules.validation.required") });
   }
   const frequencyHelp = translate(task ? "platformSchedules.form.taskZone" : "platformSchedules.form.serviceZone", { zone: settings.timeZone });
+  const appFormErrors = form ? form.errors.map(error => ({ ...error, field: error.field.replace(/^\/values\//, "/") })) : [];
   return {
     fields: [...settingsFields(settings.targetKind, options, task === undefined, targetKindLabels, frequencyValueSchema, frequencyHelp, translate), ...(form?.fields.map(typedField) ?? [])],
     sections: [
@@ -413,9 +488,12 @@ export async function presentTriggerForm(
       { key: "notifications", title: translate("platformSchedules.form.after") },
     ],
     values: { ...form?.values, task: settings },
-    errors: form ? [...errors, ...applicationFormErrors(form)] : errors,
+    errors: [...errors, ...appFormErrors],
     ...(task && { revision: task.revision }),
-    save: task ? scheduledTaskSaveDescription(task.id, frequencyValueSchema)
-      : scheduledTaskCreateDescription(settings.enabled!, frequencyValueSchema),
+    save: {
+      method: "POST",
+      path: task ? "/platform/triggers/panel-operation/save" : "/platform/triggers/panel-operation/create",
+      bodySchema: { type: "object" },
+    },
   };
 }

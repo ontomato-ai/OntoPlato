@@ -22,7 +22,6 @@ import { PanelHost } from "@ontomato/panel-runtime";
 import { servePageComposerKey, useConversationDisplay, type DisplayPageController, type PageContext } from "@ontomato/agent-shell-ui";
 import type { PageSkillContext } from "@ontomato/contracts/page-context";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
-import { ontologyServiceAccessKey, openOntologyServiceAccess } from "../ontology-service";
 import { BusinessWorkbench } from "@ontomato/platform-web/features/workbench";
 import { workbenchI18n } from "@ontomato/platform-core/i18n";
 import { installPlatform, nothingAt } from "./panel-frame";
@@ -214,7 +213,7 @@ async function mountConsumer(query: LocationQueryRaw = {}, layout?: Component, o
       if (payload.dataName === "history" && sessionId) {
         await historyRead.get(sessionId);
         if (sessionId === denied) return Response.json({ status: "forbidden", reason: "Reader cannot open this conversation" });
-        if (sessionId === broken) return Response.json({ status: "error", message: "Owner history unavailable" });
+        if (sessionId === broken) return Response.json({ status: "error", error: { code: "OWNER_HISTORY_UNAVAILABLE", message: "Owner history unavailable" } });
         const data = records.get(sessionId);
         if (!data) return nothingAt(request);
         const latestRun = sessionId === known ? running : null;
@@ -308,8 +307,7 @@ async function mountConsumer(query: LocationQueryRaw = {}, layout?: Component, o
   const app = mount(layout ?? defineComponent({ setup: () => () => h(RouterView, {}, {
     default: ({ Component: view }: { Component: Component }) => view && h(view, { defaultLogo: "", defaultBrandName: "Agents" }),
   }) }), { attachTo: document.body, global: { plugins: [router, workbenchI18n(), ElementPlus],
-    provide: { [platformPageAccessKey as symbol]: () => true, [ontologyServiceAccessKey as symbol]: openOntologyServiceAccess,
-      [servePageComposerKey as symbol]: servePageComposer,
+    provide: { [platformPageAccessKey as symbol]: () => true, [servePageComposerKey as symbol]: servePageComposer,
       [pilotPageKey as symbol]: () => (address: string) => address.split("?")[0] === "/dashboards"
         ? { id: "panel-application", instance: address, component: paired, props: {} } : null,
     } } });

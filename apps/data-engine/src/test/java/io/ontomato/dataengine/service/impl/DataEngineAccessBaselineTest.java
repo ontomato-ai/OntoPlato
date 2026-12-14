@@ -157,11 +157,12 @@ class DataEngineAccessBaselineTest {
     }
 
     @Test
-    void theProductRegistersBothBusinessKnowledgeApprovalReads() {
+    void theProductRegistersOnlyBusinessKnowledgeApprovalRefusalsRead() {
         application.run(context -> {
             assertNull(context.getStartupFailure());
             var registry = Set.of(context.getBeanNamesForType(WorkbenchPanelRead.class, true, false));
-            assertTrue(registry.containsAll(Set.of("businessKnowledgePanelApprovalStatuses", "businessKnowledgePanelApprovalRefusals")));
+            assertTrue(registry.contains("businessKnowledgePanelApprovalRefusals"));
+            assertFalse(registry.contains("businessKnowledgePanelApprovalStatuses"));
         });
     }
 

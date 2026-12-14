@@ -73,8 +73,10 @@ beforeEach(() => {
   mocks.read.mockReset().mockImplementation(async (_viewer, reads: JavaPanelRead[]) => ({ viewer, results: reads.map(({ call }) => {
     if (call?.type === roleManagementCall.type) return roleManagementAllowed;
     if (call?.name === "query") return { status: "ready", payload: { rows, total: rows.length }, rowOperations: conclusions(call.rowOperations ?? []) };
-    if (call?.name === "deleteRefusal")
-      return { status: "ready", payload: { reason: call.parameters.primaryKey === "frozen" ? frozen.reason : null } };
+    if (call?.name === "deleteRefusal") {
+      const keys = call.parameters.primaryKeys as string[];
+      return { status: "ready", payload: keys.map(key => key === "frozen" ? frozen.reason : null) };
+    }
     return { status: "ready", payload: { reason: null } };
   }) satisfies JavaPanelReadResult[] }));
   const base = serverOperations.registeredPanelOperation(DELETE_ROLE)!;
@@ -107,7 +109,7 @@ it("uses the same owner conclusion in the formal detail, the formal list rows an
   ]);
   expect(mocks.read.mock.lastCall![1].map(({ call }: JavaPanelRead) => call)).toEqual([
     roleManagementCall,
-    { type: ROLE, name: "deleteRefusal", parameters: { primaryKey: "frozen" } },
+    { type: ROLE, name: "deleteRefusal", parameters: { operation: DELETE_ROLE, primaryKeys: ["frozen"] } },
     { type: ROLE, name: "query", parameters: {}, rowOperations: [DELETE_ROLE] },
     roleManagementCall,
   ]);
@@ -116,7 +118,7 @@ it("uses the same owner conclusion in the formal detail, the formal list rows an
   expect(outside.delete?.unavailable).toEqual(frozen);
   expect(mocks.read.mock.lastCall![1]).toEqual([
     { source: { kind: "direct" }, call: roleManagementCall },
-    { source: { kind: "direct" }, call: { type: ROLE, name: "deleteRefusal", parameters: { primaryKey: "frozen" } } },
+    { source: { kind: "direct" }, call: { type: ROLE, name: "deleteRefusal", parameters: { operation: DELETE_ROLE, primaryKeys: ["frozen"] } } },
   ]);
 });
 
@@ -164,7 +166,7 @@ it("refuses a list whose owner cannot answer the requested row operation", async
     { status: "error", code: "PANEL_OPERATION_READ_UNAVAILABLE", error: "The owner read does not carry row operations" },
   ] }));
   const [refused] = await plan.runPreparedDataReads(credentials, await plan.prepareRegisteredDataReads(credentials, [dataRead]));
-  expect(refused).toMatchObject({ status: "error", code: "PANEL_OPERATION_READ_UNAVAILABLE" });
+  expect(refused).toMatchObject({ status: "error", error: expect.objectContaining({ code: "PANEL_OPERATION_READ_UNAVAILABLE" }) });
   expect(refused).not.toHaveProperty("rowOperations");
 });
 
@@ -173,7 +175,7 @@ it("does not substitute a missing owner conclusion", async () => {
   prepareRoleQuery();
   mocks.read.mockImplementationOnce(async () => ({ viewer, results: [{ status: "ready", payload: { rows, total: rows.length } }, roleManagementAllowed] }));
   const [answer] = await plan.runPreparedDataReads(credentials, await plan.prepareRegisteredDataReads(credentials, [dataRead]));
-  expect(answer).toMatchObject({ status: "error", code: "PANEL_READ_OWNER_RESPONSE_INVALID" });
+  expect(answer).toMatchObject({ status: "error", error: expect.objectContaining({ code: "PANEL_READ_OWNER_RESPONSE_INVALID" }) });
 });
 
 it("describes the real member submits with the owner's localized refusal and the independent API key grant", async () => {
@@ -227,4 +229,44 @@ it("describes the real member submits with the owner's localized refusal and the
   expect(keyOperator.issue).toBeDefined();
   expect(keyOperator.issue?.unavailable).toBeUndefined();
   expect(keyOperator.create?.unavailable).toEqual(unavailable);
+});
+
+it("surfaces management refusal when an edit-only form target is null, without exposing an executable descriptor when allowed", async () => {
+  vi.restoreAllMocks();
+  const userType = { kind: "PlatformObjectType", id: USER };
+  const userInput = { kind: "object", objectType: USER };
+  const placement = {
+    slot: "assignRolesForm",
+    panel: { manifest: { state: { assigningMember: { type: userInput } }, members: {} } },
+    member: { inputs: { target: { state: "assigningMember" } } },
+    projection: {
+      inputs: { target: userInput },
+      data: { form: { source: { object: { input: "target" } }, read: "form" } },
+      operations: {
+        save: { operation: { kind: "PlatformOperation", id: "platform:User.save" }, target: { input: "target" } },
+      },
+    },
+  };
+  const unavailable = { code: "MANAGEMENT_FORBIDDEN", reason: "你没有执行此管理操作的权限。" };
+  const reader = { owner: viewer, credentials: { ...credentials, locale: "zh-CN" } };
+  let allowed = false;
+  mocks.read.mockImplementation(async (_viewer, reads: JavaPanelRead[]) => ({
+    viewer,
+    results: reads.map(() => ({
+      status: "ready",
+      payload: { "members.save": allowed ? { allowed: true } : { allowed: false, ...unavailable } },
+    })),
+  }));
+
+  const denied = await readRegisteredProjectionOperations(reader, placement as never, { target: null });
+  expect(denied.save?.unavailable).toEqual(unavailable);
+  expect(denied.save?.target).toEqual({ source: "input", input: "target" });
+  expect(mocks.read.mock.lastCall![1]).toEqual([{
+    source: { kind: "direct" },
+    call: { type: roleManagementCall.type, name: roleManagementCall.name, parameters: { operationIds: ["members.save"] } },
+  }]);
+
+  allowed = true;
+  const admitted = await readRegisteredProjectionOperations(reader, placement as never, { target: null });
+  expect(admitted.save).toBeUndefined();
 });

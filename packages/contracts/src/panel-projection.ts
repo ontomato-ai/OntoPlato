@@ -43,7 +43,8 @@ export {
   panelRecordChildReferenceFieldValueSchema, type PanelRecordChildReferenceFieldValue,
   panelRecordJsonFieldValueSchema, type PanelRecordJsonFieldValue, panelRecordFileSchema, type PanelRecordFile,
   panelRecordFilesFieldValueSchema, type PanelRecordFilesFieldValue, panelRecordTagFieldValueSchema,
-  type PanelRecordTagFieldValue, panelRecordFieldArrayItemSchema, type PanelRecordFieldArrayItem,
+  type PanelRecordTagFieldValue, panelRecordDetailsFieldValueSchema, type PanelRecordDetailsFieldValue,
+  panelRecordFieldArrayItemSchema, type PanelRecordFieldArrayItem,
   panelRecordFieldValueSchema, type PanelRecordFieldValue, panelRecordSchema, type PanelRecord,
   panelRecordListSchema, panelRecordQuerySchema, type PanelRecordQuery, panelGroupCountsSchema,
   type PanelGroupCounts, panelRelationNeighborsSchema, type PanelRelationNeighbors, panelOptionSchema,
@@ -165,6 +166,9 @@ export const panelObjectListRowActionItemSchema = z.discriminatedUnion("kind", [
     kind: z.literal("local"),
     id: z.string().min(1),
     to: z.string().min(1).optional(),
+    /** Optional platform operation reference (`"<member>.<operation>"`) whose owner availability disables and explains this local action. */
+    availabilityOperation: z.string().regex(/^[^.\s]+\.[^.\s]+$/u).optional(),
+    openEntryPath: z.string().min(1).optional(),
     ...rowActionBaseFields,
   }).strict(),
   z.object({
@@ -774,6 +778,7 @@ export function panelRecordFieldText(
   }
   if (value.kind === "reference" || value.kind === "child-reference") return value.label || value.primaryKey;
   if (value.kind === "tag") return value.label;
+  if (value.kind === "details") return value.content || value.summary;
   if (value.kind === "localized") {
     for (const tag of [...localeFallbackChain(locale), ...localeFallbackChain(fallbackLocale)]) {
       const matched = lookupLocalizedValue(value.values, tag);

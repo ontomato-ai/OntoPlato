@@ -8,7 +8,7 @@ This glossary is the canonical Chinese ↔ English terminology reference for `do
 2. **Authoritative UI locale sources**:
    - `packages/data-engine-core/conf-defaults/lang/en.json` (and `zh-CN.json`)
    - `packages/data-engine-core/src/main/resources/applications/*.json` (built-in application and menu entry names)
-   - `packages/workbench-server/src/services/applications/builtins.ts` & `packages/workbench-server/src/i18n/locales/en.ts`
+   - `packages/data-engine-core/src/main/resources/applications/` & `packages/workbench-server/src/i18n/locales/en.ts`
    - `packages/platform-core/src/locales/base/en.ts` & `overrides/en.ts`
    - `packages/platform-core/src/locales/base/platform-schedules-en.ts` & `packages/contracts/resources/schedule-run-lang/en.json`
    - `packages/platform-core/src/ontology-i18n/locales/en.ts`
@@ -183,3 +183,6 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 展开上下文 | Show context | `apps/workbench/web/src/episteme/KnowledgeEvidence.vue` | Source text and readable neighbors. |
 | 折叠分组 | Collapse groups | `apps/workbench/web/src/episteme/ObjectBacklinks.vue` | Collapse source document groups. |
 | 展开分组 | Expand groups | `apps/workbench/web/src/episteme/ObjectBacklinks.vue` | Expand source document groups. |
+| 导出应用包 | Export application package | `builtin-panels/workspace/app-builder/panel.json` | Application source transfer action. |
+| 导入应用包 | Import application package | `builtin-panels/workspace/app-builder/panel.json` | Create an independent application draft from a package. |
+| 选择应用包 | Choose application package | `builtin-panels/workspace/app-builder/panel.json` | Application package file picker. |

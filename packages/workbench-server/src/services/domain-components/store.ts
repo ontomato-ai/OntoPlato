@@ -23,7 +23,7 @@ function compareComponentRows(left: CurrentProductRow, right: CurrentProductRow)
   return leftName.localeCompare(rightName) || left.id.localeCompare(right.id);
 }
 
-export async function findDomainComponent(domainId: string, id: string, _client?: unknown): Promise<CurrentProductRow | undefined> {
+export async function findDomainComponent(domainId: string, id: string): Promise<CurrentProductRow | undefined> {
   const record = await getStoredProduct(domainId, "COMPONENT", id);
   return record ? storedRecordToCurrentProductRow(record) : undefined;
 }
@@ -43,7 +43,7 @@ export function domainComponentRecord(row: CurrentProductRow, editable: boolean)
   return domainComponentRecordSchema.parse(record);
 }
 
-export function domainComponentForProjection(domainId: string | null, id: string, _client?: unknown) {
+export function domainComponentForProjection(domainId: string | null, id: string) {
   return domainId === null ? undefined : findDomainComponent(domainId, id);
 }
 
@@ -64,7 +64,7 @@ export async function countDomainComponentsInRange(domainId: string, range: Defi
 }
 
 export async function listDomainComponentsInRange(domainId: string, range: DefinitionVisibilityRange) {
-  const rows = await listDomainRowsInRange("COMPONENT", domainId, range, { includeDefinition: true, sort: "name" });
+  const rows = await listDomainRowsInRange("COMPONENT", domainId, range, { includeDefinition: true });
   rows.sort(compareComponentRows);
   return rows.map(row => domainComponentSummarySchema.strip().parse(domainComponentRecord(row, false)));
 }
@@ -75,7 +75,6 @@ export async function listVisibleDomainComponents(domainId: string, credentials:
     allDomains: false,
     kind: "COMPONENT",
     includeDefinition: true,
-    sort: "name",
   });
   const rows = response.items.map(storedRecordToCurrentProductRow).sort(compareComponentRows);
   const { decisions, editable } = await currentDefinitionAccess("component", rows, domainId, credentials, readEdits);

@@ -1,19 +1,34 @@
-import { once } from "node:events";
-import type { Server } from "node:http";
-import type { AddressInfo } from "node:net";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import express from "express";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { platformSkillRef, runtimeSkillKey, runtimeSkillRefSchema, type RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
+import type { StoredProductRecord } from "@ontomato/contracts/java-product-storage";
 import { panelOptionListSchema, panelRecordListSchema, panelRecordQuerySchema, panelRecordSchema } from "@ontomato/contracts/panel-projection";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
-import { config } from "../../../config/application";
 import { overrideContentPaths } from "../../../content/layout";
 import { en } from "../../../i18n/locales/en";
-import { createFakeJavaProductStorage } from "../../../__tests__/fixtures/java-product-storage";
 
+const mocks = vi.hoisted(() => ({
+  assertManagement: vi.fn(),
+  decideObjects: vi.fn(),
+  getStoredProducts: vi.fn(),
+  listStoredProducts: vi.fn(),
+}));
+
+vi.mock("../../../identity/management", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../../identity/management")>(),
+  assertManagement: mocks.assertManagement,
+}));
+vi.mock("../../product-governance/authorization", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../product-governance/authorization")>(),
+  decideObjects: mocks.decideObjects,
+}));
+vi.mock("../../../infrastructure/product-storage-client", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../../infrastructure/product-storage-client")>(),
+  getStoredProducts: mocks.getStoredProducts,
+  listStoredProducts: mocks.listStoredProducts,
+}));
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), "skill-panel-reads-"));
 const publicSkillsRoot = await fs.mkdtemp(path.join(os.tmpdir(), "skill-panel-public-"));
@@ -98,67 +113,69 @@ const skillName = (value: unknown) => {
   const parsed = runtimeSkillRefSchema.safeParse(value);
   return parsed.success ? parsed.data.name : undefined;
 };
-
-const previousQueryUrl = config.dataQuery.baseUrl;
-const fakeStorage = createFakeJavaProductStorage();
-let javaServer: Server;
+const NOW = "2026-12-11T00:00:00.000Z";
+const storedSkills = new Map<string, StoredProductRecord>();
 
 function installDomainSkill(
   name: string,
   description: string,
   body = "Run scripts/main.mjs.",
-  extraFiles: Record<string, string> = {},
+  extraFiles: Record<string, string | Buffer> = {},
 ) {
   const files = [
-    { path: "SKILL.md", content: `---\nname: ${name}\ndescription: ${description}\n---\n${body}\n` },
-    ...Object.entries(extraFiles).map(([filePath, content]) => ({ path: filePath, content })),
+    {
+      path: "SKILL.md",
+      content: Buffer.from(`---\nname: ${name}\ndescription: ${description}\n---\n${body}\n`, "utf8").toString("base64"),
+    },
+    ...Object.entries(extraFiles).map(([filePath, content]) => ({
+      path: filePath,
+      content: (Buffer.isBuffer(content) ? content : Buffer.from(content, "utf8")).toString("base64"),
+    })),
   ].sort((a, b) => (a.path < b.path ? -1 : 1));
-  return fakeStorage.seed({
+  const record: StoredProductRecord = {
     domainId: domain,
     kind: "SKILL",
     id: name,
     ownerId: "reader",
     name,
     status: "ACTIVE",
+    revision: 1,
+    storageVersion: "1",
+    createdAt: NOW,
+    updatedAt: NOW,
     definition: { files },
     references: [],
-  });
+  };
+  storedSkills.set(name, record);
+  return record;
 }
 
-beforeAll(async () => {
-  const app = express();
-  app.use(express.json({ limit: "25mb" }));
-  app.post("/internal/workbench-management/require", (req, res) => {
-    expect(req.body).toEqual({ domainId: domain, operationId: workbenchManagement.skillLibraryRead.id });
-    res.sendStatus(204);
-  });
-  app.post("/authorization/objects/decide-batch", (req, res) => {
-    const { requests } = req.body as { requests: unknown[] };
-    res.json({ decisions: requests.map(() => ({ allowed: true })) });
-  });
-  fakeStorage.mount(app, { token: "test-service-token" });
-  javaServer = app.listen(0, "127.0.0.1");
-  await once(javaServer, "listening");
-  config.dataQuery.baseUrl = `http://127.0.0.1:${(javaServer.address() as AddressInfo).port}`;
-});
-
 afterAll(async () => {
-  config.dataQuery.baseUrl = previousQueryUrl;
-  javaServer.closeAllConnections();
-  await new Promise<void>(resolve => javaServer.close(() => resolve()));
   await fs.rm(root, { recursive: true, force: true });
   await fs.rm(publicSkillsRoot, { recursive: true, force: true });
 });
+
 beforeEach(() => {
-  fakeStorage.clear();
-  vi.stubEnv("ONTOMATO_QUERY_SERVICE_TOKEN", "test-service-token");
-});
-afterEach(() => {
-  vi.unstubAllEnvs();
+  storedSkills.clear();
+  mocks.assertManagement.mockReset().mockImplementation(async (operation: { id: string }, target: { domainId: string }) => {
+    expect(target.domainId).toBe(domain);
+    expect(operation.id).toBe(workbenchManagement.skillLibraryRead.id);
+  });
+  mocks.decideObjects.mockReset().mockImplementation(async (requests: unknown[]) =>
+    requests.map(() => ({ allowed: true })));
+  mocks.getStoredProducts.mockReset().mockImplementation(async (_d: string, _k: string, ids: readonly string[]) =>
+    new Map(ids.flatMap(id => {
+      const record = storedSkills.get(id);
+      return record ? [[id, record] as const] : [];
+    })));
+  mocks.listStoredProducts.mockReset().mockImplementation(async () => {
+    const items = [...storedSkills.values()];
+    return { items, total: items.length };
+  });
 });
 
 it("answers the reader's visible catalogue using SKILL.md H1 headings and ontoplato.json selectionScope", async () => {
-  await installDomainSkill("domain-helper", "A domain skill package");
+  installDomainSkill("domain-helper", "A domain skill package");
 
   const catalogue = await createSkillReadAdapter(owner, credentials).options();
 
@@ -189,7 +206,7 @@ it("answers the reader's visible catalogue using SKILL.md H1 headings and ontopl
 });
 
 it("names each held value in its submitted order, repeating duplicates item by item", async () => {
-  await installDomainSkill("domain-helper", "A domain skill package");
+  installDomainSkill("domain-helper", "A domain skill package");
   const ghost: RuntimeSkillRef = { namespace: { kind: "domain", domainId: domain }, name: "ghost-skill" };
 
   const resolved = await createSkillReadAdapter(owner, credentials)
@@ -239,12 +256,12 @@ it("resolves skills reserved for system agents as available when they are a syst
 });
 
 it("answers unreadable, missing, and removed skills with the same generalized label and no private names", async () => {
-  await installDomainSkill("gone-skill", "A skill about to disappear");
+  installDomainSkill("gone-skill", "A skill about to disappear");
   const removed: RuntimeSkillRef = { namespace: { kind: "domain", domainId: domain }, name: "gone-skill" };
   const adapter = createSkillReadAdapter(owner, credentials);
   expect((await adapter.options()).options.some(option => option.primaryKey === runtimeSkillKey(removed))).toBe(true);
 
-  fakeStorage.deleteRaw(domain, "SKILL", "gone-skill");
+  storedSkills.delete("gone-skill");
   const foreign: RuntimeSkillRef = { namespace: { kind: "domain", domainId: "another-domain" }, name: "gone-skill" };
   const missing: RuntimeSkillRef = { namespace: { kind: "domain", domainId: domain }, name: "ghost-skill" };
 
@@ -326,9 +343,13 @@ it("queries the skill library with search, cursor/size paging, H1 card titles, a
   });
 });
 
-it("reads one skill record, its package files with path keys, and one file's content", async () => {
+it("reads one skill record, its package files with path keys, and one file's text or binary preview", async () => {
+  const docxBytes = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0xff, 0xfe]);
+  const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
   installDomainSkill("file-skill", "Skill with files", "Run scripts/main.mjs.", {
+    "assets/logo.png": pngBytes,
     "scripts/run.mjs": "console.log('ok');\n",
+    "templates/report.docx": docxBytes,
   });
 
   const adapter = createSkillReadAdapter(owner, credentials);
@@ -352,10 +373,22 @@ it("reads one skill record, its package files with path keys, and one file's con
       fields: { size: expect.any(String) },
     },
     {
+      primaryKey: "assets/logo.png",
+      label: "assets/logo.png",
+      fieldLabels: { size: "Size" },
+      fields: { size: String(pngBytes.byteLength) },
+    },
+    {
       primaryKey: "scripts/run.mjs",
       label: "scripts/run.mjs",
       fieldLabels: { size: "Size" },
       fields: { size: String(Buffer.byteLength("console.log('ok');\n", "utf8")) },
+    },
+    {
+      primaryKey: "templates/report.docx",
+      label: "templates/report.docx",
+      fieldLabels: { size: "Size" },
+      fields: { size: String(docxBytes.byteLength) },
     },
   ]);
 
@@ -363,9 +396,20 @@ it("reads one skill record, its package files with path keys, and one file's con
   expect(file).toEqual({
     primaryKey: "scripts/run.mjs",
     label: "scripts/run.mjs",
-    fieldLabels: { content: "Content" },
-    fields: { content: "console.log('ok');\n" },
+    fieldLabels: { content: "Content", size: "Size" },
+    fields: { content: "console.log('ok');\n", binary: false, size: Buffer.byteLength("console.log('ok');\n", "utf8") },
   });
+
+  const binaryDocx = panelRecordSchema.parse(await adapter.file("file-skill", { path: "templates/report.docx" }));
+  expect(binaryDocx).toEqual({
+    primaryKey: "templates/report.docx",
+    label: "templates/report.docx",
+    fieldLabels: { content: "Content", size: "Size" },
+    fields: { content: "", binary: true, size: docxBytes.byteLength },
+  });
+
+  const binaryPng = panelRecordSchema.parse(await adapter.file("file-skill", { path: "assets/logo.png" }));
+  expect(binaryPng.fields).toEqual({ content: "", binary: true, size: pngBytes.byteLength });
 
   await expect(adapter.file("file-skill", { path: "scripts/none.mjs" })).rejects.toMatchObject({
     status: 404,

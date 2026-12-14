@@ -14,6 +14,7 @@ import { tApp } from "../../i18n";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { BackendUnavailableError } from "../../utils/backend-client";
 import { HttpError } from "../../utils/errors";
+import { normalizeErrorBody } from "../../utils/error-normalizer";
 import type { ProductOwner } from "../product-governance/service-authentication";
 import type { ObjectDefinition } from "../product-governance/authorization";
 import { readProjectionComponent } from "./component-catalogue";
@@ -219,12 +220,24 @@ export function panelMemberReadRefusal(error: unknown): ProductPanelReadResponse
     return { status: "forbidden", reason: error.message || tApp("foundation.error.unauthorized") };
   }
   if (error instanceof HttpError && error.status === 401) {
-    return { status: "error", message: tApp("foundation.error.unauthorized"), code: "UNAUTHENTICATED" };
+    return {
+      status: "error",
+      error: normalizeErrorBody(new HttpError(401, tApp("foundation.error.unauthorized"), "UNAUTHENTICATED"), { status: 401, source: "workbench" }),
+    };
   }
   if (error instanceof HttpError && (error.code === "GRAPH_VERSION_CHANGED"
     || error.code === "NO_VISIBLE_FIELDS" || error.code === "NO_READABLE_OBJECT_KEY")) {
-    return { status: "error", message: error.message, code: error.code };
+    return {
+      status: "error",
+      error: normalizeErrorBody(error, { status: error.status, source: "workbench" }),
+    };
   }
   if (error instanceof HttpError || error instanceof BackendUnavailableError || error instanceof z.ZodError || error instanceof SyntaxError)
-    return { status: "error", message: error.message };
+    return {
+      status: "error",
+      error: normalizeErrorBody(error, {
+        status: error instanceof HttpError ? error.status : error instanceof BackendUnavailableError ? 503 : 400,
+        source: "workbench",
+      }),
+    };
 }

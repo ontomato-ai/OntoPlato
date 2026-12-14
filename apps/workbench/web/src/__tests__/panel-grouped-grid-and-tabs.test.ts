@@ -405,7 +405,7 @@ it("GroupedGrid keeps hideWhenUnavailable row actions disabled with the failure 
     manifest,
     projections,
     (request) => (request.operations
-      ? { status: "error", message: "Operation availability read failed" }
+      ? { status: "error", error: { code: "PANEL_READ_FAILED", message: "Operation availability read failed" } }
       : { status: "ready", value: rows as never, rowOperations }),
     (inst) => h(PanelMember, { instance: inst, member: "grid" }),
   );

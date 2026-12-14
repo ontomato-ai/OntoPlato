@@ -63,20 +63,16 @@ export async function executeSingleCase(options: SingleCaseOptions): Promise<Cas
     try {
       onStep(label);
     } catch (err) {
-      logger.warn("onStep callback threw (ignored)", {
-        runId,
-        caseId: testCase.caseId,
-        error: err instanceof Error ? err.message : String(err),
-      });
+      logger.warn(
+        `onStep callback threw (ignored) runId=${runId} caseId=${testCase.caseId}`,
+        err instanceof Error ? err : new Error(String(err)),
+      );
     }
   };
 
-  logger.info("Case started", {
-    runId,
-    caseId: testCase.caseId,
-    threadId,
-    questionLength: testCase.question.length,
-  });
+  logger.info(
+    `Case started runId=${runId} caseId=${testCase.caseId} threadId=${threadId} questionLength=${testCase.question.length}`,
+  );
 
   const startTime = Date.now();
 
@@ -140,15 +136,9 @@ export async function executeSingleCase(options: SingleCaseOptions): Promise<Cas
       result.answerEvaluation = answerEvaluation;
     }
 
-    logger.info("Case completed", {
-      runId,
-      caseId: testCase.caseId,
-      threadId,
-      status,
-      durationMs: execResult.durationMs,
-      answerLength: result.finalAnswer?.length ?? 0,
-      answerEvalPassed: answerEvaluation?.passed,
-    });
+    logger.info(
+      `Case completed runId=${runId} caseId=${testCase.caseId} threadId=${threadId} status=${status} durationMs=${execResult.durationMs} answerLength=${result.finalAnswer?.length ?? 0} answerEvalPassed=${answerEvaluation?.passed ?? "none"}`,
+    );
 
     // --- Write evaluation report (after evaluation) --------------------
 
@@ -159,12 +149,10 @@ export async function executeSingleCase(options: SingleCaseOptions): Promise<Cas
     return result;
   } catch (err) {
     const errorMessage = err instanceof Error ? err.message : String(err);
-    logger.error("Case execution failed unexpectedly", {
-      runId,
-      caseId: testCase.caseId,
-      threadId,
-      error: errorMessage,
-    });
+    logger.error(
+      `Case execution failed unexpectedly runId=${runId} caseId=${testCase.caseId} threadId=${threadId}`,
+      err instanceof Error ? err : new Error(errorMessage),
+    );
 
     return {
       runId,
@@ -209,9 +197,7 @@ async function safePostProcess(
 ): Promise<WorkspaceArtifactResult | undefined> {
   try {
     if (!result.turnKey) {
-      logger.debug("No turnKey available, skipping case artifact generation", {
-        caseId: result.caseId,
-      });
+      logger.debug(`No turnKey available, skipping case artifact generation caseId=${result.caseId}`);
       return undefined;
     }
 
@@ -236,10 +222,10 @@ async function safePostProcess(
     });
     return evidenceResult.artifactResult;
   } catch (err) {
-    logger.warn("Post-processing failed (non-blocking)", {
-      caseId: result.caseId,
-      error: err instanceof Error ? err.message : String(err),
-    });
+    logger.warn(
+      `Post-processing failed (non-blocking) caseId=${result.caseId}`,
+      err instanceof Error ? err : new Error(String(err)),
+    );
   }
   return undefined;
 }
@@ -253,10 +239,10 @@ function safeWriteEvaluationReport(
     const evaluationReportPath = path.join(ppResult.artifactDir, "evaluation.md");
     writeEvaluationReport(evaluationReportPath, result, testCase);
   } catch (err) {
-    logger.warn("Evaluation data write failed", {
-      caseId: result.caseId,
-      error: err instanceof Error ? err.message : String(err),
-    });
+    logger.warn(
+      `Evaluation data write failed caseId=${result.caseId}`,
+      err instanceof Error ? err : new Error(String(err)),
+    );
   }
 }
 
@@ -293,10 +279,10 @@ async function runAnswerEvaluation(
     });
   } catch (err) {
     const errorMessage = err instanceof Error ? err.message : String(err);
-    logger.error("Answer evaluation threw unexpectedly", {
-      caseId: testCase.caseId,
-      error: errorMessage,
-    });
+    logger.error(
+      `Answer evaluation threw unexpectedly caseId=${testCase.caseId}`,
+      err instanceof Error ? err : new Error(errorMessage),
+    );
     return { passed: undefined, error: errorMessage };
   }
 }

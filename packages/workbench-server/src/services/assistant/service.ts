@@ -221,8 +221,12 @@ export const assistantService = {
     releasePresentationRun("workbench", owner, id);
     await closeAuthoringRun(id, sessionId, owner, "terminal");
     await closeGovernanceWindow(id,owner);
-    await this.adoptCited(id, owner, sessionId).catch((error: unknown) => logger.error("Answer quality admission failed", {
-      runId: id, error: error instanceof Error ? error.message : String(error) }));
+    await this.adoptCited(id, owner, sessionId).catch((error: unknown) =>
+      logger.error(
+        `Answer quality admission failed runId=${id}`,
+        error instanceof Error ? error : new Error(String(error)),
+      ),
+    );
     await assistantStore.settled(id);
   },
   /**
@@ -275,12 +279,9 @@ export const assistantService = {
     const { sessionId, runId: id, input, authority } = body;
     const skipUseCheck = body.delegationGrant === "target-list";
     if (skipUseCheck) {
-      logger.info("Delegated workbench agent admitted via target-list grant", {
-        domainId: owner.domainId,
-        initiator: owner.userId,
-        parent: body.requestedBy,
-        target: body.agent,
-      });
+      logger.info(
+        `Delegated workbench agent admitted via target-list grant domainId=${owner.domainId} initiator=${owner.userId} parentRunId=${body.requestedBy?.runId ?? "none"} targetAgentId=${body.agent.agentId}`,
+      );
     }
     const { agent: a } = await this.admitAgent(body.agent.agentId,owner,credentials,authority,{ skipUseCheck });
     // With a logged-in user present the run reads and writes as that user, and `execution_user_id` is only for unattended
@@ -426,10 +427,10 @@ export const assistantService = {
       }
       await assistantStore.clearQualityPending(turn.id);
     } catch (e) {
-      logger.warn("Assistant quality reconciliation failed", {
-        runId: turn.id,
-        error: e instanceof Error ? e.message : String(e),
-      });
+      logger.warn(
+        `Assistant quality reconciliation failed runId=${turn.id}`,
+        e instanceof Error ? e : new Error(String(e)),
+      );
     }
   },
   async reconcileTurn(turn: TurnRow & AssistantOwner, now: number) {
@@ -461,10 +462,10 @@ export const assistantService = {
       }
       if (!view || view.status === "stopped") await this.settleTurn(turn.id,owner,turn.session_id);
     } catch (e) {
-      logger.warn("Assistant turn reconciliation failed", {
-        runId: turn.id,
-        error: e instanceof Error ? e.message : String(e),
-      });
+      logger.warn(
+        `Assistant turn reconciliation failed runId=${turn.id}`,
+        e instanceof Error ? e : new Error(String(e)),
+      );
     }
   },
   async cancel(
@@ -722,7 +723,10 @@ export function startAssistantReconciliation() {
     try {
       await assistantService.reconcile();
     } catch (error) {
-      logger.error("Assistant reconciliation failed", { error: error instanceof Error ? error.message : String(error) });
+      logger.error(
+        "Assistant reconciliation failed",
+        error instanceof Error ? error : new Error(String(error)),
+      );
     } finally {
       reconciling = false;
     }

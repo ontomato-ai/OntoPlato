@@ -1,64 +1,126 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, inject, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import { ElButton } from "element-plus/es/components/button/index";
+import { ElMessage } from "element-plus/es/components/message/index";
 import { isReportArtifactPath } from "@ontomato/contracts/agent-artifact-markdown";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
+import { appIcon } from "@ontomato/foundation-ui/icons";
 import OperationButton from "../base/OperationButton.vue";
 import type { OperationOutcome } from "@ontomato/panel-runtime/core/operation-dispatch";
-import { usePanelContext } from "@ontomato/panel-runtime/core/context";
+import { panelContextKey } from "@ontomato/panel-runtime/core/context";
 
-/** Title-bar actions for previewed reports when the preview projection declares report operations. */
+/**
+ * Single shared title-bar actions component for previewed reports (`outputs/reports/.../report.md`).
+ * Supports panel-declared operations (`pdfOperation` / `dashboardOperation`) via `OperationButton`,
+ * as well as host-shell callbacks (`downloadPdf` / `createDashboard`) when rendered in the outer workbench shell.
+ */
 const props = defineProps<{
   artifact: RuntimeArtifact;
   title: string;
-  pdfOperation: boolean;
-  dashboardOperation: boolean;
+  pdfOperation?: boolean;
+  dashboardOperation?: boolean;
+  downloadPdf?: (artifactId: string) => Promise<void>;
+  createDashboard?: (artifactId: string, name: string) => Promise<{ id: string; skippedCharts?: number } | null>;
 }>();
 
+const emit = defineEmits<{ openDashboard: [id: string] }>();
+
 const { t } = useI18n();
-const panel = usePanelContext();
+const panel = inject(panelContextKey, null);
+const downloading = ref(false);
+const creating = ref(false);
+const downloadIcon = appIcon("download");
+const dashboardIcon = appIcon("dashboards");
 
 const isReport = computed(() => isReportArtifactPath(props.artifact.path));
+const hasAnyAction = computed(() =>
+  Boolean(props.pdfOperation || props.dashboardOperation || props.downloadPdf || props.createDashboard),
+);
 const dashboardName = computed(() => {
   const cleaned = props.title.trim();
   if (!cleaned || /^report\.md$/i.test(cleaned)) return t("conversationResults.dashboardName");
   return cleaned.slice(0, 50);
 });
 
-function reportError(error: Error) {
-  panel.notify({ kind: "error", text: error.message });
+function notify(kind: "success" | "error", text: string) {
+  if (panel) {
+    panel.notify({ kind, text });
+  } else if (kind === "success") {
+    ElMessage.success(text);
+  } else {
+    ElMessage.error(text);
+  }
+}
+
+function reportError(error: unknown) {
+  notify("error", error instanceof Error ? error.message : String(error));
+}
+
+async function openCreatedDashboard(id: string, skippedCharts = 0) {
+  notify(
+    "success",
+    t(skippedCharts ? "conversationResults.dashboardSavedWithoutSomeCharts" : "conversationResults.dashboardSaved"),
+  );
+  if (!panel) {
+    emit("openDashboard", id);
+    return;
+  }
+  const entry = panel.entryMenu?.value?.panelUses.find((item) => "panelId" in item && item.panelId === "builtin-product-dashboards");
+  const path = entry?.path ?? "/dashboards";
+  const [base, query = ""] = path.split("?");
+  const params = new URLSearchParams(query);
+  params.set("dashboardId", id);
+  try {
+    await panel.navigate(`${base}?${params}`);
+  } catch {
+    notify("error", t("conversationResults.openDashboardFailed"));
+  }
 }
 
 async function dashboardCreated(outcome: OperationOutcome) {
   if (outcome.kind !== "success" || !outcome.data || typeof outcome.data !== "object"
       || !("id" in outcome.data) || typeof outcome.data.id !== "string") {
     if ("message" in outcome && typeof outcome.message === "string") {
-      panel.notify({ kind: "error", text: outcome.message });
+      notify("error", outcome.message);
     }
     return;
   }
   const skippedCharts = "skippedCharts" in outcome.data && typeof outcome.data.skippedCharts === "number"
     ? outcome.data.skippedCharts
     : 0;
-  panel.notify({
-    kind: "success",
-    text: t(skippedCharts ? "conversationResults.dashboardSavedWithoutSomeCharts" : "conversationResults.dashboardSaved"),
-  });
-  const entry = panel.entryMenu?.value?.panelUses.find(item => "panelId" in item && item.panelId === "builtin-product-dashboards");
-  const path = entry?.path ?? "/dashboards";
-  const [base, query = ""] = path.split("?");
-  const params = new URLSearchParams(query);
-  params.set("dashboardId", outcome.data.id);
+  await openCreatedDashboard(outcome.data.id, skippedCharts);
+}
+
+async function handleDownloadPdf() {
+  if (!props.downloadPdf || downloading.value) return;
+  downloading.value = true;
   try {
-    await panel.navigate(`${base}?${params}`);
-  } catch {
-    panel.notify({ kind: "error", text: t("conversationResults.openDashboardFailed") });
+    await props.downloadPdf(props.artifact.id);
+  } catch (error) {
+    reportError(error);
+  } finally {
+    downloading.value = false;
+  }
+}
+
+async function handleCreateDashboard() {
+  if (!props.createDashboard || creating.value) return;
+  creating.value = true;
+  try {
+    const created = await props.createDashboard(props.artifact.id, dashboardName.value);
+    if (!created) return;
+    await openCreatedDashboard(created.id, created.skippedCharts ?? 0);
+  } catch (error) {
+    reportError(error);
+  } finally {
+    creating.value = false;
   }
 }
 </script>
 
 <template>
-  <div v-if="isReport && (pdfOperation || dashboardOperation)" class="sdk-report-actions">
+  <div v-if="isReport && hasAnyAction" class="sdk-report-actions">
     <OperationButton
       v-if="pdfOperation"
       :key="`pdf-${artifact.id}`"
@@ -71,6 +133,16 @@ async function dashboardCreated(outcome: OperationOutcome) {
       :show-result="false"
       @error="reportError"
     />
+    <ElButton
+      v-else-if="downloadPdf"
+      size="small"
+      :loading="downloading"
+      :disabled="downloading"
+      @click="handleDownloadPdf"
+    >
+      <component v-if="!downloading" :is="downloadIcon" class="sdk-report-action-icon" :size="14" aria-hidden="true" />
+      <span>{{ t("conversationResults.pdf") }}</span>
+    </ElButton>
     <OperationButton
       v-if="dashboardOperation"
       :key="`dashboard-${artifact.id}`"
@@ -84,6 +156,16 @@ async function dashboardCreated(outcome: OperationOutcome) {
       @done="dashboardCreated"
       @error="reportError"
     />
+    <ElButton
+      v-else-if="createDashboard"
+      size="small"
+      :loading="creating"
+      :disabled="creating"
+      @click="handleCreateDashboard"
+    >
+      <component v-if="!creating" :is="dashboardIcon" class="sdk-report-action-icon" :size="14" aria-hidden="true" />
+      <span>{{ t("conversationResults.dashboard") }}</span>
+    </ElButton>
   </div>
 </template>
 
@@ -99,5 +181,9 @@ async function dashboardCreated(outcome: OperationOutcome) {
 }
 .sdk-report-actions :deep(.sdk-operation-button > p) {
   display: none;
+}
+.sdk-report-action-icon {
+  margin-inline-end: 6px;
+  flex-shrink: 0;
 }
 </style>

@@ -9,6 +9,7 @@ import { setArtifactKept } from "./observe/artifact-retention/store";
 import { isArtifactType } from "./observe/artifact-retention/types";
 import type { AuthenticatedRequest } from "../../utils/request-identity";
 import { HttpError } from "../../utils/errors";
+import { sendError } from "../../utils/http-error-response";
 import { requireManagement } from "../../identity/management";
 
 const router: ReturnType<typeof Router> = Router();
@@ -31,27 +32,29 @@ router.put(
     const kept = (req.body as { kept?: unknown })?.kept;
 
     if (!isValidArtifactId(artifactId)) {
-      res.status(400).json({ success: false, error: "Invalid artifact ID" });
+      sendError(res, new HttpError(400, "Invalid artifact ID"));
       return;
     }
     if (typeof kept !== "boolean") {
-      res.status(400).json({ success: false, error: "kept must be a boolean" });
+      sendError(res, new HttpError(400, "kept must be a boolean"));
       return;
     }
 
     try {
       if (!artifactExists(artifactType, artifactId, (req as AuthenticatedRequest).domainId)) {
-        res.status(404).json({ success: false, error: "Artifact not found" });
+        sendError(res, new HttpError(404, "Artifact not found"));
         return;
       }
 
       await setArtifactKept(artifactType, artifactId, kept);
-      logger.info("Artifact retention updated", { artifactType, artifactId, kept });
+      logger.info(`Artifact retention updated artifactType=${artifactType} artifactId=${artifactId} kept=${kept}`);
       res.json({ success: true, data: { kept } });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      logger.error("Failed to update artifact retention", { artifactType, artifactId, error: msg });
-      res.status(500).json({ success: false, error: msg });
+      logger.error(
+        `Failed to update artifact retention artifactType=${artifactType} artifactId=${artifactId}`,
+        error instanceof Error ? error : new Error(String(error)),
+      );
+      sendError(res, error, 500);
     }
   }
 );

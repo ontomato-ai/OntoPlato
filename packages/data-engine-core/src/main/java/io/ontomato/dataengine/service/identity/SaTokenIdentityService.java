@@ -8,6 +8,7 @@ import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.sys.impl.DomainMembershipSvc;
 import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
+import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
 import io.ontomato.dataengine.util.ApiKeyRequest;
 import io.ontomato.dataengine.util.SystemUtils;
 
@@ -22,13 +23,17 @@ public class SaTokenIdentityService {
     public void requireQueryAccess(String userId, String domainId) {
         if (domainId == null || (!userPermissionSvc.hasResolvedDomainMember(userId, domainId)
                 && memberships.identity(userId, domainId) == null)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "An active domain member is required");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    GovernanceRefusals.currentCopy().get("auth.error.domainMemberRequired"));
         }
     }
 
     public void requireQueryAccess() {
         User user = getCurrentUser();
-        if (user == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "The user credential expired");
+        if (user == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                    GovernanceRefusals.currentCopy().get("auth.error.credentialExpired"));
+        }
         getCurrentCredentialExpiresAt();
         requireQueryAccess(user.getId(), user.getDomainId());
     }
@@ -38,12 +43,16 @@ public class SaTokenIdentityService {
         if (apiKey != null) {
             Long expiresAt = apiKey.expiresAt();
             if (expiresAt != null && expiresAt <= System.currentTimeMillis())
-                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "The user credential expired");
+                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                        GovernanceRefusals.currentCopy().get("auth.error.credentialExpired"));
             return expiresAt;
         }
         long seconds = StpUtil.getTokenTimeout();
         if (seconds == -1) return null;
-        if (seconds <= 0) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "The user credential expired");
+        if (seconds <= 0) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                    GovernanceRefusals.currentCopy().get("auth.error.credentialExpired"));
+        }
         return System.currentTimeMillis() + seconds * 1000L;
     }
 
@@ -70,7 +79,7 @@ public class SaTokenIdentityService {
 
     public UserDataPermission getCurrentUserDataPermission() {
         User user = getCurrentUser();
-        SystemUtils.assertNotEmpty(user, "Credentials have expired!");
+        SystemUtils.assertNotEmpty(user, GovernanceRefusals.currentCopy().get("auth.error.credentialExpired"));
         return userPermissionSvc.getDataPermission(user.getId(), user.getDomainId());
     }
 

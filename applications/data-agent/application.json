@@ -50,7 +50,6 @@
       "panelId": "builtin-product-agent-detail",
       "path": "/applications/app-data-agent-workbench/agents/detail",
       "inMenu": false,
-      "detailOf": "data-agent-agents-use",
       "inputs": {
         "catalogPath": {
           "literal": "/applications/app-data-agent-workbench/agents"
@@ -77,6 +76,7 @@
   "initialOpenEntryIds": [
     "data-agent-workbench-use",
     "data-agent-agents-use",
+    "data-agent-agent-detail-use",
     "data-agent-dashboards-use"
   ],
   "theme": {

@@ -92,13 +92,15 @@ export async function requireCompatibleComponentPackage(
   if (!changes.length) return;
   const rejected = componentPackageUpgradeErrorSchema.parse({
     success: false,
-    code: COMPONENT_PACKAGE_INCOMPATIBLE,
-    error: caller.diagnosticsScope === "deployment"
-      ? `Package '${release.name}' is incompatible with existing uses. This deployment-level check lists all affected projections and panels.`
-      : `Package '${release.name}' is incompatible with existing uses`,
+    error: {
+      code: COMPONENT_PACKAGE_INCOMPATIBLE,
+      message: caller.diagnosticsScope === "deployment"
+        ? `Package '${release.name}' is incompatible with existing uses. This deployment-level check lists all affected projections and panels.`
+        : `Package '${release.name}' is incompatible with existing uses`,
+    },
     details: { package: release.name, scope: caller.diagnosticsScope ?? "domain", changes },
   });
-  throw new HttpError(409, rejected.error, rejected.code, rejected.details);
+  throw new HttpError(409, rejected.error.message ?? rejected.error.code, rejected.error.code, rejected.details);
 }
 
 /** Check the installed version that this activation actually replaces. */

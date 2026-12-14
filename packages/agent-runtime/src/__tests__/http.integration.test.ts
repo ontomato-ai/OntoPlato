@@ -381,11 +381,14 @@ describe("standard runtime real HTTP/PG/processes", () => {
       files: [
         {
           path: "SKILL.md",
-          content: "---\nname: fixture-skill\ndescription: Write a fixture file\n---\n" + skillBody + "\n",
+          content: Buffer.from("---\nname: fixture-skill\ndescription: Write a fixture file\n---\n" + skillBody + "\n", "utf8").toString("base64"),
         },
         {
           path: "scripts/run.mjs",
-          content: "import {writeFile} from 'node:fs/promises'; await writeFile('outputs/result.txt', JSON.stringify({value:0,flag:false,empty:null,env:!!process.env.ONTOMATO_TK})); console.log('done');",
+          content: Buffer.from(
+            "import {writeFile} from 'node:fs/promises'; await writeFile('outputs/result.txt', JSON.stringify({value:0,flag:false,empty:null,env:!!process.env.ONTOMATO_TK})); console.log('done');",
+            "utf8",
+          ).toString("base64"),
         },
       ],
     });
@@ -504,7 +507,10 @@ describe("standard runtime real HTTP/PG/processes", () => {
   it("runs the ordinary skill via PI bash, preserves reasoning_content and immutable files", async () => {
     const replacement = await api("/v1/skills", {
       skill,
-      files: [{ path: "SKILL.md", content: "---\nname: fixture-skill\ndescription: A different package\n---\n" }],
+      files: [{
+        path: "SKILL.md",
+        content: Buffer.from("---\nname: fixture-skill\ndescription: A different package\n---\n", "utf8").toString("base64"),
+      }],
     });
     expect(replacement.status).toBe(201);
     const before = inputs.length;
@@ -866,8 +872,14 @@ ${logs}`);
       const response = await api("/v1/skills", {
         skill: library,
         files: [
-          { path: "SKILL.md", content: "---\nname: fixture-python-library\ndescription: Fixture Python library\n---\n" },
-          { path: "python/pinned.py", content: `VALUE = ${JSON.stringify(value)}\n` },
+          {
+            path: "SKILL.md",
+            content: Buffer.from("---\nname: fixture-python-library\ndescription: Fixture Python library\n---\n", "utf8").toString("base64"),
+          },
+          {
+            path: "python/pinned.py",
+            content: Buffer.from(`VALUE = ${JSON.stringify(value)}\n`, "utf8").toString("base64"),
+          },
         ],
       });
       expect(response.status).toBe(201);
@@ -1116,7 +1128,10 @@ ${logs}`);
 
       const domainSkill = {
         skill: { namespace: { kind: "domain", domainId: victim }, name: "victim-skill" },
-        files: [{ path: "SKILL.md", content: "---\nname: victim-skill\ndescription: Victim skill\n---\nBody" }],
+        files: [{
+          path: "SKILL.md",
+          content: Buffer.from("---\nname: victim-skill\ndescription: Victim skill\n---\nBody", "utf8").toString("base64"),
+        }],
       };
       expect((await api("/v1/skills", domainSkill, victimHeaders, "POST")).status).toBe(201);
 

@@ -108,21 +108,8 @@ public class ApplicationAccess {
             if (grant.verb() != Verb.ENTER) continue;
             policiesByEntry.computeIfAbsent(grant.target().id(), ignored -> new LinkedHashSet<>()).add(grant.policyId());
         }
-        var useById = new LinkedHashMap<String, ApplicationPanelUse>(uses.size());
-        for (var use : uses) {
-            useById.put(use.id(), use);
-        }
         var result = new LinkedHashMap<String, EntryAdmission>();
         for (var use : uses) {
-            if (use.hasDetailOf()) {
-                var owner = useById.get(use.detailOf());
-                String ownerName = owner == null ? use.detailOf() : owner.displayName(copy.locale());
-                if (ownerName == null || ownerName.isBlank()) ownerName = use.detailOf();
-                result.put(use.id(), new EntryAdmission("follows",
-                        copy.format("application.entryAccess.follows", Map.of("list", ownerName)),
-                        false, List.of()));
-                continue;
-            }
             String targetKey = ApplicationEntryEvents.entryId(applicationId, use.id());
             var grantedPolicies = policiesByEntry.getOrDefault(targetKey, Set.of());
             boolean domainWide = domainPolicyId != null && grantedPolicies.contains(domainPolicyId);

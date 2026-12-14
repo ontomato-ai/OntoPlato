@@ -11,9 +11,7 @@ import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owne
 import java.util.Locale;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -32,14 +30,9 @@ public class PlatformTaskController {
   public ResponseEntity<?> failure(Exception error, Locale locale, HttpServletRequest request) {
     var pattern = request.getAttribute(org.springframework.web.servlet.HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
     if (!TriggerPanelOperations.MAPPING.equals(pattern)) return scheduleFailure(error, locale);
-    if (error instanceof HttpMessageNotReadableException || error instanceof TypeMismatchException) {
-      var copy = TriggerPanelCopy.messages(TriggerPanelCopy.locale(locale));
-      error = TriggerPanelCopy.invalidInput(copy::get, "request");
-    }
-    var response = scheduleFailure(error, locale);
     var variables = (java.util.Map<?, ?>) request.getAttribute(
         org.springframework.web.servlet.HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
-    return TriggerPanelOperations.failure(response, locale, "save".equals(variables.get("operation")));
+    return TriggerPanelOperations.receipt(error, language, locale, "save".equals(variables.get("operation")));
   }
 
   private ResponseEntity<ObjectNode> scheduleFailure(Exception error, Locale locale) {
@@ -93,11 +86,22 @@ public class PlatformTaskController {
                     org.apache.logging.log4j.ThreadContext.get("correlationId"), "schedule")));
   }
 
+  record PanelTriggerId(String id) {}
+
+  @PostMapping(TriggerPanelOperations.RECORD_SUBPATH)
+  public ObjectNode panelRecord(@RequestBody PanelTriggerId input) {
+    if (input == null || input.id() == null || input.id().isEmpty()) {
+      throw ScheduleJson.bad("Missing trigger identifier");
+    }
+    var task = service.detail(input.id());
+    return object("success", true, "data", object("title", task.get("title")));
+  }
+
   @PostMapping(TriggerPanelOperations.WRITE_PATH)
   public ResponseEntity<ObjectNode> panelWrite(@PathVariable String operation, @RequestBody JsonNode call,
       @RequestHeader(value = "Idempotency-Key", required = false) UUID intentId, Locale locale,
       HttpServletRequest request) {
-    return TriggerPanelOperations.execute(service, operation, call, intentId, locale, PreviewExecution.isPreview(request));
+    return TriggerPanelOperations.execute(service, language, operation, call, intentId, locale, PreviewExecution.isPreview(request));
   }
 
   @GetMapping

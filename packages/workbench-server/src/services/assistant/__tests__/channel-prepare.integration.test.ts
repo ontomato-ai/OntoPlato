@@ -21,7 +21,7 @@ vi.mock("../../../infrastructure/agent-runtime/client", () => ({
     async createSession(id: string) { state.runtimeSessions.add(id); }
   },
 }));
-vi.mock("../../../core/skills/registry/manager", () => ({ skillRegistryManager: {} }));
+vi.mock("../../skills/registry-manager", () => ({ skillRegistryManager: {} }));
 vi.mock("../authorization", () => ({ requireAgent: vi.fn() }));
 vi.mock("../../skills/skill-manager", () => ({ skillManager: {}, skillReference: vi.fn() }));
 vi.mock("../../skills/operations", () => ({ withDomainSkills: async (_domain: string, work: () => Promise<unknown>) => work() }));

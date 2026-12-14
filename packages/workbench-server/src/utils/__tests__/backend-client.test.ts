@@ -12,7 +12,7 @@ import {
 import { extractJson, truncateText } from "../../utils/prompt-context";
 import { HttpError } from "../errors";
 
-const loggerMocks = vi.hoisted(() => ({ error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() }));
+const loggerMocks = vi.hoisted(() => ({ error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn(), http: vi.fn(), downstream: vi.fn() }));
 vi.mock("../../logging/logger", () => ({ createLogger: () => loggerMocks }));
 
 function fakeResponse(status: number, body: string | null): Response {
@@ -201,7 +201,7 @@ describe("backend HTTP failures and recovery", () => {
     await readViaJava(appendViewer, [appendRead("P")], { token: "token" }, { validAppendItems: () => true });
     await readViaJava(appendViewer, [appendRead("Q")], { token: "token" }, { validAppendItems: () => true });
 
-    expect(loggerMocks.info.mock.calls.filter(([message]) => message === "ontology call completed")).toEqual([]);
+    expect(loggerMocks.downstream.mock.calls.filter(([entry]) => entry?.message === "ontology call completed")).toEqual([]);
   });
 
   it.each([
@@ -224,8 +224,8 @@ describe("backend HTTP failures and recovery", () => {
 
     await readViaJava(appendViewer, reads, { token: "token" });
 
-    expect(loggerMocks.info).toHaveBeenCalledWith("ontology call completed",
-      expect.objectContaining({ outcome: "success" }));
+    expect(loggerMocks.downstream).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "ontology call completed", outcome: "success" }));
   });
 
   it("keeps the completion log when an append item fails its declared result shape", async () => {
@@ -237,8 +237,8 @@ describe("backend HTTP failures and recovery", () => {
 
     await readViaJava(appendViewer, [appendRead("P")], { token: "token" }, { validAppendItems: () => false });
 
-    expect(loggerMocks.info).toHaveBeenCalledWith("ontology call completed",
-      expect.objectContaining({ outcome: "success" }));
+    expect(loggerMocks.downstream).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "ontology call completed", outcome: "success" }));
   });
 
   it("keeps the completion log for a controlled HTTP failure", async () => {
@@ -247,8 +247,8 @@ describe("backend HTTP failures and recovery", () => {
     const { readViaJava } = await import("../../services/product-panels/java-panel-reads");
 
     await expect(readViaJava(appendViewer, [appendRead("P")], { token: "token" })).rejects.toBeInstanceOf(Error);
-    expect(loggerMocks.info).toHaveBeenCalledWith("ontology call completed",
-      expect.objectContaining({ outcome: "failure" }));
+    expect(loggerMocks.downstream).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "ontology call completed", outcome: "failure" }));
   });
 
   it("preserves short content and rejects missing JSON", async () => {

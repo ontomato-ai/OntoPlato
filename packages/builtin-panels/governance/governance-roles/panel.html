@@ -74,10 +74,6 @@
     overflow: visible;
   }
 
-  .roles-action-wrap {
-    display: inline-flex;
-  }
-
   .roles-dialog-footer {
     display: flex;
     justify-content: flex-end;
@@ -99,23 +95,16 @@
 <div id="app" class="roles-page sdk-table-page">
   <page-header :title="t('panel.name')">
     <template #actions>
-      <sdk-tooltip
-        :disabled="!createRoleUnavailableReason"
-        :content="createRoleUnavailableReason"
-        placement="bottom"
+      <operation-button
+        operation="createRoleForm.save"
+        trigger-only
+        type="primary"
+        tooltip-placement="bottom"
+        data-test="create-role-btn"
+        @trigger="openCreateDialog"
       >
-        <span class="roles-action-wrap">
-          <sdk-button
-            type="primary"
-            :disabled="Boolean(createRoleUnavailableReason)"
-            :title="createRoleUnavailableReason || undefined"
-            data-test="create-role-btn"
-            @click="openCreateDialog"
-          >
-            {{ t('roles.create') }}
-          </sdk-button>
-        </span>
-      </sdk-tooltip>
+        {{ t('roles.create') }}
+      </operation-button>
     </template>
   </page-header>
 
@@ -213,7 +202,7 @@
         <sdk-button
           type="primary"
           :loading="Boolean(createDraft?.saving)"
-          :disabled="Boolean(createRoleUnavailableReason) || !createDraft?.canSave"
+          :disabled="!createDraft?.canSave"
           data-test="role-dialog-confirm-btn"
           @click="submitCreateForm"
         >

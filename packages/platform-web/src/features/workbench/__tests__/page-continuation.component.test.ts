@@ -110,7 +110,7 @@ it("retains the page prompt as a draft if its registered directory fails", async
     expect(member.operations("createSession")).toEqual([]);
     expect(member.operations("send")).toEqual([]);
   } finally {
-    pending.resolve({ status: "error", message: "The page's agent directory could not be loaded" });
+    pending.resolve({ status: "error", error: { code: "DIRECTORY_UNAVAILABLE", message: "The page's agent directory could not be loaded" } });
   }
   await eventually(() => expect(member.publicState()?.draft, member.trace()).toBe(prompt));
   expect(member.router.currentRoute.value.query.prompt).toBeUndefined();

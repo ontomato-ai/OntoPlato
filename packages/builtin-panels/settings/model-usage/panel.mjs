@@ -60,9 +60,7 @@ await mountPanel({
 
     onBeforeUnmount(clearPoll);
 
-    function onUsageSaved() {
-      notify({ kind: "success", text: t("defaults.saved") });
-    }
+    function onUsageSaved() {}
 
     // The pause's generic success message is off (`notifySuccess: false`): a requested pause is said once, in the
     // owner's words, as information rather than a completed write.

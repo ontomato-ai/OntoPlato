@@ -5,7 +5,6 @@ import { createMemoryHistory, createRouter, type Router } from "vue-router";
 import { mount } from "@vue/test-utils";
 import ElementPlus from "element-plus";
 import { workbenchI18n } from "@ontomato/platform-core/i18n";
-import { ontologyServiceAccessKey, openOntologyServiceAccess } from "../../../ontology-service";
 import { platformPageAccessKey } from "@ontomato/platform-shell";
 import BusinessWorkbench from "../components/BusinessWorkbench.vue";
 import { legacyAdminRoutes, workbenchPages } from "@ontomato/platform-web";
@@ -91,7 +90,6 @@ async function openAddress(
     global: {
       plugins: [i18n, ElementPlus, router],
       provide: {
-        [ontologyServiceAccessKey as symbol]: openOntologyServiceAccess,
         // The platform answers which of its pages the account may open; here, every one.
         [platformPageAccessKey as symbol]: () => true,
       },

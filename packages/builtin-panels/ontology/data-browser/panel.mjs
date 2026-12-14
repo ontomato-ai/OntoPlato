@@ -582,7 +582,6 @@ await mountPanel({
 
     function onDetailPanelSaved() {
       configureDialog.value = false;
-      notify({ kind: "success", text: t("db.savedNotice") });
     }
 
     function onDetailPanelCleared(outcome) {

@@ -6,7 +6,7 @@ import { RuntimeClient } from "../../../infrastructure/agent-runtime/client";
 import { OntologyRetrievalClient } from "../../assistant/ontology-retrieval";
 import { restoreAgentCaller } from "../caller";
 
-vi.mock("../../../core/skills/registry/manager", () => ({
+vi.mock("../../skills/registry-manager", () => ({
   skillRegistryManager: {
     forDomain: vi.fn(async () => ({
       getSkillByRef: (ref: { name: string }) => (

@@ -54,11 +54,10 @@ export async function clearArtifactRetentionBestEffort(
   try {
     await setArtifactKept(artifactType, artifactId, false);
   } catch (error) {
-    logger.warn("Failed to clear retention after explicit artifact deletion", {
-      artifactType,
-      artifactId,
-      error: error instanceof Error ? error.message : String(error),
-    });
+    logger.warn(
+      `Failed to clear retention after explicit artifact deletion artifactType=${artifactType} artifactId=${artifactId}`,
+      error instanceof Error ? error : new Error(String(error)),
+    );
   }
 }
 

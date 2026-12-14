@@ -10,7 +10,7 @@ import {
 await mountPanel({
   setup() {
     const ctx = usePanelContext();
-    const { instance, notify } = ctx;
+    const { instance } = ctx;
     const { state } = instance;
     const t = ctx.t ?? ((key) => key);
 
@@ -82,9 +82,7 @@ await mountPanel({
     }
 
     function onSaved() {
-      const created = creating.value;
       closeDialogImmediate();
-      notify({ kind: "success", text: t(created ? "attributes.created" : "attributes.saved") });
     }
 
     return {

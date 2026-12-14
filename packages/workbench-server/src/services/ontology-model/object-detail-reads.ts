@@ -7,7 +7,7 @@ import { findCurrentProduct } from "../../infrastructure/product-current";
 import { cachedZodToRuntimeJsonSchema } from "../../utils/zod-json-schema";
 import type { ProductOwner } from "../product-governance/service-authentication";
 import { definitionVisibleInRange, type DefinitionVisibilityRange } from "../product-panels/access";
-import { objectDetailOperationText } from "../product-panels/object-detail-operation-locales";
+import { tForLocale as objectDetailOperationText } from "../../i18n";
 import { findDetailPanel, findObjectDetailPanelId } from "../product-panels/object-detail";
 import { stableJson } from "../product-panels/java-panel-reads";
 import { localReadPlan, type RegisteredDataReadRegistration, type RegisteredLocalDataRead } from "../product-panels/registered-data-read";

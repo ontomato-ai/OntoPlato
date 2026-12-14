@@ -77,8 +77,8 @@ export class PanelReadBatchCache {
     return memoize(this.grants, targetKey(target), () => requireCurrentDefinitionUse(target.kind, row, this.domainId, this.viewer));
   }
 
-  product(target: Target, client?: QueryClient) {
-    return memoize(this.products, targetKey(target), () => findCurrentProduct(this.domainId, target.kind, target.id, client));
+  product(target: Target) {
+    return memoize(this.products, targetKey(target), () => findCurrentProduct(this.domainId, target.kind, target.id));
   }
 
   read(key: string, load: () => Promise<unknown>) {
@@ -143,12 +143,12 @@ function unavailable(): never {
 }
 
 async function requireTarget(
-  owner: ProductOwner, viewer: AssistantCredentials, target: Target, client?: QueryClient, batchCache?: PanelReadBatchCache,
+  owner: ProductOwner, viewer: AssistantCredentials, target: Target, batchCache?: PanelReadBatchCache,
   collectUse?: PanelUseCollector,
 ) {
   const row = await (batchCache
-    ? batchCache.product(target, client)
-    : findCurrentProduct(owner.domainId, target.kind, target.id, client));
+    ? batchCache.product(target)
+    : findCurrentProduct(owner.domainId, target.kind, target.id));
   if (!row) {
     const kind = target.kind === "panel" ? "Panel" : "Projection";
     throw new HttpError(404, `${kind} '${target.id}' does not exist`, "PRODUCT_UNAVAILABLE");
@@ -160,7 +160,7 @@ async function requireTarget(
 
 export async function requireRegisteredPanelRoot(
   owner: ProductOwner, viewer: AssistantCredentials, source: RegisteredSource,
-  { client, expectedPanelId, batchCache, admitEntry, collectUse }: {
+  { expectedPanelId, batchCache, admitEntry, collectUse }: {
     client?: QueryClient; expectedPanelId?: string; batchCache?: PanelReadBatchCache; admitEntry?: boolean;
     collectUse?: PanelUseCollector;
   } = {},
@@ -171,14 +171,14 @@ export async function requireRegisteredPanelRoot(
   if (id === undefined || (expectedPanelId !== undefined && expectedPanelId !== id))
     throw new HttpError(404, "This entry does not use the requested application frame", "PANEL_FRAME_UNAVAILABLE");
 
-  const row = await requireTarget(owner, viewer, { kind: "panel", id }, client, batchCache, collectUse);
+  const row = await requireTarget(owner, viewer, { kind: "panel", id }, batchCache, collectUse);
   return { panel: panelDefinition(row, false), entry: isApplicationPanelUse(entry.use) ? entry.use : undefined,
     framePanelId: entry.framePanelId, registration: entry.registration };
 }
 
 async function declaredTarget(
   owner: ProductOwner, panel: PanelPathRoot, target: PanelMemberTarget,
-  selection: AnyPathSegment["selection"], entry?: ApplicationPanelUse, client?: QueryClient,
+  selection: AnyPathSegment["selection"], entry?: ApplicationPanelUse,
 ): Promise<Target> {
   if ("fromState" in target) {
     if (!selection || !("stateValue" in selection)) unavailable();
@@ -189,7 +189,7 @@ async function declaredTarget(
     const object = panelObjectRefSchema.parse(stateValue);
     if ("rule" in target.candidates && target.candidates.rule === "objectDetail") {
       if (requested && !("panelId" in requested)) unavailable();
-      const panelId = await findObjectDetailPanelId(owner.domainId, object.className, client);
+      const panelId = await findObjectDetailPanelId(owner.domainId, object.className);
       if (requested && panelId !== requested.panelId) unavailable();
       if (panelId === null)
         throw new HttpError(404, "No detail panel is configured for the selected object's class", "PANEL_MEMBER_UNAVAILABLE");
@@ -281,11 +281,11 @@ async function resolveMemberPath<Root extends PanelPathRoot>(
     const key = pathKey(segment);
     if (placement) keys.push([key[0], key[1], placement.id]);
     else keys.push(key);
-    const target = await declaredTarget(owner, panel, member.target, placement ? undefined : segment.selection, entry, client);
+    const target = await declaredTarget(owner, panel, member.target, placement ? undefined : segment.selection, entry);
     if (target.kind === "panel" && ancestors.has(target.id))
       throw new HttpError(409, `Panel member '${segment.member}' forms a cycle`, "PANEL_REFERENCE_CYCLE");
     const candidate = candidateDefinition?.(target);
-    const row = candidate ? undefined : await requireTarget(owner, viewer, target, client, batchCache, collectUse);
+    const row = candidate ? undefined : await requireTarget(owner, viewer, target, batchCache, collectUse);
     if (target.kind === "projection") {
       if (!isFinal) unavailable();
       const projection = parseStoredDefinition(productProjectionSchema, candidate ?? currentProductRecord(row!, false), "Projection");

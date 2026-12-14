@@ -145,7 +145,7 @@ class ActionTrialServiceTest {
         eq(SANDBOX), eq("en"), eq(1), eq(DOMAIN), any());
     order.verify(jdbc).update(contains("INSERT INTO action_trials"), eq(receipt.getString("trialId")),
         eq(DOMAIN), eq(ACTION), eq(receipt.getString("digest")), eq("PASSED"), eq(receipt.getString("result")),
-        isNull(), eq(12L), eq(USER), any(OffsetDateTime.class));
+        isNull(), isNull(), isNull(), eq(12L), eq(USER), any(OffsetDateTime.class));
     order.verify(sandboxes).close(SANDBOX, DOMAIN);
   }
 
@@ -168,7 +168,7 @@ class ActionTrialServiceTest {
     assertNull(receipt.get("result"));
     verify(jdbc).update(contains("INSERT INTO action_trials"), eq(receipt.getString("trialId")),
         eq(DOMAIN), eq(ACTION), eq(receipt.getString("digest")), eq("FAILED"), isNull(),
-        eq("invalid order"), eq(27L), eq(USER), any(OffsetDateTime.class));
+        eq("invalid order"), isNull(), eq("invalid order"), eq(27L), eq(USER), any(OffsetDateTime.class));
     verify(sandboxes).close(SANDBOX, DOMAIN);
   }
 
@@ -477,6 +477,49 @@ class ActionTrialServiceTest {
     }
     action.setFunction(function);
     return action;
+  }
+
+  @Test
+  void missingSandboxSampleDataForTargetReturnsLocalizedTier2MessageAndTechnicalDetail() throws Exception {
+    when(messages.get("zh-CN", "Action.trialMissingSampleData"))
+        .thenReturn("沙箱里缺少对象类型「{0}」的数据，无法完成试跑。请展开试跑表单底部的「自定义样例数据（JSON）」补充几条样例记录后再试。");
+    when(messages.get("zh-CN", "Action.sandboxTrial.failed")).thenReturn("沙箱试跑：失败");
+    Action action = action(Action.STATUS_PENDING_REVIEW, parameter("id", Parameter.TYPE_STRING, List.of("Order"), null));
+    action.setTarget(new ActionTarget("Order", "id"));
+    when(actions.queryById(ACTION)).thenReturn(action);
+
+    var receipt = trials.trialSavedAction(ACTION, null, JSONObject.of("id", "ORD-1"), "zh-CN", CALLER, permission, 1);
+
+    assertEquals("FAILED", receipt.getString("status"));
+    assertFalse(receipt.getBooleanValue("passed"));
+    assertEquals(ActionTrialService.CODE_MISSING_SAMPLE_DATA, receipt.getString("errorCode"));
+    assertEquals(JSONObject.of("classNames", "Order"), receipt.getJSONObject("errorParams"));
+    assertTrue(receipt.getString("error").contains("Order"));
+    assertTrue(receipt.getString("error").contains("自定义样例数据（JSON）"));
+    assertEquals(receipt.getString("error"), receipt.getString("userMessage"));
+    assertTrue(receipt.getString("technicalDetail").contains("SANDBOX_FORBIDDEN"));
+    verifyNoInteractions(programs);
+  }
+
+  @Test
+  void missingSandboxSampleDataInPythonQueryExtractsMissingClasses() throws Exception {
+    when(messages.get("en", "Action.trialMissingSampleData"))
+        .thenReturn("The sandbox has no sample data for object type \"{0}\". Expand \"Custom sample data (JSON)\" to add records.");
+    Action action = action(Action.STATUS_PENDING_REVIEW);
+    when(actions.queryById(ACTION)).thenReturn(action);
+    var pythonResult = new PythonExecuteResult();
+    pythonResult.setError("HTTP 403: {\"code\":\"SANDBOX_FORBIDDEN\",\"message\":\"SANDBOX_FORBIDDEN\",\"missingClasses\":[\"Customer\"]}");
+    pythonResult.setSpendTime(18L);
+    when(programs.execute(anyString(), any(Function.class), eq(USER), eq(permission), eq(SANDBOX),
+        eq("en"), eq(1), eq(DOMAIN), any())).thenReturn(new Object[]{null, pythonResult});
+
+    var receipt = trial(null, null);
+
+    assertEquals("FAILED", receipt.getString("status"));
+    assertEquals(ActionTrialService.CODE_MISSING_SAMPLE_DATA, receipt.getString("errorCode"));
+    assertEquals(JSONObject.of("classNames", "Customer"), receipt.getJSONObject("errorParams"));
+    assertTrue(receipt.getString("error").contains("Customer"));
+    assertTrue(receipt.getString("technicalDetail").contains("SANDBOX_FORBIDDEN"));
   }
 
   @Test

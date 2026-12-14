@@ -32,7 +32,7 @@ export type { NativeLayout } from "./native-layouts";
 export { useApplicationCatalog } from "./catalog";
 export { resolveApplicationEntry } from "@ontomato/panel-runtime";
 export { installKeptPageAddressGuard } from "./kept-page-address";
-export { catalogueEntryAccess, hasOntologyServiceEntry, installCatalogueEntryGuard } from "./entry-access";
+export { catalogueEntryAccess, installCatalogueEntryGuard } from "./entry-access";
 export {
   createBrowserLocalDraftStore,
   draftUserScope,
@@ -42,12 +42,6 @@ export {
 export { configurePlatformPanelRuntime } from "./panel-runtime-setup";
 
 export { installWorkbenchContent, workbenchContent, type WorkbenchContent, type WorkbenchFixedText } from "./content";
-export {
-  ontologyServiceAccessKey,
-  openOntologyServiceAccess,
-  useOntologyServiceAccess,
-  type OntologyServiceAccess,
-} from "./ontology-service";
 export { installWorkbenchGuards } from "./workbench-guard";
 export {
   BusinessWorkbench,

@@ -146,7 +146,7 @@ const resolvedBound = computed<ResolvedBound>(() => {
       rawFieldValue: undefined,
       rawToneFieldValue: undefined,
       fieldText: "",
-      notice: current.message || translate("platform.dataUnreachable"),
+      notice: current.error.message || translate("platform.dataUnreachable"),
     };
   }
   if (boundDatum.name === "result") {

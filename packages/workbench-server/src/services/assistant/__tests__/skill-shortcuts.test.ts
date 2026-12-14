@@ -20,10 +20,6 @@ describe("collectSkillShortcuts", () => {
         id: "create-ppt",
         label: { en: "Create PPT", "zh-CN": "制作 PPT" },
         prompt: { en: "Make PPT", "zh-CN": "制作 PPT" },
-        promptWithLatestReport: {
-          en: "Make PPT for {{latestReportPath}}",
-          "zh-CN": "为 {{latestReportPath}} 制作 PPT",
-        },
       },
     ]);
     const query = entryFor("ontoplato-query", []);
@@ -39,7 +35,6 @@ describe("collectSkillShortcuts", () => {
         id: "ontoplato-report:create-ppt",
         label: "制作 PPT",
         prompt: "制作 PPT",
-        promptWithLatestReport: "为 {{latestReportPath}} 制作 PPT",
       },
     ]);
     expect(collectSkillShortcuts([report.skill], registry, "en")).toEqual([
@@ -47,7 +42,6 @@ describe("collectSkillShortcuts", () => {
         id: "ontoplato-report:create-ppt",
         label: "Create PPT",
         prompt: "Make PPT",
-        promptWithLatestReport: "Make PPT for {{latestReportPath}}",
       },
     ]);
   });

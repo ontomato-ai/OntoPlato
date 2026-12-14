@@ -277,14 +277,15 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
       "export async function execute(input) { return { json: input }; }\n",
     );
 
-    // 3. Knowledge skill with non-UTF-8 binary file -> rejected & removed.
+    // 3. Knowledge skill with binary asset -> converted with binary bytes preserved verbatim.
+    const binaryAsset = Buffer.from([0xff, 0xfe, 0x00, 0x80]);
     writeFile(
       path.join(domainDir, "knowledge", "analysis", "binary-skill", "SKILL.md"),
       "---\nname: binary-skill\ndescription: Has binary\ntype: knowledge\ncategory: analysis\n---\nBody\n",
     );
     writeFile(
       path.join(domainDir, "knowledge", "analysis", "binary-skill", "assets", "bad.bin"),
-      Buffer.from([0xff, 0xfe, 0x00, 0x80]),
+      binaryAsset,
     );
 
     // 4. Legacy copy colliding with a 5.0 built-in skill -> superseded & removed.
@@ -318,14 +319,19 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
     expect(bySkill.get("d1:sales-playbook")?.status).toBe("converted");
     expect(bySkill.get("d1:already-v5")?.status).toBe("preserved");
     expect(bySkill.get("d1:custom-calc")).toMatchObject({ status: "skipped", reasonCode: "executable-not-auto-migrated" });
-    expect(bySkill.get("d1:binary-skill")).toMatchObject({ status: "skipped", reasonCode: "invalid-package-files" });
+    expect(bySkill.get("d1:binary-skill")).toMatchObject({ status: "converted" });
     expect(bySkill.get("d1:ontoplato-chart")).toMatchObject({ status: "superseded", reasonCode: "builtin-skill-superseded" });
     expect(bySkill.get("d1:bad-link")).toMatchObject({ status: "skipped", reasonCode: "symlink-removed" });
     expect(bySkill.get("ghost-domain:orphan-skill")).toMatchObject({ status: "skipped", reasonCode: "unknown-domain" });
 
     // Verify flat target passes real 5.0 SkillScanner & readSkillPackage.
     const scanned = await new SkillScanner(domainDir).scan();
-    expect(scanned.map((s) => s.id).sort()).toEqual(["already-v5", "sales-playbook"]);
+    expect(scanned.map((s) => s.id).sort()).toEqual(["already-v5", "binary-skill", "sales-playbook"]);
+    const binaryPkg = await readSkillPackage(path.join(domainDir, "binary-skill"), {
+      namespace: { kind: "domain", domainId: "d1" },
+      name: "binary-skill",
+    });
+    expect(Buffer.from(binaryPkg.files.find((f) => f.path === "assets/bad.bin")!.content, "base64")).toEqual(binaryAsset);
     const pkg = await readSkillPackage(path.join(domainDir, "sales-playbook"), {
       namespace: { kind: "domain", domainId: "d1" },
       name: "sales-playbook",

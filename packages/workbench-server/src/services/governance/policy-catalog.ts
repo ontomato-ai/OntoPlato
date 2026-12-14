@@ -1,5 +1,3 @@
-import type { PoolClient } from "pg";
-import { getPostgresPool } from "../../infrastructure/postgres";
 import { listCurrentProductRows, storedRecordToCurrentProductRow } from "../../infrastructure/product-current";
 import { listStoredProducts } from "../../infrastructure/product-storage-client";
 import { assistantDescription, assistantName } from "../assistant/labels";
@@ -74,13 +72,12 @@ export async function readPolicyWorkbenchObjects(
   domainId: string,
   locale?: string,
   includeDistribution = false,
-  client: Pick<PoolClient, "query"> = getPostgresPool(),
 ) {
   const [panelRows, projectionRows, componentResponse, agents] = await Promise.all([
     listCurrentProductRows(domainId, "panel", { includeBuiltins: includeDistribution, includeDefinition: true }),
     listCurrentProductRows(domainId, "projection", { includeBuiltins: includeDistribution, includeDefinition: true }),
     listStoredProducts({ domainId, allDomains: false, kind: "COMPONENT", includeDefinition: true }),
-    assistantStore.channelAgents(domainId, client),
+    assistantStore.channelAgents(domainId),
   ]);
 
   const panelsList: ProductCatalogRow[] = panelRows

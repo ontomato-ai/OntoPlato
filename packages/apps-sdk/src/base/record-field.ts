@@ -1,6 +1,7 @@
 import {
   panelRecordFieldText,
   type PanelRecordChildReferenceFieldValue,
+  type PanelRecordDetailsFieldValue,
   type PanelRecordFieldArrayItem,
   type PanelRecordFieldScalar,
   type PanelRecordFieldValue,
@@ -37,6 +38,13 @@ export function isRecordFiles(
   value: PanelRecordFieldValue | PanelRecordFieldArrayItem | undefined,
 ): value is PanelRecordFilesFieldValue {
   return typeof value === "object" && value !== null && !Array.isArray(value) && value.kind === "files";
+}
+
+/** Type guard for a collapsible details block stored in `PlatformObjectRecord.fields`. */
+export function isRecordDetails(
+  value: PanelRecordFieldValue | PanelRecordFieldArrayItem | undefined,
+): value is PanelRecordDetailsFieldValue {
+  return typeof value === "object" && value !== null && !Array.isArray(value) && value.kind === "details";
 }
 
 function fileExtension(file: PanelRecordFile): string {

@@ -30,6 +30,7 @@ import io.ontomato.dataengine.service.identityplugin.IdentityPluginViews.SyncRun
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginRegistry.PluginState;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginRegistry;
 import io.ontomato.dataengine.service.sys.UserSvc;
+import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
 
 /** Super-admin identity plugin status and directory sync endpoints. Never return plugin settings or credentials. */
 @RestController
@@ -37,7 +38,9 @@ import io.ontomato.dataengine.service.sys.UserSvc;
 @RequestMapping("/platform/identity-plugins")
 public class IdentityPluginAdminController {
 
-    private static final String SUPER_ADMIN_ONLY = "Only superAdmin can manage identity plugins!";
+    private static User requireSuperAdmin() {
+        return UserSvc.requireSuperAdmin(GovernanceRefusals.currentCopy().get("auth.error.pluginSuperAdminRequired"));
+    }
 
     public record AuthPolicyView(
             boolean autoProvision,
@@ -85,7 +88,7 @@ public class IdentityPluginAdminController {
 
     @GetMapping
     public ResponseEntity<R<List<PluginAdminView>>> listPlugins() {
-        UserSvc.requireSuperAdmin(SUPER_ADMIN_ONLY);
+        requireSuperAdmin();
         List<PluginAdminView> views = new ArrayList<>();
         for (PluginState state : registry.all()) {
             SyncRunRecord latest = syncRunDao == null ? null : syncRunDao.findLatestByPlugin(state.id()).orElse(null);
@@ -98,7 +101,7 @@ public class IdentityPluginAdminController {
 
     @PostMapping("/{pluginId}/directory/preview")
     public ResponseEntity<?> previewDirectory(@PathVariable("pluginId") String pluginId) {
-        User actor = UserSvc.requireSuperAdmin(SUPER_ADMIN_ONLY);
+        User actor = requireSuperAdmin();
         try {
             DirectorySyncReport report = syncEngine.preview(pluginId, "MANUAL", actor.getLoginCode());
             return ResponseEntity.ok()
@@ -111,7 +114,7 @@ public class IdentityPluginAdminController {
 
     @PostMapping("/{pluginId}/directory/sync")
     public ResponseEntity<?> syncDirectory(@PathVariable("pluginId") String pluginId) {
-        User actor = UserSvc.requireSuperAdmin(SUPER_ADMIN_ONLY);
+        User actor = requireSuperAdmin();
         try {
             DirectorySyncReport report = syncEngine.sync(pluginId, "MANUAL", actor.getLoginCode());
             return ResponseEntity.ok()
@@ -126,7 +129,7 @@ public class IdentityPluginAdminController {
     public ResponseEntity<?> listDirectoryRuns(
             @PathVariable("pluginId") String pluginId,
             @RequestParam(value = "limit", defaultValue = "20") int limit) {
-        UserSvc.requireSuperAdmin(SUPER_ADMIN_ONLY);
+        requireSuperAdmin();
         if (!registry.contains(pluginId)) {
             return errorResponse(new IdentityPluginException(404, "PLUGIN_NOT_FOUND",
                     "Identity plugin not found: " + pluginId));

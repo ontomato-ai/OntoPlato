@@ -1,4 +1,5 @@
 <style>
+  .ab-package-hint { color: var(--sdk-text-color-secondary); font-size: var(--text-sm); line-height: var(--leading-base); }
   .ab-shell {
     display: flex;
     width: 100%;
@@ -959,6 +960,14 @@
       <span>{{ t("rail.newApp") }}</span>
     </button>
 
+    <button type="button" class="ab-nav-btn" @click="importPackageOpen = true">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" /></svg>
+      <span>{{ t("package.import") }}</span>
+    </button>
+    <sdk-dialog v-model="importPackageOpen" :title="t('package.import')" width="520px" append-to-body destroy-on-close>
+      <p>{{ t("package.intro") }}</p><p class="ab-package-hint">{{ t("package.rules") }}</p>
+      <template #footer><sdk-button @click="importPackageOpen = false">{{ t("package.cancel") }}</sdk-button><Projection v-if="importPackageOpen" slot="importPackage" @uploaded="onPackageImported" /></template>
+    </sdk-dialog>
     <div class="ab-rail-section">{{ t("rail.appsSection") }}</div>
 
     <div class="ab-rail-list">
@@ -1124,6 +1133,9 @@
           </div>
 
           <div class="ab-pane-tools">
+            <sdk-tooltip :content="t('package.export')" placement="bottom-end">
+              <button type="button" class="ab-tool-btn" :aria-label="t('package.export')" @click="exportPackage"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 8l5-5 5 5M12 3v12" /></svg></button>
+            </sdk-tooltip>
             <sdk-tooltip v-if="activeTab === 'preview'" :content="refreshTooltip" placement="bottom-end">
               <button
                 type="button"

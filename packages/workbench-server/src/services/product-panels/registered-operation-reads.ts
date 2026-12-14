@@ -51,7 +51,10 @@ export async function prepareRegisteredOperationRead(
           continue;
         }
         const planned = platformDescriptions[position]!;
-        const descriptor = await planned.present(results.slice(index, index += planned.reads.length), refusal(description.handler));
+        const managementRefusal = refusal(description.handler);
+        const itemResults = results.slice(index, index += planned.reads.length);
+        if (description.managementRefusalOnly && !managementRefusal) continue;
+        const descriptor = await planned.present(itemResults, managementRefusal);
         if (descriptor) entries.push([planned.name, descriptor] as const);
       }
       return { status: "ready", value: runtimeJsonObjectSchema.parse(Object.fromEntries(entries)) };

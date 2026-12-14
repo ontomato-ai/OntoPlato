@@ -522,6 +522,7 @@ function mountDetailRoute(options: HarnessOptions = {}) {
       names: { en: "Object browser" },
       descriptions: { en: "Browse objects" },
       icon: "objects",
+      entryPaths: ["/browser/data", "/browser/views", "/episteme", "/ontology/panels"],
       panelUses: [detailUse],
     },
   ];

@@ -100,7 +100,7 @@ export function entryDependencyCompiler(client: PoolClient, domainId: string | n
     const key = JSON.stringify([kind, id]);
     let definition = definitions.get(key);
     if (!definition) {
-      definition = findCurrentProduct(domainId, kind, id, client);
+      definition = findCurrentProduct(domainId, kind, id);
       definitions.set(key, definition);
     }
     return definition;

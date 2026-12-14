@@ -8,7 +8,6 @@ import { assistantAgentsQuerySchema, type PageSkillContext } from "@ontomato/con
 import { pilotPageKey, platformPageAccessKey, type PilotPage } from "@ontomato/platform-shell";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import { workbenchI18n } from "@ontomato/platform-core/i18n";
-import { ontologyServiceAccessKey, openOntologyServiceAccess } from "../../../ontology-service";
 import BusinessWorkbench from "../components/BusinessWorkbench.vue";
 import { displayOf } from "./shell";
 
@@ -100,7 +99,6 @@ describe("BusinessWorkbench display-skill forwarding", () => {
       global: {
         plugins: [i18n, ElementPlus, router],
         provide: {
-          [ontologyServiceAccessKey as symbol]: openOntologyServiceAccess,
           [platformPageAccessKey as symbol]: () => true,
           [pilotPageKey as symbol]: () => (address: string): PilotPage | null => {
             const path = address.split("?")[0]!;
@@ -206,7 +204,6 @@ describe("BusinessWorkbench display-skill forwarding", () => {
       global: {
         plugins: [i18n, ElementPlus, router],
         provide: {
-          [ontologyServiceAccessKey as symbol]: openOntologyServiceAccess,
           [platformPageAccessKey as symbol]: () => true,
           [pilotPageKey as symbol]: () => () => null,
         },

@@ -76,7 +76,7 @@ export class RuntimeModelSettings {
     await this.write(c, domain, settings);
     await c.query(`INSERT INTO ${this.store.table("model_migration")} (domain_id,references_map) VALUES($1,$2::jsonb)
       ON CONFLICT(domain_id) DO NOTHING`, [domain, JSON.stringify(migrated?.mapping.references ?? {})]);
-    if (migrated) runtimeLogger.info("model settings migrated", { domainId: domain, discardedKeyCount: migrated.discardedKeys });
+    if (migrated) runtimeLogger.info(`model settings migrated domainId=${domain} discardedKeyCount=${migrated.discardedKeys}`);
     return settings;
   }
   private read(domain: string) { return this.store.transaction(c => this.current(c, domain)); }

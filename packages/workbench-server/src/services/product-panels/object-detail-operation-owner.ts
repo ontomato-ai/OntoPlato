@@ -1,23 +1,18 @@
 import { z } from "zod";
 import { saveObjectDetailValuesSchema } from "@ontomato/contracts/object-detail";
-import { panelFormTargetSchema } from "@ontomato/contracts/panel-manifest";
 import { panelFormSaveInputSchema } from "@ontomato/contracts/panel-projection";
 import { CLEAR_OBJECT_DETAIL_PANEL, OBJECT_TYPE, SAVE_OBJECT_DETAIL_PANEL } from "@ontomato/contracts/platform-object-types";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
-import { cachedZodToRuntimeJsonSchema } from "../../utils/zod-json-schema";
-import { objectDetailOperationText } from "./object-detail-operation-locales";
+import { tForLocale } from "../../i18n";
+import { defaultDraftInput, runWithHttpRefusal, selectedTargetSchema, targetIdentity } from "./local-operations";
 import { findObjectDetailPanelId } from "./object-detail";
 import { clearObjectDetail, setObjectDetail } from "./object-detail-write";
-import type { DeclaredOperation, OperationOwner } from "./owner-operation";
 import { readyPayload } from "./registered-data-read";
-import type { PanelOperationAvailability, PanelRecordTarget } from "./server-operations";
+import type { PanelOperationAvailability, PanelRecordTarget, PanelWriteServerOperation } from "./server-operations";
 
-const targetSchema = panelFormTargetSchema.options[0].extend({ objectType: z.literal(OBJECT_TYPE) });
+const targetSchema = selectedTargetSchema(OBJECT_TYPE);
 const empty = z.object({}).strict();
-const inputSchemas = {
-  [SAVE_OBJECT_DETAIL_PANEL]: panelFormSaveInputSchema.omit({ revision: true }).extend({ values: saveObjectDetailValuesSchema }).strict(),
-  [CLEAR_OBJECT_DETAIL_PANEL]: empty,
-};
+const saveInputSchema = panelFormSaveInputSchema.omit({ revision: true }).extend({ values: saveObjectDetailValuesSchema }).strict();
 
 const clearAvailability: PanelOperationAvailability<boolean, boolean> = {
   shared: {
@@ -27,54 +22,64 @@ const clearAvailability: PanelOperationAvailability<boolean, boolean> = {
   local: (targets, { owner }, canConfigure) => Promise.all(targets.map(async target =>
     canConfigure && await findObjectDetailPanelId(owner.domainId, targetSchema.parse(target).primaryKey) !== null)),
   refuse: ({ shared: canConfigure, facts: configured, locale }) => {
-    if (!canConfigure) return { reason: objectDetailOperationText(locale, "panels.objectDetail.configureForbidden") };
-    if (!configured) return { reason: objectDetailOperationText(locale, "panels.objectDetail.unconfigured") };
+    if (!canConfigure) return { reason: tForLocale(locale, "panels.objectDetail.configureForbidden") };
+    if (!configured) return { reason: tForLocale(locale, "panels.objectDetail.unconfigured") };
   },
 };
 
-const mappingWrite = {
-  objectType: OBJECT_TYPE, effect: "write", batch: false, permission: workbenchManagement.objectDetailsChange.id,
-  resultSchema: cachedZodToRuntimeJsonSchema(empty, { effectStrategy: "input" }),
-  result: { value: {}, objects: [{ from: "target" }], objectTypes: [OBJECT_TYPE] },
-} satisfies Partial<DeclaredOperation>;
-
-export const objectDetailOperationOwner: OperationOwner = {
-  operations: [
-    {
-      ...mappingWrite,
-      id: SAVE_OBJECT_DETAIL_PANEL,
-      kind: "form.save",
-      formBinding: "operation",
-      target: { source: "draft" },
-      labelKey: "panels.objectDetail.save",
-      inputSchema: cachedZodToRuntimeJsonSchema(inputSchemas[SAVE_OBJECT_DETAIL_PANEL], { effectStrategy: "input" }),
-      call: { name: "saveMapping" },
+export const objectDetailOperations: readonly PanelWriteServerOperation[] = [
+  {
+    handlerRef: SAVE_OBJECT_DETAIL_PANEL,
+    binding: { kind: "PlatformOperation", id: SAVE_OBJECT_DETAIL_PANEL },
+    labelKey: "panels.objectDetail.save",
+    kind: "form.save",
+    effect: "write",
+    batch: false,
+    targetType: OBJECT_TYPE,
+    targetSchema,
+    managementPermissions: [workbenchManagement.objectDetailsChange.id],
+    inputSchema: saveInputSchema,
+    resultSchema: empty,
+    draftInput: defaultDraftInput,
+    execute({ executor }, target, input) {
+      return runWithHttpRefusal(async () => {
+        const recordTarget = target as PanelRecordTarget;
+        const { panelId } = saveInputSchema.parse(input).values;
+        if (panelId) await setObjectDetail(executor.owner, executor.credentials, recordTarget.primaryKey, panelId);
+        else await clearObjectDetail(executor.owner, executor.credentials, recordTarget.primaryKey);
+        return {
+          kind: "success",
+          data: {},
+          affected: { objects: [targetIdentity(recordTarget)], objectTypes: [OBJECT_TYPE] },
+        };
+      });
     },
-    {
-      ...mappingWrite,
-      id: CLEAR_OBJECT_DETAIL_PANEL,
-      kind: "action",
-      target: { source: "input", input: "objectType" },
-      labelKey: "panels.objectDetail.clear",
-      inputSchema: cachedZodToRuntimeJsonSchema(inputSchemas[CLEAR_OBJECT_DETAIL_PANEL], { effectStrategy: "input" }),
-      call: { name: "clearMapping" },
-      targetLabelCall: "className",
-      availability: { kind: "owner", plan: "clearMapping" },
-    },
-  ],
-  text: objectDetailOperationText,
-  inputSchemas,
-  calls: {
-    writes: {
-      async saveMapping({ executor }, { primaryKey }: PanelRecordTarget, input) {
-        const { panelId } = input.values as z.infer<typeof saveObjectDetailValuesSchema>;
-        if (panelId) await setObjectDetail(executor.owner, executor.credentials, primaryKey, panelId);
-        else await clearObjectDetail(executor.owner, executor.credentials, primaryKey);
-      },
-      clearMapping: ({ executor }, { primaryKey }: PanelRecordTarget) =>
-        clearObjectDetail(executor.owner, executor.credentials, primaryKey),
-    },
-    labels: { className: async (_host, { primaryKey }) => primaryKey },
-    availability: { clearMapping: clearAvailability },
   },
-};
+  {
+    handlerRef: CLEAR_OBJECT_DETAIL_PANEL,
+    binding: { kind: "PlatformOperation", id: CLEAR_OBJECT_DETAIL_PANEL },
+    labelKey: "panels.objectDetail.clear",
+    kind: "action",
+    effect: "write",
+    batch: false,
+    targetType: OBJECT_TYPE,
+    targetInput: "objectType",
+    targetSchema,
+    targetLabel: async (_host, { primaryKey }) => primaryKey,
+    managementPermissions: [workbenchManagement.objectDetailsChange.id],
+    availability: clearAvailability,
+    inputSchema: empty,
+    resultSchema: empty,
+    execute({ executor }, target) {
+      return runWithHttpRefusal(async () => {
+        const recordTarget = target as PanelRecordTarget;
+        await clearObjectDetail(executor.owner, executor.credentials, recordTarget.primaryKey);
+        return {
+          kind: "success",
+          data: {},
+          affected: { objects: [targetIdentity(recordTarget)], objectTypes: [OBJECT_TYPE] },
+        };
+      });
+    },
+  },
+];

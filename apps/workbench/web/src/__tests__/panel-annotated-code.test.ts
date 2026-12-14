@@ -216,7 +216,7 @@ describe("AnnotatedCode", () => {
     expect(element.querySelector(".sdk-annotated-code [aria-busy='true']")).not.toBeNull();
     expect(instance.outputs.code?.status).toBe("loading");
 
-    resolvePending({ status: "error", message: "Backend temporarily unavailable" });
+    resolvePending({ status: "error", error: { code: "PANEL_READ_FAILED", message: "Backend temporarily unavailable" } });
     await vi.waitFor(() => expect(element.querySelector("[role='alert']")?.textContent).toContain("Backend temporarily unavailable"));
     expect(instance.outputs.code?.status).toBe("error");
 

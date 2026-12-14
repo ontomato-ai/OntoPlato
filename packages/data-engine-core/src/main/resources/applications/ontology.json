@@ -61,7 +61,6 @@
         "ar": "تفاصيل نوع العلاقة"
       },
       "inMenu": false,
-      "detailOf": "ontology-relations",
       "path": "/ontology/relations/detail"
     }, {
       "id": "business-knowledge", "pageKey": "business-knowledge", "panelId": "builtin-product-business-knowledge",
@@ -92,7 +91,6 @@
         "ar": "تفاصيل عرض المؤشر"
       },
       "inMenu": false,
-      "detailOf": "ontology-metric-views",
       "path": "/ontology/assets/metrics/detail"
     }, {
       "id": "ontology-functions", "pageKey": "ontology-functions", "panelId": "builtin-product-ontology-functions",
@@ -112,7 +110,6 @@
         "ar": "تفاصيل الدالة"
       },
       "inMenu": false,
-      "detailOf": "ontology-functions",
       "path": "/ontology/assets/functions/detail"
     }, {
       "id": "ontology-actions", "pageKey": "actions", "panelId": "builtin-product-ontology-actions",
@@ -132,7 +129,6 @@
         "ar": "تفاصيل الإجراء"
       },
       "inMenu": false,
-      "detailOf": "ontology-actions",
       "path": "/ontology/assets/actions/detail"
     }, {
       "id": "ontology-workflows", "pageKey": "ontology-workflows", "panelId": "builtin-product-ontology-workflows",
@@ -189,7 +185,6 @@
         "ar": "تفاصيل المهارة"
       },
       "inMenu": false,
-      "detailOf": "ontology-skills",
       "path": "/ontology/skills/detail"
     }, {
       "id": "capability-map", "pageKey": "capability-map", "panelId": "builtin-product-capability-map",
@@ -219,7 +214,6 @@
         "ar": "تفاصيل العرض الإسقاطي"
       },
       "inMenu": false,
-      "detailOf": "use-ontology-projections",
       "path": "/ontology/projections/detail"
     }, {
       "id": "use-ontology-panels", "pageKey": "ontology-panels", "panelId": "builtin-product-ontology-panels",
@@ -239,7 +233,6 @@
         "ar": "تفاصيل اللوحة"
       },
       "inMenu": false,
-      "detailOf": "use-ontology-panels",
       "path": "/ontology/panels/detail"
     }, {
       "id": "use-ontology-applications", "pageKey": "ontology-applications", "panelId": "builtin-product-ontology-applications",
@@ -259,7 +252,6 @@
         "ar": "تفاصيل التطبيق"
       },
       "inMenu": false,
-      "detailOf": "use-ontology-applications",
       "path": "/ontology/applications/detail"
     }, {
       "id": "ontology-agent-settings", "pageKey": "agent-settings", "panelId": "builtin-product-agent-settings",
@@ -280,7 +272,6 @@
         "ar": "تفاصيل الوكيل"
       },
       "inMenu": false,
-      "detailOf": "ontology-agent-settings",
       "path": "/ontology/agents/detail",
       "inputs": {"catalogPath": {"literal": "/ontology/agents"}}
     }]

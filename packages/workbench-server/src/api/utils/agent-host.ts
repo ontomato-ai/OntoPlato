@@ -32,6 +32,7 @@ export const wrap =
         404: "NOT_FOUND",
         409: "SESSION_BUSY",
       };
+      const correlationId = getRequestId() ?? "assistant";
       s.status(status).json({
         error: {
           code:
@@ -44,10 +45,12 @@ export const wrap =
               : e instanceof z.ZodError
                 ? "Invalid request"
                 : "Service unavailable",
+          ...(e instanceof HttpError && e.params !== undefined ? { params: e.params } : {}),
+          ...(e instanceof HttpError && e.fieldErrors !== undefined ? { fieldErrors: e.fieldErrors } : {}),
         },
         // What a refusal names beyond its message (the fields a form submission gets wrong), for the page to say in words.
         ...(e instanceof HttpError && e.details !== undefined ? { details: e.details } : {}),
-        correlationId: getRequestId() ?? "assistant",
+        correlationId,
       });
     });
   };

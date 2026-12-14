@@ -183,7 +183,7 @@ it("reads the Vue panel from the working tree", async () => {
 it("rejects a non-author before any context or projection read", async () => {
   const response = await preview(commit, "bob");
   expect(response.status).toBe(404);
-  expect(await response.json()).toMatchObject({ code: "NOT_FOUND" });
+  expect(await response.json()).toMatchObject({ error: { code: "NOT_FOUND" } });
   expect(calls).toEqual([]);
   expect(storageReads).toEqual([]);
 });
@@ -199,7 +199,7 @@ it("rejects a referenced projection when the author has no use Grant", async () 
   allowProjection = false;
   const response = await preview(commit);
   expect(response.status).toBe(403);
-  expect(await response.json()).toMatchObject({ code: "OBJECT_FORBIDDEN" });
+  expect(await response.json()).toMatchObject({ error: { code: "OBJECT_FORBIDDEN" } });
   expect(storageReads).toEqual([[scope.domainId, projectionId]]);
 });
 

@@ -246,7 +246,9 @@ public class EpistemeReadService {
                 var row = JSONObject.from(value);
                 for (String field : java.util.stream.Stream.concat(java.util.stream.Stream.of("id"), names.stream()).toList()) {
                     String alias = row.getString(field);
-                    if (alias != null && alias.length() >= 2 && text.contains(alias))
+                    // Bare numeric identifiers in financial tables are not evidence of an ontology object.
+                    // Explicit space terms remain available for intentionally numeric aliases.
+                    if (alias != null && alias.length() >= 2 && !alias.matches("[\\p{N}\\s.,+%/-]+") && text.contains(alias))
                         result.add(JSONObject.of("text", alias, "target_kind", "object", "target_class", type, "target_id", row.getString("id")));
                 }
             }

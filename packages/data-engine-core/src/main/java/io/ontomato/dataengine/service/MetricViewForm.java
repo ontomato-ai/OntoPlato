@@ -527,11 +527,12 @@ public final class MetricViewForm {
       String readOnlyReason,
       String help,
       Integer maxLength) {
-    return PanelFormFields.field(
+    return PanelFormFields.textField(
         path,
         label,
-        PanelFormFields.text(multiline, null, maxLength),
-        maxLength == null ? PanelFormFields.schema("string") : PanelFormFields.stringSchema(maxLength),
+        multiline,
+        null,
+        maxLength,
         required,
         readOnlyReason != null,
         readOnlyReason,

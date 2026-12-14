@@ -8,29 +8,29 @@ const empty: AssetGraphSources = {
   agents: [],
   objectDetailMappings: [],
   objectTypeLabel: name => name,
+  actionLabel: id => id,
+  metricLabel: id => id,
 };
 
-/** A panel whose members are one fixed projection, one fixed nested panel and two switchable lists. */
+/** A panel whose members include fixed and switchable projections and nested panels (plus a self-edge). */
 const mainPanel: AssetGraphSources["panels"][number] = {
   id: "main",
   name: "Main panel",
   revision: 2,
   template: true,
-  manifest: {
-    members: {
-      fixedProjection: { target: { projectionId: "view" } },
-      fixedPanel: { target: { panelId: "child" } },
-      switchProjection: { target: { fromState: "view", candidates: { projectionIds: ["view", "shared-view"] } } },
-      switchPanel: { target: { fromState: "panel", candidates: { panelIds: ["main", "child"] } } },
-    },
-  },
+  references: [
+    { targetKind: "PROJECTION", targetId: "view", usage: "member.projection" },
+    { targetKind: "PANEL", targetId: "child", usage: "member.panel" },
+    { targetKind: "PROJECTION", targetId: "shared-view", usage: "member.projection" },
+    { targetKind: "PANEL", targetId: "main", usage: "member.panel" },
+  ],
 };
 
 const childPanel: AssetGraphSources["panels"][number] = {
   id: "child",
   name: "Child panel",
   revision: 1,
-  manifest: { members: { order: { target: { projectionId: "child-view" } } } },
+  references: [{ targetKind: "PROJECTION", targetId: "child-view", usage: "member.projection" }],
 };
 
 /** Binds platform-owned objects only: it says nothing about the business ontology. */
@@ -38,24 +38,19 @@ const platformPanel: AssetGraphSources["panels"][number] = {
   id: "platform-panel",
   name: "Platform panel",
   revision: 1,
-  manifest: { members: { user: { target: { projectionId: "platform-view" } } } },
+  references: [{ targetKind: "PROJECTION", targetId: "platform-view", usage: "member.projection" }],
 };
 
 const memberView: AssetGraphSources["projections"][number] = {
   id: "view",
   name: "Order projection",
   revision: 1,
-  componentId: "fixture",
-  config: {},
-  inputs: {},
-  outputs: {},
-  data: {
-    order: { source: { type: { kind: "ObjectType", id: "Order" } }, read: "list", params: {} },
-    platform: { source: { type: { kind: "PlatformObjectType", id: "platform:User" } }, read: "list", params: {} },
-    relationship: { source: { type: { kind: "Relationship", id: "OrderItems" } }, read: "list", params: {} },
-  },
-  operations: { approve: { operation: { kind: "Action", id: "ApproveOrder" } } },
-  metricId: "order-count",
+  references: [
+    { targetKind: "OBJECT_TYPE", targetId: "Order", usage: "projection.object-type" },
+    { targetKind: "OBJECT_TYPE", targetId: "platform:User", usage: "projection.object-type" },
+    { targetKind: "ACTION", targetId: "ApproveOrder", usage: "projection.action" },
+    { targetKind: "METRIC", targetId: "order-count", usage: "projection.metric" },
+  ],
 };
 
 const sources: AssetGraphSources = {
@@ -68,16 +63,31 @@ const sources: AssetGraphSources = {
   panels: [mainPanel, childPanel, platformPanel],
   projections: [
     memberView,
-    { ...memberView, id: "shared-view", name: "", data: { order: memberView.data.order }, operations: undefined, metricId: undefined, shared: true },
-    { ...memberView, id: "child-view", name: "Child order projection", data: { order: memberView.data.order }, operations: undefined, metricId: undefined },
     {
-      ...memberView, id: "platform-view", name: "Platform user projection", operations: undefined, metricId: undefined,
-      data: { platform: memberView.data.platform },
+      id: "shared-view",
+      name: "",
+      revision: 1,
+      shared: true,
+      references: [{ targetKind: "OBJECT_TYPE", targetId: "Order", usage: "projection.object-type" }],
+    },
+    {
+      id: "child-view",
+      name: "Child order projection",
+      revision: 1,
+      references: [{ targetKind: "OBJECT_TYPE", targetId: "Order", usage: "projection.object-type" }],
+    },
+    {
+      id: "platform-view",
+      name: "Platform user projection",
+      revision: 1,
+      references: [{ targetKind: "OBJECT_TYPE", targetId: "platform:User", usage: "projection.object-type" }],
     },
   ],
   agents: [{ id: "assistant", name: "Orders assistant" }],
   objectDetailMappings: [{ className: "Order", panelId: "child" }, { className: "HiddenClass", panelId: "missing-panel" }],
   objectTypeLabel: name => name === "Order" ? "Orders" : name,
+  actionLabel: id => id === "ApproveOrder" ? "Approve Order" : id,
+  metricLabel: id => id === "order-count" ? "Order Count" : id,
 };
 
 it.each([
@@ -87,9 +97,8 @@ it.each([
   ["asset:shared-view", "object-projection", "element", "shared-view"],
   ["object-type:Order", "object-type", "ontology", "Orders"],
   ["object-type:platform:User", "object-type", "ontology", "platform:User"],
-  ["metric:order-count", "metric", "ontology", "order-count"],
-  ["action:ApproveOrder", "action", "ontology", "ApproveOrder"],
-  ["definition:OrderItems", "definition", "ontology", "OrderItems"],
+  ["metric:order-count", "metric", "ontology", "Order Count"],
+  ["action:ApproveOrder", "action", "ontology", "Approve Order"],
   ["agent:assistant", "AgentDefinition", "ontology", "Orders assistant"],
 ])("emits a current node for %s", (id, kind, category, name) => {
   expect(buildProductAssetGraph(sources).nodes.find(node => node.id === id)).toMatchObject({ kind, category, name });
@@ -115,7 +124,6 @@ it.each([
   ["asset:main", "object-type:platform:User", "depends-on", "ontology"],
   ["asset:main", "metric:order-count", "renders", "ontology"],
   ["asset:main", "action:ApproveOrder", "renders", "ontology"],
-  ["asset:main", "definition:OrderItems", "depends-on", "ontology"],
   ["asset:child", "object-type:Order", "renders", "ontology"],
   ["asset:shared-view", "object-type:Order", "renders", "ontology"],
   ["asset:app", "agent:assistant", "identity", "product-index"],
@@ -128,13 +136,15 @@ it("folds a member projection into its panel once per target", () => {
   expect(fromMain).toEqual([{ source: "asset:main", target: "object-type:Order", relation: "renders", storage: "ontology" }]);
 });
 
-it("treats a definition over a platform class as platform metadata, not a seed", () => {
+it("treats platform object types as platform metadata, not a business seed", () => {
   const platformOnly = buildProductAssetGraph({
     ...sources,
-      panels: [platformPanel],
+    panels: [platformPanel],
     projections: [{
-      ...memberView, id: "platform-view", data: { platform: memberView.data.platform },
-      operations: { remove: { operation: { kind: "PlatformOperation", id: "agents.delete" } } },
+      id: "platform-view",
+      name: "Platform user projection",
+      revision: 1,
+      references: [{ targetKind: "OBJECT_TYPE", targetId: "platform:User", usage: "projection.object-type" }],
     }],
     applications: [{ id: "app", name: "Orders", panelIds: ["platform-panel"], defaultAgentIds: [] }],
     agents: [],
@@ -143,7 +153,7 @@ it("treats a definition over a platform class as platform metadata, not a seed",
   expect(platformOnly).toEqual({ nodes: [], edges: [] });
 });
 
-it("drops assets that reach no business object type or definition, and what only they use", () => {
+it("drops assets that reach no business object type, and what only they use", () => {
   const { nodes, edges } = buildProductAssetGraph(sources);
   const ids = new Set(nodes.map(node => node.id));
   expect(ids.has("asset:platform-panel")).toBe(false);

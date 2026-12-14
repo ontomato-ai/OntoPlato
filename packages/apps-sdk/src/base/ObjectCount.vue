@@ -128,7 +128,7 @@ const parsedData = computed<ParsedCountData>(() => {
     return {
       kind: "error",
       total: null,
-      notice: state.message || t("platform.dataUnreachable"),
+      notice: state.error.message || t("platform.dataUnreachable"),
     };
   }
 

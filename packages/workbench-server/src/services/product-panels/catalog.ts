@@ -19,7 +19,6 @@ import {
 import {
   deleteStoredProduct,
   parseProductStorageConflict,
-  readStoredProductUsedBy,
 } from "../../infrastructure/product-storage-client";
 import { transaction } from "../../infrastructure/postgres-transaction";
 import { lockProducts } from "../../infrastructure/product-write-lock";
@@ -28,7 +27,6 @@ import { HttpError } from "../../utils/errors";
 import type { ProductOwner } from "../product-governance/service-authentication";
 import {
   currentDefinition,
-  currentDefinitionAccess,
   currentProductVisibility,
   definitionVisibleInRange,
   listVisibleCurrentProducts,
@@ -448,7 +446,10 @@ async function deleteThroughJavaStorage(
   kind: CurrentProductKind,
   id: string,
   expectedRevision: number | undefined,
-  cascadeExclusiveProjections: boolean,
+  cascade?: {
+    allowedProjectionIds?: readonly string[];
+    excludedProjectionIds?: readonly string[];
+  },
 ) {
   try {
     return await deleteStoredProduct({
@@ -456,7 +457,9 @@ async function deleteThroughJavaStorage(
       kind: toGovernedKind(kind),
       id,
       expectedRevision: expectedRevision ?? null,
-      cascadeExclusiveProjections,
+      cascadeExclusiveProjections: kind === "panel",
+      ...(cascade?.allowedProjectionIds !== undefined && { cascadeAllowedProjectionIds: [...cascade.allowedProjectionIds] }),
+      ...(cascade?.excludedProjectionIds?.length ? { cascadeExcludedProjectionIds: [...cascade.excludedProjectionIds] } : {}),
       enforceUserAuthorization: true,
     }, credentials);
   } catch (error) {
@@ -468,8 +471,8 @@ async function deleteThroughJavaStorage(
       throw new HttpError(409, "Definition changed; reload before deleting", "PRODUCT_CONFLICT");
     }
     if (conflict?.kind === "OBJECT_IN_USE") {
-      const usage = await presentStorageUsedByConflict(
-        owner.domainId, kind, id, conflict.error.usedBy, credentials, kind === "panel" ? id : undefined,
+      const usage = presentStorageUsedByConflict(
+        kind, conflict.error.usedBy, credentials.locale, kind === "panel" ? id : undefined,
       );
       throw productInUseRefusal(kind, usage, credentials.locale);
     }
@@ -504,26 +507,24 @@ export async function deleteCurrentProduct(
     if (productInUse(usage)) throw productInUseRefusal(kind, usage, credentials.locale);
   }
 
-  const candidateProjectionIds = kind === "panel"
-    ? panelProjectionIds(current.definition).filter(projectionId =>
-        !isBuiltinProductId(projectionId) && (confirmedProjectionIds === undefined || confirmedProjectionIds.has(projectionId)))
-    : [];
-
   // Personal placements live in Node `user_preferences`, outside Java's reference graph.
-  // Avoid Java blind-cascading any projection that is still referenced by another panel's personal placement.
-  const personallyUsedProjectionIds = new Set<string>();
-  if (candidateProjectionIds.length > 0) {
-    const personalChecks = await Promise.all(
-      candidateProjectionIds.map(async projectionId => ({
-        projectionId,
-        users: await findPersonalPlacementPanelUsers(domainId, "projection", projectionId, undefined, id),
-      })),
-    );
-    for (const check of personalChecks) {
-      if (check.users.length > 0) personallyUsedProjectionIds.add(check.projectionId);
+  // Pass projections referenced by another panel's personal placement as cascade exclusions so Java owns all cascade logic.
+  const excludedProjectionIds: string[] = [];
+  if (kind === "panel") {
+    const candidateProjectionIds = panelProjectionIds(current.definition).filter(projectionId =>
+      !isBuiltinProductId(projectionId) && (confirmedProjectionIds === undefined || confirmedProjectionIds.has(projectionId)));
+    if (candidateProjectionIds.length > 0) {
+      const personalChecks = await Promise.all(
+        candidateProjectionIds.map(async projectionId => ({
+          projectionId,
+          users: await findPersonalPlacementPanelUsers(domainId, "projection", projectionId, undefined, id),
+        })),
+      );
+      for (const check of personalChecks) {
+        if (check.users.length > 0) excludedProjectionIds.push(check.projectionId);
+      }
     }
   }
-  const cascadeInJava = kind === "panel" && confirmedProjectionIds === undefined && personallyUsedProjectionIds.size === 0;
 
   const deleted = await deleteThroughJavaStorage(
     owner,
@@ -531,7 +532,12 @@ export async function deleteCurrentProduct(
     kind,
     id,
     revision,
-    cascadeInJava,
+    kind === "panel"
+      ? {
+          allowedProjectionIds: confirmedProjectionIds ? [...confirmedProjectionIds] : undefined,
+          excludedProjectionIds,
+        }
+      : undefined,
   );
 
   if (kind === "projection") {
@@ -542,49 +548,7 @@ export async function deleteCurrentProduct(
   const deletedProjectionIds = deleted.deleted
     .filter(item => item.kind === "PROJECTION")
     .map(item => item.id);
-  const deletedSet = new Set(deletedProjectionIds);
-  const retainedProjectionIdsWithoutEdit: string[] = [];
-
-  // Identify exclusive candidate projections that remained because either caller lacked EDIT,
-  // application deletion gated confirmation, or another panel's personal placement required Node-side filtering.
-  const remainingCandidates = candidateProjectionIds
-    .filter(projectionId => !deletedSet.has(projectionId) && !personallyUsedProjectionIds.has(projectionId))
-    .sort();
-  if (remainingCandidates.length > 0) {
-    const remainingRows = await findCurrentProducts(domainId, "projection", remainingCandidates);
-    const available = [...remainingRows.values()];
-    const { editable } = available.length
-      ? await currentDefinitionAccess("projection", available, domainId, credentials)
-      : { editable: new Set<string>() };
-
-    for (const projectionId of remainingCandidates) {
-      if (!remainingRows.has(projectionId)) continue;
-      if (!cascadeInJava && editable.has(projectionId)) {
-        // Cascade was deferred to Node; try deleting this candidate projection now that the panel is gone.
-        try {
-          await deleteStoredProduct({
-            domainId,
-            kind: "PROJECTION",
-            id: projectionId,
-            expectedRevision: null,
-            enforceUserAuthorization: true,
-          }, credentials);
-          deletedProjectionIds.push(projectionId);
-          continue;
-        } catch (error) {
-          const conflict = parseProductStorageConflict(error);
-          if (conflict?.kind === "OBJECT_IN_USE" || conflict?.kind === "OBJECT_NOT_FOUND") continue;
-          throw error;
-        }
-      }
-      if (!editable.has(projectionId)) {
-        const usedBy = await readStoredProductUsedBy({ domainId, targetKind: "PROJECTION", targetId: projectionId, allDomains: false });
-        if (usedBy.panels.length === 0) {
-          retainedProjectionIdsWithoutEdit.push(projectionId);
-        }
-      }
-    }
-  }
+  const retainedProjectionIdsWithoutEdit = deleted.retainedProjectionIdsWithoutEdit;
 
   await transaction(async client => {
     await lockProducts(client, owner);
@@ -601,7 +565,7 @@ export async function copyCurrentProduct(owner: ProductOwner, credentials: Assis
   copy: { id: string; name: string; template?: boolean }) {
   const row = await transaction(async client => {
     await lockProducts(client, owner);
-    const source = await requireCurrentProduct(owner, credentials, kind, sourceId, "use", client);
+    const source = await requireCurrentProduct(owner, credentials, kind, sourceId, "use");
     const definition = {
       ...source.definition,
       name: copy.name,
@@ -610,7 +574,7 @@ export async function copyCurrentProduct(owner: ProductOwner, credentials: Assis
     };
     const input = kind === "projection" ? productProjectionInputSchema.parse(definition) : productPanelInputSchema.parse(definition);
     if ("componentId" in input) requireOrdinaryProjection(input);
-    if (await findCurrentProduct(owner.domainId, kind, copy.id, client))
+    if (await findCurrentProduct(owner.domainId, kind, copy.id))
       throw new HttpError(409, "Product identity already exists", "PRODUCT_ID_CONFLICT");
     return insertCurrentProduct(client, owner, credentials, kind, copy.id, input);
   });

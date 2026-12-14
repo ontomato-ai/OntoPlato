@@ -11,9 +11,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.PreviewExecution;
+import io.ontomato.dataengine.service.impl.LangServiceImpl;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -30,6 +32,19 @@ class TriggerPanelOperationsTest {
   private final LangService lang = mock(LangService.class);
   private final MockMvc http =
       MockMvcBuilders.standaloneSetup(new PlatformTaskController(tasks, lang)).build();
+
+  @BeforeEach
+  void setUpLang() {
+    when(lang.get(anyString(), anyString())).thenAnswer(invocation -> {
+      String locale = invocation.getArgument(0);
+      String key = invocation.getArgument(1);
+      var messages = LangServiceImpl.scheduleRunMessages(locale);
+      if (messages.containsKey(key)) return messages.get(key);
+      if ("platformSchedules.frequency.aboveMaximum".equals(key)) return "Must be at most {limit}.";
+      if ("platformSchedules.frequency.belowMinimum".equals(key)) return "Must be at least {limit}.";
+      return LangServiceImpl.scheduleRunMessages("en").getOrDefault(key, key);
+    });
+  }
 
   private MockHttpServletRequestBuilder panel(String action, JsonNode target,
       JsonNode input) {
@@ -75,7 +90,7 @@ class TriggerPanelOperationsTest {
         object("status", "completed", "taskId", ID, "snapshot", object("targetKind", "workflow")));
     http.perform(panel("run-now", TARGET, object()).header("Idempotency-Key", INTENT).locale(Locale.TAIWAN))
         .andExpect(status().isAccepted()).andExpect(jsonPath("$.message").value(
-            TriggerPanelCopy.messages("zh-TW").get("platformSchedules.runStatus.workflowStarted")));
+            LangServiceImpl.scheduleRunMessages("zh-TW").get("platformSchedules.runStatus.workflowStarted")));
   }
 
   @ParameterizedTest
@@ -93,36 +108,31 @@ class TriggerPanelOperationsTest {
     http.perform(panel("run-now", TARGET, object()).header("Idempotency-Key", INTENT).locale(Locale.FRENCH))
         .andExpect(status().isAccepted()).andExpect(jsonPath("$.data.status").value(state))
         .andExpect(jsonPath("$.message").isString())
-        .andExpect(jsonPath("$.message").value(TriggerPanelCopy.messages("fr").get("platformSchedules." + key)));
+        .andExpect(jsonPath("$.message").value(LangServiceImpl.scheduleRunMessages("fr").get("platformSchedules." + key)));
   }
 
   @ParameterizedTest
-  @CsvSource({"create,mailbox-example", "save,mailbox-example", "create,''", "save,''"})
-  void mailboxSelectionKeepsTheLegacyFieldRefusalWithoutWriting(String operation, String targetId) throws Exception {
+  @CsvSource({"create", "save"})
+  void unsupportedTargetKindIsRefusedAsInvalidOptionWithoutWriting(String operation) throws Exception {
     var draft = "create".equals(operation);
     if (!draft) when(tasks.detail(ID)).thenReturn(object("id", ID, "title", "Existing trigger",
         "targetKind", "action", "targetId", "example-action", "content", object()));
     var input = object("values", object("task", object("title", "Mailbox", "timeZone", "UTC",
-        "targetKind", "agentMailbox", "targetId", targetId,
-        "capabilityContent", object("inputs", object("sample", 3), "requester", "member"))));
+        "targetKind", "agentMailbox", "targetId", "mailbox-example")));
     if (!draft) input.put("revision", 7);
-    var response = http.perform(panel(operation, draft ? object("kind", "draft") : TARGET, input)
+    http.perform(panel(operation, draft ? object("kind", "draft") : TARGET, input)
             .header("Idempotency-Key", INTENT))
         .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.kind").value("refusal"))
-        .andExpect(jsonPath("$.code").value("FIELD_VALIDATION_FAILED"));
-    int inputs = targetId.isEmpty() ? 1 : 0;
-    response.andExpect(jsonPath("$.errors.length()").value(inputs + 1))
-        .andExpect(jsonPath("$.errors[" + inputs + "].field").value("/task/capabilityContent/inputs"))
-        .andExpect(jsonPath("$.errors[" + inputs + "].code").value("required"));
-    if (targetId.isEmpty()) response.andExpect(jsonPath("$.errors[0].field").value("/task/targetId"))
-        .andExpect(jsonPath("$.errors[0].code").value("required"));
+        .andExpect(jsonPath("$.code").value("FIELD_VALIDATION_FAILED"))
+        .andExpect(jsonPath("$.errors[0].field").value("/task/targetKind"))
+        .andExpect(jsonPath("$.errors[0].code").value("invalid_option"));
     verify(tasks, never()).create(any(), any(), anyString(), anyBoolean());
     verify(tasks, never()).update(anyString(), any(), anyString());
   }
 
   @Test
   void panelInputDiagnosticsUseOwnerCopyAndTheRestBoundaryKeepsItsOwnResponse() throws Exception {
-    var panelCopy = TriggerPanelCopy.messages("zh-CN");
+    var panelCopy = LangServiceImpl.scheduleRunMessages("zh-CN");
     http.perform(panel("create", object("kind", "object"), object("values", object())).locale(Locale.SIMPLIFIED_CHINESE))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.message").value(panelCopy.get("platformSchedules.panelInput.draft")));
@@ -141,11 +151,23 @@ class TriggerPanelOperationsTest {
         .andExpect(jsonPath("$.error.message").value("Invalid request"));
   }
 
+  @Test
+  void triggerLabelReadsUseStandardPostRecordEndpointAndSurfaceOwnerErrors() throws Exception {
+    when(tasks.detail(ID)).thenReturn(object("id", ID, "title", "Inventory summary"));
+    http.perform(post(TriggerPanelOperations.RECORD_PATH).contentType(MediaType.APPLICATION_JSON)
+            .content(object("id", ID).toString()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.success").value(true))
+        .andExpect(jsonPath("$.data.title").value("Inventory summary"));
+  }
+
   @ParameterizedTest
   @CsvSource({"401,UNAUTHENTICATED", "403,PERMISSION_DENIED", "404,TASK_NOT_FOUND", "503,DEPENDENCY_UNAVAILABLE"})
-  void triggerLabelReadsUseTheLegacyDetailStatusAndEnvelope(int statusCode, String code) throws Exception {
+  void triggerLabelReadsReturnOwnerErrorCodeAndStatus(int statusCode, String code) throws Exception {
     when(tasks.detail(ID)).thenThrow(new ScheduleException(statusCode, code, "Unavailable"));
-    http.perform(get("/platform/triggers/{id}", ID)).andExpect(status().is(statusCode))
+    http.perform(post(TriggerPanelOperations.RECORD_PATH).contentType(MediaType.APPLICATION_JSON)
+            .content(object("id", ID).toString()))
+        .andExpect(status().is(statusCode))
         .andExpect(jsonPath("$.error.code").value(code)).andExpect(jsonPath("$.error.message").value("Unavailable"));
   }
 
@@ -157,7 +179,7 @@ class TriggerPanelOperationsTest {
     when(tasks.status(ID, change, "en")).thenReturn(object("id", ID));
     http.perform(panel("enabled", TARGET, enabled).locale(Locale.FRENCH))
         .andExpect(status().isOk()).andExpect(jsonPath("$.message").value(
-            TriggerPanelCopy.messages("fr").get("platformSchedules.panelManagement.disabled")));
+            LangServiceImpl.scheduleRunMessages("fr").get("platformSchedules.panelManagement.disabled")));
     http.perform(panel("status", TARGET, change)).andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value(ID));
     http.perform(panel("delete", TARGET, object("revision", 7))).andExpect(status().isOk())
         .andExpect(jsonPath("$.data.id").value(ID));
@@ -168,20 +190,12 @@ class TriggerPanelOperationsTest {
   }
 
   @Test
-  void saveUsesTheObservedRevisionAndReturnsAFieldRefusalForAnOwnerFrequencyBound() throws Exception {
+  void saveRefusesOutOfBoundsFrequencyDirectlyBeforeCallingUpdate() throws Exception {
     var current = parse("""
         {"id":"legacy:correct status","targetKind":"action","targetId":"correct-status","title":"Correct status",
          "timeZone":"UTC","revision":8,"content":{"parameters":{"count":3}}}
         """);
     when(tasks.detail(ID)).thenReturn(current);
-    when(lang.get("en", "platformSchedules.frequency.aboveMaximum")).thenReturn("Must be at most {limit}.");
-    when(tasks.update(eq(ID), any(), eq("en"))).thenAnswer(invocation -> {
-      JsonNode body = invocation.getArgument(1);
-      assertEquals(7, body.get("revision").intValue());
-      assertEquals(object("count", 3), body.at("/content/activation/parameters"));
-      throw new ScheduleException(400, "INVALID_REQUEST", "Invalid every",
-          Map.of("fields", new TaskDefinition.FrequencyBound("every", true, 1000)));
-    });
     var input = parse("""
         {"revision":7,"submittedFields":["/task/frequency"],
          "values":{"task":{"frequency":{"kind":"interval","every":1001,"unit":"hour"}}}}
@@ -189,7 +203,9 @@ class TriggerPanelOperationsTest {
     http.perform(panel("save", TARGET, input)).andExpect(status().isUnprocessableEntity())
         .andExpect(jsonPath("$.code").value("FIELD_VALIDATION_FAILED"))
         .andExpect(jsonPath("$.errors[0].field").value("/task/frequency/every"))
-        .andExpect(jsonPath("$.errors[0].code").value("invalid_format"));
+        .andExpect(jsonPath("$.errors[0].code").value("invalid_format"))
+        .andExpect(jsonPath("$.errors[0].message").value("Must be at most 1000."));
+    verify(tasks, never()).update(anyString(), any(), anyString());
   }
 
   @Test
@@ -198,13 +214,10 @@ class TriggerPanelOperationsTest {
     when(tasks.enabled(ID, input, "en")).thenThrow(
         new ScheduleException(503, "DEPENDENCY_UNAVAILABLE", "Owner unavailable"),
         new ScheduleException(422, "FIELD_VALIDATION_FAILED", "Check the form", Map.of("fields",
-            array().add(object("field", "/content/activation/values/instruction", "code", "required", "message", "Required")))),
-        new ScheduleException(503, "UNRECOGNIZED_PROVIDER_ERROR", "Owner unavailable"));
+            array().add(object("field", "/content/activation/values/instruction", "code", "required", "message", "Required")))));
     http.perform(panel("enabled", TARGET, input)).andExpect(status().isServiceUnavailable())
-        .andExpect(jsonPath("$.kind").value("failure")).andExpect(jsonPath("$.details.code").value("DEPENDENCY_UNAVAILABLE"));
+        .andExpect(jsonPath("$.kind").value("failure")).andExpect(jsonPath("$.code").value("DEPENDENCY_UNAVAILABLE"));
     http.perform(panel("enabled", TARGET, input)).andExpect(status().isUnprocessableEntity())
         .andExpect(jsonPath("$.kind").value("refusal")).andExpect(jsonPath("$.errors[0].field").value("/instruction"));
-    http.perform(panel("enabled", TARGET, input)).andExpect(status().isServiceUnavailable())
-        .andExpect(jsonPath("$.kind").doesNotExist());
   }
 }

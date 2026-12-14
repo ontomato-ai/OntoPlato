@@ -1,0 +1,73 @@
+{
+  "id": "dashboards",
+  "kind": "native",
+  "rail": "top",
+  "category": "business",
+  "sort": 20,
+  "entry": {
+    "entryKey": "dashboards",
+    "path": "/dashboards",
+    "renderer": "dashboards",
+    "home": "/dashboards"
+  },
+  "scheduleAdapter": null,
+  "allowStandalone": false,
+  "framePanelId": "builtin-product-platform-frame",
+  "declaration": {
+    "names": {
+      "en": "Dashboards",
+      "zh-CN": "仪表盘",
+      "ja": "ダッシュボード",
+      "ar": "لوحات المعلومات",
+      "zh-TW": "儀表板",
+      "fr": "Tableaux de bord",
+      "de": "Dashboards",
+      "it": "Dashboard"
+    },
+    "descriptions": {
+      "en": "Build and review dashboards of your charts and metrics",
+      "zh-CN": "制作和查看由图表、指标组成的仪表盘",
+      "ja": "グラフと指標で構成するダッシュボードを作成・閲覧",
+      "ar": "أنشئ لوحات معلومات من مخططاتك ومؤشراتك واستعرضها",
+      "zh-TW": "製作與檢視由圖表、指標組成的儀表板",
+      "fr": "Créez et consultez des tableaux de bord de graphiques et de mesures",
+      "de": "Dashboards aus Diagrammen und Kennzahlen erstellen und ansehen",
+      "it": "Crea e consulta dashboard di grafici e metriche"
+    },
+    "icon": "dashboards",
+    "groups": [],
+    "panelUses": [
+      {
+        "id": "dashboards-main",
+        "pageKey": "dashboards",
+        "panelId": "builtin-product-dashboards",
+        "defaultAgent": {
+          "kind": "preset",
+          "agentKind": "regular"
+        },
+        "path": "/dashboards",
+        "icon": "dashboards",
+        "names": {
+          "en": "Dashboards",
+          "zh-CN": "仪表盘",
+          "zh-TW": "儀表板",
+          "ja": "ダッシュボード",
+          "de": "Dashboards",
+          "fr": "Tableaux de bord",
+          "it": "Dashboard",
+          "ar": "لوحات المعلومات"
+        },
+        "descriptions": {
+          "en": "Build and review dashboards of your charts and metrics",
+          "zh-CN": "制作和查看由图表、指标组成的仪表盘",
+          "zh-TW": "建立並檢視由圖表與指標組成的儀表板",
+          "ja": "チャートと指標のダッシュボードを作成・閲覧します",
+          "de": "Erstellen und prüfen Sie Dashboards aus Ihren Diagrammen und Kennzahlen",
+          "fr": "Créez et consultez vos tableaux de bord de graphiques et d'indicateurs",
+          "it": "Crea e consulta dashboard con i tuoi grafici e indicatori",
+          "ar": "أنشئ وراجع لوحات المعلومات الخاصة بالمخططات والمؤشرات"
+        }
+      }
+    ]
+  }
+}

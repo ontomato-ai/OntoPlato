@@ -115,8 +115,10 @@ export function createWorkspaceZip(workspaceId: string): Buffer | null {
     zip.addFile(`${workspaceId}/README.txt`, Buffer.from("Evidence references only. Service log retention and source authorization apply; no raw logs are included.\n"));
     return zip.toBuffer();
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    logger.error("Failed to create workspace zip", { workspaceId, error: msg });
+    logger.error(
+      `Failed to create workspace zip workspaceId=${workspaceId}`,
+      error instanceof Error ? error : new Error(String(error)),
+    );
     return null;
   }
 }
@@ -124,7 +126,7 @@ export function createWorkspaceZip(workspaceId: string): Buffer | null {
 function resolveWorkspaceFilePath(workspaceId: string, relativePath: string): string | null {
   const resolved = resolveArtifactFilePath(getWorkspacePath(workspaceId), relativePath);
   if (!resolved) {
-    logger.warn("Path traversal attempt", { workspaceId, relativePath });
+    logger.warn(`Path traversal attempt workspaceId=${workspaceId} relativePath=${relativePath}`);
     return null;
   }
   return resolved;

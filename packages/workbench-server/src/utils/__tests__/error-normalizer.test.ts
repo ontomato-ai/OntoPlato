@@ -1,9 +1,10 @@
 import { withServiceLogContext } from "@ontomato/service-logging";
+import { DatabaseError as PgDatabaseError } from "pg";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { HttpError } from "../errors";
 import {
-  containsDatabaseDiagnosticText,
+  isPgDatabaseError,
   normalizeErrorBody,
   normalizeUpstreamErrorResponse,
 } from "../error-normalizer";
@@ -67,19 +68,21 @@ describe("normalizeErrorBody", () => {
     expect(body.message).toBeUndefined();
   });
 
-  it("normalizes ZodError and HttpError cleanly", () => {
+  it("normalizes ZodError into typed fieldErrors and preserves HttpError params", () => {
     const parsed = z.object({ name: z.string().min(1) }).safeParse({ name: "" });
     expect(parsed.success).toBe(false);
     if (!parsed.success) {
       const zodBody = normalizeErrorBody(parsed.error, { correlationId: "corr-zod" });
-      expect(zodBody.code).toBe("INVALID_REQUEST");
+      expect(zodBody.code).toBe("VALIDATION_ERROR");
       expect(zodBody.message).toBeUndefined();
-      expect(zodBody.detail).toContain("/name");
       expect(zodBody.correlationId).toBe("corr-zod");
+      expect(zodBody.fieldErrors).toEqual([
+        { field: "name", code: "too_small", message: expect.any(String) },
+      ]);
     }
 
     const httpBody = normalizeErrorBody(
-      new HttpError(409, "A policy with this name already exists.", "POLICY_NAME_CONFLICT", {
+      new HttpError(409, "A policy with this name already exists.", "POLICY_NAME_CONFLICT", undefined, {
         params: { scope: "DATA" },
       }),
       { correlationId: "corr-http" },
@@ -114,78 +117,49 @@ describe("normalizeErrorBody", () => {
     });
   });
 
-  it("normalizes SQL, DataAccessException, and character varying diagnostics to DATABASE_ERROR with no message or detail", async () => {
-    const sqlPayload = {
-      success: false,
-      code: 500,
-      msg: 'PreparedStatementCallback; SQL [INSERT INTO business_knowledge (id, title) VALUES (?, ?)]; ERROR: value too long for type character varying(500)',
-    };
-    const fromJson = normalizeErrorBody(sqlPayload, {
-      status: 500,
-      source: "java",
-      correlationId: "corr-sql-1",
-    });
-    expect(fromJson).toEqual({
-      code: "DATABASE_ERROR",
-      correlationId: "corr-sql-1",
-    });
-    expect(fromJson.message).toBeUndefined();
-    expect(fromJson.detail).toBeUndefined();
+  it("redacts Workbench pg.DatabaseError (direct and wrapped in cause) by exception type with no message or detail", () => {
+    const pgError = new PgDatabaseError(
+      'duplicate key value violates unique constraint "uk_bk_title" on relation "business_knowledge"',
+      128,
+      "error",
+    );
+    pgError.code = "23505";
+    pgError.severity = "ERROR";
+    pgError.table = "business_knowledge";
+    pgError.constraint = "uk_bk_title";
 
-    const upstream = new Response(
-      JSON.stringify({
-        status: 500,
-        error: "Internal Server Error",
-        message:
-          'org.springframework.dao.DataAccessException: ERROR: duplicate key value violates unique constraint "uk_bk_title" on relation "business_knowledge"',
-      }),
+    expect(isPgDatabaseError(pgError)).toBe(true);
+    const direct = normalizeErrorBody(pgError, { status: 500, source: "workbench", correlationId: "corr-pg-1" });
+    expect(direct).toEqual({
+      code: "DATABASE_ERROR",
+      correlationId: "corr-pg-1",
+    });
+    expect(direct.message).toBeUndefined();
+    expect(direct.detail).toBeUndefined();
+
+    const wrapped = new Error("Save failed", { cause: pgError });
+    expect(isPgDatabaseError(wrapped)).toBe(true);
+    const fromWrapped = normalizeErrorBody(wrapped, { status: 500, source: "workbench", correlationId: "corr-pg-2" });
+    expect(fromWrapped).toEqual({
+      code: "DATABASE_ERROR",
+      correlationId: "corr-pg-2",
+    });
+    expect(fromWrapped.message).toBeUndefined();
+    expect(fromWrapped.detail).toBeUndefined();
+
+    // Legitimate query/DSL diagnostic messages mentioning SQL keywords are NOT falsely wiped by text regexes.
+    const dslRefusal = normalizeErrorBody(
       {
-        status: 500,
-        headers: {
-          "content-type": "application/json",
-          "x-correlation-id": "corr-sql-2",
-        },
+        code: "INVALID_DSL_QUERY",
+        message: 'Unsupported clause in query: SELECT id FROM orders on relation "orders"',
+        correlationId: "corr-dsl-1",
       },
+      { status: 422, source: "workbench" },
     );
-    const fromUpstream = await normalizeUpstreamErrorResponse(upstream, { source: "java" });
-    expect(fromUpstream).toEqual({
-      code: "DATABASE_ERROR",
-      correlationId: "corr-sql-2",
+    expect(dslRefusal).toEqual({
+      code: "INVALID_DSL_QUERY",
+      message: 'Unsupported clause in query: SELECT id FROM orders on relation "orders"',
+      correlationId: "corr-dsl-1",
     });
-    expect(fromUpstream.message).toBeUndefined();
-    expect(fromUpstream.detail).toBeUndefined();
-
-    const rawSqlUpstream = new Response(
-      "org.springframework.jdbc.BadSqlGrammarException: SELECT id, secret FROM business_knowledge WHERE domain_id = ?",
-      { status: 500, headers: { "x-correlation-id": "corr-sql-3" } },
-    );
-    const fromRaw = await normalizeUpstreamErrorResponse(rawSqlUpstream, { source: "java" });
-    expect(fromRaw).toEqual({
-      code: "DATABASE_ERROR",
-      correlationId: "corr-sql-3",
-    });
-    expect(fromRaw.message).toBeUndefined();
-    expect(fromRaw.detail).toBeUndefined();
-
-    // Preserves a more specific business code while still stripping SQL from message and detail.
-    const withBusinessCode = normalizeErrorBody(
-      {
-        code: "KNOWLEDGE_SAVE_FAILED",
-        message: "UPDATE business_knowledge SET title = ? failed (SQLState 22001)",
-        detail: "org.postgresql.util.PSQLException: ERROR: value too long for type character varying(500)",
-        correlationId: "corr-sql-4",
-      },
-      { status: 500, source: "java" },
-    );
-    expect(withBusinessCode).toEqual({
-      code: "KNOWLEDGE_SAVE_FAILED",
-      correlationId: "corr-sql-4",
-    });
-    expect(withBusinessCode.message).toBeUndefined();
-    expect(withBusinessCode.detail).toBeUndefined();
-
-    // Ordinary reader-facing copy must not be misclassified as SQL diagnostics.
-    expect(containsDatabaseDiagnosticText("Please select a model from the list.")).toBe(false);
-    expect(containsDatabaseDiagnosticText("DELETE FROM business_knowledge WHERE id = ?")).toBe(true);
   });
 });

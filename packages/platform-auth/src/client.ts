@@ -164,6 +164,11 @@ function errorMessage(error: unknown): string | undefined {
   return error instanceof Error ? error.message : undefined;
 }
 
+export interface PlatformAuthOptions {
+  /** Active UI locale sent as Accept-Language so identity refusals match the current interface language. */
+  locale?: () => string | undefined;
+}
+
 const JSON_HEADERS = {
   "Content-Type": "application/json",
   "X-Requested-With": "XMLHttpRequest",
@@ -173,7 +178,7 @@ const JSON_HEADERS = {
  * 平台浏览器认证：每个页面按自己的 API 根创建一个实例。新请求直达 Java 的
  * `P/api/data-query/sso/*`；不依赖任何页面的 i18n、路由或布局。
  */
-export function createPlatformAuth(apiBase: string) {
+export function createPlatformAuth(apiBase: string, options?: PlatformAuthOptions) {
   const pages: PlatformPages = platformPages(apiBase);
   const dataQuery = `${new URL(apiBase, window.location.href).href.replace(/\/+$/, "")}/data-query`;
   const sso = `${dataQuery}/sso`;
@@ -184,13 +189,44 @@ export function createPlatformAuth(apiBase: string) {
     superAdmin: `${pages.root}#${routes.superAdmin.path}`,
   };
 
+  function requestHeaders(extra: Record<string, string>): Record<string, string> {
+    const locale = options?.locale?.()?.trim();
+    return locale ? { ...extra, "Accept-Language": locale } : extra;
+  }
+
   function postJson(path: string, body: unknown, signal?: AbortSignal) {
     return fetch(`${sso}/${path}`, {
       method: "POST",
-      headers: JSON_HEADERS,
+      headers: requestHeaders(JSON_HEADERS),
       body: JSON.stringify(body),
       signal,
     });
+  }
+
+  /** Extracts an owner-localized error message from non-2xx JSON responses before falling back to status codes. */
+  async function failedResponseOutcome(response: Response, signal: AbortSignal | undefined): Promise<LoginOutcome> {
+    let text: string;
+    try {
+      text = await response.text();
+    } catch {
+      return statusFailure(response.status);
+    }
+    if (signal?.aborted) return { status: "cancelled" };
+    if (text) {
+      try {
+        const data = JSON.parse(text) as { message?: unknown } | null;
+        const message = typeof data?.message === "string" && data.message.trim() ? data.message.trim() : undefined;
+        if (message) {
+          const reason: LoginFailure = response.status >= 500
+            ? (statusFailure(response.status) as Extract<LoginOutcome, { status: "failed" }>).reason
+            : "rejected";
+          return { status: "failed", reason, message };
+        }
+      } catch {
+        // Non-JSON error body: fall back to status classification.
+      }
+    }
+    return statusFailure(response.status);
   }
 
   /** Public sign-in providers. Any failure degrades to the original password-only page. */
@@ -198,7 +234,7 @@ export function createPlatformAuth(apiBase: string) {
     try {
       const response = await fetch(`${sso}/providers`, {
         method: "GET",
-        headers: { "X-Requested-With": "XMLHttpRequest" },
+        headers: requestHeaders({ "X-Requested-With": "XMLHttpRequest" }),
         signal,
       });
       if (!response.ok) return emptyAuthProviders();
@@ -218,7 +254,7 @@ export function createPlatformAuth(apiBase: string) {
     accept: (data: any) => { tk: string; user: UserInfo | null } | null,
     domainChoice: boolean
   ): Promise<LoginOutcome> {
-    if (!response.ok) return statusFailure(response.status);
+    if (!response.ok) return failedResponseOutcome(response, signal);
     const text = await response.text();
     if (signal?.aborted) return { status: "cancelled" };
     if (!text) return { status: "failed", reason: "noResponse" };
@@ -248,7 +284,7 @@ export function createPlatformAuth(apiBase: string) {
   async function fetchPublicKey(signal?: AbortSignal): Promise<{ ok: true; publicKey: string } | { ok: false; outcome: LoginOutcome }> {
     const response = await fetch(`${sso}/publicKey`, {
       method: "GET",
-      headers: { "X-Requested-With": "XMLHttpRequest" },
+      headers: requestHeaders({ "X-Requested-With": "XMLHttpRequest" }),
       signal,
     });
     if (!response.ok) return { ok: false, outcome: statusFailure(response.status) };
@@ -296,7 +332,7 @@ export function createPlatformAuth(apiBase: string) {
         const body = passwordLoginBody(loginCode, password, domainId, (value) => encrypt.encrypt(value));
         if (!body) return { status: "failed", reason: "encryptFailed" };
         const response = await postJson("doLogin", body, signal);
-        if (!response.ok) return statusFailure(response.status);
+        if (!response.ok) return failedResponseOutcome(response, signal);
         const text = await response.text();
         if (signal?.aborted) return { status: "cancelled" };
         if (!text) return { status: "failed", reason: "noResponse" };
@@ -452,7 +488,7 @@ export function createPlatformAuth(apiBase: string) {
       if (token) {
         const response = await fetch(`${sso}/logout`, {
           method: "GET",
-          headers: { "X-Requested-With": "XMLHttpRequest", tk: token },
+          headers: requestHeaders({ "X-Requested-With": "XMLHttpRequest", tk: token }),
         });
         serverConfirmed = response.ok;
       }
