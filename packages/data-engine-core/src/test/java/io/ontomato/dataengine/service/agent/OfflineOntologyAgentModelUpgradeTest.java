@@ -46,7 +46,6 @@ class OfflineOntologyAgentModelUpgradeTest {
     JdbcTemplate jdbc = mock(JdbcTemplate.class);
     String describeId = OntologyGenerationService.agentId("describe");
     String qualityId = OntologyGenerationService.agentId("quality");
-    String actionId = OntologyGenerationService.agentId("action");
     String metricId = OntologyGenerationService.agentId("metric");
     String explainId = OntologyGenerationService.agentId("explain");
 
@@ -69,7 +68,6 @@ class OfflineOntologyAgentModelUpgradeTest {
         "overrides", JSONArray.of(
             JSONObject.of("kind", "describe", "modelId", "qwen-query"),
             JSONObject.of("kind", "quality", "modelId", "qwen-query"),
-            JSONObject.of("kind", "action", "modelId", "deepseek-coder"),
             JSONObject.of("kind", "metric", "modelId", "deepseek-coder"),
             JSONObject.of("kind", "explain", "modelId", "deepseek-coder")))));
 
@@ -89,19 +87,14 @@ class OfflineOntologyAgentModelUpgradeTest {
     verify(jdbc).update(
         startsWith("INSERT INTO ontology_agent_settings"),
         eq("domain-a"),
-        eq(actionId),
-        eq("{\"modelId\":\"deepseek-coder\"}"));
-    verify(jdbc).update(
-        startsWith("INSERT INTO ontology_agent_settings"),
-        eq("domain-a"),
         eq(metricId),
         eq("{\"modelId\":\"deepseek-coder\"}"));
 
     JSONArray slots = report.getJSONArray("domains").getJSONObject(0).getJSONArray("slots");
-    assertEquals(5, slots.size());
+    assertEquals(4, slots.size());
     assertEquals("written", slots.getJSONObject(0).getString("status"));
     assertEquals("qwen-query", slots.getJSONObject(0).getString("modelId"));
-    JSONObject preserved = slots.getJSONObject(4);
+    JSONObject preserved = slots.getJSONObject(3);
     assertEquals("explain", preserved.getString("kind"));
     assertEquals("preserved_existing", preserved.getString("status"));
     assertEquals("deepseek-coder", preserved.getString("requestedModelId"));
@@ -117,6 +110,11 @@ class OfflineOntologyAgentModelUpgradeTest {
         "domains", JSONArray.of(JSONObject.of(
             "domainId", "domain-a",
             "overrides", JSONArray.of(JSONObject.of("kind", "retrieval", "modelId", "qwen")))))));
+
+    assertThrows(IllegalArgumentException.class, () -> upgrade.apply(JSONObject.of(
+        "domains", JSONArray.of(JSONObject.of(
+            "domainId", "domain-a",
+            "overrides", JSONArray.of(JSONObject.of("kind", "action", "modelId", "deepseek-coder")))))));
 
     assertThrows(IllegalArgumentException.class, () -> upgrade.apply(JSONObject.of(
         "domains", JSONArray.of(JSONObject.of(

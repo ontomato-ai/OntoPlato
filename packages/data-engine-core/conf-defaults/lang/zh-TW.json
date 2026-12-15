@@ -145,10 +145,6 @@
     "value": "預設角色"
   },
   {
-    "key": "panels.agentDefinition.actionName",
-    "value": "Action 程式碼產生"
-  },
-  {
     "key": "panels.agentDefinition.retrievalName",
     "value": "取數員"
   },
@@ -163,10 +159,6 @@
   {
     "key": "panels.modelSettings.usage.followLevelUnavailable",
     "value": "跟隨域預設時不能單獨設定推理層級，請改選具體模型。"
-  },
-  {
-    "key": "panels.modelSettings.usage.sections.ontologyAgents",
-    "value": "本體服務智能體"
   },
   {
     "key": "panels.modelSettings.reasoning.default",

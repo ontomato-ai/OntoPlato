@@ -15,12 +15,15 @@ class OntologyAgentModelSettingsTest {
   private final OntologyAgentModelSettings models = new OntologyAgentModelSettings(jdbc, runtime);
   private final String explainId = OntologyGenerationService.agentId("explain");
 
-  @Test void catalogCoversBackgroundTasksOnlyAndRejectsRetrieverAndUnknownIds() {
+  @Test void catalogCoversBackgroundTasksOnlyAndRejectsRetiredAndUnknownIds() {
     var catalog = models.catalog();
-    assertEquals(List.of("action", "describe", "explain", "metric", "quality"),
+    assertEquals(List.of("describe", "explain", "metric", "quality"),
         catalog.stream().map(OntologyAgentModelSettings.Agent::kind).toList());
     assertEquals(catalog.size(), catalog.stream().map(OntologyAgentModelSettings.Agent::id).distinct().count(),
         "every catalog id is unique");
+    String actionId = OntologyGenerationService.agentId("action");
+    assertEquals(404, assertThrows(AgentHttpException.class, () -> models.read("d", actionId)).status());
+    assertEquals(404, assertThrows(AgentHttpException.class, () -> models.save("d", actionId, new JSONObject())).status());
     assertThrows(AgentHttpException.class, () -> models.save("d", OntologyAgentStore.RETRIEVER, new JSONObject()));
     assertThrows(AgentHttpException.class, () -> models.save("d", "unknown", new JSONObject()));
     verifyNoInteractions(runtime, jdbc);
@@ -73,8 +76,17 @@ class OntologyAgentModelSettingsTest {
     assertSelection("retriever-stored", definitions.definition("d", "en", 1000, List.of(),
         JSONObject.of("modelSelection", JSONObject.of("modelId", "retriever-stored", "reasoningLevel", "low"))));
     assertSelection(OntologyAgentDefinitions.METRICVIEW_AGENT, definitions.metricView("d", "prompt", "en", 1000, List.of()));
-    for (String kind : OntologyGenerationService.KINDS)
-      assertSelection(OntologyGenerationService.agentId(kind), definitions.generation("d", kind, "prompt", "en", 1000, List.of()));
+    for (String kind : OntologyGenerationService.KINDS) {
+      var generated = definitions.generation("d", kind, "prompt", "en", 1000, List.of());
+      if (OntologyAgentModelSettings.TASK_KINDS.contains(kind)) {
+        assertSelection(OntologyGenerationService.agentId(kind), generated);
+      } else {
+        assertTrue(generated.containsKey("modelId"));
+        assertNull(generated.getString("modelId"));
+        assertNull(generated.getString("reasoningLevel"));
+      }
+    }
+    verify(selections, never()).selection("d", OntologyGenerationService.agentId("action"));
   }
 
   private static void assertSelection(String modelId, JSONObject definition) {
@@ -86,8 +98,11 @@ class OntologyAgentModelSettingsTest {
     var jdbc = mock(JdbcTemplate.class);
     var models = new OntologyAgentModelSettings(jdbc, mock(AgentRuntimeClient.class));
     var list = models.list("d").getJSONArray("agents");
+    assertEquals(List.of("describe", "explain", "metric", "quality"),
+        list.stream().map(JSONObject::from).map(model -> model.getString("kind")).toList());
     assertTrue(list.stream().map(JSONObject::from).anyMatch(model -> explainId.equals(model.getString("id"))));
     assertTrue(list.stream().map(JSONObject::from).noneMatch(model -> OntologyAgentStore.RETRIEVER.equals(model.getString("id"))));
     verify(jdbc, never()).queryForList(anyString(), eq("d"), eq(OntologyAgentStore.RETRIEVER));
+    verify(jdbc, never()).queryForList(anyString(), eq("d"), eq(OntologyGenerationService.agentId("action")));
   }
 }

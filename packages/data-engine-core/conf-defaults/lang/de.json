@@ -145,10 +145,6 @@
     "value": "Standardrolle"
   },
   {
-    "key": "panels.agentDefinition.actionName",
-    "value": "Action-Code-Generierung"
-  },
-  {
     "key": "panels.agentDefinition.retrievalName",
     "value": "Datenabruf"
   },
@@ -163,10 +159,6 @@
   {
     "key": "panels.modelSettings.usage.followLevelUnavailable",
     "value": "Wer dem Domänenstandard folgt, übernimmt auch dessen Reasoning-Stufe. Wählen Sie ein Modell, um eine Stufe festzulegen."
-  },
-  {
-    "key": "panels.modelSettings.usage.sections.ontologyAgents",
-    "value": "Agenten des Ontologiedienstes"
   },
   {
     "key": "panels.modelSettings.reasoning.default",

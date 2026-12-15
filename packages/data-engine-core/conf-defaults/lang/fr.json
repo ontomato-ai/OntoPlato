@@ -145,10 +145,6 @@
     "value": "Rôle par défaut"
   },
   {
-    "key": "panels.agentDefinition.actionName",
-    "value": "Génération du code d'Action"
-  },
-  {
     "key": "panels.agentDefinition.retrievalName",
     "value": "Recherche de données"
   },
@@ -163,10 +159,6 @@
   {
     "key": "panels.modelSettings.usage.followLevelUnavailable",
     "value": "Suivre le modèle par défaut du domaine suit aussi son niveau de raisonnement. Choisissez un modèle pour définir un niveau."
-  },
-  {
-    "key": "panels.modelSettings.usage.sections.ontologyAgents",
-    "value": "Agents du service d’ontologie"
   },
   {
     "key": "panels.modelSettings.reasoning.default",

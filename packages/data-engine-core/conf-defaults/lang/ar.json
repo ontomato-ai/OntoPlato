@@ -145,10 +145,6 @@
     "value": "الدور الافتراضي"
   },
   {
-    "key": "panels.agentDefinition.actionName",
-    "value": "توليد شيفرة Action"
-  },
-  {
     "key": "panels.agentDefinition.retrievalName",
     "value": "استرجاع البيانات"
   },
@@ -163,10 +159,6 @@
   {
     "key": "panels.modelSettings.usage.followLevelUnavailable",
     "value": "اتباع الافتراضي للنطاق يأخذ مستوى الاستدلال الخاص به أيضًا. اختر نموذجًا لتعيين مستوى."
-  },
-  {
-    "key": "panels.modelSettings.usage.sections.ontologyAgents",
-    "value": "وكلاء خدمة الأنطولوجيا"
   },
   {
     "key": "panels.modelSettings.reasoning.default",

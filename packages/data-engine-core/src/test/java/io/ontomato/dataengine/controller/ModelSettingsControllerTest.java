@@ -985,4 +985,47 @@ class ModelSettingsControllerTest {
         .andExpect(jsonPath("$.savedFields").doesNotExist());
     verify(runtime, never()).json(any(), any(), any(), eq("PUT"), any(), any());
   }
+
+  @Test void modelUsageFormLocalizesEveryCatalogTaskInEightLanguagesWithoutRawKeys() throws Exception {
+    when(runtime.json("verified-domain", "model-settings", "/v1/models/settings", "GET", null, null))
+        .thenReturn(JSONObject.parseObject("""
+            {"models":{"chat":{"connection":"one","model":"chat","type":"chat"}},"defaultModel":"chat",
+              "descriptions":{"chat":{"levels":[]}}}
+            """));
+    var catalogService = new OntologyAgentModelSettings(mock(JdbcTemplate.class), runtime);
+    var listed = catalogService.list("verified-domain");
+    when(agents.list("verified-domain")).thenReturn(listed);
+    var expectedKinds = OntologyAgentModelSettings.availableAgents().stream()
+        .map(OntologyAgentModelSettings.Agent::kind)
+        .toList();
+    assertFalse(expectedKinds.contains("action"));
+
+    try {
+      for (String language : List.of("en", "zh-CN", "zh-TW", "ja", "fr", "de", "it", "ar")) {
+        var languagePack = new LangServiceImpl();
+        var entries = com.alibaba.fastjson2.JSON.parseArray(Files.readString(Path.of("conf-defaults/lang", language + ".json")));
+        ReflectionTestUtils.setField(languagePack, "langMap", Map.of(language, entries));
+        var panel = new ModelUsagePanelReads(languagePack, new ChatModelChoices(languagePack));
+        org.springframework.context.i18n.LocaleContextHolder.setLocale(Locale.forLanguageTag(language));
+        var form = (JSONObject) controller.modelUsagePanelForm(panel).handler().read(subject, Map.of("primaryKey", "domain"));
+        var taskFields = form.getJSONArray("fields").stream()
+            .map(JSONObject.class::cast)
+            .filter(field -> field.getString("path").startsWith("/taskSelections/"))
+            .toList();
+        assertEquals(expectedKinds,
+            taskFields.stream().map(field -> field.getString("path").substring("/taskSelections/".length())).toList(),
+            language + " task fields must match owner catalog");
+        for (var taskField : taskFields) {
+          String label = taskField.getString("label");
+          String help = taskField.getString("help");
+          assertNotNull(label, language + " " + taskField.getString("path") + " label");
+          assertNotNull(help, language + " " + taskField.getString("path") + " help");
+          assertFalse(label.isBlank() || label.startsWith("panels.modelSettings."), language + " raw label: " + label);
+          assertFalse(help.isBlank() || help.startsWith("panels.modelSettings."), language + " raw help: " + help);
+        }
+      }
+    } finally {
+      org.springframework.context.i18n.LocaleContextHolder.resetLocaleContext();
+    }
+  }
 }
