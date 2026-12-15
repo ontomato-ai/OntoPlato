@@ -13501,7 +13501,7 @@
       "definition": {
         "content": {
           "html": "<style>\n  .od-root {\n    display: flex;\n    flex-direction: column;\n    min-width: 0;\n    min-height: 100%;\n    container: object-detail-page / inline-size;\n  }\n\n  .od-probe {\n    display: none;\n  }\n\n  .od-body {\n    display: flex;\n    flex: 1 1 auto;\n    flex-direction: column;\n    min-width: 0;\n    min-height: 0;\n  }\n\n  .od-btn-icon {\n    margin-inline-end: 6px;\n    flex-shrink: 0;\n  }\n\n  .od-title-group {\n    display: inline-flex;\n    align-items: center;\n    gap: var(--spacing-xs);\n    min-width: 0;\n    max-width: 100%;\n  }\n\n  .od-title-text {\n    min-width: 0;\n    overflow: hidden;\n    text-overflow: ellipsis;\n    white-space: nowrap;\n  }\n\n  .od-favorite {\n    flex-shrink: 0;\n    width: var(--control-height, 32px);\n    min-height: var(--control-height, 32px);\n    padding: 0;\n    color: var(--sdk-text-color-secondary);\n  }\n\n  .od-favorite.od-star-active {\n    color: var(--sdk-color-primary);\n  }\n\n  .od-dialog-body {\n    display: flex;\n    flex-direction: column;\n    gap: var(--spacing-md);\n    min-width: 0;\n  }\n\n  .od-dialog-section-label {\n    margin: 0 0 var(--spacing-xs);\n    color: var(--sdk-text-color-secondary);\n    font-size: var(--text-xs);\n    font-weight: var(--font-semibold);\n  }\n\n  .od-dialog-summary {\n    padding: var(--spacing-md);\n    border: 1px solid var(--sdk-border-color-light, var(--ui-divider));\n    border-radius: var(--radius-md);\n    background: var(--sdk-fill-color-lighter, var(--ui-fill-quaternary));\n  }\n\n  .od-dialog-form .sdk-owner-form,\n  .od-dialog-form .sdk-owner-form-inner {\n    height: auto;\n  }\n\n  .od-dialog-form .sdk-owner-form-body {\n    overflow: visible;\n  }\n\n  .od-dialog-extras {\n    display: flex;\n    flex-wrap: wrap;\n    align-items: center;\n    justify-content: space-between;\n    gap: var(--spacing-sm);\n    padding-top: var(--spacing-sm);\n    border-top: 1px solid var(--sdk-border-color-light, var(--ui-divider));\n  }\n</style>\n<div id=\"app\">\n  <section ref=\"rootRef\" class=\"od-root\">\n    <!-- Non-visual probes keeping owner reads live for header capability and favorite status outputs. -->\n    <div v-if=\"selectedClassKey\" class=\"od-probe\" aria-hidden=\"true\">\n      <projection slot=\"detailBinding\"></projection>\n    </div>\n    <div v-if=\"hasSelected\" class=\"od-probe\" aria-hidden=\"true\">\n      <projection slot=\"favoriteStatus\"></projection>\n    </div>\n\n    <page-header :back-label=\"t('od.back')\" @back=\"goBack\">\n      <template #title>\n        <span class=\"od-title-group\">\n          <span v-if=\"hasSelected\" v-show=\"headerStatus === 'ready'\" class=\"od-title-text\">\n            <projection slot=\"headerTitle\"></projection>\n          </span>\n          <h1 v-if=\"!hasSelected || headerStatus !== 'ready'\" class=\"od-title-text\">{{ fallbackHeading }}</h1>\n          <sdk-button\n            v-if=\"hasSelected\"\n            text\n            class=\"od-favorite\"\n            :class=\"{ 'od-star-active': favorited }\"\n            :loading=\"favoriteBusy\"\n            :disabled=\"favoriteBusy || headerStatus !== 'ready'\"\n            :aria-label=\"favorited ? t('od.favoriteRemove') : t('od.favoriteAdd')\"\n            :aria-pressed=\"favorited\"\n            :title=\"favorited ? t('od.favoriteRemove') : t('od.favoriteAdd')\"\n            @click=\"toggleFavorite\"\n          >\n            <svg\n              v-if=\"!favoriteBusy\"\n              viewBox=\"0 0 24 24\"\n              width=\"16\"\n              height=\"16\"\n              :fill=\"favorited ? 'currentColor' : 'none'\"\n              stroke=\"currentColor\"\n              stroke-width=\"2\"\n              stroke-linecap=\"round\"\n              stroke-linejoin=\"round\"\n              aria-hidden=\"true\"\n            >\n              <polygon points=\"12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2\" />\n            </svg>\n          </sdk-button>\n        </span>\n      </template>\n      <template #actions>\n        <sdk-button text :loading=\"refreshing\" :aria-label=\"t('od.refresh')\" :title=\"t('od.refresh')\" @click=\"refresh\">\n          <svg v-if=\"!refreshing\" viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\"/><path d=\"M21 3v5h-5\"/><path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\"/><path d=\"M8 16H3v5\"/></svg>\n        </sdk-button>\n        <sdk-button v-if=\"hasSelected && canConfigure\" @click=\"openConfigureDialog\">\n          <svg class=\"od-btn-icon\" viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 7h-9\"/><path d=\"M14 17H5\"/><circle cx=\"17\" cy=\"17\" r=\"3\"/><circle cx=\"7\" cy=\"7\" r=\"3\"/></svg>\n          <span>{{ t(\"od.configurePresentation\") }}</span>\n        </sdk-button>\n      </template>\n    </page-header>\n\n    <div class=\"od-body\">\n      <projection slot=\"body\"></projection>\n    </div>\n\n    <!-- In-page presentation configuration dialog (local UI state only, never enters URL). -->\n    <sdk-dialog\n      v-model=\"configureDialog\"\n      :title=\"t('od.configureTitle')\"\n      :width=\"dialogWidth\"\n      :before-close=\"handleConfigureDialogClose\"\n      append-to-body\n      destroy-on-close\n    >\n      <div v-if=\"configureDialog && selectedClassKey\" class=\"od-dialog-body\">\n        <div class=\"od-dialog-summary\">\n          <p class=\"od-dialog-section-label\">{{ t(\"od.currentBinding\") }}</p>\n          <projection slot=\"detailBindingSummary\"></projection>\n        </div>\n        <div class=\"od-dialog-form\">\n          <projection slot=\"detailPanelForm\" @saved=\"onDetailPanelSaved\">\n            <template #field-panelId>\n              <projection slot=\"detailPanelPicker\"></projection>\n            </template>\n          </projection>\n        </div>\n        <div class=\"od-dialog-extras\">\n          <projection slot=\"clearDetailPanel\" @done=\"onDetailPanelCleared\"></projection>\n          <sdk-button text type=\"primary\" @click=\"openPanelsDirectory\">\n            {{ t(\"od.managePanels\") }}\n          </sdk-button>\n        </div>\n      </div>\n    </sdk-dialog>\n  </section>\n</div>\n",
-          "module": "import { computed, onBeforeUnmount, ref, watch } from \"vue\";\nimport {\n  mountPanel,\n  usePanelBack,\n  usePanelContext,\n  usePanelNarrow,\n  usePanelOperation,\n  usePanelOutput,\n} from \"@ontomato/sdk/panel\";\n\nconst OBJECT_TYPE = \"platform:ObjectType\";\n\nawait mountPanel({\n  setup() {\n    const { instance, t, navigate, navigateBack } = usePanelContext();\n    const rootRef = ref(null);\n    const narrow = usePanelNarrow(rootRef);\n    const dialogWidth = computed(() => (narrow.value ? \"94%\" : \"560px\"));\n\n    const state = computed(() => instance.state.values.value);\n    const selected = computed(() => state.value.selected ?? null);\n    const hasSelected = computed(() => Boolean(selected.value?.className && selected.value?.primaryKey));\n    const selectedClassKey = computed(() => selected.value?.className ?? \"\");\n    const returnTarget = computed(() => (typeof state.value.returnTo === \"string\" ? state.value.returnTo : \"\"));\n\n    watch(\n      selectedClassKey,\n      (className) => {\n        const current = instance.state.values.value.selectedClass;\n        const next = className ? { className: OBJECT_TYPE, primaryKey: className } : null;\n        if ((current?.primaryKey ?? null) !== (next?.primaryKey ?? null)) {\n          instance.state.set(\"selectedClass\", next);\n        }\n      },\n      { immediate: true },\n    );\n\n    const headerLabel = usePanelOutput(\"headerTitle\", \"label\");\n    const headerStatus = usePanelOutput(\"headerTitle\", \"status\");\n    const canConfigureOutput = usePanelOutput(\"detailBinding\", \"canConfigure\");\n    const favoritedOutput = usePanelOutput(\"favoriteStatus\", \"favorited\");\n\n    const canConfigure = computed(() => canConfigureOutput.value === true);\n    const favorited = computed(() => favoritedOutput.value === true);\n    const fallbackHeading = computed(\n      () => headerLabel.value || selected.value?.primaryKey || t(\"panel.name\"),\n    );\n\n    const addFavoriteOp = usePanelOperation(\"addFavorite\", \"add\", {\n      available: () => Boolean(hasSelected.value && !favorited.value),\n      prepareInput: () => {\n        const title = String(headerLabel.value || \"\").trim();\n        return title ? { title } : {};\n      },\n    });\n    const removeFavoriteOp = usePanelOperation(\"removeFavorite\", \"remove\", {\n      available: () => Boolean(hasSelected.value && favorited.value),\n    });\n    const favoriteBusy = computed(() => addFavoriteOp.running.value || removeFavoriteOp.running.value);\n\n    async function toggleFavorite() {\n      if (!hasSelected.value || favoriteBusy.value) return;\n      if (favorited.value) {\n        await removeFavoriteOp.run();\n      } else {\n        await addFavoriteOp.run();\n      }\n    }\n\n    // Local dialog toggle for configuring this object type's detail presentation (never enters URL).\n    const configureDialog = ref(false);\n    watch(selectedClassKey, () => {\n      configureDialog.value = false;\n    });\n\n    const dialogBack = usePanelBack(\n      () => configureDialog.value,\n      () => {\n        configureDialog.value = false;\n      },\n      { pushHistory: false, forms: \"detailPanelForm\" },\n    );\n\n    function openConfigureDialog() {\n      if (!canConfigure.value || !selectedClassKey.value) return;\n      configureDialog.value = true;\n    }\n\n    async function handleConfigureDialogClose(done) {\n      if (await dialogBack.back()) done();\n    }\n\n    function onDetailPanelSaved() {\n      configureDialog.value = false;\n    }\n\n    function onDetailPanelCleared(outcome) {\n      if (outcome?.kind !== \"success\") return;\n      configureDialog.value = false;\n    }\n\n    function openPanelsDirectory() {\n      configureDialog.value = false;\n      void navigate(\"/ontology/panels\").catch(() => undefined);\n    }\n\n    const refreshing = ref(false);\n    let refreshTimer = null;\n    watch(headerStatus, (status) => {\n      if (refreshing.value && status && status !== \"loading\") {\n        refreshing.value = false;\n        if (refreshTimer) {\n          clearTimeout(refreshTimer);\n          refreshTimer = null;\n        }\n      }\n    });\n    onBeforeUnmount(() => {\n      if (refreshTimer) {\n        clearTimeout(refreshTimer);\n        refreshTimer = null;\n      }\n    });\n\n    function refresh() {\n      refreshing.value = true;\n      if (refreshTimer) clearTimeout(refreshTimer);\n      instance.refreshObjects();\n      refreshTimer = setTimeout(() => {\n        refreshing.value = false;\n        refreshTimer = null;\n      }, 600);\n    }\n\n    function goBack() {\n      const target = returnTarget.value === \"workspace\"\n        ? \"/workspace\"\n        : selectedClassKey.value\n          ? `/browser/data/${encodeURIComponent(selectedClassKey.value)}`\n          : \"/browser/data\";\n      void navigateBack(target);\n    }\n\n    return {\n      rootRef,\n      dialogWidth,\n      t,\n      hasSelected,\n      selectedClassKey,\n      headerStatus,\n      fallbackHeading,\n      canConfigure,\n      favorited,\n      favoriteBusy,\n      refreshing,\n      configureDialog,\n      toggleFavorite,\n      refresh,\n      openConfigureDialog,\n      handleConfigureDialogClose,\n      onDetailPanelSaved,\n      onDetailPanelCleared,\n      openPanelsDirectory,\n      goBack,\n    };\n  },\n});\n",
+          "module": "import { computed, onBeforeUnmount, ref, watch } from \"vue\";\nimport {\n  mountPanel,\n  usePanelBack,\n  usePanelContext,\n  usePanelNarrow,\n  usePanelOperation,\n  usePanelOutput,\n} from \"@ontomato/sdk/panel\";\n\nconst OBJECT_TYPE = \"platform:ObjectType\";\n\nawait mountPanel({\n  setup() {\n    const { instance, t, navigate, navigateBack } = usePanelContext();\n    const rootRef = ref(null);\n    const narrow = usePanelNarrow(rootRef);\n    const dialogWidth = computed(() => (narrow.value ? \"94%\" : \"560px\"));\n\n    const state = computed(() => instance.state.values.value);\n    const selected = computed(() => state.value.selected ?? null);\n    const hasSelected = computed(() => Boolean(selected.value?.className && selected.value?.primaryKey));\n    const selectedClassKey = computed(() => selected.value?.className ?? \"\");\n    const returnTarget = computed(() => (typeof state.value.returnTo === \"string\" ? state.value.returnTo : \"\"));\n\n    watch(\n      selectedClassKey,\n      (className) => {\n        const current = instance.state.values.value.selectedClass;\n        const next = className ? { className: OBJECT_TYPE, primaryKey: className } : null;\n        if ((current?.primaryKey ?? null) !== (next?.primaryKey ?? null)) {\n          instance.state.set(\"selectedClass\", next);\n        }\n      },\n      { immediate: true },\n    );\n\n    const headerLabel = usePanelOutput(\"headerTitle\", \"label\");\n    const headerStatus = usePanelOutput(\"headerTitle\", \"status\");\n    const canConfigureOutput = usePanelOutput(\"detailBinding\", \"canConfigure\");\n    const favoritedOutput = usePanelOutput(\"favoriteStatus\", \"favorited\");\n\n    const canConfigure = computed(() => canConfigureOutput.value === true);\n    const favorited = computed(() => favoritedOutput.value === true);\n    const fallbackHeading = computed(\n      () => headerLabel.value || selected.value?.primaryKey || t(\"panel.name\"),\n    );\n\n    const addFavoriteOp = usePanelOperation(\"addFavorite\", \"add\", {\n      available: () => Boolean(hasSelected.value && !favorited.value),\n    });\n    const removeFavoriteOp = usePanelOperation(\"removeFavorite\", \"remove\", {\n      available: () => Boolean(hasSelected.value && favorited.value),\n    });\n    const favoriteBusy = computed(() => addFavoriteOp.running.value || removeFavoriteOp.running.value);\n\n    async function toggleFavorite() {\n      if (!hasSelected.value || favoriteBusy.value) return;\n      if (favorited.value) {\n        await removeFavoriteOp.run();\n      } else {\n        await addFavoriteOp.run();\n      }\n    }\n\n    // Local dialog toggle for configuring this object type's detail presentation (never enters URL).\n    const configureDialog = ref(false);\n    watch(selectedClassKey, () => {\n      configureDialog.value = false;\n    });\n\n    const dialogBack = usePanelBack(\n      () => configureDialog.value,\n      () => {\n        configureDialog.value = false;\n      },\n      { pushHistory: false, forms: \"detailPanelForm\" },\n    );\n\n    function openConfigureDialog() {\n      if (!canConfigure.value || !selectedClassKey.value) return;\n      configureDialog.value = true;\n    }\n\n    async function handleConfigureDialogClose(done) {\n      if (await dialogBack.back()) done();\n    }\n\n    function onDetailPanelSaved() {\n      configureDialog.value = false;\n    }\n\n    function onDetailPanelCleared(outcome) {\n      if (outcome?.kind !== \"success\") return;\n      configureDialog.value = false;\n    }\n\n    function openPanelsDirectory() {\n      configureDialog.value = false;\n      void navigate(\"/ontology/panels\").catch(() => undefined);\n    }\n\n    const refreshing = ref(false);\n    let refreshTimer = null;\n    watch(headerStatus, (status) => {\n      if (refreshing.value && status && status !== \"loading\") {\n        refreshing.value = false;\n        if (refreshTimer) {\n          clearTimeout(refreshTimer);\n          refreshTimer = null;\n        }\n      }\n    });\n    onBeforeUnmount(() => {\n      if (refreshTimer) {\n        clearTimeout(refreshTimer);\n        refreshTimer = null;\n      }\n    });\n\n    function refresh() {\n      refreshing.value = true;\n      if (refreshTimer) clearTimeout(refreshTimer);\n      instance.refreshObjects();\n      refreshTimer = setTimeout(() => {\n        refreshing.value = false;\n        refreshTimer = null;\n      }, 600);\n    }\n\n    function goBack() {\n      const target = returnTarget.value === \"workspace\"\n        ? \"/workspace\"\n        : selectedClassKey.value\n          ? `/browser/data/${encodeURIComponent(selectedClassKey.value)}`\n          : \"/browser/data\";\n      void navigateBack(target);\n    }\n\n    return {\n      rootRef,\n      dialogWidth,\n      t,\n      hasSelected,\n      selectedClassKey,\n      headerStatus,\n      fallbackHeading,\n      canConfigure,\n      favorited,\n      favoriteBusy,\n      refreshing,\n      configureDialog,\n      toggleFavorite,\n      refresh,\n      openConfigureDialog,\n      handleConfigureDialogClose,\n      onDetailPanelSaved,\n      onDetailPanelCleared,\n      openPanelsDirectory,\n      goBack,\n    };\n  },\n});\n",
           "recipes": "# 对象详情页\n\n这一页挂在对象浏览器应用的 `/browser/views`（无侧栏菜单名），用于整页查看单个业务对象：\n\n- 公开深链状态：\n  - `selected`：任意对象引用 `{ className, primaryKey }`（URL 编码为 `?selected=<className>~<primaryKey>`）。\n  - `returnTo`：可选来源标记（`workspace` 时返回 `/workspace`，否则返回 `/browser/data/<className>`）。\n- 页头包含：返回按钮、由 `headerTitle`（`ObjectHeader` 读取 `platform:ObjectType.instanceRecord`）渲染的对象主展示名、收藏星标按钮（通过 `favoriteStatus` 读取 `platform:Favorite.record` 并执行 `favorites.add` / `favorites.remove`）、刷新按钮，以及当 `canConfigure` 为真时可见的「配置呈现」按钮。\n- 「配置呈现」打开页内弹窗（本地状态，不写地址），使用 `detailPanelForm`（`ObjectForm` + `detailPanelPicker` 绑定 `platform:ObjectType.detailPanelForm` 与 `platform:ObjectType.saveDetailPanel`）、`clearDetailPanel`（`objectTypes.clearDetailPanel` 恢复默认只读详情）以及前往 `/ontology/panels` 新建/管理详情面板的入口。\n- 页面主体固定嵌套 `builtin-product-object-detail-body`（成员 `body`），与外层双向同步 `selected`；在主体内点击关联对象会同步更新页头与地址栏。\n",
           "messages": {
             "en": {
@@ -30056,6 +30056,547 @@
     },
     {
       "kind": "PANEL",
+      "id": "builtin-product-sandbox-egress",
+      "name": "Sandbox egress",
+      "template": false,
+      "references": [
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-600000000001",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-600000000002",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-600000000003",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-600000000004",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-600000000005",
+          "usage": "member.projection"
+        }
+      ],
+      "definition": {
+        "content": {
+          "html": "<style>\n  [v-cloak] { display: none; }\n  .eg-page {\n    display: flex;\n    flex-direction: column;\n    min-width: 0;\n    height: 100%;\n    background: var(--sdk-bg-color);\n    container: eg-page / inline-size;\n  }\n  .eg-tabs-bar {\n    flex: none;\n    padding: var(--spacing-xs) var(--page-gutter) 0;\n  }\n  .eg-tab-panel {\n    flex: 1 1 auto;\n    min-height: 0;\n    min-width: 0;\n    overflow: auto;\n  }\n  .eg-policy-body {\n    display: flex;\n    flex-direction: column;\n    gap: var(--spacing-lg);\n    max-width: 960px;\n    width: 100%;\n    padding: var(--spacing-md) var(--page-gutter) var(--page-content-gap);\n    box-sizing: border-box;\n    min-width: 0;\n  }\n  .eg-records-panel {\n    display: flex;\n    flex-direction: column;\n    flex: 1 1 auto;\n    min-height: 0;\n    min-width: 0;\n    overflow: hidden;\n  }\n  .eg-records-body {\n    flex: 1 1 auto;\n    min-height: 0;\n    min-width: 0;\n    display: flex;\n    flex-direction: column;\n    gap: var(--spacing-md);\n    padding: var(--spacing-md) var(--page-gutter) var(--page-content-gap);\n    box-sizing: border-box;\n  }\n  .eg-section {\n    display: flex;\n    flex-direction: column;\n    gap: var(--spacing-md);\n    min-width: 0;\n  }\n  .eg-section-divider {\n    padding-top: var(--spacing-lg);\n    border-top: 1px solid var(--sdk-border-color, var(--ui-border));\n  }\n  .eg-section-head {\n    display: flex;\n    flex-direction: column;\n    gap: var(--spacing-xs);\n    min-width: 0;\n  }\n  .eg-section-title {\n    margin: 0;\n    font-size: var(--text-base, var(--text-sm));\n    font-weight: var(--font-semibold);\n    color: var(--sdk-text-color-primary);\n  }\n  .eg-section-hint {\n    margin: 0;\n    font-size: var(--text-sm);\n    color: var(--sdk-text-color-secondary);\n  }\n  .eg-form-wrap {\n    width: 100%;\n    min-width: 0;\n  }\n  .eg-form-wrap .sdk-owner-form,\n  .eg-form-wrap .sdk-owner-form-inner {\n    height: auto;\n  }\n  .eg-form-wrap .sdk-owner-form-body {\n    overflow: visible;\n  }\n  .eg-list-slot {\n    flex: 1 1 auto;\n    min-height: 0;\n    min-width: 0;\n    width: 100%;\n  }\n  .eg-toolbar {\n    display: flex;\n    flex-wrap: wrap;\n    align-items: flex-end;\n    gap: var(--spacing-md);\n    min-width: 0;\n  }\n  .eg-filter {\n    display: flex;\n    flex-direction: column;\n    gap: var(--spacing-xs);\n    width: 160px;\n    max-width: 100%;\n    color: var(--sdk-text-color-regular, var(--sdk-text-color-primary));\n    font-size: var(--text-sm);\n  }\n  .eg-filter-wide {\n    width: 220px;\n  }\n  .eg-filter-control {\n    width: 100%;\n  }\n  .eg-toolbar-actions {\n    display: flex;\n    align-items: center;\n    gap: var(--spacing-sm);\n  }\n  .eg-retention-note {\n    font-size: var(--text-sm);\n    color: var(--sdk-text-color-secondary);\n  }\n  .eg-path-cell {\n    display: flex;\n    align-items: center;\n    gap: var(--spacing-sm);\n    min-width: 0;\n  }\n  .eg-path-text {\n    flex: 1 1 auto;\n    min-width: 0;\n    overflow: hidden;\n    text-overflow: ellipsis;\n    white-space: nowrap;\n    font-family: var(--font-mono);\n    font-size: var(--text-sm);\n  }\n  .eg-detail-link {\n    flex: none;\n    min-height: 24px;\n  }\n  .eg-dialog-body {\n    min-width: 0;\n  }\n  @container eg-page (max-width: 640px) {\n    .eg-toolbar {\n      flex-direction: column;\n      align-items: stretch;\n    }\n    .eg-filter,\n    .eg-filter-wide {\n      width: 100%;\n    }\n  }\n</style>\n\n<div id=\"app\" v-cloak>\n  <section class=\"eg-page\">\n    <page-header\n      :title=\"t('panel.name')\"\n      :description=\"t('panel.description')\"\n      :draft=\"activeTab === 'policy' ? policyDraft : null\"\n    ></page-header>\n\n    <div class=\"eg-tabs-bar\">\n      <sdk-tabs v-model=\"activeTab\">\n        <sdk-tab-pane name=\"policy\" :label=\"t('tab.policy')\"></sdk-tab-pane>\n        <sdk-tab-pane name=\"records\" :label=\"t('tab.records')\"></sdk-tab-pane>\n      </sdk-tabs>\n    </div>\n\n    <div v-show=\"activeTab === 'policy'\" class=\"eg-tab-panel\" data-tab=\"policy\">\n      <div class=\"eg-policy-body\">\n        <sdk-alert\n          v-if=\"deploymentEnabled === false\"\n          type=\"error\"\n          :title=\"t('banner.disabledTitle')\"\n          :description=\"t('banner.disabledBody')\"\n          :closable=\"false\"\n          show-icon\n        ></sdk-alert>\n        <sdk-alert\n          v-else-if=\"deploymentLocked === true\"\n          type=\"warning\"\n          :title=\"t('banner.lockedTitle')\"\n          :description=\"t('banner.lockedBody')\"\n          :closable=\"false\"\n          show-icon\n        ></sdk-alert>\n\n        <section class=\"eg-section\">\n          <div class=\"eg-section-head\">\n            <h2 class=\"eg-section-title\">{{ t('deployment.title') }}</h2>\n            <p class=\"eg-section-hint\">{{ t('deployment.description') }}</p>\n          </div>\n          <projection slot=\"policySummary\"></projection>\n          <div v-if=\"deploymentRuleCount > 0\" class=\"eg-section\">\n            <h3 class=\"eg-section-title\">{{ t('deployment.rulesTitle') }}</h3>\n            <projection slot=\"deploymentRules\"></projection>\n          </div>\n        </section>\n\n        <section class=\"eg-section eg-section-divider\">\n          <div class=\"eg-section-head\">\n            <h2 class=\"eg-section-title\">{{ t('domain.title') }}</h2>\n            <p class=\"eg-section-hint\">{{ t('domain.description') }}</p>\n          </div>\n          <div class=\"eg-form-wrap\">\n            <projection slot=\"policyForm\" @saved=\"onPolicySaved\"></projection>\n          </div>\n        </section>\n      </div>\n    </div>\n\n    <div v-if=\"recordsMounted\" v-show=\"activeTab === 'records'\" class=\"eg-records-panel\" data-tab=\"records\">\n      <div class=\"eg-records-body\">\n        <div v-if=\"retentionDays\" class=\"eg-retention-note\">\n          {{ t('records.retention', { days: retentionDays }) }}\n        </div>\n        <projection slot=\"recordList\" class=\"eg-list-slot sdk-table-page-slot\">\n          <template #filters>\n            <div class=\"eg-toolbar\">\n              <label class=\"eg-filter\">\n                <span>{{ t('filter.decision') }}</span>\n                <sdk-select\n                  v-model=\"draftDecision\"\n                  clearable\n                  class=\"eg-filter-control\"\n                  :placeholder=\"t('filter.all')\"\n                  :aria-label=\"t('filter.decision')\"\n                >\n                  <sdk-option value=\"allow\" :label=\"t('decision.allow')\"></sdk-option>\n                  <sdk-option value=\"deny\" :label=\"t('decision.deny')\"></sdk-option>\n                </sdk-select>\n              </label>\n              <label class=\"eg-filter\">\n                <span>{{ t('filter.sourceKind') }}</span>\n                <sdk-select\n                  v-model=\"draftSourceKind\"\n                  clearable\n                  class=\"eg-filter-control\"\n                  :placeholder=\"t('filter.all')\"\n                  :aria-label=\"t('filter.sourceKind')\"\n                >\n                  <sdk-option value=\"agent_session\" :label=\"t('sourceKind.agent_session')\"></sdk-option>\n                  <sdk-option value=\"code_execution\" :label=\"t('sourceKind.code_execution')\"></sdk-option>\n                </sdk-select>\n              </label>\n              <label class=\"eg-filter\">\n                <span>{{ t('filter.method') }}</span>\n                <sdk-select\n                  v-model=\"draftMethod\"\n                  clearable\n                  class=\"eg-filter-control\"\n                  :placeholder=\"t('filter.all')\"\n                  :aria-label=\"t('filter.method')\"\n                >\n                  <sdk-option v-for=\"m in methods\" :key=\"m\" :value=\"m\" :label=\"m\"></sdk-option>\n                </sdk-select>\n              </label>\n              <label class=\"eg-filter eg-filter-wide\">\n                <span>{{ t('filter.host') }}</span>\n                <sdk-input\n                  v-model=\"draftKeyword\"\n                  clearable\n                  class=\"eg-filter-control\"\n                  :placeholder=\"t('filter.hostPlaceholder')\"\n                  :aria-label=\"t('filter.host')\"\n                  @keyup.enter=\"applyFilters\"\n                ></sdk-input>\n              </label>\n              <div class=\"eg-toolbar-actions\">\n                <sdk-button type=\"primary\" @click=\"applyFilters\">{{ t('action.query') }}</sdk-button>\n                <sdk-button @click=\"refreshRecords\">{{ t('action.refresh') }}</sdk-button>\n              </div>\n            </div>\n          </template>\n\n          <template #cell-path=\"{ displayText, ref: rowRef }\">\n            <div class=\"eg-path-cell\">\n              <span class=\"eg-path-text\" :title=\"displayText\">{{ displayText || '/' }}</span>\n              <sdk-button\n                link\n                type=\"primary\"\n                class=\"eg-detail-link\"\n                aria-haspopup=\"dialog\"\n                @click.stop=\"openDetail(rowRef)\"\n              >\n                {{ t('action.detail') }}\n              </sdk-button>\n            </div>\n          </template>\n        </projection>\n      </div>\n    </div>\n\n    <sdk-dialog\n      v-model=\"detailOpen\"\n      :title=\"t('detail.title')\"\n      width=\"min(700px, calc(100% - 2rem))\"\n      append-to-body\n      destroy-on-close\n    >\n      <div class=\"eg-dialog-body\">\n        <projection v-if=\"detailOpen\" slot=\"recordDetail\"></projection>\n      </div>\n    </sdk-dialog>\n  </section>\n</div>\n",
+          "module": "import { computed, ref, watch } from \"vue\";\nimport {\n  mountPanel,\n  usePanelBack,\n  usePanelContext,\n  usePanelFormDraft,\n  usePanelOutput,\n} from \"@ontomato/sdk/panel\";\n\nconst POLICY_REF = { className: \"platform:SandboxEgressPolicy\", primaryKey: \"domain\" };\nconst METHODS = [\"GET\", \"HEAD\", \"OPTIONS\", \"POST\", \"PUT\", \"PATCH\", \"DELETE\"];\n\nawait mountPanel({\n  setup() {\n    const { instance, t } = usePanelContext();\n    const values = instance.state.values;\n\n    if (!values.value.policy) {\n      instance.state.set(\"policy\", POLICY_REF);\n    }\n\n    const activeTab = computed({\n      get: () => (values.value.tab === \"records\" ? \"records\" : \"policy\"),\n      set: (next) => {\n        instance.state.set(\"tab\", next === \"records\" ? \"records\" : \"policy\");\n      },\n    });\n\n    const recordsMounted = ref(activeTab.value === \"records\");\n    watch(activeTab, (tab) => {\n      if (tab === \"records\") {\n        recordsMounted.value = true;\n      }\n    });\n\n    const deploymentEnabled = usePanelOutput(\"policySummary\", \"enabled\");\n    const deploymentLocked = usePanelOutput(\"policySummary\", \"locked\");\n    const retentionDays = usePanelOutput(\"policySummary\", \"retentionDays\");\n    const deploymentRuleCount = usePanelOutput(\"policySummary\", \"deploymentRuleCount\");\n\n    const policyDraft = usePanelFormDraft(\"policyForm\");\n\n    function onPolicySaved() {\n      instance.refreshObjects();\n    }\n\n    const draftDecision = ref(values.value.decision ?? \"\");\n    const draftSourceKind = ref(values.value.sourceKind ?? \"\");\n    const draftMethod = ref(values.value.method ?? \"\");\n    const draftKeyword = ref(values.value.keyword ?? \"\");\n\n    watch(\n      () => values.value.decision ?? \"\",\n      (next) => { if (draftDecision.value !== next) draftDecision.value = next; },\n    );\n    watch(\n      () => values.value.sourceKind ?? \"\",\n      (next) => { if (draftSourceKind.value !== next) draftSourceKind.value = next; },\n    );\n    watch(\n      () => values.value.method ?? \"\",\n      (next) => { if (draftMethod.value !== next) draftMethod.value = next; },\n    );\n    watch(\n      () => values.value.keyword ?? \"\",\n      (next) => { if (draftKeyword.value !== next) draftKeyword.value = next; },\n    );\n\n    function applyFilters() {\n      const next = {\n        decision: draftDecision.value || null,\n        sourceKind: draftSourceKind.value || null,\n        method: draftMethod.value || null,\n        keyword: draftKeyword.value?.trim() || null,\n      };\n      const same =\n        next.decision === (values.value.decision || null)\n        && next.sourceKind === (values.value.sourceKind || null)\n        && next.method === (values.value.method || null)\n        && next.keyword === (values.value.keyword || null);\n      if (same) {\n        instance.refreshObjects();\n        return;\n      }\n      instance.state.setState(next);\n    }\n\n    function refreshRecords() {\n      instance.refreshObjects();\n    }\n\n    const hasSelection = computed(() => Boolean(values.value.selectedRecord));\n    const { back: closeDetail } = usePanelBack(\n      hasSelection,\n      () => {\n        instance.state.set(\"selectedRecord\", null);\n      },\n      { forms: [] },\n    );\n    const detailOpen = computed({\n      get: () => hasSelection.value,\n      set: (open) => {\n        if (!open) void closeDetail();\n      },\n    });\n\n    function openDetail(rowRef) {\n      if (rowRef) {\n        instance.state.set(\"selectedRecord\", rowRef);\n      }\n    }\n\n    return {\n      t,\n      methods: METHODS,\n      activeTab,\n      recordsMounted,\n      deploymentEnabled,\n      deploymentLocked,\n      retentionDays,\n      deploymentRuleCount,\n      policyDraft,\n      onPolicySaved,\n      draftDecision,\n      draftSourceKind,\n      draftMethod,\n      draftKeyword,\n      applyFilters,\n      refreshRecords,\n      detailOpen,\n      openDetail,\n    };\n  },\n});\n",
+          "recipes": "# Sandbox egress (`builtin-product-sandbox-egress`)\n\nSettings panel for configuring domain-level sandbox outbound network rules and inspecting egress audit records.\n\n## Common flows\n\n- **Inspect deployment policy**: open `tab = \"policy\"` (default) to inspect the read-only `policySummary` and `deploymentRules` derived from `SANDBOX_EGRESS_POLICY`.\n- **Edit domain egress policy**: modify `/defaultAction` (`ask` or `deny`) or add/edit rows in `/rules` (`domain`, optional `methods`, `action`, optional `note`) in `policyForm`, then save via `platform:SandboxEgressPolicy.save`.\n- **Browse egress records**: switch `state.tab = \"records\"`, filter by `decision`, `sourceKind`, `method`, or `keyword`, and set `state.selectedRecord` to `{ className: \"platform:SandboxEgressRecord\", primaryKey: \"<id>\" }` to view the full record metadata.\n",
+          "messages": {
+            "en": {
+              "panel.name": "Sandbox egress",
+              "panel.description": "Configure domain sandbox outbound network rules and inspect egress records",
+              "tab.policy": "Egress policy",
+              "tab.records": "Egress records",
+              "deployment.title": "Deployment policy (read-only)",
+              "deployment.description": "Configured via SANDBOX_EGRESS_POLICY on agent-runtime. Domain policy takes the stricter result when merged with deployment rules.",
+              "deployment.rulesTitle": "Deployment rules",
+              "deployment.emptyRules": "No explicit deployment rules configured.",
+              "domain.title": "Domain policy",
+              "domain.description": "Applies to both agent sessions and Action / Function executions in this domain.",
+              "banner.disabledTitle": "Sandbox egress is disabled by deployment policy",
+              "banner.disabledBody": "All outbound requests from agent sessions and actions are blocked regardless of domain rules.",
+              "banner.lockedTitle": "Deployment policy is locked",
+              "banner.lockedBody": "Domain rules can tighten access further (ask or deny) but cannot allow domains blocked or restricted by deployment policy.",
+              "records.retention": "Records are retained for {days} days. Request headers, query strings, and bodies are never logged.",
+              "records.empty": "No sandbox egress records match these filters",
+              "filter.decision": "Decision",
+              "filter.sourceKind": "Source",
+              "filter.method": "Method",
+              "filter.host": "Domain keyword",
+              "filter.hostPlaceholder": "e.g. api.example.com",
+              "filter.all": "All",
+              "decision.allow": "Allowed",
+              "decision.deny": "Denied",
+              "sourceKind.agent_session": "Agent session",
+              "sourceKind.code_execution": "Action / Code",
+              "action.query": "Query",
+              "action.refresh": "Refresh",
+              "action.detail": "Detail",
+              "col.domain": "Domain",
+              "col.methods": "Methods",
+              "col.action": "Action",
+              "col.note": "Note",
+              "col.time": "Time",
+              "col.sourceKind": "Source",
+              "col.method": "Method",
+              "col.target": "Target",
+              "col.path": "Path",
+              "col.decision": "Decision",
+              "col.reason": "Reason",
+              "col.actor": "Initiator",
+              "col.statusCode": "Status",
+              "col.duration": "Duration",
+              "detail.title": "Egress record detail"
+            },
+            "zh-CN": {
+              "panel.name": "沙箱出网",
+              "panel.description": "配置域级沙箱出网规则并查看智能体与动作的出网记录",
+              "tab.policy": "出网策略",
+              "tab.records": "出网记录",
+              "deployment.title": "部署级策略（只读）",
+              "deployment.description": "由部署环境变量 SANDBOX_EGRESS_POLICY 控制。最终生效结果为部署级与域级中更严的一项。",
+              "deployment.rulesTitle": "部署级规则",
+              "deployment.emptyRules": "未配置显式部署级规则。",
+              "domain.title": "域级策略",
+              "domain.description": "对本域内所有智能体会话、动作与函数代码执行统一生效。",
+              "banner.disabledTitle": "部署级已禁用全部沙箱出网",
+              "banner.disabledBody": "无论域级如何配置，所有智能体会话与动作的外部请求均会被拒绝。",
+              "banner.lockedTitle": "部署级策略已锁定",
+              "banner.lockedBody": "域级规则仍可进一步收紧（改为询问或拒绝），但不能放宽部署级限制。",
+              "records.retention": "出网记录滚动保留 {days} 天；不记录请求头、query 参数和请求正文。",
+              "records.empty": "没有符合筛选条件的沙箱出网记录",
+              "filter.decision": "结果",
+              "filter.sourceKind": "来源",
+              "filter.method": "方法",
+              "filter.host": "域名关键字",
+              "filter.hostPlaceholder": "例如 api.example.com",
+              "filter.all": "全部",
+              "decision.allow": "已放行",
+              "decision.deny": "已拒绝",
+              "sourceKind.agent_session": "智能体会话",
+              "sourceKind.code_execution": "动作 / 代码",
+              "action.query": "查询",
+              "action.refresh": "刷新",
+              "action.detail": "详情",
+              "col.domain": "域名",
+              "col.methods": "方法",
+              "col.action": "策略",
+              "col.note": "备注",
+              "col.time": "时间",
+              "col.sourceKind": "来源",
+              "col.method": "方法",
+              "col.target": "目标",
+              "col.path": "路径",
+              "col.decision": "结果",
+              "col.reason": "决策依据",
+              "col.actor": "发起人",
+              "col.statusCode": "状态码",
+              "col.duration": "耗时",
+              "detail.title": "出网记录详情"
+            },
+            "zh-TW": {
+              "panel.name": "沙箱出網",
+              "panel.description": "設定域級沙箱出網規則並檢視智能體與動作的出網記錄",
+              "tab.policy": "出網策略",
+              "tab.records": "出網記錄",
+              "deployment.title": "部署級策略（唯讀）",
+              "deployment.description": "由部署環境變數 SANDBOX_EGRESS_POLICY 控制。最終生效結果為部署級與域級中較嚴格的一項。",
+              "deployment.rulesTitle": "部署級規則",
+              "deployment.emptyRules": "未設定顯式部署級規則。",
+              "domain.title": "域級策略",
+              "domain.description": "對本域內所有智能體工作階段、動作與函式程式碼執行統一生效。",
+              "banner.disabledTitle": "部署級已停用全部沙箱出網",
+              "banner.disabledBody": "無論域級如何設定，所有智能體工作階段與動作的外部請求均會被拒絕。",
+              "banner.lockedTitle": "部署級策略已鎖定",
+              "banner.lockedBody": "域級規則仍可進一步收緊，但不可放寬部署級限制。",
+              "records.retention": "出網記錄滾動保留 {days} 天；不記錄請求標頭、query 參數與請求正文。",
+              "records.empty": "沒有符合篩選條件的沙箱出網記錄",
+              "filter.decision": "結果",
+              "filter.sourceKind": "來源",
+              "filter.method": "方法",
+              "filter.host": "網域關鍵字",
+              "filter.hostPlaceholder": "例如 api.example.com",
+              "filter.all": "全部",
+              "decision.allow": "已放行",
+              "decision.deny": "已拒絕",
+              "sourceKind.agent_session": "智能體工作階段",
+              "sourceKind.code_execution": "動作 / 程式碼",
+              "action.query": "查詢",
+              "action.refresh": "重新整理",
+              "action.detail": "詳細",
+              "col.domain": "網域",
+              "col.methods": "方法",
+              "col.action": "策略",
+              "col.note": "備註",
+              "col.time": "時間",
+              "col.sourceKind": "來源",
+              "col.method": "方法",
+              "col.target": "目標",
+              "col.path": "路徑",
+              "col.decision": "結果",
+              "col.reason": "決策依據",
+              "col.actor": "發起人",
+              "col.statusCode": "狀態碼",
+              "col.duration": "耗時",
+              "detail.title": "出網記錄詳細資訊"
+            },
+            "ja": {
+              "panel.name": "サンドボックス外部通信",
+              "panel.description": "ドメイン単位のサンドボックス外部通信ルールを設定し、通信記録を確認します",
+              "tab.policy": "外部通信ポリシー",
+              "tab.records": "外部通信記録",
+              "deployment.title": "デプロイポリシー（読み取り専用）",
+              "deployment.description": "環境変数 SANDBOX_EGRESS_POLICY で設定されます。デプロイとドメインのうち、より厳しい方が適用されます。",
+              "deployment.rulesTitle": "デプロイルール",
+              "deployment.emptyRules": "明示的なデプロイルールはありません。",
+              "domain.title": "ドメインポリシー",
+              "domain.description": "このドメイン内のすべてのエージェント会話およびアクション / 関数実行に適用されます。",
+              "banner.disabledTitle": "デプロイポリシーにより外部通信が無効です",
+              "banner.disabledBody": "ドメインルールにかかわらず、すべての外部リクエストが拒否されます。",
+              "banner.lockedTitle": "デプロイポリシーはロックされています",
+              "banner.lockedBody": "ドメインルールでさらに厳しくすることはできますが、デプロイ制限を緩和することはできません。",
+              "records.retention": "通信記録は {days} 日間保持されます。ヘッダー、クエリ、本文は記録されません。",
+              "records.empty": "条件に一致する外部通信記録はありません",
+              "filter.decision": "判定",
+              "filter.sourceKind": "送信元",
+              "filter.method": "メソッド",
+              "filter.host": "ドメイン検索",
+              "filter.hostPlaceholder": "例: api.example.com",
+              "filter.all": "すべて",
+              "decision.allow": "許可",
+              "decision.deny": "拒否",
+              "sourceKind.agent_session": "エージェント会話",
+              "sourceKind.code_execution": "アクション / コード",
+              "action.query": "検索",
+              "action.refresh": "更新",
+              "action.detail": "詳細",
+              "col.domain": "ドメイン",
+              "col.methods": "メソッド",
+              "col.action": "動作",
+              "col.note": "メモ",
+              "col.time": "時刻",
+              "col.sourceKind": "送信元",
+              "col.method": "メソッド",
+              "col.target": "接続先",
+              "col.path": "パス",
+              "col.decision": "判定",
+              "col.reason": "根拠",
+              "col.actor": "実行者",
+              "col.statusCode": "状態",
+              "col.duration": "所要時間",
+              "detail.title": "外部通信記録の詳細"
+            },
+            "de": {
+              "panel.name": "Sandbox-Ausgang",
+              "panel.description": "Domain-Regeln für ausgehenden Sandbox-Verkehr konfigurieren und Protokolle prüfen",
+              "tab.policy": "Ausgangsrichtlinie",
+              "tab.records": "Ausgangsprotokolle",
+              "deployment.title": "Bereitstellungsrichtlinie (schreibgeschützt)",
+              "deployment.description": "Über SANDBOX_EGRESS_POLICY konfiguriert. Es gilt stets das strengere Ergebnis aus Bereitstellungs- und Domain-Richtlinie.",
+              "deployment.rulesTitle": "Bereitstellungsregeln",
+              "deployment.emptyRules": "Keine expliziten Bereitstellungsregeln konfiguriert.",
+              "domain.title": "Domain-Richtlinie",
+              "domain.description": "Gilt einheitlich für Agent-Sitzungen sowie Aktions- und Funktionsausführungen dieser Domain.",
+              "banner.disabledTitle": "Sandbox-Ausgang ist durch die Bereitstellungsrichtlinie deaktiviert",
+              "banner.disabledBody": "Alle ausgehenden Anfragen aus Agent-Sitzungen und Aktionen werden unabhängig von Domain-Regeln blockiert.",
+              "banner.lockedTitle": "Bereitstellungsrichtlinie ist gesperrt",
+              "banner.lockedBody": "Domain-Regeln können weiter verschärfen, aber keine Bereitstellungsbeschränkungen lockern.",
+              "records.retention": "Protokolle werden {days} Tage aufbewahrt. Header, Query-Parameter und Body werden nie gespeichert.",
+              "records.empty": "Keine Sandbox-Ausgangsprotokolle entsprechen diesen Filtern",
+              "filter.decision": "Entscheidung",
+              "filter.sourceKind": "Quelle",
+              "filter.method": "Methode",
+              "filter.host": "Domain-Suchbegriff",
+              "filter.hostPlaceholder": "z. B. api.example.com",
+              "filter.all": "Alle",
+              "decision.allow": "Erlaubt",
+              "decision.deny": "Abgelehnt",
+              "sourceKind.agent_session": "Agent-Sitzung",
+              "sourceKind.code_execution": "Aktion / Code",
+              "action.query": "Abfragen",
+              "action.refresh": "Aktualisieren",
+              "action.detail": "Detail",
+              "col.domain": "Domain",
+              "col.methods": "Methoden",
+              "col.action": "Aktion",
+              "col.note": "Hinweis",
+              "col.time": "Zeit",
+              "col.sourceKind": "Quelle",
+              "col.method": "Methode",
+              "col.target": "Ziel",
+              "col.path": "Pfad",
+              "col.decision": "Entscheidung",
+              "col.reason": "Grund",
+              "col.actor": "Auslöser",
+              "col.statusCode": "Status",
+              "col.duration": "Dauer",
+              "detail.title": "Details zum Ausgangsprotokoll"
+            },
+            "fr": {
+              "panel.name": "Sortie sandbox",
+              "panel.description": "Configurer les règles de sortie réseau du bac à sable et consulter les journaux",
+              "tab.policy": "Politique de sortie",
+              "tab.records": "Journaux de sortie",
+              "deployment.title": "Politique de déploiement (lecture seule)",
+              "deployment.description": "Définie par SANDBOX_EGRESS_POLICY. La décision finale retient toujours la règle la plus stricte.",
+              "deployment.rulesTitle": "Règles de déploiement",
+              "deployment.emptyRules": "Aucune règle de déploiement explicite.",
+              "domain.title": "Politique de domaine",
+              "domain.description": "S'applique aux sessions d'agents ainsi qu'aux actions et fonctions de ce domaine.",
+              "banner.disabledTitle": "La sortie sandbox est désactivée par la politique de déploiement",
+              "banner.disabledBody": "Toutes les requêtes sortantes des sessions et actions sont bloquées quelles que soient les règles de domaine.",
+              "banner.lockedTitle": "La politique de déploiement est verrouillée",
+              "banner.lockedBody": "Les règles de domaine peuvent restreindre davantage mais pas assouplir les limites du déploiement.",
+              "records.retention": "Journaux conservés pendant {days} jours. Les en-têtes, paramètres de requête et corps ne sont jamais enregistrés.",
+              "records.empty": "Aucun journal de sortie ne correspond à ces filtres",
+              "filter.decision": "Décision",
+              "filter.sourceKind": "Source",
+              "filter.method": "Méthode",
+              "filter.host": "Domaine",
+              "filter.hostPlaceholder": "ex. api.example.com",
+              "filter.all": "Tous",
+              "decision.allow": "Autorisée",
+              "decision.deny": "Refusée",
+              "sourceKind.agent_session": "Session d'agent",
+              "sourceKind.code_execution": "Action / Code",
+              "action.query": "Rechercher",
+              "action.refresh": "Actualiser",
+              "action.detail": "Détail",
+              "col.domain": "Domaine",
+              "col.methods": "Méthodes",
+              "col.action": "Action",
+              "col.note": "Note",
+              "col.time": "Heure",
+              "col.sourceKind": "Source",
+              "col.method": "Méthode",
+              "col.target": "Cible",
+              "col.path": "Chemin",
+              "col.decision": "Décision",
+              "col.reason": "Motif",
+              "col.actor": "Initiateur",
+              "col.statusCode": "Statut",
+              "col.duration": "Durée",
+              "detail.title": "Détail du journal de sortie"
+            },
+            "it": {
+              "panel.name": "Uscita sandbox",
+              "panel.description": "Configura le regole di rete in uscita della sandbox e consulta i registri",
+              "tab.policy": "Politica di uscita",
+              "tab.records": "Registri di uscita",
+              "deployment.title": "Politica di distribuzione (sola lettura)",
+              "deployment.description": "Configurata tramite SANDBOX_EGRESS_POLICY. Prevale sempre il risultato più restrittivo.",
+              "deployment.rulesTitle": "Regole di distribuzione",
+              "deployment.emptyRules": "Nessuna regola di distribuzione esplicita.",
+              "domain.title": "Politica di dominio",
+              "domain.description": "Si applica a tutte le sessioni agente e alle esecuzioni di azioni/funzioni di questo dominio.",
+              "banner.disabledTitle": "L'uscita sandbox è disattivata dalla politica di distribuzione",
+              "banner.disabledBody": "Tutte le richieste in uscita sono bloccate indipendentemente dalle regole di dominio.",
+              "banner.lockedTitle": "La politica di distribuzione è bloccata",
+              "banner.lockedBody": "Le regole di dominio possono restringere ulteriormente ma non allentare i limiti di distribuzione.",
+              "records.retention": "I registri vengono conservati per {days} giorni. Intestazioni, query e corpi non vengono mai salvati.",
+              "records.empty": "Nessun registro di uscita corrisponde a questi filtri",
+              "filter.decision": "Decisione",
+              "filter.sourceKind": "Origine",
+              "filter.method": "Metodo",
+              "filter.host": "Dominio",
+              "filter.hostPlaceholder": "es. api.example.com",
+              "filter.all": "Tutti",
+              "decision.allow": "Consentita",
+              "decision.deny": "Rifiutata",
+              "sourceKind.agent_session": "Sessione agente",
+              "sourceKind.code_execution": "Azione / Codice",
+              "action.query": "Cerca",
+              "action.refresh": "Aggiorna",
+              "action.detail": "Dettaglio",
+              "col.domain": "Dominio",
+              "col.methods": "Metodi",
+              "col.action": "Azione",
+              "col.note": "Nota",
+              "col.time": "Ora",
+              "col.sourceKind": "Origine",
+              "col.method": "Metodo",
+              "col.target": "Destinazione",
+              "col.path": "Percorso",
+              "col.decision": "Decisione",
+              "col.reason": "Motivo",
+              "col.actor": "Iniziatore",
+              "col.statusCode": "Stato",
+              "col.duration": "Durata",
+              "detail.title": "Dettaglio registro di uscita"
+            },
+            "ar": {
+              "panel.name": "خروج البيئة المعزولة",
+              "panel.description": "إعداد قواعد الشبكة الصادرة للبيئة المعزولة وعرض سجلات الخروج",
+              "tab.policy": "سياسة الخروج",
+              "tab.records": "سجلات الخروج",
+              "deployment.title": "سياسة النشر (للقراءة فقط)",
+              "deployment.description": "تُضبط عبر المتغير SANDBOX_EGRESS_POLICY. تُطبَّق النتيجة الأكثر تشددًا بين سياسة النشر والنطاق.",
+              "deployment.rulesTitle": "قواعد النشر",
+              "deployment.emptyRules": "لا توجد قواعد نشر صريحة.",
+              "domain.title": "سياسة النطاق",
+              "domain.description": "تنطبق على جميع جلسات الوكلاء وتنفيذ الإجراءات والدوال في هذا النطاق.",
+              "banner.disabledTitle": "تم تعطيل خروج البيئة المعزولة من سياسة النشر",
+              "banner.disabledBody": "تُرفض جميع الطلبات الصادرة بغض النظر عن قواعد النطاق.",
+              "banner.lockedTitle": "سياسة النشر مقفلة",
+              "banner.lockedBody": "يمكن لقواعد النطاق التشديد أكثر فقط دون تخفيف قيود النشر.",
+              "records.retention": "تُحفظ السجلات لمدة {days} يومًا. لا يتم تسجيل الترويسات أو معاملات الاستعلام أو محتوى الطلب أبدًا.",
+              "records.empty": "لا توجد سجلات خروج تطابق عوامل التصفية",
+              "filter.decision": "القرار",
+              "filter.sourceKind": "المصدر",
+              "filter.method": "الطريقة",
+              "filter.host": "النطاق",
+              "filter.hostPlaceholder": "مثال: api.example.com",
+              "filter.all": "الكل",
+              "decision.allow": "مسموح",
+              "decision.deny": "مرفوض",
+              "sourceKind.agent_session": "جلسة وكيل",
+              "sourceKind.code_execution": "إجراء / شيفرة",
+              "action.query": "استعلام",
+              "action.refresh": "تحديث",
+              "action.detail": "تفاصيل",
+              "col.domain": "النطاق",
+              "col.methods": "الطرق",
+              "col.action": "الإجراء",
+              "col.note": "ملاحظة",
+              "col.time": "الوقت",
+              "col.sourceKind": "المصدر",
+              "col.method": "الطريقة",
+              "col.target": "الهدف",
+              "col.path": "المسار",
+              "col.decision": "القرار",
+              "col.reason": "السبب",
+              "col.actor": "المُبادر",
+              "col.statusCode": "الحالة",
+              "col.duration": "المدة",
+              "detail.title": "تفاصيل سجل الخروج"
+            }
+          }
+        },
+        "manifest": {
+          "state": {
+            "policy": {
+              "type": {
+                "kind": "object",
+                "objectType": "platform:SandboxEgressPolicy"
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": true
+            },
+            "tab": {
+              "type": {
+                "kind": "scalar",
+                "type": "string"
+              },
+              "personal": false,
+              "deepLink": true,
+              "external": false
+            },
+            "decision": {
+              "type": {
+                "kind": "scalar",
+                "type": "string"
+              },
+              "personal": false,
+              "deepLink": true,
+              "external": false
+            },
+            "sourceKind": {
+              "type": {
+                "kind": "scalar",
+                "type": "string"
+              },
+              "personal": false,
+              "deepLink": true,
+              "external": false
+            },
+            "method": {
+              "type": {
+                "kind": "scalar",
+                "type": "string"
+              },
+              "personal": false,
+              "deepLink": true,
+              "external": false
+            },
+            "keyword": {
+              "type": {
+                "kind": "scalar",
+                "type": "string"
+              },
+              "personal": false,
+              "deepLink": true,
+              "external": false
+            },
+            "selectedRecord": {
+              "type": {
+                "kind": "object",
+                "objectType": "platform:SandboxEgressRecord"
+              },
+              "personal": false,
+              "deepLink": true,
+              "external": false
+            }
+          },
+          "members": {
+            "policySummary": {
+              "target": {
+                "projectionId": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-600000000001"
+              },
+              "inputs": {
+                "target": {
+                  "state": "policy"
+                }
+              }
+            },
+            "deploymentRules": {
+              "target": {
+                "projectionId": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-600000000002"
+              },
+              "inputs": {
+                "target": {
+                  "state": "policy"
+                }
+              }
+            },
+            "policyForm": {
+              "target": {
+                "projectionId": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-600000000003"
+              },
+              "inputs": {
+                "target": {
+                  "state": "policy"
+                }
+              }
+            },
+            "recordList": {
+              "target": {
+                "projectionId": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-600000000004"
+              },
+              "inputs": {
+                "decision": {
+                  "state": "decision"
+                },
+                "sourceKind": {
+                  "state": "sourceKind"
+                },
+                "method": {
+                  "state": "method"
+                },
+                "keyword": {
+                  "state": "keyword"
+                }
+              }
+            },
+            "recordDetail": {
+              "target": {
+                "projectionId": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-600000000005"
+              },
+              "inputs": {
+                "target": {
+                  "state": "selectedRecord"
+                }
+              }
+            }
+          }
+        },
+        "name": "Sandbox egress",
+        "description": "Configure domain sandbox outbound network rules and inspect egress records",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PANEL",
       "id": "builtin-product-scheduled-task-run-detail",
       "name": "定时任务运行详情",
       "template": false,
@@ -37939,6 +38480,11 @@
             },
             "target": {
               "input": "function"
+            },
+            "params": {
+              "missingOnly": {
+                "literal": false
+              }
             }
           }
         },
@@ -44740,6 +45286,385 @@
         },
         "name": "Ontology routing",
         "description": "Route ontology classes and relationships across configured multi-source data sources",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-600000000001",
+      "name": "Deployment egress policy summary",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectSummary",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:SandboxEgressPolicy",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectSummary",
+        "inputs": {
+          "target": {
+            "kind": "object",
+            "objectType": "platform:SandboxEgressPolicy"
+          }
+        },
+        "outputs": {},
+        "data": {
+          "record": {
+            "source": {
+              "object": {
+                "input": "target"
+              }
+            },
+            "read": "record",
+            "params": {}
+          }
+        },
+        "config": {
+          "showTitle": false,
+          "columns": 3,
+          "fields": [
+            "enabled",
+            "locked",
+            "deploymentDefault",
+            "allowPrivateNetworks",
+            "retentionDays",
+            "approvalTimeoutSeconds"
+          ]
+        },
+        "name": "Deployment egress policy summary",
+        "description": "Read-only overview of the deployment-level sandbox egress policy",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-600000000002",
+      "name": "Deployment egress rules",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectList",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:SandboxEgressPolicy",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectList",
+        "inputs": {
+          "target": {
+            "kind": "object",
+            "objectType": "platform:SandboxEgressPolicy"
+          }
+        },
+        "outputs": {},
+        "data": {
+          "rows": {
+            "source": {
+              "object": {
+                "input": "target"
+              }
+            },
+            "read": "deploymentRules",
+            "params": {}
+          }
+        },
+        "config": {
+          "layout": "table",
+          "border": true,
+          "stripe": true,
+          "searchable": false,
+          "fallbackToFirst": false,
+          "emptyText": "deployment.emptyRules",
+          "noMatchText": "deployment.emptyRules",
+          "columns": [
+            {
+              "key": "domain",
+              "labelKey": "col.domain",
+              "minWidth": 200
+            },
+            {
+              "key": "methods",
+              "labelKey": "col.methods",
+              "width": 180
+            },
+            {
+              "key": "action",
+              "labelKey": "col.action",
+              "kind": "tag",
+              "width": 110
+            },
+            {
+              "key": "note",
+              "labelKey": "col.note",
+              "minWidth": 180
+            }
+          ]
+        },
+        "name": "Deployment egress rules",
+        "description": "Read-only table of deployment-level egress rules configured via environment",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-600000000003",
+      "name": "Domain egress policy",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectForm",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:SandboxEgressPolicy",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectForm",
+        "inputs": {
+          "target": {
+            "kind": "object",
+            "objectType": "platform:SandboxEgressPolicy"
+          }
+        },
+        "outputs": {},
+        "data": {
+          "form": {
+            "source": {
+              "object": {
+                "input": "target"
+              }
+            },
+            "read": "form",
+            "params": {}
+          }
+        },
+        "operations": {
+          "save": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "platform:SandboxEgressPolicy.save"
+            },
+            "target": {
+              "input": "target"
+            }
+          }
+        },
+        "config": {
+          "layout": "rows",
+          "actions": "none",
+          "showRequiredMark": true
+        },
+        "name": "Domain egress policy",
+        "description": "Edit domain default egress behavior and domain-level outbound rules",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-600000000004",
+      "name": "Sandbox egress records",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectList",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:SandboxEgressRecord",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectList",
+        "inputs": {
+          "decision": {
+            "kind": "scalar",
+            "type": "string"
+          },
+          "sourceKind": {
+            "kind": "scalar",
+            "type": "string"
+          },
+          "method": {
+            "kind": "scalar",
+            "type": "string"
+          },
+          "keyword": {
+            "kind": "scalar",
+            "type": "string"
+          }
+        },
+        "outputs": {},
+        "data": {
+          "rows": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SandboxEgressRecord"
+              }
+            },
+            "read": "query",
+            "params": {
+              "decision": {
+                "input": "decision"
+              },
+              "sourceKind": {
+                "input": "sourceKind"
+              },
+              "method": {
+                "input": "method"
+              },
+              "keyword": {
+                "input": "keyword"
+              }
+            }
+          }
+        },
+        "config": {
+          "layout": "table",
+          "border": true,
+          "stripe": true,
+          "searchable": false,
+          "fallbackToFirst": false,
+          "pageSize": 20,
+          "emptyText": "records.empty",
+          "noMatchText": "records.empty",
+          "columns": [
+            {
+              "key": "createdAt",
+              "labelKey": "col.time",
+              "kind": "time",
+              "timeFormat": "datetime",
+              "width": 175
+            },
+            {
+              "key": "sourceKind",
+              "labelKey": "col.sourceKind",
+              "kind": "tag",
+              "width": 120
+            },
+            {
+              "key": "method",
+              "labelKey": "col.method",
+              "width": 90
+            },
+            {
+              "key": "target",
+              "labelKey": "col.target",
+              "minWidth": 190
+            },
+            {
+              "key": "path",
+              "labelKey": "col.path",
+              "minWidth": 160
+            },
+            {
+              "key": "decision",
+              "labelKey": "col.decision",
+              "kind": "tag",
+              "width": 100
+            },
+            {
+              "key": "decisionSource",
+              "labelKey": "col.reason",
+              "width": 150
+            },
+            {
+              "key": "actor",
+              "labelKey": "col.actor",
+              "width": 120
+            },
+            {
+              "key": "statusCode",
+              "labelKey": "col.statusCode",
+              "width": 85
+            },
+            {
+              "key": "durationMs",
+              "labelKey": "col.duration",
+              "width": 90
+            }
+          ]
+        },
+        "name": "Sandbox egress records",
+        "description": "Server-paged list of sandbox outbound network attempts in this domain",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-600000000005",
+      "name": "Sandbox egress record detail",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectSummary",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:SandboxEgressRecord",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectSummary",
+        "inputs": {
+          "target": {
+            "kind": "object",
+            "objectType": "platform:SandboxEgressRecord"
+          }
+        },
+        "outputs": {},
+        "data": {
+          "record": {
+            "source": {
+              "object": {
+                "input": "target"
+              }
+            },
+            "read": "record",
+            "params": {}
+          }
+        },
+        "config": {
+          "showTitle": false,
+          "columns": 2,
+          "fields": [
+            "createdAt",
+            "sourceKind",
+            "caller",
+            "actor",
+            "approver",
+            "decision",
+            "decisionSource",
+            "matchedRule",
+            "method",
+            "target",
+            "path",
+            "statusCode",
+            "durationMs",
+            "errorCode",
+            "sessionId",
+            "runId"
+          ]
+        },
+        "name": "Sandbox egress record detail",
+        "description": "Detailed metadata of the selected outbound sandbox network record",
         "visibility": "platform"
       }
     },

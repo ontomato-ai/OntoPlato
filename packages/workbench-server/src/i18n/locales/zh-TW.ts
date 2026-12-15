@@ -1,4 +1,7 @@
+import { sandboxEgressMessages } from "./sandbox-egress";
+
 export const zhTW = {
+  ...sandboxEgressMessages["zh-TW"],
   "panels.appBuilder.packageNoDependencies": "無",
   "panels.appBuilder.exportPackage": "匯出應用程式套件",
   "panels.appBuilder.importPackage": "匯入應用程式套件",
@@ -80,6 +83,8 @@ export const zhTW = {
   "platformOntology.types.publishedMcpService": "對外 MCP 服務",
   "platformOntology.types.auditLog": "稽核日誌",
   "platformOntology.types.generalSettings": "一般設定",
+  "platformOntology.types.sandboxEgressPolicy": "沙箱出網策略",
+  "platformOntology.types.sandboxEgressRecord": "沙箱出網記錄",
   "platformOntology.types.dataAdapterConfig": "資料轉接器設定",
   "platformOntology.types.scheduledTask": "任務觸發",
   "platformOntology.types.modelOption": "模型",

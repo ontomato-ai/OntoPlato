@@ -420,6 +420,9 @@ export class Engine {
       return;
     }
 
+    const expiresAt = node.timeout
+      ? new Date(Date.now() + node.timeout.afterSeconds * 1000).toISOString()
+      : null;
     await this.ledger.addWorkItems(
       run.id,
       nodeInstanceId,
@@ -437,6 +440,7 @@ export class Engine {
           actor: descriptor.actor,
           itemKey: descriptor.itemKey,
           outcomeKey: descriptor.outcomeKey,
+          expiresAt: descriptor.performer === "human" ? expiresAt : null,
           input: {
             ...base,
             ...(isRecord(expansionValue) ? expansionValue : {}),
@@ -540,19 +544,40 @@ export class Engine {
         changed += 1;
         continue;
       }
-      const items = run.workItems.filter((item) => item.nodeInstanceId === nodeInstance.id);
+      let items = run.workItems.filter((item) => item.nodeInstanceId === nodeInstance.id);
       if (items.length === 0) continue;
+      const now = Date.now();
+      const expiredIds = items
+        .filter(
+          (item) =>
+            item.expiresAt !== null &&
+            Date.parse(item.expiresAt) <= now &&
+            ["available", "assigned", "ready"].includes(item.status),
+        )
+        .map((item) => item.id);
+      if (expiredIds.length > 0) {
+        await this.ledger.expireWorkItems(run.id, nodeInstance.id, expiredIds, new Date(now));
+        items = (await this.ledger.getRun(run.id))!.workItems.filter(
+          (item) => item.nodeInstanceId === nodeInstance.id,
+        );
+        changed += 1;
+      }
       if (items.every((item) => !isTerminalWorkItem(item.status))) continue;
       const states = items.map((item) =>
         item.status === "completed"
           ? "done" as const
-          : item.status === "rejected" || item.status === "failed"
+          : item.status === "timed_out"
+            ? "timed_out" as const
+            : item.status === "rejected" || item.status === "failed"
             ? "failed" as const
             : "pending" as const,
       );
       const outcome = completionOutcome(node, states);
       if (outcome === "pending") continue;
-      if (node.completionPolicy !== "all" && node.completionPolicy !== "manual") {
+      if (
+        outcome === "timed_out" ||
+        (node.completionPolicy !== "all" && node.completionPolicy !== "manual")
+      ) {
         await this.ledger.cancelOpenWorkItems(
           run.id,
           nodeInstance.id,
@@ -588,7 +613,7 @@ export class Engine {
     run: RunRecord,
     node: TaskNode,
     nodeInstanceId: string,
-    outcome: "approved" | "rejected",
+    outcome: "approved" | "rejected" | "timed_out",
     outputs: unknown[],
   ): Promise<void> {
     if (!run.model) return;
@@ -603,7 +628,8 @@ export class Engine {
     const compatible = fromTransitions.filter((transition) =>
       (outcome === "approved" &&
         (transition.outcome === "completed" || transition.outcome === "approved")) ||
-      (outcome === "rejected" && transition.outcome === "rejected"),
+      (outcome === "rejected" && transition.outcome === "rejected") ||
+      (outcome === "timed_out" && transition.outcome === "timed_out"),
     );
     const unconditional = compatible.filter(
       (transition) => !transition.isDefault && !transition.guard,
@@ -1160,6 +1186,7 @@ function isTerminalWorkItem(status: WorkItemRecord["status"]): boolean {
   return (
     status === "completed" ||
     status === "rejected" ||
+    status === "timed_out" ||
     status === "failed" ||
     status === "cancelled"
   );

@@ -251,6 +251,37 @@
         }
       },
       {
+        "id": "sandbox-egress",
+        "pageKey": "sandbox-egress",
+        "panelId": "builtin-product-sandbox-egress",
+        "path": "/settings/network/egress",
+        "icon": "shield-check",
+        "groupKey": "connections",
+        "inputs": {
+          "policy": { "literal": { "className": "platform:SandboxEgressPolicy", "primaryKey": "domain" } }
+        },
+        "names": {
+          "en": "Sandbox egress",
+          "zh-CN": "沙箱出网",
+          "zh-TW": "沙箱出網",
+          "ja": "サンドボックス外部通信",
+          "de": "Sandbox-Ausgang",
+          "fr": "Sortie sandbox",
+          "it": "Uscita sandbox",
+          "ar": "خروج البيئة المعزولة"
+        },
+        "descriptions": {
+          "en": "Configure domain sandbox outbound network rules and inspect egress records",
+          "zh-CN": "配置域级沙箱出网规则并查看智能体与动作的出网记录",
+          "zh-TW": "設定域級沙箱出網規則並檢視智能體與動作的出網記錄",
+          "ja": "ドメイン単位のサンドボックス外部通信ルールを設定し、通信記録を確認します",
+          "de": "Domain-Regeln für ausgehenden Sandbox-Verkehr konfigurieren und Protokolle prüfen",
+          "fr": "Configurer les règles de sortie réseau du bac à sable et consulter les journaux",
+          "it": "Configura le regole di rete in uscita della sandbox e consulta i registri",
+          "ar": "إعداد قواعد الشبكة الصادرة للبيئة المعزولة وعرض سجلات الخروج"
+        }
+      },
+      {
         "id": "audit-log",
         "pageKey": "audit-log",
         "panelId": "builtin-product-audit-log",

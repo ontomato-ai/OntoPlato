@@ -1,6 +1,7 @@
 import { dataAdapterDataReadRegistrations } from "../admin/data-adapters-panel";
 import { feedbackDataReadRegistrations } from "../admin/feedback-panel-reads";
 import { modelSettingsDataReadRegistrations } from "../admin/model-settings-panel";
+import { sandboxEgressDataReadRegistrations } from "../admin/sandbox-egress-panel";
 import { applicationBuilderPanelDataReadRegistrations } from "../app-builder/application-panel-reads";
 import { applicationBuilderSourceDataReadRegistrations } from "../app-builder/registered-source-reads";
 import { agentDefinitionDirectoryReadRegistrations } from "../assistant/definition-directory-reads";
@@ -55,6 +56,7 @@ export const registeredDataReads: readonly RegisteredDataReadRegistration[] = [
   ...publishedMcpDataReadRegistrations,
   ...externalMcpDataReadRegistrations,
   ...modelSettingsDataReadRegistrations,
+  ...sandboxEgressDataReadRegistrations,
   ...workflowDataReadRegistrations,
   ...skillDataReadRegistrations,
   ...ontologyDataReadRegistrations,

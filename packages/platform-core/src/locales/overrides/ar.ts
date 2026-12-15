@@ -465,6 +465,8 @@ export default {
       "auditLog": "سجل التدقيق",
       "generalSettings": "الإعدادات العامة",
       "railDefaults": "العناصر الافتراضية للشريط الجانبي",
+      "sandboxEgressPolicy": "سياسة خروج البيئة المعزولة",
+      "sandboxEgressRecord": "سجل خروج البيئة المعزولة",
       "dataAdapterConfig": "إعدادات محول البيانات",
       "scheduledTask": "مشغّل المهام",
       "externalMcpService": "خدمة MCP خارجية",

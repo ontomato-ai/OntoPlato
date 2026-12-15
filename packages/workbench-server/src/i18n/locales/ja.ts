@@ -1,4 +1,7 @@
+import { sandboxEgressMessages } from "./sandbox-egress";
+
 export const ja = {
+  ...sandboxEgressMessages.ja,
   "dashboard.createDataForbidden": "このダッシュボードに必要なデータオブジェクトを作成する権限がありません。管理者にお問い合わせください。",
   "dashboard.datasetSourceUnavailable": "チャートの元データセットが利用できないか検証できません。ダッシュボードに追加する前に、エージェントにデータの再取得を依頼してください。",
   "panels.agentDefinition.actionName": "Action コード生成",
@@ -39,6 +42,8 @@ export const ja = {
   "platformOntology.types.publishedMcpService": "公開 MCP サービス",
   "platformOntology.types.auditLog": "監査ログ",
   "platformOntology.types.generalSettings": "一般設定",
+  "platformOntology.types.sandboxEgressPolicy": "サンドボックス外部通信ポリシー",
+  "platformOntology.types.sandboxEgressRecord": "サンドボックス外部通信記録",
   "platformOntology.types.dataAdapterConfig": "データアダプター設定",
   "platformOntology.types.scheduledTask": "タスクトリガー",
   "platformOntology.types.modelOption": "モデル",

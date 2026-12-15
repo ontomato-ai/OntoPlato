@@ -1,0 +1,623 @@
+{
+  "manifest": {
+    "state": {
+      "policy": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:SandboxEgressPolicy"
+        },
+        "external": true
+      },
+      "tab": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true
+      },
+      "decision": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true
+      },
+      "sourceKind": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true
+      },
+      "method": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true
+      },
+      "keyword": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true
+      },
+      "selectedRecord": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:SandboxEgressRecord"
+        },
+        "deepLink": true
+      }
+    },
+    "members": {
+      "policySummary": {
+        "component": "ObjectSummary",
+        "target": "policy",
+        "data": {
+          "record": "record"
+        },
+        "config": {
+          "showTitle": false,
+          "columns": 3,
+          "fields": [
+            "enabled",
+            "locked",
+            "deploymentDefault",
+            "allowPrivateNetworks",
+            "retentionDays",
+            "approvalTimeoutSeconds"
+          ]
+        },
+        "name": "Deployment egress policy summary",
+        "description": "Read-only overview of the deployment-level sandbox egress policy",
+        "id": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-600000000001"
+      },
+      "deploymentRules": {
+        "component": "ObjectList",
+        "target": "policy",
+        "data": {
+          "rows": "deploymentRules"
+        },
+        "config": {
+          "layout": "table",
+          "border": true,
+          "stripe": true,
+          "searchable": false,
+          "fallbackToFirst": false,
+          "emptyText": "deployment.emptyRules",
+          "noMatchText": "deployment.emptyRules",
+          "columns": [
+            {
+              "key": "domain",
+              "labelKey": "col.domain",
+              "minWidth": 200
+            },
+            {
+              "key": "methods",
+              "labelKey": "col.methods",
+              "width": 180
+            },
+            {
+              "key": "action",
+              "labelKey": "col.action",
+              "kind": "tag",
+              "width": 110
+            },
+            {
+              "key": "note",
+              "labelKey": "col.note",
+              "minWidth": 180
+            }
+          ]
+        },
+        "name": "Deployment egress rules",
+        "description": "Read-only table of deployment-level egress rules configured via environment",
+        "id": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-600000000002"
+      },
+      "policyForm": {
+        "component": "ObjectForm",
+        "target": "policy",
+        "data": {
+          "form": "form"
+        },
+        "operation": "platform:SandboxEgressPolicy.save",
+        "config": {
+          "layout": "rows",
+          "actions": "none",
+          "showRequiredMark": true
+        },
+        "name": "Domain egress policy",
+        "description": "Edit domain default egress behavior and domain-level outbound rules",
+        "id": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-600000000003"
+      },
+      "recordList": {
+        "component": "ObjectList",
+        "type": "platform:SandboxEgressRecord",
+        "data": {
+          "rows": "query"
+        },
+        "state": {
+          "decision": "decision",
+          "sourceKind": "sourceKind",
+          "method": "method",
+          "keyword": "keyword"
+        },
+        "config": {
+          "layout": "table",
+          "border": true,
+          "stripe": true,
+          "searchable": false,
+          "fallbackToFirst": false,
+          "pageSize": 20,
+          "emptyText": "records.empty",
+          "noMatchText": "records.empty",
+          "columns": [
+            {
+              "key": "createdAt",
+              "labelKey": "col.time",
+              "kind": "time",
+              "timeFormat": "datetime",
+              "width": 175
+            },
+            {
+              "key": "sourceKind",
+              "labelKey": "col.sourceKind",
+              "kind": "tag",
+              "width": 120
+            },
+            {
+              "key": "method",
+              "labelKey": "col.method",
+              "width": 90
+            },
+            {
+              "key": "target",
+              "labelKey": "col.target",
+              "minWidth": 190
+            },
+            {
+              "key": "path",
+              "labelKey": "col.path",
+              "minWidth": 160
+            },
+            {
+              "key": "decision",
+              "labelKey": "col.decision",
+              "kind": "tag",
+              "width": 100
+            },
+            {
+              "key": "decisionSource",
+              "labelKey": "col.reason",
+              "width": 150
+            },
+            {
+              "key": "actor",
+              "labelKey": "col.actor",
+              "width": 120
+            },
+            {
+              "key": "statusCode",
+              "labelKey": "col.statusCode",
+              "width": 85
+            },
+            {
+              "key": "durationMs",
+              "labelKey": "col.duration",
+              "width": 90
+            }
+          ]
+        },
+        "name": "Sandbox egress records",
+        "description": "Server-paged list of sandbox outbound network attempts in this domain",
+        "id": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-600000000004"
+      },
+      "recordDetail": {
+        "component": "ObjectSummary",
+        "target": "selectedRecord",
+        "data": {
+          "record": "record"
+        },
+        "config": {
+          "showTitle": false,
+          "columns": 2,
+          "fields": [
+            "createdAt",
+            "sourceKind",
+            "caller",
+            "actor",
+            "approver",
+            "decision",
+            "decisionSource",
+            "matchedRule",
+            "method",
+            "target",
+            "path",
+            "statusCode",
+            "durationMs",
+            "errorCode",
+            "sessionId",
+            "runId"
+          ]
+        },
+        "name": "Sandbox egress record detail",
+        "description": "Detailed metadata of the selected outbound sandbox network record",
+        "id": "builtin-product-8c7a3f1e-4b2d-4c9a-9e11-600000000005"
+      }
+    }
+  },
+  "content": {
+    "messages": {
+      "en": {
+        "panel.name": "Sandbox egress",
+        "panel.description": "Configure domain sandbox outbound network rules and inspect egress records",
+        "tab.policy": "Egress policy",
+        "tab.records": "Egress records",
+        "deployment.title": "Deployment policy (read-only)",
+        "deployment.description": "Configured via SANDBOX_EGRESS_POLICY on agent-runtime. Domain policy takes the stricter result when merged with deployment rules.",
+        "deployment.rulesTitle": "Deployment rules",
+        "deployment.emptyRules": "No explicit deployment rules configured.",
+        "domain.title": "Domain policy",
+        "domain.description": "Applies to both agent sessions and Action / Function executions in this domain.",
+        "banner.disabledTitle": "Sandbox egress is disabled by deployment policy",
+        "banner.disabledBody": "All outbound requests from agent sessions and actions are blocked regardless of domain rules.",
+        "banner.lockedTitle": "Deployment policy is locked",
+        "banner.lockedBody": "Domain rules can tighten access further (ask or deny) but cannot allow domains blocked or restricted by deployment policy.",
+        "records.retention": "Records are retained for {days} days. Request headers, query strings, and bodies are never logged.",
+        "records.empty": "No sandbox egress records match these filters",
+        "filter.decision": "Decision",
+        "filter.sourceKind": "Source",
+        "filter.method": "Method",
+        "filter.host": "Domain keyword",
+        "filter.hostPlaceholder": "e.g. api.example.com",
+        "filter.all": "All",
+        "decision.allow": "Allowed",
+        "decision.deny": "Denied",
+        "sourceKind.agent_session": "Agent session",
+        "sourceKind.code_execution": "Action / Code",
+        "action.query": "Query",
+        "action.refresh": "Refresh",
+        "action.detail": "Detail",
+        "col.domain": "Domain",
+        "col.methods": "Methods",
+        "col.action": "Action",
+        "col.note": "Note",
+        "col.time": "Time",
+        "col.sourceKind": "Source",
+        "col.method": "Method",
+        "col.target": "Target",
+        "col.path": "Path",
+        "col.decision": "Decision",
+        "col.reason": "Reason",
+        "col.actor": "Initiator",
+        "col.statusCode": "Status",
+        "col.duration": "Duration",
+        "detail.title": "Egress record detail"
+      },
+      "zh-CN": {
+        "panel.name": "沙箱出网",
+        "panel.description": "配置域级沙箱出网规则并查看智能体与动作的出网记录",
+        "tab.policy": "出网策略",
+        "tab.records": "出网记录",
+        "deployment.title": "部署级策略（只读）",
+        "deployment.description": "由部署环境变量 SANDBOX_EGRESS_POLICY 控制。最终生效结果为部署级与域级中更严的一项。",
+        "deployment.rulesTitle": "部署级规则",
+        "deployment.emptyRules": "未配置显式部署级规则。",
+        "domain.title": "域级策略",
+        "domain.description": "对本域内所有智能体会话、动作与函数代码执行统一生效。",
+        "banner.disabledTitle": "部署级已禁用全部沙箱出网",
+        "banner.disabledBody": "无论域级如何配置，所有智能体会话与动作的外部请求均会被拒绝。",
+        "banner.lockedTitle": "部署级策略已锁定",
+        "banner.lockedBody": "域级规则仍可进一步收紧（改为询问或拒绝），但不能放宽部署级限制。",
+        "records.retention": "出网记录滚动保留 {days} 天；不记录请求头、query 参数和请求正文。",
+        "records.empty": "没有符合筛选条件的沙箱出网记录",
+        "filter.decision": "结果",
+        "filter.sourceKind": "来源",
+        "filter.method": "方法",
+        "filter.host": "域名关键字",
+        "filter.hostPlaceholder": "例如 api.example.com",
+        "filter.all": "全部",
+        "decision.allow": "已放行",
+        "decision.deny": "已拒绝",
+        "sourceKind.agent_session": "智能体会话",
+        "sourceKind.code_execution": "动作 / 代码",
+        "action.query": "查询",
+        "action.refresh": "刷新",
+        "action.detail": "详情",
+        "col.domain": "域名",
+        "col.methods": "方法",
+        "col.action": "策略",
+        "col.note": "备注",
+        "col.time": "时间",
+        "col.sourceKind": "来源",
+        "col.method": "方法",
+        "col.target": "目标",
+        "col.path": "路径",
+        "col.decision": "结果",
+        "col.reason": "决策依据",
+        "col.actor": "发起人",
+        "col.statusCode": "状态码",
+        "col.duration": "耗时",
+        "detail.title": "出网记录详情"
+      },
+      "zh-TW": {
+        "panel.name": "沙箱出網",
+        "panel.description": "設定域級沙箱出網規則並檢視智能體與動作的出網記錄",
+        "tab.policy": "出網策略",
+        "tab.records": "出網記錄",
+        "deployment.title": "部署級策略（唯讀）",
+        "deployment.description": "由部署環境變數 SANDBOX_EGRESS_POLICY 控制。最終生效結果為部署級與域級中較嚴格的一項。",
+        "deployment.rulesTitle": "部署級規則",
+        "deployment.emptyRules": "未設定顯式部署級規則。",
+        "domain.title": "域級策略",
+        "domain.description": "對本域內所有智能體工作階段、動作與函式程式碼執行統一生效。",
+        "banner.disabledTitle": "部署級已停用全部沙箱出網",
+        "banner.disabledBody": "無論域級如何設定，所有智能體工作階段與動作的外部請求均會被拒絕。",
+        "banner.lockedTitle": "部署級策略已鎖定",
+        "banner.lockedBody": "域級規則仍可進一步收緊，但不可放寬部署級限制。",
+        "records.retention": "出網記錄滾動保留 {days} 天；不記錄請求標頭、query 參數與請求正文。",
+        "records.empty": "沒有符合篩選條件的沙箱出網記錄",
+        "filter.decision": "結果",
+        "filter.sourceKind": "來源",
+        "filter.method": "方法",
+        "filter.host": "網域關鍵字",
+        "filter.hostPlaceholder": "例如 api.example.com",
+        "filter.all": "全部",
+        "decision.allow": "已放行",
+        "decision.deny": "已拒絕",
+        "sourceKind.agent_session": "智能體工作階段",
+        "sourceKind.code_execution": "動作 / 程式碼",
+        "action.query": "查詢",
+        "action.refresh": "重新整理",
+        "action.detail": "詳細",
+        "col.domain": "網域",
+        "col.methods": "方法",
+        "col.action": "策略",
+        "col.note": "備註",
+        "col.time": "時間",
+        "col.sourceKind": "來源",
+        "col.method": "方法",
+        "col.target": "目標",
+        "col.path": "路徑",
+        "col.decision": "結果",
+        "col.reason": "決策依據",
+        "col.actor": "發起人",
+        "col.statusCode": "狀態碼",
+        "col.duration": "耗時",
+        "detail.title": "出網記錄詳細資訊"
+      },
+      "ja": {
+        "panel.name": "サンドボックス外部通信",
+        "panel.description": "ドメイン単位のサンドボックス外部通信ルールを設定し、通信記録を確認します",
+        "tab.policy": "外部通信ポリシー",
+        "tab.records": "外部通信記録",
+        "deployment.title": "デプロイポリシー（読み取り専用）",
+        "deployment.description": "環境変数 SANDBOX_EGRESS_POLICY で設定されます。デプロイとドメインのうち、より厳しい方が適用されます。",
+        "deployment.rulesTitle": "デプロイルール",
+        "deployment.emptyRules": "明示的なデプロイルールはありません。",
+        "domain.title": "ドメインポリシー",
+        "domain.description": "このドメイン内のすべてのエージェント会話およびアクション / 関数実行に適用されます。",
+        "banner.disabledTitle": "デプロイポリシーにより外部通信が無効です",
+        "banner.disabledBody": "ドメインルールにかかわらず、すべての外部リクエストが拒否されます。",
+        "banner.lockedTitle": "デプロイポリシーはロックされています",
+        "banner.lockedBody": "ドメインルールでさらに厳しくすることはできますが、デプロイ制限を緩和することはできません。",
+        "records.retention": "通信記録は {days} 日間保持されます。ヘッダー、クエリ、本文は記録されません。",
+        "records.empty": "条件に一致する外部通信記録はありません",
+        "filter.decision": "判定",
+        "filter.sourceKind": "送信元",
+        "filter.method": "メソッド",
+        "filter.host": "ドメイン検索",
+        "filter.hostPlaceholder": "例: api.example.com",
+        "filter.all": "すべて",
+        "decision.allow": "許可",
+        "decision.deny": "拒否",
+        "sourceKind.agent_session": "エージェント会話",
+        "sourceKind.code_execution": "アクション / コード",
+        "action.query": "検索",
+        "action.refresh": "更新",
+        "action.detail": "詳細",
+        "col.domain": "ドメイン",
+        "col.methods": "メソッド",
+        "col.action": "動作",
+        "col.note": "メモ",
+        "col.time": "時刻",
+        "col.sourceKind": "送信元",
+        "col.method": "メソッド",
+        "col.target": "接続先",
+        "col.path": "パス",
+        "col.decision": "判定",
+        "col.reason": "根拠",
+        "col.actor": "実行者",
+        "col.statusCode": "状態",
+        "col.duration": "所要時間",
+        "detail.title": "外部通信記録の詳細"
+      },
+      "de": {
+        "panel.name": "Sandbox-Ausgang",
+        "panel.description": "Domain-Regeln für ausgehenden Sandbox-Verkehr konfigurieren und Protokolle prüfen",
+        "tab.policy": "Ausgangsrichtlinie",
+        "tab.records": "Ausgangsprotokolle",
+        "deployment.title": "Bereitstellungsrichtlinie (schreibgeschützt)",
+        "deployment.description": "Über SANDBOX_EGRESS_POLICY konfiguriert. Es gilt stets das strengere Ergebnis aus Bereitstellungs- und Domain-Richtlinie.",
+        "deployment.rulesTitle": "Bereitstellungsregeln",
+        "deployment.emptyRules": "Keine expliziten Bereitstellungsregeln konfiguriert.",
+        "domain.title": "Domain-Richtlinie",
+        "domain.description": "Gilt einheitlich für Agent-Sitzungen sowie Aktions- und Funktionsausführungen dieser Domain.",
+        "banner.disabledTitle": "Sandbox-Ausgang ist durch die Bereitstellungsrichtlinie deaktiviert",
+        "banner.disabledBody": "Alle ausgehenden Anfragen aus Agent-Sitzungen und Aktionen werden unabhängig von Domain-Regeln blockiert.",
+        "banner.lockedTitle": "Bereitstellungsrichtlinie ist gesperrt",
+        "banner.lockedBody": "Domain-Regeln können weiter verschärfen, aber keine Bereitstellungsbeschränkungen lockern.",
+        "records.retention": "Protokolle werden {days} Tage aufbewahrt. Header, Query-Parameter und Body werden nie gespeichert.",
+        "records.empty": "Keine Sandbox-Ausgangsprotokolle entsprechen diesen Filtern",
+        "filter.decision": "Entscheidung",
+        "filter.sourceKind": "Quelle",
+        "filter.method": "Methode",
+        "filter.host": "Domain-Suchbegriff",
+        "filter.hostPlaceholder": "z. B. api.example.com",
+        "filter.all": "Alle",
+        "decision.allow": "Erlaubt",
+        "decision.deny": "Abgelehnt",
+        "sourceKind.agent_session": "Agent-Sitzung",
+        "sourceKind.code_execution": "Aktion / Code",
+        "action.query": "Abfragen",
+        "action.refresh": "Aktualisieren",
+        "action.detail": "Detail",
+        "col.domain": "Domain",
+        "col.methods": "Methoden",
+        "col.action": "Aktion",
+        "col.note": "Hinweis",
+        "col.time": "Zeit",
+        "col.sourceKind": "Quelle",
+        "col.method": "Methode",
+        "col.target": "Ziel",
+        "col.path": "Pfad",
+        "col.decision": "Entscheidung",
+        "col.reason": "Grund",
+        "col.actor": "Auslöser",
+        "col.statusCode": "Status",
+        "col.duration": "Dauer",
+        "detail.title": "Details zum Ausgangsprotokoll"
+      },
+      "fr": {
+        "panel.name": "Sortie sandbox",
+        "panel.description": "Configurer les règles de sortie réseau du bac à sable et consulter les journaux",
+        "tab.policy": "Politique de sortie",
+        "tab.records": "Journaux de sortie",
+        "deployment.title": "Politique de déploiement (lecture seule)",
+        "deployment.description": "Définie par SANDBOX_EGRESS_POLICY. La décision finale retient toujours la règle la plus stricte.",
+        "deployment.rulesTitle": "Règles de déploiement",
+        "deployment.emptyRules": "Aucune règle de déploiement explicite.",
+        "domain.title": "Politique de domaine",
+        "domain.description": "S'applique aux sessions d'agents ainsi qu'aux actions et fonctions de ce domaine.",
+        "banner.disabledTitle": "La sortie sandbox est désactivée par la politique de déploiement",
+        "banner.disabledBody": "Toutes les requêtes sortantes des sessions et actions sont bloquées quelles que soient les règles de domaine.",
+        "banner.lockedTitle": "La politique de déploiement est verrouillée",
+        "banner.lockedBody": "Les règles de domaine peuvent restreindre davantage mais pas assouplir les limites du déploiement.",
+        "records.retention": "Journaux conservés pendant {days} jours. Les en-têtes, paramètres de requête et corps ne sont jamais enregistrés.",
+        "records.empty": "Aucun journal de sortie ne correspond à ces filtres",
+        "filter.decision": "Décision",
+        "filter.sourceKind": "Source",
+        "filter.method": "Méthode",
+        "filter.host": "Domaine",
+        "filter.hostPlaceholder": "ex. api.example.com",
+        "filter.all": "Tous",
+        "decision.allow": "Autorisée",
+        "decision.deny": "Refusée",
+        "sourceKind.agent_session": "Session d'agent",
+        "sourceKind.code_execution": "Action / Code",
+        "action.query": "Rechercher",
+        "action.refresh": "Actualiser",
+        "action.detail": "Détail",
+        "col.domain": "Domaine",
+        "col.methods": "Méthodes",
+        "col.action": "Action",
+        "col.note": "Note",
+        "col.time": "Heure",
+        "col.sourceKind": "Source",
+        "col.method": "Méthode",
+        "col.target": "Cible",
+        "col.path": "Chemin",
+        "col.decision": "Décision",
+        "col.reason": "Motif",
+        "col.actor": "Initiateur",
+        "col.statusCode": "Statut",
+        "col.duration": "Durée",
+        "detail.title": "Détail du journal de sortie"
+      },
+      "it": {
+        "panel.name": "Uscita sandbox",
+        "panel.description": "Configura le regole di rete in uscita della sandbox e consulta i registri",
+        "tab.policy": "Politica di uscita",
+        "tab.records": "Registri di uscita",
+        "deployment.title": "Politica di distribuzione (sola lettura)",
+        "deployment.description": "Configurata tramite SANDBOX_EGRESS_POLICY. Prevale sempre il risultato più restrittivo.",
+        "deployment.rulesTitle": "Regole di distribuzione",
+        "deployment.emptyRules": "Nessuna regola di distribuzione esplicita.",
+        "domain.title": "Politica di dominio",
+        "domain.description": "Si applica a tutte le sessioni agente e alle esecuzioni di azioni/funzioni di questo dominio.",
+        "banner.disabledTitle": "L'uscita sandbox è disattivata dalla politica di distribuzione",
+        "banner.disabledBody": "Tutte le richieste in uscita sono bloccate indipendentemente dalle regole di dominio.",
+        "banner.lockedTitle": "La politica di distribuzione è bloccata",
+        "banner.lockedBody": "Le regole di dominio possono restringere ulteriormente ma non allentare i limiti di distribuzione.",
+        "records.retention": "I registri vengono conservati per {days} giorni. Intestazioni, query e corpi non vengono mai salvati.",
+        "records.empty": "Nessun registro di uscita corrisponde a questi filtri",
+        "filter.decision": "Decisione",
+        "filter.sourceKind": "Origine",
+        "filter.method": "Metodo",
+        "filter.host": "Dominio",
+        "filter.hostPlaceholder": "es. api.example.com",
+        "filter.all": "Tutti",
+        "decision.allow": "Consentita",
+        "decision.deny": "Rifiutata",
+        "sourceKind.agent_session": "Sessione agente",
+        "sourceKind.code_execution": "Azione / Codice",
+        "action.query": "Cerca",
+        "action.refresh": "Aggiorna",
+        "action.detail": "Dettaglio",
+        "col.domain": "Dominio",
+        "col.methods": "Metodi",
+        "col.action": "Azione",
+        "col.note": "Nota",
+        "col.time": "Ora",
+        "col.sourceKind": "Origine",
+        "col.method": "Metodo",
+        "col.target": "Destinazione",
+        "col.path": "Percorso",
+        "col.decision": "Decisione",
+        "col.reason": "Motivo",
+        "col.actor": "Iniziatore",
+        "col.statusCode": "Stato",
+        "col.duration": "Durata",
+        "detail.title": "Dettaglio registro di uscita"
+      },
+      "ar": {
+        "panel.name": "خروج البيئة المعزولة",
+        "panel.description": "إعداد قواعد الشبكة الصادرة للبيئة المعزولة وعرض سجلات الخروج",
+        "tab.policy": "سياسة الخروج",
+        "tab.records": "سجلات الخروج",
+        "deployment.title": "سياسة النشر (للقراءة فقط)",
+        "deployment.description": "تُضبط عبر المتغير SANDBOX_EGRESS_POLICY. تُطبَّق النتيجة الأكثر تشددًا بين سياسة النشر والنطاق.",
+        "deployment.rulesTitle": "قواعد النشر",
+        "deployment.emptyRules": "لا توجد قواعد نشر صريحة.",
+        "domain.title": "سياسة النطاق",
+        "domain.description": "تنطبق على جميع جلسات الوكلاء وتنفيذ الإجراءات والدوال في هذا النطاق.",
+        "banner.disabledTitle": "تم تعطيل خروج البيئة المعزولة من سياسة النشر",
+        "banner.disabledBody": "تُرفض جميع الطلبات الصادرة بغض النظر عن قواعد النطاق.",
+        "banner.lockedTitle": "سياسة النشر مقفلة",
+        "banner.lockedBody": "يمكن لقواعد النطاق التشديد أكثر فقط دون تخفيف قيود النشر.",
+        "records.retention": "تُحفظ السجلات لمدة {days} يومًا. لا يتم تسجيل الترويسات أو معاملات الاستعلام أو محتوى الطلب أبدًا.",
+        "records.empty": "لا توجد سجلات خروج تطابق عوامل التصفية",
+        "filter.decision": "القرار",
+        "filter.sourceKind": "المصدر",
+        "filter.method": "الطريقة",
+        "filter.host": "النطاق",
+        "filter.hostPlaceholder": "مثال: api.example.com",
+        "filter.all": "الكل",
+        "decision.allow": "مسموح",
+        "decision.deny": "مرفوض",
+        "sourceKind.agent_session": "جلسة وكيل",
+        "sourceKind.code_execution": "إجراء / شيفرة",
+        "action.query": "استعلام",
+        "action.refresh": "تحديث",
+        "action.detail": "تفاصيل",
+        "col.domain": "النطاق",
+        "col.methods": "الطرق",
+        "col.action": "الإجراء",
+        "col.note": "ملاحظة",
+        "col.time": "الوقت",
+        "col.sourceKind": "المصدر",
+        "col.method": "الطريقة",
+        "col.target": "الهدف",
+        "col.path": "المسار",
+        "col.decision": "القرار",
+        "col.reason": "السبب",
+        "col.actor": "المُبادر",
+        "col.statusCode": "الحالة",
+        "col.duration": "المدة",
+        "detail.title": "تفاصيل سجل الخروج"
+      }
+    }
+  }
+}

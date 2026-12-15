@@ -465,6 +465,8 @@ export default {
       "auditLog": "Journal d’audit",
       "generalSettings": "Paramètres généraux",
       "railDefaults": "Éléments par défaut de la barre latérale",
+      "sandboxEgressPolicy": "Politique de sortie sandbox",
+      "sandboxEgressRecord": "Journal de sortie sandbox",
       "dataAdapterConfig": "Configuration de l'adaptateur de données",
       "scheduledTask": "Déclencheur de tâches",
       "externalMcpService": "Service MCP externe",

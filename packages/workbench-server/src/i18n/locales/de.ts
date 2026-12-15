@@ -1,4 +1,7 @@
+import { sandboxEgressMessages } from "./sandbox-egress";
+
 export const de = {
+  ...sandboxEgressMessages.de,
   "dashboard.createDataForbidden": "Sie dürfen die für dieses Dashboard erforderlichen Datenobjekte nicht erstellen. Wenden Sie sich an Ihre Administration.",
   "dashboard.datasetSourceUnavailable": "Der Quelldatensatz dieses Diagramms ist nicht verfügbar oder konnte nicht verifiziert werden. Bitte den Agenten vor dem Hinzufügen zum Dashboard erneut abfragen lassen.",
   "panels.agentDefinition.actionName": "Action-Code-Generierung",
@@ -39,6 +42,8 @@ export const de = {
   "platformOntology.types.publishedMcpService": "Veröffentlichter MCP-Dienst",
   "platformOntology.types.auditLog": "Audit-Protokoll",
   "platformOntology.types.generalSettings": "Allgemeine Einstellungen",
+  "platformOntology.types.sandboxEgressPolicy": "Sandbox-Ausgangsrichtlinie",
+  "platformOntology.types.sandboxEgressRecord": "Sandbox-Ausgangsprotokoll",
   "platformOntology.types.dataAdapterConfig": "Datenadapter-Konfiguration",
   "platformOntology.types.scheduledTask": "Aufgabenauslöser",
   "platformOntology.types.modelOption": "Modell",

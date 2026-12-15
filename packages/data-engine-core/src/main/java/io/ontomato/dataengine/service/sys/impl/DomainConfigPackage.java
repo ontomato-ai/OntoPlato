@@ -45,7 +45,12 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
-public record DomainConfigPackage(String sourceDomain, boolean backup, List<Member> members, Map<DomainDataTable, List<Row>> tables) {
+public record DomainConfigPackage(
+        String sourceDomain,
+        boolean backup,
+        List<Member> members,
+        Map<DomainDataTable, List<Row>> tables,
+        JsonNode sandboxEgressPolicy) {
     static final String FORMAT = "ontomato-domain-config";
     static final int VERSION = 5;
     static final String RETAINED_TARGET = "retained_asset_target";
@@ -108,7 +113,14 @@ public record DomainConfigPackage(String sourceDomain, boolean backup, List<Memb
         var tables = parseTables(bundle.path("tables"), source, backup);
         requireTableSet(expectedTables, false);
         var members = parseMembers(bundle.path("users"));
-        return new DomainConfigPackage(source, backup, members, tables);
+        JsonNode egressNode = null;
+        if (bundle.has("sandboxEgressPolicy")) {
+            egressNode = bundle.get("sandboxEgressPolicy");
+            if (egressNode == null || !egressNode.isObject()) {
+                throw invalid("Invalid sandboxEgressPolicy");
+            }
+        }
+        return new DomainConfigPackage(source, backup, members, tables, egressNode);
     }
 
     private static void requireTableSet(JsonNode input, boolean allowMissingRailDefaults) {

@@ -231,6 +231,53 @@ export class RuntimeStore {
         CREATE INDEX IF NOT EXISTS artifact_references_session_idx ON ${this.table("artifact_references")}(host_id,domain_id,session_id);
         CREATE INDEX IF NOT EXISTS artifact_references_sha256_idx ON ${this.table("artifact_references")}(sha256);
       `);
+      await c.query(`
+        CREATE TABLE IF NOT EXISTS ${this.table("egress_policies")} (
+          domain_id text PRIMARY KEY,
+          policy jsonb NOT NULL,
+          updated_at timestamptz NOT NULL DEFAULT now()
+        );
+        CREATE TABLE IF NOT EXISTS ${this.table("egress_records")} (
+          id uuid PRIMARY KEY,
+          domain_id text NOT NULL,
+          created_at timestamptz NOT NULL DEFAULT now(),
+          source_kind text NOT NULL,
+          host_id text NOT NULL,
+          session_id uuid,
+          run_id uuid,
+          actor_user_id text,
+          caller_kind text,
+          caller_id text,
+          caller_name text,
+          method text NOT NULL,
+          scheme text NOT NULL,
+          host text NOT NULL,
+          port int NOT NULL,
+          path text NOT NULL,
+          decision text NOT NULL,
+          decision_source text NOT NULL,
+          matched_rule text,
+          approver_user_id text,
+          status_code int,
+          duration_ms int NOT NULL,
+          error_code text
+        );
+        CREATE INDEX IF NOT EXISTS egress_records_domain_created_idx ON ${this.table("egress_records")}(domain_id,created_at DESC,id DESC);
+        CREATE INDEX IF NOT EXISTS egress_records_created_idx ON ${this.table("egress_records")}(created_at);
+        CREATE INDEX IF NOT EXISTS egress_records_domain_host_idx ON ${this.table("egress_records")}(domain_id,lower(host));
+        CREATE TABLE IF NOT EXISTS ${this.table("egress_pending_questions")} (
+          question_id uuid PRIMARY KEY,
+          host_id text NOT NULL,
+          domain_id text NOT NULL,
+          session_id uuid NOT NULL,
+          method text NOT NULL,
+          host text NOT NULL,
+          path text NOT NULL,
+          language text NOT NULL,
+          created_at timestamptz NOT NULL DEFAULT now()
+        );
+        CREATE INDEX IF NOT EXISTS egress_pending_questions_domain_idx ON ${this.table("egress_pending_questions")}(domain_id);
+      `);
       if (!versions.some(row => row.version === 4)) await this.backfillAnswers(c);
     });
     this.lease = await this.pool.connect();

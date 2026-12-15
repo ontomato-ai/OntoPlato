@@ -1,0 +1,310 @@
+<style>
+  [v-cloak] { display: none; }
+  .eg-page {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    height: 100%;
+    background: var(--sdk-bg-color);
+    container: eg-page / inline-size;
+  }
+  .eg-tabs-bar {
+    flex: none;
+    padding: var(--spacing-xs) var(--page-gutter) 0;
+  }
+  .eg-tab-panel {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    overflow: auto;
+  }
+  .eg-policy-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-lg);
+    max-width: 960px;
+    width: 100%;
+    padding: var(--spacing-md) var(--page-gutter) var(--page-content-gap);
+    box-sizing: border-box;
+    min-width: 0;
+  }
+  .eg-records-panel {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .eg-records-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+    padding: var(--spacing-md) var(--page-gutter) var(--page-content-gap);
+    box-sizing: border-box;
+  }
+  .eg-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+    min-width: 0;
+  }
+  .eg-section-divider {
+    padding-top: var(--spacing-lg);
+    border-top: 1px solid var(--sdk-border-color, var(--ui-border));
+  }
+  .eg-section-head {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-xs);
+    min-width: 0;
+  }
+  .eg-section-title {
+    margin: 0;
+    font-size: var(--text-base, var(--text-sm));
+    font-weight: var(--font-semibold);
+    color: var(--sdk-text-color-primary);
+  }
+  .eg-section-hint {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--sdk-text-color-secondary);
+  }
+  .eg-form-wrap {
+    width: 100%;
+    min-width: 0;
+  }
+  .eg-form-wrap .sdk-owner-form,
+  .eg-form-wrap .sdk-owner-form-inner {
+    height: auto;
+  }
+  .eg-form-wrap .sdk-owner-form-body {
+    overflow: visible;
+  }
+  .eg-list-slot {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    width: 100%;
+  }
+  .eg-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--spacing-md);
+    min-width: 0;
+  }
+  .eg-filter {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-xs);
+    width: 160px;
+    max-width: 100%;
+    color: var(--sdk-text-color-regular, var(--sdk-text-color-primary));
+    font-size: var(--text-sm);
+  }
+  .eg-filter-wide {
+    width: 220px;
+  }
+  .eg-filter-control {
+    width: 100%;
+  }
+  .eg-toolbar-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+  }
+  .eg-retention-note {
+    font-size: var(--text-sm);
+    color: var(--sdk-text-color-secondary);
+  }
+  .eg-path-cell {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    min-width: 0;
+  }
+  .eg-path-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+  }
+  .eg-detail-link {
+    flex: none;
+    min-height: 24px;
+  }
+  .eg-dialog-body {
+    min-width: 0;
+  }
+  @container eg-page (max-width: 640px) {
+    .eg-toolbar {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .eg-filter,
+    .eg-filter-wide {
+      width: 100%;
+    }
+  }
+</style>
+
+<div id="app" v-cloak>
+  <section class="eg-page">
+    <page-header
+      :title="t('panel.name')"
+      :description="t('panel.description')"
+      :draft="activeTab === 'policy' ? policyDraft : null"
+    ></page-header>
+
+    <div class="eg-tabs-bar">
+      <sdk-tabs v-model="activeTab">
+        <sdk-tab-pane name="policy" :label="t('tab.policy')"></sdk-tab-pane>
+        <sdk-tab-pane name="records" :label="t('tab.records')"></sdk-tab-pane>
+      </sdk-tabs>
+    </div>
+
+    <div v-show="activeTab === 'policy'" class="eg-tab-panel" data-tab="policy">
+      <div class="eg-policy-body">
+        <sdk-alert
+          v-if="deploymentEnabled === false"
+          type="error"
+          :title="t('banner.disabledTitle')"
+          :description="t('banner.disabledBody')"
+          :closable="false"
+          show-icon
+        ></sdk-alert>
+        <sdk-alert
+          v-else-if="deploymentLocked === true"
+          type="warning"
+          :title="t('banner.lockedTitle')"
+          :description="t('banner.lockedBody')"
+          :closable="false"
+          show-icon
+        ></sdk-alert>
+
+        <section class="eg-section">
+          <div class="eg-section-head">
+            <h2 class="eg-section-title">{{ t('deployment.title') }}</h2>
+            <p class="eg-section-hint">{{ t('deployment.description') }}</p>
+          </div>
+          <projection slot="policySummary"></projection>
+          <div v-if="deploymentRuleCount > 0" class="eg-section">
+            <h3 class="eg-section-title">{{ t('deployment.rulesTitle') }}</h3>
+            <projection slot="deploymentRules"></projection>
+          </div>
+        </section>
+
+        <section class="eg-section eg-section-divider">
+          <div class="eg-section-head">
+            <h2 class="eg-section-title">{{ t('domain.title') }}</h2>
+            <p class="eg-section-hint">{{ t('domain.description') }}</p>
+          </div>
+          <div class="eg-form-wrap">
+            <projection slot="policyForm" @saved="onPolicySaved"></projection>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <div v-if="recordsMounted" v-show="activeTab === 'records'" class="eg-records-panel" data-tab="records">
+      <div class="eg-records-body">
+        <div v-if="retentionDays" class="eg-retention-note">
+          {{ t('records.retention', { days: retentionDays }) }}
+        </div>
+        <projection slot="recordList" class="eg-list-slot sdk-table-page-slot">
+          <template #filters>
+            <div class="eg-toolbar">
+              <label class="eg-filter">
+                <span>{{ t('filter.decision') }}</span>
+                <sdk-select
+                  v-model="draftDecision"
+                  clearable
+                  class="eg-filter-control"
+                  :placeholder="t('filter.all')"
+                  :aria-label="t('filter.decision')"
+                >
+                  <sdk-option value="allow" :label="t('decision.allow')"></sdk-option>
+                  <sdk-option value="deny" :label="t('decision.deny')"></sdk-option>
+                </sdk-select>
+              </label>
+              <label class="eg-filter">
+                <span>{{ t('filter.sourceKind') }}</span>
+                <sdk-select
+                  v-model="draftSourceKind"
+                  clearable
+                  class="eg-filter-control"
+                  :placeholder="t('filter.all')"
+                  :aria-label="t('filter.sourceKind')"
+                >
+                  <sdk-option value="agent_session" :label="t('sourceKind.agent_session')"></sdk-option>
+                  <sdk-option value="code_execution" :label="t('sourceKind.code_execution')"></sdk-option>
+                </sdk-select>
+              </label>
+              <label class="eg-filter">
+                <span>{{ t('filter.method') }}</span>
+                <sdk-select
+                  v-model="draftMethod"
+                  clearable
+                  class="eg-filter-control"
+                  :placeholder="t('filter.all')"
+                  :aria-label="t('filter.method')"
+                >
+                  <sdk-option v-for="m in methods" :key="m" :value="m" :label="m"></sdk-option>
+                </sdk-select>
+              </label>
+              <label class="eg-filter eg-filter-wide">
+                <span>{{ t('filter.host') }}</span>
+                <sdk-input
+                  v-model="draftKeyword"
+                  clearable
+                  class="eg-filter-control"
+                  :placeholder="t('filter.hostPlaceholder')"
+                  :aria-label="t('filter.host')"
+                  @keyup.enter="applyFilters"
+                ></sdk-input>
+              </label>
+              <div class="eg-toolbar-actions">
+                <sdk-button type="primary" @click="applyFilters">{{ t('action.query') }}</sdk-button>
+                <sdk-button @click="refreshRecords">{{ t('action.refresh') }}</sdk-button>
+              </div>
+            </div>
+          </template>
+
+          <template #cell-path="{ displayText, ref: rowRef }">
+            <div class="eg-path-cell">
+              <span class="eg-path-text" :title="displayText">{{ displayText || '/' }}</span>
+              <sdk-button
+                link
+                type="primary"
+                class="eg-detail-link"
+                aria-haspopup="dialog"
+                @click.stop="openDetail(rowRef)"
+              >
+                {{ t('action.detail') }}
+              </sdk-button>
+            </div>
+          </template>
+        </projection>
+      </div>
+    </div>
+
+    <sdk-dialog
+      v-model="detailOpen"
+      :title="t('detail.title')"
+      width="min(700px, calc(100% - 2rem))"
+      append-to-body
+      destroy-on-close
+    >
+      <div class="eg-dialog-body">
+        <projection v-if="detailOpen" slot="recordDetail"></projection>
+      </div>
+    </sdk-dialog>
+  </section>
+</div>

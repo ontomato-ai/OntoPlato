@@ -1,4 +1,7 @@
+import { sandboxEgressMessages } from "./sandbox-egress";
+
 export const ar = {
+  ...sandboxEgressMessages.ar,
   "dashboard.createDataForbidden": "ليس لديك إذن لإنشاء كائنات البيانات المطلوبة للوحة المعلومات هذه. تواصل مع المسؤول.",
   "dashboard.datasetSourceUnavailable": "مجموعة البيانات الأصلية لهذا المخطط غير متاحة أو يتعذر التحقق منها. اطلب من الوكيل جلب البيانات مجددًا قبل إضافتها إلى لوحة المعلومات.",
   "panels.agentDefinition.actionName": "توليد شيفرة Action",
@@ -39,6 +42,8 @@ export const ar = {
   "platformOntology.types.publishedMcpService": "خدمة MCP منشورة",
   "platformOntology.types.auditLog": "سجل التدقيق",
   "platformOntology.types.generalSettings": "الإعدادات العامة",
+  "platformOntology.types.sandboxEgressPolicy": "سياسة خروج البيئة المعزولة",
+  "platformOntology.types.sandboxEgressRecord": "سجل خروج البيئة المعزولة",
   "platformOntology.types.dataAdapterConfig": "إعدادات محول البيانات",
   "platformOntology.types.scheduledTask": "مشغّل المهام",
   "platformOntology.types.modelOption": "نموذج",

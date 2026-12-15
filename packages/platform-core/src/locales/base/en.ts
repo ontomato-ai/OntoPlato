@@ -1439,6 +1439,8 @@ export default {
       "auditLog": "Audit log",
       "generalSettings": "General settings",
       "railDefaults": "Rail defaults",
+      "sandboxEgressPolicy": "Sandbox egress policy",
+      "sandboxEgressRecord": "Sandbox egress record",
       "dataAdapterConfig": "Data adapter configuration",
       "scheduledTask": "Task trigger",
       "externalMcpService": "External MCP service",

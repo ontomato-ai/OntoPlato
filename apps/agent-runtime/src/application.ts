@@ -9,6 +9,7 @@ import {
   AgentRuntime,
   RuntimeStore,
   createRuntimeHttp,
+  parseDeploymentEgressPolicy,
 } from "@ontomato/agent-runtime";
 import { ModelGatewayProcess } from "@ontomato/agent-runtime/gateway-process";
 import { ModelGatewayClient } from "@ontomato/agent-runtime/gateway-client";
@@ -38,6 +39,7 @@ const hostSchema = z
   .min(1);
 export async function startAgentRuntime(sandboxFactory: (store: RuntimeStore, root: string) => SessionEngineSandboxFactory) {
   const hosts = hostSchema.parse(jsonSetting("AGENT_RUNTIME_HOSTS"));
+  const egressPolicy = parseDeploymentEgressPolicy(process.env.SANDBOX_EGRESS_POLICY);
   const store = new RuntimeStore(
     databaseUrl(process.env),
     process.env.AGENT_RUNTIME_SCHEMA || "agent_runtime",
@@ -60,6 +62,7 @@ export async function startAgentRuntime(sandboxFactory: (store: RuntimeStore, ro
     root,
     engineRegistry: installedHarnesses,
     openEngineSandbox: sandboxFactory(store, root),
+    egressPolicy,
     modelRuntimeToken: process.env.ONTOMATO_MODEL_RUNTIME_TOKEN,
     modelSeed: { baseUrl: process.env.LLM_BASE_URL, apiKey: process.env.LLM_API_KEY, modelName: process.env.LLM_MODEL },
     agentProviders: z.array(z.object({ id: z.string().min(1), hostId: z.string().min(1), url: z.string().url(), token: z.string().min(1) }).strict()).parse(jsonSetting("AGENT_CHANNEL_PROVIDERS")),

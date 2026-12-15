@@ -369,6 +369,9 @@ export const panelReadParameterSchemas = {
   size: positiveInteger,
   auditLogBusiness: z.enum(["BKNOWLEDGE", "BTERM", "BEXAMPLE", "SCHEMA", "ANALYSIS"]),
   auditLogOperation: z.enum(["ADD", "UPD", "DEL"]),
+  egressDecision: z.enum(["all", "allow", "deny"]),
+  egressSourceKind: z.enum(["all", "agent_session", "code_execution"]),
+  egressMethod: z.enum(["all", "GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"]),
   knowledgeCountField: z.literal("status"),
   knowledgeStatus: z.enum(["all", "pending", "approved"]),
   feedbackCountField: z.enum(["sourceType", "rating"]),
@@ -417,6 +420,9 @@ export function panelReadInputMatches(parameter: PanelReadParameterId, input: Re
     case "scheduledRunId":
     case "auditLogBusiness":
     case "auditLogOperation":
+    case "egressDecision":
+    case "egressSourceKind":
+    case "egressMethod":
     case "knowledgeCountField":
     case "knowledgeStatus":
     case "feedbackCountField":

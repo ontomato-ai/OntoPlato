@@ -11,9 +11,9 @@ export function sessionSandboxDirectory(root: string, scope: Scope, sessionId: s
 }
 
 export function createSessionEngineSandboxFactory(store: RuntimeStore, root: string): SessionEngineSandboxFactory {
-  return async ({ scope, sessionId, sessionDirectory, workspaceId, skills, gatewayUrl, callback, limits }) => {
+  return async ({ scope, sessionId, sessionDirectory, workspaceId, skills, gatewayUrl, callback, limits, egress }) => {
     assertWorkerPolicy({ development: false });
-    const uid = await store.transaction(async client => {
+    const uid = await store.transaction(async (client) => {
       const { rows: [row] } = await client.query(
         `SELECT s.worker_uid, w.worker_uid AS project_uid
          FROM ${store.table("sessions")} s
@@ -23,7 +23,7 @@ export function createSessionEngineSandboxFactory(store: RuntimeStore, root: str
         [scope.hostId, scope.domainId, sessionId],
       );
       // A project keeps its existing owner across the sessions that mount its tree.
-      const assigned = Number(row.project_uid ?? row.worker_uid) || await allocateUid(path.join(root, "worker-next-uid"));
+      const assigned = Number(row.project_uid ?? row.worker_uid) || (await allocateUid(path.join(root, "worker-next-uid")));
       if (Number(row.worker_uid) !== assigned)
         await client.query(
           `UPDATE ${store.table("sessions")} SET worker_uid=$4 WHERE host_id=$1 AND domain_id=$2 AND id=$3`,
@@ -33,9 +33,16 @@ export function createSessionEngineSandboxFactory(store: RuntimeStore, root: str
     });
     const gateway = new URL(gatewayUrl);
     const sandbox = await openSessionSandbox({
-      uid, sessionDirectory, skills,
+      uid,
+      sessionDirectory,
+      skills,
+      caBundlePath: egress?.caBundlePath,
       projectTree: workspaceId ? path.join(workspaceDirectory(root, scope, workspaceId), "tree") : undefined,
-      endpoints: { gateway: { host: gateway.hostname, port: Number(gateway.port) }, callback },
+      endpoints: {
+        gateway: { host: gateway.hostname, port: Number(gateway.port) },
+        callback,
+        egress: egress?.bindUnixSocket,
+      },
       fileBytes: limits.fileBytes,
     });
     try {
@@ -49,5 +56,11 @@ export function createSessionEngineSandboxFactory(store: RuntimeStore, root: str
   };
 }
 
-export { destroySessionSandbox, openSessionSandbox } from "./sandbox/launch";
-export type { OpenSessionSandbox, SessionSandboxOptions } from "./sandbox/launch";
+export { destroySessionSandbox, openCodeSandbox, openSessionSandbox } from "./sandbox/launch";
+export type {
+  CodeSandboxOptions,
+  CodeSandboxProcess,
+  OpenCodeSandbox,
+  OpenSessionSandbox,
+  SessionSandboxOptions,
+} from "./sandbox/launch";

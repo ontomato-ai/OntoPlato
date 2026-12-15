@@ -25,6 +25,8 @@ import io.ontomato.dataengine.service.BuiltinProductIds;
 import io.ontomato.dataengine.service.FunctionService;
 import io.ontomato.dataengine.service.MetricViewService;
 import io.ontomato.dataengine.service.OwnerRefusal;
+import io.ontomato.dataengine.service.agent.AgentHttpException;
+import io.ontomato.dataengine.service.agent.AgentRuntimeClient;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import io.ontomato.dataengine.service.scheduling.OntologyScheduleReferences;
@@ -296,15 +298,17 @@ public class DomainConfigImportService {
     private final PostPermissionSvc permissions;
     private final GovernedProductStorageService products;
     private final EpistemeStartupReconciler episteme;
+    private final AgentRuntimeClient runtime;
     @Autowired
     private RailDefaults railDefaults;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public DomainConfigImportService(JdbcTemplate jdbc, TransactionTemplate transactions, ObjectMapper json, UserSvc users,
             FunctionService functions, MetricViewService metrics, VectorRebuildService vectors,
             OntologyScheduleReferences schedules, AuthorizationPolicyGovernanceController registrations,
             AuthorizationPolicies policies, AdminService admin, ActionService actions, KnowledgeService knowledge,
             OrganizationSvc organizations, PostSvc posts, RoleSvc roles, PostPermissionSvc permissions,
-            GovernedProductStorageService products, EpistemeStartupReconciler episteme) {
+            GovernedProductStorageService products, EpistemeStartupReconciler episteme, AgentRuntimeClient runtime) {
         this.jdbc = jdbc;
         this.transactions = transactions;
         this.json = json;
@@ -324,6 +328,7 @@ public class DomainConfigImportService {
         this.permissions = permissions;
         this.products = products;
         this.episteme = episteme;
+        this.runtime = runtime;
     }
 
     public record ImportRequest(String targetDomainId, JsonNode bundle, JsonNode expectedTables) {}
@@ -371,6 +376,17 @@ public class DomainConfigImportService {
         if (release && hasVectorRows(result.path("tables"))
                 && vectors.status(domain).getState() != VectorRebuildStatus.State.READY)
             throw invalid("Source vectors are not ready; finish the vector rebuild before exporting a release");
+        if (runtime != null && result instanceof ObjectNode root) {
+            try {
+                JSONObject snapshot = runtime.json(domain, "domain-config-export", "/v1/egress/policy", "GET", null, null);
+                JSONObject domainPolicy = snapshot.getJSONObject("domain");
+                if (domainPolicy != null) {
+                    root.set("sandboxEgressPolicy", json.readTree(domainPolicy.toJSONString()));
+                }
+            } catch (Exception error) {
+                throw new ServiceException("Failed to export domain sandbox egress policy", error);
+            }
+        }
         if (release) {
             for (var row : result.path("tables").path(DOMAIN_RAIL_DEFAULT.key())) {
                 var refs = RailDefaults.parseItems(row.path("items"));
@@ -490,6 +506,24 @@ public class DomainConfigImportService {
         }
         if (hasVectorRows(request.bundle().path("tables")) && request.bundle().get("embedding") == null)
             throw invalid("Source and target Embedding URL, model and dimensions differ. Align them before importing.");
+        if (bundle.sandboxEgressPolicy() != null && runtime != null) {
+            try {
+                runtime.json(
+                        domain,
+                        "domain-config-validate",
+                        "/v1/egress/policy/validate",
+                        "POST",
+                        JSON.parseObject(bundle.sandboxEgressPolicy().toString()),
+                        null);
+            } catch (AgentHttpException error) {
+                if (error.status() == 400) {
+                    throw invalid("sandboxEgressPolicy: " + error.getMessage());
+                }
+                throw new ServiceException("Failed to validate sandbox egress policy", error);
+            } catch (Exception error) {
+                throw new ServiceException("Failed to validate sandbox egress policy", error);
+            }
+        }
         return new Prepared(bundle, grants);
     }
 
@@ -630,12 +664,41 @@ public class DomainConfigImportService {
 
     public ImportResult replace(ImportRequest request, User actor, Locale locale) {
         var prepared = validate(request, actor, locale);
-        ImportResult result = transactions.execute(status -> apply(prepared, request, actor, locale, false));
+        String domain = actor.getDomainId();
+        com.alibaba.fastjson2.JSONObject previousEgress = null;
+        if (prepared.bundle().sandboxEgressPolicy() != null && runtime != null) {
+            try {
+                com.alibaba.fastjson2.JSONObject current = runtime.json(
+                        domain, "domain-config-import", "/v1/egress/policy", "GET", null, null);
+                previousEgress = current == null ? null : current.getJSONObject("domain");
+            } catch (Exception error) {
+                throw new ServiceException("Failed to read current domain sandbox egress policy before restore", error);
+            }
+        }
+        boolean[] egressWritten = {false};
+        ImportResult result;
+        try {
+            result = transactions.execute(status -> apply(prepared, request, actor, locale, false, egressWritten));
+        } catch (RuntimeException error) {
+            if (egressWritten[0] && previousEgress != null && runtime != null) {
+                try {
+                    runtime.json(domain, "domain-config-import-rollback", "/v1/egress/policy", "PUT", previousEgress, null);
+                } catch (Exception ignored) {
+                    // Best-effort compensation when database commit fails after runtime policy write.
+                }
+            }
+            throw error;
+        }
         SaTokenSession.invalidateAuthorizationCache();
         return result;
     }
 
     private ImportResult apply(Prepared prepared, ImportRequest request, User actor, Locale locale, boolean dryRun) {
+        return apply(prepared, request, actor, locale, dryRun, null);
+    }
+
+    private ImportResult apply(
+            Prepared prepared, ImportRequest request, User actor, Locale locale, boolean dryRun, boolean[] egressWritten) {
         var bundle = prepared.bundle();
         String domain = actor.getDomainId();
         if (!dryRun && episteme != null) {
@@ -690,6 +753,20 @@ public class DomainConfigImportService {
         Map<String, List<IdMapping>> report = new LinkedHashMap<>();
         ids.forEach((table, pairs) -> report.put(table.key(), pairs.entrySet().stream()
                 .map(entry -> new IdMapping(entry.getKey(), entry.getValue())).toList()));
+        if (bundle.sandboxEgressPolicy() != null && runtime != null) {
+            try {
+                runtime.json(
+                        domain,
+                        "domain-config-import",
+                        "/v1/egress/policy",
+                        "PUT",
+                        JSON.parseObject(bundle.sandboxEgressPolicy().toString()),
+                        null);
+                if (egressWritten != null) egressWritten[0] = true;
+            } catch (Exception error) {
+                throw new ServiceException("Failed to restore domain sandbox egress policy", error);
+            }
+        }
         return new ImportResult(counts, report, impact, skippedRailDefaults);
     }
 

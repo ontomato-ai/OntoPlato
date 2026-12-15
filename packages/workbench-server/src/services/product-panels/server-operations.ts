@@ -19,6 +19,7 @@ import type { AssistantOwner } from "../assistant/store";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import type { OntologyElementRef } from "@ontomato/contracts/product-panels";
 import { externalMcpOperations } from "../mcp/external-mcp-panel";
+import { sandboxEgressOperations } from "../admin/sandbox-egress-panel";
 import { feedbackExportOperations } from "../admin/feedback-export-operation";
 import { agentDefinitionOperations } from "../assistant/definition-operation-owner";
 import { objectDetailOperations } from "./object-detail-operation-owner";
@@ -276,6 +277,7 @@ const registrations: readonly PanelServerOperation[] = [
   ...diagnosisOperations,
   ...caseSetOperations,
   ...externalMcpOperations,
+  ...sandboxEgressOperations,
   ...skillOperations,
 ];
 const jsonSchema = (schema: z.ZodTypeAny) => cachedZodToJsonSchema(schema, { effectStrategy: "input" });

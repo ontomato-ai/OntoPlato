@@ -62,12 +62,25 @@ import { modelKeySealKey } from "@ontomato/contracts/model-key-seal";
 import { stageSessionFile } from "./session-file";
 import { assertUserAttachments, attachmentModelMessage, readUserAttachment, writeUserAttachment } from "./user-attachments";
 import type { UserAttachment } from "@ontomato/contracts/user-attachments";
+import {
+  DEFAULT_DEPLOYMENT_EGRESS_POLICY,
+  type DeploymentEgressPolicy,
+} from "@ontomato/contracts/sandbox-egress";
+import {
+  EgressApprovalCoordinator,
+  EgressCertificateAuthority,
+  RuntimeEgressStore,
+  SandboxEgressProxy,
+  type EgressRequestContext,
+  type SandboxEgressProxyOptions,
+} from "./egress";
 
 type Subscriber = (frame: RuntimeStreamFrame) => void;
 type SessionRunSubscriber = (frame: RuntimeSessionRunFrame) => void;
 interface Active {
   scope: Scope;
   run: RuntimeRun;
+  initiatorUserId: string | null;
   controller: AbortController;
   done: Promise<void>;
   frames: RuntimeEventEnvelope[];
@@ -138,6 +151,8 @@ export interface RuntimeOptions {
   agentProviders?: AgentProvider[];
   engineRegistry: HarnessRegistry;
   openEngineSandbox: SessionEngineSandboxFactory;
+  egressPolicy?: DeploymentEgressPolicy;
+  egressProxyOptions?: SandboxEgressProxyOptions;
 }
 
 function key(scope: Scope, id: string) {
@@ -156,6 +171,11 @@ export class AgentRuntime {
   readonly mcp: RuntimeMcpServices;
   readonly models: RuntimeModelSettings;
   readonly gateway: ModelGatewayClient;
+  readonly egressCa: EgressCertificateAuthority;
+  readonly egress: RuntimeEgressStore;
+  readonly egressApprovals: EgressApprovalCoordinator;
+  readonly egressProxy: SandboxEgressProxy;
+  private readonly egressCaBundlePath: string;
   private readonly sessionEngines: SessionEngines;
   private active = new Map<string, Active>();
   private locks = new Map<string, Promise<unknown>>();
@@ -170,10 +190,32 @@ export class AgentRuntime {
     this.mcp = new RuntimeMcpServices(this.store);
     this.models = new RuntimeModelSettings(this.store, options.modelRuntimeToken, options.modelSeed);
     this.gateway = options.gateway;
+    const deploymentEgress = options.egressPolicy ?? DEFAULT_DEPLOYMENT_EGRESS_POLICY;
+    this.egressCa = new EgressCertificateAuthority();
+    this.egressCaBundlePath = path.join(options.root, "egress-ca-bundle.pem");
+    this.egress = new RuntimeEgressStore(this.store, deploymentEgress);
+    this.egressApprovals = new EgressApprovalCoordinator(
+      this.egress,
+      this.channel.egressApprovalBridge(),
+      deploymentEgress.approvalTimeoutSeconds,
+    );
+    this.egressProxy = new SandboxEgressProxy(
+      this.egressCa,
+      this.egress,
+      this.egressApprovals,
+      options.egressProxyOptions,
+    );
     this.sessionEngines = new SessionEngines(
       this.store, options.root, this.gateway, options.engineRegistry,
       options.openEngineSandbox, this.locked.bind(this), this,
       error => runtimeLogger.error("Session engine release failed", runtimeDiagnostic(error)),
+      (scope, sessionId) => ({
+        caBundlePath: this.egressCaBundlePath,
+        bindUnixSocket: (socketPath, uid) =>
+          this.egressProxy.bindUnixSocket(socketPath, uid, () => this.resolveSessionEgressContext(scope, sessionId)),
+        bindLoopback: () =>
+          this.egressProxy.bindLoopback(() => this.resolveSessionEgressContext(scope, sessionId)),
+      }),
     );
     this.worker = {
       ...(options.worker ?? {
@@ -194,6 +236,7 @@ export class AgentRuntime {
       path.join(options.root, "executions"),
       this.worker,
       this.files,
+      { proxy: this.egressProxy, caBundlePath: () => this.egressCaBundlePath },
     );
   }
   async locked<T>(
@@ -238,7 +281,63 @@ export class AgentRuntime {
     await this.workspaces.releaseStaleIndexLocks();
     await mkdir(this.options.root, { recursive: true, mode: 0o711 });
     await chmod(this.options.root, 0o711);
+    await this.egressCa.writeCaBundle(this.egressCaBundlePath);
+    await this.egressApprovals.recoverOrphanedQuestions();
+    this.egress.startRetention();
     await this.code.initialize();
+  }
+  private resolveSessionEgressContext(scope: Scope, sessionId: string): EgressRequestContext {
+    const runId = this.sessionEngines.activeRunId(scope, sessionId);
+    const active = runId ? this.active.get(key(scope, runId)) : undefined;
+    if (!active || active.sealed) {
+      return {
+        domainId: scope.domainId,
+        hostId: scope.hostId,
+        sourceKind: "agent_session",
+        sessionId,
+        runId: runId ?? null,
+        actorUserId: null,
+        callerKind: "agent",
+        callerId: null,
+        callerName: null,
+        language: "en",
+      };
+    }
+    const run = active.run;
+    const recipient = run.channel?.userRecipient ?? null;
+    const recipientScope = recipient ? this.channel.scope(recipient.session, scope.domainId) : null;
+    const rootActive =
+      run.channel && recipientScope
+        ? this.active.get(key(recipientScope, run.channel.root.runId))
+        : undefined;
+    const verifiedInitiatorUserId =
+      rootActive?.initiatorUserId ?? active.initiatorUserId ?? run.executionUserId ?? null;
+    const interactive =
+      recipient && run.channel && recipientScope && verifiedInitiatorUserId
+        ? {
+            sourceScope: scope,
+            sourceSession: { providerId: run.channel.agent.providerId, sessionId },
+            sourceRunId: run.id,
+            rootRunId: run.channel.root.runId,
+            recipient,
+            recipientScope,
+            initiatorUserId: verifiedInitiatorUserId,
+          }
+        : undefined;
+    return {
+      domainId: scope.domainId,
+      hostId: scope.hostId,
+      sourceKind: "agent_session",
+      sessionId,
+      runId: run.id,
+      actorUserId: verifiedInitiatorUserId,
+      callerKind: "agent",
+      callerId: run.channel?.agent.agentId ?? null,
+      callerName: null,
+      language: run.language,
+      signal: active.controller.signal,
+      interactive,
+    };
   }
   assertDomainNotDeleting(domainId: string) {
     if (this.deletingDomains?.has(domainId)) {
@@ -334,6 +433,7 @@ export class AgentRuntime {
       const active: Active = {
         scope,
         run,
+        initiatorUserId: logContext.userId,
         controller: new AbortController(),
         done: Promise.resolve(),
         frames: [],
@@ -1012,6 +1112,7 @@ export class AgentRuntime {
           )
         ).rows;
         await this.sessionEngines.remove(scope, id);
+        this.egressApprovals.clearSession(scope, id);
         await this.pruneUnreferencedArtifacts(hashes.map((h) => h.sha256));
       }),
     );
@@ -1036,6 +1137,7 @@ export class AgentRuntime {
     await Promise.allSettled(activeRuns.map((active) => active.done));
     await this.code.cancelDomain(domainId);
     await this.sessionEngines.releaseDomain(domainId);
+    this.egressApprovals.clearDomain(domainId);
     this.channel.releaseDomain(domainId);
 
     const workspaceRows = (
@@ -1359,6 +1461,8 @@ export class AgentRuntime {
     return { run: (await this.store.run(scope, id)).run };
   }
   async close() {
+    this.egress.close();
+    this.egressApprovals.close();
     for (const active of this.active.values()) active.controller.abort();
     await Promise.allSettled([...this.active.values()].map((a) => a.done));
     await this.sessionEngines.close();

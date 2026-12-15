@@ -17,7 +17,7 @@ class DomainConfigProductTargetsTest {
         var registrations = mock(AuthorizationPolicyGovernanceController.class);
         var products = mock(GovernedProductStorageService.class);
         var imports = new DomainConfigImportService(null, null, null, null, null, null, null, null,
-                registrations, null, null, null, null, null, null, null, null, products, null);
+                registrations, null, null, null, null, null, null, null, null, products, null, null);
         var row = new DomainConfigPackage.Row(DomainDataTable.OBJECT_POLICY_GRANT, 1, Map.of(), Map.of());
         var grants = Map.of(new RegistrationTarget(Kind.PANEL, "builtin-product-example"), row,
                 new RegistrationTarget(Kind.COMPONENT, "domain-component"), row,
@@ -45,7 +45,7 @@ class DomainConfigProductTargetsTest {
         var registrations = mock(AuthorizationPolicyGovernanceController.class);
         var products = mock(GovernedProductStorageService.class);
         var imports = new DomainConfigImportService(null, null, null, null, null, null, null, null,
-                registrations, null, null, null, null, null, null, null, null, products, null);
+                registrations, null, null, null, null, null, null, null, null, products, null, null);
         var target = new RegistrationTarget(Kind.AGENT,
                 io.ontomato.dataengine.service.agent.OntologyAgentStore.RETRIEVER);
         when(products.registered("target", ProductStorageTypes.Kind.AGENT,

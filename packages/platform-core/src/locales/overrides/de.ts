@@ -465,6 +465,8 @@ export default {
       "auditLog": "Audit-Protokoll",
       "generalSettings": "Allgemeine Einstellungen",
       "railDefaults": "Standardinhalte der Seitenleiste",
+      "sandboxEgressPolicy": "Sandbox-Ausgangsrichtlinie",
+      "sandboxEgressRecord": "Sandbox-Ausgangsprotokoll",
       "dataAdapterConfig": "Datenadapter-Konfiguration",
       "scheduledTask": "Aufgabenauslöser",
       "externalMcpService": "Externer MCP-Dienst",

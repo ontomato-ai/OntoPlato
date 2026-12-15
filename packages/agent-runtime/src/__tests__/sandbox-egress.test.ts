@@ -1,0 +1,811 @@
+import { describe, expect, it, afterEach } from "vitest";
+import http from "node:http";
+import https from "node:https";
+import tls from "node:tls";
+import type { AddressInfo } from "node:net";
+import { randomUUID } from "node:crypto";
+import {
+  DEFAULT_DEPLOYMENT_EGRESS_POLICY,
+  DEFAULT_DOMAIN_EGRESS_POLICY,
+  type DeploymentEgressPolicy,
+  type DomainEgressPolicy,
+  type EgressRecord,
+} from "@ontomato/contracts/sandbox-egress";
+import {
+  EgressApprovalCoordinator,
+  EgressCertificateAuthority,
+  SandboxEgressProxy,
+  classifyIpAddress,
+  validateAndResolveEgressTarget,
+  type EgressApprovalChannelBridge,
+  type EgressRequestContext,
+  type NewEgressRecord,
+  type RuntimeEgressStore,
+} from "../egress";
+import { RuntimeError } from "../errors";
+
+function createFakeStore(
+  deployment: DeploymentEgressPolicy = DEFAULT_DEPLOYMENT_EGRESS_POLICY,
+  initialDomain: DomainEgressPolicy = DEFAULT_DOMAIN_EGRESS_POLICY,
+) {
+  let domainPolicy = initialDomain;
+  const records: EgressRecord[] = [];
+  const pendingQuestions = new Map<
+    string,
+    { questionId: string; hostId: string; domainId: string; sessionId: string; method: string; host: string; path: string; language: string }
+  >();
+
+  const store = {
+    deployment,
+    async getDomainPolicy() {
+      return domainPolicy;
+    },
+    setDomainPolicy(next: DomainEgressPolicy) {
+      domainPolicy = next;
+    },
+    async record(entry: NewEgressRecord): Promise<EgressRecord> {
+      const rec: EgressRecord = {
+        id: randomUUID(),
+        createdAt: new Date().toISOString(),
+        ...entry,
+      };
+      records.push(rec);
+      return rec;
+    },
+    async registerPendingQuestion(entry: {
+      questionId: string;
+      hostId: string;
+      domainId: string;
+      sessionId: string;
+      method: string;
+      host: string;
+      path: string;
+      language: string;
+    }) {
+      pendingQuestions.set(entry.questionId, entry);
+    },
+    async clearPendingQuestion(questionId: string) {
+      pendingQuestions.delete(questionId);
+    },
+    async listOrphanedPendingQuestions() {
+      return [...pendingQuestions.values()];
+    },
+  };
+  return {
+    store: store as unknown as RuntimeEgressStore & { setDomainPolicy(next: DomainEgressPolicy): void },
+    records,
+    pendingQuestions,
+  };
+}
+
+function createFakeBridge() {
+  const publishedQuestions: Array<{
+    questionId: string;
+    recipientSessionId: string;
+    message: string;
+    defaultAssumption: string;
+    options: Array<{ label: string; isDefault?: boolean }>;
+  }> = [];
+  const notices: Array<{ noticeId: string; questionId: string; content: string }> = [];
+  const waiters: Array<() => void> = [];
+
+  const bridge: EgressApprovalChannelBridge = {
+    async publishQuestion(params) {
+      publishedQuestions.push({
+        questionId: params.questionId,
+        recipientSessionId: params.recipientSessionId,
+        message: params.message,
+        defaultAssumption: params.defaultAssumption,
+        options: params.options,
+      });
+      while (waiters.length) waiters.shift()!();
+    },
+    async publishSettlementNotice(params) {
+      notices.push({ noticeId: params.noticeId, questionId: params.questionId, content: params.content });
+      return {
+        notice: {
+          id: params.noticeId,
+          runId: null,
+          messageSeq: notices.length,
+          contextSeq: null,
+          message: {
+            role: "notification",
+            kind: "session-notice",
+            source: { kind: "external" },
+            replyTo: params.questionId,
+            content: params.content,
+            timestamp: Date.now(),
+          },
+        },
+        pendingQuestions: [],
+      };
+    },
+    async findSettlementNotice(_scope, noticeId, questionId) {
+      const found = notices.find((n) => n.noticeId === noticeId && n.questionId === questionId);
+      if (!found) return null;
+      return {
+        notice: {
+          id: found.noticeId,
+          runId: null,
+          messageSeq: 1,
+          contextSeq: null,
+          message: {
+            role: "notification",
+            kind: "session-notice",
+            source: { kind: "external" },
+            replyTo: found.questionId,
+            content: found.content,
+            timestamp: Date.now(),
+          },
+        },
+        pendingQuestions: [],
+        originRunId: "00000000-0000-4000-8000-000000000001",
+      };
+    },
+  };
+
+  const waitForQuestion = async (count: number) => {
+    while (publishedQuestions.length < count) {
+      await new Promise<void>((resolve) => waiters.push(resolve));
+    }
+    return publishedQuestions[count - 1]!;
+  };
+
+  return { bridge, publishedQuestions, notices, waitForQuestion };
+}
+
+/** Sends a plain HTTP request through an HTTP proxy. */
+function proxyHttpRequest(
+  proxyUrl: string,
+  method: string,
+  targetUrl: string,
+  body?: string,
+  headers?: Record<string, string>,
+): Promise<{ status: number; body: string }> {
+  const proxy = new URL(proxyUrl);
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        hostname: proxy.hostname,
+        port: Number(proxy.port),
+        method,
+        path: targetUrl,
+        headers: {
+          ...headers,
+          ...(body ? { "content-length": String(Buffer.byteLength(body)) } : {}),
+        },
+      },
+      (res) => {
+        let data = "";
+        res.setEncoding("utf8");
+        res.on("data", (chunk) => {
+          data += chunk;
+        });
+        res.on("end", () => resolve({ status: res.statusCode ?? 0, body: data }));
+      },
+    );
+    req.on("error", reject);
+    if (body) req.write(body);
+    req.end();
+  });
+}
+
+/** Sends an HTTPS request through an HTTP CONNECT MITM proxy, verifying the proxy's ephemeral CA. */
+function proxyHttpsRequest(
+  proxyUrl: string,
+  caCertPem: string,
+  method: string,
+  targetHost: string,
+  targetPort: number,
+  targetPath: string,
+  body?: string,
+  headers?: Record<string, string>,
+): Promise<{ connectStatus: number; status?: number; body: string }> {
+  const proxy = new URL(proxyUrl);
+  return new Promise((resolve, reject) => {
+    const connectReq = http.request({
+      hostname: proxy.hostname,
+      port: Number(proxy.port),
+      method: "CONNECT",
+      path: `${targetHost}:${targetPort}`,
+    });
+    connectReq.on("error", reject);
+    connectReq.on("connect", (connectRes, socket) => {
+      if (connectRes.statusCode !== 200) {
+        let errBody = "";
+        socket.setEncoding("utf8");
+        socket.on("data", (c) => {
+          errBody += c;
+        });
+        socket.on("end", () => resolve({ connectStatus: connectRes.statusCode ?? 0, body: errBody }));
+        return;
+      }
+      const tlsSocket = tls.connect({
+        socket,
+        servername: targetHost,
+        ca: caCertPem,
+        rejectUnauthorized: true,
+      });
+      tlsSocket.on("error", reject);
+      const req = https.request(
+        {
+          hostname: targetHost,
+          port: targetPort,
+          path: targetPath,
+          method,
+          createConnection: () => tlsSocket,
+          headers: {
+            ...headers,
+            ...(body ? { "content-length": String(Buffer.byteLength(body)) } : {}),
+          },
+        },
+        (res) => {
+          let data = "";
+          res.setEncoding("utf8");
+          res.on("data", (chunk) => {
+            data += chunk;
+          });
+          res.on("end", () => {
+            tlsSocket.destroy();
+            resolve({ connectStatus: 200, status: res.statusCode ?? 0, body: data });
+          });
+        },
+      );
+      req.on("error", reject);
+      if (body) req.write(body);
+      req.end();
+    });
+    connectReq.end();
+  });
+}
+
+describe("sandbox egress network guard & ephemeral CA", () => {
+  it("classifies public, private, and always-blocked IPv4/IPv6 addresses accurately", () => {
+    const ip4 = (...octets: [number, number, number, number]) => octets.join(".");
+    expect(classifyIpAddress("198.51.100.34")).toBe("public");
+    expect(classifyIpAddress(ip4(10, 0, 0, 1))).toBe("private");
+    expect(classifyIpAddress(ip4(172, 16, 5, 10))).toBe("private");
+    expect(classifyIpAddress(ip4(192, 168, 1, 1))).toBe("private");
+    expect(classifyIpAddress(ip4(100, 64, 0, 1))).toBe("private");
+    expect(classifyIpAddress("fd12:3456::1")).toBe("private");
+    expect(classifyIpAddress("127.0.0.1")).toBe("always_blocked");
+    expect(classifyIpAddress(ip4(169, 254, 169, 254))).toBe("always_blocked");
+    expect(classifyIpAddress(ip4(100, 100, 100, 200))).toBe("always_blocked");
+    expect(classifyIpAddress("fd00:ec2::254")).toBe("always_blocked");
+    expect(classifyIpAddress("fd00:0ec2:0:0:0:0:0:0254")).toBe("always_blocked");
+    expect(classifyIpAddress("::1")).toBe("always_blocked");
+    expect(classifyIpAddress("::ffff:127.0.0.1")).toBe("always_blocked");
+    expect(classifyIpAddress("fe80::1")).toBe("always_blocked");
+  });
+
+  it("blocks bare IPs, single-label internal names, metadata IPs, and gates private ranges on allowPrivateNetworks", async () => {
+    const ip4 = (...octets: [number, number, number, number]) => octets.join(".");
+    const bareIp = await validateAndResolveEgressTarget("192.0.2.1", 443, false);
+    expect(bareIp.ok).toBe(false);
+    if (!bareIp.ok) expect(bareIp.reason).toBe("invalid_target");
+
+    const badTarget = await validateAndResolveEgressTarget("bad host?x=1", 0, false, undefined, false, 443);
+    expect(badTarget.ok).toBe(false);
+    if (!badTarget.ok) {
+      expect(badTarget.host).toBe("<invalid>");
+      expect(badTarget.port).toBe(443);
+    }
+
+    const internalName = await validateAndResolveEgressTarget("postgres", 5432, true);
+    expect(internalName.ok).toBe(false);
+    if (!internalName.ok) expect(internalName.reason).toBe("invalid_target");
+
+    for (const meta of [
+      { address: ip4(169, 254, 169, 254), family: 4 as const },
+      { address: ip4(100, 100, 100, 200), family: 4 as const },
+      { address: "fd00:ec2::254", family: 6 as const },
+    ]) {
+      const metadata = await validateAndResolveEgressTarget(
+        "meta.example.com",
+        80,
+        true,
+        async () => [meta],
+      );
+      expect(metadata.ok).toBe(false);
+      if (!metadata.ok) expect(metadata.reason).toBe("private_network_blocked");
+    }
+
+    const privateIp = ip4(10, 20, 30, 40);
+    const privateBlocked = await validateAndResolveEgressTarget(
+      "corp.example.com",
+      443,
+      false,
+      async () => [{ address: privateIp, family: 4 }],
+    );
+    expect(privateBlocked.ok).toBe(false);
+    if (!privateBlocked.ok) expect(privateBlocked.reason).toBe("private_network_blocked");
+
+    const privateAllowed = await validateAndResolveEgressTarget(
+      "corp.example.com",
+      443,
+      true,
+      async () => [{ address: privateIp, family: 4 }],
+    );
+    expect(privateAllowed.ok).toBe(true);
+  });
+
+  it("signs valid per-host leaf certificates trusted by the ephemeral CA", async () => {
+    const ca = new EgressCertificateAuthority();
+    const leaf = ca.leafCredentials("api.example.com");
+    const server = https.createServer({ key: leaf.key, cert: leaf.cert }, (_req, res) => {
+      res.end("ok");
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = (server.address() as AddressInfo).port;
+    try {
+      const body = await new Promise<string>((resolve, reject) => {
+        const req = https.request(
+          {
+            hostname: "127.0.0.1",
+            port,
+            servername: "api.example.com",
+            ca: ca.caCertPem,
+            rejectUnauthorized: true,
+          },
+          (res) => {
+            let out = "";
+            res.on("data", (c) => {
+              out += c;
+            });
+            res.on("end", () => resolve(out));
+          },
+        );
+        req.on("error", reject);
+        req.end();
+      });
+      expect(body).toBe("ok");
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+});
+
+describe("SandboxEgressProxy and EgressApprovalCoordinator", () => {
+  const closers: Array<() => Promise<void>> = [];
+
+  afterEach(async () => {
+    while (closers.length) {
+      await closers.pop()!();
+    }
+  });
+
+  async function startHttpUpstream() {
+    const seen: Array<{ method: string; url: string; body: string }> = [];
+    const server = http.createServer(async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const c of req) chunks.push(Buffer.from(c));
+      const body = Buffer.concat(chunks).toString("utf8");
+      seen.push({ method: req.method ?? "", url: req.url ?? "", body });
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ ok: true, method: req.method, url: req.url, echoed: body }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    closers.push(async () => {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    });
+    return { port: (server.address() as AddressInfo).port, seen };
+  }
+
+  async function startHttpsUpstream() {
+    const upstreamCa = new EgressCertificateAuthority();
+    const leaf = upstreamCa.leafCredentials("api.example.com");
+    const seen: Array<{ method: string; url: string; body: string }> = [];
+    const server = https.createServer({ key: leaf.key, cert: leaf.cert }, async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const c of req) chunks.push(Buffer.from(c));
+      const body = Buffer.concat(chunks).toString("utf8");
+      seen.push({ method: req.method ?? "", url: req.url ?? "", body });
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ ok: true, method: req.method, url: req.url, echoed: body }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    closers.push(async () => {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    });
+    return { port: (server.address() as AddressInfo).port, caPem: upstreamCa.caCertPem, seen };
+  }
+
+  it("enforces HTTPS method-level rules via TLS MITM and strips query/headers/body from records", async () => {
+    const upstream = await startHttpsUpstream();
+    const ca = new EgressCertificateAuthority();
+    const fake = createFakeStore(DEFAULT_DEPLOYMENT_EGRESS_POLICY, {
+      version: 1,
+      defaultAction: "ask",
+      rules: [
+        { domain: "api.example.com", methods: ["GET"], action: "allow" },
+        { domain: "api.example.com", methods: ["POST"], action: "deny" },
+      ],
+    });
+    const { bridge } = createFakeBridge();
+    const approvals = new EgressApprovalCoordinator(fake.store, bridge, 30);
+    const proxy = new SandboxEgressProxy(ca, fake.store, approvals, {
+      hostResolver: async () => [{ address: "127.0.0.1", family: 4 }],
+      allowLoopbackForTests: true,
+      upstreamCaForTests: upstream.caPem,
+    });
+
+    const ctx: EgressRequestContext = {
+      domainId: "domain-1",
+      hostId: "workbench",
+      sourceKind: "code_execution",
+      sessionId: null,
+      runId: "00000000-0000-4000-8000-000000000010",
+      actorUserId: "user-1",
+      callerKind: "action",
+      callerId: "act-1",
+      callerName: "sync_issues",
+      language: "zh-CN",
+    };
+    const bound = await proxy.bindLoopback(() => ctx);
+    closers.push(bound.close);
+
+    // GET allowed; upstream sees query string, audit record strips query string.
+    const getRes = await proxyHttpsRequest(
+      bound.url,
+      ca.caCertPem,
+      "GET",
+      "api.example.com",
+      upstream.port,
+      "/v1/items?secret=top-secret",
+      undefined,
+      { Authorization: "Bearer super-secret" },
+    );
+    expect(getRes.connectStatus).toBe(200);
+    expect(getRes.status).toBe(200);
+    expect(JSON.parse(getRes.body)).toMatchObject({ ok: true, method: "GET", url: "/v1/items?secret=top-secret" });
+    expect(fake.records).toHaveLength(1);
+    expect(fake.records[0]).toMatchObject({
+      method: "GET",
+      scheme: "https",
+      host: "api.example.com",
+      path: "/v1/items",
+      decision: "allow",
+      decisionSource: "domain_rule",
+      statusCode: 200,
+      callerKind: "action",
+      callerName: "sync_issues",
+    });
+    expect(JSON.stringify(fake.records[0])).not.toContain("top-secret");
+    expect(JSON.stringify(fake.records[0])).not.toContain("super-secret");
+
+    // POST denied by method rule; upstream never sees the request.
+    const postRes = await proxyHttpsRequest(
+      bound.url,
+      ca.caCertPem,
+      "POST",
+      "api.example.com",
+      upstream.port,
+      "/v1/items?token=abc",
+      JSON.stringify({ payload: "sensitive" }),
+    );
+    expect(postRes.connectStatus).toBe(200);
+    expect(postRes.status).toBe(403);
+    expect(postRes.body).toContain("系统设置 → 连接 → 沙箱出网");
+    expect(postRes.body).toContain("api.example.com");
+    expect(upstream.seen).toHaveLength(1);
+    expect(fake.records).toHaveLength(2);
+    expect(fake.records[1]).toMatchObject({
+      method: "POST",
+      path: "/v1/items",
+      decision: "deny",
+      decisionSource: "domain_rule",
+      statusCode: 403,
+    });
+    expect(JSON.stringify(fake.records[1])).not.toContain("sensitive");
+  });
+
+  it("fails closed for non-interactive code executions hitting ask with localized guidance", async () => {
+    const upstream = await startHttpUpstream();
+    const ca = new EgressCertificateAuthority();
+    const fake = createFakeStore(DEFAULT_DEPLOYMENT_EGRESS_POLICY, DEFAULT_DOMAIN_EGRESS_POLICY);
+    const { bridge, publishedQuestions } = createFakeBridge();
+    const approvals = new EgressApprovalCoordinator(fake.store, bridge, 30);
+    const proxy = new SandboxEgressProxy(ca, fake.store, approvals, {
+      hostResolver: async () => [{ address: "127.0.0.1", family: 4 }],
+      allowLoopbackForTests: true,
+    });
+
+    const bound = await proxy.bindLoopback(() => ({
+      domainId: "domain-1",
+      hostId: "data-engine",
+      sourceKind: "code_execution",
+      sessionId: null,
+      runId: "00000000-0000-4000-8000-000000000020",
+      actorUserId: "user-1",
+      callerKind: "action",
+      callerId: "act-2",
+      callerName: "github_sync",
+      language: "en",
+    }));
+    closers.push(bound.close);
+
+    const res = await proxyHttpRequest(bound.url, "GET", `http://api.example.com:${upstream.port}/repos`);
+    expect(res.status).toBe(403);
+    expect(res.body).toContain("System settings -> Connections -> Sandbox egress");
+    expect(publishedQuestions).toHaveLength(0);
+    expect(upstream.seen).toHaveLength(0);
+    expect(fake.records[0]).toMatchObject({
+      decision: "deny",
+      decisionSource: "approval_unavailable",
+      sourceKind: "code_execution",
+    });
+  });
+
+  it("supports interactive 3-option approval (deny, allow once, allow for session), initiator check, and body preservation", async () => {
+    const upstream = await startHttpUpstream();
+    const ca = new EgressCertificateAuthority();
+    const fake = createFakeStore(DEFAULT_DEPLOYMENT_EGRESS_POLICY, DEFAULT_DOMAIN_EGRESS_POLICY);
+    const { bridge, publishedQuestions, notices, waitForQuestion } = createFakeBridge();
+    const approvals = new EgressApprovalCoordinator(fake.store, bridge, 30);
+    const proxy = new SandboxEgressProxy(ca, fake.store, approvals, {
+      hostResolver: async () => [{ address: "127.0.0.1", family: 4 }],
+      allowLoopbackForTests: true,
+    });
+
+    const scope = { hostId: "workbench", domainId: "domain-1" };
+    const sessionId = "00000000-0000-4000-8000-000000000100";
+    const runId = "00000000-0000-4000-8000-000000000101";
+    const sessionRef = { providerId: "workbench", sessionId };
+
+    const bound = await proxy.bindLoopback(() => ({
+      domainId: "domain-1",
+      hostId: "workbench",
+      sourceKind: "agent_session",
+      sessionId,
+      runId,
+      actorUserId: "alice",
+      callerKind: "agent",
+      callerId: "agent-1",
+      callerName: null,
+      language: "zh-CN",
+      interactive: {
+        sourceScope: scope,
+        sourceSession: sessionRef,
+        sourceRunId: runId,
+        rootRunId: runId,
+        recipient: { session: sessionRef, actor: { id: "00000000-0000-4000-8000-000000000102", domainId: "domain-1" } },
+        recipientScope: scope,
+        initiatorUserId: "alice",
+      },
+    }));
+    closers.push(bound.close);
+
+    // 1) First request: non-initiator rejected with 403; initiator picks Deny (option 0).
+    const firstReq = proxyHttpRequest(
+      bound.url,
+      "POST",
+      `http://api.example.com:${upstream.port}/issues?secret=hidden-query`,
+      JSON.stringify({ title: "bug report" }),
+    );
+    const q1 = await waitForQuestion(1);
+    expect(q1.message).toContain("POST");
+    expect(q1.message).toContain("api.example.com");
+    expect(q1.message).toContain("/issues");
+    expect(q1.message).not.toContain("hidden-query");
+    expect(q1.options.map((o) => o.label)).toEqual(["拒绝", "允许本次", "本次会话允许此域名"]);
+
+    await expect(
+      approvals.tryHandleUserAnswer({
+        scope,
+        sessionId,
+        inputId: randomUUID(),
+        questionId: q1.questionId,
+        selectedOption: 1,
+        respondentUserId: "bob",
+        sessionRef,
+      }),
+    ).rejects.toThrow(RuntimeError);
+
+    const denyAnswer = await approvals.tryHandleUserAnswer({
+      scope,
+      sessionId,
+      inputId: randomUUID(),
+      questionId: q1.questionId,
+      selectedOption: 0,
+      respondentUserId: "alice",
+      sessionRef,
+    });
+    expect(denyAnswer?.delivery.delivery).toBe("receipt");
+    const firstRes = await firstReq;
+    expect(firstRes.status).toBe(403);
+    expect(upstream.seen).toHaveLength(0);
+    expect(fake.records[0]).toMatchObject({ decision: "deny", decisionSource: "user_denied", approverUserId: "alice" });
+
+    // 2) Second request: initiator picks Allow once (option 1), verifying POST body arrives intact.
+    const secondReq = proxyHttpRequest(
+      bound.url,
+      "POST",
+      `http://api.example.com:${upstream.port}/issues`,
+      JSON.stringify({ title: "feedback payload" }),
+    );
+    const q2 = await waitForQuestion(2);
+    await approvals.tryHandleUserAnswer({
+      scope,
+      sessionId,
+      inputId: randomUUID(),
+      questionId: q2.questionId,
+      selectedOption: 1,
+      respondentUserId: "alice",
+      sessionRef,
+    });
+    const secondRes = await secondReq;
+    expect(secondRes.status).toBe(200);
+    expect(JSON.parse(secondRes.body).echoed).toBe(JSON.stringify({ title: "feedback payload" }));
+    expect(fake.records[1]).toMatchObject({
+      decision: "allow",
+      decisionSource: "user_approved_once",
+      approverUserId: "alice",
+    });
+
+    // 3) Third request still asks because previous choice was allow-once; initiator picks Allow for session (option 2).
+    const thirdReq = proxyHttpRequest(bound.url, "GET", `http://api.example.com:${upstream.port}/issues/1`);
+    const q3 = await waitForQuestion(3);
+    await approvals.tryHandleUserAnswer({
+      scope,
+      sessionId,
+      inputId: randomUUID(),
+      questionId: q3.questionId,
+      selectedOption: 2,
+      respondentUserId: "alice",
+      sessionRef,
+    });
+    const thirdRes = await thirdReq;
+    expect(thirdRes.status).toBe(200);
+    expect(fake.records[2]).toMatchObject({ decision: "allow", decisionSource: "user_approved_session" });
+
+    // 4) Fourth request in same session goes through immediately without asking!
+    const fourthRes = await proxyHttpRequest(bound.url, "GET", `http://api.example.com:${upstream.port}/issues/2`);
+    expect(fourthRes.status).toBe(200);
+    expect(publishedQuestions).toHaveLength(3);
+    expect(fake.records[3]).toMatchObject({ decision: "allow", decisionSource: "user_approved_session" });
+
+    // 5) Clearing session invalidates in-memory session allow.
+    approvals.clearSession(scope, sessionId);
+    expect(approvals.isSessionAllowed(scope, sessionId, "alice", "api.example.com")).toBe(false);
+    expect(notices).toHaveLength(3);
+  });
+
+  it("settles orphaned pending questions on startup recovery", async () => {
+    const fake = createFakeStore();
+    const { bridge, notices } = createFakeBridge();
+    await fake.store.registerPendingQuestion({
+      questionId: "00000000-0000-4000-8000-000000000999",
+      hostId: "workbench",
+      domainId: "domain-1",
+      sessionId: "00000000-0000-4000-8000-000000000888",
+      method: "POST",
+      host: "api.example.com",
+      path: "/v1/feedback",
+      language: "zh-CN",
+    });
+    const approvals = new EgressApprovalCoordinator(fake.store, bridge, 30);
+    await approvals.recoverOrphanedQuestions();
+    expect(notices).toHaveLength(1);
+    expect(notices[0]!.questionId).toBe("00000000-0000-4000-8000-000000000999");
+    expect(notices[0]!.content).toContain("超时或取消");
+    expect(fake.pendingQuestions.size).toBe(0);
+  });
+
+  it("blocks all outbound traffic immediately when deployment enabled=false", async () => {
+    const upstream = await startHttpsUpstream();
+    const ca = new EgressCertificateAuthority();
+    const fake = createFakeStore(
+      { ...DEFAULT_DEPLOYMENT_EGRESS_POLICY, enabled: false },
+      { version: 1, defaultAction: "ask", rules: [{ domain: "api.example.com", action: "allow" }] },
+    );
+    const { bridge } = createFakeBridge();
+    const approvals = new EgressApprovalCoordinator(fake.store, bridge, 30);
+    const proxy = new SandboxEgressProxy(ca, fake.store, approvals, {
+      hostResolver: async () => [{ address: "127.0.0.1", family: 4 }],
+      allowLoopbackForTests: true,
+      upstreamCaForTests: upstream.caPem,
+    });
+    const bound = await proxy.bindLoopback(() => ({
+      domainId: "domain-1",
+      hostId: "workbench",
+      sourceKind: "agent_session",
+      sessionId: "00000000-0000-4000-8000-000000000200",
+      runId: "00000000-0000-4000-8000-000000000201",
+      actorUserId: "alice",
+      callerKind: "agent",
+      callerId: "agent-1",
+      callerName: null,
+      language: "en",
+    }));
+    closers.push(bound.close);
+
+    const res = await proxyHttpsRequest(bound.url, ca.caCertPem, "GET", "api.example.com", upstream.port, "/v1");
+    expect(res.connectStatus).toBe(403);
+    expect(upstream.seen).toHaveLength(0);
+    expect(fake.records[0]).toMatchObject({ decision: "deny", decisionSource: "deployment_disabled" });
+  });
+
+  it("enforces newly added deny rule if domain policy tightens while interactive approval is pending", async () => {
+    const upstream = await startHttpsUpstream();
+    const ca = new EgressCertificateAuthority();
+    const fake = createFakeStore(DEFAULT_DEPLOYMENT_EGRESS_POLICY, DEFAULT_DOMAIN_EGRESS_POLICY);
+    const { bridge, publishedQuestions, waitForQuestion } = createFakeBridge();
+    const approvals = new EgressApprovalCoordinator(fake.store, bridge, 30);
+    const proxy = new SandboxEgressProxy(ca, fake.store, approvals, {
+      hostResolver: async () => [{ address: "127.0.0.1", family: 4 }],
+      allowLoopbackForTests: true,
+      upstreamCaForTests: upstream.caPem,
+    });
+    const sessionId = "00000000-0000-4000-8000-000000000300";
+    const bound = await proxy.bindLoopback(() => ({
+      domainId: "domain-1",
+      hostId: "workbench",
+      sourceKind: "agent_session",
+      sessionId,
+      runId: "00000000-0000-4000-8000-000000000301",
+      actorUserId: "alice",
+      callerKind: "agent",
+      callerId: "agent-1",
+      callerName: null,
+      language: "en",
+      interactive: {
+        sourceScope: { hostId: "workbench", domainId: "domain-1" },
+        sourceSession: { providerId: "platform", sessionId },
+        sourceRunId: "00000000-0000-4000-8000-000000000301",
+        rootRunId: "00000000-0000-4000-8000-000000000301",
+        recipient: {
+          session: { providerId: "platform", sessionId },
+          actor: { id: "00000000-0000-4000-8000-000000000302", domainId: "domain-1" },
+        },
+        recipientScope: { hostId: "workbench", domainId: "domain-1" },
+        initiatorUserId: "alice",
+      },
+    }));
+    closers.push(bound.close);
+
+    const pendingReq = proxyHttpsRequest(bound.url, ca.caCertPem, "POST", "api.example.com", upstream.port, "/v1/send");
+    await waitForQuestion(1);
+
+    // Unauthenticated (null) respondent is rejected with 403.
+    await expect(
+      approvals.tryHandleUserAnswer({
+        scope: { hostId: "workbench", domainId: "domain-1" },
+        sessionId,
+        inputId: "00000000-0000-4000-8000-000000000399",
+        questionId: publishedQuestions[0]!.questionId,
+        selectedOption: 1,
+        respondentUserId: null,
+        sessionRef: { providerId: "platform", sessionId },
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+
+    // Admin adds a deny rule on parent domain example.com while approval is pending.
+    fake.store.setDomainPolicy({
+      version: 1,
+      defaultAction: null,
+      rules: [{ domain: "example.com", action: "deny" }],
+    });
+
+    await approvals.tryHandleUserAnswer({
+      scope: { hostId: "workbench", domainId: "domain-1" },
+      sessionId,
+      inputId: "00000000-0000-4000-8000-000000000398",
+      questionId: publishedQuestions[0]!.questionId,
+      selectedOption: 1,
+      respondentUserId: "alice",
+      sessionRef: { providerId: "platform", sessionId },
+    });
+
+    const res = await pendingReq;
+    expect(res.status).toBe(403);
+    expect(upstream.seen).toHaveLength(0);
+    expect(fake.records.at(-1)).toMatchObject({
+      decision: "deny",
+      decisionSource: "domain_rule",
+      matchedRule: "domain: example.com -> deny",
+    });
+  });
+});

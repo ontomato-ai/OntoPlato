@@ -172,7 +172,7 @@ it("lists real object identities, checks status, and adds/removes/reorders acros
       className: "Order", primaryKey: "ord-1", label: "ord-1", fields: { id: "ord-1" },
     },
   }] });
-  const added = await addOp.execute(host, orderTarget as never, { title: "Order #1" }, "intent-1");
+  const added = await addOp.execute(host, orderTarget as never, {}, "intent-1");
   expect(readViaJava).toHaveBeenCalledWith(host.executor.owner, [{
     source: { kind: "direct" }, call: { type: "customer:ObjectType", name: "record", parameters: { className: "Order", primaryKey: "ord-1" } },
   }], host.executor.credentials);
@@ -184,12 +184,13 @@ it("lists real object identities, checks status, and adds/removes/reorders acros
       objects: [{ objectType: "Order", primaryKey: "ord-1" }],
     },
   });
+  expect(state.pinnedObjects).toEqual([{ className: "Order", primaryKey: "ord-1" }]);
+  expect(addOp.inputSchema.safeParse({ title: "Order #1" }).success).toBe(false);
 
-  expect((await readFavoriteStatus(owner, credentials.locale, { objectType: "Order", primaryKey: "ord-1" })).outputs).toMatchObject({
+  expect((await readFavoriteStatus(owner, credentials.locale, { objectType: "Order", primaryKey: "ord-1" })).outputs).toEqual({
     favorited: true,
     className: "Order",
     primaryKey: "ord-1",
-    title: "Order #1",
   });
 
   const objectRows = await listFavorites("objects");
@@ -207,6 +208,18 @@ it("lists real object identities, checks status, and adds/removes/reorders acros
       },
     },
   ]);
+
+  // Renaming the underlying target immediately updates the displayed favorite name.
+  const renamedRows = await presentFavoriteRead("list", { targetGroup: "objects" }, [{
+    status: "ready",
+    payload: { className: "Order", primaryKey: "ord-1", label: "Renamed Order #1", fields: { id: "ord-1", name: "Renamed Order #1" } },
+  }]) as PanelRecord[];
+  expect(renamedRows[0]).toMatchObject({
+    className: "Order",
+    primaryKey: "ord-1",
+    label: "Renamed Order #1",
+    fields: { title: "Renamed Order #1" },
+  });
 
   // Add and reorder sessions
   await addOp.execute(host, { kind: "object", objectType: AGENT_SESSION, primaryKey: sessionA } as never, {}, "intent-2");
@@ -338,11 +351,11 @@ it.each([
 
 it("isolates 403/404 unavailable keys and 5xx/timeout row errors alongside healthy favorites", async () => {
   state.pinnedObjects = [
-    { className: "Customer", primaryKey: "cust-ok", title: "Saved ok" },
-    { className: "Customer", primaryKey: "cust-403", title: "Revoked secret title" },
-    { className: "Order", primaryKey: "ord-404", title: "Deleted order title" },
-    { className: "Order", primaryKey: "ord-500", title: "Broken upstream" },
-    { className: "Invoice", primaryKey: "inv-timeout", title: "Slow upstream" },
+    { className: "Customer", primaryKey: "cust-ok" },
+    { className: "Customer", primaryKey: "cust-403" },
+    { className: "Order", primaryKey: "ord-404" },
+    { className: "Order", primaryKey: "ord-500" },
+    { className: "Invoice", primaryKey: "inv-timeout" },
   ];
   const rows = await presentFavoriteRead("list", { targetGroup: "objects" }, [
     { status: "ready", payload: { className: "Customer", primaryKey: "cust-ok", label: "Acme Corp", fields: { name: "Acme Corp" } } },
@@ -371,7 +384,6 @@ it("isolates 403/404 unavailable keys and 5xx/timeout row errors alongside healt
     outputs: { openPath: "", unavailable: true },
   });
   expect(rows[1]!.error).toBeUndefined();
-  expect(JSON.stringify(rows[1])).not.toContain("Revoked secret title");
 
   expect(rows[2]).toMatchObject({
     className: "Order",

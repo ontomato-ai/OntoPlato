@@ -655,6 +655,11 @@ class PanelApplicationsTest {
         assertEquals("/settings/records/system-monitor", monitor.path());
         assertEquals("records", monitor.groupKey());
         assertEquals("activity", monitor.icon());
+        var egress = uses.stream().filter(use -> "sandbox-egress".equals(use.id())).findFirst().orElseThrow();
+        assertFalse(egress.nativeEntry());
+        assertEquals("/settings/network/egress", egress.path());
+        assertEquals("connections", egress.groupKey());
+        assertEquals("shield-check", egress.icon());
         var iconsById = uses.stream().collect(java.util.stream.Collectors.toMap(ApplicationPanelUse::id, ApplicationPanelUse::icon));
         assertEquals("sliders-horizontal", iconsById.get("general-settings"));
         assertEquals("cable", iconsById.get("external-mcp"));
