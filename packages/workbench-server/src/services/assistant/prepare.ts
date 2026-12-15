@@ -71,11 +71,12 @@ export async function prepareAnalystRun({ a, session, turn, input, inputId, onto
     ARTIFACT_MARKDOWN_PROMPT,
     reader ? agentVisibilityPrompt(reader) : "",
   ].filter(Boolean).join("\n\n");
+  const engine = assistantAgentDefinitionSchema.shape.engine.parse(a.engine);
   return {
     language: resolveLocale(credentials.locale), input,
     definition: {
       agentId: session.agent_id,
-      engine: assistantAgentDefinitionSchema.shape.engine.parse(a.engine),
+      ...(engine !== null ? { engine } : {}),
       ...runDefinition(
         instructions + "\n\n" + artifactInstructions + "\n" + ASSISTANT_INTERACTION_CONTEXT,
         a.model_selection,

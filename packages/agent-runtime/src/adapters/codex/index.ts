@@ -1,3 +1,4 @@
+import { access } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import type {
@@ -193,6 +194,8 @@ class CodexSession implements HarnessSession {
 export function createCodexPlugin(program = binary, entrypoint = launcher): HarnessPlugin {
   return {
     id: "codex",
+    displayName: "Codex",
+    installed: () => access(program).then(() => true, () => false),
     capabilities: {
       version: "Codex CLI 0.171.0",
       entries: {

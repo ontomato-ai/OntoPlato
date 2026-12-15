@@ -34,6 +34,15 @@ vi.mock("../../config/environment", async original => {
 const certainSkillView = { requireCertainStoredSkill: () => undefined };
 vi.mock("../../infrastructure/agent-runtime/client", () => ({
   RuntimeClient: class {
+    async engines() {
+      return {
+        defaultEngine: "pi",
+        engines: [
+          { id: "pi", displayName: "PI" },
+          { id: "codex", displayName: "Codex" },
+        ],
+      };
+    }
     async checkChatModelSelections(selections: { modelId: string | null; reasoningLevel?: string }[]) {
       return selections.map(({ modelId, reasoningLevel }) => ({
         modelAllowed: modelId === null || modelId === "configured",
@@ -426,13 +435,18 @@ describe("agent definitions on Java unified storage", () => {
     }).success).toBe(false);
   });
 
-  it("defaults to PI, stores Codex, and preserves the engine on an omitted update", async () => {
+  it("leaves unconfigured engine null for the runtime default, validates installed engines, and preserves engine on an omitted update", async () => {
     const id = randomUUID();
     const input = assistantAgentInputSchema.parse({ ...form, skills: [] });
-    expect((await createAgentDefinition(id, input, owner, {})).engine).toBe("pi");
+    expect((await createAgentDefinition(id, input, owner, {})).engine).toBeNull();
     expect((await saveAgentDefinition(id, { ...input, engine: "codex" }, owner, {})).engine).toBe("codex");
     const { engine: _engine, ...unchanged } = input;
     expect((await saveAgentDefinition(id, { ...unchanged, name: "Renamed" }, owner, {})).engine).toBe("codex");
+    await expect(saveAgentDefinition(id, { ...input, engine: "uninstalled" }, owner, {})).rejects.toMatchObject({
+      status: 400,
+      errors: [{ field: "/engine", code: "target_unavailable" }],
+    });
+    expect((await saveAgentDefinition(id, { ...input, engine: null }, owner, {})).engine).toBeNull();
   });
 
   it("keeps stored order on an omitted update and accepts explicit order", async () => {

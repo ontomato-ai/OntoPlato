@@ -1,3 +1,4 @@
+import { access } from "node:fs/promises";
 import { z } from "zod";
 import type {
   RuntimeImage, RuntimeMessage, RuntimeText,
@@ -272,6 +273,8 @@ async function open(request: HarnessOpenRequest): Promise<HarnessSession> {
 
 export const piPlugin: HarnessPlugin = {
   id: "pi",
+  displayName: "PI",
+  installed: () => access(program).then(() => true, () => false),
   capabilities: {
     version: "@earendil-works/pi-coding-agent 1.4.0",
     entries: {

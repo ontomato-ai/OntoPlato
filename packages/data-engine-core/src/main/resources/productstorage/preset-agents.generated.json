@@ -13,7 +13,7 @@
         "icon": null,
         "enabled": true,
         "systemPrompt": null,
-        "engine": "pi",
+        "engine": null,
         "modelSelection": {
           "modelId": null
         },
@@ -96,7 +96,7 @@
         "icon": null,
         "enabled": true,
         "systemPrompt": null,
-        "engine": "pi",
+        "engine": null,
         "modelSelection": {
           "modelId": null
         },
@@ -165,7 +165,7 @@
         "icon": null,
         "enabled": true,
         "systemPrompt": null,
-        "engine": "pi",
+        "engine": null,
         "modelSelection": {
           "modelId": null
         },
@@ -221,7 +221,7 @@
         "icon": null,
         "enabled": true,
         "systemPrompt": null,
-        "engine": "pi",
+        "engine": null,
         "modelSelection": {
           "modelId": null
         },
@@ -271,7 +271,7 @@
         "icon": "wrench",
         "enabled": true,
         "systemPrompt": null,
-        "engine": "pi",
+        "engine": null,
         "modelSelection": {
           "modelId": null
         },
@@ -321,7 +321,7 @@
         "icon": null,
         "enabled": true,
         "systemPrompt": null,
-        "engine": "pi",
+        "engine": null,
         "modelSelection": {
           "modelId": null
         },

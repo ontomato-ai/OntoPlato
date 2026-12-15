@@ -113,6 +113,7 @@ class RuntimeDeployment(unittest.TestCase):
                 "POSTGRES_DB",
                 "DATA_ENGINE_DB",
                 "AGENT_RUNTIME_DATABASE",
+                "AGENT_RUNTIME_ENGINES_DIR",
                 "ONTOMATO_LOG_DIR",
             }
             filtered_env = {
@@ -180,6 +181,10 @@ class RuntimeDeployment(unittest.TestCase):
         self.assertEqual(settings["POSTGRES_DB"], "ontoplato")
         self.assertNotIn("ports", runtime)
         self.assertEqual(runtime["volumes"][0]["target"], "/data")
+        engines_volume = next((v for v in runtime["volumes"] if v["target"] == "/opt/ontoplato/engines"), None)
+        self.assertIsNotNone(engines_volume)
+        self.assertEqual(engines_volume["read_only"], True)
+        self.assertTrue(engines_volume["source"].endswith("/agent_runtime_engines"), engines_volume["source"])
         self.assertIn("/ontoplato-agent-runtime:", runtime["image"])
         self.assertIn("agent-runtime", workbench["depends_on"])
         self.assertIn("data-engine", workbench["depends_on"])
@@ -200,6 +205,7 @@ class RuntimeDeployment(unittest.TestCase):
                 "POSTGRES_USER=legacy_user\n"
                 "POSTGRES_DB=legacy_platform\n"
                 "DATA_ENGINE_DB=legacy_engine\n"
+                "AGENT_RUNTIME_ENGINES_DIR=/srv/site-engines\n"
                 "ONTOMATO_LOG_DIR=/var/log/ontoplato\n"
             ),
             overlay_files=("docker-compose.registry.yml", "docker-compose.autoupdate.yml"),
@@ -213,6 +219,13 @@ class RuntimeDeployment(unittest.TestCase):
         self.assertEqual(services["postgres"]["environment"]["DATA_ENGINE_DB"], "legacy_engine")
         self.assertEqual(services["data-engine"]["environment"]["DATA_ENGINE_DB"], "legacy_engine")
         self.assertEqual(services["agent-runtime"]["environment"]["AGENT_RUNTIME_DATABASE"], "legacy_platform")
+        engines_volume = next(
+            (v for v in services["agent-runtime"]["volumes"] if v["target"] == "/opt/ontoplato/engines"),
+            None,
+        )
+        self.assertIsNotNone(engines_volume)
+        self.assertEqual(engines_volume["source"], "/srv/site-engines")
+        self.assertEqual(engines_volume["read_only"], True)
         self.assertEqual(services["workbench"]["environment"]["ONTOMATO_LOG_DIR"], "/var/log/ontoplato")
         self.assertEqual(services["watchtower"]["environment"]["WATCHTOWER_SCOPE"], "legacy-site")
 

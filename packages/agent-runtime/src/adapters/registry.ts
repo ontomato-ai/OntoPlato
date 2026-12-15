@@ -1,3 +1,4 @@
+import type { RuntimeEngineCatalog, RuntimeEngineEntry } from "@ontomato/contracts/agent-runtime";
 import type { HarnessEngineId, HarnessPlugin } from "./contract";
 import { RuntimeError } from "../errors";
 
@@ -21,5 +22,11 @@ export class HarnessRegistry {
   }
   ids(): HarnessEngineId[] {
     return [...this.plugins.keys()];
+  }
+  list(): RuntimeEngineEntry[] {
+    return [...this.plugins.values()].map(({ id, displayName }) => ({ id, displayName }));
+  }
+  catalog(): RuntimeEngineCatalog {
+    return { defaultEngine: defaultEngineId, engines: this.list() };
   }
 }

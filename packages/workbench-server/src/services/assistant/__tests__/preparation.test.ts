@@ -31,7 +31,10 @@ it('injects stored delegation targets for analyst assistants',async()=>{
 
 it('keeps the initiator identity for caller ownership and native skills in self mode',async()=>{
  const input=request();const run=await prepareAnalystRun(input);
- expect(run.definition.engine).toBe('pi');
+ expect(run.definition.engine).toBeUndefined();
+ input.a.engine='codex';
+ expect((await prepareAnalystRun(input)).definition.engine).toBe('codex');
+ input.a.engine=null;
  expect(run.definition.skills).toEqual([{skill:analyst,digest}]);expect(run.definition.externalMcp).toEqual([{id:'external'}]);
  expect(mocks.skills).toHaveBeenCalledWith('domain',input.a,input.credentials,undefined,input.owner.userId);
  expect(mocks.open).toHaveBeenCalledWith(expect.objectContaining({executionUserId:null,classNames:['Person']}),input.credentials);

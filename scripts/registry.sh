@@ -195,7 +195,7 @@ smoke_cleanup() {
   (cd "$SMOKE_DIR" && docker compose down -v --remove-orphans) || true
   # Containers write the mounted data directories as root.
   docker run --rm --entrypoint sh -v "$PWD/$SMOKE_DIR:/w" "workbench:deploy-$1" \
-    -c 'rm -rf /w/backend_data /w/frontend_data /w/agent_runtime_data' || true
+    -c 'rm -rf /w/backend_data /w/frontend_data /w/agent_runtime_data /w/agent_runtime_engines' || true
   rm -rf "$SMOKE_DIR"
 }
 

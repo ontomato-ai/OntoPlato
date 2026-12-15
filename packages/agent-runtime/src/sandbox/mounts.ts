@@ -4,6 +4,17 @@ import { join } from "node:path";
 import type { HarnessDirectories } from "../adapters/contract";
 
 export const sandboxPolicyDirectory = "/usr/local/lib/ontomato-sandbox";
+export const externalEnginesDirectory = "/opt/ontoplato/engines";
+export const readOnlySystemDirectories = [
+  "/usr",
+  "/bin",
+  "/lib",
+  "/lib64",
+  "/etc/ssl/certs",
+  "/etc/fonts",
+  "/etc/ld.so.cache",
+  externalEnginesDirectory,
+] as const;
 export const sandboxDirectories = {
   workspace: "/workspace",
   state: "/native",
@@ -68,7 +79,7 @@ export async function prepareSandboxMounts(files: SandboxFiles, temporary: strin
     `mount { src: ${JSON.stringify(source)} dst: ${JSON.stringify(target)} is_bind: true rw: ${writable} nosuid: true nodev: ${!device} }`;
 
   const mounts = [
-    ...["/usr", "/bin", "/lib", "/lib64", "/etc/ssl/certs", "/etc/fonts", "/etc/ld.so.cache"]
+    ...readOnlySystemDirectories
       .filter(existsSync).map(source => bind(source)),
     ...["/dev/null", "/dev/random", "/dev/urandom"].map(source => bind(source, source, true, true)),
     ...["passwd", "group", "hosts"].map(name => bind(join(system, name), `/etc/${name}`)),

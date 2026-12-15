@@ -19,6 +19,7 @@ import {
   copyWorkspace,
   workspaceOwners,
 } from "../../scripts/pnpm-workspace-context.mjs";
+import { stageEngineInstallers } from "../../scripts/agent-runtime/engines.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 export const app = {
@@ -26,16 +27,16 @@ export const app = {
   component: "ontomato-agent-runtime",
   appImporter: "apps/agent-runtime",
 };
-// Pinned external artifacts are listed, with their SHA256, only in these lock files.
-const PINNED_LOCKS = ["apps/agent-runtime/codex/sources.lock", "apps/agent-runtime/sandbox-policy/sources.lock"];
+// Core sandbox pinned artifacts; adapter-owned lock files are discovered from adapter manifests.
+const CORE_PINNED_LOCKS = ["apps/agent-runtime/sandbox-policy/sources.lock"];
 // PINNED_DOWNLOADS_DIR is an optional host directory of prefetched artifacts named by
 // SHA256. Only the ones the lock files pin enter the context; the directory always
 // exists so the Dockerfile can mount it, and an empty one means "download".
-function stagePinnedDownloads(destination) {
+function stagePinnedDownloads(destination, locks) {
   mkdirSync(destination, { recursive: true });
   const source = process.env.PINNED_DOWNLOADS_DIR;
   if (!source) return;
-  for (const lock of PINNED_LOCKS)
+  for (const lock of locks)
     for (const [sha] of readFileSync(join(root, lock), "utf8").matchAll(/\b[0-9a-f]{64}\b/g))
       if (existsSync(join(source, sha))) cpSync(join(source, sha), join(destination, sha));
 }
@@ -47,8 +48,8 @@ export function prepareContext(destination) {
     join(destination, "requirements-py310.txt"),
   );
   cpSync(join(root, "apps/agent-runtime/sandbox-policy"), join(destination, "sandbox-policy"), { recursive: true });
-  cpSync(join(root, "apps/agent-runtime/codex"), join(destination, "codex"), { recursive: true });
-  stagePinnedDownloads(join(destination, "downloads"));
+  const { assemblies, pinnedLocks } = stageEngineInstallers(root, join(destination, "engine-installers"));
+  stagePinnedDownloads(join(destination, "downloads"), [...CORE_PINNED_LOCKS, ...pinnedLocks]);
   record.yamlProvider = "@ontomato/agent-runtime";
   record.web = false;
   writeFileSync(join(destination, "inputs.json"), JSON.stringify(record));
@@ -57,6 +58,7 @@ export function prepareContext(destination) {
     "github-download.sh",
     "build-support.mjs",
     "third_party_notices.py",
+    "agent-runtime/engines.mjs",
     ...[
       "install-runtime",
       "runtime-layout",
@@ -70,6 +72,7 @@ export function prepareContext(destination) {
   for (const file of ["LICENSE", "NOTICE"]) {
     cpSync(join(root, file), join(destination, file));
   }
+  return { assemblies };
 }
 export function build(args) {
   if (args.includes("--help")) {
@@ -81,7 +84,11 @@ export function build(args) {
   const source = sourceIdentity(root);
   const stamp = buildStamp(version, source);
   const context = stagingDirectory(root, "agent-runtime", arch, "image");
-  prepareContext(context);
+  const { assemblies } = prepareContext(context);
+  const engineLabels = assemblies.flatMap(({ manifest }) => [
+    "--label",
+    `io.ontomato.agent-runtime.${manifest.id}=${manifest.version}`,
+  ]);
   const tag = `${app.component}:${stamp}-${arch}`;
   docker([
     "buildx",
@@ -93,6 +100,7 @@ export function build(args) {
     ...imageBuildArgs(),
     "--load",
     ...imageLabels(app.component, version, stamp),
+    ...engineLabels,
     "--label",
     `org.opencontainers.image.revision=${source.revision}`,
     "--label",

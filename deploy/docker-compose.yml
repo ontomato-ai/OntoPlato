@@ -106,6 +106,7 @@ services:
       ONTOMATO_MODEL_RUNTIME_TOKEN: ${ONTOMATO_MODEL_RUNTIME_TOKEN:?ONTOMATO_MODEL_RUNTIME_TOKEN not set}
     volumes:
       - ./agent_runtime_data:/data:Z
+      - ${AGENT_RUNTIME_ENGINES_DIR:-./agent_runtime_engines}:/opt/ontoplato/engines:ro
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
       interval: 5s

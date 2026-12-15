@@ -226,6 +226,10 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
     identity(req);
     res.json(await runtime.logs.query(req.query));
   }));
+  app.get("/v1/engines", route(async (req, res) => {
+    identity(req);
+    res.json(runtime.options.engineRegistry.catalog());
+  }));
   app.get("/health", (_req, res) => {
     res.json({ status: "ready" });
   });

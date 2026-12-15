@@ -53,6 +53,8 @@ function createStubHarness() {
 
   const plugin: HarnessPlugin = {
     id: "stub",
+    displayName: "Stub",
+    installed: async () => true,
     capabilities: stubCapabilities,
     async open(request: HarnessOpenRequest): Promise<HarnessSession> {
       openRequests.push(request);

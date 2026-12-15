@@ -26,12 +26,13 @@ export async function prepareAppBuilderRun(preparation: AssistantPreparation, ap
   const dataScopeContext = turn.class_names.length
     ? `Configured data scope for this run: only these ontology classes are in scope: ${turn.class_names.join(", ")}.`
     : undefined;
+  const engine = assistantAgentDefinitionSchema.shape.engine.parse(a.engine);
   return {
     language,
     input,
     definition: {
       agentId: a.id,
-      engine: assistantAgentDefinitionSchema.shape.engine.parse(a.engine),
+      ...(engine !== null ? { engine } : {}),
       ...runDefinition(
         [
           effectiveSystemPrompt({ ...a, kind: APP_BUILDER.kind, system_prompt: null }, language),

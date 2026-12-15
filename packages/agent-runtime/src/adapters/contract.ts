@@ -33,6 +33,10 @@ import type { CodeLimits } from "@ontomato/contracts/agent-runtime-code";
 export interface HarnessPlugin {
   /** Registry key, stored on the session when it first runs and never changed afterwards. */
   readonly id: HarnessEngineId;
+  /** The name people choose the engine by. */
+  readonly displayName: string;
+  /** Whether this deployment has the engine's program where `open` starts it. Probed once when the runtime starts. */
+  installed(): Promise<boolean>;
   /** The rows of `CAPABILITIES.md` this engine answers, with the program version they were verified on. */
   readonly capabilities: HarnessCapabilities;
   /** Where this engine's skill catalog presents one mounted skill, when it differs from the mount itself. */

@@ -293,6 +293,21 @@ export const runtimeCancelResponseSchema = z
     "Cancellation responds after the run settles",
   );
 
+export const runtimeEngineEntrySchema = z
+  .object({
+    id: runtimeKeySchema,
+    displayName: z.string().min(1),
+  })
+  .strict();
+export const runtimeEngineCatalogSchema = z
+  .object({
+    defaultEngine: runtimeKeySchema,
+    engines: z.array(runtimeEngineEntrySchema),
+  })
+  .strict();
+export type RuntimeEngineEntry = z.infer<typeof runtimeEngineEntrySchema>;
+export type RuntimeEngineCatalog = z.infer<typeof runtimeEngineCatalogSchema>;
+
 export type RuntimeAgentDefinition = z.infer<
   typeof runtimeAgentDefinitionSchema
 >;

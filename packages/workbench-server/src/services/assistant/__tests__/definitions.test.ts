@@ -12,6 +12,7 @@ import { BackendResponseError } from "../../../utils/backend-client";
 import type { PanelOperationHost } from "../../product-panels/server-operations";
 
 const mocks = vi.hoisted(() => ({
+  validateEngineSelection: vi.fn(),
   validateModelSelection: vi.fn(),
   validateExecutionSetting: vi.fn(),
   prepareExecutionSetting: vi.fn(),
@@ -30,6 +31,9 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("../../episteme/service", () => ({ queryKnowledge: mocks.queryKnowledge }));
 
+vi.mock("../../../platform/agent-runtime/engine-selection", () => ({
+  validateEngineSelection: mocks.validateEngineSelection,
+}));
 vi.mock("../../../platform/agent-runtime/model-selection", () => ({
   validateModelSelection: mocks.validateModelSelection,
 }));

@@ -45,7 +45,8 @@ export async function prepareOpsDiagnosisRun(preparation: AssistantPreparation):
     pageControl,
   );
   definition.agentId = a.id;
-  definition.engine = assistantAgentDefinitionSchema.shape.engine.parse(a.engine);
+  const engine = assistantAgentDefinitionSchema.shape.engine.parse(a.engine);
+  if (engine !== null) definition.engine = engine;
   definition.delegationTargets = a.delegation_targets;
 
   return {

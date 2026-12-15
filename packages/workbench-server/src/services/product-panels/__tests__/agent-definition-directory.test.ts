@@ -127,6 +127,13 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv("ONTOMATO_QUERY_SERVICE_TOKEN", "workbench-test-token");
   vi.spyOn(RuntimeClient.prototype, "modelOptions").mockResolvedValue({ models: [], defaultModel: null, embeddingModel: null });
+  vi.spyOn(RuntimeClient.prototype, "engines").mockResolvedValue({
+    defaultEngine: "pi",
+    engines: [
+      { id: "pi", displayName: "PI" },
+      { id: "codex", displayName: "Codex" },
+    ],
+  });
   decision.mockReturnValue(true);
   mocks.summaries.mockImplementation(async (_domainId, view: ObjectVisibilityRange, { editRange }: { editRange?: ObjectVisibilityRange } = {}) =>
     local.filter(agent => view.objectIds.includes(agent.id)).map(agent => ({ ...agent, editable: editRange ? editRange.objectIds.includes(agent.id) : false })));

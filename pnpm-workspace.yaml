@@ -1,5 +1,6 @@
 packages:
   - "packages/*"
+  - "packages/agent-runtime/src/adapters/*"
   - "apps/*"
 
 # esbuild's install script: pnpm 9 runs it by default; from pnpm 10 it must be allowed

@@ -3,6 +3,8 @@ import { mkdir, symlink } from "node:fs/promises";
 import path from "node:path";
 import type { Duplex } from "node:stream";
 import { fileURLToPath } from "node:url";
+import { piPlugin } from "@ontomato/agent-runtime/adapters/pi/index";
+import { HarnessRegistry } from "@ontomato/agent-runtime/adapters/registry";
 import { startAgentRuntime } from "../../application";
 import { workspaceDirectory } from "@ontomato/agent-runtime/workspaces";
 
@@ -43,4 +45,4 @@ await startAgentRuntime((_store, root) => async ({ scope, sessionDirectory, work
     },
     async stop() { kill?.(); await exited; },
   };
-});
+}, new HarnessRegistry([piPlugin]));

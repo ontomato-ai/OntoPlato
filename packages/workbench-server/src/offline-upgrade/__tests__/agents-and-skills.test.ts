@@ -447,7 +447,7 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
     expect("modelReferenceMigrated" in loopItem.definition).toBe(false);
     expect(loopDef.kind).toBe(loopAgentId);
     expect(loopDef.applicationId).toBe("agents");
-    expect(loopDef.engine).toBe("pi");
+    expect(loopDef.engine).toBeNull();
     expect(loopDef.executionUserId).toBeNull();
     expect(loopDef.delegationTargets).toBeNull();
     expect(loopDef.enabled).toBe(true);

@@ -7,6 +7,7 @@ import { correlationId as normalizeCorrelationId, getServiceLogContext, logHeade
 import { createLogger } from "../../logging/logger";
 const logger = createLogger("runtime-client");
 import {
+  runtimeEngineCatalogSchema,
   runtimeRunSnapshotSchema,
   runtimeRunStatusResponseSchema,
   runtimeSessionSnapshotSchema,
@@ -166,6 +167,9 @@ export class RuntimeClient {
   }
   async modelOptions() {
     return modelOptionsSchema.parse(await this.request("/v1/models/options"));
+  }
+  async engines() {
+    return runtimeEngineCatalogSchema.parse(await this.request("/v1/engines"));
   }
   async createSession(id: string, workspaceId?: string) {
     return runtimeCreateSessionResponseSchema.parse(

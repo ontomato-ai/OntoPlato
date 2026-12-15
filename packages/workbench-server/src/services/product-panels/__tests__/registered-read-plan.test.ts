@@ -117,6 +117,13 @@ afterAll(() => {
 beforeEach(async () => {
   const { RuntimeClient } = await import("../../../infrastructure/agent-runtime/client");
   vi.spyOn(RuntimeClient.prototype, "modelOptions").mockResolvedValue({ models: [], defaultModel: null, embeddingModel: null });
+  vi.spyOn(RuntimeClient.prototype, "engines").mockResolvedValue({
+    defaultEngine: "pi",
+    engines: [
+      { id: "pi", displayName: "PI" },
+      { id: "codex", displayName: "Codex" },
+    ],
+  });
 });
 
 afterEach(() => {

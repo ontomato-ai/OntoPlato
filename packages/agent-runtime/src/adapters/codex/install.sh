@@ -13,7 +13,8 @@ $release
 MANIFEST
 archive=$(mktemp)
 trap 'rm -f "$archive"' EXIT
-sh "$root/../../../scripts/github-download.sh" "$url" "$sha" "$archive"
+download_helper=${GITHUB_DOWNLOAD_SCRIPT:-"$root/../../../../../scripts/github-download.sh"}
+sh "$download_helper" "$url" "$sha" "$archive"
 mkdir -p "$destination/codex-resources"
 tar -xzf "$archive" -C "$destination" bin/codex bin/codex-exec-server codex-package.json codex-path/rg
 "$destination/bin/codex" --version | grep -Fx "codex-cli $version"
