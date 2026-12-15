@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
-import { mkdir, realpath, writeFile } from "node:fs/promises";
+import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import { Socket } from "node:net";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -22,6 +22,12 @@ function send(frame) {
   if (!channel.destroyed && channel.writable) {
     channel.write(JSON.stringify(frame) + "\n");
   }
+}
+
+function secretEqual(actual, expected) {
+  const a = createHash("sha256").update(actual).digest();
+  const b = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(a, b);
 }
 
 async function shutdown(exitCode = 0) {
@@ -81,13 +87,15 @@ channel.on("close", () => { void shutdown(0); });
 channel.on("error", () => { void shutdown(1); });
 
 async function startBridgeServer(bridgeToken) {
+  const expectedHeader = `Bearer ${bridgeToken}`;
   const server = createServer(async (req, res) => {
-    if (req.method !== "POST" || req.url !== "/tool") {
-      res.writeHead(404).end();
+    const authHeader = typeof req.headers.authorization === "string" ? req.headers.authorization : "";
+    if (!authHeader || !secretEqual(authHeader, expectedHeader)) {
+      res.writeHead(401).end();
       return;
     }
-    if (req.headers.authorization !== `Bearer ${bridgeToken}`) {
-      res.writeHead(401).end();
+    if (req.method !== "POST" || req.url !== "/tool") {
+      res.writeHead(404).end();
       return;
     }
     let bodyText;
@@ -106,6 +114,21 @@ async function startBridgeServer(bridgeToken) {
       res.writeHead(400).end();
       return;
     }
+    if (
+      !payload ||
+      typeof payload !== "object" ||
+      Array.isArray(payload) ||
+      typeof payload.callId !== "string" ||
+      !payload.callId ||
+      typeof payload.toolName !== "string" ||
+      !payload.toolName ||
+      !payload.args ||
+      typeof payload.args !== "object" ||
+      Array.isArray(payload.args)
+    ) {
+      res.writeHead(400).end();
+      return;
+    }
     const id = ++nextToolRequestId;
     res.writeHead(200, { "Content-Type": "application/x-ndjson" });
     res.flushHeaders?.();
@@ -120,7 +143,7 @@ async function startBridgeServer(bridgeToken) {
       id,
       callId: payload.callId,
       toolName: payload.toolName,
-      args: payload.args ?? {},
+      args: payload.args,
     });
   });
   await new Promise((resolve, reject) => {
@@ -283,6 +306,11 @@ async function initialize(init) {
 
   const bridgeToken = randomBytes(32).toString("base64url");
   const bridgeUrl = await startBridgeServer(bridgeToken);
+  // Hand the bridge token to the in-process plugin via a one-time 0600 file that the plugin
+  // unlinks during startup (before any session or tool runs), so it never sits in opencode.json
+  // or in any process environment visible to child tools.
+  const bridgeTokenFile = join(state, `.bridge-token-${randomBytes(8).toString("hex")}`);
+  await writeFile(bridgeTokenFile, bridgeToken, { encoding: "utf8", mode: 0o600 });
 
   const promptFile = join(state, "platform-prompt.md");
   await writeFile(promptFile, prompt.system, "utf8");
@@ -328,7 +356,7 @@ async function initialize(init) {
         package: resolvedPluginDir,
         options: {
           bridgeUrl,
-          bridgeToken,
+          bridgeTokenFile,
           engineTools,
           tools,
         },
@@ -388,61 +416,66 @@ async function initialize(init) {
   delete childEnv.OPENCODE_SERVER_PASSWORD;
   delete childEnv.OPENCODE_CONFIG_CONTENT;
 
-  const child = spawn(binary, ["serve", "--stdio", "--hostname", "127.0.0.1", "--port", "0"], {
-    cwd: workspace,
-    env: childEnv,
-    stdio: ["pipe", "pipe", "pipe"],
-  });
-  serverProcess = child;
-  let stderrTail = "";
-  child.stderr.setEncoding("utf8").on("data", (chunk) => {
-    stderrTail = (stderrTail + chunk).slice(-4096);
-    process.stderr.write(chunk);
-  });
-
-  opencodeUrl = await new Promise((resolve, reject) => {
-    let stdoutBuf = "";
-    const timer = setTimeout(() => {
-      reject(new Error(`OpenCode server startup timed out${stderrTail ? `: ${stderrTail.trim()}` : ""}`));
-    }, 20_000);
-    const finish = (error, url) => {
-      clearTimeout(timer);
-      if (error) reject(error);
-      else resolve(url);
-    };
-    child.once("error", (error) => finish(error));
-    child.once("exit", (code, signal) => {
-      finish(new Error(`OpenCode server exited during startup (${signal ?? code})${stderrTail ? `: ${stderrTail.trim()}` : ""}`));
+  try {
+    const child = spawn(binary, ["serve", "--stdio", "--hostname", "127.0.0.1", "--port", "0"], {
+      cwd: workspace,
+      env: childEnv,
+      stdio: ["pipe", "pipe", "pipe"],
     });
-    child.stdout.setEncoding("utf8").on("data", (chunk) => {
-      stdoutBuf += chunk;
-      const lines = stdoutBuf.split(/\r?\n/);
-      stdoutBuf = (lines.pop() ?? "").slice(-8192);
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed.startsWith("{")) continue;
-        try {
-          const parsed = JSON.parse(trimmed);
-          if (typeof parsed.url === "string") {
-            finish(undefined, parsed.url);
-            return;
+    serverProcess = child;
+    let stderrTail = "";
+    child.stderr.setEncoding("utf8").on("data", (chunk) => {
+      stderrTail = (stderrTail + chunk).slice(-4096);
+      process.stderr.write(chunk);
+    });
+
+    opencodeUrl = await new Promise((resolve, reject) => {
+      let stdoutBuf = "";
+      const timer = setTimeout(() => {
+        reject(new Error(`OpenCode server startup timed out${stderrTail ? `: ${stderrTail.trim()}` : ""}`));
+      }, 20_000);
+      const finish = (error, url) => {
+        clearTimeout(timer);
+        if (error) reject(error);
+        else resolve(url);
+      };
+      child.once("error", (error) => finish(error));
+      child.once("exit", (code, signal) => {
+        finish(new Error(`OpenCode server exited during startup (${signal ?? code})${stderrTail ? `: ${stderrTail.trim()}` : ""}`));
+      });
+      child.stdout.setEncoding("utf8").on("data", (chunk) => {
+        stdoutBuf += chunk;
+        const lines = stdoutBuf.split(/\r?\n/);
+        stdoutBuf = (lines.pop() ?? "").slice(-8192);
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith("{")) continue;
+          try {
+            const parsed = JSON.parse(trimmed);
+            if (typeof parsed.url === "string") {
+              finish(undefined, parsed.url);
+              return;
+            }
+          } catch {
+            /* ignore non-JSON stdout lines */
           }
-        } catch {
-          /* ignore non-JSON stdout lines */
         }
+      });
+    });
+
+    child.once("exit", (code, signal) => {
+      if (!shuttingDown) {
+        send({ type: "error", message: `OpenCode server exited (${signal ?? code})` });
+        void shutdown(1);
       }
     });
-  });
 
-  child.once("exit", (code, signal) => {
-    if (!shuttingDown) {
-      send({ type: "error", message: `OpenCode server exited (${signal ?? code})` });
-      void shutdown(1);
-    }
-  });
+    await startEventStream();
+    await waitForActivation(workspace, model.model);
+  } finally {
+    await rm(bridgeTokenFile, { force: true }).catch(() => undefined);
+  }
 
-  await startEventStream();
-  await waitForActivation(workspace, model.model);
   const info = await opencodeRequest("GET", "/api/info");
   const version = typeof info.body?.version === "string" ? info.body.version : "unknown";
   send({ type: "ready", version, workspace });
@@ -500,7 +533,7 @@ createInterface({ input: channel }).on("line", (line) => {
         entry.res.end(
           JSON.stringify({
             type: "result",
-            isError: Boolean(frame.isError),
+            isError: frame.isError,
             content: frame.content,
             details: frame.details,
           }) + "\n",

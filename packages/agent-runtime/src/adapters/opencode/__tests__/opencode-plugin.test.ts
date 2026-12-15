@@ -3,6 +3,8 @@ import { createInterface } from "node:readline";
 import { Duplex, PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { codeLimitsSchema } from "@ontomato/contracts/agent-runtime-code";
+import { runtimeRunDetailSchema } from "@ontomato/contracts/agent-runtime-details";
+import { runtimeUsageUpdateSchema } from "@ontomato/contracts/agent-runtime-events";
 import { EngineTurn, type TurnEvent } from "../../../engine-turn";
 import {
   NativeSessionMissing,
@@ -74,6 +76,7 @@ function createMockHarness(
   const done = deferred<number | null>();
   const httpCalls: HttpCall[] = [];
   const initFrames: unknown[] = [];
+  let killCount = 0;
 
   const proc: HarnessProcess = {
     stdin: new PassThrough(),
@@ -82,6 +85,7 @@ function createMockHarness(
     channel: pair.hostSide,
     exited: done.promise,
     kill() {
+      killCount += 1;
       pair.close();
       done.resolve(null);
     },
@@ -147,7 +151,7 @@ function createMockHarness(
     });
   }
 
-  return { open, httpCalls, initFrames, sendToHost: pair.sendToHost, proc };
+  return { open, httpCalls, initFrames, sendToHost: pair.sendToHost, proc, getKillCount: () => killCount };
 }
 
 function replayThroughTurn(
@@ -164,8 +168,24 @@ function replayThroughTurn(
   }
 }
 
+function assertUsageSchemaValid(events: TurnEvent[]) {
+  const usageEvents = events.filter((e): e is Extract<TurnEvent, { type: "usage_updated" }> => e.type === "usage_updated");
+  for (const event of usageEvents) {
+    expect(() => runtimeUsageUpdateSchema.parse({ ...event.usage, messageId: null })).not.toThrow();
+  }
+  return usageEvents;
+}
+
+function assertDetailSchemaValid(events: TurnEvent[]) {
+  const detailEvents = events.filter((e): e is Extract<TurnEvent, { type: "run_detail" }> => e.type === "run_detail");
+  for (const event of detailEvents) {
+    expect(() => runtimeRunDetailSchema.parse(event.detail)).not.toThrow();
+  }
+  return detailEvents;
+}
+
 describe("OpenCode adapter replay unit tests", () => {
-  it("replays recorded plain-answer fixture with reasoning, text, model call boundaries, usage, and input consumption", async () => {
+  it("replays recorded plain-answer fixture with reasoning, text, model call boundaries, and validated usage values", async () => {
     const fixtureEvents = loadFixture("plain-answer.jsonl");
     let capturedPromptId = "";
     const mock = createMockHarness((call, reply, send) => {
@@ -217,8 +237,20 @@ describe("OpenCode adapter replay unit tests", () => {
         "turn_start",
         "turn_end",
       ]);
-      const ended = turnEvents.find((e) => e.type === "message_end");
-      expect(ended && ended.type === "message_end" && ended.message.role === "assistant" && ended.message.content).toEqual([
+      const usageEvents = assertUsageSchemaValid(turnEvents);
+      expect(usageEvents).toEqual([
+        {
+          type: "usage_updated",
+          usage: {
+            last: { input: 14, output: 5, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 19 },
+            total: { input: 14, output: 5, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 19 },
+            turn: "msg_asst_1",
+          },
+        },
+      ]);
+      const ended = turnEvents.filter((e) => e.type === "message_end");
+      expect(ended).toHaveLength(1);
+      expect(ended[0]?.type === "message_end" && ended[0].message.role === "assistant" && ended[0].message.content).toEqual([
         { type: "thinking", thinking: "Thinking first." },
         { type: "text", text: "The fixture answer" },
       ]);
@@ -227,7 +259,7 @@ describe("OpenCode adapter replay unit tests", () => {
     }
   });
 
-  it("replays recorded platform-tool fixture keeping two tools in one logical step with platform names", async () => {
+  it("replays recorded platform-tool fixture with two tools in one message and no empty extra assistant message", async () => {
     const fixtureEvents = loadFixture("platform-tool.jsonl");
     const toolReplies: Record<string, unknown>[] = [];
     let promptId = "";
@@ -283,25 +315,43 @@ describe("OpenCode adapter replay unit tests", () => {
         "turn_start",
         "turn_end",
       ]);
+      // Exactly 2 assistant messages (1 tool-call message + 1 final answer message), never an empty message on late step.ended.
+      const assistantMessages = turnEvents
+        .filter((e): e is Extract<TurnEvent, { type: "message_end" }> => e.type === "message_end")
+        .map((e) => e.message)
+        .filter((m) => m.role === "assistant");
+      expect(assistantMessages).toHaveLength(2);
+      expect(assistantMessages[0]!.stopReason).toBe("toolUse");
+      expect(assistantMessages[0]!.content).toHaveLength(2);
+      expect(assistantMessages[1]!.stopReason).toBe("stop");
+      expect(assistantMessages[1]!.content).toEqual([{ type: "text", text: "Both tools done" }]);
+
       const started = turnEvents.filter((e) => e.type === "tool_execution_start");
       expect(started.map((e) => ({ id: e.toolCallId, name: e.toolName, value: e.args.value, display: e.display }))).toEqual([
         { id: "call_1", name: "platform_probe", value: "first", display: { kind: "other" } },
         { id: "call_2", name: "platform_probe", value: "second", display: { kind: "other" } },
       ]);
       expect(turnEvents.filter((e) => e.type === "tool_execution_end")).toHaveLength(2);
+      const usageEvents = assertUsageSchemaValid(turnEvents);
+      expect(usageEvents).toHaveLength(2);
+      expect(usageEvents[0]!.usage).toEqual({
+        last: { input: 14, output: 5, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 19 },
+        total: { input: 28, output: 10, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 38 },
+        turn: "msg_asst_1",
+      });
+      expect(usageEvents[1]!.usage).toEqual({
+        last: { input: 14, output: 5, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 19 },
+        total: { input: 42, output: 15, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 57 },
+        turn: "msg_asst_2",
+      });
     } finally {
       await session.close();
     }
   });
 
-  it("replays recorded steer-during-tool fixture with progress updates and ordered input consumption", async () => {
+  it("omits steer and delivers late inputs cleanly on the next turn without residual inbox items or duplicates", async () => {
     const fixtureEvents = loadFixture("steer-during-tool.jsonl");
-    const splitIndex = fixtureEvents.findIndex((e) => e.type === "session.tool.progress");
-    const beforeSteer = fixtureEvents.slice(0, splitIndex);
-    const afterSteer = fixtureEvents.slice(splitIndex);
-
-    let openId = "";
-    let steerId = "";
+    const deliveredPrompts: string[] = [];
     let toolStarted!: () => void;
     let releaseTool!: () => void;
     const onToolStarted = new Promise<void>((r) => { toolStarted = r; });
@@ -311,19 +361,25 @@ describe("OpenCode adapter replay unit tests", () => {
       (call, reply, send) => {
         if (call.method === "POST" && call.path === "/api/session") {
           reply(200, { data: { id: "ses_fixture" } });
-        } else if (call.method === "GET" && call.path === "/api/session/active") {
-          reply(200, { data: { ses_fixture: { type: "running" } } });
         } else if (call.method === "POST" && call.path === "/api/session/ses_fixture/prompt") {
-          const body = call.body as { id: string; delivery?: string; resume?: boolean };
-          if (body.delivery === "steer") {
-            expect(body.resume).toBe(false);
-            steerId = body.id;
-            reply(200, { data: { id: steerId } });
-          } else {
-            openId = body.id;
-            reply(200, { data: { id: openId } });
-            replayThroughTurn(beforeSteer, send, { msg_onto_3_open: openId });
+          const body = call.body as { id: string; text: string; delivery?: string };
+          expect(body.delivery).toBeUndefined();
+          deliveredPrompts.push(body.text);
+          reply(200, { data: { id: body.id } });
+          if (deliveredPrompts.length === 1) {
+            send({ type: "sse", event: { type: "session.inbox.delivered", data: { sessionID: "ses_fixture", inboxID: body.id } } });
+            send({ type: "sse", event: { type: "session.step.started", data: { sessionID: "ses_fixture", assistantMessageID: "msg_1" } } });
+            send({ type: "sse", event: { type: "session.tool.input.started", data: { sessionID: "ses_fixture", id: "call_hold", name: "platform_probe" } } });
+            send({ type: "sse", event: { type: "session.tool.called", data: { sessionID: "ses_fixture", id: "call_hold", input: { value: "hold" } } } });
+            send({ type: "sse", event: { type: "session.step.streamed", data: { sessionID: "ses_fixture", assistantMessageID: "msg_1" } } });
             send({ type: "tool_invoke", id: 1, callId: "call_hold", toolName: "platform_probe", args: { value: "hold" } });
+          } else {
+            send({ type: "sse", event: { type: "session.inbox.delivered", data: { sessionID: "ses_fixture", inboxID: body.id } } });
+            send({ type: "sse", event: { type: "session.step.started", data: { sessionID: "ses_fixture", assistantMessageID: "msg_3" } } });
+            send({ type: "sse", event: { type: "session.text.delta", data: { sessionID: "ses_fixture", assistantMessageID: "msg_3", ordinal: 0, delta: "Next turn answer" } } });
+            send({ type: "sse", event: { type: "session.text.ended", data: { sessionID: "ses_fixture", assistantMessageID: "msg_3", ordinal: 0, text: "Next turn answer" } } });
+            send({ type: "sse", event: { type: "session.step.ended", data: { sessionID: "ses_fixture", assistantMessageID: "msg_3", finish: "stop" } } });
+            send({ type: "sse", event: { type: "session.execution.succeeded", data: { sessionID: "ses_fixture" } } });
           }
         } else {
           reply(200, { data: [] });
@@ -331,21 +387,48 @@ describe("OpenCode adapter replay unit tests", () => {
       },
       (frame) => {
         if (frame.type === "tool_result") {
-          replayThroughTurn(afterSteer, mock.sendToHost, { msg_onto_3_open: openId, msg_onto_4_steer: steerId });
+          mock.sendToHost({
+            type: "sse",
+            event: {
+              type: "session.tool.success",
+              data: { sessionID: "ses_fixture", id: "call_hold", content: [{ type: "text", text: "Returned hold" }] },
+            },
+          });
+          mock.sendToHost({
+            type: "sse",
+            event: { type: "session.step.ended", data: { sessionID: "ses_fixture", assistantMessageID: "msg_1", finish: "tool-calls" } },
+          });
+          mock.sendToHost({
+            type: "sse",
+            event: { type: "session.step.started", data: { sessionID: "ses_fixture", assistantMessageID: "msg_2" } },
+          });
+          mock.sendToHost({
+            type: "sse",
+            event: { type: "session.text.ended", data: { sessionID: "ses_fixture", assistantMessageID: "msg_2", ordinal: 0, text: "First turn done" } },
+          });
+          mock.sendToHost({
+            type: "sse",
+            event: { type: "session.step.ended", data: { sessionID: "ses_fixture", assistantMessageID: "msg_2", finish: "stop" } },
+          });
+          mock.sendToHost({
+            type: "sse",
+            event: { type: "session.execution.succeeded", data: { sessionID: "ses_fixture" } },
+          });
         }
       },
     );
 
     const session = await mock.open();
     try {
-      const turnEvents: TurnEvent[] = [];
-      const engineTurn = new EngineTurn(async (event) => { turnEvents.push(event); }, openCodePlugin, "conformance-lease");
-      const turnPromise = session.startTurn({
-        runId: "run-3",
+      expect(session.steer).toBeUndefined();
+      const firstEvents: TurnEvent[] = [];
+      const firstTurn = new EngineTurn(async (event) => { firstEvents.push(event); }, openCodePlugin, "conformance-lease");
+      const firstPromise = session.startTurn({
+        runId: "run-3a",
         input: makeInput("opening", "Start held tool"),
         context: null,
         host: {
-          emit: (fact) => engineTurn.fact(fact),
+          emit: (fact) => firstTurn.fact(fact),
           invokeTool: async ({ onUpdate }) => {
             toolStarted();
             onUpdate({ text: "working..." });
@@ -355,21 +438,49 @@ describe("OpenCode adapter replay unit tests", () => {
         },
       });
       await onToolStarted;
-      const steerReceipt = await session.steer!(makeInput("steered", "Steered input during tool", "New host context"));
-      expect(steerReceipt).toEqual({ accepted: true });
       releaseTool();
-      const result = await turnPromise;
-      await engineTurn.finish(result.stopReason);
+      const firstResult = await firstPromise;
+      await firstTurn.finish(firstResult.stopReason);
+      expect(firstResult).toEqual({ stopReason: "stop", errorMessage: null });
+      expect(firstEvents.filter((e) => e.type === "input_consumed").map((e) => e.inputId)).toEqual(["opening"]);
+      expect(firstEvents.filter((e) => e.type === "tool_execution_update")).toHaveLength(1);
 
-      expect(result).toEqual({ stopReason: "stop", errorMessage: null });
-      expect(turnEvents.filter((e) => e.type === "input_consumed").map((e) => e.inputId)).toEqual(["opening", "steered"]);
-      expect(turnEvents.filter((e) => e.type === "tool_execution_update")).toHaveLength(1);
+      const secondEvents: TurnEvent[] = [];
+      const secondTurn = new EngineTurn(async (event) => { secondEvents.push(event); }, openCodePlugin, "conformance-lease");
+      const secondResult = await session.startTurn({
+        runId: "run-3b",
+        input: makeInput("later", "Later input during tool", "New host context"),
+        context: null,
+        host: {
+          emit: (fact) => secondTurn.fact(fact),
+          invokeTool: async () => { throw new Error("unexpected"); },
+        },
+      });
+      await secondTurn.finish(secondResult.stopReason);
+      expect(secondResult).toEqual({ stopReason: "stop", errorMessage: null });
+      expect(secondEvents.filter((e) => e.type === "input_consumed").map((e) => e.inputId)).toEqual(["later"]);
+      expect(deliveredPrompts).toEqual(["Start held tool", "New host context\n\nLater input during tool"]);
+      expect(mock.httpCalls.some((c) => c.method === "DELETE" && c.path.includes("/inbox/"))).toBe(false);
     } finally {
       await session.close();
     }
+
+    // Also replay the recorded native inbox delivery sequence directly through OpenCodeEvents to verify
+    // delivered receipts stay authoritative and are never reversed by a 204 DELETE response.
+    const replayFacts: HarnessFact[] = [];
+    const events = new OpenCodeEvents(async (fact) => { replayFacts.push(fact); }, "ses_fixture");
+    events.registerInput("msg_onto_3_open", "opening");
+    events.registerInput("msg_onto_4_steer", "steered");
+    for (const frame of fixtureEvents) {
+      await events.event(frame);
+    }
+    expect(events.isDelivered("msg_onto_3_open")).toBe(true);
+    expect(events.isDelivered("msg_onto_4_steer")).toBe(true);
+    expect(events.undeliveredInboxIds()).toEqual([]);
+    expect(replayFacts.filter((f) => f.type === "input_consumed").map((f) => f.inputId)).toEqual(["opening", "steered"]);
   });
 
-  it("replays recorded cancel-during-tool fixture without reporting tool_end and interrupts OpenCode first", async () => {
+  it("handles whole-turn AbortSignal racing into platform tool and interrupt without killing engine or skipping query resume=false", async () => {
     const fixtureEvents = loadFixture("cancel-during-tool.jsonl");
     const splitIndex = fixtureEvents.findIndex((e) => e.type === "session.tool.failed");
     const beforeInterrupt = fixtureEvents.slice(0, splitIndex);
@@ -379,6 +490,7 @@ describe("OpenCode adapter replay unit tests", () => {
     let entered!: () => void;
     const toolEntered = new Promise<void>((r) => { entered = r; });
     const eventOrder: string[] = [];
+    let interruptCall: HttpCall | undefined;
 
     const mock = createMockHarness(
       (call, reply, send) => {
@@ -389,10 +501,17 @@ describe("OpenCode adapter replay unit tests", () => {
           reply(200, { data: { id: openId } });
           replayThroughTurn(beforeInterrupt, send, { msg_onto_5_cancel: openId });
           send({ type: "tool_invoke", id: 1, callId: "call_cancel", toolName: "platform_probe", args: { value: "cancel" } });
-        } else if (call.method === "POST" && call.path === "/api/session/ses_fixture/interrupt") {
+        } else if (call.method === "POST" && call.path.startsWith("/api/session/ses_fixture/interrupt")) {
+          interruptCall = call;
           eventOrder.push("http_interrupt");
-          reply(204, null);
-          replayThroughTurn(afterInterrupt, send, { msg_onto_5_cancel: openId });
+          // Delay HTTP interrupt reply slightly so the platform tool's abort rejection arrives first.
+          setTimeout(() => {
+            reply(200, { interrupted: true });
+            replayThroughTurn(afterInterrupt, send, { msg_onto_5_cancel: openId });
+          }, 15);
+        } else if (call.method === "DELETE" && call.path.startsWith("/api/session/ses_fixture/inbox/")) {
+          // Even if OpenCode returns 204 for any inbox cancel, already-delivered opening input must not be cancelled.
+          throw new Error(`Must not cancel already-delivered inbox item: ${call.path}`);
         } else {
           reply(200, { data: [] });
         }
@@ -406,10 +525,29 @@ describe("OpenCode adapter replay unit tests", () => {
     try {
       const turnEvents: TurnEvent[] = [];
       const engineTurn = new EngineTurn(async (event) => { turnEvents.push(event); }, openCodePlugin, "conformance-lease");
+      // Mirror runtime.ts:965-976: one AbortController aborts both the platform tool signal and handle.interrupt().
+      const turnAbort = new AbortController();
+      let cancelling: Promise<void> | undefined;
+      turnAbort.signal.addEventListener(
+        "abort",
+        () => {
+          cancelling = session.interrupt!();
+        },
+        { once: true },
+      );
+
       const invokeTool: HarnessTurnHost["invokeTool"] = async ({ signal }) => {
+        const combined = AbortSignal.any([turnAbort.signal, signal]);
         entered();
         await new Promise<void>((_resolve, reject) => {
-          signal.addEventListener("abort", () => reject(signal.reason ?? new Error("aborted")), { once: true });
+          combined.addEventListener(
+            "abort",
+            () => {
+              eventOrder.push("tool_rejected");
+              reject(combined.reason ?? new Error("aborted"));
+            },
+            { once: true },
+          );
         });
         throw new Error("unreachable");
       };
@@ -420,14 +558,77 @@ describe("OpenCode adapter replay unit tests", () => {
         host: { emit: (fact) => engineTurn.fact(fact), invokeTool },
       });
       await toolEntered;
-      await session.interrupt!();
+      turnAbort.abort(new Error("user cancelled"));
+      await cancelling;
       const result = await turnPromise;
       await engineTurn.finish(result.stopReason);
 
       expect(result).toEqual({ stopReason: "aborted", errorMessage: null });
+      expect(interruptCall?.path).toBe("/api/session/ses_fixture/interrupt?resume=false");
+      expect(interruptCall?.body).toBeUndefined();
+      // Engine process must NOT be killed during native interruption.
+      expect(mock.getKillCount()).toBe(0);
+      // Even though the tool rejected immediately from turnAbort, HTTP interrupt ran before any tool_cancel.
       expect(eventOrder[0]).toBe("http_interrupt");
+      expect(eventOrder.indexOf("http_interrupt")).toBeLessThan(
+        eventOrder.includes("tool_cancel") ? eventOrder.indexOf("tool_cancel") : Number.POSITIVE_INFINITY,
+      );
       expect(turnEvents.filter((e) => e.type === "tool_execution_start")).toHaveLength(1);
       expect(turnEvents.filter((e) => e.type === "tool_execution_end")).toEqual([]);
+      // Late session.step.failed after tool_start must NOT open an extra empty assistant message.
+      const assistantMessages = turnEvents
+        .filter((e): e is Extract<TurnEvent, { type: "message_end" }> => e.type === "message_end")
+        .map((e) => e.message)
+        .filter((m) => m.role === "assistant");
+      expect(assistantMessages).toHaveLength(1);
+    } finally {
+      await session.close();
+    }
+  });
+
+  it("propagates HTTP failure from POST /interrupt?resume=false", async () => {
+    let entered!: () => void;
+    const toolEntered = new Promise<void>((r) => { entered = r; });
+
+    const mock = createMockHarness((call, reply, send) => {
+      if (call.method === "POST" && call.path === "/api/session") {
+        reply(200, { data: { id: "ses_fixture" } });
+      } else if (call.method === "POST" && call.path === "/api/session/ses_fixture/prompt") {
+        const id = (call.body as { id: string }).id;
+        reply(200, { data: { id } });
+        send({ type: "sse", event: { type: "session.inbox.delivered", data: { sessionID: "ses_fixture", inboxID: id } } });
+        send({ type: "sse", event: { type: "session.step.started", data: { sessionID: "ses_fixture", assistantMessageID: "msg_1" } } });
+        send({ type: "sse", event: { type: "session.tool.called", data: { sessionID: "ses_fixture", id: "c1", name: "platform_probe", input: { value: "x" } } } });
+        send({ type: "sse", event: { type: "session.step.streamed", data: { sessionID: "ses_fixture", assistantMessageID: "msg_1" } } });
+        send({ type: "tool_invoke", id: 1, callId: "c1", toolName: "platform_probe", args: { value: "x" } });
+      } else if (call.method === "POST" && call.path === "/api/session/ses_fixture/interrupt?resume=false") {
+        reply(500, { message: "interrupt failed" });
+      } else {
+        reply(200, { data: [] });
+      }
+    });
+
+    const session = await mock.open();
+    try {
+      const turn = session.startTurn({
+        runId: "run-int-err",
+        input: makeInput("open", "Hello"),
+        context: null,
+        host: {
+          emit: async () => {},
+          invokeTool: async ({ signal }) => {
+            entered();
+            await new Promise<void>((_r, reject) => {
+              signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+            });
+            throw new Error("unreachable");
+          },
+        },
+      });
+      await toolEntered;
+      await expect(session.interrupt!()).rejects.toBeInstanceOf(OpenCodeHttpError);
+      mock.proc.kill();
+      await turn;
     } finally {
       await session.close();
     }
@@ -473,7 +674,244 @@ describe("OpenCode adapter replay unit tests", () => {
   });
 });
 
-describe("OpenCode adapter contracts and edge cases", () => {
+describe("OpenCode adapter contracts, background jobs, tool lifecycle, compaction, and strict parsing", () => {
+  it("does not mark backgrounded shell (status=running) as completed, cancels via POST /job/:id/cancel, and fails turn on cancel error", async () => {
+    const cancelledJobs: string[] = [];
+    let failCancel = false;
+    const mock = createMockHarness((call, reply, send) => {
+      if (call.method === "POST" && call.path === "/api/session") {
+        reply(200, { data: { id: "ses_bg" } });
+      } else if (call.method === "POST" && call.path === "/api/session/ses_bg/prompt") {
+        const id = (call.body as { id: string }).id;
+        reply(200, { data: { id } });
+        send({ type: "sse", event: { type: "session.inbox.delivered", data: { sessionID: "ses_bg", inboxID: id } } });
+        send({ type: "sse", event: { type: "session.step.started", data: { sessionID: "ses_bg", assistantMessageID: "m1" } } });
+        send({ type: "sse", event: { type: "session.tool.input.started", data: { sessionID: "ses_bg", id: "sh1", name: "shell" } } });
+        send({ type: "sse", event: { type: "session.tool.called", data: { sessionID: "ses_bg", id: "sh1", input: { command: "sleep 60" } } } });
+        send({ type: "sse", event: { type: "session.step.streamed", data: { sessionID: "ses_bg", assistantMessageID: "m1" } } });
+        send({ type: "sse", event: { type: "session.tool.progress", data: { sessionID: "ses_bg", id: "sh1", metadata: { shellID: "shell_1" } } } });
+        send({
+          type: "sse",
+          event: {
+            type: "session.tool.success",
+            data: {
+              sessionID: "ses_bg",
+              id: "sh1",
+              content: [{ type: "text", text: "Command moved to the background" }],
+              metadata: { status: "running", shellID: "shell_1", pid: 4242 },
+            },
+          },
+        });
+        send({ type: "sse", event: { type: "session.step.ended", data: { sessionID: "ses_bg", assistantMessageID: "m1", finish: "tool-calls" } } });
+        send({ type: "sse", event: { type: "session.execution.succeeded", data: { sessionID: "ses_bg" } } });
+      } else if (call.method === "GET" && call.path === "/api/experimental/job?sessionID=ses_bg&descendants=true") {
+        reply(200, {
+          data: [
+            { id: "job_running_1", status: "running" },
+            { id: "job_done_2", status: "completed" },
+          ],
+        });
+      } else if (call.method === "POST" && call.path === "/api/experimental/job/job_running_1/cancel") {
+        cancelledJobs.push(call.path);
+        reply(failCancel ? 500 : 204, failCancel ? { message: "cannot cancel job" } : null);
+      } else {
+        reply(404, { message: `unexpected ${call.method} ${call.path}` });
+      }
+    });
+
+    const session = await mock.open();
+    try {
+      const turnEvents: TurnEvent[] = [];
+      const engineTurn = new EngineTurn(async (event) => { turnEvents.push(event); }, openCodePlugin, "conformance-lease");
+      const result = await session.startTurn({
+        runId: "run-bg-ok",
+        input: makeInput("open1", "Run slow shell"),
+        context: null,
+        host: { emit: (fact) => engineTurn.fact(fact), invokeTool: async () => { throw new Error("unexpected"); } },
+      });
+      await engineTurn.finish(result.stopReason);
+
+      expect(result).toEqual({ stopReason: "toolUse", errorMessage: null });
+      expect(turnEvents.filter((e) => e.type === "tool_execution_start")).toHaveLength(1);
+      // Backgrounded shell returned status=running -> must NOT emit tool_execution_end as completed.
+      expect(turnEvents.filter((e) => e.type === "tool_execution_end")).toEqual([]);
+      expect(cancelledJobs).toEqual(["/api/experimental/job/job_running_1/cancel"]);
+
+      // If POST /api/experimental/job/:id/cancel fails, startTurn must report an error instead of swallowing it.
+      failCancel = true;
+      const failed = await session.startTurn({
+        runId: "run-bg-fail",
+        input: makeInput("open2", "Run slow shell again"),
+        context: null,
+        host: { emit: async () => {}, invokeTool: async () => { throw new Error("unexpected"); } },
+      });
+      expect(failed.stopReason).toBe("error");
+      expect(failed.errorMessage).toContain("/api/experimental/job/job_running_1/cancel");
+    } finally {
+      await session.close();
+    }
+  });
+
+  it("separates tool_call from tool_start so validation failures and pre-start cancellations never emit tool_start", async () => {
+    const facts: HarnessFact[] = [];
+    const turnEvents: TurnEvent[] = [];
+    const engineTurn = new EngineTurn(async (event) => { turnEvents.push(event); }, openCodePlugin, "conformance-lease");
+    const events = new OpenCodeEvents(async (fact) => {
+      facts.push(fact);
+      await engineTurn.fact(fact);
+    }, "ses_fixture");
+
+    // Step 1: invalid arguments fail before execution starts -> tool_call only, NO tool_start / tool_end, clean model_call_end.
+    await events.event({ type: "session.step.started", data: { sessionID: "ses_fixture", assistantMessageID: "m1" } });
+    await events.event({ type: "session.tool.input.started", data: { sessionID: "ses_fixture", id: "bad_1", name: "read" } });
+    await events.event({ type: "session.tool.called", data: { sessionID: "ses_fixture", id: "bad_1", input: { wrong: 1 } } });
+    await events.event({ type: "session.step.streamed", data: { sessionID: "ses_fixture", assistantMessageID: "m1" } });
+    await events.event({
+      type: "session.tool.failed",
+      data: {
+        sessionID: "ses_fixture",
+        id: "bad_1",
+        error: { type: "tool.execution", message: "Invalid input for read: missing path" },
+      },
+    });
+    await events.event({ type: "session.step.ended", data: { sessionID: "ses_fixture", assistantMessageID: "m1", finish: "tool-calls" } });
+
+    // Step 2: valid native `read` starts via ontomatoStarted progress marker, completes, and late step.ended adds NO empty message.
+    await events.event({ type: "session.step.started", data: { sessionID: "ses_fixture", assistantMessageID: "m2" } });
+    await events.event({ type: "session.tool.input.started", data: { sessionID: "ses_fixture", id: "ok_2", name: "read" } });
+    await events.event({ type: "session.tool.called", data: { sessionID: "ses_fixture", id: "ok_2", input: { path: "a.txt" } } });
+    await events.event({ type: "session.step.streamed", data: { sessionID: "ses_fixture", assistantMessageID: "m2" } });
+    await events.event({ type: "session.tool.progress", data: { sessionID: "ses_fixture", id: "ok_2", metadata: { ontomatoStarted: true } } });
+    await events.event({
+      type: "session.tool.success",
+      data: { sessionID: "ses_fixture", id: "ok_2", content: [{ type: "text", text: "file body" }] },
+    });
+    await events.event({ type: "session.step.ended", data: { sessionID: "ses_fixture", assistantMessageID: "m2", finish: "tool-calls" } });
+    await engineTurn.finish("stop");
+
+    expect(facts.filter((f) => f.type === "tool_call").map((f) => f.toolCallId)).toEqual(["bad_1", "ok_2"]);
+    expect(facts.filter((f) => f.type === "tool_start").map((f) => f.toolCallId)).toEqual(["ok_2"]);
+    expect(facts.filter((f) => f.type === "tool_update")).toEqual([]);
+    expect(facts.filter((f) => f.type === "tool_end").map((f) => f.toolCallId)).toEqual(["ok_2"]);
+    const assistantMessages = turnEvents
+      .filter((e): e is Extract<TurnEvent, { type: "message_end" }> => e.type === "message_end")
+      .map((e) => e.message)
+      .filter((m) => m.role === "assistant");
+    expect(assistantMessages).toHaveLength(2);
+    expect(assistantMessages.every((m) => m.content.length > 0)).toBe(true);
+  });
+
+  it("reports compaction usage accurately from UsageRecorded or compaction.ended without reusing totals or old steps, and correlates start/end keys", async () => {
+    const turnEvents: TurnEvent[] = [];
+    const engineTurn = new EngineTurn(async (event) => { turnEvents.push(event); }, openCodePlugin, "conformance-lease");
+    const events = new OpenCodeEvents((fact) => engineTurn.fact(fact), "ses_compact");
+
+    // Case 1: Compaction BEFORE first step on a resumed session (cumulative session total = 1000, compaction call = 120).
+    // OpenCode v2.5.1 SSE sends usage.updated (total=1000) then compaction.ended (tokens=120) without UsageRecorded on SSE.
+    await events.event({ type: "session.compaction.started", data: { sessionID: "ses_compact", reason: "auto" } });
+    await events.event({
+      type: "session.usage.updated",
+      data: { sessionID: "ses_compact", cost: 0.1, tokens: { input: 800, output: 200, reasoning: 0, cache: { read: 0, write: 0 } } },
+    });
+    await events.event({
+      type: "session.compaction.ended",
+      data: {
+        sessionID: "ses_compact",
+        reason: "auto",
+        text: "Summary",
+        tokens: { input: 100, output: 20, reasoning: 0, cache: { read: 0, write: 0 } },
+      },
+    });
+
+    // Case 2: Normal step (step call = 50, session total = 1050).
+    await events.event({ type: "session.step.started", data: { sessionID: "ses_compact", assistantMessageID: "asst_1" } });
+    await events.event({ type: "session.text.ended", data: { sessionID: "ses_compact", assistantMessageID: "asst_1", ordinal: 0, text: "Hi" } });
+    await events.event({
+      type: "session.step.ended",
+      data: {
+        sessionID: "ses_compact",
+        assistantMessageID: "asst_1",
+        finish: "stop",
+        tokens: { input: 40, output: 10, reasoning: 0, cache: { read: 0, write: 0 } },
+      },
+    });
+    await events.event({
+      type: "session.usage.updated",
+      data: { sessionID: "ses_compact", cost: 0.11, tokens: { input: 840, output: 210, reasoning: 0, cache: { read: 0, write: 0 } } },
+    });
+
+    // Case 3: Compaction AFTER step with explicit UsageRecorded (must report compaction's 70, never step's old 50, and not double-emit).
+    await events.event({ type: "session.compaction.started", data: { sessionID: "ses_compact", reason: "manual" } });
+    await events.event({
+      type: "session.usage.recorded",
+      data: {
+        sessionID: "ses_compact",
+        source: "compaction",
+        cost: 0.01,
+        tokens: { input: 60, output: 10, reasoning: 0, cache: { read: 0, write: 0 } },
+      },
+    });
+    await events.event({
+      type: "session.usage.updated",
+      data: { sessionID: "ses_compact", cost: 0.12, tokens: { input: 900, output: 220, reasoning: 0, cache: { read: 0, write: 0 } } },
+    });
+    await events.event({
+      type: "session.compaction.ended",
+      data: {
+        sessionID: "ses_compact",
+        reason: "manual",
+        text: "Manual summary",
+        tokens: { input: 60, output: 10, reasoning: 0, cache: { read: 0, write: 0 } },
+      },
+    });
+    await engineTurn.finish("stop");
+
+    const usageEvents = assertUsageSchemaValid(turnEvents);
+    expect(usageEvents.map((e) => e.usage)).toEqual([
+      {
+        last: { input: 100, output: 20, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 120 },
+        total: { input: 800, output: 200, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 1000 },
+        turn: null,
+      },
+      {
+        last: { input: 40, output: 10, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 50 },
+        total: { input: 840, output: 210, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 1050 },
+        turn: "asst_1",
+      },
+      {
+        last: { input: 60, output: 10, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 70 },
+        total: { input: 900, output: 220, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 1120 },
+        turn: null,
+      },
+    ]);
+
+    const details = assertDetailSchemaValid(turnEvents);
+    expect(details).toHaveLength(4);
+    expect(details[0]!.detail).toMatchObject({ category: "compaction", key: "compaction:1", status: "started" });
+    expect(details[1]!.detail).toMatchObject({ category: "compaction", key: "compaction:1", status: "completed" });
+    expect(details[2]!.detail).toMatchObject({ category: "compaction", key: "compaction:2", status: "started" });
+    expect(details[3]!.detail).toMatchObject({ category: "compaction", key: "compaction:2", status: "completed" });
+  });
+
+  it("rejects malformed tool inputs and content without silent empty fallbacks, and shares one native tool list", async () => {
+    const sharedList = JSON.parse(
+      readFileSync(new URL("../bridge-plugin/native-tools.json", import.meta.url), "utf8"),
+    ) as string[];
+    expect(OPENCODE_NATIVE_TOOLS).toEqual(sharedList);
+
+    const events = new OpenCodeEvents(async () => {}, "ses_strict");
+    await events.event({ type: "session.tool.input.started", data: { sessionID: "ses_strict", id: "t1", name: "read" } });
+    await expect(
+      events.event({ type: "session.tool.called", data: { sessionID: "ses_strict", id: "t1", input: ["not-an-object"] } }),
+    ).rejects.toThrow();
+
+    await events.event({ type: "session.tool.called", data: { sessionID: "ses_strict", id: "t2", name: "read", input: { path: "a" } } });
+    await events.event({ type: "session.tool.progress", data: { sessionID: "ses_strict", id: "t2", metadata: { ontomatoStarted: true } } });
+    await expect(
+      events.event({ type: "session.tool.success", data: { sessionID: "ses_strict", id: "t2", content: "malformed-string" } }),
+    ).rejects.toThrow();
+  });
+
   it("maps 404 on resume to NativeSessionMissing and propagates other HTTP errors", async () => {
     const missing = createMockHarness((call, reply) => {
       if (call.method === "GET" && call.path === "/api/session/ses_absent") {
@@ -488,46 +926,6 @@ describe("OpenCode adapter contracts and edge cases", () => {
       }
     });
     await expect(broken.open("ses_broken")).rejects.toBeInstanceOf(OpenCodeHttpError);
-  });
-
-  it("refuses late steer without leaving queued items when turn goes idle before delivery", async () => {
-    let deleteCount = 0;
-    const mock = createMockHarness((call, reply, send) => {
-      if (call.method === "POST" && call.path === "/api/session") {
-        reply(200, { data: { id: "ses_fixture" } });
-      } else if (call.method === "POST" && call.path === "/api/session/ses_fixture/prompt") {
-        const body = call.body as { id: string; delivery?: string };
-        reply(200, { data: { id: body.id } });
-        if (body.delivery !== "steer") {
-          send({ type: "sse", event: { type: "session.inbox.delivered", data: { sessionID: "ses_fixture", inboxID: body.id } } });
-        }
-      } else if (call.method === "GET" && call.path === "/api/session/active") {
-        reply(200, { data: {} });
-      } else if (call.method === "DELETE" && call.path.startsWith("/api/session/ses_fixture/inbox/")) {
-        deleteCount += 1;
-        reply(204, null);
-      } else {
-        reply(200, { data: [] });
-      }
-    });
-
-    const session = await mock.open();
-    try {
-      const turn = session.startTurn({
-        runId: "run-idle-steer",
-        input: makeInput("open", "Hello"),
-        context: null,
-        host: { emit: async () => {}, invokeTool: async () => { throw new Error("unexpected"); } },
-      });
-      await new Promise((r) => setTimeout(r, 20));
-      const receipt = await session.steer!(makeInput("late", "Too late"));
-      expect(receipt).toEqual({ accepted: false, reason: "OpenCode turn has ended" });
-      expect(deleteCount).toBe(1);
-      mock.sendToHost({ type: "sse", event: { type: "session.execution.succeeded", data: { sessionID: "ses_fixture" } } });
-      await turn;
-    } finally {
-      await session.close();
-    }
   });
 
   it("describes OpenCode native tools accurately and reserves all 7 native tool names", () => {
@@ -563,14 +961,14 @@ describe("OpenCode adapter contracts and edge cases", () => {
     expect(describeOpenCodeTool("platform_probe", { value: "x" })).toEqual({ kind: "other" });
   });
 
-  it("omits tool_end when a native shell command is interrupted and emits compaction details", async () => {
+  it("omits tool_end when a native shell command is interrupted after starting", async () => {
     const facts: HarnessFact[] = [];
     const events = new OpenCodeEvents(async (fact) => { facts.push(fact); }, "ses_fixture");
-    await events.event({ type: "session.compaction.started", data: { sessionID: "ses_fixture", reason: "auto" } });
-    await events.event({ type: "session.compaction.ended", data: { sessionID: "ses_fixture" } });
     await events.event({ type: "session.step.started", data: { sessionID: "ses_fixture", assistantMessageID: "msg_1" } });
     await events.event({ type: "session.tool.input.started", data: { sessionID: "ses_fixture", id: "sh1", name: "shell" } });
     await events.event({ type: "session.tool.called", data: { sessionID: "ses_fixture", id: "sh1", input: { command: "sleep 60" } } });
+    await events.event({ type: "session.step.streamed", data: { sessionID: "ses_fixture", assistantMessageID: "msg_1" } });
+    await events.event({ type: "session.tool.progress", data: { sessionID: "ses_fixture", id: "sh1", metadata: { shellID: "shell_1" } } });
     await events.event({
       type: "session.tool.failed",
       data: {
@@ -584,7 +982,6 @@ describe("OpenCode adapter contracts and edge cases", () => {
     expect(terminal).toEqual({ stopReason: "aborted", errorMessage: null });
     expect(facts.some((f) => f.type === "tool_start" && f.toolCallId === "sh1")).toBe(true);
     expect(facts.some((f) => f.type === "tool_end")).toBe(false);
-    expect(facts.filter((f) => f.type === "detail")).toHaveLength(2);
   });
 
   it("converts text, host context, notifications, and images into OpenCode prompt payloads", () => {

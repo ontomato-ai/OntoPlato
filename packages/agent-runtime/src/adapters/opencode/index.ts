@@ -5,8 +5,6 @@ import type {
   HarnessPlugin,
   HarnessProcess,
   HarnessSession,
-  HarnessSteerResult,
-  HarnessTurnInput,
   HarnessTurnRequest,
   HarnessTurnResult,
 } from "../contract";
@@ -31,16 +29,14 @@ const sessionDataSchema = z.object({
     model: z.object({ providerID: z.string(), id: z.string() }).nullish(),
   }),
 });
-const activeSessionsSchema = z.object({
-  data: z.record(z.unknown()),
-});
-const shellJobsSchema = z.object({
+const jobsSchema = z.object({
   data: z.array(
-    z.object({
-      id: z.string().optional(),
-      shellID: z.string().optional(),
-      status: z.string().optional(),
-    }).passthrough(),
+    z
+      .object({
+        id: z.string().min(1),
+        status: z.string(),
+      })
+      .passthrough(),
   ),
 });
 
@@ -58,6 +54,7 @@ interface ActiveTurn {
   readonly calls: Map<number, ActiveToolCall>;
   readonly abort: AbortController;
   order: Promise<void>;
+  interruptHttp?: Promise<void>;
   interrupt?: Promise<void>;
   ended: boolean;
 }
@@ -102,12 +99,15 @@ class OpenCodeSession implements HarnessSession {
       if (result.stopReason !== "stop") {
         await this.cancelUndeliveredInbox(active);
       }
-      await this.cleanupBackgroundShells();
+      await this.cleanupBackgroundJobs();
       return result;
     } catch (error) {
       active.ended = true;
       active.abort.abort(error);
       await Promise.allSettled([active.order, ...[...active.calls.values()].map((call) => call.promise)]);
+      if (!this.transport.signal.aborted) {
+        await this.cleanupBackgroundJobs().catch(() => undefined);
+      }
       return {
         stopReason: active.interrupt ? "aborted" : "error",
         errorMessage: errorMessage(error),
@@ -118,63 +118,34 @@ class OpenCodeSession implements HarnessSession {
     }
   }
 
-  async steer(input: HarnessTurnInput): Promise<HarnessSteerResult> {
-    const active = this.active;
-    const ended = { accepted: false, reason: "OpenCode turn has ended" } as const;
-    if (!active || active.ended || active.abort.signal.aborted) return ended;
-
-    const nativeId = nativeMessageId(input.id, ++this.inputSequence);
-    active.events.registerInput(nativeId, input.id);
-    try {
-      // `resume: false` enqueues into the live turn without ever waking an already-idle session.
-      await this.transport.json("POST", `/api/session/${encodeURIComponent(this.engineRef)}/prompt`, {
-        id: nativeId,
-        ...promptPayload(input),
-        delivery: "steer",
-        resume: false,
-      });
-    } catch (error) {
-      active.events.unregisterInput(nativeId);
-      if (error instanceof OpenCodeHttpError && error.status === 409) {
-        return { accepted: false, reason: error.message };
-      }
-      throw error;
-    }
-
-    if (!active.ended && !active.abort.signal.aborted) {
-      const running = await this.isSessionActive();
-      if (running && !active.ended && !active.abort.signal.aborted) {
-        return { accepted: true };
-      }
-    }
-
-    // The turn ended around enqueue time: cancel the inbox entry so a refused input never lingers.
-    const removed = await this.cancelInboxItem(nativeId);
-    if (removed) {
-      active.events.unregisterInput(nativeId);
-      return ended;
-    }
-    // 409 InboxConflictError means OpenCode already promoted & delivered it into the finishing turn.
-    return { accepted: true };
-  }
-
   async interrupt(): Promise<void> {
     const active = this.active;
     if (!active) return;
+    // Set interruption markers synchronously before any await so concurrent platform tool
+    // aborts triggered by the runtime's whole-turn AbortSignal wait for native interruption
+    // instead of sending tool_cancel or tearing down the transport.
     active.events.markInterrupted();
-    active.interrupt ??= (async () => {
-      // Interrupt OpenCode first while any platform tool is still held, so OpenCode does not
-      // treat a cancelled tool reply as a normal tool error and start another model call.
-      if (!active.ended) {
-        await this.transport
-          .http("POST", `/api/session/${encodeURIComponent(this.engineRef)}/interrupt`, { resume: false })
-          .catch(() => undefined);
+    active.interruptHttp ??= (async () => {
+      if (active.ended || this.transport.signal.aborted) return;
+      const reply = await this.transport.http(
+        "POST",
+        `/api/session/${encodeURIComponent(this.engineRef)}/interrupt?resume=false`,
+      );
+      if (reply.status < 200 || reply.status >= 300) {
+        throw new OpenCodeHttpError(
+          reply.status,
+          reply.body,
+          `OpenCode POST /api/session/${this.engineRef}/interrupt?resume=false failed (${reply.status})`,
+        );
       }
+    })();
+    active.interrupt ??= (async () => {
+      await active.interruptHttp;
       active.abort.abort();
       await active.terminal.promise.catch(() => undefined);
       await Promise.allSettled([...active.calls.values()].map((call) => call.promise));
       await this.cancelUndeliveredInbox(active);
-      await this.cleanupBackgroundShells();
+      await this.cleanupBackgroundJobs();
     })();
     await active.interrupt;
   }
@@ -211,8 +182,11 @@ class OpenCodeSession implements HarnessSession {
     );
     const promise = (async () => {
       await ready;
-      if (signal.aborted) {
-        if (!this.transport.signal.aborted) this.transport.send({ type: "tool_cancel", id: call.id });
+      if (signal.aborted || active.interrupt !== undefined) {
+        if (active.interruptHttp) await active.interruptHttp.catch(() => undefined);
+        if (!this.transport.signal.aborted && !active.ended) {
+          this.transport.send({ type: "tool_cancel", id: call.id });
+        }
         return;
       }
       try {
@@ -222,15 +196,18 @@ class OpenCodeSession implements HarnessSession {
           args: call.args,
           signal,
           onUpdate: (partialResult) => {
-            if (signal.aborted) return;
+            if (signal.aborted || active.interrupt !== undefined) return;
             if (!this.transport.signal.aborted) {
               this.transport.send({ type: "tool_progress", id: call.id, partialResult });
             }
             void this.ordered(active, () => active.events.progress(call.callId, partialResult));
           },
         });
-        if (signal.aborted) {
-          if (!this.transport.signal.aborted) this.transport.send({ type: "tool_cancel", id: call.id });
+        if (signal.aborted || active.interrupt !== undefined) {
+          if (active.interruptHttp) await active.interruptHttp.catch(() => undefined);
+          if (!this.transport.signal.aborted && !active.ended) {
+            this.transport.send({ type: "tool_cancel", id: call.id });
+          }
           return;
         }
         active.events.reply(call.callId, outcome);
@@ -242,8 +219,17 @@ class OpenCodeSession implements HarnessSession {
           details: outcome.result.details,
         });
       } catch (error) {
-        if (signal.aborted) {
-          if (!this.transport.signal.aborted) this.transport.send({ type: "tool_cancel", id: call.id });
+        // When the runtime aborts its whole-turn signal, the platform tool may reject on the
+        // same tick as (or one microtask before) `interrupt()`. Let native interruption settle
+        // OpenCode cleanly without closing the transport or killing the engine process.
+        if (!signal.aborted && active.interrupt === undefined) {
+          await Promise.resolve();
+        }
+        if (signal.aborted || active.interrupt !== undefined) {
+          if (active.interruptHttp) await active.interruptHttp.catch(() => undefined);
+          if (!this.transport.signal.aborted && !active.ended) {
+            this.transport.send({ type: "tool_cancel", id: call.id });
+          }
           return;
         }
         if (!this.transport.signal.aborted) this.transport.send({ type: "tool_cancel", id: call.id });
@@ -264,53 +250,41 @@ class OpenCodeSession implements HarnessSession {
     return active.order;
   }
 
-  private async isSessionActive(): Promise<boolean> {
-    if (this.transport.signal.aborted) return false;
-    try {
-      const reply = activeSessionsSchema.parse(await this.transport.json("GET", "/api/session/active"));
-      return this.engineRef in reply.data;
-    } catch {
-      return false;
-    }
-  }
-
-  private async cancelInboxItem(nativeId: string): Promise<boolean> {
-    if (this.transport.signal.aborted) return false;
-    try {
+  private async cancelUndeliveredInbox(active: ActiveTurn) {
+    if (this.transport.signal.aborted) return;
+    for (const nativeId of active.events.undeliveredInboxIds()) {
+      if (active.events.isDelivered(nativeId)) continue;
       const reply = await this.transport.http(
         "DELETE",
         `/api/session/${encodeURIComponent(this.engineRef)}/inbox/${encodeURIComponent(nativeId)}`,
       );
-      return reply.status >= 200 && reply.status < 300;
-    } catch {
-      return false;
-    }
-  }
-
-  private async cancelUndeliveredInbox(active: ActiveTurn) {
-    for (const nativeId of active.events.undeliveredInboxIds()) {
-      await this.cancelInboxItem(nativeId);
-    }
-  }
-
-  private async cleanupBackgroundShells() {
-    if (this.transport.signal.aborted) return;
-    try {
-      const reply = await this.transport.http(
-        "GET",
-        `/api/experimental/job?sessionID=${encodeURIComponent(this.engineRef)}&kind=shell&descendants=true`,
-      );
-      if (reply.status < 200 || reply.status >= 300) return;
-      const parsed = shellJobsSchema.safeParse(reply.body);
-      if (!parsed.success) return;
-      for (const job of parsed.data.data) {
-        if (job.status !== "running") continue;
-        const id = job.id ?? job.shellID;
-        if (!id) continue;
-        await this.transport.http("DELETE", `/api/experimental/job/${encodeURIComponent(id)}`).catch(() => undefined);
+      if (reply.status < 200 || reply.status >= 300) {
+        throw new OpenCodeHttpError(
+          reply.status,
+          reply.body,
+          `OpenCode DELETE /api/session/${this.engineRef}/inbox/${nativeId} failed (${reply.status})`,
+        );
       }
-    } catch {
-      /* ignore cleanup errors on shutdown */
+    }
+  }
+
+  private async cleanupBackgroundJobs() {
+    if (this.transport.signal.aborted) return;
+    const body = await this.transport.json(
+      "GET",
+      `/api/experimental/job?sessionID=${encodeURIComponent(this.engineRef)}&descendants=true`,
+    );
+    const parsed = jobsSchema.parse(body);
+    for (const job of parsed.data) {
+      if (job.status !== "running") continue;
+      const reply = await this.transport.http("POST", `/api/experimental/job/${encodeURIComponent(job.id)}/cancel`);
+      if (reply.status < 200 || reply.status >= 300) {
+        throw new OpenCodeHttpError(
+          reply.status,
+          reply.body,
+          `OpenCode POST /api/experimental/job/${job.id}/cancel failed (${reply.status})`,
+        );
+      }
     }
   }
 }

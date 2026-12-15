@@ -10,17 +10,21 @@
   "payloadFiles": [
     "launch.mjs",
     "bridge-plugin/package.json",
-    "bridge-plugin/index.mjs"
+    "bridge-plugin/index.mjs",
+    "bridge-plugin/native-tools.json"
   ],
   "licenses": {
     "opencode-MIT.txt": "UPSTREAM-LICENSE",
+    "opencode-bun-1.4.4-LICENSE.md": "UPSTREAM-BUN-LICENSE.md",
     "opencode-sources.lock": "sources.lock"
   },
   "notices": [
-    "OpenCode CLI {{version}} (https://github.com/anomalyco/opencode/releases/tag/v{{version}}): /app/licenses/opencode-MIT.txt"
+    "OpenCode CLI {{version}} (https://github.com/anomalyco/opencode/releases/tag/v{{version}}): /app/licenses/opencode-MIT.txt",
+    "Bun 1.4.4 runtime and statically linked components embedded in OpenCode CLI {{version}} (https://github.com/oven-sh/bun/blob/bun-v1.4.4/LICENSE.md): /app/licenses/opencode-bun-1.4.4-LICENSE.md"
   ],
   "integrationTest": {
     "binaryEnv": "ONTO_TEST_OPENCODE",
-    "binaryPath": "bin/opencode"
+    "binaryPath": "bin/opencode",
+    "testFile": "src/adapters/opencode/__tests__/opencode-engine.integration.test.ts"
   }
 }

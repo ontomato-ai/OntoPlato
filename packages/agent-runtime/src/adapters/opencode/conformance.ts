@@ -24,6 +24,8 @@ export default {
     },
   },
   limitations: {
+    steering:
+      "OpenCode v2.5.1 has no reliable non-blocking per-input accept/refuse steering API (/api/session/active includes terminal settlement windows and DELETE inbox returns 204 even for already-delivered items); the runtime delivers late inputs on the next turn (CAPABILITIES.md).",
     historyImport: "OpenCode v2.5.1 has no stable public external-history import API (CAPABILITIES.md).",
   },
 } satisfies ConformanceAdapter;
