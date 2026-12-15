@@ -43,14 +43,10 @@ it("gives tool calls stored before displays existed theirs once, from their own 
     };
     await legacy("pi", "bash", { command: "node skills/query/run.mjs" });
     await legacy("codex", "apply_patch", { changes: [{ path: "a.md", diff: "", kind: { type: "update" } }] });
-    // Earlier Codex adapters recorded the command tool under another name.
     await legacy("codexCommand", "exec_command", { command: "ls", cwd: "/workspace" });
 
     const plugins = { pi: piPlugin, codex: codexPlugin } as Record<string, typeof piPlugin>;
-    await store.backfillToolDisplay((engine, name, args) => {
-      const plugin = plugins[engine]!;
-      return toolDisplay(plugin, plugin.storedToolNames?.[name] ?? name, args);
-    });
+    await store.backfillToolDisplay((engine, name, args) => toolDisplay(plugins[engine]!, name, args));
     await store.backfillToolDisplay(() => { throw new Error("Already converted records are not read again"); });
 
     const read = async (sessionId: string) => ({

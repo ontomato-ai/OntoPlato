@@ -183,9 +183,8 @@ export function createCodexPlugin(program = binary, entrypoint = launcher): Harn
     displayName: "Codex",
     installed: () => access(program).then(() => true, () => false),
     importsHistory: true,
-    // The shell and patch tools `launch.mjs` enables when engine tools are on, by the names the model sees.
-    nativeTools: ["shell_command", "apply_patch"],
-    storedToolNames: { exec_command: "shell_command" },
+    // The tools Codex 0.171.0 declares to the model when engine tools are on, as the gateway receives them.
+    nativeTools: ["exec_command", "write_stdin", "apply_patch"],
     describeTool: describeCodexTool,
     skillCatalogDirectory: (directories, name) =>
       path.posix.join(directories.state, "home", ".agents", "skills", name),

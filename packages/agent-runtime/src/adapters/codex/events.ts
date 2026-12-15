@@ -20,7 +20,7 @@ type Item = z.infer<typeof itemSchema>;
 
 /** Codex's own tools, by the names the model sees: a command line, or the files a patch changes. */
 export function describeCodexTool(name: string, args: RuntimeJsonObject): RuntimeToolDisplay {
-  if (name === "shell_command" && typeof args.command === "string") return { kind: "command", command: args.command };
+  if (name === "exec_command" && typeof args.command === "string") return { kind: "command", command: args.command };
   if (name === "apply_patch") return { kind: "file_change", paths: patches.parse(args.changes).map(change => change.path) };
   return { kind: "other" };
 }
@@ -119,7 +119,7 @@ export class CodexEvents {
       }
       case "commandExecution": {
         const n = command.parse(item);
-        await this.startTool(id, "shell_command", { command: n.command, cwd: n.cwd });
+        await this.startTool(id, "exec_command", { command: n.command, cwd: n.cwd });
         if (done) await this.end(id, {
           isError: n.status !== "completed",
           result: { content: [text(n.aggregatedOutput ?? "")], details: { data: {

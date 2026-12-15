@@ -34,7 +34,7 @@ const upstream = createServer(async (request, response) => {
   if (requests.length === 1) {
     emit({ role: "assistant", tool_calls: [{
       index: 0, id: "native-shell", type: "function",
-      function: { name: "shell_command", arguments: JSON.stringify({ command: `python3 -c 'print("${nativeOutput}")'; :` }) },
+      function: { name: "exec_command", arguments: JSON.stringify({ cmd: `python3 -c 'print("${nativeOutput}")'; :` }) },
     }] }, null);
     emit({}, "tool_calls");
   } else {
@@ -100,7 +100,7 @@ try {
     assert.equal(request.path, "/v1/chat/completions");
     assert.equal(request.body.model, upstreamModel);
   }
-  const command = events.find(event => event.type === "tool_execution_end" && event.toolName === "shell_command");
+  const command = events.find(event => event.type === "tool_execution_end" && event.toolName === "exec_command");
   assert.equal(command.display.kind, "command");
   assert.equal(command.isError, false);
   assert.deepEqual(command.result.content, [{ type: "text", text: nativeOutput + "\n" }]);
