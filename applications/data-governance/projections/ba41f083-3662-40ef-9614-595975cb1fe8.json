@@ -1,0 +1,35 @@
+{
+  "name": "治理智能体候选",
+  "description": "",
+  "visibility": "domain",
+  "componentId": "@ontomato/sdk:ObjectList",
+  "inputs": {},
+  "outputs": {
+    "selected": {
+      "kind": "object",
+      "objectType": "platform:AgentDefinition"
+    }
+  },
+  "data": {
+    "rows": {
+      "source": {
+        "type": {
+          "kind": "PlatformObjectType",
+          "id": "platform:AgentDefinition"
+        }
+      },
+      "read": "conversationCandidates",
+      "params": {}
+    }
+  },
+  "config": {
+    "layout": "list",
+    "showHeader": false,
+    "showFooter": false,
+    "searchable": false,
+    "showChevron": false,
+    "subtitleLines": 1,
+    "leadingIconField": "icon",
+    "fallbackToFirst": true
+  }
+}

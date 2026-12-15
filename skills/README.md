@@ -4,24 +4,32 @@ This directory is the single canonical source of OntoPlato's 23 official Agent S
 
 ## Installing Skills
 
-Install directly via [`skills`](https://github.com/vercel-labs/skills) (replace `en` with `zh` for Chinese):
+### Download from Your Running Instance (Recommended)
+
+Sign in to your running OntoPlato instance, open **Ontology manager → Capabilities → Skill** (`/ontology/skills`), and click **Download external Agent skills** in the page header to download a single `.zip` archive (`ontoplato-skills-zh.zip` or `ontoplato-skills-en.zip`) containing all built-in `ontoplato-*` skills for that instance.
+
+- **Exact version match & offline-ready**: packaged directly from the instance's own built-in skills, with no GitHub access required.
+- **Language switch & prefilled connection config**: defaults to the current interface language (Chinese or English) and can be switched before downloading. The archive places a single shared `application.yml` at the bundle root—prefilled with this instance's URL and notes on version alignment and API key revocation—which every `ontoplato-*` skill inside that extracted skills directory reads automatically (lookup order: `cwd/application.yml` → `<skill-dir>/application.yml` → `<skills-root>/application.yml`).
+- **Optional self-service API key**: interactive domain members can optionally check **Also generate an API key and write it into the configuration** (unchecked by default) to mint a personal API key under their own identity and embed it into that root `application.yml`.
+- **Standard directory layout**: one top-level folder per skill (`ontoplato-<name>/SKILL.md`), matching the layout installed by `npx skills add`. Domain custom skills are excluded and exported individually.
+- **Complete binaries included**: `ontoplato-report` ships its Markdown report workflow in git, while its heavy PPTX rendering binaries (`scripts/render.cjs`, `vendor/`, `licenses/`) are built into the container image and included automatically in downloads from the instance.
+
+You can also export any individual built-in or domain custom skill as a `.zip` package from its card or detail page. Any signed-in member can also download the full built-in bundle via `GET /api/platform-skills/bundle?language=en` (or `language=zh`).
+
+### Online Alternative (`npx skills add`)
+
+In an online environment, you can install directly from GitHub via [`skills`](https://github.com/vercel-labs/skills). Note that this installs the latest version on the `main` branch, which may differ from your running instance until the first synced command runs:
 
 ```bash
-# Install all English skills
+# Install all English skills (from main)
 npx skills add https://github.com/ontomato-ai/OntoPlato/tree/main/skills/en
 
-# Install all Chinese skills
+# Install all Chinese skills (from main)
 npx skills add https://github.com/ontomato-ai/OntoPlato/tree/main/skills/zh
 
-# Install a single skill (example: ontoplato-query)
+# Install a single skill (example: ontoplato-query, from main)
 npx skills add https://github.com/ontomato-ai/OntoPlato/tree/main/skills/en --skill ontoplato-query
 ```
-
-### Exporting from Ontology Manager
-
-Inside a running OntoPlato deployment, open **Ontology Manager → Skills** (`/ontology/skills`) to export any built-in skill as a ready-to-use `.zip` package.
-
-> Note: `ontoplato-report` ships its Markdown report workflow in git; its heavy PPTX rendering binaries (`scripts/render.cjs`, `vendor/`, `licenses/`) are built into the container image and included automatically when exported from Ontology Manager.
 
 ### Staying in Step with Your Instance
 

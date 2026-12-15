@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "properties": {
+    "project_id": {"type": "integer", "minimum": 1},
+    "change_ids": {"type": "array", "items": {"type": "integer"}},
+    "datasource_id": {"type": "integer", "minimum": 1},
+    "limit": {"type": "integer", "minimum": 1, "maximum": 100}
+  },
+  "required": ["project_id"],
+  "additionalProperties": false
+}

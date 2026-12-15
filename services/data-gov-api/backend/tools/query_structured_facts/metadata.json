@@ -1,0 +1,20 @@
+{
+  "tool_key": "query_structured_facts",
+  "name": "查询结构化文件事实",
+  "category": "knowledge_extraction",
+  "tool_layer": "evidence",
+  "capability_domain": "db_read",
+  "operation_type": "read",
+  "safety": "idempotent",
+  "risk_level": "low",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "knowledge_extraction",
+    "ontology_modeling"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": false,
+  "source_scope": "business"
+}

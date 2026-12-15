@@ -1,0 +1,15 @@
+skill_key: ontology-knowledge-qa
+name: ontology-knowledge-qa
+display_name: 基于本体的知识问答
+module: ontology_modeling
+stage: knowledge_qa
+category: ontology
+entry_actions: []
+memory_profiles:
+- project
+refresh_events:
+- ontology_model_updated
+compatibility: data-gov-harness
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin

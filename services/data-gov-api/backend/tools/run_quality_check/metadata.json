@@ -1,0 +1,20 @@
+{
+  "tool_key": "run_quality_check",
+  "name": "质量门禁检查",
+  "category": "data_access",
+  "tool_layer": "evidence",
+  "capability_domain": "validation",
+  "operation_type": "analysis",
+  "safety": "idempotent",
+  "risk_level": "low",
+  "requires_confirmation": false,
+  "enabled_for_harness": false,
+  "replaced_by": [
+    "profile_data_quality",
+    "apply_quality_report_operations"
+  ],
+  "langchain_compatible": true,
+  "skill_keys": [],
+  "contains_llm_call": false,
+  "source_scope": "business"
+}

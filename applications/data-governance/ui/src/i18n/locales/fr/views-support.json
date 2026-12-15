@@ -1,0 +1,20 @@
+{
+  "版本更新日志": "Journal des versions",
+  "帮助文档": "Documentation d'aide",
+  "从左侧目录选择文档查看": "Sélectionner un document dans le sommaire de gauche pour l'afficher",
+  "发布于 {0}": "Publié le {0}",
+  "加载帮助文档目录失败": "Échec du chargement du sommaire de la documentation d'aide",
+  "加载文档内容失败": "Échec du chargement du contenu du document",
+  "收起文档目录": "Réduire le sommaire de la documentation",
+  "收起章节目录": "Réduire le sommaire des sections",
+  "无章节": "Aucune section",
+  "暂无帮助文档": "Aucune documentation d'aide",
+  "展开文档目录": "Développer le sommaire de la documentation",
+  "展开章节目录": "Développer le sommaire des sections",
+  "文档目录": "Liste des documents",
+  "{0} 篇": "{0} documents",
+  "搜索文档": "Rechercher un document",
+  "没有匹配的文档": "Aucun document correspondant",
+  "本页目录": "Sur cette page",
+  "简版": "Version courte"
+}

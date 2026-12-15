@@ -1,0 +1,22 @@
+skill_key: ontology_modeling_report
+name: ontology-modeling-report
+module: ontology_modeling
+stage: reporting
+category: ontology
+skill_type: business
+platform_support:
+  activation_mode: primary_only
+entry_actions:
+- generate_modeling_report
+memory_profiles:
+- project
+- case
+refresh_events:
+- modeling_report_updated
+compatibility: data-gov-harness
+display_name: 本体建模报告
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+
+

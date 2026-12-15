@@ -10,6 +10,7 @@ This page displays the domain's visible skills (`platform:Skill`) as a full-widt
 
 ## Operations
 
+- **Download external Agent skills (`downloadBundle.downloadPlatformBundle` / `skills.downloadPlatformBundle`)**: read-only operation declared on `downloadBundle` (`language?: "zh" | "en"`, defaulting to the current UI language; optional `includeApiKey?: boolean` available only to interactive domain members, never agents) that returns a `.zip` archive of all built-in `ontoplato-*` skills on this instance (one directory per skill plus a single root `application.yml` prefilled with this instance's URL and notes, excluding domain custom skills).
 - **Import (`import.import` / `skills.import`)**: uploading a `.zip` skill package from the reader's device is strictly human-operated. You may bring the reader to the import entry with `present({ importing: true })`, but never fabricate an upload ID, pick files, or submit the upload on the reader's behalf.
 - **Export (`list.export` / `skills.export`)**: per-card read-only operation declared on `list`, returning the chosen skill's `.zip` archive for download.
 - **Delete (`list.remove` / `skills.delete`)**: per-card write operation declared on `list`, guarded by `skill-management`. Built-in and provider skills are read-only and reported as unavailable by the owner. For domain-owned skills, confirm with the reader (the host confirmation lists affected agents) before deleting.

@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "task_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "业务工具返回的 Celery task_id，或文件接入作业 job_id（fob_ 前缀）。"
+    },
+    "job_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "文件接入作业编号；与 task_id 二选一。"
+    }
+  },
+  "anyOf": [{"required": ["task_id"]}, {"required": ["job_id"]}],
+  "additionalProperties": false
+}

@@ -1,7 +1,7 @@
 import { platformSkillRef, runtimeSkillKey, type RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import type { StoredProductRecord } from "@ontomato/contracts/java-product-storage";
 import { domainSkillDefinitionSchema } from "@ontomato/contracts/skills";
-import { resolveSkillsRootForLocale, skillsRoot } from "../../content/layout";
+import { resolveExactSkillsRootForLanguage, resolveSkillsRootForLocale, skillsRoot } from "../../content/layout";
 import { SkillScanner } from "../../core/skills/discovery/scanner";
 import {
   DEFAULT_ONTOPLATO_SKILL_CONFIG,
@@ -154,6 +154,13 @@ export class DomainSkillRegistryManager {
 
   async publicSkills(locale?: string) {
     return new SkillScanner(this.resolvePublicRoot(locale), true).scan();
+  }
+
+  async bundlePublicSkills(language: "zh" | "en"): Promise<SkillMeta[] | null> {
+    const dir = resolveExactSkillsRootForLanguage(this.configuredSkillsRoot ?? skillsRoot(), language);
+    if (!dir) return null;
+    const scanned = await new SkillScanner(dir, true).scan();
+    return scanned.filter((skill) => skill.id.startsWith("ontoplato-"));
   }
 
   async forDomain(domainId: string, locale?: string) {

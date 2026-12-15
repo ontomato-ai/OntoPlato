@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- frontend-build-identity -->
+    <title>智能数据治理平台</title>
+    <style>
+      #startup-actions[hidden], #startup-diagnostics[hidden] { display: none !important; }
+      #browser-compatibility[hidden] {
+        display: none !important;
+      }
+
+      #browser-compatibility {
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        z-index: 10000;
+        box-sizing: border-box;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 280px;
+        min-height: 100vh;
+        padding: 32px 20px;
+        overflow: auto;
+        background: #f5f7fa;
+        color: #1f2937;
+        font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+      }
+
+      .browser-compatibility-card {
+        box-sizing: border-box;
+        width: 100%;
+        max-width: 680px;
+        padding: 32px;
+        border: 1px solid #d9e0e8;
+        border-radius: 8px;
+        background: #ffffff;
+        box-shadow: 0 8px 28px rgba(31, 41, 55, 0.08);
+      }
+
+      .browser-compatibility-mark {
+        width: 40px;
+        height: 40px;
+        margin-bottom: 20px;
+        border-radius: 50%;
+        background: #e6f4ff;
+        color: #1677ff;
+        font-size: 26px;
+        font-weight: 700;
+        line-height: 40px;
+        text-align: center;
+      }
+
+      .browser-compatibility-card h1 {
+        margin: 0 0 12px;
+        color: #111827;
+        font-size: 24px;
+        font-weight: 600;
+        line-height: 1.4;
+      }
+
+      .browser-compatibility-card p {
+        margin: 0;
+        font-size: 14px;
+        line-height: 1.75;
+        word-break: break-word;
+        overflow-wrap: anywhere;
+      }
+
+      .browser-compatibility-requirements {
+        margin: 24px 0;
+        padding: 16px 18px;
+        /* 用户设计口径：禁止左侧竖条装饰，强调改用底色 + 圆角卡片 */
+        border-radius: 8px;
+        background: #f7faff;
+      }
+
+      .browser-compatibility-requirements p + p {
+        margin-top: 6px;
+      }
+
+      .browser-compatibility-detail {
+        color: #5f6b7a;
+      }
+
+      .browser-compatibility-missing {
+        margin-top: 8px !important;
+        color: #b42318;
+      }
+
+      .browser-compatibility-noscript {
+        box-sizing: border-box;
+        max-width: 680px;
+        margin: 64px auto;
+        padding: 24px;
+        border: 1px solid #d9e0e8;
+        background: #ffffff;
+        color: #1f2937;
+        font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+        line-height: 1.7;
+      }
+
+      @media (max-width: 600px) {
+        #browser-compatibility {
+          align-items: flex-start;
+          padding: 20px 12px;
+        }
+
+        .browser-compatibility-card {
+          padding: 24px 20px;
+        }
+
+        .browser-compatibility-card h1 {
+          font-size: 21px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <section id="browser-compatibility" hidden role="alert" aria-live="assertive">
+      <div class="browser-compatibility-card">
+        <div class="browser-compatibility-mark" aria-hidden="true">!</div>
+        <h1 id="browser-compatibility-title">当前浏览器无法运行本系统</h1>
+        <p id="browser-compatibility-description">
+          当前浏览器内核版本过低或缺少系统所需能力。请升级或更换浏览器后重新访问。
+        </p>
+        <div class="browser-compatibility-requirements">
+          <p><strong id="browser-compatibility-min-label">最低兼容版本：</strong>Chromium 98+、Firefox 125+、Safari 15.4+</p>
+          <p><strong id="browser-compatibility-suggest">建议使用 Chrome 120+ 或 Edge 120+</strong></p>
+          <p id="browser-compatibility-dual-core">国产双核浏览器请切换至极速模式，并确认 Chromium 内核版本不低于 98。</p>
+        </div>
+        <p id="browser-compatibility-browser" class="browser-compatibility-detail"></p>
+        <p id="browser-compatibility-missing" class="browser-compatibility-missing"></p>
+        <div id="startup-actions" hidden style="margin-top:20px;display:flex;gap:12px;flex-wrap:wrap">
+          <button id="startup-retry" type="button" style="padding:9px 16px;border:0;border-radius:8px;background:#4f46e5;color:white;cursor:pointer">重新加载最新页面</button>
+          <button id="startup-copy" type="button" style="padding:9px 16px;border:1px solid #d9e0e8;border-radius:8px;background:white;cursor:pointer">复制诊断信息</button>
+        </div>
+        <pre id="startup-diagnostics" hidden style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:#64748b"></pre>
+      </div>
+    </section>
+    <noscript>
+      <!-- noscript 场景 JS 不执行，没法按语言切换，因此固定中英双语 -->
+      <div class="browser-compatibility-noscript">
+        当前浏览器已禁用 JavaScript，无法运行智能数据治理平台。请启用 JavaScript 后重新访问。
+        <br>
+        JavaScript is disabled in this browser, so the Intelligent Data Governance Platform cannot run. Please enable JavaScript and reload.
+      </div>
+    </noscript>
+    <!-- 这段 onerror 只在 browser-compatibility.js 自身加载失败时生效，此时本地化字典也不可用，
+         所以固定中英双语；正常路径下的兜底界面由 browser-compatibility.js 按语言渲染。 -->
+    <script src="/startup-recovery.js"></script>
+    <script src="/browser-compatibility.js" onerror="document.getElementById('app').hidden=true;document.getElementById('browser-compatibility').hidden=false;document.getElementById('browser-compatibility-title').textContent='系统启动失败 / System failed to start';document.getElementById('browser-compatibility-description').textContent='浏览器兼容性检测组件未能加载，请刷新页面或联系系统管理员检查前端静态资源。 / The browser compatibility check failed to load. Please refresh the page or ask your administrator to check the frontend static assets.'"></script>
+  </body>
+</html>

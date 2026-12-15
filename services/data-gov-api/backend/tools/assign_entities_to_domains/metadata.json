@@ -1,0 +1,21 @@
+{
+  "tool_key": "assign_entities_to_domains",
+  "name": "分配对象业务域",
+  "category": "ontology_modeling",
+  "tool_layer": "commit",
+  "capability_domain": "ontology_write",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "medium",
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "ontology_modeling"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": true,
+  "business_refresh_events": [
+    "refresh_ontology"
+  ],
+  "source_scope": "business"
+}

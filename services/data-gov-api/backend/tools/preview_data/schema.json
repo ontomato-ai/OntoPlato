@@ -1,0 +1,122 @@
+{
+  "type": "object",
+  "anyOf": [{"required": ["datasource_id"]}, {"required": ["requests"]}],
+  "properties": {
+    "requests": {"type":"array","minItems":1,"maxItems":20,"items":{"type":"object","additionalProperties":true},"description":"批量写工作文件。每项使用本工具的 datasource_id 和独立取样条件，按输入顺序逐项返回文件或错误。"},
+    "destination": {"type":"string","enum":["inline","workspace"],"description":"workspace 将本次样本和覆盖依据写入会话目录，重复选择复用已有文件。"},
+    "refresh": {"type":"boolean","description":"默认复用会话内同条件的观察文件；明确需要最新来源时用 true。"},
+    "datasource_id": {
+      "type": "integer",
+      "description": "当前项目内的数据源 ID"
+    },
+    "table_name": {
+      "type": "string",
+      "description": "单表预览时要读取的数据表、Sheet 或集合名称。与 table_names 二选一。"
+    },
+    "table_names": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "多表代表性抽样时要读取的表名列表；省略时最多抽取 20 张已知表。与 table_name 二选一。"
+    },
+    "field_names": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "可选。多表抽样时只返回这些字段，适合对疑似长文本、枚举、身份或关联字段做定向复采。"
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 500,
+      "default": 100,
+      "description": "单表预览时最多返回行数。文档工作区请使用 sample_size 指定分块数量。"
+    },
+    "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 0,
+      "description": "单表预览的分页偏移；多表抽样且 sampling_strategy=first_n 时的起始偏移。"
+    },
+    "table_ref": {"type": "string", "description": "单表的完整技术引用，用于消除同名表歧义。"},
+    "schema_name": {"type": "string", "description": "单表所属 schema，名称存在歧义时使用。"},
+    "page_token": {
+      "type": "string",
+      "description": "单表续页使用上一页 pagination.next_page_token 原值，与非零 offset 互斥。保持资源、页大小、过滤、排序和列选择一致。"
+    },
+    "key_lookup": {
+      "type": "object",
+      "required": ["column", "values"],
+      "additionalProperties": false,
+      "description": "单表按指定字段查找有限键集合。与过滤、排序、分页参数及多表抽样互斥，可配 columns。逐键返回命中、多条匹配、未找到或未核验。",
+      "properties": {
+        "column": {"type": "string", "minLength": 1},
+        "values": {"type": "array", "minItems": 1, "maxItems": 50, "items": {"type": ["string", "number"]}}
+      }
+    },
+    "sample_size": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "default": 30,
+      "description": "多表抽样时每张表最多返回的样本行数，或文档工作文件最多返回的分块数。"
+    },
+    "sampling_strategy": {
+      "type": "string",
+      "enum": ["spread", "first_n", "random", "stratified", "reservoir"],
+      "default": "spread",
+      "description": "抽样策略：spread=均匀间隔/值域等距（覆盖头尾，默认）；first_n=从 offset 起顺序读取；random=无放回随机；stratified=按字段值分层（可用 stratify_fields 指定分层字段）；reservoir=水库抽样。文件型数据源上五种策略都真正生效；关系型数据库上用索引友好的**主键区间随机/值域等距**实现 random/spread（effective_strategy=random_key/spread_key_range，只做点查，不排序全表），stratified 会如实降级为受控分页；API 源只走 provider 游标。返回的 sampling.effective_strategy / selection_reason 会说明实际生效的策略。"
+    },
+    "stratify_fields": {
+      "type": "array",
+      "maxItems": 3,
+      "items": { "type": "string" },
+      "description": "可选，仅 sampling_strategy=stratified 时生效：按这些字段分层抽样；省略时平台自动挑 1~3 个基数适中的文本字段。"
+    },
+    "random_seed": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "可选，仅 random/stratified/reservoir 时生效：给定后同一份数据可复现同一批样本。"
+    },
+    "order_by": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "required": ["column"],
+        "properties": {
+          "column": { "type": "string", "description": "排序字段名（必须在表 schema 中）" },
+          "direction": { "type": "string", "enum": ["asc", "desc"], "default": "asc" }
+        }
+      },
+      "description": "可选，单表预览的受控排序下推：按业务时间/金额/主键定向取数，例如 [{\"column\":\"created_at\",\"direction\":\"desc\"}] 取最近的行。无 filters 收窄时，若表行数超过平台阈值（默认 20 万行）会主动放弃排序并在 sampling.pushdown 说明，避免全表排序压源库。"
+    },
+    "columns": {
+      "type": "array",
+      "maxItems": 200,
+      "items": { "type": "string" },
+      "description": "可选，列投影下推：只读取这些列（必须来自表 schema），宽表取样本时显著减少 IO。省略则读全部列。"
+    },
+    "filters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["column", "op"],
+        "properties": {
+          "column": {
+            "type": "string",
+            "description": "要过滤的字段名"
+          },
+          "op": {
+            "type": "string",
+            "enum": ["eq", "ne", "in", "not_in", "contains", "starts_with", "gt", "gte", "lt", "lte", "between", "is_null", "not_null"],
+            "description": "过滤操作符：eq/ne 等于、不等于；in/not_in 属于/不属于列表（≤200 项）；contains/starts_with 走 LIKE（值里的 % 和 _ 按通配符处理）；gt/gte/lt/lte 比较（数值列传数字、日期传 ISO 字符串）；between 闭区间，value 传 [下界, 上界]；is_null/not_null 为空/非空"
+          },
+          "value": {
+            "description": "过滤值；op=in/not_in 传数组，op=between 传两项数组，op=is_null/not_null 可省略"
+          }
+        }
+      },
+      "description": "受控过滤条件列表，逐条 AND 组合。文件源按已落库行字段过滤，关系型源转换为受控 WHERE 下推（列名受 schema 白名单约束，字面量转义，不做破坏性 SQL）。用于把「看哪一段数据」交给 AI 定向表达，例如最近 30 天、金额大于阈值、编码前缀。带 filters 时不启用代表性抽样（过滤后行序与全表 row_index 不再对应），按受控分页/排序读取。"
+    }
+  },
+  "additionalProperties": true
+}

@@ -58,6 +58,7 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 动作 | Actions / Action | `applications/ontology.json` (`ontology-actions`), `conf-defaults/lang/en.json` | Permission-checked write operation on business objects. |
 | 工作流 | Workflows / Workflow | `applications/ontology.json` (`ontology-workflows`) | Multi-step process orchestrating actions and roles. |
 | 技能 | Skill / Skills | `applications/ontology.json` (`ontology-skills`), `platform-core` (`base/en.ts`: `nav.skills`) | Navigation label under Capabilities is `Skill`; refer to the collection or concept as `Skills` / `skill`. |
+| 下载外部 Agent 技能包 | Download external Agent skills | `packages/builtin-panels/ontology/skills-library/panel.json` (`panel.downloadBundle`) | Skills page header action that downloads the current instance's built-in `ontoplato-*` skill bundle by language. |
 | 能力图谱 | Capability map | `applications/ontology.json` (`capability-map`) | `platform-core` (`ontology-i18n/locales/en.ts`) also capitalizes as `Capability Map`. |
 | 治理层 | Governance | `applications/ontology.json` (`groups.governance`) | Layer 3: shares pages with **Permissions**. |
 | 产品层 | Products | `applications/ontology.json` (`groups.products`) | Layer 4: components, projections, panels, applications, agents. |

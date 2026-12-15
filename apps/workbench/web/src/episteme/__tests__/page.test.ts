@@ -3,6 +3,7 @@ import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { createI18n } from "vue-i18n";
 import { createMemoryHistory, createRouter } from "vue-router";
 import ElementPlus from "element-plus";
+import { PagePane } from "@ontomato/agent-shell-ui";
 import { PlatformPageHeader } from "@ontomato/platform-shell";
 import EpistemePage from "../EpistemePage.vue";
 import ObjectPicker from "../ObjectPicker.vue";
@@ -74,6 +75,40 @@ async function render(path = "/episteme?view=documents", locale = "en") {
 function button(label: string) { return wrapper!.findAll("button").find(item => item.text().trim() === label)!; }
 
 describe("Episteme user workflows", () => {
+  it("opens a versioned answer citation beside the conversation and preserves its draft through layout changes", async () => {
+    const router = await render("/episteme?spaceId=space-1");
+    const routeBefore = router.currentRoute.value.fullPath;
+    const conversation = wrapper!.getComponent(KnowledgeConversation);
+    const citation = { kind: "passage" as const, id: "p1", documentId: "doc-1", versionId: "v1", title: doc.title, href: "/episteme?documentId=doc-1&passageId=p1" };
+    conversation.vm.showRecord({ id: "qa-1", question: "How often?", answer: { status: "answered", route: "narrative", recordId: "qa-1", sentences: [{ text: "Inspect weekly.", citations: [citation] }] } });
+    await flushPromises();
+    await conversation.get("textarea").setValue("My follow-up draft");
+    await conversation.get(".knowledge-inline-citation").trigger("click");
+    await flushPromises();
+
+    const pane = wrapper!.getComponent(PagePane);
+    const reader = pane.getComponent(EpistemePage);
+    expect(pane.props("view")).toBe("side");
+    expect(conversation.get(".inquiry-answer").isVisible()).toBe(true);
+    expect(conversation.props("floating")).toBe(false);
+    expect(reader.props("address")).toContain("versionId=v1");
+    expect(pane.get(".citation-focus").text()).toContain("Inspect the pump weekly.");
+    expect(router.currentRoute.value.fullPath).toBe(routeBefore);
+
+    await pane.get(".pane-layout").trigger("click");
+    expect(pane.props("view")).toBe("full");
+    expect(conversation.isVisible()).toBe(false);
+    expect(pane.getComponent(EpistemePage).element).toBe(reader.element);
+    await pane.get(".pane-layout").trigger("click");
+    expect(conversation.isVisible()).toBe(true);
+    await pane.get('button[aria-label="Close preview"]').trigger("click");
+    expect(wrapper!.findComponent(PagePane).exists()).toBe(false);
+    expect(wrapper!.getComponent(KnowledgeConversation).element).toBe(conversation.element);
+    expect(conversation.get(".inquiry-answer").isVisible()).toBe(true);
+    expect((conversation.get("textarea").element as HTMLTextAreaElement).value).toBe("My follow-up draft");
+    expect(router.currentRoute.value.fullPath).toBe(routeBefore);
+  });
+
   it("shows spreadsheet data beyond its first printed page without requesting a cropped image", async () => {
     mockDocumentPayload = { document: doc, versions: [{ id: "v1", version_no: 1, filename: "wide.xlsx", parse_revision: 1, processing_state: "indexed" }],
       passages: [{ id: "sheet", version_id: "v1", parse_revision: 1, ordinal: 1, kind: "table", text: "Sheet data", heading_path: '["Overview"]', location: '{"kind":"source","path":"xl/worksheets/sheet1.xml"}',

@@ -27,6 +27,7 @@ export function credentialsFromRequest(request:AuthenticatedRequest) {
   };
   return {
     token, apiKey, locale,
+    ...(request.interactiveLogin === true && !apiKey && execution === undefined && { interactiveLogin: true }),
     ...((caller || execution !== undefined) && {
       headers: buildBackendHeaders(token, undefined, locale, apiKey, scope),
     }),

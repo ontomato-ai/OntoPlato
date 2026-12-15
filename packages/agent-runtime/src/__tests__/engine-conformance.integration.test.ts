@@ -191,7 +191,7 @@ for (const adapter of activeDescriptions) {
       await Promise.race([held.running, stopped(run)]);
       const accepts = !limits.steering;
       try {
-        if (accepts) expect(await handle.steer!(later)).toEqual({ accepted: true });
+        if (accepts) expect(await run.steer(later)).toEqual({ accepted: true });
         else expect(handle.steer, limits.steering).toBeUndefined();
       } finally {
         held.release();

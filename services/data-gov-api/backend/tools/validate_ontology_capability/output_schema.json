@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "properties": {
+    "valid": {"type": "boolean"},
+    "publishable": {"type": "boolean"},
+    "issues": {"type": "array"},
+    "publish_issues": {"type": "array"},
+    "candidate": {"type": "object"},
+    "publish_candidate": {"type": "object"},
+    "object": {"type": "object"}
+  }
+}

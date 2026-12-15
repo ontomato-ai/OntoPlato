@@ -1,0 +1,54 @@
+{
+  "type": "object",
+  "properties": {
+    "success": {
+      "type": "boolean"
+    },
+    "requested_count": {
+      "type": "integer"
+    },
+    "generated_count": {
+      "type": "integer"
+    },
+    "unchanged_count": {
+      "type": "integer"
+    },
+    "rejected_count": {
+      "type": "integer"
+    },
+    "generated_items": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "unchanged_items": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "rejected_items": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "business_refresh_events": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "auto_fixed_count": {
+      "type": "integer"
+    },
+    "auto_fixed_items": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    }
+  },
+  "additionalProperties": true
+}

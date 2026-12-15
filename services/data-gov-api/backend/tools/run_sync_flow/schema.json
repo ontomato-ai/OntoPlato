@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "project_id",
+    "flow_id"
+  ],
+  "properties": {
+    "project_id": {
+      "type": "integer",
+      "description": "项目 ID，由平台上下文注入，不要向用户索要。"
+    },
+    "flow_id": {
+      "type": "string"
+    },
+    "inputs": {
+      "type": "object",
+      "description": "可选输入。"
+    },
+    "user_confirmed": {
+      "type": "boolean",
+      "description": "用户已明确确认本次有副作用的操作。必须先用 ask 向用户说明目标、版本和副作用，得到明确同意后才带 true 重试；未确认时平台会拒绝并返回指引。"
+    }
+  }
+}

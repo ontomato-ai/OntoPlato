@@ -1,3 +1,4 @@
+export { default as PagePane } from "./components/PagePane.vue";
 export { default as AgentShell } from "./components/AgentShell.vue";
 export { default as AgentChat } from "./components/AgentChat.vue";
 export { default as AgentArtifactPreview } from "./components/AgentArtifactPreview.vue";

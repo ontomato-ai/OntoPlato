@@ -99,7 +99,7 @@ Use fixed image versions paired with source tags for production or stable testin
 
 ## Extension and Integration
 
-- **Agent Skills**: In-platform and external agents share the same bilingual skills. Prefer exporting a complete, version-matched package from the running instance; see the [skill catalog](skills/README.md).
+- **Agent Skills**: In-platform and external agents share the same bilingual skills. Download the complete, version-matched external Agent skill bundle directly from **Ontology manager → Capabilities → Skill** on your running instance; see the [skill catalog](skills/README.md).
 - **API and MCP**: Let external agents and systems call platform capabilities under domain identity and permission constraints; see [Interfaces](docs/en/reference/interfaces.md).
 - **Data adapters**: Use built-in relational, document, search and graph database adapters, or extend through Java SPI. Query, writeback and multi-source support differ by adapter; see [Data adapter plugins](docs/en/capabilities/data-adapter-plugins.md).
 - **Identity integration**: Connect external password authentication, single sign-on and directory synchronization through [Identity plugins](docs/en/identity-plugins/development-and-install.md). Official extensions live in the [plugin repository](https://github.com/ontomato-ai/ontoplato-plugins).

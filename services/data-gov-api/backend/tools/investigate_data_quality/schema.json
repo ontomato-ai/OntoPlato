@@ -1,0 +1,188 @@
+{
+  "type": "object",
+  "anyOf": [
+    {
+      "required": [
+        "investigations"
+      ]
+    },
+    {
+      "required": [
+        "ontology_id"
+      ]
+    }
+  ],
+  "properties": {
+    "datasource_id": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "ontology_id": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "investigations": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "key_candidate",
+              "functional_dependency",
+              "grain_uniqueness",
+              "referential_integrity",
+              "join_cardinality",
+              "domain_distribution",
+              "value_pattern",
+              "temporal_consistency",
+              "text_profile"
+            ],
+            "description": "key_candidate=候选键；functional_dependency=函数依赖；grain_uniqueness=粒度唯一性；referential_integrity=引用完整性；join_cardinality=连接基数；domain_distribution=值域分布；value_pattern=值模式；temporal_consistency=时序一致性；text_profile=文本画像"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "table_name": {
+            "type": "string"
+          },
+          "business_object": {
+            "type": "string"
+          },
+          "key_fields": {
+            "$ref": "#/$defs/fieldList"
+          },
+          "determinant_fields": {
+            "$ref": "#/$defs/fieldList"
+          },
+          "dependent_fields": {
+            "$ref": "#/$defs/fieldList"
+          },
+          "from_table": {
+            "type": "string"
+          },
+          "from_fields": {
+            "$ref": "#/$defs/fieldList"
+          },
+          "from_filters": {
+            "$ref": "#/$defs/rowFilters"
+          },
+          "to_table": {
+            "type": "string"
+          },
+          "to_fields": {
+            "$ref": "#/$defs/fieldList"
+          },
+          "to_filters": {
+            "$ref": "#/$defs/rowFilters"
+          },
+          "relationship_key": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expected_cardinality": {
+            "type": "string",
+            "enum": [
+              "one_to_one",
+              "one_to_many",
+              "many_to_one",
+              "many_to_many"
+            ],
+            "description": "one_to_one=一对一；one_to_many=一对多；many_to_one=多对一；many_to_many=多对多"
+          },
+          "field_name": {
+            "type": "string"
+          },
+          "pattern": {
+            "type": "string"
+          },
+          "start_field": {
+            "type": "string"
+          },
+          "end_field": {
+            "type": "string"
+          },
+          "expectation_evidence": {
+            "$ref": "#/$defs/expectationEvidence"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "$defs": {
+    "fieldList": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 50,
+      "items": {
+        "type": "string"
+      }
+    },
+    "rowFilters": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "required": [
+          "field_name",
+          "operator"
+        ],
+        "properties": {
+          "field_name": {
+            "type": "string"
+          },
+          "operator": {
+            "type": "string",
+            "enum": [
+              "eq",
+              "not_eq",
+              "is_null",
+              "is_not_null"
+            ],
+            "description": "eq=等于；not_eq=不等于；is_null=为空；is_not_null=不为空"
+          },
+          "value": {}
+        },
+        "additionalProperties": false
+      }
+    },
+    "expectationEvidence": {
+      "type": "object",
+      "required": [
+        "source_type",
+        "source_ref",
+        "expectation"
+      ],
+      "properties": {
+        "source_type": {
+          "type": "string",
+          "enum": [
+            "business_rule",
+            "source_document",
+            "user_instruction",
+            "schema_constraint",
+            "mapping_standard"
+          ],
+          "description": "business_rule=业务规则；source_document=来源文档；user_instruction=用户指令；schema_constraint=Schema 约束；mapping_standard=映射标准"
+        },
+        "source_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expectation": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

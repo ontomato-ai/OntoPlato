@@ -1,0 +1,17 @@
+{
+  "$id": "joint-evidence-inspection/v1",
+  "type": "object",
+  "properties": {
+    "mode": {"enum": ["preflight", "trial"]},
+    "formal_ready": {"type": "boolean", "description": "预检时已知的来源和计划条件是否允许提交。运行时另行验证分页与证据。"},
+    "blockers": {"type": "array"},
+    "persisted": {"const": false},
+    "evidence_complete": {"type": ["boolean", "null"], "description": "本次试算组的证据是否齐备。预检没有读取业务行，取 null。"},
+    "source_coverage": {"type": "object"},
+    "group_reviews": {"type": "array"},
+    "group_issues": {"type": "array"},
+    "sample": {"type": "array", "description": "包含字段值、原文引证和可关联分组回执的 __trial_group_id。"},
+    "next_step": {"type": "string"},
+    "next_action": {"type": "object"}
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "builtin.dm_datasource",
+  "version": "1.0.0",
+  "display_name": "达梦数据库数据源",
+  "plugin_type": "connector",
+  "description": "Adds DM database schema, preview, and connection test support.",
+  "extension_points": ["data_access.connector"]
+}

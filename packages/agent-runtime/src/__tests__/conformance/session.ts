@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Duplex } from "node:stream";
 import { codeLimitsSchema } from "@ontomato/contracts/agent-runtime-code";
+import { runtimeAgentEventSchema } from "@ontomato/contracts/agent-runtime-events";
 import type { RuntimeMessage } from "@ontomato/contracts/agent-runtime-messages";
 import type { HarnessPlugin, HarnessSession, HarnessTurnHost, HarnessTurnInput } from "../../adapters/contract";
 import { HarnessRegistry } from "../../adapters/registry";
@@ -106,6 +107,59 @@ export async function sessionFixture(
   };
 }
 
+/** Provide the publication metadata supplied by the real runtime after EngineTurn. */
+function validatePublishedEvents(events: readonly TurnEvent[], inputs: ReadonlyMap<string, RuntimeMessage>) {
+  const messageIds = new Map<string, string>();
+  let turnIndex = -1;
+  let message: TurnEvent & { type: "message_end" } | undefined;
+  let toolResults: RuntimeMessage[] = [];
+  for (const event of events) {
+    switch (event.type) {
+      case "turn_start":
+        message = undefined;
+        toolResults = [];
+        runtimeAgentEventSchema.parse({ type: event.type, turnIndex: ++turnIndex });
+        break;
+      case "turn_end":
+        if (message) runtimeAgentEventSchema.parse({ type: event.type, turnIndex, message: message.message, toolResults });
+        break;
+      case "input_consumed":
+        runtimeAgentEventSchema.parse({
+          type: "message_end", messageId: randomUUID(), messageSeq: 0, contextSeq: null, message: inputs.get(event.inputId),
+        });
+        break;
+      case "message_start": {
+        const messageId = randomUUID();
+        messageIds.set(event.key, messageId);
+        runtimeAgentEventSchema.parse({ type: event.type, messageId, message: event.message });
+        break;
+      }
+      case "message_update":
+        runtimeAgentEventSchema.parse({
+          type: event.type, messageId: messageIds.get(event.key), assistantMessageEvent: event.update,
+        });
+        break;
+      case "message_end":
+        runtimeAgentEventSchema.parse({
+          type: event.type, messageId: messageIds.get(event.key), messageSeq: 0, contextSeq: null, message: event.message,
+        });
+        if (event.message.role === "assistant") message = event;
+        else toolResults.push(event.message);
+        break;
+      case "tool_execution_end":
+        runtimeAgentEventSchema.parse({
+          ...event, result: { ...event.result, details: { ...event.result.details, artifactIds: [] } },
+        });
+        break;
+      case "usage_updated":
+        runtimeAgentEventSchema.parse({ ...event, usage: { ...event.usage, messageId: null } });
+        break;
+      default:
+        runtimeAgentEventSchema.parse(event);
+    }
+  }
+}
+
 export function startTurn(
   plugin: HarnessPlugin,
   handle: HarnessSession,
@@ -117,6 +171,7 @@ export function startTurn(
   } = {},
 ) {
   const events: TurnEvent[] = [];
+  const inputs = new Map([[opening.id, opening.message]]);
   const assembly = new EngineTurn(async event => {
     events.push(event);
     options.onEvent?.(event);
@@ -129,7 +184,11 @@ export function startTurn(
     },
   }).then(async result => {
     await assembly.finish(result.stopReason);
+    validatePublishedEvents(events, inputs);
     return result;
   });
-  return { events, done };
+  return { events, done, steer: (value: HarnessTurnInput) => {
+    inputs.set(value.id, value.message);
+    return handle.steer!(value);
+  } };
 }

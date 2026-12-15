@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "required": ["file_path"],
+  "properties": {
+    "file_path": {
+      "type": "string",
+      "description": "必须原样使用 file_context 里该附件真实返回的 read_path 或 workspace_path（如 /inputs/turn_attachments/<entry_id>/xxx.zip 或 /uploads/xxx.md）。不要按 file_id/file_name/object_key 自己拼接路径（拼出来的路径大概率不存在，会报 No such file or directory）。找不到对应附件时先向用户说明，不要猜路径。"
+    },
+    "file_name": {
+      "type": "string",
+      "description": "可选，文件名；缺省从 file_path 推断。"
+    }
+  },
+  "additionalProperties": false
+}

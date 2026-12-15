@@ -294,7 +294,7 @@ panelOperationsRouter.get("/panel-operations/descriptor", wrap(async (req, res) 
 panelOperationsRouter.post("/panel-operations/read", wrap(async (req, res) => {
   const { owner, credentials } = context(req);
   const input = readPanelOperationRequestSchema.parse(req.body);
-  const result = await readPanelOperation(owner, credentials, input);
+  const result = await readPanelOperation(owner, credentials, input, { protocol: req.protocol, headers: req.headers });
   if (result.kind !== "file") {
     res.json(readPanelOperationResponseSchema.parse(result));
     return;

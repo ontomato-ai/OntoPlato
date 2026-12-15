@@ -70,6 +70,7 @@ export async function verifyRequestIdentity(req: Request): Promise<Authenticatio
       roles: user.roles || [],
       domainId: user.domainId || undefined,
       domainName: user.domainName ?? undefined,
+      interactiveLogin: token ? user.interactiveLogin === true : false,
     },
     token,
     apiKey,
@@ -95,6 +96,7 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
   authReq.roles = result.identity.roles;
   authReq.domainId = result.identity.domainId;
   authReq.domainName = result.identity.domainName;
+  authReq.interactiveLogin = result.identity.interactiveLogin;
   authReq.token = result.token;
   authReq.apiKey = result.apiKey;
   authReq.locale = resolveLocaleFromRequest(req);

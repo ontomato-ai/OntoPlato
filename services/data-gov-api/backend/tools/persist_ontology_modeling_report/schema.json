@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "required": ["ontology_id", "report"],
+  "properties": {
+    "ontology_id": {
+      "type": "integer"
+    },
+    "validation_scope": {
+      "type": "string",
+      "enum": ["ontology_core", "mapping", "application"],
+      "description": "兼容字段。实际范围由 report_scope 确定：完整报告固定为 application，映射专项固定为 mapping，其余专项固定为 ontology_core。"
+    },
+    "report": {
+      "type": "object",
+      "description": "结构化建模分析报告或专项更新。完整报告使用 report_scope=full_modeling_report；分域/关系/问题验证/映射/增量微调分别使用 domain_update、relationship_update、question_validation_update、mapping_update、incremental_change。必须包含具体对象、关系、域、映射、问题验证和依据。"
+    }
+  },
+  "additionalProperties": true
+}

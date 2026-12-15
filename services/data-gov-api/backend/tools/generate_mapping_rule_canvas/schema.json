@@ -1,0 +1,779 @@
+{
+  "type": "object",
+  "$defs": {
+    "llmStructuringOutputField": {
+      "type": "object",
+      "required": [
+        "attribute",
+        "type",
+        "required",
+        "evidence_required"
+      ],
+      "properties": {
+        "attribute": {
+          "type": "string",
+          "minLength": 1,
+          "description": "当前映射定义对应的目标属性键。"
+        },
+        "label": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "evidence_required": {
+          "type": "boolean"
+        },
+        "enum_values": {
+          "type": "array"
+        },
+        "extraction_instruction": {
+          "type": "string",
+          "minLength": 1,
+          "description": "如何从输入文本判断并抽取当前字段。"
+        },
+        "value_schema": {
+          "type": "object",
+          "description": "输出的 JSON 值结构。根 type 与字段类型一致；数组声明 items，对象声明 properties、required。成员可指定 nullable、enum。"
+        },
+        "evidence_criteria": {
+          "type": "string",
+          "minLength": 1
+        },
+        "value_scope": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "extraction_instruction"
+          ]
+        },
+        {
+          "required": [
+            "evidence_criteria"
+          ]
+        },
+        {
+          "required": [
+            "value_scope"
+          ]
+        },
+        {
+          "required": [
+            "enum_values"
+          ]
+        }
+      ],
+      "additionalProperties": false
+    },
+    "llmStructuringParams": {
+      "type": "object",
+      "required": [
+        "input_refs",
+        "output_contract",
+        "extraction_policy",
+        "automation_policy",
+        "validation_policy"
+      ],
+      "properties": {
+        "input_refs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "table",
+              "field"
+            ],
+            "properties": {
+              "datasource_id": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "table": {
+                "type": "string",
+                "minLength": 1
+              },
+              "field": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "output_contract": {
+          "type": "object",
+          "required": [
+            "target_class",
+            "fields"
+          ],
+          "properties": {
+            "target_class": {
+              "type": "string",
+              "minLength": 1
+            },
+            "fields": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 1,
+              "items": {
+                "$ref": "#/$defs/llmStructuringOutputField"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "extraction_policy": {
+          "type": "object",
+          "required": [
+            "instruction"
+          ],
+          "properties": {
+            "instruction": {
+              "type": "string",
+              "minLength": 1
+            },
+            "max_input_chars": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "max_output_tokens": {
+              "type": "integer",
+              "minimum": 128,
+              "description": "规范 JSON 与依据的最小输出预算。"
+            }
+          },
+          "additionalProperties": false
+        },
+        "automation_policy": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "const": "auto"
+            },
+            "manual_review": {
+              "const": false
+            },
+            "on_parse_error": {
+              "const": "mark_row_failed"
+            },
+            "on_required_missing": {
+              "const": "mark_row_failed"
+            },
+            "on_enum_out_of_range": {
+              "const": "mark_row_failed"
+            }
+          },
+          "additionalProperties": false
+        },
+        "validation_policy": {
+          "type": "object",
+          "properties": {
+            "sample_required": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        "retry_policy": {
+          "type": "object",
+          "properties": {
+            "max_attempts": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3
+            },
+            "backoff_seconds": {
+              "type": "number",
+              "minimum": 0
+            },
+            "retry_on": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "model_error",
+                  "timeout",
+                  "invalid_json",
+                  "validation_error"
+                ],
+                "description": "model_error=模型错误；timeout=超时；invalid_json=非法 JSON；validation_error=校验错误"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "rate_limit_policy": {
+          "type": "object",
+          "properties": {
+            "scope": {
+              "const": "batch"
+            },
+            "max_concurrency": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16
+            }
+          },
+          "additionalProperties": false
+        },
+        "cost_policy": {
+          "type": "object",
+          "properties": {
+            "currency": {
+              "type": "string",
+              "minLength": 1
+            },
+            "prompt_cost_per_1k_tokens": {
+              "type": "number",
+              "minimum": 0
+            },
+            "completion_cost_per_1k_tokens": {
+              "type": "number",
+              "minimum": 0
+            },
+            "cost_per_1k_tokens": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "enumMapParams": {
+      "type": "object",
+      "properties": {
+        "mappings": {
+          "type": "object",
+          "minProperties": 1,
+          "description": "枚举映射表，键为源值，值为目标值。按已确认的目标契约输出标准编码时，使用 output_kind=code。"
+        },
+        "mapping": {
+          "type": "object",
+          "minProperties": 1,
+          "description": "枚举映射表（别名，同 mappings）：源值 → 目标值，目标值语义约束同上。"
+        },
+        "enum_mappings": {
+          "type": "object",
+          "minProperties": 1,
+          "description": "枚举映射表（别名，同 mappings）：源值 → 目标值，目标值语义约束同上。"
+        },
+        "default": {
+          "type": ["string", "number", "boolean", "null"],
+          "description": "未命中时使用该值。省略时保留原值。"
+        },
+        "output_kind": {
+          "type": "string",
+          "enum": ["code", "label"],
+          "description": "code 表示输出已确认的标准码。省略时沿用历史校验。"
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "mappings"
+          ]
+        },
+        {
+          "required": [
+            "mapping"
+          ]
+        },
+        {
+          "required": [
+            "enum_mappings"
+          ]
+        }
+      ]
+    }
+  },
+  "required": [
+    "project_id",
+    "ontology_id",
+    "generation_scope"
+  ],
+  "properties": {
+    "project_id": {
+      "type": "integer",
+      "description": "项目 ID"
+    },
+    "ontology_id": {
+      "type": "integer",
+      "description": "本体模型 ID"
+    },
+    "mapping_definition_id": {
+      "type": "string",
+      "description": "字段映射定义 ID。每个本体属性的规则画布应保存到对应映射定义。"
+    },
+    "generation_scope": {
+      "type": "string",
+      "enum": [
+        "attribute",
+        "object",
+        "ontology"
+      ],
+      "description": "本次 AI 生成范围：当前属性、当前对象全部属性或全部本体属性。"
+    },
+    "mapping_type": {
+      "type": "string",
+      "enum": [
+        "direct",
+        "identity",
+        "clean",
+        "type_cast",
+        "date_format",
+        "regex_extract",
+        "json_extract",
+        "classify",
+        "concat",
+        "coalesce",
+        "split",
+        "enum_map",
+        "lookup_map",
+        "expression",
+        "llm_structuring",
+        "null_normalize",
+        "compound"
+      ],
+      "description": "映射方式。direct 只允许源字段 field_type_evidence/v1 与目标属性类型兼容，且存储值就是目标类型的原生表示；identity 表示身份语义，confirmed 的整数身份写入字符串身份时可在画布中显式使用 type_cast(string) 节点。文本承载字段（文件源 varchar）直连到非文本目标一律不允许：规范 ISO 日期/时间文本用 date_format，受控布尔文本与数值文本用 type_cast，占位符空值用 null_normalize。"
+    },
+    "summary": {
+      "type": "string",
+      "description": "用户可读的规则设计摘要。"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "ready"
+      ],
+      "default": "ready",
+      "description": "保存状态。显式保存直接生成可执行规则和可执行映射规则。"
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "required": [
+          "node_key",
+          "node_type",
+          "node_subtype",
+          "title"
+        ],
+        "properties": {
+          "node_key": {
+            "type": "string",
+            "description": "规则节点唯一键。"
+          },
+          "node_type": {
+            "type": "string",
+            "enum": [
+              "input",
+              "transform",
+              "output"
+            ],
+            "description": "当前可保存的节点大类。"
+          },
+          "node_subtype": {
+            "type": "string",
+            "enum": [
+              "source_field",
+              "write_attribute",
+              "clean",
+              "type_cast",
+              "date_format",
+              "regex_extract",
+              "json_extract",
+              "classify",
+              "concat",
+              "coalesce",
+              "split",
+              "enum_map",
+              "lookup_map",
+              "expression",
+              "llm_structuring",
+              "null_normalize",
+              "date_diff"
+            ],
+            "description": "当前可生成并保存的节点类型。暂未开放 condition、default_value、exception_fallback、ai_standardize、ai_fill、script。"
+          },
+          "title": {
+            "type": "string",
+            "description": "节点标题，面向用户展示。"
+          },
+          "summary": {
+            "type": "string",
+            "description": "节点摘要，说明该节点做什么。"
+          },
+          "source_ref": {
+            "type": "object",
+            "description": "来源字段引用，input 节点必须尽量包含 fields。"
+          },
+          "target_ref": {
+            "type": "object",
+            "description": "目标本体对象属性引用，output 节点必须提供。"
+          },
+          "params": {
+            "type": "object",
+            "description": "确定性参数：type_cast.target_type仅string/integer/decimal/boolean/date/datetime/time及对应SQL别名，禁止json_text；JSON提取用json_extract的path（根$或$.nested.business_key）及布尔as_json。classify使用value_type、cases，条件为equals或min/max，可声明include_min/include_max，每项须有result，并可配置on_null/on_unmatched及default。在线lookup_map使用平铺datasource_id/table/match_field/return_field；内联字典使用mapping（源值→目标值），缺失匹配默认null，可显式default。"
+          },
+          "validation": {
+            "type": "object",
+            "description": "节点级验证建议或最近验证摘要。"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "node_subtype": {
+                  "const": "llm_structuring"
+                }
+              },
+              "required": [
+                "node_subtype"
+              ]
+            },
+            "then": {
+              "required": [
+                "params"
+              ],
+              "properties": {
+                "params": {
+                  "$ref": "#/$defs/llmStructuringParams"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "node_subtype": {
+                  "const": "enum_map"
+                }
+              },
+              "required": [
+                "node_subtype"
+              ]
+            },
+            "then": {
+              "required": [
+                "params"
+              ],
+              "properties": {
+                "params": {
+                  "$ref": "#/$defs/enumMapParams"
+                }
+              }
+            }
+          }
+        ],
+        "additionalProperties": false
+      },
+      "description": "规则画布节点。必须至少包含 input 和 output 节点。"
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "edge_key",
+          "source_node_key",
+          "target_node_key"
+        ],
+        "properties": {
+          "edge_key": {
+            "type": "string",
+            "description": "规则连线唯一键。"
+          },
+          "source_node_key": {
+            "type": "string",
+            "description": "来源节点 node_key。"
+          },
+          "target_node_key": {
+            "type": "string",
+            "description": "目标节点 node_key。"
+          },
+          "edge_type": {
+            "type": "string",
+            "description": "连线类型，默认 sequence。"
+          },
+          "label": {
+            "type": "string",
+            "description": "展示标签。"
+          }
+        },
+        "additionalProperties": false
+      },
+      "description": "规则画布连线。必须引用真实存在的节点。"
+    },
+    "graph_snapshot": {
+      "type": "object",
+      "description": "画布布局、上下文和展示快照。"
+    },
+    "rule_design_report": {
+      "type": "object",
+      "description": "AI 设计报告：依据、置信度、风险、暂未开放能力说明和样例试跑建议。"
+    },
+    "target_ref": {
+      "type": "object",
+      "description": "目标本体属性引用。"
+    },
+    "source_refs": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "description": "来源字段引用列表。"
+    },
+    "affected_targets": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "description": "批量生成时受影响的对象或属性。"
+    },
+    "items": {
+      "type": "array",
+      "maxItems": 20,
+      "description": "批量保存 AI 设计的复杂规则画布。object 或 ontology 范围每批最多 20 项；可确定性编译的规则应使用 batch_compile_mapping_rules。每项结构与单条模式一致，必须包含 mapping_definition_id、nodes、edges。",
+      "items": {
+        "type": "object",
+        "required": [
+          "mapping_definition_id",
+          "nodes",
+          "edges"
+        ],
+        "properties": {
+          "mapping_definition_id": {
+            "type": "string",
+            "description": "字段映射定义 ID。"
+          },
+          "mapping_type": {
+            "type": "string",
+            "enum": [
+              "direct",
+              "identity",
+              "clean",
+              "type_cast",
+              "date_format",
+              "regex_extract",
+              "json_extract",
+              "classify",
+              "concat",
+              "coalesce",
+              "split",
+              "enum_map",
+              "lookup_map",
+              "expression",
+              "llm_structuring",
+              "null_normalize",
+              "compound"
+            ],
+            "description": "映射方式。direct 只允许源字段 field_type_evidence/v1 与目标属性类型兼容，且存储值就是目标类型的原生表示；identity 表示身份语义，confirmed 的整数身份写入字符串身份时可在画布中显式使用 type_cast(string) 节点。文本承载字段（文件源 varchar）直连到非文本目标一律不允许：规范 ISO 日期/时间文本用 date_format，受控布尔文本与数值文本用 type_cast，占位符空值用 null_normalize。"
+          },
+          "summary": {
+            "type": "string",
+            "description": "用户可读的规则设计摘要。"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready"
+            ],
+            "default": "ready"
+          },
+          "nodes": {
+            "type": "array",
+            "minItems": 2,
+            "items": {
+              "type": "object",
+              "required": [
+                "node_key",
+                "node_type",
+                "node_subtype",
+                "title"
+              ],
+              "properties": {
+                "node_key": {
+                  "type": "string",
+                  "description": "规则节点唯一键。"
+                },
+                "node_type": {
+                  "type": "string",
+                  "enum": [
+                    "input",
+                    "transform",
+                    "output"
+                  ],
+                  "description": "当前可保存的节点大类。"
+                },
+                "node_subtype": {
+                  "type": "string",
+                  "enum": [
+                    "source_field",
+                    "write_attribute",
+                    "clean",
+                    "type_cast",
+                    "date_format",
+                    "regex_extract",
+                    "json_extract",
+                    "classify",
+                    "concat",
+                    "coalesce",
+                    "split",
+                    "enum_map",
+                    "lookup_map",
+                    "expression",
+                    "llm_structuring",
+                    "null_normalize",
+                    "date_diff"
+                  ],
+                  "description": "当前可生成并保存的节点类型。暂未开放 condition、default_value、exception_fallback、ai_standardize、ai_fill、script。"
+                },
+                "title": {
+                  "type": "string",
+                  "description": "节点标题，面向用户展示。"
+                },
+                "summary": {
+                  "type": "string",
+                  "description": "节点摘要，说明该节点做什么。"
+                },
+                "source_ref": {
+                  "type": "object",
+                  "description": "来源字段引用，input 节点必须尽量包含 fields。"
+                },
+                "target_ref": {
+                  "type": "object",
+                  "description": "目标本体对象属性引用，output 节点必须提供。"
+                },
+                "params": {
+                  "type": "object",
+                  "description": "确定性参数：type_cast.target_type仅string/integer/decimal/boolean/date/datetime/time及对应SQL别名，禁止json_text；JSON提取用json_extract的path（根$或$.nested.business_key）及布尔as_json。classify使用value_type、cases，条件为equals或min/max，可声明include_min/include_max，每项须有result，并可配置on_null/on_unmatched及default。在线lookup_map使用平铺datasource_id/table/match_field/return_field；内联字典使用mapping（源值→目标值），缺失匹配默认null，可显式default。"
+                },
+                "validation": {
+                  "type": "object",
+                  "description": "节点级验证建议或最近验证摘要。"
+                }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "node_subtype": {
+                        "const": "llm_structuring"
+                      }
+                    },
+                    "required": [
+                      "node_subtype"
+                    ]
+                  },
+                  "then": {
+                    "required": [
+                      "params"
+                    ],
+                    "properties": {
+                      "params": {
+                        "$ref": "#/$defs/llmStructuringParams"
+                      }
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "node_subtype": {
+                        "const": "enum_map"
+                      }
+                    },
+                    "required": [
+                      "node_subtype"
+                    ]
+                  },
+                  "then": {
+                    "required": [
+                      "params"
+                    ],
+                    "properties": {
+                      "params": {
+                        "$ref": "#/$defs/enumMapParams"
+                      }
+                    }
+                  }
+                }
+              ],
+              "additionalProperties": false
+            },
+            "description": "规则画布节点数组，不要传 JSON 字符串。"
+          },
+          "edges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "edge_key",
+                "source_node_key",
+                "target_node_key"
+              ],
+              "properties": {
+                "edge_key": {
+                  "type": "string"
+                },
+                "source_node_key": {
+                  "type": "string"
+                },
+                "target_node_key": {
+                  "type": "string"
+                },
+                "edge_type": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            },
+            "description": "规则画布连线数组，不要传 JSON 字符串。"
+          },
+          "graph_snapshot": {
+            "type": "object"
+          },
+          "rule_design_report": {
+            "type": "object"
+          },
+          "target_ref": {
+            "type": "object"
+          },
+          "source_refs": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "affected_targets": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

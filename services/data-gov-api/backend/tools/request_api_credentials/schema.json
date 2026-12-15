@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "required": ["project_id", "draft_id"],
+  "properties": {
+    "project_id": {"type": "integer"},
+    "draft_id": {"type": "string", "minLength": 1},
+    "values": {
+      "type": "object",
+      "description": "用户在对话中已提供的认证参数值（键名与 form_schema 字段一致，如 app_key/sign）。提供后直接加密保存，不再弹凭据卡让用户重新输入。"
+    },
+    "fields": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "required": ["key"],
+        "properties": {"key": {"type": "string"}, "label": {"type": "string"}, "required": {"type": "boolean"}},
+        "additionalProperties": false
+      }
+    }
+  },
+  "anyOf": [{"required": ["values"]}, {"required": ["fields"]}],
+  "additionalProperties": false
+}

@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "properties": {
+    "namespace": {
+      "type": "string",
+      "description": "可选。平台侧命名空间；不填时按当前项目生成 ontoplato:<project_id>。"
+    },
+    "ontology_id": {
+      "type": "integer",
+      "description": "可选。目标本体模型 id；不填时使用当前项目的工作稿。"
+    }
+  },
+  "additionalProperties": false
+}

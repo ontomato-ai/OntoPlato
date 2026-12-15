@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "properties": {
+    "project_id": {"type": "integer", "minimum": 1},
+    "change_id": {"type": "integer", "minimum": 1}
+  },
+  "required": ["project_id", "change_id"],
+  "additionalProperties": false
+}

@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "required": ["kind", "ontology_id", "entity_key", "attribute_key", "data_type", "valid", "issues", "proposed", "evidence", "pending_confirmation"],
+  "properties": {
+    "kind": { "const": "attribute_contract_suggestion" },
+    "ontology_id": { "type": "integer" },
+    "entity_key": { "type": "string" },
+    "attribute_key": { "type": "string" },
+    "data_type": { "type": "string" },
+    "valid": { "type": "boolean" },
+    "issues": { "type": "array" },
+    "proposed": { "type": "object" },
+    "evidence": { "type": "array" },
+    "reason": { "type": "string" },
+    "confidence": { "type": ["number", "null"] },
+    "pending_confirmation": { "const": true }
+  }
+}

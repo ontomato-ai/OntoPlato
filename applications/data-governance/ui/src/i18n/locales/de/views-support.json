@@ -1,0 +1,20 @@
+{
+  "版本更新日志": "Versionsverlauf",
+  "帮助文档": "Hilfe-Dokumentation",
+  "从左侧目录选择文档查看": "Dokument aus dem linken Verzeichnis auswählen",
+  "发布于 {0}": "Veröffentlicht am {0}",
+  "加载帮助文档目录失败": "Laden des Hilfe-Verzeichnisses fehlgeschlagen",
+  "加载文档内容失败": "Dokumentinhalt konnte nicht geladen werden",
+  "收起文档目录": "Dokumentenverzeichnis einklappen",
+  "收起章节目录": "Kapitelverzeichnis einklappen",
+  "无章节": "Keine Kapitel",
+  "暂无帮助文档": "Keine Hilfe-Dokumente",
+  "展开文档目录": "Dokumentenverzeichnis ausklappen",
+  "展开章节目录": "Kapitelverzeichnis ausklappen",
+  "文档目录": "Dokumentenliste",
+  "{0} 篇": "{0} Einträge",
+  "搜索文档": "Dokumente durchsuchen",
+  "没有匹配的文档": "Keine passenden Dokumente",
+  "本页目录": "Auf dieser Seite",
+  "简版": "Kurzfassung"
+}

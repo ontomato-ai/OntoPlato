@@ -102,3 +102,4 @@ Before opening a pull request that touches `docs/`:
 - [ ] Terminology? Every English UI label matches [`docs/glossary.md`](glossary.md) and the product's English locale files.
 - [ ] Links? All relative Markdown links and anchors resolve to existing files and headings.
 - [ ] Public hygiene? Zero internal IPs, internal domains, NAS paths, customer names, real credentials, or pure Apache 2.0 license misstatements.
+- [ ] Requirement ledger? The task has a record in the team ledger with its status, progress and note updated for this change (see root [`AGENTS.md`](../AGENTS.md#requirement-ledger-task-bookkeeping)).

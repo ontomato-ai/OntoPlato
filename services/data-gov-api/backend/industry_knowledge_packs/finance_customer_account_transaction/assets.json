@@ -1,0 +1,50 @@
+[
+  {
+    "asset_key": "object_financial_customer",
+    "asset_type": "object",
+    "title": "金融客户",
+    "canonical_name": "客户",
+    "summary": "持有账户、产品或发生交易的个人或机构主体。",
+    "payload": {
+      "english_name": "FinancialCustomer",
+      "object_type": "core",
+      "attributes": [
+        { "name": "customerId", "display_name": "客户ID", "data_type": "string", "is_identifier": true },
+        { "name": "riskLevel", "display_name": "风险等级", "data_type": "string" },
+        { "name": "kycStatus", "display_name": "KYC状态", "data_type": "string" }
+      ],
+      "field_aliases": ["cust_id", "客户号", "风险等级", "KYC"]
+    }
+  },
+  {
+    "asset_key": "object_account",
+    "asset_type": "object",
+    "title": "账户",
+    "canonical_name": "账户",
+    "summary": "客户持有并用于资金、权益或产品管理的账户。",
+    "payload": {
+      "english_name": "Account",
+      "object_type": "core",
+      "attributes": [
+        { "name": "accountId", "display_name": "账户ID", "data_type": "string", "is_identifier": true },
+        { "name": "accountType", "display_name": "账户类型", "data_type": "string" },
+        { "name": "accountStatus", "display_name": "账户状态", "data_type": "string" }
+      ],
+      "field_aliases": ["acct_id", "账号", "账户类型", "账户状态"]
+    }
+  },
+  {
+    "asset_key": "relation_customer_owns_account",
+    "asset_type": "relation",
+    "title": "客户持有账户",
+    "canonical_name": "客户持有账户",
+    "summary": "客户与账户之间的持有关系。",
+    "payload": {
+      "subject": "客户",
+      "object": "账户",
+      "predicate": "持有",
+      "relation_type": "ownership",
+      "join_hints": ["customer_id", "cust_id", "客户号"]
+    }
+  }
+]

@@ -1,0 +1,19 @@
+{
+  "tool_key": "manage_source_field",
+  "name": "管理源字段",
+  "category": "data_access",
+  "tool_layer": "commit",
+  "capability_domain": "business_commit",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "medium",
+  "requires_confirmation": false,
+  "confirmation_operations": ["remove_field"],
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": ["ai_schema_recognition", "ontology_modeling", "mapping_rule_design", "data_quality_assessment"],
+  "contains_llm_call": false,
+  "mutates_business_state": true,
+  "business_refresh_events": ["data_access_refreshed"],
+  "source_scope": "business"
+}

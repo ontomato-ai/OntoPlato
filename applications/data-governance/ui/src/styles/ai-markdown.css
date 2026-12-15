@@ -1,0 +1,225 @@
+.markdown-body p {
+  margin: 0 0 8px;
+}
+
+.markdown-body p:last-child {
+  margin-bottom: 0;
+}
+
+.markdown-body ul,
+.markdown-body ol {
+  margin: 6px 0;
+  padding-left: 22px;
+}
+
+.markdown-body li {
+  margin: 3px 0;
+  line-height: 1.55;
+}
+
+.markdown-body strong {
+  font-weight: 600;
+}
+
+.markdown-body code {
+  /* 用户 2026-09-30：内联代码底色由偏蓝的 #f1f5f9 改为中性灰（与系统风格统一）。 */
+  background: #f4f5f7;
+  color: #334155;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: 'SF Mono', 'Consolas', 'Monaco', monospace;
+  font-size: 0.9em;
+  word-break: break-word;
+}
+
+.markdown-body pre {
+  background: #1e1e1e;
+  color: #d4d4d4;
+  padding: 14px 16px;
+  border-radius: 8px;
+  overflow-x: auto;
+  margin: 10px 0;
+}
+
+.markdown-body pre code {
+  background: none;
+  padding: 0;
+  font-size: 0.85em;
+  line-height: 1.55;
+  white-space: pre;
+  color: inherit;
+}
+
+.markdown-body .markdown-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 10px 0;
+  border: 1px solid #edf0f3;
+  border-radius: 6px;
+}
+
+.markdown-body table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: max-content;
+  font-size: 13px;
+  background: #fff;
+}
+
+.markdown-body th {
+  background: #f7f8fa;
+  font-weight: 600;
+  padding: 7px 10px;
+  border-bottom: 1px solid #e6eaf0;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.markdown-body td {
+  padding: 7px 10px;
+  border-top: 1px solid #f0f2f5;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.markdown-body th + th,
+.markdown-body td + td {
+  border-left: 1px solid #f0f2f5;
+}
+
+.markdown-body blockquote {
+  /* 用户 2026-09-30（**本条覆盖同日"靛蓝引用块"的旧决定**）：用户反馈"一些文字的阴影颜色不对"，
+     实测就是这块 `#3730a3` 文字 + `#eef2ff` 靛蓝底在浅色正文里像一层彩色阴影。
+     改回与系统一致的中性石板灰：浅灰底 + 深石板色文字，仍然**不加左侧竖条**（平台规范禁止）。 */
+  padding: 6px 14px;
+  margin: 10px 0;
+  color: #334155;
+  background: #f4f5f7;
+  border-radius: 6px;
+}
+
+.markdown-body h1 {
+  font-size: 18px;
+  font-weight: 650;
+  margin: 18px 0 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #eef0f4;
+  /* 用户 2026-09-30：标题灰阶统一到系统 slate 色阶（原 #1f2937 与 h2/h3/h4 的 #222/#333/#444 混用显得发脏）。 */
+  color: #0f172a;
+}
+
+.markdown-body h2 {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 14px 0 8px;
+  color: #1e293b;
+}
+
+.markdown-body h3 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 12px 0 6px;
+  color: #1e293b;
+}
+
+.markdown-body h4 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 10px 0 4px;
+  color: #334155;
+}
+
+/* h5/h6 之前没有规则，会落到浏览器默认（大小/间距与 h1-h4 不成体系）——补齐（用户 2026-09-25） */
+.markdown-body h5 {
+  font-size: 13.5px;
+  font-weight: 600;
+  margin: 10px 0 4px;
+  color: #475569;
+}
+
+.markdown-body h6 {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 8px 0 4px;
+  color: #64748b;
+}
+
+/* 链接：系统靛蓝（之前落到浏览器默认 #0000EE + 下划线，与本系统配色不一致） */
+.markdown-body a {
+  color: #4f46e5;
+  text-decoration: none;
+  border-bottom: 1px solid rgba(79, 70, 229, .3);
+  transition: color .14s ease, border-color .14s ease;
+}
+.markdown-body a:hover {
+  color: #4338ca;
+  border-bottom-color: #4338ca;
+}
+
+/* 图片：限制宽度，避免大图撑破气泡（之前无任何约束） */
+.markdown-body img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+  display: block;
+  margin: 8px 0;
+}
+
+/* 任务列表（- [ ] / - [x]）：marked 只输出 `<li><input type="checkbox">文字</li>`，
+   不带任何类名（那是 remark 的 contains-task-list/task-list-item），所以直接命中 input，
+   并用 :has() 去掉有复选框那一行的列表符号、对齐文字。 */
+.markdown-body input[type="checkbox"] {
+  width: 13px;
+  height: 13px;
+  margin: 0 6px 0 0;
+  flex: 0 0 auto;
+  vertical-align: -1px;
+  accent-color: #4f46e5;
+}
+.markdown-body li:has(> input[type="checkbox"]) {
+  list-style: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+/* 删除线：用系统灰，避免默认黑 + 与正文权重冲突 */
+.markdown-body del {
+  color: #94a3b8;
+}
+
+.markdown-body hr {
+  border: none;
+  border-top: 1px solid #e2e8f0;
+  margin: 14px 0;
+}
+
+.process-summary.markdown-body p {
+  margin: 0;
+}
+
+.process-summary.markdown-body ul,
+.process-summary.markdown-body ol {
+  margin: 2px 0 0;
+  padding-left: 18px;
+}
+
+.process-summary.markdown-body li {
+  margin: 1px 0;
+  line-height: 1.35;
+}
+
+/* 用户气泡是靛蓝浅底 + 深靛蓝字（见 ChatMessage.vue 的 .bubble-user），
+   这里的白色前景是深色气泡时代的遗留，会让引用/行内代码看不见（2026-09-25 修正）。 */
+.bubble-user .markdown-body blockquote,
+.bubble-user.markdown-body blockquote {
+  background: rgba(79, 70, 229, 0.06);
+  color: #4338ca;
+}
+
+.bubble-user .markdown-body code,
+.bubble-user.markdown-body code {
+  background: rgba(79, 70, 229, 0.1);
+  color: #3730a3;
+}
+

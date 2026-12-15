@@ -1,0 +1,12 @@
+{
+  "分片 {0} 上传失败": "Segment {0}: Upload fehlgeschlagen",
+  "分片上传初始化失败": "Initialisierung des Segment-Uploads fehlgeschlagen",
+  "没显式建出来的外键关系": "Implizite Beziehung",
+  "推断关系": "Abgeleitete Beziehung",
+  "外键关系": "Fremdschlüssel-Beziehung",
+  "未命名术语": "Unbenannter Begriff",
+  "显式关系": "Explizite Beziehung",
+  "业务关系": "Fachliche Beziehung",
+  "语义关系": "Semantische Beziehung",
+  "知识增强任务": "Wissensanreicherungsaufgabe"
+}

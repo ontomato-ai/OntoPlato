@@ -20,6 +20,7 @@ This directory is for Agents and implementation engineers using OntoPlato. If yo
 | Choose how to connect an in-platform or external Agent, and locate interface contracts | [Interfaces](reference/interfaces.md) |
 | Deploy a new instance with Docker Compose and GHCR images, sign in for the first time, and create a business domain | [Install OntoPlato](deployment/install.md) |
 | Configure the access address, initial super administrator, authentication secrets, models, data sources, or optional extensions | [Configure OntoPlato](deployment/configuration.md) |
+| Review the DataGov governance application, deployment, and verification | [DataGov integration](fusion/README.md) |
 | Check the current version, read service logs, back up data, and diagnose faults | [Operations](deployment/operations.md) |
 | Publish a configuration package between domains on the same instance, or restore from a backup | [Domain configuration](deployment/operations.md#publish-back-up-and-restore-domain-configuration) |
 | Update an existing deployment by pulling new images, or configure optional automatic updates | [Update deployment](deployment/operations.md#update-the-deployment) |

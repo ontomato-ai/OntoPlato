@@ -1,0 +1,27 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "manage_mining_ledger",
+  "description": "读取或写入项目级文档深挖覆盖账本。读回时给出账本正文、数据库权威覆盖，以及两者相减得到的缺口（未解释分片清单、未收敛维度、未裁决冲突）；写入时按段合并本轮结论，非法取值或缺键字段会被明确拒绝。",
+  "type": "object",
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": ["read", "update"],
+      "description": "read=读回账本与缺口（默认）；update=按段写入本轮结论。"
+    },
+    "sections": {
+      "type": "object",
+      "description": "update 必填。只提交要改的段：corpus / dimensions / matrix / chunk_notes / conflicts / gaps / budget。数组段按段内键合并（dimensions 用 dimension，matrix 用 source_id+dimension，chunk_notes 用 source_id+chunk_index，conflicts 用 conflict_type+subject，corpus 用 source_id，gaps 用 gap）；budget 是对象、做浅合并。",
+      "additionalProperties": true
+    },
+    "replace_sections": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": ["corpus", "dimensions", "matrix", "chunk_notes", "conflicts", "gaps", "budget"]
+      },
+      "description": "可选。要整段重写而不是合并的段名列表；只在确实要重写时使用。"
+    }
+  },
+  "additionalProperties": true
+}

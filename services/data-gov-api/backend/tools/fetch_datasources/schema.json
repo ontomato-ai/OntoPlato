@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "properties": {
+    "joint_preparation_id": {"type":"integer","minimum":1,"description":"只读查看已受理联合抽取作业的覆盖范围、进度、失败组和已验证产物，传受理时返回的 run_id。"},
+    "group_offset": {"type":"integer","minimum":0,"description":"作业分组分页偏移。"},
+    "group_limit": {"type":"integer","minimum":1,"maximum":100,"description":"每页分组条数，默认 25。"},
+    "datasource_ids": {
+      "type": "array",
+      "items": { "type": "integer" },
+      "description": "只看这些数据源的体检结果（可选）。不传时对本项目全部文件型数据源各给一份 import_health。"
+    },
+    "include_import_health": {
+      "type": "boolean",
+      "default": true,
+      "description": "是否附带文件型数据源的「导入结果体检」（默认附带）。每份 import_health 给出：source_rows（来源事实，来自导入报告的 source_row_count / 归一化校验 / 准入扫描）、normalized_rows、persisted_rows（活跃落库）、excluded_rows、expected_persisted_rows、rows_consistent（三方差为零才为 true）、row_consistency_status（分级：consistent 一致 / shortfall 真实少行 / surplus 多出 / stale_exclusion_record 记录过期 / unknown 缺来源依据）、rows_missing（只在真实少行时 >0）、row_delta，以及表/字段中文名覆盖、身份定稿覆盖、issues（人话问题清单）与 healthy。核对导入完整性必须看 source_rows ↔ normalized_rows ↔ persisted_rows 三方差，不要因为「平台声明 = 平台落库」就判定无缺口；报数请用 row_consistency_status 分级，**不要**把「记录过期/多出」当丢行（历史真机上这个口径把 775 行真实少行虚报成 334112 行）。"
+    }
+  },
+  "additionalProperties": true
+}

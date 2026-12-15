@@ -1,0 +1,35 @@
+{
+  "type": "object",
+  "required": [
+    "datasource_id"
+  ],
+  "properties": {
+    "datasource_id": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "当前项目中的数据源 ID。"
+    },
+    "scan_scope": {
+      "type": "string",
+      "enum": [
+        "full",
+        "sample"
+      ],
+      "default": "full",
+      "description": "full=全量；sample=抽样"
+    },
+    "check_keys": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "string"
+      }
+    },
+    "enable_ai_summary": {
+      "type": "boolean",
+      "default": true,
+      "description": "可选。仅生成非权威轻量总结，不改变确定性质量事实。"
+    }
+  },
+  "additionalProperties": false
+}

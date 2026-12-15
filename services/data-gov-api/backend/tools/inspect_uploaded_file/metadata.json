@@ -1,0 +1,20 @@
+{
+  "tool_key": "inspect_uploaded_file",
+  "name": "解析上传文件",
+  "category": "attachment",
+  "tool_layer": "evidence",
+  "capability_domain": "document",
+  "operation_type": "read",
+  "safety": "idempotent",
+  "risk_level": "low",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "ai_schema_recognition",
+    "knowledge_extraction"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": false,
+  "source_scope": "business"
+}

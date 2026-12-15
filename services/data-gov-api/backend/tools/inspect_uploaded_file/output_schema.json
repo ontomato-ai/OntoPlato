@@ -1,0 +1,22 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "inspect_uploaded_file_output",
+  "type": "object",
+  "properties": {
+    "file_name": { "type": "string" },
+    "file_type": { "type": "string" },
+    "content_type": { "type": "string" },
+    "page_count": { "type": ["integer", "null"] },
+    "ocr_used": { "type": "boolean", "description": "本次是否走了内置 OCR（扫描件/图片型 PDF 为 true）" },
+    "encoding": { "type": ["string", "null"] },
+    "char_count": { "type": "integer", "description": "解析出的正文字符总数" },
+    "chapter_count": { "type": "integer" },
+    "chunk_count": { "type": "integer" },
+    "chapters": { "type": "array" },
+    "text": { "type": "string", "description": "本次返回的正文片段" },
+    "offset": { "type": "integer" },
+    "returned_chars": { "type": "integer" },
+    "truncated": { "type": "boolean" },
+    "next_offset": { "type": ["integer", "null"] }
+  }
+}
