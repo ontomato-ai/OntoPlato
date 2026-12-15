@@ -631,8 +631,6 @@ export default {
     "featureSchedule": "タスクトリガー",
     "featureOntologyService": "オントロジーサービス",
     "opensInNewTab": "新しいタブで開きます",
-    "toolRead": "読み取り",
-    "toolWrite": "書き込み",
     "toolEdit": "編集",
     "toolBash": "実行",
     "toolSkill": "スキル",

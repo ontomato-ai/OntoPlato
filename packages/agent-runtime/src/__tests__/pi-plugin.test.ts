@@ -13,8 +13,10 @@ import { codeLimitsSchema } from "@ontomato/contracts/agent-runtime-code";
 import type { RuntimeMessage } from "@ontomato/contracts/agent-runtime-messages";
 import { NativeSessionMissing } from "../adapters/contract";
 import type {
-  HarnessEvent, HarnessOpenRequest, HarnessProcess, HarnessSession, HarnessTurnHost, HarnessTurnInput,
+  HarnessFact, HarnessOpenRequest, HarnessProcess, HarnessSession, HarnessTurnHost, HarnessTurnInput,
 } from "../adapters/contract";
+import type { RuntimeStopReason } from "@ontomato/contracts/agent-runtime-values";
+import { EngineTurn, type TurnEvent } from "../engine-turn";
 import { randomUUID } from "node:crypto";
 import { HarnessRegistry } from "../adapters/registry";
 import type { ModelGatewayClient } from "../gateway-client";
@@ -158,24 +160,29 @@ describe("PI 1.4.0 RPC plugin", () => {
     return session;
   }
 
+  /** A turn host that also runs the facts through the runtime's own turn assembly, as a run does. */
   function host(overrides: Partial<HarnessTurnHost> = {}) {
-    const events: HarnessEvent[] = [];
+    const facts: HarnessFact[] = [];
+    const events: TurnEvent[] = [];
     const consumed: string[] = [];
+    const assembly = new EngineTurn(async event => { events.push(event); }, piPlugin.describeTool, "pi", "public-model");
     const callbacks: HarnessTurnHost = {
-      async emit(event) { events.push(event); await overrides.emit?.(event); },
-      async consumed(id) { consumed.push(id); await overrides.consumed?.(id); },
+      async emit(fact) {
+        facts.push(fact);
+        if (fact.type === "input_consumed") consumed.push(fact.inputId);
+        await assembly.fact(fact);
+        await overrides.emit?.(fact);
+      },
       async invokeTool(call) {
         if (!overrides.invokeTool) throw new Error(`Unexpected platform tool ${call.toolName}`);
         return overrides.invokeTool(call);
       },
     };
-    return { events, consumed, callbacks };
+    return { facts, events, consumed, callbacks, finish: (reason: RuntimeStopReason) => assembly.finish(reason) };
   }
 
-  function turn(session: HarnessSession, target: ReturnType<typeof host>, ...inputs: HarnessTurnInput[]) {
-    return session.startTurn({
-      runId: "run", inputs, context: "Initial host context", host: target.callbacks,
-    }, new AbortController().signal);
+  function turn(session: HarnessSession, target: ReturnType<typeof host>, opening: HarnessTurnInput) {
+    return session.startTurn({ runId: "run", input: opening, context: "Initial host context", host: target.callbacks });
   }
 
   function createSessionOwner(gatewayBaseUrl: string, initialRefs: readonly string[] = []) {
@@ -365,12 +372,12 @@ describe("PI 1.4.0 RPC plugin", () => {
     const journalEnd = deferred<void>();
     let invokedCount = 0;
     const target = host({
-      async emit(event) {
-        if (event.type === "tool_execution_start") {
+      async emit(fact) {
+        if (fact.type === "tool_start") {
           atStart.resolve();
           await journalStart.promise;
         }
-        if (event.type === "tool_execution_end") {
+        if (fact.type === "tool_end") {
           atEnd.resolve();
           await journalEnd.promise;
         }
@@ -390,7 +397,7 @@ describe("PI 1.4.0 RPC plugin", () => {
     expect(invokedCount).toBe(0);
     journalStart.resolve();
     await invoked.promise;
-    expect(await session.steer(input("inserted", "Question", "Changed context"))).toEqual({ accepted: true });
+    expect(await session.steer!(input("inserted", "Question", "Changed context"))).toEqual({ accepted: true });
     expect(target.consumed).toEqual(["first"]);
     toolResult.resolve();
     await atEnd.promise;
@@ -398,9 +405,10 @@ describe("PI 1.4.0 RPC plugin", () => {
     expect(target.consumed).toEqual(["first"]);
     journalEnd.resolve();
 
-    expect(await completion).toMatchObject({ stopReason: "stop", unsettledToolCalls: [] });
+    expect(await completion).toEqual({ stopReason: "stop", errorMessage: null });
+    await target.finish("stop");
     expect(target.consumed).toEqual(["first", "inserted"]);
-    expect(await session.steer(input("late", "too late"))).toMatchObject({ accepted: false });
+    expect(await session.steer!(input("late", "too late"))).toMatchObject({ accepted: false });
     expect(requests[0]).toMatchObject({ model: "public-model", max_completion_tokens: 4096 });
     const messages = requests[1]!.messages;
     expect(messages.map(message => message.role)).toEqual(["system", "user", "assistant", "tool", "user"]);
@@ -410,27 +418,24 @@ describe("PI 1.4.0 RPC plugin", () => {
     const assistant = target.events.filter((event) =>
       (event.type === "message_start" || event.type === "message_end") && event.message.role === "assistant");
     expect(assistant.map(event => event.type)).toEqual(["message_start", "message_end", "message_start", "message_end"]);
-    expect(assistant[0]).toHaveProperty("nativeId", (assistant[1] as { nativeId: string }).nativeId);
+    expect(assistant[0]).toHaveProperty("key", (assistant[1] as { key: string }).key);
     expect(target.events).toContainEqual(expect.objectContaining({
       type: "message_end", message: expect.objectContaining({ role: "assistant", usage: expect.objectContaining({ totalTokens: 34 }) }),
     }));
     expect(target.events.some(event => event.type === "usage_updated")).toBe(false);
     expect(target.events.filter(event => event.type === "turn_start" || event.type === "turn_end"))
       .toEqual([{ type: "turn_start" }, { type: "turn_end" }, { type: "turn_start" }, { type: "turn_end" }]);
+    const toolCall = {
+      type: "toolCall", id: "call_platform", name: declaration.name, arguments: { value: "first" }, display: { kind: "other" },
+    };
     expect(target.events).toContainEqual(expect.objectContaining({
-      type: "message_update",
-      assistantMessageEvent: { type: "toolcall_start", id: "call_platform", toolName: declaration.name, contentIndex: 1 },
+      type: "message_update", update: { type: "toolcall_start", contentIndex: 1, toolCall },
     }));
     expect(target.events).toContainEqual(expect.objectContaining({
-      type: "message_update",
-      assistantMessageEvent: { type: "thinking_end", content: "considering", contentIndex: 0 },
+      type: "message_update", update: { type: "thinking_end", content: "considering", contentIndex: 0 },
     }));
     expect(target.events).toContainEqual(expect.objectContaining({
-      type: "message_update",
-      assistantMessageEvent: {
-        type: "toolcall_end", contentIndex: 1,
-        toolCall: { type: "toolCall", id: "call_platform", name: declaration.name, arguments: { value: "first" } },
-      },
+      type: "message_update", update: { type: "toolcall_end", contentIndex: 1, toolCall },
     }));
     expect(target.events.filter(event => event.type === "message_update").every(event => !("message" in event))).toBe(true);
     expect(target.events).toContainEqual(expect.objectContaining({
@@ -450,8 +455,8 @@ describe("PI 1.4.0 RPC plugin", () => {
     const atStart = deferred<void>();
     const release = deferred<void>();
     const target = host({
-      async emit(event) {
-        if (event.type !== "tool_execution_start") return;
+      async emit(fact) {
+        if (fact.type !== "tool_start") return;
         atStart.resolve();
         await release.promise;
       },
@@ -467,7 +472,7 @@ describe("PI 1.4.0 RPC plugin", () => {
     await session.close();
   });
 
-  it("interrupts a platform call, leaves it unsettled, and resumes without replay", async () => {
+  it("interrupts a platform call, leaves it open, and resumes without replay", async () => {
     const requests = await configure((_request, index) => index === 0
       ? { status: "tool", name: declaration.name, id: "call_abort", args: { value: "running" } }
       : { status: "answer", text: "Resumed" });
@@ -482,60 +487,57 @@ describe("PI 1.4.0 RPC plugin", () => {
     const session = await open();
     const completion = turn(session, target, input("first", "Start"));
     await invoked.promise;
-    expect(await session.steer(input("queued", "queued during the call"))).toEqual({ accepted: true });
-    await session.interrupt("test abort");
-    expect(await completion).toMatchObject({
-      stopReason: "aborted",
-      unsettledToolCalls: [{ toolCallId: "call_abort" }],
-    });
+    expect(await session.steer!(input("queued", "queued during the call"))).toEqual({ accepted: true });
+    await session.interrupt!();
+    expect(await completion).toMatchObject({ stopReason: "aborted" });
     expect(target.consumed).toEqual(["first"]);
-    expect(target.events.some(event => event.type === "tool_execution_end")).toBe(false);
+    expect(target.facts).toContainEqual(expect.objectContaining({ type: "tool_start", toolCallId: "call_abort" }));
+    expect(target.facts.some(fact => fact.type === "tool_end")).toBe(false);
     await session.close();
 
     const resumed = await open({ engineRef: session.engineRef });
     const newTurn = host();
     expect((await turn(resumed, newTurn, input("resume", "Continue"))).stopReason).toBe("stop");
-    expect(newTurn.events.some(event => event.type === "tool_execution_start")).toBe(false);
+    expect(newTurn.facts.some(fact => fact.type === "tool_start")).toBe(false);
     expect(requests[1]!.messages).toContainEqual(expect.objectContaining({
       role: "tool", tool_call_id: "call_abort", content: expect.stringContaining("outcome is unknown"),
     }));
     await resumed.close();
   });
 
-  it("reports an invocation rejected without a result as unsettled and makes no further model request", async () => {
+  it("leaves an invocation rejected without a result open and makes no further model request", async () => {
     const requests = await configure(() => ({
       status: "tool", name: declaration.name, id: "call_rejected", args: { value: "execute" },
     }));
     const session = await open();
     const target = host({ async invokeTool() { throw new Error("Tool request disconnected"); } });
-    expect(await turn(session, target, input("first", "Call the tool"))).toMatchObject({
-      stopReason: "error", errorMessage: "Tool request disconnected", unsettledToolCalls: [{ toolCallId: "call_rejected" }],
+    expect(await turn(session, target, input("first", "Call the tool"))).toEqual({
+      stopReason: "error", errorMessage: "Tool request disconnected",
     });
-    expect(target.events.some(event => event.type === "tool_execution_end")).toBe(false);
+    expect(target.facts).toContainEqual(expect.objectContaining({ type: "tool_start", toolCallId: "call_rejected" }));
+    expect(target.facts.some(fact => fact.type === "tool_end")).toBe(false);
     expect(requests).toHaveLength(1);
     await session.close();
   });
 
-  it("stops native bash during execution and reports its missing result", async () => {
+  it("stops native bash during execution and leaves it without a result", async () => {
     await configure(() => ({
       status: "tool", name: "bash", id: "call_bash",
       args: { command: "sleep 60 & echo $!; wait" },
     }));
     const running = deferred<number>();
     const target = host({
-      async emit(event) {
-        if (event.type === "tool_execution_update" && /^\d+$/.test(event.partialResult.text.trim()))
-          running.resolve(Number(event.partialResult.text));
+      async emit(fact) {
+        if (fact.type === "tool_update" && /^\d+$/.test(fact.partialResult.text.trim()))
+          running.resolve(Number(fact.partialResult.text));
       },
     });
     const session = await open();
     const completion = turn(session, target, input("first", "Start a command"));
     const pid = await running.promise;
-    await session.interrupt(null);
-    expect(await completion).toMatchObject({
-      stopReason: "aborted",
-      unsettledToolCalls: [{ toolCallId: "call_bash" }],
-    });
+    await session.interrupt!();
+    expect(await completion).toMatchObject({ stopReason: "aborted" });
+    expect(target.facts.some(fact => fact.type === "tool_end")).toBe(false);
     const ps = spawn("ps", ["-o", "stat=", "-p", String(pid)]);
     let status = "";
     ps.stdout.setEncoding("utf8").on("data", chunk => { status += chunk; });
@@ -599,8 +601,8 @@ describe("PI 1.4.0 RPC plugin", () => {
 });
 
 it("maps native compaction and extension diagnostics with stable keys", async () => {
-  const emitted: HarnessEvent[] = [];
-  const events = new PiEvents({ emit: async event => { emitted.push(event); } } as HarnessTurnHost);
+  const emitted: HarnessFact[] = [];
+  const events = new PiEvents(async fact => { emitted.push(fact); });
   await events.detail({ type: "compaction_start", reason: "overflow" });
   await events.detail({ type: "compaction_end", aborted: true, errorMessage: "Summary request was cancelled" });
   await events.detail({ type: "extension_error", event: "tool_call", error: "No callback" });

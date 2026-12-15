@@ -631,8 +631,6 @@ export default {
     "featureSchedule": "Déclencheurs de tâches",
     "featureOntologyService": "Service d'ontologie",
     "opensInNewTab": "S'ouvre dans un nouvel onglet",
-    "toolRead": "Lire",
-    "toolWrite": "Écrire",
     "toolEdit": "Modifier",
     "toolBash": "Exécuter",
     "toolSkill": "Compétence",

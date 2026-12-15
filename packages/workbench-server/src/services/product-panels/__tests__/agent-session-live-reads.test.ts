@@ -142,7 +142,8 @@ const assistantRecord = {
     content: [
       { type: "thinking", thinking: "checking the workspace" },
       { type: "text", text: "I will inspect it." },
-      { type: "toolCall", id: toolCallId, name: "bash", arguments: { command: "node skills/demo/run.mjs" } },
+      { type: "toolCall", id: toolCallId, name: "bash", arguments: { command: "node skills/demo/run.mjs" },
+        display: { kind: "command", command: "node skills/demo/run.mjs" } },
     ],
     api: null,
     provider: null,
@@ -551,7 +552,7 @@ describe("platform:AgentSession history and reply reads", () => {
         { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", message: { role: "system", content: "private pending instructions", timestamp: 3 } },
       ],
       outcome: { ownerOnlyProbe: 123 },
-      toolExecutions: [{ toolCallId: "active-tool", toolName: "read", args: { path: "report.md" }, status: "running", result: null }],
+      toolExecutions: [{ toolCallId: "active-tool", toolName: "read", args: { path: "report.md" }, display: { kind: "other" }, status: "running", result: null }],
       artifacts: [],
     });
     runtime.frameSets = [
@@ -561,7 +562,7 @@ describe("platform:AgentSession history and reply reads", () => {
         messageId: "66666666-6666-4666-8666-666666666666",
         assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "after replacement" },
       }, replacementStreamId), envelope(14, {
-        type: "tool_execution_end", toolCallId: "active-tool", toolName: "read",
+        type: "tool_execution_end", toolCallId: "active-tool", toolName: "read", display: { kind: "other" },
         isError: false, outcome: "success", result: { content: [{ type: "text", text: "done" }], details: {} },
       }, replacementStreamId)],
     ];
@@ -689,19 +690,22 @@ describe("platform:AgentSession history and reply reads", () => {
 
   it("delivers tool input and output as display text without structured arguments or result payloads", async () => {
     const args = { command: "node skills/demo/run.mjs", secretInput: "visible-input" };
+    const display = { kind: "command" as const, command: args.command };
     runtime.frameSets = [[
-      envelope(8, { type: "tool_execution_start", toolCallId: "call-1", toolName: "bash", args }),
+      envelope(8, { type: "tool_execution_start", toolCallId: "call-1", toolName: "bash", args, display }),
       envelope(9, {
         type: "tool_execution_update",
         toolCallId: "call-1",
         toolName: "bash",
         args,
+        display,
         partialResult: { text: "partial output", data: { hidden: "structured-secret" } },
       }),
       envelope(10, {
         type: "tool_execution_end",
         toolCallId: "call-1",
         toolName: "bash",
+        display,
         result: { content: [{ type: "text", text: "final output" }], details: {} },
         isError: false,
         outcome: "success",
@@ -734,7 +738,7 @@ describe("platform:AgentSession history and reply reads", () => {
     const args = { command: "status" };
     runtime.frameSets = [[envelope(9, {
       type: "tool_execution_update", toolCallId: "call-1", toolName: "bash",
-      args, partialResult: { text: "progress" },
+      args, display: { kind: "command", command: "status" }, partialResult: { text: "progress" },
     })]];
     const reader = sink();
     const position = encodeAgentSessionRunPosition({ runId, streamId, seq: 8 });

@@ -1000,8 +1000,6 @@ export default {
     "featureSchedule": "Task triggers",
     "featureOntologyService": "Ontology Service",
     "opensInNewTab": "Opens in a new tab",
-    "toolRead": "Read",
-    "toolWrite": "Write",
     "toolEdit": "Edit",
     "toolBash": "Run",
     "toolSkill": "Skill",

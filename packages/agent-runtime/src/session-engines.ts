@@ -24,6 +24,7 @@ import { sessionSandboxDirectory, type OpenSessionSandbox } from "./sandbox";
 import { businessCallbackEnvironment } from "./business-callback";
 import { openSkillCallback } from "./skill-callback";
 import { removeWorkerFiles } from "./worker";
+import { historyHandoff } from "./history-handoff";
 
 export interface SessionEngineSandboxRequest {
   scope: Scope;
@@ -60,6 +61,8 @@ interface LiveSession {
   exited(): boolean;
   credential: Buffer;
   runId?: string;
+  /** Database history for the first turn of a new native session whose engine cannot import it. */
+  handoff?: string;
   contextOutdated?: boolean;
   idle?: ReturnType<typeof setTimeout>;
 }
@@ -168,11 +171,13 @@ export class SessionEngines {
           `/v1/channel/hosts/${encodeURIComponent(scope.hostId)}/domains/${encodeURIComponent(scope.domainId)}/sessions/${encodeURIComponent(id)}`,
           processSpace.callbackBaseUrl,
         ).href;
+        const history = engineRef === null ? await request.previousContext() : null;
+        const imports = request.plugin.importsHistory;
         const handle = await request.plugin.open({
           sessionId: id,
           domainId: scope.domainId,
           engineRef,
-          previousContext: engineRef === null ? await request.previousContext() : null,
+          previousContext: imports ? history : null,
           sandbox: {
             spawn(command, args, env) {
               const child = processSpace.spawn(command, args, {
@@ -208,7 +213,10 @@ export class SessionEngines {
           language: request.language,
           signal: request.signal,
         });
-        return { handle, sandbox: processSpace, exited: () => exited };
+        return {
+          handle, sandbox: processSpace, exited: () => exited,
+          handoff: !imports && history?.length ? historyHandoff(history) : undefined,
+        };
       };
 
       let opened;

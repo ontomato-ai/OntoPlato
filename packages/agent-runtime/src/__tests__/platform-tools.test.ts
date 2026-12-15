@@ -17,6 +17,7 @@ afterEach(() => {
 describe("declarePlatformTools", () => {
   it("assembles session-open declarations once with engineTools=true for standard surfaces", () => {
     const surface = declarePlatformTools({
+      engineToolNames: ["bash"],
       mcpTools: [
         {
           name: "erp_lookup",
@@ -43,9 +44,10 @@ describe("declarePlatformTools", () => {
     }
   });
 
-  it("rejects duplicate platform tool names and collisions with built-in engine tools", () => {
+  it("rejects duplicate platform tool names and collisions with the engine's own tools", () => {
     expect(() =>
       declarePlatformTools({
+        engineToolNames: ["bash"],
         mcpTools: [{ name: "bash", description: "Collides with engine bash", parameters: { type: "object" } }],
         hasChannel: false,
         hasPresentation: false,
@@ -54,6 +56,7 @@ describe("declarePlatformTools", () => {
 
     expect(() =>
       declarePlatformTools({
+        engineToolNames: ["bash"],
         mcpTools: [
           { name: "dup", description: "First", parameters: { type: "object" } },
           { name: "dup", description: "Second", parameters: { type: "object" } },
@@ -109,6 +112,7 @@ describe("bindPlatformTools", () => {
     const onClose = vi.fn(async () => {});
 
     const bound = bindPlatformTools({
+      engineToolNames: [],
       runId: "run-1",
       mcpTools: [customMcpTool],
       authorize,
@@ -203,6 +207,7 @@ describe("bindPlatformTools", () => {
     };
     expect(() =>
       bindPlatformTools({
+        engineToolNames: [],
         runId: "run-3",
         channelTool: misnamedChannelTool,
       }),

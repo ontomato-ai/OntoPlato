@@ -32,12 +32,25 @@ export const runtimeThinkingSchema = z
     redacted: z.boolean().optional(),
   })
   .strict();
+/**
+ * How a tool call is shown, the same for every execution engine. The engine's own command and file-editing tools
+ * are `command` (the normalized command line) and `file_change` (every path it changes); every other call,
+ * platform tools included, is `other` and is shown as it is: its name and arguments. Readers decide how to show a
+ * call from this, never from an engine's tool name.
+ */
+export const runtimeToolDisplaySchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("command"), command: z.string() }).strict(),
+  z.object({ kind: z.literal("file_change"), paths: z.array(z.string()) }).strict(),
+  z.object({ kind: z.literal("other") }).strict(),
+]);
 export const runtimeToolCallSchema = z
   .object({
     type: z.literal("toolCall"),
     id: runtimeKeySchema,
     name: runtimeKeySchema,
     arguments: runtimeJsonObjectSchema,
+    /** Set by the runtime from the engine's description when the call is recorded. */
+    display: runtimeToolDisplaySchema,
     thoughtSignature: z.string().optional(),
     namespace: z.string().optional(),
     argumentsError: z.string().optional(),
@@ -263,6 +276,7 @@ export type RuntimeToolDeclaration = z.infer<
 export type RuntimeUsage = z.infer<typeof runtimeUsageSchema>;
 export type RuntimeUsageCount = z.infer<typeof runtimeUsageCountSchema>;
 export type RuntimeToolCall = z.infer<typeof runtimeToolCallSchema>;
+export type RuntimeToolDisplay = z.infer<typeof runtimeToolDisplaySchema>;
 export type RuntimeToolResultMessage = z.infer<typeof runtimeToolResultMessageSchema>;
 export type RuntimeAssistantMessage = z.infer<
   typeof runtimeAssistantMessageSchema

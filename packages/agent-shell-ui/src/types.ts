@@ -440,8 +440,6 @@ export interface ShellLabels {
   chartUndated: string;
   /** A chart whose metric returned no rows. */
   noChartRows: string;
-  toolRead: string;
-  toolWrite: string;
   toolEdit: string;
   toolBash: string;
   toolSkill: string;

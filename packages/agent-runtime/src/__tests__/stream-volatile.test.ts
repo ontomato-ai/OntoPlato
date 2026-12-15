@@ -13,7 +13,7 @@ import type {
   RuntimeMessage,
   RuntimeToolResultMessage,
 } from "@ontomato/contracts/agent-runtime-messages";
-import type { HarnessEvent } from "../adapters/contract";
+import type { TurnEvent } from "../engine-turn";
 import { createRuntimeHttp } from "../http";
 import { AgentRuntime } from "../runtime";
 import { canonical, type Scope } from "../store";
@@ -130,7 +130,7 @@ function fixtureRuntime(store: unknown, active?: ActiveFixture): AgentRuntime {
 type Receive = (
   this: unknown,
   active: ActiveFixture,
-  event: HarnessEvent,
+  event: TurnEvent,
   beginTurn: (turn: number) => void,
 ) => Promise<void>;
 const receive = (AgentRuntime.prototype as unknown as { receive: Receive }).receive;
@@ -155,8 +155,8 @@ function envelope(event: RuntimeAgentEvent, sequence: number): RuntimeEventEnvel
 async function receiveDelta(runtime: AgentRuntime, active: ActiveFixture, delta: string) {
   await receive.call(runtime, active, {
     type: "message_update",
-    nativeId,
-    assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta },
+    key: nativeId,
+    update: { type: "text_delta", contentIndex: 0, delta },
   }, beginTurn);
 }
 
@@ -167,8 +167,8 @@ it("forwards streaming deltas from memory without store writes", async () => {
 
   await receive.call(runtime, active, {
     type: "message_update",
-    nativeId,
-    assistantMessageEvent: { type: "text_start", contentIndex: 0 },
+    key: nativeId,
+    update: { type: "text_start", contentIndex: 0 },
   }, beginTurn);
   await receiveDelta(runtime, active, "he");
   await receive.call(runtime, active, {
@@ -176,6 +176,7 @@ it("forwards streaming deltas from memory without store writes", async () => {
     toolCallId: "call_query",
     toolName: "query",
     args: { sql: "select 1" },
+    display: { kind: "other" },
     partialResult: { text: "working" },
   }, beginTurn);
 
@@ -200,12 +201,12 @@ it("keeps persisted events monotonic after volatile positions", async () => {
 
   await receive.call(runtime, active, {
     type: "message_update",
-    nativeId,
-    assistantMessageEvent: { type: "text_start", contentIndex: 0 },
+    key: nativeId,
+    update: { type: "text_start", contentIndex: 0 },
   }, beginTurn);
   await receive.call(runtime, active, {
     type: "message_end",
-    nativeId,
+    key: nativeId,
     message: {
       role: "assistant",
       content: [{ type: "text", text: "done" }],
@@ -255,8 +256,8 @@ it("publishes settlement events after volatile positions", async () => {
 
   await receive.call(runtime, active, {
     type: "message_update",
-    nativeId,
-    assistantMessageEvent: { type: "text_start", contentIndex: 0 },
+    key: nativeId,
+    update: { type: "text_start", contentIndex: 0 },
   }, beginTurn);
   await settle.call(runtime, active, "stop", null);
 
@@ -280,8 +281,8 @@ it("returns the live partial in the snapshot and continues a reconnected stream"
 
   await receive.call(runtime, active, {
     type: "message_update",
-    nativeId,
-    assistantMessageEvent: { type: "text_start", contentIndex: 0 },
+    key: nativeId,
+    update: { type: "text_start", contentIndex: 0 },
   }, beginTurn);
   await receiveDelta(runtime, active, "he");
 
@@ -323,8 +324,8 @@ it("accepts an HTTP cursor at the live position beyond the persisted sequence", 
   const runtime = fixtureRuntime(store, active);
   await receive.call(runtime, active, {
     type: "message_update",
-    nativeId,
-    assistantMessageEvent: { type: "text_start", contentIndex: 0 },
+    key: nativeId,
+    update: { type: "text_start", contentIndex: 0 },
   }, beginTurn);
   await receiveDelta(runtime, active, "he");
 

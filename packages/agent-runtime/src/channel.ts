@@ -104,7 +104,6 @@ export class AgentChannel {
   readonly facts: ChannelStore;
   /** PI returns the same queued object; preserve its receipt identity in the event sink. */
   private listeners = new Map<string, Set<Listener>>();
-  private handoffListeners = new Map<string, Set<Listener>>();
   private chains = new Map<string, { credential: AgentCredential; executions: Set<string> }>();
   /** Conversation-scoped active page view; changes only on a new human page action or session/domain deletion. */
   private sessionPresentationViews = new Map<string, string>();
@@ -241,11 +240,9 @@ export class AgentChannel {
         if (entryDomainId === domainId) map.delete(key);
       }
     }
-    for (const map of [this.listeners, this.handoffListeners]) {
-      for (const key of [...map.keys()]) {
-        const [scope] = JSON.parse(key) as [Scope];
-        if (scope.domainId === domainId) map.delete(key);
-      }
+    for (const key of [...this.listeners.keys()]) {
+      const [scope] = JSON.parse(key) as [Scope];
+      if (scope.domainId === domainId) this.listeners.delete(key);
     }
   }
   constructor(readonly runtime: AgentRuntime) { this.facts = new ChannelStore(runtime.store); }
@@ -298,7 +295,6 @@ export class AgentChannel {
     return action === "read" ? value : agentProviderAcknowledgementSchema.parse(value);
   }
   private emitChange(scope: Scope, sessionId: string) { for (const listener of this.listeners.get(JSON.stringify([scope,sessionId])) ?? []) listener(); }
-  inputHandedOff(scope: Scope, sessionId: string) { for (const listener of this.handoffListeners.get(JSON.stringify([scope,sessionId])) ?? []) listener(); }
   private async announce(intent: AgentRunIntent) {
     const domain=intent.channel.actor.domainId;
     const sessions=new Map<string,AgentSessionRef>();
@@ -317,11 +313,6 @@ export class AgentChannel {
     const id = JSON.stringify([scope,sessionId]), set = this.listeners.get(id) ?? new Set<Listener>();
     set.add(listener); this.listeners.set(id, set);
     return () => { set.delete(listener); if (!set.size) this.listeners.delete(id); };
-  }
-  subscribeInputHandoff(scope: Scope, sessionId: string, listener: Listener) {
-    const id = JSON.stringify([scope,sessionId]), set = this.handoffListeners.get(id) ?? new Set<Listener>();
-    set.add(listener); this.handoffListeners.set(id, set);
-    return () => { set.delete(listener); if (!set.size) this.handoffListeners.delete(id); };
   }
   async request(scope: Scope, sessionId: string, runId: string, channel: AgentRunContext, input: AgentInput, language: string, context: AgentRunIntent["context"] | undefined, credential: AgentCredential, inheritedExecutionUserId?:string|null, presentationBinding?: PresentationBinding) {
     if (scope.domainId !== channel.actor.domainId || this.provider(channel.agent.providerId).hostId !== scope.hostId)
@@ -920,13 +911,15 @@ export class AgentChannel {
     return { role:"user", timestamp:message.timestamp,
       content:`[Agent notification: ${JSON.stringify({kind:message.kind,source:message.source,replyTo:message.replyTo,selectedOption:message.selectedOption,answerId:message.answerId,outcome:message.outcome})}]\n${content}${message.defaultAssumption ? `\nDefault assumption: ${message.defaultAssumption}` : ""}${fact}` };
   }
+  /**
+   * What ends a wait: anything the runtime has received for this run, whether or not the engine has taken it in yet.
+   * An engine that cannot steer takes it only in the next turn, which needs this wait to end first.
+   */
   private async waitInterruption(scope: Scope, run: RuntimeRun) {
     const inputs = new Map<string, AgentInput>();
-    const inFlight = this.runtime.inputInFlight(scope, run.id);
-    const handedOff = new Set(inFlight.map(input => input.id));
     for (const row of await this.facts.pending(scope, run.sessionId, undefined, run.id))
-      if (handedOff.has(row.id)) inputs.set(row.id, row.message as AgentInput);
-    for (const input of inFlight) inputs.set(input.id, input.message as AgentInput);
+      inputs.set(row.id, row.message as AgentInput);
+    for (const input of this.runtime.inputInFlight(scope, run.id)) inputs.set(input.id, input.message as AgentInput);
     for (const [id, message] of inputs) {
       if (message.role === "notification" && "session" in message.source) {
         const taskId = message.source.runId;
@@ -949,7 +942,6 @@ export class AgentChannel {
     let wake: () => void = () => {};
     let changed = new Promise<void>(resolve => { wake = resolve; });
     const unsubscribe = this.subscribe(scope, run.sessionId, () => wake());
-    const unsubscribeHandoff = this.subscribeInputHandoff(scope, run.sessionId, () => wake());
     const aborted = new Promise<never>((_resolve, reject) => {
       if (signal?.aborted) reject(signal.reason);
       else signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
@@ -964,7 +956,6 @@ export class AgentChannel {
       }
     } finally {
       unsubscribe();
-      unsubscribeHandoff();
     }
   }
   tool(scope: Scope, run: RuntimeRun): PlatformTool {

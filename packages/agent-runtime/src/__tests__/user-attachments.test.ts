@@ -192,15 +192,15 @@ it("hands the engine the converted opening message while the run keeps the store
     sessionEngines: {
       open: async () => ({ sandbox: { hostWorkspace: workspace }, handle: {
         startTurn: async (turn: HarnessTurnRequest) => {
-          engineInputs.push(...turn.inputs);
-          return { stopReason: "stop", errorMessage: null, unsettledToolCalls: [] };
+          engineInputs.push(turn.input);
+          return { stopReason: "stop", errorMessage: null };
         },
       } }),
       beginRun: () => {}, endRun: () => {}, settled: async () => {},
     },
   });
   type Execute = (active: unknown, plugin: unknown, config: { supportsVision: boolean }, inputId: string, request: unknown, skills: unknown[]) => Promise<void>;
-  await (AgentRuntime.prototype as unknown as { execute: Execute }).execute.call(runtime, active, { id: "pi" }, { supportsVision: true }, "input-1", request, []);
+  await (AgentRuntime.prototype as unknown as { execute: Execute }).execute.call(runtime, active, { id: "pi", nativeTools: [], describeTool: () => ({ kind: "other" }) }, { supportsVision: true }, "input-1", request, []);
 
   expect(engineInputs).toEqual([{ id: "input-1", context: null, message: {
     role: "user", timestamp: 1, content: [

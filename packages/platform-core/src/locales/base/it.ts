@@ -631,8 +631,6 @@ export default {
     "featureSchedule": "Trigger delle attività",
     "featureOntologyService": "Servizio ontologico",
     "opensInNewTab": "Si apre in una nuova scheda",
-    "toolRead": "Lettura",
-    "toolWrite": "Scrittura",
     "toolEdit": "Modifica",
     "toolBash": "Esecuzione",
     "toolSkill": "Competenza",

@@ -18,8 +18,8 @@ import type {
   RuntimeEventEnvelope,
 } from "@ontomato/contracts/agent-runtime-events";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
-import type { RuntimeMessage, RuntimeRunInput } from "@ontomato/contracts/agent-runtime-messages";
-import type { RuntimeStopReason } from "@ontomato/contracts/agent-runtime-values";
+import type { RuntimeMessage, RuntimeRunInput, RuntimeToolDisplay } from "@ontomato/contracts/agent-runtime-messages";
+import type { RuntimeJsonObject, RuntimeStopReason } from "@ontomato/contracts/agent-runtime-values";
 import { RuntimeError, missing } from "./errors";
 import { answerMessageId } from "./answer";
 
@@ -247,6 +247,46 @@ export class RuntimeStore {
     this.lease.on("error", () => {
       runtimeLogger.error("Runtime ownership connection lost");
       process.exit(1);
+    });
+  }
+  /**
+   * Tool calls stored before they carried a display get it once, from their own session's engine, in messages and
+   * events alike; afterwards every record carries the display it was written with.
+   */
+  async backfillToolDisplay(describe: (engine: string, name: string, args: RuntimeJsonObject) => RuntimeToolDisplay) {
+    await this.transaction(async (c) => {
+      await c.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`${this.schema}:migrations`]);
+      if ((await c.query(`SELECT 1 FROM ${this.table("schema_migrations")} WHERE version=8`)).rowCount) return;
+      const engines = new Map<string, string>();
+      for (const row of (await c.query(`SELECT host_id,domain_id,id,engine FROM ${this.table("sessions")}`)).rows)
+        engines.set(canonical([row.host_id, row.domain_id, row.id]), row.engine ?? defaultEngineId);
+      const fill = (engine: string, value: unknown): void => {
+        if (!value || typeof value !== "object") return;
+        const node = value as Record<string, unknown>;
+        if (node.type === "toolCall" && !("display" in node))
+          node.display = describe(engine, node.name as string, node.arguments as RuntimeJsonObject);
+        if (typeof node.type === "string" && node.type.startsWith("tool_execution_") && !("display" in node))
+          node.display = describe(engine, node.toolName as string, (node.args ?? {}) as RuntimeJsonObject);
+        for (const child of Object.values(node)) fill(engine, child);
+      };
+      const messages = await c.query(
+        `SELECT host_id,domain_id,id,session_id,message FROM ${this.table("messages")} WHERE message::text LIKE '%"toolCall"%'`,
+      );
+      for (const row of messages.rows) {
+        fill(engines.get(canonical([row.host_id, row.domain_id, row.session_id]))!, row.message);
+        await c.query(`UPDATE ${this.table("messages")} SET message=$4 WHERE host_id=$1 AND domain_id=$2 AND id=$3`,
+          [row.host_id, row.domain_id, row.id, row.message]);
+      }
+      const events = await c.query(
+        `SELECT host_id,domain_id,run_id,seq,envelope FROM ${this.table("events")}
+         WHERE envelope::text LIKE '%"toolCall"%' OR envelope->'event'->>'type' LIKE 'tool_execution_%'`,
+      );
+      for (const row of events.rows) {
+        fill(engines.get(canonical([row.host_id, row.domain_id, row.envelope.sessionId]))!, row.envelope);
+        await c.query(`UPDATE ${this.table("events")} SET envelope=$5 WHERE host_id=$1 AND domain_id=$2 AND run_id=$3 AND seq=$4`,
+          [row.host_id, row.domain_id, row.run_id, row.seq, row.envelope]);
+      }
+      await c.query(`INSERT INTO ${this.table("schema_migrations")} VALUES (8)`);
     });
   }
   /** Runs stored before answer identities get theirs from the same rule, in the run and in its agent_end event. */
@@ -1164,7 +1204,7 @@ export class RuntimeStore {
       const { toolCallId, toolName } = event;
       const result = event.type === "tool_execution_end" ? event : {
         type: "tool_execution_end" as const,
-        toolCallId, toolName, isError: true, outcome: "unknown" as const,
+        toolCallId, toolName, display: event.display, isError: true, outcome: "unknown" as const,
         result: { content: [{ type: "text" as const, text: unknownToolMessage }], details: { artifactIds: [] } },
       };
       if (event.type === "tool_execution_start") await append(result);

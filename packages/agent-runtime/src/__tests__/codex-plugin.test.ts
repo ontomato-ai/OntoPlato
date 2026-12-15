@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { expect, it, vi } from "vitest";
 import { codeLimitsSchema } from "@ontomato/contracts/agent-runtime-code";
 import { NativeSessionMissing, NativeSessionRebuildRequired, toolSurfaceSignature } from "../adapters/contract";
-import type { HarnessEvent, HarnessOpenRequest, HarnessProcess, HarnessTurnHost, HarnessTurnInput } from "../adapters/contract";
+import type { HarnessFact, HarnessOpenRequest, HarnessProcess, HarnessTurnHost, HarnessTurnInput } from "../adapters/contract";
 import { codexPlugin } from "../adapters/codex";
 import { deferred } from "../adapters/codex/transport";
 
@@ -177,7 +177,7 @@ it("replays Codex 0.171.0 parallel tool calls, consumes identical steers by clie
   const invoked = deferred<void>();
   const proceed = deferred<void>();
   const replies = new Set<number>();
-  const order: (HarnessEvent | string)[] = [];
+  const order: HarnessFact[] = [];
   const toolNames: string[] = [];
   const boundary = recording.findIndex(frame => frame.method === "item/completed" &&
     (frame.params?.item as { type: string }).type === "dynamicToolCall");
@@ -195,8 +195,7 @@ it("replays Codex 0.171.0 parallel tool calls, consumes identical steers by clie
   });
   const session = await subject.open();
   const host: HarnessTurnHost = {
-    async emit(event) { order.push(event); },
-    async consumed(id) { order.push(id); },
+    async emit(fact) { order.push(fact); },
     async invokeTool(call) {
       toolNames.push(call.toolName);
       if (toolNames.length === 2) invoked.resolve();
@@ -205,37 +204,35 @@ it("replays Codex 0.171.0 parallel tool calls, consumes identical steers by clie
     },
   };
   try {
-    const run = session.startTurn({ runId: "run", inputs: [input("input-original-dynamic", "Original")], context: null, host },
-      new AbortController().signal);
+    const run = session.startTurn({ runId: "run", input: input("input-original-dynamic", "Original"), context: null, host });
     await opened.promise;
     await invoked.promise;
-    expect(await session.steer(input("input-steer-dynamic-1", "Same"))).toEqual({ accepted: true });
-    expect(await session.steer(input("input-steer-dynamic-2", "Same"))).toEqual({ accepted: true });
-    expect(order).not.toContain("input-steer-dynamic-1");
+    expect(await session.steer!(input("input-steer-dynamic-1", "Same"))).toEqual({ accepted: true });
+    expect(await session.steer!(input("input-steer-dynamic-2", "Same"))).toEqual({ accepted: true });
+    expect(order).not.toContainEqual({ type: "input_consumed", inputId: "input-steer-dynamic-1" });
     proceed.resolve();
-    expect(await run).toEqual({ stopReason: "stop", errorMessage: null, unsettledToolCalls: [] });
+    expect(await run).toEqual({ stopReason: "stop", errorMessage: null });
     expect(toolNames).toEqual(["r14_platform", "r14_platform"]);
     expect([...replies].sort()).toEqual([0, 1]);
-    expect(order.flatMap(event => typeof event === "string"
-      ? [event] : event.type === "tool_execution_end" ? [event.toolCallId] : []))
+    expect(order.flatMap(fact => fact.type === "input_consumed" ? [fact.inputId] : fact.type === "tool_end" ? [fact.toolCallId] : []))
       .toEqual(["input-original-dynamic", "dyn1", "dyn2", "input-steer-dynamic-1", "input-steer-dynamic-2"]);
-    expect(order).toContainEqual(expect.objectContaining({
-      type: "message_end", message: expect.objectContaining({ phase: "answer", content: [{ type: "text", text: "DYNAMIC_FINAL" }] }),
-    }));
-    expect(order).toContainEqual(expect.objectContaining({ type: "usage_updated", usage: expect.objectContaining({ nativeId: null }) }));
+    expect(order.filter(fact => fact.type === "tool_start").map(fact => fact.type === "tool_start" && fact.toolCallId))
+      .toEqual(["dyn1", "dyn2"]);
+    expect(order).toContainEqual(expect.objectContaining({ type: "text_end", text: "DYNAMIC_FINAL", phase: "answer" }));
+    expect(order).toContainEqual(expect.objectContaining({ type: "usage", usage: expect.objectContaining({ turn: expect.any(String) }) }));
   } finally {
     await session.close();
   }
 });
 
-it("cleans the native terminals and reports a cancelled dynamic call as unsettled without sending the late result", async () => {
+it("cleans the native terminals and leaves a cancelled dynamic call without an end or a late result", async () => {
   const before = deferred<void>();
   const invoke = vi.fn(async ({ signal }: Parameters<HarnessTurnHost["invokeTool"]>[0]) => {
     before.resolve();
     await new Promise<void>(resolve => signal.addEventListener("abort", () => resolve(), { once: true }));
     return { result: { content: [], details: {} }, isError: false };
   });
-  const events: HarnessEvent[] = [];
+  const facts: HarnessFact[] = [];
   const subject = fixture((frame, send) => {
     switch (frame.method) {
       case "turn/start":
@@ -254,15 +251,15 @@ it("cleans the native terminals and reports a cancelled dynamic call as unsettle
     }
   });
   const session = await subject.open("thread");
-  const cancel = new AbortController();
   try {
-    const run = session.startTurn({ runId: "run", inputs: [input("user", "Stop")], context: null, host: {
-      emit: async event => { events.push(event); }, consumed: vi.fn(), invokeTool: invoke,
-    } }, cancel.signal);
+    const run = session.startTurn({ runId: "run", input: input("user", "Stop"), context: null, host: {
+      emit: async fact => { facts.push(fact); }, invokeTool: invoke,
+    } });
     await before.promise;
-    cancel.abort();
-    expect(await run).toMatchObject({ stopReason: "aborted", unsettledToolCalls: [{ toolCallId: "pending" }] });
-    expect(events).not.toContainEqual(expect.objectContaining({ type: "tool_execution_end" }));
+    await session.interrupt!();
+    expect(await run).toMatchObject({ stopReason: "aborted" });
+    expect(facts).toContainEqual(expect.objectContaining({ type: "tool_start", toolCallId: "pending" }));
+    expect(facts).not.toContainEqual(expect.objectContaining({ type: "tool_end" }));
     expect(subject.frames).toContainEqual(expect.objectContaining({ method: "thread/backgroundTerminals/clean" }));
     expect(subject.frames).toContainEqual(expect.objectContaining({ method: "thread/resume",
       params: { cwd: "/workspace", model: "test", developerInstructions: "Test prompt", threadId: "thread", excludeTurns: true } }));

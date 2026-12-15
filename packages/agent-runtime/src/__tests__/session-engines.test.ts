@@ -8,7 +8,6 @@ import type { RuntimeMessage } from "@ontomato/contracts/agent-runtime-messages"
 import {
   NativeSessionMissing,
   NativeSessionRebuildRequired,
-  type HarnessCapabilities,
   type HarnessOpenRequest,
   type HarnessPlugin,
   type HarnessProcess,
@@ -26,24 +25,6 @@ import { writeUserAttachment } from "../user-attachments";
 
 const gatewayBaseUrl = "http://127.0.0.1:4100";
 
-const stubCapabilities: HarnessCapabilities = {
-  version: "stub 1.0.0",
-  entries: {
-    open: "supported",
-    startTurn: "supported",
-    messages: "supported",
-    interrupt: "supported",
-    stopReason: "supported",
-    close: "supported",
-    steer: "supported",
-    platformTools: "supported",
-    gatewayModel: "supported",
-    skills: "supported",
-    usage: "supported",
-    optionalDetails: "supported",
-  },
-};
-
 function createStubHarness() {
   let nextRef = 0;
   const openRequests: HarnessOpenRequest[] = [];
@@ -53,7 +34,11 @@ function createStubHarness() {
 
   const plugin: HarnessPlugin = {
     id: "stub",
-    capabilities: stubCapabilities,
+    displayName: "Stub",
+    installed: async () => true,
+    importsHistory: true,
+    nativeTools: [],
+    describeTool: () => ({ kind: "other" }),
     async open(request: HarnessOpenRequest): Promise<HarnessSession> {
       openRequests.push(request);
       if (request.engineRef !== null && missingRefs.has(request.engineRef)) {
@@ -66,7 +51,7 @@ function createStubHarness() {
       const handle: HarnessSession = {
         engineRef,
         async startTurn() {
-          return { stopReason: "stop", errorMessage: null, unsettledToolCalls: [] };
+          return { stopReason: "stop", errorMessage: null };
         },
         async steer() {
           return { accepted: false, reason: "No active turn" };

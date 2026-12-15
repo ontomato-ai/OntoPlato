@@ -631,8 +631,6 @@ export default {
     "featureSchedule": "Aufgabenauslöser",
     "featureOntologyService": "Ontologie-Service",
     "opensInNewTab": "Öffnet in einem neuen Tab",
-    "toolRead": "Lesen",
-    "toolWrite": "Schreiben",
     "toolEdit": "Bearbeiten",
     "toolBash": "Ausführen",
     "toolSkill": "Skill",

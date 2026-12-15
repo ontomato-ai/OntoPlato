@@ -1,11 +1,9 @@
 import path from "node:path";
 import { z } from "zod";
-import type { RuntimeAssistantMessage } from "@ontomato/contracts/agent-runtime-messages";
+import type { RuntimeToolDisplay } from "@ontomato/contracts/agent-runtime-messages";
 import type { RuntimeJsonObject, RuntimeStopReason } from "@ontomato/contracts/agent-runtime-values";
 import type { RuntimeRunDetail } from "@ontomato/contracts/agent-runtime-details";
-import type {
-  HarnessAssistantMessageEvent, HarnessToolCallResult, HarnessToolPartialResult, HarnessTurnHost,
-} from "../contract";
+import type { HarnessFact, HarnessToolCallResult, HarnessToolPartialResult } from "../contract";
 import { command, itemSchema, patch, patches, text, toolRequest } from "./items";
 import type { CodexNotice } from "./transport";
 
@@ -19,37 +17,33 @@ const usageCount = z.object({
   reasoning: n.reasoningOutputTokens, totalTokens: n.totalTokens,
 }));
 type Item = z.infer<typeof itemSchema>;
-type Tool = { name: string; args: RuntimeJsonObject; output: string };
 
+/** Codex's own tools as the adapter names them: a command line, or the files a patch changes. */
+export function describeCodexTool(name: string, args: RuntimeJsonObject): RuntimeToolDisplay {
+  if (name === "exec_command" && typeof args.command === "string") return { kind: "command", command: args.command };
+  if (name === "apply_patch") return { kind: "file_change", paths: patches.parse(args.changes).map(change => change.path) };
+  return { kind: "other" };
+}
+
+/**
+ * One Codex turn's notifications as engine facts. Codex reports items: messages, reasoning and tools, each with its
+ * own id, and no boundary between model calls, so the runtime finds the logical steps itself.
+ */
 export class CodexEvents {
-  private step = false;
-  private stepHasTools = false;
-  private readonly messages = new Map<string, "text" | "thinking">();
-  private readonly tools = new Map<string, Tool>();
+  private readonly started = new Set<string>();
   private readonly results = new Map<string, HarnessToolCallResult>();
+  private readonly output = new Map<string, string>();
+  private readonly streamed = new Set<string>();
   private readonly consumed = new Set<string>();
   private detailNumber = 0;
   private final = false;
   failure: string | null = null;
 
-  constructor(private readonly host: HarnessTurnHost, private readonly model: string, private readonly workspace: string) {}
-
-  private async begin() {
-    if (this.step) return;
-    this.step = true;
-    await this.host.emit({ type: "turn_start" });
-  }
-
-  async end() {
-    if (!this.step) return;
-    this.step = false;
-    this.stepHasTools = false;
-    await this.host.emit({ type: "turn_end" });
-  }
-
-  unsettled() {
-    return [...this.tools.keys()].map(toolCallId => ({ toolCallId }));
-  }
+  constructor(
+    private readonly emit: (fact: HarnessFact) => Promise<void>,
+    private readonly model: string,
+    private readonly workspace: string,
+  ) {}
 
   terminal(status: string): RuntimeStopReason {
     if (status === "interrupted") return "aborted";
@@ -57,76 +51,23 @@ export class CodexEvents {
     return this.final ? "stop" : "toolUse";
   }
 
-  private assistant(stopReason: RuntimeAssistantMessage["stopReason"], content: RuntimeAssistantMessage["content"] = [],
-    phase?: RuntimeAssistantMessage["phase"]): RuntimeAssistantMessage {
-    return { role: "assistant", content, model: this.model, provider: "codex", api: "openai-responses",
-      usage: null, stopReason, timestamp: Date.now(), ...(phase ? { phase } : {}) };
-  }
-
-  private delta(nativeId: string, assistantMessageEvent: HarnessAssistantMessageEvent) {
-    return this.host.emit({ type: "message_update", nativeId, assistantMessageEvent });
-  }
-
-  private async startMessage(id: string, kind: "text" | "thinking") {
-    if (this.messages.has(id)) return;
-    if (this.stepHasTools && this.tools.size === 0) await this.end();
-    await this.begin();
-    this.messages.set(id, kind);
-    await this.host.emit({ type: "message_start", nativeId: id, message: this.assistant("pending") });
-    await this.delta(id, { type: kind === "text" ? "text_start" : "thinking_start", contentIndex: 0 });
-  }
-
-  private async finishMessage(id: string, kind: "text" | "thinking", value: string, phase?: RuntimeAssistantMessage["phase"]) {
-    await this.startMessage(id, kind);
-    await this.delta(id, kind === "text"
-      ? { type: "text_end", contentIndex: 0, content: value }
-      : { type: "thinking_end", contentIndex: 0, content: value });
-    this.messages.delete(id);
-    this.final ||= phase === "answer" && Boolean(value.trim());
-    await this.host.emit({ type: "message_end", nativeId: id, message: this.assistant(
-      phase === "answer" ? "stop" : "toolUse",
-      [kind === "text" ? text(value) : { type: "thinking", thinking: value }], phase,
-    ) });
-  }
-
   async startTool(id: string, name: string, args: RuntimeJsonObject) {
-    if (this.tools.has(id)) return;
-    if (this.stepHasTools && this.tools.size === 0) await this.end();
-    await this.begin();
-    this.stepHasTools = true;
-    const nativeId = `call:${id}`;
-    const call = { type: "toolCall" as const, id, name, arguments: args };
-    await this.host.emit({ type: "message_start", nativeId, message: this.assistant("pending") });
-    await this.delta(nativeId, { type: "toolcall_start", contentIndex: 0, id, toolName: name });
-    await this.delta(nativeId, { type: "toolcall_end", contentIndex: 0, toolCall: call });
-    await this.host.emit({ type: "message_end", nativeId, message: this.assistant("toolUse", [call], "process") });
-    await this.host.emit({ type: "tool_execution_start", toolCallId: id, toolName: name, args });
-    this.tools.set(id, { name, args, output: "" });
+    if (this.started.has(id)) return;
+    this.started.add(id);
+    await this.emit({ type: "tool_start", toolCallId: id, toolName: name, args });
   }
 
-  async progress(id: string, partialResult: HarnessToolPartialResult) {
-    const tool = this.tools.get(id);
-    if (tool) await this.host.emit({ type: "tool_execution_update", toolCallId: id, toolName: tool.name,
-      args: tool.args, partialResult });
+  progress(id: string, partialResult: HarnessToolPartialResult) {
+    return this.emit({ type: "tool_update", toolCallId: id, partialResult });
   }
 
+  /** A platform tool's result, held until Codex completes the item it belongs to. */
   reply(id: string, result: HarnessToolCallResult) {
     this.results.set(id, result);
   }
 
-  private async finishTool(id: string, outcome: HarnessToolCallResult, durationMs?: number | null) {
-    const tool = this.tools.get(id);
-    if (!tool) return;
-    await this.host.emit({ type: "tool_execution_end", toolCallId: id, toolName: tool.name, ...outcome });
-    const message = {
-      role: "toolResult" as const, toolCallId: id, toolName: tool.name,
-      content: outcome.result.content, isError: outcome.isError, timestamp: Date.now(),
-      ...(durationMs == null ? {} : { durationMs }),
-    };
-    const nativeId = `result:${id}`;
-    await this.host.emit({ type: "message_start", nativeId, message });
-    await this.host.emit({ type: "message_end", nativeId, message });
-    this.tools.delete(id);
+  private end(id: string, outcome: HarnessToolCallResult, durationMs?: number | null) {
+    return this.emit({ type: "tool_end", toolCallId: id, ...outcome, ...(durationMs == null ? {} : { durationMs }) });
   }
 
   private async item(item: Item, done: boolean) {
@@ -135,16 +76,17 @@ export class CodexEvents {
       case "userMessage": {
         const clientId = str.nullish().parse(item.clientId);
         if (done && clientId && !this.consumed.has(clientId)) {
-          if (this.stepHasTools && !this.tools.size) await this.end();
           this.consumed.add(clientId);
-          await this.host.consumed(clientId);
+          await this.emit({ type: "input_consumed", inputId: clientId });
         }
         break;
       }
       case "agentMessage": {
+        if (!done) break;
+        const value = str.parse(item.text);
         const phase = item.phase === "commentary" ? "process" : "answer";
-        if (done) await this.finishMessage(id, "text", str.parse(item.text), phase);
-        else await this.startMessage(id, "text");
+        this.final ||= phase === "answer" && Boolean(value.trim());
+        await this.emit({ type: "text_end", item: id, text: value, phase });
         break;
       }
       case "reasoning": {
@@ -153,26 +95,27 @@ export class CodexEvents {
           summary: z.array(str).default([]), content: z.array(str).default([]),
         }).parse(item);
         const value = (summary.length ? summary : content).join("\n\n");
-        if (value || this.messages.has(id)) await this.finishMessage(id, "thinking", value, "process");
+        if (value || this.streamed.has(id)) await this.emit({ type: "thinking_end", item: id, text: value });
         break;
       }
       case "dynamicToolCall": {
-        if (done) {
-          const result = this.results.get(id);
-          if (result) {
-            await this.finishTool(id, result, z.number().nullish().parse(item.durationMs));
-            this.results.delete(id);
-          }
-        } else {
+        if (!done) {
           const tool = toolRequest.omit({ turnId: true, callId: true }).parse(item);
           await this.startTool(id, tool.tool, tool.arguments);
+          break;
+        }
+        // A completed item without the platform's result (the call was cancelled) stays open.
+        const result = this.results.get(id);
+        if (result) {
+          await this.end(id, result, z.number().nullish().parse(item.durationMs));
+          this.results.delete(id);
         }
         break;
       }
       case "commandExecution": {
         const n = command.parse(item);
         await this.startTool(id, "exec_command", { command: n.command, cwd: n.cwd });
-        if (done) await this.finishTool(id, {
+        if (done) await this.end(id, {
           isError: n.status !== "completed",
           result: { content: [text(n.aggregatedOutput ?? "")], details: { data: {
             command: n.command, cwd: n.cwd, status: n.status, exitCode: n.exitCode ?? null,
@@ -184,7 +127,7 @@ export class CodexEvents {
         const n = patch.parse(item);
         await this.startTool(id, "apply_patch", { changes: n.changes });
         if (done) {
-          await this.finishTool(id, { isError: n.status !== "completed", result: {
+          await this.end(id, { isError: n.status !== "completed", result: {
             content: n.changes.map(change => text(change.diff)), details: { data: { status: n.status, changes: n.changes } },
           } });
           await this.fileChanges(n.changes);
@@ -232,8 +175,8 @@ export class CodexEvents {
       level, text: message, action: null });
   }
 
-  private detail(detail: RuntimeRunDetail) {
-    return this.host.emit({ type: "run_detail", detail });
+  private detail(detail: RuntimeRunDetail & { scope: "run" }) {
+    return this.emit({ type: "detail", detail });
   }
 
   async notification({ method, params }: CodexNotice) {
@@ -246,19 +189,17 @@ export class CodexEvents {
       case "item/reasoning/summaryTextDelta":
       case "item/reasoning/textDelta": {
         const { itemId, delta } = z.object({ itemId: str, delta: str }).parse(params);
-        const kind = method === "item/agentMessage/delta" ? "text" : "thinking";
-        await this.startMessage(itemId, kind);
-        await this.delta(itemId, { type: kind === "text" ? "text_delta" : "thinking_delta", contentIndex: 0, delta });
+        this.streamed.add(itemId);
+        await this.emit({ type: method === "item/agentMessage/delta" ? "text_delta" : "thinking_delta", item: itemId, delta });
         break;
       }
       case "item/commandExecution/outputDelta":
       case "item/fileChange/outputDelta": {
         const { itemId, delta } = z.object({ itemId: str, delta: str }).parse(params);
-        const tool = this.tools.get(itemId);
-        if (tool) {
-          tool.output += delta;
-          await this.progress(itemId, { text: tool.output });
-        }
+        if (!this.started.has(itemId)) break;
+        const output = (this.output.get(itemId) ?? "") + delta;
+        this.output.set(itemId, output);
+        await this.progress(itemId, { text: output });
         break;
       }
       case "item/fileChange/patchUpdated":
@@ -310,7 +251,7 @@ export class CodexEvents {
         const { turnId, tokenUsage } = z.object({
           turnId: str, tokenUsage: z.object({ last: usageCount, total: usageCount }),
         }).parse(params);
-        await this.host.emit({ type: "usage_updated", usage: { ...tokenUsage, turn: turnId, nativeId: null } });
+        await this.emit({ type: "usage", usage: { ...tokenUsage, turn: turnId } });
         break;
       }
       case "turn/diff/updated":

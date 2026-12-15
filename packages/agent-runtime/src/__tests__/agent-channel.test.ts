@@ -1008,23 +1008,18 @@ function delegatedChild(status: AgentRunIntent["status"] = "running"): AgentRunI
   };
 }
 
-it("wait wakes for a delivered result notification after its engine handoff without reading the delivery itself", async () => {
-  const { runtime, channel: port } = channel();
+it("wait wakes once the runtime has received a result notification, before any engine takes it in, without reading the delivery itself", async () => {
+  const { channel: port } = channel();
   const child = delegatedChild();
   vi.spyOn(port.facts, "task").mockResolvedValue({ scope, intent: child });
   const callback = vi.spyOn(port, "callback");
   const pending = vi.spyOn(port.facts, "pending").mockResolvedValue([]);
 
-  let resolved = false;
-  const waiting = port.execute(scope, run, { op: "wait", taskId: child.id }).then(result => { resolved = true; return result; });
+  const waiting = port.execute(scope, run, { op: "wait", taskId: child.id });
   await new Promise(resolve => setImmediate(resolve));
   expect(callback).not.toHaveBeenCalled();
   pending.mockResolvedValue([{ id: inputId, runId: null, intentId: runId, messageSeq: 8, contextSeq: null, message: deliveredResult }]);
   (port as unknown as { emitChange(scope: Scope, sessionId: string): void }).emitChange(scope, sessionId);
-  await new Promise(resolve => setImmediate(resolve));
-  expect(resolved).toBe(false);
-  vi.mocked(runtime.inputInFlight).mockReturnValue([{ id: inputId, message: deliveredResult }]);
-  port.inputHandedOff(scope, sessionId);
 
   await expect(waiting).resolves.toEqual({ taskId: child.id, state: "input-available", input: { kind: "agent-result", taskId: inputId, outcome: "completed" } });
   expect(callback).not.toHaveBeenCalled();
@@ -1044,10 +1039,6 @@ it.each(["starting", "running"] as const)("wakes the waiting parent when a %s ch
       status: "stopped" as const, stopReason: "aborted" as const, errorMessage: "Run cancelled", answerMessageId: null };
     await port.stopped(scope, stopped, await port.nextLocked(scope, stopped));
     return { run: stopped };
-  });
-  vi.mocked(runtime.inputReceived).mockImplementation(async (_scope, _id, row) => {
-    vi.mocked(runtime.inputInFlight).mockReturnValue([row]);
-    port.inputHandedOff(scope, sessionId);
   });
 
   const waiting = port.execute(scope, activeRun, { op: "wait", taskId: child.id });

@@ -1,62 +1,69 @@
-# Execution engine capabilities
+# Execution engine adapters
 
-An execution engine is the layer that runs the model-and-tool loop and keeps the model's own context:
-PI today, Codex next, Claude Code possibly later. This table is how a new engine is written, reviewed and
-accepted. The interface it implements is `contract.ts` beside this file; the runtime's own event
-contract for hosts is `packages/contracts/agent-runtime.md` and stays unchanged for them.
+An execution engine runs the model-and-tool loop and keeps the model's own context: PI, Codex and the engines after
+them. Each engine is one adapter in `adapters/<engine>/`. Adding an engine, upgrading its version or fixing it changes
+only that directory and the image lines that install its program. If an engine needs a change anywhere else, the
+contract is missing something: change the contract for every engine, never add a branch for one.
 
-Read this table with `contract.ts` open. Every row names what the plugin must do, and what the runtime
-does so the plugin does not have to.
+`contract.ts` is the interface. This file is the checklist every adapter answers in its own
+`adapters/<engine>/CAPABILITIES.md`: the program version it was verified on, and for each item below whether it is
+supported, limited (with the limit) or unsupported (with the reason), with the native evidence. A claim without
+evidence is not supported.
 
-## How a plugin fills the table
+## What the adapter does, and what the runtime does
 
-1. Copy this file into `adapters/<engine>/CAPABILITIES.md`, keep the row ids and order, and fill the state
-   column for that engine: `supported`, `limited` (with the restriction in one sentence), `unsupported`
-   (with the reason), or `unverified` (with what would settle it).
-2. Keep the plugin's exported `capabilities` in step with the file. `HarnessRegistry` refuses a plugin
-   that leaves any row unanswered, so an unimplemented capability has to be declared, not omitted.
-3. Answer the `native` column with the evidence: the method or notification that carries it, and the
-   program version it was read from. A capability claimed without that basis is not `supported`.
-4. Acceptance is layered, and a passing conversation does not stand in for the other layers:
-   - recorded native lines for each contract difference, replayed in a unit test;
-   - the real program inside the session sandbox, against the real gateway and platform tools;
-   - the user-facing scenarios in the requirement (`A1`–`A10`), on both editions.
+The adapter starts, resumes and closes the engine; turns the runtime's input, prompt, platform tools and model lease
+into native calls; reports what the engine did as engine facts (`HarnessFact`), in order; and describes its own tools.
+The runtime builds messages, logical steps and tool records from the facts, settles a tool without a result as
+unknown, owns cancellation, and stands in when an engine lacks steering, interruption or history import.
 
-Required levels: `mandatory` rows must be `supported` before the plugin is delivered. `native` rows must be
-`supported` when the engine has such an event; an engine without one declares `unsupported`. `optional`
-rows add detail and may be `unsupported`. Order narrows the work: first conversation, stop and resume;
-then the remaining scenarios. Both stages must pass.
+## Checklist
 
-## Table
+### The engine facts
 
-| Id | Capability | Level | Order | What the plugin must guarantee | What the runtime owns |
-| --- | --- | --- | --- | --- | --- |
-| `open` | Open and resume the native session | mandatory | first | `open` creates the engine's own session in `directories.state` and returns its id; with an `engineRef` it resumes exactly that session, reports `NativeSessionMissing` only when required native state is absent, and reports `NativeSessionRebuildRequired("tools-changed")` when its native session cannot apply a changed `tools` / `engineTools` surface in place. Other failures propagate. The runtime alone decides whether to create a replacement. It declares the platform tools given on each open. Given a `previousContext`, it persists that model context before returning without running any turn or tool from history. The database is the conversation record and native state is a working copy. The model is reached only through `model.baseUrl` with `model.token`. | Session row, workspace, sandbox and the model lease; the persisted `engineRef`; deciding which session may run |
-| `startTurn` | Run one turn | mandatory | first | One turn at a time per session. `startTurn` reports events in order through `host.emit` and returns a `HarnessTurnResult` naming one stop reason. A failure the engine could not recover from is `error` with a readable message, not a thrown exception. | Admission, the run row, the event log, artifact collection, the answer message |
-| `messages` | Messages, tool calls and their order | mandatory | first | Every message has a `nativeId` (the engine's item id, or one the plugin assigns at `message_start` when the engine has none) and exactly one `message_start`, any number of `message_update` and exactly one `message_end`; a settled message is never reopened. Updates carry the change only, with block end values and the tool call's id, name and complete call, so the message can be built from them; the plugin keeps no snapshot. Each logical step (one model call and the tools it asked for) is wrapped in `turn_start` and `turn_end`. Every tool call has exactly one `tool_execution_start`; it has exactly one `tool_execution_end` when the engine got its result, joined to its tool result message, and none otherwise. Events take the public contract's shapes, which are PI's (`args`, `partialResult`, `result: {content, details}`, `isError`), with `details.data` when a consumer needs structure. | Platform message ids, sequence numbers, step numbers, the cursor, snapshots, tool-execution projection, artifact registration |
-| `interrupt` | Stop, and settle what is in flight | mandatory | first | `interrupt` stops the engine's own commands and background work and returns only when the turn is no longer working. Calls that got no result are returned in `unsettledToolCalls` and get no `tool_execution_end`; they are not reported as failed, even when the engine marked them failed itself, and their external effect is not inferred. | Aborted stop reason, the run's single settlement, the `unknown` tool outcome and the notice the user sees |
-| `stopReason` | Map the native end to a platform stop reason | mandatory | first | `stop` only when the answer completed with the turn's tools settled; `length` only on an explicit truncation report; `toolUse` when the engine stopped to call tools; `aborted` when interrupted; `error` for failure or unrecoverable loss. Strings in a message are never read as a reason. | Whether the run has a final answer (`answerMessageId`) |
-| `close` | Close and recover | mandatory | first | `close` releases the process and communication resources and leaves persisted native state in place. Opening again with the same `engineRef` continues the same native session, with no replay of past items or tools. If native state is corrupt, operators can remove that session’s native directory so the next open rebuilds from the database. | Idle release, restart, and deleting the session's native directory |
-| `steer` | Insert an input into a running turn | mandatory | second | `steer` returns whether the engine accepted the input. Acceptance is not consumption. `host.consumed(inputId)` is sent only when the input actually enters the model context, and the runtime then advances the platform's consumption order to that position. An input that is not accepted stays queued for the runtime. An input carrying changed host context gets that context ahead of its message. | Receipt, input records and their order, `input_received` and the consumption sequence |
-| `platformTools` | Platform tools through the runtime | mandatory | second | Tools come from the runtime as declarations at `open`, and every run's model-visible tool list must match the current run's `tools` and `engineTools` (either applied directly on resume or via `NativeSessionRebuildRequired("tools-changed")` when fixed by the engine); they are executed only by `host.invokeTool`, which returns a `result` (`content`, `details.data`) and `isError`, and rejects when the call ends without a result. The engine does not authorize, does not add its own tools beyond its own file and command tools, turns those on only when `engineTools` is true for that run, and does not open a token for platform services. | Tool list per run and per surface, permissions checked at call time, delegation, presentation, product tools, external MCP, progress and cancellation |
-| `gatewayModel` | Models only through the gateway | mandatory | first | Every model request, including the engine's own compaction or summarization calls, goes to `model.baseUrl` with `model.token`, names `model.model`, and passes `model.contextWindow` as the real context length. The engine never reads an upstream address or key and never calls a provider directly. | Domain model settings, the gateway, lease issue and revoke |
-| `skills` | Selected skills, read-only | mandatory | second | Skills are read from `directories.skills` (or through the engine's own discovery of exactly those directories). Only the selected versions are visible; the engine does not read a skill library of its own, does not enable its own built-in skills and does not install plugins. | Skill resolution and its authorization, the read-only mount, the catalog text in the prompt |
-| `usage` | Usage | native | second | Usage the engine puts on an assistant message (PI) travels with that message and is not reported again. Usage the engine reports on its own (Codex's token-usage notice) is sent as `usage_updated` with the last call's counts and, when it has one, its own total, associated with the native turn and with one message's `nativeId` only when that is known. A repeat replaces an earlier report and is never added to a message's usage. It never sums or spreads counts across engines. | Storing the report, showing it, and pricing the call in the gateway |
-| `optionalDetails` | Detail beyond messages and tools | native | second | Whatever the engine can tell about its own work that the user should see — a changed file, a context compaction, a warning, a hook, a review, a moderation hold, an accepted-model change — is sent as `run_detail` with a stable `key` per entry and the fields of its category. `key` replaces the previous entry with the same key and never accumulates duplicates; raw native payloads are not forwarded. A process that ended aborted or failed (PI's `compaction_end` with `aborted` or `errorMessage`) says so in `text`; a retry or an extension error is a `diagnostic` and does not end the run. | Validation of the category, persistence, projection into the snapshot and the shell's process region |
+- Every text, thinking item, tool call and input has a native id that the facts use consistently.
+- Text and thinking stream with deltas when the engine streams; an engine with committed content only reports the end.
+- The model-call boundary (`model_call_start`) is reported whenever the engine can tell it, before that call's output
+  and tools. Without it the runtime infers steps, which cannot always tell two model calls apart: say so here.
+- A tool's request, start and result are separate facts. Only a started tool ends, and only with a result the engine
+  has. A cancelled call without a result stays open; never report it as failed.
+- Every platform input, the opening one included, is reported as consumed where the engine took it into the model
+  context, by the engine's own signal.
+- Usage comes with `model_call_end` or as `usage`; details (file changes, compaction, warnings) as `detail`.
+- Nothing is reported for a turn after `startTurn` returns.
 
-## What no plugin may do
+### Optional capabilities the runtime stands in for
 
-These are the boundaries of the runtime's control, so they are refusals rather than capabilities:
+| Capability | Supported | Otherwise the runtime |
+| --- | --- | --- |
+| Steering (`steer`) | Each input accepted or refused on its own; a refused input is not left in the engine's queue | Takes later inputs in the next turn |
+| Interruption (`interrupt`) | The engine stops its commands and work, then returns | Ends the engine's process; the next turn resumes the native session |
+| History import (`importsHistory`) | `open` writes the history into a new native session without running it | Hands the history to the first turn as text |
 
-- Emit platform events that belong to the runtime: `input_received`, `artifact_registered`,
-  `pending_questions_changed`, `agent_start`, `agent_end`, `turn_start`, `turn_end`. The runtime derives the
-  logical steps and the run's end itself.
-- Decide authorization, execution identity, data scope or which session or run it is working for.
-- Keep selling facts on the platform's behalf: the tool-result `outcome=unknown` is the plugin's report of
-  its own missing result, not a conclusion about whether an effect happened.
-- Turn a rejected or unaccepted input into a consumed one, and never report consumption by matching text.
-- Retry a call whose outcome is unknown, and never replay past items or tool calls on resume.
-- Ask the user for approval or permission. The platform has none for engines, and the engine's own approval
-  path is configured off.
-- Read platform facts from anywhere but its own session's directories and the host callbacks, or reach the
-  runtime from inside the sandbox other than through the program's stdio, its private channel and the sandbox callback.
+### Delivery conditions
+
+- The engine's own tool and rule guidance is kept; the platform prompt is added the engine's supported way.
+- Built-in subagents, web search, plans and todos, user questions, user plugins and marketplaces, and built-in skills
+  are off. Approvals are configured off, never answered on the user's behalf. A bridge plugin the adapter ships is
+  part of the adapter.
+- The engine keeps no work across turns: no background commands, scheduled wake-ups or self-started turns.
+- The model sees the platform tools, plus the engine's own file and command tools when `engineTools` is true. Platform
+  tools are reported by their platform names; an adapter whose engine renames them maps the names back from its own
+  registration.
+- Only the selected skill directories are readable.
+- Every model request, compaction and titles included, goes to the lease's gateway address with the lease's model and
+  a protocol the gateway serves.
+- `close` keeps the native session on disk. The same `engineRef` resumes it without replaying past tools, also after
+  a cancelled turn and after an upgrade; a session that cannot resume reports `NativeSessionMissing` or
+  `NativeSessionRebuildRequired`, never one for the other.
+- `describeTool` returns `command` with the command line or `file_change` with every changed path for the engine's own
+  tools, and `other` for everything else.
+
+## Verification
+
+1. Recorded native lines of the pinned program for a plain answer, a platform tool, steering during a tool, cancelling
+   during a tool and resuming after close, replayed in unit tests: they prove the protocol translation.
+2. The shared engine scenarios through the real gateway: they prove the runtime behavior and the requests the gateway
+   receives, including delegation waits, several tools of one model call and every input's consumption. An engine
+   without a capability passes the runtime's stand-in, not a faked native one.
+3. The product scenarios on the shared environment.
