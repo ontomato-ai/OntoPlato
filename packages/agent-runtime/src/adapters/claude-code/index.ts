@@ -1,13 +1,15 @@
 import { access } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { z } from "zod";
 import { runtimeJsonObjectSchema } from "@ontomato/contracts/agent-runtime-values";
 import type { RuntimeMessage } from "@ontomato/contracts/agent-runtime-messages";
 import type {
-  HarnessFact, HarnessOpenRequest, HarnessPlugin, HarnessProcess, HarnessSession,
+  HarnessFact, HarnessModelAccess, HarnessOpenRequest, HarnessPlugin, HarnessProcess, HarnessSession,
   HarnessToolCallResult, HarnessTurnRequest, HarnessTurnResult,
 } from "../contract";
 import { NativeSessionMissing } from "../contract";
+import { claudeFactSchema } from "./facts";
 
 const PREFIX = "/usr/local/lib/ontoplato-engines/claude-code";
 const PROGRAM = `${PREFIX}/node_modules/.bin/claude`;
@@ -80,7 +82,7 @@ class ClaudeSession implements HarnessSession {
         const data = JSON.parse(frame.value);
         switch (wireMessage.parse(data).type) {
           case "fact":
-            await emit(data.fact as HarnessFact);
+            await emit(claudeFactSchema.parse(data.fact));
             break;
           case "invoke": {
             const call = invokeMessage.parse(data);
@@ -150,17 +152,41 @@ class ClaudeSession implements HarnessSession {
   }
 }
 
+export function claudeModelEnvironment(model: HarnessModelAccess): Record<string, string> {
+  const name = model.model;
+  return {
+    ANTHROPIC_BASE_URL: model.baseUrl.replace(/\/v1\/?$/, ""),
+    ANTHROPIC_AUTH_TOKEN: model.token,
+    ANTHROPIC_MODEL: name,
+    ANTHROPIC_DEFAULT_FABLE_MODEL: name,
+    ANTHROPIC_DEFAULT_HAIKU_MODEL: name,
+    ANTHROPIC_DEFAULT_SONNET_MODEL: name,
+    ANTHROPIC_DEFAULT_OPUS_MODEL: name,
+    ANTHROPIC_SMALL_FAST_MODEL: name,
+    ...(model.maxOutputTokens === null ? {} : { CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(model.maxOutputTokens) }),
+    CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(model.contextWindow),
+  };
+}
+
+export function claudeSdkEntry(program: string) {
+  return join(dirname(dirname(program)), "@anthropic-ai/claude-agent-sdk/sdk.mjs");
+}
+
 export function createClaudePlugin(program = PROGRAM, bridge = BRIDGE): HarnessPlugin {
+  const sdk = claudeSdkEntry(program);
   return {
     id: "claude-code",
     displayName: "Claude Code",
-    installed: () => access(program).then(
-      () => true,
-      (error: NodeJS.ErrnoException) => {
-        if (error.code === "ENOENT") return false;
-        throw error;
-      },
-    ),
+    async installed() {
+      const available = await Promise.all([program, sdk].map(file => access(file).then(
+        () => true,
+        (error: NodeJS.ErrnoException) => {
+          if (error.code === "ENOENT") return false;
+          throw error;
+        },
+      )));
+      return available.every(Boolean);
+    },
     importsHistory: false,
     nativeTools: NATIVE_TOOLS,
     describeTool(name, args) {
@@ -175,7 +201,7 @@ export function createClaudePlugin(program = PROGRAM, bridge = BRIDGE): HarnessP
     },
     async open(request: HarnessOpenRequest) {
       request.signal.throwIfAborted();
-      const process = request.sandbox.spawn("/usr/local/bin/node", [bridge, program], {
+      const process = request.sandbox.spawn("/usr/local/bin/node", [bridge, program, sdk], {
         CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
       });
       process.stdout.resume();
@@ -189,7 +215,8 @@ export function createClaudePlugin(program = PROGRAM, bridge = BRIDGE): HarnessP
       try {
         const { engineRef, directories, model, prompt, tools, engineTools } = request;
         process.channel.write(JSON.stringify({
-          type: "open", engineRef, directories, model, prompt, tools, nativeTools: engineTools ? NATIVE_TOOLS : [],
+          type: "open", engineRef, directories, model: model.model, modelEnv: claudeModelEnvironment(model),
+          prompt, tools, nativeTools: engineTools ? NATIVE_TOOLS : [],
         }) + "\n");
         const frame = await lines.next();
         if (frame.done) throw new Error(`Claude Code bridge exited (${await process.exited}): ${stderr.trim()}`);

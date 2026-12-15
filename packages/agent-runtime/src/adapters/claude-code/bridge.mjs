@@ -9,7 +9,7 @@ import { ClaudeEvents } from "./events.mjs";
 
 const program = process.argv[2];
 const packages = dirname(dirname(program));
-const sdk = await import(pathToFileURL(join(packages, "@anthropic-ai/claude-agent-sdk/sdk.mjs")));
+const sdk = await import(pathToFileURL(process.argv[3]));
 const { ListToolsRequestSchema, CallToolRequestSchema } = await import(
   pathToFileURL(join(packages, "@modelcontextprotocol/sdk/dist/esm/types.js"))
 );
@@ -48,7 +48,7 @@ function toolOutput(content) {
   });
 }
 
-async function open({ engineRef, directories, model, prompt, tools, nativeTools }) {
+async function open({ engineRef, directories, model, modelEnv, prompt, tools, nativeTools }) {
   const config = join(directories.state, "claude");
   const project = "ontoplato-session";
   await mkdir(config, { recursive: true });
@@ -75,14 +75,14 @@ async function open({ engineRef, directories, model, prompt, tools, nativeTools 
     const waiting = waitForTool(toolCallId, request, params._meta.progressToken);
     send({ type: "invoke", ...call });
     const { result, isError } = await waiting;
+    active.platformResultSent(toolCallId);
     return { content: toolOutput(result.content), isError };
   });
-  const name = model.model;
   query = sdk.query({ prompt: input, options: {
     cwd: directories.workspace,
     ...(engineRef ? { resume: sessionId } : { sessionId }),
     pathToClaudeCodeExecutable: program,
-    model: name,
+    model,
     systemPrompt: { type: "preset", preset: "claude_code", append: prompt.system },
     permissionMode: "bypassPermissions",
     allowDangerouslySkipPermissions: true,
@@ -122,16 +122,7 @@ async function open({ engineRef, directories, model, prompt, tools, nativeTools 
       CLAUDE_CONFIG_DIR: config,
       CLAUDE_CODE_PROJECT_DIR_NAME: project,
       CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST: "1",
-      ANTHROPIC_BASE_URL: model.baseUrl.replace(/\/v1\/?$/, ""),
-      ANTHROPIC_AUTH_TOKEN: model.token,
-      ANTHROPIC_MODEL: name,
-      ANTHROPIC_DEFAULT_FABLE_MODEL: name,
-      ANTHROPIC_DEFAULT_HAIKU_MODEL: name,
-      ANTHROPIC_DEFAULT_SONNET_MODEL: name,
-      ANTHROPIC_DEFAULT_OPUS_MODEL: name,
-      ANTHROPIC_SMALL_FAST_MODEL: name,
-      ...(model.maxOutputTokens === null ? {} : { CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(model.maxOutputTokens) }),
-      CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(model.contextWindow),
+      ...modelEnv,
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: process.env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC,
       CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL: "1",
       CLAUDE_CODE_DISABLE_POLICY_SKILLS: "1",

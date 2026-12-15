@@ -1,11 +1,26 @@
 const stopReason = reason => ({
-  max_tokens: "length", tool_use: "toolUse", end_turn: "stop", stop_sequence: "stop",
+  max_tokens: "length", model_context_window_exceeded: "length",
+  tool_use: "toolUse", end_turn: "stop", stop_sequence: "stop",
 })[reason] ?? "stop";
 
 function usageCounts(usage) {
   const { input_tokens: input, output_tokens: output, cache_read_input_tokens: cacheRead = 0,
     cache_creation_input_tokens: cacheWrite = 0 } = usage;
   return { input, output, cacheRead, cacheWrite, totalTokens: input + output + cacheRead + cacheWrite };
+}
+
+function totalUsage(modelUsage) {
+  const models = Object.values(modelUsage);
+  if (models.length === 0) return null;
+  const total = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 };
+  for (const { inputTokens, outputTokens, cacheReadInputTokens, cacheCreationInputTokens } of models) {
+    total.input += inputTokens;
+    total.output += outputTokens;
+    total.cacheRead += cacheReadInputTokens;
+    total.cacheWrite += cacheCreationInputTokens;
+    total.totalTokens += inputTokens + outputTokens + cacheReadInputTokens + cacheCreationInputTokens;
+  }
+  return total;
 }
 
 function resultContent(content) {
@@ -20,7 +35,7 @@ function resultContent(content) {
 }
 
 export class ClaudeEvents {
-  #platformCalls = new Set();
+  #platformResults = new Set();
   #blocks = new Map();
   #ready = new Map();
   #batch = [];
@@ -29,6 +44,7 @@ export class ClaudeEvents {
   #usage;
   #reason;
   #lastUsage;
+  #committed;
 
   constructor(send, platformNames, inputUuid, inputId) {
     this.send = send;
@@ -43,7 +59,56 @@ export class ClaudeEvents {
   }
 
   toolCall(id) {
+    this.finishCommitted();
     return this.#toolReceipt(id).promise;
+  }
+
+  platformResultSent(id) {
+    this.#platformResults.add(id);
+  }
+
+  finishCall(reason, usage) {
+    this.#lastUsage = usageCounts(usage);
+    this.fact({ type: "model_call_end", meta: { stopReason: stopReason(reason), rawStopReason: reason ?? undefined } });
+    this.fact({ type: "usage", usage: { last: this.#lastUsage, turn: this.inputUuid, total: null } });
+    for (const call of this.#batch) this.#toolReceipt(call.toolCallId).resolve(call);
+    this.#batch = [];
+  }
+
+  finishCommitted() {
+    if (!this.#committed) return;
+    this.finishCall(this.#committed.stop_reason, this.#committed.usage);
+    this.#committed = undefined;
+  }
+
+  assistant(message) {
+    if (message.error) return;
+    const native = message.message;
+    // Non-streaming fallback still delivers one committed assistant frame per block.
+    // The next tool invocation, model call or terminal result marks the end of that batch.
+    const committed = native.id !== this.#message;
+    if (committed) {
+      if (this.#committed?.id !== native.id) {
+        this.finishCommitted();
+        this.#blocks.clear();
+        this.#batch = [];
+        this.#message = undefined;
+        this.fact({ type: "model_call_start" });
+      }
+      this.#committed = native;
+    }
+    for (const [index, block] of native.content.entries()) {
+      if (block.type === "tool_use") {
+        const toolName = this.platformNames.get(block.name) ?? block.name;
+        const call = { toolCallId: block.id, toolName, args: block.input };
+        this.fact({ type: "tool_call", ...call });
+        this.#batch.push(call);
+      } else if (committed && block.type === "text") {
+        this.fact({ type: "text_end", item: `${message.uuid}:${index}`, text: block.text });
+      } else if (committed && block.type === "thinking") {
+        this.fact({ type: "thinking_end", item: `${message.uuid}:${index}`, text: block.thinking, thinkingSignature: block.signature });
+      }
+    }
   }
 
   fact(fact) {
@@ -57,33 +122,34 @@ export class ClaudeEvents {
     } else if (message.type === "stream_event") {
       this.stream(message.event);
     } else if (message.type === "assistant") {
-      if (message.error) return;
-      // The SDK commits one assistant frame per content block while messages are streaming.
-      for (const block of message.message.content) {
-        if (block.type === "tool_use") {
-          const platform = this.platformNames.get(block.name);
-          const call = { toolCallId: block.id, toolName: platform ?? block.name, args: block.input };
-          if (platform) this.#platformCalls.add(block.id);
-          this.fact({ type: "tool_call", ...call });
-          this.#batch.push(call);
-        }
-      }
+      this.assistant(message);
     } else if (message.type === "user" && !message.isReplay && Array.isArray(message.message.content)) {
+      // Claude emits this native sentinel for rejected or interrupted tools, including MCP calls.
+      if (message.tool_use_result === "User rejected tool use") return;
       for (const block of message.message.content) {
-        if (block.type === "tool_result" && this.#platformCalls.delete(block.tool_use_id)) {
+        if (block.type === "tool_result" && this.#platformResults.delete(block.tool_use_id)) {
           this.send({ type: "platform_tool_end", toolCallId: block.tool_use_id });
         }
       }
+    } else if (message.type === "tool_progress") {
+      this.fact({ type: "tool_update", toolCallId: message.tool_use_id, partialResult: {
+        text: message.description ?? `${message.elapsed_time_seconds} s`,
+        data: { elapsedSeconds: message.elapsed_time_seconds },
+      } });
     } else if (message.type === "system" && message.subtype === "compact_boundary") {
       this.fact({ type: "detail", detail: { category: "compaction", scope: "run", status: "completed",
         key: message.uuid, text: "Context compacted", ref: null } });
     } else if (message.type === "result") {
-      if (message.usage) {
-        this.fact({ type: "usage", usage: { turn: this.#lastUsage ?? usageCounts(message.usage), total: usageCounts(message.usage) } });
+      this.finishCommitted();
+      if (this.#lastUsage && message.modelUsage) {
+        this.fact({ type: "usage", usage: {
+          last: this.#lastUsage, turn: this.inputUuid, total: totalUsage(message.modelUsage),
+        } });
       }
       const failed = message.is_error || message.subtype !== "success";
+      const reason = stopReason(message.stop_reason);
       this.send({ type: "end", result: {
-        stopReason: failed ? "error" : stopReason(message.stop_reason),
+        stopReason: failed && reason !== "length" ? "error" : reason,
         errorMessage: failed ? (message.errors?.join("\n") || message.result || message.subtype) : null,
       } });
     }
@@ -92,6 +158,8 @@ export class ClaudeEvents {
   stream(event) {
     switch (event.type) {
       case "message_start":
+        this.finishCommitted();
+        this.#blocks.clear();
         this.#message = event.message.id;
         this.#usage = event.message.usage;
         this.#reason = null;
@@ -134,10 +202,8 @@ export class ClaudeEvents {
         this.#reason = event.delta.stop_reason ?? this.#reason;
         break;
       case "message_stop":
-        this.#lastUsage = usageCounts(this.#usage);
-        this.fact({ type: "model_call_end", meta: { stopReason: stopReason(this.#reason), rawStopReason: this.#reason ?? undefined } });
-        this.fact({ type: "usage", usage: { turn: this.#lastUsage, total: null } });
-        for (const call of this.#batch) this.#toolReceipt(call.toolCallId).resolve(call);
+        this.finishCall(this.#reason, this.#usage);
+        this.#message = undefined;
         break;
     }
   }
