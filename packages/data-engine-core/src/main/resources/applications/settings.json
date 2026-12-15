@@ -154,6 +154,34 @@
         }
       },
       {
+        "id": "rail-defaults",
+        "pageKey": "rail-defaults",
+        "panelId": "builtin-product-rail-defaults",
+        "path": "/settings/system-config/rail-defaults",
+        "icon": "list",
+        "groupKey": "system-settings",
+        "names": {
+          "en": "Rail defaults",
+          "zh-CN": "左栏默认显示",
+          "zh-TW": "左欄預設顯示",
+          "ja": "サイドバーの既定項目",
+          "de": "Standardinhalte der Seitenleiste",
+          "fr": "Éléments par défaut de la barre latérale",
+          "it": "Elementi predefiniti della barra laterale",
+          "ar": "العناصر الافتراضية للشريط الجانبي"
+        },
+        "descriptions": {
+          "en": "Choose the applications and agents everyone sees in the rail",
+          "zh-CN": "设置全员左栏默认显示的应用和智能体",
+          "zh-TW": "設定全員左欄預設顯示的應用程式與智慧體",
+          "ja": "全員のサイドバーに既定で表示するアプリとエージェントを選択します",
+          "de": "Legen Sie fest, welche Anwendungen und Agenten alle in der Seitenleiste sehen",
+          "fr": "Choisissez les applications et les agents affichés pour tous dans la barre latérale",
+          "it": "Scegli le applicazioni e gli agenti che tutti vedono nella barra laterale",
+          "ar": "اختر التطبيقات والوكلاء الذين يظهرون للجميع في الشريط الجانبي"
+        }
+      },
+      {
         "id": "data-adapters",
         "pageKey": "data-adapters",
         "panelId": "builtin-product-data-adapters",

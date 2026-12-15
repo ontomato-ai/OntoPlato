@@ -204,7 +204,7 @@ public class ApplicationCatalog {
                 "coauthorIds", JSON.parseArray(row.getString("coauthor_ids"), String.class),
                 "kind", row.getString("kind"), "names", JSON.parseObject(row.getString("names")),
                 "descriptions", JSON.parseObject(row.getString("descriptions")), "icon", row.getString("icon"),
-                "rail", row.getString("rail"), "category", row.getString("category"), "sort", row.getInt("sort"), "entry", JSON.parseObject(row.getString("entry")),
+                "rail", railPlacement(row.getString("kind"), row.getString("rail")), "category", row.getString("category"), "sort", row.getInt("sort"), "entry", JSON.parseObject(row.getString("entry")),
                 "scheduleAdapter", row.getString("schedule_adapter"),
                 "releaseId", row.getString("release_id"),
                 "panelUses", JSON.parseArray(row.getString("panel_uses"), ApplicationPanelUse.class),
@@ -557,6 +557,17 @@ public class ApplicationCatalog {
     private static String catalogueName(JSONObject app, Locale locale) {
         var name = localizedText(app.getJSONObject("names"), locale);
         return name != null ? name : app.getString("id");
+    }
+
+    public record RailApplication(String id, String name, String icon, boolean available) {}
+
+    public List<RailApplication> railApplications(SubjectContext context, Set<String> ids, Locale locale) {
+        var caller = catalogueSubject(context);
+        var apps = applicationsInDomain(caller.actor.domainId(), ids);
+        var pageKeys = new BuiltinPageKeys(apps);
+        return apps.stream().filter(app -> ids.contains(app.getString("id")))
+            .map(app -> new RailApplication(app.getString("id"), catalogueName(app, locale), app.getString("icon"),
+                canEnter(app, caller, pageKeys))).toList();
     }
 
     public Map<String, String> catalogueApplicationNames(SubjectContext subject, Locale locale) {
@@ -1483,7 +1494,7 @@ public class ApplicationCatalog {
                 validate(raw);
                 var declaration = new Declaration(raw.names(), raw.descriptions(), raw.icon(), raw.groups(),
                     raw.includePlatformAgentsInChat(), ApplicationPanelUse.canonical(raw.panelUses(), true));
-                if (!List.of("native","link").contains(d.kind()) || !List.of("top","apps","bottom").contains(d.rail())
+                if (!List.of("native","link").contains(d.kind()) || !List.of("top","shortcuts","builders","apps","bottom").contains(d.rail())
                     || d.category() == null || !List.of("business","build","admin").contains(d.category()))
                     throw bad("Invalid built-in application");
                 var old = all().stream().filter(a -> d.id().equals(a.getString("id"))).findFirst();
@@ -1669,6 +1680,21 @@ public class ApplicationCatalog {
 
     public boolean ownsEntry(String domainId, String entryId) {
         return registeredEntryIds(domainId, Set.of(entryId)).contains(entryId);
+    }
+
+    /**
+     * Where an application sits in the platform rail. Only the platform's own (native) applications have the fixed place
+     * their declaration gives; every other application reaches the rail only through the domain's defaults or a reader's
+     * favorites. The catalog reports this position, so every reader of the catalog places applications alike.
+     */
+    static String railPlacement(String kind, String rail) {
+        return "native".equals(kind) ? rail : "shortcuts";
+    }
+
+    /** Whether the application exists in the domain and reaches the rail only through defaults or favorites. */
+    public boolean railShortcut(String domainId, String id) {
+        return applicationsInDomain(domainId).stream()
+                .anyMatch(app -> id.equals(app.getString("id")) && "shortcuts".equals(app.getString("rail")));
     }
 
     public Set<String> registeredApplicationIds(String domainId, Set<String> keys) {

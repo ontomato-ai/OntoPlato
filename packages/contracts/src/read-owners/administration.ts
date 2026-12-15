@@ -1,8 +1,9 @@
 import { sdkGenericPanelReadResultShapes as sdkResults } from "../panel-operations";
 import {
-  ADD_MODEL_ENTRY, AUDIT_LOG, CHECK_DATA_ADAPTER_SANDBOX_PERMISSION, DATA_ADAPTER_CONFIG,
+  ADD_MODEL_ENTRY, ADD_RAIL_DEFAULT, AUDIT_LOG, CHECK_DATA_ADAPTER_SANDBOX_PERMISSION, DATA_ADAPTER_CONFIG,
   DELETE_MODEL_CONNECTION, DELETE_MODEL_ENTRY, DISCOVER_MODEL_CONNECTION, GENERAL_SETTINGS,
-  MODEL_CONNECTION, MODEL_ENTRY, MODEL_USAGE, PAUSE_VECTOR_REBUILD, REBUILD_VECTORS,
+  MODEL_CONNECTION, MODEL_ENTRY, MODEL_USAGE, MOVE_RAIL_DEFAULT, PAUSE_VECTOR_REBUILD, RAIL_DEFAULT, REBUILD_VECTORS,
+  REMOVE_RAIL_DEFAULT,
   SAVE_DATA_ADAPTER_ROUTING, SAVE_GENERAL_SETTINGS, TEST_DATA_ADAPTER_CONNECTION, TEST_MODEL_CONNECTION,
 } from "../platform-object-identifiers";
 import {
@@ -21,6 +22,17 @@ export const auditAndSettingsTypes: Readonly<Record<string, OwnerObjectDeclarati
       },
       record: { ...modelReads.record, meaning: "The selected audit record, including the parameters captured when the operation was written." },
     },
+  },
+  [RAIL_DEFAULT]: {
+    ...describeType("railDefaults"),
+    reads: {
+      list: {
+        source: "type", parameterMode: "fixed", params: { targetGroup: "railDefaultTargetGroup" },
+        requiredParams: ["targetGroup"], result: sdkResults.panelRecordList,
+        meaning: "The domain’s effective rail defaults in display order, including unavailable items. Each row points to the referenced application or agent definition.",
+      },
+    },
+    operations: [ADD_RAIL_DEFAULT, REMOVE_RAIL_DEFAULT, MOVE_RAIL_DEFAULT],
   },
   [GENERAL_SETTINGS]: {
     ...describeType("generalSettings"), reads: { ...metadataList, record: modelReads.record, form: modelReads.form },

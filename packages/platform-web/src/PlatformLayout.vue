@@ -11,9 +11,12 @@ import { workbenchAuth } from "@ontomato/platform-core/utils/auth";
 import { PlatformPageHeader, PlatformShell, useAppTheme, type AppMenuGroup, type PlatformAccount, type PlatformBrand, type PlatformPageActions, type PlatformPreferences, type PlatformShellLabels, type PlatformShortcutReadFailure } from "@ontomato/platform-shell";
 import { panelOverlayContainerKey, platformCurrentUserKey } from "@ontomato/panel-runtime";
 import ApplicationFrameHost, { type ApplicationFrameSpec } from "./ApplicationFrameHost.vue";
+import type { HomeItemRef } from "@ontomato/contracts/platform-home";
+import { agentAvatar, avatarIcon } from "@ontomato/agent-shell-ui";
 import type { PlatformAppDeclaration } from "./apps";
 import { railApp } from "./apps";
-import {applicationShortcuts} from './application-shortcuts';
+import { railEntries, type RailAgent } from "./application-shortcuts";
+import type { ConversationAgent } from "./conversation-agent";
 import { routeEntryPath, routeOpenedEntry } from "./panel-entries";
 
 /**
@@ -30,9 +33,13 @@ export interface PlatformShownPage {
 const props = defineProps<{
   /** The applications the account may see, in rail order. */
   apps: readonly PlatformAppDeclaration[];
-  dynamicAppIds?:readonly string[];
-  pinnedAppIds?:readonly string[];
-  builtAppOrder?: readonly string[];
+  /** The agent platform's agents the reader may talk to; the rail shows those the defaults or favorites name. */
+  agents?: readonly RailAgent[];
+  /** What the domain shows everyone, ahead of the reader's own favorites. */
+  railDefaults?: readonly HomeItemRef[];
+  favorites?: readonly HomeItemRef[];
+  /** The agent a conversation on the page is talking to, as that conversation reports it. */
+  conversationAgent?: ConversationAgent | null;
   shortcutReadFailure?: PlatformShortcutReadFailure;
   loading?: boolean;
   /** Where the address belongs and what it shows; null on an address that is no page (a conversation). */
@@ -73,7 +80,7 @@ provide(panelOverlayContainerKey, appBody);
 const emit = defineEmits<{
   selectApp: [id: string];
   railVisible: [visible: boolean];
-  reorderBuiltApps: [ids: string[]];
+  reorderFavorites: [kind: HomeItemRef["kind"], ids: string[]];
 }>();
 
 /** The application whose prefix holds an address, the longest match winning: the rail's current row follows the address. */
@@ -89,21 +96,42 @@ function appFor(path: string): PlatformAppDeclaration | null {
 
 const route = useRoute();
 const router = useRouter();
-// Keep the workspace directly accessible while its navigation entry is temporarily hidden.
+/** An agent's rail row is keyed apart from the applications'. */
+const AGENT_ROW = "agent:";
+const entries = computed(() => railEntries({
+  apps: props.apps ?? [],
+  agents: props.agents ?? [],
+  defaults: props.railDefaults ?? [],
+  favorites: props.favorites ?? [],
+}));
 const railApps = computed(() =>
-  applicationShortcuts(
-    props.apps ?? [],
-    props.dynamicAppIds ?? [],
-    props.pinnedAppIds ?? [],
-    activeAppId.value,
-    props.builtAppOrder ?? [],
-  ).map(app => {
+  entries.value.map(entry => entry.kind === "application"
     // An application the reader opens from the rail opens in the platform; its external link is copied from its header.
-    return railApp(app, () => emit('selectApp', app.id));
-  }),
+    ? railApp(entry.app, entry.section, entry.personal, () => emit("selectApp", entry.app.id))
+    : {
+      id: AGENT_ROW + entry.agent.id,
+      label: entry.agent.name,
+      icon: avatarIcon(agentAvatar(entry.agent.icon).key),
+      rail: entry.section,
+      personal: entry.personal,
+    }),
 );
+function reorderRows(ids: string[]) {
+  const agents = ids.filter(id => id.startsWith(AGENT_ROW));
+  if (agents.length) emit("reorderFavorites", "agent", agents.map(id => id.slice(AGENT_ROW.length)));
+  else emit("reorderFavorites", "application", ids);
+}
 const activeAppId = computed(() => appFor(route.path)?.id ?? null);
 const activeApp = computed(() => props.apps.find((app) => app.id === activeAppId.value) ?? null);
+/**
+ * The row the rail marks: the agent a conversation of the current application reports, when the rail shows it;
+ * otherwise the current application.
+ */
+const activeRowId = computed(() => {
+  const agent = props.conversationAgent;
+  const row = agent && agent.applicationId === activeAppId.value ? AGENT_ROW + agent.agentId : null;
+  return row && railApps.value.some(app => app.id === row) ? row : activeAppId.value;
+});
 /**
  * An external link's tab (big main's ruling, 2026-11-21): an address the reader opened with `standalone=1` shows the
  * application without the platform's rail (and so without its account area); everything else - the menu or the
@@ -205,14 +233,14 @@ const headerLabels = computed(() => ({
     :hide-rail="hideRail"
     :apps="blocked ? [] : railApps"
     :shortcut-read-failure="blocked ? undefined : shortcutReadFailure"
-    :active-app-id="activeAppId"
+    :active-app-id="activeRowId"
     :account="account"
     :preferences="preferences"
     :locale-names="localeNames"
     :labels="labels"
     :brand="brand"
     @select-app="emit('selectApp', $event)"
-    @reorder-built-apps="emit('reorderBuiltApps', $event)"
+    @reorder-personal="reorderRows"
   >
     <!--
       One page area for every application, so the page is mounted once even when the catalog arrives after initial

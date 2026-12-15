@@ -328,6 +328,7 @@ export const panelReadParameterSchemas = {
   panelFormValues: panelFormValuesSchema,
   changedField: fieldPath.nullable(),
   keyword: z.string(),
+  railDefaultTargetGroup: z.enum(["apps", "agents"]),
   logSource: z.enum(["workbench", "backend"]),
   logLevel: z.enum(["debug", "info", "warn", "error"]),
   objectGrantField: z.string().min(1),

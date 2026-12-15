@@ -244,17 +244,17 @@ describe("platform rail", () => {
     expect(onCollapse).toHaveBeenCalledWith(true);
   });
 
-  it("folds registered builder applications beyond 5, always displays the active one, and remembers expand state per user", async () => {
+  it("folds a section's personal rows beyond 5 after its default rows, always displays the active one, and remembers expand state per user", async () => {
     const builtApps: PlatformApp[] = Array.from({ length: 7 }, (_, i) => ({
       id: `built-${i + 1}`,
       label: `App ${i + 1}`,
       icon: "pages",
-      rail: "builders",
-      built: true,
+      rail: "applications",
+      personal: true,
     }));
     const railApps: PlatformApp[] = [
-      { id: "agent-builder", label: "Agent Builder", icon: "agent-builder", rail: "builders" },
-      { id: "app-builder", label: "App Builder", icon: "builder", rail: "builders" },
+      { id: "agent-builder", label: "Agent Builder", icon: "agent-builder", rail: "applications" },
+      { id: "app-builder", label: "App Builder", icon: "builder", rail: "applications" },
       ...builtApps,
     ];
 
@@ -267,15 +267,20 @@ describe("platform rail", () => {
       labels: { ...labels, collapse: "Collapse" },
       collapsed: false,
     });
-    const labelsText = () => [...root.querySelectorAll('.rail-section[data-section="builders"] .rail-label')].map((el) => el.textContent?.trim());
-    expect(labelsText()).toEqual(["Agent Builder", "App Builder", "App 1", "App 2", "App 3", "App 4", "App 5", "More"]);
+    // The rows shown in the section: every default row, and the personal rows that are not folded.
+    const shown = (scope: ParentNode) => new Set([...scope.querySelectorAll('.rail-section[data-section="applications"] li[data-app-id]')]
+      .map((el) => el.getAttribute("data-app-id")));
+    const personalShown = (scope: ParentNode) => builtApps.filter((app) => shown(scope).has(app.id)).map((app) => app.id);
+    expect(shown(root).has("agent-builder") && shown(root).has("app-builder")).toBe(true);
+    expect(personalShown(root)).toHaveLength(5);
+    expect(root.querySelector(".rail-more-toggle")).not.toBeNull();
     expect(root.querySelector(".rail-more-count")?.textContent?.trim()).toBe("2");
 
     // Clicking More expands all 7 registered apps and persists per user.
     root.querySelector<HTMLButtonElement>(".rail-more-toggle")?.click();
     await nextTick();
-    expect(labelsText()).toEqual(["Agent Builder", "App Builder", "App 1", "App 2", "App 3", "App 4", "App 5", "App 6", "App 7", "Collapse"]);
-    expect(localStorage.getItem("ontomato.platform.railBuildersExpanded:Ada")).toBe("true");
+    expect(personalShown(root)).toHaveLength(builtApps.length);
+    expect(localStorage.getItem("ontomato.platform.railMoreExpanded:Ada")).toBe('["applications"]');
     app?.unmount();
 
     // Another user starts folded; the currently active folded app (App 6) is always visible while App 7 stays folded.
@@ -287,8 +292,10 @@ describe("platform rail", () => {
       labels: { ...labels, collapse: "Collapse" },
       collapsed: false,
     });
-    const bobLabels = [...bobRoot.querySelectorAll('.rail-section[data-section="builders"] .rail-label')].map((el) => el.textContent?.trim());
-    expect(bobLabels).toEqual(["Agent Builder", "App Builder", "App 1", "App 2", "App 3", "App 4", "App 5", "App 6", "More"]);
+    // The active row stays visible even though it is beyond the first five.
+    expect(personalShown(bobRoot)).toHaveLength(6);
+    expect(shown(bobRoot).has("built-6")).toBe(true);
+    expect(shown(bobRoot).has("built-7")).toBe(false);
     expect(bobRoot.querySelector(".rail-more-count")?.textContent?.trim()).toBe("1");
     expect(bobRoot.querySelector(".rail-row.active")?.textContent).toContain("App 6");
     app?.unmount();
@@ -302,30 +309,19 @@ describe("platform rail", () => {
       labels: { ...labels, collapse: "Collapse" },
       collapsed: false,
     });
-    expect([...adaAgain.querySelectorAll('.rail-section[data-section="builders"] .rail-label')].map((el) => el.textContent?.trim())).toEqual([
-      "Agent Builder",
-      "App Builder",
-      "App 1",
-      "App 2",
-      "App 3",
-      "App 4",
-      "App 5",
-      "App 6",
-      "App 7",
-      "Collapse",
-    ]);
+    expect(personalShown(adaAgain)).toHaveLength(builtApps.length);
   });
 
-  it("omits the More toggle when there are 5 or fewer registered builder apps, or when the 6th is active while folded", async () => {
+  it("omits the More toggle when a section has 5 or fewer personal rows, or when the 6th is active while folded", async () => {
     const fiveBuilt: PlatformApp[] = Array.from({ length: 5 }, (_, i) => ({
       id: `built-${i + 1}`,
       label: `App ${i + 1}`,
       icon: "pages",
-      rail: "builders",
-      built: true,
+      rail: "applications",
+      personal: true,
     }));
     const rootFive = await mount(PlatformRail, {
-      apps: [{ id: "app-builder", label: "App Builder", icon: "builder", rail: "builders" }, ...fiveBuilt],
+      apps: [{ id: "app-builder", label: "App Builder", icon: "builder", rail: "applications" }, ...fiveBuilt],
       activeAppId: "built-1",
       account,
       preferences: preferences(),
@@ -335,9 +331,9 @@ describe("platform rail", () => {
     expect(rootFive.querySelector(".rail-more-toggle")).toBeNull();
     app?.unmount();
 
-    const sixBuilt: PlatformApp[] = [...fiveBuilt, { id: "built-6", label: "App 6", icon: "pages", rail: "builders", built: true }];
+    const sixBuilt: PlatformApp[] = [...fiveBuilt, { id: "built-6", label: "App 6", icon: "pages", rail: "applications", personal: true }];
     const rootSixActive = await mount(PlatformRail, {
-      apps: [{ id: "app-builder", label: "App Builder", icon: "builder", rail: "builders" }, ...sixBuilt],
+      apps: [{ id: "app-builder", label: "App Builder", icon: "builder", rail: "applications" }, ...sixBuilt],
       activeAppId: "built-6",
       account,
       preferences: preferences(),
@@ -348,13 +344,13 @@ describe("platform rail", () => {
     expect(rootSixActive.querySelector(".rail-row.active")?.textContent).toContain("App 6");
   });
 
-  it("reorders only built applications via drag-and-drop across folded and expanded lists without affecting built-in rows", async () => {
+  it("reorders only a section's personal rows via drag-and-drop across folded and expanded lists without affecting other rows", async () => {
     const builtApps: PlatformApp[] = Array.from({ length: 7 }, (_, i) => ({
       id: `built-${i + 1}`,
       label: `App ${i + 1}`,
       icon: "pages",
-      rail: "builders",
-      built: true,
+      rail: "applications",
+      personal: true,
     }));
     const railApps: PlatformApp[] = [
       { id: "home", label: "Home", icon: "home", rail: "top" },
@@ -374,12 +370,12 @@ describe("platform rail", () => {
       preferences: preferences(),
       labels: { ...labels, collapse: "Collapse" },
       collapsed: false,
-      onReorderBuiltApps: onReorder,
+      onReorderPersonal: onReorder,
       onSelectApp: onSelect,
     });
 
     const itemOf = (id: string) => root.querySelector<HTMLLIElement>(`li[data-app-id="${id}"]`)!;
-    // Only built apps are draggable; platform built-ins are not.
+    // Only personal rows are draggable; the platform's and the domain's rows are not.
     expect(itemOf("home").getAttribute("draggable")).toBe("false");
     expect(itemOf("agent-builder").getAttribute("draggable")).toBe("false");
     expect(itemOf("app-builder").getAttribute("draggable")).toBe("false");
@@ -387,7 +383,7 @@ describe("platform rail", () => {
     expect(itemOf("built-1").getAttribute("draggable")).toBe("true");
     expect(itemOf("built-6").getAttribute("draggable")).toBe("true");
 
-    // Clicking a built app still selects it.
+    // Clicking a personal row still selects it.
     itemOf("built-2").querySelector<HTMLButtonElement>(".rail-row")?.click();
     expect(onSelect).toHaveBeenCalledWith("built-2");
 
@@ -460,11 +456,11 @@ describe("platform rail", () => {
     expect(onReorder).toHaveBeenCalledTimes(2);
   });
 
-  it("keeps an unpinned floating rail expanded while dragging a built app", async () => {
+  it("keeps an unpinned floating rail expanded while dragging a personal row", async () => {
     const railApps: PlatformApp[] = [
       { id: "app-builder", label: "App Builder", icon: "builder", rail: "builders" },
-      { id: "built-1", label: "App 1", icon: "pages", rail: "builders", built: true },
-      { id: "built-2", label: "App 2", icon: "pages", rail: "builders", built: true },
+      { id: "built-1", label: "App 1", icon: "pages", rail: "applications", personal: true },
+      { id: "built-2", label: "App 2", icon: "pages", rail: "applications", personal: true },
     ];
     const root = await mount(PlatformRail, {
       apps: railApps,

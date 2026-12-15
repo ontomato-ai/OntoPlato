@@ -97,6 +97,7 @@ GET /platform/governance/policy-configuration/action-catalog	login-or-service-to
 GET /platform/governance/policy-configuration/management-catalog	login-or-service-token	domain-operation:authorization.policies.read
 GET /platform/identity-plugins	login-or-service-token	super-admin
 GET /platform/identity-plugins/{pluginId}/directory/runs	login-or-service-token	super-admin
+GET /platform/rail-defaults	login-or-service-token	handler-owned
 GET /platform/site-appearance	public	handler-owned
 GET /platform/triggers	login-or-service-token	handler-owned
 GET /platform/triggers/targets	login-or-service-token	handler-owned
@@ -434,6 +435,7 @@ POST /platform/governance/role-policies	login-or-service-token	domain-operation:
 POST /platform/identity-plugins/{pluginId}/directory/preview	login-or-service-token	super-admin
 POST /platform/identity-plugins/{pluginId}/directory/sync	login-or-service-token	super-admin
 POST /platform/identity/principals	login-or-service-token	handler-owned
+POST /platform/rail-defaults/operations/{operation:add|remove|move}	login-or-service-token	handler-owned
 POST /platform/site-appearance/save	login-or-service-token	handler-owned
 POST /platform/triggers	login-or-service-token	handler-owned
 POST /platform/triggers/applications/{appId}/form	login-or-service-token	handler-owned

@@ -13,7 +13,7 @@ import type { PanelReadRanges, PanelReadVisibility } from "../product-panels/jav
 import { ownerReadRegistration } from "../product-panels/registered-data-read";
 
 const GALLERY_EXCLUDED_APP_IDS = new Set(["home", "personal-workspace", "workplace", "application-gallery"]);
-const GALLERY_RAIL_ORDER = ["top", "apps", "bottom"] as const;
+const GALLERY_RAIL_ORDER = ["top", "shortcuts", "builders", "apps", "bottom"] as const;
 const logger = createLogger("application-catalogue");
 
 type ApplicationGalleryParams = { category?: string; search?: string; favoritesOnly?: boolean };
@@ -76,6 +76,8 @@ function prepareApplicationGalleryRead(
           ...(description && { subtitle: description }),
           fields: {
             category: app.category,
+            // Only applications reached through defaults or favorites can be pinned to the rail; the others always show.
+            railFixed: app.rail !== "shortcuts",
             icon: app.icon,
             ...(favoritesResult.ok && { favorite: favoriteAppSet.has(app.id) }),
           },

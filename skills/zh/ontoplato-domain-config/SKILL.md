@@ -92,7 +92,7 @@ node <this-skill>/scripts/domain-config.mjs import production.json production-be
 
 ## 结果、失败与超时处理
 
-- 成功时打印目标域、各表写入条数（`counts`）、排除资产/授权统计、`authorizationChanges`（含 `removedGrants`、`removedWorkflowGrants`、`removedProductGrants`、`workflowMetrics`、`productFunctions`、`preservedGrants`、`restoredGrants`、`skippedGrants` 及可读 `notices`）、备份路径与 `<BACKUP>.result.json` 报告路径（完整 `idMap` 保存在报告文件中）。
+- 成功时打印目标域、各表写入条数（`counts`）、排除资产/授权统计、`authorizationChanges`（含 `removedGrants`、`removedWorkflowGrants`、`removedProductGrants`、`workflowMetrics`、`productFunctions`、`preservedGrants`、`restoredGrants`、`skippedGrants` 及可读 `notices`）、跨域发布时目标域没有对应对象而未带入的左栏默认项（`skippedRailDefaults`）、备份路径与 `<BACKUP>.result.json` 报告路径（完整 `idMap` 保存在报告文件中）。
 - 任意表出现未知列、非法字段、引用缺失或事务失败时，整包报错并指明表名与 1 起始行号；配置修改、本次新建账号与入域关系全部回滚，目标域状态不变。
 - HTTP 超时或提交状态不明时立即停止并先回读目标域实际状态，绝不自动重试或自动导入备份。
 - 交付时不输出密码、token 或 API Key；需要详细回读或发版验收时再按[域迁移核对与验收清单](references/acceptance.md)逐项确认。

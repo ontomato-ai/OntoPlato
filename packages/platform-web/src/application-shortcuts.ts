@@ -1,5 +1,7 @@
-import type {PlatformAppDeclaration} from './apps';
+import type { HomeItemRef } from '@ontomato/contracts/platform-home';
+import type { PlatformRailSection } from '@ontomato/platform-shell';
 import { platformRoutes } from '@ontomato/platform-shell/routes';
+import type { PlatformAppDeclaration } from './apps';
 
 export function agentBuilderShortcut(apps: readonly PlatformAppDeclaration[], opensAgentSettings: boolean, label: string): PlatformAppDeclaration | undefined {
   const path = platformRoutes.agents.path;
@@ -8,46 +10,72 @@ export function agentBuilderShortcut(apps: readonly PlatformAppDeclaration[], op
   return { id: 'agent-builder', label, icon: 'agent-builder', rail: 'builders', category: 'build', prefix: path, home: path, allowStandalone: agents.allowStandalone };
 }
 
-/** Builder outputs sit under their tools; other dynamic entries use bounded personal shortcuts. */
-export function applicationShortcuts(
-  apps: readonly PlatformAppDeclaration[],
-  dynamicIds: readonly string[],
-  pinnedIds: readonly string[],
-  activeId: string | null,
-  builtAppOrder: readonly string[] = [],
-) {
-  const dynamic = new Set(dynamicIds), byId = new Map(apps.map(app => [app.id, app]));
-  const shortcuts = pinnedIds.filter(id => dynamic.has(id) && byId.has(id) && !byId.get(id)?.built).slice(0, 5);
-  if (activeId && dynamic.has(activeId) && !shortcuts.includes(activeId)) shortcuts.push(activeId);
-  const shown = new Set(shortcuts);
-  const builtRank = new Map(builtAppOrder.map((id, index) => [id, index]));
-  return apps
-    .filter(app => app.id !== 'personal-workspace' && app.id !== 'workplace' && (app.built || !dynamic.has(app.id) || shown.has(app.id)))
-    .map(app => {
-      const rail: PlatformAppDeclaration['rail'] =
-        app.id === 'agent-builder' || app.id === 'app-builder' || app.built
-          ? 'builders'
-          : app.id === 'ontology' || app.id === 'operations'
-            ? 'apps'
-            : app.category === 'admin'
-              ? 'bottom'
-              : app.category === 'business'
-                ? 'top'
-                : app.rail;
-      return { ...app, rail };
-    })
-    .sort((a, b) => {
-      const group = (app: PlatformAppDeclaration) => app.rail === 'top' ? 0 : app.rail === 'builders' ? 1 : app.rail === 'bottom' ? 3 : 2;
-      const rank = (id: string) => id === 'agent-builder' || id === 'ontology' ? 0 : id === 'app-builder' ? 1 : id === 'operations' ? 2 : 3;
-      const groupDiff = group(a) - group(b);
-      if (groupDiff !== 0) return groupDiff;
-      if (group(a) === 1 || group(a) === 2) {
-        const rankDiff = rank(a.id) - rank(b.id);
-        if (rankDiff !== 0) return rankDiff;
-      }
-      if (a.built && b.built) {
-        return (builtRank.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (builtRank.get(b.id) ?? Number.MAX_SAFE_INTEGER);
-      }
-      return 0;
-    });
+/** An agent of the agent platform the reader may talk to, as the rail shows it. */
+export interface RailAgent {
+  id: string;
+  name: string;
+  /** The agent's stored avatar (icon key and swatch), or null for the default one. */
+  icon: string | null;
+}
+
+/** One row of the rail: where it sits, and whether the reader put it there (a favorite) rather than the platform or the domain. */
+export type RailEntry =
+  | { kind: 'application'; app: PlatformAppDeclaration; section: PlatformRailSection; personal: boolean }
+  | { kind: 'agent'; agent: RailAgent; section: 'agents'; personal: boolean };
+
+/**
+ * The rail, top to bottom: the platform's navigation, then the applications and the agents (the domain's defaults
+ * first, the reader's own favorites after them), the builders, ontology and operations, and the settings at the foot.
+ *
+ * Applications with a fixed place come from the catalog's rail position; every other application and every agent is
+ * shown only because the domain's defaults or the reader's favorites name it. A reference the reader cannot open (not in
+ * the catalog the reader was given, or not among the agents they may use) is skipped, and a favorite already shown by
+ * the defaults or by a fixed place is not repeated.
+ */
+export function railEntries(input: {
+  apps: readonly PlatformAppDeclaration[];
+  agents: readonly RailAgent[];
+  defaults: readonly HomeItemRef[];
+  favorites: readonly HomeItemRef[];
+}): RailEntry[] {
+  const fixed = (rail: PlatformAppDeclaration['rail'], section: PlatformRailSection): RailEntry[] =>
+    input.apps.filter(app => app.rail === rail).map(app => ({ kind: 'application', app, section, personal: false }));
+  const shortcuts = new Map(input.apps.filter(app => app.rail === 'shortcuts').map(app => [app.id, app]));
+  const agents = new Map(input.agents.map(agent => [agent.id, agent]));
+  const defaults = new Set(input.defaults.map(item => `${item.kind}:${item.id}`));
+  const placed = [
+    ...input.defaults.map(item => ({ item, personal: false })),
+    ...input.favorites.filter(item => !defaults.has(`${item.kind}:${item.id}`)).map(item => ({ item, personal: true })),
+  ];
+  const applications = placed.flatMap(({ item, personal }): RailEntry[] => {
+    const app = item.kind === 'application' ? shortcuts.get(item.id) : undefined;
+    return app ? [{ kind: 'application', app, section: 'applications', personal }] : [];
+  });
+  const agentRows = placed.flatMap(({ item, personal }): RailEntry[] => {
+    const agent = item.kind === 'agent' ? agents.get(item.id) : undefined;
+    return agent ? [{ kind: 'agent', agent, section: 'agents', personal }] : [];
+  });
+  return [
+    ...fixed('top', 'top'),
+    ...applications,
+    ...agentRows,
+    ...fixed('builders', 'builders'),
+    ...fixed('apps', 'apps'),
+    ...fixed('bottom', 'bottom'),
+  ];
+}
+
+/**
+ * The reader's favorites after they dragged one kind of them into a new order in the rail. Only the items the rail
+ * showed in that section move among the slots they held; every other favorite (another kind, one a default already
+ * shows, one the reader cannot open now) keeps its place, so the whole list can be written back without losing any.
+ */
+export function reorderFavorites(
+  favorites: readonly HomeItemRef[],
+  kind: HomeItemRef['kind'],
+  ordered: readonly string[],
+): HomeItemRef[] {
+  const moved = new Set(ordered);
+  const queue = [...ordered];
+  return favorites.map(item => (item.kind === kind && moved.has(item.id) ? { kind, id: queue.shift()! } as HomeItemRef : item));
 }
