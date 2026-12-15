@@ -1840,6 +1840,123 @@
       } ]
     }
   }, {
+    "id" : "railDefaults.add",
+    "objectType" : "platform:RailDefault",
+    "labelKey" : "railDefaults.add.label",
+    "targetLabelKey" : "railDefaults.targetLabel",
+    "kind" : "action",
+    "effect" : "write",
+    "batch" : false,
+    "target" : {
+      "source" : "input",
+      "input" : "item"
+    },
+    "targetTypes" : {
+      "platformTypes" : [ "platform:Application", "platform:AgentDefinition" ]
+    },
+    "requiredManagement" : [ "settings.rail-defaults.read", "settings.rail-defaults.change" ],
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false
+    },
+    "request" : {
+      "path" : "/platform/rail-defaults/operations/add",
+      "body" : "call",
+      "response" : "ownerReceipt"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:RailDefault" ],
+      "objects" : [ {
+        "from" : "target"
+      } ]
+    }
+  }, {
+    "id" : "railDefaults.remove",
+    "objectType" : "platform:RailDefault",
+    "labelKey" : "railDefaults.remove.label",
+    "targetLabelKey" : "railDefaults.targetLabel",
+    "kind" : "action",
+    "effect" : "write",
+    "batch" : false,
+    "target" : {
+      "source" : "input",
+      "input" : "item"
+    },
+    "targetTypes" : {
+      "platformTypes" : [ "platform:Application", "platform:AgentDefinition" ]
+    },
+    "requiredManagement" : [ "settings.rail-defaults.read", "settings.rail-defaults.change" ],
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false
+    },
+    "request" : {
+      "path" : "/platform/rail-defaults/operations/remove",
+      "body" : "call",
+      "response" : "ownerReceipt"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:RailDefault" ],
+      "objects" : [ {
+        "from" : "target"
+      } ]
+    }
+  }, {
+    "id" : "railDefaults.move",
+    "objectType" : "platform:RailDefault",
+    "labelKey" : "railDefaults.move.label",
+    "targetLabelKey" : "railDefaults.targetLabel",
+    "kind" : "action",
+    "effect" : "write",
+    "batch" : false,
+    "target" : {
+      "source" : "input",
+      "input" : "item"
+    },
+    "targetTypes" : {
+      "platformTypes" : [ "platform:Application", "platform:AgentDefinition" ]
+    },
+    "requiredManagement" : [ "settings.rail-defaults.read", "settings.rail-defaults.change" ],
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "direction" : {
+          "type" : "string",
+          "enum" : [ "up", "down" ]
+        }
+      },
+      "required" : [ "direction" ],
+      "additionalProperties" : false
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false
+    },
+    "request" : {
+      "path" : "/platform/rail-defaults/operations/move",
+      "body" : "call",
+      "response" : "ownerReceipt"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:RailDefault" ],
+      "objects" : [ {
+        "from" : "target"
+      } ]
+    }
+  }, {
     "id" : "platform:Workflow.save",
     "objectType" : "platform:Workflow",
     "labelKey" : "panels.workflow.operations.save",
@@ -6162,6 +6279,24 @@
       "Vector.rebuild.pauseFailed" : "Unable to pause vector rebuild",
       "Vector.rebuild.statusFailed" : "Owner request failed: /businessConfig/vectorRebuildStatus",
       "panels.modelSettings.usageTitle" : "Model usage",
+      "railDefaults.add.done" : "Added to rail defaults",
+      "railDefaults.add.label" : "Add to rail defaults",
+      "railDefaults.agentUnavailable" : "Choose an enabled agent from the agent platform.",
+      "railDefaults.alreadyAdded" : "This item is already in rail defaults.",
+      "railDefaults.cannotMove" : "This item cannot move further in that direction.",
+      "railDefaults.deleted" : "The item was deleted.",
+      "railDefaults.disabled" : "This agent is disabled.",
+      "railDefaults.forbidden" : "You do not have access to this item.",
+      "railDefaults.invalidDirection" : "Choose up or down.",
+      "railDefaults.invalidGroup" : "Choose applications or agents.",
+      "railDefaults.invalidTarget" : "Select an application or agent.",
+      "railDefaults.move.done" : "Rail default moved",
+      "railDefaults.move.label" : "Move rail default",
+      "railDefaults.notSelected" : "This item is no longer in rail defaults.",
+      "railDefaults.otherApplication" : "This agent belongs to another application.",
+      "railDefaults.remove.done" : "Removed from rail defaults",
+      "railDefaults.remove.label" : "Remove from rail defaults",
+      "railDefaults.targetLabel" : "Rail defaults",
       "panels.workflow.activated" : "Workflow “{name}” activated. Its steps now grant permissions.",
       "panels.workflow.activatedWithNotes" : "Workflow activated. {notes}",
       "panels.workflow.deactivated" : "Workflow “{name}” deactivated. Its grants were revoked.",
@@ -6440,6 +6575,24 @@
       "Vector.rebuild.pauseFailed" : "无法暂停向量重建",
       "Vector.rebuild.statusFailed" : "属主请求失败：/businessConfig/vectorRebuildStatus",
       "panels.modelSettings.usageTitle" : "模型用途",
+      "railDefaults.add.done" : "已加入左栏默认显示",
+      "railDefaults.add.label" : "加入左栏默认显示",
+      "railDefaults.agentUnavailable" : "请选择智能体平台中已启用的智能体。",
+      "railDefaults.alreadyAdded" : "该项目已在左栏默认显示中。",
+      "railDefaults.cannotMove" : "该项目无法沿此方向继续移动。",
+      "railDefaults.deleted" : "该项目已删除。",
+      "railDefaults.disabled" : "该智能体已停用。",
+      "railDefaults.forbidden" : "你无权使用该项目。",
+      "railDefaults.invalidDirection" : "请选择上移或下移。",
+      "railDefaults.invalidGroup" : "请选择应用组或智能体组。",
+      "railDefaults.invalidTarget" : "请选择应用或智能体。",
+      "railDefaults.move.done" : "已移动左栏默认项",
+      "railDefaults.move.label" : "移动左栏默认项",
+      "railDefaults.notSelected" : "该项目已移出左栏默认显示。",
+      "railDefaults.otherApplication" : "该智能体归属其他应用。",
+      "railDefaults.remove.done" : "已移出左栏默认显示",
+      "railDefaults.remove.label" : "移出左栏默认显示",
+      "railDefaults.targetLabel" : "左栏默认显示",
       "panels.workflow.activated" : "流程“{name}”已激活，步骤现已授予权限。",
       "panels.workflow.activatedWithNotes" : "流程已激活。{notes}",
       "panels.workflow.deactivated" : "流程“{name}”已失效，其授权已撤回。",
@@ -6718,6 +6871,24 @@
       "Vector.rebuild.pauseFailed" : "無法暫停向量重建",
       "Vector.rebuild.statusFailed" : "屬主請求失敗：/businessConfig/vectorRebuildStatus",
       "panels.modelSettings.usageTitle" : "模型用途",
+      "railDefaults.add.done" : "已加入左欄預設顯示",
+      "railDefaults.add.label" : "加入左欄預設顯示",
+      "railDefaults.agentUnavailable" : "請選擇智慧體平台中已啟用的智慧體。",
+      "railDefaults.alreadyAdded" : "此項目已在左欄預設顯示中。",
+      "railDefaults.cannotMove" : "此項目無法沿此方向繼續移動。",
+      "railDefaults.deleted" : "此項目已刪除。",
+      "railDefaults.disabled" : "此智慧體已停用。",
+      "railDefaults.forbidden" : "你無權使用此項目。",
+      "railDefaults.invalidDirection" : "請選擇上移或下移。",
+      "railDefaults.invalidGroup" : "請選擇應用程式群組或智慧體群組。",
+      "railDefaults.invalidTarget" : "請選擇應用程式或智慧體。",
+      "railDefaults.move.done" : "已移動左欄預設項目",
+      "railDefaults.move.label" : "移動左欄預設項目",
+      "railDefaults.notSelected" : "此項目已移出左欄預設顯示。",
+      "railDefaults.otherApplication" : "此智慧體屬於其他應用程式。",
+      "railDefaults.remove.done" : "已移出左欄預設顯示",
+      "railDefaults.remove.label" : "移出左欄預設顯示",
+      "railDefaults.targetLabel" : "左欄預設顯示",
       "panels.workflow.activated" : "流程「{name}」已啟用，步驟已授予權限。",
       "panels.workflow.activatedWithNotes" : "流程已啟用。{notes}",
       "panels.workflow.deactivated" : "流程「{name}」已停用，授權已撤回。",
@@ -6996,6 +7167,24 @@
       "Vector.rebuild.pauseFailed" : "ベクトルの再構築を一時停止できませんでした",
       "Vector.rebuild.statusFailed" : "オーナーへのリクエストに失敗しました：/businessConfig/vectorRebuildStatus",
       "panels.modelSettings.usageTitle" : "モデル用途",
+      "railDefaults.add.done" : "既定項目に追加しました",
+      "railDefaults.add.label" : "既定項目に追加",
+      "railDefaults.agentUnavailable" : "エージェントプラットフォームの有効なエージェントを選択してください。",
+      "railDefaults.alreadyAdded" : "この項目はすでに既定項目です。",
+      "railDefaults.cannotMove" : "この方向にはこれ以上移動できません。",
+      "railDefaults.deleted" : "この項目は削除されました。",
+      "railDefaults.disabled" : "このエージェントは無効です。",
+      "railDefaults.forbidden" : "この項目を使用する権限がありません。",
+      "railDefaults.invalidDirection" : "上か下を選択してください。",
+      "railDefaults.invalidGroup" : "アプリまたはエージェントのグループを選択してください。",
+      "railDefaults.invalidTarget" : "アプリかエージェントを選択してください。",
+      "railDefaults.move.done" : "既定項目を移動しました",
+      "railDefaults.move.label" : "既定項目を移動",
+      "railDefaults.notSelected" : "この項目は既定項目から削除されています。",
+      "railDefaults.otherApplication" : "このエージェントは別のアプリに属しています。",
+      "railDefaults.remove.done" : "既定項目から削除しました",
+      "railDefaults.remove.label" : "既定項目から削除",
+      "railDefaults.targetLabel" : "サイドバーの既定項目",
       "panels.workflow.activated" : "ワークフロー「{name}」を有効にし、ステップの権限を付与しました。",
       "panels.workflow.activatedWithNotes" : "ワークフローを有効にしました。{notes}",
       "panels.workflow.deactivated" : "ワークフロー「{name}」を無効にし、付与した権限を取り消しました。",
@@ -7274,6 +7463,24 @@
       "Vector.rebuild.pauseFailed" : "Impossible de mettre en pause la reconstruction des vecteurs",
       "Vector.rebuild.statusFailed" : "Échec de la requête au propriétaire : /businessConfig/vectorRebuildStatus",
       "panels.modelSettings.usageTitle" : "Utilisation des modèles",
+      "railDefaults.add.done" : "Ajouté aux éléments par défaut",
+      "railDefaults.add.label" : "Ajouter aux éléments par défaut",
+      "railDefaults.agentUnavailable" : "Choisissez un agent actif de la plateforme des agents.",
+      "railDefaults.alreadyAdded" : "Cet élément figure déjà dans les éléments par défaut.",
+      "railDefaults.cannotMove" : "Cet élément ne peut pas être déplacé plus loin dans cette direction.",
+      "railDefaults.deleted" : "Cet élément a été supprimé.",
+      "railDefaults.disabled" : "Cet agent est désactivé.",
+      "railDefaults.forbidden" : "Vous n’avez pas accès à cet élément.",
+      "railDefaults.invalidDirection" : "Choisissez vers le haut ou vers le bas.",
+      "railDefaults.invalidGroup" : "Choisissez les applications ou les agents.",
+      "railDefaults.invalidTarget" : "Sélectionnez une application ou un agent.",
+      "railDefaults.move.done" : "Élément par défaut déplacé",
+      "railDefaults.move.label" : "Déplacer un élément par défaut",
+      "railDefaults.notSelected" : "Cet élément ne figure plus dans les éléments par défaut.",
+      "railDefaults.otherApplication" : "Cet agent appartient à une autre application.",
+      "railDefaults.remove.done" : "Retiré des éléments par défaut",
+      "railDefaults.remove.label" : "Retirer des éléments par défaut",
+      "railDefaults.targetLabel" : "Éléments par défaut de la barre latérale",
       "panels.workflow.activated" : "Processus « {name} » activé. Ses étapes accordent désormais les autorisations.",
       "panels.workflow.activatedWithNotes" : "Processus activé. {notes}",
       "panels.workflow.deactivated" : "Processus « {name} » désactivé. Ses autorisations ont été révoquées.",
@@ -7552,6 +7759,24 @@
       "Vector.rebuild.pauseFailed" : "Der Vektor-Neuaufbau konnte nicht pausiert werden",
       "Vector.rebuild.statusFailed" : "Die Anfrage an den zuständigen Dienst ist fehlgeschlagen: /businessConfig/vectorRebuildStatus",
       "panels.modelSettings.usageTitle" : "Modellverwendung",
+      "railDefaults.add.done" : "Zu den Standardinhalten hinzugefügt",
+      "railDefaults.add.label" : "Zu den Standardinhalten hinzufügen",
+      "railDefaults.agentUnavailable" : "Wählen Sie einen aktiven Agenten der Agentenplattform aus.",
+      "railDefaults.alreadyAdded" : "Dieser Eintrag ist bereits in den Standardinhalten.",
+      "railDefaults.cannotMove" : "Der Eintrag kann in dieser Richtung nicht weiter verschoben werden.",
+      "railDefaults.deleted" : "Der Eintrag wurde gelöscht.",
+      "railDefaults.disabled" : "Dieser Agent ist deaktiviert.",
+      "railDefaults.forbidden" : "Sie haben keinen Zugriff auf diesen Eintrag.",
+      "railDefaults.invalidDirection" : "Wählen Sie oben oder unten aus.",
+      "railDefaults.invalidGroup" : "Wählen Sie Anwendungen oder Agenten aus.",
+      "railDefaults.invalidTarget" : "Wählen Sie eine Anwendung oder einen Agenten aus.",
+      "railDefaults.move.done" : "Standardeintrag verschoben",
+      "railDefaults.move.label" : "Standardeintrag verschieben",
+      "railDefaults.notSelected" : "Dieser Eintrag ist nicht mehr in den Standardinhalten.",
+      "railDefaults.otherApplication" : "Dieser Agent gehört zu einer anderen Anwendung.",
+      "railDefaults.remove.done" : "Aus den Standardinhalten entfernt",
+      "railDefaults.remove.label" : "Aus den Standardinhalten entfernen",
+      "railDefaults.targetLabel" : "Standardinhalte der Seitenleiste",
       "panels.workflow.activated" : "Workflow „{name}“ aktiviert. Seine Schritte erteilen jetzt Berechtigungen.",
       "panels.workflow.activatedWithNotes" : "Workflow aktiviert. {notes}",
       "panels.workflow.deactivated" : "Workflow „{name}“ deaktiviert. Seine Berechtigungen wurden entzogen.",
@@ -7830,6 +8055,24 @@
       "Vector.rebuild.pauseFailed" : "Impossibile mettere in pausa la ricostruzione dei vettori",
       "Vector.rebuild.statusFailed" : "Richiesta al servizio responsabile non riuscita: /businessConfig/vectorRebuildStatus",
       "panels.modelSettings.usageTitle" : "Utilizzo dei modelli",
+      "railDefaults.add.done" : "Aggiunto agli elementi predefiniti",
+      "railDefaults.add.label" : "Aggiungi agli elementi predefiniti",
+      "railDefaults.agentUnavailable" : "Scegli un agente attivo della piattaforma agenti.",
+      "railDefaults.alreadyAdded" : "Questo elemento è già tra quelli predefiniti.",
+      "railDefaults.cannotMove" : "Non puoi spostare ulteriormente questo elemento in questa direzione.",
+      "railDefaults.deleted" : "Questo elemento è stato eliminato.",
+      "railDefaults.disabled" : "Questo agente è disattivato.",
+      "railDefaults.forbidden" : "Non hai accesso a questo elemento.",
+      "railDefaults.invalidDirection" : "Scegli su o giù.",
+      "railDefaults.invalidGroup" : "Scegli le applicazioni o gli agenti.",
+      "railDefaults.invalidTarget" : "Seleziona un’applicazione o un agente.",
+      "railDefaults.move.done" : "Elemento predefinito spostato",
+      "railDefaults.move.label" : "Sposta elemento predefinito",
+      "railDefaults.notSelected" : "Questo elemento non è più tra quelli predefiniti.",
+      "railDefaults.otherApplication" : "Questo agente appartiene a un’altra applicazione.",
+      "railDefaults.remove.done" : "Rimosso dagli elementi predefiniti",
+      "railDefaults.remove.label" : "Rimuovi dagli elementi predefiniti",
+      "railDefaults.targetLabel" : "Elementi predefiniti della barra laterale",
       "panels.workflow.activated" : "Flusso «{name}» attivato. I passaggi ora concedono i permessi.",
       "panels.workflow.activatedWithNotes" : "Flusso attivato. {notes}",
       "panels.workflow.deactivated" : "Flusso «{name}» disattivato. Le sue autorizzazioni sono state revocate.",
@@ -8108,6 +8351,24 @@
       "Vector.rebuild.pauseFailed" : "تعذّر إيقاف إعادة بناء المتجهات مؤقتًا",
       "Vector.rebuild.statusFailed" : "فشل طلب المالك: /businessConfig/vectorRebuildStatus",
       "panels.modelSettings.usageTitle" : "استخدام النماذج",
+      "railDefaults.add.done" : "تمت الإضافة إلى العناصر الافتراضية",
+      "railDefaults.add.label" : "إضافة إلى العناصر الافتراضية",
+      "railDefaults.agentUnavailable" : "اختر وكيلاً مفعّلاً من منصة الوكلاء.",
+      "railDefaults.alreadyAdded" : "هذا العنصر موجود بالفعل ضمن العناصر الافتراضية.",
+      "railDefaults.cannotMove" : "لا يمكن نقل هذا العنصر أكثر في هذا الاتجاه.",
+      "railDefaults.deleted" : "تم حذف هذا العنصر.",
+      "railDefaults.disabled" : "هذا الوكيل معطّل.",
+      "railDefaults.forbidden" : "ليس لديك إذن باستخدام هذا العنصر.",
+      "railDefaults.invalidDirection" : "اختر الأعلى أو الأسفل.",
+      "railDefaults.invalidGroup" : "اختر التطبيقات أو الوكلاء.",
+      "railDefaults.invalidTarget" : "اختر تطبيقًا أو وكيلاً.",
+      "railDefaults.move.done" : "تم نقل العنصر الافتراضي",
+      "railDefaults.move.label" : "نقل عنصر افتراضي",
+      "railDefaults.notSelected" : "لم يعد هذا العنصر ضمن العناصر الافتراضية.",
+      "railDefaults.otherApplication" : "ينتمي هذا الوكيل إلى تطبيق آخر.",
+      "railDefaults.remove.done" : "تمت الإزالة من العناصر الافتراضية",
+      "railDefaults.remove.label" : "إزالة من العناصر الافتراضية",
+      "railDefaults.targetLabel" : "العناصر الافتراضية للشريط الجانبي",
       "panels.workflow.activated" : "تم تفعيل سير العمل «{name}» وأصبحت خطواته تمنح الأذونات.",
       "panels.workflow.activatedWithNotes" : "تم تفعيل سير العمل. {notes}",
       "panels.workflow.deactivated" : "تم إلغاء تفعيل سير العمل «{name}» وسحب أذوناته.",

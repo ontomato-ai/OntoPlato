@@ -559,6 +559,17 @@ public class ApplicationCatalog {
         return name != null ? name : app.getString("id");
     }
 
+    public record RailApplication(String id, String name, String icon, boolean available) {}
+
+    public List<RailApplication> railApplications(SubjectContext context, Set<String> ids, Locale locale) {
+        var caller = catalogueSubject(context);
+        var apps = applicationsInDomain(caller.actor.domainId(), ids);
+        var pageKeys = new BuiltinPageKeys(apps);
+        return apps.stream().filter(app -> ids.contains(app.getString("id")))
+            .map(app -> new RailApplication(app.getString("id"), catalogueName(app, locale), app.getString("icon"),
+                canEnter(app, caller, pageKeys))).toList();
+    }
+
     public Map<String, String> catalogueApplicationNames(SubjectContext subject, Locale locale) {
         var caller = catalogueSubject(subject);
         var apps = applicationsInDomain(caller.actor.domainId());
@@ -1483,7 +1494,7 @@ public class ApplicationCatalog {
                 validate(raw);
                 var declaration = new Declaration(raw.names(), raw.descriptions(), raw.icon(), raw.groups(),
                     raw.includePlatformAgentsInChat(), ApplicationPanelUse.canonical(raw.panelUses(), true));
-                if (!List.of("native","link").contains(d.kind()) || !List.of("top","apps","bottom").contains(d.rail())
+                if (!List.of("native","link").contains(d.kind()) || !List.of("top","shortcuts","builders","apps","bottom").contains(d.rail())
                     || d.category() == null || !List.of("business","build","admin").contains(d.category()))
                     throw bad("Invalid built-in application");
                 var old = all().stream().filter(a -> d.id().equals(a.getString("id"))).findFirst();

@@ -464,6 +464,7 @@ export default {
       "publishedMcpService": "Servizio MCP pubblicato",
       "auditLog": "Registro di audit",
       "generalSettings": "Impostazioni generali",
+      "railDefaults": "Elementi predefiniti della barra laterale",
       "dataAdapterConfig": "Configurazione adattatore dati",
       "scheduledTask": "Trigger delle attività",
       "externalMcpService": "Servizio MCP esterno",

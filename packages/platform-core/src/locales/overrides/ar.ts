@@ -464,6 +464,7 @@ export default {
       "publishedMcpService": "خدمة MCP منشورة",
       "auditLog": "سجل التدقيق",
       "generalSettings": "الإعدادات العامة",
+      "railDefaults": "العناصر الافتراضية للشريط الجانبي",
       "dataAdapterConfig": "إعدادات محول البيانات",
       "scheduledTask": "مشغّل المهام",
       "externalMcpService": "خدمة MCP خارجية",

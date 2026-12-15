@@ -1,7 +1,7 @@
 {
   "id": "app-builder",
   "kind": "native",
-  "rail": "apps",
+  "rail": "builders",
   "category": "build",
   "sort": 1,
   "entry": {

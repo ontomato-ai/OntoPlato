@@ -1440,6 +1440,7 @@ export default {
       "publishedMcpService": "Published MCP service",
       "auditLog": "Audit log",
       "generalSettings": "General settings",
+      "railDefaults": "Rail defaults",
       "dataAdapterConfig": "Data adapter configuration",
       "scheduledTask": "Task trigger",
       "externalMcpService": "External MCP service",
