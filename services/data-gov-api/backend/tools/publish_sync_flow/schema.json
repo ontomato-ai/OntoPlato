@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "project_id",
+    "name",
+    "nodes"
+  ],
+  "properties": {
+    "project_id": {
+      "type": "integer",
+      "description": "项目 ID，由平台上下文注入，不要向用户索要。"
+    },
+    "name": {
+      "type": "string",
+      "description": "流程名称，1-100 字符。"
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "description": "节点：id/kind/depends_on；script 节点带 script_id，builtin_sync 带 run_id，condition 带 condition(source/path/equals)，summary 只有依赖。"
+      }
+    },
+    "user_confirmed": {
+      "type": "boolean",
+      "description": "用户已明确确认本次有副作用的操作。必须先用 ask 向用户说明目标、版本和副作用，得到明确同意后才带 true 重试；未确认时平台会拒绝并返回指引。"
+    }
+  }
+}

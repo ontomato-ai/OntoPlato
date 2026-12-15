@@ -1,0 +1,33 @@
+skill_key: platform_handbook
+name: platform-handbook
+skill_type: system
+category: agent_governance
+module: ai_governance
+stage: platform_boundary
+tags:
+- product
+- boundary
+- handbook
+runtime_requirements:
+- ai_workbench
+- platform_boundary_prompt
+dependencies:
+- visible_route_contract
+platform_support:
+  platform_boundary_prompt: ready
+  # 2026-10：站内导航目标表已按新的三栏 IA 重写，并由
+  # tests/unit/test_platform_navigation_assistant_contract.py 锁定（锚点 + 路由契约，全绿）；
+  # 帮助中心也已作为右栏标签上线（backend/docs/help 随镜像烘焙）。
+  visible_route_contract: ready
+  product_help_center: ready
+workbench_support:
+  natural_language_help: ready
+  module_context_awareness: ready
+output_contract: {}
+compatibility: data-gov-harness
+display_name: 平台手册
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+
+

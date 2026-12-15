@@ -1,0 +1,24 @@
+{
+  "tool_key": "publish_workspace_artifact",
+  "name": "发布项目交付物",
+  "category": "harness_tools",
+  "tool_layer": "commit",
+  "capability_domain": "artifact",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "medium",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "harness_runtime_utilities"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": true,
+  "business_refresh_events": [
+    "project_resources_updated"
+  ],
+  "availability_scope": "global",
+  "artifact_types": [],
+  "source_scope": "system"
+}

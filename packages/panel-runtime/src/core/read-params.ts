@@ -137,4 +137,3 @@ export function sourceObject(data: DirectProjectionData, inputs: MemberInputs): 
   const object = data.source.object;
   return "literal" in object ? object.literal : (inputs[object.input] as PanelFieldValue | undefined);
 }
-

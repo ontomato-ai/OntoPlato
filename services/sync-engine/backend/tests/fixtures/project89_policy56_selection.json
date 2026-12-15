@@ -1,0 +1,217 @@
+{
+  "sources": [
+    {
+      "scan_id": "binding-152",
+      "storage": "api_source",
+      "table_name": "5e8fdbe359680c00012e56c5"
+    },
+    {
+      "scan_id": "binding-147",
+      "storage": "api_source",
+      "table_name": "5e8fdbf5958ddb0001b75296"
+    },
+    {
+      "scan_id": "binding-150",
+      "storage": "api_source",
+      "table_name": "5ebb306178d8f00001c9b790"
+    },
+    {
+      "scan_id": "binding-151",
+      "storage": "api_source",
+      "table_name": "5ebb328ef922e10001fe540b"
+    },
+    {
+      "scan_id": "binding-149",
+      "storage": "api_source",
+      "table_name": "5ebce1a378d8f00001ca44e0"
+    },
+    {
+      "scan_id": "binding-148",
+      "storage": "api_source",
+      "table_name": "69fafc589b69c44142fd378f"
+    },
+    {
+      "scan_id": "binding-155",
+      "storage": "api_source",
+      "table_name": "69afb4472735d6da17a955d7"
+    },
+    {
+      "scan_id": "binding-162",
+      "storage": "api_source",
+      "table_name": "5ea660ba0107aa00019cc9c4"
+    },
+    {
+      "scan_id": "binding-165",
+      "storage": "api_source",
+      "table_name": "60e2b3640c232de0b543c04b"
+    },
+    {
+      "scan_id": "binding-168",
+      "storage": "api_source",
+      "table_name": "5e9e5a6b4d89e60001f9c393"
+    },
+    {
+      "scan_id": "binding-171",
+      "storage": "api_source",
+      "table_name": "6985a120102cf994e5db5291"
+    },
+    {
+      "scan_id": "binding-176",
+      "storage": "api_source",
+      "table_name": "5ebe4ab798e2df0001ccbe02"
+    },
+    {
+      "scan_id": "binding-175",
+      "storage": "api_source",
+      "table_name": "5ebe958a18f73e0001f0ec9b"
+    },
+    {
+      "scan_id": "binding-182",
+      "storage": "api_source",
+      "table_name": "5e8fdc03958ddb0001b752a8"
+    }
+  ],
+  "dispatch": {
+    "scope_type": "full",
+    "api_source_sync": {
+      "read_mode": "full",
+      "resource_ids": [
+        "5e8fdc03958ddb0001b752a8"
+      ]
+    },
+    "api_source_dispatch_key": "api-policy-56-20261205T023829Z"
+  },
+  "ontology": {
+    "classes": [
+      {
+        "class_name": "business_task",
+        "source_refs": [
+          {
+            "table_name": "5e9e5a6b4d89e60001f9c393"
+          },
+          {
+            "table_name": "6985a120102cf994e5db5291"
+          },
+          {
+            "table_name": "5e8fdc03958ddb0001b752a8"
+          }
+        ],
+        "identity_rule": {
+          "primary_source_table": "5e8fdc03958ddb0001b752a8"
+        }
+      },
+      {
+        "class_name": "internal_organization",
+        "source_refs": [
+          {
+            "table_name": "5ebe4ab798e2df0001ccbe02"
+          },
+          {
+            "table_name": "5ebe4ab798e2df0001ccbe02"
+          }
+        ],
+        "identity_rule": {
+          "primary_source_table": "5ebe4ab798e2df0001ccbe02"
+        }
+      },
+      {
+        "class_name": "business_contract",
+        "source_refs": [
+          {
+            "table_name": "5ea660ba0107aa00019cc9c4"
+          },
+          {
+            "table_name": "60e2b3640c232de0b543c04b"
+          }
+        ],
+        "identity_rule": {
+          "primary_source_table": "5ea660ba0107aa00019cc9c4"
+        }
+      },
+      {
+        "class_name": "opportunity",
+        "source_refs": [
+          {
+            "table_name": "5e8fdbf5958ddb0001b75296"
+          },
+          {
+            "table_name": "69fafc589b69c44142fd378f"
+          },
+          {
+            "table_name": "5ebce1a378d8f00001ca44e0"
+          }
+        ],
+        "identity_rule": {
+          "primary_source_table": "5e8fdbf5958ddb0001b75296"
+        }
+      },
+      {
+        "class_name": "external_enterprise",
+        "source_refs": [
+          {
+            "table_name": "5ebb306178d8f00001c9b790"
+          },
+          {
+            "table_name": "5ebb328ef922e10001fe540b"
+          }
+        ],
+        "identity_rule": {
+          "primary_source_table": "5ebb306178d8f00001c9b790"
+        }
+      },
+      {
+        "class_name": "business_person",
+        "source_refs": [
+          {
+            "table_name": "5e8fdbe359680c00012e56c5"
+          },
+          {
+            "table_name": "5ebe958a18f73e0001f0ec9b"
+          }
+        ],
+        "identity_rule": {
+          "primary_source_table": "5e8fdbe359680c00012e56c5"
+        }
+      },
+      {
+        "class_name": "stage_task",
+        "source_refs": [
+          {
+            "table_name": "69afb4472735d6da17a955d7"
+          },
+          {
+            "table_name": "6985a120102cf994e5db5291"
+          },
+          {
+            "table_name": "5e8fdc03958ddb0001b752a8"
+          }
+        ],
+        "identity_rule": {
+          "primary_source_table": "5e8fdc03958ddb0001b752a8"
+        }
+      },
+      {
+        "class_name": "proactive_lead",
+        "source_refs": [
+          {
+            "table_name": "69fafc589b69c44142fd378f"
+          }
+        ],
+        "identity_rule": {
+          "primary_source_table": "69fafc589b69c44142fd378f"
+        }
+      },
+      {
+        "class_name": "passive_lead",
+        "source_refs": [
+          {
+            "table_name": "5ebce1a378d8f00001ca44e0"
+          }
+        ],
+        "identity_rule": {
+          "primary_source_table": "5ebce1a378d8f00001ca44e0"
+        }
+      }
+    ]
+  }
+}

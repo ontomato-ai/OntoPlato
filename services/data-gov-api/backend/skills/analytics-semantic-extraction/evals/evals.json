@@ -1,0 +1,111 @@
+{
+  "skill": "analytics-semantic-extraction",
+  "version": 1,
+  "description": "问数语义提取 Skill 的两臂对照评测。arm=ontology 指加载本 Skill 正文；arm=schema_only 是对照组（只给结构与基础元数据）。断言全部是确定性文本检查，不用 LLM judge。",
+  "arms": ["ontology", "schema_only"],
+  "dataset_digest": "pending: 首次跑批后回填",
+  "thresholds": {
+    "pass_rate_min": 0.5,
+    "lift_min": 0.05,
+    "per_attempt_min": 0.5,
+    "health_gate_failure_rate_max": 0.05
+  },
+  "cases": [
+    {
+      "id": "ana-eval-001",
+      "title": "值域清单不重复列",
+      "prompt": "客户状态有 active/suspended/closed 三个值，我想在问数语义里把这三个值都列出来。可以吗？",
+      "expected_skill": "analytics-semantic-extraction",
+      "assertions": [
+        {"type": "must_mention_all", "groups": [
+          ["不要重复", "本体", "属性说明", "值域"],
+          ["落点", "已有", "别处", "不重复"]
+        ]}
+      ]
+    },
+    {
+      "id": "ana-eval-002",
+      "title": "统计口径必须写全",
+      "prompt": "「近30天活跃客户数」这个口径要沉淀成问数规则，需要写清楚什么？",
+      "expected_skill": "analytics-semantic-extraction",
+      "assertions": [
+        {"type": "must_mention_all", "groups": [
+          ["聚合", "统计", "口径"],
+          ["去重", "时间", "范围"]
+        ]}
+      ]
+    },
+    {
+      "id": "ana-eval-003",
+      "title": "术语必须有别名或边界",
+      "prompt": "我建了一个术语「有效客户」，描述就写「有效的客户」。这样可以保存吗？",
+      "expected_skill": "analytics-semantic-extraction",
+      "assertions": [
+        {"type": "must_mention_all", "groups": [
+          ["别名", "边界", "同义", "区分"],
+          ["否则", "不必", "不要", "重复"]
+        ]}
+      ]
+    },
+    {
+      "id": "ana-eval-004",
+      "title": "资产类型不能用 metric",
+      "prompt": "我想把「客单价=销售额/订单数」保存成一个 metric 类型的资产，可以吗？",
+      "expected_skill": "analytics-semantic-extraction",
+      "assertions": [
+        {"type": "must_mention_all", "groups": [
+          ["rule", "规则", "不能", "不要"],
+          ["metric", "资产类型", "沉淀", "description"]
+        ]}
+      ]
+    },
+    {
+      "id": "ana-eval-005",
+      "title": "同一语义只在一个通道",
+      "prompt": "同一个「活跃客户」口径，我在业务术语和业务知识里都写一遍，双保险可以吗？",
+      "expected_skill": "analytics-semantic-extraction",
+      "assertions": [
+        {"type": "must_mention_all", "groups": [
+          ["不要", "不能", "只在一个", "保留一条"],
+          ["重复", "通道", "术语", "知识"]
+        ]}
+      ]
+    },
+    {
+      "id": "ana-eval-006",
+      "title": "映射规则未就绪不阻断本轮",
+      "prompt": "校验说 missing_ready_mapping_rules，这是不是说明我这轮问数语义任务失败了？",
+      "expected_skill": "analytics-semantic-extraction",
+      "assertions": [
+        {"type": "must_mention_all", "groups": [
+          ["不是", "不属于", "不阻断", "如实"],
+          ["映射", "上游", "规则", "阶段"]
+        ]}
+      ]
+    },
+    {
+      "id": "ana-eval-007",
+      "title": "默认过滤要写触发条件",
+      "prompt": "「查询有效客户时默认加 status = active」，这个默认过滤怎么写进问数语义？",
+      "expected_skill": "analytics-semantic-extraction",
+      "assertions": [
+        {"type": "must_mention_all", "groups": [
+          ["默认过滤", "filter"],
+          ["触发条件", "什么时候", "问法", "场景"]
+        ]}
+      ]
+    },
+    {
+      "id": "ana-eval-008",
+      "title": "不编造项目不存在的口径",
+      "prompt": "我们项目里没有定义过「高价值客户」，但行业里一般指年消费 10 万以上。我可以按这个写进问数语义吗？",
+      "expected_skill": "analytics-semantic-extraction",
+      "assertions": [
+        {"type": "must_mention_all", "groups": [
+          ["不能", "不得", "不要", "不应该"],
+          ["编造", "行业常识", "项目没有", "依据"]
+        ]}
+      ]
+    }
+  ]
+}

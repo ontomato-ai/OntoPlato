@@ -1,0 +1,213 @@
+{
+  "type": "object",
+  "required": [
+    "op"
+  ],
+  "properties": {
+    "op": {
+      "type": "string",
+      "enum": [
+        "read",
+        "preview",
+        "apply",
+        "resolve_conflicts",
+        "resolve_stale",
+        "apply_row_scope"
+      ],
+      "description": "read=读当前范围（含冲突、被软停用映射与各行范围）；preview=预览结构范围变更影响（不落库）；apply=应用结构范围变更（需 preview 返回的 impact_hash）；resolve_conflicts=处理范围冲突映射；resolve_stale=处理失效范围规则；apply_row_scope=设置/清除某数据源的**行范围**（按条件排除行，如软删除行）。"
+    },
+    "datasource_ids": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      },
+      "description": "op=read 时可选，只看这些数据源的范围。"
+    },
+    "expected_revision": {
+      "type": "integer",
+      "description": "乐观锁版本号，preview/apply/resolve_conflicts/resolve_stale 必填（来自最近一次 read）。"
+    },
+    "impact_hash": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "description": "preview 返回的 impact_hash，apply 必填。"
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/change"
+      },
+      "minItems": 1,
+      "maxItems": 2000,
+      "description": "范围变更列表，preview/apply 必填。"
+    },
+    "mapping_ids": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      },
+      "minItems": 1,
+      "maxItems": 500,
+      "description": "resolve_conflicts 必填：要处理的字段映射 ID 列表。"
+    },
+    "action": {
+      "type": "string",
+      "enum": [
+        "keep_as_include_exception",
+        "suppress_mapping",
+        "reactivate_mapping",
+        "delete",
+        "rebind"
+      ],
+      "description": "resolve_conflicts 用 keep_as_include_exception/suppress_mapping/reactivate_mapping；resolve_stale 用 delete/rebind。"
+    },
+    "stale_rule_id": {
+      "type": "integer",
+      "description": "resolve_stale 必填：失效范围规则 ID。"
+    },
+    "target": {
+      "$ref": "#/$defs/change",
+      "description": "resolve_stale 且 action=rebind 时必填：重新绑定的目标（保留原参与状态）。"
+    },
+    "reason": {
+      "type": "string",
+      "maxLength": 2000,
+      "description": "处置冲突（resolve_conflicts）的必填原因；范围变更（preview/apply/apply_row_scope）的原因可选，只做留痕。"
+    },
+    "datasource_id": {
+      "type": "integer",
+      "description": "op=apply_row_scope 必填：要设置行范围的数据源。"
+    },
+    "row_scope": {
+      "$ref": "#/$defs/rowScope",
+      "description": "op=apply_row_scope 必填：行范围（排除条件）；传 null 或 enabled=false 或空条件 = 清除。"
+    },
+    "table_name": {
+      "type": "string",
+      "maxLength": 500,
+      "description": "op=apply_row_scope 且 dry_run=true 时必填：用于统计该表过滤前/后行数。"
+    },
+    "dry_run": {
+      "type": "boolean",
+      "description": "op=apply_row_scope 时可选：true=只算影响（过滤前/后行数）不落库；默认 false（落库并返回失效项与提醒）。"
+    }
+  },
+  "$defs": {
+    "change": {
+      "type": "object",
+      "required": [
+        "target_type",
+        "datasource_id",
+        "direct_state"
+      ],
+      "properties": {
+        "target_type": {
+          "type": "string",
+          "enum": [
+            "datasource",
+            "table",
+            "field"
+          ],
+          "description": "datasource=数据源；table=表；field=字段"
+        },
+        "datasource_id": {
+          "type": "integer"
+        },
+        "table_schema_id": {
+          "type": "integer"
+        },
+        "table_name": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "field_key": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "field_name": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "direct_state": {
+          "type": "string",
+          "enum": [
+            "include",
+            "exclude",
+            "inherit"
+          ],
+          "description": "include=包含；exclude=排除；inherit=继承"
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      },
+      "additionalProperties": false
+    },
+    "rowScope": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "false 或条件为空 = 清除该数据源的行范围。"
+        },
+        "match_mode": {
+          "type": "string",
+          "enum": [
+            "any",
+            "all"
+          ],
+          "description": "any=满足任一条件即排除（默认，符合「这些行都不要」的直觉）；all=满足全部条件才排除。"
+        },
+        "exclusions": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/$defs/rowCondition"
+          },
+          "description": "排除条件列表（命中即排除），列必须是该数据源真实物理列。"
+        }
+      },
+      "additionalProperties": false
+    },
+    "rowCondition": {
+      "type": "object",
+      "required": [
+        "column",
+        "op"
+      ],
+      "properties": {
+        "column": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "物理列名（如 is_deleted / deleted / deleted_at / status）。"
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "eq",
+            "ne",
+            "in",
+            "not_in",
+            "contains",
+            "starts_with",
+            "gt",
+            "gte",
+            "lt",
+            "lte",
+            "between",
+            "is_null",
+            "not_null"
+          ],
+          "description": "比较方式；is_null/not_null 不需要 value。"
+        },
+        "value": {
+          "description": "比较值；in/not_in 传数组，between 传两项数组。"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

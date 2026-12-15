@@ -41,3 +41,15 @@ kept in that directory's LICENSE and UPSTREAM.md files.
 --------------------------------------------------------------------------------
 Third-party runtime and library licenses bundled into built container images
 are collected in `/licenses/THIRD_PARTY_NOTICES.txt` during image assembly.
+--------------------------------------------------------------------------------
+DataGov governance service and interface (imported product code)
+services/data-gov-api/, services/sync-engine/, applications/data-governance/ui/
+Copyright 2026 the repository owner. Included under this repository's license
+(see LICENSE, OCI LicenseRef-OntoPlato); no separate license file applies to these
+directories.
+
+Python and JavaScript dependencies are declared in the respective
+requirements.txt and package.json files and are not vendored here. The industry
+knowledge packs under services/data-gov-api/backend/industry_knowledge_packs/
+are AI-generated structured material produced for this product; they contain no
+third-party source text.

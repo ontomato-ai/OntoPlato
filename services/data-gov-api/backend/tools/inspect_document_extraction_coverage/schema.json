@@ -1,0 +1,36 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "inspect_document_extraction_coverage",
+  "description": "读取项目文档的抽取覆盖事实：分片总数、被知识引用的分片数、未被引用的分片清单、逐分片产出的知识与其关联的本体目标、以及定位不到分片的知识。全部为确定性统计，不调用模型。",
+  "type": "object",
+  "properties": {
+    "source_id": {
+      "type": "integer",
+      "description": "可选。只看某一份资料（知识来源）的分片级明细；省略时返回项目内全部资料的覆盖总览。"
+    },
+    "chunk_offset": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "可选。source_id 给定时，分片明细的起始偏移；配合 chunk_limit 分页读取。"
+    },
+    "chunk_limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "description": "可选。source_id 给定时本页返回的分片数量，默认 50。"
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 500,
+      "description": "可选。总览模式返回的资料数量上限，默认 100。"
+    },
+    "audit_limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20,
+      "description": "可选。source_id 下钻模式下返回的抽检清单条数上限（回原文核对用的固定样本），默认 6。"
+    }
+  },
+  "additionalProperties": true
+}

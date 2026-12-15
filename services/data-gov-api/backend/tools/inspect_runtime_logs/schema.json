@@ -1,0 +1,65 @@
+{
+  "type": "object",
+  "required": ["view"],
+  "properties": {
+    "view": {
+      "type": "string",
+      "enum": ["overview", "entries"],
+      "description": "overview 返回覆盖与分布汇总；entries 返回具体日志条目。"
+    },
+    "since": {
+      "type": "string",
+      "description": "相对时间窗口，优先于 start/end。支持 2h / 45m / 3d / today / yesterday / 21:00（今天该时刻，还没到点则按昨天）/ ISO 时间。用户说「今晚九点以后」「最近两小时」「今天」时直接用这个，不要自己换算成绝对时间。"
+    },
+    "start": {
+      "type": "string",
+      "description": "时段起点，ISO 8601 且带时区偏移，例如 2026-11-25T00:00:00+08:00。省略时取 end 前 24 小时。"
+    },
+    "end": {
+      "type": "string",
+      "description": "时段终点，ISO 8601 且带时区偏移，右开区间。省略时取当前时间。"
+    },
+    "source": {
+      "type": "string",
+      "enum": ["all", "backend", "ai-worker", "data-worker", "scheduled-control-worker", "scheduler", "celery-beat", "data-sync-backend", "frontend-nginx"],
+      "default": "all",
+      "description": "按运行角色过滤日志来源。scheduler 是定时调度进程，data-sync-backend 是数据同步服务，frontend-nginx 是前端网关收到的 /api/ 访问记录（后端返回的请求标识为空，说明请求没到后端）。"
+    },
+    "level": {
+      "type": "string",
+      "enum": ["all", "ERROR", "WARNING", "INFO"],
+      "default": "all",
+      "description": "按日志级别过滤。"
+    },
+    "logger": {
+      "type": "string",
+      "maxLength": 120,
+      "description": "按模块过滤，取 logger 名。支持前缀：传 services.data_sync 会匹配 services.data_sync.publisher、services.data_sync.queue 等子模块。模块名可先用 overview 的 modules 字段查。"
+    },
+    "keyword": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "在消息与异常堆栈内做大小写不敏感的子串匹配。"
+    },
+    "request_id": {
+      "type": "string",
+      "maxLength": 128,
+      "description": "按 HTTP 请求标识精确定位一次请求的完整轨迹。"
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "default": 30,
+      "description": "entries 视图单次返回条目上限。"
+    },
+    "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 5000,
+      "default": 0,
+      "description": "entries 视图分页偏移，从最新一条往前计数。"
+    }
+  },
+  "additionalProperties": false
+}

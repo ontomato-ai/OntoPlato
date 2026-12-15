@@ -1,0 +1,1 @@
+{"type":"object","required":["assignments"],"properties":{"ontology_id":{"type":"integer"},"assignments":{"type":"array","maxItems":100,"items":{"type":"object","required":["entity_key","domain_key"],"properties":{"entity_key":{"type":"string"},"domain_key":{"type":"string"},"reason":{"type":"string"}}}}},"additionalProperties":true}

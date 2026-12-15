@@ -1,0 +1,15 @@
+{
+  "{0}预览": "Aperçu de {0}",
+  "产物文件地址不属于当前平台，已拒绝加载": "L'adresse du fichier d'artefact n'appartient pas à la plateforme actuelle, chargement refusé",
+  "产物文件读取失败": "Échec de la lecture du fichier d'artefact",
+  "产物预览": "Aperçu de l'artefact",
+  "当前格式暂不支持在线预览": "L'aperçu en ligne n'est pas pris en charge pour ce format",
+  "该产物没有可读取的文件地址": "Cet artefact ne contient aucune adresse de fichier lisible",
+  "可以下载原文件，使用本地应用打开。": "Vous pouvez télécharger le fichier d'origine et l'ouvrir avec une application locale.",
+  "文件渲染失败，请下载原文件后查看": "Échec du rendu du fichier, veuillez télécharger le fichier d'origine pour le consulter",
+  "文件预览加载失败": "Échec du chargement de l'aperçu du fichier",
+  "下载原文件": "Télécharger le fichier d'origine",
+  "暂无可预览内容": "Aucun contenu à prévisualiser",
+  "正在读取文件...": "Lecture du fichier...",
+  "正在渲染文件...": "Rendu du fichier..."
+}

@@ -1,0 +1,10 @@
+{
+  "type": "object",
+  "properties": {
+    "job_id": {"type": "string"},
+    "status": {"type": "string"},
+    "capability_kind": {"type": "string"},
+    "result": {"type": "object"},
+    "dispatch": {"type": "object"}
+  }
+}

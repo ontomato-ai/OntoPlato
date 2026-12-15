@@ -1,0 +1,10 @@
+{
+  "type": "object",
+  "properties": {
+    "uri": {
+      "type": "string",
+      "description": "需要解析的内部资源 URI，例如 datasource://123、artifact://bundle_x、knowledge://object/12、model://5、file://file_x、conversation://conv_x。"
+    }
+  },
+  "required": ["uri"]
+}

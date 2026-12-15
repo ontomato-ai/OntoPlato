@@ -1,0 +1,97 @@
+{
+  "type": "object",
+  "required": [
+    "success",
+    "coverage",
+    "semantic_review",
+    "unresolved",
+    "ignored_candidates"
+  ],
+  "properties": {
+    "success": {
+      "type": "boolean"
+    },
+    "coverage": {
+      "type": "object",
+      "required": [
+        "total_fields",
+        "already_handled",
+        "deterministic",
+        "semantic_review",
+        "unresolved",
+        "ignored",
+        "deterministic_rate"
+      ],
+      "properties": {
+        "total_fields": {
+          "type": "integer"
+        },
+        "already_handled": {
+          "type": "integer"
+        },
+        "deterministic": {
+          "type": "integer"
+        },
+        "semantic_review": {
+          "type": "integer"
+        },
+        "unresolved": {
+          "type": "integer"
+        },
+        "ignored": {
+          "type": "integer"
+        },
+        "deterministic_rate": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    },
+    "mappings": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "semantic_review": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "unresolved": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "ignored_candidates": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "saved": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "save_compiled=true 时 save_ontology_field_mappings 的写入结果摘要。"
+    },
+    "next_step": {
+      "type": "string",
+      "description": "第 2 层（Harness 语义层）的剩余处理指引。"
+    },
+    "strategy": {
+      "type": "string",
+      "description": "本次执行的 AI 策略。"
+    },
+    "reprocess_unresolved": {
+      "type": "boolean"
+    },
+    "historical_unresolved_count": {
+      "type": "integer"
+    }
+  },
+  "additionalProperties": false
+}

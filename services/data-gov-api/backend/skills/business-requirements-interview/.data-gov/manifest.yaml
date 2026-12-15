@@ -1,0 +1,20 @@
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+skill_key: business_requirements_interview
+name: business-requirements-interview
+display_name: 业务需求访谈
+author: AI System
+module: business_interview
+stage: interview
+dimension: system
+strategy: agentic
+entry_actions:
+- business_requirements_interview
+refresh_events:
+- knowledge_extraction_updated
+- project_resources_updated
+memory_profiles:
+- project
+- user
+compatibility: data-gov-harness

@@ -2,7 +2,7 @@
 // reintroducing retired 4.x deployment identifiers or non-English prose in deploy/.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -190,9 +190,8 @@ test("operational deployment files, runtime defaults, and docs do not hardcode l
   const violations = [];
   for (const file of surfaces) {
     if (file === SELF) continue;
-    const rel = relative(ROOT, join(ROOT, file));
-    for (const hit of linesWithMatches(rel, legacyNames)) {
-      if (isAllowedLegacyLine(rel, hit.text)) continue;
+    for (const hit of linesWithMatches(file, legacyNames)) {
+      if (isAllowedLegacyLine(hit.file, hit.text)) continue;
       violations.push(`${hit.file}:${hit.line}: ${hit.text}`);
     }
   }

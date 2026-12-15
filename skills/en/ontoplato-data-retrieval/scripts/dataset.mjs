@@ -123,6 +123,7 @@ function applyPackage(dir, files2, digest) {
   const staging = `${dir}.sync-${process.pid}`;
   fs.rmSync(staging, { recursive: true, force: true });
   for (const [file, bytes] of incoming) {
+    if (LOCAL_FILES.has(file)) continue;
     const target2 = path2.resolve(staging, file);
     if (!target2.startsWith(staging + path2.sep)) throw new Error(`Refusing skill file outside the package: ${file}`);
     fs.mkdirSync(path2.dirname(target2), { recursive: true });
@@ -248,8 +249,11 @@ function loadApplicationYml({ cwd = process.cwd(), skillDir: skillDir2 } = {}) {
   const candidates = [];
   if (cwd) candidates.push(path3.join(cwd, "application.yml"));
   if (skillDir2) {
-    const skillCfg = path3.join(skillDir2, "application.yml");
+    const resolvedSkillDir = path3.resolve(skillDir2);
+    const skillCfg = path3.join(resolvedSkillDir, "application.yml");
     if (!candidates.includes(skillCfg)) candidates.push(skillCfg);
+    const skillsRootCfg = path3.join(path3.dirname(resolvedSkillDir), "application.yml");
+    if (!candidates.includes(skillsRootCfg)) candidates.push(skillsRootCfg);
   }
   for (const file of candidates) {
     if (fs2.existsSync(file)) {

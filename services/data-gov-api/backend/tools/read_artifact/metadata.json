@@ -1,0 +1,16 @@
+{
+  "tool_key": "read_artifact",
+  "name": "读取产物",
+  "category": "context_access",
+  "tool_layer": "evidence",
+  "capability_domain": "artifact",
+  "operation_type": "read",
+  "safety": "idempotent",
+  "risk_level": "low",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [],
+  "contains_llm_call": false,
+  "source_scope": "platform"
+}

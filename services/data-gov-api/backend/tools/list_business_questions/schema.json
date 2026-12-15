@@ -1,0 +1,33 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "question_set_id": {
+      "type": "integer",
+      "description": "可选，限定读取某个业务问题集的内部 ID。通常无需填写。"
+    },
+    "question_set_ref": {
+      "type": "string",
+      "description": "可选，限定读取某个业务问题集的业务引用 ID。"
+    },
+    "target_question_ids": {
+      "type": "array",
+      "description": "可选，只读取指定业务问题 ID。",
+      "items": { "type": "string" },
+      "default": []
+    },
+    "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "分页偏移量，默认 0。返回 has_more=true 时使用 next_offset 读取下一页。",
+      "default": 0
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "description": "最多读取的问题数量，默认 50。",
+      "default": 50
+    }
+  }
+}

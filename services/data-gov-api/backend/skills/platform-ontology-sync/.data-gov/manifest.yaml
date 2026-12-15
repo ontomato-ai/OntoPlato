@@ -1,0 +1,15 @@
+skill_key: platform_ontology_sync
+name: platform-ontology-sync
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+entry_actions:
+- pull_platform_ontology
+module: ontology_modeling
+stage: modeling
+author: DataGov Fusion
+agent_type: ontology_modeling
+dimension: system
+strategy: guided
+response_format:
+  type: json_schema

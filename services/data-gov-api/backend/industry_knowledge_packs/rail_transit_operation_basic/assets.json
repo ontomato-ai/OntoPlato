@@ -1,0 +1,257 @@
+[
+  {
+    "asset_key": "object_rail_operation_primary",
+    "asset_type": "object",
+    "title": "线路设备",
+    "canonical_name": "线路设备",
+    "summary": "轨道交通运营维护中需要长期管理和追溯的核心业务主体。",
+    "payload_json": {
+      "english_name": "RailOperationPrimary",
+      "object_type": "core",
+      "attributes": [
+        {
+          "name": "rail_operationId",
+          "display_name": "线路设备ID",
+          "data_type": "string",
+          "is_identifier": true
+        },
+        {
+          "name": "rail_operationName",
+          "display_name": "线路设备名称",
+          "data_type": "string"
+        },
+        {
+          "name": "status",
+          "display_name": "状态",
+          "data_type": "string"
+        }
+      ],
+      "field_aliases": [
+        "线路设备ID",
+        "线路设备编号",
+        "线路设备名称",
+        "status",
+        "状态"
+      ]
+    }
+  },
+  {
+    "asset_key": "object_rail_operation_event",
+    "asset_type": "object",
+    "title": "故障工单",
+    "canonical_name": "故障工单",
+    "summary": "记录轨道交通运营维护过程中的关键事件、任务或交易事实。",
+    "payload_json": {
+      "english_name": "RailOperationEvent",
+      "object_type": "event",
+      "attributes": [
+        {
+          "name": "eventId",
+          "display_name": "故障工单ID",
+          "data_type": "string",
+          "is_identifier": true
+        },
+        {
+          "name": "eventTime",
+          "display_name": "发生时间",
+          "data_type": "datetime"
+        },
+        {
+          "name": "eventStatus",
+          "display_name": "事件状态",
+          "data_type": "string"
+        }
+      ],
+      "field_aliases": [
+        "故障工单ID",
+        "事件时间",
+        "发生时间",
+        "处理状态"
+      ]
+    }
+  },
+  {
+    "asset_key": "relation_rail_operation_primary_event",
+    "asset_type": "relation",
+    "title": "线路设备产生故障工单",
+    "canonical_name": "线路设备产生故障工单",
+    "summary": "描述线路设备与故障工单之间的核心业务关系。",
+    "payload_json": {
+      "subject": "线路设备",
+      "object": "故障工单",
+      "predicate": "产生",
+      "relation_type": "business_event",
+      "join_hints": [
+        "rail_operation_id",
+        "线路设备ID",
+        "线路设备编号"
+      ]
+    }
+  },
+  {
+    "asset_key": "rule_rail_operation_text_structuring",
+    "asset_type": "rule",
+    "title": "故障描述文本结构化",
+    "canonical_name": "故障描述文本结构化",
+    "summary": "轨道交通运营维护中的故障描述、备注、说明、日志等长文本可候选抽取诉求、风险、状态和处理结果。",
+    "payload_json": {
+      "rule_kind": "llm_structuring_candidate",
+      "severity": "medium",
+      "field_aliases": [
+        "故障描述",
+        "备注",
+        "说明",
+        "日志",
+        "描述"
+      ],
+      "suggested_outputs": [
+        "诉求类型",
+        "风险类型",
+        "处理状态",
+        "结果摘要"
+      ]
+    }
+  },
+  {
+    "asset_key": "flow_rail_operation_lifecycle",
+    "asset_type": "flow",
+    "title": "运营维护流程",
+    "canonical_name": "运营维护流程",
+    "summary": "轨道交通运营维护常见流程节点，可用于识别对象生命周期和事件状态。",
+    "payload_json": {
+      "flow_type": "business_process",
+      "nodes": [
+        "创建",
+        "受理",
+        "处理",
+        "复核",
+        "关闭"
+      ],
+      "participants": [
+        "业务人员",
+        "审核人员",
+        "客户或服务对象"
+      ]
+    }
+  },
+  {
+    "asset_key": "term_rail_operation_status",
+    "asset_type": "term",
+    "title": "运营维护状态",
+    "canonical_name": "运营维护状态",
+    "summary": "统一描述轨道交通运营维护当前阶段、处理结果和闭环状态的业务术语。",
+    "payload_json": {
+      "synonyms": [
+        "处理状态",
+        "业务状态",
+        "流程状态",
+        "生命周期状态"
+      ],
+      "field_aliases": [
+        "status",
+        "state",
+        "状态",
+        "处理状态"
+      ]
+    }
+  },
+  {
+    "asset_key": "metric_rail_operation_core",
+    "asset_type": "metric",
+    "title": "故障修复及时率",
+    "canonical_name": "故障修复及时率",
+    "summary": "用于衡量轨道交通运营维护运行效果、质量或风险的核心指标。",
+    "payload_json": {
+      "metric_kind": "industry_operation_metric",
+      "measure_candidates": [
+        "故障修复及时率",
+        "数量",
+        "金额",
+        "时长"
+      ],
+      "dimension_candidates": [
+        "线路设备",
+        "状态",
+        "区域",
+        "时间"
+      ],
+      "aggregation": [
+        "sum",
+        "count",
+        "avg"
+      ]
+    }
+  },
+  {
+    "asset_key": "code_set_rail_operation_status",
+    "asset_type": "code_set",
+    "title": "运营维护状态码表",
+    "canonical_name": "运营维护状态码表",
+    "summary": "轨道交通运营维护常见状态值归一口径。",
+    "payload_json": {
+      "code_set_kind": "status_mapping",
+      "normalized_values": [
+        "待处理",
+        "处理中",
+        "已完成",
+        "已关闭",
+        "异常"
+      ],
+      "field_aliases": [
+        "status",
+        "state",
+        "状态",
+        "处理状态"
+      ]
+    }
+  },
+  {
+    "asset_key": "quality_rail_operation_identity",
+    "asset_type": "quality_constraint",
+    "title": "线路设备身份完整性",
+    "canonical_name": "线路设备身份完整性",
+    "summary": "线路设备需要具备稳定、可追溯、可跨表关联的业务身份字段。",
+    "payload_json": {
+      "constraint_kind": "identity_quality",
+      "severity": "high",
+      "check_points": [
+        "非空率",
+        "唯一性",
+        "跨表一致性",
+        "来源系统"
+      ]
+    }
+  },
+  {
+    "asset_key": "scenario_rail_operation_analytics",
+    "asset_type": "scenario",
+    "title": "运营维护分析",
+    "canonical_name": "运营维护分析",
+    "summary": "围绕线路设备、故障工单、状态、指标和质量风险开展轨道交通分析。",
+    "payload_json": {
+      "scenario_kind": "industry_analytics",
+      "question_examples": [
+        "哪些线路设备的运营维护风险最高？",
+        "故障工单处理效率如何？",
+        "故障修复及时率按区域和状态如何分布？"
+      ],
+      "required_assets": [
+        "线路设备",
+        "故障工单",
+        "线路设备产生故障工单"
+      ]
+    }
+  },
+  {
+    "asset_key": "standard_rail_operation_reference",
+    "asset_type": "standard_source",
+    "title": "轨道交通运营维护口径参考",
+    "canonical_name": "轨道交通运营维护口径",
+    "summary": "轨道交通运营维护口径可作为轨道交通行业术语、对象边界和规则口径的公开或企业授权参考来源。",
+    "payload_json": {
+      "reference_kind": "industry_reference",
+      "reference_name": "轨道交通运营维护口径",
+      "usage_boundary": "只作为候选语义参考，最终以项目资料、数据证据和用户确认优先。"
+    }
+  }
+]

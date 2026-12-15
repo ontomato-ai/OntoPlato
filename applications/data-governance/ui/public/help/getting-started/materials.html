@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>资料准备指南 · 帮助中心</title>
+  <link rel="stylesheet" href="guide.css?v=materials-2">
+</head>
+<body>
+  <header class="container hero-inner">
+    <h1>资料准备指南</h1>
+    <p class="hero-lead">准备相关数据和业务文档，资料可以边做边补。</p>
+  </header>
+  <main class="container">
+    <section class="chapter" aria-labelledby="prepare">
+      <div class="chapter-head"><h2 id="prepare">准备什么</h2></div>
+      <figure class="visual-board materials-board" aria-label="数据和业务文档支撑本体建模">
+        <div class="branch">
+          <a href="#data"><svg aria-hidden="true"><use href="guide-icons.svg#data"/></svg><strong>数据和表结构</strong></a>
+          <a href="#knowledge"><svg aria-hidden="true"><use href="guide-icons.svg#file"/></svg><strong>业务文档</strong></a>
+        </div>
+        <div class="junction" aria-hidden="true"></div>
+        <div class="hub"><svg aria-hidden="true"><use href="guide-icons.svg#model"/></svg><strong>可验证的本体模型</strong></div>
+      </figure>
+      <dl class="dictionary compact-list">
+        <div id="data"><dt>数据和表结构</dt><dd>相关数据文件或数据库连接，附表清单、字段字典和关系说明。</dd></div>
+        <div id="knowledge"><dt>业务文档</dt><dd>准备可读取文字的流程说明、操作规范或业务手册，写清角色、步骤、术语、规则和例外。流程图或截图里的关键条件建议补成文字。</dd></div>
+        <div><dt>业务问题与指标</dt><dd>列出希望模型回答的几个实际问题，写清统计对象、时间范围、分组方式和排除条件。有已确认的指标口径或报表样例，也一起提供。</dd></div>
+      </dl>
+    </section>
+    <section class="chapter" aria-labelledby="placement">
+      <div class="chapter-head"><h2 id="placement">资料放到哪里</h2></div>
+      <dl class="dictionary panel">
+        <div><dt>数据源</dt><dd>要参与质量评估、建模映射或同步的 Excel、CSV 等业务数据，进入项目「数据源 → 上传文件」。在线数据库从「数据源 → 新建数据源」接入。</dd></div>
+        <div><dt>资料库</dt><dd>业务手册、流程说明、字段字典、码表说明、指标口径和报表样例，进入同一项目的「资料库 → 上传文档」，供后续引用。码表如果要参与实际关联或校验，也可作为数据源接入。</dd></div>
+        <div><dt>AI 对话</dt><dd>本轮要参考的文件，可在项目 AI 对话输入框点「上传文件」，并说清希望 AI 用它做什么，例如「用这份流程说明核对订单与发货的关系」。</dd></div>
+      </dl>
+    </section>
+    <section class="chapter" aria-labelledby="standard">
+      <div class="chapter-head"><h2 id="standard">好数据的标准</h2></div>
+      <dl class="dictionary panel">
+        <div><dt>记录粒度明确</dt><dd>写清表的用途和一行代表什么。订单、订单明细和每日汇总的粒度不同。历史表还应注明如何识别当前有效记录。</dd></div>
+        <div><dt>身份可识别</dt><dd>说明用哪个主键或哪组业务字段识别记录，并核验非空、唯一和稳定。若编号只在租户或来源内唯一，要写清作用范围。</dd></div>
+        <div><dt>关系可验证</dt><dd>写清关联的业务含义、两端字段、匹配条件和一对一、一对多或多对多。多对多可附关联表说明。核对是否存在找不到对应记录或关联后行数异常放大的情况。</dd></div>
+        <div><dt>字段和值有定义</dt><dd>字段字典写明业务含义、类型、单位、是否必填和空值含义。码表注明各值的含义、适用范围和未知值的处理方式。</dd></div>
+        <div><dt>时间和指标口径明确</dt><dd>注明业务时间、时区、数据截至日期和更新频率。指标写清计算公式、汇总粒度、过滤条件，以及空数据或分母为零时如何处理。</dd></div>
+        <div><dt>有样例可核对</dt><dd>提供正常记录和典型例外，例如取消订单、缺少可选值的记录。准备几个真实业务问题和已确认的参考结果，用来验收本体模型。</dd></div>
+      </dl>
+    </section>
+    <section class="chapter" aria-labelledby="quality">
+      <div class="chapter-head"><h2 id="quality">数据有问题也能开始</h2></div>
+      <figure class="visual-board" aria-label="质量评估、问题定位、确认处理、复查结果">
+        <ol class="sequence quality-flow" role="list">
+          <li><svg aria-hidden="true"><use href="guide-icons.svg#search"/></svg><strong>质量评估</strong></li>
+          <li><svg aria-hidden="true"><use href="guide-icons.svg#data"/></svg><strong>定位问题</strong></li>
+          <li><svg aria-hidden="true"><use href="guide-icons.svg#chat"/></svg><strong>确认处理</strong></li>
+          <li><svg aria-hidden="true"><use href="guide-icons.svg#test"/></svg><strong>复查结果</strong></li>
+        </ol>
+        <figcaption>在项目「数据源」中打开「质量评估」查看报告。AI 可协助解读结果、核验候选键和关联，并提出处理方案。</figcaption>
+      </figure>
+      <h3>质量报告看哪六项</h3>
+      <dl class="dictionary panel">
+        <div><dt>完整性</dt><dd>主键、业务键和必填字段是否缺值。尚未发货的订单没有发货时间，可以是正常情况。</dd></div>
+        <div><dt>准确性</dt><dd>记录是否符合实际业务。比如用已确认的结算清单核对订单金额。缺少可信对照时，结论以已有依据为限。</dd></div>
+        <div><dt>一致性</dt><dd>同一业务事实在不同表或来源中是否对得上，例如订单状态和发货记录是否符合已确认的流程规则。</dd></div>
+        <div><dt>唯一性</dt><dd>是否有整行完全重复的记录。同一订单对应多条明细属于正常情况，先按每张表的记录粒度判断。</dd></div>
+        <div><dt>有效性</dt><dd>数据是否符合已确认的类型、格式、取值范围或枚举规则，例如状态值是否出现在有效码表中。</dd></div>
+        <div><dt>可识别性</dt><dd>已声明的主键或业务键能否在适用范围内唯一识别记录。可先确认候选键，再核验非空和唯一性。</dd></div>
+      </dl>
+      <p class="availability">样本可以帮助定位问题。要确认整表的键是否唯一、关联是否完整，需查看相应范围的核验结果。</p>
+    </section>
+  </main>
+</body>
+</html>

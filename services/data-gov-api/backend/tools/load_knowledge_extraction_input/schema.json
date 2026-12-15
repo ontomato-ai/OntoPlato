@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "datasource_id": {
+      "type": "integer",
+      "description": "可选。只读取当前项目中的指定数据源；任务已有来源范围时通常省略。"
+    },
+    "chunk_limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "default": 20,
+      "description": "本轮最多返回的文档分块数；超过上限时输出 evidence_coverage.truncated=true"
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,22 @@
+{
+  "tool_key": "validate_ontology_modeling_completion",
+  "name": "校验建模阶段完成度与来源关系",
+  "category": "ontology_modeling",
+  "tool_layer": "evidence",
+  "capability_domain": "ontology_validate",
+  "operation_type": "analysis",
+  "safety": "idempotent",
+  "risk_level": "low",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "ontology_modeling",
+    "mapping_rule_design",
+    "analytics_semantic_extraction"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": true,
+  "business_refresh_events": [],
+  "source_scope": "business"
+}

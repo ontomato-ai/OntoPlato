@@ -8,7 +8,15 @@ import type {
   ProductStorageUpsertRequest,
   StoredProductRecord,
 } from "@ontomato/contracts/java-product-storage";
-import { AGENT_DEFINITION, DELETE_SKILL, DOWNLOAD_SKILL_FILE, EXPORT_SKILL, IMPORT_SKILL, SKILL } from "@ontomato/contracts/panel-client-requests";
+import {
+  AGENT_DEFINITION,
+  DELETE_SKILL,
+  DOWNLOAD_PLATFORM_SKILLS,
+  DOWNLOAD_SKILL_FILE,
+  EXPORT_SKILL,
+  IMPORT_SKILL,
+  SKILL,
+} from "@ontomato/contracts/panel-client-requests";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import { HttpError } from "../../../utils/errors";
 import { BackendResponseError } from "../../../utils/backend-client";
@@ -66,6 +74,8 @@ const skillExportOperation = panelServerOperation(EXPORT_SKILL);
 if (skillExportOperation.effect !== "read") throw new Error("Expected skill export read");
 const skillDownloadFileOperation = panelServerOperation(DOWNLOAD_SKILL_FILE);
 if (skillDownloadFileOperation.effect !== "read") throw new Error("Expected skill file download read");
+const downloadPlatformBundleOperation = panelServerOperation(DOWNLOAD_PLATFORM_SKILLS);
+if (downloadPlatformBundleOperation.effect !== "read") throw new Error("Expected platform skill bundle download read");
 
 const domain = "skill-ops-domain";
 const actor = { owner: { domainId: domain, userId: "operator" }, credentials: { token: "op-token", locale: "en" } };
@@ -721,6 +731,202 @@ describe("skill panel server operations", () => {
         expect(skillExportOperation.resultSchema.parse(receipt)).toEqual(panelDownloadReceiptSchema.parse(receipt));
         const archive = new AdmZip(Buffer.from(result.bytes));
         expect(archive.getEntries().map((entry) => entry.entryName).sort()).toEqual(["SKILL.md", "ontoplato.json"]);
+      }
+    });
+
+    it("downloads the built-in platform skill bundle with single root application.yml, optional self-service API key, and excludes domain skills", async () => {
+      expect(downloadPlatformBundleOperation).toMatchObject({
+        handlerRef: DOWNLOAD_PLATFORM_SKILLS,
+        labelKey: "panels.skill.downloadPlatformBundle",
+        kind: "action",
+        effect: "read",
+        batch: false,
+        target: { source: "none" },
+        targetType: SKILL,
+      });
+      expect(downloadPlatformBundleOperation.managementPermissions).toBeUndefined();
+
+      // Dynamic input schema exposes includeApiKey only for interactive domain members, never API-key or domainless callers.
+      const interactiveCredentials = { ...actor.credentials, interactiveLogin: true };
+      const interactiveDesc = await describeServerOperation(
+        downloadPlatformBundleOperation,
+        "zh-CN",
+        "downloadBundle",
+        undefined,
+        undefined,
+        undefined,
+        { owner: actor.owner, credentials: interactiveCredentials, locale: "zh-CN" },
+      );
+      expect((interactiveDesc.inputSchema as { properties?: Record<string, unknown> }).properties).toEqual({
+        language: { type: "string", enum: ["zh", "en"], default: "zh" },
+        includeApiKey: { type: "boolean" },
+      });
+      // A token-backed session opened by an API key (interactiveLogin: false) must NOT see includeApiKey.
+      const keySessionTokenDesc = await describeServerOperation(
+        downloadPlatformBundleOperation,
+        "en",
+        "downloadBundle",
+        undefined,
+        undefined,
+        undefined,
+        { owner: actor.owner, credentials: { token: "api-key-session-token", interactiveLogin: false, locale: "en" }, locale: "en" },
+      );
+      expect((keySessionTokenDesc.inputSchema as { properties?: Record<string, unknown> }).properties).toEqual({
+        language: { type: "string", enum: ["zh", "en"], default: "en" },
+      });
+      const apiKeyCallerDesc = await describeServerOperation(
+        downloadPlatformBundleOperation,
+        "en",
+        "downloadBundle",
+        undefined,
+        undefined,
+        undefined,
+        { owner: actor.owner, credentials: { apiKey: "existing-key", locale: "en" }, locale: "en" },
+      );
+      expect((apiKeyCallerDesc.inputSchema as { properties?: Record<string, unknown> }).properties?.includeApiKey).toBeUndefined();
+      const domainlessDesc = await describeServerOperation(
+        downloadPlatformBundleOperation,
+        "en",
+        "downloadBundle",
+        undefined,
+        undefined,
+        undefined,
+        { owner: { domainId: "", userId: "superAdmin" }, credentials: interactiveCredentials, locale: "en" },
+      );
+      expect((domainlessDesc.inputSchema as { properties?: Record<string, unknown> }).properties?.includeApiKey).toBeUndefined();
+
+      installDomainSkill("custom-domain-only", "Private domain skill");
+      mocks.assertManagement.mockRejectedValue(new HttpError(403, "No skill management permission", "PERMISSION_DENIED"));
+
+      const bilingualRoot = await fs.mkdtemp(path.join(os.tmpdir(), "skill-panel-ops-bilingual-"));
+      try {
+        for (const [lang, title] of [["zh", "本体查询"], ["en", "OntoPlato Query"]] as const) {
+          const dir = path.join(bilingualRoot, lang, "ontoplato-query");
+          await fs.mkdir(path.join(dir, "scripts"), { recursive: true });
+          await fs.writeFile(path.join(dir, "SKILL.md"), `---\nname: ontoplato-query\ndescription: ${title}\n---\n# ${title}\n`);
+          await fs.writeFile(path.join(dir, "scripts/ontomato.mjs"), `// ${lang}\n`);
+          await fs.writeFile(path.join(dir, "application.yml"), "envUrl: http://host:3000\n");
+          // A non-ontoplato-* skill in the same directory must be excluded from the external Agent bundle.
+          const extraDir = path.join(bilingualRoot, lang, "third-party-helper");
+          await fs.mkdir(extraDir, { recursive: true });
+          await fs.writeFile(path.join(extraDir, "SKILL.md"), `---\nname: third-party-helper\ndescription: Extra\n---\n# Extra\n`);
+        }
+        overrideContentPaths({
+          runtimeRoot: root,
+          prompts: [],
+          knowledgeRoot: root,
+          runtimeResources: [],
+          skillsRoot: bilingualRoot,
+        });
+
+        const issuedRequests: Array<{ path: string; body: unknown; as?: string }> = [];
+        const zhHost: PanelOperationHost = {
+          ...host,
+          locale: "zh-CN",
+          location: {
+            protocol: "http",
+            headers: {
+              "x-forwarded-proto": "https",
+              "x-forwarded-host": "ontoplato.example.com",
+            },
+          },
+          initiator: { owner: actor.owner, credentials: { token: "member-token", interactiveLogin: true, locale: "zh-CN" } },
+          executor: { owner: actor.owner, credentials: { token: "member-token", interactiveLogin: true, locale: "zh-CN" } },
+          async request(reqPath, init, as) {
+            issuedRequests.push({ path: reqPath, body: JSON.parse(String(init.body)), as });
+            return Response.json({
+              success: true,
+              data: { id: "key-1", name: "External", apiKey: "sk-onto-issued-123", createdAt: 1700000000000 },
+            });
+          },
+        };
+
+        // Default language follows UI locale (`zh-CN` -> `zh`) and does NOT issue an API key by default.
+        const zhBundle = await downloadPlatformBundleOperation.execute(zhHost, { target: undefined, input: {} });
+        if (zhBundle.kind !== "file" || !(zhBundle.bytes instanceof Uint8Array)) throw new Error("Expected ZIP bytes");
+        expect(issuedRequests).toEqual([]);
+        expect(zhBundle.suggestedName).toBe("ontoplato-skills-zh.zip");
+        expect(zhBundle.mime).toBe("application/zip");
+        expect(downloadPlatformBundleOperation.resultSchema.parse({
+          kind: "file",
+          name: zhBundle.suggestedName,
+          mime: zhBundle.mime,
+        })).toEqual(panelDownloadReceiptSchema.parse({
+          kind: "file",
+          name: "ontoplato-skills-zh.zip",
+          mime: "application/zip",
+        }));
+        const zhZip = new AdmZip(Buffer.from(zhBundle.bytes));
+        const zhEntries = zhZip.getEntries().map((entry) => entry.entryName).sort();
+        expect(zhEntries).toEqual([
+          "application.yml",
+          "ontoplato-query/SKILL.md",
+          "ontoplato-query/scripts/ontomato.mjs",
+        ]);
+        expect(zhEntries.some((entry) => entry.includes("custom-domain-only"))).toBe(false);
+        expect(zhEntries.some((entry) => entry.includes("third-party-helper"))).toBe(false);
+        expect(zhZip.readAsText("ontoplato-query/SKILL.md")).toContain("# 本体查询");
+        const zhConfig = zhZip.readAsText("application.yml");
+        expect(zhConfig).toContain("envUrl: https://ontoplato.example.com");
+        expect(zhConfig).toContain("# apiKey:");
+        expect(zhConfig).toContain("实例升级后");
+        expect(zhConfig).toContain("吊销");
+
+        // Explicit language switch + includeApiKey: true mints an own API key named with date and embeds it in root application.yml.
+        const enBundle = await downloadPlatformBundleOperation.execute(zhHost, {
+          target: undefined,
+          input: { language: "en", includeApiKey: true },
+        });
+        if (enBundle.kind !== "file" || !(enBundle.bytes instanceof Uint8Array)) throw new Error("Expected ZIP bytes");
+        expect(issuedRequests).toEqual([{
+          path: "/api/data-query/user/apiKeys/create",
+          body: { name: expect.stringMatching(/^外部 Agent 技能包 \d{4}-\d{2}-\d{2}$/u) },
+          as: "initiator",
+        }]);
+        expect(enBundle.suggestedName).toBe("ontoplato-skills-en.zip");
+        const enZip = new AdmZip(Buffer.from(enBundle.bytes));
+        expect(enZip.readAsText("ontoplato-query/SKILL.md")).toContain("# OntoPlato Query");
+        const enConfig = enZip.readAsText("application.yml");
+        expect(enConfig).toContain("envUrl: https://ontoplato.example.com");
+        expect(enConfig).toContain("apiKey: sk-onto-issued-123");
+
+        // Missing instance URL fails BEFORE issuing an API key so no orphaned key is created.
+        issuedRequests.length = 0;
+        const noHostLocation: PanelOperationHost = { ...zhHost, location: { protocol: "http", headers: {} } };
+        await expect(
+          downloadPlatformBundleOperation.execute(noHostLocation, { target: undefined, input: { language: "en", includeApiKey: true } }),
+        ).rejects.toMatchObject({ status: 500, code: "INSTANCE_URL_UNAVAILABLE" });
+        expect(issuedRequests).toEqual([]);
+
+        // Token-backed non-interactive session cannot request includeApiKey: true.
+        const keySessionHost: PanelOperationHost = {
+          ...zhHost,
+          initiator: { owner: actor.owner, credentials: { token: "api-key-session-token", interactiveLogin: false, locale: "en" } },
+          executor: { owner: actor.owner, credentials: { token: "api-key-session-token", interactiveLogin: false, locale: "en" } },
+        };
+        await expect(
+          downloadPlatformBundleOperation.execute(keySessionHost, { target: undefined, input: { language: "en", includeApiKey: true } }),
+        ).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+        expect(issuedRequests).toEqual([]);
+
+        // Non-interactive API-key caller cannot request includeApiKey: true.
+        const apiKeyHost: PanelOperationHost = {
+          ...zhHost,
+          initiator: { owner: actor.owner, credentials: { apiKey: "existing-key", locale: "en" } },
+          executor: { owner: actor.owner, credentials: { apiKey: "existing-key", locale: "en" } },
+        };
+        await expect(
+          downloadPlatformBundleOperation.execute(apiKeyHost, { target: undefined, input: { language: "en", includeApiKey: true } }),
+        ).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+      } finally {
+        overrideContentPaths({
+          runtimeRoot: root,
+          prompts: [],
+          knowledgeRoot: root,
+          runtimeResources: [],
+          skillsRoot: publicSkillsRoot,
+        });
+        await fs.rm(bilingualRoot, { recursive: true, force: true });
       }
     });
   });

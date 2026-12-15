@@ -1,0 +1,28 @@
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+package: business-question
+provenance:
+  migration: 20260718-skill-prompt-assets.json
+  source: legacy_skill_prompt_registry
+prompts:
+- prompt_key: business_question.generate
+  domain: business_question
+  path: business_question_generate.md
+  renderer: sectioned-markdown/v1
+  content_digest: sha256:df2873f91803a3a6e428ca4fb0dc9458d2d55a6255ea6c4a13436b087baca989
+  variables:
+    required:
+    - complexity_levels
+    - context_summary
+    - limit
+    - target_scenarios
+    - user_instruction_line
+    optional: []
+  legacy_selection:
+    module: business_question
+    scene: generate
+    node_name: generate_business_questions
+  name: 业务问题生成
+  scene: generate
+  node_name: generate_business_questions

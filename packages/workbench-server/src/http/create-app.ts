@@ -22,7 +22,10 @@ import { workspaceRouter } from "../api/routes/workspaces";
 import { mountAppsSdkStatic } from "../api/routes/apps-sdk";
 import { browserEventsPath } from "@ontomato/contracts/browser-events";
 import { browserEventsRouter } from "../api/routes/browser-events";
-import assistantRouter, { assistantQualityRouter } from "../api/routes/assistant";
+import assistantRouter, { assistantInternalRouter, assistantQualityRouter } from "../api/routes/assistant";
+import { createDatagovSourcesRouter } from "../api/routes/datagov-sources";
+import { createDatagovSessionRouter } from "../api/routes/datagov-session";
+import { createDomainMembersRouter } from "../api/routes/domain-members";
 import { scheduleApplicationsRouter, scheduleExecutionStatus } from "../api/routes/schedule-applications";
 import { startAssistantReconciliation } from "../services/assistant/service";
 import { registerAssistantSkills } from "../services/assistant/skills";
@@ -94,6 +97,7 @@ import { requestLogger as accessLogger, errorHandler } from "../api/middleware";
 import { getDefaultLocale, tApp } from "../i18n/index";
 import { echartDir } from "../content/layout";
 import { mountWebDist } from "./web-dist";
+import { mountGovernanceUi } from "./apps-static";
 import { authenticate, resolveSkillResourceDomain } from "../identity";
 import { MODEL_RUNTIME_TOKEN_ENV, modelKeySealKey } from "@ontomato/contracts/model-key-seal";
 
@@ -197,6 +201,8 @@ export function createWorkbenchApp(): Express {
   );
 
   app.use("/api/health", createHealthRouter());
+  // Machine-to-machine: the governance backend signs the domain, the platform never sees a browser session here.
+  app.use("/api/domain-members", createDomainMembersRouter());
 
   app.get("/config.js", (_req: Request, res: Response) => {
     res.type("application/javascript");
@@ -246,6 +252,8 @@ export function createWorkbenchApp(): Express {
   app.use("/api/workspaces", workspaceRouter);
   app.use("/api/analysis-tasks", analysisTasksRouter);
   app.use(assistantExecutionMountPath, assistantExecutionRouter);
+  app.use("/api/datagov-sources", createDatagovSourcesRouter());
+  app.use("/api/datagov-session", createDatagovSessionRouter());
   app.use("/api/assistant", assistantRouter);
   app.use("/api/platform/applications", applicationsRouter);
   app.use("/api/platform/schedule-applications", scheduleApplicationsRouter);
@@ -279,6 +287,8 @@ export function createWorkbenchApp(): Express {
   app.use("/api/workbench-appearance", workbenchAppearanceRouter);
   app.use(errorHandler);
 
+  // The governance SPA is served from this image when the fused bundle is present.
+  mountGovernanceUi(app);
   if (!isDev) mountWebDist(app);
 
   return app;

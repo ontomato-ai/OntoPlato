@@ -182,7 +182,15 @@ async function admitBoundOperation(
     describe: (
       inputSchema?: PanelOwnerOperationDescriptor["inputSchema"],
       uploads?: PanelOwnerOperationDescriptor["uploads"],
-    ) => describeServerOperation(admitted.handler, actor.credentials.locale, placement.slot, admitted.descriptor, inputSchema, uploads),
+    ) => describeServerOperation(
+      admitted.handler,
+      actor.credentials.locale,
+      placement.slot,
+      admitted.descriptor,
+      inputSchema,
+      uploads,
+      { owner: actor.owner, credentials: actor.credentials, locale: actor.credentials.locale },
+    ),
   };
 }
 

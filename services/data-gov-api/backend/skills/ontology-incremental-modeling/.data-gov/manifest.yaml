@@ -1,0 +1,21 @@
+skill_key: ontology_incremental_modeling
+name: ontology-incremental-modeling
+display_name: 本体增量建模
+entry_actions:
+- incremental_modeling
+- batch_modeling
+- confirm_modeling
+module: ontology_modeling
+stage: modeling
+author: AI System
+dimension: system
+strategy: guided
+refresh_events:
+- ontology_model_updated
+- ontology_modeling_draft_updated
+quality_gates:
+- P01_business_entity_first
+- P03_no_bidirectional_relations
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin

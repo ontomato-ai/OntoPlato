@@ -1,0 +1,24 @@
+{
+  "tool_key": "adjust_modeling_scope",
+  "name": "调整本体建模范围",
+  "category": "ontology_modeling",
+  "tool_layer": "commit",
+  "capability_domain": "ontology_write",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "medium",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "ontology_modeling",
+    "data_quality_assessment"
+  ],
+  "contains_llm_call": false,
+  "governed_model_task": false,
+  "mutates_business_state": true,
+  "business_refresh_events": [
+    "ontology_modeling_scope_updated"
+  ],
+  "source_scope": "business"
+}

@@ -67,6 +67,7 @@ export interface PanelOperationHost {
   executor: PanelOperationActor;
   skillView?: AssistantSkillView;
   locale?: string;
+  location?: { protocol: string; headers: Record<string, unknown> };
   requestWorkbench(path: string, init: NonNullable<Parameters<typeof fetch>[1]>): Promise<Response>;
   request(path: string, init: NonNullable<Parameters<typeof fetch>[1]>, as?: "initiator"): Promise<Response>;
 }
@@ -132,7 +133,7 @@ interface OperationInputDescription {
   declared?: BoundOperation;
   managementPermissions?: readonly string[];
   secretFields?: readonly string[];
-  describeLocalInputSchema?(locale?: string): PanelOwnerOperationDescriptor["inputSchema"];
+  describeLocalInputSchema?(locale?: string, context?: PanelOperationFactsContext): PanelOwnerOperationDescriptor["inputSchema"];
   /** The input schema as owner facts give it; the platform reads them with the operation's availability. */
   inputForm?: PanelOperationInputForm;
 }
@@ -372,12 +373,13 @@ export async function describeServerOperation(handler: PanelServerOperation, loc
   target?: PanelOwnerOperationDescriptor["target"],
   inputSchema?: PanelOwnerOperationDescriptor["inputSchema"],
   uploads?: PanelOwnerOperationDescriptor["uploads"],
+  context?: PanelOperationFactsContext,
 ) {
   if (handler.inputForm && handler.inputForm.reads.length > 0 && inputSchema === undefined)
     throw new HttpError(422, `Operation '${handler.handlerRef}' needs owner input-schema facts`, "PANEL_OPERATION_READ_UNAVAILABLE");
   return describePanelOperationFromDeclaration(operationDeclaration(handler), {
     label: panelServerOperationLabel(handler, locale), slot, target,
-    inputSchema: inputSchema ?? handler.describeLocalInputSchema?.(locale),
+    inputSchema: inputSchema ?? handler.describeLocalInputSchema?.(locale, context),
     ...(uploads !== undefined && { uploads }),
     resultSchema: handler.declared?.resultSchema ?? runtimeJsonSchema(handler.resultSchema),
     ...(handler.effect === "read" && handler.describeResultSections && {

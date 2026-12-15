@@ -75,16 +75,22 @@ function jsonReply(res, status, value) {
   res.end(typeof value === "string" ? value : JSON.stringify(value));
 }
 
-test("parseApplicationYml and loadApplicationYml prefer cwd over skillDir and strip quotes", async () => {
+test("parseApplicationYml and loadApplicationYml prefer cwd > skillDir > skillsRoot and strip quotes", async () => {
   const parsed = parseApplicationYml("# comment\nenvUrl: \"http://example.com\"\nuser: 'alice'\n");
   assert.deepEqual(parsed, { envUrl: "http://example.com", user: "alice" });
   assert.throws(() => parseApplicationYml("invalid-line"), /key: value/);
 
   await withTempDir("skill-conn-yml-", async (dir) => {
     const cwdDir = path.join(dir, "cwd");
-    const skillDir = path.join(dir, "skill");
+    const skillsRoot = path.join(dir, "skills");
+    const skillDir = path.join(skillsRoot, "ontoplato-query");
     await mkdir(cwdDir, { recursive: true });
     await mkdir(skillDir, { recursive: true });
+    await writeFile(path.join(skillsRoot, "application.yml"), "envUrl: http://root.invalid\napiKey: root-key\n");
+    assert.deepEqual(loadApplicationYml({ cwd: cwdDir, skillDir }), {
+      envUrl: "http://root.invalid",
+      apiKey: "root-key",
+    });
     await writeFile(path.join(skillDir, "application.yml"), "envUrl: http://skill.invalid\ntk: skill-tk\n");
     assert.deepEqual(loadApplicationYml({ cwd: cwdDir, skillDir }), {
       envUrl: "http://skill.invalid",

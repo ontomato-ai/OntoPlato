@@ -1,0 +1,19 @@
+{
+  "tool_key": "run_distribution_analysis",
+  "name": "执行分布分析",
+  "category": "analysis",
+  "tool_layer": "evidence",
+  "capability_domain": "db_read",
+  "operation_type": "analysis",
+  "safety": "idempotent",
+  "risk_level": "low",
+  "requires_confirmation": false,
+  "enabled_for_harness": false,
+  "replaced_by": [
+    "profile_data_quality"
+  ],
+  "langchain_compatible": true,
+  "skill_keys": [],
+  "contains_llm_call": false,
+  "source_scope": "business"
+}

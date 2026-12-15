@@ -1,9 +1,13 @@
 import type { SystemMcpTool, SystemMcpService, SystemMcpToolsResponse } from "@ontomato/contracts/mcp";
 import type { McpToolDesc } from "@ontomato/contracts/mcp";
 import { environment } from "../../config/environment";
-import { config } from "../../config/application";
 import { getAnalysisAgentMcpUrlOverride } from "../../config/mcp";
 import { tForLocale } from "../../i18n";
+import {
+  resolveRequestMountBase,
+  resolveRequestPublicOrigin,
+  type HttpRequestLocation,
+} from "../../utils/request-location";
 
 export const ANALYSIS_MCP_SERVER_NAME = "data-agent-analysis-agents";
 export const OPS_MCP_SERVER_NAME = "data-agent-ops-agent";
@@ -11,7 +15,7 @@ export const OPS_MCP_SERVER_NAME = "data-agent-ops-agent";
 const ANALYSIS_AGENT_MCP_SUFFIX = "/mcp/analysis-agents";
 const OPS_AGENT_MCP_SUFFIX = "/mcp/ops-agent";
 
-export type McpRequestLocation = { protocol: string; headers: Record<string, unknown> };
+export type McpRequestLocation = HttpRequestLocation;
 
 function toolToClient(t: McpToolDesc): SystemMcpTool {
   return {
@@ -26,25 +30,9 @@ function getAnalysisAgentMcpUrl(req?: McpRequestLocation): string {
   const configured = getAnalysisAgentMcpUrlOverride();
   if (configured) return configured.replace(/\/$/, "");
   if (!req) return environment.publicBasePath() + ANALYSIS_AGENT_MCP_SUFFIX;
-  const proto = String(req.headers["x-forwarded-proto"] || req.protocol || "http")
-    .split(",")[0]
-    .trim();
-  const host = String(req.headers["x-forwarded-host"] || req.headers.host || "")
-    .split(",")[0]
-    .trim();
-  // A gateway serving this service under a path prefix forwards it as X-Forwarded-Prefix.
-  const forwardedPrefix = String(req.headers["x-forwarded-prefix"] || "")
-    .split(",")[0]
-    .trim()
-    .replace(/^\/+|\/+$/g, "");
-  const apiBase = config.apiBase || "/api";
-  const mountBase = forwardedPrefix
-    ? `/${forwardedPrefix}`
-    : apiBase.endsWith("/api")
-      ? apiBase.slice(0, -4)
-      : "";
-  const path = `${mountBase}${ANALYSIS_AGENT_MCP_SUFFIX}`.replace(/\/+/g, "/");
-  return host ? `${proto}://${host}${path}` : path;
+  const origin = resolveRequestPublicOrigin(req);
+  if (origin) return `${origin}${ANALYSIS_AGENT_MCP_SUFFIX}`;
+  return `${resolveRequestMountBase(req)}${ANALYSIS_AGENT_MCP_SUFFIX}`.replace(/\/+/g, "/");
 }
 
 function getOpsAgentMcpUrl(req?: McpRequestLocation): string {

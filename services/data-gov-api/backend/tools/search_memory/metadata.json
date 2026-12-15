@@ -1,0 +1,16 @@
+{
+  "tool_key": "search_memory",
+  "name": "搜索记忆",
+  "category": "retrieval",
+  "tool_layer": "evidence",
+  "capability_domain": "search",
+  "operation_type": "read",
+  "safety": "idempotent",
+  "risk_level": "low",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [],
+  "contains_llm_call": false,
+  "source_scope": "platform"
+}

@@ -1,0 +1,63 @@
+# Fast repeat-build path. The release script selects this file only after the
+# existing image and current requirements.txt hashes match.
+ARG BASE_IMAGE=python:3.11-slim
+FROM ${BASE_IMAGE}
+
+ARG APT_MIRROR=
+ARG PIP_INDEX_URL=
+
+USER root
+WORKDIR /app
+
+# RapidOCR 的 cv2 需要这些系统库；快速重建路径曾漏装，导致 OCR 静默回退文本层。
+# 用 dpkg 判断避免每次重建都跑 apt（已装则跳过，保留构建缓存）。
+RUN if ! dpkg -s libxcb1 libgl1 libglib2.0-0 >/dev/null 2>&1; then \
+      if [ -n "$APT_MIRROR" ]; then \
+        sed -i "s#http://deb.debian.org/debian#$APT_MIRROR#g; s#http://deb.debian.org/debian-security#$APT_MIRROR-security#g" /etc/apt/sources.list.d/debian.sources; \
+      fi \
+      && apt-get update \
+      && apt-get install -y --no-install-recommends libxcb1 libgl1 libglib2.0-0 \
+      && rm -rf /var/lib/apt/lists/*; \
+    fi
+
+COPY backend/requirements.txt /tmp/current-requirements.txt
+RUN sed -E 's/[[:space:]]+#.*$//;/^[[:space:]]*#/d;/^[[:space:]]*$/d' \
+      /tmp/current-requirements.txt > /tmp/current-requirements-normalized \
+    && sed -E 's/[[:space:]]+#.*$//;/^[[:space:]]*#/d;/^[[:space:]]*$/d' \
+      /app/requirements.txt > /tmp/baseline-requirements-normalized \
+    && cmp -s /tmp/current-requirements-normalized /tmp/baseline-requirements-normalized \
+    && python -m pip check \
+    && python -c 'import pymssql' \
+    && command -v curl >/dev/null \
+    && rm -rf /app/* /app/.[!.]* /app/..?* /IndustryTemplate \
+    && rm -f /tmp/current-requirements-normalized /tmp/baseline-requirements-normalized
+
+COPY backend /app
+COPY IndustryTemplate /IndustryTemplate
+
+RUN if [ ! -x /opt/rapidocr-venv/bin/python ]; then \
+      python -m venv /opt/rapidocr-venv \
+      && /opt/rapidocr-venv/bin/pip install --no-cache-dir \
+          $(if [ -n "$PIP_INDEX_URL" ]; then echo "-i $PIP_INDEX_URL"; fi) \
+          pypdfium2 rapidocr_onnxruntime opencv-python-headless; \
+    fi \
+    && mkdir -p /opt/rapidocr-venv \
+    && cp /app/services/ai_runtime/rapidocr_pdf_script.py /opt/rapidocr-venv/pdf_ocr.py \
+    && /opt/rapidocr-venv/bin/python -c 'import pypdfium2, rapidocr_onnxruntime, cv2' \
+    && echo "[build] OCR venv 依赖自检通过" \
+    && rm -rf /usr/local/lib/python3.11/site-packages/venv \
+    && rm -f /tmp/current-requirements.txt \
+    && mkdir -p logs uploads storage \
+    && chown -R appuser:appuser logs uploads storage
+
+LABEL org.datagov.backend.dependency-baseline=verified
+
+# 缓存构建与完整构建使用相同的达梦加密库搜索路径。
+ENV LD_LIBRARY_PATH=/usr/local/lib/python3.11/site-packages/dmpython.libs:/usr/local/lib/python3.11/site-packages/dmssl
+USER appuser
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=10s --retries=3 \
+    CMD curl -f "http://localhost:${APP_HEALTH_PORT:-8080}/health" || exit 1
+
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port 8080 --workers ${BACKEND_WORKERS:-4}"]

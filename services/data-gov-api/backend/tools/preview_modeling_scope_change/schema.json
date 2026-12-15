@@ -1,0 +1,140 @@
+{
+  "type": "object",
+  "required": [
+    "changes",
+    "expected_revision"
+  ],
+  "properties": {
+    "expected_revision": {
+      "type": "integer",
+      "description": "乐观锁版本号，preview/apply/resolve_conflicts/resolve_stale 必填（来自最近一次 read）。"
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/change"
+      },
+      "minItems": 1,
+      "maxItems": 2000,
+      "description": "范围变更列表，preview/apply 必填。"
+    }
+  },
+  "$defs": {
+    "change": {
+      "type": "object",
+      "required": [
+        "target_type",
+        "datasource_id",
+        "direct_state"
+      ],
+      "properties": {
+        "target_type": {
+          "type": "string",
+          "enum": [
+            "datasource",
+            "table",
+            "field"
+          ],
+          "description": "datasource=数据源；table=表；field=字段"
+        },
+        "datasource_id": {
+          "type": "integer"
+        },
+        "table_schema_id": {
+          "type": "integer"
+        },
+        "table_name": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "field_key": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "field_name": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "direct_state": {
+          "type": "string",
+          "enum": [
+            "include",
+            "exclude",
+            "inherit"
+          ],
+          "description": "include=包含；exclude=排除；inherit=继承"
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      },
+      "additionalProperties": false
+    },
+    "rowScope": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "false 或条件为空 = 清除该数据源的行范围。"
+        },
+        "match_mode": {
+          "type": "string",
+          "enum": [
+            "any",
+            "all"
+          ],
+          "description": "any=满足任一条件即排除（默认，符合「这些行都不要」的直觉）；all=满足全部条件才排除。"
+        },
+        "exclusions": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/$defs/rowCondition"
+          },
+          "description": "排除条件列表（命中即排除），列必须是该数据源真实物理列。"
+        }
+      },
+      "additionalProperties": false
+    },
+    "rowCondition": {
+      "type": "object",
+      "required": [
+        "column",
+        "op"
+      ],
+      "properties": {
+        "column": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "物理列名（如 is_deleted / deleted / deleted_at / status）。"
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "eq",
+            "ne",
+            "in",
+            "not_in",
+            "contains",
+            "starts_with",
+            "gt",
+            "gte",
+            "lt",
+            "lte",
+            "between",
+            "is_null",
+            "not_null"
+          ],
+          "description": "比较方式；is_null/not_null 不需要 value。"
+        },
+        "value": {
+          "description": "比较值；in/not_in 传数组，between 传两项数组。"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "title": "preview_modeling_scope_change"
+}

@@ -1,0 +1,2207 @@
+{
+  "direct_prompt_assets": [
+    {
+      "consumers": [
+        {
+          "line": 121,
+          "match_types": [
+            "loader_function"
+          ],
+          "path": "backend/services/npc/npc_suggestion_service.py"
+        },
+        {
+          "line": 307,
+          "match_types": [
+            "loader_function"
+          ],
+          "path": "backend/services/npc/npc_suggestion_service.py"
+        },
+        {
+          "line": 308,
+          "match_types": [
+            "legacy_container"
+          ],
+          "path": "backend/services/npc/npc_suggestion_service.py"
+        },
+        {
+          "line": 314,
+          "match_types": [
+            "legacy_container"
+          ],
+          "path": "backend/services/npc/npc_suggestion_service.py"
+        }
+      ],
+      "optional_variables": [],
+      "prompt_key": "platform_navigation.welcome_suggestions",
+      "renderer": "plain-system/v1",
+      "required_variables": [],
+      "source_canonical_digest": "sha256:aa5068780ee4bcfff15ab9f02ea21fd5295f84fcbc5c21222ca84af862a9bb0f",
+      "source_path": "backend/skills/platform_welcome_npc/SKILL.md",
+      "source_sha256": "sha256:aa5068780ee4bcfff15ab9f02ea21fd5295f84fcbc5c21222ca84af862a9bb0f",
+      "target_canonical_digest": "sha256:aa5068780ee4bcfff15ab9f02ea21fd5295f84fcbc5c21222ca84af862a9bb0f",
+      "target_path": "backend/prompt_assets/platform_navigation/welcome_suggestions.md",
+      "target_sha256": "sha256:aa5068780ee4bcfff15ab9f02ea21fd5295f84fcbc5c21222ca84af862a9bb0f"
+    },
+    {
+      "consumers": [
+        {
+          "line": 2616,
+          "match_types": [
+            "prompt_key"
+          ],
+          "path": "backend/services/data_access_schema_refresh.py"
+        }
+      ],
+      "optional_variables": [],
+      "prompt_key": "data_access.field_semantic_enrichment",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "fields_json"
+      ],
+      "source_canonical_digest": "sha256:3beb264ab0ad71f9386a6a2bcf8cf9b0c882a7acdff921c06f3e19dbf80682c5",
+      "source_path": "backend/prompt_assets/data-access/field_semantic_enrichment.md",
+      "source_sha256": "sha256:3beb264ab0ad71f9386a6a2bcf8cf9b0c882a7acdff921c06f3e19dbf80682c5",
+      "target_canonical_digest": "sha256:3beb264ab0ad71f9386a6a2bcf8cf9b0c882a7acdff921c06f3e19dbf80682c5",
+      "target_path": "backend/prompt_assets/data-access/field_semantic_enrichment.md",
+      "target_sha256": "sha256:3beb264ab0ad71f9386a6a2bcf8cf9b0c882a7acdff921c06f3e19dbf80682c5"
+    },
+    {
+      "consumers": [
+        {
+          "line": 2679,
+          "match_types": [
+            "prompt_key"
+          ],
+          "path": "backend/services/data_access_schema_refresh.py"
+        }
+      ],
+      "optional_variables": [],
+      "prompt_key": "data_access.phrase_translation",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "phrases_json"
+      ],
+      "source_canonical_digest": "sha256:75c0d93c91588a82cc361b0d0eb527d637a4da15f6d833e82d32899601751c3a",
+      "source_path": "backend/prompt_assets/data-access/phrase_translation.md",
+      "source_sha256": "sha256:75c0d93c91588a82cc361b0d0eb527d637a4da15f6d833e82d32899601751c3a",
+      "target_canonical_digest": "sha256:75c0d93c91588a82cc361b0d0eb527d637a4da15f6d833e82d32899601751c3a",
+      "target_path": "backend/prompt_assets/data-access/phrase_translation.md",
+      "target_sha256": "sha256:75c0d93c91588a82cc361b0d0eb527d637a4da15f6d833e82d32899601751c3a"
+    }
+  ],
+  "migration": "20260718-skill-prompt-assets.json",
+  "prompt_count": 61,
+  "prompts": [
+    {
+      "consumers": [
+        {
+          "line": 55,
+          "match_types": [
+            "asset_filename"
+          ],
+          "path": "backend/services/ai_runtime/prompt_composer.py"
+        }
+      ],
+      "frontmatter_selection": {
+        "module": "ai_workbench_runtime",
+        "node_name": "context_envelope",
+        "scene": "runtime_context"
+      },
+      "legacy_selection": {
+        "module": "ai_workbench_runtime",
+        "node_name": "context_envelope",
+        "scene": "runtime_context"
+      },
+      "legacy_source_path": "ai_workbench_runtime/prompts/context_envelope.md",
+      "optional_variables": [],
+      "package": "ai-workbench-runtime",
+      "prompt_key": "ai_workbench_runtime.context_envelope",
+      "prompt_ref": "prompts/context_envelope.md",
+      "renderer": "plain-system/v1",
+      "required_variables": [
+        "context_json"
+      ],
+      "source_canonical_digest": "sha256:261a6ce292c7770e6336f15451f564f78ee1a37e21f0ef9263f4f9fa0e4921f1",
+      "source_path": "backend/skills/ai_workbench_runtime/prompts/context_envelope.md",
+      "source_sha256": "sha256:261a6ce292c7770e6336f15451f564f78ee1a37e21f0ef9263f4f9fa0e4921f1",
+      "source_skill_key": "ai_workbench_runtime",
+      "target_canonical_digest": "sha256:261a6ce292c7770e6336f15451f564f78ee1a37e21f0ef9263f4f9fa0e4921f1",
+      "target_path": "backend/prompt_assets/ai-workbench-runtime/context_envelope.md",
+      "target_sha256": "sha256:261a6ce292c7770e6336f15451f564f78ee1a37e21f0ef9263f4f9fa0e4921f1"
+    },
+    {
+      "consumers": [
+        {
+          "line": 51,
+          "match_types": [
+            "asset_filename"
+          ],
+          "path": "backend/services/ai_runtime/prompt_composer.py"
+        }
+      ],
+      "frontmatter_selection": {
+        "module": "ai_workbench_runtime",
+        "node_name": "profile_constraints",
+        "scene": "runtime_profile"
+      },
+      "legacy_selection": {
+        "module": "ai_workbench_runtime",
+        "node_name": "profile_constraints",
+        "scene": "runtime_profile"
+      },
+      "legacy_source_path": "ai_workbench_runtime/prompts/runtime_profile_constraints.md",
+      "optional_variables": [],
+      "package": "ai-workbench-runtime",
+      "prompt_key": "ai_workbench_runtime.profile_constraints",
+      "prompt_ref": "prompts/runtime_profile_constraints.md",
+      "renderer": "plain-system/v1",
+      "required_variables": [],
+      "source_canonical_digest": "sha256:ced984bf35f196c37b4f6c30044165e93f60ea28148c1313621c9f7cadcc687a",
+      "source_path": "backend/skills/ai_workbench_runtime/prompts/runtime_profile_constraints.md",
+      "source_sha256": "sha256:ced984bf35f196c37b4f6c30044165e93f60ea28148c1313621c9f7cadcc687a",
+      "source_skill_key": "ai_workbench_runtime",
+      "target_canonical_digest": "sha256:ced984bf35f196c37b4f6c30044165e93f60ea28148c1313621c9f7cadcc687a",
+      "target_path": "backend/prompt_assets/ai-workbench-runtime/runtime_profile_constraints.md",
+      "target_sha256": "sha256:ced984bf35f196c37b4f6c30044165e93f60ea28148c1313621c9f7cadcc687a"
+    },
+    {
+      "consumers": [
+        {
+          "line": 1343,
+          "match_types": [
+            "asset_filename"
+          ],
+          "path": "backend/services/ai_runtime/deepagents_kernel.py"
+        }
+      ],
+      "frontmatter_selection": {
+        "module": "ai_workbench_runtime",
+        "node_name": "rubric_reviewer",
+        "scene": "runtime_rubric"
+      },
+      "legacy_selection": {
+        "module": "ai_workbench_runtime",
+        "node_name": "rubric_reviewer",
+        "scene": "runtime_rubric"
+      },
+      "legacy_source_path": "ai_workbench_runtime/prompts/rubric_reviewer.md",
+      "optional_variables": [],
+      "package": "ai-workbench-runtime",
+      "prompt_key": "ai_workbench_runtime.rubric_reviewer",
+      "prompt_ref": "prompts/rubric_reviewer.md",
+      "renderer": "plain-system/v1",
+      "required_variables": [],
+      "source_canonical_digest": "sha256:a1a8e286f87ed68b22eb13cc0208f97e60f4eb8564c6dabc06ed33cdb8d6b36f",
+      "source_path": "backend/skills/ai_workbench_runtime/prompts/rubric_reviewer.md",
+      "source_sha256": "sha256:a1a8e286f87ed68b22eb13cc0208f97e60f4eb8564c6dabc06ed33cdb8d6b36f",
+      "source_skill_key": "ai_workbench_runtime",
+      "target_canonical_digest": "sha256:a1a8e286f87ed68b22eb13cc0208f97e60f4eb8564c6dabc06ed33cdb8d6b36f",
+      "target_path": "backend/prompt_assets/ai-workbench-runtime/rubric_reviewer.md",
+      "target_sha256": "sha256:a1a8e286f87ed68b22eb13cc0208f97e60f4eb8564c6dabc06ed33cdb8d6b36f"
+    },
+    {
+      "consumers": [
+        {
+          "line": 60,
+          "match_types": [
+            "asset_filename"
+          ],
+          "path": "backend/services/ai_runtime/prompt_composer.py"
+        }
+      ],
+      "frontmatter_selection": {
+        "module": "ai_workbench_runtime",
+        "node_name": "skill_reranker",
+        "scene": "skill_rerank"
+      },
+      "legacy_selection": {
+        "module": "ai_workbench_runtime",
+        "node_name": "skill_reranker",
+        "scene": "skill_rerank"
+      },
+      "legacy_source_path": "ai_workbench_runtime/prompts/skill_reranker.md",
+      "optional_variables": [],
+      "package": "ai-workbench-runtime",
+      "prompt_key": "ai_workbench_runtime.skill_reranker",
+      "prompt_ref": "prompts/skill_reranker.md",
+      "renderer": "plain-system/v1",
+      "required_variables": [],
+      "source_canonical_digest": "sha256:41459fdf0e8c8296f2035d82ca1374895192dcdb927ca45e86852489a332e9c8",
+      "source_path": "backend/skills/ai_workbench_runtime/prompts/skill_reranker.md",
+      "source_sha256": "sha256:41459fdf0e8c8296f2035d82ca1374895192dcdb927ca45e86852489a332e9c8",
+      "source_skill_key": "ai_workbench_runtime",
+      "target_canonical_digest": "sha256:41459fdf0e8c8296f2035d82ca1374895192dcdb927ca45e86852489a332e9c8",
+      "target_path": "backend/prompt_assets/ai-workbench-runtime/skill_reranker.md",
+      "target_sha256": "sha256:41459fdf0e8c8296f2035d82ca1374895192dcdb927ca45e86852489a332e9c8"
+    },
+    {
+      "consumers": [
+        {
+          "line": 20,
+          "match_types": [
+            "asset_filename"
+          ],
+          "path": "backend/services/ai_runtime/prompt_composer.py"
+        }
+      ],
+      "frontmatter_selection": {
+        "module": "ai_workbench_runtime",
+        "node_name": "artifact_policy",
+        "scene": "runtime_system"
+      },
+      "legacy_selection": {
+        "module": "ai_workbench_runtime",
+        "node_name": "artifact_policy",
+        "scene": "runtime_system"
+      },
+      "legacy_source_path": "ai_workbench_runtime/prompts/system_parts/artifact_policy.md",
+      "optional_variables": [],
+      "package": "ai-workbench-runtime",
+      "prompt_key": "ai_workbench_runtime.system.artifact_policy",
+      "prompt_ref": "prompts/system_parts/artifact_policy.md",
+      "renderer": "plain-system/v1",
+      "required_variables": [],
+      "source_canonical_digest": "sha256:4906665594e3ff134045ddbf82312c25a1045cb95c04090cd311ff7d2a70dc34",
+      "source_path": "backend/skills/ai_workbench_runtime/prompts/system_parts/artifact_policy.md",
+      "source_sha256": "sha256:4906665594e3ff134045ddbf82312c25a1045cb95c04090cd311ff7d2a70dc34",
+      "source_skill_key": "ai_workbench_runtime",
+      "target_canonical_digest": "sha256:4906665594e3ff134045ddbf82312c25a1045cb95c04090cd311ff7d2a70dc34",
+      "target_path": "backend/prompt_assets/ai-workbench-runtime/system_parts/artifact_policy.md",
+      "target_sha256": "sha256:4906665594e3ff134045ddbf82312c25a1045cb95c04090cd311ff7d2a70dc34"
+    },
+    {
+      "consumers": [
+        {
+          "line": 21,
+          "match_types": [
+            "asset_filename"
+          ],
+          "path": "backend/services/ai_runtime/prompt_composer.py"
+        }
+      ],
+      "frontmatter_selection": {
+        "module": "ai_workbench_runtime",
+        "node_name": "communication",
+        "scene": "runtime_system"
+      },
+      "legacy_selection": {
+        "module": "ai_workbench_runtime",
+        "node_name": "communication",
+        "scene": "runtime_system"
+      },
+      "legacy_source_path": "ai_workbench_runtime/prompts/system_parts/communication.md",
+      "optional_variables": [],
+      "package": "ai-workbench-runtime",
+      "prompt_key": "ai_workbench_runtime.system.communication",
+      "prompt_ref": "prompts/system_parts/communication.md",
+      "renderer": "plain-system/v1",
+      "required_variables": [],
+      "source_canonical_digest": "sha256:7210a3a334cbc2113384c14e645300d5fef9bd00ec1e2693d4e6c1d05bc0b508",
+      "source_path": "backend/skills/ai_workbench_runtime/prompts/system_parts/communication.md",
+      "source_sha256": "sha256:7210a3a334cbc2113384c14e645300d5fef9bd00ec1e2693d4e6c1d05bc0b508",
+      "source_skill_key": "ai_workbench_runtime",
+      "target_canonical_digest": "sha256:7210a3a334cbc2113384c14e645300d5fef9bd00ec1e2693d4e6c1d05bc0b508",
+      "target_path": "backend/prompt_assets/ai-workbench-runtime/system_parts/communication.md",
+      "target_sha256": "sha256:7210a3a334cbc2113384c14e645300d5fef9bd00ec1e2693d4e6c1d05bc0b508"
+    },
+    {
+      "consumers": [
+        {
+          "line": 16,
+          "match_types": [
+            "asset_filename"
+          ],
+          "path": "backend/services/ai_runtime/prompt_composer.py"
+        }
+      ],
+      "frontmatter_selection": {
+        "module": "ai_workbench_runtime",
+        "node_name": "core",
+        "scene": "runtime_system"
+      },
+      "legacy_selection": {
+        "module": "ai_workbench_runtime",
+        "node_name": "core",
+        "scene": "runtime_system"
+      },
+      "legacy_source_path": "ai_workbench_runtime/prompts/system_parts/core.md",
+      "optional_variables": [],
+      "package": "ai-workbench-runtime",
+      "prompt_key": "ai_workbench_runtime.system.core",
+      "prompt_ref": "prompts/system_parts/core.md",
+      "renderer": "plain-system/v1",
+      "required_variables": [],
+      "source_canonical_digest": "sha256:c2c1d9bc49e6943be5dee0a8711a298c39b338779580aa8acd4f53df85bb01f1",
+      "source_path": "backend/skills/ai_workbench_runtime/prompts/system_parts/core.md",
+      "source_sha256": "sha256:c2c1d9bc49e6943be5dee0a8711a298c39b338779580aa8acd4f53df85bb01f1",
+      "source_skill_key": "ai_workbench_runtime",
+      "target_canonical_digest": "sha256:c2c1d9bc49e6943be5dee0a8711a298c39b338779580aa8acd4f53df85bb01f1",
+      "target_path": "backend/prompt_assets/ai-workbench-runtime/system_parts/core.md",
+      "target_sha256": "sha256:c2c1d9bc49e6943be5dee0a8711a298c39b338779580aa8acd4f53df85bb01f1"
+    },
+    {
+      "consumers": [
+        {
+          "line": 17,
+          "match_types": [
+            "asset_filename"
+          ],
+          "path": "backend/services/ai_runtime/prompt_composer.py"
+        }
+      ],
+      "frontmatter_selection": {
+        "module": "ai_workbench_runtime",
+        "node_name": "file_workspace",
+        "scene": "runtime_system"
+      },
+      "legacy_selection": {
+        "module": "ai_workbench_runtime",
+        "node_name": "file_workspace",
+        "scene": "runtime_system"
+      },
+      "legacy_source_path": "ai_workbench_runtime/prompts/system_parts/file_workspace.md",
+      "optional_variables": [],
+      "package": "ai-workbench-runtime",
+      "prompt_key": "ai_workbench_runtime.system.file_workspace",
+      "prompt_ref": "prompts/system_parts/file_workspace.md",
+      "renderer": "plain-system/v1",
+      "required_variables": [],
+      "source_canonical_digest": "sha256:09093200bc5604ac18d792a135114867a885ab9d5f1a7a244cb97cd5c821a632",
+      "source_path": "backend/skills/ai_workbench_runtime/prompts/system_parts/file_workspace.md",
+      "source_sha256": "sha256:09093200bc5604ac18d792a135114867a885ab9d5f1a7a244cb97cd5c821a632",
+      "source_skill_key": "ai_workbench_runtime",
+      "target_canonical_digest": "sha256:09093200bc5604ac18d792a135114867a885ab9d5f1a7a244cb97cd5c821a632",
+      "target_path": "backend/prompt_assets/ai-workbench-runtime/system_parts/file_workspace.md",
+      "target_sha256": "sha256:09093200bc5604ac18d792a135114867a885ab9d5f1a7a244cb97cd5c821a632"
+    },
+    {
+      "consumers": [
+        {
+          "line": 19,
+          "match_types": [
+            "asset_filename"
+          ],
+          "path": "backend/services/ai_runtime/prompt_composer.py"
+        }
+      ],
+      "frontmatter_selection": {
+        "module": "ai_workbench_runtime",
+        "node_name": "memory",
+        "scene": "runtime_system"
+      },
+      "legacy_selection": {
+        "module": "ai_workbench_runtime",
+        "node_name": "memory",
+        "scene": "runtime_system"
+      },
+      "legacy_source_path": "ai_workbench_runtime/prompts/system_parts/memory.md",
+      "optional_variables": [],
+      "package": "ai-workbench-runtime",
+      "prompt_key": "ai_workbench_runtime.system.memory",
+      "prompt_ref": "prompts/system_parts/memory.md",
+      "renderer": "plain-system/v1",
+      "required_variables": [],
+      "source_canonical_digest": "sha256:b7f0c43203e74d8be658ca61324457fbab71840396293f8ad62e6f1ccde47dcb",
+      "source_path": "backend/skills/ai_workbench_runtime/prompts/system_parts/memory.md",
+      "source_sha256": "sha256:b7f0c43203e74d8be658ca61324457fbab71840396293f8ad62e6f1ccde47dcb",
+      "source_skill_key": "ai_workbench_runtime",
+      "target_canonical_digest": "sha256:b7f0c43203e74d8be658ca61324457fbab71840396293f8ad62e6f1ccde47dcb",
+      "target_path": "backend/prompt_assets/ai-workbench-runtime/system_parts/memory.md",
+      "target_sha256": "sha256:b7f0c43203e74d8be658ca61324457fbab71840396293f8ad62e6f1ccde47dcb"
+    },
+    {
+      "consumers": [
+        {
+          "line": 18,
+          "match_types": [
+            "asset_filename"
+          ],
+          "path": "backend/services/ai_runtime/prompt_composer.py"
+        }
+      ],
+      "frontmatter_selection": {
+        "module": "ai_workbench_runtime",
+        "node_name": "skill_protocol",
+        "scene": "runtime_system"
+      },
+      "legacy_selection": {
+        "module": "ai_workbench_runtime",
+        "node_name": "skill_protocol",
+        "scene": "runtime_system"
+      },
+      "legacy_source_path": "ai_workbench_runtime/prompts/system_parts/skill_protocol.md",
+      "optional_variables": [],
+      "package": "ai-workbench-runtime",
+      "prompt_key": "ai_workbench_runtime.system.skill_protocol",
+      "prompt_ref": "prompts/system_parts/skill_protocol.md",
+      "renderer": "plain-system/v1",
+      "required_variables": [],
+      "source_canonical_digest": "sha256:15a6bb2df1fc5acb1f679988ee6cb1dd1a4ef0a08069e810e1755cd430a5f14f",
+      "source_path": "backend/skills/ai_workbench_runtime/prompts/system_parts/skill_protocol.md",
+      "source_sha256": "sha256:15a6bb2df1fc5acb1f679988ee6cb1dd1a4ef0a08069e810e1755cd430a5f14f",
+      "source_skill_key": "ai_workbench_runtime",
+      "target_canonical_digest": "sha256:15a6bb2df1fc5acb1f679988ee6cb1dd1a4ef0a08069e810e1755cd430a5f14f",
+      "target_path": "backend/prompt_assets/ai-workbench-runtime/system_parts/skill_protocol.md",
+      "target_sha256": "sha256:15a6bb2df1fc5acb1f679988ee6cb1dd1a4ef0a08069e810e1755cd430a5f14f"
+    },
+    {
+      "consumers": [
+        {
+          "line": 179,
+          "match_types": [
+            "asset_filename"
+          ],
+          "path": "backend/services/industry_knowledge_generation.py"
+        }
+      ],
+      "frontmatter_selection": {
+        "module": "asset_center",
+        "node_name": "generate_pack",
+        "scene": "skill_prompt"
+      },
+      "legacy_selection": {
+        "module": "asset_center",
+        "node_name": "generate_pack",
+        "scene": "skill_prompt"
+      },
+      "legacy_source_path": "industry_knowledge_generation/prompts/generate_pack.md",
+      "optional_variables": [],
+      "package": "asset-center",
+      "prompt_key": "asset_center.generate_pack",
+      "prompt_ref": "prompts/generate_pack.md",
+      "renderer": "plain-system/v1",
+      "required_variables": [],
+      "source_canonical_digest": "sha256:a99e87f31ff17fae7e2436b74eccf0328bdece88fb6df4cc63027d810f087755",
+      "source_path": "backend/skills/industry_knowledge_generation/prompts/generate_pack.md",
+      "source_sha256": "sha256:46760da2fe521c8aa4cf44671904a5cc62aa3cd54e31e2ef886e9a7734665cf0",
+      "source_skill_key": "industry_knowledge_generation",
+      "target_canonical_digest": "sha256:a99e87f31ff17fae7e2436b74eccf0328bdece88fb6df4cc63027d810f087755",
+      "target_path": "backend/prompt_assets/asset-center/generate_pack.md",
+      "target_sha256": "sha256:46760da2fe521c8aa4cf44671904a5cc62aa3cd54e31e2ef886e9a7734665cf0"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "data_access",
+        "node_name": "parse_document_text",
+        "scene": "document_parse_summary"
+      },
+      "legacy_selection": {
+        "module": "ai_workbench_runtime",
+        "node_name": "parse_document_text",
+        "scene": "document_parse_summary"
+      },
+      "legacy_source_path": "ai_workbench_runtime/prompts/attachment_document_parse_summary.md",
+      "optional_variables": [],
+      "package": "ai-workbench-runtime",
+      "prompt_key": "attachment.document_parse_summary",
+      "prompt_ref": "prompts/attachment_document_parse_summary.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "parse_result"
+      ],
+      "source_canonical_digest": "sha256:852e2aeb3f057e57f4809845523fc7e18e244966fa291fcd6a9b45bb64d4472a",
+      "source_path": "backend/skills/ai_workbench_runtime/prompts/attachment_document_parse_summary.md",
+      "source_sha256": "sha256:20c875aafe2bfbdb33715b426b4beb253402d758326731c192df24131f4fddeb",
+      "source_skill_key": "ai_workbench_runtime",
+      "target_canonical_digest": "sha256:852e2aeb3f057e57f4809845523fc7e18e244966fa291fcd6a9b45bb64d4472a",
+      "target_path": "backend/prompt_assets/ai-workbench-runtime/attachment_document_parse_summary.md",
+      "target_sha256": "sha256:20c875aafe2bfbdb33715b426b4beb253402d758326731c192df24131f4fddeb"
+    },
+    {
+      "consumers": [
+        {
+          "line": 345,
+          "match_types": [
+            "prompt_key"
+          ],
+          "path": "backend/services/business_question_service.py"
+        }
+      ],
+      "frontmatter_selection": {
+        "module": "business_question",
+        "node_name": "generate_business_questions",
+        "scene": "generate"
+      },
+      "legacy_selection": {
+        "module": "business_question",
+        "node_name": "generate_business_questions",
+        "scene": "generate"
+      },
+      "legacy_source_path": "business_question_generation/prompts/business_question_generate.md",
+      "optional_variables": [],
+      "package": "business-question",
+      "prompt_key": "business_question.generate",
+      "prompt_ref": "prompts/business_question_generate.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "complexity_levels",
+        "context_summary",
+        "limit",
+        "target_scenarios",
+        "user_instruction_line"
+      ],
+      "source_canonical_digest": "sha256:67f70b7c80f733692a25ee3fd6f33667eddb9fbf224725680ac47f0cfdcb75fc",
+      "source_path": "backend/skills/business_question_generation/prompts/business_question_generate.md",
+      "source_sha256": "sha256:67f70b7c80f733692a25ee3fd6f33667eddb9fbf224725680ac47f0cfdcb75fc",
+      "source_skill_key": "business_question_generation",
+      "target_canonical_digest": "sha256:67f70b7c80f733692a25ee3fd6f33667eddb9fbf224725680ac47f0cfdcb75fc",
+      "target_path": "backend/prompt_assets/business-question/business_question_generate.md",
+      "target_sha256": "sha256:67f70b7c80f733692a25ee3fd6f33667eddb9fbf224725680ac47f0cfdcb75fc"
+    },
+    {
+      "consumers": [
+        {
+          "line": 1204,
+          "match_types": [
+            "prompt_key"
+          ],
+          "path": "backend/services/business_question_service.py"
+        }
+      ],
+      "frontmatter_selection": {
+        "module": "business_question",
+        "node_name": "validate_ontology_against_questions",
+        "scene": "validate_answerability"
+      },
+      "legacy_selection": {
+        "module": "ontology_modeling",
+        "node_name": "validate_ontology_against_questions",
+        "scene": "validate_answerability"
+      },
+      "legacy_source_path": "ontology_question_validation/prompts/business_question_validate_answerability.md",
+      "optional_variables": [],
+      "package": "ontology-modeling",
+      "prompt_key": "business_question.validate_answerability",
+      "prompt_ref": "prompts/business_question_validate_answerability.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "attributes",
+        "entities",
+        "questions",
+        "relations"
+      ],
+      "source_canonical_digest": "sha256:04272bc1ff7ea8a6d507a79413ac68eca35c5349034e9107c96253cd5cf5ca8a",
+      "source_path": "backend/skills/ontology_question_validation/prompts/business_question_validate_answerability.md",
+      "source_sha256": "sha256:04272bc1ff7ea8a6d507a79413ac68eca35c5349034e9107c96253cd5cf5ca8a",
+      "source_skill_key": "ontology_question_validation",
+      "target_canonical_digest": "sha256:04272bc1ff7ea8a6d507a79413ac68eca35c5349034e9107c96253cd5cf5ca8a",
+      "target_path": "backend/prompt_assets/ontology-modeling/business_question_validate_answerability.md",
+      "target_sha256": "sha256:04272bc1ff7ea8a6d507a79413ac68eca35c5349034e9107c96253cd5cf5ca8a"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "business_question",
+        "node_name": "validate_business_question_quality",
+        "scene": "validate_quality"
+      },
+      "legacy_selection": {
+        "module": "ontology_modeling",
+        "node_name": "validate_business_question_quality",
+        "scene": "validate_quality"
+      },
+      "legacy_source_path": "ontology_question_validation/prompts/business_question_validate_quality.md",
+      "optional_variables": [],
+      "package": "ontology-modeling",
+      "prompt_key": "business_question.validate_quality",
+      "prompt_ref": "prompts/business_question_validate_quality.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "question_lines"
+      ],
+      "source_canonical_digest": "sha256:5188ebb8837069e042fbf7daaad88e345fcbb86fd6ec55b76890600449b44336",
+      "source_path": "backend/skills/ontology_question_validation/prompts/business_question_validate_quality.md",
+      "source_sha256": "sha256:5188ebb8837069e042fbf7daaad88e345fcbb86fd6ec55b76890600449b44336",
+      "source_skill_key": "ontology_question_validation",
+      "target_canonical_digest": "sha256:5188ebb8837069e042fbf7daaad88e345fcbb86fd6ec55b76890600449b44336",
+      "target_path": "backend/prompt_assets/ontology-modeling/business_question_validate_quality.md",
+      "target_sha256": "sha256:5188ebb8837069e042fbf7daaad88e345fcbb86fd6ec55b76890600449b44336"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "data_access",
+        "node_name": "ai_diagnosis",
+        "scene": "skill_prompt"
+      },
+      "legacy_selection": {
+        "module": "data_access",
+        "node_name": "ai_diagnosis",
+        "scene": "skill_prompt"
+      },
+      "legacy_source_path": "data_quality_assessment/prompts/ai_diagnosis.md",
+      "optional_variables": [],
+      "package": "data-access",
+      "prompt_key": "data_access.ai_diagnosis",
+      "prompt_ref": "prompts/ai_diagnosis.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "datasource_name",
+        "issues",
+        "overall_score",
+        "quality_level",
+        "scores",
+        "tables"
+      ],
+      "source_canonical_digest": "sha256:76771a33312690d4200fe1342cb903eeb6b5cb338d0e64ad48a85660761f24af",
+      "source_path": "backend/skills/data_quality_assessment/prompts/ai_diagnosis.md",
+      "source_sha256": "sha256:76771a33312690d4200fe1342cb903eeb6b5cb338d0e64ad48a85660761f24af",
+      "source_skill_key": "data_quality_assessment",
+      "target_canonical_digest": "sha256:76771a33312690d4200fe1342cb903eeb6b5cb338d0e64ad48a85660761f24af",
+      "target_path": "backend/prompt_assets/data-access/ai_diagnosis.md",
+      "target_sha256": "sha256:76771a33312690d4200fe1342cb903eeb6b5cb338d0e64ad48a85660761f24af"
+    },
+    {
+      "consumers": [
+        {
+          "line": 836,
+          "match_types": [
+            "prompt_key"
+          ],
+          "path": "backend/services/ai_runtime/attachment_tools.py"
+        },
+        {
+          "line": 850,
+          "match_types": [
+            "prompt_key"
+          ],
+          "path": "backend/services/ai_runtime/attachment_tools.py"
+        }
+      ],
+      "frontmatter_selection": {
+        "module": "data_access",
+        "node_name": "parse_document_text",
+        "scene": "document_parse_enrich"
+      },
+      "legacy_selection": {
+        "module": "knowledge_extraction",
+        "node_name": "parse_document_text",
+        "scene": "document_parse_enrich"
+      },
+      "legacy_source_path": "knowledge_extraction/prompts/document_chunk_enrich.md",
+      "optional_variables": [],
+      "package": "knowledge-extraction",
+      "prompt_key": "data_access.document_chunk_enrich",
+      "prompt_ref": "prompts/document_chunk_enrich.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "chunks_json",
+        "document_preview",
+        "file_name"
+      ],
+      "source_canonical_digest": "sha256:bde9fbd11808e8628873996704e6227343abb8fa5435889012acf7e0abfa7b1e",
+      "source_path": "backend/skills/knowledge_extraction/prompts/document_chunk_enrich.md",
+      "source_sha256": "sha256:bde9fbd11808e8628873996704e6227343abb8fa5435889012acf7e0abfa7b1e",
+      "source_skill_key": "knowledge_extraction",
+      "target_canonical_digest": "sha256:bde9fbd11808e8628873996704e6227343abb8fa5435889012acf7e0abfa7b1e",
+      "target_path": "backend/prompt_assets/knowledge-extraction/document_chunk_enrich.md",
+      "target_sha256": "sha256:bde9fbd11808e8628873996704e6227343abb8fa5435889012acf7e0abfa7b1e"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "data_cleaning",
+        "node_name": "enhance_cleaning_rules",
+        "scene": "skill_prompt"
+      },
+      "legacy_selection": {
+        "module": "data_cleaning",
+        "node_name": "enhance_cleaning_rules",
+        "scene": "skill_prompt"
+      },
+      "legacy_source_path": "data_cleaning/prompts/enhance_cleaning_rules.md",
+      "optional_variables": [],
+      "package": "data-cleaning",
+      "prompt_key": "data_cleaning.enhance_cleaning_rules",
+      "prompt_ref": "prompts/enhance_cleaning_rules.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "context_json",
+        "enhancement_focus"
+      ],
+      "source_canonical_digest": "sha256:8cf2643a8bfd2bbc76255307a23c413cea8d84105cbd4fdab5ecfab70e001131",
+      "source_path": "backend/skills/data_cleaning/prompts/enhance_cleaning_rules.md",
+      "source_sha256": "sha256:8cf2643a8bfd2bbc76255307a23c413cea8d84105cbd4fdab5ecfab70e001131",
+      "source_skill_key": "data_cleaning",
+      "target_canonical_digest": "sha256:8cf2643a8bfd2bbc76255307a23c413cea8d84105cbd4fdab5ecfab70e001131",
+      "target_path": "backend/prompt_assets/data-cleaning/enhance_cleaning_rules.md",
+      "target_sha256": "sha256:8cf2643a8bfd2bbc76255307a23c413cea8d84105cbd4fdab5ecfab70e001131"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "data_cleaning",
+        "node_name": "data_cleaning_final_summary_agent",
+        "scene": "final_summary"
+      },
+      "legacy_selection": {
+        "module": "data_cleaning",
+        "node_name": "data_cleaning_final_summary_agent",
+        "scene": "final_summary"
+      },
+      "legacy_source_path": "data_cleaning/prompts/data_cleaning_final_summary.md",
+      "optional_variables": [],
+      "package": "data-cleaning",
+      "prompt_key": "data_cleaning.final_summary",
+      "prompt_ref": "prompts/data_cleaning_final_summary.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "summary_context"
+      ],
+      "source_canonical_digest": "sha256:2e16cdb0d3990eba363551082a7f41eb0c116d746126854531523c5d777ab3f3",
+      "source_path": "backend/skills/data_cleaning/prompts/data_cleaning_final_summary.md",
+      "source_sha256": "sha256:b41f5083cc675c0248bcd9ceeec2ed89b9296dbec36e7a13b387b82a5dd1035b",
+      "source_skill_key": "data_cleaning",
+      "target_canonical_digest": "sha256:2e16cdb0d3990eba363551082a7f41eb0c116d746126854531523c5d777ab3f3",
+      "target_path": "backend/prompt_assets/data-cleaning/data_cleaning_final_summary.md",
+      "target_sha256": "sha256:b41f5083cc675c0248bcd9ceeec2ed89b9296dbec36e7a13b387b82a5dd1035b"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "data_cleaning",
+        "node_name": "generate_cleaning_rules",
+        "scene": "skill_prompt"
+      },
+      "legacy_selection": {
+        "module": "data_cleaning",
+        "node_name": "generate_cleaning_rules",
+        "scene": "skill_prompt"
+      },
+      "legacy_source_path": "data_cleaning/prompts/generate_cleaning_rules.md",
+      "optional_variables": [],
+      "package": "data-cleaning",
+      "prompt_key": "data_cleaning.generate_cleaning_rules",
+      "prompt_ref": "prompts/generate_cleaning_rules.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "context_json",
+        "focus",
+        "max_rules"
+      ],
+      "source_canonical_digest": "sha256:86022e338f0ca3ee425c88602a4c943f32820261a024e25403bfb427a11d9e1a",
+      "source_path": "backend/skills/data_cleaning/prompts/generate_cleaning_rules.md",
+      "source_sha256": "sha256:86022e338f0ca3ee425c88602a4c943f32820261a024e25403bfb427a11d9e1a",
+      "source_skill_key": "data_cleaning",
+      "target_canonical_digest": "sha256:86022e338f0ca3ee425c88602a4c943f32820261a024e25403bfb427a11d9e1a",
+      "target_path": "backend/prompt_assets/data-cleaning/generate_cleaning_rules.md",
+      "target_sha256": "sha256:86022e338f0ca3ee425c88602a4c943f32820261a024e25403bfb427a11d9e1a"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "data_mapping",
+        "node_name": "data_mapping_narrator_agent",
+        "scene": "execution_narrative",
+        "stage": "runtime_narrative"
+      },
+      "legacy_selection": {
+        "module": "data_cleaning",
+        "node_name": "data_mapping_narrator_agent",
+        "scene": "execution_narrative",
+        "stage": "runtime_narrative"
+      },
+      "legacy_source_path": "data_cleaning/prompts/data_mapping_execution_narrative.md",
+      "optional_variables": [],
+      "package": "data-cleaning",
+      "prompt_key": "data_mapping.execution_narrative",
+      "prompt_ref": "prompts/data_mapping_execution_narrative.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "summary_context"
+      ],
+      "source_canonical_digest": "sha256:d50f3870c110c3e59c37c4b368ede771b1e612fff8c97135a1adb34161ef92ef",
+      "source_path": "backend/skills/data_cleaning/prompts/data_mapping_execution_narrative.md",
+      "source_sha256": "sha256:ef3673baa239016f858bac34ebceec0048fc1c1859c11c15c6a78b447bf7f138",
+      "source_skill_key": "data_cleaning",
+      "target_canonical_digest": "sha256:d50f3870c110c3e59c37c4b368ede771b1e612fff8c97135a1adb34161ef92ef",
+      "target_path": "backend/prompt_assets/data-cleaning/data_mapping_execution_narrative.md",
+      "target_sha256": "sha256:ef3673baa239016f858bac34ebceec0048fc1c1859c11c15c6a78b447bf7f138"
+    },
+    {
+      "consumers": [
+        {
+          "line": 115,
+          "match_types": [
+            "prompt_key"
+          ],
+          "path": "backend/services/cleaning_service_v2_modules/rules.py"
+        }
+      ],
+      "frontmatter_selection": {
+        "module": "data_mapping",
+        "node_name": "generate_execution_rules",
+        "scene": "rule_generation",
+        "stage": "rule_generation"
+      },
+      "legacy_selection": {
+        "module": "data_cleaning",
+        "node_name": "generate_execution_rules",
+        "scene": "rule_generation",
+        "stage": "rule_generation"
+      },
+      "legacy_source_path": "data_cleaning/prompts/data_mapping_generate_execution_rules.md",
+      "optional_variables": [],
+      "package": "data-cleaning",
+      "prompt_key": "data_mapping.generate_execution_rules",
+      "prompt_ref": "prompts/data_mapping_generate_execution_rules.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "prompt_payload_json"
+      ],
+      "source_canonical_digest": "sha256:743ac89985838246a131f2f8a434d73c9c024f81bc782d591f29e04d63c95bfa",
+      "source_path": "backend/skills/data_cleaning/prompts/data_mapping_generate_execution_rules.md",
+      "source_sha256": "sha256:ee59f60188eb21914f9d61b7ceeb4a0631d9d0c010a903534ae8b952b617269c",
+      "source_skill_key": "data_cleaning",
+      "target_canonical_digest": "sha256:743ac89985838246a131f2f8a434d73c9c024f81bc782d591f29e04d63c95bfa",
+      "target_path": "backend/prompt_assets/data-cleaning/data_mapping_generate_execution_rules.md",
+      "target_sha256": "sha256:ee59f60188eb21914f9d61b7ceeb4a0631d9d0c010a903534ae8b952b617269c"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "data_mapping",
+        "node_name": "plan_mapping_exploration",
+        "scene": "plan_exploration",
+        "stage": "harness_prelude"
+      },
+      "legacy_selection": {
+        "module": "data_cleaning",
+        "node_name": "plan_mapping_exploration",
+        "scene": "plan_exploration",
+        "stage": "harness_prelude"
+      },
+      "legacy_source_path": "data_cleaning/prompts/data_mapping_plan_exploration.md",
+      "optional_variables": [],
+      "package": "data-cleaning",
+      "prompt_key": "data_mapping.plan_exploration",
+      "prompt_ref": "prompts/data_mapping_plan_exploration.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "prompt_context"
+      ],
+      "source_canonical_digest": "sha256:55743f9db126d7c0216fe965e21c4fab6f65ec0e6e44a460df78baa15251567e",
+      "source_path": "backend/skills/data_cleaning/prompts/data_mapping_plan_exploration.md",
+      "source_sha256": "sha256:a776b9ea6f8727b576c8b098e6d06d6f8fe8b9992694cd8ebebfee12d04c9d96",
+      "source_skill_key": "data_cleaning",
+      "target_canonical_digest": "sha256:55743f9db126d7c0216fe965e21c4fab6f65ec0e6e44a460df78baa15251567e",
+      "target_path": "backend/prompt_assets/data-cleaning/data_mapping_plan_exploration.md",
+      "target_sha256": "sha256:a776b9ea6f8727b576c8b098e6d06d6f8fe8b9992694cd8ebebfee12d04c9d96"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "data_mapping",
+        "node_name": "repair_low_confidence_rules",
+        "scene": "repair_low_confidence",
+        "stage": "rule_validation"
+      },
+      "legacy_selection": {
+        "module": "data_cleaning",
+        "node_name": "repair_low_confidence_rules",
+        "scene": "repair_low_confidence",
+        "stage": "rule_validation"
+      },
+      "legacy_source_path": "data_cleaning/prompts/data_mapping_repair_low_confidence_rules.md",
+      "optional_variables": [],
+      "package": "data-cleaning",
+      "prompt_key": "data_mapping.repair_low_confidence_rules",
+      "prompt_ref": "prompts/data_mapping_repair_low_confidence_rules.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "prompt_context"
+      ],
+      "source_canonical_digest": "sha256:128d0082fcbc299c25b988d4f2484c1294b83210a3ebcacb70c697b441be6d4b",
+      "source_path": "backend/skills/data_cleaning/prompts/data_mapping_repair_low_confidence_rules.md",
+      "source_sha256": "sha256:b4ba25cf83f2dd0a0123dd7c0cd531f4c195ca9d45b9292947b2e04db7c07825",
+      "source_skill_key": "data_cleaning",
+      "target_canonical_digest": "sha256:128d0082fcbc299c25b988d4f2484c1294b83210a3ebcacb70c697b441be6d4b",
+      "target_path": "backend/prompt_assets/data-cleaning/data_mapping_repair_low_confidence_rules.md",
+      "target_sha256": "sha256:b4ba25cf83f2dd0a0123dd7c0cd531f4c195ca9d45b9292947b2e04db7c07825"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "data_mapping",
+        "node_name": "synthesize_mapping_evidence",
+        "scene": "synthesize_evidence",
+        "stage": "harness_prelude"
+      },
+      "legacy_selection": {
+        "module": "data_cleaning",
+        "node_name": "synthesize_mapping_evidence",
+        "scene": "synthesize_evidence",
+        "stage": "harness_prelude"
+      },
+      "legacy_source_path": "data_cleaning/prompts/data_mapping_synthesize_evidence.md",
+      "optional_variables": [],
+      "package": "data-cleaning",
+      "prompt_key": "data_mapping.synthesize_evidence",
+      "prompt_ref": "prompts/data_mapping_synthesize_evidence.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "mapping_evidence_json"
+      ],
+      "source_canonical_digest": "sha256:586bd9e35d8424cdfc910fda1fcecde42d484b2fb5a866774525eb430b3a0d4b",
+      "source_path": "backend/skills/data_cleaning/prompts/data_mapping_synthesize_evidence.md",
+      "source_sha256": "sha256:0ddd15f9b28f67028334029c59977234f4c33a4a5a1da0b236a4ac4a84992e96",
+      "source_skill_key": "data_cleaning",
+      "target_canonical_digest": "sha256:586bd9e35d8424cdfc910fda1fcecde42d484b2fb5a866774525eb430b3a0d4b",
+      "target_path": "backend/prompt_assets/data-cleaning/data_mapping_synthesize_evidence.md",
+      "target_sha256": "sha256:0ddd15f9b28f67028334029c59977234f4c33a4a5a1da0b236a4ac4a84992e96"
+    },
+    {
+      "consumers": [
+        {
+          "line": 875,
+          "match_types": [
+            "asset_filename"
+          ],
+          "path": "backend/services/field_modeling_advice.py"
+        }
+      ],
+      "frontmatter_selection": {
+        "module": "field_modeling_advice",
+        "node_name": "generate_advice",
+        "scene": "skill_prompt"
+      },
+      "legacy_selection": {
+        "module": "field_modeling_advice",
+        "node_name": "generate_advice",
+        "scene": "skill_prompt"
+      },
+      "legacy_source_path": "field_modeling_advice/prompts/generate_advice.md",
+      "optional_variables": [],
+      "package": "field-modeling-advice",
+      "prompt_key": "field_modeling_advice.generate_advice",
+      "prompt_ref": "prompts/generate_advice.md",
+      "renderer": "plain-system/v1",
+      "required_variables": [],
+      "source_canonical_digest": "sha256:dc5a0f36d1c783d1a967c1ffb570febffa1279cd1004bb237bce20eb625b606d",
+      "source_path": "backend/skills/field_modeling_advice/prompts/generate_advice.md",
+      "source_sha256": "sha256:dc5a0f36d1c783d1a967c1ffb570febffa1279cd1004bb237bce20eb625b606d",
+      "source_skill_key": "field_modeling_advice",
+      "target_canonical_digest": "sha256:dc5a0f36d1c783d1a967c1ffb570febffa1279cd1004bb237bce20eb625b606d",
+      "target_path": "backend/prompt_assets/field-modeling-advice/generate_advice.md",
+      "target_sha256": "sha256:dc5a0f36d1c783d1a967c1ffb570febffa1279cd1004bb237bce20eb625b606d"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "knowledge_extraction",
+        "node_name": "knowledge_final_summary_agent",
+        "scene": "final_summary"
+      },
+      "legacy_selection": {
+        "module": "knowledge_extraction",
+        "node_name": "knowledge_final_summary_agent",
+        "scene": "final_summary"
+      },
+      "legacy_source_path": "knowledge_extraction/prompts/knowledge_final_summary.md",
+      "optional_variables": [],
+      "package": "knowledge-extraction",
+      "prompt_key": "knowledge.final_summary",
+      "prompt_ref": "prompts/knowledge_final_summary.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "summary_context"
+      ],
+      "source_canonical_digest": "sha256:e99b094045414a495204a97654f7241e7ab0ca0887516be37d04fa0b8d018d38",
+      "source_path": "backend/skills/knowledge_extraction/prompts/knowledge_final_summary.md",
+      "source_sha256": "sha256:a55a7b652081486af9021e5558fe07bfe99e946f5bd43f529c1188a464456f82",
+      "source_skill_key": "knowledge_extraction",
+      "target_canonical_digest": "sha256:e99b094045414a495204a97654f7241e7ab0ca0887516be37d04fa0b8d018d38",
+      "target_path": "backend/prompt_assets/knowledge-extraction/knowledge_final_summary.md",
+      "target_sha256": "sha256:a55a7b652081486af9021e5558fe07bfe99e946f5bd43f529c1188a464456f82"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "knowledge_extraction",
+        "node_name": "classify_tables",
+        "scene": "skill_prompt"
+      },
+      "legacy_selection": {
+        "module": "knowledge_extraction",
+        "node_name": "classify_tables",
+        "scene": "skill_prompt"
+      },
+      "legacy_source_path": "knowledge_extraction/prompts/classify_tables.md",
+      "optional_variables": [],
+      "package": "knowledge-extraction",
+      "prompt_key": "knowledge_extraction.classify_tables",
+      "prompt_ref": "prompts/classify_tables.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "source_analysis_relations_json",
+        "source_analysis_tables_json",
+        "table_reference_counts_json"
+      ],
+      "source_canonical_digest": "sha256:247ba3a8437acd74c9dc6d44ceb0a1ad1fa31d64f3706fa97172c49eb52afc70",
+      "source_path": "backend/skills/knowledge_extraction/prompts/classify_tables.md",
+      "source_sha256": "sha256:247ba3a8437acd74c9dc6d44ceb0a1ad1fa31d64f3706fa97172c49eb52afc70",
+      "source_skill_key": "knowledge_extraction",
+      "target_canonical_digest": "sha256:247ba3a8437acd74c9dc6d44ceb0a1ad1fa31d64f3706fa97172c49eb52afc70",
+      "target_path": "backend/prompt_assets/knowledge-extraction/classify_tables.md",
+      "target_sha256": "sha256:247ba3a8437acd74c9dc6d44ceb0a1ad1fa31d64f3706fa97172c49eb52afc70"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "knowledge_extraction",
+        "node_name": "document_entity_merge",
+        "scene": "document_entity_merge"
+      },
+      "legacy_selection": {
+        "module": "knowledge_extraction",
+        "node_name": "document_entity_merge",
+        "scene": "document_entity_merge"
+      },
+      "legacy_source_path": "knowledge_extraction/prompts/knowledge_extraction_document_entity_merge.md",
+      "optional_variables": [],
+      "package": "knowledge-extraction",
+      "prompt_key": "knowledge_extraction.document_entity_merge",
+      "prompt_ref": "prompts/knowledge_extraction_document_entity_merge.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "batch_knowledge",
+        "deterministic_merge"
+      ],
+      "source_canonical_digest": "sha256:fe20bf3911d24e3e4e35d9460550d5d884fee510211941612d6b185fc6d13ec0",
+      "source_path": "backend/skills/knowledge_extraction/prompts/knowledge_extraction_document_entity_merge.md",
+      "source_sha256": "sha256:f813fda80bb7febf76d373352e5ce535194a9d5ce8a62539f1faed93aa09883e",
+      "source_skill_key": "knowledge_extraction",
+      "target_canonical_digest": "sha256:fe20bf3911d24e3e4e35d9460550d5d884fee510211941612d6b185fc6d13ec0",
+      "target_path": "backend/prompt_assets/knowledge-extraction/knowledge_extraction_document_entity_merge.md",
+      "target_sha256": "sha256:f813fda80bb7febf76d373352e5ce535194a9d5ce8a62539f1faed93aa09883e"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "knowledge_extraction",
+        "node_name": "document_extraction",
+        "scene": "document"
+      },
+      "legacy_selection": {
+        "module": "knowledge_extraction",
+        "node_name": "document_extraction",
+        "scene": "document"
+      },
+      "legacy_source_path": "knowledge_extraction/prompts/knowledge_extraction_document_extraction.md",
+      "optional_variables": [],
+      "package": "knowledge-extraction",
+      "prompt_key": "knowledge_extraction.document_extraction",
+      "prompt_ref": "prompts/knowledge_extraction_document_extraction.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "document_name",
+        "document_text",
+        "document_type"
+      ],
+      "source_canonical_digest": "sha256:5317d929d491e1111935bc988a2124ca6bfa8258f132186016134185f7ce934c",
+      "source_path": "backend/skills/knowledge_extraction/prompts/knowledge_extraction_document_extraction.md",
+      "source_sha256": "sha256:4312d4721096c8c7b82350013b8fe76ff5e0b78c22099e66f55b3ac4465d5c66",
+      "source_skill_key": "knowledge_extraction",
+      "target_canonical_digest": "sha256:5317d929d491e1111935bc988a2124ca6bfa8258f132186016134185f7ce934c",
+      "target_path": "backend/prompt_assets/knowledge-extraction/knowledge_extraction_document_extraction.md",
+      "target_sha256": "sha256:4312d4721096c8c7b82350013b8fe76ff5e0b78c22099e66f55b3ac4465d5c66"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "knowledge_extraction",
+        "node_name": "knowledge_extraction_extract_from_doc",
+        "scene": "document"
+      },
+      "legacy_selection": {
+        "module": "knowledge_extraction",
+        "node_name": "knowledge_extraction_extract_from_doc",
+        "scene": "document"
+      },
+      "legacy_source_path": "knowledge_extraction/prompts/knowledge_extraction_extract_from_doc.md",
+      "optional_variables": [],
+      "package": "knowledge-extraction",
+      "prompt_key": "knowledge_extraction.extract_from_doc",
+      "prompt_ref": "prompts/knowledge_extraction_extract_from_doc.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "document_content",
+        "document_type"
+      ],
+      "source_canonical_digest": "sha256:9ea79c20667842123955beffc74dbbb95296c2586780b9c5d6f32b95fa018466",
+      "source_path": "backend/skills/knowledge_extraction/prompts/knowledge_extraction_extract_from_doc.md",
+      "source_sha256": "sha256:af5268bca860bf90199dabb9992757726536f5b1886be68a9f21413e50038c57",
+      "source_skill_key": "knowledge_extraction",
+      "target_canonical_digest": "sha256:9ea79c20667842123955beffc74dbbb95296c2586780b9c5d6f32b95fa018466",
+      "target_path": "backend/prompt_assets/knowledge-extraction/knowledge_extraction_extract_from_doc.md",
+      "target_sha256": "sha256:af5268bca860bf90199dabb9992757726536f5b1886be68a9f21413e50038c57"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "knowledge_extraction",
+        "node_name": "knowledge_extraction_extract_from_schema",
+        "scene": "schema"
+      },
+      "legacy_selection": {
+        "module": "knowledge_extraction",
+        "node_name": "knowledge_extraction_extract_from_schema",
+        "scene": "schema"
+      },
+      "legacy_source_path": "knowledge_extraction/prompts/knowledge_extraction_extract_from_schema.md",
+      "optional_variables": [],
+      "package": "knowledge-extraction",
+      "prompt_key": "knowledge_extraction.extract_from_schema",
+      "prompt_ref": "prompts/knowledge_extraction_extract_from_schema.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "schema_ddl"
+      ],
+      "source_canonical_digest": "sha256:26d95fed88fbf9864543f742d68f4956c3774dae40edcaf19ddd2ad5c50f38c0",
+      "source_path": "backend/skills/knowledge_extraction/prompts/knowledge_extraction_extract_from_schema.md",
+      "source_sha256": "sha256:75d2956dcc3f6de8e2e7e006efa4340151751389ad2b6159d7db425f847600a0",
+      "source_skill_key": "knowledge_extraction",
+      "target_canonical_digest": "sha256:26d95fed88fbf9864543f742d68f4956c3774dae40edcaf19ddd2ad5c50f38c0",
+      "target_path": "backend/prompt_assets/knowledge-extraction/knowledge_extraction_extract_from_schema.md",
+      "target_sha256": "sha256:75d2956dcc3f6de8e2e7e006efa4340151751389ad2b6159d7db425f847600a0"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "knowledge_extraction",
+        "node_name": "extract_semantics",
+        "scene": "skill_prompt"
+      },
+      "legacy_selection": {
+        "module": "knowledge_extraction",
+        "node_name": "extract_semantics",
+        "scene": "skill_prompt"
+      },
+      "legacy_source_path": "knowledge_extraction/prompts/extract_semantics.md",
+      "optional_variables": [],
+      "package": "knowledge-extraction",
+      "prompt_key": "knowledge_extraction.extract_semantics",
+      "prompt_ref": "prompts/extract_semantics.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "business_docs_content",
+        "junction_tables_json",
+        "relations_with_nullable_json",
+        "table_classifications_json",
+        "target_tables_detail_json"
+      ],
+      "source_canonical_digest": "sha256:fd920e4e5daa703ee3512c006eb71e284b7201da9c8788c0bbb99df92f924138",
+      "source_path": "backend/skills/knowledge_extraction/prompts/extract_semantics.md",
+      "source_sha256": "sha256:fd920e4e5daa703ee3512c006eb71e284b7201da9c8788c0bbb99df92f924138",
+      "source_skill_key": "knowledge_extraction",
+      "target_canonical_digest": "sha256:fd920e4e5daa703ee3512c006eb71e284b7201da9c8788c0bbb99df92f924138",
+      "target_path": "backend/prompt_assets/knowledge-extraction/extract_semantics.md",
+      "target_sha256": "sha256:fd920e4e5daa703ee3512c006eb71e284b7201da9c8788c0bbb99df92f924138"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "knowledge_extraction",
+        "node_name": "extract_terms",
+        "scene": "skill_prompt"
+      },
+      "legacy_selection": {
+        "module": "knowledge_extraction",
+        "node_name": "extract_terms",
+        "scene": "skill_prompt"
+      },
+      "legacy_source_path": "knowledge_extraction/prompts/extract_terms.md",
+      "optional_variables": [],
+      "package": "knowledge-extraction",
+      "prompt_key": "knowledge_extraction.extract_terms",
+      "prompt_ref": "prompts/extract_terms.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "business_docs_content",
+        "business_objects_summary_json",
+        "enum_fields_json",
+        "field_business_names_json"
+      ],
+      "source_canonical_digest": "sha256:4bb5a3a9bffaeb5c331f4e91636b9f376782fd91a636f16562b624adaef9c510",
+      "source_path": "backend/skills/knowledge_extraction/prompts/extract_terms.md",
+      "source_sha256": "sha256:4bb5a3a9bffaeb5c331f4e91636b9f376782fd91a636f16562b624adaef9c510",
+      "source_skill_key": "knowledge_extraction",
+      "target_canonical_digest": "sha256:4bb5a3a9bffaeb5c331f4e91636b9f376782fd91a636f16562b624adaef9c510",
+      "target_path": "backend/prompt_assets/knowledge-extraction/extract_terms.md",
+      "target_sha256": "sha256:4bb5a3a9bffaeb5c331f4e91636b9f376782fd91a636f16562b624adaef9c510"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "knowledge_extraction",
+        "node_name": "infer_rules",
+        "scene": "skill_prompt"
+      },
+      "legacy_selection": {
+        "module": "knowledge_extraction",
+        "node_name": "infer_rules",
+        "scene": "skill_prompt"
+      },
+      "legacy_source_path": "knowledge_extraction/prompts/infer_rules.md",
+      "optional_variables": [],
+      "package": "knowledge-extraction",
+      "prompt_key": "knowledge_extraction.infer_rules",
+      "prompt_ref": "prompts/infer_rules.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "business_objects_summary_json",
+        "enum_distribution_json",
+        "field_statistics_json",
+        "quality_issues_json",
+        "relations_with_nullable_json"
+      ],
+      "source_canonical_digest": "sha256:827e8e79b6e795d90b62bbfe91014c5f8921c4864ae1b4a7e4b231e02d0f11f3",
+      "source_path": "backend/skills/knowledge_extraction/prompts/infer_rules.md",
+      "source_sha256": "sha256:827e8e79b6e795d90b62bbfe91014c5f8921c4864ae1b4a7e4b231e02d0f11f3",
+      "source_skill_key": "knowledge_extraction",
+      "target_canonical_digest": "sha256:827e8e79b6e795d90b62bbfe91014c5f8921c4864ae1b4a7e4b231e02d0f11f3",
+      "target_path": "backend/prompt_assets/knowledge-extraction/infer_rules.md",
+      "target_sha256": "sha256:827e8e79b6e795d90b62bbfe91014c5f8921c4864ae1b4a7e4b231e02d0f11f3"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "knowledge_extraction",
+        "node_name": "extract_knowledge",
+        "scene": "long_document_extract"
+      },
+      "legacy_selection": {
+        "module": "knowledge_extraction",
+        "node_name": "extract_knowledge",
+        "scene": "long_document_extract"
+      },
+      "legacy_source_path": "knowledge_extraction/prompts/knowledge_extraction_long_document_extract.md",
+      "optional_variables": [],
+      "package": "knowledge-extraction",
+      "prompt_key": "knowledge_extraction.long_document_extract",
+      "prompt_ref": "prompts/knowledge_extraction_long_document_extract.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "document_chunks",
+        "document_metadata"
+      ],
+      "source_canonical_digest": "sha256:c5e19cc3668c54ee3318488b42f41e7219a35661e0ccb902e0dc5adc0a8e6db5",
+      "source_path": "backend/skills/knowledge_extraction/prompts/knowledge_extraction_long_document_extract.md",
+      "source_sha256": "sha256:a1c32bc87410f71e7928f51473fc6336771c6bd02c74f49467808644ebf96843",
+      "source_skill_key": "knowledge_extraction",
+      "target_canonical_digest": "sha256:c5e19cc3668c54ee3318488b42f41e7219a35661e0ccb902e0dc5adc0a8e6db5",
+      "target_path": "backend/prompt_assets/knowledge-extraction/knowledge_extraction_long_document_extract.md",
+      "target_sha256": "sha256:a1c32bc87410f71e7928f51473fc6336771c6bd02c74f49467808644ebf96843"
+    },
+    {
+      "consumers": [
+        {
+          "line": 457,
+          "match_types": [
+            "asset_filename"
+          ],
+          "path": "backend/app/api/ai_quick_tasks.py"
+        }
+      ],
+      "frontmatter_selection": {
+        "module": "mapping_rule_design",
+        "node_name": "advanced_script_generation",
+        "scene": "skill_prompt"
+      },
+      "legacy_selection": {
+        "module": "mapping_rule_design",
+        "node_name": "advanced_script_generation",
+        "scene": "skill_prompt"
+      },
+      "legacy_source_path": "mapping_rule_design/prompts/advanced_script_generation.md",
+      "optional_variables": [],
+      "package": "mapping-rule-design",
+      "prompt_key": "mapping_rule_design.advanced_script_generation",
+      "prompt_ref": "prompts/advanced_script_generation.md",
+      "renderer": "plain-system/v1",
+      "required_variables": [],
+      "source_canonical_digest": "sha256:9c9efdc83ae32e6c374c05d0fbe749bd5e9e9f86cd471d446cda494da4931e5f",
+      "source_path": "backend/skills/mapping_rule_design/prompts/advanced_script_generation.md",
+      "source_sha256": "sha256:9c9efdc83ae32e6c374c05d0fbe749bd5e9e9f86cd471d446cda494da4931e5f",
+      "source_skill_key": "mapping_rule_design",
+      "target_canonical_digest": "sha256:9c9efdc83ae32e6c374c05d0fbe749bd5e9e9f86cd471d446cda494da4931e5f",
+      "target_path": "backend/prompt_assets/mapping-rule-design/advanced_script_generation.md",
+      "target_sha256": "sha256:9c9efdc83ae32e6c374c05d0fbe749bd5e9e9f86cd471d446cda494da4931e5f"
+    },
+    {
+      "consumers": [
+        {
+          "line": 396,
+          "match_types": [
+            "asset_filename"
+          ],
+          "path": "backend/app/api/ai_quick_tasks.py"
+        },
+        {
+          "line": 2316,
+          "match_types": [
+            "asset_filename"
+          ],
+          "path": "backend/app/services/mapping_rule_canvas_service.py"
+        }
+      ],
+      "frontmatter_selection": {
+        "module": "mapping_rule_design",
+        "node_name": "llm_structuring_sample_validation",
+        "scene": "skill_prompt"
+      },
+      "legacy_selection": {
+        "module": "mapping_rule_design",
+        "node_name": "llm_structuring_sample_validation",
+        "scene": "skill_prompt"
+      },
+      "legacy_source_path": "mapping_rule_design/prompts/llm_structuring_sample_validation.md",
+      "optional_variables": [],
+      "package": "mapping-rule-design",
+      "prompt_key": "mapping_rule_design.llm_structuring_sample_validation",
+      "prompt_ref": "prompts/llm_structuring_sample_validation.md",
+      "renderer": "plain-system/v1",
+      "required_variables": [],
+      "source_canonical_digest": "sha256:ab2367a2f48b38e435f932180f1ac2d1cc9ba74c96016072b764173985ce5acf",
+      "source_path": "backend/skills/mapping_rule_design/prompts/llm_structuring_sample_validation.md",
+      "source_sha256": "sha256:ab2367a2f48b38e435f932180f1ac2d1cc9ba74c96016072b764173985ce5acf",
+      "source_skill_key": "mapping_rule_design",
+      "target_canonical_digest": "sha256:ab2367a2f48b38e435f932180f1ac2d1cc9ba74c96016072b764173985ce5acf",
+      "target_path": "backend/prompt_assets/mapping-rule-design/llm_structuring_sample_validation.md",
+      "target_sha256": "sha256:ab2367a2f48b38e435f932180f1ac2d1cc9ba74c96016072b764173985ce5acf"
+    },
+    {
+      "consumers": [
+        {
+          "line": 836,
+          "match_types": [
+            "asset_filename"
+          ],
+          "path": "backend/app/api/model_library.py"
+        }
+      ],
+      "frontmatter_selection": {
+        "module": "model_library",
+        "node_name": "generate_model_library",
+        "scene": "generate"
+      },
+      "legacy_selection": {
+        "module": "model_library",
+        "node_name": "generate_model_library",
+        "scene": "generate"
+      },
+      "legacy_source_path": "model_library_generation/prompts/model_library_generate.md",
+      "optional_variables": [],
+      "package": "model-library",
+      "prompt_key": "model_library.generate",
+      "prompt_ref": "prompts/model_library_generate.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "industry_name"
+      ],
+      "source_canonical_digest": "sha256:348208921782ba0892bfc1aa79a94076889fb05b71f8c7ac6c5861b6604f1f76",
+      "source_path": "backend/skills/model_library_generation/prompts/model_library_generate.md",
+      "source_sha256": "sha256:348208921782ba0892bfc1aa79a94076889fb05b71f8c7ac6c5861b6604f1f76",
+      "source_skill_key": "model_library_generation",
+      "target_canonical_digest": "sha256:348208921782ba0892bfc1aa79a94076889fb05b71f8c7ac6c5861b6604f1f76",
+      "target_path": "backend/prompt_assets/model-library/model_library_generate.md",
+      "target_sha256": "sha256:348208921782ba0892bfc1aa79a94076889fb05b71f8c7ac6c5861b6604f1f76"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "ontology_modeling",
+        "node_name": "final_summary_agent",
+        "scene": "document_final_summary"
+      },
+      "legacy_selection": {
+        "module": "ontology_modeling",
+        "node_name": "final_summary_agent",
+        "scene": "document_final_summary"
+      },
+      "legacy_source_path": "ontology_modeling_report/prompts/ontology_document_final_summary.md",
+      "optional_variables": [],
+      "package": "ontology-modeling",
+      "prompt_key": "ontology.document.final_summary",
+      "prompt_ref": "prompts/ontology_document_final_summary.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "document_evidence_summary",
+        "modeling_result",
+        "user_goal"
+      ],
+      "source_canonical_digest": "sha256:5ed72055e3a5efbfa3856fa202bfd30f4646fac179e7494e1db3adfea8f739f1",
+      "source_path": "backend/skills/ontology_modeling_report/prompts/ontology_document_final_summary.md",
+      "source_sha256": "sha256:5ed72055e3a5efbfa3856fa202bfd30f4646fac179e7494e1db3adfea8f739f1",
+      "source_skill_key": "ontology_modeling_report",
+      "target_canonical_digest": "sha256:5ed72055e3a5efbfa3856fa202bfd30f4646fac179e7494e1db3adfea8f739f1",
+      "target_path": "backend/prompt_assets/ontology-modeling/ontology_document_final_summary.md",
+      "target_sha256": "sha256:5ed72055e3a5efbfa3856fa202bfd30f4646fac179e7494e1db3adfea8f739f1"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "ontology_modeling",
+        "node_name": "merge_document_entities",
+        "scene": "document_merge_entities"
+      },
+      "legacy_selection": {
+        "module": "ontology_modeling",
+        "node_name": "merge_document_entities",
+        "scene": "document_merge_entities"
+      },
+      "legacy_source_path": "ontology_object_modeling/prompts/ontology_document_merge_entities.md",
+      "optional_variables": [],
+      "package": "ontology-modeling",
+      "prompt_key": "ontology.document.merge_entities",
+      "prompt_ref": "prompts/ontology_document_merge_entities.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "candidate_json",
+        "document_names"
+      ],
+      "source_canonical_digest": "sha256:713b0c69a315fd0034597f422b7cf801ab11a7714b6bf7350e55ee5f8358ee73",
+      "source_path": "backend/skills/ontology_object_modeling/prompts/ontology_document_merge_entities.md",
+      "source_sha256": "sha256:713b0c69a315fd0034597f422b7cf801ab11a7714b6bf7350e55ee5f8358ee73",
+      "source_skill_key": "ontology_object_modeling",
+      "target_canonical_digest": "sha256:713b0c69a315fd0034597f422b7cf801ab11a7714b6bf7350e55ee5f8358ee73",
+      "target_path": "backend/prompt_assets/ontology-modeling/ontology_document_merge_entities.md",
+      "target_sha256": "sha256:713b0c69a315fd0034597f422b7cf801ab11a7714b6bf7350e55ee5f8358ee73"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "ontology_modeling",
+        "node_name": "document_principle_review",
+        "scene": "document_validate_principles"
+      },
+      "legacy_selection": {
+        "module": "ontology_modeling",
+        "node_name": "document_principle_review",
+        "scene": "document_validate_principles"
+      },
+      "legacy_source_path": "ontology_question_validation/prompts/ontology_document_validate_principles.md",
+      "optional_variables": [],
+      "package": "ontology-modeling",
+      "prompt_key": "ontology.document.validate_principles",
+      "prompt_ref": "prompts/ontology_document_validate_principles.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "document_validation_block",
+        "knowledge_block",
+        "ontology_evidence_block",
+        "principles_block",
+        "principles_title",
+        "total_principles",
+        "validation_context"
+      ],
+      "source_canonical_digest": "sha256:d647bc549fbd4b16dc95484ffb1c567ee16d970fc393f172eeb509b5f84625a5",
+      "source_path": "backend/skills/ontology_question_validation/prompts/ontology_document_validate_principles.md",
+      "source_sha256": "sha256:d647bc549fbd4b16dc95484ffb1c567ee16d970fc393f172eeb509b5f84625a5",
+      "source_skill_key": "ontology_question_validation",
+      "target_canonical_digest": "sha256:d647bc549fbd4b16dc95484ffb1c567ee16d970fc393f172eeb509b5f84625a5",
+      "target_path": "backend/prompt_assets/ontology-modeling/ontology_document_validate_principles.md",
+      "target_sha256": "sha256:d647bc549fbd4b16dc95484ffb1c567ee16d970fc393f172eeb509b5f84625a5"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "ontology_modeling",
+        "node_name": "ontology_final_summary_agent",
+        "scene": "final_summary"
+      },
+      "legacy_selection": {
+        "module": "ontology_modeling",
+        "node_name": "ontology_final_summary_agent",
+        "scene": "final_summary"
+      },
+      "legacy_source_path": "ontology_modeling/prompts/ontology_final_summary.md",
+      "optional_variables": [],
+      "package": "ontology-modeling",
+      "prompt_key": "ontology.final_summary",
+      "prompt_ref": "prompts/ontology_final_summary.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "summary_context"
+      ],
+      "source_canonical_digest": "sha256:e3f3c4513ea9d57f3318cc312c4185366fbc07afd991939d4c5e04be715ac41d",
+      "source_path": "backend/skills/ontology_modeling/prompts/ontology_final_summary.md",
+      "source_sha256": "sha256:e2268f172058cba74975e7798c9b48e6b8b5f48bdb6ea9de6696fed470f59aa6",
+      "source_skill_key": "ontology_modeling",
+      "target_canonical_digest": "sha256:e3f3c4513ea9d57f3318cc312c4185366fbc07afd991939d4c5e04be715ac41d",
+      "target_path": "backend/prompt_assets/ontology-modeling/ontology_final_summary.md",
+      "target_sha256": "sha256:e2268f172058cba74975e7798c9b48e6b8b5f48bdb6ea9de6696fed470f59aa6"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "ontology_modeling",
+        "node_name": "document_object_modeling_guidance",
+        "scene": "guidance"
+      },
+      "legacy_selection": {
+        "module": "ontology_modeling",
+        "node_name": "document_object_modeling_guidance",
+        "scene": "guidance"
+      },
+      "legacy_source_path": "ontology_object_modeling/prompts/document_object_modeling_guidance.md",
+      "optional_variables": [],
+      "package": "ontology-modeling",
+      "prompt_key": "ontology.guidance.document_object_modeling",
+      "prompt_ref": "prompts/document_object_modeling_guidance.md",
+      "renderer": "plain-system/v1",
+      "required_variables": [],
+      "source_canonical_digest": "sha256:30786f9233bd4233012580f7bb8da63a7bf664866af96bd5628004d40a4d040e",
+      "source_path": "backend/skills/ontology_object_modeling/prompts/document_object_modeling_guidance.md",
+      "source_sha256": "sha256:30786f9233bd4233012580f7bb8da63a7bf664866af96bd5628004d40a4d040e",
+      "source_skill_key": "ontology_object_modeling",
+      "target_canonical_digest": "sha256:30786f9233bd4233012580f7bb8da63a7bf664866af96bd5628004d40a4d040e",
+      "target_path": "backend/prompt_assets/ontology-modeling/document_object_modeling_guidance.md",
+      "target_sha256": "sha256:30786f9233bd4233012580f7bb8da63a7bf664866af96bd5628004d40a4d040e"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "ontology_modeling",
+        "node_name": "document_relationship_modeling_guidance",
+        "scene": "guidance"
+      },
+      "legacy_selection": {
+        "module": "ontology_modeling",
+        "node_name": "document_relationship_modeling_guidance",
+        "scene": "guidance"
+      },
+      "legacy_source_path": "ontology_relationship_modeling/prompts/document_relationship_modeling_guidance.md",
+      "optional_variables": [],
+      "package": "ontology-modeling",
+      "prompt_key": "ontology.guidance.document_relationship_modeling",
+      "prompt_ref": "prompts/document_relationship_modeling_guidance.md",
+      "renderer": "plain-system/v1",
+      "required_variables": [],
+      "source_canonical_digest": "sha256:e4f05349c300708c463f85827438302674776b388b81b30a405af20aa7bd9cd4",
+      "source_path": "backend/skills/ontology_relationship_modeling/prompts/document_relationship_modeling_guidance.md",
+      "source_sha256": "sha256:e4f05349c300708c463f85827438302674776b388b81b30a405af20aa7bd9cd4",
+      "source_skill_key": "ontology_relationship_modeling",
+      "target_canonical_digest": "sha256:e4f05349c300708c463f85827438302674776b388b81b30a405af20aa7bd9cd4",
+      "target_path": "backend/prompt_assets/ontology-modeling/document_relationship_modeling_guidance.md",
+      "target_sha256": "sha256:e4f05349c300708c463f85827438302674776b388b81b30a405af20aa7bd9cd4"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "ontology_modeling",
+        "node_name": "object_modeling_guidance",
+        "scene": "object_modeling_guidance"
+      },
+      "legacy_selection": {
+        "module": "ontology_modeling",
+        "node_name": "object_modeling_guidance",
+        "scene": "object_modeling_guidance"
+      },
+      "legacy_source_path": "ontology_object_modeling/prompts/object_modeling_guidance.md",
+      "optional_variables": [],
+      "package": "ontology-modeling",
+      "prompt_key": "ontology.guidance.object_modeling",
+      "prompt_ref": "prompts/object_modeling_guidance.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "current_model_context_block",
+        "knowledge_block",
+        "ontology_evidence_block",
+        "prior_model_context_block",
+        "schema_info",
+        "validation_feedback_block"
+      ],
+      "source_canonical_digest": "sha256:645b6b792987f09dd7318cc35eb0c8ba579a5f5e87ab0cab02f1a09ad3b891b9",
+      "source_path": "backend/skills/ontology_object_modeling/prompts/object_modeling_guidance.md",
+      "source_sha256": "sha256:acb7287ab9a7b58d991be6a2bff41c69fa9b53db0591705c5f90f2f1ff62d50c",
+      "source_skill_key": "ontology_object_modeling",
+      "target_canonical_digest": "sha256:645b6b792987f09dd7318cc35eb0c8ba579a5f5e87ab0cab02f1a09ad3b891b9",
+      "target_path": "backend/prompt_assets/ontology-modeling/object_modeling_guidance.md",
+      "target_sha256": "sha256:acb7287ab9a7b58d991be6a2bff41c69fa9b53db0591705c5f90f2f1ff62d50c"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "ontology_modeling",
+        "node_name": "relationship_modeling_guidance",
+        "scene": "relationship_modeling_guidance"
+      },
+      "legacy_selection": {
+        "module": "ontology_modeling",
+        "node_name": "relationship_modeling_guidance",
+        "scene": "relationship_modeling_guidance"
+      },
+      "legacy_source_path": "ontology_relationship_modeling/prompts/relationship_modeling_guidance.md",
+      "optional_variables": [],
+      "package": "ontology-modeling",
+      "prompt_key": "ontology.guidance.relationship_modeling",
+      "prompt_ref": "prompts/relationship_modeling_guidance.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "bridge_relation_candidate_block",
+        "class_count",
+        "class_info",
+        "compacted_hint",
+        "current_relationship_block",
+        "knowledge_block",
+        "ontology_evidence_block",
+        "prior_model_context_block",
+        "relation_candidate_block",
+        "relationship_verification_block",
+        "validation_feedback_block"
+      ],
+      "source_canonical_digest": "sha256:f8b290161be98839ad1817f3c6ac85ecdba487cb9cb93dd52d7a8cab0f5ee321",
+      "source_path": "backend/skills/ontology_relationship_modeling/prompts/relationship_modeling_guidance.md",
+      "source_sha256": "sha256:36bbd75ff3d2222774a6256fe8ddddf9d666bce60c7fa6c20ef16ac81c4dca6f",
+      "source_skill_key": "ontology_relationship_modeling",
+      "target_canonical_digest": "sha256:f8b290161be98839ad1817f3c6ac85ecdba487cb9cb93dd52d7a8cab0f5ee321",
+      "target_path": "backend/prompt_assets/ontology-modeling/relationship_modeling_guidance.md",
+      "target_sha256": "sha256:36bbd75ff3d2222774a6256fe8ddddf9d666bce60c7fa6c20ef16ac81c4dca6f"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "ontology_modeling",
+        "node_name": "structured_object_modeling_guidance",
+        "scene": "guidance"
+      },
+      "legacy_selection": {
+        "module": "ontology_modeling",
+        "node_name": "structured_object_modeling_guidance",
+        "scene": "guidance"
+      },
+      "legacy_source_path": "ontology_object_modeling/prompts/structured_object_modeling_guidance.md",
+      "optional_variables": [],
+      "package": "ontology-modeling",
+      "prompt_key": "ontology.guidance.structured_object_modeling",
+      "prompt_ref": "prompts/structured_object_modeling_guidance.md",
+      "renderer": "plain-system/v1",
+      "required_variables": [],
+      "source_canonical_digest": "sha256:514d860f9c4da9d1083dab7b234bfb3d0d5af12d73887f1fdb08dc395ca11cf0",
+      "source_path": "backend/skills/ontology_object_modeling/prompts/structured_object_modeling_guidance.md",
+      "source_sha256": "sha256:514d860f9c4da9d1083dab7b234bfb3d0d5af12d73887f1fdb08dc395ca11cf0",
+      "source_skill_key": "ontology_object_modeling",
+      "target_canonical_digest": "sha256:514d860f9c4da9d1083dab7b234bfb3d0d5af12d73887f1fdb08dc395ca11cf0",
+      "target_path": "backend/prompt_assets/ontology-modeling/structured_object_modeling_guidance.md",
+      "target_sha256": "sha256:514d860f9c4da9d1083dab7b234bfb3d0d5af12d73887f1fdb08dc395ca11cf0"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "ontology_modeling",
+        "node_name": "structured_relationship_modeling_guidance",
+        "scene": "guidance"
+      },
+      "legacy_selection": {
+        "module": "ontology_modeling",
+        "node_name": "structured_relationship_modeling_guidance",
+        "scene": "guidance"
+      },
+      "legacy_source_path": "ontology_relationship_modeling/prompts/structured_relationship_modeling_guidance.md",
+      "optional_variables": [],
+      "package": "ontology-modeling",
+      "prompt_key": "ontology.guidance.structured_relationship_modeling",
+      "prompt_ref": "prompts/structured_relationship_modeling_guidance.md",
+      "renderer": "plain-system/v1",
+      "required_variables": [],
+      "source_canonical_digest": "sha256:3480b42d4c00e1382daafbc325a3774bde50603e5f073cdc663ffeb1b971090c",
+      "source_path": "backend/skills/ontology_relationship_modeling/prompts/structured_relationship_modeling_guidance.md",
+      "source_sha256": "sha256:3480b42d4c00e1382daafbc325a3774bde50603e5f073cdc663ffeb1b971090c",
+      "source_skill_key": "ontology_relationship_modeling",
+      "target_canonical_digest": "sha256:3480b42d4c00e1382daafbc325a3774bde50603e5f073cdc663ffeb1b971090c",
+      "target_path": "backend/prompt_assets/ontology-modeling/structured_relationship_modeling_guidance.md",
+      "target_sha256": "sha256:3480b42d4c00e1382daafbc325a3774bde50603e5f073cdc663ffeb1b971090c"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "ontology_modeling",
+        "node_name": "template_fusion_modeling_guidance",
+        "scene": "guidance",
+        "stage": "template_fusion"
+      },
+      "legacy_selection": {
+        "module": "ontology_modeling",
+        "node_name": "template_fusion_modeling_guidance",
+        "scene": "guidance",
+        "stage": "template_fusion"
+      },
+      "legacy_source_path": "ontology_modeling/prompts/template_fusion_modeling_guidance.md",
+      "optional_variables": [],
+      "package": "ontology-modeling",
+      "prompt_key": "ontology.guidance.template_fusion_modeling",
+      "prompt_ref": "prompts/template_fusion_modeling_guidance.md",
+      "renderer": "plain-system/v1",
+      "required_variables": [
+        "current_model_context_block"
+      ],
+      "source_canonical_digest": "sha256:6ad3f614e1fc10c497a8bbaad9a5fb2015c4e14039f40edfd4d420908b0c711f",
+      "source_path": "backend/skills/ontology_modeling/prompts/template_fusion_modeling_guidance.md",
+      "source_sha256": "sha256:6ad3f614e1fc10c497a8bbaad9a5fb2015c4e14039f40edfd4d420908b0c711f",
+      "source_skill_key": "ontology_modeling",
+      "target_canonical_digest": "sha256:6ad3f614e1fc10c497a8bbaad9a5fb2015c4e14039f40edfd4d420908b0c711f",
+      "target_path": "backend/prompt_assets/ontology-modeling/template_fusion_modeling_guidance.md",
+      "target_sha256": "sha256:6ad3f614e1fc10c497a8bbaad9a5fb2015c4e14039f40edfd4d420908b0c711f"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "ontology_modeling",
+        "node_name": "domain_modeling_guidance",
+        "scene": "skill_prompt"
+      },
+      "legacy_selection": {
+        "module": "ontology_modeling",
+        "node_name": "domain_modeling_guidance",
+        "scene": "skill_prompt"
+      },
+      "legacy_source_path": "ontology_domain_modeling/prompts/domain_modeling_guidance.md",
+      "optional_variables": [],
+      "package": "ontology-modeling",
+      "prompt_key": "ontology_modeling.domain_modeling_guidance",
+      "prompt_ref": "prompts/domain_modeling_guidance.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "class_count",
+        "class_info",
+        "class_list",
+        "current_model_context_block",
+        "knowledge_block"
+      ],
+      "source_canonical_digest": "sha256:d66dc93b887f799844de97eb19a9522af2d7d6f2b8659fe9fca986ce91bb48cf",
+      "source_path": "backend/skills/ontology_domain_modeling/prompts/domain_modeling_guidance.md",
+      "source_sha256": "sha256:d66dc93b887f799844de97eb19a9522af2d7d6f2b8659fe9fca986ce91bb48cf",
+      "source_skill_key": "ontology_domain_modeling",
+      "target_canonical_digest": "sha256:d66dc93b887f799844de97eb19a9522af2d7d6f2b8659fe9fca986ce91bb48cf",
+      "target_path": "backend/prompt_assets/ontology-modeling/domain_modeling_guidance.md",
+      "target_sha256": "sha256:d66dc93b887f799844de97eb19a9522af2d7d6f2b8659fe9fca986ce91bb48cf"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "ontology_modeling",
+        "node_name": "evidence_synthesis_guidance",
+        "scene": "skill_prompt"
+      },
+      "legacy_selection": {
+        "module": "ontology_modeling",
+        "node_name": "evidence_synthesis_guidance",
+        "scene": "skill_prompt"
+      },
+      "legacy_source_path": "ontology_object_modeling/prompts/evidence_synthesis_guidance.md",
+      "optional_variables": [],
+      "package": "ontology-modeling",
+      "prompt_key": "ontology_modeling.evidence_synthesis_guidance",
+      "prompt_ref": "prompts/evidence_synthesis_guidance.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "evidence_summary"
+      ],
+      "source_canonical_digest": "sha256:8e82c30a9bd3955a80a9e281a83cba99f8dc6cd5e1678d06df2598be30f0d57a",
+      "source_path": "backend/skills/ontology_object_modeling/prompts/evidence_synthesis_guidance.md",
+      "source_sha256": "sha256:a5675c4d0b85768cdf26d636741e2432d2d3cff3ed2499bb25527f884faa4b27",
+      "source_skill_key": "ontology_object_modeling",
+      "target_canonical_digest": "sha256:8e82c30a9bd3955a80a9e281a83cba99f8dc6cd5e1678d06df2598be30f0d57a",
+      "target_path": "backend/prompt_assets/ontology-modeling/evidence_synthesis_guidance.md",
+      "target_sha256": "sha256:a5675c4d0b85768cdf26d636741e2432d2d3cff3ed2499bb25527f884faa4b27"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "ontology_modeling",
+        "node_name": "modeling_report_guidance",
+        "scene": "skill_prompt"
+      },
+      "legacy_selection": {
+        "module": "ontology_modeling",
+        "node_name": "modeling_report_guidance",
+        "scene": "skill_prompt"
+      },
+      "legacy_source_path": "ontology_modeling_report/prompts/modeling_report_guidance.md",
+      "optional_variables": [],
+      "package": "ontology-modeling",
+      "prompt_key": "ontology_modeling.modeling_report_guidance",
+      "prompt_ref": "prompts/modeling_report_guidance.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "detail_instruction",
+        "model_summary"
+      ],
+      "source_canonical_digest": "sha256:85ea78db43602b66e66dd1ecb14426fd7dfd33884cab77257a39a574a57b722e",
+      "source_path": "backend/skills/ontology_modeling_report/prompts/modeling_report_guidance.md",
+      "source_sha256": "sha256:bff31cc9b34e14b8644dd7bb6fde1463d33f36cadb12fafc10b53234050dec3a",
+      "source_skill_key": "ontology_modeling_report",
+      "target_canonical_digest": "sha256:85ea78db43602b66e66dd1ecb14426fd7dfd33884cab77257a39a574a57b722e",
+      "target_path": "backend/prompt_assets/ontology-modeling/modeling_report_guidance.md",
+      "target_sha256": "sha256:bff31cc9b34e14b8644dd7bb6fde1463d33f36cadb12fafc10b53234050dec3a"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "ontology_modeling",
+        "node_name": "ontology_validate_principles",
+        "scene": "skill_prompt"
+      },
+      "legacy_selection": {
+        "module": "ontology_modeling",
+        "node_name": "ontology_validate_principles",
+        "scene": "skill_prompt"
+      },
+      "legacy_source_path": "ontology_modeling/prompts/ontology_validate_principles.md",
+      "optional_variables": [],
+      "package": "ontology-modeling",
+      "prompt_key": "ontology_modeling.ontology_validate_principles",
+      "prompt_ref": "prompts/ontology_validate_principles.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "knowledge_block",
+        "ontology_evidence_block",
+        "principles_block",
+        "principles_title",
+        "total_principles",
+        "validation_context"
+      ],
+      "source_canonical_digest": "sha256:4af5b89a84ac419e2a54cf3aaa49ae31abd50fc3e140529de356d92d1193ad21",
+      "source_path": "backend/skills/ontology_modeling/prompts/ontology_validate_principles.md",
+      "source_sha256": "sha256:dfcdc57e059e663f02b1c6b9b85b4b1e9cca78f71204d95a39cbabef8536fda8",
+      "source_skill_key": "ontology_modeling",
+      "target_canonical_digest": "sha256:4af5b89a84ac419e2a54cf3aaa49ae31abd50fc3e140529de356d92d1193ad21",
+      "target_path": "backend/prompt_assets/ontology-modeling/ontology_validate_principles.md",
+      "target_sha256": "sha256:dfcdc57e059e663f02b1c6b9b85b4b1e9cca78f71204d95a39cbabef8536fda8"
+    },
+    {
+      "consumers": [
+        {
+          "line": 306,
+          "match_types": [
+            "asset_filename"
+          ],
+          "path": "backend/app/api/ai_quick_tasks.py"
+        }
+      ],
+      "frontmatter_selection": {
+        "module": "ontology_modeling",
+        "node_name": "relationship_name_suggestion",
+        "scene": "skill_prompt"
+      },
+      "legacy_selection": {
+        "module": "ontology_modeling",
+        "node_name": "relationship_name_suggestion",
+        "scene": "skill_prompt"
+      },
+      "legacy_source_path": "ontology_relationship_modeling/prompts/relationship_name_suggestion.md",
+      "optional_variables": [],
+      "package": "ontology-modeling",
+      "prompt_key": "ontology_modeling.relationship_name_suggestion",
+      "prompt_ref": "prompts/relationship_name_suggestion.md",
+      "renderer": "plain-system/v1",
+      "required_variables": [],
+      "source_canonical_digest": "sha256:224aae8de740889648c5e838d9a720d0217c56d9b009fc23d08b38f0cde42e3b",
+      "source_path": "backend/skills/ontology_relationship_modeling/prompts/relationship_name_suggestion.md",
+      "source_sha256": "sha256:224aae8de740889648c5e838d9a720d0217c56d9b009fc23d08b38f0cde42e3b",
+      "source_skill_key": "ontology_relationship_modeling",
+      "target_canonical_digest": "sha256:224aae8de740889648c5e838d9a720d0217c56d9b009fc23d08b38f0cde42e3b",
+      "target_path": "backend/prompt_assets/ontology-modeling/relationship_name_suggestion.md",
+      "target_sha256": "sha256:224aae8de740889648c5e838d9a720d0217c56d9b009fc23d08b38f0cde42e3b"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "ontology_modeling",
+        "node_name": "source_evidence_guidance",
+        "scene": "skill_prompt"
+      },
+      "legacy_selection": {
+        "module": "ontology_modeling",
+        "node_name": "source_evidence_guidance",
+        "scene": "skill_prompt"
+      },
+      "legacy_source_path": "ontology_object_modeling/prompts/source_evidence_guidance.md",
+      "optional_variables": [],
+      "package": "ontology-modeling",
+      "prompt_key": "ontology_modeling.source_evidence_guidance",
+      "prompt_ref": "prompts/source_evidence_guidance.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "column_count",
+        "schema_summary",
+        "table_count"
+      ],
+      "source_canonical_digest": "sha256:34afaebf3442fa3043f1a64791b30fd76876e19ce1c09d08f2695837389cb308",
+      "source_path": "backend/skills/ontology_object_modeling/prompts/source_evidence_guidance.md",
+      "source_sha256": "sha256:a129eb00522f5cd72dc082d933c8293f6e3cd0d1ab1d42fa337a4caef126f43b",
+      "source_skill_key": "ontology_object_modeling",
+      "target_canonical_digest": "sha256:34afaebf3442fa3043f1a64791b30fd76876e19ce1c09d08f2695837389cb308",
+      "target_path": "backend/prompt_assets/ontology-modeling/source_evidence_guidance.md",
+      "target_sha256": "sha256:a129eb00522f5cd72dc082d933c8293f6e3cd0d1ab1d42fa337a4caef126f43b"
+    },
+    {
+      "consumers": [
+        {
+          "line": 22,
+          "match_types": [
+            "prompt_key"
+          ],
+          "path": "backend/services/passthrough/generator.py"
+        }
+      ],
+      "frontmatter_selection": {
+        "module": "passthrough",
+        "node_name": "semantic_enrich",
+        "scene": "skill_prompt"
+      },
+      "legacy_selection": {
+        "module": "passthrough",
+        "node_name": "semantic_enrich",
+        "scene": "skill_prompt"
+      },
+      "legacy_source_path": "passthrough_semantic_enrich/prompts/semantic_enrich.md",
+      "optional_variables": [],
+      "package": "passthrough",
+      "prompt_key": "passthrough.semantic_enrich",
+      "prompt_ref": "prompts/semantic_enrich.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "relationship_descs_template",
+        "table_descriptions",
+        "table_pk_hints"
+      ],
+      "source_canonical_digest": "sha256:15cbc7aaa9e9d0cb0160120aa2542cacd6c5df429244a713e958e0086e871b76",
+      "source_path": "backend/skills/passthrough_semantic_enrich/prompts/semantic_enrich.md",
+      "source_sha256": "sha256:15cbc7aaa9e9d0cb0160120aa2542cacd6c5df429244a713e958e0086e871b76",
+      "source_skill_key": "passthrough_semantic_enrich",
+      "target_canonical_digest": "sha256:15cbc7aaa9e9d0cb0160120aa2542cacd6c5df429244a713e958e0086e871b76",
+      "target_path": "backend/prompt_assets/passthrough/semantic_enrich.md",
+      "target_sha256": "sha256:15cbc7aaa9e9d0cb0160120aa2542cacd6c5df429244a713e958e0086e871b76"
+    },
+    {
+      "consumers": [
+        {
+          "line": 1049,
+          "match_types": [
+            "asset_filename"
+          ],
+          "path": "backend/services/project_next_step_advice.py"
+        }
+      ],
+      "frontmatter_selection": {
+        "module": "project_workbench",
+        "node_name": "rewrite_advice",
+        "scene": "skill_prompt"
+      },
+      "legacy_selection": {
+        "module": "project_workbench",
+        "node_name": "rewrite_advice",
+        "scene": "skill_prompt"
+      },
+      "legacy_source_path": "project_next_step_advice/prompts/rewrite_advice.md",
+      "optional_variables": [],
+      "package": "project-workbench",
+      "prompt_key": "project_workbench.rewrite_advice",
+      "prompt_ref": "prompts/rewrite_advice.md",
+      "renderer": "plain-system/v1",
+      "required_variables": [],
+      "source_canonical_digest": "sha256:44a0faa7788d0044331856dd8b8cc61a178c6d0a786523016346e35b98f1c98b",
+      "source_path": "backend/skills/project_next_step_advice/prompts/rewrite_advice.md",
+      "source_sha256": "sha256:44a0faa7788d0044331856dd8b8cc61a178c6d0a786523016346e35b98f1c98b",
+      "source_skill_key": "project_next_step_advice",
+      "target_canonical_digest": "sha256:44a0faa7788d0044331856dd8b8cc61a178c6d0a786523016346e35b98f1c98b",
+      "target_path": "backend/prompt_assets/project-workbench/rewrite_advice.md",
+      "target_sha256": "sha256:44a0faa7788d0044331856dd8b8cc61a178c6d0a786523016346e35b98f1c98b"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "global_ai_workbench",
+        "node_name": "final_summary_agent",
+        "scene": "final_summary"
+      },
+      "legacy_selection": {
+        "module": "ai_workbench_runtime",
+        "node_name": "final_summary_agent",
+        "scene": "final_summary"
+      },
+      "legacy_source_path": "ai_workbench_runtime/prompts/runtime_final_summary.md",
+      "optional_variables": [],
+      "package": "ai-workbench-runtime",
+      "prompt_key": "runtime.final_summary",
+      "prompt_ref": "prompts/runtime_final_summary.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "summary_context"
+      ],
+      "source_canonical_digest": "sha256:731ba6bcba056f1273847e1866259634f1c6c55ba034d0a608bde295bccb4b39",
+      "source_path": "backend/skills/ai_workbench_runtime/prompts/runtime_final_summary.md",
+      "source_sha256": "sha256:73631b804d375083cd0358aee75236caf167106cdd68e9c683b8c51726dd5877",
+      "source_skill_key": "ai_workbench_runtime",
+      "target_canonical_digest": "sha256:731ba6bcba056f1273847e1866259634f1c6c55ba034d0a608bde295bccb4b39",
+      "target_path": "backend/prompt_assets/ai-workbench-runtime/runtime_final_summary.md",
+      "target_sha256": "sha256:73631b804d375083cd0358aee75236caf167106cdd68e9c683b8c51726dd5877"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "ontology_modeling",
+        "node_name": "ontology_modeling_agent",
+        "scene": "open_harness",
+        "stage": "open_harness"
+      },
+      "legacy_selection": {
+        "module": "ai_workbench_runtime",
+        "node_name": "ontology_modeling_agent",
+        "scene": "open_harness",
+        "stage": "open_harness"
+      },
+      "legacy_source_path": "ai_workbench_runtime/prompts/runtime_ontology_open_harness.md",
+      "optional_variables": [],
+      "package": "ai-workbench-runtime",
+      "prompt_key": "runtime.ontology_open_harness",
+      "prompt_ref": "prompts/runtime_ontology_open_harness.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "execution_context",
+        "knowledge_context",
+        "model_context",
+        "previous_run_context",
+        "prior_model_context"
+      ],
+      "source_canonical_digest": "sha256:f1fad403d4521a5063cd704603f552862a2215c9164c5d7c55bdf57d5daa835b",
+      "source_path": "backend/skills/ai_workbench_runtime/prompts/runtime_ontology_open_harness.md",
+      "source_sha256": "sha256:c6fa285c47395ca29c99b9884a6df06d75340a6aa6a9fb5c3f060186c28d1c80",
+      "source_skill_key": "ai_workbench_runtime",
+      "target_canonical_digest": "sha256:f1fad403d4521a5063cd704603f552862a2215c9164c5d7c55bdf57d5daa835b",
+      "target_path": "backend/prompt_assets/ai-workbench-runtime/runtime_ontology_open_harness.md",
+      "target_sha256": "sha256:c6fa285c47395ca29c99b9884a6df06d75340a6aa6a9fb5c3f060186c28d1c80"
+    },
+    {
+      "consumers": [],
+      "frontmatter_selection": {
+        "module": "global_ai_workbench",
+        "node_name": "runtime_narrator_agent",
+        "scene": "tool_narrative"
+      },
+      "legacy_selection": {
+        "module": "ai_workbench_runtime",
+        "node_name": "runtime_narrator_agent",
+        "scene": "tool_narrative"
+      },
+      "legacy_source_path": "ai_workbench_runtime/prompts/runtime_tool_narrative.md",
+      "optional_variables": [],
+      "package": "ai-workbench-runtime",
+      "prompt_key": "runtime.tool_narrative",
+      "prompt_ref": "prompts/runtime_tool_narrative.md",
+      "renderer": "sectioned-markdown/v1",
+      "required_variables": [
+        "prompt_context"
+      ],
+      "source_canonical_digest": "sha256:73b9e4e772fd2c36da88116a975d1afa8fad31de37e89d93b5e77c3def710d87",
+      "source_path": "backend/skills/ai_workbench_runtime/prompts/runtime_tool_narrative.md",
+      "source_sha256": "sha256:98b48bc357ae3c7ed59047acf07a70021b041b3eadb43cf3a4d8081cc2ae6a6d",
+      "source_skill_key": "ai_workbench_runtime",
+      "target_canonical_digest": "sha256:73b9e4e772fd2c36da88116a975d1afa8fad31de37e89d93b5e77c3def710d87",
+      "target_path": "backend/prompt_assets/ai-workbench-runtime/runtime_tool_narrative.md",
+      "target_sha256": "sha256:98b48bc357ae3c7ed59047acf07a70021b041b3eadb43cf3a4d8081cc2ae6a6d"
+    }
+  ],
+  "post_migration_updates": [
+    {
+      "current_target_canonical_digest": "sha256:35986bf4c38bfaef6406d0d19f8e7f1eb9dee04b619e6e0e6e0d1b3f1b15bc43",
+      "current_target_sha256": "sha256:35986bf4c38bfaef6406d0d19f8e7f1eb9dee04b619e6e0e6e0d1b3f1b15bc43",
+      "prompt_key": "ai_workbench_runtime.system.file_workspace",
+      "previous_target_canonical_digest": "sha256:09093200bc5604ac18d792a135114867a885ab9d5f1a7a244cb97cd5c821a632",
+      "previous_target_sha256": "sha256:09093200bc5604ac18d792a135114867a885ab9d5f1a7a244cb97cd5c821a632",
+      "reason": "改为以 file_context.readable_files[].read_path 为唯一文件入口，并明确 Linux 沙箱虚拟路径与 AGENT_* 真实目录的差异。",
+      "updated_at": "2026-07-20"
+    },
+    {
+      "current_target_canonical_digest": "sha256:17cdc0afd39bcb62ee184dbf5f3c28b6a103f168958c12902fa4fcc04a42e4f1",
+      "current_target_sha256": "sha256:17cdc0afd39bcb62ee184dbf5f3c28b6a103f168958c12902fa4fcc04a42e4f1",
+      "prompt_key": "ai_workbench_runtime.rubric_reviewer",
+      "previous_target_canonical_digest": "sha256:a1a8e286f87ed68b22eb13cc0208f97e60f4eb8564c6dabc06ed33cdb8d6b36f",
+      "previous_target_sha256": "sha256:a1a8e286f87ed68b22eb13cc0208f97e60f4eb8564c6dabc06ed33cdb8d6b36f",
+      "reason": "当主 Skill 声明 readback 质检标准时，要求 Rubric 评审器先调用只读工具独立回读，再返回结构化结论。",
+      "updated_at": "2026-07-21"
+    },
+    {
+      "current_target_canonical_digest": "sha256:9c55b9422f075409ee5a418d6e18d140ef61eba2ffec06598bfc996457655fbb",
+      "current_target_sha256": "sha256:864ffe562cfba0a077acdb404cb6e74638c490e640ce24bc7498b79446468fa2",
+      "prompt_key": "ontology.guidance.relationship_modeling",
+      "previous_target_canonical_digest": "sha256:f8b290161be98839ad1817f3c6ac85ecdba487cb9cb93dd52d7a8cab0f5ee321",
+      "previous_target_sha256": "sha256:36bbd75ff3d2222774a6256fe8ddddf9d666bce60c7fa6c20ef16ac81c4dca6f",
+      "reason": "明确关系物化驱动侧和同表层级自连接语义，避免把没有子记录的对象误判为孤儿关系。",
+      "updated_at": "2026-07-28"
+    },
+    {
+      "current_target_canonical_digest": "sha256:f4d327ab8c9b51261b0722e53c9e5fe9be06d5d44e738315c488b48dd0072537",
+      "current_target_sha256": "sha256:f4d327ab8c9b51261b0722e53c9e5fe9be06d5d44e738315c488b48dd0072537",
+      "prompt_key": "ontology.guidance.structured_relationship_modeling",
+      "previous_target_canonical_digest": "sha256:3480b42d4c00e1382daafbc325a3774bde50603e5f073cdc663ffeb1b971090c",
+      "previous_target_sha256": "sha256:3480b42d4c00e1382daafbc325a3774bde50603e5f073cdc663ffeb1b971090c",
+      "reason": "要求结构化关系声明物化驱动侧，并区分宽表拆对象与同表层级自连接。",
+      "updated_at": "2026-07-28"
+    },
+    {
+      "current_target_canonical_digest": "sha256:d30cdc6e7adb003102145453bd314f447d35dc818172a5264786f7f17ad196e7",
+      "current_target_sha256": "sha256:d30cdc6e7adb003102145453bd314f447d35dc818172a5264786f7f17ad196e7",
+      "prompt_key": "ontology.guidance.structured_object_modeling",
+      "previous_target_canonical_digest": "sha256:eeb338bde6b90538884a36cd6c6439af7d5e7a320ed9fb6ae800f2737f29a8d4",
+      "previous_target_sha256": "sha256:eeb338bde6b90538884a36cd6c6439af7d5e7a320ed9fb6ae800f2737f29a8d4",
+      "reason": "要求结构化身份规则逐项核对当前项目 Schema，禁止凭惯例猜测不存在的 id 字段，并明确同名表的数据源消歧。",
+      "updated_at": "2026-08-04"
+    },
+    {
+      "current_target_canonical_digest": "sha256:5de4024f41ef65d43d64ebe0fe3a7dfe8df7280aa302903ad940a071e62ff297",
+      "current_target_sha256": "sha256:5de4024f41ef65d43d64ebe0fe3a7dfe8df7280aa302903ad940a071e62ff297",
+      "prompt_key": "data_access.field_semantic_enrichment",
+      "previous_target_canonical_digest": "sha256:3beb264ab0ad71f9386a6a2bcf8cf9b0c882a7acdff921c06f3e19dbf80682c5",
+      "previous_target_sha256": "sha256:3beb264ab0ad71f9386a6a2bcf8cf9b0c882a7acdff921c06f3e19dbf80682c5",
+      "reason": "支持从用户材料中绑定 Excel 语义依据，并要求模型只补充缺失语义，保留来源字段的原始名称与依据引用。",
+      "updated_at": "2026-08-14"
+    },
+    {
+      "current_target_canonical_digest": "sha256:dad24606b9b7da927e0dea7b56c30f5afc231a303dbf2b1daeff4e42454fd0e4",
+      "current_target_sha256": "sha256:dad24606b9b7da927e0dea7b56c30f5afc231a303dbf2b1daeff4e42454fd0e4",
+      "prompt_key": "data_access.source_relationship_semantics",
+      "previous_target_canonical_digest": "sha256:7a19e4499488745e5a99df3986e8f65224ade555e094552780fa38175ddaada1",
+      "previous_target_sha256": "sha256:7a19e4499488745e5a99df3986e8f65224ade555e094552780fa38175ddaada1",
+      "reason": "明确身份候选只用于身份调查，不要求关系持久化；关系候选为空时不因身份候选数量阻断关系完成门禁。",
+      "updated_at": "2026-08-14"
+    },
+    {
+      "prompt_key": "ontology_modeling.relationship_name_suggestion",
+      "previous_target_sha256": "sha256:224aae8de740889648c5e838d9a720d0217c56d9b009fc23d08b38f0cde42e3b",
+      "previous_target_canonical_digest": "sha256:224aae8de740889648c5e838d9a720d0217c56d9b009fc23d08b38f0cde42e3b",
+      "current_target_sha256": "sha256:68d0038ba85b6e369a40e8e7b16c942314c4373f6ae069bbe5ecc81903d6c5de",
+      "current_target_canonical_digest": "sha256:68d0038ba85b6e369a40e8e7b16c942314c4373f6ae069bbe5ecc81903d6c5de",
+      "reason": "新增「手动弹框入口」分支：该入口（naming_mode=manual_entry）不得返回空谓词，方向由用户在关系弹框里选定、没有主 Agent 改方向；顺带把此资产此前的摘要漂移对齐。",
+      "updated_at": "2026-09-19"
+    }
+  ],
+  "retired_skill_containers": [
+    {
+      "container": "ai_workbench_runtime",
+      "reason": "runtime_prompt_container_retired",
+      "source_canonical_digest": "sha256:efa96f69f307b08539d0172537fbbe07a532aa084a67c3e49f53b50338c7e93e",
+      "source_path": "backend/skills/ai_workbench_runtime/SKILL.md",
+      "source_sha256": "sha256:52201e894ed8a8ca5a47e404f9a0789bed41218b73234e16123b74394f7011de",
+      "target_canonical_digest": "sha256:efa96f69f307b08539d0172537fbbe07a532aa084a67c3e49f53b50338c7e93e",
+      "target_path": "backend/prompt_assets/ai-workbench-runtime/legacy_skill_card.md",
+      "target_sha256": "sha256:52201e894ed8a8ca5a47e404f9a0789bed41218b73234e16123b74394f7011de"
+    }
+  ],
+  "schema_version": "1",
+  "source": "legacy_skill_prompt_registry",
+  "retired_prompts": [
+    {
+      "prompt_key": "ai_workbench_runtime.system",
+      "reason": "full system prompt superseded by system_parts/ split",
+      "target_path": "backend/prompt_assets/ai-workbench-runtime/system.md",
+      "source_sha256": "sha256:2952fee323fa77f5e1c491f040bd543bb84aa3ab1d62c762fa1464d5be85b7fb",
+      "source_canonical_digest": "sha256:2952fee323fa77f5e1c491f040bd543bb84aa3ab1d62c762fa1464d5be85b7fb",
+      "target_sha256": "sha256:2952fee323fa77f5e1c491f040bd543bb84aa3ab1d62c762fa1464d5be85b7fb",
+      "target_canonical_digest": "sha256:2952fee323fa77f5e1c491f040bd543bb84aa3ab1d62c762fa1464d5be85b7fb"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+package: knowledge-extraction
+provenance:
+  migration: 20260828-file-onboarding-pipeline
+  source: knowledge_extraction_pipeline
+prompts:
+- prompt_key: knowledge_extraction.chunk_candidates
+  domain: knowledge_extraction
+  path: chunk_candidates.md
+  renderer: sectioned-markdown/v1
+  content_digest: sha256:a583f94207df1690cab6877506dc208d81b35b9f54c93faed38f922f1c7f1883
+  variables:
+    required:
+    - chunks_json
+    optional: []
+  legacy_selection:
+    module: knowledge_extraction
+    scene: chunk_candidate_extraction
+    node_name: extract_chunk_candidates
+  name: 文档分片知识候选抽取
+  scene: chunk_candidate_extraction
+  node_name: extract_chunk_candidates

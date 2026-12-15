@@ -6,7 +6,12 @@ import { buildBackendHeaders } from "../../utils/backend-client";
 import type { AssistantSkillView } from "../assistant/skills";
 import type { PanelOperationActor, PanelOperationHost } from "./server-operations";
 
-export function operationHost(initiator: PanelOperationActor, skillView?: AssistantSkillView, executor = initiator): PanelOperationHost {
+export function operationHost(
+  initiator: PanelOperationActor,
+  skillView?: AssistantSkillView,
+  executor = initiator,
+  location?: PanelOperationHost["location"],
+): PanelOperationHost {
   const { credentials } = executor;
   const request = (url: string, init: NonNullable<Parameters<typeof fetch>[1]>, credentials: PanelOperationActor["credentials"]) => {
     const headers = new Headers(buildBackendHeaders(credentials.token, undefined, credentials.locale, credentials.apiKey, credentials.headers));
@@ -17,6 +22,7 @@ export function operationHost(initiator: PanelOperationActor, skillView?: Assist
   };
   return {
     locale: credentials.locale,
+    ...(location ? { location } : {}),
     initiator, executor, skillView,
     request: (path, init, as) => {
       const entry = path.slice(DATA_QUERY_GATEWAY.length);
