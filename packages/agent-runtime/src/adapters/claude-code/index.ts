@@ -67,10 +67,17 @@ class ClaudeSession implements HarnessSession {
   private async run(turn: HarnessTurnRequest, abort: AbortController): Promise<HarnessTurnResult> {
     const tools = new Map<string, Promise<void>>();
     const results = new Map<string, HarnessToolCallResult>();
+    const runningTools = new Set<string>();
     let order = Promise.resolve();
     let toolFailure: unknown;
     const emit = (fact: HarnessFact) => {
-      order = order.then(() => turn.host.emit(fact));
+      order = order.then(() => {
+        // The SDK also sends progress heartbeats for hooks that never start a tool.
+        if (fact.type === "tool_update" && !runningTools.has(fact.toolCallId)) return;
+        if (fact.type === "tool_start") runningTools.add(fact.toolCallId);
+        if (fact.type === "tool_end") runningTools.delete(fact.toolCallId);
+        return turn.host.emit(fact);
+      });
       void order.catch(() => this.process.kill());
       return order;
     };

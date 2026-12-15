@@ -1,6 +1,12 @@
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { readFileSync } from "node:fs";
+import { Duplex, PassThrough } from "node:stream";
+import { codeLimitsSchema } from "@ontomato/contracts/agent-runtime-code";
 import { describe, expect, it } from "vitest";
+import { input, startTurn } from "../../../__tests__/conformance/session";
 import { ClaudeEvents, type ClaudeBridgeFrame } from "../events.mjs";
+import claudePlugin from "../index";
 
 const platform = new Map([["mcp__platform__platform_probe", "platform_probe"], ["mcp__platform__probe", "probe"]]);
 
@@ -95,6 +101,55 @@ describe("Claude Code 2.1.347 SDK recordings", () => {
         partialResult: { text: "12 s", data: { elapsedSeconds: 12 } } } },
       { type: "end", result: { stopReason: "length", errorMessage: "Context window exceeded" } },
     ]);
+  });
+
+  it("only publishes progress from running tools through the bridge", async () => {
+    const fromBridge = new PassThrough();
+    const toBridge = new PassThrough().resume();
+    const send = (frame: ClaudeBridgeFrame | { type: "ready"; engineRef: string }) =>
+      fromBridge.write(JSON.stringify(frame) + "\n");
+    const exited = once(fromBridge, "end").then(() => 0);
+    const sessionId = randomUUID();
+    send({ type: "ready", engineRef: sessionId });
+    const handle = await claudePlugin.open({
+      sessionId, domainId: "fixture", engineRef: null, previousContext: null,
+      sandbox: { spawn: () => ({
+        stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(),
+        channel: Duplex.from({ readable: fromBridge, writable: toBridge }),
+        exited, kill() { fromBridge.end(); },
+      }) },
+      directories: { workspace: "/workspace", state: "/state", skills: [] },
+      model: { baseUrl: "http://127.0.0.1/v1", token: "fixture", model: "fixture", contextWindow: 128000, maxOutputTokens: null },
+      prompt: { system: "Fixture instructions" }, tools: [], engineTools: true, language: "en",
+      limits: codeLimitsSchema.parse({}), signal: new AbortController().signal,
+    });
+
+    try {
+      const run = startTurn(claudePlugin, handle, input("opening", "Run the fixture command"));
+      const bridge = new ClaudeEvents(send, platform, "native-turn", "opening");
+      bridge.receive({ type: "command_lifecycle", state: "started", command_uuid: "native-turn" });
+      bridge.receive({ type: "assistant", uuid: "fixture-assistant", message: {
+        id: "fixture-model-call", stop_reason: "tool_use", usage: { input_tokens: 2, output_tokens: 1 },
+        content: [{ type: "tool_use", id: "toolu_fixture", name: "Bash", input: { command: "sleep 12" } }],
+      } });
+      bridge.receive({ type: "tool_progress", tool_use_id: "hook-fixture", elapsed_time_seconds: 10 });
+      bridge.receive({ type: "tool_progress", tool_use_id: "toolu_fixture", elapsed_time_seconds: 1 });
+      await bridge.nativeStart("toolu_fixture");
+      bridge.receive({ type: "tool_progress", tool_use_id: "toolu_fixture", elapsed_time_seconds: 12 });
+      bridge.nativeEnd("toolu_fixture", "", false);
+      bridge.receive({ type: "tool_progress", tool_use_id: "toolu_fixture", elapsed_time_seconds: 13 });
+      bridge.receive({ type: "result", subtype: "success", stop_reason: "end_turn", is_error: false });
+
+      expect(await run.done).toEqual({ stopReason: "stop", errorMessage: null });
+      expect(run.events.filter(event => event.type === "tool_execution_update")).toEqual([{
+        type: "tool_execution_update", toolCallId: "toolu_fixture", toolName: "Bash",
+        args: { command: "sleep 12" }, display: { kind: "command", command: "sleep 12" },
+        partialResult: { text: "12 s", data: { elapsedSeconds: 12 } },
+      }]);
+    } finally {
+      fromBridge.end();
+      await handle.close();
+    }
   });
 
   it("acknowledges input received during a held tool when it is sent in the next turn", () => {
