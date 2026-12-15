@@ -87,7 +87,7 @@ export default {
     "panelNotStarted": "Le panneau n’a pas encore démarré",
     "panelFileUnavailable": "Le panneau n’a pas pu charger {file}",
     "panelScriptThrew": "Le script du panneau a échoué pendant son exécution",
-    "panelScriptRejected": "Le script du panneau a échoué",
+    "panelScriptRejected": "Le panneau n’a pas pu être chargé. Actualisez la page, puis réessayez.",
     "panelStyleOutside": "Le CSS de ce panneau déborde du panneau ; il n'est donc pas appliqué. Le CSS d'un panneau ne s'applique qu'à ce panneau.",
     "panelAddressUnavailable": "{address} n'est pas une page que vous pouvez ouvrir : elle n'existe pas, ou vous n'êtes pas autorisé à l'ouvrir.",
     "currentEntryOutsideFrame": "L’entrée que vous ouvrez s’affiche ici lorsque ce panneau est le cadre d’une application.",

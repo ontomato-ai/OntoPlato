@@ -658,6 +658,15 @@ const labels = computed<PanelHostLabels>(() => ({
     scriptThrew: t("platform.panelScriptThrew"),
     scriptRejected: t("platform.panelScriptRejected"),
   },
+  error: {
+    genericMessage: t("platform.errorGenericFallback"),
+    codeLabel: t("platform.errorCodeLabel"),
+    correlationIdLabel: t("platform.errorCorrelationIdLabel"),
+    showDetails: t("platform.errorShowDetails"),
+    hideDetails: t("platform.errorHideDetails"),
+    copyDetails: t("platform.errorCopyDetails"),
+    copied: t("platform.errorDetailsCopied"),
+  },
   content: { styleOutside: t("platform.panelStyleOutside") },
   refresh: t("common.refresh"),
 }));

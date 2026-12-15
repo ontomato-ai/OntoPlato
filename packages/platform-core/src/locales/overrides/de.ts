@@ -87,7 +87,7 @@ export default {
     "panelNotStarted": "Das Panel ist noch nicht gestartet",
     "panelFileUnavailable": "Das Panel konnte {file} nicht laden",
     "panelScriptThrew": "Das Skript des Panels ist bei der Ausführung fehlgeschlagen",
-    "panelScriptRejected": "Das Skript des Panels ist fehlgeschlagen",
+    "panelScriptRejected": "Das Panel konnte nicht geladen werden. Aktualisieren Sie die Seite und versuchen Sie es erneut.",
     "panelStyleOutside": "Das CSS dieses Panels reicht über das Panel hinaus und wird daher nicht angewendet. Das CSS eines Panels gestaltet nur das eigene Panel.",
     "panelAddressUnavailable": "{address} ist keine Seite, die Sie öffnen können: Sie existiert nicht, oder Sie dürfen sie nicht öffnen.",
     "currentEntryOutsideFrame": "Der geöffnete Einstieg erscheint hier, wenn dieses Panel der Rahmen einer Anwendung ist.",

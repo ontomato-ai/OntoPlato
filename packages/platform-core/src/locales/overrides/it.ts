@@ -87,7 +87,7 @@ export default {
     "panelNotStarted": "Il pannello non è ancora avviato",
     "panelFileUnavailable": "Il pannello non è riuscito a caricare {file}",
     "panelScriptThrew": "Lo script del pannello non è riuscito durante l’esecuzione",
-    "panelScriptRejected": "Lo script del pannello non è riuscito",
+    "panelScriptRejected": "Impossibile caricare il pannello. Aggiorna la pagina e riprova.",
     "panelStyleOutside": "Il CSS di questo pannello va oltre il pannello, quindi non viene applicato. Il CSS di un pannello si applica solo al pannello stesso.",
     "panelAddressUnavailable": "{address} non è una pagina che puoi aprire: non esiste, oppure non hai il permesso di aprirla.",
     "currentEntryOutsideFrame": "La voce che apri viene mostrata qui quando questo pannello è la cornice di un’applicazione.",

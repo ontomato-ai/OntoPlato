@@ -29,6 +29,7 @@ const SCHEDULED_TASK = "platform:Trigger";
 const labels: PanelHostLabels = {
   notStarted: "Not started",
   failures: { fileUnavailable: "Could not load {file}", scriptThrew: "Script failed", scriptRejected: "Script rejected" },
+  error: { genericMessage: "Request failed", codeLabel: "Error code", correlationIdLabel: "Correlation ID", showDetails: "Technical details", hideDetails: "Hide technical details", copyDetails: "Copy details", copied: "Copied" },
   content: { styleOutside: "Style outside" },
   refresh: "Refresh",
 };
@@ -845,6 +846,38 @@ describe("the panel host", () => {
     wrapper.unmount();
   });
 
+  it("presents a panel script fetch failure with a localized headline and collapsed technical detail", async () => {
+    const panels = new Map([["panel-p", record("panel-p", "Scheduled tasks", panelP)]]);
+    const port = platform({ panels, uses: [useRelation("use-a", "schedules", "panel-p", "/a/schedules")] });
+    const detail = "Failed to fetch dynamically imported module: https://example.com/assets/preview-stale.js";
+    port.codedFailure = new TypeError(detail);
+    const mountLabels: PanelHostLabels = {
+      ...labels,
+      failures: { ...labels.failures, scriptRejected: "The panel could not be loaded. Refresh the page and try again." },
+    };
+    const wrapper = mount(PanelHost, {
+      props: {
+        port: port.port("use-a"),
+        labels: mountLabels,
+        language: { locale: "en", fallback: "en" },
+        address: "/applications/app-a/a/schedules",
+      },
+    });
+
+    await vi.waitFor(() => expect(wrapper.find(".panel-host-error [role='alert']").exists()).toBe(true));
+    expect(wrapper.get(".panel-host-error [role='alert']").text())
+      .toBe("The panel could not be loaded. Refresh the page and try again.");
+    expect(wrapper.get(".panel-host-error").attributes("data-error-tier")).toBe("fallback");
+    expect(wrapper.get("[data-error-meta-code]").text()).toContain("panel_script_rejected");
+    expect(wrapper.text()).not.toContain("TypeError");
+    expect(wrapper.text()).not.toContain(detail);
+    expect(wrapper.find("[data-error-detail-body]").exists()).toBe(false);
+
+    await wrapper.get("[data-error-details-toggle]").trigger("click");
+    expect(wrapper.get("[data-error-detail-body]").text()).toContain(detail);
+    wrapper.unmount();
+  });
+
   it("does not overwrite panel-reported state when parent re-renders with a fresh equal initial object", async () => {
     const panels = new Map([["panel-p", record("panel-p", "Scheduled tasks", panelP)]]);
     const port = platform({ panels, uses: [useRelation("use-a", "schedules", "panel-p", "/a/schedules")] });
@@ -1481,7 +1514,9 @@ describe("the panel host", () => {
       expect(addressPushCalls).toBeLessThanOrEqual(32);
       expect(disposeSpy).toHaveBeenCalledTimes(1);
       expect(loads.at(-1)?.status).toBe("error");
-      expect(wrapper.find('[role="alert"]').text()).toContain("address synchronization entered a loop");
+      expect(wrapper.find('[role="alert"]').text()).not.toContain("address synchronization entered a loop");
+      await wrapper.get("[data-error-details-toggle]").trigger("click");
+      expect(wrapper.get("[data-error-detail-body]").text()).toContain("address synchronization entered a loop");
 
       // Wait past the macrotask reset window: stale addresses from the tripped loop must not trigger auto-remount.
       await new Promise((resolve) => setTimeout(resolve, 10));

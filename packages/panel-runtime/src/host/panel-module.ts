@@ -121,6 +121,18 @@ function namespaceModule(key: string, namespace: Readonly<Record<string, unknown
 }
 
 /**
+ * Sends a module evaluation failure through the same preload-error channel Vite uses for its own lazy chunks.
+ * The platform's stale-build handler owns the decision whether this is a replaced build asset; cancellations and
+ * ordinary script errors reach it too and are ignored there.
+ */
+function reportPanelModuleImportFailure(failure: unknown): void {
+  if (typeof window === "undefined") return;
+  const event = new Event("vite:preloadError", { cancelable: true }) as Event & { payload?: unknown };
+  event.payload = failure;
+  window.dispatchEvent(event);
+}
+
+/**
  * Evaluates an author's module with its bare imports naming `modules` and returns its exports.
  * The module's import address belongs to this evaluation even if it has no imports.
  */
@@ -145,9 +157,14 @@ export async function evaluatePanelModule(source: string, modules: PanelModules)
     }
     rewritten += source.slice(last);
     // Pass the inline data URL through a local binding so Vite's build import analysis does not wrap it in
-    // `__vitePreload` and turn panel mount cancellations or script errors into `vite:preloadError` notices.
+    // `__vitePreload`; the catch below forwards the original rejection instead, leaving its classification to the platform.
     const moduleUrl = `data:text/javascript;charset=utf-8,${encodeURIComponent(rewritten)}#${run}`;
-    return await import(/* @vite-ignore */ moduleUrl);
+    try {
+      return await import(/* @vite-ignore */ moduleUrl);
+    } catch (failure) {
+      reportPanelModuleImportFailure(failure);
+      throw failure;
+    }
   } finally {
     for (const specifier of specifiers) evaluating.delete(`${run}:${specifier}`);
   }
@@ -167,7 +184,13 @@ export async function evaluateComponentModule(
   const keys: string[] = [];
   try {
     for (const specifier of needed) {
-      const namespace = await loaders[specifier]();
+      let namespace: Readonly<Record<string, unknown>>;
+      try {
+        namespace = await loaders[specifier]();
+      } catch (failure) {
+        reportPanelModuleImportFailure(failure);
+        throw failure;
+      }
       const key = `${run}:${specifier}`;
       keys.push(key);
       evaluating.set(key, namespace);
@@ -181,7 +204,12 @@ export async function evaluateComponentModule(
     }
     rewritten += source.slice(last);
     const moduleUrl = `data:text/javascript;charset=utf-8,${encodeURIComponent(rewritten)}#${run}`;
-    return await import(/* @vite-ignore */ moduleUrl);
+    try {
+      return await import(/* @vite-ignore */ moduleUrl);
+    } catch (failure) {
+      reportPanelModuleImportFailure(failure);
+      throw failure;
+    }
   } finally {
     for (const key of keys) evaluating.delete(key);
   }

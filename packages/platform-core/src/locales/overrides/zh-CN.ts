@@ -87,7 +87,7 @@ export default {
     "panelNotStarted": "面板还没启动",
     "panelFileUnavailable": "面板加载不了 {file}",
     "panelScriptThrew": "面板脚本运行时出错",
-    "panelScriptRejected": "面板脚本执行失败",
+    "panelScriptRejected": "面板加载失败。请刷新页面后重试。",
     "panelStyleOutside": "这张面板的 CSS 超出了面板本身，因此整段没有生效。面板的 CSS 只作用于它自己。",
     "panelAddressUnavailable": "{address} 不是你能打开的页面：页面不存在，或你没有权限打开。",
     "currentEntryOutsideFrame": "这块面板作为应用的外框时，你打开的入口显示在这里。",

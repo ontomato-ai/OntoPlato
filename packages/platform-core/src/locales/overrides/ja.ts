@@ -87,7 +87,7 @@ export default {
     "panelNotStarted": "パネルはまだ起動していません",
     "panelFileUnavailable": "パネルは {file} を読み込めませんでした",
     "panelScriptThrew": "パネルのスクリプトが実行中にエラーになりました",
-    "panelScriptRejected": "パネルのスクリプトが失敗しました",
+    "panelScriptRejected": "パネルを読み込めませんでした。ページを更新してもう一度お試しください。",
     "panelStyleOutside": "このパネルの CSS がパネルの外に及んでいるため、適用されていません。パネルの CSS はそのパネル自身にのみ適用されます。",
     "panelAddressUnavailable": "{address} は開けるページではありません。存在しないか、開く権限がありません。",
     "currentEntryOutsideFrame": "このパネルがアプリケーションのフレームのとき、開いた入口がここに表示されます。",
