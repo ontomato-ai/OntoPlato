@@ -15,12 +15,12 @@
   ],
   "licenses": {
     "opencode-MIT.txt": "UPSTREAM-LICENSE",
-    "opencode-bun-1.4.4-LICENSE.md": "UPSTREAM-BUN-LICENSE.md",
+    "opencode-bun-1.4.4-LICENSE.txt": "UPSTREAM-BUN-LICENSE",
     "opencode-sources.lock": "sources.lock"
   },
   "notices": [
     "OpenCode CLI {{version}} (https://github.com/anomalyco/opencode/releases/tag/v{{version}}): /app/licenses/opencode-MIT.txt",
-    "Bun 1.4.4 runtime and statically linked components embedded in OpenCode CLI {{version}} (https://github.com/oven-sh/bun/blob/bun-v1.4.4/LICENSE.md): /app/licenses/opencode-bun-1.4.4-LICENSE.md"
+    "Bun 1.4.4 runtime and statically linked components embedded in OpenCode CLI {{version}} (https://github.com/oven-sh/bun/blob/bun-v1.4.4/LICENSE.md): /app/licenses/opencode-bun-1.4.4-LICENSE.txt"
   ],
   "integrationTest": {
     "binaryEnv": "ONTO_TEST_OPENCODE",
