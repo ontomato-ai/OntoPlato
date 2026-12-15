@@ -147,16 +147,6 @@ export class EngineTurn {
         await this.update({ type: "thinking_end", contentIndex: index });
         return;
       }
-      case "tool_call_start": {
-        await this.beforeOutput();
-        const message = await this.openMessage();
-        const index = message.content.length;
-        message.content.push({ type: "toolCall", id: fact.toolCallId, name: fact.toolName, arguments: {}, display: { kind: "other" } });
-        message.items.set(`call:${fact.toolCallId}`, index);
-        message.hasCall = true;
-        await this.update({ type: "toolcall_start", contentIndex: index });
-        return;
-      }
       case "tool_call": {
         await this.beforeOutput();
         const { thoughtSignature, namespace, argumentsError } = fact;
@@ -275,15 +265,12 @@ export class EngineTurn {
 
   private async call(id: string, name: string, args: RuntimeJsonObject, native: Partial<RuntimeToolCall>) {
     const message = await this.openMessage();
+    const index = message.content.length;
     const display = toolDisplay(this.engine, name, args);
-    const block: RuntimeToolCall = { ...native, type: "toolCall", id, name, arguments: args, display };
-    // A call whose start was reported keeps the place it began at.
-    const reserved = message.items.get(`call:${id}`);
-    const index = reserved ?? message.content.length;
-    message.content[index] = block;
+    message.content.push({ ...native, type: "toolCall", id, name, arguments: args, display });
     message.hasCall = true;
     this.called.set(id, display);
-    if (reserved === undefined) await this.update({ type: "toolcall_start", contentIndex: index });
+    await this.update({ type: "toolcall_start", contentIndex: index });
     await this.update({ type: "toolcall_end", contentIndex: index });
   }
 
