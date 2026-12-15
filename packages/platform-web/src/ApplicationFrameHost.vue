@@ -103,7 +103,7 @@ const labels = computed<PanelHostLabels>(() => ({
   failures: {
     fileUnavailable: tr("platform.panelFileUnavailable", "Could not load {file}", { file: "{file}" }),
     scriptThrew: tr("platform.panelScriptThrew", "Panel script threw an error"),
-    scriptRejected: tr("platform.panelScriptRejected", "Panel script failed"),
+    scriptRejected: tr("platform.panelScriptRejected", "The panel could not be loaded. Refresh the page and try again."),
   },
   error: {
     genericMessage: tr("platform.errorGenericFallback", "Request failed. Please try again."),
