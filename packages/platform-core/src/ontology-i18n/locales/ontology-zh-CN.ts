@@ -71,8 +71,6 @@ export default {
   instanceGraphGenerating: "实例图谱数据正在生成，请稍后刷新",
   generateInstanceGraph: "生成实例图谱",
   regenerateInstanceGraph: "重新生成实例图谱",
-  instanceGraphGenerateConfirm:
-    "将按当前本体重新扫描所有加入星空图的类及其关系数据。数据量大时耗时较长，并会占用较多数据库和内存资源。确定继续吗？",
   instanceGraphGenerated: "实例图谱数据已生成",
   instanceInspector: "实例检查器",
   instanceInspectorDesc: "查看选中的实例及其属性。",

@@ -104,26 +104,6 @@ public class AdminController {
 	}
 	
 	@ManagementEndpoint(OntologyModelController.Operations.CHANGE)
-	@PostMapping("/admin/editClassInStarChart")
-    @ResponseBody
-    public JSONObject editClassInStarChart(@RequestBody JSONObject param) {
-		JSONObject ret = new JSONObject();
-		try {
-			String className = param.getString("className").trim();
-			boolean inStarChart = param.getBoolean("inStarChart");
-			if (!"".equals(className)) {
-				User user = SystemUtils.getCurUser();
-				adminService.setClassInStarChart(className, inStarChart, user);
-			}
-			ret.put("success", true);
-		} catch (Exception e) {
-			ret.put("success", false);
-			ret.put("message", e.getMessage());
-		}
-		return ret;
-	}
-	
-	@ManagementEndpoint(OntologyModelController.Operations.CHANGE)
 	@PostMapping("/admin/editClassAttrTimeFormat")
     @ResponseBody
     public JSONObject editClassAttrTimeFormat(@RequestBody JSONObject param) {

@@ -150,7 +150,6 @@ POST /admin/editBucketIndicatorDesc	login-or-service-token	domain-operation:onto
 POST /admin/editBucketIndicatorUnit	login-or-service-token	domain-operation:ontology-model.change
 POST /admin/editBussinessKnowledge	login-or-service-token	domain-operation:business-knowledge.change
 POST /admin/editClassAttrTimeFormat	login-or-service-token	domain-operation:ontology-model.change
-POST /admin/editClassInStarChart	login-or-service-token	domain-operation:ontology-model.change
 POST /admin/editdatasetdesc	login-or-service-token	domain-operation:ontology-model.change
 POST /admin/getBussinessKnowledge	login-or-service-token	domain-operation:business-knowledge.read
 POST /admin/getMetas	login-or-service-token	domain-operation:ontology-model.read

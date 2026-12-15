@@ -44,7 +44,7 @@ class LiveInstanceGraphTest {
         var config = new BusinessConfig(); config.setDataAdapter("postgresql");
         when(configs.get("test")).thenReturn(config);
         when(admin.getJSONRule("test")).thenReturn(JSONObject.parseObject("""
-             {"classDef":[{"className":"/univ_demo/org","inStarChart":false,"attrs":[
+             {"classDef":[{"className":"/univ_demo/org","attrs":[
                {"name":"id","primaryKey":true},{"name":"name","bizzkey":true}]}],
               "relationship_rule":{"parent":{"fromclass":"/univ_demo/org","toclass":"/univ_demo/org","fromField":"parent_id","toField":"id"}}}
             """));
@@ -257,8 +257,8 @@ class LiveInstanceGraphTest {
         when(configs.get("test")).thenReturn(new BusinessConfig());
         when(admin.getJSONRule("test")).thenReturn(JSONObject.parseObject("""
             {"classDef":[
-              {"className":"A","inStarChart":true,"attrs":[{"name":"id","primaryKey":true}]},
-              {"className":"B","inStarChart":false,"attrs":[{"name":"id","primaryKey":true}]},
+              {"className":"A","attrs":[{"name":"id","primaryKey":true}]},
+              {"className":"B","attrs":[{"name":"id","primaryKey":true}]},
               {"className":"Empty","attrs":[{"name":"id","primaryKey":true}]}],
              "relationship_rule":{}}
             """));

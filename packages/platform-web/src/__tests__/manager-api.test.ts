@@ -383,7 +383,6 @@ describe("requests used by data browsing and visual modeling", () => {
       classDesc: "d",
       classToCard: false,
       instanceToCard: false,
-      inStarChart: false,
     });
     await client.createOntologyRelation({
       relationship: "has",
