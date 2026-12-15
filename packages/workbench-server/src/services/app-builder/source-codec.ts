@@ -224,7 +224,7 @@ export function parseApplicationSource(files: readonly WorkspaceFile[], locale?:
 
   const appFile = byPath.get(APPLICATION_SOURCE_FILE);
   if (appFile) {
-    const assets = extractApplicationAssets(files);
+    const assets = extractApplicationAssets(files, locale);
     const application = readStoredApplicationSource(
       parseJsonSource(APPLICATION_SOURCE_FILE, decodeFileText(appFile), locale),
     );

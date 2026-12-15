@@ -2,7 +2,7 @@ import path from "node:path";
 import { RuntimeError } from "./errors";
 import { Router, type Request, type Response, type NextFunction } from "express";
 import { z } from "zod";
-import { workspaceNameSchema, workspaceImportSchema, workspaceRestoreSchema, workspacePageSchema, workspaceReadSchema, workspaceContentSchema, workspaceDiffSchema, workspaceIdSchema, workspaceSourceDiffQuerySchema, workspaceStateBatchRequestSchema } from "@ontomato/contracts/workspaces";
+import { workspaceNameSchema, workspaceImportSchema, workspaceWriteFileSchema, workspaceRestoreSchema, workspacePageSchema, workspaceReadSchema, workspaceContentSchema, workspaceDiffSchema, workspaceIdSchema, workspaceSourceDiffQuerySchema, workspaceStateBatchRequestSchema } from "@ontomato/contracts/workspaces";
 import type { AgentRuntime } from "./runtime";
 import type { Scope } from "./store";
 export const workspaceOwner = (req: Request) => z.string().min(1).parse(req.header("X-Workspace-Owner-Id"));
@@ -58,6 +58,7 @@ export function workspaceRouter(runtime: AgentRuntime, scope: (req: Request) => 
   router.get("/:id/uncommitted", route(async (req, res) => {
     res.json({ files: await git(req).uncommittedFiles() });
   }));
+  router.post("/:id/files", route(async (req, res) => { const input = workspaceWriteFileSchema.parse(req.body); res.json(await runtime.workspaces.writeFile(scope(req), workspaceOwner(req), id(req), input.file, input.message)); }));
   router.post("/:id/import", route(async (req, res) => { const input = workspaceImportSchema.parse(req.body); res.json(await runtime.workspaces.replace(scope(req), workspaceOwner(req), id(req), input.files, input.message, input.baseline)); }));
   router.post("/:id/restore", route(async (req, res) => { res.json(await runtime.workspaces.restore(scope(req), workspaceOwner(req), id(req), workspaceRestoreSchema.parse(req.body).commit)); }));
   router.post("/:id/export", route(async (req, res) => { res.json(await git(req).export(workspaceRestoreSchema.parse(req.body).commit)); }));

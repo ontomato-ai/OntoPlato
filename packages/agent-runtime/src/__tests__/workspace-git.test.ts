@@ -213,3 +213,80 @@ it("lists uncommitted working-tree modifications, deletions, untracked, and stag
     "staged-new.txt",
   ]);
 });
+
+it("writeFile creates directories, commits only the target file, overwrites cleanly, and enforces limits", async () => {
+  const git = await repository();
+  await writeFile(path.join(git.tree, "uncommitted.txt"), "leave-me-uncommitted");
+
+  const pngV1 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01]);
+  const pngV2 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x02, 0x03]);
+
+  const first = await git.writeFile(
+    { path: "assets/logo.png", encoding: "base64", content: pngV1.toString("base64") },
+    "Upload asset assets/logo.png",
+  );
+  expect(first).toMatchObject({ path: "assets/logo.png", size: pngV1.length });
+  expect((await git.committedFiles(first.commit)).map(f => f.path)).toEqual(["assets/logo.png"]);
+  expect(await git.content("assets/logo.png")).toEqual(pngV1);
+  // Unrelated uncommitted file stays untouched and uncommitted.
+  expect(await git.uncommittedFiles()).toEqual(["uncommitted.txt"]);
+
+  // Uploading identical bytes does not fail or create an empty commit.
+  const same = await git.writeFile(
+    { path: "assets/logo.png", encoding: "base64", content: pngV1.toString("base64") },
+    "Upload asset assets/logo.png",
+  );
+  expect(same.commit).toBe(first.commit);
+
+  // Overwriting with new bytes creates a new commit while preserving old bytes in first.commit.
+  const second = await git.writeFile(
+    { path: "assets/logo.png", encoding: "base64", content: pngV2.toString("base64") },
+    "Upload asset assets/logo.png",
+  );
+  expect(second.commit).not.toBe(first.commit);
+  expect(await git.content("assets/logo.png", first.commit)).toEqual(pngV1);
+  expect(await git.content("assets/logo.png", second.commit)).toEqual(pngV2);
+
+  // Rejects single-file overflow and symlink collisions.
+  await expect(git.writeFile(
+    { path: "assets/huge.png", encoding: "base64", content: Buffer.alloc(WORKSPACE_FILE_BYTES + 1).toString("base64") },
+    "Too large",
+  )).rejects.toMatchObject({ status: 413, code: "SOURCE_TOO_LARGE" });
+
+  await writeFile(path.join(root, "outside.png"), pngV1);
+  await symlink(path.join(root, "outside.png"), path.join(git.tree, "assets", "linked.png"));
+  await expect(git.writeFile(
+    { path: "assets/linked.png", encoding: "base64", content: pngV1.toString("base64") },
+    "Symlink",
+  )).rejects.toMatchObject({ status: 400, code: "INVALID_SOURCE" });
+
+  // Preserves raw binary bytes even when .gitattributes marks files as text or .gitignore ignores assets/,
+  // and does not pull unrelated staged index entries into the commit.
+  await writeFile(path.join(git.tree, ".gitattributes"), "*.png text\n");
+  await writeFile(path.join(git.tree, ".gitignore"), "assets/\n");
+  await writeFile(path.join(git.tree, "unrelated-staged.txt"), "staged");
+  await git.git("add", "--", "unrelated-staged.txt");
+  const crlfPng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x0d, 0x0a, 0x41]);
+  const rawResult = await git.writeFile(
+    { path: "assets/crlf.png", encoding: "base64", content: crlfPng.toString("base64") },
+    "Upload static asset",
+  );
+  expect(await git.content("assets/crlf.png", rawResult.commit)).toEqual(crlfPng);
+  expect((await git.committedFiles(rawResult.commit)).map(f => f.path)).not.toContain("unrelated-staged.txt");
+
+  // Rejects HEAD directory collision and index.lock without mutating disk.
+  await git.writeFile({ path: "assets/folder/nested.png", encoding: "base64", content: pngV1.toString("base64") }, "Upload static asset");
+  await expect(git.writeFile(
+    { path: "assets/folder", encoding: "base64", content: pngV1.toString("base64") },
+    "Conflict",
+  )).rejects.toMatchObject({ status: 400, code: "INVALID_SOURCE" });
+
+  await writeFile(path.join(git.repository, "index.lock"), "");
+  const headBeforeLock = await git.head();
+  await expect(git.writeFile(
+    { path: "assets/locked.png", encoding: "base64", content: pngV1.toString("base64") },
+    "Locked",
+  )).rejects.toMatchObject({ status: 409, code: "WORKSPACE_BUSY" });
+  expect(await git.head()).toBe(headBeforeLock);
+  await expect(readFile(path.join(git.tree, "assets", "locked.png"))).rejects.toMatchObject({ code: "ENOENT" });
+});

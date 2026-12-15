@@ -4,6 +4,7 @@ import type { initialEntryOpeningResultSchema } from "@ontomato/contracts/entry-
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { z } from "zod";
+import { APPLICATION_ASSET_ROOT, type ApplicationAssetMime } from "@ontomato/contracts/application-assets";
 import { domainApplicationIconSchema, recommendApplicationIcon } from "@ontomato/contracts/application-icons";
 import { applicationCatalogueQueryResultSchema } from "@ontomato/contracts/application-catalogue";
 import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
@@ -20,7 +21,7 @@ import {
 } from "@ontomato/contracts/product-reference-edges";
 import {
   workspaceCommitSchema, workspaceExportSchema, workspaceSchema, workspaceSourceDiffResultSchema, workspaceStateBatchResponseSchema,
-  workspaceUncommittedSchema,
+  workspaceUncommittedSchema, workspaceWriteFileResultSchema,
   type Workspace, type WorkspaceCommitPage,
   type WorkspaceFile, type WorkspaceTree,
 } from "@ontomato/contracts/workspaces";
@@ -37,7 +38,12 @@ import { HttpError } from "../../utils/errors";
 import type { JavaPanelRead, JavaPanelReadResult } from "../product-panels/java-panel-reads";
 import type { AssistantOwner } from "../assistant/store";
 import { applicationAssetsStore, type ApplicationAssetRecord } from "../application-assets/store";
-import { assertPanelAssetReferencesExist, decodeWorkspaceFileBytes, type PanelAssetCheckTarget } from "../application-assets/validate";
+import {
+  assertPanelAssetReferencesExist,
+  assertValidApplicationAssetBytes,
+  decodeWorkspaceFileBytes,
+  type PanelAssetCheckTarget,
+} from "../application-assets/validate";
 import { readInitialEntryCandidates } from "../governance/policy-access";
 import { storedPanelAuthoringDefinition } from "../product-panels/stored-panel-definition";
 import { applicationCatalogueClient } from "../product-panels/application-catalogue";
@@ -73,11 +79,10 @@ import {
 const PREFERRED_FILES = [APPLICATION_SOURCE_FILE];
 const logger = createLogger("app-builder-publication");
 
-type BusyReasonKey = "busyRestore" | "busySync" | "busyImport" | "busyDeleteDraft" | "busyDeleteApp";
+type BusyReasonKey = "busyRestore" | "busySync" | "busyImport" | "busyDeleteDraft" | "busyDeleteApp" | "busyUploadAsset";
 
 function busyError(locale: string | undefined, key: BusyReasonKey): HttpError {
-  const text = key === "busyDeleteApp" || key === "busyImport" ? tForLocale : builderOperationText;
-  return new HttpError(409, text(locale, `panels.appBuilder.${key}`), "WORKSPACE_BUSY");
+  return new HttpError(409, tForLocale(locale, `panels.appBuilder.${key}`), "WORKSPACE_BUSY", undefined, { localized: true });
 }
 
 async function rethrowWorkspaceBusy<T>(
@@ -736,6 +741,48 @@ export async function restoreApplicationSourceCommit(
       ctx.runtime.request(`/v1/workspaces/${ctx.project!.workspaceId}/restore`, "POST", { commit })),
   );
   return saved;
+}
+
+/**
+ * Validates and uploads one static asset file directly into the application source workspace's `assets/` directory,
+ * committing only that file so it flows through preview, publish, and release rollback.
+ */
+export async function uploadBuilderAsset(
+  owner: AssistantOwner,
+  credentials: AssistantCredentials,
+  appId: string,
+  file: { name: string; bytes: Buffer; mime?: string },
+  locale?: string,
+): Promise<{ path: string; commit: string; size: number; mime: ApplicationAssetMime }> {
+  const effectiveLocale = locale ?? credentials.locale;
+  await assertAppBuilderAccess(credentials);
+  const assetPath = `${APPLICATION_ASSET_ROOT}/${file.name}`;
+  const checked = assertValidApplicationAssetBytes(assetPath, file.bytes, file.mime, effectiveLocale);
+  const project = await ensureMaterializedWorkspace(owner, credentials, appId);
+  const runtime = appRuntimeClient(owner, appId);
+
+  const saved = workspaceWriteFileResultSchema.parse(
+    await rethrowWorkspaceBusy(effectiveLocale, "busyUploadAsset", async () => {
+      try {
+        return await runtime.request(`/v1/workspaces/${project.workspaceId}/files`, "POST", {
+          file: { path: checked.path, encoding: "base64", content: file.bytes.toString("base64") },
+          message: "Upload static asset",
+        });
+      } catch (error) {
+        if (error instanceof HttpError && error.status === 413 && error.code === "SOURCE_TOO_LARGE") {
+          throw new HttpError(
+            413,
+            tForLocale(effectiveLocale, "panels.appBuilder.assetTotalTooLarge"),
+            "SOURCE_TOTAL_TOO_LARGE",
+            undefined,
+            { localized: true, technicalDetail: error.message },
+          );
+        }
+        throw error;
+      }
+    }),
+  );
+  return { path: saved.path, commit: saved.commit, size: checked.size, mime: checked.mime };
 }
 
 /**

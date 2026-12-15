@@ -550,6 +550,8 @@ export async function stagePanelUpload(
   }
   const { locale } = credentials;
   if (!picked) throw new HttpError(400, tForLocale(locale, "panels.upload.fileRequired"), "UPLOAD_FILE_REQUIRED");
+  if (picked.bytes.length === 0)
+    throw new HttpError(400, tForLocale(locale, "panels.upload.fileEmpty"), "UPLOAD_FILE_EMPTY");
   const accepted = panelUploadAccepted(declared, picked.name);
   if (!accepted) {
     const extensions = panelUploadExtensions(declared);

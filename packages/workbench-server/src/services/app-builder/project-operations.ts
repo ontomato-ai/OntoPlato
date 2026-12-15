@@ -1,10 +1,16 @@
 import { z } from "zod";
+import {
+  APPLICATION_ASSET_MAX_FILE_BYTES,
+  APPLICATION_ASSET_UPLOAD_ACCEPT,
+  applicationAssetMimeSchema,
+  applicationAssetPathSchema,
+} from "@ontomato/contracts/application-assets";
 import { initialEntryOpeningResultSchema } from "@ontomato/contracts/entry-dependencies";
 import { panelFormSaveInputSchema } from "@ontomato/contracts/panel-projection";
 import {
   APPLICATION, APPLICATION_EXPORT_PACKAGE, APPLICATION_IMPORT_PACKAGE, APPLICATION_CREATE_DRAFT, APPLICATION_DELETE_DRAFT, APPLICATION_PUBLISH_BUILDER_SOURCE,
   APPLICATION_RESTORE_SOURCE_COMMIT, APPLICATION_ROLLBACK_BUILDER_RELEASE, APPLICATION_SYNC_BUILDER_SOURCE,
-  APPLICATION_UPDATE_BUILDER_META,
+  APPLICATION_UPDATE_BUILDER_META, APPLICATION_UPLOAD_BUILDER_ASSET,
 } from "@ontomato/contracts/platform-object-types";
 import { workspaceIdSchema, workspaceRestoreSchema } from "@ontomato/contracts/workspaces";
 import {
@@ -28,6 +34,7 @@ import {
   normalizeBuilderImpactError,
   publishRefusal,
   releaseInput,
+  uploadAssetRefusal,
 } from "./project-operation-calls";
 
 import { panelDownloadReceiptSchema } from "@ontomato/contracts/panel-download";
@@ -38,6 +45,13 @@ import type { PanelUploadedFile } from "../product-panels/upload-store";
 
 const importPackageInput = z.object({ file: panelFileInputSchema }).strict();
 const importPackageResult = z.object({ appId: z.string(), name: z.string(), dependencyCount: z.number() }).strict();
+const uploadAssetInput = z.object({ file: panelFileInputSchema }).strict();
+const uploadAssetResult = z.object({
+  path: applicationAssetPathSchema,
+  commit: workspaceRestoreSchema.shape.commit,
+  size: z.number().int().positive(),
+  mime: applicationAssetMimeSchema,
+}).strict();
 const empty = z.object({}).strict();
 const appIdSchema = z.string().min(1).max(128);
 const selectedAppTarget = selectedTargetSchema(APPLICATION, appIdSchema);
@@ -268,6 +282,36 @@ export const builderProjectOperations: readonly PanelServerOperation[] = [
           affected: { objects: [targetIdentity(recordTarget)], objectTypes: [APPLICATION] },
         };
       }, invalidRequestRefusal);
+    },
+  },
+  {
+    handlerRef: APPLICATION_UPLOAD_BUILDER_ASSET,
+    binding: { kind: "PlatformOperation", id: APPLICATION_UPLOAD_BUILDER_ASSET },
+    labelKey: "panels.appBuilder.uploadAsset",
+    kind: "action",
+    effect: "write",
+    batch: false,
+    targetType: APPLICATION,
+    targetInput: "app",
+    targetSchema: selectedAppTarget,
+    targetLabel: builderApplicationLabel,
+    availability: builderAvailabilities.uploadAsset,
+    uploads: [{ input: "/file", accept: [...APPLICATION_ASSET_UPLOAD_ACCEPT], maxBytes: APPLICATION_ASSET_MAX_FILE_BYTES }],
+    inputSchema: uploadAssetInput,
+    resultSchema: uploadAssetResult,
+    execute(host: PanelOperationHost, target, input: Record<string, unknown>) {
+      return runWithHttpRefusal(async () => {
+        const recordTarget = target as PanelRecordTarget;
+        const data = uploadAssetResult.parse(
+          await builderWrites.uploadAsset(host, recordTarget, input.file as PanelUploadedFile),
+        );
+        return {
+          kind: "success",
+          data,
+          affected: { objects: [targetIdentity(recordTarget)], objectTypes: [APPLICATION] },
+          message: tForLocale(host.locale, "panels.appBuilder.assetUploaded", { path: data.path }),
+        };
+      }, error => uploadAssetRefusal(error, host));
     },
   },
 ];
