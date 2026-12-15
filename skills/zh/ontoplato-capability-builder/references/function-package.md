@@ -12,11 +12,14 @@ The bundle can contain up to 64 files and 1 MiB of UTF-8 content in total.
 Action write functions may declare `TYPE_FILE` parameters (disallowed on read
 Functions and MetricViews); uploaded files are placed under
 `_uploads/<paramName>/<sanitizedName>` for that execution only.
-函数与动作运行在网络隔离的沙箱内：访问外部或企业内网 HTTP/HTTPS 服务时必须沿用运行时注入的
-`HTTP_PROXY` / `HTTPS_PROXY` 环境变量（严禁通过 `urllib.request.ProxyHandler({})`、
-`requests` 的 `trust_env=False` 或 `proxies={}` 显式关闭代理），并由沙箱出网策略放行
-（私网 IP 须在部署级开启 `allowPrivateNetworks`；未限定 HTTP 方法的规则会通过 `CONNECT`
-原样转发 HTTPS，代码自带的私有 CA 校验照常生效）。
+Functions and Actions run inside a network-isolated sandbox: any external or
+private-network HTTP/HTTPS call must honor the injected `HTTP_PROXY` /
+`HTTPS_PROXY` environment variables (never disable proxies via
+`urllib.request.ProxyHandler({})`, `requests` `trust_env=False`, or
+`proxies={}`), and must be permitted by Sandbox egress policy (private IPs
+require `allowPrivateNetworks` at deployment level; rules without HTTP method
+restrictions forward HTTPS verbatim over `CONNECT`, preserving custom private
+CA verification).
 
 For a parameterless DSL query, submit a single `.json` file with one DSL object
 and a nonempty `answer.steps` array. Java stores it as `query.json` and adds
