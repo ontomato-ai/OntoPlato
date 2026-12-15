@@ -1,4 +1,7 @@
+import { sandboxEgressMessages } from "./sandbox-egress";
+
 export const zhCN = {
+  ...sandboxEgressMessages["zh-CN"],
   "panels.appBuilder.packageNoDependencies": "无",
   "panels.appBuilder.exportPackage": "导出应用包",
   "panels.appBuilder.importPackage": "导入应用包",
@@ -83,6 +86,8 @@ export const zhCN = {
   "platformOntology.types.publishedMcpService": "对外 MCP 服务",
   "platformOntology.types.auditLog": "审计日志",
   "platformOntology.types.generalSettings": "通用设置",
+  "platformOntology.types.sandboxEgressPolicy": "沙箱出网策略",
+  "platformOntology.types.sandboxEgressRecord": "沙箱出网记录",
   "platformOntology.types.dataAdapterConfig": "数据适配器配置",
   "platformOntology.types.scheduledTask": "任务触发",
   "platformOntology.types.modelOption": "模型",

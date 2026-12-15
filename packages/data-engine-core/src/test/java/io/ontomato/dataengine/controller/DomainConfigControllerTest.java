@@ -20,6 +20,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.sys.SysDomainMembership;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+import io.ontomato.dataengine.service.agent.AgentHttpException;
+import io.ontomato.dataengine.service.agent.AgentRuntimeClient;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.ManagementOperations;
 import io.ontomato.dataengine.service.sys.impl.DomainConfigImportService;
@@ -41,6 +43,7 @@ class DomainConfigControllerTest {
     private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
     private final VectorRebuildService vectors = mock(VectorRebuildService.class);
+    private final AgentRuntimeClient runtime = mock(AgentRuntimeClient.class);
     private final SaTokenIdentityService identity = mock(SaTokenIdentityService.class);
     private final DomainMembershipSvc memberships = mock(DomainMembershipSvc.class);
     private final ObjectMapper json = new ObjectMapper();
@@ -55,7 +58,7 @@ class DomainConfigControllerTest {
             null, identity, null, policyOwner, null, null, null, null, null, null);
     private final DomainConfigImportService imports = new DomainConfigImportService(
             jdbc, transactions, json, null, null, null, vectors, null, policies, policyOwner,
-            null, null, null, null, null, null, null, null, null);
+            null, null, null, null, null, null, null, null, null, runtime);
     private final MockMvc mvc = MockMvcBuilders
             .standaloneSetup(new DomainConfigController(identity, memberships, imports))
             .setMessageConverters(new MappingJackson2HttpMessageConverter(json)).build();
@@ -213,6 +216,10 @@ class DomainConfigControllerTest {
                 {"format":"ontomato-domain-config","formatVersion":4,"kind":"release",
                   "tables":{"metric_view_binding":[{"id":"preset"}]}}
                 """);
+        when(runtime.json(eq("target"), anyString(), eq("/v1/egress/policy"), eq("GET"), eq(null), eq(null)))
+                .thenReturn(com.alibaba.fastjson2.JSONObject.parseObject("""
+                        {"domain":{"defaultAction":"ask","rules":[{"domain":"api.example.com","action":"allow"}]}}
+                        """));
         var vectorStatus = new VectorRebuildStatus();
         vectorStatus.setState(VectorRebuildStatus.State.RUNNING);
         when(vectors.status("target")).thenReturn(vectorStatus);
@@ -220,7 +227,40 @@ class DomainConfigControllerTest {
                 .andExpect(jsonPath("$.message").value("Source vectors are not ready; finish the vector rebuild before exporting a release"));
         vectorStatus.setState(VectorRebuildStatus.State.READY);
         mvc.perform(get("/domain-config/snapshot").param("kind", "release")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.formatVersion").value(4));
+                .andExpect(jsonPath("$.data.formatVersion").value(4))
+                .andExpect(jsonPath("$.data.sandboxEgressPolicy.rules[0].domain").value("api.example.com"));
+    }
+
+    @Test
+    void preflightValidatesSandboxEgressPolicyThroughRuntime() throws Exception {
+        administrator();
+        var request = releaseRequest();
+        var bundle = (ObjectNode) request.path("bundle");
+        bundle.putObject("sandboxEgressPolicy").put("defaultAction", "ask")
+                .putArray("rules").addObject().put("domain", "*").put("action", "allow");
+        when(runtime.json(eq("target"), eq("domain-config-validate"), eq("/v1/egress/policy/validate"), eq("POST"), any(), eq(null)))
+                .thenThrow(new AgentHttpException(400, "INVALID_EGRESS_POLICY", "rules.0.domain: wildcard invalid"));
+        try (var sa = mockStatic(StpUtil.class)) {
+            sa.when(StpUtil::getTokenValue).thenReturn("session");
+            mvc.perform(post("/domain-config/preflight").contentType(MediaType.APPLICATION_JSON)
+                    .content(request.toString())).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("sandboxEgressPolicy: rules.0.domain: wildcard invalid"));
+        }
+        verifyNoInteractions(transactions, jdbc);
+    }
+
+    @Test
+    void preflightRejectsExplicitNullSandboxEgressPolicy() throws Exception {
+        administrator();
+        var request = releaseRequest();
+        ((ObjectNode) request.path("bundle")).putNull("sandboxEgressPolicy");
+        try (var sa = mockStatic(StpUtil.class)) {
+            sa.when(StpUtil::getTokenValue).thenReturn("session");
+            mvc.perform(post("/domain-config/preflight").contentType(MediaType.APPLICATION_JSON)
+                    .content(request.toString())).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("Invalid sandboxEgressPolicy"));
+        }
+        verifyNoInteractions(transactions, jdbc, runtime);
     }
 
     @Test
@@ -232,6 +272,8 @@ class DomainConfigControllerTest {
                   "excluded":{"metric_view":0,"function":0,"product_function":0,"object_policy_grant":20,
                     "object_policy_grant_details":[{"reasonCode":"non_migrated_object_type","count":20,"kinds":{"AGENT":20}}]}}
                 """);
+        when(runtime.json(eq("target"), anyString(), eq("/v1/egress/policy"), eq("GET"), eq(null), eq(null)))
+                .thenReturn(com.alibaba.fastjson2.JSONObject.parseObject("{\"domain\":{\"defaultAction\":\"ask\",\"rules\":[]}}"));
         mvc.perform(get("/domain-config/snapshot").param("kind", "release"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.excluded.object_policy_grant").value(20))
@@ -289,7 +331,7 @@ class DomainConfigControllerTest {
         for (String table : List.of("json_rule", "function", "action", "metric_view", "metric_view_binding", "knowledgeindex", "sys_post",
                 "sys_role", "sys_org_unit", "sys_org_membership", "sys_org_position", "sys_org_position_assignment",
                 "sys_org_role_grant", "sys_org_grant_scope", "sys_user_permission_attr", "sys_permission_attr_source", "sys_data_permission",
-                "management_policy_operation", "object_policy_grant", "sys_role_post_rlt", "sys_role_user_rlt")) {
+                "management_policy_operation", "object_policy_grant", "sys_role_post_rlt", "sys_role_user_rlt", "domain_rail_default")) {
             tables.putArray(table);
         }
         request.set("expectedTables", tables.deepCopy());

@@ -616,6 +616,7 @@ export class Ledger {
         error: row.error ?? null,
         interaction: interactionByWorkItem.get(String(row.id)) ?? null,
         attempt: Number(row.attempt),
+        expiresAt: iso(row.expires_at),
         createdAt: iso(row.created_at)!,
         updatedAt: iso(row.updated_at)!,
         completedAt: iso(row.completed_at),
@@ -825,11 +826,22 @@ export class Ledger {
       `SELECT DISTINCT n.run_id::text AS run_id
          FROM ${this.t(schema, "_node_instance")} n
          JOIN ${this.t(schema, "_workflow_run")} r ON r.id = n.run_id
-        WHERE n.status = 'waiting'
-          AND n.input ? 'wakeAt'
-          AND (n.input->>'wakeAt') ~ '^\\d{4}-\\d{2}-\\d{2}T'
-          AND (n.input->>'wakeAt')::timestamptz <= $1
-          AND r.status NOT IN ('completed','failed','cancelled')
+         LEFT JOIN ${this.t(schema, "_work_item")} w
+           ON w.node_instance_id = n.id
+          AND n.status IN ('running','waiting','routing')
+          AND w.expires_at IS NOT NULL
+          AND w.expires_at <= $1
+          AND w.status IN ('available','assigned','ready')
+        WHERE r.status NOT IN ('completed','failed','cancelled')
+          AND (
+            (
+              n.status = 'waiting'
+              AND n.input ? 'wakeAt'
+              AND (n.input->>'wakeAt') ~ '^\\d{4}-\\d{2}-\\d{2}T'
+              AND (n.input->>'wakeAt')::timestamptz <= $1
+            )
+            OR w.id IS NOT NULL
+          )
         ORDER BY run_id
         LIMIT $2`,
       [now.toISOString(), Math.max(1, Math.min(limit, 500))],
@@ -884,7 +896,7 @@ export class Ledger {
     change: {
       input?: Record<string, unknown>;
       output?: unknown;
-      outcome?: "approved" | "rejected" | null;
+      outcome?: "approved" | "rejected" | "timed_out" | null;
       error?: string | null;
     } = {},
   ): Promise<void> {
@@ -931,6 +943,7 @@ export class Ledger {
       outcomeKey?: string;
       input?: Record<string, unknown>;
       status?: WorkItemStatus;
+      expiresAt?: string | null;
     }>,
   ): Promise<void> {
     if (items.length === 0) return;
@@ -940,8 +953,8 @@ export class Ledger {
         await client.query(
           `INSERT INTO ${this.t(schema, "_work_item")}
              (id, run_id, node_instance_id, work_key, node_id, status, performer,
-              actor, item_key, outcome_key, input)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb)
+              actor, item_key, outcome_key, input, expires_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12)
            ON CONFLICT (node_instance_id, work_key) DO NOTHING`,
           [
             crypto.randomUUID(),
@@ -955,6 +968,7 @@ export class Ledger {
             item.itemKey ?? null,
             item.outcomeKey ?? null,
             JSON.stringify(item.input ?? {}),
+            item.expiresAt ?? null,
           ],
         );
       }
@@ -1114,7 +1128,7 @@ export class Ledger {
         `UPDATE ${this.t(schema, "_work_item")}
             SET status = 'waiting_input', error = NULL, updated_at = now()
           WHERE id = $1 AND run_id = $2
-            AND status NOT IN ('completed','rejected','failed','cancelled')
+            AND status NOT IN ('completed','rejected','timed_out','failed','cancelled')
           RETURNING node_instance_id`,
         [workItemId, runId],
       );
@@ -1199,7 +1213,7 @@ export class Ledger {
         `UPDATE ${this.t(schema, "_work_item")}
             SET status = 'failed', error = $2, updated_at = now(), completed_at = now()
           WHERE id = $1 AND run_id = $3
-            AND status NOT IN ('completed','rejected','failed','cancelled')
+            AND status NOT IN ('completed','rejected','timed_out','failed','cancelled')
           RETURNING node_instance_id`,
         [workItemId, error, runId],
       );
@@ -1209,6 +1223,72 @@ export class Ledger {
           error,
         });
       }
+    });
+  }
+
+  /**
+   * Close unhandled WorkItems with a system-generated timeout result. The
+   * engine then routes the owning node with outcome `timed_out`.
+   */
+  async expireWorkItems(
+    runId: string,
+    nodeInstanceId: string,
+    workItemIds: readonly string[],
+    expiredAt: Date = new Date(),
+  ): Promise<string[]> {
+    if (workItemIds.length === 0) return [];
+    const schema = await this.domains.schemaForRun(runId);
+    return this.tx(async (client) => {
+      const output = {
+        outcome: "timed_out",
+        expiresAt: expiredAt.toISOString(),
+        reason: "Work item expired before it was handled",
+      };
+      const result = await client.query(
+        `UPDATE ${this.t(schema, "_work_item")}
+            SET status = 'timed_out',
+                output = $4::jsonb,
+                error = $5,
+                updated_at = $6,
+                completed_at = $6
+          WHERE run_id = $1
+            AND node_instance_id = $2
+            AND id = ANY($3::uuid[])
+            AND status IN ('available','assigned','ready')
+          RETURNING id, work_key`,
+        [
+          runId,
+          nodeInstanceId,
+          workItemIds,
+          JSON.stringify(output),
+          output.reason,
+          expiredAt.toISOString(),
+        ],
+      );
+      for (const row of result.rows) {
+        await client.query(
+          `INSERT INTO ${this.t(schema, "_artifact")}
+             (id, run_id, node_instance_id, work_item_id, artifact_key, payload)
+           VALUES ($1,$2,$3,$4,$5,$6::jsonb)
+           ON CONFLICT (work_item_id) DO UPDATE SET payload = EXCLUDED.payload`,
+          [
+            crypto.randomUUID(),
+            runId,
+            nodeInstanceId,
+            row.id,
+            row.work_key,
+            JSON.stringify(output),
+          ],
+        );
+      }
+      const timedOut = result.rows.map((row) => String(row.id));
+      if (timedOut.length > 0) {
+        await this.appendEvent(client, schema, runId, nodeInstanceId, "work-items.timed_out", {
+          workItemIds: timedOut,
+          expiresAt: expiredAt.toISOString(),
+        });
+      }
+      return timedOut;
     });
   }
 
@@ -1223,7 +1303,7 @@ export class Ledger {
         `UPDATE ${this.t(schema, "_work_item")}
             SET status = 'cancelled', updated_at = now(), completed_at = now()
           WHERE run_id = $1 AND node_instance_id = $2
-            AND status NOT IN ('completed','rejected','failed','cancelled')
+            AND status NOT IN ('completed','rejected','timed_out','failed','cancelled')
             AND NOT (id = ANY($3::uuid[]))`,
         [runId, nodeInstanceId, keepWorkItemIds],
       );
@@ -1540,7 +1620,7 @@ export class Ledger {
         `UPDATE ${this.t(schema, "_work_item")}
             SET status = 'failed', error = $2, updated_at = now(), completed_at = now()
           WHERE id = $1 AND run_id = $3
-            AND status NOT IN ('completed','rejected','failed','cancelled')
+            AND status NOT IN ('completed','rejected','timed_out','failed','cancelled')
           RETURNING node_instance_id`,
         [workItemId, error, runId],
       );
@@ -2049,7 +2129,7 @@ export class Ledger {
             SET status = 'cancelled', error = COALESCE($2, error),
                 updated_at = now(), completed_at = now()
           WHERE run_id = $1
-            AND status NOT IN ('completed','rejected','failed','cancelled')`,
+            AND status NOT IN ('completed','rejected','timed_out','failed','cancelled')`,
         [runId, reason],
       );
       await client.query(

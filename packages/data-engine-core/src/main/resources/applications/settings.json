@@ -154,6 +154,34 @@
         }
       },
       {
+        "id": "rail-defaults",
+        "pageKey": "rail-defaults",
+        "panelId": "builtin-product-rail-defaults",
+        "path": "/settings/system-config/rail-defaults",
+        "icon": "list",
+        "groupKey": "system-settings",
+        "names": {
+          "en": "Rail defaults",
+          "zh-CN": "左栏默认显示",
+          "zh-TW": "左欄預設顯示",
+          "ja": "サイドバーの既定項目",
+          "de": "Standardinhalte der Seitenleiste",
+          "fr": "Éléments par défaut de la barre latérale",
+          "it": "Elementi predefiniti della barra laterale",
+          "ar": "العناصر الافتراضية للشريط الجانبي"
+        },
+        "descriptions": {
+          "en": "Choose the applications and agents everyone sees in the rail",
+          "zh-CN": "设置全员左栏默认显示的应用和智能体",
+          "zh-TW": "設定全員左欄預設顯示的應用程式與智慧體",
+          "ja": "全員のサイドバーに既定で表示するアプリとエージェントを選択します",
+          "de": "Legen Sie fest, welche Anwendungen und Agenten alle in der Seitenleiste sehen",
+          "fr": "Choisissez les applications et les agents affichés pour tous dans la barre latérale",
+          "it": "Scegli le applicazioni e gli agenti che tutti vedono nella barra laterale",
+          "ar": "اختر التطبيقات والوكلاء الذين يظهرون للجميع في الشريط الجانبي"
+        }
+      },
+      {
         "id": "data-adapters",
         "pageKey": "data-adapters",
         "panelId": "builtin-product-data-adapters",
@@ -220,6 +248,37 @@
         "descriptions": {
           "en": "View MCP services published by the platform, copy endpoints, and inspect available tools",
           "zh-CN": "查看平台对外开放的 MCP 服务端点、鉴权说明与可用工具"
+        }
+      },
+      {
+        "id": "sandbox-egress",
+        "pageKey": "sandbox-egress",
+        "panelId": "builtin-product-sandbox-egress",
+        "path": "/settings/network/egress",
+        "icon": "shield-check",
+        "groupKey": "connections",
+        "inputs": {
+          "policy": { "literal": { "className": "platform:SandboxEgressPolicy", "primaryKey": "domain" } }
+        },
+        "names": {
+          "en": "Sandbox egress",
+          "zh-CN": "沙箱出网",
+          "zh-TW": "沙箱出網",
+          "ja": "サンドボックス外部通信",
+          "de": "Sandbox-Ausgang",
+          "fr": "Sortie sandbox",
+          "it": "Uscita sandbox",
+          "ar": "خروج البيئة المعزولة"
+        },
+        "descriptions": {
+          "en": "Configure domain sandbox outbound network rules and inspect egress records",
+          "zh-CN": "配置域级沙箱出网规则并查看智能体与动作的出网记录",
+          "zh-TW": "設定域級沙箱出網規則並檢視智能體與動作的出網記錄",
+          "ja": "ドメイン単位のサンドボックス外部通信ルールを設定し、通信記録を確認します",
+          "de": "Domain-Regeln für ausgehenden Sandbox-Verkehr konfigurieren und Protokolle prüfen",
+          "fr": "Configurer les règles de sortie réseau du bac à sable et consulter les journaux",
+          "it": "Configura le regole di rete in uscita della sandbox e consulta i registri",
+          "ar": "إعداد قواعد الشبكة الصادرة للبيئة المعزولة وعرض سجلات الخروج"
         }
       },
       {

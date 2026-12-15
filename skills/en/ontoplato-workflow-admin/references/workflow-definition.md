@@ -50,8 +50,10 @@ Core `TaskNode` fields:
 - `executionIdentity`: real service or Agent identity
 - `completionPolicy / joinPolicy / emptyPolicy`: fan-out and join behavior
 - `authorization`: `roleCode / scope`
-- `input / inputBindings / locked / caseScoped / wait`
-- graph-level `startNode` and `transitions[]`, optionally with declarative `guard`
+- `input / inputBindings / locked / caseScoped / wait / timeout`
+- graph-level `startNode` and `transitions[]`; transition outcomes are `completed / approved / rejected / timed_out`, optionally with declarative `guard`
+
+Human tasks can declare `timeout: {"afterSeconds": 300}`. When it expires, WorkItems receive the system outcome `timed_out`, the node follows its declared `timed_out` transition, and remaining unhandled items are cancelled. Timeout does not execute the human node's Action; handle any follow-up in nodes after the timeout transition. A timed node must declare at least one `outcome="timed_out"` transition; a decision submitted before expiry is not overwritten.
 
 For “multiple people must complete the same thing”, read [multi-actor WorkItems](examples/multi-actor.md): `expansion` determines WorkItem generation, `completionPolicy` determines all/any/quorum behavior, and a selector only chooses one executor. Read [Workflow and Agent](examples/workflow-agent.md) for selector, performer, and waiting-input combinations.
 
@@ -103,7 +105,7 @@ Current `WorkflowStep` projection fields: `stepNo`, `name`, `roleCode`, `actionI
   - Any node using WorkItem actor/assignee as its execution boundary **must set `caseScoped: true`**.
   - Activation writes **no** role-level `role × action` grant; the Action can only run with the Case execution credential issued by Praxis for the current Run, NodeInstance, and WorkItem actor, preventing same-role peers from bypassing that boundary.
   - If an Action appears only in `caseScoped` nodes of ACTIVE workflows, ordinary `/action/execute` returns unauthorized—**never "fix" this by adding a role-level grant**.
-  - Candidate resolution runs live via `POST /workflow/candidates` from the active workflow revision's step `roleCode` and domain roles rather than `/workflow/grants`, so `caseScoped=true` with `rule|agent` no longer requires an extra ordinary role grant.
+  - Candidate resolution runs live under Praxis service authentication via `POST /internal/praxis/step-candidates` from the active workflow revision's node eligibility (`role`, `principal`, or `any`) and effective domain roles (including implicit `domain_member`) rather than `/workflow/grants`, so advancing a step never requires the operator to hold member-directory permission and `caseScoped=true` with `rule|agent` requires no extra ordinary role grant.
 - **`inputBindings` and `locked`**: `inputBindings` populates Action parameters from Case `payload`; `locked` fields always read from the Case and cannot be overridden by callers. Runs auto-create a Case only for temporary workflows or workflows with at least one `caseScoped` step.
 - **`invocationMode`**: only `manual` is executable today; `automatic` can save/compile but fails at runtime on human steps and is ignored on fixed steps.
 

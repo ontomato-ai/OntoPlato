@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { codexPlugin } from "/app/packages/agent-runtime/src/adapters/codex/index.ts";
+import { EngineTurn } from "/app/packages/agent-runtime/src/engine-turn.ts";
 import { ModelGatewayClient } from "/app/packages/agent-runtime/src/gateway-client.ts";
 import { ModelGatewayProcess } from "/app/packages/agent-runtime/src/gateway-process.ts";
 import { openSessionSandbox } from "/app/packages/agent-runtime/src/sandbox/launch.ts";
@@ -77,25 +78,30 @@ try {
     prompt: { system: "Answer only with the requested text." },
     tools: [], engineTools: true, limits, language: "en", signal,
   });
-  const consumed = [];
+  // The runtime assembles the engine's facts into events; the smoke test does the same.
   const events = [];
+  const turn = new EngineTurn(async event => { events.push(event); }, codexPlugin, model);
+  // The whole turn has the same 30 seconds; ending the sandbox ends a turn that runs over.
+  const deadline = setTimeout(() => void sandbox.stop(), 30000);
   const result = await engine.startTurn({
     runId: "codex-smoke", context: null,
-    inputs: [{ id: "smoke-input", message: { role: "user", content: prompt, timestamp: Date.now() }, context: null }],
+    input: { id: "smoke-input", message: { role: "user", content: prompt, timestamp: Date.now() }, context: null },
     host: {
-      async emit(event) { events.push(event); },
-      async consumed(id) { consumed.push(id); },
+      emit: fact => turn.fact(fact),
       async invokeTool() { throw new Error("Unexpected tool in the Codex image smoke test"); },
     },
-  }, signal);
+  });
+  clearTimeout(deadline);
+  await turn.finish(result.stopReason);
   assert.equal(result.stopReason, "stop", result.errorMessage);
-  assert.deepEqual(consumed, ["smoke-input"]);
+  assert.deepEqual(events.filter(event => event.type === "input_consumed").map(event => event.inputId), ["smoke-input"]);
   assert.equal(requests.length, 2);
   for (const request of requests) {
     assert.equal(request.path, "/v1/chat/completions");
     assert.equal(request.body.model, upstreamModel);
   }
   const command = events.find(event => event.type === "tool_execution_end" && event.toolName === "exec_command");
+  assert.equal(command.display.kind, "command");
   assert.equal(command.isError, false);
   assert.deepEqual(command.result.content, [{ type: "text", text: nativeOutput + "\n" }]);
   assert.ok(JSON.stringify(requests[1].body.messages).includes(nativeOutput));

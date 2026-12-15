@@ -4,37 +4,31 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { runtimeEngineCatalogSchema } from "@ontomato/contracts/agent-runtime";
 import { createCodexPlugin } from "../adapters/codex";
 import type { HarnessPlugin } from "../adapters/contract";
 import { discoverInstalledHarnesses, loadCompiledHarnesses } from "../adapters/installed";
+import { piPlugin } from "../adapters/pi";
 import { defaultEngineId, HarnessRegistry } from "../adapters/registry";
+import { toolDisplay } from "../engine-turn";
 import { createRuntimeHttp } from "../http";
-import type { AgentRuntime } from "../runtime";
+import { runtimeLogging } from "../logging";
+import { AgentRuntime } from "../runtime";
 
-function stubPlugin(id: string, displayName: string, installed: boolean): HarnessPlugin {
+function stubPlugin(
+  id: string,
+  displayName: string,
+  installed: boolean,
+  extras: Pick<Partial<HarnessPlugin>, "importsHistory" | "nativeTools" | "describeTool"> = {},
+): HarnessPlugin {
   return {
     id,
     displayName,
     installed: async () => installed,
-    capabilities: {
-      version: "stub 1.0.0",
-      entries: {
-        open: "supported",
-        startTurn: "supported",
-        messages: "supported",
-        interrupt: "supported",
-        stopReason: "supported",
-        close: "supported",
-        steer: "supported",
-        platformTools: "supported",
-        gatewayModel: "supported",
-        skills: "supported",
-        usage: "supported",
-        optionalDetails: "supported",
-      },
-    },
+    importsHistory: extras.importsHistory ?? true,
+    nativeTools: extras.nativeTools ?? [],
+    describeTool: extras.describeTool ?? (() => ({ kind: "other" })),
     async open() {
       throw new Error("Stub plugin cannot open a session");
     },
@@ -45,6 +39,7 @@ describe("runtime engine catalog", () => {
   const servers: Server[] = [];
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     for (const server of servers.splice(0)) {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
@@ -58,10 +53,22 @@ describe("runtime engine catalog", () => {
     ]);
   });
 
-  it("probes adapters at startup and registers only installed engines", async () => {
+  it("probes adapters at startup and registers only installed engines while keeping all compiled adapters describable", async () => {
     const registry = await discoverInstalledHarnesses([
-      stubPlugin("pi", "PI", true),
-      stubPlugin("codex", "Codex", false),
+      stubPlugin("pi", "PI", true, {
+        nativeTools: ["bash"],
+        describeTool: (name, args) =>
+          name === "bash" && typeof args.command === "string"
+            ? { kind: "command", command: args.command }
+            : { kind: "other" },
+      }),
+      stubPlugin("codex", "Codex", false, {
+        nativeTools: ["exec_command"],
+        describeTool: (name, args) =>
+          name === "exec_command" && typeof args.command === "string"
+            ? { kind: "command", command: args.command }
+            : { kind: "other" },
+      }),
       stubPlugin("custom", "Custom Engine", true),
     ]);
     expect(registry.ids()).toEqual(["pi", "custom"]);
@@ -73,6 +80,48 @@ describe("runtime engine catalog", () => {
       ],
     });
     expect(() => registry.get("codex")).toThrowError(/Execution engine codex is not installed/);
+    expect(toolDisplay(registry.describe("codex"), "exec_command", { command: "ls" })).toEqual({
+      kind: "command",
+      command: "ls",
+    });
+    expect(() => registry.describe("missing")).toThrowError(/Execution engine missing is not compiled/);
+  });
+
+  it("backfills stored tool displays during startup using all compiled adapters even when an engine is not installed", async () => {
+    const installedPi: HarnessPlugin = { ...piPlugin, installed: async () => true };
+    const missingCodex: HarnessPlugin = { ...createCodexPlugin("/nonexistent/codex"), installed: async () => false };
+    const registry = await discoverInstalledHarnesses([installedPi, missingCodex]);
+    expect(registry.ids()).toEqual(["pi"]);
+
+    vi.spyOn(runtimeLogging, "initialize").mockImplementation(() => {});
+    const stopAfterBackfill = new Error("stop-after-backfill");
+    let described: Record<string, unknown> | undefined;
+    const runtime = {
+      options: { root: "/unused", engineRegistry: registry },
+      sessionEngines: { plugin: (id: string) => registry.get(id) },
+      store: {
+        initialize: async () => {},
+        backfillToolDisplay: async (
+          describe: (engine: string, name: string, args: Record<string, unknown>) => unknown,
+        ) => {
+          described = {
+            pi: describe("pi", "bash", { command: "pwd" }),
+            codexCommand: describe("codex", "exec_command", { command: "ls" }),
+            codexPatch: describe("codex", "apply_patch", {
+              changes: [{ path: "a.md", diff: "", kind: { type: "update" } }],
+            }),
+          };
+          throw stopAfterBackfill;
+        },
+      },
+    };
+
+    await expect(AgentRuntime.prototype.initialize.call(runtime)).rejects.toBe(stopAfterBackfill);
+    expect(described).toEqual({
+      pi: { kind: "command", command: "pwd" },
+      codexCommand: { kind: "command", command: "ls" },
+      codexPatch: { kind: "file_change", paths: ["a.md"] },
+    });
   });
 
   it("probes whether a plugin's configured program exists on disk", async () => {
@@ -129,8 +178,9 @@ describe("runtime engine catalog", () => {
       await mkdir(validDir, { recursive: true });
       await writeFile(
         join(validDir, "index.ts"),
-        `export const namedStub = { id: "named", displayName: "Named", installed: async () => true, open: async () => { throw new Error("unused"); } };
-export default { id: "alpha", displayName: "Alpha", installed: async () => true, open: async () => { throw new Error("unused"); } };
+        `const base = { installed: async () => true, importsHistory: true, nativeTools: [], describeTool: () => ({ kind: "other" }), open: async () => { throw new Error("unused"); } };
+export const namedStub = { id: "named", displayName: "Named", ...base };
+export default { id: "alpha", displayName: "Alpha", ...base };
 `,
       );
       const loaded = await loadCompiledHarnesses(pathToFileURL(`${dir}/`));
@@ -142,7 +192,7 @@ export default { id: "alpha", displayName: "Alpha", installed: async () => true,
       await mkdir(invalidDir, { recursive: true });
       await writeFile(
         join(invalidDir, "index.ts"),
-        `export const onlyNamed = { id: "broken", displayName: "Broken", installed: async () => true, open: async () => { throw new Error("unused"); } };\n`,
+        `export const onlyNamed = { id: "broken", displayName: "Broken", installed: async () => true, importsHistory: true, nativeTools: [], describeTool: () => ({ kind: "other" }), open: async () => { throw new Error("unused"); } };\n`,
       );
       await expect(loadCompiledHarnesses(pathToFileURL(`${dir}/`))).rejects.toThrowError(
         /Adapter broken must default-export a HarnessPlugin/,

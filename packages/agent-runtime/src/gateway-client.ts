@@ -9,8 +9,9 @@ const gatewayDispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
 
 /**
  * The runtime's side of the model gateway. Every model call of a domain goes through it: a lease names the models the
- * caller may use and holds their resolved parameters, and the gateway answers the three OpenAI APIs with them.
- * Nothing here retries or times out — the gateway does both from each model's own settings.
+ * caller may use and holds their resolved parameters, and the gateway answers OpenAI's Chat, Responses and Embeddings
+ * APIs plus Anthropic's Messages API with them. Nothing here retries or times out — the gateway does both from each
+ * model's own settings.
  */
 export class ModelGatewayClient {
   constructor(private readonly controlUrl: string, private readonly dataUrl: string) {}

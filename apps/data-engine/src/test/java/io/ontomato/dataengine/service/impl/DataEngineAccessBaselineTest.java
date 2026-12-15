@@ -320,6 +320,9 @@ class DataEngineAccessBaselineTest {
         if ("PraxisStepCredentialController".equals(controller)) {
             return "register".equals(method) ? "praxis-service-token-and-user" : "praxis-service-token";
         }
+        if ("PraxisWorkflowController".equals(controller)) {
+            return "praxis-service-token";
+        }
         if ("InternalDomainController".equals(controller)) {
             return "service-token-or-praxis-service-token";
         }

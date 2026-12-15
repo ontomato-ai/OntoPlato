@@ -123,8 +123,6 @@ return computed<ShellLabels>(() => ({
   invalidChart: t("assistant.invalidChart"),
   chartUndated: t("assistant.chartUndated"),
   noChartRows: t("assistant.noChartRows"),
-  toolRead: t("assistant.toolRead"),
-  toolWrite: t("assistant.toolWrite"),
   toolEdit: t("assistant.toolEdit"),
   toolBash: t("assistant.toolBash"),
   toolSkill: t("assistant.toolSkill"),

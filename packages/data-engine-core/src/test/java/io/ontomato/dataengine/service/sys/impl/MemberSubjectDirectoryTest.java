@@ -29,6 +29,13 @@ class MemberSubjectDirectoryTest {
         var alice = new SysUser();
         alice.setId("alice");
         alice.setLoginCode("alice-login");
+        alice.setActive(1);
+        alice.setEnable(1);
+        var disabled = new SysUser();
+        disabled.setId("disabled");
+        disabled.setLoginCode("disabled-login");
+        disabled.setActive(1);
+        disabled.setEnable(0);
         when(memberships.queryList(condition)).thenReturn(List.of(member, member, deleted));
         when(accounts.getByIds(ids)).thenReturn(List.of(alice));
 
@@ -46,6 +53,11 @@ class MemberSubjectDirectoryTest {
         verify(accounts).getByIds(Set.of("alice"));
         verifyNoInteractions(permissions);
         when(permissions.getEffectiveRoleIds("alice", "domain")).thenReturn(Set.of("reviewer"));
+        when(memberships.queryList(condition)).thenReturn(List.of(
+                member,
+                SysDomainMembership.builder().userId("disabled").domainId("domain").build(),
+                deleted));
+        when(accounts.getByIds(Set.of("alice", "disabled", "deleted"))).thenReturn(List.of(alice, disabled));
 
         assertEquals(List.of(new Subject("alice", "alice-login", "alice-login", Set.of("reviewer"))),
                 directory.subjectsInDomain("domain"));

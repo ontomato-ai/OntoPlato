@@ -35,8 +35,8 @@ class DomainDataTableGuardTest {
                 .collect(Collectors.toCollection(TreeSet::new));
         assertEquals(DomainDataTable.values().length, domainTables.size(),
                 "Every DomainDataTable constant must appear once in DOMAIN_DELETE_ORDER");
-        assertEquals(21, DomainDataTable.CONFIG_PACKAGE_TABLES.size(),
-                "Domain config package v4 must retain its exact 21 tables");
+        assertEquals(22, DomainDataTable.CONFIG_PACKAGE_TABLES.size(),
+                "Domain config package v5 must retain its exact 22 tables");
         for (String table : domainTables) {
             assertFalse(DomainDataTable.NON_DOMAIN_TABLES.contains(table),
                     "Table cannot be in both DomainDataTable and NON_DOMAIN_TABLES: " + table);

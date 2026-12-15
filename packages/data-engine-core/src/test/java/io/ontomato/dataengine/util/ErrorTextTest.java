@@ -106,4 +106,20 @@ class ErrorTextTest {
     assertEquals("RuntimeError\nQuery failed: column t.hj_dj does not exist",
         ErrorText.pythonError(stderr, "column t.hj_dj does not exist", PROGRAM));
   }
+
+  @Test
+  void pythonAppendsTrustedSupervisorEgressDenialWithoutLeakingStderr() {
+    String stderr = """
+        Traceback (most recent call last):
+          File "/job/program.py", line 8, in <module>
+            urllib.request.urlopen("https://api.example.com/secret?token=abc")
+        urllib.error.URLError: <urlopen error Tunnel connection failed: 403 Forbidden>
+        """;
+    String denial = "Outbound request to api.example.com was denied by sandbox egress policy.";
+    assertEquals(
+        "Exception at program.py line 8\n" + denial,
+        ErrorText.pythonError(stderr, null, denial, PROGRAM));
+    // Exit-0 Python action with empty stderr returns the trusted denial directly.
+    assertEquals(denial, ErrorText.pythonError("", null, denial, PROGRAM));
+  }
 }

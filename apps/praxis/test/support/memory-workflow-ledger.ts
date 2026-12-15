@@ -113,9 +113,18 @@ export class MemoryWorkflowLedger {
     return [...this.runs.values()]
       .filter((run) => !["completed", "failed", "cancelled"].includes(run.status))
       .filter((run) => run.nodes.some((node) => {
-        if (node.status !== "waiting") return false;
-        const wakeAt = Date.parse(String(node.input.wakeAt ?? ""));
-        return Number.isFinite(wakeAt) && wakeAt <= now.getTime();
+        if (!["running", "waiting", "routing"].includes(node.status)) return false;
+        if (node.status === "waiting") {
+          const wakeAt = Date.parse(String(node.input.wakeAt ?? ""));
+          if (Number.isFinite(wakeAt) && wakeAt <= now.getTime()) return true;
+        }
+        return run.workItems.some(
+          (item) =>
+            item.nodeInstanceId === node.id &&
+            item.expiresAt !== null &&
+            Date.parse(item.expiresAt) <= now.getTime() &&
+            ["available", "assigned", "ready"].includes(item.status),
+        );
       }))
       .slice(0, limit)
       .map((run) => run.id);
@@ -216,7 +225,7 @@ export class MemoryWorkflowLedger {
       }
     }
     for (const item of run.workItems) {
-      if (!["completed", "rejected", "failed", "cancelled"].includes(item.status)) {
+      if (!["completed", "rejected", "timed_out", "failed", "cancelled"].includes(item.status)) {
         item.status = "cancelled";
         if (reason !== null) item.error = reason;
         item.completedAt = now;
@@ -277,7 +286,7 @@ export class MemoryWorkflowLedger {
     change: {
       input?: Record<string, unknown>;
       output?: unknown;
-      outcome?: "approved" | "rejected" | null;
+      outcome?: "approved" | "rejected" | "timed_out" | null;
       error?: string | null;
     } = {},
   ): Promise<void> {
@@ -310,6 +319,7 @@ export class MemoryWorkflowLedger {
       outcomeKey?: string;
       input?: Record<string, unknown>;
       status?: WorkItemStatus;
+      expiresAt?: string | null;
     }>,
   ): Promise<void> {
     const run = this.require(runId);
@@ -335,6 +345,7 @@ export class MemoryWorkflowLedger {
         error: null,
         interaction: null,
         attempt: 0,
+        expiresAt: item.expiresAt ?? null,
         createdAt: now,
         updatedAt: now,
         completedAt: null,
@@ -421,7 +432,7 @@ export class MemoryWorkflowLedger {
 
   async failWorkItem(runId: string, workItemId: string, error: string): Promise<void> {
     const item = this.requireWorkItem(runId, workItemId);
-    if (["completed", "rejected", "failed", "cancelled"].includes(item.status)) return;
+    if (["completed", "rejected", "timed_out", "failed", "cancelled"].includes(item.status)) return;
     item.status = "failed";
     item.error = error;
     item.updatedAt = new Date().toISOString();
@@ -549,7 +560,7 @@ export class MemoryWorkflowLedger {
     request.question = null;
     const run = this.require(request.runId);
     const workItem = run.workItems.find((item) => item.id === request.workItemId);
-    if (workItem && !["completed", "rejected", "failed", "cancelled"].includes(workItem.status)) {
+    if (workItem && !["completed", "rejected", "timed_out", "failed", "cancelled"].includes(workItem.status)) {
       workItem.status = "failed";
       workItem.error = error;
       workItem.completedAt = new Date().toISOString();
@@ -609,6 +620,38 @@ export class MemoryWorkflowLedger {
     request.error = error;
   }
 
+  async expireWorkItems(
+    runId: string,
+    nodeInstanceId: string,
+    workItemIds: readonly string[],
+    expiredAt: Date = new Date(),
+  ): Promise<string[]> {
+    const run = this.require(runId);
+    const now = expiredAt.toISOString();
+    const output = {
+      outcome: "timed_out",
+      expiresAt: now,
+      reason: "Work item expired before it was handled",
+    };
+    const expired: string[] = [];
+    for (const item of run.workItems) {
+      if (
+        item.nodeInstanceId === nodeInstanceId &&
+        workItemIds.includes(item.id) &&
+        ["available", "assigned", "ready"].includes(item.status)
+      ) {
+        item.status = "timed_out";
+        item.output = structuredClone(output);
+        item.error = output.reason;
+        item.updatedAt = now;
+        item.completedAt = now;
+        expired.push(item.id);
+      }
+    }
+    run.updatedAt = now;
+    return expired;
+  }
+
   async cancelOpenWorkItems(
     runId: string,
     nodeInstanceId: string,
@@ -619,7 +662,7 @@ export class MemoryWorkflowLedger {
       if (
         item.nodeInstanceId === nodeInstanceId &&
         !keep.has(item.id) &&
-        !["completed", "rejected", "failed", "cancelled"].includes(item.status)
+        !["completed", "rejected", "timed_out", "failed", "cancelled"].includes(item.status)
       ) {
         item.status = "cancelled";
         item.completedAt = new Date().toISOString();

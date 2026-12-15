@@ -10,6 +10,7 @@ import {
   AgentRuntime,
   RuntimeStore,
   createRuntimeHttp,
+  parseDeploymentEgressPolicy,
 } from "@ontomato/agent-runtime";
 import { ModelGatewayProcess } from "@ontomato/agent-runtime/gateway-process";
 import { ModelGatewayClient } from "@ontomato/agent-runtime/gateway-client";
@@ -42,6 +43,7 @@ export async function startAgentRuntime(
   engineRegistry?: HarnessRegistry,
 ) {
   const hosts = hostSchema.parse(jsonSetting("AGENT_RUNTIME_HOSTS"));
+  const egressPolicy = parseDeploymentEgressPolicy(process.env.SANDBOX_EGRESS_POLICY);
   const resolvedEngines = engineRegistry ?? (await discoverInstalledHarnesses());
   const store = new RuntimeStore(
     databaseUrl(process.env),
@@ -65,6 +67,7 @@ export async function startAgentRuntime(
     root,
     engineRegistry: resolvedEngines,
     openEngineSandbox: sandboxFactory(store, root),
+    egressPolicy,
     modelRuntimeToken: process.env.ONTOMATO_MODEL_RUNTIME_TOKEN,
     modelSeed: { baseUrl: process.env.LLM_BASE_URL, apiKey: process.env.LLM_API_KEY, modelName: process.env.LLM_MODEL },
     agentProviders: z.array(z.object({ id: z.string().min(1), hostId: z.string().min(1), url: z.string().url(), token: z.string().min(1) }).strict()).parse(jsonSetting("AGENT_CHANNEL_PROVIDERS")),

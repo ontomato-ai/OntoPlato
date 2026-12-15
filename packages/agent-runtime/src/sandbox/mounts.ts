@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { HarnessDirectories } from "../adapters/contract";
 
 export const sandboxPolicyDirectory = "/usr/local/lib/ontomato-sandbox";
+export const sandboxCaBundlePath = "/etc/ontomato-egress-ca.pem";
 export const sandboxDirectories = {
   workspace: "/workspace",
   state: "/native",
@@ -18,6 +19,34 @@ export interface SandboxFiles {
   readonly sessionDirectory: string;
   readonly projectTree?: string;
   readonly skills: readonly SandboxSkill[];
+  readonly caBundlePath?: string;
+}
+
+export interface CodeSandboxFiles {
+  readonly directory: string;
+  readonly libraries: readonly string[];
+  readonly caBundlePath?: string;
+}
+
+const bind = (source: string, target = source, writable = false, device = false) =>
+  `mount { src: ${JSON.stringify(source)} dst: ${JSON.stringify(target)} is_bind: true rw: ${writable} nosuid: true nodev: ${!device} }`;
+
+function baseSystemMounts(systemDir: string, caBundlePath?: string): string[] {
+  const caMounts: string[] = [];
+  if (caBundlePath) {
+    caMounts.push(bind(caBundlePath, sandboxCaBundlePath));
+    if (existsSync("/etc/ssl/certs/ca-certificates.crt")) {
+      caMounts.push(bind(caBundlePath, "/etc/ssl/certs/ca-certificates.crt"));
+    }
+  }
+  return [
+    ...["/usr", "/bin", "/lib", "/lib64", "/etc/ssl/certs", "/etc/fonts", "/etc/ld.so.cache"]
+      .filter(existsSync)
+      .map((source) => bind(source)),
+    ...["/dev/null", "/dev/random", "/dev/urandom"].map((source) => bind(source, source, true, true)),
+    ...["passwd", "group", "hosts"].map((name) => bind(join(systemDir, name), `/etc/${name}`)),
+    ...caMounts,
+  ];
 }
 
 async function writableDirectory(directory: string, uid: number) {
@@ -47,7 +76,7 @@ export async function prepareSandboxMounts(files: SandboxFiles, temporary: strin
   const work = join(workspace, "work");
   // The previous layout linked the project tree on disk. The jail mounts it at the same location.
   if (files.projectTree && lstatSync(work, { throwIfNoEntry: false })?.isSymbolicLink()) {
-    if (await readlink(work) !== files.projectTree) {
+    if ((await readlink(work)) !== files.projectTree) {
       throw new Error(`Unexpected project link at ${work}`);
     }
     await unlink(work);
@@ -64,14 +93,8 @@ export async function prepareSandboxMounts(files: SandboxFiles, temporary: strin
     skills: files.skills.map(({ name }) => ({ name, directory: `/skills/${name}` })),
   };
 
-  const bind = (source: string, target = source, writable = false, device = false) =>
-    `mount { src: ${JSON.stringify(source)} dst: ${JSON.stringify(target)} is_bind: true rw: ${writable} nosuid: true nodev: ${!device} }`;
-
   const mounts = [
-    ...["/usr", "/bin", "/lib", "/lib64", "/etc/ssl/certs", "/etc/fonts", "/etc/ld.so.cache"]
-      .filter(existsSync).map(source => bind(source)),
-    ...["/dev/null", "/dev/random", "/dev/urandom"].map(source => bind(source, source, true, true)),
-    ...["passwd", "group", "hosts"].map(name => bind(join(system, name), `/etc/${name}`)),
+    ...baseSystemMounts(system, files.caBundlePath),
     bind(join(temporary, "relay"), "/relay"),
     bind(workspace, directories.workspace, true),
     bind(state, directories.state, true),
@@ -79,4 +102,21 @@ export async function prepareSandboxMounts(files: SandboxFiles, temporary: strin
     ...files.skills.map(({ directory }, index) => bind(directory, directories.skills[index]!.directory)),
   ];
   return { directories, workspace, state, mounts };
+}
+
+export async function prepareCodeSandboxMounts(files: CodeSandboxFiles, temporary: string, uid: number) {
+  const system = join(temporary, "etc");
+  await mkdir(system, { mode: 0o755 });
+  await writeFile(join(system, "passwd"), `worker:x:${uid}:${uid}:Worker:/workspace:/bin/sh\n`);
+  await writeFile(join(system, "group"), `worker:x:${uid}:\n`);
+  await writeFile(join(system, "hosts"), "127.0.0.1 localhost\n::1 localhost\n");
+
+  const libraryPaths = files.libraries.map((_dir, index) => `/skills/lib-${index}`);
+  const mounts = [
+    ...baseSystemMounts(system, files.caBundlePath),
+    bind(join(temporary, "relay"), "/relay"),
+    bind(files.directory, "/workspace", true),
+    ...files.libraries.map((source, index) => bind(source, libraryPaths[index]!)),
+  ];
+  return { libraryPaths, mounts };
 }

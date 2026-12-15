@@ -1,4 +1,7 @@
+import { sandboxEgressMessages } from "./sandbox-egress";
+
 export const it = {
+  ...sandboxEgressMessages.it,
   "dashboard.createDataForbidden": "Non hai il permesso di creare gli oggetti dati necessari per questa dashboard. Contatta un amministratore.",
   "dashboard.datasetSourceUnavailable": "Il dataset di origine del grafico non è disponibile o verificabile. Chiedi all’agente di recuperare nuovamente i dati prima di aggiungerlo alla dashboard.",
   "panels.agentDefinition.actionName": "Generazione del codice Action",
@@ -39,6 +42,8 @@ export const it = {
   "platformOntology.types.publishedMcpService": "Servizio MCP pubblicato",
   "platformOntology.types.auditLog": "Registro di audit",
   "platformOntology.types.generalSettings": "Impostazioni generali",
+  "platformOntology.types.sandboxEgressPolicy": "Politica di uscita sandbox",
+  "platformOntology.types.sandboxEgressRecord": "Registro di uscita sandbox",
   "platformOntology.types.dataAdapterConfig": "Configurazione adattatore dati",
   "platformOntology.types.scheduledTask": "Trigger delle attività",
   "platformOntology.types.modelOption": "Modello",

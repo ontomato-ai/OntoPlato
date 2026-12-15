@@ -631,8 +631,6 @@ export default {
     "featureSchedule": "任務觸發",
     "featureOntologyService": "本體服務",
     "opensInNewTab": "在新分頁開啟",
-    "toolRead": "讀取",
-    "toolWrite": "寫入",
     "toolEdit": "編輯",
     "toolBash": "執行",
     "toolSkill": "呼叫技能",

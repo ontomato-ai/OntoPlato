@@ -47,7 +47,7 @@ public class MemberSubjectDirectory {
     }
 
     public List<Subject> subjectsInDomain(String domainId) {
-        return memberIdentitiesInDomain(domainId).stream()
+        return activeMemberIdentitiesInDomain(domainId).stream()
                 .map(member -> new Subject(member.id(), member.loginCode(), member.displayName(),
                         userPermissionSvc.getEffectiveRoleIds(member.id(), domainId)))
                 .toList();
@@ -55,15 +55,20 @@ public class MemberSubjectDirectory {
 
     public List<MemberIdentity> memberIdentitiesInDomain(String domainId) {
         if (domainId == null || domainId.isBlank()) return List.of();
-        return readMemberIdentities(CSysDomainMembership.builder().domainIdEqual(domainId).build());
+        return readMemberIdentities(CSysDomainMembership.builder().domainIdEqual(domainId).build(), false);
+    }
+
+    public List<MemberIdentity> activeMemberIdentitiesInDomain(String domainId) {
+        if (domainId == null || domainId.isBlank()) return List.of();
+        return readMemberIdentities(CSysDomainMembership.builder().domainIdEqual(domainId).build(), true);
     }
 
     public List<MemberIdentity> memberIdentitiesInDomain(String domainId, Set<String> memberIds) {
         if (domainId == null || domainId.isBlank() || memberIds.isEmpty()) return List.of();
-        return readMemberIdentities(CSysDomainMembership.builder().domainIdEqual(domainId).userIds(memberIds).build());
+        return readMemberIdentities(CSysDomainMembership.builder().domainIdEqual(domainId).userIds(memberIds).build(), false);
     }
 
-    private List<MemberIdentity> readMemberIdentities(CSysDomainMembership filter) {
+    private List<MemberIdentity> readMemberIdentities(CSysDomainMembership filter, boolean activeOnly) {
         List<SysDomainMembership> memberships = membershipDao.queryList(filter);
         if (memberships.isEmpty()) return List.of();
 
@@ -81,6 +86,9 @@ public class MemberSubjectDirectory {
             SysUser user = usersById.get(userId);
             // A membership row naming an account that no longer exists conveys nothing to display.
             if (user == null) continue;
+            if (activeOnly && !DomainMembershipSvc.active(user)) {
+                continue;
+            }
             members.add(new MemberIdentity(
                     user.getId(),
                     user.getLoginCode(),

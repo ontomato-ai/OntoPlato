@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { RuntimeJsonObject, RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { entryDependencySchema, entryRootsSchema, initialEntryCandidatesSchema, type InitialEntryRoot } from "@ontomato/contracts/entry-dependencies";
 import { panelRecordSchema, type PanelRecord, type PanelRecordFieldValue } from "@ontomato/contracts/panel-projection";
+import type { PolicyObjectCatalog } from "@ontomato/contracts/policy-configuration";
 import { tForLocale } from "../../i18n";
 import { config } from "../../config/application";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
@@ -151,7 +152,11 @@ const itemKey = ({ kind, id, verb }: ItemKey) => JSON.stringify([kind, id, verb]
 const executeAction = ({ kind, verb }: ItemKey) => kind === "ACTION" && verb === "EXECUTE";
 const defaultActionGrantScope = { kind: "all" } as const;
 
-type EntryDependencies = Awaited<ReturnType<typeof readRegisteredEntryDependencies>>;
+export const entryDependenciesSchema = z.array(z.object({
+  entryKey: z.string(),
+  dependencies: z.array(entryDependencySchema),
+}));
+export type EntryDependencies = z.infer<typeof entryDependenciesSchema>;
 
 function entryDependencyItems(entries: EntryDependencies) {
   const direct = new Map<string, ItemKey>();
@@ -172,14 +177,8 @@ function entryDependencyItems(entries: EntryDependencies) {
   return { direct, entryObjects };
 }
 
-async function loadEntryContext(viewer: AssistantCredentials, domainId: string, policyId: string | undefined, entryIds: string[], policyIds?: string[]) {
-  const roots = await policyPost(viewer, "entry-roots", { policyId, policyIds, entryIds }, entryRootsResultSchema);
-  return entryContext(domainId, roots, entryIds, viewer.locale);
-}
-
-async function entryContext(domainId: string, roots: EntryRootsResult, entryIds: string[], locale?: string) {
+function buildEntryContext(roots: EntryRootsResult, dependencies: EntryDependencies, entryIds: string[], locale?: string) {
   const selected = new Set(entryIds);
-  const dependencies = await readRegisteredEntryDependencies(domainId, entryIds);
   const entries = roots.entries.filter(entry => !selected.size || selected.has(entry.entryId));
   for (const { entryKey } of dependencies) {
     if (!entryKey.startsWith(objectDetailPrefix)) continue;
@@ -193,11 +192,23 @@ async function entryContext(domainId: string, roots: EntryRootsResult, entryIds:
   return { ...roots, entries, items: direct, direct, entryObjects, locale };
 }
 
+async function loadEntryContext(viewer: AssistantCredentials, domainId: string, policyId: string | undefined, entryIds: string[], policyIds?: string[]) {
+  const roots = await policyPost(viewer, "entry-roots", { policyId, policyIds, entryIds }, entryRootsResultSchema);
+  return entryContext(domainId, roots, entryIds, viewer.locale);
+}
+
+async function entryContext(domainId: string, roots: EntryRootsResult, entryIds: string[], locale?: string) {
+  const dependencies = await readRegisteredEntryDependencies(domainId, entryIds);
+  return buildEntryContext(roots, dependencies, entryIds, locale);
+}
+
+type LabelLookup = (kind: string, id: string) => string;
+
 function labelFor(
   catalog: PolicyWorkbenchCatalog,
   actions: EntryRootsResult["publishedActions"] = [],
   objectNames: EntryRootsResult["objectNames"] = {},
-) {
+): LabelLookup {
   const byId = (options: { id: string; label: string }[]) => new Map(options.map(option => [option.id, option.label]));
   const labels: Partial<Record<string, Map<string, string>>> = {
     PANEL: byId(catalog.panels),
@@ -210,6 +221,41 @@ function labelFor(
     if (!labels[kind]) labels[kind] = new Map(Object.entries(names));
   }
   return (kind: string, id: string) => labels[kind]?.get(id) ?? id;
+}
+
+function labelForObjectCatalog(
+  objectCatalog: PolicyObjectCatalog,
+  actions: EntryRootsResult["publishedActions"] = [],
+  objectNames: EntryRootsResult["objectNames"] = {},
+): LabelLookup {
+  const labels = new Map<string, Map<string, string>>();
+  for (const item of objectCatalog) {
+    let map = labels.get(item.kind);
+    if (!map) {
+      map = new Map();
+      labels.set(item.kind, map);
+    }
+    map.set(item.id, item.label);
+  }
+  for (const action of actions) {
+    let map = labels.get("ACTION");
+    if (!map) {
+      map = new Map();
+      labels.set("ACTION", map);
+    }
+    if (!map.has(action.id)) map.set(action.id, action.name);
+  }
+  for (const [kind, names] of Object.entries(objectNames ?? {})) {
+    let map = labels.get(kind);
+    if (!map) {
+      map = new Map();
+      labels.set(kind, map);
+    }
+    for (const [objectId, name] of Object.entries(names)) {
+      if (!map.has(objectId)) map.set(objectId, name);
+    }
+  }
+  return (kind: string, id: string) => labels.get(kind)?.get(id) ?? id;
 }
 
 function satisfiesRequiredVerb(kind: string, requiredVerb: string, grantedVerb: string): boolean {
@@ -274,15 +320,14 @@ export interface PolicyEntryGapSummary {
 }
 
 function computePolicyEntryAccess(
-  context: Awaited<ReturnType<typeof entryContext>>,
-  objects: WorkbenchObjects,
+  context: ReturnType<typeof buildEntryContext>,
+  label: LabelLookup,
   policyId: string | null,
   existingGrants: readonly PolicyGrant[],
   grantRestrictions: Readonly<Record<string, string>>,
   canManage: boolean,
   manageRefusal: string | null,
 ): PolicyEntryAccess {
-  const label = labelFor(objects.catalog, context.publishedActions, context.objectNames);
   const actions = new Map(context.publishedActions.map(action => [action.id, action]));
   const grantedEntries = new Set(
     existingGrants.filter(grant => grant.kind === "ENTRY" && grant.verb === "ENTER").map(grant => grant.id),
@@ -433,13 +478,15 @@ export async function loadObjectEntriesByPolicy(
   return result;
 }
 
-/** Computes both entry-to-object usage and live PolicyEntryAccess for the policy detail form. */
-export async function policyFormEntryFacts(domainId: string, roots: unknown, locale?: string) {
+/** Computes entry-to-object usage and PolicyEntryAccess from one Java repeatable-read form snapshot. */
+export function policyFormEntryFacts(
+  roots: unknown,
+  dependencies: EntryDependencies,
+  objectCatalog: PolicyObjectCatalog,
+  locale?: string,
+) {
   const parsed = entryRootsResultSchema.parse(roots);
-  const [context, objects] = await Promise.all([
-    entryContext(domainId, parsed, [], locale),
-    readPolicyWorkbenchObjects(domainId, locale, true),
-  ]);
+  const context = buildEntryContext(parsed, dependencies, [], locale);
   const usage = entryUsageByObject(context);
   const seen = new Set<string>();
   const entryUsage = [];
@@ -451,8 +498,13 @@ export async function policyFormEntryFacts(domainId: string, roots: unknown, loc
     entryUsage.push({ kind: grant.kind, id: grant.id, entries: usage.get(key) ?? [] });
   }
   const entryAccess = computePolicyEntryAccess(
-    context, objects, parsed.policyId ?? null, parsed.existingGrants, parsed.grantRestrictions,
-    parsed.canManage, parsed.manageRefusal ?? null,
+    context,
+    labelForObjectCatalog(objectCatalog, parsed.publishedActions, parsed.objectNames),
+    parsed.policyId ?? null,
+    parsed.existingGrants,
+    parsed.grantRestrictions,
+    parsed.canManage,
+    parsed.manageRefusal ?? null,
   );
   return { entryUsage, entryAccess };
 }
@@ -467,12 +519,13 @@ export async function readPolicyListEntryGaps(
     loadEntryContext(viewer, domainId, undefined, [], [...policyIds]),
     readPolicyWorkbenchObjects(domainId, viewer.locale, true),
   ]);
+  const label = labelFor(objects.catalog, context.publishedActions, context.objectNames);
   for (const policyId of policyIds) {
     if (!Object.hasOwn(context.grantsByPolicy, policyId)) {
       throw new HttpError(502, `Missing policy grants for '${policyId}' from entry-roots owner.`, "OWNER_RESPONSE_INVALID");
     }
     const access = computePolicyEntryAccess(
-      context, objects, policyId,
+      context, label, policyId,
       context.grantsByPolicy[policyId]!,
       context.restrictionsByPolicy[policyId] ?? {},
       context.canManage,
@@ -502,7 +555,8 @@ export async function fillPolicyEntryGaps(
     readPolicyWorkbenchObjects(domainId, viewer.locale, true),
   ]);
   const access = computePolicyEntryAccess(
-    context, objects, policyId, context.existingGrants, context.grantRestrictions,
+    context, labelFor(objects.catalog, context.publishedActions, context.objectNames),
+    policyId, context.existingGrants, context.grantRestrictions,
     context.canManage, context.manageRefusal ?? null,
   );
   if (!access.canManage) {
@@ -584,7 +638,8 @@ export async function computePolicyEntryCompanionChanges(
     readPolicyWorkbenchObjects(domainId, viewer.locale, true),
   ]);
   const access = computePolicyEntryAccess(
-    context, objects, policyId, context.existingGrants, context.grantRestrictions,
+    context, labelFor(objects.catalog, context.publishedActions, context.objectNames),
+    policyId, context.existingGrants, context.grantRestrictions,
     context.canManage, context.manageRefusal ?? null,
   );
   const savedEntries = new Set(

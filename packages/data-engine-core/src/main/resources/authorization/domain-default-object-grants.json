@@ -72,7 +72,9 @@
         "settings/model-usage",
         "settings/model-connections",
         "settings/general-settings",
-        "settings/data-adapters"
+        "settings/rail-defaults",
+        "settings/data-adapters",
+        "settings/sandbox-egress"
       ]
     },
     "mcp-service": {

@@ -17,7 +17,7 @@ type ActivityStep = Pick<ProcessStepView, "toolName" | "skill" | "activity">;
 
 type ActivityLabels = Pick<
   ShellLabels,
-  | "toolRead" | "toolWrite" | "toolEdit" | "toolBash" | "toolSkill"
+  | "toolEdit" | "toolBash" | "toolSkill"
   | "activitySchema" | "activityValues" | "activityQuery" | "activityKnowledge"
   | "activityDataset" | "activityCompute"
 >;
@@ -25,8 +25,6 @@ type ActivityLabels = Pick<
 /** The phrase for an activity; "other" has none and uses the tool's own name. */
 export function activityLabel(activity: StepActivity, labels: ActivityLabels): string {
   return {
-    read: labels.toolRead,
-    write: labels.toolWrite,
     edit: labels.toolEdit,
     run: labels.toolBash,
     skill: labels.toolSkill,
@@ -63,7 +61,7 @@ export function describeTool(
   const { activity } = step;
   if (activity === "other") return { verb: step.toolName, subject: "", detail: step.text };
   const verb = activityLabel(activity, labels);
-  if (activity === "read" || activity === "write" || activity === "edit") return { verb, subject: step.text, detail: "" };
+  if (activity === "edit") return { verb, subject: step.text, detail: "" };
   if (activity === "skill") return { verb, subject: step.skill ?? "", detail: step.text };
   return { verb, subject: "", detail: step.text };
 }

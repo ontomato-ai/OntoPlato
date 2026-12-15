@@ -39,7 +39,7 @@ const visibleImageSchema = z.object({
   mimeType: runtimeKeySchema,
 }).strict();
 const visibleThinkingSchema = z.object({ type: z.literal("thinking"), thinking: z.string() }).strict();
-const toolActivitySchema = z.enum(["read", "write", "edit", "run", "skill", "other", "schema", "values", "query", "knowledge", "dataset", "compute"]);
+const toolActivitySchema = z.enum(["edit", "run", "skill", "other", "schema", "values", "query", "knowledge", "dataset", "compute"]);
 const toolPreparingBlockSchema = z.object({ type: z.literal("toolPreparing") }).strict();
 /** Tool input is the same display text the former page showed; it is not admitted as structured arguments. */
 const visibleToolCallSchema = z.object({

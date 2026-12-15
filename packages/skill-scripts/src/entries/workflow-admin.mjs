@@ -504,7 +504,8 @@ if (cmd === 'login') {
   const runs = await praxisGet('/runs?limit=1', domainId);
   console.log(JSON.stringify({ ok: true, domainId, praxis: PRAXIS, runs: Array.isArray(runs) ? runs.length : undefined }, null, 2));
 } else if (cmd === 'subjects') {
-  console.log(JSON.stringify(await post('/workflow/subjects', {}), null, 2));
+  const res = await post('/platform/governance/members', {});
+  console.log(JSON.stringify(res?.members || [], null, 2));
 } else if (cmd === 'business-config') {
   console.log(JSON.stringify(await get('/businessConfig/getConfig'), null, 2));
 } else if (cmd === 'datasource-multi') {
@@ -623,12 +624,13 @@ if (cmd === 'login') {
   console.log(JSON.stringify(result, null, 2));
 } else if (cmd === 'verify') {
   const workflowId = requireArg(args, 0, 'verify <workflowId>');
-  const [workflow, subjects, roles, publishedMetrics] = await Promise.all([
+  const [workflow, subjectsRes, roles, publishedMetrics] = await Promise.all([
     post('/workflow/query', { id: workflowId, status: 'ACTIVE' }),
-    post('/workflow/subjects', {}),
+    post('/platform/governance/members', {}),
     post('/role/getRoleInfoPage', page),
     post('/metricView/queryList', { status: 'PUBLISHED' }),
   ]);
+  const subjects = subjectsRes?.members || [];
   const roleIdsByCode = new Map();
   for (const role of rowsOf(roles)) {
     const code = String(role.roleName || '').toUpperCase();

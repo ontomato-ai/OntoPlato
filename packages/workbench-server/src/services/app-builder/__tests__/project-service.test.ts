@@ -415,6 +415,17 @@ beforeEach(() => {
         }));
       return answer({ items, total: items.length });
     }
+    if (url.pathname === "/internal/product-storage/policy-catalog") {
+      const { domainId } = values as { domainId: string };
+      const toItems = (map: Map<string, CurrentProductRow>) => [...map.values()]
+        .filter(row => row.domainId === domainId)
+        .map(row => ({
+          id: row.id,
+          label: typeof row.definition.name === "string" && row.definition.name.trim() ? row.definition.name.trim() : row.id,
+          ownerId: row.ownerId ?? owner.userId,
+        }));
+      return answer({ panels: toItems(current.panel), projections: toItems(current.projection), components: [] });
+    }
     if (url.pathname === "/internal/product-storage/get") {
       const { kind, domainId, ids } = values as { kind: "PANEL" | "PROJECTION"; domainId: string; ids: string[] };
       const map = kind === "PANEL" ? current.panel : current.projection;

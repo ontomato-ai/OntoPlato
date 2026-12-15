@@ -14,7 +14,7 @@ import io.ontomato.dataengine.bean.function.Parameter;
 import io.ontomato.dataengine.service.ActionService;
 import io.ontomato.dataengine.service.WorkflowService;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
-import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
+import io.ontomato.dataengine.service.authorization.WorkflowStartAuthorization;
 import io.ontomato.dataengine.service.sys.bean.UserDetail;
 import java.net.http.HttpRequest;
 import java.nio.ByteBuffer;
@@ -30,7 +30,7 @@ import org.mockito.ArgumentCaptor;
 class TriggerExecutionTest {
   private final ActionService actions = mock(ActionService.class);
   private final TriggerCapabilities capabilities = new TriggerCapabilities(actions, mock(ActionAuthorization.class),
-      mock(WorkflowService.class), mock(CapabilityDefinitions.class), "http://praxis:18600/", "praxis-test-token");
+      mock(WorkflowService.class), mock(WorkflowStartAuthorization.class), "http://praxis:18600/", "praxis-test-token");
 
   @Test void workflowUsesExecutorCredentialAndPreservesPraxisRequesterRules() {
     var def = definition("Review", "workflow", "review-case",

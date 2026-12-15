@@ -18,7 +18,7 @@ const persistence={
 const runtime={options:{hosts:[
   {id:"workbench",token:"workbench-service",providers:["workbench","ontology"],domainSkills:true},
   {id:"ontology",token:"ontology-service",providers:["ontology"],domainHistory:true,channelGateway:true},
-],agentProviders:[{id:"workbench",hostId:"workbench",url:"http://unused",token:"query-service"}]},store:persistence,channel:null as unknown as AgentChannel};
+],agentProviders:[{id:"workbench",hostId:"workbench",url:"http://unused",token:"query-service"}]},store:persistence,egressApprovals:{tryHandleUserAnswer:async()=>null},channel:null as unknown as AgentChannel};
 runtime.channel=new AgentChannel(runtime as unknown as AgentRuntime);
 const server=createRuntimeHttp(runtime as unknown as AgentRuntime).listen(0,"127.0.0.1",()=>{
   process.stdout.write(`GATEWAY_FIXTURE_READY http://127.0.0.1:${(server.address() as AddressInfo).port}\n`);

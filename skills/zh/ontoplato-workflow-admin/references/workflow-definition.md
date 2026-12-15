@@ -50,8 +50,10 @@
 - `executionIdentity`：服务或 Agent 使用的真实执行身份
 - `completionPolicy / joinPolicy / emptyPolicy`：多主体与并行汇合规则
 - `authorization`：`roleCode / scope`
-- `input / inputBindings / locked / caseScoped / wait`
-- 图级 `startNode` 与 `transitions[]`，transition 可含声明式 `guard`
+- `input / inputBindings / locked / caseScoped / wait / timeout`
+- 图级 `startNode` 与 `transitions[]`，transition outcome 可为 `completed / approved / rejected / timed_out`，并可含声明式 `guard`
+
+人工任务可用 `timeout: {"afterSeconds": 300}` 声明处理期限；到期后 WorkItem 记录系统结果 `timed_out`，节点沿声明的 `timed_out` 迁移继续，其他未处理项一并取消。超时不执行该人工节点的 Action，后续补偿由超时边后的节点处理。声明 `timeout` 的节点必须至少配置一条 `outcome="timed_out"` 的迁移；已提交的决定不被超时覆盖。
 
 多人完成同一件事时先看[多主体完成策略](examples/multi-actor.md)：`expansion` 决定谁产生工作项，`completionPolicy` 决定全员/任一/法定人数，selector 不承担这个职责。Workflow 与 Agent 的组合见[Workflow 与 Agent 示例](examples/workflow-agent.md)。
 
@@ -103,7 +105,7 @@
   - 凡是需要以 WorkItem actor/assignedTo 作为执行权限边界的节点，**必须配置 `caseScoped: true`**。
   - 激活时**不会**写入角色级 `role × action` 全局授权，Action 只能携带 Praxis 为当前 Run、NodeInstance 和 WorkItem 承办主体签发的 Case 执行凭证调用，防止同角色其他成员绕过 WorkItem actor 直接执行 Action。
   - 若某 Action 仅出现在 ACTIVE 版本的 `caseScoped` 节点中，普通 `/action/execute` 不会回退到平台级 Action 权限，直接调用应返回未授权——**严禁通过补角色级授权来“绕过”该拦截**。
-  - 候选人解析由数据引擎 `POST /workflow/candidates` 直接按当前生效版本步骤的 `roleCode` 实时解析域内角色成员，不再依赖 `/workflow/grants`，因此 `caseScoped=true` 搭配 `rule|agent` 无需额外补普通角色授权。
+  - 候选人解析由 Praxis 使用服务身份调用数据引擎 `POST /internal/praxis/step-candidates`，直接按当前生效版本节点的 `role`/`principal`/`any` 资格与域内有效角色（含隐式 `domain_member`）实时解析，不再借用当前办理人的成员目录权限，也不依赖 `/workflow/grants`，因此 `caseScoped=true` 搭配 `rule|agent` 无需额外补普通角色授权。
 - **`inputBindings` 与 `locked`**：`inputBindings` 从 Case `payload` 映射值写入 Action 参数；`locked` 列出的字段始终以 Case 为准，调用方不可覆盖。Run 仅在临时流程或至少含一个 `caseScoped` 步骤时自动创建 Case。
 - **`invocationMode`**：当前唯一可执行模式为 `manual`；`automatic` 虽可保存编译，但人工步骤运行时会明确拒绝，固定步骤会忽略该字段。
 

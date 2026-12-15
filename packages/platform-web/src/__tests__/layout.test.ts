@@ -119,13 +119,13 @@ describe("the platform layout", () => {
     expect(wrapper.find(".identity-probe").exists()).toBe(false);
   });
 
-  it("renders panel applications under App Builder in the second rail group", async () => {
+  it("shows a published application only when the defaults or favorites name it, among the applications", async () => {
     const { wrapper, router } = await mountLayout("/ontology/objects", ["ontology-modeling"]);
     router.addRoute({ path: "/applications/:applicationId/:panelPath(.*)?", component: page("application") });
     router.addRoute({ path: "/home", component: page("home") });
     const catalog = catalogFixture();
     const product = {
-      ...catalog[0]!, id: "app-report", names: { en: "Report" }, kind: "product" as const,
+      ...catalog[0]!, id: "app-report", names: { en: "Report" }, kind: "product" as const, rail: "shortcuts" as const,
       category: "business" as const, releaseId: "release-1", allowStandalone: true,
       entry: { path: "/products/app-report?applicationId=app-report" },
     };
@@ -135,17 +135,15 @@ describe("the platform layout", () => {
       panelUses: ["tasks", "summary"].map(id => ({ id, pageKey: id, panelId: id, path: `/applications/app-panel/${id}`, names: { en: id } })),
     };
     const applications = appDeclarations(generatedNavigation(), closedAccess([]), catalogPartition([...catalog, product, panel], "en"), t);
-    await wrapper.setProps({ apps: applications, dynamicAppIds: [product.id, panel.id], pinnedAppIds: [] });
+    await wrapper.setProps({ apps: applications });
+    expect(wrapper.find(".rail-scroll").text()).not.toContain("Operations panel");
 
-    const groups = wrapper.findAll(".rail-scroll .rail-section");
-    expect(groups[0]!.text()).not.toContain("Report");
-    const labels = groups[1]!.findAll(".rail-row").map(row => row.attributes("aria-label") ?? row.text().trim());
-    expect(labels).toEqual([
-      applications.find(app => app.id === "app-builder")!.label,
-      "Operations panel · App Builder",
-    ]);
+    await wrapper.setProps({ favorites: [{ kind: "application", id: panel.id }] });
+    const section = wrapper.get(".rail-scroll .rail-section[data-section='applications']");
+    const labels = section.findAll(".rail-row").map(row => row.attributes("aria-label") ?? row.text().trim());
+    expect(labels).toEqual(["Operations panel · App Builder"]);
     // An application the reader opens from the rail opens in the platform (big main's ruling, 2026-11-21): no new tab.
-    expect(groups[1]!.findAll("a[target='_blank']")).toHaveLength(0);
+    expect(section.findAll("a[target='_blank']")).toHaveLength(0);
 
     // Its external link: the entry's address with the flag. Opened, the platform's rail is not drawn; the page header
     // and content are (the application's own frame draws its menu).
@@ -255,7 +253,7 @@ describe("the platform layout", () => {
     router.addRoute({ path: "/applications/:applicationId/:panelPath(.*)?", component: page("application") });
     const catalog = catalogFixture();
     const openPanel = {
-      ...catalog[0]!, id: "app-open", names: { en: "Open panel" }, kind: "product" as const,
+      ...catalog[0]!, id: "app-open", names: { en: "Open panel" }, kind: "product" as const, rail: "shortcuts" as const,
       category: "business" as const, releaseId: null, allowStandalone: true,
       entry: { path: "/applications/app-open", renderer: "panels" },
       panelUses: [{ id: "tasks", pageKey: "tasks", panelId: "tasks", path: "/applications/app-open/tasks", names: { en: "Tasks" } }],
@@ -266,7 +264,10 @@ describe("the platform layout", () => {
       panelUses: [{ id: "tasks", pageKey: "locked-tasks", panelId: "tasks", path: "/applications/app-locked/tasks", names: { en: "Tasks" } }],
     };
     const applications = appDeclarations(generatedNavigation(), closedAccess([]), catalogPartition([...catalog, openPanel, lockedPanel], "en"), t);
-    await wrapper.setProps({ apps: applications, dynamicAppIds: [openPanel.id, lockedPanel.id], pinnedAppIds: [] });
+    await wrapper.setProps({
+      apps: applications,
+      favorites: [{ kind: "application", id: openPanel.id }, { kind: "application", id: lockedPanel.id }],
+    });
 
     const standaloneHrefs = wrapper.findAll("a.rail-standalone").map(link => link.attributes("href"));
     expect(standaloneHrefs.some(href => href?.endsWith("#/applications/app-open?standalone=1"))).toBe(true);

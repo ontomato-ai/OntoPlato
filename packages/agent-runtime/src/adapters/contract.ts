@@ -2,33 +2,25 @@ import type { Duplex, Readable, Writable } from "node:stream";
 import type { RuntimeStopReason } from "@ontomato/contracts/agent-runtime-values";
 import type {
   RuntimeAssistantMessage,
-  RuntimeAssistantStreamEvent,
   RuntimeMessage,
-  RuntimeToolCall,
   RuntimeToolDeclaration,
-  RuntimeToolResultMessage,
+  RuntimeToolDisplay,
 } from "@ontomato/contracts/agent-runtime-messages";
-import type {
-  RuntimeAgentEvent,
-  RuntimeToolResult,
-  RuntimeUsageUpdate,
-} from "@ontomato/contracts/agent-runtime-events";
+import type { RuntimeAgentEvent, RuntimeToolResult, RuntimeUsageUpdate } from "@ontomato/contracts/agent-runtime-events";
+import type { RuntimeRunDetail } from "@ontomato/contracts/agent-runtime-details";
 import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import type { CodeLimits } from "@ontomato/contracts/agent-runtime-code";
 
 /**
- * The one interface between the runtime and an execution engine: the layer that runs the model-and-tool
- * loop and keeps the model's own context (PI today, Codex next).
+ * The one interface between the runtime and an execution engine: the layer that runs the model-and-tool loop and
+ * keeps the model's own context. The method "执行引擎适配器的接入与维护" in InfoHub says who owns what; adding,
+ * upgrading or fixing an engine changes only that engine's adapter directory.
  *
- * The runtime keeps everything a conversation is: sessions, receipts and consumption order, the channel,
- * delegation, artifacts, identity and authorization, the host's events and the human-readable record. An
- * engine only translates what it is handed into its own native calls, and its native events back into the
- * events below. It never persists platform facts, never decides permissions, and never emits
- * `input_received`, `artifact_registered`, `pending_questions_changed`, `agent_start` or `agent_end` —
- * those belong to the runtime.
- *
- * What a plugin must guarantee is written per capability in `CAPABILITIES.md` beside this file; that table
- * is also the checklist a new engine fills in before it is delivered.
+ * The runtime keeps everything a conversation is: sessions, receipts and consumption order, the channel and
+ * delegation, artifacts, identity and authorization, cancellation, the host's events and the human-readable record.
+ * An adapter translates what it is handed into its engine's native calls, and reports what the engine did as the
+ * engine facts below, in the order it happened. The runtime turns those facts into the public events, the same way
+ * for every engine.
  */
 export interface HarnessPlugin {
   /** Registry key, stored on the session when it first runs and never changed afterwards. */
@@ -37,14 +29,24 @@ export interface HarnessPlugin {
   readonly displayName: string;
   /** Whether this deployment has the engine's program where `open` starts it. Probed once when the runtime starts. */
   installed(): Promise<boolean>;
-  /** The rows of `CAPABILITIES.md` this engine answers, with the program version they were verified on. */
-  readonly capabilities: HarnessCapabilities;
+  /**
+   * Whether `open` imports `previousContext` into a new native session. When false, the runtime hands that history
+   * to the first turn as text instead.
+   */
+  readonly importsHistory: boolean;
+  /** The model-visible names of the engine's own tools; no platform tool may take one of them. */
+  readonly nativeTools: readonly string[];
   /** Where this engine's skill catalog presents one mounted skill, when it differs from the mount itself. */
   readonly skillCatalogDirectory?: (directories: HarnessDirectories, name: string) => string;
   /**
-   * Open or resume native state without running a prompt. The runtime commits the returned reference
-   * before it calls startTurn. Throws NativeSessionMissing only if the referenced native session is absent,
-   * or NativeSessionRebuildRequired if the engine cannot apply the requested tool surface in place.
+   * How a call of one of this engine's own tools is shown: its command line, the paths it changes, or `other`.
+   * Pure; the runtime applies it to live calls and, once, to stored history.
+   */
+  describeTool(name: string, args: RuntimeJsonObject): RuntimeToolDisplay;
+  /**
+   * Open or resume native state without running a prompt. The runtime commits the returned reference before it
+   * calls startTurn. Throws NativeSessionMissing only if the referenced native session is absent, or
+   * NativeSessionRebuildRequired if the engine cannot apply the requested tool surface in place.
    */
   open(request: HarnessOpenRequest): Promise<HarnessSession>;
 }
@@ -91,50 +93,30 @@ export function toolSurfaceSignature(
   return canonicalToolJson({ engineTools, tools: sortToolDeclarations(tools) });
 }
 
-/** Row ids are the table in CAPABILITIES.md, in its order. */
-export const HARNESS_CAPABILITIES = [
-  "open",
-  "startTurn",
-  "messages",
-  "interrupt",
-  "stopReason",
-  "close",
-  "steer",
-  "platformTools",
-  "gatewayModel",
-  "skills",
-  "usage",
-  "optionalDetails",
-] as const;
-export type HarnessCapabilityId = (typeof HARNESS_CAPABILITIES)[number];
-export type HarnessCapabilityState = "supported" | "limited" | "unsupported" | "unverified";
-export interface HarnessCapabilities {
-  /** The native program and version the states were verified against, e.g. `pi-ai 1.4.0`. */
-  readonly version: string;
-  readonly entries: Readonly<Record<HarnessCapabilityId, HarnessCapabilityState>>;
-}
-
 /** Runs a plugin's session: one open native session, one turn at a time. */
 export interface HarnessSession {
   /** The engine's own session identifier; the runtime persists it and hands it back to resume. */
   readonly engineRef: string;
   /**
-   * Run one turn to completion and report why it ended. The runtime calls this once per run, never
-   * concurrently, and reads the returned stop reason as the run's own.
+   * Run one turn to completion and report why it ended. The runtime calls this once per run, never concurrently,
+   * and reads the returned stop reason as the run's own. A failure the engine could not recover from is `error` with
+   * a readable message, not a thrown exception; the engine process ending is a failure. No fact of this turn is
+   * reported after it returns.
    */
-  startTurn(turn: HarnessTurnRequest, signal: AbortSignal): Promise<HarnessTurnResult>;
+  startTurn(turn: HarnessTurnRequest): Promise<HarnessTurnResult>;
   /**
-   * Hand an input that arrived during the run to the running turn. The runtime pushes every such input here;
-   * the engine never pulls. Acceptance is the RPC's; consumption is reported separately through
-   * `host.consumed`. When the engine refuses (its turn has already ended), the input stays in the channel and
-   * the runtime takes it into the next turn.
+   * Hand an input that arrived during the run to the running turn, when the engine can steer. The runtime pushes
+   * every such input here; the engine never pulls. Each input is answered on its own: an accepted one is reported
+   * with `input_consumed` where it entered the model context; a refused one is not left in the engine's own queue,
+   * and the runtime takes it into the next turn. Absent when the engine cannot steer at all.
    */
-  steer(input: HarnessTurnInput): Promise<HarnessSteerResult>;
+  steer?(input: HarnessTurnInput): Promise<HarnessSteerResult>;
   /**
-   * Stop the running turn: end the engine's own commands, report in-flight tool calls as unsettled in the
-   * turn result, and return once the engine is no longer working on it.
+   * Stop the running turn the engine's own way: end its commands and background work, and return once it is no
+   * longer working on the turn. The runtime decides when to cancel; absent when the engine has no way of its own,
+   * and the runtime then ends the engine's process instead.
    */
-  interrupt(reason: string | null): Promise<void>;
+  interrupt?(): Promise<void>;
   /** Release the engine's process and communication resources. Persisted files belong to the session. */
   close(): Promise<void>;
 }
@@ -145,9 +127,9 @@ export interface HarnessOpenRequest {
   /** Native session to resume; null for a new one. Only the runtime decides when to rebuild. */
   readonly engineRef: string | null;
   /**
-   * Database model context for a new native session, supplied only when `engineRef` is null. The plugin
-   * persists it before returning from `open`, without running a model turn or executing past tools.
-   * The runtime stores the returned reference after the import succeeds.
+   * Database model context for a new native session, supplied only when `engineRef` is null and the plugin
+   * `importsHistory`. The plugin persists it before returning from `open`, without running a model turn or
+   * executing past tools.
    */
   readonly previousContext: readonly RuntimeMessage[] | null;
   /** Where the engine program runs. Paths in `directories` and `model.baseUrl` are as seen inside it. */
@@ -156,15 +138,14 @@ export interface HarnessOpenRequest {
   readonly model: HarnessModelAccess;
   readonly prompt: HarnessPrompt;
   /**
-   * Platform tools declared for this run. Resumed sessions must reflect this list (either by applying it
-   * directly on resume, or by throwing `NativeSessionRebuildRequired("tools-changed")` when the engine's
-   * native session cannot update tool declarations in place). Every call is still authorized by the runtime
-   * at invocation time.
+   * Platform tools declared for this run. Resumed sessions must reflect this list (either by applying it directly
+   * on resume, or by throwing `NativeSessionRebuildRequired("tools-changed")` when the engine's native session
+   * cannot update tool declarations in place). Every call is still authorized by the runtime at invocation time.
    */
   readonly tools: readonly RuntimeToolDeclaration[];
   /**
-   * Whether the engine's own file and command tools are on for this run. False for product sessions, which
-   * act only through `tools`. Must match this value on resume (or trigger a rebuild if immutable).
+   * Whether the engine's own file and command tools are on for this run. False for product sessions, which act
+   * only through `tools`. Must match this value on resume (or trigger a rebuild if immutable).
    */
   readonly engineTools: boolean;
   readonly limits: CodeLimits;
@@ -173,8 +154,8 @@ export interface HarnessOpenRequest {
 }
 
 /**
- * The session's isolated process space, prepared by the sandbox manager: its own mounts, a loopback-only
- * network bridged to the model gateway and the session's callback, and no host credentials.
+ * The session's isolated process space, prepared by the sandbox manager: its own mounts, a loopback-only network
+ * bridged to the model gateway and the session's callback, and no host credentials.
  */
 export interface HarnessSandbox {
   /** Start the engine program inside the sandbox. */
@@ -186,8 +167,8 @@ export interface HarnessProcess {
   readonly stderr: Readable;
   /**
    * A private two-way channel between the plugin and the program it started, file descriptor 3 inside the
-   * sandbox. The plugin owns what travels on it (for PI, platform tool calls from its controlled extension).
-   * Commands the program runs reach the platform through the sandbox callback, not this channel.
+   * sandbox. The plugin owns what travels on it. Commands the program runs reach the platform through the sandbox
+   * callback, not this channel.
    */
   readonly channel: Duplex;
   /** Settles once the process tree has ended, with its exit code, or null when it was killed by a signal. */
@@ -206,8 +187,8 @@ export interface HarnessDirectories {
 }
 
 /**
- * How the engine reaches models: only through this session's lease on the platform gateway. The engine
- * never sees an upstream provider address or key.
+ * How the engine reaches models: only through this session's lease on the platform gateway, with a protocol the
+ * gateway serves. The engine never sees an upstream provider address or key.
  */
 export interface HarnessModelAccess {
   readonly baseUrl: string;
@@ -223,22 +204,26 @@ export interface HarnessModelAccess {
 
 export interface HarnessPrompt {
   /**
-   * The system prompt fixed for the native session: agent instructions, skill catalog and language. Host
-   * context is not part of it; it travels with the turn and with steered inputs.
+   * The platform's system prompt: agent instructions, skill catalog and language. The engine keeps its own
+   * guidance for its own tools and adds this the engine's supported way, never replacing it. Host context is not
+   * part of it; it travels with the turn and with steered inputs.
    */
   readonly system: string;
 }
 
 export interface HarnessTurnRequest {
   readonly runId: string;
-  /** Inputs the turn starts with, in order. Their ids are what the engine reports as consumed. */
-  readonly inputs: readonly HarnessTurnInput[];
-  /** Host context at the start of this turn; the engine puts it ahead of the inputs. */
+  /** The input the turn starts with. It is reported with `input_consumed` like every other input. */
+  readonly input: HarnessTurnInput;
+  /** Host context at the start of this turn; the engine puts it ahead of the input. */
   readonly context: string | null;
   readonly host: HarnessTurnHost;
 }
 
-/** One platform input, with the receipt id the runtime assigned when it received it. */
+/**
+ * One platform input, prepared by the runtime: text, images, attachment notes, notifications. The same shape opens
+ * a turn, is steered into one, and is imported as history; the plugin only turns it into the engine's input.
+ */
 export interface HarnessTurnInput {
   readonly id: string;
   readonly message: RuntimeMessage;
@@ -247,26 +232,20 @@ export interface HarnessTurnInput {
 }
 
 /**
- * What a running turn may ask of the runtime. Every call is already bound to this session and run; an
- * engine cannot address another session, another run or another execution identity.
+ * What a running turn may ask of the runtime. Every call is already bound to this session and run; an engine
+ * cannot address another session, another run or another execution identity.
  */
 export interface HarnessTurnHost {
-  /** Report one event of this turn, in the order it happened. Awaited: later events must not overtake it. */
-  emit(event: HarnessEvent): Promise<void>;
+  /** Report one engine fact of this turn, in the order it happened. Awaited: later facts must not overtake it. */
+  emit(fact: HarnessFact): Promise<void>;
   /**
-   * Run a platform tool. The runtime checks the current definition and permissions before it runs. It
-   * rejects when the call ends without a result (the turn was interrupted); the engine then returns the call
-   * in `unsettledToolCalls` and reports no `tool_execution_end` for it.
+   * Run a platform tool. The runtime checks the current definition and permissions before it runs. It rejects when
+   * the call ends without a result (the turn was cancelled); the plugin then reports no `tool_end` for it.
    */
   invokeTool(call: HarnessToolCall): Promise<HarnessToolCallResult>;
-  /**
-   * Report that the engine has put this input into its model context, at the position where that happened.
-   * The runtime advances the platform's consumption order only from this report.
-   */
-  consumed(inputId: string): Promise<void>;
 }
 
-/** A platform tool call, in PI's `tool_execution_start` fields. */
+/** A platform tool call, by the platform's own tool name. */
 export interface HarnessToolCall {
   readonly toolCallId: string;
   readonly toolName: string;
@@ -275,11 +254,8 @@ export interface HarnessToolCall {
   /** Partial output while the tool runs, replacing the previous partial for the same call. */
   readonly onUpdate: (partialResult: HarnessToolPartialResult) => void;
 }
-export type HarnessToolPartialResult = PublicEvent<"tool_execution_update">["partialResult"];
-/**
- * A tool result as an engine reports it: the public result without the artifact ids, which the runtime
- * collects itself for the call.
- */
+export type HarnessToolPartialResult = Extract<RuntimeAgentEvent, { type: "tool_execution_update" }>["partialResult"];
+/** A tool result as an engine reports it: the public result without the artifact ids the runtime collects. */
 export interface HarnessToolResult {
   readonly content: RuntimeToolResult["content"];
   readonly details: Omit<RuntimeToolResult["details"], "artifactIds">;
@@ -292,86 +268,92 @@ export interface HarnessToolCallResult {
 export interface HarnessTurnResult {
   readonly stopReason: RuntimeStopReason;
   readonly errorMessage: string | null;
-  /**
-   * Tool calls this turn started (`tool_execution_start` was reported) and got no result for; they get no
-   * `tool_execution_end` from the engine. The runtime settles each once as `unknown`, from the start it
-   * recorded, so a call is never ended twice and is never replayed automatically. An engine that marks such a
-   * call failed itself (Codex on interrupt) still lists it here: the external effect is not known.
-   */
-  readonly unsettledToolCalls: readonly HarnessUnsettledToolCall[];
-}
-export interface HarnessUnsettledToolCall {
-  readonly toolCallId: string;
 }
 
 export type HarnessSteerResult =
   | { readonly accepted: true }
   | { readonly accepted: false; readonly reason: string };
 
-/**
- * A streamed change to an assistant message, in PI's `AssistantMessageEvent` shape as `pi --mode rpc` sends it:
- * without PI's in-process `partial`, and with the values a reader needs to build the message from the changes
- * alone (block end values, the tool call's id and name at its start, the complete call at its end). The
- * runtime keeps the pending message from these and publishes the public delta, which carries fewer fields.
- */
-export type HarnessAssistantMessageEvent =
-  | Exclude<RuntimeAssistantStreamEvent, { type: "text_end" | "thinking_end" | "toolcall_start" | "toolcall_end" }>
-  | (Delta<"text_end"> & { readonly content: string })
-  | (Delta<"thinking_end"> & { readonly content: string })
-  | (Delta<"toolcall_start"> & { readonly id: string; readonly toolName: string })
-  | (Delta<"toolcall_end"> & { readonly toolCall: RuntimeToolCall });
-type Delta<T extends RuntimeAssistantStreamEvent["type"]> = Extract<RuntimeAssistantStreamEvent, { type: T }>;
+type TextPhase = "process" | "answer";
+
+/** What an engine's own assistant message says about itself (PI): everything but the content, built from the facts. */
+export type HarnessModelCallMeta = Partial<
+  Omit<RuntimeAssistantMessage, "role" | "content" | "origin" | "timestamp" | "phase">
+>;
 
 /**
- * A message an engine may report: its own assistant messages and the tool results in its context. Platform
- * inputs are reported through `host.consumed`, never as new messages; notifications and runtime-authored
- * messages are the runtime's. A tool result's `details` come from the same call's `tool_execution_end` and
- * the artifacts the runtime registered for it.
- */
-export type HarnessMessage = Omit<RuntimeAssistantMessage, "origin"> | Omit<RuntimeToolResultMessage, "details">;
-
-type PublicEvent<T extends RuntimeAgentEvent["type"]> = Extract<RuntimeAgentEvent, { type: T }>;
-
-/**
- * The event face: what an engine may report, and all it may report. It is the public event contract, which is
- * PI's agent events, minus what only the runtime knows; the runtime adds those and gives every event its
- * sequence number and cursor. A PI plugin forwards PI's RPC events nearly as they are; any other engine
- * translates into PI's shapes.
+ * What an engine did, in the order it happened. The runtime builds messages, logical steps and tool records from
+ * these, the same way for every engine; a plugin reports no platform ids, step numbers or outcomes of its own.
  *
- * Where it differs from the public events, and why:
- * - `nativeId` is the plugin's stable key for a message within the run: the engine's item id where it has
- *   one (Codex), otherwise one the plugin assigns at `message_start` (PI sends none). An engine never invents
- *   a platform id; the runtime allocates `messageId` on `message_start` and the session sequence numbers on
- *   `message_end`.
- * - `message_update` carries the fuller change above and no snapshot; the runtime keeps the snapshot.
- * - Messages are limited to `HarnessMessage`.
- * - Turns are logical steps (one model call and the tools it asked for); the engine reports where they start
- *   and end, the runtime numbers them and fills `turn_end` with the step's settled messages. The run's own
- *   `agent_start` and `agent_end` are the runtime's.
- * - A tool call is ended only with a result the engine has, so `isError` is PI's; a call without a result goes
- *   to `unsettledToolCalls` and the runtime publishes its `unknown` end. The result has no artifact ids.
- * - Usage that comes on an assistant message travels with that message and is not reported again.
- *   `usage_updated` is only for a report that arrives on its own (Codex's token-usage notice); it names its
- *   message by `nativeId` when it can be attributed to one, otherwise null.
- * - A `run_detail` with `message` scope names its message in `ref` by `nativeId`; the runtime replaces it with
- *   `messageId` before it validates the detail against the public contract. A `tool` ref is the `toolCallId`.
- * - `input_received`, `artifact_registered` and `pending_questions_changed` are the runtime's.
+ * - Model output is items, each with its native id: text and thinking stream with `*_delta` when the engine
+ *   streams, and always end with `*_end` and the full value; an engine that only has committed content reports
+ *   only the end. Everything from the start of a model call to its end, or to the first tool that starts running,
+ *   is one assistant message. Its blocks take their places in the order the engine first reports them: text and
+ *   thinking at their first delta or end, a tool call when it is complete. An engine whose stream interleaves a call
+ *   with text may so record them in another order than the model wrote them; the protocols in use replay text and
+ *   tool calls separately, so the order does not change what the model sees.
+ * - `model_call_start` / `model_call_end` mark one model call. An engine that can tell where its model calls are
+ *   reports `model_call_start` before each call's output and tools; logical steps follow it from then on.
+ *   Otherwise the runtime starts a step at model output after the previous step's tools have all ended, which
+ *   cannot always tell two model calls apart. `model_call_end` only ends the call's message and carries what the
+ *   engine's own message says about itself; it does not mark steps.
+ * - A text item may carry the phase the engine meant it in, already with its first delta; text of another phase
+ *   than the message so far starts a new message, so process text never becomes part of an answer.
+ * - `tool_call` is a call the model asked for; `tool_start` is a call that began to run, implying `tool_call` when
+ *   that was not reported. Only a started call ends, with `tool_end`, when the engine has its result; a call that
+ *   never gets one stays open and the runtime records its outcome as unknown. Tool names are the platform's own for
+ *   platform tools, restored by the plugin from its own registration when the engine renamed them.
+ * - `input_consumed` is the position where a platform input entered the model context, the opening input
+ *   included, by the engine's own report and never by matching text.
+ * - `usage` is usage the engine reports on its own: the last call's counts and, when it has one, its own total. A
+ *   repeat replaces the previous report. Usage that comes with a message goes in `model_call_end`.
+ * - `detail` is what the engine can tell about its own work beyond that (file changes, compaction, warnings),
+ *   scoped to the run or, by `toolCallId`, to a tool.
  */
-export type HarnessEvent =
-  | { readonly type: "turn_start" }
-  | { readonly type: "turn_end" }
-  | { readonly type: "message_start"; readonly nativeId: string; readonly message: HarnessMessage }
+export type HarnessFact =
+  | { readonly type: "model_call_start" }
+  | { readonly type: "model_call_end"; readonly meta: HarnessModelCallMeta }
   | {
-      readonly type: "message_update";
-      readonly nativeId: string;
-      readonly assistantMessageEvent: HarnessAssistantMessageEvent;
+      readonly type: "text_delta";
+      readonly item: string;
+      readonly delta: string;
+      /** How the engine meant this text, when it says. Advisory: the runtime alone decides the run's answer. */
+      readonly phase?: TextPhase;
     }
-  | { readonly type: "message_end"; readonly nativeId: string; readonly message: HarnessMessage }
-  | PublicEvent<"tool_execution_start">
-  | PublicEvent<"tool_execution_update">
-  | (Omit<PublicEvent<"tool_execution_end">, "result" | "outcome"> & { readonly result: HarnessToolResult })
-  | PublicEvent<"run_detail">
+  | { readonly type: "thinking_delta"; readonly item: string; readonly delta: string }
   | {
-      readonly type: "usage_updated";
-      readonly usage: Omit<RuntimeUsageUpdate, "messageId"> & { readonly nativeId: string | null };
-    };
+      readonly type: "text_end";
+      readonly item: string;
+      readonly text: string;
+      readonly phase?: TextPhase;
+      readonly textSignature?: string;
+    }
+  | {
+      readonly type: "thinking_end";
+      readonly item: string;
+      readonly text: string;
+      readonly thinkingSignature?: string;
+      readonly redacted?: boolean;
+    }
+  | {
+      readonly type: "tool_call";
+      readonly toolCallId: string;
+      readonly toolName: string;
+      readonly args: RuntimeJsonObject;
+      /** Provider fields of the engine's own tool call block, kept with the record. */
+      readonly thoughtSignature?: string;
+      readonly namespace?: string;
+      readonly argumentsError?: string;
+    }
+  | { readonly type: "tool_start"; readonly toolCallId: string; readonly toolName: string; readonly args: RuntimeJsonObject }
+  | { readonly type: "tool_update"; readonly toolCallId: string; readonly partialResult: HarnessToolPartialResult }
+  | {
+      readonly type: "tool_end";
+      readonly toolCallId: string;
+      readonly result: HarnessToolResult;
+      readonly isError: boolean;
+      readonly durationMs?: number;
+    }
+  | { readonly type: "input_consumed"; readonly inputId: string }
+  | { readonly type: "usage"; readonly usage: Omit<RuntimeUsageUpdate, "messageId"> }
+  | { readonly type: "detail"; readonly detail: RuntimeRunDetail & { readonly scope: "run" | "tool" } };

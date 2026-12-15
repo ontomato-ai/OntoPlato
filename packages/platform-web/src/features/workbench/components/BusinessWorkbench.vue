@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineComponent, h, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Component, type FunctionalComponent, type PropType, type VNode } from "vue";
+import { computed, defineComponent, h, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Component, type FunctionalComponent, type PropType, type VNode } from "vue";
 import { platformRoutes as routes } from "@ontomato/platform-shell/routes";
 import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
@@ -18,6 +18,7 @@ import type { WorkbenchAppearance } from "@ontomato/contracts/workbench-appearan
 import { getWorkbenchAppearance } from "../api";
 import { createAssistantClient, createAssistantFeedback, createPanelOperationSettings } from "@ontomato/platform-core/assistant-host";
 import { readRememberedAgent, readRememberedSession, rememberAgent, rememberSession } from "../remembered-agent";
+import { conversationAgentKey } from "../../../conversation-agent";
 import { useShellLabels } from "@ontomato/platform-core/composables/useShellLabels";
 import { agentArtifactTargetSchema, type AgentArtifactTarget, type AgentHostSession } from "@ontomato/contracts/agent-host";
 import { panelOperationConfirmationResultSchema } from "@ontomato/contracts/panel-agent";
@@ -587,6 +588,10 @@ function pageLinks(href: string): (() => void) | null {
 watch(agentId, (id) => {
   if (id) rememberAgent(id);
 });
+/** The platform's rail marks the agent this conversation talks to while it is shown. */
+const agentReport = inject(conversationAgentKey, null)?.claim(props.applicationId);
+watch(agentId, (id) => agentReport?.update(id), { immediate: true });
+onBeforeUnmount(() => agentReport?.release());
 // The conversation this tab holds is what a page's own composer goes on in: same tab, same agent.
 watch(conversationId, (id) => {
   if (id && agentId.value) rememberSession(agentId.value, id);

@@ -12,6 +12,7 @@ import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.type.LogicalType;
 import io.ontomato.dataengine.bean.action.ActionTarget;
+import io.ontomato.dataengine.productstorage.RailDefaults;
 import io.ontomato.dataengine.bean.action.BusinessMeaning;
 import io.ontomato.dataengine.bean.metricView.MetricView;
 import io.ontomato.dataengine.bean.metricView.OriginCheckResult;
@@ -44,7 +45,12 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
-public record DomainConfigPackage(String sourceDomain, boolean backup, List<Member> members, Map<DomainDataTable, List<Row>> tables) {
+public record DomainConfigPackage(
+        String sourceDomain,
+        boolean backup,
+        List<Member> members,
+        Map<DomainDataTable, List<Row>> tables,
+        JsonNode sandboxEgressPolicy) {
     static final String FORMAT = "ontomato-domain-config";
     static final int VERSION = 5;
     static final String RETAINED_TARGET = "retained_asset_target";
@@ -105,24 +111,35 @@ public record DomainConfigPackage(String sourceDomain, boolean backup, List<Memb
         boolean backup = backup(bundle.path("kind").textValue());
         if (backup && !source.equals(target)) throw invalid("A backup can only be restored to its original domain");
         var tables = parseTables(bundle.path("tables"), source, backup);
-        requireTableSet(expectedTables);
+        requireTableSet(expectedTables, false);
         var members = parseMembers(bundle.path("users"));
-        return new DomainConfigPackage(source, backup, members, tables);
+        JsonNode egressNode = null;
+        if (bundle.has("sandboxEgressPolicy")) {
+            egressNode = bundle.get("sandboxEgressPolicy");
+            if (egressNode == null || !egressNode.isObject()) {
+                throw invalid("Invalid sandboxEgressPolicy");
+            }
+        }
+        return new DomainConfigPackage(source, backup, members, tables, egressNode);
     }
 
-    private static void requireTableSet(JsonNode input) {
-        if (input == null || !input.isObject()
-                || input.size() != DomainDataTable.CONFIG_PACKAGE_TABLES.size())
+    private static void requireTableSet(JsonNode input, boolean allowMissingRailDefaults) {
+        if (input == null || !input.isObject())
+            throw invalid("Incomplete or unknown table set");
+        boolean legacy = allowMissingRailDefaults && !input.has(DOMAIN_RAIL_DEFAULT.key());
+        if (input.size() != DomainDataTable.CONFIG_PACKAGE_TABLES.size() - (legacy ? 1 : 0))
             throw invalid("Incomplete or unknown table set");
         for (DomainDataTable table : DomainDataTable.CONFIG_PACKAGE_TABLES)
-            if (!input.path(table.key()).isArray()) throw invalid("Missing table " + table.key());
+            if (!(legacy && table == DOMAIN_RAIL_DEFAULT) && !input.path(table.key()).isArray())
+                throw invalid("Missing table " + table.key());
     }
 
     private static Map<DomainDataTable, List<Row>> parseTables(
             JsonNode input, String domain, boolean backup) {
-        requireTableSet(input);
+        requireTableSet(input, true);
         Map<DomainDataTable, List<Row>> tables = new EnumMap<>(DomainDataTable.class);
         for (DomainDataTable table : DomainDataTable.CONFIG_PACKAGE_TABLES) {
+            if (table == DOMAIN_RAIL_DEFAULT && !input.has(table.key())) continue;
             List<Row> rows = new ArrayList<>();
             Set<List<JsonNode>> keys = new HashSet<>();
             for (JsonNode inputRow : input.path(table.key())) {
@@ -137,6 +154,18 @@ public record DomainConfigPackage(String sourceDomain, boolean backup, List<Memb
                         if (!backup || !value.isBoolean() || !value.booleanValue())
                             throw row.invalid(column + " is only allowed as true in a same-domain backup");
                         row.values().put(column, true);
+                        return;
+                    }
+                    if (table == DOMAIN_RAIL_DEFAULT && "builtin_applications".equals(column) && !backup) {
+                        if (!value.isArray() || value.valueStream().anyMatch(id -> !id.isTextual() || id.textValue().isEmpty()))
+                            throw row.invalid("builtin_applications must be an array of application IDs");
+                        row.values().put(column, value);
+                        return;
+                    }
+                    if (table == DOMAIN_RAIL_DEFAULT && "preset_agents".equals(column) && !backup) {
+                        if (!value.isObject() || value.valueStream().anyMatch(kind -> !kind.isTextual() || kind.textValue().isBlank()))
+                            throw row.invalid("preset_agents must map agent IDs to preset identities");
+                        row.values().put(column, value);
                         return;
                     }
                     Class<?> type = table.columns.get(column);
@@ -221,6 +250,13 @@ public record DomainConfigPackage(String sourceDomain, boolean backup, List<Memb
             }
             case KNOWLEDGEINDEX -> row.parse("knowledge_tags", INPUT_JSON.readerFor(STRINGS));
             case OBJECT_POLICY_GRANT -> row.parse("scope", INPUT_JSON.readerFor(GrantScope.class));
+            case DOMAIN_RAIL_DEFAULT -> {
+                try {
+                    row.payloads().put("items", RailDefaults.parseItems(row.node("items")));
+                } catch (IllegalArgumentException invalid) {
+                    throw row.invalid(invalid.getMessage());
+                }
+            }
             default -> { }
         }
     }
@@ -298,7 +334,7 @@ public record DomainConfigPackage(String sourceDomain, boolean backup, List<Memb
             if (type == Integer.class && node.isIntegralNumber() && node.canConvertToInt()) return node.intValue();
             if (type == Long.class && node.isIntegralNumber() && node.canConvertToLong()) return node.longValue();
             if (type == Boolean.class && node.isBoolean()) return node.booleanValue();
-            if (type == JsonNode.class && node.isObject()) return node;
+            if (type == JsonNode.class && (node.isObject() || (table == DOMAIN_RAIL_DEFAULT && node.isArray()))) return node;
             if (type == Date.class && node.isTextual()) {
                 try {
                     return Timestamp.valueOf(LocalDateTime.parse(node.textValue()));

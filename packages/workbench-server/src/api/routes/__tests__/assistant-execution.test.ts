@@ -391,7 +391,7 @@ it.each([
   ["PUT", "ontology/platform/applications/app-1/identity", "http://ontology.test/platform/applications/app-1/identity"],
   ["DELETE", "ontology/platform/applications/app-1", "http://ontology.test/platform/applications/app-1"],
   ["GET", "ontology/user/getCur", "http://ontology.test/user/getCur"],
-  ["POST", "ontology/workflow/subjects", "http://ontology.test/workflow/subjects"],
+  ["POST", "ontology/platform/governance/members", "http://ontology.test/platform/governance/members"],
   ["POST", "ontology/workflow/grants", "http://ontology.test/workflow/grants"],
 ])("forwards owner callback %s %s to %s", async (method, path, expectedUrl) => {
   const upstream = vi.fn(async () => method === "DELETE" ? new Response(null, { status: 204 }) : Response.json({ ok: true }));

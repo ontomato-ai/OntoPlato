@@ -350,6 +350,7 @@ describe("background run admission", () => {
       domainId: "domain-1",
       provider: {
         whoami: vi.fn().mockResolvedValue(caller),
+        authorizeStart: vi.fn().mockResolvedValue(undefined),
         registerCaller: vi.fn().mockResolvedValue(undefined),
         describe: vi.fn().mockResolvedValue({ approvalMode: "auto", deterministic: true }),
         workflow: vi.fn().mockResolvedValue({
@@ -391,6 +392,7 @@ describe("background run admission", () => {
       expect(response.status, await response.clone().text()).toBe(202);
       const run = (await response.json()) as { id: string; status: string };
       expect(run).toMatchObject({ id: expect.any(String), status: "pending" });
+      expect(runtime.provider.authorizeStart).toHaveBeenCalledWith("wf", 1, "user-1", undefined);
       expect(runtime.provider.registerCaller).toHaveBeenCalledWith({ runId: run.id }, caller.credential);
       expect(ledger.scheduleBackground.mock.calls[0]?.[0]).toBe(run.id);
       expect(runtime.engine.tick).not.toHaveBeenCalled();
@@ -398,5 +400,76 @@ describe("background run admission", () => {
       expect(sealed).not.toContain("test-session");
       expect(openJson(sealed, secret)).toEqual({ credential: caller.credential, principal: "reader", userId: caller.id });
     } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
+  });
+
+  it("refuses POST /runs with 403 and creates no run when authorizeStart rejects the caller", async () => {
+    const caller = { id: "user-2", loginCode: "outsider", credential: { kind: "token", value: "outsider-session" } };
+    const ledger = {
+      createRun: vi.fn(),
+      getRun: vi.fn(),
+    };
+    const runtime = {
+      domainId: "domain-1",
+      singleSubject: null,
+      provider: {
+        whoami: vi.fn().mockResolvedValue(caller),
+        authorizeStart: vi.fn().mockRejectedValue(
+          new PlatformHttpError(403, "当前角色无权发起该流程，需要「提交人」角色"),
+        ),
+        registerCaller: vi.fn(),
+        describe: vi.fn(),
+        workflow: vi.fn().mockResolvedValue({
+          id: "wf",
+          version: 2,
+          definition: {
+            schema: "ontomato.workflow.v2",
+            ref: "workflow:wf",
+            version: 2,
+            startNode: "s1",
+            nodes: [{
+              kind: "task",
+              id: "s1",
+              name: "Submit",
+              capability: "action:a1",
+              performer: "human",
+              actor: null,
+              invocationMode: "manual",
+              executionIdentity: "actor",
+              startPolicy: "onEnter",
+              completionPolicy: "singleImmediate",
+              authorization: { roleCode: "SUBMITTER" },
+              input: {},
+            }],
+            transitions: [],
+          },
+        }),
+      },
+      engine: { tick: vi.fn() },
+    };
+    const domains = { resolve: vi.fn().mockResolvedValue(runtime) };
+    const server = createApp(ledger as never, domains as never).listen(0, "127.0.0.1");
+    await new Promise<void>(resolve => server.once("listening", resolve));
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("missing server address");
+    try {
+      const response = await fetch(`http://127.0.0.1:${address.port}/runs`, {
+        method: "POST",
+        headers: {
+          tk: "outsider-session",
+          "Content-Type": "application/json",
+          "Accept-Language": "zh-CN",
+        },
+        body: JSON.stringify({ workflowId: "wf", requester: "outsider" }),
+      });
+      expect(response.status).toBe(403);
+      await expect(response.json()).resolves.toEqual({
+        error: "当前角色无权发起该流程，需要「提交人」角色",
+      });
+      expect(runtime.provider.authorizeStart).toHaveBeenCalledWith("wf", 2, "user-2", "zh-CN");
+      expect(runtime.provider.registerCaller).not.toHaveBeenCalled();
+      expect(ledger.createRun).not.toHaveBeenCalled();
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
   });
 });

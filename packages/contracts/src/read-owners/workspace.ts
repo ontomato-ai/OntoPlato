@@ -28,7 +28,6 @@ export const workspaceTypes: Readonly<Record<string, OwnerObjectDeclaration>> = 
           favorited: { kind: "scalar", type: "boolean" },
           className: { kind: "scalar", type: "string" },
           primaryKey: { kind: "scalar", type: "string" },
-          title: { kind: "scalar", type: "string" },
         },
       },
       dashboardCardsStatus: {

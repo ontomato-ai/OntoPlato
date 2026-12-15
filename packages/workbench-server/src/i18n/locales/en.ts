@@ -1,7 +1,9 @@
 import { scheduledTaskPanelMessages, scheduledTaskPanelTextEn } from "@ontomato/contracts/platform-schedule-text";
 import { platformOntologyEn } from "./platform-ontology-en";
+import { sandboxEgressMessages } from "./sandbox-egress";
 
 export const en = {
+  ...sandboxEgressMessages.en,
   "panels.appBuilder.packageNoDependencies": "None",
   "panels.appBuilder.exportPackage": "Export application package",
   "panels.appBuilder.importPackage": "Import application package",

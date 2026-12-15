@@ -948,7 +948,8 @@ if (cmd === "login") {
 } else if (cmd === "org-graph") {
   console.log(JSON.stringify(await post("/org-scope/graph", {}), null, 2));
 } else if (cmd === "subjects") {
-  console.log(JSON.stringify(await post("/workflow/subjects", {}), null, 2));
+  const res = await post("/platform/governance/members", {});
+  console.log(JSON.stringify(res?.members || [], null, 2));
 } else if (cmd === "roles") {
   const data = await post("/role/getRoleInfoPage", { pageNum: 1, pageSize: 200, cdt: "" });
   console.log(JSON.stringify(rowsOf(data).map((r) => ({ id: r.id, roleName: r.roleName, roleDesc: r.roleDesc })), null, 2));

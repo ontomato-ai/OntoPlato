@@ -6,20 +6,21 @@ workspace, a spawn-based sandbox and a local Chat Completions gateway. They
 exercise the adapter boundary. Linux nsjail, real gateway and platform tools,
 and product acceptance belong to the assembled runtime.
 
-| Id | State | Native behavior and evidence |
+| Item | State | Native behavior and evidence |
 | --- | --- | --- |
-| `open` | supported | The SDK creates native entries with the session system prompt. RPC `get_state` returns the native ID. `--session` resumes the exact file and applies the current run's `tools` and `engineTools`. The opening and import tests verify persistence before the first prompt, the typed missing-file signal, the same ID after reopening, and updated per-run tool declarations. |
-| `startTurn` | supported | RPC `prompt` invokes the controlled input hook. `agent_settled` ends the run after native work and awaited host events. The tool and gateway tests verify multi-step completion and errors. |
-| `messages` | supported | PI message and step hooks preserve order on the same channel as the awaited tool hooks. The plugin keys the two reported message roles at `message_start`. The tool test checks stream deltas, logical steps and tool results. |
-| `interrupt` | supported | RPC `clear_queue` followed by `abort` stops the native run. FD cancellation aborts its host invocation. Unresolved calls carry only their IDs at settlement. Tests cancel a platform call and native bash and check for replay and remaining processes. |
-| `stopReason` | supported | `agent_settled.aborted` and the last settled assistant `stopReason` determine the run result. Tests cover normal completion, truncation, interruption and a gateway error. |
-| `close` | supported | Closing stdin exits the PI process and leaves its session file. The open and import tests reopen the file, and the cancellation test checks that completed history causes no new action. |
-| `steer` | supported | RPC `steer` accepts only a live run. Custom messages carry input IDs through the native queue, and PI's `context` hook confirms consumption. The tool test holds execution while steering with duplicate input text and changed context. The cancellation test leaves the queued input unconsumed. |
-| `platformTools` | supported | `registerTool` uses the current run's sorted declarations on both first open and resume. `tool_call` and `tool_result` await the host for both platform and native tools. Tests cover host result and progress, file effects held behind admission, cancellation, and updated tool declarations on reopen. Product sessions receive only platform tools when `engineTools` is false. |
-| `gatewayModel` | supported | The extension registers one selected `openai-completions` model with the lease, real context window and configured output limit. The fake gateway checks the path, authorization, model and request payload. |
-| `skills` | supported | PI discovers only explicit `--skill` paths in isolated configuration. The skills test puts a competing skill in the project and verifies that the prompt lists only the selected skill. The sandbox owns mount permissions. |
-| `usage` | supported | Native counts travel on the settled assistant message. The tool test asserts token counts and no duplicate usage event. |
-| `optionalDetails` | supported | RPC compaction and extension errors become process details. The event-mapping test exercises their native frame shapes and entry replacement keys. PI turn and summarization retries are disabled by the same `retry.enabled` setting. The gateway owns request retries. |
+| Engine facts | supported | The controlled extension relays PI's lifecycle on FD 3 in order with the awaited tool hooks. PI's `turn_start` is one model call, so it is reported as `model_call_start`; message updates become text and thinking items keyed by message and content index; `toolcall_end` is the tool request; the settled assistant message is `model_call_end` with its stop reason, usage and error. The tool test checks steps, deltas, the tool lifecycle and usage on the message. |
+| Model-call boundary | supported | PI's turn is exactly one model call and the tools it asked for. |
+| Input consumption | supported | Custom messages carry input ids through PI's queue; the `context` hook reports them in model-context order, the opening input included. |
+| Steering | supported | RPC `steer` accepts only during a live turn and reports acceptance per input; a refused input is not queued. The tool test steers during a held tool with changed context; the cancellation test leaves a queued input unconsumed. |
+| Interruption | supported | RPC `clear_queue` then `abort`; FD cancellation aborts the host invocation. Tests cancel a platform call and native bash and check for replay and remaining processes. |
+| History import | supported | `import.mjs` writes `previousContext` into the new session file before PI starts. |
+| Tool surface on resume | supported | `registerTool` uses the current run's declarations on first open and on resume. |
+| Prompt | supported | `--system-prompt` makes the platform prompt PI's preamble; the extension adds back PI's own `tools` and `rules` sections and leaves out its documentation section. `--append-system-prompt` would keep PI's coding-assistant preamble and documentation, which the product does not want. |
+| Built-in surface | supported | `--no-builtin-tools --no-mcp --no-skills --no-extensions`, no prompt templates, themes or context files; approvals off; PI has no subagents or background work. Only PI's `read`, `bash`, `edit`, `write` are registered, and only when `engineTools` is true. |
+| Skills | supported | Only the explicit `--skill` paths; the skills test puts a competing skill in the project and checks it stays out. |
+| Gateway | supported | The extension registers one `openai-completions` model with the lease, real context window and output limit; retries are off (the gateway retries). |
+| Close and resume | supported | Closing stdin exits PI and keeps its session file; the open and import tests reopen it. |
+| Tool display | supported | `bash` is a command with its command line; `write` and `edit` change their `path`; `read` and platform tools show as they are. |
 
 ## Private channel
 

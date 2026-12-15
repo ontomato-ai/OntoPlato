@@ -24,8 +24,6 @@ const labels = {
   steps: (count: number) => `${count} steps`,
   elapsed: (time: string) => time,
   worked: (time: string) => `Worked ${time}`,
-  toolRead: "Read",
-  toolWrite: "Write",
   toolEdit: "Edit",
   toolBash: "Run",
   toolSkill: "Skill",

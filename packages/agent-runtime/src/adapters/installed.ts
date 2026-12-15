@@ -9,6 +9,9 @@ function isHarnessPlugin(value: unknown): value is HarnessPlugin {
     && typeof (value as HarnessPlugin).id === "string"
     && typeof (value as HarnessPlugin).displayName === "string"
     && typeof (value as HarnessPlugin).installed === "function"
+    && typeof (value as HarnessPlugin).importsHistory === "boolean"
+    && Array.isArray((value as HarnessPlugin).nativeTools)
+    && typeof (value as HarnessPlugin).describeTool === "function"
     && typeof (value as HarnessPlugin).open === "function";
 }
 
@@ -44,5 +47,8 @@ export async function discoverInstalledHarnesses(
   const checks = await Promise.all(
     candidates.map(async (plugin) => ({ plugin, available: await plugin.installed() })),
   );
-  return new HarnessRegistry(checks.filter((entry) => entry.available).map((entry) => entry.plugin));
+  return new HarnessRegistry(
+    checks.filter((entry) => entry.available).map((entry) => entry.plugin),
+    candidates,
+  );
 }

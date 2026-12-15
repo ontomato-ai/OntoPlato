@@ -31,13 +31,10 @@ const registeredDependencies = vi.hoisted(() => vi.fn());
 vi.mock("../../product-panels/entry-dependencies", () => ({
   readRegisteredEntryDependencies: registeredDependencies,
 }));
-vi.mock("../../product-panels/component-catalogue", () => ({
-  readReleasedAuthorComponents: async () => new Map([["@ontomato/sdk:ObjectList", { label: "Object list component" }]]),
-}));
-const listStoredProductsMock = vi.hoisted(() => vi.fn());
+const readStoredPolicyCatalogMock = vi.hoisted(() => vi.fn());
 vi.mock("../../../infrastructure/product-storage-client", async original => ({
   ...(await original<typeof import("../../../infrastructure/product-storage-client")>()),
-  listStoredProducts: listStoredProductsMock,
+  readStoredPolicyCatalog: readStoredPolicyCatalogMock,
 }));
 vi.mock("../../assistant/skills", () => ({}));
 vi.mock("../../assistant/store", async original => {
@@ -117,46 +114,19 @@ beforeEach(() => {
     }]]),
     new Map(),
   );
-  const nowIso = new Date(0).toISOString();
-  listStoredProductsMock.mockReset().mockImplementation(async ({ kind }: { kind: string }) => {
-    if (kind === "OBJECT_DETAIL") {
-      return {
-        items: [{
-          domainId, kind: "OBJECT_DETAIL", id: "Order", ownerId: "panel-owner", name: "Order", status: "ACTIVE",
-          revision: 1, storageVersion: "1", createdAt: nowIso, updatedAt: nowIso, definition: { panelId: "order-detail" },
-        }],
-        total: 1, nextCursor: null,
-      };
-    }
-    if (kind === "PANEL") {
-      return {
-        items: [{
-          domainId, kind: "PANEL", id: "orders-panel", ownerId: "panel-owner", name: "Orders panel", status: "ACTIVE",
-          revision: 1, storageVersion: "1", createdAt: nowIso, updatedAt: nowIso, definition: { name: "Orders panel" },
-        }],
-        total: 1, nextCursor: null,
-      };
-    }
-    if (kind === "PROJECTION") {
-      return {
-        items: [{
-          domainId, kind: "PROJECTION", id: "order-list", ownerId: "projection-owner", name: "Order list", status: "ACTIVE",
-          revision: 1, storageVersion: "1", createdAt: nowIso, updatedAt: nowIso, definition: { name: "Order list" },
-        }],
-        total: 1, nextCursor: null,
-      };
-    }
-    if (kind === "COMPONENT") {
-      return {
-        items: [{
-          domainId, kind: "COMPONENT", id: "domain-component:domain-1:order-card", ownerId: "component-owner", name: "Order card", status: "ACTIVE",
-          revision: 1, storageVersion: "1", createdAt: nowIso, updatedAt: nowIso, definition: { name: "Order card" },
-        }],
-        total: 1, nextCursor: null,
-      };
-    }
-    return { items: [], total: 0, nextCursor: null };
-  });
+  readStoredPolicyCatalogMock.mockReset().mockImplementation(async ({ includeDistribution }: { includeDistribution?: boolean }) => ({
+    panels: [
+      { id: "orders-panel", label: "Orders panel", ownerId: "panel-owner" },
+      ...(includeDistribution ? [{ id: "builtin-product-orders", label: "Builtin orders", ownerId: null }] : []),
+    ],
+    projections: [
+      { id: "order-list", label: "Order list", ownerId: "projection-owner" },
+    ],
+    components: [
+      { id: "domain-component:domain-1:order-card", label: "Order card", ownerId: "component-owner" },
+      ...(includeDistribution ? [{ id: "@ontomato/sdk:ObjectList", label: "Object list component", ownerId: null }] : []),
+    ],
+  }));
   vi.mocked(assistantStore.channelAgents).mockResolvedValue([
     { id: "preset-agent", kind: "regular", name: "Assistant", owner_id: null },
     { id: "custom-agent", kind: "custom", name: "Order helper", owner_id: "agent-owner" },
@@ -199,13 +169,14 @@ afterEach(() => {
 describe("policy access", () => {
   it("keeps an unavailable projection as a non-grantable gap even with a stored grant", async () => {
     const id = "builtin-product-retired-form";
-    registeredDependencies.mockResolvedValue([{
+    const snapshotDependencies = [{
       entryKey: entryId,
       dependencies: [
         { objectType: "PANEL", objectKey: "orders-panel", verb: "USE" },
         { objectType: "PROJECTION", objectKey: id, verb: "USE", missingTarget: true },
       ],
-    }]);
+    }];
+    registeredDependencies.mockResolvedValue(snapshotDependencies);
     const entryRoots = { ...rootFacts, existingGrants: [
       ...rootFacts.existingGrants,
       { policyId, kind: "PROJECTION", id, verb: "USE", scope: null },
@@ -219,20 +190,30 @@ describe("policy access", () => {
             layer: "PRODUCT", kind: "PANEL", kindLabel: "Panel", id: "orders-panel",
             label: "Orders panel", builtin: false, field: "/panelGrants", levels: [],
           }],
+          grantVocabulary: [{
+            key: "object",
+            kinds: [
+              { kind: "PANEL", label: "Panel" },
+              { kind: "PROJECTION", label: "Projection" },
+            ],
+          }],
           projectionGrants: { [id]: "use" },
         },
         errors: [],
         save: { method: "POST", path: "/panel/governance/policies/save", bodySchema: {} },
       },
       entryRoots,
-    }, domainId, "en");
+      entryDependencies: snapshotDependencies,
+    }, "en");
+    expect(registeredDependencies).not.toHaveBeenCalled();
+    expect(readStoredPolicyCatalogMock).not.toHaveBeenCalled();
     expect(() => panelFormDescriptionSchema.parse(form)).not.toThrow();
     expect(form.values).toMatchObject({ entryTree: { applications: [{ entries: [{
       id: entryId,
       objects: [
         { id: "orders-panel", gap: false, grantable: true },
         {
-          layer: "PRODUCT", kind: "PROJECTION", id, gap: true, grantedTier: null, grantable: false,
+          layer: "PRODUCT", kind: "PROJECTION", kindLabel: "Projection", id, gap: true, grantedTier: null, grantable: false,
           field: "", restriction: "Object not found or unavailable",
         },
       ],
@@ -245,11 +226,145 @@ describe("policy access", () => {
     expect(post).toHaveBeenCalledTimes(1);
   });
 
+  it("renders deleted/unpublished actions, deleted metrics, deleted ID agents, and uninstalled package components as gaps without relaxing contract checks", async () => {
+    const missingDeps = [
+      { objectType: "ACTION", objectKey: "deleted-action", verb: "EXECUTE", missingTarget: true },
+      { objectType: "ACTION", objectKey: "unpublished-action", verb: "EXECUTE", missingTarget: true },
+      { objectType: "METRIC", objectKey: "deleted-metric", verb: "USE", missingTarget: true },
+      { objectType: "AGENT", objectKey: "deleted-agent-id", verb: "USE", missingTarget: true },
+      { objectType: "COMPONENT", objectKey: "@ontomato-acceptance/package-proof:ProofCard", verb: "USE", missingTarget: true },
+    ];
+    const snapshotDependencies = [{
+      entryKey: entryId,
+      dependencies: [
+        { objectType: "PANEL", objectKey: "orders-panel", verb: "USE" },
+        ...missingDeps,
+      ],
+    }];
+    registeredDependencies.mockResolvedValue(snapshotDependencies);
+    const entryRoots = {
+      ...rootFacts,
+      existingGrants: [
+        ...rootFacts.existingGrants,
+        { policyId, kind: "ACTION", id: "deleted-action", verb: "EXECUTE", scope },
+        { policyId, kind: "METRIC", id: "deleted-metric", verb: "USE", scope: null },
+        { policyId, kind: "AGENT", id: "deleted-agent-id", verb: "USE", scope: null },
+        { policyId, kind: "COMPONENT", id: "@ontomato-acceptance/package-proof:ProofCard", verb: "USE", scope: null },
+      ],
+    };
+    const baseForm = {
+      submitOn: "manual" as const,
+      fields: [],
+      values: {
+        objectCatalog: [{
+          layer: "PRODUCT", kind: "PANEL", kindLabel: "Panel", id: "orders-panel",
+          label: "Orders panel", builtin: false, field: "/panelGrants", levels: [],
+        }],
+        grantVocabulary: [{
+          key: "object",
+          kinds: [
+            { kind: "ACTION", label: "Action" },
+            { kind: "METRIC", label: "Metric" },
+            { kind: "AGENT", label: "Agent" },
+            { kind: "COMPONENT", label: "Component" },
+          ],
+        }],
+      },
+      errors: [],
+      save: { method: "POST" as const, path: "/panel/governance/policies/save", bodySchema: {} },
+    };
+
+    const form = await presentPolicyForm({ form: baseForm, entryRoots, entryDependencies: snapshotDependencies }, "en");
+    expect(registeredDependencies).not.toHaveBeenCalled();
+    expect(readStoredPolicyCatalogMock).not.toHaveBeenCalled();
+    expect(() => panelFormDescriptionSchema.parse(form)).not.toThrow();
+    const objects = (form.values as { entryTree: { applications: Array<{ entries: Array<{ objects: Array<Record<string, unknown>> }> }> } })
+      .entryTree.applications[0]!.entries[0]!.objects;
+    expect(objects).toEqual([
+      expect.objectContaining({ kind: "PANEL", id: "orders-panel", gap: false, grantable: true }),
+      expect.objectContaining({
+        layer: "CAPABILITY", kind: "ACTION", kindLabel: "Action", id: "deleted-action",
+        requiredVerb: "EXECUTE", gap: true, grantedTier: null, grantable: false, field: "", levels: [],
+        restriction: "Object not found or unavailable",
+      }),
+      expect.objectContaining({
+        layer: "CAPABILITY", kind: "ACTION", kindLabel: "Action", id: "unpublished-action",
+        requiredVerb: "EXECUTE", gap: true, grantedTier: null, grantable: false, field: "", levels: [],
+        restriction: "Object not found or unavailable",
+      }),
+      expect.objectContaining({
+        layer: "CAPABILITY", kind: "METRIC", kindLabel: "Metric", id: "deleted-metric",
+        requiredVerb: "USE", gap: true, grantedTier: null, grantable: false, field: "", levels: [],
+        restriction: "Object not found or unavailable",
+      }),
+      expect.objectContaining({
+        layer: "CAPABILITY", kind: "AGENT", kindLabel: "Agent", id: "deleted-agent-id",
+        requiredVerb: "USE", gap: true, grantedTier: null, grantable: false, field: "", levels: [],
+        restriction: "Object not found or unavailable",
+      }),
+      expect.objectContaining({
+        layer: "PRODUCT", kind: "COMPONENT", kindLabel: "Component", id: "@ontomato-acceptance/package-proof:ProofCard",
+        requiredVerb: "USE", gap: true, grantedTier: null, grantable: false, field: "", levels: [],
+        restriction: "Object not found or unavailable",
+      }),
+    ]);
+
+    for (const dep of missingDeps) {
+      post.mockResolvedValueOnce(json(entryRoots));
+      await expect(fillPolicyEntryGaps(viewer, domainId, policyId, {
+        entryId,
+        objects: [{ kind: dep.objectType, id: dep.objectKey, verb: dep.verb }],
+      })).rejects.toMatchObject({ code: "ENTRY_GAP_OBJECT_INVALID" });
+    }
+
+    // Companion changes when adding/removing the entry must never emit missing targets.
+    post.mockResolvedValueOnce(json({ ...entryRoots, existingGrants: [] }));
+    const onAdd = await computePolicyEntryCompanionChanges(viewer, domainId, policyId, [entryId]);
+    expect(onAdd.add).toEqual([{ kind: "PANEL", id: "orders-panel", verb: "USE" }]);
+    expect(onAdd.remove).toEqual([]);
+
+    // Contract check must NOT be relaxed: omitted or explicit false missingTarget absent from objectCatalog still throws ZodError.
+    for (const badDep of [
+      { objectType: "COMPONENT", objectKey: "@ontomato-acceptance/package-proof:ProofCard", verb: "USE" },
+      { objectType: "COMPONENT", objectKey: "@ontomato-acceptance/package-proof:ProofCard", verb: "USE", missingTarget: false },
+    ]) {
+      await expect(presentPolicyForm({
+        form: baseForm,
+        entryRoots,
+        entryDependencies: [{ entryKey: entryId, dependencies: [badDep] }],
+      }, "en")).rejects.toMatchObject({ name: "ZodError" });
+    }
+
+    // Boundary requires grantVocabulary on entry-and-object forms.
+    const { grantVocabulary: _omitted, ...valuesWithoutVocabulary } = baseForm.values;
+    await expect(presentPolicyForm({
+      form: { ...baseForm, values: valuesWithoutVocabulary },
+      entryRoots,
+      entryDependencies: snapshotDependencies,
+    }, "en")).rejects.toMatchObject({ name: "ZodError" });
+
+    // Boundary requires entryRoots and entryDependencies to appear together from the same snapshot.
+    await expect(presentPolicyForm({ form: baseForm, entryRoots }, "en"))
+      .rejects.toMatchObject({ name: "ZodError" });
+    await expect(presentPolicyForm({ form: baseForm, entryDependencies: snapshotDependencies }, "en"))
+      .rejects.toMatchObject({ name: "ZodError" });
+  });
+
   it("computes live entry usage and shows missing grants on built-in and domain objects", async () => {
     const reason = "The default domain policy cannot grant EDIT.";
-    const { entryUsage, entryAccess } = await policyFormEntryFacts(
-      domainId,
+    const snapshotDependencies = await registeredDependencies(domainId, []);
+    const snapshotCatalog = [
+      { layer: "PRODUCT" as const, kind: "PANEL" as const, kindLabel: "Panel", id: "orders-panel", label: "Orders panel", builtin: false, field: "/panelGrants", levels: [] },
+      { layer: "PRODUCT" as const, kind: "PANEL" as const, kindLabel: "Panel", id: "builtin-product-orders", label: "Builtin orders", builtin: true, field: "/panelGrants", levels: [] },
+      { layer: "PRODUCT" as const, kind: "PROJECTION" as const, kindLabel: "Projection", id: "order-list", label: "Order list", builtin: false, field: "/projectionGrants", levels: [] },
+      { layer: "PRODUCT" as const, kind: "COMPONENT" as const, kindLabel: "Component", id: "@ontomato/sdk:ObjectList", label: "Object list component", builtin: true, field: "/componentGrants", levels: [] },
+      { layer: "CAPABILITY" as const, kind: "AGENT" as const, kindLabel: "Agent", id: "preset-agent", label: "Assistant", builtin: false, field: "/agentGrants", levels: [] },
+      { layer: "CAPABILITY" as const, kind: "AGENT" as const, kindLabel: "Agent", id: "custom-agent", label: "Order helper", builtin: false, field: "/agentGrants", levels: [] },
+    ];
+    const { entryUsage, entryAccess } = policyFormEntryFacts(
       { ...rootFacts, grantRestrictions: { EDIT: reason } },
+      snapshotDependencies,
+      snapshotCatalog,
       "en",
     );
 
@@ -273,7 +388,6 @@ describe("policy access", () => {
     expect(ordersEntry?.missingCount).toBe(6);
     expect(ordersEntry?.missingObjects.map(o => o.id).sort()).toEqual(["@ontomato/sdk:ObjectList", "builtin-product-orders", "custom-agent", "metric-orders", "order-list", "preset-agent"]);
     expect(ordersEntry?.missingObjects.map(o => o.label).sort()).toContain("Builtin orders");
-    expect(registeredDependencies).toHaveBeenCalledWith(domainId, []);
 
     expect(entryUsage).toEqual(expect.arrayContaining([
       { kind: "PANEL", id: "orders-panel", entries: [{ id: entryId, label: "Orders" }] },
@@ -296,7 +410,7 @@ describe("policy access", () => {
     expect(gaps.get(policyId)?.[0]?.missingLabels.some(l => l.startsWith("builtin-product-"))).toBe(false);
   });
 
-  it("uses compiled boundPanelRoot dependencies instead of unbound panel defaults", async () => {
+  it("uses compiled boundPanelRoot dependencies instead of unbound panel defaults", () => {
     const boundEntryId = "Shop/bound";
     const boundRoot = {
       ...rootFacts,
@@ -319,11 +433,12 @@ describe("policy access", () => {
       ],
       workflowStepActions: [],
     };
-    registeredDependencies.mockResolvedValueOnce([{
-      entryKey: boundEntryId,
-      dependencies: [{ objectType: "ACTION", objectKey: "action-b", verb: "EXECUTE" }],
-    }]);
-    const { entryAccess } = await policyFormEntryFacts(domainId, boundRoot, "en");
+    const { entryAccess } = policyFormEntryFacts(
+      boundRoot,
+      [{ entryKey: boundEntryId, dependencies: [{ objectType: "ACTION", objectKey: "action-b", verb: "EXECUTE" }] }],
+      [],
+      "en",
+    );
     const entry = entryAccess.entries.find(item => item.entryId === boundEntryId);
     expect(entry?.objects.map(o => o.id)).toContain("action-b");
     expect(entry?.objects.map(o => o.id)).not.toContain("action-a");
@@ -531,12 +646,12 @@ describe("member access inspection", () => {
           entries: rootFacts.entries.filter(entry => !entryIds.length || entryIds.includes(entry.entryId)),
         });
       }
-      if (url.endsWith("/workflow/subjects")) {
-        return json([
+      if (url.endsWith("/platform/governance/members")) {
+        return json({ members: [
           { id: subjectId, loginCode: "ada", displayName: "Ada", roleIds: ["role-1"] },
           { id: "member-2", loginCode: "bo", displayName: "Bo", roleIds: ["role-1", "role-2"] },
           { id: "member-3", loginCode: "cy", displayName: "Cy", roleIds: ["role-3"] },
-        ]);
+        ] });
       }
       if (url.endsWith("/platform/governance/role-policies")) {
         return json({ rolePolicies: [

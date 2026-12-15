@@ -275,6 +275,15 @@ and live subscription. Missing volatile tails produce snapshot_required and
 close; clients replace the snapshot and reconnect. A stopped snapshot at the
 final cursor needs no further stream. No promise of lost-token replay is added.
 
+Every tool call carries a `display`, the same for every execution engine: the
+engine's own command tools are `command` with the command line, its file-editing
+tools `file_change` with every changed path, and every other call, platform tools
+included, is `other` and is shown by its name and arguments. The toolCall block,
+the `tool_execution_*` events and the snapshot's tool executions all carry it.
+Readers decide how to show a call from `display`, never from an engine's tool
+name. Records stored before the field existed get it once when the runtime opens
+its storage, from their own session's engine.
+
 ```ts
 type Artifact = {
   id: UUID; sessionId: UUID; runId: UUID; toolCallId: string | null;

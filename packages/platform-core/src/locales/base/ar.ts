@@ -631,8 +631,6 @@ export default {
     "featureSchedule": "مشغّلات المهام",
     "featureOntologyService": "خدمة الأنطولوجيا",
     "opensInNewTab": "يفتح في علامة تبويب جديدة",
-    "toolRead": "قراءة",
-    "toolWrite": "كتابة",
     "toolEdit": "تحرير",
     "toolBash": "تشغيل",
     "toolSkill": "مهارة",

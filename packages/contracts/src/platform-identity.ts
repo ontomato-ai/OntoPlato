@@ -6,6 +6,14 @@ import { applicationMenuEntrySchema, panelApplicationEntryUseSchema } from "./pr
 const names = applicationMetadataSchema.shape.names;
 const sequence = z.string().regex(/^[0-9]+$/).refine((value) => BigInt(value) <= 9223372036854775807n);
 const categories = z.enum(["business", "build", "admin"]);
+/**
+ * Where an application sits in the rail: the platform's navigation (`top`), only through the domain's defaults or a
+ * reader's favorites (`shortcuts`), the builders, ontology and operations (`apps`), or settings above the account
+ * (`bottom`). The ontology service's catalog reports it: only the platform's own applications have a fixed place, and
+ * every other application is a `shortcuts` one.
+ */
+export const applicationRailSchema = z.enum(["top", "shortcuts", "builders", "apps", "bottom"]);
+export type ApplicationRail = z.infer<typeof applicationRailSchema>;
 
 export const applicationDeclarationSchema = applicationMetadataSchema.extend({
   panelUses: z.array(panelApplicationEntryUseSchema).optional(),
@@ -16,7 +24,7 @@ export const builtinApplicationDeclarationSchema = applicationMetadataSchema.ext
 }).strict();
 export const builtinApplicationSchema = z.object({
   id: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/), kind: z.enum(["native", "link"]),
-  rail: z.enum(["top", "apps", "bottom"]), category: categories, sort: z.number().int(),
+  rail: applicationRailSchema, category: categories, sort: z.number().int(),
   entry: z.object({ path: z.string(), renderer: z.string(), entryKey: z.string().min(1).optional(), home: z.string().optional() }),
   scheduleAdapter: z.string().nullable(), declaration: builtinApplicationDeclarationSchema,
   framePanelId: z.string().min(1).optional(),
@@ -26,7 +34,7 @@ export type BuiltinApplication = z.infer<typeof builtinApplicationSchema>;
 export const applicationCatalogSchema = z.array(z.object({
   id: z.string(), kind: z.enum(["native", "hosted", "connected", "link",'product']), names,
   ownerService: z.string().min(1).optional(),
-  descriptions: z.record(z.string()), icon: z.string(), rail: z.enum(["top", "apps", "bottom"]), category: categories, sort: z.number(),
+  descriptions: z.record(z.string()), icon: z.string(), rail: applicationRailSchema, category: categories, sort: z.number(),
   entry: z.object({ path: z.string(), renderer: z.string().optional(), entryKey: z.string().min(1).optional(), home: z.string().optional() }),
   scheduleAdapter: z.string().nullable(), releaseId: z.string().nullable(),
   entryPaths: z.array(z.string().min(1)).optional(),

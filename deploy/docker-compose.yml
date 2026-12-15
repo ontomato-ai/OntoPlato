@@ -104,6 +104,7 @@ services:
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-}
       ONTOMATO_MODEL_RUNTIME_TOKEN: ${ONTOMATO_MODEL_RUNTIME_TOKEN:?ONTOMATO_MODEL_RUNTIME_TOKEN not set}
+      SANDBOX_EGRESS_POLICY: ${SANDBOX_EGRESS_POLICY:-}
     volumes:
       - ./agent_runtime_data:/data:Z
       - ${AGENT_RUNTIME_ENGINES_DIR:-./agent_runtime_engines}:/usr/local/lib/ontoplato-engines:ro

@@ -1,12 +1,13 @@
 import { access } from "node:fs/promises";
 import { z } from "zod";
 import type {
-  RuntimeImage, RuntimeMessage, RuntimeText,
+  RuntimeImage, RuntimeMessage, RuntimeText, RuntimeToolDisplay,
 } from "@ontomato/contracts/agent-runtime-messages";
+import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import {
   sortToolDeclarations,
   type HarnessOpenRequest, type HarnessPlugin, type HarnessProcess, type HarnessSession, type HarnessSteerResult,
-  type HarnessToolCallResult, type HarnessTurnInput, type HarnessTurnRequest, type HarnessTurnResult, type HarnessUnsettledToolCall,
+  type HarnessToolCallResult, type HarnessTurnInput, type HarnessTurnRequest, type HarnessTurnResult,
 } from "../contract";
 import { PiEvents } from "./events";
 import { PiTransport, deferred, type PiBridgeFrame, type PiRpcFrame } from "./transport";
@@ -29,6 +30,13 @@ function inputContent(input: HarnessTurnInput): (RuntimeText | RuntimeImage)[] {
   return [...context, ...(typeof message.content === "string" ? [text(message.content)] : message.content)];
 }
 
+/** PI's own tools: `bash` runs a command line, `write` and `edit` change one file, everything else shows as it is. */
+export function describePiTool(name: string, args: RuntimeJsonObject): RuntimeToolDisplay {
+  if (name === "bash" && typeof args.command === "string") return { kind: "command", command: args.command };
+  if ((name === "write" || name === "edit") && typeof args.path === "string") return { kind: "file_change", paths: [args.path] };
+  return { kind: "other" };
+}
+
 type BridgeRequest = Extract<PiBridgeFrame, { type: "request" }>;
 type ToolCall = Extract<BridgeRequest, { method: "invoke" }>["data"];
 
@@ -37,7 +45,6 @@ interface ActiveTurn {
   readonly events: PiEvents;
   readonly abort: AbortController;
   readonly done: ReturnType<typeof deferred<HarnessTurnResult>>;
-  readonly calls: Map<string, ToolCall>;
   readonly invokes: Map<number, { controller: AbortController; done: Promise<void> }>;
   readonly steer: Map<string, boolean>;
   readonly started: Promise<{ success: boolean; error?: string }>;
@@ -56,24 +63,20 @@ class PiSession implements HarnessSession {
     private readonly transport: PiTransport,
   ) {}
 
-  async startTurn(turn: HarnessTurnRequest, signal: AbortSignal): Promise<HarnessTurnResult> {
+  async startTurn(turn: HarnessTurnRequest): Promise<HarnessTurnResult> {
     if (this.active) throw new Error("PI already has an active turn");
-    if (signal.aborted) return { stopReason: "aborted", errorMessage: null, unsettledToolCalls: [] };
-    const content = [...(turn.context ? [text(turn.context)] : []), ...turn.inputs.flatMap(inputContent)];
+    const content = [...(turn.context ? [text(turn.context)] : []), ...inputContent(turn.input)];
     const started = this.transport.rpc("prompt", {
-      message: JSON.stringify({ type: "startTurn", ids: turn.inputs.map(input => input.id), content }),
+      message: JSON.stringify({ type: "startTurn", ids: [turn.input.id], content }),
     });
     const active: ActiveTurn = {
-      host: turn.host, events: new PiEvents(turn.host), abort: new AbortController(),
-      calls: new Map(), invokes: new Map(), steer: new Map(), started,
-      accepting: true, order: Promise.resolve(), done: deferred(),
+      host: turn.host, events: new PiEvents(fact => turn.host.emit(fact)), abort: new AbortController(),
+      invokes: new Map(), steer: new Map(), started, accepting: true, order: Promise.resolve(), done: deferred(),
     };
     this.active = active;
-    const interrupt = () => { void this.interrupt(null).catch(error => this.transport.fail(error)); };
     const exited = () => {
       void this.failed(active, this.transport.exited.reason.message).then(active.done.resolve, active.done.reject);
     };
-    signal.addEventListener("abort", interrupt, { once: true });
     this.transport.exited.addEventListener("abort", exited, { once: true });
     try {
       const response = await started;
@@ -82,7 +85,6 @@ class PiSession implements HarnessSession {
     } catch (error) {
       return await this.failed(active, error instanceof Error ? error.message : String(error));
     } finally {
-      signal.removeEventListener("abort", interrupt);
       this.transport.exited.removeEventListener("abort", exited);
       this.active = undefined;
     }
@@ -96,7 +98,7 @@ class PiSession implements HarnessSession {
     await active.order.catch(error => {
       errorMessage = error instanceof Error ? error.message : String(error);
     });
-    return { stopReason: aborted ? "aborted" : "error", errorMessage, unsettledToolCalls: unsettled(active) };
+    return { stopReason: aborted ? "aborted" : "error", errorMessage };
   }
 
   async steer(input: HarnessTurnInput): Promise<HarnessSteerResult> {
@@ -112,7 +114,7 @@ class PiSession implements HarnessSession {
     return accepted ? { accepted: true } : ended;
   }
 
-  async interrupt(_reason: string | null) {
+  async interrupt() {
     const active = this.active;
     if (!active) return;
     active.interrupt ??= (async () => {
@@ -147,10 +149,9 @@ class PiSession implements HarnessSession {
       void this.ordered(active, async () => {
         if (active.interrupt) await active.interrupt;
         await this.waitForInvocations(active);
-        const terminal = active.toolError && !active.interrupt
-          ? { stopReason: "error" as const, errorMessage: active.toolError }
-          : active.events.terminal(aborted || active.interrupt !== undefined);
-        active.done.resolve({ ...terminal, unsettledToolCalls: unsettled(active) });
+        active.done.resolve(active.toolError && !active.interrupt
+          ? { stopReason: "error", errorMessage: active.toolError }
+          : active.events.terminal(aborted || active.interrupt !== undefined));
       });
     } else {
       void this.ordered(active, () => active.events.detail(frame));
@@ -173,38 +174,33 @@ class PiSession implements HarnessSession {
   }
 
   private async handle(active: ActiveTurn, request: Exclude<BridgeRequest, { method: "invoke" }>) {
-    const { host, calls } = active;
+    const { host } = active;
     switch (request.method) {
       case "event":
-        await active.events.message(request.data);
+        await active.events.event(request.data);
         break;
       case "consume":
-        for (const id of request.data) await host.consumed(id);
+        for (const inputId of request.data) await host.emit({ type: "input_consumed", inputId });
         break;
       case "steer":
         active.steer.set(request.data.id, request.data.accepted);
         break;
       case "toolStart":
-        await host.emit({ type: "tool_execution_start", ...request.data });
-        calls.set(request.data.toolCallId, request.data);
+        await host.emit({ type: "tool_start", ...request.data });
         return { allowed: active.interrupt === undefined };
-      case "toolUpdate": {
-        const call = calls.get(request.data.toolCallId);
-        if (call) await host.emit({ type: "tool_execution_update", ...call, partialResult: request.data.partialResult });
+      case "toolUpdate":
+        await host.emit({ type: "tool_update", ...request.data });
         break;
-      }
       case "toolEnd": {
-        const { toolCallId, toolName, isError, result } = request.data;
-        if (isError === null) return { abort: active.interrupt !== undefined };
-        await host.emit({ type: "tool_execution_end", toolCallId, toolName, isError, result });
-        calls.delete(toolCallId);
+        const { toolCallId, isError, result } = request.data;
+        // No result: the call stays open and the runtime records its outcome as unknown.
+        if (isError !== null) await host.emit({ type: "tool_end", toolCallId, isError, result });
         return { abort: active.interrupt !== undefined };
       }
     }
   }
 
   private invoke(active: ActiveTurn, id: number, call: ToolCall) {
-    if (!active.calls.has(call.toolCallId)) throw new Error("PI called a tool before its start was recorded");
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, active.abort.signal]);
     const done = (async () => {
@@ -230,10 +226,6 @@ class PiSession implements HarnessSession {
   private async waitForInvocations(active: ActiveTurn) {
     await Promise.all([...active.invokes.values()].map(invoke => invoke.done));
   }
-}
-
-function unsettled(active: ActiveTurn): HarnessUnsettledToolCall[] {
-  return [...active.calls.keys()].map(toolCallId => ({ toolCallId }));
 }
 
 async function open(request: HarnessOpenRequest): Promise<HarnessSession> {
@@ -275,15 +267,9 @@ export const piPlugin: HarnessPlugin = {
   id: "pi",
   displayName: "PI",
   installed: () => access(program).then(() => true, () => false),
-  capabilities: {
-    version: "@earendil-works/pi-coding-agent 1.4.0",
-    entries: {
-      open: "supported", startTurn: "supported", messages: "supported",
-      interrupt: "supported", stopReason: "supported", close: "supported",
-      steer: "supported", platformTools: "supported", gatewayModel: "supported",
-      skills: "supported", usage: "supported", optionalDetails: "supported",
-    },
-  },
+  importsHistory: true,
+  nativeTools: ["read", "write", "edit", "bash"],
+  describeTool: describePiTool,
   open,
 };
 

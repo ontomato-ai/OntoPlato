@@ -1,28 +1,19 @@
 <script setup lang="ts">
 import { computed, inject, ref } from "vue";
-import { Check, CircleAlert, CircleHelp, FilePen, FileText, LoaderCircle, Puzzle, Terminal, Wrench } from "lucide-vue-next";
+import { Check, CircleAlert, CircleHelp, FilePen, LoaderCircle, Puzzle, Terminal, Wrench } from "lucide-vue-next";
 import { shellContextKey } from "../context";
 import { describeTool } from "../tools";
 import type { ToolStepProps } from "../types";
 
-/** Default view of one tool call: read, write, edit, bash (skill scripts by skill name), others generic. */
+/** Default view of one tool call by its activity: file changes, commands (skill scripts by skill name), others as they are. */
 const props = defineProps<ToolStepProps>();
 const shell = inject(shellContextKey)!;
 const open = ref(false);
 const title = computed(() => describeTool(props.step, shell.labels.value));
 const icon = computed(() => {
   if (props.step.skill) return Puzzle;
-  switch (props.step.toolName) {
-    case "read":
-      return FileText;
-    case "write":
-    case "edit":
-      return FilePen;
-    case "bash":
-      return Terminal;
-    default:
-      return Wrench;
-  }
+  if (props.step.activity === "edit") return FilePen;
+  return props.step.activity === "other" ? Wrench : Terminal;
 });
 const running = computed(() => props.step.status === "running" || props.step.status === "streaming");
 const unknownLabel = computed(() => shell.labels.value.toolOutcomeUnknown ?? "Outcome unknown");

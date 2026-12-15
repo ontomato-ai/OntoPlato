@@ -22,8 +22,16 @@ import { litellmEntry, type LitellmEntry, type ModelLease, type ResolvedChatMode
 import { canonical, type RuntimeStore, type Scope } from "./store";
 import { sessionSandboxDirectory, type OpenSessionSandbox } from "./sandbox";
 import { businessCallbackEnvironment } from "./business-callback";
+import { egressEnvironment } from "./egress";
 import { openSkillCallback } from "./skill-callback";
 import { removeWorkerFiles } from "./worker";
+import { historyHandoff } from "./history-handoff";
+
+export interface SessionEngineEgressBinding {
+  readonly caBundlePath: string;
+  bindUnixSocket(socketPath: string, uid: number): Promise<() => Promise<void>>;
+  bindLoopback(): Promise<{ url: string; close: () => Promise<void> }>;
+}
 
 export interface SessionEngineSandboxRequest {
   scope: Scope;
@@ -34,6 +42,7 @@ export interface SessionEngineSandboxRequest {
   limits: RuntimeAgentDefinition["sandbox"]["limits"];
   gatewayUrl: string;
   callback: { host: string; port: number };
+  egress?: SessionEngineEgressBinding;
 }
 
 export type SessionEngineSandboxFactory = (request: SessionEngineSandboxRequest) => Promise<OpenSessionSandbox>;
@@ -60,6 +69,11 @@ interface LiveSession {
   exited(): boolean;
   credential: Buffer;
   runId?: string;
+  /**
+   * Database history for a new native session whose engine cannot import it, handed to each turn until one confirms
+   * its opening input in the model context.
+   */
+  handoff?: string;
   contextOutdated?: boolean;
   idle?: ReturnType<typeof setTimeout>;
 }
@@ -94,6 +108,7 @@ export class SessionEngines {
     private readonly locked: SessionLock,
     private readonly callbackDispatcher: Parameters<typeof openSkillCallback>[0],
     private readonly onCloseError: (error: unknown) => void,
+    private readonly egressBinder?: (scope: Scope, sessionId: string) => SessionEngineEgressBinding | undefined,
   ) {}
 
   plugin(id: string) {
@@ -152,6 +167,7 @@ export class SessionEngines {
         sandbox = await this.sandboxFactory({
           scope, sessionId: id, sessionDirectory: sessionSandboxDirectory(this.root, scope, id), workspaceId: workspaceId ?? null,
           skills: request.skills, limits: request.limits, gatewayUrl: lease.url, callback,
+          egress: this.egressBinder?.(scope, id),
         });
         const processSpace = sandbox;
         if (engineRef === null) {
@@ -168,11 +184,13 @@ export class SessionEngines {
           `/v1/channel/hosts/${encodeURIComponent(scope.hostId)}/domains/${encodeURIComponent(scope.domainId)}/sessions/${encodeURIComponent(id)}`,
           processSpace.callbackBaseUrl,
         ).href;
+        const history = engineRef === null ? await request.previousContext() : null;
+        const imports = request.plugin.importsHistory;
         const handle = await request.plugin.open({
           sessionId: id,
           domainId: scope.domainId,
           engineRef,
-          previousContext: engineRef === null ? await request.previousContext() : null,
+          previousContext: imports ? history : null,
           sandbox: {
             spawn(command, args, env) {
               const child = processSpace.spawn(command, args, {
@@ -189,6 +207,9 @@ export class SessionEngines {
                 ONTOMATO_AGENT_COMMAND_URL: callbackUrl + "/commands",
                 ...businessCallbackEnvironment(callbackUrl, token),
                 ONTOMATO_AGENT_CALLBACK: token,
+                ...(processSpace.egressProxyUrl && processSpace.caBundlePath
+                  ? egressEnvironment(processSpace.egressProxyUrl, processSpace.caBundlePath)
+                  : {}),
               });
               const markExited = () => { exited = true; };
               void child.exited.then(markExited, markExited);
@@ -208,7 +229,10 @@ export class SessionEngines {
           language: request.language,
           signal: request.signal,
         });
-        return { handle, sandbox: processSpace, exited: () => exited };
+        return {
+          handle, sandbox: processSpace, exited: () => exited,
+          handoff: !imports && history?.length ? historyHandoff(history) : undefined,
+        };
       };
 
       let opened;
@@ -250,6 +274,11 @@ export class SessionEngines {
     }
   }
 
+  /** The engine has taken the history handover into its context; later turns go without it. */
+  handoffTaken(scope: Scope, id: string) {
+    this.live.get(key(scope, id))!.handoff = undefined;
+  }
+
   beginRun(scope: Scope, id: string, runId: string) {
     const entry = this.live.get(key(scope, id))!;
     entry.runId = runId;
@@ -264,6 +293,10 @@ export class SessionEngines {
     if (!entry) return;
     entry.runId = undefined;
     rmSync(path.join(entry.sandbox.hostState, activeRunFile), { force: true });
+  }
+
+  activeRunId(scope: Scope, id: string): string | undefined {
+    return this.live.get(key(scope, id))?.runId;
   }
 
   callbackRun(scope: Scope, id: string, credential: string | undefined) {
@@ -324,6 +357,8 @@ export class SessionEngines {
     clearTimeout(entry.idle);
     entry.idle = undefined;
     this.live.delete(sessionKey);
+    // A native session that never took its history handover is opened anew from the database next time.
+    if (entry.handoff) this.rebuildPending.set(sessionKey, (this.rebuildPending.get(sessionKey) ?? 0) + 1);
     await this.closeResources(entry.lease, entry.sandbox, entry.handle);
   }
 

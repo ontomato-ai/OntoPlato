@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { runtimeStartRunRequestSchema, type RuntimeRun } from "@ontomato/contracts/agent-runtime";
 import type { RuntimeAgentEvent, RuntimeEventEnvelope, RuntimeToolResult } from "@ontomato/contracts/agent-runtime-events";
 import type { RuntimeMessage, RuntimeToolResultMessage } from "@ontomato/contracts/agent-runtime-messages";
-import type { HarnessPlugin } from "../adapters/contract";
+import type { HarnessPlugin, HarnessTurnRequest } from "../adapters/contract";
 import { ArtifactFiles } from "../files";
 import { AgentRuntime } from "../runtime";
 import type { Scope } from "../store";
@@ -123,80 +123,15 @@ it("completes the run with a final reply when the model deletes workspace/output
         },
         handle: {
           engineRef: "engine-ref",
-          startTurn: async (turn: { host: { emit: (event: unknown) => Promise<void> } }) => {
-            await turn.host.emit({ type: "turn_start" });
-            await turn.host.emit({
-              type: "message_start",
-              nativeId: "m1",
-              message: {
-                role: "assistant",
-                content: [{ type: "toolCall", id: "call-rm", name: "bash", arguments: { command: "rmdir outputs" } }],
-                api: null,
-                provider: null,
-                model: null,
-                usage: null,
-                stopReason: "toolUse",
-                timestamp: 2,
-              },
-            });
-            await turn.host.emit({
-              type: "tool_execution_start",
-              toolCallId: "call-rm",
-              toolName: "bash",
-              args: { command: "rmdir outputs" },
-            });
+          startTurn: async (turn: HarnessTurnRequest) => {
+            await turn.host.emit({ type: "tool_start", toolCallId: "call-rm", toolName: "bash", args: { command: "rmdir outputs" } });
             await rm(outputs, { recursive: true });
             await turn.host.emit({
-              type: "tool_execution_end",
-              toolCallId: "call-rm",
-              toolName: "bash",
-              isError: false,
+              type: "tool_end", toolCallId: "call-rm", isError: false,
               result: { content: [{ type: "text", text: "" }], details: {} },
             });
-            await turn.host.emit({
-              type: "message_end",
-              nativeId: "m1",
-              message: {
-                role: "assistant",
-                content: [{ type: "toolCall", id: "call-rm", name: "bash", arguments: { command: "rmdir outputs" } }],
-                api: null,
-                provider: null,
-                model: null,
-                usage: null,
-                stopReason: "toolUse",
-                timestamp: 2,
-              },
-            });
-            await turn.host.emit({
-              type: "message_start",
-              nativeId: "m2",
-              message: {
-                role: "assistant",
-                content: [{ type: "text", text: "There are 18 object types." }],
-                api: null,
-                provider: null,
-                model: null,
-                usage: null,
-                stopReason: "stop",
-                timestamp: 3,
-              },
-            });
-            await turn.host.emit({
-              type: "message_end",
-              nativeId: "m2",
-              message: {
-                role: "assistant",
-                content: [{ type: "text", text: "There are 18 object types." }],
-                api: null,
-                provider: null,
-                model: null,
-                usage: null,
-                stopReason: "stop",
-                timestamp: 3,
-              },
-            });
-            await turn.host.emit({ type: "turn_end" });
-            return { stopReason: "stop", errorMessage: null, unsettledToolCalls: [] };
+            await turn.host.emit({ type: "text_end", item: "answer", text: "There are 18 object types." });
+            return { stopReason: "stop", errorMessage: null };
           },
         },
       }),
@@ -210,13 +145,13 @@ it("completes the run with a final reply when the model deletes workspace/output
   type Execute = (
     active: unknown,
     plugin: HarnessPlugin,
-    config: { supportsVision: boolean },
+    config: { supportsVision: boolean; name: string },
     openingInputId: string,
     request: unknown,
     skills: unknown[],
   ) => Promise<void>;
   const execute = (AgentRuntime.prototype as unknown as { execute: Execute }).execute;
-  await execute.call(runtime, active, { id: "pi" } as HarnessPlugin, { supportsVision: false }, "input-1", request, []);
+  await execute.call(runtime, active, { id: "pi", nativeTools: [], describeTool: () => ({ kind: "other" }) } as unknown as HarnessPlugin, { supportsVision: false, name: "test-model" }, "input-1", request, []);
 
   expect(finish).toHaveBeenCalledTimes(1);
   expect(finish).toHaveBeenCalledWith(scope, runId, "stop", null, expect.any(Function));

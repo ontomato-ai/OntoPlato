@@ -340,6 +340,23 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
   app.put("/v1/models/settings", route(async (req, res) => {
     res.json(await runtime.models.save(scope(req).scope.domainId, req.body));
   }));
+  app.get("/v1/egress/policy", route(async (req, res) => {
+    res.json(await runtime.egress.getSnapshot(scope(req).scope.domainId));
+  }));
+  app.put("/v1/egress/policy", route(async (req, res) => {
+    res.json(await runtime.egress.saveDomainPolicy(scope(req).scope.domainId, req.body));
+  }));
+  app.post("/v1/egress/policy/validate", route(async (req, res) => {
+    scope(req);
+    const policy = runtime.egress.validateDomainPolicy(req.body);
+    res.json({ valid: true, policy });
+  }));
+  app.get("/v1/egress/records", route(async (req, res) => {
+    res.json(await runtime.egress.queryRecords(scope(req).scope.domainId, req.query));
+  }));
+  app.get("/v1/egress/records/:id", route(async (req, res) => {
+    res.json(await runtime.egress.getRecord(scope(req).scope.domainId, runtimeIdSchema.parse(req.params.id)));
+  }));
   app.get("/v1/mcp/services/names", route(async (req, res) => {
     res.json(await runtime.mcp.options(scope(req).scope));
   }));

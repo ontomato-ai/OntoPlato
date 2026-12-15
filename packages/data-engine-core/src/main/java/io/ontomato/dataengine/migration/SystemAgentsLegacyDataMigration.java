@@ -19,16 +19,26 @@ import org.springframework.stereotype.Component;
  *    and deletes those legacy {@code RETRIEVER} rows from {@code ontology_agent_settings}.
  *    Rows with {@code model_reference_migrated = false} are left for {@code ModelConfigurationMigration}
  *    to rewrite through runtime's migration map before moving and deleting.
- * 2) Strips the three platform built-in skills previously persisted inside {@code ops-diagnosis}
- *    definitions, since built-in skills are now merged dynamically by platform version.
+ * 2) Strips legacy platform built-in skills previously persisted inside {@code ops-diagnosis}
+ *    and {@code app-builder} definitions, since built-in skills are now merged dynamically by platform version.
+ * 3) Normalizes legacy {@code ops-diagnosis} factory default name {@code "Operations diagnosis"} to
+ *    {@code "Quality diagnosis"} so default localization matches the current catalog without altering custom names.
  */
 @Component
 public class SystemAgentsLegacyDataMigration implements DataEngineMigration {
-    public static final String ID = "20261215-system-agents-ordinary-definition";
+    public static final String ID = "20261215-system-agents-ordinary-definition-2";
+
+    private static final String LEGACY_OPS_DIAGNOSIS_NAME = "Operations diagnosis";
+    private static final String CURRENT_OPS_DIAGNOSIS_NAME = "Quality diagnosis";
 
     private static final Set<String> LEGACY_OPS_DIAGNOSIS_BUILTIN_SKILLS = Set.of(
             "ontoplato-ops-diagnosis",
             "ontoplato-chart",
+            "ontoplato-page-operator");
+
+    private static final Set<String> LEGACY_APP_BUILDER_BUILTIN_SKILLS = Set.of(
+            "ontoplato-app-builder",
+            "ontoplato-query",
             "ontoplato-page-operator");
 
     private final JdbcTemplate jdbc;
@@ -48,7 +58,9 @@ public class SystemAgentsLegacyDataMigration implements DataEngineMigration {
     public void run() {
         presetAgents.reconcileAllDomains();
         migrateRetrieverModelSelections();
-        stripLegacyOpsDiagnosisBuiltInSkills();
+        stripLegacyBuiltInSkills("ops-diagnosis", LEGACY_OPS_DIAGNOSIS_BUILTIN_SKILLS);
+        stripLegacyBuiltInSkills("app-builder", LEGACY_APP_BUILDER_BUILTIN_SKILLS);
+        normalizeLegacyOpsDiagnosisName();
     }
 
     /** Copies a legacy retriever model selection into governed_product_object only when no explicit choice is stored yet. */
@@ -89,11 +101,12 @@ public class SystemAgentsLegacyDataMigration implements DataEngineMigration {
         }
     }
 
-    private void stripLegacyOpsDiagnosisBuiltInSkills() {
+    private void stripLegacyBuiltInSkills(String agentKind, Set<String> legacySkillNames) {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT domain_id, id, definition::text AS definition "
                         + "FROM governed_product_object "
-                        + "WHERE kind = 'AGENT' AND definition ->> 'kind' = 'ops-diagnosis'");
+                        + "WHERE kind = 'AGENT' AND definition ->> 'kind' = ?",
+                agentKind);
         for (var row : rows) {
             String domainId = (String) row.get("domain_id");
             String id = (String) row.get("id");
@@ -106,7 +119,7 @@ public class SystemAgentsLegacyDataMigration implements DataEngineMigration {
             boolean changed = false;
             for (int i = 0; i < skills.size(); i++) {
                 JSONObject item = skills.getJSONObject(i);
-                if (isLegacyOpsDiagnosisBuiltInSkill(item)) {
+                if (isLegacyPlatformBuiltInSkill(item, legacySkillNames)) {
                     changed = true;
                 } else {
                     remaining.add(skills.get(i));
@@ -124,12 +137,26 @@ public class SystemAgentsLegacyDataMigration implements DataEngineMigration {
         }
     }
 
-    private static boolean isLegacyOpsDiagnosisBuiltInSkill(JSONObject item) {
+    private void normalizeLegacyOpsDiagnosisName() {
+        jdbc.update(
+                "UPDATE governed_product_object "
+                        + "SET name = ?, "
+                        + "    definition = jsonb_set(definition, '{name}', to_jsonb(?::text)), "
+                        + "    revision = revision + 1, updated_at = now() "
+                        + "WHERE kind = 'AGENT' AND definition ->> 'kind' = 'ops-diagnosis' "
+                        + "  AND (name = ? OR definition ->> 'name' = ?)",
+                CURRENT_OPS_DIAGNOSIS_NAME,
+                CURRENT_OPS_DIAGNOSIS_NAME,
+                LEGACY_OPS_DIAGNOSIS_NAME,
+                LEGACY_OPS_DIAGNOSIS_NAME);
+    }
+
+    private static boolean isLegacyPlatformBuiltInSkill(JSONObject item, Set<String> legacySkillNames) {
         if (item == null) return false;
         JSONObject ns = item.getJSONObject("namespace");
         return ns != null
                 && "provider".equals(ns.getString("kind"))
                 && "platform".equals(ns.getString("provider"))
-                && LEGACY_OPS_DIAGNOSIS_BUILTIN_SKILLS.contains(item.getString("name"));
+                && legacySkillNames.contains(item.getString("name"));
     }
 }
