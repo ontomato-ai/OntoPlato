@@ -49,6 +49,7 @@ import io.ontomato.dataengine.service.ActionTrialStore;
 import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
 import io.ontomato.dataengine.service.FunctionCodeExplanationService;
 import io.ontomato.dataengine.service.FunctionExplanationStatus;
+import io.ontomato.dataengine.service.FunctionForm;
 import io.ontomato.dataengine.service.FunctionPackage;
 import io.ontomato.dataengine.service.FunctionPackage.ExplanationWrite;
 import io.ontomato.dataengine.service.FunctionDefinitionWriter;
@@ -551,6 +552,7 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
     } catch (IllegalArgumentException error) {
       throw new OwnerFieldRefusal("ACTION_FUNCTION_INVALID", "/function", "invalid_object", error.getMessage());
     }
+    FunctionForm.requireValidParametersForOperation(function, "/function", lang, langService);
   }
 
   private Action requireOwnedAction(String id, String domainId, String lang) {
@@ -1236,8 +1238,13 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
     JSONObject values = request.getJSONObject("values");
     // A stored Action and a refresh carry no verdict; an incoming draft is checked and its errors returned with it.
     List<ObjectNode> errors = List.of();
-    if (values == null) values = PanelFormFields.definitionValues(action, !existing);
-    else if (request.get("changedField") == null) errors = ActionForm.fieldErrors(values, lang, langService);
+    JSONObject current = PanelFormFields.definitionValues(action, !existing);
+    if (values == null) {
+      values = current;
+    } else {
+      values = PanelFormFields.withDraft(current, values);
+      if (request.get("changedField") == null) errors = ActionForm.fieldErrors(values, lang, langService);
+    }
     if (existing) values.remove("status");
     String readOnlyReason = null;
     if (Action.ORIGIN_SYSTEM.equals(action.getOrigin()))

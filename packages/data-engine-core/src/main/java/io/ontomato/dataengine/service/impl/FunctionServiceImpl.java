@@ -212,7 +212,7 @@ public class FunctionServiceImpl implements FunctionService {
             throw new OwnerRefusal("FUNCTION_SYSTEM_OWNED",
                     "System-owned Functions are managed by their own installer or publication service");
         requireEditableOperation(function);
-        FunctionForm.requireValidParametersForOperation(function, "");
+        FunctionForm.requireValidParametersForOperation(function, "", lang, langService);
         if (functionDao.queryByIds(java.util.Set.of(function.getId())).containsKey(function.getId()))
             throw new IllegalArgumentException("Function ID is already in use");
         Map<String, Object> rule = adminService == null ? null : adminService.getJSONRule(function.getDomainId());
@@ -249,7 +249,7 @@ public class FunctionServiceImpl implements FunctionService {
 
     @SuppressWarnings("unchecked")
     private Function saveUserFunction(Function function, Function stored, String explanationRef, Owner owner, String lang) {
-        FunctionForm.requireValidParametersForOperation(function, "");
+        FunctionForm.requireValidParametersForOperation(function, "", lang, langService);
         JSONObject requestedLabels = function.getReturnDef() == null ? null : function.getReturnDef().getColumnLabels();
         List<FunctionFile> files = acceptFiles(function, lang);
         function.setFiles(files);

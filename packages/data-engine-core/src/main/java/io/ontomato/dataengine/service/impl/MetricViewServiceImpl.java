@@ -412,7 +412,7 @@ public class MetricViewServiceImpl implements MetricViewService {
     Function function = Objects.requireNonNull(metric.getFunction(), "Function is required");
     if (!Function.OPERATION_READ.equals(function.getOperation()))
       throw new OwnerRefusal("METRIC_VIEW_FUNCTION_INVALID", "MetricView requires a read Function");
-    FunctionForm.requireValidParametersForOperation(function, "/function");
+    FunctionForm.requireValidParametersForOperation(function, "/function", lang, langService);
     Function storedFunction = null;
     if (function.getId() != null) {
       if (kind != WriteKind.DOMAIN_CONFIG) functionDao.lock(function.getId());
@@ -442,12 +442,12 @@ public class MetricViewServiceImpl implements MetricViewService {
         explanationRef, actor, domain, lang);
     if (function.getOrigin() == null) function.setOrigin(Function.ORIGIN_USER);
     validateBindings(function, metric.getBindings(),
-        kind == WriteKind.DOMAIN_CONFIG ? BindingErrorField.ITEM : BindingErrorField.COLLECTION);
+        kind == WriteKind.DOMAIN_CONFIG ? BindingErrorField.ITEM : BindingErrorField.COLLECTION, lang);
     validateSubjectReferences(function, metric.getBindings(), true);
     for (MetricView other : sharing)
       if (!Objects.equals(other.getId(), metric.getId())) {
         if (actor != null && kind != WriteKind.STATUS) definitions.require(actor, access(other, Verb.EDIT));
-        validateBindings(function, other.getBindings(), BindingErrorField.NONE);
+        validateBindings(function, other.getBindings(), BindingErrorField.NONE, lang);
         validateSubjectReferences(function, other.getBindings(), false);
       }
     if (kind == WriteKind.DOMAIN_CONFIG) {
@@ -516,10 +516,18 @@ public class MetricViewServiceImpl implements MetricViewService {
     }
   }
 
-  private static void validateBindings(Function function, List<MetricViewBinding> bindings, BindingErrorField location) {
+  private void validateBindings(
+      Function function, List<MetricViewBinding> bindings, BindingErrorField location, String lang) {
     try {
       MetricViewBindings.validate(function, bindings);
     } catch (MetricViewBindings.InvalidBinding error) {
+      if (location == BindingErrorField.COLLECTION && error.parameterName() != null) {
+        String code = error.missing() ? "required" : FunctionForm.parameterValueErrorCode(error.parameterType());
+        String message = error.missing()
+            ? FunctionForm.parameterValueRequiredMessage(lang, langService)
+            : FunctionForm.parameterValueErrorMessage(error.parameterType(), lang, langService);
+        throw new OwnerFieldRefusal("METRIC_VIEW_BINDING_INVALID", error.parameterField(), code, message);
+      }
       String field = switch (location) {
         case NONE -> null;
         case COLLECTION -> "/bindings";
@@ -1160,7 +1168,7 @@ private MetricViewContent generateContent(JSONArray rows, PythonExecuteResult ex
     String domain = user.getDomainId();
     Function storedFunction = stored != null ? stored.getFunction()
         : function.getId() == null ? null : functionDao.queryById(function.getId());
-    if (resolveBindings) validateBindings(function, metric.getBindings(), BindingErrorField.NONE);
+    if (resolveBindings) validateBindings(function, metric.getBindings(), BindingErrorField.NONE, lang);
     JSONObject values = resolveBindings ? subjectValues.metricParameters(metric, bindingId, param, user)
         : subjectValues.resolveValues(MetricViewBindings.values(function), user);
     MetricViewBindings.validateValues(function, values);
@@ -1197,7 +1205,7 @@ private MetricViewContent generateContent(JSONArray rows, PythonExecuteResult ex
     Function function = metric.getFunction();
     function.setFiles(FunctionPackage.accept(function.getFiles(), function.getParameters(), lang));
     FunctionCodeExplanationValidator.requireReady(function, domainClassDefs(user.getDomainId()));
-    validateBindings(function, metric.getBindings(), BindingErrorField.NONE);
+    validateBindings(function, metric.getBindings(), BindingErrorField.NONE, lang);
     JSONObject values = subjectValues.metricParameters(metric, bindingId, param, user);
     Function execution = MetricViewBindings.executionFunction(function, values);
     return abcProgramService.execute(UUID.randomUUID().toString(), execution, user.getId(), permission, target.sandboxId(), lang, timeoutMinutes, user.getDomainId(), new ABCProgramService.ExecutionContext(null, null, target));
@@ -1226,7 +1234,7 @@ private MetricViewContent generateContent(JSONArray rows, PythonExecuteResult ex
     Function function = Objects.requireNonNull(metric.getFunction(), "Function is required");
     if (!Function.OPERATION_READ.equals(function.getOperation()))
       throw new OwnerRefusal("METRIC_VIEW_FUNCTION_INVALID", "MetricView requires a read Function");
-    FunctionForm.requireValidParametersForOperation(function, "/function");
+    FunctionForm.requireValidParametersForOperation(function, "/function", lang, langService);
     if (function.getId() != null) {
       Function stored = functionDao.queryById(function.getId());
       if (stored == null || !domain.equals(stored.getDomainId()) || !Function.OPERATION_READ.equals(stored.getOperation()))

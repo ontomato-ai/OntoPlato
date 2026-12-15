@@ -172,7 +172,7 @@ public final class ActionForm {
         errors.invalidOption("/function/operation", "expected OPERATION_WRITE");
       errors.objectField(function, "returnDef", "/function/returnDef");
       FunctionForm.checkFiles(function.get("files"), errors, "/function");
-      FunctionForm.checkParameters(function.get("parameters"), errors, "/function", true);
+      FunctionForm.checkParameters(function.get("parameters"), errors, "/function", true, lang, langService);
     }
     if (!errors.isEmpty()) return errors.list();
     try {

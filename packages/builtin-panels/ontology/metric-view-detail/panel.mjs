@@ -413,6 +413,42 @@ await mountPanel({
       { immediate: true },
     );
 
+    function isPlainObject(value) {
+      return value !== null && typeof value === "object" && !Array.isArray(value);
+    }
+
+    function isSubjectReference(value) {
+      return typeof value === "string" && /^\{\{[^}]+\}\}$/.test(value.trim());
+    }
+
+    function shapeErrorKey(type, parsed) {
+      if (parsed === null || !type) return null;
+      if (type === "TYPE_STRING" || type === "TYPE_TIME") {
+        return typeof parsed === "string" ? null : "metricViews.testInvalidString";
+      }
+      if (type === "TYPE_NUMBER") {
+        return typeof parsed === "number" && Number.isFinite(parsed) ? null : "metricViews.testInvalidNumber";
+      }
+      if (type === "TYPE_STRING_ARRAY" || type === "TYPE_TIME_ARRAY") {
+        if (type === "TYPE_STRING_ARRAY" && isSubjectReference(parsed)) return null;
+        return Array.isArray(parsed) && parsed.every((item) => typeof item === "string")
+          ? null
+          : "metricViews.testInvalidStringArray";
+      }
+      if (type === "TYPE_NUMBER_ARRAY") {
+        return Array.isArray(parsed) && parsed.every((item) => typeof item === "number" && Number.isFinite(item))
+          ? null
+          : "metricViews.testInvalidNumberArray";
+      }
+      if (type === "TYPE_ONTOOBJ") {
+        return isPlainObject(parsed) ? null : "metricViews.testInvalidObject";
+      }
+      if (type === "TYPE_DATASET") {
+        return Array.isArray(parsed) && parsed.every(isPlainObject) ? null : "metricViews.testInvalidObjectArray";
+      }
+      return null;
+    }
+
     function onParamInput(name, rawText) {
       const text = typeof rawText === "string" ? rawText : "";
       testValues.value = { ...testValues.value, [name]: text };
@@ -428,6 +464,13 @@ await mountPanel({
           testErrors.value = nextErrors;
           return;
         }
+      }
+      const def = parameterDefs.value.find((item) => item.name === name);
+      const shapeKey = shapeErrorKey(def?.type, parsed);
+      if (shapeKey) {
+        nextErrors[name] = t(shapeKey, { name });
+        testErrors.value = nextErrors;
+        return;
       }
       delete nextErrors[name];
       testErrors.value = nextErrors;

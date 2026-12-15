@@ -1720,6 +1720,14 @@
     "value": "时间数组"
   },
   {
+    "key": "PanelForm.parameter.type.object",
+    "value": "对象"
+  },
+  {
+    "key": "PanelForm.parameter.type.objectArray",
+    "value": "对象数组"
+  },
+  {
     "key": "PanelForm.parameter.type.file",
     "value": "文件"
   },
@@ -2898,6 +2906,50 @@
   {
     "key": "PanelForm.error.valueTooLong",
     "value": "最多 {max} 个字符。"
+  },
+  {
+    "key": "PanelForm.error.parameterType.unsupported",
+    "value": "不支持该参数类型。"
+  },
+  {
+    "key": "PanelForm.error.parameterValue.required",
+    "value": "请填写参数值。"
+  },
+  {
+    "key": "PanelForm.error.parameterValue.string",
+    "value": "必须为字符串。"
+  },
+  {
+    "key": "PanelForm.error.parameterValue.number",
+    "value": "必须为数字。"
+  },
+  {
+    "key": "PanelForm.error.parameterValue.time",
+    "value": "必须为时间字符串。"
+  },
+  {
+    "key": "PanelForm.error.parameterValue.stringArray",
+    "value": "必须为字符串数组。"
+  },
+  {
+    "key": "PanelForm.error.parameterValue.numberArray",
+    "value": "必须为数字数组。"
+  },
+  {
+    "key": "PanelForm.error.parameterValue.timeArray",
+    "value": "必须为时间字符串数组。"
+  },
+  {
+    "key": "PanelForm.error.parameterValue.object",
+    "value": "必须为 JSON 对象。"
+  },
+  {
+    "key": "PanelForm.error.parameterValue.objectArray",
+    "value": "必须为对象 JSON 数组。"
+  },
+  {
+    "key": "PanelForm.error.parameterValue.file",
+    "value": "必须为文件对象。"
   },
   {
     "key": "Action.trialMissingSampleData",

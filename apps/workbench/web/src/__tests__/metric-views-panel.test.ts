@@ -1381,4 +1381,83 @@ describe("metric-views two-entry builtin panels", () => {
       policyMounted.app.unmount();
     }
   });
+
+  it("validates TYPE_ONTOOBJ and TYPE_DATASET shapes per parameter in the metric test dialog", async () => {
+    const harness = mountMetricViewsApp(panelAddress(DETAIL_PATH, { selected: "mv-structured" }));
+    const baseForm = metricFormDescription("edit", "mv-structured");
+    const structuredForm = {
+      ...baseForm,
+      values: {
+        ...baseForm.values,
+        function: {
+          files: [{ path: "main.py", content: "# ontomato-python:2\nprint(1)\n" }],
+          parameters: [
+            { name: "subject", type: "TYPE_ONTOOBJ", value: { id: "1" }, description: "Target object" },
+            { name: "items", type: "TYPE_DATASET", value: [{ id: "1" }], description: "Object list" },
+          ],
+        },
+        bindings: [],
+      },
+    };
+    harness.setFormOverride(() => structuredForm);
+    const mounted = await harness.open();
+    try {
+      await waitFor(
+        () => mounted.element.querySelector('[data-field="/name"]') !== null,
+        "structured metric detail form rendered",
+      );
+      const testButton = Array.from(mounted.element.querySelectorAll<HTMLButtonElement>(".sdk-page-header button"))
+        .find((button) => button.textContent?.trim() === "Test");
+      expect(testButton).toBeTruthy();
+      testButton!.click();
+
+      const explicitInputs = () => Array.from(document.body.querySelectorAll<HTMLInputElement>(".mv-test-params input"));
+      const findTrialButton = (member: "testMarkdown" | "testJson") =>
+        Array.from(document.body.querySelectorAll<HTMLButtonElement>(".mv-test-footer button"))
+          .find((button) => button.textContent?.includes(member === "testMarkdown" ? "Markdown" : "JSON")) ?? null;
+
+      await waitFor(() => explicitInputs().length === 2, "structured explicit inputs rendered");
+      expect(explicitInputs()[0]!.value).toBe('{"id":"1"}');
+      expect(explicitInputs()[1]!.value).toBe('[{"id":"1"}]');
+
+      // Wrong shape for TYPE_ONTOOBJ (array instead of object) shows localized error at subject parameter.
+      explicitInputs()[0]!.value = '[{"id":"1"}]';
+      explicitInputs()[0]!.dispatchEvent(new Event("input", { bubbles: true }));
+      await waitFor(
+        () =>
+          findTrialButton("testMarkdown")?.disabled === true
+          && document.body.textContent?.includes("Parameter subject must be a JSON object") === true,
+        "wrong TYPE_ONTOOBJ shape shows error at subject parameter",
+      );
+
+      // Fixing subject and breaking TYPE_DATASET (object instead of array of objects) flags items parameter.
+      explicitInputs()[0]!.value = '{"id":"2"}';
+      explicitInputs()[0]!.dispatchEvent(new Event("input", { bubbles: true }));
+      explicitInputs()[1]!.value = '{"id":"2"}';
+      explicitInputs()[1]!.dispatchEvent(new Event("input", { bubbles: true }));
+      await waitFor(
+        () =>
+          findTrialButton("testMarkdown")?.disabled === true
+          && document.body.textContent?.includes("Parameter items must be a JSON array of objects") === true,
+        "wrong TYPE_DATASET shape shows error at items parameter",
+      );
+
+      // Valid JSON object and object array clear errors and dispatch typed values.
+      explicitInputs()[1]!.value = '[{"id":"2"},{"id":"3"}]';
+      explicitInputs()[1]!.dispatchEvent(new Event("input", { bubbles: true }));
+      await waitFor(
+        () => findTrialButton("testMarkdown")?.disabled === false,
+        "valid structured values re-enable test",
+      );
+      const callsBefore = harness.readCalls.length;
+      findTrialButton("testMarkdown")!.click();
+      await waitFor(() => harness.readCalls.length > callsBefore, "markdown trial dispatched with structured values");
+      expect(harness.readCalls.at(-1)).toMatchObject({
+        operationId: "testMarkdown.test",
+        input: { parameters: { subject: { id: "2" }, items: [{ id: "2" }, { id: "3" }] } },
+      });
+    } finally {
+      mounted.app.unmount();
+    }
+  });
 });

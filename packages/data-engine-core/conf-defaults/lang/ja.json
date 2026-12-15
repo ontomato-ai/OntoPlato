@@ -1720,6 +1720,14 @@
     "value": "時刻配列"
   },
   {
+    "key": "PanelForm.parameter.type.object",
+    "value": "オブジェクト"
+  },
+  {
+    "key": "PanelForm.parameter.type.objectArray",
+    "value": "オブジェクト配列"
+  },
+  {
     "key": "PanelForm.parameter.type.file",
     "value": "ファイル"
   },
@@ -2898,6 +2906,50 @@
   {
     "key": "PanelForm.error.valueTooLong",
     "value": "{max} 文字以内で入力してください。"
+  },
+  {
+    "key": "PanelForm.error.parameterType.unsupported",
+    "value": "サポートされていないパラメータタイプです。"
+  },
+  {
+    "key": "PanelForm.error.parameterValue.required",
+    "value": "パラメータ値を入力してください。"
+  },
+  {
+    "key": "PanelForm.error.parameterValue.string",
+    "value": "文字列である必要があります。"
+  },
+  {
+    "key": "PanelForm.error.parameterValue.number",
+    "value": "数値である必要があります。"
+  },
+  {
+    "key": "PanelForm.error.parameterValue.time",
+    "value": "時刻の文字列である必要があります。"
+  },
+  {
+    "key": "PanelForm.error.parameterValue.stringArray",
+    "value": "文字列の配列である必要があります。"
+  },
+  {
+    "key": "PanelForm.error.parameterValue.numberArray",
+    "value": "数値の配列である必要があります。"
+  },
+  {
+    "key": "PanelForm.error.parameterValue.timeArray",
+    "value": "時刻の文字列配列である必要があります。"
+  },
+  {
+    "key": "PanelForm.error.parameterValue.object",
+    "value": "JSON オブジェクトである必要があります。"
+  },
+  {
+    "key": "PanelForm.error.parameterValue.objectArray",
+    "value": "オブジェクトの JSON 配列である必要があります。"
+  },
+  {
+    "key": "PanelForm.error.parameterValue.file",
+    "value": "ファイルオブジェクトである必要があります。"
   },
   {
     "key": "Action.trialMissingSampleData",

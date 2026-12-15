@@ -1720,6 +1720,14 @@
     "value": "時間陣列"
   },
   {
+    "key": "PanelForm.parameter.type.object",
+    "value": "物件"
+  },
+  {
+    "key": "PanelForm.parameter.type.objectArray",
+    "value": "物件陣列"
+  },
+  {
     "key": "PanelForm.parameter.type.file",
     "value": "檔案"
   },
@@ -2898,6 +2906,50 @@
   {
     "key": "PanelForm.error.valueTooLong",
     "value": "最多 {max} 個字元。"
+  },
+  {
+    "key": "PanelForm.error.parameterType.unsupported",
+    "value": "不支援此參數類型。"
+  },
+  {
+    "key": "PanelForm.error.parameterValue.required",
+    "value": "請填寫參數值。"
+  },
+  {
+    "key": "PanelForm.error.parameterValue.string",
+    "value": "必須為字串。"
+  },
+  {
+    "key": "PanelForm.error.parameterValue.number",
+    "value": "必須為數字。"
+  },
+  {
+    "key": "PanelForm.error.parameterValue.time",
+    "value": "必須為時間字串。"
+  },
+  {
+    "key": "PanelForm.error.parameterValue.stringArray",
+    "value": "必須為字串陣列。"
+  },
+  {
+    "key": "PanelForm.error.parameterValue.numberArray",
+    "value": "必須為數字陣列。"
+  },
+  {
+    "key": "PanelForm.error.parameterValue.timeArray",
+    "value": "必須為時間字串陣列。"
+  },
+  {
+    "key": "PanelForm.error.parameterValue.object",
+    "value": "必須為 JSON 物件。"
+  },
+  {
+    "key": "PanelForm.error.parameterValue.objectArray",
+    "value": "必須為物件 JSON 陣列。"
+  },
+  {
+    "key": "PanelForm.error.parameterValue.file",
+    "value": "必須為檔案物件。"
   },
   {
     "key": "Action.trialMissingSampleData",
