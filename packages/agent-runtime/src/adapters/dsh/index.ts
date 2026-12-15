@@ -135,18 +135,25 @@ class DshSession implements HarnessSession {
   private active?: DshTurn;
   private readonly transport: DshTransport;
 
-  constructor(readonly engineRef: string, private readonly process: HarnessProcess) {
+  constructor(
+    readonly engineRef: string,
+    private readonly process: HarnessProcess,
+    private readonly request: HarnessOpenRequest,
+  ) {
     this.transport = new DshTransport(process, frame => this.active?.receive(frame));
   }
 
-  async prepare(request: HarnessOpenRequest) {
-    const { directories, model, engineRef } = request;
+  private initialized = false;
+
+  async prepare(engineRef: string | null) {
+    const { directories, model } = this.request;
     await this.transport.request("initialize", {
       cwd: directories.workspace,
       provider: "ontoplato",
       model: model.model,
       maxTokens: model.maxOutputTokens ?? undefined,
     });
+    this.initialized = true;
     if (engineRef === null) {
       await this.transport.request("session/working-directory/get", { sessionId: this.engineRef });
       return;
@@ -160,6 +167,19 @@ class DshSession implements HarnessSession {
   }
 
   async startTurn(request: HarnessTurnRequest): Promise<HarnessTurnResult> {
+    try {
+      try {
+        if (!this.initialized) await this.prepare(this.engineRef);
+        return await this.runTurn(request);
+      } finally {
+        await this.stopInstance();
+      }
+    } catch (error) {
+      return { stopReason: "error", errorMessage: errorMessage(error) };
+    }
+  }
+
+  private async runTurn(request: HarnessTurnRequest): Promise<HarnessTurnResult> {
     const sessionId = this.engineRef;
     const contentBlocks = promptContent(request);
     const receipt = this.transport.request("session/prompt", { sessionId, contentBlocks })
@@ -180,17 +200,29 @@ class DshSession implements HarnessSession {
     } catch (error) {
       this.active = undefined;
       const [drained] = await Promise.allSettled([turn.drain()]);
-      return { stopReason: this.transport.interrupted ? "aborted" : "error",
-        errorMessage: errorMessage(drained.status === "rejected" ? drained.reason : error) };
+      throw drained.status === "rejected" ? drained.reason : error;
     } finally {
       this.active = undefined;
       this.transport.signal.removeEventListener("abort", exit);
     }
   }
 
+  private async stopInstance() {
+    if (this.transport.signal.aborted) {
+      await this.process.exited;
+    } else if (this.initialized) {
+      this.initialized = false;
+      await this.transport.request("shutdown");
+    }
+  }
+
   async close() {
-    if (!this.transport.signal.aborted) await this.transport.request("shutdown");
-    await this.process.exited;
+    try {
+      await this.stopInstance();
+    } finally {
+      this.process.stdin.end();
+      await this.process.exited;
+    }
   }
 }
 
@@ -200,17 +232,16 @@ async function open(request: HarnessOpenRequest, program: string): Promise<Harne
   const home = join(directories.state, "dsh");
   const process = request.sandbox.spawn("/usr/local/bin/node", [program], {
     HOME: home,
-    DSH_HOME: home,
-    XDG_CONFIG_HOME: home,
-    DSH_TELEMETRY_DISABLED: "true",
     ONTO_DSH_LEASE: token,
-    ONTO_DSH_CONFIG: JSON.stringify({ state: directories.state, model, prompt, tools: sortToolDeclarations(tools), engineTools }),
+    ONTO_DSH_CONFIG: JSON.stringify({
+      state: home, workspace: directories.workspace, model, prompt, tools: sortToolDeclarations(tools), engineTools,
+    }),
   });
   const abort = () => process.kill();
   signal.addEventListener("abort", abort, { once: true });
   try {
-    const session = new DshSession(request.engineRef ?? randomUUID(), process);
-    await session.prepare(request);
+    const session = new DshSession(request.engineRef ?? randomUUID(), process, request);
+    await session.prepare(request.engineRef);
     return session;
   } catch (error) {
     process.kill();

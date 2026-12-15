@@ -3,11 +3,12 @@ import { Duplex, PassThrough, Writable } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { codeLimitsSchema } from "@ontomato/contracts/agent-runtime-code";
 import type { HarnessFact, HarnessOpenRequest, HarnessToolCallResult, HarnessTurnHost } from "../../contract";
+import { reportEvent } from "../events";
 import { createDshPlugin } from "../index";
 import { deferred } from "../transport";
 
 type Line = {
-  direction: "request" | "sdk" | "bridge" | "toolReply" | "exit";
+  direction: "request" | "sdk" | "bridge" | "toolReply" | "kill" | "exit";
   frame: Record<string, unknown>;
 };
 
@@ -30,13 +31,16 @@ function playback(name: string, engineRef: string | null = null) {
   let sessionId: string;
   let index = 0;
   let killed = false;
+  let stdinEnded = false;
 
   function pump() {
     while (index < records.length) {
       const { direction, frame } = records[index]!;
       if (direction === "request" || direction === "toolReply") break;
-      if (frame.type === "cancel" && !killed) break;
+      if (direction === "kill" && !killed) break;
+      if (direction === "exit" && !killed && !stdinEnded) break;
       index++;
+      if (direction === "kill") continue;
       if (direction === "exit") {
         output.end();
         bridge.end();
@@ -62,6 +66,11 @@ function playback(name: string, engineRef: string | null = null) {
             ? { ...record.frame, params: { ...record.frame.params as object, sessionId } }
             : record.frame);
         } else expect(actual).toEqual(record.frame);
+        callback();
+        queueMicrotask(pump);
+      },
+      final(callback) {
+        if (direction === "request") stdinEnded = true;
         callback();
         queueMicrotask(pump);
       },
@@ -157,7 +166,7 @@ describe("recorded DSH SDK and Cordis lines", () => {
     expect(tape.remaining()).toBe(0);
   });
 
-  it("forwards native tool cancellation without reporting a result", async () => {
+  it("reports unexpected process death during a platform tool without reporting a result", async () => {
     const tape = playback("cancel-platform-tool");
     const handle = await tape.open();
     const entered = deferred<AbortSignal>();
@@ -171,7 +180,7 @@ describe("recorded DSH SDK and Cordis lines", () => {
     const signal = await entered.promise;
     expect(handle.interrupt).toBeUndefined();
     tape.kill();
-    expect((await done).stopReason).toBe("aborted");
+    expect(await done).toEqual({ stopReason: "error", errorMessage: "DSH exited (signal)" });
     expect(signal.aborted).toBe(true);
     expect(output.facts.some(fact => fact.type === "tool_end")).toBe(false);
     await handle.close();
@@ -193,5 +202,46 @@ describe("recorded DSH SDK and Cordis lines", () => {
     expect(output.facts.some(fact => fact.type === "tool_start")).toBe(false);
     await resumed.close();
     expect(next.methods).toEqual(["initialize", "session/resume", "session/prompt", "session/wait", "shutdown"]);
+  });
+
+  it("settles an upstream rejection with no reported usage", async () => {
+    const tape = playback("upstream-error");
+    const handle = await tape.open();
+    const output = host();
+    const result = await handle.startTurn({ ...turn(), host: output.port });
+    expect(result).toMatchObject({ stopReason: "error", errorMessage: expect.stringContaining("The fixture upstream refused this request") });
+    expect(output.facts).toContainEqual({ type: "model_call_end", meta: { stopReason: "error" } });
+    expect(output.facts.some(fact => fact.type === "usage")).toBe(false);
+    await handle.close();
+  });
+
+  it("forwards native stream usage on an assistant attempt that fails", async () => {
+    const output = host();
+    await reportEvent({
+      type: "assistant/attempt", seq: 1, data: {
+        stream: [
+          { type: "chunk", chunk: { type: "usage", usage: { inputTokens: 12, outputTokens: 3, totalTokens: 15 } } },
+          { type: "chunk", chunk: { type: "finish", reason: { kind: "error" } } },
+        ],
+      },
+    }, output.port.emit, new Map(), new Set(), "fixture-attempt");
+    expect(output.facts).toMatchObject([
+      { type: "model_call_end", meta: { stopReason: "error" } },
+      { type: "usage", usage: { last: { input: 12, output: 3, totalTokens: 15 } } },
+    ]);
+  });
+
+  it("replaces a compaction start with a diagnostic on native failure", async () => {
+    const output = host();
+    const compactionId = "fixture-compaction";
+    const results = new Map();
+    const started = new Set<string>();
+    await reportEvent({ type: "compaction/start", seq: 1, data: { compactionId } }, output.port.emit, results, started, "");
+    await reportEvent({ type: "compaction/end", seq: 2, data: { compactionId, error: "Summary failed" } }, output.port.emit, results, started, "");
+    expect(output.facts).toMatchObject([
+      { type: "detail", detail: { key: `dsh-compaction:${compactionId}`, category: "compaction", status: "started" } },
+      { type: "detail", detail: { key: `dsh-compaction:${compactionId}`, category: "diagnostic", level: "error",
+        text: "DSH context compaction failed: Summary failed" } },
+    ]);
   });
 });

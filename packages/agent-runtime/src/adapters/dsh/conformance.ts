@@ -9,7 +9,7 @@ export default {
   create: () => createDshPlugin(process.env.ONTO_TEST_DSH ?? launcher),
   launch: (_command, args) => [process.execPath, ...args],
   protocol: "chat",
-  nativeInstructions: /You are an AI agent powered by DeepSeek Harness/,
+  nativeInstructions: /You are a helpful software engineer assistant/,
   nativeCommand: command => ({ name: "bash", args: { command, description: "Run the fixture command" } }),
   limitations: {
     steering: "The DSH SDK only exposes ordinary session/prompt input (CAPABILITIES.md).",

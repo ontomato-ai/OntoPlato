@@ -1,46 +1,79 @@
-import { writeFile } from "node:fs/promises";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { runCli } from "@deepseek-ai/dsh/lib/bin.js";
+import { once } from "node:events";
+import { Context } from "@deepseek-ai/cordis";
+import { HarnessSdkJsonRpcServer } from "@deepseek-ai/dsh-sdk-jsonrpc-server";
+import { JsonRpcLineTransport } from "@deepseek-ai/dsh-sdk-protocol";
+import { registerGateway } from "./gateway.mjs";
+import { openBridge } from "./bridge.mjs";
+import { profile } from "./profile.mjs";
 
-const { state, model, prompt, tools, engineTools } = JSON.parse(process.env.ONTO_DSH_CONFIG);
+// Cordis publishes FiberState.ACTIVE as an inlined const enum.
+const activeFiber = 2;
+
+const config = JSON.parse(process.env.ONTO_DSH_CONFIG);
+const lease = process.env.ONTO_DSH_LEASE;
 delete process.env.ONTO_DSH_CONFIG;
+delete process.env.ONTO_DSH_LEASE;
 
-// sdk-minimal is the standalone SDK composition. Keep its prompt assembly and
-// session store, and install only the gateway route and permitted tool rows.
-const patch = [
-  ...["deepseek-llm-api-extensions", "session-log-deepseek", "plugin-package-inventory-deepseek", "deepseek-auth", "llm-deepseek", "mcp-resources",
-    "pty", "terminal-bash", "terminal-pwsh", "persistent-bash", "persistent-pwsh",
-    "jobs", "llm-retry"].map(id => ({ id, disabled: true })),
-  { id: "system-prompt", config: { personaSuffix: prompt.system } },
-  { id: "tool-fs", disabled: !engineTools, config: { read: true, readImage: false, write: true, edit: true, applyPatch: false } },
-  { insert: [
-    { id: "credentials", name: "@deepseek-ai/dsh-credentials-local" },
-    { id: "platform-approval", name: "@deepseek-ai/dsh-user-approval", config: { policy: "never" } },
-    { id: "platform-model", name: "@deepseek-ai/dsh-llm-pi-ai", config: {
-      providers: {
-        ontoplato: {
-          api: "openai-completions",
-          baseURL: model.baseUrl,
-          apiKeyEnv: "ONTO_DSH_LEASE",
-          models: [{
-            id: model.model,
-            contextWindow: model.contextWindow,
-            maxTokens: model.maxOutputTokens ?? undefined,
-            input: ["text", "image"],
-          }],
-        },
-      },
-    } },
-    ...(engineTools ? [
-      { id: "shell-env", name: "@deepseek-ai/dsh-shell-env" },
-      { id: "bash-sandbox", name: "@deepseek-ai/dsh-bash-sandbox" },
-      { id: "tool-bash", name: "@deepseek-ai/dsh-tool-bash", config: { enableRunInBackground: false } },
-    ] : []),
-    { id: "ontoplato-bridge", name: fileURLToPath(new URL("./bridge.mjs", import.meta.url)), config: { tools } },
-  ] },
-];
-const path = join(state, "ontoplato.dsh.yml");
-await writeFile(path, JSON.stringify(patch));
-process.argv = [process.execPath, process.argv[1], "--profile", "sdk-minimal", "--patch", path];
-await runCli();
+const plugins = profile(config);
+if (process.argv[2] === "--dump-config") {
+  process.stdout.write(JSON.stringify(plugins.map(([name, config]) => ({ name, config })), null, 2) + "\n");
+} else {
+  await serve();
+}
+
+async function serve() {
+  const bridge = openBridge();
+  const transport = new JsonRpcLineTransport(process.stdin, process.stdout);
+  const modules = await Promise.all(plugins.map(async ([name, config]) => {
+    const plugin = await import(name);
+    return [name, plugin.default ?? plugin, config ?? {}];
+  }));
+
+  let instance;
+  async function start() {
+    const ctx = new Context();
+    try {
+      for (const [name, plugin, config] of modules) {
+        const fiber = await ctx.plugin(plugin, config);
+        if (fiber.state !== activeFiber) throw new Error(`DSH plugin did not activate: ${name}`);
+      }
+      registerGateway(ctx, config.model, lease);
+      bridge.attach(ctx, config.tools);
+      return { ctx, sdk: new HarnessSdkJsonRpcServer(ctx, transport) };
+    } catch (error) {
+      await ctx.fiber.dispose();
+      throw error;
+    }
+  }
+
+  async function shutdown() {
+    const { ctx, sdk } = instance;
+    try {
+      await sdk.shutdown();
+    } finally {
+      await ctx.fiber.dispose();
+      instance = undefined;
+    }
+    return {};
+  }
+
+  transport.onRequest(async (method, params) => {
+    if (method === "initialize") instance = await start();
+    if (method === "shutdown") return shutdown();
+    return instance.sdk.handleRequest(method, params);
+  });
+  const terminate = () => {
+    process.exitCode = 143;
+    process.stdin.destroy();
+  };
+  process.once("SIGTERM", terminate);
+  transport.start();
+  try {
+    await once(process.stdin, "close");
+  } finally {
+    process.removeListener("SIGTERM", terminate);
+    if (instance) await shutdown();
+    transport.close();
+    bridge.close();
+  }
+}

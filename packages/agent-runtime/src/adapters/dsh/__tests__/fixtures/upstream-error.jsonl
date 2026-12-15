@@ -1,0 +1,18 @@
+{"direction":"request","frame":{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"cwd":"/workspace","provider":"ontoplato","model":"conformance-lease","maxTokens":4096}}}
+{"direction":"sdk","frame":{"jsonrpc":"2.0","id":1,"result":{"serverInfo":{"name":"deepseek-harness-sdk-runtime","version":"0.0.1"}}}}
+{"direction":"request","frame":{"jsonrpc":"2.0","id":2,"method":"session/working-directory/get","params":{"sessionId":"c127e682-52d3-42e4-b230-6f93bf0f3b52"}}}
+{"direction":"sdk","frame":{"jsonrpc":"2.0","id":2,"result":{"cwd":"/workspace"}}}
+{"direction":"request","frame":{"jsonrpc":"2.0","id":3,"method":"session/prompt","params":{"sessionId":"c127e682-52d3-42e4-b230-6f93bf0f3b52","contentBlocks":[{"type":"text","text":"Start the fixture turn"}]}}}
+{"direction":"sdk","frame":{"jsonrpc":"2.0","id":3,"result":{"messageId":"6e37f215-8f21-41e5-969c-0ebb39da9d2e"}}}
+{"direction":"request","frame":{"jsonrpc":"2.0","id":4,"method":"session/wait","params":{"sessionId":"c127e682-52d3-42e4-b230-6f93bf0f3b52"}}}
+{"direction":"bridge","frame":{"type":"event","sessionId":"c127e682-52d3-42e4-b230-6f93bf0f3b52","event":{"type":"step/start","seq":3,"time":1797339753016,"data":{"turn":1,"step":1}}}}
+{"direction":"bridge","frame":{"type":"event","sessionId":"c127e682-52d3-42e4-b230-6f93bf0f3b52","event":{"type":"user/message","seq":5,"time":1797339753018,"data":{"content":[{"type":"text","text":"Start the fixture turn"}],"source":{"kind":"user","clientTimeZone":"Asia/Shanghai"},"role":"user","id":"6e37f215-8f21-41e5-969c-0ebb39da9d2e"},"surfaceOp":"append"}}}
+{"direction":"bridge","frame":{"type":"stream","sessionId":"c127e682-52d3-42e4-b230-6f93bf0f3b52","frame":{"type":"start","attemptId":"c127e682-52d3-42e4-b230-6f93bf0f3b52:1","revision":1,"turn":1,"step":1}}}
+{"direction":"bridge","frame":{"type":"stream","sessionId":"c127e682-52d3-42e4-b230-6f93bf0f3b52","frame":{"type":"chunk","attemptId":"c127e682-52d3-42e4-b230-6f93bf0f3b52:1","revision":2,"index":0,"time":1797339753058,"chunk":{"type":"finish","reason":{"kind":"error","failure":{"message":"litellm.BadRequestError: OpenAIException - The fixture upstream refused this request","code":"INVALID_REQUEST","status":400}}}}}}
+{"direction":"bridge","frame":{"type":"event","sessionId":"c127e682-52d3-42e4-b230-6f93bf0f3b52","event":{"type":"assistant/attempt","seq":10,"time":1797339753058,"data":{"turn":1,"step":1,"stream":[{"type":"chunk","time":1797339753058,"chunk":{"type":"finish","reason":{"kind":"error","failure":{"message":"litellm.BadRequestError: OpenAIException - The fixture upstream refused this request","code":"INVALID_REQUEST","status":400}}}}]}}}}
+{"direction":"bridge","frame":{"type":"stream","sessionId":"c127e682-52d3-42e4-b230-6f93bf0f3b52","frame":{"type":"end","attemptId":"c127e682-52d3-42e4-b230-6f93bf0f3b52:1","revision":3,"index":1,"outcome":{"kind":"committed","eventType":"assistant/attempt","seq":10}}}}
+{"direction":"bridge","frame":{"type":"event","sessionId":"c127e682-52d3-42e4-b230-6f93bf0f3b52","event":{"type":"turn/end","seq":12,"time":1797339753059,"data":{"turn":1,"reason":{"kind":"error","error":{"message":"litellm.BadRequestError: OpenAIException - The fixture upstream refused this request","code":"INVALID_REQUEST","status":400}}}}}}
+{"direction":"sdk","frame":{"jsonrpc":"2.0","id":4,"result":{}}}
+{"direction":"request","frame":{"jsonrpc":"2.0","id":5,"method":"shutdown"}}
+{"direction":"sdk","frame":{"jsonrpc":"2.0","id":5,"result":{}}}
+{"direction":"exit","frame":{"code":0,"signal":null}}

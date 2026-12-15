@@ -48,7 +48,6 @@ export class DshTransport {
   readonly signal = this.exit.signal;
   private readonly pending = new Map<number, ReturnType<typeof deferred<unknown>>>();
   private sequence = 0;
-  interrupted = false;
 
   constructor(private readonly process: HarnessProcess, receive: (frame: DshFrame) => void) {
     let stderr = "";
@@ -66,7 +65,6 @@ export class DshTransport {
     process.stdin.on("error", error => this.fail(error));
     process.channel.on("error", error => this.fail(error));
     void process.exited.then(code => {
-      this.interrupted = !this.signal.aborted && code === null;
       this.end(new Error(`DSH exited (${code ?? "signal"})${stderr.trim() ? `: ${stderr.trim()}` : ""}`));
     }, error => this.end(error));
   }

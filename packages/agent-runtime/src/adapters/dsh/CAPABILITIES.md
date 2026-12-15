@@ -1,37 +1,47 @@
 # DeepSeek Harness adapter capabilities
 
-The DSH release and distribution notice are pinned in [assembly.json](assembly.json).
-The adapter uses the official `sdk-minimal` profile, its JSON-RPC stdio protocol,
-and a Cordis plugin carried in the adapter payload. The sandbox owns the process tree.
+The release and its distribution notice are pinned in [assembly.json](assembly.json).
+The persistent bridge embeds the official JSON-RPC SDK server, with the needed
+Cordis plugins mounted from an in-memory profile. The sandbox owns the process tree.
 
 | Capability | Status | Native behavior and evidence |
 | --- | --- | --- |
-| Start and reopen | Supported | SDK `initialize` selects the leased route and workspace. `session/working-directory/get` creates a new native session without running a prompt. `session/resume` restores one persisted session and reapplies the initialized route. The adapter maps the JSONL store's specific missing-session error to `NativeSessionMissing`. |
-| Model-call boundaries | Supported | The native loop emits `step/start` before its model output and the associated tool batch. `assistant/message` settles the call's message before any tools execute. |
-| Text and reasoning | Supported | Cordis `agent/assistant-stream` supplies real deltas keyed by attempt ID and block index. The ordered `assistant/message` event supplies complete blocks. The adapter reads the native finish record for length truncation. |
-| Input and acknowledgement | Supported | SDK `session/prompt` carries text, encoded raster images, and the platform's attachment descriptions and notifications. Its receipt supplies a message ID. The adapter reports consumption only when that ID is committed in native `user/message` context. The SDK's supported raster types are PNG, JPEG, WebP and GIF. |
-| Platform tools | Supported | Cordis `ctx.tools.register` registers each platform declaration with its original name and schema. The `tools/execute` hook calls the runtime on FD 3 and receives the result. The profile uses the current declarations on each launch, including resume. Platform results and native cancellation stay correlated to the original call ID. |
-| Tool progress | Limited | Platform partial results appear in runtime events while a tool runs. The native `ToolExecutionResult` interface settles once and has no pending-progress input, so the model receives the completed result. |
-| Steering | Unsupported | SDK `session/prompt` queues ordinary input and offers no steer operation or per-input acceptance boundary. The runtime sends the input on the next turn. |
-| Interruption | Unsupported | The SDK request map has no session abort operation. The runtime stops the sandbox process tree. A tool without a platform result stays unresolved in runtime events. The real-engine test reopens the same native reference after cancellation. |
-| Import history | Unsupported | The SDK restores its own JSONL sessions with `session/resume` and has no import operation for external messages. The runtime supplies the recorded context as a text handoff. |
-| Close and resume | Supported | SDK `shutdown` disposes the profile and flushes the native session. The real-gateway test reopens its ID, verifies the old result in the next model request, and checks that the tool did not execute again. Compatibility with a future DSH release is verified when that release is pinned. |
-| Usage and details | Supported | `assistant/message.usage` reports the last native model call's tokens. DSH exposes no cumulative counters in that event. `compaction/start` and `compaction/end` show the engine's own context compaction. |
-| System prompt and skills | Supported | The `system-prompt` plugin retains native instructions and tool guidance. `personaSuffix` adds the platform prompt, including the selected skill catalog. The isolated SDK profile mounts no native skill discovery. Skill paths and reads follow the runtime's mounts. |
-| Built-in feature surface | Supported | The standalone profile excludes the base subagent, web search, planner, question, skill and plugin management surfaces. The adapter removes the persistent terminals, jobs and DeepSeek account routes. The approval policy is `never`. The native Bash tool uses foreground mode. |
-| Native tool display | Supported | When enabled, the profile exposes only `bash`, `read`, `write` and `edit` in addition to platform tools. The adapter classifies the Bash command, and the `file_path` of writes and edits. Read and platform tool names stay visible. |
-| Model gateway | Supported | The `dsh-llm-pi-ai` plugin mounts a single OpenAI Chat Completions route using the leased address, model, context window and output cap. SDK initialization selects that route for every turn, and the compactor uses the same session route. Native model retries are disabled. |
+| Start and reopen | Supported | SDK `initialize` selects the leased route and workspace. `session/working-directory/get` creates a session without a prompt. `session/resume` restores its persisted reference. An absent native log raises `NativeSessionMissing`. |
+| Startup configuration | Supported | Each context mounts the complete adapter-owned profile directly. The writable state holds native sessions and attachments. The cold-resume test plants extra home and profile patches and verifies that the injected plugin does not activate. |
+| Model-call boundaries | Supported | The native loop emits `step/start` before model output and the associated tool batch. `assistant/message` settles successful output before dispatch. `assistant/attempt` settles a failed call. |
+| Text and reasoning | Supported | Cordis `agent/assistant-stream` supplies real deltas keyed by attempt ID and block index. `assistant/message` supplies the complete blocks and its finish record distinguishes length truncation. |
+| Input and acknowledgement | Supported | SDK `session/prompt` accepts text, attachment descriptions, notifications and PNG, JPEG, WebP or GIF blocks. Consumption is tied to the receipt ID in committed `user/message` context. The gateway integration test verifies an inline PNG reaches the upstream request. |
+| Platform tools | Supported | Cordis `ctx.tools.register` keeps the platform names and schemas. The `tools/execute` hook dispatches on FD 3 and receives the final result. A platform result and its cancellation stay correlated to the original call ID. |
+| Tool progress | Limited | Platform partial results reach runtime events during execution. DSH's native `ToolExecutionResult` has one terminal value, so the model receives the final result. |
+| Steering | Unsupported | SDK `session/prompt` only provides ordinary queued input. The runtime sends intervening input on the next turn. |
+| Interruption | Unsupported | The native SDK has no interrupt request. The runtime cancels via the sandbox. An unexpected process exit is an engine error. The SIGKILL replay leaves the pending tool unresolved. The Linux integration fixture kills PID 1 in a private namespace and resumes the native reference without tool replay. |
+| Import history | Unsupported | The SDK resumes its own JSONL sessions. The runtime supplies external history as a text handoff. |
+| Close and resume | Supported | Each turn awaits SDK shutdown and Cordis disposal. The next turn creates a fresh context and opens the same native reference. Reopening a closed bridge uses the same SDK resume path. |
+| Foreground process cleanup | Limited | Native Bash settles when its direct command and output settle. The adapter awaits subprocess-service disposal at the end of each turn, which terminates and waits for the ranges DSH owns. The integration test leaves a sleeping child from a foreground tool and verifies it exited before the next turn, with no tool replay. Linux DSH falls back to a process-group owner when its user-systemd scope is unavailable. Descendants that leave that group are outside its cleanup scope until the sandbox exits. |
+| Usage and details | Supported | Successful messages carry the last call's usage. Failed attempts preserve usage present in their recorded stream. Compaction start and successful end share the native compaction ID. A failed end publishes an error diagnostic under that ID. |
+| System prompt and skills | Supported | The pinned SDK's persona prefix and identity and runtime-context settings are retained. `personaSuffix` adds the platform prompt and its selected skill catalog. The launcher mounts no native skill or user plugin discovery. |
+| Built-in feature surface | Supported | The profile mounts no subagents, web search, planner, question, jobs, persistent terminal, native skills or plugin marketplace. Approval is `never`. Native file tools and foreground Bash are mounted only when the runtime enables them. |
+| Native tool display | Supported | Bash reports the command line. Write and edit report `file_path`. Read and platform tools retain their names. |
+| Model gateway | Supported | The native Messages adapter uses the lease address and Bearer token for the selected model, context window and output cap. The gateway accepts inline images. This profile supplies no Files API transport, model discovery, or native retry plugin. |
+| Image assembly | Supported | The SDK and mounted plugins replace the CLI metapackage. Assembly collects real license and notice files from the production closure. The binary libvips package's upstream license and published library notice are included. |
 
-## Recorded protocol
+## Per-turn cost
 
-The replay fixtures came from the actual fixed DSH npm release on Node.js
-24.24.0 using the common LiteLLM conformance suite and the scripted upstream.
-They retain the relevant SDK replies and bridge events in wire order. Redundant
-SDK notifications and unrelated context events were omitted, and workspace paths
-were normalized to `/workspace`. The fixture includes native shutdown, subsequent
-resume and native cancellation during a pending platform call.
+On macOS arm64 with Node.js 24.24.0, seven warm turns in the same bridge
+took a median **8.2 ms** to initialize and resume the native reference
+(range 7.9–11.3 ms). The timing is from the `initialize` request to the
+`session/resume` reply. It excludes model execution and disposal.
 
-The native protocol uses stdin and stdout. The controlled plugin relays native
-session events and assistant stream notifications over FD 3 in the same order as
-tool dispatch. Runtime platform results return over FD 3. Native session logs
-remain under the runtime's state directory.
+## Evidence
+
+The replay fixtures came from the fixed SDK on the real LiteLLM gateway
+with scripted upstream replies. They retain the relevant SDK replies and
+bridge events. Unrelated context and duplicate notifications were omitted.
+Workspace paths were normalized to `/workspace`. The killed-turn fixture
+ends with signal exit. A separate case verifies a failed attempt with usage.
+
+For the prompt composition, the upstream CLI `--profile sdk-minimal --dump-config`
+shows the software engineer persona prefix and disabled identity and runtime-context
+flags. The adapter's `launch.mjs --dump-config` shows the same values and the
+platform suffix together. The common conformance suite matches the original
+persona prefix on the request that reaches the model.

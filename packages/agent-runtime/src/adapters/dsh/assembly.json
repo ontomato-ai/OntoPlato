@@ -2,10 +2,12 @@
   "id": "dsh",
   "version": "0.3.0-rc.2",
   "targetDir": "ontomato-dsh",
-  "npmPackage": "@deepseek-ai/dsh",
+  "npmPackage": "@deepseek-ai/dsh-sdk-jsonrpc-server",
   "payloadFiles": [
     "launch.mjs",
-    "bridge.mjs"
+    "bridge.mjs",
+    "profile.mjs",
+    "gateway.mjs"
   ],
   "stageScript": "stage.mjs",
   "licenses": {

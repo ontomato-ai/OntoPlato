@@ -18,6 +18,30 @@ const usage = z.object({
   totalTokens: z.number().optional(),
 });
 
+const modelStream = z.array(z.object({ chunk: z.object({
+  type: z.string(),
+  reason: z.object({ kind: z.string() }).optional(),
+  usage: usage.optional(),
+}).optional() }));
+
+async function reportUsage(tokens: z.infer<typeof usage> | undefined, emit: (fact: HarnessFact) => Promise<void>) {
+  if (!tokens) return;
+  const cacheRead = tokens.cacheReadTokens ?? 0;
+  const cacheWrite = tokens.cacheWriteTokens ?? 0;
+  await emit({ type: "usage", usage: { turn: null, total: null, last: {
+    input: tokens.inputTokens,
+    output: tokens.outputTokens,
+    cacheRead,
+    cacheWrite,
+    reasoning: tokens.reasoningTokens,
+    totalTokens: tokens.totalTokens ?? tokens.inputTokens + tokens.outputTokens + cacheRead + cacheWrite,
+  } } });
+}
+
+function lastUsage(stream: z.infer<typeof modelStream>) {
+  return stream.slice().reverse().find(({ chunk }) => chunk?.type === "usage")?.chunk?.usage;
+}
+
 const turnEnd = z.object({ reason: z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("completed") }),
   z.object({ kind: z.literal("max-tokens") }),
@@ -60,9 +84,7 @@ export async function reportEvent(
       const { message, usage: tokens, stream } = z.object({
         message: z.object({ content: z.array(assistantBlock) }),
         usage: usage.optional(),
-        stream: z.array(z.object({ chunk: z.object({
-          type: z.string(), reason: z.object({ kind: z.string() }).optional(),
-        }).optional() })),
+        stream: modelStream,
       }).parse(event.data);
       for (const [index, block] of message.content.entries()) {
         const item = `${attemptId}:${index}`;
@@ -79,25 +101,28 @@ export async function reportEvent(
       }
       const length = stream.some(({ chunk }) => chunk?.type === "finish" && chunk.reason?.kind === "max-tokens");
       await emit({ type: "model_call_end", meta: length ? { stopReason: "length" } : {} });
-      if (tokens) {
-        const cacheRead = tokens.cacheReadTokens ?? 0;
-        const cacheWrite = tokens.cacheWriteTokens ?? 0;
-        await emit({ type: "usage", usage: { turn: null, total: null, last: {
-          input: tokens.inputTokens,
-          output: tokens.outputTokens,
-          cacheRead,
-          cacheWrite,
-          reasoning: tokens.reasoningTokens,
-          totalTokens: tokens.totalTokens ?? tokens.inputTokens + tokens.outputTokens + cacheRead + cacheWrite,
-        } } });
-      }
+      await reportUsage(tokens ?? lastUsage(stream), emit);
       break;
+    }
+    case "assistant/attempt": {
+      const { stream } = z.object({ stream: modelStream }).parse(event.data);
+      const aborted = stream.some(({ chunk }) => chunk?.type === "finish" && chunk.reason?.kind === "aborted");
+      await emit({ type: "model_call_end", meta: { stopReason: aborted ? "aborted" : "error" } });
+      return reportUsage(lastUsage(stream), emit);
     }
     case "compaction/start":
     case "compaction/end": {
+      const { compactionId, error } = z.object({
+        compactionId: z.string(), error: z.string().optional(),
+      }).parse(event.data);
+      const key = `dsh-compaction:${compactionId}`;
+      if (error !== undefined) return emit({ type: "detail", detail: {
+        scope: "run", category: "diagnostic", level: "error", key,
+        text: `DSH context compaction failed: ${error}`, ref: null, action: null,
+      } });
       const status = event.type === "compaction/start" ? "started" : "completed";
       return emit({ type: "detail", detail: {
-        scope: "run", category: "compaction", status, key: `dsh-compaction:${event.seq}`,
+        scope: "run", category: "compaction", status, key,
         text: `DSH context compaction ${status}`, ref: null,
       } });
     }
