@@ -50,8 +50,10 @@ Core `TaskNode` fields:
 - `executionIdentity`: real service or Agent identity
 - `completionPolicy / joinPolicy / emptyPolicy`: fan-out and join behavior
 - `authorization`: `roleCode / scope`
-- `input / inputBindings / locked / caseScoped / wait`
-- graph-level `startNode` and `transitions[]`, optionally with declarative `guard`
+- `input / inputBindings / locked / caseScoped / wait / timeout`
+- graph-level `startNode` and `transitions[]`; transition outcomes are `completed / approved / rejected / timed_out`, optionally with declarative `guard`
+
+Human tasks can declare `timeout: {"afterSeconds": 300}`. When it expires, WorkItems receive the system outcome `timed_out`, the node follows its declared `timed_out` transition, and remaining unhandled items are cancelled. Timeout does not execute the human node's Action; handle any follow-up in nodes after the timeout transition. A timed node must declare at least one `outcome="timed_out"` transition; a decision submitted before expiry is not overwritten.
 
 For “multiple people must complete the same thing”, read [multi-actor WorkItems](examples/multi-actor.md): `expansion` determines WorkItem generation, `completionPolicy` determines all/any/quorum behavior, and a selector only chooses one executor. Read [Workflow and Agent](examples/workflow-agent.md) for selector, performer, and waiting-input combinations.
 

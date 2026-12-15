@@ -1,9 +1,10 @@
 import { sdkGenericPanelReadResultShapes as sdkResults } from "../panel-operations";
 import {
-  ADD_MODEL_ENTRY, AUDIT_LOG, CHECK_DATA_ADAPTER_SANDBOX_PERMISSION, DATA_ADAPTER_CONFIG,
+  ADD_MODEL_ENTRY, ADD_RAIL_DEFAULT, AUDIT_LOG, CHECK_DATA_ADAPTER_SANDBOX_PERMISSION, DATA_ADAPTER_CONFIG,
   DELETE_MODEL_CONNECTION, DELETE_MODEL_ENTRY, DISCOVER_MODEL_CONNECTION, GENERAL_SETTINGS,
-  MODEL_CONNECTION, MODEL_ENTRY, MODEL_USAGE, PAUSE_VECTOR_REBUILD, REBUILD_VECTORS,
-  SAVE_DATA_ADAPTER_ROUTING, SAVE_GENERAL_SETTINGS, TEST_DATA_ADAPTER_CONNECTION, TEST_MODEL_CONNECTION,
+  MODEL_CONNECTION, MODEL_ENTRY, MODEL_USAGE, MOVE_RAIL_DEFAULT, PAUSE_VECTOR_REBUILD, RAIL_DEFAULT, REBUILD_VECTORS,
+  REMOVE_RAIL_DEFAULT, SANDBOX_EGRESS_POLICY, SANDBOX_EGRESS_RECORD, SAVE_DATA_ADAPTER_ROUTING,
+  SAVE_GENERAL_SETTINGS, SAVE_SANDBOX_EGRESS_POLICY, TEST_DATA_ADAPTER_CONNECTION, TEST_MODEL_CONNECTION,
 } from "../platform-object-identifiers";
 import {
   describeType, metadataList, modelReads, type OwnerObjectDeclaration,
@@ -22,9 +23,58 @@ export const auditAndSettingsTypes: Readonly<Record<string, OwnerObjectDeclarati
       record: { ...modelReads.record, meaning: "The selected audit record, including the parameters captured when the operation was written." },
     },
   },
+  [RAIL_DEFAULT]: {
+    ...describeType("railDefaults"),
+    reads: {
+      list: {
+        source: "type", parameterMode: "fixed", params: { targetGroup: "railDefaultTargetGroup" },
+        requiredParams: ["targetGroup"], result: sdkResults.panelRecordList,
+        meaning: "The domain’s effective rail defaults in display order, including unavailable items. Each row points to the referenced application or agent definition.",
+      },
+    },
+    operations: [ADD_RAIL_DEFAULT, REMOVE_RAIL_DEFAULT, MOVE_RAIL_DEFAULT],
+  },
   [GENERAL_SETTINGS]: {
     ...describeType("generalSettings"), reads: { ...metadataList, record: modelReads.record, form: modelReads.form },
     operations: [SAVE_GENERAL_SETTINGS],
+  },
+  [SANDBOX_EGRESS_POLICY]: {
+    ...describeType("sandboxEgressPolicy"),
+    reads: {
+      record: {
+        ...modelReads.record,
+        outputs: {
+          enabled: { kind: "scalar", type: "boolean" },
+          locked: { kind: "scalar", type: "boolean" },
+          defaultAction: { kind: "scalar", type: "string" },
+          allowPrivateNetworks: { kind: "scalar", type: "boolean" },
+          retentionDays: { kind: "scalar", type: "number" },
+          deploymentRuleCount: { kind: "scalar", type: "number" },
+        },
+      },
+      deploymentRules: { source: "object", parameterMode: "fixed", params: {}, result: sdkResults.panelRecordList },
+      form: modelReads.form,
+    },
+    operations: [SAVE_SANDBOX_EGRESS_POLICY],
+  },
+  [SANDBOX_EGRESS_RECORD]: {
+    ...describeType("sandboxEgressRecord"),
+    reads: {
+      query: {
+        source: "type",
+        parameterMode: "fixed",
+        params: {
+          decision: "egressDecision",
+          sourceKind: "egressSourceKind",
+          method: "egressMethod",
+          keyword: "keyword",
+          page: "page",
+        },
+        result: sdkResults.panelRecordQuery,
+        meaning: "Sandbox outbound network request records in the reader’s domain, filtered by decision, source kind, HTTP method, and host keyword, ordered newest first.",
+      },
+      record: { ...modelReads.record, meaning: "Selected sandbox egress record without request headers, query parameters, or body." },
+    },
   },
 };
 

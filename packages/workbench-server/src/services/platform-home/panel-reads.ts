@@ -54,22 +54,14 @@ export async function readFavoriteStatus(
   if (!objectType || !primaryKey) {
     throw new HttpError(400, "Favorite status requires object or objectType and primaryKey", "INVALID_REQUEST");
   }
-  const [favorited, state] = await Promise.all([
-    isFavoriteTarget(owner, objectType, primaryKey),
-    readAllFavoriteState(owner),
-  ]);
-  const pinnedObj = !objectType.startsWith("platform:")
-    ? state.pinnedObjects.find(item => item.className === objectType && item.primaryKey === primaryKey)
-    : undefined;
-  const title = pinnedObj?.title ?? "";
+  const favorited = await isFavoriteTarget(owner, objectType, primaryKey);
   return {
     className: objectType,
     primaryKey,
-    label: title || primaryKey,
+    label: primaryKey,
     fields: {
       className: objectType,
       primaryKey,
-      title,
       status: "",
     },
     fieldLabels: favoriteFieldLabels(locale),
@@ -77,7 +69,6 @@ export async function readFavoriteStatus(
       favorited,
       className: objectType,
       primaryKey,
-      title,
     },
   };
 }
@@ -217,13 +208,12 @@ function isUnavailableStatus(status: number): boolean {
   return status === 403 || status === 404;
 }
 
-function favoriteObjectTitle(primaryKey: string, savedTitle?: string, recordLabel?: string) {
-  return recordLabel?.trim() || savedTitle?.trim() || primaryKey;
+function favoriteObjectTitle(primaryKey: string, recordLabel?: string) {
+  return recordLabel?.trim() || primaryKey;
 }
 
 export function resolveFavoriteObjectTitle(
   primaryKey: string,
-  savedTitle: string | undefined,
   result: ReturnType<typeof customerRecordFact>,
 ): FavoriteObjectResolution {
   if (!result.ok) {
@@ -234,7 +224,7 @@ export function resolveFavoriteObjectTitle(
       error: normalizeErrorBody(result.error, { source: "java" }),
     };
   }
-  return { kind: "ready", title: favoriteObjectTitle(primaryKey, savedTitle, result.record.label) };
+  return { kind: "ready", title: favoriteObjectTitle(primaryKey, result.record.label) };
 }
 
 function presentFavoriteObjectRows(
@@ -395,8 +385,8 @@ async function planFavoriteList({
     async present(results): Promise<PanelRecord[]> {
       const { payload, visibility } = readyPayload(results[0]!);
       const state = await cache.read("favorite-state", () => readAllFavoriteState(owner)) as Awaited<ReturnType<typeof readAllFavoriteState>>;
-      const objectResolutions = objects.map(({ primaryKey, title }, index) =>
-        resolveFavoriteObjectTitle(primaryKey, title, customerRecordFact(results[index + 1]!)));
+      const objectResolutions = objects.map(({ primaryKey }, index) =>
+        resolveFavoriteObjectTitle(primaryKey, customerRecordFact(results[index + 1]!)));
 
       const { locale } = credentials;
       const language = resolveLocale(locale);

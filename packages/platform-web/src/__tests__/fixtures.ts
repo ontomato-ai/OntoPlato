@@ -76,6 +76,7 @@ export function readApplicationDeclarations(directory: string): BuiltinApplicati
     .map(file => builtinApplicationSchema.parse(JSON.parse(readFileSync(join(directory, file), "utf8"))));
 }
 
+const RAIL_ORDER = ["top", "shortcuts", "builders", "apps", "bottom"];
 export function catalogFixture(additional: BuiltinApplication[] = []) {
   return applicationCatalogSchema.parse([...builtinApplications(), ...additional]
     .map(({ declaration, ...app }) => {
@@ -88,7 +89,7 @@ export function catalogFixture(additional: BuiltinApplication[] = []) {
         ownerService: "data-engine",
         entryPaths: panelUses.map(use => use.path) };
     })
-    .sort((a,b) => ["top","apps","bottom"].indexOf(a.rail) - ["top","apps","bottom"].indexOf(b.rail) || a.sort-b.sort || a.id.localeCompare(b.id)));
+    .sort((a,b) => RAIL_ORDER.indexOf(a.rail) - RAIL_ORDER.indexOf(b.rail) || a.sort-b.sort || a.id.localeCompare(b.id)));
 }
 export function catalogPartitionFixture() { return catalogPartition(catalogFixture(), "en"); }
 

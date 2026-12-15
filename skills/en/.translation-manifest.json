@@ -27,7 +27,7 @@
   "ontoplato-dashboard/SKILL.md": "195818fac366e1b632279e95f042154a4edd0606de9e1a7f824a2dd29c0d15cb",
   "ontoplato-data-retrieval/SKILL.md": "ab8070085db2f876ea95a011860667c3cc88498630599eafc912ea2fffaa08a1",
   "ontoplato-demo/SKILL.md": "0854bcc5e300d1ddce767c27d2574a01f90b7866127bad37c89931b71844b593",
-  "ontoplato-domain-config/SKILL.md": "a1b72fa9846fa1ea23d6f2cc4a5f1b22d80d8bc305b035b2feff924d7c05a649",
+  "ontoplato-domain-config/SKILL.md": "94c55328dd506a08b6da7b36a2a3da544d9ebbc1ef91afc015962956259ba181",
   "ontoplato-domain-config/references/acceptance.md": "5406f3e1faedfbe3e2e371a0bec33b386f5b0f2b2562693c86870f45e323a8fa",
   "ontoplato-knowledge-governance/SKILL.md": "2859286e3deefe3fc578aa239e34049cd074c430a2b9b8536e47a5436891792e",
   "ontoplato-knowledge-governance/references/commands.md": "a2da9394c99d4aa6d84a81265bc62be76cf889f300841d8fa9e21c8542419074",
@@ -92,7 +92,7 @@
   "ontoplato-workflow-admin/references/praxis-multisource.md": "83e431c3bf8a0a9dd92a409c5d861d7ced28c7255992c9e154522db0608199b6",
   "ontoplato-workflow-admin/references/triggers.md": "df3b29e7c007792dd5bfd305c9e13a2d66b64171937af399a27e3a16333a4657",
   "ontoplato-workflow-admin/references/verification.md": "c0809c5d060e7587d0554d46fc158b62ceea00f75ef193ad4cefda3dfcc2c5de",
-  "ontoplato-workflow-admin/references/workflow-definition.md": "5130810039f067a09f56a084ce6f508b65397fa30c7c0c55c5f6156b94b74e4e",
+  "ontoplato-workflow-admin/references/workflow-definition.md": "860f683a7379245875d9fb42f2cb4a4437f3c6a1573f75e8fdb8bd7625117942",
   "ontoplato-workflow-operator/SKILL.md": "58e406e5247f0f4c9af1241bec057136962f2a2701abb5345cee9c80b54ccec2",
   "ontoplato-workflow-operator/references/case.md": "80c34ef5fbb5c3bf8c441e7a09e3d85456c032d62e4a45f217e33355b916865f",
   "ontoplato-workflow-operator/references/operations.md": "c48d9ba2721c810be9c117e2875d9353e8a0df0351a0e5c77054aa166284721b"

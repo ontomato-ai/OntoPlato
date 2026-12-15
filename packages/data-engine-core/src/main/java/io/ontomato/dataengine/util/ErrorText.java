@@ -85,6 +85,20 @@ public final class ErrorText {
    * own file (`calculate.py line 27`) rather than the launcher that runs it.
    */
   public static String pythonError(String stderr, String queryError, java.util.Collection<String> submittedFiles) {
+    return pythonError(stderr, queryError, null, submittedFiles);
+  }
+
+  public static String pythonError(
+      String stderr,
+      String queryError,
+      String egressDenial,
+      java.util.Collection<String> submittedFiles) {
+    if ((stderr == null || stderr.isBlank())
+        && (queryError == null || queryError.isBlank())
+        && egressDenial != null
+        && !egressDenial.isBlank()) {
+      return egressDenial;
+    }
     String type = "Exception";
     String file = null;
     Integer line = null;
@@ -99,8 +113,14 @@ public final class ErrorText {
       var exceptions = PYTHON_EXCEPTION.matcher(stderr);
       while (exceptions.find()) type = PYTHON_BUILTINS.contains(exceptions.group(1)) ? exceptions.group(1) : "Exception";
     }
-    String message = type + (line == null ? "" : " at " + file + " line " + line);
-    return queryError == null || queryError.isBlank() ? message : message + "\nQuery failed: " + queryError;
+    StringBuilder message = new StringBuilder(type + (line == null ? "" : " at " + file + " line " + line));
+    if (queryError != null && !queryError.isBlank()) {
+      message.append("\nQuery failed: ").append(queryError);
+    }
+    if (egressDenial != null && !egressDenial.isBlank()) {
+      message.append("\n").append(egressDenial);
+    }
+    return message.toString();
   }
 
   /** The submitted path a traceback frame points at, shown relative to the query package directory. */

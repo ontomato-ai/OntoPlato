@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ARTIFACT_MARKDOWN_PROMPT } from "@ontomato/contracts/agent-artifact-markdown";
 import { platformSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { panelFormDescriptionSchema, panelRecordListSchema } from "@ontomato/contracts/panel-projection";
@@ -38,7 +37,7 @@ vi.mock("../../platform-home/service", async original => ({
 
 const { createAgentDefinitionDirectory } = await import("../agent-definition-directory");
 const { APP_BUILDER_KIND, appBuilderSkills } = await import("../../app-builder/definition");
-const { OPS_DIAGNOSIS } = await import("../../ops-diagnosis/definition");
+const { OPS_DIAGNOSIS, opsDiagnosisBasePrompt } = await import("../../ops-diagnosis/definition");
 const { RETRIEVAL_BUILT_IN_SKILLS } = await import("../../assistant/preset-definitions");
 const { defaultSystemPrompt } = await import("../../assistant/prompts");
 const { registeredDataReads } = await import("../registered-data-reads");
@@ -450,7 +449,7 @@ it.each(systemIds)("opens all ordinary fields for editing on %s while locking on
   });
 
   if (id === builderId) expect(form.values.systemPrompt).toEqual(defaultSystemPrompt(APP_BUILDER_KIND, "en"));
-  else if (id === diagnosisId) expect(form.values.systemPrompt).toEqual(expect.stringContaining(ARTIFACT_MARKDOWN_PROMPT));
+  else if (id === diagnosisId) expect(form.values.systemPrompt).toEqual(opsDiagnosisBasePrompt());
   else expect(form.values.systemPrompt).toBe(retrieverSystemPrompt);
 
   expect(form.values.skills).toEqual(id === builderId

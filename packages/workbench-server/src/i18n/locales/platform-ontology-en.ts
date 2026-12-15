@@ -13,6 +13,8 @@ export const platformOntologyEn = {
   "platformOntology.types.publishedMcpService": "Published MCP service",
   "platformOntology.types.auditLog": "Audit log",
   "platformOntology.types.generalSettings": "General settings",
+  "platformOntology.types.sandboxEgressPolicy": "Sandbox egress policy",
+  "platformOntology.types.sandboxEgressRecord": "Sandbox egress record",
   "platformOntology.types.dataAdapterConfig": "Data adapter configuration",
   "platformOntology.types.scheduledTask": "Task trigger",
   "platformOntology.types.externalMcpService": "External MCP service",

@@ -16,6 +16,7 @@ import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
 import { HttpError } from "../../utils/errors";
 import {
   codeRefusal,
+  describeSchemaFields,
   doneMessage,
   inspectImpact,
   runWithHttpRefusal,
@@ -294,6 +295,11 @@ export const agentSessionOperations: readonly PanelServerOperation[] = [
     labelKey: "panels.agentSession.rename",
     targetLabel: renameSessionLabel,
     done: doneMessage("panels.agentSession.renamed"),
+    describeLocalInputSchema: (locale?: string) => describeSchemaFields(
+      renameInputSchema,
+      { title: { titleKey: "panels.agentSession.title" } },
+      locale,
+    ),
     inputSchema: renameInputSchema,
     resultSchema: renameResultSchema,
     execute(host: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>) {

@@ -22,9 +22,16 @@ import { litellmEntry, type LitellmEntry, type ModelLease, type ResolvedChatMode
 import { canonical, type RuntimeStore, type Scope } from "./store";
 import { sessionSandboxDirectory, type OpenSessionSandbox } from "./sandbox";
 import { businessCallbackEnvironment } from "./business-callback";
+import { egressEnvironment } from "./egress";
 import { openSkillCallback } from "./skill-callback";
 import { removeWorkerFiles } from "./worker";
 import { historyHandoff } from "./history-handoff";
+
+export interface SessionEngineEgressBinding {
+  readonly caBundlePath: string;
+  bindUnixSocket(socketPath: string, uid: number): Promise<() => Promise<void>>;
+  bindLoopback(): Promise<{ url: string; close: () => Promise<void> }>;
+}
 
 export interface SessionEngineSandboxRequest {
   scope: Scope;
@@ -35,6 +42,7 @@ export interface SessionEngineSandboxRequest {
   limits: RuntimeAgentDefinition["sandbox"]["limits"];
   gatewayUrl: string;
   callback: { host: string; port: number };
+  egress?: SessionEngineEgressBinding;
 }
 
 export type SessionEngineSandboxFactory = (request: SessionEngineSandboxRequest) => Promise<OpenSessionSandbox>;
@@ -100,6 +108,7 @@ export class SessionEngines {
     private readonly locked: SessionLock,
     private readonly callbackDispatcher: Parameters<typeof openSkillCallback>[0],
     private readonly onCloseError: (error: unknown) => void,
+    private readonly egressBinder?: (scope: Scope, sessionId: string) => SessionEngineEgressBinding | undefined,
   ) {}
 
   plugin(id: string) {
@@ -158,6 +167,7 @@ export class SessionEngines {
         sandbox = await this.sandboxFactory({
           scope, sessionId: id, sessionDirectory: sessionSandboxDirectory(this.root, scope, id), workspaceId: workspaceId ?? null,
           skills: request.skills, limits: request.limits, gatewayUrl: lease.url, callback,
+          egress: this.egressBinder?.(scope, id),
         });
         const processSpace = sandbox;
         if (engineRef === null) {
@@ -197,6 +207,9 @@ export class SessionEngines {
                 ONTOMATO_AGENT_COMMAND_URL: callbackUrl + "/commands",
                 ...businessCallbackEnvironment(callbackUrl, token),
                 ONTOMATO_AGENT_CALLBACK: token,
+                ...(processSpace.egressProxyUrl && processSpace.caBundlePath
+                  ? egressEnvironment(processSpace.egressProxyUrl, processSpace.caBundlePath)
+                  : {}),
               });
               const markExited = () => { exited = true; };
               void child.exited.then(markExited, markExited);
@@ -280,6 +293,10 @@ export class SessionEngines {
     if (!entry) return;
     entry.runId = undefined;
     rmSync(path.join(entry.sandbox.hostState, activeRunFile), { force: true });
+  }
+
+  activeRunId(scope: Scope, id: string): string | undefined {
+    return this.live.get(key(scope, id))?.runId;
   }
 
   callbackRun(scope: Scope, id: string, credential: string | undefined) {

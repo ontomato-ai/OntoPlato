@@ -15,6 +15,8 @@ import type { Scope, MessageRow } from "./store";
 import { ChannelStore } from "./channel-store";
 import { RuntimeError, safeMessage } from "./errors";
 import { PREVIEW_WRITE_FORBIDDEN, PREVIEW_CONVERSATION_WRITE_MESSAGE } from "@ontomato/contracts/execution-context";
+import { getServiceLogContext } from "@ontomato/service-logging";
+import type { EgressApprovalChannelBridge } from "./egress";
 import { runtimeLogger, runtimeDiagnostic } from "./logging";
 
 const CHANNEL_TOOL_DESCRIPTION =
@@ -319,6 +321,16 @@ export class AgentChannel {
       throw new RuntimeError(403, "CROSS_DOMAIN", "Agent identity and target must belong to the current domain and provider");
     await this.refusePreviewWrite(scope, sessionId, channel.authority);
     if (input.role === "notification" && input.kind === "agent-answer" && input.replyTo) {
+      const egressHandled = await this.runtime.egressApprovals.tryHandleUserAnswer({
+        scope,
+        sessionId,
+        inputId: runId,
+        questionId: input.replyTo,
+        selectedOption: input.selectedOption,
+        respondentUserId: getServiceLogContext().userId ?? null,
+        sessionRef: { providerId: channel.agent.providerId, sessionId },
+      });
+      if (egressHandled) return egressHandled;
       const question = await this.facts.question(scope.domainId,input.replyTo);
       if (question.recipient === "user") return this.answerUserQuestion(scope,sessionId,runId,channel,input,credential,presentationBinding);
     }
@@ -412,6 +424,97 @@ export class AgentChannel {
       this.emitChange(scope, sessionId);
     }
     return { notice, replayed, pendingQuestions: await this.facts.pendingQuestions(scope, sessionId) };
+  }
+  /** Bridge used by sandbox egress approvals to publish prompts and display-only settlement notices. */
+  egressApprovalBridge(): EgressApprovalChannelBridge {
+    return {
+      publishQuestion: async ({
+        questionId,
+        recipientScope,
+        recipientSessionId,
+        rootRunId,
+        source,
+        message,
+        defaultAssumption,
+        options,
+      }) => {
+        const question: AgentNotification = {
+          role: "notification",
+          kind: "agent-question",
+          recipient: "user",
+          source,
+          content: message,
+          defaultAssumption,
+          options,
+          timestamp: Date.now(),
+        };
+        await this.runtime.locked(recipientScope, recipientSessionId, async () => {
+          await this.facts.receive(recipientScope, recipientSessionId, question, {
+            id: questionId,
+            outputRunId: rootRunId,
+          });
+        });
+        await this.runtime.questionsChanged(recipientScope, recipientSessionId);
+        this.emitChange(recipientScope, recipientSessionId);
+      },
+      publishSettlementNotice: async ({ noticeId, recipientScope, recipientSessionId, questionId, content }) => {
+        let replayed = false;
+        const notice = await this.runtime.locked(recipientScope, recipientSessionId, async () => {
+          await this.runtime.store.session(recipientScope, recipientSessionId);
+          const previous = await this.facts.receipt(recipientScope, noticeId);
+          if (previous) {
+            replayed = true;
+            return {
+              id: previous.id,
+              runId: previous.runId,
+              messageSeq: previous.messageSeq,
+              contextSeq: previous.contextSeq,
+              message: previous.message,
+            };
+          }
+          const message: AgentNotification = {
+            role: "notification",
+            kind: "session-notice",
+            source: { kind: "external" },
+            replyTo: questionId,
+            content,
+            timestamp: Date.now(),
+          };
+          return this.facts.recordDisplayNotice(recipientScope, recipientSessionId, message, noticeId);
+        });
+        if (!replayed) {
+          await this.runtime.questionsChanged(recipientScope, recipientSessionId);
+          this.emitChange(recipientScope, recipientSessionId);
+        }
+        return {
+          notice,
+          pendingQuestions: await this.facts.pendingQuestions(recipientScope, recipientSessionId),
+        };
+      },
+      findSettlementNotice: async (recipientScope, noticeId, questionId) => {
+        const previous = await this.facts.receipt(recipientScope, noticeId);
+        if (
+          !previous ||
+          previous.message.role !== "notification" ||
+          previous.message.kind !== "session-notice" ||
+          previous.message.replyTo !== questionId
+        ) {
+          return null;
+        }
+        const question = await this.facts.receipt(recipientScope, questionId);
+        return {
+          notice: {
+            id: previous.id,
+            runId: previous.runId,
+            messageSeq: previous.messageSeq,
+            contextSeq: previous.contextSeq,
+            message: previous.message,
+          },
+          pendingQuestions: await this.facts.pendingQuestions(recipientScope, previous.sessionId),
+          originRunId: question?.runId ?? previous.id,
+        };
+      },
+    };
   }
   /** Store once in the human conversation, then deliver to the questioning conversation (reusing the one row when they are the same session). */
   private async answerUserQuestion(scope: Scope, sessionId: string, inputId: string, channel: AgentRunContext, input: AgentNotification, credential: AgentCredential, presentationBinding?: PresentationBinding) {

@@ -5,7 +5,7 @@ export interface WaitWorkerOptions {
   intervalMs?: number;
 }
 
-/** Resumes Runs whose persisted timer wakeAt has elapsed. */
+/** Resumes Runs whose persisted timer wakeAt or WorkItem deadline has elapsed. */
 export class WaitWorker {
   private timer?: ReturnType<typeof setInterval>;
   private draining = false;

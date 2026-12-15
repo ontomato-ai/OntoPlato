@@ -142,7 +142,7 @@ export async function importBundle(client, bundle, backupFile) {
   await client.call('/domain-config/preflight', request);
   await saveBundle(backupFile, target);
   console.error(`Backup saved: ${resolve(backupFile)}`);
-  const { counts, idMap, authorizationChanges } = await client.call('/domain-config/import', request);
+  const { counts, idMap, authorizationChanges, skippedRailDefaults } = await client.call('/domain-config/import', request);
   assert(counts && idMap && authorizationChanges, '/domain-config/import: incomplete import report');
   const notices = buildAuthorizationNotices(client, bundle.kind, authorizationChanges);
   return {
@@ -152,6 +152,7 @@ export async function importBundle(client, bundle, backupFile) {
     excluded: { source: bundle.excluded ?? null, target: target.excluded },
     authorizationChanges: { ...authorizationChanges, notices },
     counts,
+    skippedRailDefaults,
     identity: 'Existing accounts, domain memberships and API Keys retained; missing members joined',
     idMap,
   };

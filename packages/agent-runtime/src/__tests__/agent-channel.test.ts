@@ -36,6 +36,7 @@ function channel() {
     publishSessionRun: vi.fn(),
     delegatedRunDelivered: vi.fn(),
     inputInFlight: vi.fn(() => []),
+    egressApprovals: { tryHandleUserAnswer: vi.fn(async () => null) },
     linkAgentFiles: vi.fn(async () => [{ id: inputId, name: "delivered.dataset.json", path: `outputs/agents/${inputId}/${inputId}-delivered.dataset.json` }]),
   } as unknown as AgentRuntime;
   const port = new AgentChannel(runtime);

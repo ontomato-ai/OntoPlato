@@ -1,0 +1,11 @@
+{
+  "panels": [
+    {
+      "id": "builtin-product-sandbox-egress",
+      "input": {
+        "name": "Sandbox egress",
+        "description": "Configure domain sandbox outbound network rules and inspect egress records"
+      }
+    }
+  ]
+}
