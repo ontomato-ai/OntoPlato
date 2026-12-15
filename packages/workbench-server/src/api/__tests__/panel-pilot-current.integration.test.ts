@@ -582,6 +582,17 @@ beforeAll(async () => {
     expect(req.header("x-ontomato-user-id")).toBe("reader");
     res.json([{ id: mcpServiceId, name: "Inventory tools" }]);
   });
+  app.get("/v1/engines", (req, res) => {
+    expect(req.header("authorization")).toBe("Bearer fixture-runtime");
+    expect(req.header("x-domain-id")).toBe("pilot");
+    res.json({
+      defaultEngine: "pi",
+      engines: [
+        { id: "pi", displayName: "PI" },
+        { id: "codex", displayName: "Codex" },
+      ],
+    });
+  });
   app.get("/model-options", (req, res) => {
     expect(req.header("tk")).toBe("pilot-reader");
     expect(req.header("Accept-Language")).toBe("zh-CN");
