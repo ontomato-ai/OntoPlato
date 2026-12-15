@@ -24,12 +24,12 @@
 1. 在宿主机自建引擎目录（例如 `./agent_runtime_engines` 或绝对路径）并放入对应引擎程序。
 2. 在部署目录新建现场自维护附加编排（例如 `docker-compose.site-engines.yml`）：
 
-```yaml
-services:
-  agent-runtime:
-    volumes:
-      - <宿主目录>:/usr/local/lib/ontoplato-engines:ro,z
-```
+   ```yaml
+   services:
+     agent-runtime:
+       volumes:
+         - <宿主目录>:/usr/local/lib/ontoplato-engines:ro,z
+   ```
 
 3. 在 `.env` 的 `COMPOSE_FILE` 末尾追加该文件（例如 `COMPOSE_FILE=docker-compose.yml:docker-compose.site-engines.yml`；已有其他附加编排时继续以 `:` 追加），然后执行 `docker compose up -d --force-recreate --no-deps agent-runtime` 使挂载生效。升级与更新部署时，该文件会随其他现场自维护附加编排一起保留。
 

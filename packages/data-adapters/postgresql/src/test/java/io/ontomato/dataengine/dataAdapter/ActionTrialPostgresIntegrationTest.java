@@ -185,7 +185,8 @@ class ActionTrialPostgresIntegrationTest {
                   "--import",
                   root.resolve("packages/agent-runtime/node_modules/tsx/dist/loader.mjs")
                       .toString(),
-                  root.resolve("apps/agent-runtime/src/index.ts").toString())
+                  root.resolve("apps/agent-runtime/src/__tests__/fixtures/runtime-process.ts")
+                      .toString())
               .directory(root.toFile());
       var env = builder.environment();
       env.clear();
