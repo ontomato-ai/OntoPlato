@@ -301,6 +301,8 @@ export type HarnessModelCallMeta = Partial<
  *   engine's own message says about itself; it does not mark steps.
  * - A text item may carry the phase the engine meant it in, already with its first delta; text of another phase
  *   than the message so far starts a new message, so process text never becomes part of an answer.
+ * - `tool_call_start` is where a tool call begins in the model's output, when the engine streams calls; it holds the
+ *   call's place until `tool_call` brings the complete call.
  * - `tool_call` is a call the model asked for; `tool_start` is a call that began to run, implying `tool_call` when
  *   that was not reported. Only a started call ends, with `tool_end`, when the engine has its result; a call that
  *   never gets one stays open and the runtime records its outcome as unknown. Tool names are the platform's own for
@@ -337,6 +339,7 @@ export type HarnessFact =
       readonly thinkingSignature?: string;
       readonly redacted?: boolean;
     }
+  | { readonly type: "tool_call_start"; readonly toolCallId: string; readonly toolName: string }
   | {
       readonly type: "tool_call";
       readonly toolCallId: string;

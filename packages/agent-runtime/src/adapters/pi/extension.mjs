@@ -52,8 +52,13 @@ export default function (pi) {
       if (message.role !== "assistant") return;
       if (eventType === "message_start") assistantId = `${ctx.sessionManager.getSessionId()}:message:${++messageSequence}`;
       if (eventType === "message_update") {
-        const { type, contentIndex, delta, toolCall } = event.assistantMessageEvent;
-        await call("event", { type: eventType, nativeId: assistantId, assistantMessageEvent: { type, contentIndex, delta, toolCall } });
+        const change = event.assistantMessageEvent;
+        const { type, contentIndex, delta, toolCall } = change;
+        const started = type === "toolcall_start" ? change.partial.content[contentIndex] : undefined;
+        await call("event", {
+          type: eventType, nativeId: assistantId,
+          assistantMessageEvent: { type, contentIndex, delta, toolCall, id: started?.id, toolName: started?.name },
+        });
       } else {
         await call("event", { type: eventType, nativeId: assistantId, message });
       }

@@ -163,14 +163,16 @@ describe("EngineTurn", () => {
     expect(partials).toEqual([{ type: "text", text: "A" }, { type: "text", text: "AB" }]);
   });
 
-  it("keeps PI's block order when a tool call comes before text", async () => {
+  it("keeps PI's block order when a tool call begins before text and completes after it", async () => {
     const events: TurnEvent[] = [];
     const turn = new EngineTurn(async event => { events.push(event); }, piPlugin, "model");
     const pi = new PiEvents(fact => turn.fact(fact));
     const call = { type: "toolCall", id: "t1", name: "lookup", arguments: { q: 1 } };
     await pi.event({ type: "turn_start" });
-    await pi.event({ type: "message_update", nativeId: "m", assistantMessageEvent: { type: "toolcall_end", contentIndex: 0, toolCall: call } });
+    // The order PI 1.4's Chat stream parser produces for a call streamed ahead of text.
+    await pi.event({ type: "message_update", nativeId: "m", assistantMessageEvent: { type: "toolcall_start", contentIndex: 0, id: "t1", toolName: "lookup" } });
     await pi.event({ type: "message_update", nativeId: "m", assistantMessageEvent: { type: "text_delta", contentIndex: 1, delta: "Note" } });
+    await pi.event({ type: "message_update", nativeId: "m", assistantMessageEvent: { type: "toolcall_end", contentIndex: 0, toolCall: call } });
     await pi.event({ type: "message_end", nativeId: "m", message: {
       role: "assistant", content: [call, { type: "text", text: "Note", textSignature: "sig" }], api: "openai-completions",
       provider: "ontomato", model: "model", usage: null, stopReason: "toolUse", timestamp: 1,

@@ -15,12 +15,13 @@ const nativeContent = z.object({
 const nativeCall = runtimeToolCallSchema.omit({ display: true });
 const streamChange = z.object({
   type: z.string(), contentIndex: z.number(), delta: z.string().optional(), toolCall: nativeCall.optional(),
+  id: z.string().optional(), toolName: z.string().optional(),
 });
 
 /**
  * PI's lifecycle events, as its controlled extension relays them, as engine facts. A PI turn is exactly one model
  * call and the tools it asked for, so its `turn_start` is the model-call boundary. Text and thinking stream as deltas
- * and tool calls are reported as PI completes them, so blocks keep PI's order; the settled message then ends every
+ * and tool calls are reported where they begin and again once complete, so blocks keep PI's order; the settled message then ends every
  * text and thinking block with PI's own fields (signatures included). Tool results and the run's inputs come through
  * the extension's own requests.
  */
@@ -54,6 +55,8 @@ export class PiEvents {
     }
     if (frame.type !== "message_update") throw new Error(`Unexpected PI lifecycle event ${frame.type}`);
     const change = streamChange.parse(frame.assistantMessageEvent);
+    if (change.type === "toolcall_start")
+      return this.emit({ type: "tool_call_start", toolCallId: change.id!, toolName: change.toolName! });
     if (change.type === "toolcall_end") {
       const { id, name, arguments: args, type: _type, ...native } = change.toolCall!;
       return this.emit({ type: "tool_call", toolCallId: id, toolName: name, args, ...native });
