@@ -240,7 +240,12 @@ export async function readPanelOperationDescriptor(owner: AssistantOwner, creden
   return current.descriptor;
 }
 
-export async function readPanelOperation(owner: AssistantOwner, credentials: AssistantCredentials, request: ReadPanelOperationRequest) {
+export async function readPanelOperation(
+  owner: AssistantOwner,
+  credentials: AssistantCredentials,
+  request: ReadPanelOperationRequest,
+  location?: { protocol: string; headers: Record<string, unknown> },
+) {
   let current: Awaited<ReturnType<typeof operationForUse>>;
   if (request.agentRun) {
     await requireActivePageRun(owner, request.agentRun);
@@ -264,7 +269,17 @@ export async function readPanelOperation(owner: AssistantOwner, credentials: Ass
     throw new HttpError(403, `Operation input '${key}' does not match the panel member binding`, "OPERATION_PARAM_MISMATCH");
   });
   const call = { target, input: handler.inputSchema.parse(mergedInput) };
-  return handler.execute(operationHost({ owner, credentials }), call);
+  const executionCredentials = request.agentRun
+    ? {
+        ...credentials,
+        interactiveLogin: false,
+        headers: {
+          ...credentials.headers,
+          ...(credentials.headers?.[AGENT_EXECUTION_HEADER] === undefined && { [AGENT_EXECUTION_HEADER]: request.agentRun.runId }),
+        },
+      }
+    : credentials;
+  return handler.execute(operationHost({ owner, credentials: executionCredentials }, undefined, undefined, location), call);
 }
 
 type CurrentWriteOperation = Extract<Awaited<ReturnType<typeof declaredOperation | typeof declaredCandidateOperation>>, { effect: "write" }>;

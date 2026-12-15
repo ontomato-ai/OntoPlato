@@ -57,8 +57,12 @@ it("sends the exact owner's byte range with a UTF-8 attachment name", async () =
   expect(disposition).toContain("filename*=UTF-8''%E5%8F%8D%E9%A6%88.csv");
   expect(response.headers.get("cache-control")).toBe("no-store");
   expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([239, 187, 191, 120]);
-  expect(read).toHaveBeenLastCalledWith({ domainId: "domain", userId: "reader" },
-    expect.objectContaining({ token: "reader-token" }), request);
+  expect(read).toHaveBeenLastCalledWith(
+    { domainId: "domain", userId: "reader" },
+    expect.objectContaining({ token: "reader-token" }),
+    request,
+    expect.objectContaining({ protocol: "http" }),
+  );
 });
 
 it("refuses an invalid owner file before sending any attachment headers", async () => {

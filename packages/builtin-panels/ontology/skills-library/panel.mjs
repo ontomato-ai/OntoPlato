@@ -1,10 +1,11 @@
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { mountPanel, panelAddress, usePanelContext, usePanelOperation } from "@ontomato/sdk/panel";
 
 /*
  * Built-in skills library catalog panel: full-width responsive card grid backed by `ObjectList` (`query` read with
- * server search, owner diagnostics, and per-card export/delete row operations), plus a centered ZIP import dialog
- * hosting `FileUploadControl` (`skills.import`). Clicking a card navigates to the non-menu full-width detail entry.
+ * server search, owner diagnostics, and per-card export/delete row operations), a header action opening the external
+ * Agent skill bundle download dialog (language selector + optional self-service API key), plus a centered ZIP import
+ * dialog hosting `FileUploadControl` (`skills.import`). Clicking a card navigates to the non-menu full-width detail entry.
  */
 
 const DETAIL_PATH = "/ontology/skills/detail";
@@ -21,6 +22,47 @@ await mountPanel({
         if (!value && importing.value) setImporting(false);
       },
     });
+
+    const downloadBundleDialog = ref(false);
+    const bundleLanguage = ref("en");
+    const includeApiKey = ref(false);
+
+    const downloadBundleOp = usePanelOperation("downloadBundle", "downloadPlatformBundle", {
+      onSettled() {
+        downloadBundleDialog.value = false;
+        includeApiKey.value = false;
+        notify({ kind: "success", text: t("panel.downloadBundleDone") });
+      },
+      onError(error) {
+        const message = error instanceof Error && error.message ? error.message : String(error);
+        notify({ kind: "error", text: message || t("panel.downloadBundleFailed") });
+      },
+    });
+    const downloadingBundle = downloadBundleOp.running;
+    const defaultBundleLanguage = computed(() =>
+      downloadBundleOp.operation.value?.inputSchema?.properties?.language?.default ?? "en",
+    );
+    const canIncludeApiKey = computed(() =>
+      Boolean(downloadBundleOp.operation.value?.inputSchema?.properties?.includeApiKey),
+    );
+
+    function openDownloadBundle() {
+      bundleLanguage.value = defaultBundleLanguage.value;
+      includeApiKey.value = false;
+      downloadBundleDialog.value = true;
+    }
+
+    function closeDownloadBundle() {
+      downloadBundleDialog.value = false;
+      includeApiKey.value = false;
+    }
+
+    async function confirmDownloadBundle() {
+      await downloadBundleOp.run({
+        language: bundleLanguage.value,
+        ...(canIncludeApiKey.value && includeApiKey.value ? { includeApiKey: true } : {}),
+      });
+    }
 
     function open(ref) {
       if (!ref?.primaryKey) return;
@@ -71,6 +113,14 @@ await mountPanel({
       t,
       importing,
       importDialog,
+      downloadBundleDialog,
+      bundleLanguage,
+      includeApiKey,
+      canIncludeApiKey,
+      downloadingBundle,
+      openDownloadBundle,
+      closeDownloadBundle,
+      confirmDownloadBundle,
       open,
       openImport,
       closeImport,

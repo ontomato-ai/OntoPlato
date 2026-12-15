@@ -84,8 +84,11 @@ export function loadApplicationYml({ cwd = process.cwd(), skillDir } = {}) {
   const candidates = [];
   if (cwd) candidates.push(path.join(cwd, "application.yml"));
   if (skillDir) {
-    const skillCfg = path.join(skillDir, "application.yml");
+    const resolvedSkillDir = path.resolve(skillDir);
+    const skillCfg = path.join(resolvedSkillDir, "application.yml");
     if (!candidates.includes(skillCfg)) candidates.push(skillCfg);
+    const skillsRootCfg = path.join(path.dirname(resolvedSkillDir), "application.yml");
+    if (!candidates.includes(skillsRootCfg)) candidates.push(skillsRootCfg);
   }
   for (const file of candidates) {
     if (fs.existsSync(file)) {

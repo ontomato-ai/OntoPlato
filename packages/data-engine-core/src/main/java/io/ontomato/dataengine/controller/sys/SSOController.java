@@ -4,6 +4,7 @@ import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owne
 
 import java.util.List;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import io.ontomato.dataengine.service.sys.impl.DomainMembershipSvc.DomainOption;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.CacheControl;
@@ -165,14 +166,34 @@ public class SSOController {
         }
         return value;
     }
+    public static final class VerifiedUser {
+        private final User user;
+        private final boolean interactiveLogin;
+
+        public VerifiedUser(User user, boolean interactiveLogin) {
+            this.user = user;
+            this.interactiveLogin = interactiveLogin;
+        }
+
+        @JsonUnwrapped
+        public User getUser() {
+            return user;
+        }
+
+        public boolean isInteractiveLogin() {
+            return interactiveLogin;
+        }
+    }
+
     @PostMapping("/verify")
-    public ResponseEntity<R<User>> verifyToken(@RequestBody(required = false) TokenParam token, HttpServletRequest request) {
-        User user = ssoSvc.verifyToken(credential(token, request, "tk"));
+    public ResponseEntity<R<VerifiedUser>> verifyToken(@RequestBody(required = false) TokenParam token, HttpServletRequest request) {
+        String rawToken = credential(token, request, "tk");
+        User user = ssoSvc.verifyToken(rawToken);
         if (user == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new R<>(
                     false, HttpStatus.UNAUTHORIZED.value(), GovernanceRefusals.currentCopy().get("auth.error.credentialExpired")));
         }
-        return ResponseEntity.status(HttpStatus.OK).body(R.of(user));
+        return ResponseEntity.status(HttpStatus.OK).body(R.of(new VerifiedUser(user, SaTokenSession.isInteractiveToken(rawToken))));
     }
     @PostMapping("/verifyByApiKey")
     public ResponseEntity<R<User>> verifyByApiKey(@RequestBody(required = false) TokenParam apiKey, HttpServletRequest request) {

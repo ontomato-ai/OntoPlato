@@ -111,6 +111,51 @@ test("an installed skill takes the instance's copy, keeps its application.yml, a
   });
 });
 
+test("syncing a bundle-installed skill never drops a per-skill application.yml over the shared root config", async () => {
+  const query = await packageFiles(path.join(REPO, "skills/zh/ontoplato-query"));
+  const served = [
+    ...query.filter((file) => file.path !== "SKILL.md"),
+    { path: "SKILL.md", content: Buffer.from((await readFile(path.join(REPO, "skills/zh/ontoplato-query/SKILL.md"), "utf8")) + "\n升级\n").toString("base64") },
+  ];
+  await withInstance((req, res) => {
+    if (req.url === "/api/platform-skills?language=zh") {
+      reply(res, 200, { success: true, skills: [{ id: "ontoplato-query", digest: "q3" }] });
+    } else if (req.url === "/api/platform-skills/ontoplato-query?language=zh") {
+      reply(res, 200, { success: true, id: "ontoplato-query", files: served });
+    } else if (req.url === RECALL) {
+      reply(res, 200, { items: [] });
+    } else {
+      reply(res, 404, { error: req.url });
+    }
+  }, async ({ base, root }) => {
+    const skills = path.join(root, "skills");
+    const workspace = path.join(root, "workspace");
+    await mkdir(workspace, { recursive: true });
+    await cp(path.join(REPO, "skills/zh/ontoplato-query"), path.join(skills, "ontoplato-query"), { recursive: true });
+    await rm(path.join(skills, "ontoplato-query/application.yml"), { force: true });
+    await writeFile(path.join(skills, "application.yml"), `envUrl: ${base}\napiKey: shared-root-key\n`);
+
+    await assert.rejects(
+      run(process.execPath, [path.join(skills, "ontoplato-query/scripts/ontomato.mjs"), "recall-metrics", "sales"], {
+        cwd: workspace,
+        env: { PATH: process.env.PATH },
+      }),
+      (error) => {
+        assert.match(error.stderr, /ontoplato-query\/SKILL\.md again/u);
+        return true;
+      },
+    );
+    await assert.rejects(stat(path.join(skills, "ontoplato-query/application.yml")));
+
+    const { stdout } = await run(
+      process.execPath,
+      [path.join(skills, "ontoplato-query/scripts/ontomato.mjs"), "recall-metrics", "sales"],
+      { cwd: workspace, env: { PATH: process.env.PATH } },
+    );
+    assert.deepEqual(JSON.parse(stdout), { items: [] });
+  });
+});
+
 test("an instance without the platform-skills endpoint leaves installed skills alone", async () => {
   await withInstance((req, res) => {
     if (req.url === RECALL) reply(res, 200, { items: [] });

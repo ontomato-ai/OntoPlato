@@ -56,7 +56,12 @@ export function stableJson(value: unknown): string {
   return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableJson(v)}`).join(",")}}`;
 }
 
-const viewerSchema = z.object({ userId: z.string().min(1), domainId: z.string().min(1), userName: z.string().nullish() });
+const viewerSchema = z.object({
+  userId: z.string().min(1),
+  domainId: z.string().min(1),
+  userName: z.string().nullish(),
+  interactiveLogin: z.boolean().optional(),
+});
 export type JavaPanelViewer = z.infer<typeof viewerSchema>;
 const registeredEntrySchema = applicationEntryResolutionSchema.pick({ applicationId: true, framePanelId: true })
   .extend({

@@ -32889,20 +32889,35 @@
         },
         {
           "targetKind": "PROJECTION",
+          "targetId": "builtin-product-7d4b92c6-3e81-4f5a-a619-8c2d5e7f1b43",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
           "targetId": "builtin-product-e22c6690-9ea4-43cc-974a-9dd77eb068a0",
           "usage": "member.projection"
         }
       ],
       "definition": {
         "content": {
-          "html": "<style>\n  [v-cloak] { display: none; }\n  .skills-page {\n    display: flex;\n    flex: 1 1 auto;\n    flex-direction: column;\n    height: 100%;\n    min-width: 0;\n    min-height: 0;\n    overflow: hidden;\n    container: skills-page / inline-size;\n  }\n  .skills-btn-icon {\n    margin-inline-end: 6px;\n    flex-shrink: 0;\n  }\n  .skills-catalog {\n    display: flex;\n    flex: 1 1 auto;\n    flex-direction: column;\n    min-width: 0;\n    min-height: 0;\n    overflow: hidden;\n    padding: var(--spacing-md) var(--page-gutter) var(--spacing-lg);\n    box-sizing: border-box;\n  }\n  .skills-list-fill {\n    display: flex;\n    flex: 1 1 auto;\n    flex-direction: column;\n    min-width: 0;\n    min-height: 0;\n  }\n  @container skills-page (max-width: 34rem) {\n    .skills-catalog {\n      padding: var(--spacing-sm) var(--spacing-md) var(--spacing-md);\n    }\n  }\n</style>\n<div id=\"app\" v-cloak>\n  <section class=\"skills-page\">\n    <page-header :title=\"t('panel.title')\" :description=\"t('panel.description')\">\n      <template #actions>\n        <sdk-button type=\"primary\" :disabled=\"importing\" @click=\"openImport\">\n          <svg class=\"skills-btn-icon\" viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><polyline points=\"17 8 12 3 7 8\"/><line x1=\"12\" x2=\"12\" y1=\"3\" y2=\"15\"/></svg>\n          <span>{{ t(\"panel.import\") }}</span>\n        </sdk-button>\n      </template>\n    </page-header>\n    <div class=\"skills-catalog\">\n      <projection slot=\"list\" class=\"skills-list-fill\" @choose=\"open\"></projection>\n    </div>\n\n    <!-- Centered ZIP import dialog: file selection and submission remain human-operated per standard 2.4.2. -->\n    <sdk-dialog\n      v-model=\"importDialog\"\n      :title=\"t('panel.import')\"\n      width=\"520px\"\n      append-to-body\n      destroy-on-close\n    >\n      <div style=\"display: flex; flex-direction: column; gap: 12px;\">\n        <p style=\"margin: 0; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--sdk-text-color-primary);\">\n          {{ t(\"panel.importIntro\") }}\n        </p>\n        <ul style=\"margin: 0; padding-inline-start: 1.25rem; display: flex; flex-direction: column; gap: 6px; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--sdk-text-color-secondary);\">\n          <li>{{ t(\"panel.importRuleRoot\") }}</li>\n          <li>{{ t(\"panel.importRuleFrontmatter\") }}</li>\n          <li>{{ t(\"panel.importRuleText\") }}</li>\n          <li>{{ t(\"panel.importRuleOverwrite\") }}</li>\n        </ul>\n        <div style=\"display: flex; align-items: flex-start; justify-content: flex-end; gap: 8px; padding-top: 8px;\">\n          <sdk-button @click=\"closeImport\">{{ t(\"panel.cancel\") }}</sdk-button>\n          <projection v-if=\"importDialog\" slot=\"import\" @uploaded=\"onImported\" @refused=\"onImportRefused\"></projection>\n        </div>\n      </div>\n    </sdk-dialog>\n  </section>\n</div>\n",
-          "module": "import { computed } from \"vue\";\nimport { mountPanel, panelAddress, usePanelContext, usePanelOperation } from \"@ontomato/sdk/panel\";\n\n/*\n * Built-in skills library catalog panel: full-width responsive card grid backed by `ObjectList` (`query` read with\n * server search, owner diagnostics, and per-card export/delete row operations), plus a centered ZIP import dialog\n * hosting `FileUploadControl` (`skills.import`). Clicking a card navigates to the non-menu full-width detail entry.\n */\n\nconst DETAIL_PATH = \"/ontology/skills/detail\";\n\nawait mountPanel({\n  setup() {\n    const { instance, navigate, notify, t } = usePanelContext();\n    const importing = computed(() => instance.state.values.value.importing === true);\n    const setImporting = (value) => instance.state.set(\"importing\", value ? true : null);\n\n    const importDialog = computed({\n      get: () => importing.value,\n      set: (value) => {\n        if (!value && importing.value) setImporting(false);\n      },\n    });\n\n    function open(ref) {\n      if (!ref?.primaryKey) return;\n      if (importing.value) setImporting(false);\n      void navigate(panelAddress(DETAIL_PATH, { selected: ref.primaryKey })).catch(() => undefined);\n    }\n\n    function openImport() {\n      setImporting(true);\n    }\n\n    function closeImport() {\n      setImporting(false);\n    }\n\n    const importOp = usePanelOperation(\"import\", \"import\", { entry: false });\n\n    function onImported(response) {\n      const outcome = response?.kind === \"dispatched\" ? response.outcome : null;\n      if (outcome?.kind !== \"success\") return;\n      setImporting(false);\n      if (outcome.message) notify({ kind: \"success\", text: outcome.message });\n    }\n\n    async function onImportRefused(response, meta) {\n      const outcome = response?.kind === \"dispatched\" ? response.outcome : null;\n      const uploadId = meta?.file?.uploadId;\n      if (outcome?.kind !== \"refusal\" || outcome.code !== \"SKILL_EXISTS\" || !uploadId) return;\n      const answer = await importOp.run({\n        file: { kind: \"upload\", uploadId },\n        overwrite: true,\n      });\n      if (answer?.decision !== \"confirm\" || !answer.response) return;\n      if (answer.response.kind !== \"dispatched\") {\n        if (answer.response.message) notify({ kind: \"error\", text: answer.response.message });\n        return;\n      }\n      const retryOutcome = answer.response.outcome;\n      if (retryOutcome?.kind === \"success\") {\n        setImporting(false);\n        if (retryOutcome.message) notify({ kind: \"success\", text: retryOutcome.message });\n      } else if (retryOutcome && retryOutcome.kind !== \"batch\" && retryOutcome.message) {\n        notify({ kind: \"error\", text: retryOutcome.message });\n      }\n    }\n\n    return {\n      t,\n      importing,\n      importDialog,\n      open,\n      openImport,\n      closeImport,\n      onImported,\n      onImportRefused,\n    };\n  },\n});\n",
-          "recipes": "# Skill library catalog\n\nThis page displays the domain's visible skills (`platform:Skill`) as a full-width card grid with search, diagnostics, per-card export and delete actions, and a ZIP import dialog. Clicking a skill card opens the full-width read-only detail page at `/ontology/skills/detail`.\n\n## Page state and reads\n\n- `search` (deep-linkable): current search keyword passed to `list` (`ObjectList`, reading `query`).\n- `importing` (not deep-linkable): `true` when the centered ZIP import dialog is open.\n- Read `list` (`ObjectList`, reading `query`) for the visible skills (`primaryKey`, `label`, `subtitle` / `description`, `source`, `writeRestriction`), total count, and any owner `diagnostics`.\n\n## Operations\n\n- **Import (`import.import` / `skills.import`)**: uploading a `.zip` skill package from the reader's device is strictly human-operated. You may bring the reader to the import entry with `present({ importing: true })`, but never fabricate an upload ID, pick files, or submit the upload on the reader's behalf.\n- **Export (`list.export` / `skills.export`)**: per-card read-only operation declared on `list`, returning the chosen skill's `.zip` archive for download.\n- **Delete (`list.remove` / `skills.delete`)**: per-card write operation declared on `list`, guarded by `skill-management`. Built-in and provider skills are read-only and reported as unavailable by the owner. For domain-owned skills, confirm with the reader (the host confirmation lists affected agents) before deleting.\n\n## Navigation\n\n- Inspect a skill's package files and contents: open `/ontology/skills/detail?selected=<skillId>` (optionally with `&filePath=<path>`).\n",
+          "html": "<style>\n  [v-cloak] { display: none; }\n  .skills-page {\n    display: flex;\n    flex: 1 1 auto;\n    flex-direction: column;\n    height: 100%;\n    min-width: 0;\n    min-height: 0;\n    overflow: hidden;\n    container: skills-page / inline-size;\n  }\n  .skills-header-actions {\n    display: inline-flex;\n    flex-wrap: wrap;\n    align-items: center;\n    gap: var(--component-gap, 8px);\n  }\n  .skills-bundle-dialog {\n    display: flex;\n    flex-direction: column;\n    gap: 16px;\n  }\n  .skills-bundle-intro {\n    margin: 0;\n    font-size: var(--text-sm);\n    line-height: var(--leading-sm);\n    color: var(--sdk-text-color-primary);\n  }\n  .skills-bundle-field {\n    display: flex;\n    flex-direction: column;\n    gap: 8px;\n  }\n  .skills-bundle-label {\n    font-size: var(--text-sm);\n    font-weight: var(--font-medium, 500);\n    color: var(--sdk-text-color-primary);\n  }\n  .skills-bundle-apikey {\n    display: flex;\n    flex-direction: column;\n    gap: 6px;\n    padding: 10px 12px;\n    border-radius: var(--radius-md);\n    border: 1px solid var(--sdk-border-color, var(--ui-border));\n    background: var(--ui-fill-tertiary, var(--sdk-fill-color-light));\n  }\n  .skills-bundle-apikey-hint {\n    margin: 0;\n    padding-inline-start: 22px;\n    font-size: var(--text-xs, 12px);\n    line-height: 1.5;\n    color: var(--sdk-text-color-secondary);\n  }\n  .skills-dialog-footer {\n    display: flex;\n    align-items: center;\n    justify-content: flex-end;\n    gap: 8px;\n    padding-top: 4px;\n  }\n  .skills-btn-icon {\n    margin-inline-end: 6px;\n    flex-shrink: 0;\n  }\n  .skills-catalog {\n    display: flex;\n    flex: 1 1 auto;\n    flex-direction: column;\n    min-width: 0;\n    min-height: 0;\n    overflow: hidden;\n    padding: var(--spacing-md) var(--page-gutter) var(--spacing-lg);\n    box-sizing: border-box;\n  }\n  .skills-list-fill {\n    display: flex;\n    flex: 1 1 auto;\n    flex-direction: column;\n    min-width: 0;\n    min-height: 0;\n  }\n  @container skills-page (max-width: 34rem) {\n    .skills-catalog {\n      padding: var(--spacing-sm) var(--spacing-md) var(--spacing-md);\n    }\n  }\n</style>\n<div id=\"app\" v-cloak>\n  <section class=\"skills-page\">\n    <page-header :title=\"t('panel.title')\" :description=\"t('panel.description')\">\n      <template #actions>\n        <div class=\"skills-header-actions\">\n          <sdk-button\n            icon=\"download\"\n            :disabled=\"downloadingBundle\"\n            data-action=\"download-external-bundle\"\n            @click=\"openDownloadBundle\"\n          >\n            {{ t(\"panel.downloadBundle\") }}\n          </sdk-button>\n          <sdk-button type=\"primary\" :disabled=\"importing\" @click=\"openImport\">\n            <svg class=\"skills-btn-icon\" viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><polyline points=\"17 8 12 3 7 8\"/><line x1=\"12\" x2=\"12\" y1=\"3\" y2=\"15\"/></svg>\n            <span>{{ t(\"panel.import\") }}</span>\n          </sdk-button>\n        </div>\n      </template>\n    </page-header>\n    <div class=\"skills-catalog\">\n      <projection slot=\"list\" class=\"skills-list-fill\" @choose=\"open\"></projection>\n    </div>\n\n    <sdk-dialog\n      v-model=\"downloadBundleDialog\"\n      :title=\"t('panel.downloadBundle')\"\n      width=\"520px\"\n      append-to-body\n      destroy-on-close\n    >\n      <div class=\"skills-bundle-dialog\">\n        <p class=\"skills-bundle-intro\">{{ t(\"panel.downloadBundleIntro\") }}</p>\n        <div class=\"skills-bundle-field\">\n          <span class=\"skills-bundle-label\">{{ t(\"panel.downloadBundleLanguage\") }}</span>\n          <sdk-radio-group v-model=\"bundleLanguage\" :disabled=\"downloadingBundle\">\n            <sdk-radio-button value=\"zh\">{{ t(\"panel.downloadBundleLangZh\") }}</sdk-radio-button>\n            <sdk-radio-button value=\"en\">{{ t(\"panel.downloadBundleLangEn\") }}</sdk-radio-button>\n          </sdk-radio-group>\n        </div>\n        <div v-if=\"canIncludeApiKey\" class=\"skills-bundle-apikey\">\n          <sdk-checkbox v-model=\"includeApiKey\" :disabled=\"downloadingBundle\" data-action=\"bundle-include-api-key\">\n            {{ t(\"panel.downloadBundleIncludeApiKey\") }}\n          </sdk-checkbox>\n          <p class=\"skills-bundle-apikey-hint\">{{ t(\"panel.downloadBundleApiKeyHint\") }}</p>\n        </div>\n        <div class=\"skills-dialog-footer\">\n          <sdk-button :disabled=\"downloadingBundle\" @click=\"closeDownloadBundle\">{{ t(\"panel.cancel\") }}</sdk-button>\n          <sdk-button\n            type=\"primary\"\n            icon=\"download\"\n            :loading=\"downloadingBundle\"\n            :disabled=\"downloadingBundle\"\n            data-action=\"confirm-download-external-bundle\"\n            @click=\"confirmDownloadBundle\"\n          >\n            {{ t(\"panel.downloadBundleConfirm\") }}\n          </sdk-button>\n        </div>\n      </div>\n    </sdk-dialog>\n\n    <!-- Centered ZIP import dialog: file selection and submission remain human-operated per standard 2.4.2. -->\n    <sdk-dialog\n      v-model=\"importDialog\"\n      :title=\"t('panel.import')\"\n      width=\"520px\"\n      append-to-body\n      destroy-on-close\n    >\n      <div style=\"display: flex; flex-direction: column; gap: 12px;\">\n        <p style=\"margin: 0; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--sdk-text-color-primary);\">\n          {{ t(\"panel.importIntro\") }}\n        </p>\n        <ul style=\"margin: 0; padding-inline-start: 1.25rem; display: flex; flex-direction: column; gap: 6px; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--sdk-text-color-secondary);\">\n          <li>{{ t(\"panel.importRuleRoot\") }}</li>\n          <li>{{ t(\"panel.importRuleFrontmatter\") }}</li>\n          <li>{{ t(\"panel.importRuleText\") }}</li>\n          <li>{{ t(\"panel.importRuleOverwrite\") }}</li>\n        </ul>\n        <div style=\"display: flex; align-items: flex-start; justify-content: flex-end; gap: 8px; padding-top: 8px;\">\n          <sdk-button @click=\"closeImport\">{{ t(\"panel.cancel\") }}</sdk-button>\n          <projection v-if=\"importDialog\" slot=\"import\" @uploaded=\"onImported\" @refused=\"onImportRefused\"></projection>\n        </div>\n      </div>\n    </sdk-dialog>\n  </section>\n</div>\n",
+          "module": "import { computed, ref } from \"vue\";\nimport { mountPanel, panelAddress, usePanelContext, usePanelOperation } from \"@ontomato/sdk/panel\";\n\n/*\n * Built-in skills library catalog panel: full-width responsive card grid backed by `ObjectList` (`query` read with\n * server search, owner diagnostics, and per-card export/delete row operations), a header action opening the external\n * Agent skill bundle download dialog (language selector + optional self-service API key), plus a centered ZIP import\n * dialog hosting `FileUploadControl` (`skills.import`). Clicking a card navigates to the non-menu full-width detail entry.\n */\n\nconst DETAIL_PATH = \"/ontology/skills/detail\";\n\nawait mountPanel({\n  setup() {\n    const { instance, navigate, notify, t } = usePanelContext();\n    const importing = computed(() => instance.state.values.value.importing === true);\n    const setImporting = (value) => instance.state.set(\"importing\", value ? true : null);\n\n    const importDialog = computed({\n      get: () => importing.value,\n      set: (value) => {\n        if (!value && importing.value) setImporting(false);\n      },\n    });\n\n    const downloadBundleDialog = ref(false);\n    const bundleLanguage = ref(\"en\");\n    const includeApiKey = ref(false);\n\n    const downloadBundleOp = usePanelOperation(\"downloadBundle\", \"downloadPlatformBundle\", {\n      onSettled() {\n        downloadBundleDialog.value = false;\n        includeApiKey.value = false;\n        notify({ kind: \"success\", text: t(\"panel.downloadBundleDone\") });\n      },\n      onError(error) {\n        const message = error instanceof Error && error.message ? error.message : String(error);\n        notify({ kind: \"error\", text: message || t(\"panel.downloadBundleFailed\") });\n      },\n    });\n    const downloadingBundle = downloadBundleOp.running;\n    const defaultBundleLanguage = computed(() =>\n      downloadBundleOp.operation.value?.inputSchema?.properties?.language?.default ?? \"en\",\n    );\n    const canIncludeApiKey = computed(() =>\n      Boolean(downloadBundleOp.operation.value?.inputSchema?.properties?.includeApiKey),\n    );\n\n    function openDownloadBundle() {\n      bundleLanguage.value = defaultBundleLanguage.value;\n      includeApiKey.value = false;\n      downloadBundleDialog.value = true;\n    }\n\n    function closeDownloadBundle() {\n      downloadBundleDialog.value = false;\n      includeApiKey.value = false;\n    }\n\n    async function confirmDownloadBundle() {\n      await downloadBundleOp.run({\n        language: bundleLanguage.value,\n        ...(canIncludeApiKey.value && includeApiKey.value ? { includeApiKey: true } : {}),\n      });\n    }\n\n    function open(ref) {\n      if (!ref?.primaryKey) return;\n      if (importing.value) setImporting(false);\n      void navigate(panelAddress(DETAIL_PATH, { selected: ref.primaryKey })).catch(() => undefined);\n    }\n\n    function openImport() {\n      setImporting(true);\n    }\n\n    function closeImport() {\n      setImporting(false);\n    }\n\n    const importOp = usePanelOperation(\"import\", \"import\", { entry: false });\n\n    function onImported(response) {\n      const outcome = response?.kind === \"dispatched\" ? response.outcome : null;\n      if (outcome?.kind !== \"success\") return;\n      setImporting(false);\n      if (outcome.message) notify({ kind: \"success\", text: outcome.message });\n    }\n\n    async function onImportRefused(response, meta) {\n      const outcome = response?.kind === \"dispatched\" ? response.outcome : null;\n      const uploadId = meta?.file?.uploadId;\n      if (outcome?.kind !== \"refusal\" || outcome.code !== \"SKILL_EXISTS\" || !uploadId) return;\n      const answer = await importOp.run({\n        file: { kind: \"upload\", uploadId },\n        overwrite: true,\n      });\n      if (answer?.decision !== \"confirm\" || !answer.response) return;\n      if (answer.response.kind !== \"dispatched\") {\n        if (answer.response.message) notify({ kind: \"error\", text: answer.response.message });\n        return;\n      }\n      const retryOutcome = answer.response.outcome;\n      if (retryOutcome?.kind === \"success\") {\n        setImporting(false);\n        if (retryOutcome.message) notify({ kind: \"success\", text: retryOutcome.message });\n      } else if (retryOutcome && retryOutcome.kind !== \"batch\" && retryOutcome.message) {\n        notify({ kind: \"error\", text: retryOutcome.message });\n      }\n    }\n\n    return {\n      t,\n      importing,\n      importDialog,\n      downloadBundleDialog,\n      bundleLanguage,\n      includeApiKey,\n      canIncludeApiKey,\n      downloadingBundle,\n      openDownloadBundle,\n      closeDownloadBundle,\n      confirmDownloadBundle,\n      open,\n      openImport,\n      closeImport,\n      onImported,\n      onImportRefused,\n    };\n  },\n});\n",
+          "recipes": "# Skill library catalog\n\nThis page displays the domain's visible skills (`platform:Skill`) as a full-width card grid with search, diagnostics, per-card export and delete actions, and a ZIP import dialog. Clicking a skill card opens the full-width read-only detail page at `/ontology/skills/detail`.\n\n## Page state and reads\n\n- `search` (deep-linkable): current search keyword passed to `list` (`ObjectList`, reading `query`).\n- `importing` (not deep-linkable): `true` when the centered ZIP import dialog is open.\n- Read `list` (`ObjectList`, reading `query`) for the visible skills (`primaryKey`, `label`, `subtitle` / `description`, `source`, `writeRestriction`), total count, and any owner `diagnostics`.\n\n## Operations\n\n- **Download external Agent skills (`downloadBundle.downloadPlatformBundle` / `skills.downloadPlatformBundle`)**: read-only operation declared on `downloadBundle` (`language?: \"zh\" | \"en\"`, defaulting to the current UI language; optional `includeApiKey?: boolean` available only to interactive domain members, never agents) that returns a `.zip` archive of all built-in `ontoplato-*` skills on this instance (one directory per skill plus a single root `application.yml` prefilled with this instance's URL and notes, excluding domain custom skills).\n- **Import (`import.import` / `skills.import`)**: uploading a `.zip` skill package from the reader's device is strictly human-operated. You may bring the reader to the import entry with `present({ importing: true })`, but never fabricate an upload ID, pick files, or submit the upload on the reader's behalf.\n- **Export (`list.export` / `skills.export`)**: per-card read-only operation declared on `list`, returning the chosen skill's `.zip` archive for download.\n- **Delete (`list.remove` / `skills.delete`)**: per-card write operation declared on `list`, guarded by `skill-management`. Built-in and provider skills are read-only and reported as unavailable by the owner. For domain-owned skills, confirm with the reader (the host confirmation lists affected agents) before deleting.\n\n## Navigation\n\n- Inspect a skill's package files and contents: open `/ontology/skills/detail?selected=<skillId>` (optionally with `&filePath=<path>`).\n",
           "messages": {
             "zh-CN": {
               "panel.title": "技能",
               "panel.description": "管理智能体可用的技能包与文件",
               "panel.import": "导入技能",
+              "panel.downloadBundle": "下载外部 Agent 技能包",
+              "panel.downloadBundleIntro": "打包本实例的全部内置技能（按所选语言），并在包根目录附带已填好本实例地址的 application.yml。技能包版本与当前实例一致，实例升级后请重新下载。",
+              "panel.downloadBundleLanguage": "技能语言",
+              "panel.downloadBundleLangZh": "中文",
+              "panel.downloadBundleLangEn": "英文",
+              "panel.downloadBundleIncludeApiKey": "同时生成一个 API Key 写入配置",
+              "panel.downloadBundleApiKeyHint": "勾选后将以你本人身份签发一个 API Key，权限等于你的账号权限。压缩包内含密钥，请勿转发；不用时可前往成员「API Key」页随时吊销。",
+              "panel.downloadBundleConfirm": "下载技能包",
+              "panel.downloadBundleDone": "已开始下载外部 Agent 技能包",
+              "panel.downloadBundleFailed": "下载外部 Agent 技能包失败",
               "panel.importIntro": "上传一个 .zip 格式的技能包。",
               "panel.importRuleRoot": "SKILL.md 放在包的根目录：直接放在 zip 根部，或放在 zip 里唯一的顶层文件夹中。",
               "panel.importRuleFrontmatter": "SKILL.md 开头的 frontmatter 写 name（技能 ID，只用小写字母、数字和单个连字符）和 description；平台只读这两项，其余 metadata（包括旧版的 ontomato.* 字段）不使用。",
@@ -32918,6 +32933,16 @@
               "panel.title": "Skills",
               "panel.description": "Manage skill packages and files available to agents",
               "panel.import": "Import Skill",
+              "panel.downloadBundle": "Download external Agent skills",
+              "panel.downloadBundleIntro": "Packages all built-in skills on this instance in the selected language, with a root application.yml prefilled with this instance's URL. The bundle matches this instance's version; download it again after upgrading.",
+              "panel.downloadBundleLanguage": "Skill language",
+              "panel.downloadBundleLangZh": "Chinese",
+              "panel.downloadBundleLangEn": "English",
+              "panel.downloadBundleIncludeApiKey": "Also generate an API key and write it into the configuration",
+              "panel.downloadBundleApiKeyHint": "When checked, an API key is issued under your identity with your exact permissions. The archive will contain a secret—do not forward it, and revoke it anytime from your member \"API keys\" page.",
+              "panel.downloadBundleConfirm": "Download bundle",
+              "panel.downloadBundleDone": "External Agent skill bundle download started",
+              "panel.downloadBundleFailed": "Failed to download external Agent skill bundle",
               "panel.importIntro": "Upload one skill package as a .zip file.",
               "panel.importRuleRoot": "SKILL.md sits at the package root: directly in the zip, or inside its single top-level folder.",
               "panel.importRuleFrontmatter": "SKILL.md starts with frontmatter giving name (the skill ID: lowercase letters, digits and single hyphens) and description; the platform reads only these two, and other metadata, including the ontomato.* fields of older packages, is not used.",
@@ -32933,6 +32958,16 @@
               "panel.title": "技能",
               "panel.description": "管理智慧體可用的技能包與檔案",
               "panel.import": "匯入技能",
+              "panel.downloadBundle": "下載外部 Agent 技能包",
+              "panel.downloadBundleIntro": "打包本實例的全部內建技能（依所選語言），並在包根目錄附帶已填好本實例位址的 application.yml。技能包版本與目前實例一致，實例升級後請重新下載。",
+              "panel.downloadBundleLanguage": "技能語言",
+              "panel.downloadBundleLangZh": "中文",
+              "panel.downloadBundleLangEn": "英文",
+              "panel.downloadBundleIncludeApiKey": "同時產生一個 API Key 寫入設定",
+              "panel.downloadBundleApiKeyHint": "勾選後將以你本人身分簽發一個 API Key，權限等於你的帳號權限。壓縮檔內含金鑰，請勿轉發；不用時可前往成員「API Key」頁隨時吊銷。",
+              "panel.downloadBundleConfirm": "下載技能包",
+              "panel.downloadBundleDone": "已開始下載外部 Agent 技能包",
+              "panel.downloadBundleFailed": "下載外部 Agent 技能包失敗",
               "panel.importIntro": "上傳一個 .zip 格式的技能包。",
               "panel.importRuleRoot": "SKILL.md 放在包的根目錄：直接放在 zip 根部，或放在 zip 裡唯一的頂層資料夾中。",
               "panel.importRuleFrontmatter": "SKILL.md 開頭的 frontmatter 寫 name（技能 ID，只用小寫字母、數字和單個連字號）和 description；平台只讀這兩項，其餘 metadata（包括舊版的 ontomato.* 欄位）不使用。",
@@ -32948,6 +32983,16 @@
               "panel.title": "スキル",
               "panel.description": "エージェントが利用できるスキルパッケージとファイルを管理します",
               "panel.import": "スキルをインポート",
+              "panel.downloadBundle": "外部エージェント用スキルパックをダウンロード",
+              "panel.downloadBundleIntro": "このインスタンスの全組み込みスキルを選択した言語でまとめ、インスタンス URL を記入済みの application.yml をルートに含めます。バージョンは現在のインスタンスに一致するため、アップグレード後に再ダウンロードしてください。",
+              "panel.downloadBundleLanguage": "スキルの言語",
+              "panel.downloadBundleLangZh": "中国語",
+              "panel.downloadBundleLangEn": "英語",
+              "panel.downloadBundleIncludeApiKey": "API キーを同時生成して設定に書き込む",
+              "panel.downloadBundleApiKeyHint": "オンにすると、あなた自身のアカウント権限と同じ API キーが本人名義で発行されます。アーカイブには秘密鍵が含まれるため転送しないでください。不要になったらメンバーの「API キー」ページからいつでも失効できます。",
+              "panel.downloadBundleConfirm": "スキルパックをダウンロード",
+              "panel.downloadBundleDone": "外部エージェント用スキルパックのダウンロードを開始しました",
+              "panel.downloadBundleFailed": "外部エージェント用スキルパックのダウンロードに失敗しました",
               "panel.importIntro": "スキルパッケージを .zip ファイルで 1 つアップロードします。",
               "panel.importRuleRoot": "SKILL.md はパッケージのルートに置きます（zip の直下、または zip 内の唯一の最上位フォルダー）。",
               "panel.importRuleFrontmatter": "SKILL.md の先頭の frontmatter に name（スキル ID：小文字・数字・単一のハイフンのみ）と description を書きます。プラットフォームが読むのはこの 2 つだけで、その他の metadata（旧パッケージの ontomato.* フィールドを含む）は使われません。",
@@ -32963,6 +33008,16 @@
               "panel.title": "المهارات",
               "panel.description": "إدارة حزم المهارات وملفاتها المتاحة للوكلاء",
               "panel.import": "استيراد مهارة",
+              "panel.downloadBundle": "تنزيل حزمة مهارات الوكيل الخارجي",
+              "panel.downloadBundleIntro": "تجمع جميع المهارات المضمّنة في هذا المثيل باللغة المختارة مع ملف application.yml في الجذر مُعبّأ مسبقًا بعنوان هذا المثيل. يطابق الإصدار المثيل الحالي؛ أعد التنزيل بعد الترقية.",
+              "panel.downloadBundleLanguage": "لغة المهارات",
+              "panel.downloadBundleLangZh": "الصينية",
+              "panel.downloadBundleLangEn": "الإنجليزية",
+              "panel.downloadBundleIncludeApiKey": "إنشاء مفتاح API وكتابته في ملف الإعداد أيضًا",
+              "panel.downloadBundleApiKeyHint": "عند التحديد يُصدر مفتاح API بهويتك وبنفس صلاحيات حسابك تمامًا. تحتوي الحزمة على مفتاح سري، لا تقم بإعادة توجيهها؛ ويمكنك إلغاؤه في أي وقت من صفحة «مفاتيح API» للعضو.",
+              "panel.downloadBundleConfirm": "تنزيل الحزمة",
+              "panel.downloadBundleDone": "بدأ تنزيل حزمة مهارات الوكيل الخارجي",
+              "panel.downloadBundleFailed": "تعذّر تنزيل حزمة مهارات الوكيل الخارجي",
               "panel.importIntro": "ارفع حزمة مهارة واحدة بصيغة zip.",
               "panel.importRuleRoot": "يوضع SKILL.md في جذر الحزمة: مباشرة داخل ملف zip أو داخل المجلد الوحيد في مستواه الأعلى.",
               "panel.importRuleFrontmatter": "يبدأ SKILL.md بمقدمة frontmatter تحدد name (معرّف المهارة: أحرف صغيرة وأرقام وشرطات مفردة) و description؛ لا تقرأ المنصة سوى هذين الحقلين، ولا تُستخدم بقية حقول metadata، بما فيها حقول ontomato.* في الحزم القديمة.",
@@ -32978,6 +33033,16 @@
               "panel.title": "Compétences",
               "panel.description": "Gérer les paquets de compétences et leurs fichiers pour les agents",
               "panel.import": "Importer une compétence",
+              "panel.downloadBundle": "Télécharger le pack de compétences pour agent externe",
+              "panel.downloadBundleIntro": "Emballe toutes les compétences intégrées de cette instance dans la langue choisie, avec un fichier application.yml à la racine prérempli avec l'URL de l'instance. La version suit celle de l'instance ; téléchargez à nouveau après une mise à jour.",
+              "panel.downloadBundleLanguage": "Langue des compétences",
+              "panel.downloadBundleLangZh": "Chinois",
+              "panel.downloadBundleLangEn": "Anglais",
+              "panel.downloadBundleIncludeApiKey": "Générer également une clé API et l'écrire dans la configuration",
+              "panel.downloadBundleApiKeyHint": "Si coché, une clé API est émise sous votre identité avec vos droits exacts. L'archive contient un secret : ne la transférez pas et révoquez la clé à tout moment depuis la page « Clés API » du membre.",
+              "panel.downloadBundleConfirm": "Télécharger le pack",
+              "panel.downloadBundleDone": "Le téléchargement du pack de compétences pour agent externe a commencé",
+              "panel.downloadBundleFailed": "Échec du téléchargement du pack de compétences pour agent externe",
               "panel.importIntro": "Importez un paquet de compétence au format .zip.",
               "panel.importRuleRoot": "SKILL.md se trouve à la racine du paquet : directement dans le zip, ou dans son unique dossier de premier niveau.",
               "panel.importRuleFrontmatter": "SKILL.md commence par un frontmatter indiquant name (l'identifiant : minuscules, chiffres et tirets simples) et description ; la plateforme ne lit que ces deux champs, les autres métadonnées, y compris les champs ontomato.* des anciens paquets, ne sont pas utilisées.",
@@ -32993,6 +33058,16 @@
               "panel.title": "Skills",
               "panel.description": "Verfügbare Skill-Pakete und Dateien für Agenten verwalten",
               "panel.import": "Skill importieren",
+              "panel.downloadBundle": "Skill-Paket für externe Agenten herunterladen",
+              "panel.downloadBundleIntro": "Packt alle integrierten Skills dieser Instanz in der gewählten Sprache mit einer vorkonfigurierten application.yml (Instanz-URL) im Stammverzeichnis. Die Version entspricht dieser Instanz; nach einem Upgrade bitte erneut herunterladen.",
+              "panel.downloadBundleLanguage": "Skill-Sprache",
+              "panel.downloadBundleLangZh": "Chinesisch",
+              "panel.downloadBundleLangEn": "Englisch",
+              "panel.downloadBundleIncludeApiKey": "Zusätzlich einen API-Schlüssel erzeugen und in die Konfiguration schreiben",
+              "panel.downloadBundleApiKeyHint": "Bei Aktivierung wird ein API-Schlüssel unter Ihrer Identität mit genau Ihren Berechtigungen ausgestellt. Das Archiv enthält ein Geheimnis – nicht weiterleiten; jederzeit auf der Mitgliederseite „API-Schlüssel“ widerrufbar.",
+              "panel.downloadBundleConfirm": "Paket herunterladen",
+              "panel.downloadBundleDone": "Download des Skill-Pakets für externe Agenten gestartet",
+              "panel.downloadBundleFailed": "Download des Skill-Pakets für externe Agenten fehlgeschlagen",
               "panel.importIntro": "Laden Sie ein Skill-Paket als .zip-Datei hoch.",
               "panel.importRuleRoot": "SKILL.md liegt im Stammverzeichnis des Pakets: direkt im ZIP oder in dessen einzigem Ordner der obersten Ebene.",
               "panel.importRuleFrontmatter": "SKILL.md beginnt mit einem Frontmatter mit name (die Skill-ID: Kleinbuchstaben, Ziffern und einzelne Bindestriche) und description; die Plattform liest nur diese beiden, weitere Metadaten, auch die ontomato.*-Felder älterer Pakete, werden nicht verwendet.",
@@ -33008,6 +33083,16 @@
               "panel.title": "Skill",
               "panel.description": "Gestisci i pacchetti skill e i file disponibili per gli agenti",
               "panel.import": "Importa skill",
+              "panel.downloadBundle": "Scarica pacchetto skill per agente esterno",
+              "panel.downloadBundleIntro": "Impacchetta tutte le skill integrate di questa istanza nella lingua selezionata, con un file application.yml alla radice già compilato con l'URL dell'istanza. La versione segue l'istanza; scarica di nuovo dopo un aggiornamento.",
+              "panel.downloadBundleLanguage": "Lingua delle skill",
+              "panel.downloadBundleLangZh": "Cinese",
+              "panel.downloadBundleLangEn": "Inglese",
+              "panel.downloadBundleIncludeApiKey": "Genera anche una chiave API e scrivila nella configurazione",
+              "panel.downloadBundleApiKeyHint": "Se selezionato, viene emessa una chiave API con la tua identità e i tuoi stessi permessi. L'archivio contiene un segreto: non inoltrarlo e revocalo in qualsiasi momento dalla pagina «Chiavi API» del membro.",
+              "panel.downloadBundleConfirm": "Scarica pacchetto",
+              "panel.downloadBundleDone": "Download del pacchetto skill per agente esterno avviato",
+              "panel.downloadBundleFailed": "Impossibile scaricare il pacchetto skill per agente esterno",
               "panel.importIntro": "Carica un pacchetto skill in formato .zip.",
               "panel.importRuleRoot": "SKILL.md si trova nella radice del pacchetto: direttamente nello zip o nella sua unica cartella di primo livello.",
               "panel.importRuleFrontmatter": "SKILL.md inizia con un frontmatter che indica name (l'ID: lettere minuscole, cifre e trattini singoli) e description; la piattaforma legge solo questi due, gli altri metadata, compresi i campi ontomato.* dei pacchetti precedenti, non vengono usati.",
@@ -33046,6 +33131,11 @@
             "import": {
               "target": {
                 "projectionId": "builtin-product-2a6e3f81-9b14-4d72-8c5a-1e7f4b2d9031"
+              }
+            },
+            "downloadBundle": {
+              "target": {
+                "projectionId": "builtin-product-7d4b92c6-3e81-4f5a-a619-8c2d5e7f1b43"
               }
             },
             "list": {
@@ -42469,6 +42559,41 @@
         },
         "name": "Member grant sources",
         "description": "Every organization or position grant reaching the member, with the roles it brings, whose data it shares and the organization that gives it, which opens that organization's grants",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-7d4b92c6-3e81-4f5a-a619-8c2d5e7f1b43",
+      "name": "downloadBundle",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:PanelData",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Skill",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:PanelData",
+        "inputs": {},
+        "outputs": {},
+        "data": {},
+        "operations": {
+          "downloadPlatformBundle": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "skills.downloadPlatformBundle"
+            }
+          }
+        },
+        "config": {},
+        "name": "downloadBundle",
+        "description": "downloadBundle",
         "visibility": "platform"
       }
     },
@@ -59012,6 +59137,7 @@
         },
         "config": {
           "layout": "cards",
+          "pageSize": 50,
           "statusField": "source",
           "subtitleLines": 2,
           "searchPlaceholder": "panel.searchPlaceholder",
