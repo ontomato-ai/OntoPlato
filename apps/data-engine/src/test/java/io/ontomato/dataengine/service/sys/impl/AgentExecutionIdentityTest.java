@@ -160,9 +160,7 @@ class AgentExecutionIdentityTest {
   }
 
   private AuthorizationSubjects subjects(DomainIdentityContractTest.Fixture f) {
-    var members = mock(DomainMemberPolicy.class);
-    when(members.require("A")).thenReturn(new PolicyRef("member", "policy", PolicyKind.OBJECT));
-    return new AuthorizationSubjects(f.permissions, f.organization, members);
+    return new AuthorizationSubjects(f.permissions, f.organization);
   }
 
   private SysUser disabled(int enabled, int active) {

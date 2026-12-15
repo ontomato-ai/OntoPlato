@@ -40,7 +40,7 @@ const mocks = vi.hoisted(() => ({
   admit: vi.fn(), locate: vi.fn(), read: vi.fn(), resolve: vi.fn(), prepare: vi.fn(), skills: vi.fn(),
   dashboards: vi.fn(), dashboard: vi.fn(), favoriteKeys: vi.fn(), favoriteState: vi.fn(), isFavorite: vi.fn(), pinnedObjects: vi.fn(),
   sessions: vi.fn(), session: vi.fn(), agents: vi.fn(), knowledgeTree: vi.fn(), knowledgeFile: vi.fn(), getActiveRun: vi.fn(),
-  detailMapping: vi.fn(), detailPanel: vi.fn(), currentProduct: vi.fn(), currentProducts: vi.fn(), policyCatalog: vi.fn(),
+  detailMapping: vi.fn(), detailPanel: vi.fn(), currentProduct: vi.fn(), currentProducts: vi.fn(), policyCatalog: vi.fn(), policyAgentCatalog: vi.fn(),
   policyFormEntryFacts: vi.fn(),
 }));
 vi.mock("../java-panel-reads", async original => ({
@@ -53,7 +53,9 @@ vi.mock("../java-panel-reads", async original => ({
   },
 }));
 vi.mock("../../governance/policy-catalog", async original => ({
-  ...await original<typeof import("../../governance/policy-catalog")>(), loadPolicyWorkbenchCatalog: mocks.policyCatalog,
+  ...await original<typeof import("../../governance/policy-catalog")>(),
+  loadPolicyWorkbenchCatalog: mocks.policyCatalog,
+  loadPolicyAgentCatalog: mocks.policyAgentCatalog,
 }));
 vi.mock("../../governance/policy-access", async original => ({
   ...await original<typeof import("../../governance/policy-access")>(),
@@ -769,7 +771,7 @@ it("sends the Workbench policy catalog only to edit forms and shares it within t
     ["resolve", undefined, { values: choices }], ["form", "p3", { values: { "/postName": "Invalid" } }],
   ] as const;
   mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry }] });
-  mocks.policyCatalog.mockResolvedValueOnce(catalog);
+  mocks.policyAgentCatalog.mockResolvedValueOnce(catalog.agents);
   for (const [method, primaryKey, params] of reads) {
     mocks.resolve.mockResolvedValueOnce({ inputs: {}, projection: {} });
     mocks.prepare.mockResolvedValueOnce({
@@ -789,11 +791,12 @@ it("sends the Workbench policy catalog only to edit forms and shares it within t
   expect(results[0]).toEqual({ status: "ready", value: form });
   expect(results[1]).toEqual({ status: "forbidden", reason: "No policy access" });
   expect(results.at(-1)).toMatchObject({ status: "error", error: { code: "INVALID_REQUEST", message: expect.stringContaining('values key "/postName"') } });
-  expect(mocks.policyCatalog.mock.calls).toEqual([[viewer.domainId, credentials.locale, true]]);
+  expect(mocks.policyAgentCatalog.mock.calls).toEqual([[viewer.domainId, credentials.locale]]);
+  expect(mocks.policyCatalog).not.toHaveBeenCalled();
   expect(mocks.read).toHaveBeenCalledTimes(1);
   expect(mocks.read.mock.lastCall![1].map((item: JavaPanelRead) => item.call)).toEqual([
-    { type: PERMISSION_POLICY, name: "form", parameters: { primaryKey: "p1", values, workbenchCatalog: catalog } },
-    { type: PERMISSION_POLICY, name: "form", parameters: { primaryKey: "p2", workbenchCatalog: catalog } },
+    { type: PERMISSION_POLICY, name: "form", parameters: { primaryKey: "p1", values, workbenchCatalog: { agents: catalog.agents } } },
+    { type: PERMISSION_POLICY, name: "form", parameters: { primaryKey: "p2", workbenchCatalog: { agents: catalog.agents } } },
     { type: PERMISSION_POLICY, name: "createForm", parameters: { values } },
     { type: PERMISSION_POLICY, name: "query", parameters: { page } },
     { type: PERMISSION_POLICY, name: "record", parameters: { primaryKey: "p1" } },
@@ -808,10 +811,11 @@ it("includes object entry usage only in registered entry and object policy forms
   const policyTypes = [1, 2, 3];
   const items = [{ kind: "PANEL", id: "orders-panel", entries: [{ id: "orders/main", label: "Orders" }] }];
   mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry }] });
-  mocks.policyCatalog.mockResolvedValueOnce({ panels: [], projections: [], components: [], agents: [] });
+  mocks.policyAgentCatalog.mockResolvedValueOnce([]);
   const entryRoots = { policyId: "p3" };
+  const entryDependencies = [{ entryKey: "orders/main", dependencies: [] }];
   const entryAccess = { canManage: true, manageRefusal: null, entries: [] };
-  mocks.policyFormEntryFacts.mockResolvedValueOnce({ entryUsage: items, entryAccess });
+  mocks.policyFormEntryFacts.mockReturnValueOnce({ entryUsage: items, entryAccess });
   for (const postType of policyTypes) {
     mocks.resolve.mockResolvedValueOnce({ inputs: {}, projection: {} });
     mocks.prepare.mockResolvedValueOnce({
@@ -826,10 +830,10 @@ it("includes object entry usage only in registered entry and object policy forms
       status: "ready",
       payload: {
         form: {
-          submitOn: "manual", fields: [], values: { postType, ...(postType === 3 && { objectCatalog: [] }) }, errors: [],
+          submitOn: "manual", fields: [], values: { postType, ...(postType === 3 && { objectCatalog: [], grantVocabulary: [] }) }, errors: [],
           save: { method: "POST", path: "/panel/governance/policies/save", bodySchema: {} },
         },
-        ...(postType === 3 && { entryRoots }),
+        ...(postType === 3 && { entryRoots, entryDependencies }),
       },
     })),
   });
@@ -841,7 +845,7 @@ it("includes object entry usage only in registered entry and object policy forms
   expect(system).not.toHaveProperty("value.values.entryUsage");
   expect(data).toMatchObject({ status: "ready", value: { values: { postType: 2 } } });
   expect(data).not.toHaveProperty("value.values.entryUsage");
-  expect(mocks.policyFormEntryFacts.mock.calls).toEqual([[viewer.domainId, entryRoots, credentials.locale]]);
+  expect(mocks.policyFormEntryFacts.mock.calls).toEqual([[entryRoots, entryDependencies, [], credentials.locale]]);
 });
 
 it("preserves browser error replies for missing owner records and metric execution refusals", async () => {

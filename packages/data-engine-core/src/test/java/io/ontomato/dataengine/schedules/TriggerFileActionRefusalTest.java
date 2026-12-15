@@ -13,7 +13,7 @@ import io.ontomato.dataengine.service.ExecutionTarget;
 import io.ontomato.dataengine.service.WorkflowService;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitionTestSupport;
-import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
+import io.ontomato.dataengine.service.authorization.WorkflowStartAuthorization;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -41,8 +41,8 @@ class TriggerFileActionRefusalTest {
     var actions = mock(ActionService.class);
     var actionAccess = mock(ActionAuthorization.class);
     var workflows = mock(WorkflowService.class);
-    var definitions = mock(CapabilityDefinitions.class);
-    var capabilities = new TriggerCapabilities(actions, actionAccess, workflows, definitions, "http://127.0.0.1:18600", "praxis-test-token");
+    var workflowStart = mock(WorkflowStartAuthorization.class);
+    var capabilities = new TriggerCapabilities(actions, actionAccess, workflows, workflowStart, "http://127.0.0.1:18600", "praxis-test-token");
 
     var fileParam = new Parameter();
     fileParam.setName("doc");

@@ -61,7 +61,6 @@ class WorkflowCountBoundaryTest {
     @Test
     void countRequestsUseTheCurrentDomainAndDoNotReadDefinitionsOrDirectories() throws Exception {
         when(workflows.count("wf", "ACTIVE", "domain")).thenReturn(1L);
-        when(subjects.countInDomain("domain")).thenReturn(4L);
         when(access.countRolesInDomain("domain")).thenReturn(5L);
         when(grants.countRolesInDomain("domain")).thenReturn(new MemberCapabilityGrantQuery.RoleCounts(3, 2));
         var user = new QueryAccessService.GrantUser("member", "domain");
@@ -73,19 +72,17 @@ class WorkflowCountBoundaryTest {
                 {"countOnly":true,"id":"wf","status":" ACTIVE ","purpose":"execution","domainId":"other"}""", 1);
             String request = """
                 {"countOnly":true,"domainId":"other"}""";
-            count("/workflow/subjects", request, 4);
             count("/workflow/platform-access", request, 5);
             count("/workflow/grants", request, 3).andExpect(jsonPath("$.data.outsideDirectory").value(2));
         }
 
         verify(workflows).count("wf", "ACTIVE", "domain");
-        verify(subjects).countInDomain("domain");
         verify(access).countRolesInDomain("domain");
         var grantRead = inOrder(management, grants);
         grantRead.verify(management).require("workflow.grants.read");
         grantRead.verify(grants).countRolesInDomain("domain");
-        verifyNoMoreInteractions(workflows, subjects, access, grants);
-        verifyNoInteractions(actions, workflowDao);
+        verifyNoMoreInteractions(workflows, access, grants);
+        verifyNoInteractions(subjects, actions, workflowDao);
     }
 
     @Test

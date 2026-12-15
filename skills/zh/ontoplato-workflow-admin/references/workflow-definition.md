@@ -103,7 +103,7 @@
   - 凡是需要以 WorkItem actor/assignedTo 作为执行权限边界的节点，**必须配置 `caseScoped: true`**。
   - 激活时**不会**写入角色级 `role × action` 全局授权，Action 只能携带 Praxis 为当前 Run、NodeInstance 和 WorkItem 承办主体签发的 Case 执行凭证调用，防止同角色其他成员绕过 WorkItem actor 直接执行 Action。
   - 若某 Action 仅出现在 ACTIVE 版本的 `caseScoped` 节点中，普通 `/action/execute` 不会回退到平台级 Action 权限，直接调用应返回未授权——**严禁通过补角色级授权来“绕过”该拦截**。
-  - 候选人解析由数据引擎 `POST /workflow/candidates` 直接按当前生效版本步骤的 `roleCode` 实时解析域内角色成员，不再依赖 `/workflow/grants`，因此 `caseScoped=true` 搭配 `rule|agent` 无需额外补普通角色授权。
+  - 候选人解析由 Praxis 使用服务身份调用数据引擎 `POST /internal/praxis/step-candidates`，直接按当前生效版本节点的 `role`/`principal`/`any` 资格与域内有效角色（含隐式 `domain_member`）实时解析，不再借用当前办理人的成员目录权限，也不依赖 `/workflow/grants`，因此 `caseScoped=true` 搭配 `rule|agent` 无需额外补普通角色授权。
 - **`inputBindings` 与 `locked`**：`inputBindings` 从 Case `payload` 映射值写入 Action 参数；`locked` 列出的字段始终以 Case 为准，调用方不可覆盖。Run 仅在临时流程或至少含一个 `caseScoped` 步骤时自动创建 Case。
 - **`invocationMode`**：当前唯一可执行模式为 `manual`；`automatic` 虽可保存编译，但人工步骤运行时会明确拒绝，固定步骤会忽略该字段。
 

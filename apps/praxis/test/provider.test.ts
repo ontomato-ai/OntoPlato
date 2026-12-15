@@ -68,23 +68,24 @@ describe("actor policy execution credential", () => {
         expect(headers.tk).toBeUndefined();
         return Response.json({ success: true, data: { rows: [{ actor: "univadmin" }] } });
       }
-      if (url === "http://127.0.0.1:8080/api/data-query/workflow/candidates") {
-        expect(headers["x-api-key"]).toBe("sealed-internal-key");
+      if (url === "http://data-engine:18087/internal/praxis/step-candidates") {
+        expect(headers["x-ontopraxis-admin-token"]).toBe("praxis-secret");
+        expect(headers["x-api-key"]).toBeUndefined();
+        expect(headers.tk).toBeUndefined();
         expect(JSON.parse(String(init?.body))).toEqual({
+          domainId: "domain-1",
           workflowId: "wf-1",
           version: 2,
           stepNo: 2,
         });
         return Response.json({
-          success: true,
-          data: {
-            workflowId: "wf-1",
-            version: 2,
-            stepNo: 2,
-            roleCode: "ACADEMIC_COMMITTEE",
-            degraded: false,
-            candidates: [{ id: "user-1", loginCode: "univadmin", displayName: "Admin" }],
-          },
+          workflowId: "wf-1",
+          version: 2,
+          stepNo: 2,
+          eligibleKind: "role",
+          roleCode: "ACADEMIC_COMMITTEE",
+          degraded: false,
+          candidates: [{ id: "user-1", loginCode: "univadmin", displayName: "Admin" }],
         });
       }
       throw new Error(`Unexpected request: ${url}`);
@@ -111,6 +112,20 @@ describe("actor policy execution credential", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
       const headers = (init?.headers ?? {}) as Record<string, string>;
+      if (url === "http://data-engine:18087/internal/praxis/step-candidates") {
+        expect(headers["x-ontopraxis-admin-token"]).toBe("praxis-secret");
+        expect(headers.tk).toBeUndefined();
+        expect(headers["x-api-key"]).toBeUndefined();
+        return Response.json({
+          workflowId: "wf-1",
+          version: 2,
+          stepNo: 2,
+          eligibleKind: "role",
+          roleCode: "ACADEMIC_COMMITTEE",
+          degraded: false,
+          candidates: [{ id: "user-2", loginCode: "academic02", displayName: "Committee B" }],
+        });
+      }
       expect(headers.tk).toBe("caller-tk");
       expect(headers["x-api-key"]).toBeUndefined();
       if (url.endsWith("/ontology/query/execute-dsl")) {
@@ -127,19 +142,6 @@ describe("actor policy execution credential", () => {
           staticValue: "kept",
         });
         return Response.json({ success: true, data: { rows: [{ actor: "academic02" }] } });
-      }
-      if (url.endsWith("/workflow/candidates")) {
-        return Response.json({
-          success: true,
-          data: {
-            workflowId: "wf-1",
-            version: 2,
-            stepNo: 2,
-            roleCode: "ACADEMIC_COMMITTEE",
-            degraded: false,
-            candidates: [{ id: "user-2", loginCode: "academic02", displayName: "Committee B" }],
-          },
-        });
       }
       throw new Error(`Unexpected request: ${url}`);
     });
@@ -161,6 +163,148 @@ describe("actor policy execution credential", () => {
     );
 
     expect(resolved.principal).toBe("academic02");
+  });
+  it("resolves step candidates by nodeId under service authentication without caller credentials", async () => {
+    const ontology = provider();
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({
+        workflowId: "wf-1",
+        version: 3,
+        stepNo: 2,
+        nodeId: "principal-approve",
+        eligibleKind: "principal",
+        roleCode: null,
+        principal: "u-bob",
+        degraded: false,
+        candidates: [{ id: "u-bob", loginCode: "bob", displayName: "Bob" }],
+      }),
+    );
+
+    const result = await ontology.stepCandidates("wf-1", 3, "principal-approve");
+    expect(result).toEqual({
+      workflowId: "wf-1",
+      version: 3,
+      stepNo: 2,
+      nodeId: "principal-approve",
+      eligibleKind: "principal",
+      roleCode: null,
+      principal: "u-bob",
+      degraded: false,
+      candidates: [{ id: "u-bob", loginCode: "bob", displayName: "Bob" }],
+    });
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "http://data-engine:18087/internal/praxis/step-candidates",
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          "x-ontopraxis-admin-token": "praxis-secret",
+        }),
+        body: JSON.stringify({
+          domainId: "domain-1",
+          workflowId: "wf-1",
+          version: 3,
+          nodeId: "principal-approve",
+        }),
+      }),
+    );
+    const headers = (fetchSpy.mock.calls[0]?.[1] as { headers?: Record<string, string> }).headers ?? {};
+    expect(headers.tk).toBeUndefined();
+    expect(headers["x-api-key"]).toBeUndefined();
+  });
+
+  it("checks workflow start admission under service auth and preserves 403 localized message", async () => {
+    const ontology = provider();
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json(
+        {
+          allowed: false,
+          error: {
+            code: "workflow_start_forbidden",
+            message: "当前角色无权发起该流程，需要「审批员」角色",
+          },
+        },
+        { status: 403 },
+      ),
+    );
+
+    await expect(
+      ontology.authorizeStart("wf-1", 2, "u-bob", "zh-CN"),
+    ).rejects.toMatchObject({
+      name: "PlatformHttpError",
+      status: 403,
+      message: "当前角色无权发起该流程，需要「审批员」角色",
+    });
+  });
+
+  it("refuses authorizeStart when platform returns HTTP 200 without allowed=true", async () => {
+    const ontology = provider();
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({ success: false, message: "Member is not active in domain" }, { status: 200 }),
+    );
+
+    await expect(
+      ontology.authorizeStart("wf-1", 2, "u-disabled", "en"),
+    ).rejects.toMatchObject({
+      name: "PlatformHttpError",
+      status: 403,
+      message: "Member is not active in domain",
+    });
+  });
+
+  it("validates rule selector against context.requester when step-candidates reports eligibleKind=requester", async () => {
+    const ontology = provider();
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/ontology/query/metrics/execute")) {
+        return Response.json({ success: true, data: { rows: [{ actor: "dean01" }] } });
+      }
+      if (url === "http://data-engine:18087/internal/praxis/step-candidates") {
+        return Response.json({
+          workflowId: "wf-1",
+          version: 2,
+          stepNo: 2,
+          eligibleKind: "requester",
+          roleCode: null,
+          principal: null,
+          degraded: false,
+          candidates: [],
+        });
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    });
+
+    await expect(
+      ontology.resolveRuleActor(
+        {
+          mode: "rule",
+          metricViewId: "metric-1",
+          metricRevision: "rev-1",
+          principalField: "actor",
+        },
+        context,
+        { kind: "token", value: "caller-tk" },
+      ),
+    ).resolves.toMatchObject({ principal: "dean01" });
+  });
+
+  it("reads member directory from /platform/governance/members under caller credentials", async () => {
+    const ontology = provider();
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({
+        members: [{ id: "u1", loginCode: "alice", displayName: "Alice", roleIds: ["r-member"] }],
+      }),
+    );
+
+    await expect(
+      ontology.subjects({ kind: "token", value: "admin-tk" }),
+    ).resolves.toEqual([
+      { id: "u1", loginCode: "alice", displayName: "Alice", roleIds: ["r-member"] },
+    ]);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "http://127.0.0.1:8080/api/data-query/platform/governance/members",
+      expect.objectContaining({
+        headers: expect.objectContaining({ tk: "admin-tk" }),
+      }),
+    );
   });
 });
 

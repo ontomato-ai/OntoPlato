@@ -6,6 +6,7 @@ import {
   productStorageGetResponseSchema,
   productStorageListResponseSchema,
   productStorageObjectInUseErrorSchema,
+  productStoragePolicyCatalogResponseSchema,
   productStorageProductGraphResponseSchema,
   productStorageRevisionsResponseSchema,
   productStorageUpsertResponseSchema,
@@ -20,6 +21,8 @@ import {
   type ProductStorageListRequest,
   type ProductStorageListResponse,
   type ProductStorageObjectInUseError,
+  type ProductStoragePolicyCatalogRequest,
+  type ProductStoragePolicyCatalogResponse,
   type ProductStorageProductGraphRequest,
   type ProductStorageProductGraphResponse,
   type ProductStorageRevisionTarget,
@@ -380,4 +383,12 @@ export async function readStoredProductGraph(
 ): Promise<ProductStorageProductGraphResponse> {
   const raw = await postStorage("product-graph", JAVA_PRODUCT_STORAGE_PATHS.productGraph, request, credentials);
   return productStorageProductGraphResponseSchema.parse(raw);
+}
+
+/** 9. POST /internal/product-storage/policy-catalog */
+export async function readStoredPolicyCatalog(
+  request: ProductStoragePolicyCatalogRequest,
+): Promise<ProductStoragePolicyCatalogResponse> {
+  const raw = await postStorage("policy-catalog", JAVA_PRODUCT_STORAGE_PATHS.policyCatalog, request);
+  return productStoragePolicyCatalogResponseSchema.parse(raw);
 }

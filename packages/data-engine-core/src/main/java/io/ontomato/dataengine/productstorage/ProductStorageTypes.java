@@ -88,6 +88,12 @@ public final class ProductStorageTypes {
 
     public record GraphInput(String domainId, String locale) {}
 
+    public record PolicyCatalogInput(String domainId, String locale, boolean includeDistribution) {}
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record PolicyCatalogItem(String id, String label, String description, String ownerId) {}
+    public record PolicyCatalogResult(List<PolicyCatalogItem> panels, List<PolicyCatalogItem> projections,
+            List<PolicyCatalogItem> components) {}
+
     static ResponseStatusException badRequest(String message) {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
     }

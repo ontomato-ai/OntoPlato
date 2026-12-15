@@ -83,7 +83,8 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     var definitions = new CapabilityDefinitions(new AuthorizationService(subjects, policy,
         new ManagementOperations(List.of(new PlatformTasks.Operations(), new io.ontomato.dataengine.service.authorization.ObjectSave())), null, null), identities);
     when(actionAccess.standalone(any(), any(), any())).thenReturn(MemberCapabilityGrantLookup.Admission.ALL);
-    var capabilities = new TriggerCapabilities(actions, actionAccess, mock(io.ontomato.dataengine.service.WorkflowService.class), definitions, "http://unused", "praxis-test-token");
+    var capabilities = new TriggerCapabilities(actions, actionAccess, mock(io.ontomato.dataengine.service.WorkflowService.class),
+        mock(io.ontomato.dataengine.service.authorization.WorkflowStartAuthorization.class), "http://unused", "praxis-test-token");
     var action = new Action();
     action.setId("a");
     action.setName("Posting");
@@ -824,7 +825,8 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     var actionAccess = new ActionAuthorization(authorization, mock(AdminService.class));
     var programs = new ABCProgramServiceImpl();
     var realActions = scheduledActionService(actionAccess, programs);
-    var capabilities = new TriggerCapabilities(realActions, actionAccess, mock(WorkflowService.class), definitions, "http://unused", "praxis-test-token");
+    var capabilities = new TriggerCapabilities(realActions, actionAccess, mock(WorkflowService.class),
+        mock(io.ontomato.dataengine.service.authorization.WorkflowStartAuthorization.class), "http://unused", "praxis-test-token");
     var service = new PlatformTasks(store, identities, identity, credentials, applications, capabilities, definitions, transactions);
     ReflectionTestUtils.setField(service, "configuredZone", "Asia/Shanghai");
     var key = UUID.randomUUID();

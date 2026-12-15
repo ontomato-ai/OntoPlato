@@ -366,8 +366,8 @@ test("process admin verify checks actual generated workflow MetricViews instead 
         }));
       } else if (req.url === "/workflow/grants") {
         res.end(JSON.stringify({ success: true, data: [{ roleCode: "APPROVER", inForce: true }] }));
-      } else if (req.url === "/workflow/subjects") {
-        res.end(JSON.stringify({ success: true, data: [{ id: "u-1", roleIds: ["r-1"] }] }));
+      } else if (req.url === "/platform/governance/members") {
+        res.end(JSON.stringify({ members: [{ id: "u-1", roleIds: ["r-1"] }] }));
       } else if (req.url === "/role/getRoleInfoPage") {
         res.end(JSON.stringify({ success: true, data: { records: [{ id: "r-1", roleName: "APPROVER" }] } }));
       } else if (req.url === "/metricView/queryList") {

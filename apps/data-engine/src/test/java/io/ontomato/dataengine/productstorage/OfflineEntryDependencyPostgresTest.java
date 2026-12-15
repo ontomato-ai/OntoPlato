@@ -13,6 +13,10 @@ import io.ontomato.dataengine.applications.ApplicationCatalogUpgrade;
 import io.ontomato.dataengine.applications.ApplicationIconCatalog;
 import io.ontomato.dataengine.service.QueryAccessService;
 import io.ontomato.dataengine.core.db.jdbc.AbsJdbcBaseDao;
+import io.ontomato.dataengine.dao.ActionDao;
+import io.ontomato.dataengine.dao.FunctionDao;
+import io.ontomato.dataengine.dao.MetricViewDao;
+import io.ontomato.dataengine.dao.WorkflowDao;
 import io.ontomato.dataengine.dao.sys.SysDomain;
 import io.ontomato.dataengine.dao.sys.SysPost;
 import io.ontomato.dataengine.dao.sys.SysRole;
@@ -72,7 +76,9 @@ class OfflineEntryDependencyPostgresTest {
             var builtinProducts = new BuiltinProductCatalog(json);
             var catalog = new ApplicationCatalog(jdbc, transactions, access, "{}", new ApplicationIconCatalog(json),
                     mock(SaTokenIdentityService.class), mock(MemberPrincipalDirectory.class), null, new GovernedPanelLookup(objects, builtinProducts));
-            var dependencies = new GovernedEntryDependencies(catalog, objects, builtinProducts, json);
+            var dependencies = new GovernedEntryDependencies(catalog, objects, builtinProducts,
+                    new PlatformComponentPackageStore(jdbc, json), mock(ActionDao.class), mock(MetricViewDao.class),
+                    mock(FunctionDao.class), mock(WorkflowDao.class), json);
             var policies = new ApplicationEntryPolicies(members, grants, posts, links, dependencies,
                     mock(PresetAgentInitializer.class));
             var entry = Set.of("browser/browser-data");
@@ -132,7 +138,9 @@ class OfflineEntryDependencyPostgresTest {
             var builtinProducts = new BuiltinProductCatalog(json);
             var catalog = new ApplicationCatalog(jdbc, transactions, access, "{}", new ApplicationIconCatalog(json),
                     mock(SaTokenIdentityService.class), mock(MemberPrincipalDirectory.class), null, new GovernedPanelLookup(objects, builtinProducts));
-            var dependencies = new GovernedEntryDependencies(catalog, objects, builtinProducts, json);
+            var dependencies = new GovernedEntryDependencies(catalog, objects, builtinProducts,
+                    new PlatformComponentPackageStore(jdbc, json), mock(ActionDao.class), mock(MetricViewDao.class),
+                    mock(FunctionDao.class), mock(WorkflowDao.class), json);
             var policies = new ApplicationEntryPolicies(members, grants, posts, links, dependencies,
                     mock(PresetAgentInitializer.class), jdbc, transactions);
 
@@ -193,7 +201,9 @@ class OfflineEntryDependencyPostgresTest {
             var catalog = new ApplicationCatalog(jdbc, transactions, access, "{}", new ApplicationIconCatalog(json),
                     mock(SaTokenIdentityService.class), mock(MemberPrincipalDirectory.class), authorization,
                     new GovernedPanelLookup(objects, builtinProducts));
-            var dependencies = new GovernedEntryDependencies(catalog, objects, builtinProducts, json);
+            var dependencies = new GovernedEntryDependencies(catalog, objects, builtinProducts,
+                    new PlatformComponentPackageStore(jdbc, json), mock(ActionDao.class), mock(MetricViewDao.class),
+                    mock(FunctionDao.class), mock(WorkflowDao.class), json);
             var entryPolicies = new ApplicationEntryPolicies(members, grants, posts, links, dependencies,
                     mock(PresetAgentInitializer.class), jdbc, transactions);
 

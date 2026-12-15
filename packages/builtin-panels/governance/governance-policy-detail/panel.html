@@ -1213,8 +1213,8 @@
                                         {{ opt.label }}
                                       </button>
                                     </div>
-                                    <span v-else class="policy-inline-badge">
-                                      {{ effectiveLevels(obj)[0]?.label ?? draftObjectTier(obj) }}
+                                    <span v-else-if="effectiveLevels(obj).length === 1" class="policy-inline-badge">
+                                      {{ effectiveLevels(obj)[0].label }}
                                     </span>
                                   </template>
                                   <div v-else class="policy-action-inline">
