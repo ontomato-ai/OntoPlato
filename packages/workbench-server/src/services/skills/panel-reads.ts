@@ -23,16 +23,28 @@ import { type SkillView } from "./view";
  *   marking read-only provider and public packages in each row.
  */
 
+/** Optional skill option modifiers for system agent editors. */
+export interface SkillOptionsRequest {
+  /** Agent kind whose runtime callback constraints determine which skills are selectable. */
+  agentKind?: string;
+  /** Platform built-in skills locked on this system agent (shown checked and non-removable in the picker). */
+  lockedSkillKeys?: ReadonlySet<string>;
+}
+
 /** The values a form already holds, each a skill selection, in their submitted order. */
 export interface SkillResolveRequest {
   values: readonly RuntimeSkillSelection[];
+  /** Agent kind whose runtime callback constraints determine which skills are selectable. */
+  agentKind?: string;
   /** The values are a system agent's own skills: one reserved for system agents is not unavailable to it. */
   systemAgent?: boolean;
+  /** Platform built-in skills locked on this system agent. */
+  lockedSkillKeys?: ReadonlySet<string>;
 }
 
 export type SkillReads = {
   count(): Promise<PanelRecordQuery>;
-  options(): Promise<PanelOptionList>;
+  options(request?: SkillOptionsRequest): Promise<PanelOptionList>;
   resolve(request: SkillResolveRequest): Promise<PanelOptionList>;
   query(params: Record<string, unknown>): Promise<PanelRecordQuery>;
   record(primaryKey: string): Promise<PanelRecord>;
@@ -101,34 +113,53 @@ export function createSkillReadAdapter(
       return { rows: [], total: libraryView
         ? libraryView.registry.getSkills().length : await skillManager.countSkills(owner.domainId, viewer) };
     },
-    async options() {
-      const { skills, diagnostics } = await assistantSkillCatalog(owner.domainId, viewer);
+    async options(request?: SkillOptionsRequest) {
+      const { skills, diagnostics } = await assistantSkillCatalog(owner.domainId, viewer, undefined, request?.agentKind);
       const messages = diagnosticText(diagnostics);
-      const ordered = [...skills].sort((a, b) => Number(Boolean(a.unavailable)) - Number(Boolean(b.unavailable)));
-      return {
-        options: ordered.map(({ skill, title, description, unavailable }): PanelOption => ({
-          primaryKey: runtimeSkillKey(skill),
+      const lockedKeys = request?.lockedSkillKeys;
+      const lockedReason = lockedKeys?.size ? t("assistant.skills.systemBuiltIn.reason") : undefined;
+      const options = skills.map(({ skill, title, description, unavailable }): PanelOption => {
+        const primaryKey = runtimeSkillKey(skill);
+        const isLocked = lockedKeys?.has(primaryKey) === true;
+        return {
+          primaryKey,
           value: skill,
           label: title,
           description,
-          ...(unavailable ? { unavailable } : {}),
-        })),
+          ...(isLocked ? { locked: { reason: lockedReason! } } : unavailable ? { unavailable } : {}),
+        };
+      });
+      options.sort((a, b) => Number(Boolean(a.unavailable)) - Number(Boolean(b.unavailable)));
+      return {
+        options,
         ...(messages ? { diagnostics: messages } : {}),
       };
     },
-    async resolve({ values, systemAgent }: SkillResolveRequest) {
-      const { skills } = await assistantSkillCatalog(owner.domainId, viewer);
+    async resolve({ values, agentKind, systemAgent, lockedSkillKeys }: SkillResolveRequest) {
+      const { skills } = await assistantSkillCatalog(owner.domainId, viewer, undefined, agentKind);
       const catalogue = new Map(skills.map(option => [runtimeSkillKey(option.skill), option]));
       const { label, reason } = unavailable();
+      const lockedReason = lockedSkillKeys?.size ? t("assistant.skills.systemBuiltIn.reason") : undefined;
       return {
         options: values.map((held): PanelOption => {
           // A held value is a selection; whether it is loaded at the start is no part of which skill it is.
           const { preload: _preload, ...skill } = runtimeSkillSelectionSchema.parse(held);
-          const visible = catalogue.get(runtimeSkillKey(skill));
+          const primaryKey = runtimeSkillKey(skill);
+          const visible = catalogue.get(primaryKey);
+          const isLocked = lockedSkillKeys?.has(primaryKey) === true;
           return visible
-            ? { primaryKey: runtimeSkillKey(skill), value: skill, label: visible.title, description: visible.description,
-              ...(visible.unavailable && !systemAgent ? { unavailable: visible.unavailable } : {}) }
-            : { primaryKey: runtimeSkillKey(skill), value: skill, label, unavailable: { reason } };
+            ? {
+                primaryKey,
+                value: skill,
+                label: visible.title,
+                description: visible.description,
+                ...(isLocked
+                  ? { locked: { reason: lockedReason! } }
+                  : visible.unavailable && !systemAgent
+                    ? { unavailable: visible.unavailable }
+                    : {}),
+              }
+            : { primaryKey, value: skill, label, unavailable: { reason } };
         }),
       };
     },

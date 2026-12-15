@@ -354,13 +354,14 @@ const readParamKey = computed(() => {
 
 function mapPlatformOption(option: PlatformObjectOption): PanelFormOption | null {
   if (option.value === null) return null;
-  const disabled = option.unavailable !== undefined;
+  const disabled = option.unavailable !== undefined || option.locked !== undefined;
+  const reason = option.locked?.reason ?? option.unavailable?.reason;
   return {
     value: option.primaryKey,
     label: option.label || option.primaryKey,
     description: option.description ?? null,
     disabled,
-    disabledReason: disabled ? localized(option.unavailable!.reason) : null,
+    disabledReason: reason ? localized(reason) : null,
   };
 }
 

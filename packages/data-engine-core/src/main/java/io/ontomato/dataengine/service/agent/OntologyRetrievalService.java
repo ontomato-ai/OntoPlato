@@ -4,6 +4,7 @@ import static io.ontomato.dataengine.service.agent.OntologyAgentStore.*;
 
 import com.alibaba.fastjson2.*;
 import io.ontomato.dataengine.episteme.EpistemeReadService;
+import io.ontomato.dataengine.episteme.EpistemeSpaceAccess;
 import io.ontomato.dataengine.service.*;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
@@ -12,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -23,6 +25,7 @@ public class OntologyRetrievalService {
   private final OntologyAgentDefinitions definitions;
   private final OntologyQueryService ontology;
   private final EpistemeReadService episteme;
+  private final EpistemeSpaceAccess knowledgeSpaces;
   private final QueryGrantService grants;
   private final RetrieverAccess retrieverAccess;
   private final QueryOutputService outputs;
@@ -40,6 +43,7 @@ public class OntologyRetrievalService {
   private static final org.slf4j.Logger LOG =
       org.slf4j.LoggerFactory.getLogger(OntologyRetrievalService.class);
 
+  @Autowired
   public OntologyRetrievalService(
       OntologyAgentStore store,
       AgentRuntimeClient runtime,
@@ -50,12 +54,13 @@ public class OntologyRetrievalService {
       QueryJobService jobs,
       QueryQualityService quality,
       OntologyAgentAccess access, RetrievalResults results, AgentChannelRuns channel,AgentChannelChanges changes,
-      RetrieverAccess retrieverAccess, EpistemeReadService episteme) {
+      RetrieverAccess retrieverAccess, EpistemeReadService episteme, EpistemeSpaceAccess knowledgeSpaces) {
     this.store = store;
     this.runtime = runtime;
     this.definitions = definitions;
     this.ontology = ontology;
     this.episteme = episteme;
+    this.knowledgeSpaces = knowledgeSpaces;
     this.grants = grants;
     this.outputs = outputs;
     this.jobs = jobs;
@@ -104,7 +109,15 @@ public class OntologyRetrievalService {
     return result;
   }
 
+  private JSONObject storedRetrieverDefinition(String domainId) {
+    return definitions.readRetrieverDefinition(domainId);
+  }
+
   private JSONObject scopedInput(JSONObject body, OntologyAgentAccess.Context context) {
+    return scopedInput(body, context, storedRetrieverDefinition(context.owner().domainId()));
+  }
+
+  private JSONObject scopedInput(JSONObject body, OntologyAgentAccess.Context context, JSONObject storedDef) {
     var input = input(body);
     List<String> configured = List.of();
     if (context.callerId() != null) {
@@ -116,6 +129,7 @@ public class OntologyRetrievalService {
       OntologyAgentStore.applyCallerUserQuotes(input, callerInput);
     }
 
+    var defClasses = storedDef == null ? null : storedDef.getList("classNames", String.class);
     var parent = context.access().classNames();
     var permission = context.access().permission();
     var requested = input.getList("classNames", String.class);
@@ -123,7 +137,14 @@ public class OntologyRetrievalService {
       if ((!configured.isEmpty() && !configured.containsAll(requested))
           || (!parent.isEmpty() && !parent.containsAll(requested)))
         throw new AgentHttpException(403, "FORBIDDEN", "Class scope cannot be widened");
-      var unreadable = unreadableClasses(requested, permission);
+      var effective = requested;
+      if (defClasses != null && !defClasses.isEmpty()) {
+        effective = requested.stream().filter(defClasses::contains).toList();
+        if (effective.isEmpty())
+          throw new AgentHttpException(403, "FORBIDDEN", "No authorized classes in the requested scope");
+        input.put("classNames", effective);
+      }
+      var unreadable = unreadableClasses(effective, permission);
       if (!unreadable.isEmpty())
         throw new AgentHttpException(403, "FORBIDDEN",
             "Execution user has no read permission for: " + String.join(", ", unreadable));
@@ -136,8 +157,42 @@ public class OntologyRetrievalService {
       if (ceiling.isEmpty())
         throw new AgentHttpException(403, "FORBIDDEN", "No authorized classes in the requested scope");
     }
+    if (defClasses != null && !defClasses.isEmpty()) {
+      ceiling = ceiling.isEmpty() ? defClasses : ceiling.stream().filter(defClasses::contains).toList();
+      if (ceiling.isEmpty())
+        throw new AgentHttpException(403, "FORBIDDEN", "No authorized classes in the requested scope");
+    }
     input.put("classNames", QueryAccessService.classScope(permission, ceiling));
     return input;
+  }
+
+  private QueryAccessService.Access applyKnowledgeSpaces(
+      OntologyAgentAccess.Context context, QueryAccessService.Access access, JSONObject storedDef) {
+    List<String> effective = null;
+    var existing = access.permission().getKnowledgeSpaceIds();
+    if (existing != null && !existing.isEmpty()) effective = existing;
+    if (context.callerId() != null) {
+      var callerSpaces = store.caller(context.callerId(), context.owner(), false)
+          .getJSONObject("input").getList("knowledgeSpaceIds", String.class);
+      effective = intersectKnowledgeSpaces(effective, callerSpaces);
+    }
+    var defSpaces = storedDef == null ? null : storedDef.getList("knowledgeSpaceIds", String.class);
+    effective = intersectKnowledgeSpaces(effective, defSpaces);
+    if (effective == null) return access;
+    if (effective.isEmpty()) {
+      throw new AgentHttpException(403, "FORBIDDEN", "No authorized knowledge spaces in the requested scope");
+    }
+    var permission = access.permission();
+    knowledgeSpaces.constrainToScopes(permission, access.user().getId(), access.user().getDomainId(), effective);
+    return new QueryAccessService.Access(access.user(), permission, access.grant(),
+        access.credential(), access.expiresAt(), access.classNames(), access.target(),
+        access.executionUserId(), access.initiatorUserId());
+  }
+
+  private static List<String> intersectKnowledgeSpaces(List<String> current, List<String> constraint) {
+    if (constraint == null || constraint.isEmpty()) return current;
+    if (current == null) return constraint;
+    return current.stream().filter(constraint::contains).toList();
   }
 
   private static List<String> unreadableClasses(List<String> classes, UserDataPermission permission) {
@@ -227,7 +282,8 @@ public class OntologyRetrievalService {
         var original=inputBody.getList("classNames",String.class);
         if(original==null || original.isEmpty() || !context.access().classNames().containsAll(original)) throw new AgentHttpException(403,"FORBIDDEN","The prior retrieval exceeds this caller scope");
       }
-      var input=scopedInput(inputBody,context);
+      var storedDef = storedRetrieverDefinition(context.owner().domainId());
+      var input=scopedInput(inputBody,context,storedDef);
       for(String previous:input.getList("previousDatasetIds",String.class)) datasetForOwner(previous,context.owner());
       var request=JSONObject.of("message",message.getString("content"),"channelInput",message,"agentChannel",true,"rootRunId",rootRunId,"timeoutSeconds",timeout(input),
         "executionUserId",context.executionUserId(),"confirmAnswer","user".equals(message.getString("role")) || ("agent-answer".equals(message.getString("kind")) && message.containsKey("replyTo")));
@@ -241,9 +297,10 @@ public class OntologyRetrievalService {
       store.admit(session,run,context.owner(),input,request,context.callerId(),false,timeout(input),context.expiresAt(),continuation,context.language());
       admitted = true;
       var effective = new OntologyAgentAccess.Context(context.owner(),
-          withClasses(context.access(), input.getList("classNames", String.class)), context.token(), context.apiKey(),
+          applyKnowledgeSpaces(context, withClasses(context.access(), input.getList("classNames", String.class)), storedDef),
+          context.token(), context.apiKey(),
           context.language(), context.expiresAt(), context.callerId(), context.executionUserId());
-      return runtimeRequest(session,run,message,effective,executionKind);
+      return runtimeRequest(session,run,message,effective,executionKind,storedDef);
     } catch(Exception error) {
       if(admitted) {
         store.closeRun(session,run,context.owner());
@@ -256,7 +313,12 @@ public class OntologyRetrievalService {
   public JSONObject prepareSteer(String session,String run,JSONObject message,OntologyAgentAccess.Context context) throws Exception {
     store.run(session,run,context.owner());
     if("agent-answer".equals(message.getString("kind")) && message.containsKey("replyTo")) store.confirmAnswer(session,run,context.owner(),message);
-    return JSONObject.of("accepted",true,"context",modelContext(session,run,context,OntologyAgentDefinitions.RETRIEVAL_OPENING_KNOWLEDGE_LIMIT));
+    var storedDef = storedRetrieverDefinition(context.owner().domainId());
+    var effective = new OntologyAgentAccess.Context(context.owner(),
+        applyKnowledgeSpaces(context, context.access(), storedDef),
+        context.token(), context.apiKey(),
+        context.language(), context.expiresAt(), context.callerId(), context.executionUserId());
+    return JSONObject.of("accepted",true,"context",modelContext(session,run,effective,OntologyAgentDefinitions.RETRIEVAL_OPENING_KNOWLEDGE_LIMIT));
   }
 
   public JSONObject begin(String key, JSONObject body, OntologyAgentAccess.Context context) {
@@ -348,21 +410,24 @@ public class OntologyRetrievalService {
       if (!terms.isEmpty()) user.put("ontologyTermMappings", terms);
       return AgentJson.json(user);
   }
-  private JSONObject runtimeRequest(String id,String runId,JSONObject message,OntologyAgentAccess.Context context,String executionKind) throws Exception {
+  private JSONObject runtimeRequest(String id,String runId,JSONObject message,OntologyAgentAccess.Context context,String executionKind,JSONObject storedDef) throws Exception {
     var record=store.retrieval(id,context.owner());
     var input=record.getJSONObject("input");
     var row=store.run(id,runId,context.owner());
     long deadline=Instant.parse(row.getString("deadline")).toEpochMilli();
     var classes = input.getList("classNames", String.class);
     String grant=access.exploration(context,id,id,runId,deadline,classes);
-    var skills = definitions.publish(context.language());
-    var definition=definitions.definition(context.owner().domainId(),context.language(),deadline-System.currentTimeMillis(),skills);
+    var skills = definitions.publish(context.owner().domainId(),context.language(),storedDef);
+    var definition=definitions.definition(context.owner().domainId(),context.language(),deadline-System.currentTimeMillis(),skills,storedDef);
     definition.put("context",modelContext(id,runId,context,OntologyAgentDefinitions.RETRIEVAL_OPENING_KNOWLEDGE_LIMIT));
     store.transaction(() -> store.gate(id,runId,context.owner()));
     String base = runtime.ontologyUrl().replaceFirst("/$", "");
     String contextUrl = base + "/ontology/retrievals/runtime-context";
+    var authority = JSONObject.of("classNames", classes, "executionKind", executionKind);
+    var effectiveSpaces = context.access().permission().getKnowledgeSpaceIds();
+    if (effectiveSpaces != null && !effectiveSpaces.isEmpty()) authority.put("knowledgeSpaceIds", effectiveSpaces);
     return JSONObject.of("language",context.language(),"input",message,"definition",definition,
-      "authority", JSONObject.of("classNames", classes, "executionKind", executionKind),
+      "authority", authority,
       "businessCallbacks", JSONObject.of(
         "ontology", retrievalCallback(base, java.net.URI.create(base + "/ontology/").getRawPath(), grant),
         "retrieval", retrievalCallback(contextUrl, java.net.URI.create(contextUrl).getRawPath(), grant)));

@@ -69,6 +69,26 @@ class PresetAgentInitializerTest {
         verifyNoInteractions(policies);
     }
 
+    @Test
+    void reconcileDomainInsertsMissingFixedIdAgentsWithoutTouchingExistingDefinitionsOrGrants() {
+        var existing = existing();
+        var retrieverDef = JSON.createObjectNode().put("kind", "retrieval");
+        String retrieverId = "dd3b91b9-9214-4aa6-9937-fb07fd37b232";
+        when(catalog.presets()).thenReturn(List.of(
+                new PresetAgentCatalog.Preset(null, "analysis", "Analyst", 1, "agents", List.of(), existing.definition(), List.of()),
+                new PresetAgentCatalog.Preset(retrieverId, "retrieval", "Data retrieval", 5, null, List.of(), retrieverDef, List.of())));
+        when(store.presetAgents("domain", List.of("analysis", "retrieval"))).thenReturn(List.of(existing));
+
+        assertEquals(new PresetAgentInitializer.Result(1, 0), initializer.reconcileDomain("domain"));
+
+        verify(store, never()).updatePresetPlacement(any(), anyInt(), any());
+        var expectedKey = new Key("domain", Kind.AGENT, retrieverId);
+        verify(store).insert(eq(expectedKey), isNull(), eq("Data retrieval"), eq("ACTIVE"), eq(1),
+                eq(retrieverDef.toString()), isNull(), isNull(), eq(false));
+        verify(policies).initializeIfAbsent("domain", List.of(retrieverId));
+        verify(policies, never()).initialize(any(), any());
+    }
+
     private static StoredRecord existing() {
         return new StoredRecord("domain", Kind.AGENT, "installed", null, "Edited", "ACTIVE", 4, "100",
                 "", "", JSON.createObjectNode().put("kind", "analysis"), List.of());

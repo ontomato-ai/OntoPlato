@@ -248,16 +248,18 @@ test("detail polish keeps scroll reset, plural save text, bounded scope controls
   assert.match(moduleSource, /screenRef\.value\.scrollTop = 0/u);
 
   const messages = panel.content.messages;
-  assert.equal(messages.en["sectionHint.sharingSystem"], "Manage audience and policy access.");
-  assert.equal(messages["zh-CN"]["sectionHint.sharingSystem"], "管理谁能用和策略授权。");
-  assert.equal(messages["zh-CN"]["sectionHint.sharingSystem"].includes("执行身份"), false);
+  assert.equal(messages.en["sectionHint.sharing"], "Manage audience, policy access and unattended execution identity.");
+  assert.equal(messages["zh-CN"]["sectionHint.sharing"], "管理谁能用、策略授权和无人值守执行身份。");
   for (const locale of Object.values(messages)) {
     assert.equal(typeof locale["form.avatarPreview"], "string");
-    assert.equal(typeof locale["sectionHint.sharingSystem"], "string");
+    assert.equal(typeof locale["detail.systemNotice"], "string");
     for (const key of ["skills.addTitle", "skills.addConfirm", "tools.addTitle", "tools.addConfirm"]) {
       assert.equal(locale[key].includes("{count}"), false, `${key} does not imply a delta count`);
     }
   }
+  assert.match(html, /v-if="row\.locked"/u);
+  assert.match(html, /:disabled="disabled \|\| Boolean\(row\.locked\)"/u);
+  assert.match(html, /v-if="field\.readOnly && field\.readOnlyReason"/u);
   assert.equal(messages.en["skills.addTitle"], "Select skills");
   assert.equal(messages.en["tools.addTitle"], "Select external tools");
   assert.equal(messages.en["skills.addConfirm"], "OK");

@@ -185,6 +185,9 @@ export const en = {
   "panels.agentForm.hiddenSkillSelection": "This agent has selected skills you cannot view. Ask someone who can see the full selection to change it.",
   "panels.agentForm.executionReadOnly": "Only a domain governance administrator may change the execution user.",
   "panels.agentForm.systemReadOnly": "A system agent's definition is set by the platform; only its model can be changed.",
+  "panels.agentForm.systemPromptReadOnly": "System prompts for built-in system agents are managed by the platform and updated with product releases.",
+  "panels.agentForm.systemCannotDisable": "Built-in system agents cannot be disabled.",
+  "panels.agentForm.systemBuiltInSkillsRequired": "Platform built-in skills cannot be removed from a system agent.",
   "panels.agentForm.sections.basics": "Basics",
   "panels.agentForm.sections.model": "Model",
   "panels.agentForm.sections.modelHint": "The model this agent uses. Following the domain default, it changes when the default does.",
@@ -1005,6 +1008,8 @@ export const en = {
   "assistant.skills.unavailable.name": "Unavailable skill",
   "assistant.skills.unavailable.reason": "This skill is not available to you.",
   "assistant.skills.systemRestricted.reason": "This skill is reserved for a system agent and cannot be selected for another agent.",
+  "assistant.skills.systemBuiltIn.reason": "Platform built-in skill; updated with product releases and cannot be removed.",
+  "assistant.skills.unsupportedCallback.reason": "This agent does not support the platform capabilities required by this skill.",
   "mcp.catalog.analysisTitle": "Agent Platform Agents MCP",
   "mcp.catalog.opsTitle": "Agent Platform Quality Diagnosis Agent MCP",
 

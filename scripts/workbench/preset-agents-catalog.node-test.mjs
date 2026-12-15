@@ -37,13 +37,18 @@ test("preset-agents.generated.json matches preset-definitions.ts byte-for-byte",
   assert.doesNotThrow(() => runGenerator(["--check"]));
 });
 
-test("preset-agents.generated.json contains all 5 shipped platform presets with unique kinds", () => {
+test("preset-agents.generated.json contains all 6 shipped platform presets with unique kinds", () => {
   const catalog = JSON.parse(readFileSync(PRESET_AGENTS_CATALOG_PATH, "utf8"));
   assert.equal(catalog.schemaVersion, 1);
-  assert.ok(Array.isArray(catalog.presets) && catalog.presets.length >= 5);
+  assert.ok(Array.isArray(catalog.presets) && catalog.presets.length >= 6);
   const kinds = catalog.presets.map((item) => item.kind);
   assert.equal(new Set(kinds).size, kinds.length);
-  for (const required of ["regular", "analysis", "knowledge-governance", "app-builder", "ops-diagnosis"]) {
+  for (const required of ["regular", "analysis", "knowledge-governance", "app-builder", "ops-diagnosis", "retrieval"]) {
     assert.ok(kinds.includes(required), `Missing required preset kind '${required}'`);
   }
+  const retrieval = catalog.presets.find((item) => item.kind === "retrieval");
+  assert.equal(retrieval.id, "dd3b91b9-9214-4aa6-9937-fb07fd37b232");
+  assert.equal(retrieval.applicationId, null);
+  assert.deepEqual(retrieval.definition.skills, []);
+  assert.equal(retrieval.builtInSkills.length, 2);
 });

@@ -50,7 +50,7 @@ class OntologyAgentHostRunStatusTest {
     when(runtime.json(eq("domain"), eq(session), eq("/v1/sessions/" + session), eq("GET"), isNull(), isNull()))
         .thenReturn(JSONObject.of("messages", new JSONArray(), "pendingQuestions", new JSONArray()));
     var host = new OntologyAgentHost(store, runtime, mock(OntologyRetrievalService.class),
-        mock(OntologyGenerationService.class), mock(OntologyAgentLabels.class));
+        mock(OntologyGenerationService.class), mock(OntologyAgentLabels.class), mock(OntologyAgentDefinitions.class));
 
     var projected = host.snapshot(session, owner).getJSONObject("session");
 

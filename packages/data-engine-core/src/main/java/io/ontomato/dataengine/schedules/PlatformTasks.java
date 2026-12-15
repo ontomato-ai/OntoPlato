@@ -757,8 +757,7 @@ public class PlatformTasks {
       var current = run(locked, runId, user.getId());
       if (List.of("completed", "failed", "skipped", "cancelled").contains(current.status()))
         return current.wire(user.getId());
-      store.cancel(runId,
-          reason == null ? "Cancelled by " + user.getId() : reason);
+      store.cancel(runId);
       return store.run(runId).wire(user.getId());
     });
   }

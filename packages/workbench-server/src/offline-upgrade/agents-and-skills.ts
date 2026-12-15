@@ -1578,7 +1578,7 @@ export async function runOfflineAgentsAndSkillsUpgrade(
     const enablement = skillPhase.enablements.get(domainId);
     const convertedSkills = skillPhase.convertedDomainSkills.get(domainId) ?? new Set<string>();
 
-    // 1. Materialize / preserve all 5 platform preset agents for this domain.
+    // 1. Materialize / preserve all platform preset & system agents for this domain.
     for (const [presetIndex, preset] of presetAgents.entries()) {
       const roleForPreset =
         preset.kind === "regular" || preset.kind === "analysis"
@@ -1587,7 +1587,9 @@ export async function runOfflineAgentsAndSkillsUpgrade(
             ? "knowledgeGovernance"
             : preset.kind === "ops-diagnosis"
               ? "diagnosis"
-              : null;
+              : preset.kind === "retrieval"
+                ? "query"
+                : null;
       const modelSelection = resolveModelSelectionForRole(
         domainId,
         roleForPreset,
@@ -1639,9 +1641,8 @@ export async function runOfflineAgentsAndSkillsUpgrade(
       }
 
       const matchedThisPreset = preset.kind === "analysis" ? matchedDefaultAgent : null;
-      const targetId = matchedThisPreset
-        ? deterministicAgentUuid(domainId, matchedThisPreset.id)
-        : randomUUID();
+      const targetId = preset.id
+        ?? (matchedThisPreset ? deterministicAgentUuid(domainId, matchedThisPreset.id) : randomUUID());
       const presetResolution = matchedThisPreset
         ? resolveAnalysisPresetSkills(matchedThisPreset, enablement)
         : null;

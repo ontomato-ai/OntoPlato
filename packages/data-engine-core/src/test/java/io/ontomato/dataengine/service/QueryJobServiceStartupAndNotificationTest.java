@@ -326,7 +326,8 @@ class QueryJobServiceStartupAndNotificationTest {
               mock(RetrievalResults.class),
               mock(AgentChannelRuns.class),
               changes,
-              mock(RetrieverAccess.class), mock(EpistemeReadService.class)) {
+              mock(RetrieverAccess.class), mock(EpistemeReadService.class),
+              mock(io.ontomato.dataengine.episteme.EpistemeSpaceAccess.class)) {
             @Override
             public JSONObject output(
                 String id, String run, String outId, OntologyAgentStore.Owner owner) {

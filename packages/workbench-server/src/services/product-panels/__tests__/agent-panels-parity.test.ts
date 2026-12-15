@@ -80,7 +80,7 @@ describe("agent-settings and agent-detail builtin panels", () => {
     expect(html).toContain(':draft="detailDraft"');
     expect(html).not.toContain("agent-detail-savebar");
     expect(module).not.toContain("dirtyItemCount");
-    expect(module).toContain("sectionHint.sharingSystem");
+    expect(module).toContain("option?.locked");
 
     expect(module).toContain(
       'const SECTION_KEYS = ["basics", "model", "prompt", "capabilities", "data", "sharing"];',

@@ -70,7 +70,7 @@ export class SkillRegistry {
             ? (host.publishProviders ?? [])
             : host.providers
           ).includes(ref.namespace.provider)
-        : host.domainSkills && domain === ref.namespace.domainId;
+        : host.domainSkills !== false && domain === ref.namespace.domainId;
     if (!ok)
       throw new RuntimeError(
         403,

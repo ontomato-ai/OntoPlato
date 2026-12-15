@@ -11,8 +11,10 @@ public class AgentDirectory {
   private final AgentCaller callers;
   private final OntologyAgentLabels labels;
   private final RetrieverAccess retrieverAccess;
-  public AgentDirectory(AgentCaller callers,OntologyAgentLabels labels,RetrieverAccess retrieverAccess) {
-    this.callers=callers; this.labels=labels;this.retrieverAccess=retrieverAccess;
+  private final OntologyAgentDefinitions definitions;
+
+  public AgentDirectory(AgentCaller callers,OntologyAgentLabels labels,RetrieverAccess retrieverAccess,OntologyAgentDefinitions definitions) {
+    this.callers=callers; this.labels=labels;this.retrieverAccess=retrieverAccess; this.definitions=definitions;
   }
   public JSONObject list(JSONObject actor,String domain,String language) { return list(actor,domain,language,null,null,null); }
   public JSONObject list(JSONObject actor,String domain,String language,JSONObject executionActor) { return list(actor,domain,language,executionActor,null,null); }
@@ -24,16 +26,19 @@ public class AgentDirectory {
     var agents=new JSONArray();
     boolean retrieverListed = listedAgentIds != null && listedAgentIds.contains(OntologyAgentStore.RETRIEVER);
     boolean retrieverAllowed = retrieverListed || retrieverAccess.decide(retrieverAccess.subject(executionOwner), Verb.USE).allowed();
+    var stored = definitions.readRetrieverDefinition(domain);
+    String storedName = stored.getString("name");
+    String storedDescription = stored.containsKey("description") ? stored.getString("description") : null;
     if (retrieverAllowed) {
-      agents.add(JSONObject.of(
-          "ref", OntologyAgentStore.retrieverRef(),
-          "name", "Data retrieval",
-          "description", "Answer data questions with retrieval results"
-      ));
+      var entry = new JSONObject();
+      entry.put("ref", OntologyAgentStore.retrieverRef());
+      entry.put("name", storedName);
+      entry.put("description", storedDescription);
+      agents.add(entry);
     }
     if (agentId != null && !agentId.isBlank()) {
       if (OntologyAgentStore.RETRIEVER.equals(agentId) && !retrieverAllowed) {
-        throw new AgentHttpException(403, "AGENT_USE_DENIED", labels.useDenied(agentId, language));
+        throw new AgentHttpException(403, "AGENT_USE_DENIED", labels.useDenied(agentId, storedName, language));
       }
     }
     for(int index=0;index<agents.size();index++) {

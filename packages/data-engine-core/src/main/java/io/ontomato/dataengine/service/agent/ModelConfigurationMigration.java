@@ -3,6 +3,7 @@ package io.ontomato.dataengine.service.agent;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.dao.VectorRebuildStateDao;
+import io.ontomato.dataengine.migration.SystemAgentsLegacyDataMigration;
 import io.ontomato.dataengine.service.vector.VectorRebuildService;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
@@ -87,12 +88,22 @@ public class ModelConfigurationMigration {
         }
         JSONObject mapping = runtime.json(domain, "model-upgrade", "/v1/models/migration-map", "GET", null, null);
         for (var row : jdbc.queryForList("SELECT agent_id,model_selection FROM ontology_agent_settings WHERE domain_id=? AND NOT model_reference_migrated", domain)) {
+            String agentId = row.get("agent_id").toString();
             JSONObject selection = JSON.parseObject(row.get("model_selection").toString());
             String original = selection.toJSONString(com.alibaba.fastjson2.JSONWriter.Feature.WriteMapNullValue);
             selection.put("modelId", rewrite(selection.getString("modelId"), mapping));
-            jdbc.update(
-                "UPDATE ontology_agent_settings SET model_selection=?::jsonb,model_reference_migrated=true WHERE domain_id=? AND agent_id=?::uuid AND model_selection=?::jsonb AND NOT model_reference_migrated",
-                selection.toJSONString(com.alibaba.fastjson2.JSONWriter.Feature.WriteMapNullValue), domain, row.get("agent_id").toString(), original);
+            if (OntologyAgentStore.RETRIEVER.equals(agentId)) {
+                transactions.executeWithoutResult(tx -> {
+                    SystemAgentsLegacyDataMigration.copyRetrieverModelSelectionIfUnset(jdbc, domain, selection);
+                    jdbc.update(
+                        "DELETE FROM ontology_agent_settings WHERE domain_id=? AND agent_id=?::uuid AND model_selection=?::jsonb AND NOT model_reference_migrated",
+                        domain, agentId, original);
+                });
+            } else {
+                jdbc.update(
+                    "UPDATE ontology_agent_settings SET model_selection=?::jsonb,model_reference_migrated=true WHERE domain_id=? AND agent_id=?::uuid AND model_selection=?::jsonb AND NOT model_reference_migrated",
+                    selection.toJSONString(com.alibaba.fastjson2.JSONWriter.Feature.WriteMapNullValue), domain, agentId, original);
+            }
         }
         var options = runtime.json(domain, "embedding-upgrade", "/v1/models/options", "GET", null, null);
         if (options.getString("embeddingModel") != null) vectors.modelSettingsChanged(domain);

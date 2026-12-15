@@ -999,4 +999,45 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     assertFalse(references.referencesAction("a"));
     assertFalse(references.references("f"));
   }
+
+  @Test
+  void cancellingTriggerRunLeavesErrorColumnsNullAcrossDatabaseListAndHistory() throws Exception {
+    var taskId = UUID.randomUUID().toString();
+    var definition = TaskDefinition.input(eventInput(), "Asia/Shanghai", false);
+    assertTrue(store.insert(taskId, "sales", "alice", "alice", List.of(), definition,
+        null, array(), "en", "PUBLISHED", "alice", null, true));
+    var runId = UUID.randomUUID();
+    var admitted = store.admitEvent(store.get(taskId, false), "alice", runId, "http", definition, null);
+    assertNotNull(admitted);
+
+    http.perform(post("/platform/triggers/{id}/runs/{runId}/cancel", taskId, runId)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"reason\":\"Stopped by operator\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(runId.toString()))
+        .andExpect(jsonPath("$.status").value("cancelled"))
+        .andExpect(jsonPath("$.finishedAt").isNotEmpty())
+        .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.nullValue()));
+
+    var row = jdbc.queryForMap("SELECT status, error_code, error_message, finished_at FROM trigger_run WHERE id = ?", runId);
+    assertEquals("cancelled", row.get("status"));
+    assertNull(row.get("error_code"));
+    assertNull(row.get("error_message"));
+    assertNotNull(row.get("finished_at"));
+
+    http.perform(get("/platform/triggers"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.tasks[0].id").value(taskId))
+        .andExpect(jsonPath("$.tasks[0].lastRun.id").value(runId.toString()))
+        .andExpect(jsonPath("$.tasks[0].lastRun.status").value("cancelled"))
+        .andExpect(jsonPath("$.tasks[0].lastRun.finishedAt").isNotEmpty())
+        .andExpect(jsonPath("$.tasks[0].lastRun.error").value(org.hamcrest.Matchers.nullValue()));
+
+    http.perform(get("/platform/triggers/{id}/runs", taskId))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.runs[0].id").value(runId.toString()))
+        .andExpect(jsonPath("$.runs[0].status").value("cancelled"))
+        .andExpect(jsonPath("$.runs[0].finishedAt").isNotEmpty())
+        .andExpect(jsonPath("$.runs[0].error").value(org.hamcrest.Matchers.nullValue()));
+  }
 }

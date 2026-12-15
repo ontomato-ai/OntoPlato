@@ -349,12 +349,12 @@ public class TaskStore {
     return db.update("UPDATE trigger_run SET status='running' WHERE id=? AND status='queued'", id) == 1;
   }
 
-  boolean cancel(UUID id, String reason) {
+  boolean cancel(UUID id) {
     return db.update("""
         UPDATE trigger_run
-           SET status='cancelled',error_code='cancelled',error_message=?,finished_at=now()
+           SET status='cancelled',error_code=NULL,error_message=NULL,finished_at=now()
          WHERE id=? AND status IN ('queued','running')
-        """, reason, id) == 1;
+        """, id) == 1;
   }
 
   record RunViews(String id, UUID active, UUID latestResult, JsonNode link, Run lastRun) {}

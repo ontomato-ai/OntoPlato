@@ -1163,7 +1163,7 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
       });
       expect(page.element.textContent).toContain("Quality Diagnosis");
       expect(page.element.textContent).toContain("System");
-      expect(page.element.textContent).toContain("only support changing their model configuration");
+      expect(page.element.textContent).toContain("platform-managed prompts and built-in skills and cannot be disabled or deleted");
       expect(page.element.querySelector('[data-field="/systemPrompt"]')).toBeNull();
       // Delete is not offered in the page header for system built-in agents and its member wrapper stays hidden.
       expect(headerDeleteButton(page)).toBeUndefined();
@@ -1456,8 +1456,7 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
       expect(page.element.querySelector(".sdk-obj-perm")).toBeTruthy();
       expect(page.element.textContent).not.toContain("Platform built-in");
       const screenHead = page.element.querySelector(".agent-detail-screen-head")?.textContent ?? "";
-      expect(screenHead).toContain("Manage audience and policy access.");
-      expect(screenHead).not.toContain("execution identity");
+      expect(screenHead).toContain("Manage audience, policy access and unattended execution identity.");
       expect(detailSectionButton(page, "Permissions").getAttribute("aria-current")).toBe("page");
     } finally {
       page.app.unmount();

@@ -26,6 +26,12 @@ import type { AssistantCredentials } from "../../platform/agent-runtime/runtime"
 import { requirePanelEntry } from "../product-panels/application-use";
 import { isApplicationPanelUse } from "@ontomato/contracts/product-panels";
 import { isAppBuilderKind } from "../app-builder/definition";
+import { isOpsDiagnosisKind, OPS_DIAGNOSIS } from "../ops-diagnosis/definition";
+import {
+  isRetrievalKind,
+  RETRIEVAL_BUILT_IN_SKILLS,
+  supportedCallbacksForAgent,
+} from "./system-agent-policy";
 import type { AssistantOwner } from "./store";
 import { RUN_SKILL_CALLBACKS } from "./execution-callback";
 import { createLogger } from "../../logging/logger";
@@ -130,12 +136,21 @@ export async function publishPlatformSkillsForLocale(
   return { skills, callbacks };
 }
 
-function assistantSkillOption(entry: SkillEntry, locale?: string): AssistantSkillOption {
+function assistantSkillOption(
+  entry: SkillEntry,
+  locale?: string,
+  supportedCallbacks: ReadonlySet<OntoplatoSkillCallback> = RUN_SKILL_CALLBACKS,
+): AssistantSkillOption {
   const { skill } = entry;
   const { title, description } = skillManager.describeSkill(entry, locale);
+  const unavailable = entry.selectionRestricted
+    ? { reason: tForLocale(locale, "assistant.skills.systemRestricted.reason") }
+    : entry.config.callbacks.some(callback => !supportedCallbacks.has(callback))
+      ? { reason: tForLocale(locale, "assistant.skills.unsupportedCallback.reason") }
+      : undefined;
   return {
     skill, title, description,
-    ...(entry.selectionRestricted ? { unavailable: { reason: tForLocale(locale, "assistant.skills.systemRestricted.reason") } } : {}),
+    ...(unavailable ? { unavailable } : {}),
   };
 }
 
@@ -161,17 +176,24 @@ export function countAssistantSkillsFromView(view: SkillView): number {
   return view.registry.getSkills().length;
 }
 
-export async function readAssistantSkillView(domainId: string, initiatorCredentials: AssistantCredentials, userId?: string) {
+export async function readAssistantSkillView(
+  domainId: string,
+  initiatorCredentials: AssistantCredentials,
+  userId?: string,
+  agentKind?: string,
+) {
   const view = await readSkillView(domainId, initiatorCredentials, userId);
   const entries = view.registry.getSkills();
   const keys = new Map(entries.map(entry => [runtimeSkillKey(entry.skill), entry] as const));
+  const supportedCallbacks = supportedCallbacksForAgent(agentKind);
   return {
     ...view,
-    options: entries.map(entry => assistantSkillOption(entry, initiatorCredentials.locale)),
+    options: entries.map(entry => assistantSkillOption(entry, initiatorCredentials.locale, supportedCallbacks)),
     hasSkill: (ref: RuntimeSkillRef) => keys.has(runtimeSkillKey(ref)),
     isSkillSelectable: (ref: RuntimeSkillRef) => {
       const entry = keys.get(runtimeSkillKey(ref));
-      return !!entry && !entry.selectionRestricted;
+      return !!entry && !entry.selectionRestricted
+        && entry.config.callbacks.every(callback => supportedCallbacks.has(callback));
     },
   };
 }
@@ -190,11 +212,22 @@ export function effectiveAssistantSkills(
   agent: { kind: string; skills: readonly RuntimeSkillRef[] },
   view?: Pick<AssistantSkillView, "hasSkill" | "isSkillSelectable">,
 ): RuntimeSkillRef[] {
-  return configuredAssistantSkills({ kind: agent.kind, skills: view ? agent.skills.filter(view.isSkillSelectable) : agent.skills });
+  const extra = view ? agent.skills.filter(view.isSkillSelectable) : agent.skills;
+  const builtIn = isOpsDiagnosisKind(agent.kind)
+    ? OPS_DIAGNOSIS.skills
+    : isRetrievalKind(agent.kind)
+      ? RETRIEVAL_BUILT_IN_SKILLS
+      : [];
+  return configuredAssistantSkills({ kind: agent.kind, skills: [...builtIn, ...extra] });
 }
 
-export async function assistantSkillCatalog(domainId: string, credentials: AssistantCredentials, view?: AssistantSkillView) {
-  const resolved = view ?? await readAssistantSkillView(domainId, credentials);
+export async function assistantSkillCatalog(
+  domainId: string,
+  credentials: AssistantCredentials,
+  view?: AssistantSkillView,
+  agentKind?: string,
+) {
+  const resolved = view ?? await readAssistantSkillView(domainId, credentials, undefined, agentKind);
   return assistantSkillCatalogSchema.parse({ skills: resolved.options });
 }
 
@@ -202,19 +235,30 @@ function skillNotFound() {
   return new HttpError(400, "Skill is not in this domain's catalogue", "SKILL_NOT_FOUND");
 }
 
-function checkSkillSelection(refs: readonly RuntimeSkillRef[], view: AssistantSkillView) {
+function checkSkillSelection(
+  refs: readonly RuntimeSkillRef[],
+  view: AssistantSkillView,
+  supportedCallbacks?: ReadonlySet<OntoplatoSkillCallback>,
+) {
   const names = new Set<string>();
   for (const ref of refs) {
     if (!view.isSkillSelectable(ref)) throw skillNotFound();
+    if (supportedCallbacks) {
+      const entry = view.registry.getSkillByRef(ref);
+      if (!entry || !entry.config.callbacks.every(callback => supportedCallbacks.has(callback))) {
+        throw skillNotFound();
+      }
+    }
     if (names.has(ref.name)) throw new HttpError(400, "Selected skill names must be unique", "INVALID_REQUEST");
     names.add(ref.name);
   }
 }
 
 export async function validateAssistantSkills(domainId: string, refs: readonly RuntimeSkillRef[], credentials: AssistantCredentials,
-  view?: AssistantSkillView,
+  view?: AssistantSkillView, agentKind?: string,
 ) {
-  checkSkillSelection(refs, view ?? await readAssistantSkillView(domainId, credentials));
+  const resolved = view ?? await readAssistantSkillView(domainId, credentials, undefined, agentKind);
+  checkSkillSelection(refs, resolved, agentKind ? supportedCallbacksForAgent(agentKind) : undefined);
   return [...refs];
 }
 
@@ -271,6 +315,42 @@ export async function prepareAssistantSkills(domainId: string, agent: { kind: st
     entries.push(published.entry);
   }
   const callbacks = collectSkillCallbacks(entries);
+  return {
+    skills,
+    callbacks,
+    pageControl: callbacks.has("page-control"),
+    currentPage,
+  };
+}
+
+/** System agents publish platform built-in skills plus domain-added skills and collect all declared callbacks. */
+export async function prepareSystemAgentSkills(
+  domainId: string,
+  builtIn: readonly RuntimeSkillSelection[],
+  extra: readonly RuntimeSkillSelection[],
+  initiatorCredentials: AssistantCredentials,
+  pageSkillContext?: CurrentPageContext,
+  userId?: string,
+) {
+  const owner = { domainId, userId: userId ?? "" };
+  const [currentPage, publishedBuiltIn, view] = await Promise.all([
+    pageSkillContext ? validateCurrentPage(owner, initiatorCredentials, pageSkillContext) : Promise.resolve(null),
+    publishPlatformSkillsForLocale(builtIn, initiatorCredentials.locale),
+    extra.length ? readAssistantSkillView(domainId, initiatorCredentials, userId) : Promise.resolve(undefined),
+  ]);
+  const skills: RuntimeSkillVersion[] = [...publishedBuiltIn.skills];
+  const callbacks = new Set<OntoplatoSkillCallback>(publishedBuiltIn.callbacks);
+  if (extra.length && view) {
+    const builtInKeys = new Set(builtIn.map(runtimeSkillKey));
+    const uniqueExtra = extra.filter(ref => !builtInKeys.has(runtimeSkillKey(ref)));
+    const selectable = uniqueExtra.filter(view.isSkillSelectable);
+    const selected = servedSkills(selectable, ref => ({ name: ref.name, config: view.registry.getSkillByRef(ref)!.config }));
+    for (const ref of selected) {
+      const published = await publishSelectedSkill(domainId, ref, view);
+      skills.push(published.version);
+      for (const callback of published.entry.config.callbacks) callbacks.add(callback);
+    }
+  }
   return {
     skills,
     callbacks,

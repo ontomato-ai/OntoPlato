@@ -104,7 +104,9 @@ class AgentChannelBoundaryTest {
     when(retrieverAccess.decide(subject,Verb.USE)).thenReturn(new Decision(true,null,null));
     var labels=mock(OntologyAgentLabels.class);
     when(labels.localize(anyString(),any(JSONObject.class),eq("en"))).thenAnswer(call -> call.getArgument(1));
-    var realDirectory=new AgentDirectory(callers,labels,retrieverAccess);
+    var definitions=mock(OntologyAgentDefinitions.class);
+    when(definitions.readRetrieverDefinition("a")).thenReturn(new JSONObject());
+    var realDirectory=new AgentDirectory(callers,labels,retrieverAccess,definitions);
     var controller=new AgentChannelController(callers,realDirectory,store,mock(AgentRuntimeClient.class),mock(WorkbenchServiceAuthentication.class),mock(OntologyRetrievalService.class),mock(RetrievalTasks.class),mock(OntologyGenerationService.class),mock(OntologyAgentAccess.class));
     var http=MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new OntologyAgentErrors((language, key) -> key)).setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
     var result=http.perform(post("/platform/agent-channel/list").header("X-Domain-Id","a").contentType(MediaType.APPLICATION_JSON)
@@ -324,7 +326,9 @@ class AgentChannelBoundaryTest {
     when(callers.executionUser(restored, null)).thenReturn(user);
     var labels = mock(OntologyAgentLabels.class);
     when(labels.localize(anyString(), any(), anyString())).thenAnswer(inv -> inv.getArgument(1));
-    var agents = new AgentDirectory(callers, labels, retrieverAccess);
+    var definitions = mock(OntologyAgentDefinitions.class);
+    when(definitions.readRetrieverDefinition("a")).thenReturn(new JSONObject());
+    var agents = new AgentDirectory(callers, labels, retrieverAccess, definitions);
 
     when(retrieverAccess.decide(null, Verb.USE)).thenReturn(new Decision(false, "OBJECT_FORBIDDEN", "Denied"));
     var withoutUse = agents.list(actor, "a", "en").getJSONArray("agents");
@@ -348,8 +352,10 @@ class AgentChannelBoundaryTest {
     var lang = mock(io.ontomato.dataengine.service.LangService.class);
     when(lang.get("zh-CN", "OntologyAgent.retrieval.name")).thenReturn("取数员");
     when(lang.get("zh-CN", "OntologyAgent.useDenied")).thenReturn("当前账号没有{agent}的使用权，请联系管理员");
-    var labels = new OntologyAgentLabels(lang);
-    var realDirectory = new AgentDirectory(callers, labels, retrieverAccess);
+    var labels = new OntologyAgentLabels(lang, new io.ontomato.dataengine.productstorage.PresetAgentCatalog(new com.fasterxml.jackson.databind.ObjectMapper()));
+    var definitions = mock(OntologyAgentDefinitions.class);
+    when(definitions.readRetrieverDefinition("a")).thenReturn(new JSONObject());
+    var realDirectory = new AgentDirectory(callers, labels, retrieverAccess, definitions);
     var controller = new AgentChannelController(callers, realDirectory, store, mock(AgentRuntimeClient.class),
         mock(WorkbenchServiceAuthentication.class), mock(OntologyRetrievalService.class), mock(RetrievalTasks.class),
         mock(OntologyGenerationService.class), mock(OntologyAgentAccess.class));

@@ -223,7 +223,7 @@ class ManagementRequestAccessTest {
         new ManagementEndpointConfig(context.getBeanProvider(ManagementRequestAccess.class)).addInterceptors(registry);
 
         var access = new io.ontomato.dataengine.service.agent.OntologyAgentAccess(null, identity, null, null);
-        var modelController = new ModelSettingsController(modelsRuntime, access, agentModels, retrieverAccess, management);
+        var modelController = new ModelSettingsController(modelsRuntime, access, agentModels, management);
         ReflectionTestUtils.setField(modelController, "vectors", vectorRebuildService);
         var actionController = new io.ontomato.dataengine.controller.ActionController(new io.ontomato.dataengine.service.agent.AgentExecutionScope(org.mockito.Mockito.mock(io.ontomato.dataengine.service.agent.OntologyAgentAccess.class)));
         ReflectionTestUtils.setField(actionController, "actionService", actionService);
@@ -730,22 +730,9 @@ class ManagementRequestAccessTest {
     }
 
     @Test
-    void retrieverModelUsesObjectAuthorizationWhileModelingTasksUseManagement() throws Exception {
+    void modelingTasksUseManagementAuthorizationUniformly() throws Exception {
         current = user("d1");
-        var retrieverId = io.ontomato.dataengine.service.agent.OntologyAgentStore.RETRIEVER;
         var taskId = io.ontomato.dataengine.service.agent.OntologyGenerationService.agentId("explain");
-        var subject = new SubjectContext(new VerifiedIdentity("d1", "u1", CredentialLimit.UNRESTRICTED),
-                null, Map.of(), Set.of(), Set.of());
-        when(retrieverAccess.subject(any())).thenReturn(subject);
-        when(retrieverAccess.decide(subject, Verb.EDIT))
-                .thenReturn(new Decision(true, null, null));
-        when(agentModels.read("d1", retrieverId)).thenReturn(com.alibaba.fastjson2.JSONObject.of("id", retrieverId));
-        mvc.perform(get("/ontology/ai/agent-models/" + retrieverId))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.editable").value(true));
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/ontology/ai/agent-models/" + retrieverId)
-                .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isOk());
-        verify(agentModels).read("d1", retrieverId);
-        verify(agentModels).save(eq("d1"), eq(retrieverId), any());
 
         mvc.perform(get("/ontology/ai/agent-models")).andExpect(status().isForbidden());
         mvc.perform(get("/ontology/ai/agent-models/" + taskId)).andExpect(status().isForbidden());
@@ -753,16 +740,12 @@ class ManagementRequestAccessTest {
                 .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isForbidden());
 
         granted = Set.of("settings.agent-models.read", "settings.agent-models.change");
-        doThrow(new AgentHttpException(403, "OBJECT_FORBIDDEN", "Denied"))
-                .when(retrieverAccess).require(eq(subject), any());
-        when(retrieverAccess.decide(subject, Verb.VIEW)).thenReturn(new Decision(false, "OBJECT_FORBIDDEN", "Denied"));
         mvc.perform(get("/ontology/ai/agent-models")).andExpect(status().isOk());
+        mvc.perform(get("/ontology/ai/agent-models/" + taskId)).andExpect(status().isOk());
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/ontology/ai/agent-models/" + taskId)
                 .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isOk());
-        mvc.perform(get("/ontology/ai/agent-models/" + retrieverId)).andExpect(status().isForbidden());
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/ontology/ai/agent-models/" + retrieverId)
-                .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isForbidden());
-        verify(agentModels).list("d1", false);
+        verify(agentModels).list("d1");
+        verify(agentModels).read("d1", taskId);
         verify(agentModels).save(eq("d1"), eq(taskId), any());
     }
 
