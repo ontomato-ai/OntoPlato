@@ -272,6 +272,32 @@ describe("SessionEngines lifecycle orchestration", () => {
     }
   });
 
+  it("hands history to an engine that cannot import it as text, until a turn has taken it in", async () => {
+    const { id, scope, harness, owner, options } = createHarnessFixture();
+    const plain = { ...options.plugin, importsHistory: false };
+    const history: RuntimeMessage[] = [{ role: "user", content: "Earlier question", timestamp: 1 }];
+    try {
+      const opened = await owner.open(scope, id, { ...options, plugin: plain, previousContext: async () => history });
+      expect(harness.openRequests[0]).toMatchObject({ engineRef: null, previousContext: null });
+      expect(opened.handoff).toContain("User: Earlier question");
+
+      // Released before any turn took the handover in: the next open starts the native session again from the database.
+      await owner.release(scope, id);
+      const again = await owner.open(scope, id, { ...options, plugin: plain, previousContext: async () => history });
+      expect(harness.openRequests[1]).toMatchObject({ engineRef: null });
+      expect(again.handoff).toContain("User: Earlier question");
+
+      // Taken in: later opens resume the native session without handing anything over again.
+      owner.handoffTaken(scope, id);
+      await owner.release(scope, id);
+      const resumed = await owner.open(scope, id, { ...options, plugin: plain, previousContext: async () => history });
+      expect(harness.openRequests[2]).toMatchObject({ engineRef: again.handle.engineRef });
+      expect(resumed.handoff).toBeUndefined();
+    } finally {
+      await owner.close();
+    }
+  });
+
   it("rebuilds a session with previousContext when the plugin reports NativeSessionMissing", async () => {
     const { id, scope, refs, harness, owner, options, sandboxStops } = createHarnessFixture();
     const warn = vi.spyOn(runtimeLogger, "warn");

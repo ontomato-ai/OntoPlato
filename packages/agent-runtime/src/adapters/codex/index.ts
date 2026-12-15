@@ -64,7 +64,8 @@ class CodexSession implements HarnessSession {
     } catch (error) {
       active.ended = true;
       active.abort.abort(error);
-      await Promise.allSettled(active.calls.values());
+      // Facts already received are reported before the turn ends, also when the program has gone.
+      await Promise.allSettled([active.order, ...active.calls.values()]);
       return { stopReason: active.interrupt ? "aborted" : "error", errorMessage: errorMessage(error) };
     } finally {
       this.active = undefined;
@@ -182,7 +183,7 @@ export function createCodexPlugin(program = binary, entrypoint = launcher): Harn
     displayName: "Codex",
     installed: () => access(program).then(() => true, () => false),
     importsHistory: true,
-    // The shell and patch tools `launch.mjs` enables when engine tools are on.
+    // The shell and patch tools `launch.mjs` enables when engine tools are on, by the names the model sees.
     nativeTools: ["shell_command", "apply_patch"],
     describeTool: describeCodexTool,
     skillCatalogDirectory: (directories, name) =>

@@ -250,8 +250,9 @@ export class RuntimeStore {
     });
   }
   /**
-   * Tool calls stored before they carried a display get it once, from their own session's engine, in messages and
-   * events alike; afterwards every record carries the display it was written with.
+   * Tool calls stored before they carried a display get it once, from their own session's engine. Each call is
+   * described once, from the record that carries its arguments (its assistant tool-call block, else its execution
+   * start), and that display is written to the call's block and to all its execution events, as live records have it.
    */
   async backfillToolDisplay(describe: (engine: string, name: string, args: RuntimeJsonObject) => RuntimeToolDisplay) {
     await this.transaction(async (c) => {
@@ -260,29 +261,47 @@ export class RuntimeStore {
       const engines = new Map<string, string>();
       for (const row of (await c.query(`SELECT host_id,domain_id,id,engine FROM ${this.table("sessions")}`)).rows)
         engines.set(canonical([row.host_id, row.domain_id, row.id]), row.engine ?? defaultEngineId);
-      const fill = (engine: string, value: unknown): void => {
-        if (!value || typeof value !== "object") return;
-        const node = value as Record<string, unknown>;
-        if (node.type === "toolCall" && !("display" in node))
-          node.display = describe(engine, node.name as string, node.arguments as RuntimeJsonObject);
-        if (typeof node.type === "string" && node.type.startsWith("tool_execution_") && !("display" in node))
-          node.display = describe(engine, node.toolName as string, (node.args ?? {}) as RuntimeJsonObject);
-        for (const child of Object.values(node)) fill(engine, child);
+      const displays = new Map<string, RuntimeToolDisplay>();
+      type Run = { host_id: string; domain_id: string; run_id: string; session_id: string };
+      const decide = (run: Run, id: string, name: string, args: RuntimeJsonObject) => {
+        const call = canonical([run.host_id, run.domain_id, run.run_id, id]);
+        if (!displays.has(call))
+          displays.set(call, describe(engines.get(canonical([run.host_id, run.domain_id, run.session_id]))!, name, args));
+        return displays.get(call)!;
+      };
+      type Stored = { role: string; content: { type: string; id: string; name: string; arguments: RuntimeJsonObject; display?: RuntimeToolDisplay }[] };
+      const blocks = (run: Run, message: Stored) => {
+        if (message.role !== "assistant") return;
+        for (const block of message.content)
+          if (block.type === "toolCall") block.display = decide(run, block.id, block.name, block.arguments);
       };
       const messages = await c.query(
-        `SELECT host_id,domain_id,id,session_id,message FROM ${this.table("messages")} WHERE message::text LIKE '%"toolCall"%'`,
+        `SELECT host_id,domain_id,id,session_id,run_id,message FROM ${this.table("messages")}
+         WHERE message->>'role'='assistant' AND message::text LIKE '%"toolCall"%'`,
       );
       for (const row of messages.rows) {
-        fill(engines.get(canonical([row.host_id, row.domain_id, row.session_id]))!, row.message);
+        blocks(row, row.message);
         await c.query(`UPDATE ${this.table("messages")} SET message=$4 WHERE host_id=$1 AND domain_id=$2 AND id=$3`,
           [row.host_id, row.domain_id, row.id, row.message]);
       }
       const events = await c.query(
-        `SELECT host_id,domain_id,run_id,seq,envelope FROM ${this.table("events")}
-         WHERE envelope::text LIKE '%"toolCall"%' OR envelope->'event'->>'type' LIKE 'tool_execution_%'`,
+        `SELECT host_id,domain_id,run_id,seq,envelope,envelope->>'sessionId' AS session_id FROM ${this.table("events")}
+         WHERE envelope->'event'->>'type' IN ('message_start','message_end','turn_end','agent_end',
+           'tool_execution_start','tool_execution_update','tool_execution_end')
+         ORDER BY host_id,domain_id,run_id,seq`,
       );
       for (const row of events.rows) {
-        fill(engines.get(canonical([row.host_id, row.domain_id, row.envelope.sessionId]))!, row.envelope);
+        const event = row.envelope.event;
+        switch (event.type) {
+          case "message_start": case "message_end": case "turn_end": blocks(row, event.message); break;
+          case "agent_end": for (const message of event.messages) blocks(row, message); break;
+          case "tool_execution_start": case "tool_execution_update":
+            event.display = decide(row, event.toolCallId, event.toolName, event.args);
+            break;
+          case "tool_execution_end":
+            event.display = displays.get(canonical([row.host_id, row.domain_id, row.run_id, event.toolCallId]))!;
+            break;
+        }
         await c.query(`UPDATE ${this.table("events")} SET envelope=$5 WHERE host_id=$1 AND domain_id=$2 AND run_id=$3 AND seq=$4`,
           [row.host_id, row.domain_id, row.run_id, row.seq, row.envelope]);
       }

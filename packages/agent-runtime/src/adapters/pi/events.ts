@@ -1,20 +1,24 @@
 import { z } from "zod";
 import type { RuntimeStopReason } from "@ontomato/contracts/agent-runtime-values";
-import { runtimeAssistantMessageSchema, runtimeToolCallSchema } from "@ontomato/contracts/agent-runtime-messages";
+import {
+  runtimeAssistantMessageSchema, runtimeTextSchema, runtimeThinkingSchema, runtimeToolCallSchema,
+} from "@ontomato/contracts/agent-runtime-messages";
 import type { HarnessFact, HarnessModelCallMeta } from "../contract";
 import type { PiRpcFrame } from "./transport";
 
 const assistantMeta = runtimeAssistantMessageSchema
   .omit({ role: true, content: true, origin: true, timestamp: true, phase: true })
   .strip();
-const role = z.object({ role: z.string() }).passthrough();
-const streamChange = z.object({ type: z.string(), contentIndex: z.number().optional() }).passthrough();
-const nativeCall = runtimeToolCallSchema.omit({ display: true }).strip();
+const nativeContent = z.object({
+  content: z.array(z.union([runtimeTextSchema, runtimeThinkingSchema, runtimeToolCallSchema.omit({ display: true })])),
+}).passthrough();
+const streamChange = z.object({ type: z.string(), contentIndex: z.number(), delta: z.string().optional() });
 
 /**
  * PI's lifecycle events, as its controlled extension relays them, as engine facts. A PI turn is exactly one model
- * call and the tools it asked for, so its `turn_start` is the model-call boundary. Tool results and the run's inputs
- * come through the extension's own requests, not from these events.
+ * call and the tools it asked for, so its `turn_start` is the model-call boundary. Text and thinking stream as deltas;
+ * the settled message then reports every block with PI's own fields (signatures included), and the tool calls the
+ * model asked for. Tool results and the run's inputs come through the extension's own requests.
  */
 export class PiEvents {
   private last?: HarnessModelCallMeta;
@@ -25,27 +29,31 @@ export class PiEvents {
   async event(frame: PiRpcFrame) {
     if (frame.type === "turn_start") return this.emit({ type: "model_call_start" });
     if (frame.type === "turn_end" || frame.type === "message_start") return;
-    const message = role.parse(frame.message ?? { role: "assistant" });
-    if (message.role !== "assistant") return;
+    const nativeId = z.string().parse(frame.nativeId);
     if (frame.type === "message_end") {
+      const { content } = nativeContent.parse(frame.message);
+      for (const [index, block] of content.entries()) {
+        const item = `${nativeId}:${index}`;
+        if (block.type === "text") {
+          await this.emit({ type: "text_end", item, text: block.text, ...(block.textSignature ? { textSignature: block.textSignature } : {}) });
+        } else if (block.type === "thinking") {
+          const { thinkingSignature, redacted } = block;
+          await this.emit({
+            type: "thinking_end", item, text: block.thinking,
+            ...(thinkingSignature ? { thinkingSignature } : {}), ...(redacted === undefined ? {} : { redacted }),
+          });
+        } else {
+          const { id, name, arguments: args, type: _type, ...native } = block;
+          await this.emit({ type: "tool_call", toolCallId: id, toolName: name, args, ...native });
+        }
+      }
       this.last = assistantMeta.parse(frame.message);
       return this.emit({ type: "model_call_end", meta: this.last });
     }
     if (frame.type !== "message_update") throw new Error(`Unexpected PI lifecycle event ${frame.type}`);
     const change = streamChange.parse(frame.assistantMessageEvent);
-    const item = `${z.string().parse(frame.nativeId)}:${change.contentIndex}`;
-    switch (change.type) {
-      case "text_delta":
-      case "thinking_delta":
-        return this.emit({ type: change.type, item, delta: z.string().parse(change.delta) });
-      case "text_end":
-      case "thinking_end":
-        return this.emit({ type: change.type, item, text: z.string().parse(change.content) });
-      case "toolcall_end": {
-        const call = nativeCall.parse(change.toolCall);
-        return this.emit({ type: "tool_call", toolCallId: call.id, toolName: call.name, args: call.arguments });
-      }
-    }
+    if (change.type !== "text_delta" && change.type !== "thinking_delta") return;
+    return this.emit({ type: change.type, item: `${nativeId}:${change.contentIndex}`, delta: z.string().parse(change.delta) });
   }
 
   /** The run's result: PI's own stop reason on its last model call, unless the turn was cancelled. */

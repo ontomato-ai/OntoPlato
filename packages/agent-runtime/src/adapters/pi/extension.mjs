@@ -43,27 +43,19 @@ export default function (pi) {
 
   // Send ordered lifecycle events on the same channel as the awaited tool
   // hooks. RPC stdout repeats them and is used for settlement and diagnostics.
+  // Tool results reach the host through the tool hooks, not as messages.
   pi.on("turn_start", () => call("event", { type: "turn_start" }));
   pi.on("turn_end", () => call("event", { type: "turn_end" }));
   for (const eventType of ["message_start", "message_update", "message_end"]) {
     pi.on(eventType, async (event, ctx) => {
       const { message } = event;
-      if (message.role === "assistant") {
-        if (eventType === "message_start") assistantId = `${ctx.sessionManager.getSessionId()}:message:${++messageSequence}`;
-        if (eventType === "message_update") {
-          const change = event.assistantMessageEvent;
-          const { type, contentIndex, delta, reason, content, toolCall } = change;
-          const callStart = type === "toolcall_start" ? change.partial.content[contentIndex] : undefined;
-          await call("event", {
-            type: eventType, nativeId: assistantId,
-            assistantMessageEvent: { type, contentIndex, delta, reason, content, toolCall, id: callStart?.id, toolName: callStart?.name },
-          });
-        } else {
-          await call("event", { type: eventType, nativeId: assistantId, message });
-        }
-      } else if (message.role === "toolResult") {
-        const record = calls.get(message.toolCallId);
-        if (!record.unknown) await call("event", { ...event, nativeId: `tool-result:${message.toolCallId}` });
+      if (message.role !== "assistant") return;
+      if (eventType === "message_start") assistantId = `${ctx.sessionManager.getSessionId()}:message:${++messageSequence}`;
+      if (eventType === "message_update") {
+        const { type, contentIndex, delta } = event.assistantMessageEvent;
+        await call("event", { type: eventType, nativeId: assistantId, assistantMessageEvent: { type, contentIndex, delta } });
+      } else {
+        await call("event", { type: eventType, nativeId: assistantId, message });
       }
     });
   }
@@ -183,7 +175,6 @@ export default function (pi) {
       : record.platformResult ?? { result: { content: [text(unknownText)], details: {} }, isError: null };
     const endReply = await call("toolEnd", { ...toolCall(record), ...result });
     record.settled = true;
-    record.unknown = result.isError === null;
     if (endReply?.abort) ctx.abort();
     return {
       content: result.isError === null ? [text(unknownText)] : result.result.content,
@@ -204,11 +195,11 @@ export default function (pi) {
     // Validation failures can bypass both execution hooks. PI still ends them
     // before proceeding, so report the pair here without authorizing an action.
     if (!record.started) await call("toolStart", toolCall(record));
-    record.unknown = Boolean(record.dispatched && ctx.signal?.aborted);
+    const unknown = Boolean(record.dispatched && ctx.signal?.aborted);
     const endReply = await call("toolEnd", {
       ...toolCall(record),
       result: { content: event.result.content, details: { data: event.result.structuredContent } },
-      isError: record.unknown ? null : event.isError,
+      isError: unknown ? null : event.isError,
     });
     if (endReply?.abort) ctx.abort();
   });

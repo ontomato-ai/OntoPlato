@@ -13,7 +13,7 @@ import type {
   RuntimeMessage,
   RuntimeToolResultMessage,
 } from "@ontomato/contracts/agent-runtime-messages";
-import type { TurnEvent } from "../engine-turn";
+import type { TurnAssistantMessage, TurnEvent } from "../engine-turn";
 import { createRuntimeHttp } from "../http";
 import { AgentRuntime } from "../runtime";
 import { canonical, type Scope } from "../store";
@@ -152,11 +152,17 @@ function envelope(event: RuntimeAgentEvent, sequence: number): RuntimeEventEnvel
   };
 }
 
+const partialMessage: TurnAssistantMessage = {
+  role: "assistant", content: [{ type: "text", text: "he" }], api: null, provider: null, model: null,
+  usage: null, stopReason: "pending", timestamp: 1,
+};
+
 async function receiveDelta(runtime: AgentRuntime, active: ActiveFixture, delta: string) {
   await receive.call(runtime, active, {
     type: "message_update",
     key: nativeId,
     update: { type: "text_delta", contentIndex: 0, delta },
+    message: partialMessage,
   }, beginTurn);
 }
 
@@ -169,6 +175,7 @@ it("forwards streaming deltas from memory without store writes", async () => {
     type: "message_update",
     key: nativeId,
     update: { type: "text_start", contentIndex: 0 },
+    message: partialMessage,
   }, beginTurn);
   await receiveDelta(runtime, active, "he");
   await receive.call(runtime, active, {
@@ -203,6 +210,7 @@ it("keeps persisted events monotonic after volatile positions", async () => {
     type: "message_update",
     key: nativeId,
     update: { type: "text_start", contentIndex: 0 },
+    message: partialMessage,
   }, beginTurn);
   await receive.call(runtime, active, {
     type: "message_end",
@@ -258,6 +266,7 @@ it("publishes settlement events after volatile positions", async () => {
     type: "message_update",
     key: nativeId,
     update: { type: "text_start", contentIndex: 0 },
+    message: partialMessage,
   }, beginTurn);
   await settle.call(runtime, active, "stop", null);
 
@@ -283,6 +292,7 @@ it("returns the live partial in the snapshot and continues a reconnected stream"
     type: "message_update",
     key: nativeId,
     update: { type: "text_start", contentIndex: 0 },
+    message: partialMessage,
   }, beginTurn);
   await receiveDelta(runtime, active, "he");
 
@@ -326,6 +336,7 @@ it("accepts an HTTP cursor at the live position beyond the persisted sequence", 
     type: "message_update",
     key: nativeId,
     update: { type: "text_start", contentIndex: 0 },
+    message: partialMessage,
   }, beginTurn);
   await receiveDelta(runtime, active, "he");
 

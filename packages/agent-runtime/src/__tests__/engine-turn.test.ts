@@ -11,7 +11,7 @@ const result = (text: string) => ({ content: [{ type: "text" as const, text }], 
 
 async function assemble(facts: HarnessFact[], stop: Parameters<EngineTurn["finish"]>[0] = "stop") {
   const events: TurnEvent[] = [];
-  const turn = new EngineTurn(async event => { events.push(event); }, describeTool, "engine", "model");
+  const turn = new EngineTurn(async event => { events.push(event); }, { id: "engine", nativeTools: ["bash"], describeTool }, "model");
   for (const fact of facts) await turn.fact(fact);
   await turn.finish(stop);
   return events;
@@ -116,6 +116,39 @@ describe("EngineTurn", () => {
       "tool_execution_start:t1", "tool_execution_end:t1", "message_start:toolResult", "message_end:toolResult",
       "turn_end", "input_consumed", "turn_start", "message_start:assistant", "message_end:assistant", "turn_end",
     ]);
+  });
+
+  it("keeps process text and the answer in separate messages when the engine says which is which", async () => {
+    const events = await assemble([
+      { type: "text_delta", item: "c", delta: "Checking", phase: "process" },
+      { type: "text_end", item: "c", text: "Checking", phase: "process" },
+      { type: "text_delta", item: "f", delta: "There are 42", phase: "answer" },
+      { type: "text_end", item: "f", text: "There are 42", phase: "answer" },
+    ]);
+    expect(ended(events)).toEqual([
+      expect.objectContaining({ phase: "process", content: [{ type: "text", text: "Checking" }] }),
+      expect.objectContaining({ phase: "answer", content: [{ type: "text", text: "There are 42" }] }),
+    ]);
+  });
+
+  it("records an explicit truncation on the cut-off message and keeps the engine's native block fields", async () => {
+    const events = await assemble([
+      { type: "thinking_end", item: "t", text: "plan", thinkingSignature: "reasoning_content" },
+      { type: "text_delta", item: "a", delta: "Partial" },
+    ], "length");
+    expect(ended(events).at(-1)).toMatchObject({
+      stopReason: "length",
+      content: [{ type: "thinking", thinking: "plan", thinkingSignature: "reasoning_content" }, { type: "text", text: "Partial" }],
+    });
+  });
+
+  it("shows only the engine's own tools by its description, every other tool as it is", async () => {
+    const events = await assemble([
+      { type: "tool_start", toolCallId: "own", toolName: "bash", args: { command: "ls" } },
+      { type: "tool_start", toolCallId: "platform", toolName: "lookup", args: { command: "looks like one" } },
+    ]);
+    const displays = events.flatMap(event => event.type === "tool_execution_start" ? [event.display] : []);
+    expect(displays).toEqual([{ kind: "command", command: "ls" }, { kind: "other" }]);
   });
 
   it("refuses a tool end for a call that never started", async () => {

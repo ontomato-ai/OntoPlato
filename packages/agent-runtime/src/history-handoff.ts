@@ -25,7 +25,7 @@ function line(message: RuntimeMessage): string {
           : [],
       ).join("\n");
     case "toolResult":
-      return `Result of ${message.toolName}${message.isError ? " (failed)" : ""}: ${parts(message.content)}`;
+      return `Result of ${message.toolName}${message.outcome === "unknown" ? " (outcome unknown)" : message.isError ? " (failed)" : ""}: ${parts(message.content)}`;
   }
 }
 

@@ -274,6 +274,8 @@ export type HarnessSteerResult =
   | { readonly accepted: true }
   | { readonly accepted: false; readonly reason: string };
 
+type TextPhase = "process" | "answer";
+
 /** What an engine's own assistant message says about itself (PI): everything but the content, built from the facts. */
 export type HarnessModelCallMeta = Partial<
   Omit<RuntimeAssistantMessage, "role" | "content" | "origin" | "timestamp" | "phase">
@@ -287,10 +289,13 @@ export type HarnessModelCallMeta = Partial<
  *   streams, and always end with `*_end` and the full value; an engine that only has committed content reports
  *   only the end. Everything from the start of a model call to its end, or to the first tool that starts running,
  *   is one assistant message, in the order its items began.
- * - `model_call_start` / `model_call_end` mark one model call. When the engine can tell where a call begins, it
- *   reports `model_call_start` before that call's output and tools; the runtime then takes logical steps from it.
+ * - `model_call_start` / `model_call_end` mark one model call. An engine that can tell where its model calls are
+ *   reports `model_call_start` before each call's output and tools; logical steps follow it from then on.
  *   Otherwise the runtime starts a step at model output after the previous step's tools have all ended, which
- *   cannot always tell two calls apart. `model_call_end` carries what the engine's own message says about itself.
+ *   cannot always tell two model calls apart. `model_call_end` only ends the call's message and carries what the
+ *   engine's own message says about itself; it does not mark steps.
+ * - A text item may carry the phase the engine meant it in, already with its first delta; text of another phase
+ *   than the message so far starts a new message, so process text never becomes part of an answer.
  * - `tool_call` is a call the model asked for; `tool_start` is a call that began to run, implying `tool_call` when
  *   that was not reported. Only a started call ends, with `tool_end`, when the engine has its result; a call that
  *   never gets one stays open and the runtime records its outcome as unknown. Tool names are the platform's own for
@@ -305,21 +310,39 @@ export type HarnessModelCallMeta = Partial<
 export type HarnessFact =
   | { readonly type: "model_call_start" }
   | { readonly type: "model_call_end"; readonly meta: HarnessModelCallMeta }
-  | { readonly type: "text_delta" | "thinking_delta"; readonly item: string; readonly delta: string }
+  | {
+      readonly type: "text_delta";
+      readonly item: string;
+      readonly delta: string;
+      /** How the engine meant this text, when it says. Advisory: the runtime alone decides the run's answer. */
+      readonly phase?: TextPhase;
+    }
+  | { readonly type: "thinking_delta"; readonly item: string; readonly delta: string }
   | {
       readonly type: "text_end";
       readonly item: string;
       readonly text: string;
-      /** How the engine meant this text, when it says. Advisory: the runtime alone decides the run's answer. */
-      readonly phase?: "process" | "answer";
+      readonly phase?: TextPhase;
+      readonly textSignature?: string;
     }
-  | { readonly type: "thinking_end"; readonly item: string; readonly text: string }
   | {
-      readonly type: "tool_call" | "tool_start";
+      readonly type: "thinking_end";
+      readonly item: string;
+      readonly text: string;
+      readonly thinkingSignature?: string;
+      readonly redacted?: boolean;
+    }
+  | {
+      readonly type: "tool_call";
       readonly toolCallId: string;
       readonly toolName: string;
       readonly args: RuntimeJsonObject;
+      /** Provider fields of the engine's own tool call block, kept with the record. */
+      readonly thoughtSignature?: string;
+      readonly namespace?: string;
+      readonly argumentsError?: string;
     }
+  | { readonly type: "tool_start"; readonly toolCallId: string; readonly toolName: string; readonly args: RuntimeJsonObject }
   | { readonly type: "tool_update"; readonly toolCallId: string; readonly partialResult: HarnessToolPartialResult }
   | {
       readonly type: "tool_end";

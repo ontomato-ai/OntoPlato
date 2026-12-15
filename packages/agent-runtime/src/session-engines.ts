@@ -61,7 +61,10 @@ interface LiveSession {
   exited(): boolean;
   credential: Buffer;
   runId?: string;
-  /** Database history for the first turn of a new native session whose engine cannot import it. */
+  /**
+   * Database history for a new native session whose engine cannot import it, handed to each turn until one confirms
+   * its opening input in the model context.
+   */
   handoff?: string;
   contextOutdated?: boolean;
   idle?: ReturnType<typeof setTimeout>;
@@ -258,6 +261,11 @@ export class SessionEngines {
     }
   }
 
+  /** The engine has taken the history handover into its context; later turns go without it. */
+  handoffTaken(scope: Scope, id: string) {
+    this.live.get(key(scope, id))!.handoff = undefined;
+  }
+
   beginRun(scope: Scope, id: string, runId: string) {
     const entry = this.live.get(key(scope, id))!;
     entry.runId = runId;
@@ -332,6 +340,8 @@ export class SessionEngines {
     clearTimeout(entry.idle);
     entry.idle = undefined;
     this.live.delete(sessionKey);
+    // A native session that never took its history handover is opened anew from the database next time.
+    if (entry.handoff) this.rebuildPending.set(sessionKey, (this.rebuildPending.get(sessionKey) ?? 0) + 1);
     await this.closeResources(entry.lease, entry.sandbox, entry.handle);
   }
 

@@ -16,13 +16,11 @@ import type {
 } from "./adapters/contract";
 
 type Delta<T extends RuntimeAssistantStreamEvent["type"]> = Extract<RuntimeAssistantStreamEvent, { type: T }>;
-/** A change to the pending assistant message, with the values the runtime keeps the message from. */
+/** The public delta of one change to the pending assistant message. */
 export type TurnMessageUpdate =
-  | Delta<"text_start"> | Delta<"text_delta"> | Delta<"thinking_start"> | Delta<"thinking_delta">
-  | (Delta<"text_end"> & { readonly content: string })
-  | (Delta<"thinking_end"> & { readonly content: string })
-  | (Delta<"toolcall_start"> & { readonly toolCall: RuntimeToolCall })
-  | (Delta<"toolcall_end"> & { readonly toolCall: RuntimeToolCall });
+  | Delta<"text_start"> | Delta<"text_delta"> | Delta<"text_end">
+  | Delta<"thinking_start"> | Delta<"thinking_delta"> | Delta<"thinking_end">
+  | Delta<"toolcall_start"> | Delta<"toolcall_end">;
 export type TurnAssistantMessage = Omit<RuntimeAssistantMessage, "origin">;
 export type TurnToolResultMessage = Omit<RuntimeToolResultMessage, "details" | "outcome">;
 
@@ -31,7 +29,11 @@ export type TurnEvent =
   | { readonly type: "turn_start" }
   | { readonly type: "turn_end" }
   | { readonly type: "message_start"; readonly key: string; readonly message: TurnAssistantMessage | TurnToolResultMessage }
-  | { readonly type: "message_update"; readonly key: string; readonly update: TurnMessageUpdate }
+  /**
+   * A change to the pending assistant message, with the message as it stands after it. The message shares its content
+   * with the turn until the message ends; readers keep it as it is and never change it.
+   */
+  | { readonly type: "message_update"; readonly key: string; readonly update: TurnMessageUpdate; readonly message: TurnAssistantMessage }
   | { readonly type: "message_end"; readonly key: string; readonly message: TurnAssistantMessage | TurnToolResultMessage }
   | {
       readonly type: "tool_execution_start";
@@ -61,21 +63,34 @@ export type TurnEvent =
   | { readonly type: "usage_updated"; readonly usage: Omit<RuntimeUsageUpdate, "messageId"> }
   | { readonly type: "input_consumed"; readonly inputId: string };
 
+/** The engine whose facts a turn assembles: how its own tools are shown, and what its messages are attributed to. */
+export interface TurnEngine {
+  readonly id: string;
+  readonly nativeTools: readonly string[];
+  describeTool(name: string, args: RuntimeJsonObject): RuntimeToolDisplay;
+}
+
+/** How a call is shown: the engine's description for its own tools, as it is for every other (platform) tool. */
+export function toolDisplay(engine: TurnEngine, name: string, args: RuntimeJsonObject): RuntimeToolDisplay {
+  return engine.nativeTools.includes(name) ? engine.describeTool(name, args) : { kind: "other" };
+}
+
 type Block = TurnAssistantMessage["content"][number];
+type Phase = "process" | "answer";
 interface OpenMessage {
   readonly key: string;
   readonly content: Block[];
   readonly items: Map<string, number>;
-  readonly phases: Set<"process" | "answer">;
+  phase?: Phase;
   hasCall: boolean;
 }
 
 /**
  * Turns one run's engine facts into the runtime's events, the same way for every engine: one assistant message per
- * model call, its tool calls with their execution and result messages, and the logical steps around them. A step
- * starts at `model_call_start` when the engine reports it; for an engine that does not, at model output or a tool
- * that starts after the step's tools have all ended, which cannot always tell two model calls apart. A started tool
- * without `tool_end` is left open; the runtime settles it as unknown when the run stops.
+ * model call, its tool calls with their execution and result messages, and the logical steps around them. Steps
+ * follow `model_call_start` once the engine reports it; for an engine that does not, a step starts at model output or
+ * a tool that starts after the step's tools have all ended, which cannot always tell two model calls apart. A started
+ * tool without `tool_end` is left open; the runtime settles it as unknown when the run stops.
  */
 export class EngineTurn {
   private step = false;
@@ -92,8 +107,7 @@ export class EngineTurn {
 
   constructor(
     private readonly sink: (event: TurnEvent) => Promise<void>,
-    private readonly describeTool: (name: string, args: RuntimeJsonObject) => RuntimeToolDisplay,
-    private readonly provider: string,
+    private readonly engine: TurnEngine,
     private readonly model: string,
   ) {}
 
@@ -108,27 +122,41 @@ export class EngineTurn {
       case "thinking_delta": {
         await this.beforeOutput();
         const kind = fact.type === "text_delta" ? "text" : "thinking";
-        const index = await this.block(fact.item, kind);
+        const index = await this.block(fact.item, kind, fact.type === "text_delta" ? fact.phase : undefined);
         const block = this.message!.content[index]!;
         if (block.type === "text") block.text += fact.delta;
         else if (block.type === "thinking") block.thinking += fact.delta;
         await this.update({ type: `${kind}_delta`, contentIndex: index, delta: fact.delta });
         return;
       }
-      case "text_end":
-      case "thinking_end": {
+      case "text_end": {
         await this.beforeOutput();
-        const kind = fact.type === "text_end" ? "text" : "thinking";
-        const index = await this.block(fact.item, kind);
-        this.message!.content[index] = kind === "text" ? { type: "text", text: fact.text } : { type: "thinking", thinking: fact.text };
-        if (fact.type === "text_end" && fact.phase) this.message!.phases.add(fact.phase);
-        await this.update({ type: `${kind}_end`, contentIndex: index, content: fact.text });
+        const index = await this.block(fact.item, "text", fact.phase);
+        const { textSignature } = fact;
+        this.message!.content[index] = { type: "text", text: fact.text, ...(textSignature ? { textSignature } : {}) };
+        await this.update({ type: "text_end", contentIndex: index });
         return;
       }
-      case "tool_call":
+      case "thinking_end": {
         await this.beforeOutput();
-        await this.call(fact.toolCallId, fact.toolName, fact.args);
+        const index = await this.block(fact.item, "thinking");
+        const { thinkingSignature, redacted } = fact;
+        this.message!.content[index] = {
+          type: "thinking", thinking: fact.text,
+          ...(thinkingSignature ? { thinkingSignature } : {}), ...(redacted === undefined ? {} : { redacted }),
+        };
+        await this.update({ type: "thinking_end", contentIndex: index });
         return;
+      }
+      case "tool_call": {
+        await this.beforeOutput();
+        const { thoughtSignature, namespace, argumentsError } = fact;
+        await this.call(fact.toolCallId, fact.toolName, fact.args, {
+          ...(thoughtSignature ? { thoughtSignature } : {}), ...(namespace ? { namespace } : {}),
+          ...(argumentsError ? { argumentsError } : {}),
+        });
+        return;
+      }
       case "model_call_end":
         await this.beforeOutput();
         await this.openMessage();
@@ -137,7 +165,7 @@ export class EngineTurn {
       case "tool_start": {
         if (!this.called.has(fact.toolCallId)) {
           await this.beforeOutput();
-          await this.call(fact.toolCallId, fact.toolName, fact.args);
+          await this.call(fact.toolCallId, fact.toolName, fact.args, {});
         }
         await this.closeMessage();
         this.stepRan = true;
@@ -182,9 +210,10 @@ export class EngineTurn {
     }
   }
 
-  /** Close what the turn left open. A model output cut off by cancellation or failure keeps that as its stop reason. */
+  /** Close what the turn left open. Output cut off by truncation, cancellation or failure keeps that stop reason. */
   async finish(stopReason: RuntimeStopReason) {
-    await this.closeMessage(stopReason === "aborted" || stopReason === "error" ? { stopReason } : {});
+    const cut = stopReason === "length" || stopReason === "aborted" || stopReason === "error";
+    await this.closeMessage(cut ? { stopReason } : {});
     await this.closeStep();
   }
 
@@ -216,15 +245,18 @@ export class EngineTurn {
 
   private async openMessage() {
     if (this.message) return this.message;
-    this.message = { key: `message:${++this.messages}`, content: [], items: new Map(), phases: new Set(), hasCall: false };
+    this.message = { key: `message:${++this.messages}`, content: [], items: new Map(), hasCall: false };
     await this.sink({ type: "message_start", key: this.message.key, message: this.assistant([], "pending") });
     return this.message;
   }
 
-  private async block(item: string, kind: "text" | "thinking") {
-    const message = await this.openMessage();
-    const known = message.items.get(item);
+  private async block(item: string, kind: "text" | "thinking", phase?: Phase) {
+    const known = this.message?.items.get(item);
     if (known !== undefined) return known;
+    // Text the engine meant differently from the message so far is a message of its own.
+    if (phase && this.message?.phase && this.message.phase !== phase) await this.closeMessage();
+    const message = await this.openMessage();
+    if (phase) message.phase = phase;
     const index = message.content.length;
     message.content.push(kind === "text" ? { type: "text", text: "" } : { type: "thinking", thinking: "" });
     message.items.set(item, index);
@@ -232,26 +264,27 @@ export class EngineTurn {
     return index;
   }
 
-  private async call(id: string, name: string, args: RuntimeJsonObject) {
+  private async call(id: string, name: string, args: RuntimeJsonObject, native: Partial<RuntimeToolCall>) {
     const message = await this.openMessage();
     const index = message.content.length;
-    const toolCall: RuntimeToolCall = { type: "toolCall", id, name, arguments: args, display: this.describeTool(name, args) };
-    message.content.push(toolCall);
+    const display = toolDisplay(this.engine, name, args);
+    message.content.push({ ...native, type: "toolCall", id, name, arguments: args, display });
     message.hasCall = true;
-    this.called.set(id, toolCall.display);
-    await this.update({ type: "toolcall_start", contentIndex: index, toolCall });
-    await this.update({ type: "toolcall_end", contentIndex: index, toolCall });
+    this.called.set(id, display);
+    await this.update({ type: "toolcall_start", contentIndex: index });
+    await this.update({ type: "toolcall_end", contentIndex: index });
   }
 
   private update(update: TurnMessageUpdate) {
-    return this.sink({ type: "message_update", key: this.message!.key, update });
+    const message = this.message!;
+    return this.sink({ type: "message_update", key: message.key, update, message: this.assistant(message.content, "pending") });
   }
 
   private async closeMessage(meta: HarnessModelCallMeta = {}) {
     const message = this.message;
     if (!message) return;
     this.message = undefined;
-    const phase = message.phases.has("answer") && !message.hasCall ? "answer" : message.phases.size ? "process" : undefined;
+    const phase = message.hasCall ? "process" : message.phase;
     await this.sink({
       type: "message_end", key: message.key,
       message: {
@@ -264,7 +297,7 @@ export class EngineTurn {
 
   private assistant(content: Block[], stopReason: TurnAssistantMessage["stopReason"]): TurnAssistantMessage {
     return {
-      role: "assistant", content: [...content], api: null, provider: this.provider, model: this.model,
+      role: "assistant", content, api: null, provider: this.engine.id, model: this.model,
       usage: null, stopReason, timestamp: Date.now(),
     };
   }

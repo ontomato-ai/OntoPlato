@@ -165,7 +165,7 @@ describe("PI 1.4.0 RPC plugin", () => {
     const facts: HarnessFact[] = [];
     const events: TurnEvent[] = [];
     const consumed: string[] = [];
-    const assembly = new EngineTurn(async event => { events.push(event); }, piPlugin.describeTool, "pi", "public-model");
+    const assembly = new EngineTurn(async event => { events.push(event); }, piPlugin, "public-model");
     const callbacks: HarnessTurnHost = {
       async emit(fact) {
         facts.push(fact);
@@ -428,16 +428,11 @@ describe("PI 1.4.0 RPC plugin", () => {
     const toolCall = {
       type: "toolCall", id: "call_platform", name: declaration.name, arguments: { value: "first" }, display: { kind: "other" },
     };
-    expect(target.events).toContainEqual(expect.objectContaining({
-      type: "message_update", update: { type: "toolcall_start", contentIndex: 1, toolCall },
-    }));
-    expect(target.events).toContainEqual(expect.objectContaining({
-      type: "message_update", update: { type: "thinking_end", content: "considering", contentIndex: 0 },
-    }));
-    expect(target.events).toContainEqual(expect.objectContaining({
-      type: "message_update", update: { type: "toolcall_end", contentIndex: 1, toolCall },
-    }));
-    expect(target.events.filter(event => event.type === "message_update").every(event => !("message" in event))).toBe(true);
+    expect(target.events).toContainEqual(expect.objectContaining({ type: "message_update", update: { type: "toolcall_start", contentIndex: 1 } }));
+    expect(target.events).toContainEqual(expect.objectContaining({ type: "message_update", update: { type: "thinking_end", contentIndex: 0 } }));
+    expect(assistant[1]).toMatchObject({ message: { content: [
+      expect.objectContaining({ type: "thinking", thinking: "considering" }), toolCall,
+    ] } });
     expect(target.events).toContainEqual(expect.objectContaining({
       type: "tool_execution_update", partialResult: { text: "working", data: { step: 1 } },
     }));

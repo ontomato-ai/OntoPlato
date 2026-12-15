@@ -22,7 +22,7 @@ let workspace: string;
 beforeEach(async () => { workspace = await mkdtemp(path.join(tmpdir(), "engine-fallbacks-")); });
 afterEach(async () => { await rm(workspace, { recursive: true, force: true }); });
 
-function fixture(handle: HarnessSession, release: () => Promise<void>) {
+function fixture(handle: HarnessSession, release: () => Promise<void>, stop: () => Promise<void> = async () => {}) {
   const finish = vi.fn(async () => {});
   const active = {
     scope, run: { id: sessionId, sessionId, language: "en", definition: request.definition }, controller: new AbortController(),
@@ -38,7 +38,7 @@ function fixture(handle: HarnessSession, release: () => Promise<void>) {
     channel: { facts: { findIntent: async () => undefined }, modelMessage: async (_domainId: string, message: RuntimeMessage) => message,
       nextLocked: async () => undefined, stopped: async () => {} },
     sessionEngines: {
-      open: async () => ({ sandbox: { hostWorkspace: workspace }, handle }),
+      open: async () => ({ sandbox: { hostWorkspace: workspace, stop }, handle }),
       beginRun: () => {}, endRun: () => {}, settled: async () => {}, release,
     },
   });
@@ -61,13 +61,13 @@ it("ends the engine's process to cancel a turn when the engine has no interrupt 
     },
     async close() {},
   };
-  const release = vi.fn(async () => exit());
-  const { active, finish, execute } = fixture(handle, release);
+  const stop = vi.fn(async () => exit());
+  const { active, finish, execute } = fixture(handle, async () => {}, stop);
   const running = execute();
   await started.promise;
   active.controller.abort();
   await running;
-  expect(release).toHaveBeenCalled();
+  expect(stop).toHaveBeenCalledTimes(1);
   expect(finish).toHaveBeenCalledWith(scope, sessionId, "aborted", expect.anything(), expect.any(Function));
 });
 
@@ -84,18 +84,17 @@ it("uses the engine's own interrupt when it has one", async () => {
     interrupt: vi.fn(async () => stopped.resolve()),
     async close() {},
   };
-  const release = vi.fn(async () => {});
-  const { active, execute } = fixture(handle, release);
+  const stop = vi.fn(async () => {});
+  const { active, execute } = fixture(handle, async () => {}, stop);
   const running = execute();
   await started.promise;
   active.controller.abort();
   await running;
   expect(handle.interrupt).toHaveBeenCalledTimes(1);
-  // Only the release that follows every cancelled run; the engine stopped its own way.
-  expect(release).toHaveBeenCalledTimes(1);
+  expect(stop).not.toHaveBeenCalled();
 });
 
-it("leaves later inputs for the next turn when the engine cannot steer", async () => {
+it("leaves later inputs queued for the next turn when the engine cannot steer, and keeps the run open", async () => {
   const handle: HarnessSession = { engineRef: "native", startTurn: vi.fn(), close: async () => {} };
   const prepareSteer = vi.fn();
   const { runtime, active } = fixture(handle, async () => {});
@@ -108,7 +107,8 @@ it("leaves later inputs for the next turn when the engine cannot steer", async (
   });
   Object.assign(active, { engine: handle, inputPending: true });
   await (AgentRuntime.prototype as unknown as { sendInputs(this: unknown, active: unknown): Promise<void> }).sendInputs.call(runtime, active);
-  expect(active.sealed).toBe(true);
+  // The run still accepts skill commands and inputs; only the handoff to the engine waits for the next turn.
+  expect(active.sealed).toBe(false);
   expect(prepareSteer).not.toHaveBeenCalled();
   expect(active.sentInputs.size).toBe(0);
 });

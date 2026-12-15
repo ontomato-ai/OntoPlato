@@ -18,9 +18,9 @@ const usageCount = z.object({
 }));
 type Item = z.infer<typeof itemSchema>;
 
-/** Codex's own tools as the adapter names them: a command line, or the files a patch changes. */
+/** Codex's own tools, by the names the model sees: a command line, or the files a patch changes. */
 export function describeCodexTool(name: string, args: RuntimeJsonObject): RuntimeToolDisplay {
-  if (name === "exec_command" && typeof args.command === "string") return { kind: "command", command: args.command };
+  if (name === "shell_command" && typeof args.command === "string") return { kind: "command", command: args.command };
   if (name === "apply_patch") return { kind: "file_change", paths: patches.parse(args.changes).map(change => change.path) };
   return { kind: "other" };
 }
@@ -34,6 +34,8 @@ export class CodexEvents {
   private readonly results = new Map<string, HarnessToolCallResult>();
   private readonly output = new Map<string, string>();
   private readonly streamed = new Set<string>();
+  /** The phase of each message item, known when Codex starts it, so its first delta already carries it. */
+  private readonly phases = new Map<string, "process" | "answer">();
   private readonly consumed = new Set<string>();
   private detailNumber = 0;
   private final = false;
@@ -82,9 +84,12 @@ export class CodexEvents {
         break;
       }
       case "agentMessage": {
-        if (!done) break;
-        const value = str.parse(item.text);
         const phase = item.phase === "commentary" ? "process" : "answer";
+        if (!done) {
+          this.phases.set(id, phase);
+          break;
+        }
+        const value = str.parse(item.text);
         this.final ||= phase === "answer" && Boolean(value.trim());
         await this.emit({ type: "text_end", item: id, text: value, phase });
         break;
@@ -114,7 +119,7 @@ export class CodexEvents {
       }
       case "commandExecution": {
         const n = command.parse(item);
-        await this.startTool(id, "exec_command", { command: n.command, cwd: n.cwd });
+        await this.startTool(id, "shell_command", { command: n.command, cwd: n.cwd });
         if (done) await this.end(id, {
           isError: n.status !== "completed",
           result: { content: [text(n.aggregatedOutput ?? "")], details: { data: {
@@ -190,7 +195,12 @@ export class CodexEvents {
       case "item/reasoning/textDelta": {
         const { itemId, delta } = z.object({ itemId: str, delta: str }).parse(params);
         this.streamed.add(itemId);
-        await this.emit({ type: method === "item/agentMessage/delta" ? "text_delta" : "thinking_delta", item: itemId, delta });
+        if (method === "item/agentMessage/delta") {
+          const phase = this.phases.get(itemId);
+          await this.emit({ type: "text_delta", item: itemId, delta, ...(phase ? { phase } : {}) });
+        } else {
+          await this.emit({ type: "thinking_delta", item: itemId, delta });
+        }
         break;
       }
       case "item/commandExecution/outputDelta":
