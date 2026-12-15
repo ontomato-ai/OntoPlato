@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import console from "node:console";
+import process from "node:process";
 import { execFile } from "node:child_process";
 import { once } from "node:events";
 import { chown, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
