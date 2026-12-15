@@ -1,7 +1,6 @@
-import { listCurrentProductRows, storedRecordToCurrentProductRow } from "../../infrastructure/product-current";
-import { listStoredProducts } from "../../infrastructure/product-storage-client";
+import type { ProductStoragePolicyCatalogItem } from "@ontomato/contracts/java-product-storage";
+import { readStoredPolicyCatalog } from "../../infrastructure/product-storage-client";
 import { assistantDescription, assistantName } from "../assistant/labels";
-import { readReleasedAuthorComponents } from "../product-panels/component-catalogue";
 import { assistantStore } from "../assistant/store";
 
 export interface PolicyCatalogOption {
@@ -18,44 +17,45 @@ export interface PolicyWorkbenchCatalog {
   agents: PolicyCatalogOption[];
 }
 
-function localizedName(definition: Record<string, unknown>, id: string, locale?: string): string {
-  const names = definition.names;
-  if (names && typeof names === "object" && !Array.isArray(names)) {
-    const map = names as Record<string, unknown>;
-    const preferred = locale && typeof map[locale] === "string" && map[locale].trim() ? map[locale].trim() : null;
-    if (preferred) return preferred;
-    if (typeof map.en === "string" && map.en.trim()) return map.en.trim();
-    for (const value of Object.values(map)) {
-      if (typeof value === "string" && value.trim()) return value.trim();
-    }
-  }
-  const direct = typeof definition.name === "string" && definition.name.trim() ? definition.name.trim() : null;
-  if (direct) return direct;
-  const content = definition.content;
-  if (content && typeof content === "object" && !Array.isArray(content)) {
-    const messages = (content as Record<string, unknown>).messages;
-    if (messages && typeof messages === "object" && !Array.isArray(messages)) {
-      const locales = messages as Record<string, unknown>;
-      const pack = (locale && locales[locale]) ?? locales.en ?? Object.values(locales)[0];
-      if (pack && typeof pack === "object" && !Array.isArray(pack)) {
-        const panelName = (pack as Record<string, unknown>)["panel.name"];
-        if (typeof panelName === "string" && panelName.trim()) return panelName.trim();
-      }
-    }
-  }
-  return id;
+function toPolicyCatalogOptions(items: readonly ProductStoragePolicyCatalogItem[]): PolicyCatalogOption[] {
+  return items.map(item => ({
+    id: item.id,
+    label: item.label,
+    ...(item.description ? { description: item.description } : {}),
+    ...(item.ownerId ? { ownerId: item.ownerId } : {}),
+  }));
 }
 
-function descriptionText(definition: Record<string, unknown>): string | undefined {
-  const direct = typeof definition.description === "string" && definition.description.trim()
-    ? definition.description.trim()
-    : undefined;
-  return direct;
+function toAgentCatalogOptions(
+  agents: Awaited<ReturnType<typeof assistantStore.channelAgents>>,
+  locale?: string,
+): PolicyCatalogOption[] {
+  return agents.map(agent => {
+    const label = assistantName({ kind: agent.kind, name: agent.name ?? "" }, locale).trim() || agent.id;
+    const description = assistantDescription({ kind: agent.kind, description: agent.description ?? "" }, locale).trim();
+    return {
+      id: agent.id,
+      label,
+      ...(description ? { description } : {}),
+      ...(agent.owner_id ? { ownerId: agent.owner_id } : {}),
+    };
+  });
 }
 
 /**
- * Reads Workbench-owned object catalogs in the current domain so the policy form
- * can present human-readable options without the Java authorization module reverse-querying Workbench.
+ * Reads localized agent labels for a domain so Java's repeatable-read policy form snapshot
+ * can merge Workbench agent names without pre-fetching product catalogs it reads directly.
+ */
+export async function loadPolicyAgentCatalog(
+  domainId: string,
+  locale?: string,
+): Promise<PolicyCatalogOption[]> {
+  return toAgentCatalogOptions(await assistantStore.channelAgents(domainId), locale);
+}
+
+/**
+ * Reads the domain's policy object catalog from the single Java product-storage owner (domain
+ * products, built-in catalog, and platform shared component packages) together with domain agents.
  */
 export async function loadPolicyWorkbenchCatalog(
   domainId: string,
@@ -65,68 +65,30 @@ export async function loadPolicyWorkbenchCatalog(
   return (await readPolicyWorkbenchObjects(domainId, locale, includeDistribution)).catalog;
 }
 
-type ProductCatalogRow = { id: string; definition: Record<string, unknown>; ownerId: string | null };
-
 export async function readPolicyWorkbenchObjects(
   domainId: string,
   locale?: string,
   includeDistribution = false,
 ) {
-  const [panelRows, projectionRows, componentResponse, agents, releasedComponents] = await Promise.all([
-    listCurrentProductRows(domainId, "panel", { includeBuiltins: includeDistribution, includeDefinition: true }),
-    listCurrentProductRows(domainId, "projection", { includeBuiltins: includeDistribution, includeDefinition: true }),
-    listStoredProducts({ domainId, allDomains: false, kind: "COMPONENT", includeDefinition: true }),
+  const [products, agents] = await Promise.all([
+    readStoredPolicyCatalog({
+      domainId,
+      ...(locale ? { locale } : {}),
+      includeDistribution,
+    }),
     assistantStore.channelAgents(domainId),
-    includeDistribution ? readReleasedAuthorComponents() : new Map(),
   ]);
 
-  const panelsList: ProductCatalogRow[] = panelRows
-    .map(row => ({ id: row.id, definition: row.definition, ownerId: row.ownerId }))
-    .sort((a, b) => a.id.localeCompare(b.id));
-  const projectionsList: ProductCatalogRow[] = projectionRows
-    .map(row => ({ id: row.id, definition: row.definition, ownerId: row.ownerId }))
-    .sort((a, b) => a.id.localeCompare(b.id));
-  const componentsList: ProductCatalogRow[] = componentResponse.items
-    .map(storedRecordToCurrentProductRow)
-    .map(row => ({ id: row.id, definition: row.definition, ownerId: row.ownerId }))
-    .sort((a, b) => a.id.localeCompare(b.id));
-
-  const toOptions = (rows: ProductCatalogRow[]): PolicyCatalogOption[] =>
-    rows
-      .map(row => {
-        const def = row.definition && typeof row.definition === "object" ? row.definition : {};
-        const desc = descriptionText(def);
-        return {
-          id: row.id,
-          label: localizedName(def, row.id, locale),
-          ...(desc ? { description: desc } : {}),
-          ...(row.ownerId ? { ownerId: row.ownerId } : {}),
-        };
-      })
-      .sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
-
   const catalog: PolicyWorkbenchCatalog = {
-    panels: toOptions(panelsList),
-    projections: toOptions(projectionsList),
-    components: [
-      ...toOptions(componentsList),
-      ...Array.from(releasedComponents, ([id, entry]) => ({ id, label: entry.label })),
-    ],
-    agents: agents.map(agent => {
-      const label = assistantName({ kind: agent.kind, name: agent.name ?? "" }, locale).trim() || agent.id;
-      const description = assistantDescription({ kind: agent.kind, description: agent.description ?? "" }, locale).trim();
-      return {
-        id: agent.id,
-        label,
-        ...(description ? { description } : {}),
-        ...(agent.owner_id ? { ownerId: agent.owner_id } : {}),
-      };
-    }),
+    panels: toPolicyCatalogOptions(products.panels),
+    projections: toPolicyCatalogOptions(products.projections),
+    components: toPolicyCatalogOptions(products.components),
+    agents: toAgentCatalogOptions(agents, locale),
   };
   const ownerIds = {
-    PANEL: new Map(panelsList.map(row => [row.id, row.ownerId])),
-    PROJECTION: new Map(projectionsList.map(row => [row.id, row.ownerId])),
-    COMPONENT: new Map(componentsList.map(row => [row.id, row.ownerId])),
+    PANEL: new Map(products.panels.map(row => [row.id, row.ownerId ?? null])),
+    PROJECTION: new Map(products.projections.map(row => [row.id, row.ownerId ?? null])),
+    COMPONENT: new Map(products.components.map(row => [row.id, row.ownerId ?? null])),
     AGENT: new Map(agents.map(agent => [agent.id, agent.owner_id])),
   };
   return { catalog, ownerIds };

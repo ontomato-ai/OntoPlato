@@ -10,15 +10,26 @@ import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.applications.ApplicationEntryEvents;
 import io.ontomato.dataengine.applications.ApplicationEntryEvents.Roots;
 import io.ontomato.dataengine.applications.ApplicationPanelReferences.InitialEntryRoot;
+import io.ontomato.dataengine.bean.action.Action;
+import io.ontomato.dataengine.bean.metricView.MetricView;
+import io.ontomato.dataengine.bean.workflow.WorkflowDirectoryEntry;
+import io.ontomato.dataengine.dao.ActionDao;
+import io.ontomato.dataengine.dao.FunctionDao;
+import io.ontomato.dataengine.dao.MetricViewDao;
+import io.ontomato.dataengine.dao.WorkflowDao;
 import io.ontomato.dataengine.service.BuiltinProductIds;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,13 +64,26 @@ public class GovernedEntryDependencies {
     private final ApplicationCatalog applications;
     private final GovernedProductStore store;
     private final BuiltinProductCatalog builtins;
+    private final PlatformComponentPackageStore platformPackages;
+    private final ActionDao actions;
+    private final MetricViewDao metrics;
+    private final FunctionDao functions;
+    private final WorkflowDao workflows;
     private final ObjectMapper json;
 
+    @Autowired
     GovernedEntryDependencies(ApplicationCatalog applications, GovernedProductStore store,
-                              BuiltinProductCatalog builtins, ObjectMapper json) {
+                              @Lazy BuiltinProductCatalog builtins, PlatformComponentPackageStore platformPackages,
+                              ActionDao actions, MetricViewDao metrics, FunctionDao functions, WorkflowDao workflows,
+                              ObjectMapper json) {
         this.applications = applications;
         this.store = store;
         this.builtins = builtins;
+        this.platformPackages = platformPackages;
+        this.actions = actions;
+        this.metrics = metrics;
+        this.functions = functions;
+        this.workflows = workflows;
         this.json = json;
     }
 
@@ -80,9 +104,25 @@ public class GovernedEntryDependencies {
     @Transactional(readOnly = true)
     public List<Entry> readBuiltinEntries() {
         var roots = ApplicationEntryEvents.rootsInDomain(applications, null, null);
-        return roots.entrySet().stream()
+        var compiled = roots.entrySet().stream()
                 .map(entry -> new Entry(entry.getKey(), entry.getValue(),
                         compile(entry.getValue(), this::builtinDefinition)))
+                .toList();
+        var nonBuiltinComponents = compiled.stream()
+                .flatMap(entry -> entry.dependencies().stream())
+                .filter(dep -> !dep.missingTarget() && "COMPONENT".equals(dep.objectType())
+                        && !builtins.exists(Kind.COMPONENT, dep.objectKey()))
+                .map(Dependency::objectKey)
+                .collect(Collectors.toSet());
+        var installedPlatformComponents = platformPackages.findExistingComponentIds(nonBuiltinComponents);
+        return compiled.stream()
+                .map(entry -> new Entry(entry.entryKey(), entry.roots(),
+                        entry.dependencies().stream()
+                                .map(dep -> !dep.missingTarget() && "COMPONENT".equals(dep.objectType())
+                                        && !builtins.exists(Kind.COMPONENT, dep.objectKey())
+                                        && !installedPlatformComponents.contains(dep.objectKey())
+                                        ? dep.unresolved() : dep)
+                                .toList()))
                 .toList();
     }
 
@@ -115,31 +155,125 @@ public class GovernedEntryDependencies {
     private List<Entry> compileEntries(String domainId, Map<String, Roots> entries) {
         var compiled = entries.entrySet().stream().map(entry -> new Entry(entry.getKey(), entry.getValue(),
                 compile(entry.getValue(), target -> definition(domainId, target)))).toList();
-        var kinds = compiled.stream().flatMap(entry -> entry.dependencies().stream())
-                .map(Dependency::presetKind).filter(java.util.Objects::nonNull).distinct().toList();
-        if (kinds.isEmpty()) return compiled;
-        var presets = new HashMap<String, String>();
-        var orderedPresets = store.presetAgents(domainId, kinds).stream()
-                .sorted(Comparator.comparingInt((StoredRecord row) -> row.definition().path("sortOrder").asInt())
-                        .thenComparing(StoredRecord::name).thenComparing(StoredRecord::id)).toList();
-        for (var row : orderedPresets) {
-            presets.putIfAbsent(row.definition().required("kind").asText(), row.id());
+
+        var presetKinds = new LinkedHashSet<String>();
+        var agentIds = new LinkedHashSet<String>();
+        var nonBuiltinComponentIds = new LinkedHashSet<String>();
+        var actionIds = new LinkedHashSet<String>();
+        var metricIds = new LinkedHashSet<String>();
+        var readFunctionIds = new LinkedHashSet<String>();
+        var workflowIds = new LinkedHashSet<String>();
+
+        for (var entry : compiled) {
+            for (var dep : entry.dependencies()) {
+                if (dep.missingTarget()) continue;
+                switch (dep.objectType()) {
+                    case "PANEL", "PROJECTION" -> { }
+                    case "AGENT" -> {
+                        if (dep.presetKind() != null) {
+                            presetKinds.add(dep.presetKind());
+                        } else {
+                            agentIds.add(dep.objectKey());
+                        }
+                    }
+                    case "COMPONENT" -> {
+                        if (!builtins.exists(Kind.COMPONENT, dep.objectKey())) {
+                            nonBuiltinComponentIds.add(dep.objectKey());
+                        }
+                    }
+                    case "ACTION" -> actionIds.add(dep.objectKey());
+                    case "METRIC" -> metricIds.add(dep.objectKey());
+                    case "READ_FUNCTION" -> readFunctionIds.add(dep.objectKey());
+                    case "WORKFLOW" -> workflowIds.add(dep.objectKey());
+                    default -> { }
+                }
+            }
         }
+
+        var presets = new HashMap<String, String>();
+        if (!presetKinds.isEmpty()) {
+            var orderedPresets = store.presetAgents(domainId, List.copyOf(presetKinds)).stream()
+                    .sorted(Comparator.comparingInt((StoredRecord row) -> row.definition().path("sortOrder").asInt())
+                            .thenComparing(StoredRecord::name).thenComparing(StoredRecord::id))
+                    .toList();
+            for (var row : orderedPresets) {
+                presets.putIfAbsent(row.definition().required("kind").asText(), row.id());
+            }
+        }
+
+        var existingAgents = store.byIds(domainId, Kind.AGENT, List.copyOf(agentIds), false, false).stream()
+                .map(StoredRecord::id).collect(Collectors.toSet());
+        var existingDomainComponents = store.byIds(domainId, Kind.COMPONENT, List.copyOf(nonBuiltinComponentIds), false, false).stream()
+                .map(StoredRecord::id).collect(Collectors.toSet());
+        var platformComponentCandidates = nonBuiltinComponentIds.stream()
+                .filter(id -> !existingDomainComponents.contains(id))
+                .collect(Collectors.toSet());
+        var existingPlatformComponents = platformPackages.findExistingComponentIds(platformComponentCandidates);
+        var grantableActions = actions.definitionDirectoryEntries(domainId, actionIds).stream()
+                .filter(action -> Action.STATUS_PUBLISHED.equals(action.getStatus()))
+                .map(Action::getId)
+                .collect(Collectors.toSet());
+        var existingMetrics = metrics.definitionDirectoryEntries(domainId, metricIds).stream()
+                .map(MetricView::getId)
+                .collect(Collectors.toSet());
+        var existingReadFunctions = functions.queryReadCandidates(domainId, readFunctionIds).stream()
+                .filter(fn -> io.ontomato.dataengine.bean.function.Function.OPERATION_READ.equals(fn.getOperation()))
+                .map(io.ontomato.dataengine.bean.function.Function::getId)
+                .collect(Collectors.toSet());
+        var existingWorkflows = workflows.directoryEntries(domainId, workflowIds).stream()
+                .map(WorkflowDirectoryEntry::id)
+                .collect(Collectors.toSet());
+
         return compiled.stream().map(entry -> {
             var dependencies = new LinkedHashMap<List<String>, Dependency>();
             for (var dependency : entry.dependencies()) {
-                var kind = dependency.presetKind();
-                var resolved = dependency;
-                if (kind != null) {
-                    var id = presets.get(kind);
-                    resolved = id == null ? dependency.unresolved()
-                            : new Dependency(dependency.objectType(), id, dependency.verb(), kind, false);
-                }
+                var resolved = resolveDependency(dependency, presets, existingAgents, existingDomainComponents,
+                        existingPlatformComponents, grantableActions, existingMetrics,
+                        existingReadFunctions, existingWorkflows);
                 var key = List.of(resolved.objectType(), resolved.objectKey(), resolved.verb());
                 dependencies.merge(key, resolved, (left, right) -> left.presetKind() == null ? right : left);
             }
             return new Entry(entry.entryKey(), entry.roots(), dependencies.values().stream().sorted(ORDER).toList());
         }).toList();
+    }
+
+    private Dependency resolveDependency(
+            Dependency dependency,
+            Map<String, String> presets,
+            Set<String> existingAgents,
+            Set<String> existingDomainComponents,
+            Set<String> existingPlatformComponents,
+            Set<String> grantableActions,
+            Set<String> existingMetrics,
+            Set<String> existingReadFunctions,
+            Set<String> existingWorkflows) {
+        if (dependency.missingTarget()) return dependency;
+        return switch (dependency.objectType()) {
+            case "PANEL", "PROJECTION" -> dependency;
+            case "AGENT" -> {
+                var kind = dependency.presetKind();
+                if (kind != null) {
+                    var id = presets.get(kind);
+                    yield id == null ? dependency.unresolved()
+                            : new Dependency(dependency.objectType(), id, dependency.verb(), kind, false);
+                }
+                yield existingAgents.contains(dependency.objectKey())
+                        ? dependency : dependency.unresolved();
+            }
+            case "COMPONENT" -> builtins.exists(Kind.COMPONENT, dependency.objectKey())
+                    || existingDomainComponents.contains(dependency.objectKey())
+                    || existingPlatformComponents.contains(dependency.objectKey())
+                    ? dependency : dependency.unresolved();
+            case "ACTION" -> grantableActions.contains(dependency.objectKey())
+                    ? dependency : dependency.unresolved();
+            case "METRIC" -> existingMetrics.contains(dependency.objectKey())
+                    ? dependency : dependency.unresolved();
+            case "READ_FUNCTION" -> existingReadFunctions.contains(dependency.objectKey())
+                    ? dependency : dependency.unresolved();
+            case "WORKFLOW" -> existingWorkflows.contains(dependency.objectKey())
+                    ? dependency : dependency.unresolved();
+            default -> dependency.unresolved();
+        };
     }
 
     private JsonNode definition(String domainId, Target target) {

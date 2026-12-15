@@ -43,8 +43,9 @@ class GovernedProductStorageServiceTest {
                     List.of(new Reference(TargetKind.OBJECT_TYPE, "Example", "panel.object-detail-class")), null),
             new BuiltinProductCatalog.Item(Kind.COMPONENT, "@ontomato/sdk:AgentChat", "AgentChat", null,
                     List.of(), null))));
+    private final PlatformComponentPackageStore platformPackages = mock(PlatformComponentPackageStore.class);
     private final GovernedProductStorageService storage = new GovernedProductStorageService(store,
-            new TransactionTemplate(manager), builtins, authorization, policies, apps, audit);
+            new TransactionTemplate(manager), builtins, platformPackages, authorization, policies, apps, audit);
     private final SubjectContext subject = new SubjectContext(new VerifiedIdentity(DOMAIN, "editor",
             CredentialLimit.UNRESTRICTED), null, Map.of(), Set.of(), Set.of());
 
@@ -352,17 +353,61 @@ class GovernedProductStorageServiceTest {
 
     @Test
     void registeredRecognizesInstalledPlatformComponentPackageMembers() {
-        var platformPackages = mock(PlatformComponentPackageStore.class);
         when(platformPackages.existsComponent("chora:Card")).thenReturn(true);
         when(platformPackages.existsComponent("chora:Removed")).thenReturn(false);
-        var service = new GovernedProductStorageService(
-                store, new TransactionTemplate(manager), builtins, platformPackages,
-                authorization, policies, apps, audit);
 
-        assertTrue(service.registered(DOMAIN, Kind.COMPONENT, "@ontomato/sdk:AgentChat"));
-        assertTrue(service.registered(DOMAIN, Kind.COMPONENT, "chora:Card"));
-        assertFalse(service.registered(DOMAIN, Kind.COMPONENT, "chora:Removed"));
-        assertFalse(service.registered(DOMAIN, Kind.PANEL, "chora:Card"));
+        assertTrue(storage.registered(DOMAIN, Kind.COMPONENT, "@ontomato/sdk:AgentChat"));
+        assertTrue(storage.registered(DOMAIN, Kind.COMPONENT, "chora:Card"));
+        assertFalse(storage.registered(DOMAIN, Kind.COMPONENT, "chora:Removed"));
+        assertFalse(storage.registered(DOMAIN, Kind.PANEL, "chora:Card"));
+    }
+
+    @Test
+    void policyCatalogReadsAuthoritativeDomainBuiltinsAndPlatformPackagesWithLocalization() throws Exception {
+        when(store.list(new ListInput(DOMAIN, false, Kind.PANEL, null, null, null, true, false, null)))
+                .thenReturn(new ListResult(List.of(
+                        new StoredRecord(DOMAIN, Kind.PANEL, "panel-b", "", "Panel B", "ACTIVE", 1, "1", TIME, TIME,
+                                JSON.readTree("{\"content\":{\"messages\":{\"zh-CN\":{\"panel.name\":\"审批面板\"},\"en\":{\"panel.name\":\"Approval\"}}}}"),
+                                null),
+                        new StoredRecord(DOMAIN, Kind.PANEL, "panel-a", "owner-1", "Alpha Panel", "ACTIVE", 1, "1", TIME, TIME,
+                                JSON.readTree("{\"name\":\"Alpha Panel\",\"description\":\"First\"}"), null)), 2));
+        when(store.list(new ListInput(DOMAIN, false, Kind.PROJECTION, null, null, null, true, false, null)))
+                .thenReturn(new ListResult(List.of(
+                        new StoredRecord(DOMAIN, Kind.PROJECTION, "proj-1", "owner-2", "Orders", "ACTIVE", 1, "1", TIME, TIME,
+                                JSON.readTree("{\"names\":{\"zh-CN\":\"订单投影\",\"en\":\"Order Projection\"},\"description\":\"Orders\"}"),
+                                null)), 1));
+        when(store.list(new ListInput(DOMAIN, false, Kind.COMPONENT, null, null, null, true, false, null)))
+                .thenReturn(new ListResult(List.of(
+                        new StoredRecord(DOMAIN, Kind.COMPONENT, "domain-component:badge", "owner-3", "Status Badge", "ACTIVE", 1, "1", TIME, TIME,
+                                JSON.readTree("{\"name\":\"Status Badge\",\"description\":\"Custom badge\"}"), null),
+                        new StoredRecord(DOMAIN, Kind.COMPONENT, "domain-package:@acme/local:Card", "owner-4", "@acme/local:Card", "ACTIVE", 1, "1", TIME, TIME,
+                                JSON.readTree("{\"delivery\":\"domain-package\",\"packageName\":\"@acme/local\",\"declarationId\":\"@acme/local:Card\",\"digest\":\"abc\"}"),
+                                null)), 2));
+        when(platformPackages.listComponentIds()).thenReturn(List.of("chora:Card"));
+
+        var domainOnly = storage.policyCatalog(new PolicyCatalogInput(DOMAIN, "zh-CN", false));
+        assertEquals(List.of(
+                new PolicyCatalogItem("panel-a", "Alpha Panel", "First", "owner-1"),
+                new PolicyCatalogItem("panel-b", "审批面板", null, null)), domainOnly.panels());
+        assertEquals(List.of(
+                new PolicyCatalogItem("proj-1", "订单投影", "Orders", "owner-2")), domainOnly.projections());
+        assertEquals(List.of(
+                new PolicyCatalogItem("domain-package:@acme/local:Card", "domain-package:@acme/local:Card", null, "owner-4"),
+                new PolicyCatalogItem("domain-component:badge", "Status Badge", "Custom badge", "owner-3")), domainOnly.components());
+
+        var withDistribution = storage.policyCatalog(new PolicyCatalogInput(DOMAIN, "en", true));
+        assertEquals(List.of(
+                new PolicyCatalogItem("panel-a", "Alpha Panel", "First", "owner-1"),
+                new PolicyCatalogItem("panel-b", "Approval", null, null),
+                new PolicyCatalogItem("builtin-product-example", "Fixed", null, null)), withDistribution.panels());
+        assertEquals(List.of(
+                new PolicyCatalogItem("proj-1", "Order Projection", "Orders", "owner-2")), withDistribution.projections());
+        assertEquals(List.of(
+                new PolicyCatalogItem("@ontomato/sdk:AgentChat", "AgentChat", null, null),
+                new PolicyCatalogItem("chora:Card", "chora:Card", null, null),
+                new PolicyCatalogItem("domain-package:@acme/local:Card", "domain-package:@acme/local:Card", null, "owner-4"),
+                new PolicyCatalogItem("domain-component:badge", "Status Badge", "Custom badge", "owner-3")),
+                withDistribution.components());
     }
 
     private static Key key(Kind kind, String id) {

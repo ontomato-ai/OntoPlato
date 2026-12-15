@@ -117,7 +117,8 @@ class DomainComponentPackagePostgresTest {
         when(apps.panelUsesByPanel(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
                 .thenReturn(new ApplicationCatalog.PanelUsers(List.of(), List.of()));
         productStorage = new GovernedProductStorageService(
-                productStore, transactions, builtins, authorization, policies, apps, auditLogDao);
+                productStore, transactions, builtins, new PlatformComponentPackageStore(jdbc, json),
+                authorization, policies, apps, auditLogDao);
         packageStore = new DomainComponentPackageStore(jdbc, json);
         packageService = new DomainComponentPackageService(
                 packageStore, productStore, productStorage, transactions, authorization, policies, auditLogDao, json);

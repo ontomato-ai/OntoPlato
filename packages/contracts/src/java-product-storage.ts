@@ -38,6 +38,7 @@ export const JAVA_PRODUCT_STORAGE_PATHS = {
   batchUpsert: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/batch-upsert`,
   delete: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/delete`,
   usedBy: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/references/used-by`,
+  policyCatalog: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/policy-catalog`,
   productGraph: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/product-graph`,
 } as const;
 
@@ -398,3 +399,29 @@ export const productStorageProductGraphResponseSchema = z.object({
 }).strict();
 
 export type ProductStorageProductGraphResponse = z.infer<typeof productStorageProductGraphResponseSchema>;
+
+// 9. POST /internal/product-storage/policy-catalog
+export const productStoragePolicyCatalogRequestSchema = z.object({
+  domainId: id,
+  locale: z.string().min(1).nullish(),
+  includeDistribution: z.boolean().optional(),
+}).strict();
+
+export type ProductStoragePolicyCatalogRequest = z.infer<typeof productStoragePolicyCatalogRequestSchema>;
+
+export const productStoragePolicyCatalogItemSchema = z.object({
+  id,
+  label: z.string().min(1),
+  description: z.string().nullish(),
+  ownerId: z.string().nullish(),
+}).strict();
+
+export type ProductStoragePolicyCatalogItem = z.infer<typeof productStoragePolicyCatalogItemSchema>;
+
+export const productStoragePolicyCatalogResponseSchema = z.object({
+  panels: z.array(productStoragePolicyCatalogItemSchema),
+  projections: z.array(productStoragePolicyCatalogItemSchema),
+  components: z.array(productStoragePolicyCatalogItemSchema),
+}).strict();
+
+export type ProductStoragePolicyCatalogResponse = z.infer<typeof productStoragePolicyCatalogResponseSchema>;

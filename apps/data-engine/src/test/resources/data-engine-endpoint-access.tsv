@@ -273,6 +273,7 @@ POST /internal/product-storage/platform-component-packages/delete	login-or-servi
 POST /internal/product-storage/platform-component-packages/get	login-or-service-token	service-token
 POST /internal/product-storage/platform-component-packages/list	login-or-service-token	service-token
 POST /internal/product-storage/platform-component-packages/save	login-or-service-token	service-token
+POST /internal/product-storage/policy-catalog	login-or-service-token	service-token
 POST /internal/product-storage/product-graph	login-or-service-token	service-token-and-user
 POST /internal/product-storage/references/used-by	login-or-service-token	service-token
 POST /internal/product-storage/revisions	login-or-service-token	service-token

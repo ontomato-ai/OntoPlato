@@ -49,6 +49,7 @@ import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import io.ontomato.dataengine.service.sys.panel.GovernancePanelRefusal;
 import io.ontomato.dataengine.service.sys.panel.OrganizationGovernancePanelSvc;
 import io.ontomato.dataengine.service.sys.panel.PermissionAttributeGovernancePanelSvc;
+import io.ontomato.dataengine.service.sys.panel.PermissionPolicyFormSnapshotSvc;
 import io.ontomato.dataengine.service.sys.panel.PermissionPolicyGovernancePanelSvc;
 import io.ontomato.dataengine.service.sys.panel.RoleGovernancePanelSvc;
 import io.ontomato.dataengine.service.sys.panel.UserGovernancePanelSvc;
@@ -71,9 +72,9 @@ class GovernancePanelReadsTest {
     private final OrganizationGovernancePanelSvc organization = mock(OrganizationGovernancePanelSvc.class);
     private final PermissionPolicyGovernancePanelSvc policies = mock(PermissionPolicyGovernancePanelSvc.class);
     private final AuthorizationService authorization = mock(AuthorizationService.class);
-    private final PolicyEntryRoots entryRoots = mock(PolicyEntryRoots.class);
+    private final PermissionPolicyFormSnapshotSvc policyForms = mock(PermissionPolicyFormSnapshotSvc.class);
     private final PermissionAttributeGovernancePanelSvc attributes = mock(PermissionAttributeGovernancePanelSvc.class);
-    private final GovernancePanelReads reads = new GovernancePanelReads(authorization, roles, organization, policies, entryRoots, attributes);
+    private final GovernancePanelReads reads = new GovernancePanelReads(authorization, roles, organization, policies, policyForms, attributes);
     private final SubjectContext subject = new SubjectContext(new VerifiedIdentity(DOMAIN, "viewer",
             CredentialLimit.UNRESTRICTED), null, Map.of(), Set.of(), Set.of());
 
@@ -820,21 +821,20 @@ class GovernancePanelReadsTest {
         var catalog = Map.<String, Object>of("panels", List.of(Map.of("id", "panel-1", "label", "Catalog panel")));
         var edited = JSONObject.of("values", values);
         var created = JSONObject.of("values", JSONObject.of("postName", "Draft", "postType", 1));
-        when(policies.form(eq(subject), eq("p1"), eq(new JSONObject(values)), eq(new JSONObject(catalog)), any()))
-                .thenReturn(edited);
+        when(policyForms.readForm(eq(subject), eq("p1"), eq(new JSONObject(values)), eq(new JSONObject(catalog)), any(), any()))
+                .thenReturn(Map.of("form", edited));
         when(policies.form(eq(subject), isNull(), eq(new JSONObject(values)), isNull(), any())).thenReturn(created);
         var call = Map.<String, Object>of("primaryKey", "p1", "values", values, "workbenchCatalog", catalog);
         assertEquals(Map.of("form", edited), reads.policyPanelForm().handler().read(subject, call));
         assertSame(created, reads.policyPanelCreateForm().handler().read(subject, Map.of("values", values)));
-        verifyNoInteractions(entryRoots);
 
         var object = JSONObject.of("values", JSONObject.of("postType", 3));
         var roots = new PolicyEntryRoots.EntryRootsResult("p1", List.of(), List.of(), Set.of(), Map.of(),
                 List.of(), List.of());
-        when(policies.form(eq(subject), eq("p1"), eq(new JSONObject(values)), eq(new JSONObject(catalog)), any()))
-                .thenReturn(object);
-        when(entryRoots.read(eq(subject), eq("p1"), eq(Set.of()), any())).thenReturn(roots);
-        assertEquals(Map.of("form", object, "entryRoots", roots), reads.policyPanelForm().handler().read(subject, call));
+        var snapshot = Map.<String, Object>of("form", object, "entryRoots", roots, "entryDependencies", List.of());
+        when(policyForms.readForm(eq(subject), eq("p1"), eq(new JSONObject(values)), eq(new JSONObject(catalog)), any(), any()))
+                .thenReturn(snapshot);
+        assertEquals(snapshot, reads.policyPanelForm().handler().read(subject, call));
     }
 
     @Test
@@ -943,7 +943,7 @@ class GovernancePanelReadsTest {
         context.registerBean(OrganizationGovernancePanelSvc.class, () -> organization);
         context.registerBean(PermissionPolicyGovernancePanelSvc.class, () -> policies);
         context.registerBean(AuthorizationService.class, () -> authorization);
-        context.registerBean(PolicyEntryRoots.class, () -> entryRoots);
+        context.registerBean(PermissionPolicyFormSnapshotSvc.class, () -> policyForms);
         context.registerBean(PermissionAttributeGovernancePanelSvc.class, () -> attributes);
         context.register(GovernancePanelReads.class);
         context.refresh();
