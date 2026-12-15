@@ -399,6 +399,9 @@ export const zhCN = {
   "panels.agentForm.hiddenSkillSelection": "这个智能体选了你无权查看的技能。请由能看到完整技能选择的人修改。",
   "panels.agentForm.executionReadOnly": "只有域治理管理员可以更改执行用户。",
   "panels.agentForm.systemReadOnly": "系统智能体的定义由平台给出，只有模型可以修改。",
+  "panels.agentForm.systemPromptReadOnly": "系统智能体的提示词由平台决定，随产品版本更新，不可修改。",
+  "panels.agentForm.systemCannotDisable": "系统内置智能体不可停用。",
+  "panels.agentForm.systemBuiltInSkillsRequired": "系统智能体的平台自带技能不可移除。",
   "panels.agentForm.sections.basics": "基本信息",
   "panels.agentForm.sections.model": "模型",
   "panels.agentForm.sections.modelHint": "该智能体使用的模型。跟随域默认时，默认模型变更后随之生效。",
@@ -674,6 +677,8 @@ export const zhCN = {
   "assistant.skills.unavailable.name": "不可用技能",
   "assistant.skills.unavailable.reason": "此技能当前不可用。",
   "assistant.skills.systemRestricted.reason": "此技能为系统智能体专用，不能给其他智能体选择。",
+  "assistant.skills.systemBuiltIn.reason": "平台自带技能，随产品版本更新，不可移除。",
+  "assistant.skills.unsupportedCallback.reason": "当前智能体不支持该技能声明的平台能力。",
   "assistant.default.regular.description": "查询业务数据，解答你的问题",
   "assistant.default.analysis.description": "深入分析业务问题，生成分析报告",
   // Branch labels

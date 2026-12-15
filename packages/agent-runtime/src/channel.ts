@@ -504,6 +504,7 @@ export class AgentChannel {
       const inherited = intent.channel.authority;
       if (inherited.executionKind === "preview" && authority.executionKind !== "preview") throw new RuntimeError(403,"PREVIEW_EXECUTION_FORBIDDEN","A provider cannot change preview authority to live");
       if (inherited.classNames.length && (!authority.classNames.length || authority.classNames.some(name => !inherited.classNames.includes(name)))) throw new RuntimeError(403,"SCOPE_EXPANDED","A provider cannot expand the delegated class scope");
+      if (inherited.knowledgeSpaceIds?.length && (!authority.knowledgeSpaceIds?.length || authority.knowledgeSpaceIds.some(id => !inherited.knowledgeSpaceIds!.includes(id)))) throw new RuntimeError(403,"SCOPE_EXPANDED","A provider cannot expand the delegated knowledge scope");
       const previous = await this.facts.latestOrNull(scope, intent.session.sessionId, intent.id);
       if (previous && previous.channel.authority.executionKind !== authority.executionKind)
         throw new RuntimeError(403,"CONVERSATION_EXECUTION_KIND_CHANGED","A provider cannot change a conversation's execution identity");

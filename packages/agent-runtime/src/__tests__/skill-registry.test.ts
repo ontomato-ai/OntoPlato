@@ -93,3 +93,22 @@ it("rejects non-UTF-8 SKILL.md and extra encoding fields during registration", a
     }),
   ).rejects.toThrow();
 });
+
+it("allows same-domain skills by default when domainSkills is omitted and rejects cross-domain or opted-out hosts", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "skill-registry-default-domain-"));
+  tempDirs.push(root);
+  const registry = new SkillRegistry(createFakeStore(), root);
+  const skill = { namespace: { kind: "domain" as const, domainId: "dom-1" }, name: "custom-rule" };
+  const body = {
+    skill,
+    files: [{ path: "SKILL.md", content: Buffer.from("---\nname: custom-rule\ndescription: Domain rule\n---\n# Rule\n", "utf8").toString("base64") }],
+  };
+  const ontologyHost: RuntimeHost = { id: "ontology", token: "tok", providers: ["platform"], publishProviders: ["platform"] };
+  const optedOutHost: RuntimeHost = { ...ontologyHost, domainSkills: false };
+
+  const registered = await registry.register(ontologyHost, "dom-1", body);
+  expect((await registry.resolve(ontologyHost, "dom-1", { skill, digest: registered.digest })).skillDocument).toContain("# Rule");
+
+  await expect(registry.register(ontologyHost, "dom-2", body)).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+  await expect(registry.register(optedOutHost, "dom-1", body)).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+});

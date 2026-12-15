@@ -128,7 +128,16 @@ class PermissionPolicyGovernancePanelSvcTest {
     private final DomainMemberPolicy domainMemberPolicy = mock(DomainMemberPolicy.class);
     private final ObjectPermissionService objectPermissionService = mock(ObjectPermissionService.class);
     private final LangService langService = mock(LangService.class);
-    private final OntologyAgentLabels ontologyAgentLabels = new OntologyAgentLabels(langService);
+    private final OntologyAgentLabels ontologyAgentLabels = createOntologyAgentLabels(langService);
+
+    private static OntologyAgentLabels createOntologyAgentLabels(LangService langService) {
+        try {
+            return new OntologyAgentLabels(langService,
+                    new io.ontomato.dataengine.productstorage.PresetAgentCatalog(new com.fasterxml.jackson.databind.ObjectMapper()));
+        } catch (java.io.IOException error) {
+            throw new java.io.UncheckedIOException(error);
+        }
+    }
 
     private final InMemoryAuthorizationStore store = new InMemoryAuthorizationStore();
     private final ManagementOperations managementOperations = new ManagementOperations(List.of(
@@ -142,7 +151,7 @@ class PermissionPolicyGovernancePanelSvcTest {
     private final AuthorizationPolicies authorizationPolicies = new AuthorizationPolicies(
             store, managementOperations, authorizationService, actionDao, admin, null, null, null);
     private final PermissionPolicyObjectForm objectForm = new PermissionPolicyObjectForm(
-            applications, actionDao, metricViewDao, functionDao, workflowDao, platformTasks, admin, ontologyAgentLabels);
+            applications, actionDao, metricViewDao, functionDao, workflowDao, platformTasks, admin);
     private final PermissionPolicyDataForm dataForm = new PermissionPolicyDataForm(grants, admin, users);
     private final PermissionPolicyGovernancePanelSvc owner = ownerWithObjectForm(objectForm);
 
@@ -232,7 +241,7 @@ class PermissionPolicyGovernancePanelSvcTest {
         var realTasks = new PlatformTasks(taskStore, new SaTokenIdentityService(null, null), null,
                 null, null, null, definitions, null);
         var formOwner = ownerWithObjectForm(new PermissionPolicyObjectForm(
-                applications, actionDao, metricViewDao, functionDao, workflowDao, realTasks, admin, ontologyAgentLabels));
+                applications, actionDao, metricViewDao, functionDao, workflowDao, realTasks, admin));
 
         JSONObject form = formOwner.form(reader, POST, null, null, COPY);
 
@@ -455,7 +464,10 @@ class PermissionPolicyGovernancePanelSvcTest {
                 new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.AGENT, OntologyAgentStore.RETRIEVER), Verb.USE, null),
                 new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.AGENT, missingAgentId), Verb.USE, null))));
         JSONObject workbenchCatalog = JSONObject.of(
-                "agents", JSONArray.of(JSONObject.of("id", liveAgentId, "label", "智能助手")));
+                "agents", JSONArray.of(
+                        JSONObject.of("id", liveAgentId, "label", "智能助手"),
+                        JSONObject.of("id", OntologyAgentStore.RETRIEVER, "label", "取数员",
+                                "description", "基于当前本体回答完整的数据问题")));
 
         JSONObject zhForm = owner.form(actor, POST, null, workbenchCatalog, COPY);
         JSONArray zhRows = fieldByPath(zhForm.getJSONArray("fields"), "/agentGrants")
@@ -475,9 +487,14 @@ class PermissionPolicyGovernancePanelSvcTest {
         assertEquals(missingAgentId, missingRow.getString("label"));
         assertEquals("已不存在", missingRow.getString("badge"));
 
-        // English locale switches retriever name consistently
+        // English locale switches retriever name consistently via workbench catalog
         GovernancePanelCopy enCopy = GovernancePanelCopy.of("en");
-        JSONObject enForm = owner.form(actor, POST, null, workbenchCatalog, enCopy);
+        JSONObject enCatalog = JSONObject.of(
+                "agents", JSONArray.of(
+                        JSONObject.of("id", liveAgentId, "label", "Assistant"),
+                        JSONObject.of("id", OntologyAgentStore.RETRIEVER, "label", "Data retrieval",
+                                "description", "Answer a data question using the ontology")));
+        JSONObject enForm = owner.form(actor, POST, null, enCatalog, enCopy);
         JSONObject enRetrieverRow = fieldByPath(enForm.getJSONArray("fields"), "/agentGrants")
                 .getJSONObject("control").getJSONArray("rows").stream().map(JSONObject.class::cast)
                 .filter(row -> OntologyAgentStore.RETRIEVER.equals(row.getString("key")))
@@ -489,7 +506,7 @@ class PermissionPolicyGovernancePanelSvcTest {
                 new RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), true),
                 Map.of(), Set.of(), Set.of());
         assertEquals("取数员", objectForm.objectName(reader, Kind.AGENT, OntologyAgentStore.RETRIEVER, workbenchCatalog, COPY));
-        assertEquals("Data retrieval", objectForm.objectName(reader, Kind.AGENT, OntologyAgentStore.RETRIEVER, workbenchCatalog, enCopy));
+        assertEquals("Data retrieval", objectForm.objectName(reader, Kind.AGENT, OntologyAgentStore.RETRIEVER, enCatalog, enCopy));
 
         // When retriever is not granted in saved grants or draft, it appears in the Add Object -> Agent picker
         store.objectGrants.put(POST, new LinkedHashSet<>());

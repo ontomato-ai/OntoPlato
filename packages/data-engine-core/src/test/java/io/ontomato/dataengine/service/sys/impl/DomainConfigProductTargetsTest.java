@@ -41,17 +41,17 @@ class DomainConfigProductTargetsTest {
     }
 
     @Test
-    void retrieverRegistrationStillBelongsToTheOntologyAgentOwner() {
+    void retrieverRegistrationUsesUnifiedProductStorageLikeAllOtherAgents() {
         var registrations = mock(AuthorizationPolicyGovernanceController.class);
         var products = mock(GovernedProductStorageService.class);
         var imports = new DomainConfigImportService(null, null, null, null, null, null, null, null,
                 registrations, null, null, null, null, null, null, null, null, products, null);
         var target = new RegistrationTarget(Kind.AGENT,
                 io.ontomato.dataengine.service.agent.OntologyAgentStore.RETRIEVER);
-        when(registrations.registeredTargets(new AuthorizationPolicyGovernanceController.RegistrationRequest(java.util.List.of(target))))
-                .thenReturn(io.ontomato.dataengine.core.bean.R.ok(java.util.Set.of(target)));
+        when(products.registered("target", ProductStorageTypes.Kind.AGENT,
+                io.ontomato.dataengine.service.agent.OntologyAgentStore.RETRIEVER)).thenReturn(true);
         var row = new DomainConfigPackage.Row(DomainDataTable.OBJECT_POLICY_GRANT, 1, Map.of(), Map.of());
         assertDoesNotThrow(() -> imports.requireExternalTargets("target", Map.of(target, row)));
-        verifyNoInteractions(products);
+        verifyNoInteractions(registrations);
     }
 }

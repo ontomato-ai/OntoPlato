@@ -1,10 +1,32 @@
 import type { AgentRef } from "@ontomato/contracts/agent-channel";
 import { defaultAssistantSkills } from "../../config/assistant-defaults";
-import { platformSkillRef, type RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
+import {
+  platformSkillRef,
+  type OntoplatoSkillCallback,
+  type RuntimeSkillRef,
+  type RuntimeSkillSelection,
+} from "@ontomato/contracts/agent-runtime-skills";
 import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { APP_BUILDER, APP_BUILDER_KIND } from "../app-builder/definition";
 import { OPS_DIAGNOSIS, OPS_DIAGNOSIS_KIND } from "../ops-diagnosis/definition";
 import { GOVERNANCE_KIND, GOVERNANCE_SKILLS } from "./governance-definition";
+
+export const RETRIEVAL_KIND = "retrieval";
+export const RETRIEVAL_SUPPORTED_CALLBACKS: readonly OntoplatoSkillCallback[] = ["retrieval", "retrieval-session"];
+export const RETRIEVAL_BUILT_IN_SKILLS: readonly RuntimeSkillSelection[] = [
+  { ...platformSkillRef("ontoplato-query"), preload: true },
+  { ...platformSkillRef("ontoplato-data-retrieval"), preload: true },
+];
+export const RETRIEVAL_AGENT = {
+  id: RETRIEVAL_AGENT_ID,
+  kind: RETRIEVAL_KIND,
+  applicationId: null as string | null,
+  name: "Data retrieval",
+  description: "Answer a data question using the ontology",
+  skills: RETRIEVAL_BUILT_IN_SKILLS,
+  supportedCallbacks: RETRIEVAL_SUPPORTED_CALLBACKS,
+  delegationTargets: [] as readonly AgentRef[],
+};
 
 export const RETRIEVER_AGENT_REF: AgentRef = { providerId: "ontology", agentId: RETRIEVAL_AGENT_ID };
 
@@ -55,28 +77,35 @@ export function isPresetAgentKind(kind: string): kind is PresetAgentKind {
 }
 
 export type PresetAgent = {
+  id?: string;
   kind: string;
-  applicationId: string;
+  applicationId: string | null;
   name: string;
   description: string;
-  skills: readonly RuntimeSkillRef[];
+  skills: readonly RuntimeSkillSelection[];
+  builtInSkills?: readonly RuntimeSkillSelection[];
+  supportedCallbacks?: readonly OntoplatoSkillCallback[];
   delegationTargets: readonly AgentRef[];
   icon?: string;
 };
 
 /**
- * Every preset the platform installs in a domain, in the order they appear in agent lists. This list is the only place
- * that order is decided: the stored `sort_order` column orders user-built agents, and a preset's row is brought back to
- * its place here whenever a domain is initialized again.
+ * Every platform-shipped agent installed in a domain (presets and system agents), in list order.
+ * System agents store only domain-added skills in `definition.skills` (`[]` initially); their platform
+ * built-in skills are merged dynamically at read/run time so product releases update them automatically.
  */
 export const presetAgents: readonly PresetAgent[] = [
   presetAgentDefinitions.regular,
   presetAgentDefinitions.analysis,
   presetAgentDefinitions[GOVERNANCE_KIND],
-  // The app builder's skills are the platform catalogue, read when it runs (`appBuilderSkills`); its row keeps none.
   { ...APP_BUILDER, kind: APP_BUILDER_KIND, skills: [] },
-  { ...OPS_DIAGNOSIS, kind: OPS_DIAGNOSIS_KIND, skills: withPageOperator(OPS_DIAGNOSIS.skills) },
+  { ...OPS_DIAGNOSIS, kind: OPS_DIAGNOSIS_KIND, skills: [], builtInSkills: OPS_DIAGNOSIS.skills },
+  { ...RETRIEVAL_AGENT, skills: [], builtInSkills: RETRIEVAL_BUILT_IN_SKILLS },
 ];
+
+export const presetAgentsByKind: ReadonlyMap<string, PresetAgent> = new Map(
+  presetAgents.map(agent => [agent.kind, agent]),
+);
 
 /** A preset's place in the list above, or undefined for a user-built agent. */
 export function presetSortOrder(kind: string): number | undefined {

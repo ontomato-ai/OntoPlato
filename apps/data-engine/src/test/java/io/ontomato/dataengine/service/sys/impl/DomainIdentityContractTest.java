@@ -34,10 +34,6 @@ import io.ontomato.dataengine.dao.sys.*;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.PraxisDomainProvisioner;
-import io.ontomato.dataengine.service.agent.OntologyAgentStore;
-import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
-import io.ontomato.dataengine.service.authorization.PresetAgentPolicies;
-import io.ontomato.dataengine.service.authorization.PresetAgentRolePolicies;
 import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
 import io.ontomato.dataengine.service.impl.DomainDataCleaner;
 import io.ontomato.dataengine.service.impl.DomainSvcImpl;
@@ -292,22 +288,16 @@ public class DomainIdentityContractTest {
         assertThrows(ServiceException.class, () -> f.domainSvc.create("BlankPass", "", "blank-admin", ""));
         assertThrows(ServiceException.class,
                 () -> f.domainSvc.create("SpacesPass", "", "spaces-admin", UserEncryptUtil.encrypt("   ")));
-        org.mockito.Mockito.verifyNoInteractions(f.entryPolicies, f.presetRoles, f.authorizationStore);
-        org.mockito.Mockito.when(f.authorizationStore.domainPolicy(org.mockito.ArgumentMatchers.anyString()))
-                .thenAnswer(call -> f.memberPolicy(call.getArgument(0)));
+        org.mockito.Mockito.verifyNoInteractions(f.entryPolicies);
         SysDomain created = f.domainSvc.create("Created", "", "created-admin", UserEncryptUtil.encrypt("created-admin-pw"));
         assertNotNull(f.userSvc.getUserByLoginCodeAndPassword("created-admin", UserEncryptUtil.dbPasswdEnc("created-admin-pw")));
         assertNull(f.userSvc.getUserByLoginCodeAndPassword("created-admin", UserEncryptUtil.dbPasswdEnc("admin")));
-        var memberPolicy = f.memberPolicy(created.getId());
-        var retriever = new ObjectTarget(created.getId(), Kind.AGENT, OntologyAgentStore.RETRIEVER);
-        org.mockito.Mockito.verify(f.authorizationStore).grantObject(new ObjectGrant(memberPolicy.policyId(), retriever, Verb.USE, null));
+        assertNotNull(f.memberPolicy(created.getId()));
         List<SysRole> userRoles = f.roleSvc.getRolesByName(Set.of("user"), created.getId());
         List<SysRole> adminRoles = f.roleSvc.getRolesByName(Set.of("admin"), created.getId());
         assertEquals(1, userRoles.size());
         assertEquals(1, adminRoles.size());
-        var initOrder = org.mockito.Mockito.inOrder(f.entryPolicies, f.presetRoles);
-        initOrder.verify(f.entryPolicies).initializeDomain(created.getId(), userRoles.getFirst().getId(), adminRoles.getFirst().getId());
-        initOrder.verify(f.presetRoles).initialize(created.getId(), List.of(retriever.id()));
+        org.mockito.Mockito.verify(f.entryPolicies).initializeDomain(created.getId(), userRoles.getFirst().getId(), adminRoles.getFirst().getId());
         org.mockito.Mockito.verify(f.praxisProvisioner)
                 .provisionAsync(created.getId());
         List<SysRole> roles = userRoles;
@@ -442,8 +432,6 @@ public class DomainIdentityContractTest {
         final RoleSvcImpl roleSvc;
         public final UserSvcImpl userSvc;
         final UserPermissionSvcImpl permissions;
-        final JdbcAuthorizationStore authorizationStore = org.mockito.Mockito.mock(JdbcAuthorizationStore.class);
-        final PresetAgentRolePolicies presetRoles = org.mockito.Mockito.mock(PresetAgentRolePolicies.class);
         final PraxisDomainProvisioner praxisProvisioner = org.mockito.Mockito.mock(PraxisDomainProvisioner.class);
         final io.ontomato.dataengine.service.authorization.ApplicationEntryPolicies entryPolicies =
                 org.mockito.Mockito.mock(io.ontomato.dataengine.service.authorization.ApplicationEntryPolicies.class);
@@ -518,7 +506,6 @@ public class DomainIdentityContractTest {
             domainSvc = new DomainSvcImpl(domains.proxy(SysDomainDao.class), userDao, roleDao, postSvc,
                     rolePosts.proxy(SysRolePostRltDao.class), roleUsers.proxy(SysRoleUserRltDao.class),
                     inMemoryCleaner, memberships, memberDao,
-                    new PresetAgentPolicies(authorizationStore, presetRoles),
                     entryPolicies);
             field(domainSvc, "adminService", admin);
             field(domainSvc, "episteme", org.mockito.Mockito.mock(

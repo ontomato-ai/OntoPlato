@@ -60,7 +60,8 @@ class AgentChannelChangesTest {
         results,
         mock(AgentChannelRuns.class),
         changes,
-        mock(RetrieverAccess.class), mock(EpistemeReadService.class));
+        mock(RetrieverAccess.class), mock(EpistemeReadService.class),
+        mock(io.ontomato.dataengine.episteme.EpistemeSpaceAccess.class));
 
     try {
       String sessionId = UUID.randomUUID().toString();

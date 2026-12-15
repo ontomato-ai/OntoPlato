@@ -241,6 +241,29 @@
       "name": "Quality diagnosis",
       "sortOrder": 4,
       "applicationId": "operations",
+      "builtInSkills": [
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "ontoplato-ops-diagnosis"
+        },
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "ontoplato-chart"
+        },
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "ontoplato-page-operator"
+        }
+      ],
       "definition": {
         "kind": "ops-diagnosis",
         "name": "Quality diagnosis",
@@ -252,35 +275,63 @@
         "modelSelection": {
           "modelId": null
         },
-        "skills": [
-          {
-            "namespace": {
-              "kind": "provider",
-              "provider": "platform"
-            },
-            "name": "ontoplato-ops-diagnosis"
-          },
-          {
-            "namespace": {
-              "kind": "provider",
-              "provider": "platform"
-            },
-            "name": "ontoplato-chart"
-          },
-          {
-            "namespace": {
-              "kind": "provider",
-              "provider": "platform"
-            },
-            "name": "ontoplato-page-operator"
-          }
-        ],
+        "skills": [],
         "classNames": [],
         "enabledMcpServiceIds": [],
         "delegationTargets": [],
         "starterPrompts": [],
         "sortOrder": 4,
         "applicationId": "operations",
+        "executionUserId": null
+      },
+      "references": []
+    },
+    {
+      "id": "dd3b91b9-9214-4aa6-9937-fb07fd37b232",
+      "kind": "retrieval",
+      "name": "Data retrieval",
+      "sortOrder": 5,
+      "applicationId": null,
+      "builtInSkills": [
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "ontoplato-query",
+          "preload": true
+        },
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "ontoplato-data-retrieval",
+          "preload": true
+        }
+      ],
+      "supportedCallbacks": [
+        "retrieval",
+        "retrieval-session"
+      ],
+      "definition": {
+        "kind": "retrieval",
+        "name": "Data retrieval",
+        "description": "Answer a data question using the ontology",
+        "icon": null,
+        "enabled": true,
+        "systemPrompt": null,
+        "engine": "pi",
+        "modelSelection": {
+          "modelId": null
+        },
+        "skills": [],
+        "classNames": [],
+        "enabledMcpServiceIds": [],
+        "delegationTargets": [],
+        "starterPrompts": [],
+        "sortOrder": 5,
+        "applicationId": null,
         "executionUserId": null
       },
       "references": []

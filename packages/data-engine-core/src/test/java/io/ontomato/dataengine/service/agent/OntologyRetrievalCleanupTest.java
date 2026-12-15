@@ -65,7 +65,8 @@ class OntologyRetrievalCleanupTest {
             results,
             mock(AgentChannelRuns.class),
             changes,
-            mock(RetrieverAccess.class), mock(EpistemeReadService.class));
+            mock(RetrieverAccess.class), mock(EpistemeReadService.class),
+            mock(io.ontomato.dataengine.episteme.EpistemeSpaceAccess.class));
     retrievalLogger = (Logger) LoggerFactory.getLogger(OntologyRetrievalService.class);
     warnings = new ListAppender<>();
     warnings.start();

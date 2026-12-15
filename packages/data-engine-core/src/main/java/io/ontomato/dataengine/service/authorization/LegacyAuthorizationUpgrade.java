@@ -15,10 +15,10 @@ import io.ontomato.dataengine.dao.sys.SysRoleUserRlt;
 import io.ontomato.dataengine.dao.sys.SysRoleUserRltDao;
 import io.ontomato.dataengine.migration.OfflineDataEngineMigration;
 import io.ontomato.dataengine.service.ExecutionTarget;
-import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.*;
 import io.ontomato.dataengine.service.sys.PostSvc;
 import io.ontomato.dataengine.util.SystemUtils;
+import io.ontomato.dataengine.productstorage.PresetAgentCatalog;
 import io.ontomato.dataengine.productstorage.PresetAgentInitializer;
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -198,11 +198,14 @@ public final class LegacyAuthorizationUpgrade {
     static void writeContract(ObjectMapper mapper, Path output) throws IOException {
         try (var rules = LegacyAuthorizationUpgrade.class.getResourceAsStream("/authorization/v419-permission-mappings.json");
              var stream = Files.newOutputStream(output, StandardOpenOption.CREATE_NEW)) {
+            var presetAgentKinds = new PresetAgentCatalog(mapper).presets().stream()
+                    .map(PresetAgentCatalog.Preset::kind).toList();
             mapper.writeValue(stream, Map.of(
                     "rules", mapper.readTree(rules),
                     "administratorEntries", new TreeSet<>(DomainDefaultObjectGrants.allBuiltinEntries()),
                     "memberEntries", new TreeSet<>(DomainDefaultObjectGrants.memberEntries()),
-                    "memberManagementOperations", new TreeSet<>(DomainMemberPolicy.DEFAULT_MANAGEMENT_OPERATIONS)));
+                    "memberManagementOperations", new TreeSet<>(DomainMemberPolicy.DEFAULT_MANAGEMENT_OPERATIONS),
+                    "presetAgentKinds", presetAgentKinds));
         }
     }
 
@@ -297,7 +300,6 @@ public final class LegacyAuthorizationUpgrade {
             }
             if (candidate.memberGrant()) grant(domain, memberPolicy, target, report);
         }
-        presets.initialize(domain, List.of(OntologyAgentStore.RETRIEVER));
         if (!plan.workbenchPresetIds().isEmpty()) presets.initialize(domain, plan.workbenchPresetIds());
     }
 

@@ -4,6 +4,7 @@ import { OntologyRetrievalClient } from "../assistant/ontology-retrieval";
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
 import path from "node:path";
 import { isAppBuilderKind } from "../app-builder/definition";
+import { isRetrievalKind } from "../assistant/system-agent-policy";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { agentPrepareRequestSchema, agentProviderExecutionSchema, agentProviderListRequestSchema } from "@ontomato/contracts/agent-channel";
 import { assistantService } from "../assistant/service";
@@ -22,7 +23,8 @@ export const agentChannelService = {
     const { credentials } = await restoreAgentCaller(body.actor, domain, false, supplied);
     const listedIds = body.listedAgentIds ? new Set(body.listedAgentIds) : null;
     const agents = [];
-    const enabled = (await assistantStore.channelAgents(domain)).filter(agent => agent.enabled);
+    const enabled = (await assistantStore.channelAgents(domain))
+      .filter(agent => agent.enabled && !isRetrievalKind(agent.kind));
     const allowed = listedIds
       ? enabled.filter(agent => listedIds.has(agent.id))
       : await allowedAgents(enabled, "USE", credentials);

@@ -79,7 +79,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class DomainConfigImportService {
     private static final String EXTERNAL_REFERENCE =
             "Target Actions or Functions are referenced by platform schedules outside the package. Resolve those task references before replacing configuration.";
-    private static final Set<Kind> JAVA_KINDS = Set.of(Kind.ENTRY, Kind.APPLICATION, Kind.WORKFLOW, Kind.TRIGGER, Kind.AGENT);
+    private static final Set<Kind> JAVA_KINDS = Set.of(Kind.ENTRY, Kind.APPLICATION, Kind.WORKFLOW, Kind.TRIGGER);
     private static final Set<Kind> PRODUCT_STORAGE_KINDS = Set.of(Kind.PANEL, Kind.PROJECTION, Kind.COMPONENT, Kind.AGENT, Kind.SKILL);
 
     private static final List<DomainDataTable> TABLES = DomainDataTable.CONFIG_PACKAGE_TABLES;
@@ -573,7 +573,6 @@ public class DomainConfigImportService {
 
     void requireExternalTargets(String domain, Map<RegistrationTarget, Row> external) {
         var javaTargets = external.keySet().stream().filter(target -> JAVA_KINDS.contains(target.kind()))
-                .filter(target -> target.kind() != Kind.AGENT || OntologyAgentStore.RETRIEVER.equals(target.key()))
                 .filter(target -> !isObjectDetailEntry(target))
                 .toList();
         Map<RegistrationTarget, Integer> matches = new HashMap<>();
@@ -582,7 +581,6 @@ public class DomainConfigImportService {
                     .forEach(target -> matches.merge(target, 1, Integer::sum));
         }
         external.keySet().stream().filter(target -> PRODUCT_STORAGE_KINDS.contains(target.kind()))
-                .filter(target -> target.kind() != Kind.AGENT || !OntologyAgentStore.RETRIEVER.equals(target.key()))
                 .filter(target -> products.registered(domain, ProductStorageTypes.Kind.valueOf(target.kind().name()), target.key()))
                 .forEach(target -> matches.put(target, 1));
         external.keySet().stream().filter(DomainConfigImportService::isObjectDetailEntry)

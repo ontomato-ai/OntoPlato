@@ -10,7 +10,7 @@ export async function listAgentDefinitionNodes(
   owner: AssistantOwner, credentials: AssistantCredentials, range?: ObjectVisibilityRange, ids?: readonly string[],
 ) {
   const view = range ?? (await readObjectRanges("AGENT", ["VIEW"], credentials)).VIEW;
-  const rows = await assistantStore.agentDefinitionSummaries(owner.domainId, view, { includeSystem: false, ids });
+  const rows = await assistantStore.agentDefinitionSummaries(owner.domainId, view, { includeSystem: true, ids });
   return rows.map(agent => ({ id: agent.id, name: assistantName(agent, credentials.locale), enabled: agent.enabled }));
 }
 

@@ -199,7 +199,11 @@ class OntologyRetrievalContractTest {
     changes = mock(AgentChannelChanges.class);
     var models = mock(OntologyAgentModelSettings.class);
     when(models.selection(anyString(), anyString())).thenReturn(JSONObject.of("modelId", null));
-    var definitions = new OntologyAgentDefinitions(runtime, new RuntimeCodeClient(runtime), models);
+    var products = mock(io.ontomato.dataengine.productstorage.GovernedProductStorageService.class);
+    when(products.get(any())).thenReturn(new io.ontomato.dataengine.productstorage.ProductStorageTypes.GetResult(List.of(), List.of()));
+    var definitions = new OntologyAgentDefinitions(runtime, new RuntimeCodeClient(runtime), models,
+        new PlatformSkillLibrary(), products,
+        new io.ontomato.dataengine.productstorage.PresetAgentCatalog(new com.fasterxml.jackson.databind.ObjectMapper()));
     results = new RetrievalResults(store,mock(AgentChannelChanges.class));
     outputs = mock(QueryOutputService.class);
     tasks = new RetrievalTasks(store, jobs, results);
@@ -214,14 +218,16 @@ class OntologyRetrievalContractTest {
             outputs,
             jobs,
             quality,
-            authorization, results, mock(AgentChannelRuns.class), changes, retrieverAccess, mock(EpistemeReadService.class));
+            authorization, results, mock(AgentChannelRuns.class), changes, retrieverAccess,
+            mock(EpistemeReadService.class), mock(io.ontomato.dataengine.episteme.EpistemeSpaceAccess.class));
     var host =
         new OntologyAgentHost(
             store,
             runtime,
             retrieval,
             mock(OntologyGenerationService.class),
-            mock(OntologyAgentLabels.class));
+            mock(OntologyAgentLabels.class),
+            definitions);
     var scheduleIdentity = mock(ScheduleIdentity.class);
     when(scheduleIdentity.dataPermission(owner.domainId(), owner.userId())).thenAnswer(call -> permission);
     when(scheduleIdentity.dataPermission(owner.domainId(), executor.getId())).thenAnswer(call -> executorPermission);

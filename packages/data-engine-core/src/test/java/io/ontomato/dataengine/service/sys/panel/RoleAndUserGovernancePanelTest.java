@@ -117,7 +117,7 @@ class RoleAndUserGovernancePanelTest {
             null, null, null, null, definitions, null);
     private final PermissionPolicyObjectForm objectForm = spy(new PermissionPolicyObjectForm(
             mock(ApplicationCatalog.class), mock(ActionDao.class), mock(MetricViewDao.class), mock(FunctionDao.class),
-            workflowDao, tasks, adminService, new OntologyAgentLabels(mock(LangService.class))));
+            workflowDao, tasks, adminService));
     private final UserPermissionSvc userPermissionSvc = mock(UserPermissionSvc.class);
     private final AuthorizationPolicies authorizationPolicies = mock(AuthorizationPolicies.class);
     private final io.ontomato.dataengine.service.authorization.ObjectPermissionService objectPermissionService =

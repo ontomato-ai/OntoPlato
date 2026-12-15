@@ -35,7 +35,6 @@ public class OntologyAgentModelSettings {
 
   public static List<Agent> availableAgents() {
     var agents = new ArrayList<Agent>();
-    agents.add(new Agent(OntologyAgentStore.RETRIEVER, "retrieval", "Data retrieval"));
     var modelTasks = new java.util.TreeSet<>(OntologyGenerationService.KINDS);
     modelTasks.add("explain");
     for (String kind : modelTasks)
@@ -62,9 +61,8 @@ public class OntologyAgentModelSettings {
         "applicationId", null, "modelSelection", selection(domain, agent.id()));
   }
 
-  public JSONObject list(String domain, boolean retrieverVisible) {
+  public JSONObject list(String domain) {
     return JSONObject.of("agents", catalog().stream()
-        .filter(agent -> retrieverVisible || !OntologyAgentStore.RETRIEVER.equals(agent.id()))
         .map(agent -> view(domain, agent)).toList());
   }
 

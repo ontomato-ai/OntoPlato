@@ -236,9 +236,9 @@ describe("offline 4.1.9 runtime upgrade", () => {
     ]);
     expect(domain.models[1]!.warnings).toContain("max_tokens_superseded_by_max_completion_tokens");
 
-    // Verified #602 ontology slot mapping: query -> retrieval/describe/quality; coding -> action/metric/explain.
+    // Ontology background task slot mapping: query -> describe/quality; coding -> action/metric/explain.
+    // The retrieval agent is now stored in governed_product_object via agents-and-skills, not ontology_agent_settings.
     expect(domain.ontologySlotOverrides).toEqual([
-      { kind: "retrieval", role: "query", modelId: "qwen-turbo" },
       { kind: "describe", role: "query", modelId: "qwen-turbo" },
       { kind: "quality", role: "query", modelId: "qwen-turbo" },
       { kind: "action", role: "coding", modelId: "deepseek-coder" },

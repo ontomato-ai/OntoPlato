@@ -45,7 +45,7 @@ export function executionBusinessCallbacks(
   const workbench = sealedCallback(`${base}/workbench`, { purpose: "execution", capability: "workbench" }, runId, initiatorCredentials);
   const ontology = sealedCallback(`${base}/ontology`, { purpose: "execution", capability: "ontology" }, runId, initiatorCredentials);
   const panelCallbacks = options.pageControl ? {
-    panelOperations: sealedCallback(`${base}/panels`, { purpose: "execution", capability: "panels" }, runId, initiatorCredentials),
+    panelOperations: panelOperationsCallback(runId, initiatorCredentials),
   } : {};
   return {
     workbench,
@@ -70,6 +70,11 @@ export function governanceBusinessCallback(
 ): RuntimeBusinessCallback {
   const callbackPath = `/api/assistant/sessions/${sessionId}/governance-window`;
   return sealedCallback(callbackPath, { purpose: "governance", sessionId }, runId, initiatorCredentials);
+}
+
+/** Declares the initiator-bound panel operations callback; the route resolves the execution account after owner checks. */
+export function panelOperationsCallback(runId: string, initiatorCredentials: AssistantCredentials): RuntimeBusinessCallback {
+  return sealedCallback(`/api/assistant/executions/${runId}/panels`, { purpose: "execution", capability: "panels" }, runId, initiatorCredentials);
 }
 
 /** Declares the quality diagnosis evidence callback, read as the run's executing identity. */

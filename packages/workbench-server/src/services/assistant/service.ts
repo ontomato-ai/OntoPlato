@@ -16,6 +16,7 @@ import { prepareAppBuilderRun } from "../app-builder/prepare";
 import { releasePresentationRun, visibilityReader } from "../agent-host/presentation";
 import {isAppBuilderKind} from '../app-builder/definition';
 import { isOpsDiagnosisKind } from "../ops-diagnosis/definition";
+import { isRetrievalKind } from "./system-agent-policy";
 import { prepareOpsDiagnosisRun } from "../ops-diagnosis/prepare";
 import type { SessionHistoryQuery } from "@ontomato/contracts/session-history";
 import { randomUUID } from "node:crypto";
@@ -289,7 +290,7 @@ export const assistantService = {
     // keeps the execution account the runtime binds it to (`executionActor`, null being the initiator's own), so the
     // preview carries its identity and permissions down; the runtime refuses a start under any other.
     const executionUserId = authority.executionKind === "preview" && body.executionActor !== undefined ? body.executionActor?.userId ?? null
-      : isAppBuilderKind(a.kind) || isOpsDiagnosisKind(a.kind) || body.userRecipient != null ? null : a.execution_user_id;
+      : body.userRecipient != null ? null : a.execution_user_id;
     const executionCredentials = await agentExecutionCredentials(a.id, executionUserId, owner, credentials);
     const appId = isAppBuilderKind(a.kind) ? requiredBuilderAppId(body.context) : undefined;
     const project = appId ? await ensureMaterializedWorkspace(owner, credentials, appId) : undefined;
@@ -317,14 +318,30 @@ export const assistantService = {
       return prepare({ a,session,turn,message,input,pageSkillContext,inputId:body.inputId,ontologyContext:null,owner,credentials,executionUserId,executionCredentials,externalVariables:variables.success?variables.data:undefined,reader }, appId);
     });
     await assistantStore.admitted(id,message);
-    return { ...request,input,executionActor:executionActor(executionUserId,owner.domainId),authority: { classNames: a.class_names,executionKind: preview ? "preview" : "live" } };
+    return {
+      ...request,
+      input,
+      executionActor: executionActor(executionUserId, owner.domainId),
+      authority: {
+        classNames: a.class_names,
+        ...(a.knowledge_space_ids?.length ? { knowledgeSpaceIds: a.knowledge_space_ids } : {}),
+        executionKind: preview ? "preview" : "live",
+      },
+    };
   },
   async admitAgent(id: string, owner: AssistantOwner, credentials: AssistantCredentials, authority?: AgentRunContext["authority"], options?: { skipUseCheck?: boolean }) {
     const a = await assistantStore.agent(id,owner);
+    if (isRetrievalKind(a.kind)) throw new HttpError(404, "Agent not found", "NOT_FOUND");
     if (!a.enabled) throw new HttpError(409,"Agent disabled","AGENT_DISABLED");
     if (authority?.classNames.length) {
       a.class_names = a.class_names.length ? a.class_names.filter(name => authority.classNames.includes(name)) : authority.classNames;
       if (!a.class_names.length) throw new HttpError(403,"No authorized classes in the delegated scope","FORBIDDEN");
+    }
+    if (authority?.knowledgeSpaceIds?.length) {
+      a.knowledge_space_ids = a.knowledge_space_ids?.length
+        ? a.knowledge_space_ids.filter(spaceId => authority.knowledgeSpaceIds!.includes(spaceId))
+        : [...authority.knowledgeSpaceIds];
+      if (!a.knowledge_space_ids.length) throw new HttpError(403, "No authorized knowledge spaces in the delegated scope", "FORBIDDEN");
     }
     if (!options?.skipUseCheck) await requireAgent(a, "USE", credentials);
     return { agent: a };
@@ -363,7 +380,18 @@ export const assistantService = {
     await client.request(`/v1/channel/sessions/${sessionId}/bind`, "POST", { agent, actor });
     // The host reports only whether this request itself came from a preview; the runtime owns the conversation identity.
     const preview = credentials.executionKind === "preview";
-    const channel: AgentRunContext = { agent, actor, authority: { classNames: a.class_names, executionKind: preview ? "preview" : "live" }, requestedBy: null, root: { session: { providerId: "workbench", sessionId }, runId: id }, userRecipient: entry === "human" ? {session: {providerId: "workbench",sessionId: sessionId},actor} : null };
+    const channel: AgentRunContext = {
+      agent,
+      actor,
+      authority: {
+        classNames: a.class_names,
+        ...(a.knowledge_space_ids?.length ? { knowledgeSpaceIds: a.knowledge_space_ids } : {}),
+        executionKind: preview ? "preview" : "live",
+      },
+      requestedBy: null,
+      root: { session: { providerId: "workbench", sessionId }, runId: id },
+      userRecipient: entry === "human" ? {session: {providerId: "workbench",sessionId: sessionId},actor} : null,
+    };
     const context = {
       ...(appId ? { appId } : {}),
       ...(input.variables ? { variables: input.variables } : {}),
