@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { KnowledgeEmptyState } from "./knowledge";
+import { PagePane } from "@ontomato/agent-shell-ui";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
@@ -99,11 +100,12 @@ const view = computed<View>(() => ["documents", "graph", "search", "terms", "obj
 const graphRevision = ref(0);
 const isReader = computed(() => !!route.value.query.documentId && !!selected.value);
 const navOpen = ref(false), inlineCitation = ref(false);
+const citationView = ref<"side" | "full">("side");
 const conversation = ref<InstanceType<typeof KnowledgeConversation>>();
 const inquiryHistory = ref<(Row & { id: string; question: string })[]>([]), historyError = ref(""), selectedInquiry = ref("");
 const currentSpace = computed(() => spaces.value.find(item => item.id === space.value));
 const spaceTitle = computed(() => spaces.value.find(item => item.id === space.value)?.title ?? t("space"));
-const panelVisible = computed(() => isReader.value || view.value !== "assistant" || inlineCitation.value && citationOpen.value);
+const panelVisible = computed(() => !inlineCitation.value && (isReader.value || view.value !== "assistant"));
 const activeDocumentCount = computed(() => documents.value.filter(item => item.state === "active").length);
 watch([space, documents], async (_, __, onCleanup) => {
   const controller = new AbortController(); onCleanup(() => controller.abort());
@@ -147,7 +149,7 @@ async function selectInquiry(id: string) {
   conversation.value?.showRecord({ id, question: row.question, ...(result.success ? { answer: result.data } : { error: text("此历史记录缺少完整的来源信息，请重新提问获取当前依据。", "This record has no complete source context. Ask again for current evidence.") }) });
 }
 async function newInquiry() { if (!await navigate("assistant")) return; selectedInquiry.value = ""; conversation.value?.reset(); }
-async function openConversationCitation(source: KnowledgeCitation) { if (source.availability === "deleted") { ElMessage.info(text("来源文档已删除，可在回收站恢复后查看。", "The source document was deleted. Restore it from the recycle bin to view it.")); return; } inlineCitation.value = true; conversation.value?.collapse(); await showAnswerCitation(source); }
+async function openConversationCitation(source: KnowledgeCitation) { if (source.availability === "deleted") { ElMessage.info(text("来源文档已删除，可在回收站恢复后查看。", "The source document was deleted. Restore it from the recycle bin to view it.")); return; } inlineCitation.value = true; citationView.value = "side"; await showAnswerCitation(source); }
 async function closeWorkspace() { if (await navigate("assistant")) { await nextTick(); conversation.value?.focus(); } }
 const pageTitle = computed(() => isReader.value ? selected.value!.document.title : view.value === "assistant" ? t("answerMode") : t(view.value));
 const pageDescription = computed(() => isReader.value ? `${typeLabel(selected.value!.document.document_type)} · ${stateLabel(selected.value!.document.state)}` : t(({ assistant: "answerEmpty", documents: "description", graph: "graphDescription", search: "searchDescription", terms: "termsDescription", objects: "objectsDescription", governance: "governanceDescription" } as const)[view.value]));
@@ -794,11 +796,11 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
 <template>
   <main class="episteme-frame" :class="{ 'citation-reader': embedded }"><div class="episteme">
     <button v-if="!embedded && navOpen" class="knowledge-nav-scrim" :aria-label="text('收起导航', 'Close navigation')" @click="navOpen = false" />
-    <KnowledgeWorkspaceNav v-if="!embedded" :class="{ 'nav-open': navOpen }" :spaces="spaces" :space-id="space" :active="inlineCitation ? '' : isReader && view !== 'graph' ? 'documents' : view" :history="inquiryHistory" :history-error="historyError" :selected-record="selectedInquiry" :busy="busy" @new="newInquiry" @navigate="navigate" @space="changeSpace" @create-space="openSpace()" @manage-space="openSpace(currentSpace)" @configure-agent="openAgentScope" @history="selectInquiry" @retry="loadInquiryHistory" @close="navOpen = false" />
+    <KnowledgeWorkspaceNav v-if="!embedded" :class="{ 'nav-open': navOpen }" :spaces="spaces" :space-id="space" :active="inlineCitation ? 'assistant' : isReader && view !== 'graph' ? 'documents' : view" :history="inquiryHistory" :history-error="historyError" :selected-record="selectedInquiry" :busy="busy" @new="newInquiry" @navigate="navigate" @space="changeSpace" @create-space="openSpace()" @manage-space="openSpace(currentSpace)" @configure-agent="openAgentScope" @history="selectInquiry" @retry="loadInquiryHistory" @close="navOpen = false" />
     <div class="knowledge-stage" :class="{ 'has-workspace': !embedded && panelVisible, 'is-embedded': embedded }">
     <button v-if="!embedded" class="knowledge-nav-toggle" :aria-label="text('展开导航', 'Open navigation')" @click="navOpen = !navOpen"><PanelLeft :size="18" /></button>
     <el-alert v-if="!embedded && error && !panelVisible && space" class="knowledge-home-error" :title="error" type="error" show-icon @close="error = ''" />
-    <KnowledgeConversation v-if="!embedded && space" ref="conversation" :floating="panelVisible" :space-id="space" :space-title="spaceTitle" :document-count="activeDocumentCount" :can-upload="canUpload" :request="request" @navigate="navigate" @upload="openUpload()" @cite="openConversationCitation" @completed="inquiryCompleted" @selected="selectedInquiry = $event" />
+    <KnowledgeConversation v-if="!embedded && space" v-show="!inlineCitation || !citationOpen || citationView === 'side'" ref="conversation" :floating="panelVisible" :space-id="space" :space-title="spaceTitle" :document-count="activeDocumentCount" :can-upload="canUpload" :request="request" @navigate="navigate" @upload="openUpload()" @cite="openConversationCitation" @completed="inquiryCompleted" @selected="selectedInquiry = $event" />
     <section v-show="embedded || !space || panelVisible && !inlineCitation" v-loading="busy && !dialog" class="workspace" :aria-label="pageTitle">
       <div v-if="!embedded && panelVisible" class="knowledge-workspace-heading"><PlatformPageHeader :title="pageTitle" :description="pageDescription" :actions="actions" :more="more" :more-label="t('more')" :back-label="isReader ? (view === 'graph' ? t('backToGraph') : t('back')) : undefined" @back="navigate(view === 'graph' ? 'graph' : 'documents')" /><div class="workspace-window-controls"><button :title="text('返回问答', 'Return to inquiry')" :aria-label="text('返回问答', 'Return to inquiry')" @click="closeWorkspace"><X :size="17" /></button></div></div>
       <div v-if="error" class="error-banner platform-page-gutter"><el-alert :title="error" type="error" show-icon @close="error = ''" /></div>
@@ -869,11 +871,10 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
         <section v-else-if="!embedded && view === 'objects'" class="page-body platform-page-gutter"><el-form label-position="top" class="object-form" @submit.prevent="objectTarget = selectedObject"><ObjectPicker v-model:class-name="objectClass" v-model:object-id="objectId" @error="error = $event" /><el-button type="primary" native-type="submit" :disabled="!selectedObject">{{ t('lookup') }}</el-button></el-form><div class="scroll-content"><ObjectKnowledge v-if="objectTarget" hide-passages show-facts :space-id="space" :class-name="objectTarget.className" :object-id="objectTarget.objectId" @open="value => showPassageCitation(value.documentId, value.passageId, undefined, value.versionId)" /><ObjectBacklinks v-if="objectTarget" ref="backlinksPanel" editable :space-id="space" :class-name="objectTarget.className" :object-id="objectTarget.objectId" @open="value => showPassageCitation(value.documentId, value.passageId, undefined, value.versionId)" @review="openLinkReview" @alias="addLinkAlias" /><KnowledgeEmptyState v-else :description="t('chooseObject')" :hint="t('chooseObjectHint')"></KnowledgeEmptyState></div></section>
       </template>
     </section>
-    <section v-if="!embedded && inlineCitation && citationOpen" class="workspace knowledge-evidence-workspace" :aria-label="t('evidenceDetail')">
-      <div class="knowledge-evidence-heading"><span>{{ t('evidenceDetail') }}</span><div class="workspace-window-controls"><button :aria-label="text('返回问答', 'Return to inquiry')" @click="inlineCitation = false; citationOpen = false"><X :size="17" /></button></div></div>
+    <PagePane v-if="!embedded && inlineCitation && citationOpen" class="knowledge-evidence-pane" :title="t('evidenceDetail')" :view="citationView" paired scrolls-itself :labels="{ close: text('关闭预览', 'Close preview'), expand: text('展开预览', 'Expand preview'), collapse: text('在右侧预览', 'Preview beside conversation'), menu: text('展开导航', 'Open navigation') }" @expand="citationView = 'full'" @collapse="citationView = 'side'" @close="inlineCitation = false; citationOpen = false; answerCitation = undefined" @menu="navOpen = !navOpen">
       <EpistemePage v-if="answerCitation?.kind === 'passage'" :address="answerCitation.href.replace(/^#/, '')" embedded />
       <div v-else v-loading="factLoading" class="knowledge-fact-preview"><el-alert v-if="factError" :title="factError" type="error" show-icon /><el-table v-if="factData" :data="factData.rows" max-height="70vh"><el-table-column v-for="column in factData.columns" :key="column.key" :prop="column.key" :label="column.label || column.key" min-width="140" /></el-table></div>
-    </section>
+    </PagePane>
     </div>
     <el-dialog v-if="!embedded" v-model="indexOpen" class="episteme-dialog" align-center :title="text('索引状态', 'Index status')" width="min(460px, 94vw)">
       <div v-loading="indexBusy" class="index-status-body">
@@ -1015,8 +1016,7 @@ v-if="uploadQuality" :quality="uploadQuality.quality" :passages="uploadQuality.p
 .workspace-window-controls > button, .knowledge-nav-toggle { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: var(--radius-sm); color: var(--el-text-color-secondary); background: transparent; cursor: pointer; }
 .workspace-window-controls > button:hover, .knowledge-nav-toggle:hover { background: var(--el-fill-color-light); color: var(--el-text-color-primary); }
 .workspace-window-controls > button:focus-visible, .knowledge-nav-toggle:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: -2px; }
-.knowledge-evidence-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-md); padding: var(--spacing-md) var(--spacing-lg); border-bottom: 1px solid var(--el-border-color-lighter); font-size: var(--text-sm); min-height: 32px; }
-.knowledge-evidence-workspace > .episteme-frame { flex: 1; }
+.knowledge-evidence-pane :deep(.pane-body > .episteme-frame) { flex: 1; min-height: 0; }
 .knowledge-fact-preview { padding: var(--spacing-lg); overflow: auto; }
 .knowledge-nav-toggle, .knowledge-nav-scrim { display: none; }
 @container (max-width: 760px) {
