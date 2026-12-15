@@ -299,16 +299,16 @@ describe("sandbox egress network guard & ephemeral CA", () => {
     });
 
     // Private IP literal is blocked when allowPrivateNetworks=false and allowed when true.
-    const privateLiteral = ip4(10, 100, 31, 62);
-    const privateLiteralBlocked = await validateAndResolveEgressTarget(privateLiteral, 18764, false);
+    const privateLiteral = ip4(10, 20, 30, 40);
+    const privateLiteralBlocked = await validateAndResolveEgressTarget(privateLiteral, 8443, false);
     expect(privateLiteralBlocked.ok).toBe(false);
     if (!privateLiteralBlocked.ok) expect(privateLiteralBlocked.reason).toBe("private_network_blocked");
 
-    const privateLiteralAllowed = await validateAndResolveEgressTarget(privateLiteral, 18764, true);
+    const privateLiteralAllowed = await validateAndResolveEgressTarget(privateLiteral, 8443, true);
     expect(privateLiteralAllowed).toEqual({
       ok: true,
       host: privateLiteral,
-      port: 18764,
+      port: 8443,
       resolved: { address: privateLiteral, family: 4 },
     });
 
