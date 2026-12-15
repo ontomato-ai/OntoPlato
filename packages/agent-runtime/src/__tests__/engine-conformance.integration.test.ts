@@ -82,11 +82,16 @@ for (const adapter of activeDescriptions) {
     const limits = adapter.limitations ?? {};
     const wireName = adapter.platformToolName?.(tool.name) ?? tool.name;
     const call = (value: string) => ({ name: wireName, args: { value } });
+    const nativeTools = adapter.nativeTools ?? plugin?.nativeTools ?? [];
+    const exhausted = adapter.lengthContinuation?.exhausted;
     let upstream: Awaited<ReturnType<typeof startUpstream>>;
     let gateway: ModelGatewayProcess;
     let session: Awaited<ReturnType<typeof sessionFixture>>;
 
     beforeAll(async () => {
+      for (const name of nativeTools) {
+        expect(plugin!.nativeTools, "Declared fixture tool must belong to the engine").toContain(name);
+      }
       upstream = await startUpstream(adapter.protocol);
       gateway = await ModelGatewayProcess.start(process.env.ONTO_TEST_PYTHON ?? "python3");
     });
@@ -110,7 +115,7 @@ for (const adapter of activeDescriptions) {
         expect(authorization).toBe(`Bearer ${providerKey}`);
         expect(body.model).toBe(providerModel);
         expect(body.tools?.map(entry => entry.function?.name ?? entry.name).sort()).toEqual(
-          [wireName, ...(engineTools ? plugin!.nativeTools : [])].sort(),
+          [wireName, ...(engineTools ? nativeTools : [])].sort(),
         );
         const prompt = upstream.wire.prompt(body);
         expect(prompt).toContain(platformPrompt);
@@ -329,23 +334,46 @@ for (const adapter of activeDescriptions) {
     it("reports the length stop when the engine exposes it", async () => {
       const partial = "Truncated fixture output";
       upstream.script.push({ kind: "length", text: partial });
+      if (adapter.lengthContinuation) upstream.script.push(answer);
       const { handle } = await session.open();
       const run = turn(handle);
       const result = await run.done;
-      if (!limits.lengthStop) {
+      checkRequests();
+      if (adapter.lengthContinuation) {
+        expect(result.stopReason, result.errorMessage ?? undefined).toBe("stop");
+        expectAnswer(run.events);
+        expect(assistant(run.events).flatMap(message => message.content)).toContainEqual(text(partial));
+        expect(requestContext(1)).toContain(opening.message.content);
+      } else if (!limits.lengthStop) {
         expect(result.stopReason).toBe("length");
         expectAnswer(run.events, partial);
         expect(assistant(run.events).at(-1)?.stopReason).toBe("length");
       } else {
         expect(result.stopReason, limits.lengthStop).toMatch(/^(stop|error)$/);
+        expect(assistant(run.events).flatMap(message => message.content), result.errorMessage ?? undefined)
+          .toContainEqual(text(partial));
       }
       expect(consumed(run.events)).toEqual([opening.id]);
+    });
+
+    it.runIf(exhausted)("reports the engine error after exhausting length continuations", async () => {
+      const { continuations, errorMessage } = exhausted!;
+      upstream.script.push(...Array.from({ length: continuations + 1 }, (_, index) =>
+        ({ kind: "length", text: `Truncated fixture output ${index + 1}` } as const)));
+      const { handle } = await session.open();
+      const run = turn(handle);
+      expect((await stopped(run, "error")).errorMessage).toMatch(errorMessage);
+      expect(consumed(run.events)).toEqual([opening.id]);
       checkRequests();
+      for (let index = 1; index <= continuations; index++) {
+        expect(requestContext(index)).toContain(opening.message.content);
+      }
     });
 
     it("ends with a readable error when the upstream rejects a model call", async () => {
       const error = "The fixture upstream refused this request";
-      upstream.script.push({ kind: "error", text: error });
+      upstream.script.push(...Array.from({ length: adapter.rejectedCallAttempts ?? 1 }, () =>
+        ({ kind: "error", text: error } as const)));
       const { handle } = await session.open();
       const run = turn(handle);
       expect((await stopped(run, "error")).errorMessage).toContain(error);
