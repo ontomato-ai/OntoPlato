@@ -229,7 +229,6 @@ export const en = {
   "panels.agentDefinition.category.preset": "Preset",
   "panels.agentDefinition.category.system": "System",
   "panels.agentDefinition.retrievalName": "Data retrieval",
-  "panels.agentDefinition.actionCreationName": "Action creation conversation",
   "panels.agentDefinition.actionName": "Action code generation",
   "panels.agentDefinition.retrievalDescription": "Retrieves domain data for questions and analysis.",
   "panels.confirmation.deleteTriggerImpact": "This deletes the selected trigger. If it is armed, scheduled executions stop immediately; the target action or workflow stays.",

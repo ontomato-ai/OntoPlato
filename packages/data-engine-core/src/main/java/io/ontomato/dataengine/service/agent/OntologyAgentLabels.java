@@ -8,13 +8,10 @@ import org.springframework.stereotype.Service;
 /** The ontology provider's shipped labels; names authored in the domain are retained. */
 @Service
 public class OntologyAgentLabels {
-  private static final Map<String,String> BUILTINS=Map.of(OntologyAgentStore.RETRIEVER,"OntologyAgent.retrieval",
-      ActionCreationService.AGENT,"OntologyAgent.action");
-  private static final Map<String,String> DEFAULT_NAMES=Map.of(OntologyAgentStore.RETRIEVER,"Data retrieval",
-      ActionCreationService.AGENT,"Action creation");
+  private static final Map<String,String> BUILTINS=Map.of(OntologyAgentStore.RETRIEVER,"OntologyAgent.retrieval");
+  private static final Map<String,String> DEFAULT_NAMES=Map.of(OntologyAgentStore.RETRIEVER,"Data retrieval");
   private static final Map<String,String> DEFAULT_DESCRIPTIONS=Map.of(
-      OntologyAgentStore.RETRIEVER,"Answer a data question using the ontology",
-      ActionCreationService.AGENT,"Describe a write action in conversation; the agent drafts and tests it");
+      OntologyAgentStore.RETRIEVER,"Answer a data question using the ontology");
   static final String USE_DENIED_KEY="OntologyAgent.useDenied";
   private final LangService language;
   public OntologyAgentLabels(LangService language) { this.language=language; }

@@ -42,7 +42,6 @@ export const zhTW = {
   "panels.appBuilder.componentDependencyIncompatible": "「{location}」的接線與元件「{componentId}」目前宣告不相容。請調整接線或更換相容元件。",
   "dashboard.createDataForbidden": "你沒有建立此儀表板所需資料物件的權限，請聯絡管理員。",
   "dashboard.datasetSourceUnavailable": "此圖表引用的原始資料集無法使用或驗證。請讓智慧助理重新查詢資料後再加入儀表板。",
-  "panels.agentDefinition.actionCreationName": "Action 對話建立",
   "panels.agentDefinition.actionName": "Action 程式碼產生",
   "panels.objectDetail.panelId": "面板 ID",
   "panels.objectDetail.panelName": "詳細資料面板",

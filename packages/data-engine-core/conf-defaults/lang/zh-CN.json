@@ -124,10 +124,6 @@
     "value": "默认角色"
   },
   {
-    "key": "panels.agentDefinition.actionCreationName",
-    "value": "Action 对话创建"
-  },
-  {
     "key": "panels.agentDefinition.actionName",
     "value": "Action 代码生成"
   },
@@ -1858,14 +1854,6 @@
   {
     "key": "OntologyAgent.governance.description",
     "value": "检查业务知识并保存治理建议"
-  },
-  {
-    "key": "OntologyAgent.action.name",
-    "value": "Action 创建"
-  },
-  {
-    "key": "OntologyAgent.action.description",
-    "value": "根据对话描述编写并测试业务操作"
   },
   {
     "key": "OntologyAgent.useDenied",

@@ -714,7 +714,7 @@ class ManagementRequestAccessTest {
     void retrieverModelUsesObjectAuthorizationWhileModelingTasksUseManagement() throws Exception {
         current = user("d1");
         var retrieverId = io.ontomato.dataengine.service.agent.OntologyAgentStore.RETRIEVER;
-        var taskId = io.ontomato.dataengine.service.agent.ActionCreationService.AGENT;
+        var taskId = io.ontomato.dataengine.service.agent.OntologyGenerationService.agentId("explain");
         var subject = new SubjectContext(new VerifiedIdentity("d1", "u1", CredentialLimit.UNRESTRICTED),
                 null, Map.of(), Set.of(), Set.of());
         when(retrieverAccess.subject(any())).thenReturn(subject);

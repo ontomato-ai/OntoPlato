@@ -1,7 +1,6 @@
 export const fr = {
   "dashboard.createDataForbidden": "Vous ne pouvez pas créer les objets de données nécessaires à ce tableau de bord. Contactez votre administrateur.",
   "dashboard.datasetSourceUnavailable": "Le jeu de données source de ce graphique est indisponible ou non vérifiable. Demandez à l’agent de relancer la requête avant de l’ajouter au tableau de bord.",
-  "panels.agentDefinition.actionCreationName": "Création d'Action par conversation",
   "panels.agentDefinition.actionName": "Génération du code d'Action",
   "panels.objectDetail.panelId": "Identifiant du panneau",
   "panels.objectDetail.panelName": "Panneau de détails",

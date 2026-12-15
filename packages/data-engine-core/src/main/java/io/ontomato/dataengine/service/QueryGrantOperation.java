@@ -28,7 +28,6 @@ public enum QueryGrantOperation {
   GENERATION_CONTEXT("GET", "/ontology/ai/generation/runtime-context"),
   GENERATION_SOURCE("GET", "/ontology/ai/generation/{runId}/source"),
   GENERATION_HELPERS("GET", "/ontology/ai/generation/{runId}/helpers"),
-  GENERATION_EXPLAIN("/ontology/ai/generation/{runId}/explainDraft"),
   GENERATION_TEST("/ontology/ai/generation/{runId}/test"),
   GENERATION_PREPARE("/ontology/ai/generation/{runId}/prepare"),
   GENERATION_RESET("/ontology/ai/generation/{runId}/reset"),
@@ -50,7 +49,7 @@ public enum QueryGrantOperation {
       DATA_QUERY, DATA_DISTINCT, METRIC_RECALL, METRIC_SEARCH, METRIC_DESCRIBE, METRIC_FORM,
       METRIC_PARSE, METRIC_EXECUTE, KNOWLEDGE_SEARCH);
   static final Set<QueryGrantOperation> GENERATION = Set.of(GENERATION_CONTEXT, GENERATION_SOURCE,
-      GENERATION_HELPERS, GENERATION_EXPLAIN, GENERATION_TEST, GENERATION_PREPARE, GENERATION_RESET,
+      GENERATION_HELPERS, GENERATION_TEST, GENERATION_PREPARE, GENERATION_RESET,
       GENERATION_QUERY, GENERATION_CLOSE);
   static final Set<QueryGrantOperation> RETRIEVAL = Set.of(RETRIEVAL_CONTEXT, RETRIEVAL_OUTPUT_CREATE,
       RETRIEVAL_OUTPUT_READ, RETRIEVAL_OUTPUT_CONTENT);

@@ -15,7 +15,7 @@ class OntologyAgentModelSettingsTest {
 
   @Test void catalogCoversConcreteAgentsAndUnknownIdsCannotBeConfigured() {
     var catalog=models.catalog();
-    assertEquals(List.of("retrieval", "actionCreation", "action", "describe", "explain", "metric", "quality"),
+    assertEquals(List.of("retrieval", "action", "describe", "explain", "metric", "quality"),
         catalog.stream().map(OntologyAgentModelSettings.Agent::kind).toList());
     assertEquals(catalog.size(),catalog.stream().map(OntologyAgentModelSettings.Agent::id).distinct().count(),
         "every catalog id is unique");
@@ -60,7 +60,6 @@ class OntologyAgentModelSettingsTest {
       @Override public String resource(String path) { return path.endsWith(".json") ? "\"contract\"" : "prompt"; }
     };
     assertSelection(OntologyAgentStore.RETRIEVER, definitions.definition("d","en",1000,List.of()));
-    assertSelection(ActionCreationService.AGENT, definitions.actionCreation("d","prompt","en",1000,List.of()));
     assertSelection(OntologyAgentDefinitions.METRICVIEW_AGENT, definitions.metricView("d","prompt","en",1000,List.of()));
     for (String kind : OntologyGenerationService.KINDS)
       assertSelection(OntologyGenerationService.agentId(kind), definitions.generation("d",kind,"prompt","en",1000,List.of()));
@@ -75,7 +74,8 @@ class OntologyAgentModelSettingsTest {
     var jdbc = mock(JdbcTemplate.class);
     var models = new OntologyAgentModelSettings(jdbc, mock(AgentRuntimeClient.class));
     var list = models.list("d", false).getJSONArray("agents");
-    assertTrue(list.stream().map(JSONObject::from).anyMatch(model -> ActionCreationService.AGENT.equals(model.getString("id"))));
+    var explainId = OntologyGenerationService.agentId("explain");
+    assertTrue(list.stream().map(JSONObject::from).anyMatch(model -> explainId.equals(model.getString("id"))));
     verify(jdbc, never()).queryForList(anyString(), eq("d"), eq(OntologyAgentStore.RETRIEVER));
   }
 

@@ -128,10 +128,6 @@
     "value": "Data retrieval"
   },
   {
-    "key": "panels.agentDefinition.actionCreationName",
-    "value": "Action creation conversation"
-  },
-  {
     "key": "panels.agentDefinition.actionName",
     "value": "Action code generation"
   },
@@ -2010,14 +2006,6 @@
   {
     "key": "OntologyAgent.governance.description",
     "value": "Review business knowledge and save recommendations"
-  },
-  {
-    "key": "OntologyAgent.action.name",
-    "value": "Action creation"
-  },
-  {
-    "key": "OntologyAgent.action.description",
-    "value": "Describe a write action in conversation; the agent drafts and tests it"
   },
   {
     "key": "OntologyAgent.useDenied",

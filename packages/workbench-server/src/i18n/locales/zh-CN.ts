@@ -45,7 +45,6 @@ export const zhCN = {
   "auth.error.upstreamUnavailable": "身份验证服务暂不可用",
   "dashboard.createDataForbidden": "你没有创建此仪表盘所需数据对象的权限，请联系管理员。",
   "dashboard.datasetSourceUnavailable": "此图表引用的原始数据集不可用或无法验证。请让智能体重新查询数据后再加入仪表盘。",
-  "panels.agentDefinition.actionCreationName": "Action 对话创建",
   "panels.agentDefinition.actionName": "Action 代码生成",
   "panels.objectDetail.panelId": "面板 ID",
   "panels.objectDetail.panelName": "详情面板",

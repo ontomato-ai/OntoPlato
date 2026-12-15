@@ -7,10 +7,8 @@ import static io.ontomato.dataengine.service.agent.OntologyAgentStore.*;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter;
-import io.ontomato.dataengine.config.ControllerConst;
 import io.ontomato.dataengine.service.QueryGrantService;
 import io.ontomato.dataengine.service.agent.*;
-import io.ontomato.dataengine.service.impl.ActionDraftService;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Map;
 import java.util.Objects;
@@ -33,21 +31,18 @@ public class OntologyGenerationController {
   private final OntologyAgentAccess access;
   private final OntologyAgentStore store;
   private final AgentRuntimeClient runtime;
-  private final ActionDraftService drafts;
 
   public OntologyGenerationController(
       OntologyGenerationService generation,
       GenerationOperations operations,
       OntologyAgentAccess access,
       OntologyAgentStore store,
-      AgentRuntimeClient runtime,
-      ActionDraftService drafts) {
+      AgentRuntimeClient runtime) {
     this.generation = generation;
     this.operations = operations;
     this.access = access;
     this.store = store;
     this.runtime = runtime;
-    this.drafts = drafts;
   }
 
   private static JSONObject body(Map<String, Object> input) {
@@ -156,23 +151,6 @@ public class OntologyGenerationController {
   public Object source(@PathVariable String run, @RequestParam(required = false) String file,
       HttpServletRequest request) throws Exception {
     return operations.source(run, owner(run, request), file);
-  }
-
-  /**
-   * Re-runs the explain agent for the current conversation's newest draft. This is a tool of the
-   * action-creation agent, so chat can refresh the right-hand structured definition without
-   * changing the action code.
-   */
-  @PostMapping("/{run}/explainDraft")
-  public Object explainDraft(@PathVariable String run, HttpServletRequest request) throws Exception {
-    Owner owner = owner(run, request);
-    var row = store.one("SELECT session_id FROM ontology_agent_runs WHERE id=?", uuid(run));
-    String lang = request.getHeader(ControllerConst.LANG_HEADER_KEY);
-    if (lang == null || lang.isBlank()) {
-      JSONObject snapshot = runtime.run(owner.domainId(), run);
-      lang = snapshot.getJSONObject("run").getString("language");
-    }
-    return drafts.explainLatest(row.getString("session_id"), lang, owner);
   }
 
   @PostMapping("/{run}/test")

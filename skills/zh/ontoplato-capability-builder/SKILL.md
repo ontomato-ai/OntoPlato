@@ -22,7 +22,6 @@ compatibility: Node.js 24+
 | 命令 | 参数与用途 |
 | --- | --- |
 | `source [filePath]` | 不带参数时列出当前草稿源文件清单；传入 `filePath` 时读取该文件完整源码（用于 `explain` 等场景）。 |
-| `explain` | 调用 `explainDraft`，仅在用户明确要求刷新当前会话最新草稿的结构化代码解释时执行（不修改动作源码）。 |
 | `helpers` | 返回当前闸口由单一 `python/query_runtime.py` 生成的精确 Python 助手签名与参数规则；编写 Action 前必须先运行。 |
 | `prepare <data.json>` | 校验并暂存 Action 沙箱夹具 `{objDatas, relDatas, vectorDatas}`（`objDatas` 每组含 `className` 与 `rows`；`relDatas` 含 `relationName`/`sourceObjId`/`targetObjId`）。仅准备夹具，不自动导入沙箱。 |
 | `reset` | 清空 Action 沙箱并导入刚由 `prepare` 暂存的夹具；每次独立试跑前必须重新执行。 |
@@ -184,7 +183,7 @@ node <this-skill>/scripts/generation.mjs query verify-dsl.json
 
 ## 代码解释（`explain`）与查询质检（`quality`）
 
-- **代码解释（`explain`）**：先调用 `source` 列出全部源文件并逐个读取完整源码，再生成面向整个文件包的结构化解释（`segs` 标注每个代码段的文件与行号范围、`operations`、`negativeEffect`，读函数另含 `outputColumns`，当 Python 代码将多条查询按字段关联时可附带 `joins`）。若用户仅要求刷新现有草稿解释，直接运行 `explain` 命令，切勿篡改源码。
+- **代码解释（`explain`）**：先调用 `source` 列出全部源文件并逐个读取完整源码，再生成面向整个文件包的结构化解释（`segs` 标注每个代码段的文件与行号范围、`operations`、`negativeEffect`，读函数另含 `outputColumns`，当 Python 代码将多条查询按字段关联时可附带 `joins`）。
 - **程序描述（`describe`）**：基于完整源码产出无提示词偏见的程序逻辑说明（`meaning`）与简短摘要（`summary`）。
 - **查询质检（`quality`）**：对照用户原始表述、最终结果与执行证据，严格按任务定义里的评分规则输出 `conclusion`、数值 `score` 与 `fittedQuestion`。
 

@@ -124,10 +124,6 @@
     "value": "الدور الافتراضي"
   },
   {
-    "key": "panels.agentDefinition.actionCreationName",
-    "value": "إنشاء Action بالمحادثة"
-  },
-  {
     "key": "panels.agentDefinition.actionName",
     "value": "توليد شيفرة Action"
   },
@@ -1858,14 +1854,6 @@
   {
     "key": "OntologyAgent.governance.description",
     "value": "مراجعة معرفة الأعمال وحفظ التوصيات"
-  },
-  {
-    "key": "OntologyAgent.action.name",
-    "value": "إنشاء إجراء"
-  },
-  {
-    "key": "OntologyAgent.action.description",
-    "value": "صِف في المحادثة إجراءً يغيّر البيانات، وسيعدّه الوكيل ويختبره"
   },
   {
     "key": "OntologyAgent.useDenied",
