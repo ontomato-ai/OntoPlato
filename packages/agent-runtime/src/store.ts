@@ -305,52 +305,71 @@ export class RuntimeStore {
     await this.transaction(async (c) => {
       await c.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`${this.schema}:migrations`]);
       if ((await c.query(`SELECT 1 FROM ${this.table("schema_migrations")} WHERE version=8`)).rowCount) return;
-      const engines = new Map<string, string>();
-      for (const row of (await c.query(`SELECT host_id,domain_id,id,engine FROM ${this.table("sessions")}`)).rows)
-        engines.set(canonical([row.host_id, row.domain_id, row.id]), row.engine ?? defaultEngineId);
-      const displays = new Map<string, RuntimeToolDisplay>();
-      type Run = { host_id: string; domain_id: string; run_id: string; session_id: string };
-      const decide = (run: Run, id: string, name: string, args: RuntimeJsonObject) => {
-        const call = canonical([run.host_id, run.domain_id, run.run_id, id]);
-        if (!displays.has(call))
-          displays.set(call, describe(engines.get(canonical([run.host_id, run.domain_id, run.session_id]))!, name, args));
-        return displays.get(call)!;
-      };
       type Stored = { role: string; content: { type: string; id: string; name: string; arguments: RuntimeJsonObject; display?: RuntimeToolDisplay }[] };
-      const blocks = (run: Run, message: Stored) => {
-        if (message.role !== "assistant") return;
-        for (const block of message.content)
-          if (block.type === "toolCall") block.display = decide(run, block.id, block.name, block.arguments);
-      };
-      const messages = await c.query(
-        `SELECT host_id,domain_id,id,session_id,run_id,message FROM ${this.table("messages")}
-         WHERE message->>'role'='assistant' AND message::text LIKE '%"toolCall"%'`,
-      );
-      for (const row of messages.rows) {
-        blocks(row, row.message);
-        await c.query(`UPDATE ${this.table("messages")} SET message=$4 WHERE host_id=$1 AND domain_id=$2 AND id=$3`,
-          [row.host_id, row.domain_id, row.id, row.message]);
-      }
-      const events = await c.query(
-        `SELECT host_id,domain_id,run_id,seq,envelope,envelope->>'sessionId' AS session_id FROM ${this.table("events")}
-         WHERE envelope->'event'->>'type' IN ('message_start','message_end','turn_end','agent_end',
-           'tool_execution_start','tool_execution_update','tool_execution_end')
-         ORDER BY host_id,domain_id,run_id,seq`,
-      );
-      for (const row of events.rows) {
-        const event = row.envelope.event;
-        switch (event.type) {
-          case "message_start": case "message_end": case "turn_end": blocks(row, event.message); break;
-          case "agent_end": for (const message of event.messages) blocks(row, message); break;
-          case "tool_execution_start": case "tool_execution_update":
-            event.display = decide(row, event.toolCallId, event.toolName, event.args);
-            break;
-          case "tool_execution_end":
-            event.display = displays.get(canonical([row.host_id, row.domain_id, row.run_id, event.toolCallId]))!;
-            break;
+      // One run, and one page of its rows, at a time: the stored history can be far larger than the runtime's heap.
+      const runs = (await c.query(
+        `SELECT r.host_id,r.domain_id,r.id,COALESCE(s.engine,$1) AS engine FROM ${this.table("runs")} r
+         JOIN ${this.table("sessions")} s ON s.host_id=r.host_id AND s.domain_id=r.domain_id AND s.id=r.session_id
+         WHERE EXISTS (SELECT 1 FROM ${this.table("messages")} m WHERE m.host_id=r.host_id AND m.domain_id=r.domain_id
+           AND m.run_id=r.id AND m.message->>'role'='assistant' AND m.message::text LIKE '%"toolCall"%')
+         OR EXISTS (SELECT 1 FROM ${this.table("events")} e WHERE e.host_id=r.host_id AND e.domain_id=r.domain_id
+           AND e.run_id=r.id AND e.envelope->'event'->>'type'='tool_execution_start')`,
+        [defaultEngineId],
+      )).rows as { host_id: string; domain_id: string; id: string; engine: string }[];
+      const pageSize = 200;
+      for (const run of runs) {
+        const key = [run.host_id, run.domain_id, run.id];
+        const displays = new Map<string, RuntimeToolDisplay>();
+        const decide = (id: string, name: string, args: RuntimeJsonObject) => {
+          if (!displays.has(id)) displays.set(id, describe(run.engine, name, args));
+          return displays.get(id)!;
+        };
+        const blocks = (message: Stored) => {
+          if (message.role !== "assistant") return;
+          for (const block of message.content)
+            if (block.type === "toolCall") block.display = decide(block.id, block.name, block.arguments);
+        };
+        for (let after = -1; ;) {
+          const page = (await c.query(
+            `SELECT id,seq,message FROM ${this.table("messages")} WHERE host_id=$1 AND domain_id=$2 AND run_id=$3 AND seq>$4
+               AND message->>'role'='assistant' AND message::text LIKE '%"toolCall"%' ORDER BY seq LIMIT ${pageSize}`,
+            [...key, after],
+          )).rows;
+          for (const row of page) {
+            blocks(row.message);
+            await c.query(`UPDATE ${this.table("messages")} SET message=$4 WHERE host_id=$1 AND domain_id=$2 AND id=$3`,
+              [run.host_id, run.domain_id, row.id, row.message]);
+          }
+          if (page.length < pageSize) break;
+          after = Number(page.at(-1)!.seq);
         }
-        await c.query(`UPDATE ${this.table("events")} SET envelope=$5 WHERE host_id=$1 AND domain_id=$2 AND run_id=$3 AND seq=$4`,
-          [row.host_id, row.domain_id, row.run_id, row.seq, row.envelope]);
+        for (let after = -1; ;) {
+          const page = (await c.query(
+            `SELECT seq,envelope FROM ${this.table("events")} WHERE host_id=$1 AND domain_id=$2 AND run_id=$3 AND seq>$4
+               AND (envelope->'event'->>'type' IN ('tool_execution_start','tool_execution_update','tool_execution_end')
+                 OR (envelope->'event'->>'type' IN ('message_start','message_end','turn_end','agent_end')
+                   AND envelope::text LIKE '%"toolCall"%'))
+             ORDER BY seq LIMIT ${pageSize}`,
+            [...key, after],
+          )).rows;
+          for (const row of page) {
+            const event = row.envelope.event;
+            switch (event.type) {
+              case "message_start": case "message_end": case "turn_end": blocks(event.message); break;
+              case "agent_end": for (const message of event.messages) blocks(message); break;
+              case "tool_execution_start": case "tool_execution_update":
+                event.display = decide(event.toolCallId, event.toolName, event.args);
+                break;
+              case "tool_execution_end":
+                event.display = displays.get(event.toolCallId)!;
+                break;
+            }
+            await c.query(`UPDATE ${this.table("events")} SET envelope=$5 WHERE host_id=$1 AND domain_id=$2 AND run_id=$3 AND seq=$4`,
+              [...key, row.seq, row.envelope]);
+          }
+          if (page.length < pageSize) break;
+          after = Number(page.at(-1)!.seq);
+        }
       }
       await c.query(`INSERT INTO ${this.table("schema_migrations")} VALUES (8)`);
     });
