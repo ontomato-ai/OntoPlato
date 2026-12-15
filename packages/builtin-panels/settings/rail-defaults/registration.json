@@ -1,0 +1,11 @@
+{
+  "panels": [
+    {
+      "id": "builtin-product-rail-defaults",
+      "input": {
+        "name": "Rail defaults",
+        "description": "Choose the applications and agents everyone in the domain sees in the platform rail, and their order"
+      }
+    }
+  ]
+}

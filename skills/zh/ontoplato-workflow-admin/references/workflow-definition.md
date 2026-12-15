@@ -50,8 +50,10 @@
 - `executionIdentity`：服务或 Agent 使用的真实执行身份
 - `completionPolicy / joinPolicy / emptyPolicy`：多主体与并行汇合规则
 - `authorization`：`roleCode / scope`
-- `input / inputBindings / locked / caseScoped / wait`
-- 图级 `startNode` 与 `transitions[]`，transition 可含声明式 `guard`
+- `input / inputBindings / locked / caseScoped / wait / timeout`
+- 图级 `startNode` 与 `transitions[]`，transition outcome 可为 `completed / approved / rejected / timed_out`，并可含声明式 `guard`
+
+人工任务可用 `timeout: {"afterSeconds": 300}` 声明处理期限；到期后 WorkItem 记录系统结果 `timed_out`，节点沿声明的 `timed_out` 迁移继续，其他未处理项一并取消。超时不执行该人工节点的 Action，后续补偿由超时边后的节点处理。声明 `timeout` 的节点必须至少配置一条 `outcome="timed_out"` 的迁移；已提交的决定不被超时覆盖。
 
 多人完成同一件事时先看[多主体完成策略](examples/multi-actor.md)：`expansion` 决定谁产生工作项，`completionPolicy` 决定全员/任一/法定人数，selector 不承担这个职责。Workflow 与 Agent 的组合见[Workflow 与 Agent 示例](examples/workflow-agent.md)。
 

@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   WorkflowModelError,
+  completionOutcome,
   compileLegacyWorkflowModel,
   evaluateCompletion,
   materializeWorkItems,
   productMultiplicity,
   transitionMatches,
   validateTask,
+  validateWorkflowModel,
   type ActorRequirement,
   type TaskNode,
 } from "../src/workflow-model.js";
@@ -485,5 +487,77 @@ describe("declarative transition guards", () => {
     expect(transitionMatches({
       path: "/missing/value", operator: "exists",
     }, context)).toBe(false);
+  });
+});
+
+describe("work item timeouts", () => {
+  const timedTask = (overrides: Partial<TaskNode> = {}): TaskNode => ({
+    kind: "task",
+    id: "offer",
+    name: "Offer",
+    capability: "action:offer",
+    performer: "human",
+    actor: {
+      expansion: { kind: "none" },
+      multiplicity: "single",
+      eligible: { kind: "principal", id: "staff01" },
+      dispatch: "preset",
+      selector: { kind: "none" },
+      timing: "onEnter",
+    },
+    invocationMode: "manual",
+    executionIdentity: "actor",
+    startPolicy: "onEnter",
+    completionPolicy: "singleImmediate",
+    authorization: {},
+    input: {},
+    timeout: { afterSeconds: 300 },
+    ...overrides,
+  });
+
+  it("requires a human task with a positive, bounded timeout", () => {
+    expect(() => validateTask(timedTask())).not.toThrow();
+    expect(() => validateTask(timedTask({ performer: "service", actor: null })))
+      .toThrow(/must be a human task/);
+    expect(() => validateTask(timedTask({ timeout: { afterSeconds: 0 } })))
+      .toThrow(/positive afterSeconds/);
+    expect(() => validateTask(timedTask({ timeout: { afterSeconds: -1 } })))
+      .toThrow(/positive afterSeconds/);
+    expect(() => validateTask(timedTask({ timeout: { afterSeconds: 365 * 24 * 60 * 60 + 1 } })))
+      .toThrow(/one-year timeout limit/);
+  });
+
+  it("requires an explicit timed_out transition", () => {
+    const fallback = timedTask({
+      id: "fallback",
+      name: "Fallback",
+      timeout: null,
+    });
+    const base = {
+      schema: "ontomato.workflow.v2" as const,
+      ref: "workflow:timed",
+      version: 1,
+      startNode: "offer",
+      nodes: [timedTask(), fallback],
+    };
+    expect(() => validateWorkflowModel({ ...base, transitions: [] }))
+      .toThrow(/requires a timed_out transition/);
+    expect(() => validateWorkflowModel({
+      ...base,
+      transitions: [{
+        from: "offer",
+        to: "fallback",
+        outcome: "timed_out",
+        priority: 0,
+        isDefault: false,
+      }],
+    })).not.toThrow();
+  });
+
+  it("reports timed_out while preserving successful any-of completion", () => {
+    expect(completionOutcome(timedTask(), ["timed_out"])).toBe("timed_out");
+    expect(completionOutcome(timedTask(), ["done", "timed_out"])).toBe("approved");
+    expect(completionOutcome(timedTask({ completionPolicy: "all" }), ["done", "timed_out"]))
+      .toBe("timed_out");
   });
 });

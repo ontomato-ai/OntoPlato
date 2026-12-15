@@ -44,6 +44,7 @@ Task 节点表达需要谁做什么、做几份、何时算完成以及产出什
 | `eligible` | 谁有资格办理；可以是显式主体、角色、范围、输入项所有者或上游结果所有者 |
 | `expansion` + `multiplicity` | 生成一份还是按主体、输入行、上游结果逐项生成多份 WorkItem |
 | `completionPolicy` | `singleImmediate`、全部、任一、法定人数或百分比完成 |
+| `timeout` | 人工任务的 `afterSeconds` 处理期限；到期后由系统产生 `timed_out` 结果并结束节点 |
 
 常见的用户可见组合是 `single / pool / all / perItem / perOutcome`：
 
@@ -59,6 +60,14 @@ Task 节点表达需要谁做什么、做几份、何时算完成以及产出什
 
 业务 `rejected` 是节点结果，不是 Run 失败。它可以沿回边重新进入前序节点；同一 Run 内会保留上一轮
 NodeInstance、WorkItem 和 Artifact，并以事项的 `run_number` 区分业务轮次。
+
+人工任务可声明 `timeout: { "afterSeconds": 300 }`。WorkItem 物化时把绝对期限写入 `expiresAt`；
+WaitWorker 到期推进 Run 后，仍未提交的工作项以系统结果 `timed_out` 关闭，所属节点随之以
+`timed_out` 完成并沿声明的超时边继续。已提交或已结束的工作项不会被超时覆盖；同一节点因超时结束时，
+其余未结束工作项一并取消。声明 `timeout` 的节点必须至少有一条 `outcome: "timed_out"` 的迁移边。
+超时不会执行该人工节点的 Action，也不会向 Action 传入 `timed_out` 决定；后续业务补偿由超时边后的节点
+处理。超时工作项的 `output` 为 `{ "outcome": "timed_out", "expiresAt": "...", "reason": "..." }`，
+可用于迁移 guard。
 
 ## 一次运行
 

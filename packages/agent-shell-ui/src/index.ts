@@ -8,6 +8,7 @@ export { default as AgentAvatar } from "./components/AgentAvatar.vue";
 export { default as AgentPicker } from "./components/AgentPicker.vue";
 export {
   agentAvatar,
+  avatarIcon,
   avatarIconOptions,
   avatarSwatch,
   darkAvatarColorOptions,

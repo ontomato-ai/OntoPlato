@@ -113,6 +113,7 @@ export type WorkItemStatus =
   | "submitted"
   | "completed"
   | "rejected"
+  | "timed_out"
   | "failed"
   | "cancelled";
 
@@ -305,7 +306,7 @@ export interface NodeInstanceRecord {
   joinPolicy: "all" | "any";
   input: Record<string, unknown>;
   output: unknown;
-  outcome: "approved" | "rejected" | null;
+  outcome: "approved" | "rejected" | "timed_out" | null;
   error: string | null;
   startedAt: string | null;
   endedAt: string | null;
@@ -328,6 +329,7 @@ export interface WorkItemRecord {
   error: string | null;
   interaction: AgentQuestionInteraction | null;
   attempt: number;
+  expiresAt: string | null;
   createdAt: string;
   updatedAt: string;
   completedAt: string | null;

@@ -24,7 +24,7 @@ import { attachmentLabels } from "@ontomato/platform-core/composables/useShellLa
 import type { PageContext } from "@ontomato/contracts/page-context";
 import type { PageSkillContext } from "@ontomato/contracts/page-context";
 import { APPLICATION, FAVORITE, PRODUCT_PANEL } from "@ontomato/contracts/platform-object-types";
-import { HOME_PREFERENCES_CHANGED, readHomePanel, saveHomePanel } from "../features/home/api";
+import { FAVORITES_CHANGED, HOME_PREFERENCES_CHANGED, readHomePanel, saveHomePanel } from "../features/home/api";
 import { panelHasInlineConversationEntry, platformPanelHost, resolveApplicationEntry, type PanelObjectChange } from "@ontomato/panel-runtime";
 import { registerKeptPageAddressResolver } from "../kept-page-address";
 import { panelEntryInputs, routeOpenedEntry } from "../panel-entries";
@@ -535,8 +535,14 @@ function onHomePreferencesChanged() {
   }
 }
 window.addEventListener(HOME_PREFERENCES_CHANGED, onHomePreferencesChanged);
+/** Favorites reordered outside the page (in the rail): what the page shows of them is read again. */
+function onFavoritesChanged() {
+  refreshContent({ target: null, affected: { objects: [], objectTypes: [FAVORITE] } });
+}
+window.addEventListener(FAVORITES_CHANGED, onFavoritesChanged);
 onBeforeUnmount(() => {
   window.removeEventListener(HOME_PREFERENCES_CHANGED, onHomePreferencesChanged);
+  window.removeEventListener(FAVORITES_CHANGED, onFavoritesChanged);
 });
 
 /**

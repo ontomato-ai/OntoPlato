@@ -3093,7 +3093,7 @@
               "panel.searchPlaceholder": "搜索应用或智能体",
               "panel.empty": "没有可显示的应用或智能体",
               "panel.clear": "清除筛选",
-              "panel.addFavorite": "收藏到个人工作台",
+              "panel.addFavorite": "收藏到左栏和个人工作台",
               "panel.removeFavorite": "取消收藏"
             },
             "en": {
@@ -3108,8 +3108,8 @@
               "panel.searchPlaceholder": "Search applications or agents",
               "panel.empty": "No applications or agents to show",
               "panel.clear": "Clear",
-              "panel.addFavorite": "Pin to personal workspace",
-              "panel.removeFavorite": "Remove from personal workspace"
+              "panel.addFavorite": "Pin to the rail and personal workspace",
+              "panel.removeFavorite": "Unpin from the rail and personal workspace"
             },
             "zh-TW": {
               "panel.title": "應用廣場",
@@ -3123,7 +3123,7 @@
               "panel.searchPlaceholder": "搜尋應用或智慧體",
               "panel.empty": "沒有可顯示的應用或智慧體",
               "panel.clear": "清除篩選",
-              "panel.addFavorite": "收藏至個人工作台",
+              "panel.addFavorite": "收藏至左欄與個人工作台",
               "panel.removeFavorite": "取消收藏"
             },
             "ja": {
@@ -3138,7 +3138,7 @@
               "panel.searchPlaceholder": "アプリまたはエージェントを検索",
               "panel.empty": "表示できるアプリやエージェントがありません",
               "panel.clear": "クリア",
-              "panel.addFavorite": "個人ワークスペースに固定",
+              "panel.addFavorite": "サイドバーと個人ワークスペースに固定",
               "panel.removeFavorite": "固定を解除"
             },
             "de": {
@@ -3153,8 +3153,8 @@
               "panel.searchPlaceholder": "Anwendungen oder Agenten suchen",
               "panel.empty": "Keine Anwendungen oder Agenten vorhanden",
               "panel.clear": "Zurücksetzen",
-              "panel.addFavorite": "Im persönlichen Arbeitsbereich anheften",
-              "panel.removeFavorite": "Aus persönlichem Arbeitsbereich entfernen"
+              "panel.addFavorite": "In Seitenleiste und persönlichem Arbeitsbereich anheften",
+              "panel.removeFavorite": "Aus Seitenleiste und persönlichem Arbeitsbereich entfernen"
             },
             "fr": {
               "panel.title": "Galerie d'applications",
@@ -3168,8 +3168,8 @@
               "panel.searchPlaceholder": "Rechercher des applications ou agents",
               "panel.empty": "Aucune application ni aucun agent à afficher",
               "panel.clear": "Effacer",
-              "panel.addFavorite": "Épingler dans l'espace personnel",
-              "panel.removeFavorite": "Retirer de l'espace personnel"
+              "panel.addFavorite": "Épingler dans la barre latérale et l'espace personnel",
+              "panel.removeFavorite": "Retirer de la barre latérale et de l'espace personnel"
             },
             "it": {
               "panel.title": "Galleria applicazioni",
@@ -3183,8 +3183,8 @@
               "panel.searchPlaceholder": "Cerca applicazioni o agenti",
               "panel.empty": "Nessuna applicazione o agente da mostrare",
               "panel.clear": "Cancella",
-              "panel.addFavorite": "Aggiungi allo spazio personale",
-              "panel.removeFavorite": "Rimuovi dallo spazio personale"
+              "panel.addFavorite": "Aggiungi alla barra laterale e allo spazio personale",
+              "panel.removeFavorite": "Rimuovi dalla barra laterale e dallo spazio personale"
             },
             "ar": {
               "panel.title": "معرض التطبيقات",
@@ -3198,8 +3198,8 @@
               "panel.searchPlaceholder": "ابحث عن التطبيقات أو الوكلاء",
               "panel.empty": "لا توجد تطبيقات أو وكلاء للعرض",
               "panel.clear": "مسح",
-              "panel.addFavorite": "تثبيت في مساحة العمل الشخصية",
-              "panel.removeFavorite": "إزالة من مساحة العمل الشخصية"
+              "panel.addFavorite": "تثبيت في الشريط الجانبي ومساحة العمل الشخصية",
+              "panel.removeFavorite": "إزالة من الشريط الجانبي ومساحة العمل الشخصية"
             }
           }
         },
@@ -29848,6 +29848,214 @@
     },
     {
       "kind": "PANEL",
+      "id": "builtin-product-rail-defaults",
+      "name": "Rail defaults",
+      "template": false,
+      "references": [
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-323dcaba-1290-48d8-ac21-de53cbd6fa0f",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-d2d8ae1e-5428-4533-8827-9d9cc4e5f409",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-f5d7404f-ada9-4c06-ba67-d100cc9abb57",
+          "usage": "member.projection"
+        }
+      ],
+      "definition": {
+        "content": {
+          "html": "<style>\n  [v-cloak] { display: none; }\n  .rd-page {\n    display: flex;\n    flex-direction: column;\n    min-width: 0;\n    min-height: 100%;\n    background: var(--sdk-bg-color);\n    container: rd-page / inline-size;\n  }\n  .rd-body {\n    display: flex;\n    flex-direction: column;\n    gap: var(--page-content-gap, 24px);\n    width: min(100%, 960px);\n    padding: var(--spacing-md) var(--page-gutter) var(--page-content-gap);\n    box-sizing: border-box;\n  }\n  .rd-section {\n    display: flex;\n    flex-direction: column;\n    gap: var(--spacing-sm);\n    min-width: 0;\n  }\n  .rd-section-head {\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n    gap: var(--spacing-md);\n    flex-wrap: wrap;\n  }\n  .rd-section-title {\n    margin: 0;\n    font-size: var(--text-base);\n    font-weight: var(--font-medium, 500);\n    color: var(--sdk-text-color-primary);\n  }\n  .rd-search {\n    width: min(100%, 280px);\n  }\n  .rd-app-icon {\n    display: inline-grid;\n    place-items: center;\n    width: 22px;\n    height: 22px;\n    color: var(--sdk-text-color-secondary);\n  }\n</style>\n\n<div id=\"app\" v-cloak>\n  <section class=\"rd-page\">\n    <page-header :title=\"t('panel.title')\" :description=\"t('panel.description')\"></page-header>\n    <div class=\"rd-body\">\n      <section class=\"rd-section\">\n        <h2 class=\"rd-section-title\">{{ t('defaults.apps') }}</h2>\n        <projection slot=\"defaultApps\">\n          <template #item-leading=\"{ icon }\">\n            <span class=\"rd-app-icon\"><component :is=\"appIcon(icon ?? 'app-window')\" :size=\"16\"></component></span>\n          </template>\n        </projection>\n      </section>\n\n      <section class=\"rd-section\">\n        <h2 class=\"rd-section-title\">{{ t('defaults.agents') }}</h2>\n        <projection slot=\"defaultAgents\">\n          <template #item-leading=\"{ icon }\">\n            <agent-avatar :icon=\"icon\" :size=\"22\"></agent-avatar>\n          </template>\n        </projection>\n      </section>\n\n      <section class=\"rd-section\">\n        <div class=\"rd-section-head\">\n          <h2 class=\"rd-section-title\">{{ t('candidates.title') }}</h2>\n          <sdk-input\n            v-model=\"searchText\"\n            class=\"rd-search\"\n            clearable\n            :placeholder=\"t('candidates.search')\"\n            :aria-label=\"t('candidates.search')\"\n          ></sdk-input>\n        </div>\n        <projection slot=\"candidates\">\n          <template #item-leading=\"{ ref, icon }\">\n            <agent-avatar v-if=\"ref.className === 'platform:AgentDefinition'\" :icon=\"icon\" :size=\"22\"></agent-avatar>\n            <span v-else class=\"rd-app-icon\"><component :is=\"appIcon(icon ?? 'app-window')\" :size=\"16\"></component></span>\n          </template>\n        </projection>\n      </section>\n    </div>\n  </section>\n</div>\n",
+          "module": "import { computed } from \"vue\";\nimport { appIcon, mountPanel, usePanelContext } from \"@ontomato/sdk/panel\";\n\n/*\n * Built-in rail defaults panel: the domain's default applications and agents (`platform:RailDefault.list`), in the\n * order everyone sees them in the platform rail, and the applications and agents an administrator can add, read\n * through the application gallery's own `platform:Application.available`.\n */\nawait mountPanel({\n  setup() {\n    const { instance, t } = usePanelContext();\n\n    const searchText = computed({\n      get: () => {\n        const value = instance.state.values.value.search;\n        return typeof value === \"string\" ? value : \"\";\n      },\n      set: (value) => {\n        const next = typeof value === \"string\" ? value : \"\";\n        instance.state.set(\"search\", next === \"\" ? null : next);\n      },\n    });\n\n    return { t, appIcon, searchText };\n  },\n});\n",
+          "recipes": "# Rail defaults (`builtin-product-rail-defaults`)\n\nSettings panel where a domain administrator chooses the applications and agents everyone in the domain sees in the platform rail, and their order. Each reader's own pins follow these defaults in the rail; readers cannot remove a default. Until an administrator changes anything, the domain uses the product's defaults (Dashboards, Task triggers, Object browser, Episteme, and the Assistant, Analyst and Knowledge governance agents).\n\n## Common flows\n\n- **Review the defaults**: `defaultApps` and `defaultAgents` list the current defaults in rail order. An item the domain can no longer open (deleted, disabled, or not admitted) stays listed with its reason so it can be removed.\n- **Reorder or remove**: each default row's menu offers **Move up**, **Move down** and **Remove from defaults** (`railDefaults.move`, `railDefaults.remove`).\n- **Add a default**: `candidates` lists the applications and agents of the application gallery (`platform:Application.available`), filtered by the search box; **Add to defaults** (`railDefaults.add`) appends the row to the end of its kind. Applications with a fixed place in the rail (the platform's navigation, builders, ontology, operations and settings) are listed with the action disabled; only enabled agents of the agent platform can be added.\n",
+          "messages": {
+            "zh-CN": {
+              "panel.title": "左栏默认显示",
+              "panel.description": "设置本域所有人左栏里默认显示的应用和智能体，以及它们的先后。个人收藏排在这些默认项之后。",
+              "defaults.apps": "默认显示的应用",
+              "defaults.agents": "默认显示的智能体",
+              "defaults.appsEmpty": "没有默认显示的应用",
+              "defaults.agentsEmpty": "没有默认显示的智能体",
+              "candidates.title": "可加入的应用和智能体",
+              "candidates.search": "搜索应用或智能体",
+              "candidates.empty": "没有可加入的应用或智能体",
+              "action.moveUp": "上移",
+              "action.moveDown": "下移",
+              "action.remove": "移出默认",
+              "action.add": "加入默认"
+            },
+            "en": {
+              "panel.title": "Rail defaults",
+              "panel.description": "Choose the applications and agents everyone in this domain sees in the rail, and their order. Personal pins follow these defaults.",
+              "defaults.apps": "Default applications",
+              "defaults.agents": "Default agents",
+              "defaults.appsEmpty": "No default applications",
+              "defaults.agentsEmpty": "No default agents",
+              "candidates.title": "Applications and agents to add",
+              "candidates.search": "Search applications or agents",
+              "candidates.empty": "No applications or agents to add",
+              "action.moveUp": "Move up",
+              "action.moveDown": "Move down",
+              "action.remove": "Remove from defaults",
+              "action.add": "Add to defaults"
+            },
+            "zh-TW": {
+              "panel.title": "左欄預設顯示",
+              "panel.description": "設定本域所有人左欄中預設顯示的應用與智能體，以及它們的先後。個人收藏排在這些預設項之後。",
+              "defaults.apps": "預設顯示的應用",
+              "defaults.agents": "預設顯示的智能體",
+              "defaults.appsEmpty": "沒有預設顯示的應用",
+              "defaults.agentsEmpty": "沒有預設顯示的智能體",
+              "candidates.title": "可加入的應用與智能體",
+              "candidates.search": "搜尋應用或智能體",
+              "candidates.empty": "沒有可加入的應用或智能體",
+              "action.moveUp": "上移",
+              "action.moveDown": "下移",
+              "action.remove": "移出預設",
+              "action.add": "加入預設"
+            },
+            "ja": {
+              "panel.title": "サイドバーの既定表示",
+              "panel.description": "このドメインの全員のサイドバーに既定で表示するアプリとエージェント、およびその順序を設定します。個人の固定項目はこれらの後に表示されます。",
+              "defaults.apps": "既定のアプリ",
+              "defaults.agents": "既定のエージェント",
+              "defaults.appsEmpty": "既定のアプリはありません",
+              "defaults.agentsEmpty": "既定のエージェントはありません",
+              "candidates.title": "追加できるアプリとエージェント",
+              "candidates.search": "アプリまたはエージェントを検索",
+              "candidates.empty": "追加できるアプリやエージェントはありません",
+              "action.moveUp": "上へ移動",
+              "action.moveDown": "下へ移動",
+              "action.remove": "既定から外す",
+              "action.add": "既定に追加"
+            },
+            "de": {
+              "panel.title": "Standards der Seitenleiste",
+              "panel.description": "Legen Sie fest, welche Anwendungen und Agenten alle in dieser Domäne in der Seitenleiste sehen, und in welcher Reihenfolge. Persönlich angeheftete Einträge folgen danach.",
+              "defaults.apps": "Standardanwendungen",
+              "defaults.agents": "Standardagenten",
+              "defaults.appsEmpty": "Keine Standardanwendungen",
+              "defaults.agentsEmpty": "Keine Standardagenten",
+              "candidates.title": "Hinzufügbare Anwendungen und Agenten",
+              "candidates.search": "Anwendungen oder Agenten suchen",
+              "candidates.empty": "Keine Anwendungen oder Agenten zum Hinzufügen",
+              "action.moveUp": "Nach oben",
+              "action.moveDown": "Nach unten",
+              "action.remove": "Aus Standards entfernen",
+              "action.add": "Zu Standards hinzufügen"
+            },
+            "fr": {
+              "panel.title": "Éléments par défaut de la barre latérale",
+              "panel.description": "Choisissez les applications et agents que tout le domaine voit dans la barre latérale, et leur ordre. Les épingles personnelles suivent ces éléments.",
+              "defaults.apps": "Applications par défaut",
+              "defaults.agents": "Agents par défaut",
+              "defaults.appsEmpty": "Aucune application par défaut",
+              "defaults.agentsEmpty": "Aucun agent par défaut",
+              "candidates.title": "Applications et agents à ajouter",
+              "candidates.search": "Rechercher des applications ou des agents",
+              "candidates.empty": "Aucune application ni aucun agent à ajouter",
+              "action.moveUp": "Monter",
+              "action.moveDown": "Descendre",
+              "action.remove": "Retirer des éléments par défaut",
+              "action.add": "Ajouter aux éléments par défaut"
+            },
+            "it": {
+              "panel.title": "Predefiniti della barra laterale",
+              "panel.description": "Scegli le applicazioni e gli agenti che tutti nel dominio vedono nella barra laterale e il loro ordine. Gli elementi fissati personalmente seguono questi predefiniti.",
+              "defaults.apps": "Applicazioni predefinite",
+              "defaults.agents": "Agenti predefiniti",
+              "defaults.appsEmpty": "Nessuna applicazione predefinita",
+              "defaults.agentsEmpty": "Nessun agente predefinito",
+              "candidates.title": "Applicazioni e agenti da aggiungere",
+              "candidates.search": "Cerca applicazioni o agenti",
+              "candidates.empty": "Nessuna applicazione o agente da aggiungere",
+              "action.moveUp": "Sposta su",
+              "action.moveDown": "Sposta giù",
+              "action.remove": "Rimuovi dai predefiniti",
+              "action.add": "Aggiungi ai predefiniti"
+            },
+            "ar": {
+              "panel.title": "العناصر الافتراضية في الشريط الجانبي",
+              "panel.description": "اختر التطبيقات والوكلاء الذين يراهم الجميع في هذا النطاق في الشريط الجانبي، وترتيبهم. تأتي العناصر المثبتة شخصيًا بعدها.",
+              "defaults.apps": "التطبيقات الافتراضية",
+              "defaults.agents": "الوكلاء الافتراضيون",
+              "defaults.appsEmpty": "لا توجد تطبيقات افتراضية",
+              "defaults.agentsEmpty": "لا يوجد وكلاء افتراضيون",
+              "candidates.title": "تطبيقات ووكلاء يمكن إضافتهم",
+              "candidates.search": "ابحث عن تطبيقات أو وكلاء",
+              "candidates.empty": "لا توجد تطبيقات أو وكلاء لإضافتهم",
+              "action.moveUp": "نقل لأعلى",
+              "action.moveDown": "نقل لأسفل",
+              "action.remove": "إزالة من الافتراضي",
+              "action.add": "إضافة إلى الافتراضي"
+            }
+          }
+        },
+        "manifest": {
+          "state": {
+            "category": {
+              "type": {
+                "kind": "scalar",
+                "type": "string"
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": false,
+              "default": "all"
+            },
+            "search": {
+              "type": {
+                "kind": "scalar",
+                "type": "string"
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": false
+            }
+          },
+          "members": {
+            "defaultApps": {
+              "target": {
+                "projectionId": "builtin-product-323dcaba-1290-48d8-ac21-de53cbd6fa0f"
+              }
+            },
+            "defaultAgents": {
+              "target": {
+                "projectionId": "builtin-product-f5d7404f-ada9-4c06-ba67-d100cc9abb57"
+              }
+            },
+            "candidates": {
+              "target": {
+                "projectionId": "builtin-product-d2d8ae1e-5428-4533-8827-9d9cc4e5f409"
+              },
+              "inputs": {
+                "category": {
+                  "state": "category"
+                },
+                "search": {
+                  "state": "search"
+                }
+              },
+              "outputs": {
+                "search": {
+                  "state": "search"
+                }
+              }
+            }
+          }
+        },
+        "name": "Rail defaults",
+        "description": "Choose the applications and agents everyone in the domain sees in the platform rail, and their order",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PANEL",
       "id": "builtin-product-scheduled-task-run-detail",
       "name": "定时任务运行详情",
       "template": false,
@@ -35435,6 +35643,125 @@
         },
         "name": "ownerPicker",
         "description": "ownerPicker",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-323dcaba-1290-48d8-ac21-de53cbd6fa0f",
+      "name": "Rail default applications",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectList",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:RailDefault",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectList",
+        "inputs": {},
+        "outputs": {},
+        "data": {
+          "rows": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:RailDefault"
+              }
+            },
+            "read": "list",
+            "params": {
+              "targetGroup": {
+                "literal": "apps"
+              }
+            }
+          }
+        },
+        "operations": {
+          "moveUp": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "railDefaults.move"
+            },
+            "target": {
+              "row": true
+            },
+            "params": {
+              "direction": {
+                "literal": "up"
+              }
+            }
+          },
+          "moveDown": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "railDefaults.move"
+            },
+            "target": {
+              "row": true
+            },
+            "params": {
+              "direction": {
+                "literal": "down"
+              }
+            }
+          },
+          "remove": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "railDefaults.remove"
+            },
+            "target": {
+              "row": true
+            }
+          }
+        },
+        "config": {
+          "layout": "list",
+          "searchable": false,
+          "showHeader": false,
+          "showFooter": false,
+          "leadingIconField": "icon",
+          "statusField": "unavailableReason",
+          "emptyText": "defaults.appsEmpty",
+          "rowActions": {
+            "placement": "header",
+            "maxVisible": 0,
+            "items": [
+              {
+                "kind": "operation",
+                "operation": "moveUp",
+                "labelKey": "action.moveUp",
+                "disabledWhen": {
+                  "field": "canMoveUp",
+                  "equals": false
+                }
+              },
+              {
+                "kind": "operation",
+                "operation": "moveDown",
+                "labelKey": "action.moveDown",
+                "disabledWhen": {
+                  "field": "canMoveDown",
+                  "equals": false
+                }
+              },
+              {
+                "kind": "operation",
+                "operation": "remove",
+                "labelKey": "action.remove",
+                "tone": "danger"
+              }
+            ]
+          }
+        },
+        "name": "Rail default applications",
+        "description": "The applications everyone sees in the rail, in order, with move and remove actions.",
         "visibility": "platform"
       }
     },
@@ -55554,6 +55881,105 @@
     },
     {
       "kind": "PROJECTION",
+      "id": "builtin-product-d2d8ae1e-5428-4533-8827-9d9cc4e5f409",
+      "name": "Rail default candidates",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectList",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Application",
+          "usage": "projection.object-type"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:RailDefault",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectList",
+        "inputs": {
+          "category": {
+            "kind": "scalar",
+            "type": "string"
+          },
+          "search": {
+            "kind": "scalar",
+            "type": "string"
+          }
+        },
+        "outputs": {
+          "search": {
+            "kind": "scalar",
+            "type": "string"
+          }
+        },
+        "data": {
+          "rows": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:Application"
+              }
+            },
+            "read": "available",
+            "params": {
+              "category": {
+                "input": "category"
+              },
+              "search": {
+                "input": "search"
+              }
+            }
+          }
+        },
+        "operations": {
+          "add": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "railDefaults.add"
+            },
+            "target": {
+              "row": true
+            }
+          }
+        },
+        "config": {
+          "layout": "list",
+          "searchable": false,
+          "showHeader": false,
+          "showFooter": false,
+          "leadingIconField": "icon",
+          "emptyText": "candidates.empty",
+          "noMatchText": "candidates.empty",
+          "rowActions": {
+            "placement": "header",
+            "maxVisible": 1,
+            "items": [
+              {
+                "kind": "operation",
+                "operation": "add",
+                "labelKey": "action.add",
+                "icon": "plus",
+                "disabledWhen": {
+                  "field": "railFixed",
+                  "equals": true
+                }
+              }
+            ]
+          }
+        },
+        "name": "Rail default candidates",
+        "description": "Applications and agents the administrator can add to the rail defaults.",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
       "id": "builtin-product-d3d2e0f4-bbad-45f4-b553-e25b7a6f5099",
       "name": "classForm",
       "references": [
@@ -58031,6 +58457,125 @@
         },
         "name": "classDelete",
         "description": "classDelete",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-f5d7404f-ada9-4c06-ba67-d100cc9abb57",
+      "name": "Rail default agents",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectList",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:RailDefault",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectList",
+        "inputs": {},
+        "outputs": {},
+        "data": {
+          "rows": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:RailDefault"
+              }
+            },
+            "read": "list",
+            "params": {
+              "targetGroup": {
+                "literal": "agents"
+              }
+            }
+          }
+        },
+        "operations": {
+          "moveUp": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "railDefaults.move"
+            },
+            "target": {
+              "row": true
+            },
+            "params": {
+              "direction": {
+                "literal": "up"
+              }
+            }
+          },
+          "moveDown": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "railDefaults.move"
+            },
+            "target": {
+              "row": true
+            },
+            "params": {
+              "direction": {
+                "literal": "down"
+              }
+            }
+          },
+          "remove": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "railDefaults.remove"
+            },
+            "target": {
+              "row": true
+            }
+          }
+        },
+        "config": {
+          "layout": "list",
+          "searchable": false,
+          "showHeader": false,
+          "showFooter": false,
+          "leadingIconField": "icon",
+          "statusField": "unavailableReason",
+          "emptyText": "defaults.agentsEmpty",
+          "rowActions": {
+            "placement": "header",
+            "maxVisible": 0,
+            "items": [
+              {
+                "kind": "operation",
+                "operation": "moveUp",
+                "labelKey": "action.moveUp",
+                "disabledWhen": {
+                  "field": "canMoveUp",
+                  "equals": false
+                }
+              },
+              {
+                "kind": "operation",
+                "operation": "moveDown",
+                "labelKey": "action.moveDown",
+                "disabledWhen": {
+                  "field": "canMoveDown",
+                  "equals": false
+                }
+              },
+              {
+                "kind": "operation",
+                "operation": "remove",
+                "labelKey": "action.remove",
+                "tone": "danger"
+              }
+            ]
+          }
+        },
+        "name": "Rail default agents",
+        "description": "The agents everyone sees in the rail, in order, with move and remove actions.",
         "visibility": "platform"
       }
     },

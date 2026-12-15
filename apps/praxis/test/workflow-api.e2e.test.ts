@@ -813,6 +813,107 @@ describe("v2 workflow API end-to-end combinations", () => {
     expect(run.status).toBe("completed");
   });
 
+  it("times out an unhandled WorkItem, closes it, and follows the timed_out edge", async () => {
+    const harness = await runtimeHarness({
+      "wf-timeout": workflow([
+        {
+          ...task("offer", "human", "action:offer", actor({
+            expansion: { kind: "none" },
+            multiplicity: "single",
+            eligible: { kind: "principal", id: "staff01" },
+            dispatch: "preset",
+            timing: "onEnter",
+          })),
+          timeout: { afterSeconds: 0.02 },
+        },
+        task("fallback", "human", "action:fallback", actor({
+          expansion: { kind: "none" },
+          multiplicity: "single",
+          eligible: { kind: "principal", id: "staff02" },
+          dispatch: "preset",
+          timing: "onEnter",
+        })),
+      ], [
+        transition("offer", "fallback", "timed_out"),
+      ]),
+    });
+
+    let run = await harness.start("wf-timeout", { requester: "staff01" });
+    const offer = run.workItems.find((item) => item.nodeId === "offer")!;
+    expect(offer.status).toBe("assigned");
+    expect(Date.parse(offer.expiresAt ?? "")).toBeGreaterThan(Date.now());
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await harness.drainWait();
+    run = await harness.get(run.id);
+
+    const expired = run.workItems.find((item) => item.id === offer.id)!;
+    expect(expired.status).toBe("timed_out");
+    expect(expired.output).toMatchObject({ outcome: "timed_out" });
+    expect(expired.completedAt).not.toBeNull();
+    expect(run.nodes.find((node) => node.nodeId === "offer")).toMatchObject({
+      status: "completed",
+      outcome: "timed_out",
+    });
+    expect(run.transitions).toContainEqual(expect.objectContaining({
+      fromNodeId: "offer",
+      toNodeId: "fallback",
+      outcome: "timed_out",
+      status: "active",
+    }));
+    expect(run.workItems.find((item) => item.nodeId === "fallback")).toMatchObject({
+      status: "assigned",
+      actor: "staff02",
+    });
+    expect(harness.executed.some((entry) => entry.ref === "action:offer")).toBe(false);
+
+    await expect(
+      harness.decide(run.id, offer.id, "staff01", "approve"),
+    ).rejects.toThrow(/Work item is timed_out/);
+
+    run = await harness.decide(
+      run.id,
+      run.workItems.find((item) => item.nodeId === "fallback")!.id,
+      "staff02",
+      "approve",
+    );
+    expect(run.status).toBe("completed");
+  });
+
+  it("does not time out a WorkItem that was submitted before its deadline", async () => {
+    const harness = await runtimeHarness({
+      "wf-timeout-raced": workflow([
+        {
+          ...task("offer", "human", "action:offer", actor({
+            expansion: { kind: "none" },
+            multiplicity: "single",
+            eligible: { kind: "principal", id: "staff01" },
+            dispatch: "preset",
+            timing: "onEnter",
+          })),
+          timeout: { afterSeconds: 0.02 },
+        },
+      ], [{
+        from: "offer",
+        to: "offer",
+        outcome: "timed_out",
+        priority: 0,
+        isDefault: false,
+      }]),
+    });
+
+    let run = await harness.start("wf-timeout-raced", { requester: "staff01" });
+    const offer = run.workItems.find((item) => item.nodeId === "offer")!;
+    run = await harness.decide(run.id, offer.id, "staff01", "approve");
+    expect(run.workItems.find((item) => item.id === offer.id)?.status).toBe("completed");
+    expect(run.status).toBe("completed");
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await harness.drainWait();
+    run = await harness.get(run.id);
+    expect(run.workItems.find((item) => item.id === offer.id)?.status).toBe("completed");
+  });
+
   it("advances domain_member, principal, and role nodes via unified service stepCandidates without directory permission", async () => {
     const harness = await runtimeHarness({
       "wf-unified": workflow([

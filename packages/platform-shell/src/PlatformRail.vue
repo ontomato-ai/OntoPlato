@@ -10,7 +10,7 @@ import type {
   PlatformShellLabels,
   PlatformShortcutReadFailure,
 } from "./types";
-import { appIcon, ExternalLink } from "./icons";
+import { resolveIcon, ExternalLink } from "./icons";
 import PlatformAccountMenu from "./PlatformAccountMenu.vue";
 import PlatformBrandMark from "./PlatformBrandMark.vue";
 import { ElTooltip } from "element-plus";
@@ -41,37 +41,43 @@ const props = defineProps<{
 const emit = defineEmits<{
   selectApp: [id: string];
   "update:collapsed": [value: boolean];
-  reorderBuiltApps: [ids: string[]];
+  /** The reader dragged the personal rows of one section into this order (their ids). */
+  reorderPersonal: [ids: string[]];
 }>();
 
-const BUILDERS_APP_FOLD_LIMIT = 5;
-const BUILDERS_EXPANDED_KEY = "ontomato.platform.railBuildersExpanded";
+/** Personal rows beyond this many fold under "More" in their section. */
+const PERSONAL_FOLD_LIMIT = 5;
+const MORE_EXPANDED_KEY = "ontomato.platform.railMoreExpanded";
 
-function buildersStorageKey(account: PlatformAccount | null): string {
+function moreStorageKey(account: PlatformAccount | null): string {
   const user = account?.userName?.trim();
-  return user ? `${BUILDERS_EXPANDED_KEY}:${encodeURIComponent(user)}` : BUILDERS_EXPANDED_KEY;
+  return user ? `${MORE_EXPANDED_KEY}:${encodeURIComponent(user)}` : MORE_EXPANDED_KEY;
 }
 
-function readBuildersExpanded(account: PlatformAccount | null): boolean {
+/** The sections whose folded personal rows the reader left expanded, kept in this browser per account. */
+function readExpandedSections(account: PlatformAccount | null): PlatformRailSection[] {
   try {
-    return localStorage.getItem(buildersStorageKey(account)) === "true";
+    const stored: unknown = JSON.parse(localStorage.getItem(moreStorageKey(account)) ?? "[]");
+    return Array.isArray(stored) ? stored.filter((value): value is PlatformRailSection => typeof value === "string") : [];
   } catch {
-    return false;
+    return [];
   }
 }
 
-const buildersExpanded = ref(readBuildersExpanded(props.account));
+const expandedSections = ref(readExpandedSections(props.account));
 watch(
   () => props.account?.userName,
   () => {
-    buildersExpanded.value = readBuildersExpanded(props.account);
+    expandedSections.value = readExpandedSections(props.account);
   },
 );
 
-function toggleBuildersExpanded() {
-  buildersExpanded.value = !buildersExpanded.value;
+function toggleExpanded(section: PlatformRailSection) {
+  expandedSections.value = expandedSections.value.includes(section)
+    ? expandedSections.value.filter((key) => key !== section)
+    : [...expandedSections.value, section];
   try {
-    localStorage.setItem(buildersStorageKey(props.account), String(buildersExpanded.value));
+    localStorage.setItem(moreStorageKey(props.account), JSON.stringify(expandedSections.value));
   } catch {
     // Remembering the fold state is a convenience only.
   }
@@ -86,49 +92,47 @@ const appLabel = (app: PlatformApp) => app.built ? `${app.label} · ${builtLabel
 const newTabLabel = (app: PlatformApp) => [appLabel(app), props.labels.opensInNewTab].filter(Boolean).join(" · ");
 const standaloneActionText = computed(() => props.labels.openStandalone || props.labels.opensInNewTab || "Open standalone");
 const standaloneAriaLabel = (app: PlatformApp) => `${app.label} · ${standaloneActionText.value}`;
-const moreToggleAriaLabel = (hiddenCount: number) =>
-  buildersExpanded.value ? collapseLabel.value : (hiddenCount > 0 ? `${moreLabel.value} (${hiddenCount})` : moreLabel.value);
+const moreToggleAriaLabel = (section: RailSectionView) =>
+  section.expanded ? collapseLabel.value : (section.hiddenCount > 0 ? `${moreLabel.value} (${section.hiddenCount})` : moreLabel.value);
 
 interface RailSectionView {
   key: PlatformRailSection;
+  /** The section's name, shown when the rail is expanded; the platform's own sections carry none. */
+  title?: string;
   apps: PlatformApp[];
   showToggle: boolean;
+  expanded: boolean;
   hiddenCount: number;
 }
 
 /**
- * The rail's applications, in order: business applications, builders and their registered apps (folding registered
- * applications beyond 5 while always surfacing the currently open one), then ontology/operations.
+ * The rail's scrolling sections, in order. A section shows every row the platform or the domain put there and the
+ * reader's own rows after them; personal rows beyond five fold under "More", while the currently open row always stays
+ * visible.
  */
 const scrolling = computed<RailSectionView[]>(() => {
-  const of = (rail: PlatformRailSection) => props.apps.filter((app) => (app.rail ?? "apps") === rail);
   const sections: RailSectionView[] = [];
-  for (const key of ["top", "builders", "apps"] as const) {
-    const sectionApps = of(key);
+  for (const key of ["top", "applications", "agents", "builders", "apps"] as const) {
+    const sectionApps = props.apps.filter((app) => (app.rail ?? "apps") === key);
     if (sectionApps.length === 0 && !(key === "top" && props.shortcutReadFailure)) continue;
-    if (key !== "builders") {
-      sections.push({ key, apps: sectionApps, showToggle: false, hiddenCount: 0 });
+    const title = key === "applications" || key === "agents" ? props.labels.railSections?.[key] : undefined;
+    const fixed = sectionApps.filter((app) => !app.personal);
+    const personal = sectionApps.filter((app) => app.personal);
+    const expanded = expandedSections.value.includes(key);
+    if (personal.length <= PERSONAL_FOLD_LIMIT || expanded) {
+      sections.push({ key, title, apps: sectionApps, showToggle: personal.length > PERSONAL_FOLD_LIMIT, expanded, hiddenCount: 0 });
       continue;
     }
-    const pinnedBuilders = sectionApps.filter((app) => !app.built);
-    const registeredApps = sectionApps.filter((app) => Boolean(app.built));
-    if (registeredApps.length <= BUILDERS_APP_FOLD_LIMIT) {
-      sections.push({ key, apps: sectionApps, showToggle: false, hiddenCount: 0 });
-      continue;
-    }
-    if (buildersExpanded.value) {
-      sections.push({ key, apps: [...pinnedBuilders, ...registeredApps], showToggle: true, hiddenCount: 0 });
-      continue;
-    }
-    const head = registeredApps.slice(0, BUILDERS_APP_FOLD_LIMIT);
-    const tail = registeredApps.slice(BUILDERS_APP_FOLD_LIMIT);
+    const head = personal.slice(0, PERSONAL_FOLD_LIMIT);
+    const tail = personal.slice(PERSONAL_FOLD_LIMIT);
     const activeInTail = tail.find((app) => app.id === props.activeAppId);
-    const visibleRegistered = activeInTail ? [...head, activeInTail] : head;
     const hiddenCount = tail.length - (activeInTail ? 1 : 0);
     sections.push({
       key,
-      apps: [...pinnedBuilders, ...visibleRegistered],
+      title,
+      apps: [...fixed, ...head, ...(activeInTail ? [activeInTail] : [])],
       showToggle: hiddenCount > 0,
+      expanded,
       hiddenCount,
     });
   }
@@ -148,19 +152,19 @@ function selectApp(app: PlatformApp) {
   emit("selectApp", app.id);
 }
 
-/* ---- drag-and-drop reorder for built applications ---- */
+/* ---- drag-and-drop reorder of the reader's own rows ---- */
 type DropPosition = "before" | "after";
-const draggingAppId = ref<string | null>(null);
+const dragging = ref<{ id: string; section: PlatformRailSection } | null>(null);
+const draggingAppId = computed(() => dragging.value?.id ?? null);
 const dropTarget = ref<{ id: string; position: DropPosition } | null>(null);
 
-const allBuiltAppIds = computed(() =>
-  props.apps.filter((app) => (app.rail ?? "apps") === "builders" && Boolean(app.built)).map((app) => app.id),
-);
-const canReorderBuiltApps = computed(() => allBuiltAppIds.value.length > 1);
-const isDraggableBuiltApp = (sectionKey: PlatformRailSection, app: PlatformApp) =>
-  sectionKey === "builders" && Boolean(app.built) && canReorderBuiltApps.value;
+/** Every personal row of a section, folded ones included: a drop reorders the whole of them. */
+const personalIds = (section: PlatformRailSection) =>
+  props.apps.filter((app) => (app.rail ?? "apps") === section && app.personal).map((app) => app.id);
+const isDraggable = (section: PlatformRailSection, app: PlatformApp) =>
+  Boolean(app.personal) && personalIds(section).length > 1;
 
-function reorderBuiltIds(
+function reorderIds(
   ids: readonly string[],
   draggedId: string,
   targetId: string,
@@ -177,17 +181,17 @@ function reorderBuiltIds(
   return next;
 }
 
-function resolveDropPosition(event: DragEvent, draggedId: string, targetId: string): DropPosition {
+function resolveDropPosition(event: DragEvent, ids: readonly string[], draggedId: string, targetId: string): DropPosition {
   const targetEl = event.currentTarget as HTMLElement | null;
   const rect = targetEl?.getBoundingClientRect();
   if (rect && rect.height > 0) {
     return event.clientY > rect.top + rect.height / 2 ? "after" : "before";
   }
-  return allBuiltAppIds.value.indexOf(draggedId) < allBuiltAppIds.value.indexOf(targetId) ? "after" : "before";
+  return ids.indexOf(draggedId) < ids.indexOf(targetId) ? "after" : "before";
 }
 
 function clearDragState() {
-  draggingAppId.value = null;
+  dragging.value = null;
   dropTarget.value = null;
   if (!props.collapsed) return;
   void nextTick(() => {
@@ -199,14 +203,18 @@ function clearDragState() {
   });
 }
 
-function onBuiltDragStart(sectionKey: PlatformRailSection, app: PlatformApp, event: DragEvent) {
-  if (!isDraggableBuiltApp(sectionKey, app)) return;
+/** Whether a drag over this row can drop here: a personal row of the section the dragged row belongs to. */
+const acceptsDrop = (section: PlatformRailSection, app: PlatformApp) =>
+  dragging.value?.section === section && isDraggable(section, app);
+
+function onDragStart(section: PlatformRailSection, app: PlatformApp, event: DragEvent) {
+  if (!isDraggable(section, app)) return;
   const origin = event.target as HTMLElement | null;
   if (origin?.closest(".rail-standalone")) {
     event.preventDefault();
     return;
   }
-  draggingAppId.value = app.id;
+  dragging.value = { id: app.id, section };
   dropTarget.value = null;
   if (event.dataTransfer) {
     event.dataTransfer.effectAllowed = "move";
@@ -214,60 +222,57 @@ function onBuiltDragStart(sectionKey: PlatformRailSection, app: PlatformApp, eve
   }
 }
 
-function onBuiltDragOver(sectionKey: PlatformRailSection, app: PlatformApp, event: DragEvent) {
-  if (!isDraggableBuiltApp(sectionKey, app)) return;
-  const draggedId = draggingAppId.value;
-  if (!draggedId || draggedId === app.id) {
+function onDragOver(section: PlatformRailSection, app: PlatformApp, event: DragEvent) {
+  if (!acceptsDrop(section, app)) return;
+  const draggedId = dragging.value!.id;
+  if (draggedId === app.id) {
     dropTarget.value = null;
     return;
   }
   event.preventDefault();
   if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
-  const position = resolveDropPosition(event, draggedId, app.id);
-  dropTarget.value = reorderBuiltIds(allBuiltAppIds.value, draggedId, app.id, position)
-    ? { id: app.id, position }
-    : null;
+  const ids = personalIds(section);
+  const position = resolveDropPosition(event, ids, draggedId, app.id);
+  dropTarget.value = reorderIds(ids, draggedId, app.id, position) ? { id: app.id, position } : null;
 }
 
-function onBuiltDragLeave(sectionKey: PlatformRailSection, app: PlatformApp, event: DragEvent) {
-  if (!isDraggableBuiltApp(sectionKey, app)) return;
+function onDragLeave(section: PlatformRailSection, app: PlatformApp, event: DragEvent) {
+  if (!acceptsDrop(section, app)) return;
   const currentTarget = event.currentTarget as HTMLElement | null;
   const relatedTarget = event.relatedTarget as Node | null;
   if (currentTarget && relatedTarget && currentTarget.contains(relatedTarget)) return;
   if (dropTarget.value?.id === app.id) dropTarget.value = null;
 }
 
-function commitBuiltDrop(targetId: string, position: DropPosition) {
-  const draggedId = draggingAppId.value;
+function commitDrop(section: PlatformRailSection, targetId: string, position: DropPosition) {
+  const draggedId = dragging.value?.id;
   if (!draggedId) return;
-  const nextOrder = reorderBuiltIds(allBuiltAppIds.value, draggedId, targetId, position);
+  const nextOrder = reorderIds(personalIds(section), draggedId, targetId, position);
   clearDragState();
-  if (nextOrder) emit("reorderBuiltApps", nextOrder);
+  if (nextOrder) emit("reorderPersonal", nextOrder);
 }
 
-function onBuiltDrop(sectionKey: PlatformRailSection, app: PlatformApp, event: DragEvent) {
-  if (!isDraggableBuiltApp(sectionKey, app)) return;
-  const draggedId = draggingAppId.value;
-  if (!draggedId) return;
+function onDrop(section: PlatformRailSection, app: PlatformApp, event: DragEvent) {
+  if (!acceptsDrop(section, app)) return;
   event.preventDefault();
   event.stopPropagation();
   const position =
     dropTarget.value?.id === app.id
       ? dropTarget.value.position
-      : resolveDropPosition(event, draggedId, app.id);
-  commitBuiltDrop(app.id, position);
+      : resolveDropPosition(event, personalIds(section), dragging.value!.id, app.id);
+  commitDrop(section, app.id, position);
 }
 
-function onSectionDragOver(sectionKey: PlatformRailSection, event: DragEvent) {
-  if (sectionKey !== "builders" || !draggingAppId.value || !dropTarget.value) return;
+function onSectionDragOver(section: PlatformRailSection, event: DragEvent) {
+  if (dragging.value?.section !== section || !dropTarget.value) return;
   event.preventDefault();
   if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
 }
 
-function onSectionDrop(sectionKey: PlatformRailSection, event: DragEvent) {
-  if (sectionKey !== "builders" || !draggingAppId.value || !dropTarget.value) return;
+function onSectionDrop(section: PlatformRailSection, event: DragEvent) {
+  if (dragging.value?.section !== section || !dropTarget.value) return;
   event.preventDefault();
-  commitBuiltDrop(dropTarget.value.id, dropTarget.value.position);
+  commitDrop(section, dropTarget.value.id, dropTarget.value.position);
 }
 
 /* ---- hover expand & account menu ---- */
@@ -371,9 +376,11 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
       </div>
       <template v-for="(section, index) in scrolling" :key="section.key">
         <div v-if="index > 0" class="rail-divider" aria-hidden="true" />
+        <div v-if="section.title && visuallyExpanded" class="rail-section-title" aria-hidden="true">{{ section.title }}</div>
         <ul
           class="rail-section"
           :data-section="section.key"
+          :aria-label="section.title"
           @dragover="onSectionDragOver(section.key, $event)"
           @drop="onSectionDrop(section.key, $event)"
         >
@@ -381,17 +388,17 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
             v-for="app in section.apps"
             :key="app.id"
             :data-app-id="app.id"
-            :draggable="isDraggableBuiltApp(section.key, app)"
+            :draggable="isDraggable(section.key, app)"
             :class="{
-              'rail-built-draggable': isDraggableBuiltApp(section.key, app),
+              'rail-draggable': isDraggable(section.key, app),
               'is-dragging': draggingAppId === app.id,
               'drop-before': dropTarget?.id === app.id && dropTarget.position === 'before',
               'drop-after': dropTarget?.id === app.id && dropTarget.position === 'after',
             }"
-            @dragstart="onBuiltDragStart(section.key, app, $event)"
-            @dragover="onBuiltDragOver(section.key, app, $event)"
-            @dragleave="onBuiltDragLeave(section.key, app, $event)"
-            @drop="onBuiltDrop(section.key, app, $event)"
+            @dragstart="onDragStart(section.key, app, $event)"
+            @dragover="onDragOver(section.key, app, $event)"
+            @dragleave="onDragLeave(section.key, app, $event)"
+            @drop="onDrop(section.key, app, $event)"
             @dragend="clearDragState"
           >
             <a
@@ -405,7 +412,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
               :title="app.built ? newTabLabel(app) : app.label"
               :aria-label="app.built ? newTabLabel(app) : !visuallyExpanded ? app.label : undefined"
             >
-              <component :is="appIcon(app.icon)" class="rail-icon" :size="16" aria-hidden="true" />
+              <component :is="resolveIcon(app.icon)" class="rail-icon" :size="16" aria-hidden="true" />
               <span class="rail-label" :aria-hidden="!visuallyExpanded ? 'true' : undefined">{{ app.label }}</span>
               <ExternalLink v-if="app.built" :size="12" class="rail-built-icon" aria-hidden="true" />
               <ExternalLink
@@ -426,7 +433,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
               :aria-label="!visuallyExpanded ? app.label : undefined"
               @click="app.open()"
             >
-              <component :is="appIcon(app.icon)" class="rail-icon" :size="16" aria-hidden="true" />
+              <component :is="resolveIcon(app.icon)" class="rail-icon" :size="16" aria-hidden="true" />
               <span class="rail-label" :aria-hidden="!visuallyExpanded ? 'true' : undefined">{{ app.label }}</span>
               <ExternalLink
                 class="rail-external"
@@ -443,7 +450,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
               :title="app.unavailableHint"
               :aria-label="!visuallyExpanded ? app.label : undefined"
             >
-              <component :is="appIcon(app.icon)" class="rail-icon" :size="16" aria-hidden="true" />
+              <component :is="resolveIcon(app.icon)" class="rail-icon" :size="16" aria-hidden="true" />
               <span class="rail-label" :aria-hidden="!visuallyExpanded ? 'true' : undefined">{{ app.label }}</span>
             </span>
             <div
@@ -460,7 +467,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
                 :aria-label="!visuallyExpanded || app.built ? appLabel(app) : undefined"
                 @click="selectApp(app)"
               >
-                <component :is="appIcon(app.icon)" class="rail-icon" :size="16" aria-hidden="true" />
+                <component :is="resolveIcon(app.icon)" class="rail-icon" :size="16" aria-hidden="true" />
                 <span class="rail-label" :aria-hidden="!visuallyExpanded ? 'true' : undefined">{{ app.label }}</span>
               </button>
               <ElTooltip v-if="visuallyExpanded && app.standaloneHref" v-bind="actionTooltipProps" :content="standaloneActionText">
@@ -494,16 +501,16 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
             <button
               type="button"
               class="rail-row rail-more-toggle"
-              :aria-expanded="buildersExpanded"
-              :title="moreToggleAriaLabel(section.hiddenCount)"
-              :aria-label="!visuallyExpanded ? moreToggleAriaLabel(section.hiddenCount) : undefined"
-              @click="toggleBuildersExpanded"
+              :aria-expanded="section.expanded"
+              :title="moreToggleAriaLabel(section)"
+              :aria-label="!visuallyExpanded ? moreToggleAriaLabel(section) : undefined"
+              @click="toggleExpanded(section.key)"
             >
-              <ChevronUp v-if="buildersExpanded" class="rail-icon" :size="16" aria-hidden="true" />
+              <ChevronUp v-if="section.expanded" class="rail-icon" :size="16" aria-hidden="true" />
               <ChevronDown v-else class="rail-icon" :size="16" aria-hidden="true" />
-              <span class="rail-label" :aria-hidden="!visuallyExpanded ? 'true' : undefined">{{ buildersExpanded ? collapseLabel : moreLabel }}</span>
+              <span class="rail-label" :aria-hidden="!visuallyExpanded ? 'true' : undefined">{{ section.expanded ? collapseLabel : moreLabel }}</span>
               <span
-                v-if="!buildersExpanded && section.hiddenCount > 0"
+                v-if="!section.expanded && section.hiddenCount > 0"
                 class="rail-more-count"
                 :aria-hidden="!visuallyExpanded ? 'true' : undefined"
               >
@@ -528,7 +535,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
           :title="app.label"
           :aria-label="!visuallyExpanded ? app.label : undefined"
         >
-          <component :is="appIcon(app.icon)" class="rail-icon" :size="16" aria-hidden="true" />
+          <component :is="resolveIcon(app.icon)" class="rail-icon" :size="16" aria-hidden="true" />
           <span class="rail-label" :aria-hidden="!visuallyExpanded ? 'true' : undefined">{{ app.label }}</span>
           <ExternalLink
             class="rail-external"
@@ -546,7 +553,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
           :aria-label="!visuallyExpanded ? app.label : undefined"
           @click="app.open()"
         >
-          <component :is="appIcon(app.icon)" class="rail-icon" :size="16" aria-hidden="true" />
+          <component :is="resolveIcon(app.icon)" class="rail-icon" :size="16" aria-hidden="true" />
           <span class="rail-label" :aria-hidden="!visuallyExpanded ? 'true' : undefined">{{ app.label }}</span>
         </button>
         <span
@@ -556,7 +563,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
           :title="app.unavailableHint"
           :aria-label="!visuallyExpanded ? app.label : undefined"
         >
-          <component :is="appIcon(app.icon)" class="rail-icon" :size="16" aria-hidden="true" />
+          <component :is="resolveIcon(app.icon)" class="rail-icon" :size="16" aria-hidden="true" />
           <span class="rail-label" :aria-hidden="!visuallyExpanded ? 'true' : undefined">{{ app.label }}</span>
         </span>
         <div
@@ -573,7 +580,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
             :aria-label="!visuallyExpanded ? app.label : undefined"
             @click="selectApp(app)"
           >
-            <component :is="appIcon(app.icon)" class="rail-icon" :size="16" aria-hidden="true" />
+            <component :is="resolveIcon(app.icon)" class="rail-icon" :size="16" aria-hidden="true" />
             <span class="rail-label" :aria-hidden="!visuallyExpanded ? 'true' : undefined">{{ app.label }}</span>
           </button>
           <ElTooltip v-if="visuallyExpanded && app.standaloneHref" v-bind="actionTooltipProps" :content="standaloneActionText">
@@ -772,11 +779,11 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
   position: relative;
   min-width: 0;
 }
-.rail-built-draggable.is-dragging {
+.rail-draggable.is-dragging {
   opacity: 0.45;
 }
-.rail-built-draggable.drop-before::before,
-.rail-built-draggable.drop-after::after {
+.rail-draggable.drop-before::before,
+.rail-draggable.drop-after::after {
   content: "";
   position: absolute;
   left: 6px;
@@ -787,10 +794,10 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
   pointer-events: none;
   z-index: 2;
 }
-.rail-built-draggable.drop-before::before {
+.rail-draggable.drop-before::before {
   top: -2px;
 }
-.rail-built-draggable.drop-after::after {
+.rail-draggable.drop-after::after {
   bottom: -2px;
 }
 /* Management stays above the account and has the same separator as the other application groups. */
@@ -804,6 +811,16 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
   height: 1px;
   margin: 8px 6px;
   background: var(--el-border-color);
+}
+/* The name of the applications or agents section: only on the expanded rail, aligned with the rows' icons. */
+.rail-section-title {
+  padding: 0 10px 4px var(--rail-icon-inset);
+  color: var(--el-text-color-secondary);
+  font-size: var(--text-xs);
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .rail-item {
   position: relative;
