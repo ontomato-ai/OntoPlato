@@ -54,7 +54,7 @@ public class OntologyQueryService {
 
   @SuppressWarnings("unchecked")
   private List<Map<String, Object>> classes(QueryAccessService.Access access) {
-    return (List<Map<String, Object>>) rule(access).get("classDef");
+    return OntologyInterfaceRegistry.readTypes(rule(access));
   }
 
   private String checkedClass(String name, QueryAccessService.Access access) {
@@ -247,7 +247,7 @@ public class OntologyQueryService {
           .getJSONArray("patterns").getJSONObject(0).getJSONArray("objects").getJSONObject(0)
           .put("conditions", JSONObject.of("properties", predicate));
       var result = writes.query(query, access.target().sandboxId(), access.user().getDomainId(), access.permission());
-      return QueryPermissions.response(result, analysis, access.permission(), internal);
+      return QueryPermissions.response(result, analysis, access.permission(), internal, definitions);
     }
     if (predicate != null) return dsl.executeGovernedRead(query, predicate, access.permission(), access.user());
     return internal ? dsl.executeInternal(query, access.permission(), access.user()) : dsl.executeV1(query, access.permission(), access.user());

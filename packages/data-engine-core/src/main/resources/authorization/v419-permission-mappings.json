@@ -3,6 +3,7 @@
   {"id": "menu:ontology-modeling", "target": {"kind": "ENTRY", "key": "ontology/ontology-objects", "verb": "ENTER"}, "menuAll": ["ontology-modeling"], "apiAll": ["/sysop/getAllMenus", "/sysop/getUserMenuPermissions"]},
   {"id": "menu:ontology-modeling", "target": {"kind": "ENTRY", "key": "ontology/ontology-attributes", "verb": "ENTER"}, "menuAll": ["ontology-modeling"], "apiAll": ["/sysop/getAllMenus", "/sysop/getUserMenuPermissions"]},
   {"id": "menu:ontology-modeling", "target": {"kind": "ENTRY", "key": "ontology/ontology-relations", "verb": "ENTER"}, "menuAll": ["ontology-modeling"], "apiAll": ["/sysop/getAllMenus", "/sysop/getUserMenuPermissions"]},
+  {"id": "menu:ontology-modeling", "target": {"kind": "ENTRY", "key": "ontology/ontology-interfaces", "verb": "ENTER"}, "menuAll": ["ontology-modeling"], "apiAll": ["/sysop/getAllMenus", "/sysop/getUserMenuPermissions"]},
   {"id": "menu:ontology-modeling", "target": {"kind": "ENTRY", "key": "ontology/ontology-relation-detail", "verb": "ENTER"}, "menuAll": ["ontology-modeling"], "apiAll": ["/sysop/getAllMenus", "/sysop/getUserMenuPermissions"]},
   {"id": "menu:ontology-modeling", "target": {"kind": "ENTRY", "key": "ontology/ontology-visual-modeling", "verb": "ENTER"}, "menuAll": ["ontology-modeling"], "apiAll": ["/sysop/getAllMenus", "/sysop/getUserMenuPermissions"]},
   {"id": "menu:ontology-modeling", "target": {"kind": "ENTRY", "key": "ontology/ontology-metric-views", "verb": "ENTER"}, "menuAll": ["ontology-modeling"], "apiAll": ["/sysop/getAllMenus", "/sysop/getUserMenuPermissions"]},

@@ -47,6 +47,11 @@ public class MultiDataSourceAdapterProvider implements DataAdapterProvider {
 		return true;
 	}
 
+	@Override
+	public boolean supportsInterfaceReads() {
+		return registry != null;
+	}
+
 	/** No connection of its own: every source's connection is named in {@code multiDataSource}. */
 	@Override
 	public List<String> connectionFields() {

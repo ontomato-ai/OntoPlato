@@ -2,6 +2,7 @@ package io.ontomato.dataengine.util;
 
 import com.alibaba.fastjson2.JSON;
 import io.ontomato.dataengine.bean.function.Parameter;
+import io.ontomato.dataengine.service.OntologyInterfaceRegistry;
 
 import java.util.*;
 
@@ -85,6 +86,13 @@ public class DBSchemaUtil {
                 sbMarkDownClassDefs.append("\n");
         	}
         }
+        for (Map<String, Object> interfaceDef : OntologyInterfaceRegistry.definitions(jsonRule)) {
+            if (classNames == null || classNames.isEmpty() || classNames.contains(interfaceDef.get("name"))) {
+                sbMarkDownClassDefs.append(generateMarkDownByInterfaceDef(
+                        jsonRule, interfaceDef));
+                sbMarkDownClassDefs.append("\n");
+            }
+        }
 
         mapDBSchema.put(KEY_CLASS_DEF, sbMarkDownClassDefs.toString());
 
@@ -103,6 +111,23 @@ public class DBSchemaUtil {
 	                .append(" |\n");
             }
         }
+        for (Map<String, Object> interfaceDef : OntologyInterfaceRegistry.definitions(jsonRule)) {
+            String interfaceName = Objects.toString(interfaceDef.get("name"), "");
+            if (classNames != null && !classNames.isEmpty() && !classNames.contains(interfaceName)) continue;
+            if (!(interfaceDef.get("relationships") instanceof List<?> relationships)) continue;
+            for (Object value : relationships) {
+                if (!(value instanceof Map<?, ?> relationship)) continue;
+                Map<?, ?> target = relationship.get("target") instanceof Map<?, ?> map ? map : Map.of();
+                String targetName = Objects.toString(target.get("kind"), "") + ":"
+                        + Objects.toString(target.get("name"), "");
+                sbMarkDownRelationship.append("| Interface:").append(interfaceName)
+                        .append(" | ").append(targetName)
+                        .append(" | ").append(Objects.toString(relationship.get("name"), ""))
+                        .append(" | ").append(Objects.toString(relationship.get("description"),
+                                Objects.toString(relationship.get("desc"), "")))
+                        .append(" |\n");
+            }
+        }
         sbMarkDownRelationship.append("\n");
 
         mapDBSchema.put(KEY_RELATIONSHIP_DEF, sbMarkDownRelationship.toString());
@@ -119,7 +144,65 @@ public class DBSchemaUtil {
         		sbMarkDownClassDefs.append("| " + classDef.get("className") + " | " + classDef.get("classDesc") + " |\n");
         	}
         }
+        List<Map<String, Object>> interfaces = OntologyInterfaceRegistry.definitions(jsonRule).stream()
+                .filter(definition -> classNames == null || classNames.isEmpty()
+                        || classNames.contains(definition.get("name")))
+                .toList();
+        if (!interfaces.isEmpty()) {
+            sbMarkDownClassDefs.append("\n#### Interface definitions\n");
+            sbMarkDownClassDefs.append("| interface name | description |\n| --- | --- |\n");
+            for (Map<String, Object> definition : interfaces) {
+                sbMarkDownClassDefs.append("| ").append(definition.get("name")).append(" | ")
+                        .append(Objects.toString(definition.get("desc"), "")).append(" |\n");
+            }
+        }
         return sbMarkDownClassDefs.toString();
+    }
+
+    private static String generateMarkDownByInterfaceDef(
+            Map<String, Object> jsonRule, Map<String, Object> interfaceDef) {
+        String interfaceName = Objects.toString(interfaceDef.get("name"), "");
+        StringBuffer markdown = new StringBuffer();
+        markdown.append(" - interface name: ").append(interfaceName).append("\n");
+        markdown.append("interface description: ").append(Objects.toString(interfaceDef.get("desc"), "")).append("\n");
+        markdown.append("| field name | field type | required | field description |\n");
+        markdown.append("| ---------- | ---------- | -------- | -------------------- |\n");
+        if (interfaceDef.get("attrs") instanceof List<?> attrs) {
+            for (Object value : attrs) {
+                if (!(value instanceof Map<?, ?> attr)) continue;
+                markdown.append("| ").append(attr.get("name"))
+                        .append(" | ").append(attr.get("type"))
+                        .append(" | ").append(Boolean.TRUE.equals(attr.get("required")))
+                        .append(" | ").append(Objects.toString(attr.get("attrDesc"),
+                                Objects.toString(attr.get("description"), "")))
+                        .append(" |\n");
+            }
+        }
+        if (interfaceDef.get("relationships") instanceof List<?> relationships && !relationships.isEmpty()) {
+            markdown.append("\nRelationships:\n");
+            markdown.append("| relationship name | target | cardinality | required | relationship description |\n");
+            markdown.append("| ----------------- | ------ | ----------- | -------- | ------------------------ |\n");
+            for (Object value : relationships) {
+                if (!(value instanceof Map<?, ?> relationship)) continue;
+                Map<?, ?> target = relationship.get("target") instanceof Map<?, ?> map ? map : Map.of();
+                markdown.append("| ").append(relationship.get("name"))
+                        .append(" | ").append(Objects.toString(target.get("kind"), ""))
+                        .append(":").append(Objects.toString(target.get("name"), ""))
+                        .append(" | ").append(Objects.toString(relationship.get("cardinality"), ""))
+                        .append(" | ").append(Boolean.TRUE.equals(relationship.get("required")))
+                        .append(" | ").append(Objects.toString(relationship.get("description"),
+                                Objects.toString(relationship.get("desc"), "")))
+                        .append(" |\n");
+            }
+        }
+        List<Object> implementations = OntologyInterfaceRegistry.implementations(jsonRule, interfaceName)
+                .stream().map(value -> value.get("className")).toList();
+        if (!implementations.isEmpty()) {
+            markdown.append("\nImplementations: ")
+                    .append(implementations.stream().map(Object::toString).collect(java.util.stream.Collectors.joining(", ")))
+                    .append("\n");
+        }
+        return markdown.toString();
     }
 
     private static String generateMarkDownByClassDef(Map<String, Object> classDef) {
@@ -163,8 +246,11 @@ public class DBSchemaUtil {
     	}
     	if (def != null) {
     		return generateMarkDownByClassDef(def);
-    	} else {
-    		return "Object class `" + className + "` does not exist";
     	}
+        Map<String, Object> interfaceDef = OntologyInterfaceRegistry.definition(jsonRule, className.trim());
+        if (interfaceDef != null) {
+            return generateMarkDownByInterfaceDef(jsonRule, interfaceDef);
+        }
+        return "Object class `" + className + "` does not exist";
     }
 }

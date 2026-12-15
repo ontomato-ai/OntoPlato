@@ -83,6 +83,27 @@ class GovernedProductStorageServiceTest {
     }
 
     @Test
+    void persistsInterfaceReferenceKindWithoutLoss() throws Exception {
+        var key = key(Kind.PROJECTION, "facility-view");
+        List<Reference> references = List.of(
+                new Reference(TargetKind.INTERFACE, "Facility", "projection.interface"));
+        var stored = new StoredRecord(DOMAIN, Kind.PROJECTION, "facility-view", "owner", "Facility view",
+                "ACTIVE", 1, "1", TIME, TIME, new com.fasterxml.jackson.databind.ObjectMapper().readTree("{}"),
+                references);
+        when(store.find(key, false, false)).thenReturn(null);
+        when(store.find(key, true, true)).thenReturn(stored);
+        var input = new UpsertInput(DOMAIN, Kind.PROJECTION, "facility-view", "owner", "Facility view",
+                "ACTIVE", 0, new com.fasterxml.jackson.databind.ObjectMapper().readTree("{}"), references,
+                null, false);
+
+        assertEquals(new UpsertResult(stored, true), storage.upsert(input, null));
+
+        verify(store).insert(eq(key), eq("owner"), eq("Facility view"), eq("ACTIVE"), eq(1),
+                any(String.class), isNull(), isNull(), eq(false));
+        verify(store).replaceReferences(key, references);
+    }
+
+    @Test
     void batchUsesOneTransactionAndRollsBackTheEarlierPublicationAndAuditOnConflict() {
         var key = key(Kind.PANEL, "panel");
         when(authorization.decide(eq(subject), any(Management.class))).thenReturn(new Decision(true, null, null));

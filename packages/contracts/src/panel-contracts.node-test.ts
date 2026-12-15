@@ -1400,6 +1400,29 @@ test("direct task reads use the registered source, parameters and result envelop
   assert.deepEqual(productPanelReadResponseSchema.parse({ status: "ready", value: row }), { status: "ready", value: row });
 });
 
+test("Interface direct reads declare only the panel list query", async () => {
+  const { directProjectionDataSchema, directReadDeclaration } = await import("./panel-projection");
+  const projection = { inputs: {}, data: {} } as Parameters<typeof directReadDeclaration>[0];
+  const query = directProjectionDataSchema.parse({
+    source: { type: { kind: "Interface", id: "Facility" } },
+    read: "query",
+    params: {},
+  });
+  const method = directProjectionDataSchema.parse({
+    source: { type: { kind: "Interface", id: "Facility" } },
+    read: "listActive",
+    params: { region: { literal: "east" } },
+  });
+
+  assert.deepEqual(directReadDeclaration(projection, query), {
+    source: "type",
+    parameterMode: "fixed",
+    params: { search: "keyword", page: "page", size: "size", filters: "recordFilters", sort: "recordSort" },
+    result: "panelRecordQuery",
+  });
+  assert.equal(directReadDeclaration(projection, method), undefined);
+});
+
 test("the current projection response admits named direct reads through the frame's binding keys", () => {
   const taskId = "11111111-1111-4111-8111-111111111111";
   const projection = {

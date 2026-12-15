@@ -336,7 +336,7 @@ describe("readBuiltinProducts", () => {
       const frame = panels.get("builtin-product-ontology-frame");
       expect(frame).toBeDefined();
       const countMembers = Object.entries(frame!.manifest.members).filter(([, member]) => "projectionId" in member.target);
-      expect(countMembers).toHaveLength(19);
+      expect(countMembers).toHaveLength(20);
 
       expect(frame!.content.module).toContain('"/ontology/members": "members"');
       expect(frame!.content.module).toContain('"/ontology/roles": "roles"');
@@ -347,6 +347,7 @@ describe("readBuiltinProducts", () => {
         objectTypes: "platform:ObjectType",
         attributes: "platform:Attribute",
         relationships: "platform:Relationship",
+        interfaces: "platform:Interface",
         actions: "platform:Action",
         workflows: "platform:Workflow",
         triggers: "platform:Trigger",

@@ -14,9 +14,14 @@ import { allowsOperationDraft, boundProjectionOperations } from "./operation-bin
 import type { PortMismatchIssue } from "./port-mismatch";
 
 async function customerTypeCatalogue(owner: ProductOwner, viewer: AssistantCredentials):
-  Promise<{ names: string[] } | { unavailable: { reason: string } }> {
+  Promise<{ names: string[]; interfaces: Awaited<ReturnType<ReturnType<typeof createOntologyModelReadAdapter>["interfaceTypes"]>> } | { unavailable: { reason: string } }> {
   try {
-    return { names: await createOntologyModelReadAdapter(owner, viewer).objectTypeNames() };
+    const adapter = createOntologyModelReadAdapter(owner, viewer);
+    const [names, interfaces] = await Promise.all([
+      adapter.objectTypeNames(),
+      adapter.interfaceTypes(),
+    ]);
+    return { names, interfaces };
   } catch (error) {
     if (!(error instanceof HttpError && (error.status === 401 || error.status === 403))) throw error;
     return { unavailable: { reason: error.message || `The customer type catalogue returned HTTP ${error.status}` } };
@@ -44,6 +49,15 @@ export async function readPanelTypeTable(owner: ProductOwner, viewer: AssistantC
   if ("names" in catalogue) {
     for (const primaryKey of catalogue.names) {
       if (!objectTypes.has(primaryKey)) objectTypes.set(primaryKey, { reads: customerOntologyReads, operations: undefined });
+    }
+    for (const declaration of catalogue.interfaces) {
+      const primaryKey = declaration.name;
+      if (!objectTypes.has(primaryKey)) {
+        objectTypes.set(primaryKey, {
+          reads: { query: customerOntologyReads.query },
+          operations: undefined,
+        });
+      }
     }
   }
   const untargetedOperations: PlatformTypeTableOperation[] = [];

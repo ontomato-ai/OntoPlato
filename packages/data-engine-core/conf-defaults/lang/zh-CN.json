@@ -1880,6 +1880,218 @@
     "value": "外部治理材料"
   },
   {
+    "key": "Admin.form.showNameRequired",
+    "value": "显示名称不能为空"
+  },
+  {
+    "key": "Admin.interface.name",
+    "value": "接口名称"
+  },
+  {
+    "key": "Admin.interface.desc",
+    "value": "说明"
+  },
+  {
+    "key": "Admin.interface.attributeCount",
+    "value": "属性"
+  },
+  {
+    "key": "Admin.interface.relationshipCount",
+    "value": "关系"
+  },
+  {
+    "key": "Admin.interface.implementationCount",
+    "value": "实现类"
+  },
+  {
+    "key": "Admin.interface.attributeMappingCount",
+    "value": "属性映射"
+  },
+  {
+    "key": "Admin.interface.relationshipMappingCount",
+    "value": "关系映射"
+  },
+  {
+    "key": "Admin.interface.interface",
+    "value": "接口"
+  },
+  {
+    "key": "Admin.interface.nameRequired",
+    "value": "接口名称不能为空"
+  },
+  {
+    "key": "Admin.interface.nameInvalid",
+    "value": "只能使用字母、数字和下划线，且不能以 __ontomato_ 开头"
+  },
+  {
+    "key": "Admin.interface.exists",
+    "value": "接口或对象类型「{name}」已存在"
+  },
+  {
+    "key": "Admin.interface.notFound",
+    "value": "接口不存在"
+  },
+  {
+    "key": "Admin.interface.referencedBy",
+    "value": "接口正被以下接口引用：{names}"
+  },
+  {
+    "key": "Admin.interface.firstAttributeName",
+    "value": "首个属性名"
+  },
+  {
+    "key": "Admin.interface.firstAttributeShowName",
+    "value": "首个属性显示名"
+  },
+  {
+    "key": "Admin.interface.attributeNameRequired",
+    "value": "属性名称不能为空"
+  },
+  {
+    "key": "Admin.interface.attributeTypeRequired",
+    "value": "属性类型不能为空"
+  },
+  {
+    "key": "Admin.interface.attributeTypeInvalid",
+    "value": "不支持的属性类型"
+  },
+  {
+    "key": "Admin.interface.attributeExists",
+    "value": "属性已存在"
+  },
+  {
+    "key": "Admin.interface.attributeNotFound",
+    "value": "接口属性不存在"
+  },
+  {
+    "key": "Admin.interface.lastAttribute",
+    "value": "接口至少需要一个属性"
+  },
+  {
+    "key": "Admin.interface.required",
+    "value": "必需"
+  },
+  {
+    "key": "Admin.interface.relationshipName",
+    "value": "关系名称"
+  },
+  {
+    "key": "Admin.interface.relationshipNameRequired",
+    "value": "关系名称不能为空"
+  },
+  {
+    "key": "Admin.interface.relationshipExists",
+    "value": "关系已存在"
+  },
+  {
+    "key": "Admin.interface.relationshipNotFound",
+    "value": "接口关系不存在"
+  },
+  {
+    "key": "Admin.interface.targetKind",
+    "value": "目标类型种类"
+  },
+  {
+    "key": "Admin.interface.targetClass",
+    "value": "对象类型"
+  },
+  {
+    "key": "Admin.interface.targetInterface",
+    "value": "接口"
+  },
+  {
+    "key": "Admin.interface.target",
+    "value": "目标"
+  },
+  {
+    "key": "Admin.interface.targetRequired",
+    "value": "目标不能为空"
+  },
+  {
+    "key": "Admin.interface.targetKindInvalid",
+    "value": "目标类型种类只能为 class 或 interface"
+  },
+  {
+    "key": "Admin.interface.targetMissing",
+    "value": "目标不存在"
+  },
+  {
+    "key": "Admin.interface.cardinality",
+    "value": "基数"
+  },
+  {
+    "key": "Admin.interface.cardinalityRequired",
+    "value": "基数不能为空"
+  },
+  {
+    "key": "Admin.interface.cardinalityInvalid",
+    "value": "基数只能为 one 或 many"
+  },
+  {
+    "key": "Admin.interface.cardinalityOne",
+    "value": "一"
+  },
+  {
+    "key": "Admin.interface.cardinalityMany",
+    "value": "多"
+  },
+  {
+    "key": "Admin.interface.classNameRequired",
+    "value": "实现类不能为空"
+  },
+  {
+    "key": "Admin.interface.classMissing",
+    "value": "对象类型不存在"
+  },
+  {
+    "key": "Admin.interface.implementationExists",
+    "value": "该类已实现此接口"
+  },
+  {
+    "key": "Admin.interface.implementationMissing",
+    "value": "接口实现不存在"
+  },
+  {
+    "key": "Admin.interface.attributeMapping",
+    "value": "映射 {name}（{type}）"
+  },
+  {
+    "key": "Admin.interface.relationshipMapping",
+    "value": "映射关系 {name}"
+  },
+  {
+    "key": "Admin.interface.mappingRequired",
+    "value": "请为 {name} 选择映射"
+  },
+  {
+    "key": "Admin.interface.classAttributeMissing",
+    "value": "类属性 {name} 不存在"
+  },
+  {
+    "key": "Admin.interface.attributeTypeMismatch",
+    "value": "属性 {name} 的数据类型不匹配"
+  },
+  {
+    "key": "Admin.interface.relationshipMissing",
+    "value": "关系 {name} 不存在"
+  },
+  {
+    "key": "Admin.interface.relationshipSourceMismatch",
+    "value": "关系起点与所选实现类不一致"
+  },
+  {
+    "key": "Admin.interface.relationshipTargetMismatch",
+    "value": "关系终点与接口关系契约不一致"
+  },
+  {
+    "key": "Admin.interface.requiredMappingFirst",
+    "value": "已有实现类时，请先补齐映射再设为必需"
+  },
+  {
+    "key": "Admin.interface.invalidKey",
+    "value": "接口主键格式不正确"
+  },
+  {
     "key": "Admin.form.className",
     "value": "API 名称"
   },

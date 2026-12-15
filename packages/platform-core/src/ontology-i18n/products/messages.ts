@@ -63,6 +63,7 @@ export const productEn={
   productCapabilityUnavailable:'Capability unavailable',
   productLoadingCapabilityName:'Loading capability name…',
   productTargetObjectType:'Object type',
+  productInterface:'Interface',
   productTargetDefinition:'Business definition',
   productTargetMetricView:'Metric view',
   productTargetAction:'Action',

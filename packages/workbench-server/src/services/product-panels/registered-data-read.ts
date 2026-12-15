@@ -16,7 +16,7 @@ import type {
 import type { PanelReadBatchCache } from "./member-path";
 import { unwrapReadDirective, withReadDirective } from "./read-directive";
 
-export type PanelReadSelection = { kind: "platform" | "customer"; typeId: string; method: string; primaryKey?: string };
+export type PanelReadSelection = { kind: "platform" | "customer" | "interface"; typeId: string; method: string; primaryKey?: string };
 
 export function formParams(params: Record<string, unknown>) {
   const values = panelReadParameterSchemas.panelFormValues.optional().parse(params.values);

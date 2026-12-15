@@ -45,6 +45,7 @@ export const fr = {
   "platformOntology.types.modelOption": "Modèle",
   "platformOntology.types.externalMcpService": "Service MCP externe",
   "platformOntology.types.objectType": "Type d'objet",
+  "platformOntology.types.interface": "Interface",
   "platformOntology.types.attribute": "Attribut",
   "platformOntology.types.relationship": "Relation",
   "platformOntology.types.metricView": "Vue d'indicateur",

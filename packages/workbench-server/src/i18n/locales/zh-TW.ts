@@ -77,6 +77,7 @@ export const zhTW = {
   "platformOntology.types.modelOption": "模型",
   "platformOntology.types.externalMcpService": "外部 MCP 服務",
   "platformOntology.types.objectType": "物件類型",
+  "platformOntology.types.interface": "介面",
   "platformOntology.types.attribute": "屬性",
   "platformOntology.types.relationship": "關係",
   "platformOntology.types.metricView": "指標檢視",

@@ -45,6 +45,7 @@ import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
 import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Product;
 import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.References;
 import io.ontomato.dataengine.service.FormFields;
+import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.OntologyModelException;
 import io.ontomato.dataengine.service.OntologyModelService;
@@ -145,6 +146,35 @@ class OntologyModelControllerTest {
 				fields.stream().map(field -> ((com.alibaba.fastjson2.JSONObject) field).getString("code")).toList());
 		assertEquals("A display name is required",
 				fields.getJSONObject(0).getString("message"));
+	}
+
+	@Test
+	void interfaceTypesExposeTheTypeShapeAndImplementationsWithoutMethods() {
+		AdminService admin = mock(AdminService.class);
+		ReflectionTestUtils.setField(controller, "adminService", admin);
+		when(admin.getJSONRule(DOMAIN)).thenReturn(JSON.parseObject("""
+				{
+				  "classDef": [{"className": "airport", "attrs": [{"name": "name", "type": "varchar"}]}],
+				  "relationship_rule": {},
+				  "interfaceDefs": [{
+				    "name": "Facility",
+				    "showName": "Facility",
+				    "desc": "Facility contract",
+				    "attrs": [{"name": "name", "type": "varchar"}],
+				    "relationships": []
+				  }],
+				  "interfaceImplementations": [{
+				    "interface": "Facility", "className": "airport", "attributes": {"name": "name"}
+				  }]
+				}
+				"""));
+
+		List<Map<String, Object>> interfaces = controller.interfaceTypes("en");
+
+		assertEquals(1, interfaces.size());
+		assertEquals("Facility", interfaces.get(0).get("name"));
+		assertFalse(interfaces.get(0).containsKey("methods"));
+		assertEquals(List.of("airport"), interfaces.get(0).get("implementations"));
 	}
 
 	@Test

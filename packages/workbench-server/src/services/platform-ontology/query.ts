@@ -200,7 +200,7 @@ function extractProjectionTargetBindings(projection: RawProductProjection): Extr
     if ("type" in source) {
       if (source.type.kind === "PlatformObjectType") {
         record({ className: ONTOLOGY_TYPE, primaryKey: source.type.id }, { read });
-      } else if (source.type.kind === "ObjectType") {
+      } else if (source.type.kind === "ObjectType" || source.type.kind === "Interface") {
         record({ className: OBJECT_TYPE, primaryKey: source.type.id }, { read });
       } else if (source.type.kind === "Relationship") {
         record({ className: RELATIONSHIP, primaryKey: source.type.id }, { read });

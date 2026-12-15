@@ -156,7 +156,12 @@ async function readParameters(
 
 function readSelection({ source, read }: DirectProjectionData, inputs: ReadInputs): PanelReadSelection {
   if ("type" in source) return {
-    kind: source.type.kind === "PlatformObjectType" ? "platform" : "customer", typeId: source.type.id, method: read,
+    kind: source.type.kind === "PlatformObjectType"
+      ? "platform"
+      : source.type.kind === "Interface"
+        ? "interface"
+        : "customer",
+    typeId: source.type.id, method: read,
   };
   const value = "literal" in source.object ? source.object.literal : inputs[source.object.input];
   if (value == null) throw new HttpError(400, "Select an object before reading its data", "PANEL_SELECTION_REQUIRED");

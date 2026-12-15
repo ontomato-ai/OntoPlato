@@ -49,6 +49,11 @@
       "descriptions": {"en": "Define relationships and their endpoints between object types", "zh-CN": "定义对象类型之间的关系及其关联端点"},
       "names": {"en": "Relation types", "zh-CN": "关系类型"}, "groupKey": "facts"
     }, {
+      "id": "ontology-interfaces", "pageKey": "ontology-interfaces", "panelId": "builtin-product-ontology-interfaces",
+      "path": "/ontology/interfaces",
+      "descriptions": {"en": "Define reusable Interface contracts, their attributes, relationships and class mappings", "zh-CN": "定义可复用接口契约、属性、关系及类实现映射"},
+      "names": {"en": "Interfaces", "zh-CN": "接口"}, "groupKey": "facts"
+    }, {
       "id": "ontology-relation-detail", "pageKey": "ontology-relation-detail", "panelId": "builtin-product-ontology-relation-detail",
       "names": {
         "en": "Relation type detail",

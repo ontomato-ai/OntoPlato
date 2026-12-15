@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TimeZone;
@@ -24,6 +25,7 @@ import io.ontomato.dataengine.config.DataRagConfig;
 import io.ontomato.dataengine.config.multisource.DataSourceEntry;
 import io.ontomato.dataengine.config.multisource.MultiDataSourceDefinition;
 import io.ontomato.dataengine.dao.VectorResourceDao;
+import io.ontomato.dataengine.service.OntologyInterfaceRegistry;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -54,6 +56,7 @@ public class MultiDataSourceAdapter extends SandboxDataAdapter {
 	private final Map<String, Object> jsonRule;
 	private final MultiDataSourceDefinition definition;
 	private final DataSourceRouter router;
+	private final DataAdapterRegistry registry;
 	private final DelegatingAdapterFactory factory;
 	/** Each source's view of {@link #jsonRule}, built on first use; the jsonRule is fixed for this instance. */
 	private final Map<String, Map<String, Object>> sourceViews = new HashMap<>();
@@ -68,7 +71,25 @@ public class MultiDataSourceAdapter extends SandboxDataAdapter {
 		}
 		MultiDataSourceValidator.validate(this.definition, registry);
 		this.router = new DataSourceRouter(this.definition);
+		this.registry = registry;
 		this.factory = new DelegatingAdapterFactory(registry, dataRagConfig);
+	}
+
+	@Override
+	public boolean supportsInterfaceReads() {
+		if (jsonRule == null) return false;
+		Set<String> interfaceSources = new HashSet<>();
+		for (Map<String, Object> definition : OntologyInterfaceRegistry.definitions(jsonRule)) {
+			for (Map<String, Object> implementation :
+					OntologyInterfaceRegistry.implementations(jsonRule, Objects.toString(definition.get("name"), ""))) {
+				String sourceId = router.sourceOfClass(Objects.toString(implementation.get("className"), ""));
+				if (sourceId != null) interfaceSources.add(sourceId);
+			}
+		}
+		return !interfaceSources.isEmpty() && interfaceSources.stream()
+				.map(id -> definition.source(id))
+				.filter(Objects::nonNull)
+				.allMatch(source -> factory.create(source, viewFor(source.getId())).supportsInterfaceReads());
 	}
 
 	// ----------------------------------------------------------------------------------
@@ -94,6 +115,20 @@ public class MultiDataSourceAdapter extends SandboxDataAdapter {
 
 	private String resolveSourceOfClass(String className) {
 		String sourceId = router.sourceOfClass(className);
+		if (sourceId == null && jsonRule != null
+				&& OntologyInterfaceRegistry.isInterface(jsonRule, className)) {
+			Set<String> implementationSources = new HashSet<>();
+			for (Map<String, Object> implementation :
+					OntologyInterfaceRegistry.implementations(jsonRule, className)) {
+				String implementationSource = router.sourceOfClass(
+						Objects.toString(implementation.get("className"), ""));
+				if (implementationSource != null) implementationSources.add(implementationSource);
+			}
+			if (implementationSources.size() > 1) {
+				throw new IllegalArgumentException("Interface implementations span data sources: " + className);
+			}
+			sourceId = implementationSources.stream().findFirst().orElse(null);
+		}
 		return sourceId != null ? sourceId : singleConfiguredSource();
 	}
 
@@ -155,8 +190,34 @@ public class MultiDataSourceAdapter extends SandboxDataAdapter {
 			});
 			JSONObject view = new JSONObject(jsonRule);
 			view.put("relationship_rule", relationships);
+			view.put("classDef", filteredClasses(id));
+			view.put("interfaceImplementations", filteredInterfaceImplementations(id));
 			return view;
 		});
+	}
+
+	@SuppressWarnings("unchecked")
+	private List<Map<String, Object>> filteredClasses(String sourceId) {
+		if (!(jsonRule.get("classDef") instanceof List<?> classes)) return List.of();
+		return classes.stream()
+				.filter(Map.class::isInstance)
+				.map(value -> (Map<String, Object>) value)
+				.filter(definition -> sourceId.equals(resolveSourceOfClass(
+						Objects.toString(definition.get("className"), ""))))
+				.toList();
+	}
+
+	@SuppressWarnings("unchecked")
+	private List<Map<String, Object>> filteredInterfaceImplementations(String sourceId) {
+		if (!(jsonRule.get(OntologyInterfaceRegistry.INTERFACE_IMPLEMENTATIONS) instanceof List<?> implementations)) {
+			return List.of();
+		}
+		return implementations.stream()
+				.filter(Map.class::isInstance)
+				.map(value -> (Map<String, Object>) value)
+				.filter(implementation -> sourceId.equals(resolveSourceOfClass(
+						Objects.toString(implementation.get("className"), ""))))
+				.toList();
 	}
 
 	private DataAdapter delegate(String sourceId) {
@@ -588,6 +649,32 @@ public class MultiDataSourceAdapter extends SandboxDataAdapter {
 			if (resolveSourceOfClass(className) == null) {
 				problems.add(new ConfigurationProblem("classDef[" + className + "]",
 						"the class `" + className + "` is not routed to any data source"));
+			}
+		}
+		for (Map<String, Object> interfaceDef : OntologyInterfaceRegistry.definitions(jsonRule)) {
+			String interfaceName = Objects.toString(interfaceDef.get("name"), "");
+			var implementations = OntologyInterfaceRegistry.implementations(jsonRule, interfaceName);
+			if (implementations.isEmpty()) continue;
+			Set<String> sources = new HashSet<>();
+			for (Map<String, Object> implementation : implementations) {
+				String className = Objects.toString(implementation.get("className"), "");
+				String sourceId = router.sourceOfClass(className);
+				if (sourceId == null) sourceId = singleConfiguredSource();
+				if (sourceId != null) sources.add(sourceId);
+			}
+			if (sources.size() > 1) {
+				problems.add(new ConfigurationProblem("interfaceDefs[" + interfaceName + "]",
+						"the implementations of Interface `" + interfaceName + "` span data sources "
+								+ sources + ", and cross-source Interface reads are not supported"));
+				continue;
+			}
+			if (sources.isEmpty()) continue;
+			String sourceId = sources.iterator().next();
+			DataSourceEntry source = definition.source(sourceId);
+			if (source != null && !registry.provider(source.getAdapterType()).supportsInterfaceReads()) {
+				problems.add(new ConfigurationProblem("interfaceDefs[" + interfaceName + "]",
+						"the adapter `" + source.getAdapterType() + "` for source `" + sourceId
+								+ "` does not support Interface reads for `" + interfaceName + "`"));
 			}
 		}
 		Map<String, Set<String>> physicalNamesBySource = new HashMap<>();

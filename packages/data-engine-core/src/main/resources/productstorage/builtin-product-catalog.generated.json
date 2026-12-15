@@ -16555,6 +16555,11 @@
         },
         {
           "targetKind": "PROJECTION",
+          "targetId": "builtin-product-om-frame-interfaces",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
           "targetId": "builtin-product-om-frame-knowledge",
           "usage": "member.projection"
         },
@@ -16622,7 +16627,7 @@
       "definition": {
         "content": {
           "html": "<style>\n  .ontology-frame-shell {\n    display: flex;\n    flex: 1;\n    width: 100%;\n    height: 100%;\n    min-height: 0;\n    min-width: 0;\n    container-type: inline-size;\n  }\n\n  .ontology-frame {\n    display: flex;\n    flex: 1;\n    width: 100%;\n    height: 100%;\n    min-height: 0;\n    min-width: 0;\n  }\n\n  .ontology-frame-content {\n    display: flex;\n    flex: 1;\n    flex-direction: column;\n    min-width: 0;\n    min-height: 0;\n    overflow: hidden;\n  }\n\n  .ontology-frame-content > .sdk-current-entry-slot {\n    flex: 1;\n    min-width: 0;\n    min-height: 0;\n  }\n\n  .ontology-frame-trailing {\n    display: inline-flex;\n    align-items: center;\n    flex-shrink: 0;\n  }\n\n  .ontology-frame-trailing:empty {\n    display: none;\n  }\n\n  @container (max-width: 600px) {\n    .ontology-frame {\n      flex-direction: column;\n    }\n  }\n\n  @media (max-width: 600px) {\n    .ontology-frame {\n      flex-direction: column;\n    }\n  }\n</style>\n\n<div id=\"app\" class=\"ontology-frame-shell\">\n  <div class=\"ontology-frame\">\n    <app-menu\n      :title=\"t('frame.title')\"\n      :item-trailing-text=\"trailingText\"\n      :icons=\"icons\"\n    >\n      <template #item-trailing=\"{ item }\">\n        <projection\n          v-if=\"countMemberFor(item.id)\"\n          :slot=\"countMemberFor(item.id)\"\n          class=\"ontology-frame-trailing\"\n        />\n      </template>\n    </app-menu>\n    <div class=\"ontology-frame-content\">\n      <current-entry member=\"content\" />\n    </div>\n  </div>\n</div>\n",
-          "module": "import { computed } from \"vue\";\nimport { mountPanel, usePanelContext, usePanelOutput } from \"@ontomato/sdk/panel\";\n\n/** Canonical route paths mapped to the frame's declared ObjectCount members. */\nconst COUNT_MEMBERS = {\n  \"/ontology/objects\": \"objectTypes\",\n  \"/ontology/attributes\": \"attributes\",\n  \"/ontology/relations\": \"relationships\",\n  \"/ontology/knowledge\": \"knowledge\",\n  \"/ontology/assets/metrics\": \"metricViews\",\n  \"/ontology/assets/functions\": \"functions\",\n  \"/ontology/assets/actions\": \"actions\",\n  \"/ontology/assets/workflows\": \"workflows\",\n  \"/ontology/assets/triggers\": \"triggers\",\n  \"/ontology/skills\": \"skills\",\n  \"/ontology/components\": \"sdkComponents\",\n  \"/ontology/projections\": \"projections\",\n  \"/ontology/panels\": \"panels\",\n  \"/ontology/applications\": \"applications\",\n  \"/ontology/agents\": \"agents\",\n  \"/ontology/members\": \"members\",\n  \"/ontology/roles\": \"roles\",\n  \"/ontology/policies\": \"policies\",\n  \"/ontology/organization\": \"organizationUnits\",\n};\n\n/** Curated platform icon keys matching each ontology manager menu entry. */\nconst ENTRY_ICONS = {\n  \"/ontology/playground\": \"network\",\n  \"/ontology/objects\": \"boxes\",\n  \"/ontology/attributes\": \"tags\",\n  \"/ontology/relations\": \"link\",\n  \"/ontology/visual-modeling\": \"visual-modeling\",\n  \"/ontology/knowledge\": \"book-open\",\n  \"/ontology/assets/metrics\": \"chart-column\",\n  \"/ontology/assets/functions\": \"function\",\n  \"/ontology/assets/actions\": \"mouse-pointer-click\",\n  \"/ontology/assets/workflows\": \"git-branch\",\n  \"/ontology/assets/triggers\": \"alarm-clock\",\n  \"/ontology/skills\": \"puzzle\",\n  \"/ontology/members\": \"users\",\n  \"/ontology/roles\": \"user-cog\",\n  \"/ontology/policies\": \"shield-check\",\n  \"/ontology/organization\": \"building-2\",\n  \"/ontology/assets/capability-map\": \"share-2\",\n  \"/ontology/components\": \"component\",\n  \"/ontology/projections\": \"layers\",\n  \"/ontology/panels\": \"panels-top-left\",\n  \"/ontology/applications\": \"app-window\",\n  \"/ontology/agents\": \"bot\",\n};\n\nfunction countMemberFor(path) {\n  return Object.hasOwn(COUNT_MEMBERS, path) ? COUNT_MEMBERS[path] : undefined;\n}\n\nawait mountPanel({\n  setup() {\n    const context = usePanelContext();\n    const totals = Object.entries(COUNT_MEMBERS).map(([path, member]) => [\n      path,\n      usePanelOutput(member, \"total\"),\n    ]);\n\n    const trailingText = computed(() => {\n      const next = {};\n      for (const [path, total] of totals) {\n        if (typeof total.value === \"number\" && Number.isFinite(total.value)) {\n          next[path] = `(${total.value})`;\n        }\n      }\n      return next;\n    });\n\n    return {\n      t: context.t,\n      icons: ENTRY_ICONS,\n      countMemberFor,\n      trailingText,\n    };\n  },\n});\n",
+          "module": "import { computed } from \"vue\";\nimport { mountPanel, usePanelContext, usePanelOutput } from \"@ontomato/sdk/panel\";\n\n/** Canonical route paths mapped to the frame's declared ObjectCount members. */\nconst COUNT_MEMBERS = {\n  \"/ontology/objects\": \"objectTypes\",\n  \"/ontology/attributes\": \"attributes\",\n  \"/ontology/relations\": \"relationships\",\n  \"/ontology/interfaces\": \"interfaces\",\n  \"/ontology/knowledge\": \"knowledge\",\n  \"/ontology/assets/metrics\": \"metricViews\",\n  \"/ontology/assets/functions\": \"functions\",\n  \"/ontology/assets/actions\": \"actions\",\n  \"/ontology/assets/workflows\": \"workflows\",\n  \"/ontology/assets/triggers\": \"triggers\",\n  \"/ontology/skills\": \"skills\",\n  \"/ontology/components\": \"sdkComponents\",\n  \"/ontology/projections\": \"projections\",\n  \"/ontology/panels\": \"panels\",\n  \"/ontology/applications\": \"applications\",\n  \"/ontology/agents\": \"agents\",\n  \"/ontology/members\": \"members\",\n  \"/ontology/roles\": \"roles\",\n  \"/ontology/policies\": \"policies\",\n  \"/ontology/organization\": \"organizationUnits\",\n};\n\n/** Curated platform icon keys matching each ontology manager menu entry. */\nconst ENTRY_ICONS = {\n  \"/ontology/playground\": \"network\",\n  \"/ontology/objects\": \"boxes\",\n  \"/ontology/attributes\": \"tags\",\n  \"/ontology/relations\": \"link\",\n  \"/ontology/interfaces\": \"plug\",\n  \"/ontology/visual-modeling\": \"visual-modeling\",\n  \"/ontology/knowledge\": \"book-open\",\n  \"/ontology/assets/metrics\": \"chart-column\",\n  \"/ontology/assets/functions\": \"function\",\n  \"/ontology/assets/actions\": \"mouse-pointer-click\",\n  \"/ontology/assets/workflows\": \"git-branch\",\n  \"/ontology/assets/triggers\": \"alarm-clock\",\n  \"/ontology/skills\": \"puzzle\",\n  \"/ontology/members\": \"users\",\n  \"/ontology/roles\": \"user-cog\",\n  \"/ontology/policies\": \"shield-check\",\n  \"/ontology/organization\": \"building-2\",\n  \"/ontology/assets/capability-map\": \"share-2\",\n  \"/ontology/components\": \"component\",\n  \"/ontology/projections\": \"layers\",\n  \"/ontology/panels\": \"panels-top-left\",\n  \"/ontology/applications\": \"app-window\",\n  \"/ontology/agents\": \"bot\",\n};\n\nfunction countMemberFor(path) {\n  return Object.hasOwn(COUNT_MEMBERS, path) ? COUNT_MEMBERS[path] : undefined;\n}\n\nawait mountPanel({\n  setup() {\n    const context = usePanelContext();\n    const totals = Object.entries(COUNT_MEMBERS).map(([path, member]) => [\n      path,\n      usePanelOutput(member, \"total\"),\n    ]);\n\n    const trailingText = computed(() => {\n      const next = {};\n      for (const [path, total] of totals) {\n        if (typeof total.value === \"number\" && Number.isFinite(total.value)) {\n          next[path] = `(${total.value})`;\n        }\n      }\n      return next;\n    });\n\n    return {\n      t: context.t,\n      icons: ENTRY_ICONS,\n      countMemberFor,\n      trailingText,\n    };\n  },\n});\n",
           "messages": {
             "en": {
               "panel.name": "Ontology manager",
@@ -16682,6 +16687,11 @@
             "relationships": {
               "target": {
                 "projectionId": "builtin-product-om-frame-relations"
+              }
+            },
+            "interfaces": {
+              "target": {
+                "projectionId": "builtin-product-om-frame-interfaces"
               }
             },
             "knowledge": {
@@ -18690,6 +18700,863 @@
         },
         "name": "本体图谱",
         "description": "探索本体中对象类型、属性与关系的结构",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PANEL",
+      "id": "builtin-product-ontology-interfaces",
+      "name": "接口",
+      "template": false,
+      "references": [
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-if-attribute-create",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-if-attribute-delete",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-if-attribute-row-form",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-if-attributes",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-if-catalog",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-if-create-form",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-if-delete-interface",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-if-detail",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-if-form",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-if-implementation-create",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-if-implementation-delete",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-if-implementation-row-form",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-if-implementations",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-if-relationship-create",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-if-relationship-delete",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-if-relationship-row-form",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-if-relationships",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-if-summary",
+          "usage": "member.projection"
+        }
+      ],
+      "definition": {
+        "content": {
+          "html": "<style>\n  .if-root { container: interfaces-page / inline-size; }\n  .if-root:not(.sdk-table-page) { display: flex; flex-direction: column; min-width: 0; min-height: 100%; }\n  .if-catalog { min-width: 0; padding: var(--spacing-lg) var(--page-gutter) var(--page-content-gap); }\n  .if-toolbar { display: flex; flex-wrap: wrap; min-height: 40px; align-items: center; gap: var(--spacing-sm); }\n  .if-toolbar .if-search { width: 260px; max-width: 100%; }\n  .if-search-icon { color: var(--sdk-text-color-placeholder); }\n  .if-count { color: var(--sdk-text-color-secondary); font-size: var(--text-sm); }\n  .if-table-host { margin-top: var(--spacing-lg); min-width: 0; }\n  .if-table-host .sdk-object-list { gap: 0; }\n  .if-table-host .sdk-object-list-table td { height: var(--list-row-height, 44px); }\n  .if-table-host .sdk-object-list-table td:first-child .sdk-object-list-cell-main,\n  .if-detail-list-host .sdk-object-list-table td:first-child .sdk-object-list-cell-main {\n    color: var(--sdk-text-color-primary);\n    font-weight: var(--font-semibold);\n  }\n  .if-detail-view { display: flex; flex-direction: column; min-width: 0; min-height: 100%; }\n  .if-detail-body {\n    display: grid;\n    grid-template-columns: minmax(300px, 0.86fr) minmax(500px, 1.6fr);\n    gap: var(--page-content-gap);\n    padding: var(--page-content-gap) var(--page-gutter);\n    align-items: start;\n  }\n  .if-detail-main { display: flex; flex-direction: column; gap: var(--page-content-gap); min-width: 0; }\n  .if-card {\n    display: flex;\n    flex-direction: column;\n    min-width: 0;\n    padding: var(--page-section-padding, var(--spacing-lg));\n    border: 1px solid var(--sdk-border-color, var(--ui-border));\n    border-radius: var(--radius-md);\n    background: var(--sdk-bg-color);\n  }\n  .if-card-title {\n    display: flex;\n    flex-wrap: wrap;\n    align-items: center;\n    justify-content: space-between;\n    gap: var(--spacing-sm) var(--spacing-md);\n  }\n  .if-card-title-group { display: inline-flex; align-items: center; gap: var(--spacing-sm); min-width: 0; }\n  .if-card-title h2 {\n    margin: 0;\n    color: var(--sdk-text-color-primary);\n    font-size: var(--text-lg);\n    font-weight: var(--font-semibold);\n  }\n  .if-pill-count {\n    padding: 2px 8px;\n    border-radius: var(--radius-full, 999px);\n    background: var(--sdk-fill-color-light, var(--ui-fill-tertiary));\n    color: var(--sdk-text-color-secondary);\n    font-size: var(--text-xs);\n  }\n  .if-basic-form { margin-top: var(--spacing-md); }\n  .if-basic-form .sdk-owner-form,\n  .if-basic-form .sdk-owner-form-inner,\n  .if-detail-list-host .sdk-owner-form,\n  .if-detail-list-host .sdk-owner-form-inner,\n  .if-create-body .sdk-owner-form,\n  .if-create-body .sdk-owner-form-inner {\n    height: auto;\n  }\n  .if-basic-form .sdk-owner-form-body,\n  .if-detail-list-host .sdk-owner-form-body,\n  .if-create-body .sdk-owner-form-body { overflow: visible; }\n  .if-summary {\n    margin-top: var(--spacing-lg);\n    padding-top: var(--spacing-md);\n    border-top: 1px solid var(--sdk-border-color-light, var(--ui-divider));\n  }\n  .if-detail-list-host { margin-top: var(--spacing-md); min-width: 0; }\n  .if-detail-list-host .sdk-object-list { height: auto; gap: 0; }\n  .if-row-editor {\n    display: block;\n    padding: var(--spacing-lg);\n    background: var(--sdk-fill-color-lighter, var(--ui-fill-quaternary));\n  }\n  .if-row-editor .sdk-owner-form-actions {\n    border-top: 0;\n    background: transparent;\n    padding-block: var(--spacing-sm) 0;\n    margin-block-start: var(--spacing-sm);\n    flex-wrap: wrap;\n  }\n  .if-unsaved { color: var(--sdk-color-warning); font-size: var(--text-sm); }\n  .if-status {\n    margin: 0;\n    padding: var(--spacing-lg);\n    color: var(--sdk-text-color-secondary);\n    font-size: var(--text-sm);\n    text-align: center;\n  }\n  .if-failure { color: var(--sdk-color-danger-text); }\n  .if-missing {\n    display: flex;\n    flex: 1 1 auto;\n    align-items: center;\n    justify-content: center;\n    padding: var(--spacing-2xl) var(--page-gutter);\n  }\n  .if-error-state { padding: var(--page-content-gap) var(--page-gutter); }\n  .if-create-body { padding-top: var(--spacing-xs); }\n  .if-create-body .sdk-owner-form-actions {\n    border-top: 0;\n    margin-block-start: var(--spacing-sm);\n    padding-block: var(--spacing-xs) 0;\n  }\n  .if-btn-icon { margin-inline-end: 6px; flex-shrink: 0; }\n  @container interfaces-page (max-width: 920px) {\n    .if-detail-body { grid-template-columns: minmax(0, 1fr); }\n  }\n  @container interfaces-page (max-width: 560px) {\n    .if-toolbar { flex-direction: column; align-items: stretch; }\n    .if-toolbar .if-search { width: 100%; }\n  }\n</style>\n\n<div id=\"app\">\n  <section ref=\"rootRef\" class=\"if-root\" :class=\"{ 'sdk-table-page': !selectedKey }\">\n    <template v-if=\"!selectedKey\">\n      <page-header :title=\"t('panel.name')\" :description=\"t('panel.description')\">\n        <template #actions>\n          <sdk-button type=\"primary\" :disabled=\"creating\" @click=\"startCreate\">\n            <svg class=\"if-btn-icon\" viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg>\n            <span>{{ t(\"if.create\") }}</span>\n          </sdk-button>\n        </template>\n      </page-header>\n      <div class=\"if-catalog sdk-table-page-body\">\n        <div class=\"if-toolbar\">\n          <sdk-input v-model=\"search\" class=\"if-search\" :placeholder=\"t('if.search')\" :aria-label=\"t('if.search')\" clearable>\n            <template #prefix>\n              <svg class=\"if-search-icon\" viewBox=\"0 0 16 16\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" aria-hidden=\"true\"><circle cx=\"7\" cy=\"7\" r=\"4.5\"/><path d=\"m10.5 10.5 3 3\"/></svg>\n            </template>\n          </sdk-input>\n          <span v-if=\"catalogCount !== null\" class=\"if-count\">{{ t(\"if.items\", { count: catalogCount }) }}</span>\n        </div>\n        <div class=\"if-table-host sdk-table-page-slot\">\n          <projection class=\"sdk-table-page-slot\" slot=\"catalog\" @choose=\"openInterface\">\n            <template #empty>\n              <sdk-empty :description=\"t('if.empty')\"></sdk-empty>\n            </template>\n          </projection>\n        </div>\n      </div>\n    </template>\n\n    <div v-else class=\"if-detail-view\">\n      <page-header :back-label=\"t('if.back')\" :draft=\"interfaceDraft\" @back=\"backToCatalog\">\n        <template #title>\n          <span v-show=\"detailStatus === 'ready'\">\n            <projection slot=\"detail\"></projection>\n          </span>\n          <h1 v-if=\"detailStatus !== 'ready'\">{{ selectedKey }}</h1>\n        </template>\n        <template #actions>\n          <projection v-if=\"showDetailBody\" slot=\"deleteInterface\" @done=\"onDeleteInterfaceDone\"></projection>\n        </template>\n      </page-header>\n\n      <p v-if=\"detailStatus === 'forbidden'\" class=\"if-status if-failure\" role=\"alert\">{{ t(\"if.forbidden\") }}</p>\n      <div v-else-if=\"detailStatus === 'empty' || detailStatus === 'missing'\" class=\"if-missing\">\n        <sdk-empty :description=\"t('if.missing')\"></sdk-empty>\n      </div>\n      <div v-else-if=\"!detailEverReady && detailStatus === 'error'\" class=\"if-error-state\">\n        <info-banner tone=\"danger\" :text=\"detailError || t('if.loadError')\"></info-banner>\n      </div>\n      <p v-else-if=\"!showDetailBody\" class=\"if-status\" role=\"status\">{{ t(\"if.loading\") }}</p>\n\n      <div v-else class=\"if-detail-body\">\n        <section class=\"if-card\">\n          <div class=\"if-card-title\">\n            <h2>{{ t(\"if.basicInfo\") }}</h2>\n          </div>\n          <div class=\"if-basic-form\">\n            <projection slot=\"interfaceForm\" @saved=\"interfaceSaved\" @discarded=\"interfaceDiscarded\"></projection>\n          </div>\n          <div class=\"if-summary\">\n            <projection slot=\"summary\"></projection>\n          </div>\n        </section>\n\n        <div class=\"if-detail-main\">\n          <section class=\"if-card\">\n            <div class=\"if-card-title\">\n              <div class=\"if-card-title-group\">\n                <h2>{{ t(\"if.attributes\") }}</h2>\n                <span v-if=\"attributeCount !== null\" class=\"if-pill-count\">{{ t(\"if.items\", { count: attributeCount }) }}</span>\n              </div>\n              <sdk-button @click=\"startChildCreate('creatingAttribute')\">\n                <svg class=\"if-btn-icon\" viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg>\n                <span>{{ t(\"if.createAttribute\") }}</span>\n              </sdk-button>\n            </div>\n            <div class=\"if-detail-list-host\">\n              <projection v-if=\"detailClassName\" slot=\"attributes\">\n                <template #row-detail=\"{ ref: rowRef }\">\n                  <row-target-sync :target=\"rowRef\" state-key=\"editingAttribute\" class=\"if-row-editor\">\n                    <projection :key=\"rowRef.primaryKey\" slot=\"attributeRowForm\">\n                      <template #actions=\"{ saving, asking, canSettle, changedCount, save, discard }\">\n                        <projection slot=\"attributeDelete\" @done=\"childDeleted('creatingAttribute', 'editingAttribute', 'expandedAttributes', $event)\"></projection>\n                        <span v-if=\"canSettle\" class=\"if-unsaved\" role=\"status\">{{ t(\"if.unsaved\", { count: changedCount }) }}</span>\n                        <sdk-button v-if=\"canSettle\" :disabled=\"saving || asking\" @click=\"discard()\">{{ t(\"if.discard\") }}</sdk-button>\n                        <sdk-button type=\"primary\" :loading=\"saving\" :disabled=\"!canSettle || asking\" @click=\"save()\">{{ t(\"if.save\") }}</sdk-button>\n                      </template>\n                    </projection>\n                  </row-target-sync>\n                </template>\n                <template #empty>\n                  <sdk-empty :description=\"t('if.noAttributes')\" :image-size=\"72\"></sdk-empty>\n                </template>\n              </projection>\n            </div>\n          </section>\n\n          <section class=\"if-card\">\n            <div class=\"if-card-title\">\n              <div class=\"if-card-title-group\">\n                <h2>{{ t(\"if.relationships\") }}</h2>\n                <span v-if=\"relationshipCount !== null\" class=\"if-pill-count\">{{ t(\"if.items\", { count: relationshipCount }) }}</span>\n              </div>\n              <sdk-button @click=\"startChildCreate('creatingRelationship')\">\n                <svg class=\"if-btn-icon\" viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg>\n                <span>{{ t(\"if.createRelationship\") }}</span>\n              </sdk-button>\n            </div>\n            <div class=\"if-detail-list-host\">\n              <projection v-if=\"detailClassName\" slot=\"relationships\">\n                <template #row-detail=\"{ ref: rowRef }\">\n                  <row-target-sync :target=\"rowRef\" state-key=\"editingRelationship\" class=\"if-row-editor\">\n                    <projection :key=\"rowRef.primaryKey\" slot=\"relationshipRowForm\">\n                      <template #actions=\"{ saving, asking, canSettle, changedCount, save, discard }\">\n                        <projection slot=\"relationshipDelete\" @done=\"childDeleted('creatingRelationship', 'editingRelationship', 'expandedRelationships', $event)\"></projection>\n                        <span v-if=\"canSettle\" class=\"if-unsaved\" role=\"status\">{{ t(\"if.unsaved\", { count: changedCount }) }}</span>\n                        <sdk-button v-if=\"canSettle\" :disabled=\"saving || asking\" @click=\"discard()\">{{ t(\"if.discard\") }}</sdk-button>\n                        <sdk-button type=\"primary\" :loading=\"saving\" :disabled=\"!canSettle || asking\" @click=\"save()\">{{ t(\"if.save\") }}</sdk-button>\n                      </template>\n                    </projection>\n                  </row-target-sync>\n                </template>\n                <template #empty>\n                  <sdk-empty :description=\"t('if.noRelationships')\" :image-size=\"72\"></sdk-empty>\n                </template>\n              </projection>\n            </div>\n          </section>\n\n          <section class=\"if-card\">\n            <div class=\"if-card-title\">\n              <div class=\"if-card-title-group\">\n                <h2>{{ t(\"if.implementations\") }}</h2>\n                <span v-if=\"implementationCount !== null\" class=\"if-pill-count\">{{ t(\"if.items\", { count: implementationCount }) }}</span>\n              </div>\n              <sdk-button @click=\"startChildCreate('creatingImplementation')\">\n                <svg class=\"if-btn-icon\" viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg>\n                <span>{{ t(\"if.createImplementation\") }}</span>\n              </sdk-button>\n            </div>\n            <div class=\"if-detail-list-host\">\n              <projection v-if=\"detailClassName\" slot=\"implementations\">\n                <template #row-detail=\"{ ref: rowRef }\">\n                  <row-target-sync :target=\"rowRef\" state-key=\"editingImplementation\" class=\"if-row-editor\">\n                    <projection :key=\"rowRef.primaryKey\" slot=\"implementationRowForm\">\n                      <template #actions=\"{ saving, asking, canSettle, changedCount, save, discard }\">\n                        <projection slot=\"implementationDelete\" @done=\"childDeleted('creatingImplementation', 'editingImplementation', 'expandedImplementations', $event)\"></projection>\n                        <span v-if=\"canSettle\" class=\"if-unsaved\" role=\"status\">{{ t(\"if.unsaved\", { count: changedCount }) }}</span>\n                        <sdk-button v-if=\"canSettle\" :disabled=\"saving || asking\" @click=\"discard()\">{{ t(\"if.discard\") }}</sdk-button>\n                        <sdk-button type=\"primary\" :loading=\"saving\" :disabled=\"!canSettle || asking\" @click=\"save()\">{{ t(\"if.save\") }}</sdk-button>\n                      </template>\n                    </projection>\n                  </row-target-sync>\n                </template>\n                <template #empty>\n                  <sdk-empty :description=\"t('if.noImplementations')\" :image-size=\"72\"></sdk-empty>\n                </template>\n              </projection>\n            </div>\n          </section>\n        </div>\n      </div>\n    </div>\n\n    <sdk-dialog v-model=\"createInterfaceDialog\" :title=\"t('if.createDialog')\" :width=\"dialogWidth\" append-to-body destroy-on-close>\n      <div class=\"if-create-body\">\n        <projection v-if=\"createInterfaceDialog\" slot=\"interfaceCreateForm\" @saved=\"interfaceSaved\" @discarded=\"interfaceDiscarded\" @cancel=\"cancelCreate\"></projection>\n      </div>\n    </sdk-dialog>\n\n    <sdk-dialog v-model=\"createAttributeDialog\" :title=\"t('if.createAttributeDialog')\" :width=\"dialogWidth\" append-to-body destroy-on-close>\n      <div class=\"if-create-body\">\n        <projection v-if=\"createAttributeDialog\" slot=\"attributeCreateForm\" @saved=\"childSaved('creatingAttribute', 'expandedAttributes')\" @discarded=\"childDiscarded('creatingAttribute')\" @cancel=\"childDiscarded('creatingAttribute')\"></projection>\n      </div>\n    </sdk-dialog>\n\n    <sdk-dialog v-model=\"createRelationshipDialog\" :title=\"t('if.createRelationshipDialog')\" :width=\"dialogWidth\" append-to-body destroy-on-close>\n      <div class=\"if-create-body\">\n        <projection v-if=\"createRelationshipDialog\" slot=\"relationshipCreateForm\" @saved=\"childSaved('creatingRelationship', 'expandedRelationships')\" @discarded=\"childDiscarded('creatingRelationship')\" @cancel=\"childDiscarded('creatingRelationship')\"></projection>\n      </div>\n    </sdk-dialog>\n\n    <sdk-dialog v-model=\"createImplementationDialog\" :title=\"t('if.createImplementationDialog')\" :width=\"dialogWidth\" append-to-body destroy-on-close>\n      <div class=\"if-create-body\">\n        <projection v-if=\"createImplementationDialog\" slot=\"implementationCreateForm\" @saved=\"childSaved('creatingImplementation', 'expandedImplementations')\" @discarded=\"childDiscarded('creatingImplementation')\" @cancel=\"childDiscarded('creatingImplementation')\"></projection>\n      </div>\n    </sdk-dialog>\n  </section>\n</div>\n",
+          "module": "import { computed, defineComponent, h, onBeforeUnmount, ref, watch } from \"vue\";\nimport {\n  mountPanel,\n  usePanelBack,\n  usePanelContext,\n  usePanelFormDraft,\n  usePanelNarrow,\n  usePanelOutput,\n} from \"@ontomato/sdk/panel\";\n\nconst INTERFACE_TYPE = \"platform:Interface\";\n\n/** Sets the currently expanded child row as the panel's edit target. */\nconst RowTargetSync = defineComponent({\n  name: \"RowTargetSync\",\n  props: {\n    target: { type: Object, required: true },\n    stateKey: { type: String, required: true },\n  },\n  setup(props, { slots }) {\n    const { instance } = usePanelContext();\n    const sync = (value) => {\n      if (!value?.primaryKey) return;\n      const current = instance.state.values.value[props.stateKey];\n      if (current?.primaryKey === value.primaryKey) return;\n      instance.state.set(props.stateKey, value);\n    };\n    sync(props.target);\n    watch(() => props.target, sync);\n    onBeforeUnmount(() => {\n      const current = instance.state.values.value[props.stateKey];\n      if (current?.primaryKey === props.target?.primaryKey) {\n        instance.state.set(props.stateKey, null);\n      }\n    });\n    return () => h(\"div\", slots.default?.());\n  },\n});\n\nawait mountPanel({\n  components: { RowTargetSync },\n  setup() {\n    const { instance, t, notify } = usePanelContext();\n    const rootRef = ref(null);\n    const narrow = usePanelNarrow(rootRef);\n    const dialogWidth = computed(() => (narrow.value ? \"94%\" : \"620px\"));\n\n    const state = computed(() => instance.state.values.value);\n    const selected = computed(() => state.value.selected ?? null);\n    const selectedKey = computed(() => selected.value?.primaryKey ?? \"\");\n    const creating = computed(() => state.value.creating === true);\n\n    const search = computed({\n      get: () => state.value.search ?? \"\",\n      set: (value) => instance.state.set(\"search\", value || null),\n    });\n\n    const catalogCount = usePanelOutput(\"catalog\", \"filteredCount\");\n    const detailStatus = usePanelOutput(\"detail\", \"status\");\n    const detailError = usePanelOutput(\"detail\", \"errorMessage\");\n    const detailClassName = usePanelOutput(\"detail\", \"className\");\n    const attributeCount = usePanelOutput(\"attributes\", \"loadedCount\");\n    const relationshipCount = usePanelOutput(\"relationships\", \"loadedCount\");\n    const implementationCount = usePanelOutput(\"implementations\", \"loadedCount\");\n\n    const detailEverReady = ref(false);\n    watch(selectedKey, () => {\n      detailEverReady.value = false;\n    });\n    watch([detailStatus, detailClassName], ([status, className]) => {\n      if (selectedKey.value && status === \"ready\" && (!className || className === selectedKey.value)) {\n        detailEverReady.value = true;\n      }\n    }, { immediate: true });\n\n    const showDetailBody = computed(\n      () => Boolean(selectedKey.value)\n        && detailEverReady.value\n        && detailStatus.value !== \"forbidden\"\n        && detailStatus.value !== \"empty\"\n        && detailStatus.value !== \"missing\",\n    );\n\n    const interfaceDraft = usePanelFormDraft(\"interfaceForm\", { when: showDetailBody });\n\n    function resetChildState() {\n      return {\n        creatingAttribute: false,\n        editingAttribute: null,\n        expandedAttributes: [],\n        creatingRelationship: false,\n        editingRelationship: null,\n        expandedRelationships: [],\n        creatingImplementation: false,\n        editingImplementation: null,\n        expandedImplementations: [],\n      };\n    }\n\n    function openInterface(reference) {\n      const primaryKey = typeof reference === \"string\" ? reference : reference?.primaryKey;\n      if (!primaryKey) return;\n      instance.state.setState({\n        selected: { className: INTERFACE_TYPE, primaryKey },\n        creating: false,\n        ...resetChildState(),\n      });\n    }\n\n    function backToCatalog() {\n      instance.state.setState({\n        selected: null,\n        creating: false,\n        ...resetChildState(),\n      });\n    }\n\n    function startCreate() {\n      instance.state.setState({\n        selected: null,\n        creating: true,\n        ...resetChildState(),\n      });\n    }\n\n    function cancelCreate() {\n      instance.state.set(\"creating\", false);\n    }\n\n    const detailBack = usePanelBack(\n      () => Boolean(selectedKey.value),\n      backToCatalog,\n      { pushHistory: true, forms: \"interfaceForm\" },\n    );\n\n    watch(selectedKey, (next, previous) => {\n      if (!next || (previous && next !== previous)) {\n        const patch = resetChildState();\n        const current = instance.state.values.value;\n        const changed = Object.entries(patch).some(([key, value]) => {\n          const existing = current[key];\n          return Array.isArray(value) ? (existing?.length ?? 0) !== 0 : existing !== value;\n        });\n        if (changed) instance.state.setState(patch);\n      }\n    }, { immediate: true });\n\n    watch(creating, (value) => {\n      if (!value) return;\n      if (selected.value || !selectedKey.value && Object.values(state.value).some((item) => item === true)) {\n        instance.state.setState({ selected: null, ...resetChildState() });\n      }\n    }, { immediate: true });\n\n    const createInterfaceDialog = computed({\n      get: () => creating.value && !selectedKey.value,\n      set: (value) => {\n        if (!value && creating.value) cancelCreate();\n      },\n    });\n\n    function childCreateDialog(key, selectedValue) {\n      return computed({\n        get: () => Boolean(selectedValue.value && state.value[key] === true),\n        set: (value) => {\n          if (!value && state.value[key] === true) instance.state.set(key, false);\n        },\n      });\n    }\n\n    const createAttributeDialog = childCreateDialog(\"creatingAttribute\", selectedKey);\n    const createRelationshipDialog = childCreateDialog(\"creatingRelationship\", selectedKey);\n    const createImplementationDialog = childCreateDialog(\"creatingImplementation\", selectedKey);\n\n    function startChildCreate(flag) {\n      if (!selectedKey.value) return;\n      instance.state.set(flag, true);\n    }\n\n    function interfaceSaved(saved) {\n      if (!creating.value) {\n        instance.refreshObjects();\n        return;\n      }\n      const key = saved?.primaryKey;\n      if (key) openInterface(key);\n      else instance.state.set(\"creating\", false);\n      instance.refreshObjects();\n    }\n\n    function interfaceDiscarded() {\n      if (creating.value) cancelCreate();\n    }\n\n    function childSaved(flag, expandedKey) {\n      instance.state.setState({ [flag]: false, [expandedKey]: [] });\n      instance.refreshObjects();\n      notify({ kind: \"success\", text: t(\"if.saved\") });\n    }\n\n    function childDiscarded(flag) {\n      if (state.value[flag] === true) instance.state.set(flag, false);\n    }\n\n    function childDeleted(flag, editingKey, expandedKey, outcome) {\n      if (outcome?.kind !== \"success\") return;\n      instance.state.setState({ [editingKey]: null, [expandedKey]: [] });\n      instance.refreshObjects();\n    }\n\n    function onDeleteInterfaceDone(outcome) {\n      if (outcome?.kind !== \"success\") return;\n      backToCatalog();\n      instance.refreshObjects();\n    }\n\n    function refresh() {\n      void instance.refreshObjects();\n    }\n\n    return {\n      rootRef,\n      dialogWidth,\n      t,\n      search,\n      creating,\n      selected,\n      selectedKey,\n      catalogCount,\n      detailStatus,\n      detailError,\n      detailEverReady,\n      detailClassName,\n      showDetailBody,\n      attributeCount,\n      relationshipCount,\n      implementationCount,\n      interfaceDraft,\n      createInterfaceDialog,\n      createAttributeDialog,\n      createRelationshipDialog,\n      createImplementationDialog,\n      openInterface,\n      backToCatalog: () => void detailBack.back(),\n      startCreate,\n      cancelCreate,\n      startChildCreate,\n      interfaceSaved,\n      interfaceDiscarded,\n      childSaved,\n      childDiscarded,\n      childDeleted,\n      onDeleteInterfaceDone,\n      refresh,\n    };\n  },\n});\n",
+          "messages": {
+            "ar": {
+              "panel.name": "Interfaces",
+              "panel.description": "Define reusable Interface contracts, attributes, relationships and class mappings",
+              "if.create": "New Interface",
+              "if.search": "Filter Interfaces",
+              "if.items": "{count} items",
+              "if.empty": "No Interfaces found",
+              "if.back": "Back to Interfaces",
+              "if.delete": "Delete",
+              "if.remove": "Remove",
+              "if.save": "Save",
+              "if.discard": "Discard",
+              "if.unsaved": "Unsaved changes ({count})",
+              "if.saved": "Interface saved",
+              "if.basicInfo": "Interface definition",
+              "if.firstAttribute": "First attribute",
+              "if.loading": "Loading Interface...",
+              "if.emptyDetail": "Select an Interface to maintain its shape and implementations",
+              "if.missing": "Interface not found or deleted",
+              "if.forbidden": "You do not have permission to view this Interface.",
+              "if.loadError": "Failed to load Interface data.",
+              "if.colInterface": "Interface",
+              "if.colDescription": "Description",
+              "if.colAttributes": "Attributes",
+              "if.colRelationships": "Relationships",
+              "if.colImplementations": "Implementations",
+              "if.colAttribute": "Attribute",
+              "if.colDataType": "Type",
+              "if.colRequired": "Required",
+              "if.colRelationship": "Relationship",
+              "if.colTarget": "Target",
+              "if.colCardinality": "Cardinality",
+              "if.colClass": "Class",
+              "if.colAttributeMappings": "Attribute mappings",
+              "if.colRelationshipMappings": "Relationship mappings",
+              "if.dash": "-",
+              "if.yes": "Yes",
+              "if.attributeCount": "Attributes",
+              "if.relationshipCount": "Relationships",
+              "if.implementationCount": "Implementations",
+              "if.attributes": "Attributes",
+              "if.relationships": "Relationships",
+              "if.implementations": "Implementations",
+              "if.createAttribute": "Add attribute",
+              "if.createRelationship": "Add relationship",
+              "if.createImplementation": "Add implementation",
+              "if.noAttributes": "This Interface has no attributes",
+              "if.noRelationships": "This Interface has no relationship contracts",
+              "if.noImplementations": "No class implements this Interface",
+              "if.createDialog": "New Interface",
+              "if.createAttributeDialog": "New Interface attribute",
+              "if.createRelationshipDialog": "New Interface relationship",
+              "if.createImplementationDialog": "Add Interface implementation"
+            },
+            "de": {
+              "panel.name": "Interfaces",
+              "panel.description": "Define reusable Interface contracts, attributes, relationships and class mappings",
+              "if.create": "New Interface",
+              "if.search": "Filter Interfaces",
+              "if.items": "{count} items",
+              "if.empty": "No Interfaces found",
+              "if.back": "Back to Interfaces",
+              "if.delete": "Delete",
+              "if.remove": "Remove",
+              "if.save": "Save",
+              "if.discard": "Discard",
+              "if.unsaved": "Unsaved changes ({count})",
+              "if.saved": "Interface saved",
+              "if.basicInfo": "Interface definition",
+              "if.firstAttribute": "First attribute",
+              "if.loading": "Loading Interface...",
+              "if.emptyDetail": "Select an Interface to maintain its shape and implementations",
+              "if.missing": "Interface not found or deleted",
+              "if.forbidden": "You do not have permission to view this Interface.",
+              "if.loadError": "Failed to load Interface data.",
+              "if.colInterface": "Interface",
+              "if.colDescription": "Description",
+              "if.colAttributes": "Attributes",
+              "if.colRelationships": "Relationships",
+              "if.colImplementations": "Implementations",
+              "if.colAttribute": "Attribute",
+              "if.colDataType": "Type",
+              "if.colRequired": "Required",
+              "if.colRelationship": "Relationship",
+              "if.colTarget": "Target",
+              "if.colCardinality": "Cardinality",
+              "if.colClass": "Class",
+              "if.colAttributeMappings": "Attribute mappings",
+              "if.colRelationshipMappings": "Relationship mappings",
+              "if.dash": "-",
+              "if.yes": "Yes",
+              "if.attributeCount": "Attributes",
+              "if.relationshipCount": "Relationships",
+              "if.implementationCount": "Implementations",
+              "if.attributes": "Attributes",
+              "if.relationships": "Relationships",
+              "if.implementations": "Implementations",
+              "if.createAttribute": "Add attribute",
+              "if.createRelationship": "Add relationship",
+              "if.createImplementation": "Add implementation",
+              "if.noAttributes": "This Interface has no attributes",
+              "if.noRelationships": "This Interface has no relationship contracts",
+              "if.noImplementations": "No class implements this Interface",
+              "if.createDialog": "New Interface",
+              "if.createAttributeDialog": "New Interface attribute",
+              "if.createRelationshipDialog": "New Interface relationship",
+              "if.createImplementationDialog": "Add Interface implementation"
+            },
+            "en": {
+              "panel.name": "Interfaces",
+              "panel.description": "Define reusable Interface contracts, attributes, relationships and class mappings",
+              "if.create": "New Interface",
+              "if.search": "Filter Interfaces",
+              "if.items": "{count} items",
+              "if.empty": "No Interfaces found",
+              "if.back": "Back to Interfaces",
+              "if.delete": "Delete",
+              "if.remove": "Remove",
+              "if.save": "Save",
+              "if.discard": "Discard",
+              "if.unsaved": "Unsaved changes ({count})",
+              "if.saved": "Interface saved",
+              "if.basicInfo": "Interface definition",
+              "if.firstAttribute": "First attribute",
+              "if.loading": "Loading Interface...",
+              "if.emptyDetail": "Select an Interface to maintain its shape and implementations",
+              "if.missing": "Interface not found or deleted",
+              "if.forbidden": "You do not have permission to view this Interface.",
+              "if.loadError": "Failed to load Interface data.",
+              "if.colInterface": "Interface",
+              "if.colDescription": "Description",
+              "if.colAttributes": "Attributes",
+              "if.colRelationships": "Relationships",
+              "if.colImplementations": "Implementations",
+              "if.colAttribute": "Attribute",
+              "if.colDataType": "Type",
+              "if.colRequired": "Required",
+              "if.colRelationship": "Relationship",
+              "if.colTarget": "Target",
+              "if.colCardinality": "Cardinality",
+              "if.colClass": "Class",
+              "if.colAttributeMappings": "Attribute mappings",
+              "if.colRelationshipMappings": "Relationship mappings",
+              "if.dash": "-",
+              "if.yes": "Yes",
+              "if.attributeCount": "Attributes",
+              "if.relationshipCount": "Relationships",
+              "if.implementationCount": "Implementations",
+              "if.attributes": "Attributes",
+              "if.relationships": "Relationships",
+              "if.implementations": "Implementations",
+              "if.createAttribute": "Add attribute",
+              "if.createRelationship": "Add relationship",
+              "if.createImplementation": "Add implementation",
+              "if.noAttributes": "This Interface has no attributes",
+              "if.noRelationships": "This Interface has no relationship contracts",
+              "if.noImplementations": "No class implements this Interface",
+              "if.createDialog": "New Interface",
+              "if.createAttributeDialog": "New Interface attribute",
+              "if.createRelationshipDialog": "New Interface relationship",
+              "if.createImplementationDialog": "Add Interface implementation"
+            },
+            "fr": {
+              "panel.name": "Interfaces",
+              "panel.description": "Define reusable Interface contracts, attributes, relationships and class mappings",
+              "if.create": "New Interface",
+              "if.search": "Filter Interfaces",
+              "if.items": "{count} items",
+              "if.empty": "No Interfaces found",
+              "if.back": "Back to Interfaces",
+              "if.delete": "Delete",
+              "if.remove": "Remove",
+              "if.save": "Save",
+              "if.discard": "Discard",
+              "if.unsaved": "Unsaved changes ({count})",
+              "if.saved": "Interface saved",
+              "if.basicInfo": "Interface definition",
+              "if.firstAttribute": "First attribute",
+              "if.loading": "Loading Interface...",
+              "if.emptyDetail": "Select an Interface to maintain its shape and implementations",
+              "if.missing": "Interface not found or deleted",
+              "if.forbidden": "You do not have permission to view this Interface.",
+              "if.loadError": "Failed to load Interface data.",
+              "if.colInterface": "Interface",
+              "if.colDescription": "Description",
+              "if.colAttributes": "Attributes",
+              "if.colRelationships": "Relationships",
+              "if.colImplementations": "Implementations",
+              "if.colAttribute": "Attribute",
+              "if.colDataType": "Type",
+              "if.colRequired": "Required",
+              "if.colRelationship": "Relationship",
+              "if.colTarget": "Target",
+              "if.colCardinality": "Cardinality",
+              "if.colClass": "Class",
+              "if.colAttributeMappings": "Attribute mappings",
+              "if.colRelationshipMappings": "Relationship mappings",
+              "if.dash": "-",
+              "if.yes": "Yes",
+              "if.attributeCount": "Attributes",
+              "if.relationshipCount": "Relationships",
+              "if.implementationCount": "Implementations",
+              "if.attributes": "Attributes",
+              "if.relationships": "Relationships",
+              "if.implementations": "Implementations",
+              "if.createAttribute": "Add attribute",
+              "if.createRelationship": "Add relationship",
+              "if.createImplementation": "Add implementation",
+              "if.noAttributes": "This Interface has no attributes",
+              "if.noRelationships": "This Interface has no relationship contracts",
+              "if.noImplementations": "No class implements this Interface",
+              "if.createDialog": "New Interface",
+              "if.createAttributeDialog": "New Interface attribute",
+              "if.createRelationshipDialog": "New Interface relationship",
+              "if.createImplementationDialog": "Add Interface implementation"
+            },
+            "it": {
+              "panel.name": "Interfaces",
+              "panel.description": "Define reusable Interface contracts, attributes, relationships and class mappings",
+              "if.create": "New Interface",
+              "if.search": "Filter Interfaces",
+              "if.items": "{count} items",
+              "if.empty": "No Interfaces found",
+              "if.back": "Back to Interfaces",
+              "if.delete": "Delete",
+              "if.remove": "Remove",
+              "if.save": "Save",
+              "if.discard": "Discard",
+              "if.unsaved": "Unsaved changes ({count})",
+              "if.saved": "Interface saved",
+              "if.basicInfo": "Interface definition",
+              "if.firstAttribute": "First attribute",
+              "if.loading": "Loading Interface...",
+              "if.emptyDetail": "Select an Interface to maintain its shape and implementations",
+              "if.missing": "Interface not found or deleted",
+              "if.forbidden": "You do not have permission to view this Interface.",
+              "if.loadError": "Failed to load Interface data.",
+              "if.colInterface": "Interface",
+              "if.colDescription": "Description",
+              "if.colAttributes": "Attributes",
+              "if.colRelationships": "Relationships",
+              "if.colImplementations": "Implementations",
+              "if.colAttribute": "Attribute",
+              "if.colDataType": "Type",
+              "if.colRequired": "Required",
+              "if.colRelationship": "Relationship",
+              "if.colTarget": "Target",
+              "if.colCardinality": "Cardinality",
+              "if.colClass": "Class",
+              "if.colAttributeMappings": "Attribute mappings",
+              "if.colRelationshipMappings": "Relationship mappings",
+              "if.dash": "-",
+              "if.yes": "Yes",
+              "if.attributeCount": "Attributes",
+              "if.relationshipCount": "Relationships",
+              "if.implementationCount": "Implementations",
+              "if.attributes": "Attributes",
+              "if.relationships": "Relationships",
+              "if.implementations": "Implementations",
+              "if.createAttribute": "Add attribute",
+              "if.createRelationship": "Add relationship",
+              "if.createImplementation": "Add implementation",
+              "if.noAttributes": "This Interface has no attributes",
+              "if.noRelationships": "This Interface has no relationship contracts",
+              "if.noImplementations": "No class implements this Interface",
+              "if.createDialog": "New Interface",
+              "if.createAttributeDialog": "New Interface attribute",
+              "if.createRelationshipDialog": "New Interface relationship",
+              "if.createImplementationDialog": "Add Interface implementation"
+            },
+            "ja": {
+              "panel.name": "Interfaces",
+              "panel.description": "Define reusable Interface contracts, attributes, relationships and class mappings",
+              "if.create": "New Interface",
+              "if.search": "Filter Interfaces",
+              "if.items": "{count} items",
+              "if.empty": "No Interfaces found",
+              "if.back": "Back to Interfaces",
+              "if.delete": "Delete",
+              "if.remove": "Remove",
+              "if.save": "Save",
+              "if.discard": "Discard",
+              "if.unsaved": "Unsaved changes ({count})",
+              "if.saved": "Interface saved",
+              "if.basicInfo": "Interface definition",
+              "if.firstAttribute": "First attribute",
+              "if.loading": "Loading Interface...",
+              "if.emptyDetail": "Select an Interface to maintain its shape and implementations",
+              "if.missing": "Interface not found or deleted",
+              "if.forbidden": "You do not have permission to view this Interface.",
+              "if.loadError": "Failed to load Interface data.",
+              "if.colInterface": "Interface",
+              "if.colDescription": "Description",
+              "if.colAttributes": "Attributes",
+              "if.colRelationships": "Relationships",
+              "if.colImplementations": "Implementations",
+              "if.colAttribute": "Attribute",
+              "if.colDataType": "Type",
+              "if.colRequired": "Required",
+              "if.colRelationship": "Relationship",
+              "if.colTarget": "Target",
+              "if.colCardinality": "Cardinality",
+              "if.colClass": "Class",
+              "if.colAttributeMappings": "Attribute mappings",
+              "if.colRelationshipMappings": "Relationship mappings",
+              "if.dash": "-",
+              "if.yes": "Yes",
+              "if.attributeCount": "Attributes",
+              "if.relationshipCount": "Relationships",
+              "if.implementationCount": "Implementations",
+              "if.attributes": "Attributes",
+              "if.relationships": "Relationships",
+              "if.implementations": "Implementations",
+              "if.createAttribute": "Add attribute",
+              "if.createRelationship": "Add relationship",
+              "if.createImplementation": "Add implementation",
+              "if.noAttributes": "This Interface has no attributes",
+              "if.noRelationships": "This Interface has no relationship contracts",
+              "if.noImplementations": "No class implements this Interface",
+              "if.createDialog": "New Interface",
+              "if.createAttributeDialog": "New Interface attribute",
+              "if.createRelationshipDialog": "New Interface relationship",
+              "if.createImplementationDialog": "Add Interface implementation"
+            },
+            "zh-CN": {
+              "panel.name": "接口",
+              "panel.description": "维护接口契约、属性、关系及类实现映射",
+              "if.create": "新建接口",
+              "if.search": "筛选接口",
+              "if.items": "{count} 项",
+              "if.empty": "未找到接口",
+              "if.back": "返回接口",
+              "if.delete": "删除",
+              "if.remove": "移除",
+              "if.save": "保存",
+              "if.discard": "放弃",
+              "if.unsaved": "未保存修改（{count}）",
+              "if.saved": "接口已保存",
+              "if.basicInfo": "接口定义",
+              "if.firstAttribute": "首个属性",
+              "if.loading": "正在读取接口…",
+              "if.emptyDetail": "选择一个接口以维护其结构和实现类",
+              "if.missing": "接口不存在或已删除",
+              "if.forbidden": "当前账号无权读取该接口。",
+              "if.loadError": "读取接口数据失败。",
+              "if.colInterface": "接口",
+              "if.colDescription": "说明",
+              "if.colAttributes": "属性",
+              "if.colRelationships": "关系",
+              "if.colImplementations": "实现类",
+              "if.colAttribute": "属性",
+              "if.colDataType": "类型",
+              "if.colRequired": "必需",
+              "if.colRelationship": "关系",
+              "if.colTarget": "目标",
+              "if.colCardinality": "基数",
+              "if.colClass": "实现类",
+              "if.colAttributeMappings": "属性映射",
+              "if.colRelationshipMappings": "关系映射",
+              "if.dash": "-",
+              "if.yes": "是",
+              "if.attributeCount": "属性",
+              "if.relationshipCount": "关系",
+              "if.implementationCount": "实现类",
+              "if.attributes": "属性",
+              "if.relationships": "关系契约",
+              "if.implementations": "实现类与映射",
+              "if.createAttribute": "添加属性",
+              "if.createRelationship": "添加关系",
+              "if.createImplementation": "添加实现类",
+              "if.noAttributes": "当前接口暂无属性",
+              "if.noRelationships": "当前接口暂无关系契约",
+              "if.noImplementations": "当前接口暂无实现类",
+              "if.createDialog": "新建接口",
+              "if.createAttributeDialog": "新建接口属性",
+              "if.createRelationshipDialog": "新建接口关系",
+              "if.createImplementationDialog": "添加接口实现类"
+            },
+            "zh-TW": {
+              "panel.name": "Interfaces",
+              "panel.description": "Define reusable Interface contracts, attributes, relationships and class mappings",
+              "if.create": "New Interface",
+              "if.search": "Filter Interfaces",
+              "if.items": "{count} items",
+              "if.empty": "No Interfaces found",
+              "if.back": "Back to Interfaces",
+              "if.delete": "Delete",
+              "if.remove": "Remove",
+              "if.save": "Save",
+              "if.discard": "Discard",
+              "if.unsaved": "Unsaved changes ({count})",
+              "if.saved": "Interface saved",
+              "if.basicInfo": "Interface definition",
+              "if.firstAttribute": "First attribute",
+              "if.loading": "Loading Interface...",
+              "if.emptyDetail": "Select an Interface to maintain its shape and implementations",
+              "if.missing": "Interface not found or deleted",
+              "if.forbidden": "You do not have permission to view this Interface.",
+              "if.loadError": "Failed to load Interface data.",
+              "if.colInterface": "Interface",
+              "if.colDescription": "Description",
+              "if.colAttributes": "Attributes",
+              "if.colRelationships": "Relationships",
+              "if.colImplementations": "Implementations",
+              "if.colAttribute": "Attribute",
+              "if.colDataType": "Type",
+              "if.colRequired": "Required",
+              "if.colRelationship": "Relationship",
+              "if.colTarget": "Target",
+              "if.colCardinality": "Cardinality",
+              "if.colClass": "Class",
+              "if.colAttributeMappings": "Attribute mappings",
+              "if.colRelationshipMappings": "Relationship mappings",
+              "if.dash": "-",
+              "if.yes": "Yes",
+              "if.attributeCount": "Attributes",
+              "if.relationshipCount": "Relationships",
+              "if.implementationCount": "Implementations",
+              "if.attributes": "Attributes",
+              "if.relationships": "Relationships",
+              "if.implementations": "Implementations",
+              "if.createAttribute": "Add attribute",
+              "if.createRelationship": "Add relationship",
+              "if.createImplementation": "Add implementation",
+              "if.noAttributes": "This Interface has no attributes",
+              "if.noRelationships": "This Interface has no relationship contracts",
+              "if.noImplementations": "No class implements this Interface",
+              "if.createDialog": "New Interface",
+              "if.createAttributeDialog": "New Interface attribute",
+              "if.createRelationshipDialog": "New Interface relationship",
+              "if.createImplementationDialog": "Add Interface implementation"
+            }
+          }
+        },
+        "manifest": {
+          "state": {
+            "selected": {
+              "type": {
+                "kind": "object",
+                "objectType": "platform:Interface"
+              },
+              "personal": false,
+              "deepLink": true,
+              "external": false
+            },
+            "search": {
+              "type": {
+                "kind": "scalar",
+                "type": "string"
+              },
+              "personal": false,
+              "deepLink": true,
+              "external": false
+            },
+            "creating": {
+              "type": {
+                "kind": "scalar",
+                "type": "boolean"
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": false
+            },
+            "creatingAttribute": {
+              "type": {
+                "kind": "scalar",
+                "type": "boolean"
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": false
+            },
+            "editingAttribute": {
+              "type": {
+                "kind": "object",
+                "objectType": "platform:Interface"
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": false
+            },
+            "expandedAttributes": {
+              "type": {
+                "kind": "list",
+                "items": {
+                  "kind": "scalar",
+                  "type": "string"
+                }
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": false
+            },
+            "creatingRelationship": {
+              "type": {
+                "kind": "scalar",
+                "type": "boolean"
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": false
+            },
+            "editingRelationship": {
+              "type": {
+                "kind": "object",
+                "objectType": "platform:Interface"
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": false
+            },
+            "expandedRelationships": {
+              "type": {
+                "kind": "list",
+                "items": {
+                  "kind": "scalar",
+                  "type": "string"
+                }
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": false
+            },
+            "creatingImplementation": {
+              "type": {
+                "kind": "scalar",
+                "type": "boolean"
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": false
+            },
+            "editingImplementation": {
+              "type": {
+                "kind": "object",
+                "objectType": "platform:Interface"
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": false
+            },
+            "expandedImplementations": {
+              "type": {
+                "kind": "list",
+                "items": {
+                  "kind": "scalar",
+                  "type": "string"
+                }
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": false
+            }
+          },
+          "members": {
+            "catalog": {
+              "target": {
+                "projectionId": "builtin-product-if-catalog"
+              },
+              "outputs": {
+                "search": {
+                  "state": "search"
+                }
+              }
+            },
+            "detail": {
+              "target": {
+                "projectionId": "builtin-product-if-detail"
+              },
+              "inputs": {
+                "target": {
+                  "state": "selected"
+                }
+              }
+            },
+            "summary": {
+              "target": {
+                "projectionId": "builtin-product-if-summary"
+              },
+              "inputs": {
+                "target": {
+                  "state": "selected"
+                }
+              }
+            },
+            "interfaceForm": {
+              "target": {
+                "projectionId": "builtin-product-if-form"
+              },
+              "inputs": {
+                "target": {
+                  "state": "selected"
+                }
+              }
+            },
+            "interfaceCreateForm": {
+              "target": {
+                "projectionId": "builtin-product-if-create-form"
+              }
+            },
+            "deleteInterface": {
+              "target": {
+                "projectionId": "builtin-product-if-delete-interface"
+              },
+              "inputs": {
+                "interface": {
+                  "state": "selected"
+                }
+              }
+            },
+            "attributes": {
+              "target": {
+                "projectionId": "builtin-product-if-attributes"
+              },
+              "inputs": {
+                "className": {
+                  "output": {
+                    "member": "detail",
+                    "name": "className"
+                  }
+                },
+                "expandedKeys": {
+                  "state": "expandedAttributes"
+                }
+              },
+              "outputs": {
+                "expandedKeys": {
+                  "state": "expandedAttributes"
+                }
+              }
+            },
+            "attributeRowForm": {
+              "target": {
+                "projectionId": "builtin-product-if-attribute-row-form"
+              },
+              "inputs": {
+                "target": {
+                  "state": "editingAttribute"
+                }
+              }
+            },
+            "attributeDelete": {
+              "target": {
+                "projectionId": "builtin-product-if-attribute-delete"
+              },
+              "inputs": {
+                "interface": {
+                  "state": "editingAttribute"
+                }
+              }
+            },
+            "attributeCreateForm": {
+              "target": {
+                "projectionId": "builtin-product-if-attribute-create"
+              }
+            },
+            "relationships": {
+              "target": {
+                "projectionId": "builtin-product-if-relationships"
+              },
+              "inputs": {
+                "className": {
+                  "output": {
+                    "member": "detail",
+                    "name": "className"
+                  }
+                },
+                "expandedKeys": {
+                  "state": "expandedRelationships"
+                }
+              },
+              "outputs": {
+                "expandedKeys": {
+                  "state": "expandedRelationships"
+                }
+              }
+            },
+            "relationshipRowForm": {
+              "target": {
+                "projectionId": "builtin-product-if-relationship-row-form"
+              },
+              "inputs": {
+                "target": {
+                  "state": "editingRelationship"
+                }
+              }
+            },
+            "relationshipDelete": {
+              "target": {
+                "projectionId": "builtin-product-if-relationship-delete"
+              },
+              "inputs": {
+                "interface": {
+                  "state": "editingRelationship"
+                }
+              }
+            },
+            "relationshipCreateForm": {
+              "target": {
+                "projectionId": "builtin-product-if-relationship-create"
+              }
+            },
+            "implementations": {
+              "target": {
+                "projectionId": "builtin-product-if-implementations"
+              },
+              "inputs": {
+                "className": {
+                  "output": {
+                    "member": "detail",
+                    "name": "className"
+                  }
+                },
+                "expandedKeys": {
+                  "state": "expandedImplementations"
+                }
+              },
+              "outputs": {
+                "expandedKeys": {
+                  "state": "expandedImplementations"
+                }
+              }
+            },
+            "implementationRowForm": {
+              "target": {
+                "projectionId": "builtin-product-if-implementation-row-form"
+              },
+              "inputs": {
+                "target": {
+                  "state": "editingImplementation"
+                }
+              }
+            },
+            "implementationDelete": {
+              "target": {
+                "projectionId": "builtin-product-if-implementation-delete"
+              },
+              "inputs": {
+                "interface": {
+                  "state": "editingImplementation"
+                }
+              }
+            },
+            "implementationCreateForm": {
+              "target": {
+                "projectionId": "builtin-product-if-implementation-create"
+              }
+            }
+          }
+        },
+        "name": "接口",
+        "description": "维护接口契约、属性、关系及类实现映射",
         "visibility": "platform"
       }
     },
@@ -57740,6 +58607,1130 @@
     },
     {
       "kind": "PROJECTION",
+      "id": "builtin-product-if-attribute-create",
+      "name": "新建接口属性",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectForm",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Interface",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectForm",
+        "inputs": {},
+        "outputs": {},
+        "data": {
+          "createForm": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:Interface"
+              }
+            },
+            "read": "attributeCreateForm",
+            "params": {}
+          }
+        },
+        "operations": {
+          "save": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "interfaceAttributes.save"
+            }
+          }
+        },
+        "config": {
+          "actions": "create-only",
+          "fixedFields": {
+            "/interfaceName": {
+              "state": "selected",
+              "path": "/primaryKey"
+            }
+          }
+        },
+        "name": "新建接口属性",
+        "description": "为当前接口新增属性。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-if-attribute-delete",
+      "name": "删除接口属性",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:OperationButton",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Interface",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:OperationButton",
+        "inputs": {
+          "interface": {
+            "kind": "object",
+            "objectType": "platform:Interface"
+          }
+        },
+        "outputs": {},
+        "data": {},
+        "operations": {
+          "delete": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "interfaceAttributes.delete"
+            },
+            "target": {
+              "input": "interface"
+            }
+          }
+        },
+        "config": {
+          "type": "danger",
+          "plain": true,
+          "icon": "trash",
+          "labelKey": "if.delete"
+        },
+        "name": "删除接口属性",
+        "description": "删除当前接口属性。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-if-attribute-row-form",
+      "name": "编辑接口属性",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectForm",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Interface",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectForm",
+        "inputs": {
+          "target": {
+            "kind": "object",
+            "objectType": "platform:Interface"
+          }
+        },
+        "outputs": {},
+        "data": {
+          "form": {
+            "source": {
+              "object": {
+                "input": "target"
+              }
+            },
+            "read": "attributeForm",
+            "params": {}
+          }
+        },
+        "operations": {
+          "save": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "interfaceAttributes.save"
+            },
+            "target": {
+              "input": "target"
+            }
+          }
+        },
+        "config": {
+          "actions": "footer"
+        },
+        "name": "编辑接口属性",
+        "description": "编辑属性显示名、必需性和说明。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-if-attributes",
+      "name": "接口属性",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectList",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Interface",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectList",
+        "inputs": {
+          "className": {
+            "kind": "json"
+          },
+          "expandedKeys": {
+            "kind": "list",
+            "items": {
+              "kind": "scalar",
+              "type": "string"
+            }
+          }
+        },
+        "outputs": {
+          "expandedKeys": {
+            "kind": "list",
+            "items": {
+              "kind": "scalar",
+              "type": "string"
+            }
+          }
+        },
+        "data": {
+          "rows": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:Interface"
+              }
+            },
+            "read": "attributes",
+            "params": {}
+          }
+        },
+        "config": {
+          "layout": "table",
+          "rowActivation": "expand",
+          "rowExpandMode": "single",
+          "showChevron": false,
+          "showFooter": false,
+          "searchable": false,
+          "emptyText": "if.noAttributes",
+          "columns": [
+            {
+              "key": "label",
+              "subtitleKey": "name",
+              "labelKey": "if.colAttribute",
+              "minWidth": 160
+            },
+            {
+              "key": "type",
+              "labelKey": "if.colDataType",
+              "width": 100
+            },
+            {
+              "key": "required",
+              "labelKey": "if.colRequired",
+              "width": 90,
+              "valueMap": {
+                "true": {
+                  "labelKey": "if.yes"
+                },
+                "false": {
+                  "labelKey": "if.dash"
+                }
+              }
+            },
+            {
+              "key": "attrDesc",
+              "labelKey": "if.colDescription",
+              "emptyKey": "if.dash",
+              "minWidth": 150,
+              "minContainerWidth": 901
+            }
+          ]
+        },
+        "name": "接口属性",
+        "description": "当前接口的属性契约。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-if-catalog",
+      "name": "接口目录",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectList",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Interface",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectList",
+        "inputs": {},
+        "outputs": {
+          "search": {
+            "kind": "scalar",
+            "type": "string"
+          }
+        },
+        "data": {
+          "rows": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:Interface"
+              }
+            },
+            "read": "list",
+            "params": {}
+          }
+        },
+        "config": {
+          "layout": "table",
+          "showChevron": true,
+          "showFooter": false,
+          "searchable": false,
+          "searchFields": [
+            "label",
+            "showName",
+            "name",
+            "desc"
+          ],
+          "emptyText": "if.empty",
+          "noMatchText": "if.empty",
+          "columns": [
+            {
+              "key": "label",
+              "subtitleKey": "name",
+              "labelKey": "if.colInterface",
+              "minWidth": 200
+            },
+            {
+              "key": "desc",
+              "labelKey": "if.colDescription",
+              "emptyKey": "if.dash",
+              "minWidth": 200,
+              "minContainerWidth": 901
+            },
+            {
+              "key": "attributeCount",
+              "labelKey": "if.colAttributes",
+              "width": 92,
+              "align": "right"
+            },
+            {
+              "key": "relationshipCount",
+              "labelKey": "if.colRelationships",
+              "width": 92,
+              "align": "right",
+              "minContainerWidth": 901
+            },
+            {
+              "key": "implementationCount",
+              "labelKey": "if.colImplementations",
+              "width": 92,
+              "align": "right"
+            }
+          ]
+        },
+        "name": "接口目录",
+        "description": "全部接口、属性数、关系数和实现类数。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-if-create-form",
+      "name": "新建接口",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectForm",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Interface",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectForm",
+        "inputs": {},
+        "outputs": {},
+        "data": {
+          "createForm": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:Interface"
+              }
+            },
+            "read": "createForm",
+            "params": {}
+          }
+        },
+        "operations": {
+          "save": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "platform:Interface.save"
+            }
+          }
+        },
+        "config": {
+          "actions": "create-only",
+          "presentation": "cards",
+          "cardColumns": 2,
+          "groups": [
+            {
+              "key": "basic",
+              "titleKey": "if.basicInfo",
+              "column": "main",
+              "fields": [
+                "/name",
+                "/showName",
+                "/desc"
+              ]
+            },
+            {
+              "key": "firstAttribute",
+              "titleKey": "if.firstAttribute",
+              "column": "main",
+              "fields": [
+                "/attributeName",
+                "/attributeShowName",
+                "/attributeType",
+                "/attributeRequired"
+              ]
+            }
+          ]
+        },
+        "name": "新建接口",
+        "description": "创建接口及首个属性。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-if-delete-interface",
+      "name": "删除接口",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:OperationButton",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Interface",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:OperationButton",
+        "inputs": {
+          "interface": {
+            "kind": "object",
+            "objectType": "platform:Interface"
+          }
+        },
+        "outputs": {},
+        "data": {},
+        "operations": {
+          "delete": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "interfaces.delete"
+            },
+            "target": {
+              "input": "interface"
+            }
+          }
+        },
+        "config": {
+          "type": "danger",
+          "plain": true,
+          "icon": "trash",
+          "labelKey": "if.delete"
+        },
+        "name": "删除接口",
+        "description": "删除选中接口及其实现映射。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-if-detail",
+      "name": "当前接口标题",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectHeader",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Interface",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectHeader",
+        "inputs": {
+          "target": {
+            "kind": "object",
+            "objectType": "platform:Interface"
+          }
+        },
+        "outputs": {},
+        "data": {
+          "record": {
+            "source": {
+              "object": {
+                "input": "target"
+              }
+            },
+            "read": "record",
+            "params": {}
+          }
+        },
+        "config": {
+          "subtitle": ""
+        },
+        "name": "当前接口标题",
+        "description": "选中接口的显示名、说明和读取状态。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-if-form",
+      "name": "接口基本信息",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectForm",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Interface",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectForm",
+        "inputs": {
+          "target": {
+            "kind": "object",
+            "objectType": "platform:Interface"
+          }
+        },
+        "outputs": {},
+        "data": {
+          "form": {
+            "source": {
+              "object": {
+                "input": "target"
+              }
+            },
+            "read": "form",
+            "params": {}
+          }
+        },
+        "operations": {
+          "save": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "platform:Interface.save"
+            },
+            "target": {
+              "input": "target"
+            }
+          }
+        },
+        "config": {
+          "actions": "footer",
+          "presentation": "cards",
+          "cardColumns": 2,
+          "groups": [
+            {
+              "key": "basic",
+              "titleKey": "if.basicInfo",
+              "column": "main",
+              "fields": [
+                "/name",
+                "/showName",
+                "/desc"
+              ]
+            }
+          ]
+        },
+        "name": "接口基本信息",
+        "description": "修改接口显示名和说明。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-if-implementation-create",
+      "name": "添加接口实现",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectForm",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Interface",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectForm",
+        "inputs": {},
+        "outputs": {},
+        "data": {
+          "createForm": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:Interface"
+              }
+            },
+            "read": "implementationCreateForm",
+            "params": {}
+          }
+        },
+        "operations": {
+          "save": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "interfaceImplementations.save"
+            }
+          }
+        },
+        "config": {
+          "actions": "create-only",
+          "fixedFields": {
+            "/interfaceName": {
+              "state": "selected",
+              "path": "/primaryKey"
+            }
+          }
+        },
+        "name": "添加接口实现",
+        "description": "选择具体类并映射接口属性和关系。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-if-implementation-delete",
+      "name": "移除接口实现",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:OperationButton",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Interface",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:OperationButton",
+        "inputs": {
+          "interface": {
+            "kind": "object",
+            "objectType": "platform:Interface"
+          }
+        },
+        "outputs": {},
+        "data": {},
+        "operations": {
+          "delete": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "interfaceImplementations.delete"
+            },
+            "target": {
+              "input": "interface"
+            }
+          }
+        },
+        "config": {
+          "type": "danger",
+          "plain": true,
+          "icon": "trash",
+          "labelKey": "if.remove"
+        },
+        "name": "移除接口实现",
+        "description": "移除当前实现类及映射。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-if-implementation-row-form",
+      "name": "编辑接口实现",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectForm",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Interface",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectForm",
+        "inputs": {
+          "target": {
+            "kind": "object",
+            "objectType": "platform:Interface"
+          }
+        },
+        "outputs": {},
+        "data": {
+          "form": {
+            "source": {
+              "object": {
+                "input": "target"
+              }
+            },
+            "read": "implementationForm",
+            "params": {}
+          }
+        },
+        "operations": {
+          "save": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "interfaceImplementations.save"
+            },
+            "target": {
+              "input": "target"
+            }
+          }
+        },
+        "config": {
+          "actions": "footer"
+        },
+        "name": "编辑接口实现",
+        "description": "编辑实现类的属性和关系映射。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-if-implementations",
+      "name": "实现类与映射",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectList",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Interface",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectList",
+        "inputs": {
+          "className": {
+            "kind": "json"
+          },
+          "expandedKeys": {
+            "kind": "list",
+            "items": {
+              "kind": "scalar",
+              "type": "string"
+            }
+          }
+        },
+        "outputs": {
+          "expandedKeys": {
+            "kind": "list",
+            "items": {
+              "kind": "scalar",
+              "type": "string"
+            }
+          }
+        },
+        "data": {
+          "rows": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:Interface"
+              }
+            },
+            "read": "implementations",
+            "params": {}
+          }
+        },
+        "config": {
+          "layout": "table",
+          "rowActivation": "expand",
+          "rowExpandMode": "single",
+          "showChevron": false,
+          "showFooter": false,
+          "searchable": false,
+          "emptyText": "if.noImplementations",
+          "columns": [
+            {
+              "key": "label",
+              "subtitleKey": "className",
+              "labelKey": "if.colClass",
+              "minWidth": 180
+            },
+            {
+              "key": "attributeMappingCount",
+              "labelKey": "if.colAttributeMappings",
+              "width": 100,
+              "align": "right",
+              "minContainerWidth": 901
+            },
+            {
+              "key": "relationshipMappingCount",
+              "labelKey": "if.colRelationshipMappings",
+              "width": 100,
+              "align": "right",
+              "minContainerWidth": 901
+            }
+          ]
+        },
+        "name": "实现类与映射",
+        "description": "实现当前接口的具体类及属性、关系映射。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-if-relationship-create",
+      "name": "新建接口关系",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectForm",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Interface",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectForm",
+        "inputs": {},
+        "outputs": {},
+        "data": {
+          "createForm": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:Interface"
+              }
+            },
+            "read": "relationshipCreateForm",
+            "params": {}
+          }
+        },
+        "operations": {
+          "save": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "interfaceRelationships.save"
+            }
+          }
+        },
+        "config": {
+          "actions": "create-only",
+          "fixedFields": {
+            "/interfaceName": {
+              "state": "selected",
+              "path": "/primaryKey"
+            }
+          }
+        },
+        "name": "新建接口关系",
+        "description": "为当前接口新增关系。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-if-relationship-delete",
+      "name": "删除接口关系",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:OperationButton",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Interface",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:OperationButton",
+        "inputs": {
+          "interface": {
+            "kind": "object",
+            "objectType": "platform:Interface"
+          }
+        },
+        "outputs": {},
+        "data": {},
+        "operations": {
+          "delete": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "interfaceRelationships.delete"
+            },
+            "target": {
+              "input": "interface"
+            }
+          }
+        },
+        "config": {
+          "type": "danger",
+          "plain": true,
+          "icon": "trash",
+          "labelKey": "if.delete"
+        },
+        "name": "删除接口关系",
+        "description": "删除当前接口关系。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-if-relationship-row-form",
+      "name": "编辑接口关系",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectForm",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Interface",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectForm",
+        "inputs": {
+          "target": {
+            "kind": "object",
+            "objectType": "platform:Interface"
+          }
+        },
+        "outputs": {},
+        "data": {
+          "form": {
+            "source": {
+              "object": {
+                "input": "target"
+              }
+            },
+            "read": "relationshipForm",
+            "params": {}
+          }
+        },
+        "operations": {
+          "save": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "interfaceRelationships.save"
+            },
+            "target": {
+              "input": "target"
+            }
+          }
+        },
+        "config": {
+          "actions": "footer"
+        },
+        "name": "编辑接口关系",
+        "description": "编辑关系的基数、必需性和说明。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-if-relationships",
+      "name": "接口关系",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectList",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Interface",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectList",
+        "inputs": {
+          "className": {
+            "kind": "json"
+          },
+          "expandedKeys": {
+            "kind": "list",
+            "items": {
+              "kind": "scalar",
+              "type": "string"
+            }
+          }
+        },
+        "outputs": {
+          "expandedKeys": {
+            "kind": "list",
+            "items": {
+              "kind": "scalar",
+              "type": "string"
+            }
+          }
+        },
+        "data": {
+          "rows": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:Interface"
+              }
+            },
+            "read": "relationships",
+            "params": {}
+          }
+        },
+        "config": {
+          "layout": "table",
+          "rowActivation": "expand",
+          "rowExpandMode": "single",
+          "showChevron": false,
+          "showFooter": false,
+          "searchable": false,
+          "emptyText": "if.noRelationships",
+          "columns": [
+            {
+              "key": "label",
+              "subtitleKey": "name",
+              "labelKey": "if.colRelationship",
+              "minWidth": 150
+            },
+            {
+              "key": "target",
+              "labelKey": "if.colTarget",
+              "minWidth": 130
+            },
+            {
+              "key": "cardinality",
+              "labelKey": "if.colCardinality",
+              "width": 90,
+              "minContainerWidth": 901
+            }
+          ]
+        },
+        "name": "接口关系",
+        "description": "当前接口的关系契约。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-if-summary",
+      "name": "接口摘要",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:MetricCard",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Interface",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:MetricCard",
+        "inputs": {
+          "target": {
+            "kind": "object",
+            "objectType": "platform:Interface"
+          }
+        },
+        "outputs": {},
+        "data": {
+          "record": {
+            "source": {
+              "object": {
+                "input": "target"
+              }
+            },
+            "read": "record",
+            "params": {}
+          }
+        },
+        "config": {
+          "variant": "compact",
+          "surface": "bare",
+          "columns": 3,
+          "items": [
+            {
+              "field": "attributeCount",
+              "labelKey": "if.attributeCount"
+            },
+            {
+              "field": "relationshipCount",
+              "labelKey": "if.relationshipCount"
+            },
+            {
+              "field": "implementationCount",
+              "labelKey": "if.implementationCount"
+            }
+          ]
+        },
+        "name": "接口摘要",
+        "description": "接口的属性、关系和实现类数量。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
       "id": "builtin-product-og-business-product-graph",
       "name": "Product asset reference graph",
       "references": [
@@ -59117,6 +61108,46 @@
         },
         "name": "functions",
         "description": "functions",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-om-frame-interfaces",
+      "name": "interfaces",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:ObjectCount",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:Interface",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:ObjectCount",
+        "inputs": {},
+        "outputs": {},
+        "data": {
+          "rows": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:Interface"
+              }
+            },
+            "read": "count",
+            "params": {}
+          }
+        },
+        "config": {
+          "appearance": "badge"
+        },
+        "name": "interfaces",
+        "description": "interfaces",
         "visibility": "platform"
       }
     },

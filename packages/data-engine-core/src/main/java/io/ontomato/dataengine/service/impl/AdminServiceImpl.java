@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import io.ontomato.dataengine.service.KnowledgeService;
@@ -17,6 +18,7 @@ import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.util.DBSchemaUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
@@ -34,10 +36,15 @@ import io.ontomato.dataengine.dao.AuditLogDao;
 import io.ontomato.dataengine.dao.JSONRuleDao;
 import io.ontomato.dataengine.dao.VectorResourceDao;
 import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
+import io.ontomato.dataengine.dataAdapter.DataSourceRouter;
+import io.ontomato.dataengine.config.multisource.MultiDataSourceDefinition;
 import io.ontomato.dataengine.service.AdminService;
+import io.ontomato.dataengine.service.OntologyInterfaceRegistry;
 import io.ontomato.dataengine.service.OntologyModelService;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.dataAdapter.DslExecutionMode;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Asset;
 import io.ontomato.dataengine.util.HttpRequestUtil;
 import io.ontomato.dataengine.util.DslUtil;
 
@@ -60,6 +67,10 @@ public class AdminServiceImpl implements AdminService {
 	
 	@Autowired
 	private JSONRuleDao jsonRuleDao;
+
+	@Autowired
+	@Lazy
+	private CoreAssetProductReferences productReferences;
 
 	@Autowired
 	private KnowledgeService knowledgeService;
@@ -364,6 +375,7 @@ public class AdminServiceImpl implements AdminService {
 		OntologyModelService.normalizeRuleAttributeTypes(rule, true);
 		OntologyModelService.validateUniqueAttributeNames(rule, langService, LocaleContextHolder.getLocale().toLanguageTag());
 		validatePrimaryKey(rule);
+		validateOntologyInterfaces(rule, domainId);
 		jsonRuleDao.initialize(rule, domainId);
 	}
 
@@ -585,7 +597,129 @@ public class AdminServiceImpl implements AdminService {
 		OntologyModelService.normalizeRuleAttributeTypes(jsonRule, true);
 		OntologyModelService.validateUniqueAttributeNames(jsonRule, langService, LocaleContextHolder.getLocale().toLanguageTag());
 		validatePrimaryKey(jsonRule);
+		validateOntologyInterfaces(jsonRule, domainId);
 		jsonRuleDao.save(jsonRule, domainId);
+	}
+
+	@SuppressWarnings("unchecked")
+	private void validateOntologyInterfaces(Map<String, Object> jsonRule, String domainId) {
+		Map<String, Object> previousRule = jsonRuleDao.query(domainId);
+		OntologyInterfaceRegistry.validate(jsonRule);
+		validateInterfaceReferences(previousRule, jsonRule, domainId);
+		if (OntologyInterfaceRegistry.definitions(jsonRule).isEmpty()) return;
+
+		BusinessConfig businessConfig = businessConfigService.get(domainId);
+		MultiDataSourceDefinition multi = businessConfig.getMultiDataSource();
+		DataSourceRouter router = multi == null ? null : new DataSourceRouter(multi);
+
+		for (Map<String, Object> definition : OntologyInterfaceRegistry.definitions(jsonRule)) {
+			String interfaceName = Objects.toString(definition.get("name"), "");
+			var implementations = OntologyInterfaceRegistry.implementations(jsonRule, interfaceName);
+			if (implementations.isEmpty()) continue;
+			String sourceId = null;
+			for (Map<String, Object> implementation : implementations) {
+				String className = Objects.toString(implementation.get("className"), "");
+				String currentSource = multi == null
+						? businessConfig.getDataAdapter()
+						: router.sourceOfClass(className);
+				if (currentSource == null || currentSource.isBlank()) {
+					throw new IllegalArgumentException("Interface implementation class is not routed to a data source: "
+							+ interfaceName + " <- " + className);
+				}
+				if (sourceId == null) {
+					sourceId = currentSource;
+				} else if (!sourceId.equals(currentSource)) {
+					throw new IllegalArgumentException("All implementations of Interface [" + interfaceName
+							+ "] must use one adapter source, but found [" + sourceId + "] and [" + currentSource + "]");
+				}
+				if (multi != null) {
+					var source = multi.source(currentSource);
+					if (source == null) {
+						throw new IllegalArgumentException("Unknown Interface implementation source: " + currentSource);
+					}
+					if (!dataAdapterRegistry.provider(source.getAdapterType()).supportsInterfaceReads()) {
+						throw new IllegalArgumentException("Data adapter [" + source.getAdapterType()
+								+ "] does not support Interface reads for " + interfaceName);
+					}
+					validateInterfaceRelationshipMappings(jsonRule, definition, implementation, router, currentSource);
+				}
+			}
+			if (multi == null && !dataAdapterRegistry.create(businessConfig, jsonRule).supportsInterfaceReads()) {
+				throw new IllegalArgumentException("Data adapter [" + businessConfig.getDataAdapter()
+						+ "] does not support Interface reads for " + interfaceName);
+			}
+		}
+	}
+
+	private void validateInterfaceReferences(
+			Map<String, Object> previousRule,
+			Map<String, Object> currentRule,
+			String domainId) {
+		if (previousRule == null || productReferences == null) return;
+		Map<String, String> currentInterfaceShapes = new HashMap<>();
+		for (Map<String, Object> definition : OntologyInterfaceRegistry.definitions(currentRule)) {
+			String interfaceName = Objects.toString(definition.get("name"), null);
+			if (interfaceName != null) {
+				currentInterfaceShapes.put(interfaceName, OntologyInterfaceRegistry.contractHash(definition));
+			}
+		}
+		for (Map<String, Object> definition : OntologyInterfaceRegistry.definitions(previousRule)) {
+			String interfaceName = Objects.toString(definition.get("name"), null);
+			String previousShape = OntologyInterfaceRegistry.contractHash(definition);
+			String currentInterfaceShape = currentInterfaceShapes.get(interfaceName);
+			if (interfaceName != null
+					&& !Objects.equals(previousShape, currentInterfaceShape)
+					&& productReferences.isReferenced(domainId, Asset.INTERFACE, interfaceName)) {
+				throw new IllegalArgumentException(
+						"Interface is referenced by a product and cannot be removed or changed: " + interfaceName);
+			}
+		}
+	}
+
+	@SuppressWarnings("unchecked")
+	private void validateInterfaceRelationshipMappings(
+			Map<String, Object> jsonRule,
+			Map<String, Object> definition,
+			Map<String, Object> implementation,
+			DataSourceRouter router,
+			String sourceId) {
+		if (!(definition.get("relationships") instanceof List<?> contracts) || contracts.isEmpty()) {
+			return;
+		}
+		Map<?, ?> mappings = implementation.get("relationships") instanceof Map<?, ?> values ? values : Map.of();
+		Map<String, Object> concreteRelationships =
+				jsonRule.get("relationship_rule") instanceof Map<?, ?> map ? (Map<String, Object>) map : Map.of();
+		for (Object value : contracts) {
+			Map<String, Object> contract = map(value);
+			String name = Objects.toString(contract.get("name"), "");
+			if (!(mappings.get(name) instanceof Map<?, ?> mapping)) {
+				if (Boolean.TRUE.equals(contract.get("required"))) {
+					throw new IllegalArgumentException("Required Interface relationship is not mapped: "
+							+ definition.get("name") + "." + name + " <- " + implementation.get("className"));
+				}
+				continue;
+			}
+			String relation = Objects.toString(mapping.get("relation"), "");
+			String targetClass = Objects.toString(mapping.get("targetClass"), "");
+			Object raw = concreteRelationships.get(relation);
+			if (!(raw instanceof Map<?, ?> relationMap)) {
+				throw new IllegalArgumentException("Unknown concrete relationship in Interface mapping: " + relation);
+			}
+			Map<String, Object> relationDef = map(relationMap);
+			if (!Objects.equals(implementation.get("className"), relationDef.get("fromclass"))
+					|| !Objects.equals(targetClass, relationDef.get("toclass"))) {
+				throw new IllegalArgumentException("Interface relationship mapping does not match its concrete relationship: " + relation);
+			}
+			String targetSource = router.sourceOfClass(targetClass);
+			if (!Objects.equals(sourceId, targetSource)) {
+				throw new IllegalArgumentException("Interface relationship crosses adapter sources: " + relation);
+			}
+		}
+	}
+
+	@SuppressWarnings("unchecked")
+	private static Map<String, Object> map(Object value) {
+		return (Map<String, Object>) value;
 	}
 
 	/** Classes may use the implicit key. A declared key must be unique, enabled and varchar. */
@@ -618,6 +752,7 @@ public class AdminServiceImpl implements AdminService {
 		JSONObject json = new JSONObject();
 		json.put("datasetDesc", jsonRule.get("datasetdesc"));
 		json.put("classList", jsonRule.get("classlist"));
+		json.put(OntologyInterfaceRegistry.INTERFACE_LIST, jsonRule.get(OntologyInterfaceRegistry.INTERFACE_LIST));
 		JSONArray classDefs = new JSONArray();
 		if (jsonRule.get("classDef") != null) {
 			for (Map<String, Object> classDef : (List<Map<String, Object>>)jsonRule.get("classDef")) {
@@ -680,6 +815,10 @@ public class AdminServiceImpl implements AdminService {
 			}
 		}
 		json.put("relationshipDefs", relationshipDefs);
+		json.put(OntologyInterfaceRegistry.INTERFACE_DEFS,
+				jsonRule.getOrDefault(OntologyInterfaceRegistry.INTERFACE_DEFS, List.of()));
+		json.put(OntologyInterfaceRegistry.INTERFACE_IMPLEMENTATIONS,
+				jsonRule.getOrDefault(OntologyInterfaceRegistry.INTERFACE_IMPLEMENTATIONS, List.of()));
 		return json;
 	}
 	
@@ -689,6 +828,8 @@ public class AdminServiceImpl implements AdminService {
 		Map<String, Object> rule = new HashMap<String, Object>();
 		rule.put("datasetdesc", prettyRule.get("datasetDesc"));
 		rule.put("classlist", prettyRule.get("classList"));
+		rule.put(OntologyInterfaceRegistry.INTERFACE_LIST,
+				prettyRule.getOrDefault(OntologyInterfaceRegistry.INTERFACE_LIST, List.of()));
 		List<Map<String, Object>> classDefs = new ArrayList<Map<String, Object>>();
 		if (prettyRule.get("classDefs") != null) {
 			for (Map<String, Object> cd : (List<Map<String, Object>>)prettyRule.get("classDefs")) {
@@ -753,6 +894,14 @@ public class AdminServiceImpl implements AdminService {
 			}
 		}
 		rule.put("relationship_rule", relationshipDefs);
+		rule.put(OntologyInterfaceRegistry.INTERFACE_DEFS,
+				JSON.parseObject(JSON.toJSONString(
+						prettyRule.getOrDefault(OntologyInterfaceRegistry.INTERFACE_DEFS, List.of())),
+						List.class));
+		rule.put(OntologyInterfaceRegistry.INTERFACE_IMPLEMENTATIONS,
+				JSON.parseObject(JSON.toJSONString(
+						prettyRule.getOrDefault(OntologyInterfaceRegistry.INTERFACE_IMPLEMENTATIONS, List.of())),
+						List.class));
 		writeJSONRule(rule, domainId);
 	}
 

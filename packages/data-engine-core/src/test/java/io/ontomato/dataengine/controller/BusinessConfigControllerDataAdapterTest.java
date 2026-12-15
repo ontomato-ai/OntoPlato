@@ -27,6 +27,7 @@ import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dataAdapter.DataAdapterConnection;
 import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
 import io.ontomato.dataengine.dataAdapter.FakeDataAdapterProvider;
+import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
@@ -35,6 +36,7 @@ import io.ontomato.dataengine.util.SpringBeanUtil;
 class BusinessConfigControllerDataAdapterTest {
 
 	private final BusinessConfigService businessConfigService = mock(BusinessConfigService.class);
+	private final AdminService adminService = mock(AdminService.class);
 	private final BusinessConfig businessConfig = new BusinessConfig();
 	private final BusinessConfigController controller = new BusinessConfigController();
 
@@ -54,6 +56,8 @@ class BusinessConfigControllerDataAdapterTest {
 
 		businessConfig.setDataAdapter("postgresql");
 		when(businessConfigService.get("d1")).thenReturn(businessConfig);
+		when(adminService.getJSONRule("d1")).thenReturn(JSONObject.of(
+				"classDef", List.of(), "relationship_rule", Map.of()));
 		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(
 				new FakeDataAdapterProvider("postgresql", "PostgreSQL", List.of("url", "user", "password"),
 						Map.of("url", "jdbc:postgresql://host:port/db", "user", "postgres")),
@@ -63,6 +67,7 @@ class BusinessConfigControllerDataAdapterTest {
 		ReflectionTestUtils.setField(controller, "sandboxPermissions", mock(io.ontomato.dataengine.service.SandboxPermissionService.class));
 		ReflectionTestUtils.setField(controller, "businessConfigService", businessConfigService);
 		ReflectionTestUtils.setField(controller, "dataAdapterRegistry", registry);
+		ReflectionTestUtils.setField(controller, "adminService", adminService);
 	}
 
 	@Test
@@ -123,6 +128,27 @@ class BusinessConfigControllerDataAdapterTest {
 		assertEquals("acme", connection.get("company"));
 		assertEquals("admin", connection.get("user"));
 		assertEquals("pw", connection.get("password"));
+	}
+
+	@Test
+	void useDataAdapterRejectsAnAdapterThatCannotReadAnImplementedInterface() {
+		when(adminService.getJSONRule("d1")).thenReturn(JSON.parseObject("""
+				{
+				  "classDef": [{"className": "airport", "attrs": [{"name": "name", "type": "varchar"}]}],
+				  "relationship_rule": {},
+				  "interfaceDefs": [{"name": "Facility", "attrs": [{"name": "name", "type": "varchar"}]}],
+				  "interfaceImplementations": [{"interface": "Facility", "className": "airport",
+				    "attributes": {"name": "name"}}]
+				}
+				"""));
+
+		JSONObject rejected = controller.useDataAdapter(JSON.parseObject(
+				"{\"type\":\"duckdb\",\"url\":\"jdbc:duckdb:/data/a.db\"}"));
+
+		assertFalse(rejected.getBooleanValue("success"));
+		assertTrue(rejected.getString("message").contains("does not support Interface reads"));
+		assertEquals("postgresql", businessConfig.getDataAdapter());
+		verify(businessConfigService, never()).set(any(), anyString());
 	}
 
 	@Test

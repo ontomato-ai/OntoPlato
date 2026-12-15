@@ -137,6 +137,7 @@ class MetricViewFormTest {
     assertEquals("POST", save.getString("method"));
     assertEquals("/metricView/save", save.getString("path"));
     assertEquals("object", save.getJSONObject("bodySchema").getString("type"));
+    assertFalse(save.getJSONObject("bodySchema").getJSONObject("properties").containsKey("interfaceMethod"));
     assertFalse(form.containsKey("revision"));
   }
 

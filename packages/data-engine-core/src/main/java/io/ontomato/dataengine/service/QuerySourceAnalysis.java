@@ -109,6 +109,16 @@ public final class QuerySourceAnalysis {
         Object desc = map.get("desc");
         if (desc instanceof String text && !text.isBlank()) return text.strip();
       }
+      for (JSONObject definition : metadata.values()) {
+        if (!(definition.get("interfaceRelationships") instanceof List<?> contracts)) continue;
+        for (Object value : contracts) {
+          if (value instanceof Map<?, ?> contract
+              && name.equals(contract.get("name"))) {
+            Object description = contract.get("description");
+            if (description instanceof String text && !text.isBlank()) return text.strip();
+          }
+        }
+      }
       return name;
     }
 

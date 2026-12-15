@@ -74,6 +74,14 @@ public interface DataAdapter {
 	}
 
 	public String executeDsl(String queryJson, String sessionId, DslExecutionMode mode, List<String> generatedMqls) throws Exception;
+
+	/**
+	 * Whether this adapter can compile Interface nodes into source-local virtual types for read DSL.
+	 * Existing plugins remain source-compatible and unsupported by default.
+	 */
+	default boolean supportsInterfaceReads() {
+		return false;
+	}
 	
 	public String getSampleDataFileName(String sampleDataDirName, String className);
 	
