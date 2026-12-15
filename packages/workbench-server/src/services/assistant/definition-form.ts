@@ -469,6 +469,7 @@ function presentAgentDefinitionForm(
           ...(engineChoices.warning && { warning: engineChoices.warning }),
         } : {}),
         ...(key === "modelSelection" && field.control.kind === "select" ? {
+          refreshOnChange: true,
           control: { ...field.control, options: modelChoices.options },
           ...(modelChoices.warning && { warning: modelChoices.warning }),
         } : {}),

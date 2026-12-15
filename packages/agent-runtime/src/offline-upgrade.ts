@@ -40,7 +40,6 @@ export type LegacyRoleName = (typeof LEGACY_ROLE_PRIORITY)[number];
 export const ONTOLOGY_USAGE_SLOT_ROLES: ReadonlyArray<{ kind: string; role: LegacyRoleName }> = [
   { kind: "describe", role: "query" },
   { kind: "quality", role: "query" },
-  { kind: "action", role: "coding" },
   { kind: "metric", role: "coding" },
   { kind: "explain", role: "coding" },
 ];

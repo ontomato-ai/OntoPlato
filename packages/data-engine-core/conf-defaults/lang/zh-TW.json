@@ -145,10 +145,6 @@
     "value": "預設角色"
   },
   {
-    "key": "panels.agentDefinition.actionName",
-    "value": "Action 程式碼產生"
-  },
-  {
     "key": "panels.agentDefinition.retrievalName",
     "value": "取數員"
   },
@@ -163,10 +159,6 @@
   {
     "key": "panels.modelSettings.usage.followLevelUnavailable",
     "value": "跟隨域預設時不能單獨設定推理層級，請改選具體模型。"
-  },
-  {
-    "key": "panels.modelSettings.usage.sections.ontologyAgents",
-    "value": "本體服務智能體"
   },
   {
     "key": "panels.modelSettings.reasoning.default",
@@ -268,6 +260,14 @@
   {
     "key": "panels.modelSettings.usage.followDefaultCurrent",
     "value": "跟隨域預設（{name} · {level}）"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultUnset",
+    "value": "跟隨域預設（本域尚未設定預設模型）"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultUnsetHint",
+    "value": "本域尚未設定預設模型，請前往「系統設定 → 模型」設定，或在此直接選擇具體模型。"
   },
   {
     "key": "panels.modelSettings.usage.followDefaultLevel",
@@ -2847,7 +2847,7 @@
   },
   {
     "key": "Episteme.errors.EPISTEME_FILE_TOO_LARGE",
-    "value": "檔案大小超過 48 MB 限制"
+    "value": "檔案大小超過 256 MB 限制"
   },
   {
     "key": "Episteme.errors.EPISTEME_INVALID_DATE_RANGE",
@@ -3000,5 +3000,6 @@
   {
     "key": "panels.action.trial.technicalDetailToggle",
     "value": "查看原始技術細節"
-  }
+  },
+  {"key": "Episteme.errors.EPISTEME_DOCUMENT_OFFLINE", "value": "文件已下線，請先確認重新上線，再發布或上傳新版本。"}
 ]

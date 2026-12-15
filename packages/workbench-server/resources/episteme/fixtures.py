@@ -42,3 +42,15 @@ pdf.save()
 document.add_picture(str(root / "manual.png"))
 document.save(root / "mixed.docx")
 (root / "manual.html").write_text("<h1>" + text + "</h1><p>Inspect weekly.</p><script>secret()</script>")
+
+workbook = Workbook()
+overview = workbook.active
+overview.title = "Overview"
+for row in range(1, 42):
+    overview.append([f"Column {column}" if row == 1 else f"Row {row}, column {column}" for column in range(1, 13)])
+overview["L41"] = "OUTSIDE PRINT AREA"
+overview.print_area = "A1:C5"
+details = workbook.create_sheet("Details")
+details.append(["Item", "Description"])
+details.append(["Second sheet", "All worksheet cells remain available"])
+workbook.save(root / "wide.xlsx")

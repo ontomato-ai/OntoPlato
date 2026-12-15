@@ -11,6 +11,7 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import static io.ontomato.dataengine.service.authorization.AuthorizationService.*;
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
@@ -233,6 +234,133 @@ class ModelSettingsControllerTest {
     assertEquals("View revoked",
         assertThrows(AgentHttpException.class, () -> form.handler().read(admin, params)).getMessage());
     verifyNoInteractions(agents);
+  }
+
+  @Test void agentDefinitionCreateFormPreservesNullModelIdAcrossJacksonAndHandlesUnsetDomainDefault() throws Exception {
+    var roles = new RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), true);
+    var admin = new SubjectContext(viewer, roles, Map.of(), Set.of(), Set.of());
+    var policies = mock(io.ontomato.dataengine.service.authorization.AuthorizationPolicies.class);
+    var knowledgeReads = mock(EpistemeReadService.class);
+    when(knowledgeReads.readableSpaceOptions("verified-domain", "user")).thenReturn(List.of());
+    when(authorization.decide(admin, io.ontomato.dataengine.service.authorization.ObjectSave.request(Kind.AGENT)))
+        .thenReturn(new Decision(true, null, null));
+
+    var create = controller.agentDefinitionPanelCreateForm(authorization, policies, mock(AgentExecutionSettings.class), choices, knowledgeReads);
+    var modelChoicesRead = controller.agentDefinitionModelChoices(choices);
+    var usagePanel = new ModelUsagePanelReads((language, key) -> key, choices);
+    var usageSettings = JSONObject.parseObject("""
+        {"connections":{"one":{"provider":"openai"}},"models":{"chat":{"connection":"one","model":"chat","type":"chat"}},
+          "defaultModel":null,"descriptions":{"chat":{"levels":[]}}}
+        """);
+    var usageAgents = JSONObject.parseObject("""
+        {"agents":[{"id":"%s","kind":"quality","modelSelection":{"modelId":"chat"}}]}
+        """.formatted(OntologyGenerationService.agentId("quality")));
+    @org.springframework.web.bind.annotation.RestController
+    class PanelReadBoundary {
+      @org.springframework.web.bind.annotation.PostMapping("/test-panel/create-form")
+      Object createForm(@org.springframework.web.bind.annotation.RequestBody Map<String, Object> parameters) throws Exception {
+        return create.handler().read(admin, parameters);
+      }
+
+      @org.springframework.web.bind.annotation.PostMapping("/test-panel/model-choices")
+      Object modelChoices(@org.springframework.web.bind.annotation.RequestBody Map<String, Object> parameters) throws Exception {
+        return modelChoicesRead.handler().read(admin, parameters);
+      }
+
+      @org.springframework.web.bind.annotation.PostMapping("/test-panel/usage-form")
+      Object usageForm(@org.springframework.web.bind.annotation.RequestBody Map<String, Object> draft) {
+        return usagePanel.form(usageSettings, usageAgents, draft, "en");
+      }
+    }
+    var http = MockMvcBuilders.standaloneSetup(new PanelReadBoundary()).build();
+
+    modelOptions();
+    http.perform(post("/test-panel/create-form")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"modelSelection\":{\"modelId\":null}}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.modelChoices.options[0].value", org.hamcrest.Matchers.hasKey("modelId")))
+        .andExpect(jsonPath("$.modelChoices.options[0].value.modelId").value(org.hamcrest.Matchers.nullValue()))
+        .andExpect(jsonPath("$.modelChoices.options[0].label").value("panels.modelSettings.usage.followDefaultCurrent"))
+        .andExpect(jsonPath("$.modelChoices.options[0].disabled").value(false))
+        .andExpect(jsonPath("$.modelChoices.warning").doesNotExist());
+
+    // Contract allows an omitted modelId in an unparsed draft object.
+    http.perform(post("/test-panel/model-choices")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"modelSelection\":{}}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.options[0].label").value("panels.modelSettings.usage.followDefaultCurrent"))
+        .andExpect(jsonPath("$.options[0].disabled").value(false))
+        .andExpect(jsonPath("$.warning").doesNotExist());
+
+    when(runtime.json("verified-domain", "model-options", "/v1/models/options", "GET", null, null))
+        .thenReturn(JSONObject.parseObject("""
+            {"models":[{"name":"owner-model","type":"chat","levels":["default","low"]}],
+              "defaultModel":null,"defaultReasoningLevel":"default","embeddingModel":null}
+            """));
+    http.perform(post("/test-panel/create-form")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"modelSelection\":{\"modelId\":null}}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.modelChoices.options[0].value", org.hamcrest.Matchers.hasKey("modelId")))
+        .andExpect(jsonPath("$.modelChoices.options[0].value.modelId").value(org.hamcrest.Matchers.nullValue()))
+        .andExpect(jsonPath("$.modelChoices.options[0].label").value("panels.modelSettings.usage.followDefaultUnset"))
+        .andExpect(jsonPath("$.modelChoices.options[0].disabled").value(false))
+        .andExpect(jsonPath("$.modelChoices.warning").value("panels.modelSettings.usage.followDefaultUnsetHint"));
+
+    // Explicit reasoningLevel while following an unset domain default keeps followLevelUnavailable warning priority.
+    http.perform(post("/test-panel/model-choices")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"modelSelection\":{\"modelId\":null,\"reasoningLevel\":\"low\"}}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.warning").value("panels.modelSettings.usage.followLevelUnavailable"))
+        .andExpect(jsonPath("$.options[?(@.disabled == true)].value.modelId", org.hamcrest.Matchers.contains(org.hamcrest.Matchers.nullValue())))
+        .andExpect(jsonPath("$.options[?(@.disabled == true)].disabledReason", org.hamcrest.Matchers.contains("panels.modelSettings.usage.followLevelUnavailable")));
+
+    // Explicit configured model in a domain without a default clears the unset-default warning.
+    http.perform(post("/test-panel/model-choices")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"modelSelection\":{\"modelId\":\"owner-model\"}}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.warning").doesNotExist());
+
+    // Removed explicit model stays listed as disabled with missingWarning.
+    http.perform(post("/test-panel/model-choices")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"modelSelection\":{\"modelId\":\"gone\"}}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.warning").value("panels.modelSettings.usage.missingWarning"))
+        .andExpect(jsonPath("$.options[?(@.disabled == true)].value.modelId", org.hamcrest.Matchers.contains("gone")))
+        .andExpect(jsonPath("$.options[?(@.disabled == true)].disabledReason", org.hamcrest.Matchers.contains("panels.modelSettings.usage.unavailableReason")));
+
+    // Model usage draft preserves null modelId through Jackson and avoids repeating the agent-form hint.
+    http.perform(post("/test-panel/usage-form")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"defaultSelection\":{\"modelId\":null},\"taskSelections\":{\"quality\":{\"modelId\":null}}}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.values.taskSelections.quality", org.hamcrest.Matchers.hasKey("modelId")))
+        .andExpect(jsonPath("$.values.taskSelections.quality.modelId").value(org.hamcrest.Matchers.nullValue()))
+        .andExpect(jsonPath("$.fields[?(@.path == '/taskSelections/quality')].control.options[0].value",
+            org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.hasKey("modelId"))))
+        .andExpect(jsonPath("$.fields[?(@.path == '/taskSelections/quality')].control.options[0].value.modelId",
+            org.hamcrest.Matchers.contains(org.hamcrest.Matchers.nullValue())))
+        .andExpect(jsonPath("$.fields[?(@.path == '/taskSelections/quality')].control.options[0].label",
+            org.hamcrest.Matchers.contains("panels.modelSettings.usage.followDefaultUnset")))
+        .andExpect(jsonPath("$.fields[?(@.path == '/taskSelections/quality')].warning").isEmpty());
+
+    for (String locale : List.of("en", "zh-CN", "zh-TW", "ja", "de", "fr", "it", "ar")) {
+      var entries = JSON.parseArray(Files.readString(Path.of("conf-defaults/lang/" + locale + ".json")));
+      var byKey = new java.util.HashMap<String, String>();
+      for (int i = 0; i < entries.size(); i++) {
+        var entry = entries.getJSONObject(i);
+        byKey.put(entry.getString("key"), entry.getString("value"));
+      }
+      for (String key : List.of("panels.modelSettings.usage.followDefaultUnset", "panels.modelSettings.usage.followDefaultUnsetHint")) {
+        assertTrue(byKey.containsKey(key), locale + " missing " + key);
+        assertFalse(byKey.get(key).isBlank(), locale + " blank " + key);
+      }
+    }
   }
 
   @Test void agentDefinitionFormReadsRetrieverPromptThroughUnifiedFormFacts() throws Exception {
@@ -984,5 +1112,48 @@ class ModelSettingsControllerTest {
         .andExpect(jsonPath("$.message").value("Model modification is required"))
         .andExpect(jsonPath("$.savedFields").doesNotExist());
     verify(runtime, never()).json(any(), any(), any(), eq("PUT"), any(), any());
+  }
+
+  @Test void modelUsageFormLocalizesEveryCatalogTaskInEightLanguagesWithoutRawKeys() throws Exception {
+    when(runtime.json("verified-domain", "model-settings", "/v1/models/settings", "GET", null, null))
+        .thenReturn(JSONObject.parseObject("""
+            {"models":{"chat":{"connection":"one","model":"chat","type":"chat"}},"defaultModel":"chat",
+              "descriptions":{"chat":{"levels":[]}}}
+            """));
+    var catalogService = new OntologyAgentModelSettings(mock(JdbcTemplate.class), runtime);
+    var listed = catalogService.list("verified-domain");
+    when(agents.list("verified-domain")).thenReturn(listed);
+    var expectedKinds = OntologyAgentModelSettings.availableAgents().stream()
+        .map(OntologyAgentModelSettings.Agent::kind)
+        .toList();
+    assertFalse(expectedKinds.contains("action"));
+
+    try {
+      for (String language : List.of("en", "zh-CN", "zh-TW", "ja", "fr", "de", "it", "ar")) {
+        var languagePack = new LangServiceImpl();
+        var entries = com.alibaba.fastjson2.JSON.parseArray(Files.readString(Path.of("conf-defaults/lang", language + ".json")));
+        ReflectionTestUtils.setField(languagePack, "langMap", Map.of(language, entries));
+        var panel = new ModelUsagePanelReads(languagePack, new ChatModelChoices(languagePack));
+        org.springframework.context.i18n.LocaleContextHolder.setLocale(Locale.forLanguageTag(language));
+        var form = (JSONObject) controller.modelUsagePanelForm(panel).handler().read(subject, Map.of("primaryKey", "domain"));
+        var taskFields = form.getJSONArray("fields").stream()
+            .map(JSONObject.class::cast)
+            .filter(field -> field.getString("path").startsWith("/taskSelections/"))
+            .toList();
+        assertEquals(expectedKinds,
+            taskFields.stream().map(field -> field.getString("path").substring("/taskSelections/".length())).toList(),
+            language + " task fields must match owner catalog");
+        for (var taskField : taskFields) {
+          String label = taskField.getString("label");
+          String help = taskField.getString("help");
+          assertNotNull(label, language + " " + taskField.getString("path") + " label");
+          assertNotNull(help, language + " " + taskField.getString("path") + " help");
+          assertFalse(label.isBlank() || label.startsWith("panels.modelSettings."), language + " raw label: " + label);
+          assertFalse(help.isBlank() || help.startsWith("panels.modelSettings."), language + " raw help: " + help);
+        }
+      }
+    } finally {
+      org.springframework.context.i18n.LocaleContextHolder.resetLocaleContext();
+    }
   }
 }

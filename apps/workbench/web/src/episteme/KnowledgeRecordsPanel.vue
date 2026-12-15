@@ -275,7 +275,7 @@ async function runRegression() {
         <p v-if="!detail.length">{{ selected.answer ?? selected.text }}</p>
       </template>
       <template #footer>
-        <el-button :disabled="saving" @click="closeDrawer">{{ t('cancel') }}</el-button>
+        <el-button v-if="kind !== 'qa'" :disabled="saving" @click="closeDrawer">{{ t('cancel') }}</el-button>
         <el-button v-if="kind === 'article' && selected && !editing" :loading="saving" @click="regenerate">{{ t('regenerateArticle') }}</el-button>
         <el-button v-if="kind === 'article' && selected?.state === 'current' && detail.length && !editing" type="primary" @click="editArticle">{{ t('edit') }}</el-button>
         <el-button v-if="editing" type="primary" :loading="saving" :disabled="!title.trim() || editedSentences.some(text => !text.trim())" @click="saveArticle">{{ t('save') }}</el-button>

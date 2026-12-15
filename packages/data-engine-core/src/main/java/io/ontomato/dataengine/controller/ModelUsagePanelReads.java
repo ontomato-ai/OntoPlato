@@ -1,6 +1,7 @@
 package io.ontomato.dataengine.controller;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import java.io.IOException;
@@ -11,13 +12,11 @@ import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 @Component
 final class ModelUsagePanelReads {
-    private static final Set<String> BACKGROUND_TASKS = Set.of("quality", "describe", "explain", "metric");
     private static final String MODEL_SETTINGS = "panels.modelSettings.";
     private static final String NO_MODEL = "@none";
     private static final List<String> LEVELS = reasoningLevels();
@@ -113,7 +112,7 @@ final class ModelUsagePanelReads {
 
         var sections = new ArrayList<JSONObject>();
         sections.add(JSONObject.of("key", "defaults", "title", text(language, "usage.sections.defaults")));
-        if (visibleAgents.stream().anyMatch(agent -> BACKGROUND_TASKS.contains(agent.getString("kind")))) {
+        if (!visibleAgents.isEmpty()) {
             sections.add(JSONObject.of("key", "backgroundTasks", "title", text(language, "usage.sections.backgroundTasks"),
                     "hint", text(language, "usage.sections.backgroundTasksHint")));
         }
@@ -137,13 +136,13 @@ final class ModelUsagePanelReads {
         var tasks = new JSONObject();
         for (var agent : agents) tasks.put(agent.getString("kind"), new JSONObject(agent.getJSONObject("modelSelection")));
         if (draft instanceof Map<?, ?> fields) {
-            var values = JSONObject.from(fields);
+            var values = JSONObject.from(fields, JSONWriter.Feature.WriteMapNullValue);
             if (values.containsKey("taskSelections")) {
                 if (!(values.get("taskSelections") instanceof Map<?, ?> draftTasks)
                         || draftTasks.values().stream().anyMatch(selection -> !(selection instanceof Map<?, ?>))) {
                     throw new OwnerRefusal("PANEL_READ_OWNER_RESPONSE_INVALID", "Task selections must be an object of model selections");
                 }
-                tasks.putAll(JSONObject.from(draftTasks));
+                tasks.putAll(JSONObject.from(draftTasks, JSONWriter.Feature.WriteMapNullValue));
             }
             if (!(values.get("defaultSelection") instanceof Map<?, ?>)) {
                 throw new OwnerRefusal("PANEL_READ_OWNER_RESPONSE_INVALID", "The default selection must be a model selection");

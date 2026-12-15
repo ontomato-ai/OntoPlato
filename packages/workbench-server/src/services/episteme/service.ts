@@ -4,7 +4,7 @@ import type { AssistantCredentials } from "../../utils/assistant-credentials";
 import { backendPost, buildBackendHeaders } from "../../utils/backend-client";
 import { HttpError } from "../../utils/errors";
 import { resolveKnowledgeDefinitionScope } from "./definition-scope";
-import { epistemeError, versionProcessingError } from "./errors";
+import { epistemeError, versionProcessingError, localizedKnowledgeError } from "./errors";
 
 type Row = Record<string, unknown>;
 export interface EpistemeCaller { domainId: string; userId: string; credentials: AssistantCredentials }
@@ -28,10 +28,12 @@ async function readKnowledgeResponse(response: Response, locale?: string): Promi
   return result;
 }
 export async function epistemePost(caller: EpistemeCaller, path: string, body: unknown): Promise<any> {
-  const result = await backendPost(`episteme-${path}`, config.dataQuery.baseUrl + "/episteme/" + path, body,
-    { headers: callerHeaders(caller), retries: 1 });
+  let result;
+  try { result = await backendPost(`episteme-${path}`, config.dataQuery.baseUrl + "/episteme/" + path, body,
+    { headers: callerHeaders(caller), retries: 1 }); }
+  catch (error) { throw localizedKnowledgeError(error, caller.credentials.locale); }
   const parsed = JSON.parse(result.text);
-  if (parsed?.success === false) throw new HttpError(422, parsed.message ?? "Knowledge request failed", refusalCode(parsed));
+  if (parsed?.success === false) throw localizedKnowledgeError(new HttpError(422, parsed.message ?? "Knowledge request failed", refusalCode(parsed)), caller.credentials.locale);
   return parsed;
 }
 export async function configuration(caller: EpistemeCaller): Promise<{ workflowId: string; actions: Record<string, string>; extensionWorkflows?: Record<string, string> }> {
@@ -174,7 +176,7 @@ export async function searchKnowledgeService(caller: EpistemeCaller, input: Row,
         documents: hits.map(hit => String(hit.retrieval_text || hit.text).slice(0, 1200)),
       }, undefined, signal) as typeof response;
     } catch (error) {
-      if (!(error instanceof HttpError) || error.code !== "MODEL_NOT_CONFIGURED") throw error;
+      if (!(error instanceof HttpError) || error.code !== "MODEL_NOT_CONFIGURED") throw localizedKnowledgeError(error, caller.credentials.locale);
       if (!await applyDefinitionScope()) return [];
       const current: Row[] = await epistemePost(caller, "revalidate", { ...normalized, passage_ids: hits.map(hit => hit.id) });
       const scores = new Map(hits.map(hit => [hit.id, hit.score]));
@@ -182,7 +184,7 @@ export async function searchKnowledgeService(caller: EpistemeCaller, input: Row,
     }
     const order = response.order;
     if (!Array.isArray(order) || order.some(index => !Number.isInteger(index) || index < 0 || index >= hits.length))
-      throw new HttpError(422, "Invalid reranker output", "RERANK_INVALID");
+      throw epistemeError(422, "RERANK_INVALID", caller.credentials.locale);
     const indexed = new Map(hits.map(hit => [String(hit.id), hit]));
     const ordered: Row[] = [...new Set<number>(order)].map(index => hits[index]);
     for (const hit of hits) if (!ordered.includes(hit)) ordered.push(hit);

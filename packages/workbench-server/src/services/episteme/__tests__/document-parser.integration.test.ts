@@ -26,6 +26,14 @@ describe("real local document execution", () => {
       if (extension === "html") expect(result.blocks.map(block => block.text).join(" ")).not.toContain("secret");
     }, 30000);
   }
+  it("retains all worksheet cells outside the print area and workbook sheet names", async () => {
+    const result = await parseKnowledgeDocument(await readFile(join(directory, "wide.xlsx")), "wide.xlsx");
+    const tables = result.blocks.filter(block => block.kind === "table");
+    expect(tables.map(block => block.headingPath)).toEqual([["Overview"], ["Details"]]);
+    expect(tables[0].structure?.rows.at(-1)?.at(-1)).toBe("OUTSIDE PRINT AREA");
+    expect(tables[0].structure?.headers).toHaveLength(12);
+    expect(tables[0].structure?.rows).toHaveLength(40);
+  }, 30000);
   it("uses OCR and page coordinates on an image-only PDF", async () => {
     const result = await parseKnowledgeDocument(await readFile(join(directory, "scan.pdf")), "scan.pdf");
     expect(result.blocks.map(block => block.text).join("\n")).toContain("PUMP MAINTENANCE");

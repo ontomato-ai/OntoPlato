@@ -1,9 +1,13 @@
-import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import {
-  appIcon,
+  agentAvatar,
+  avatarIconOptions,
+  darkAvatarColorOptions,
   jsonValuesEqual,
+  lightAvatarColorOptions,
   mountPanel,
   panelAddress,
+  storedAgentAvatar,
   usePanelContext,
   usePanelFormDraft,
   usePanelOutput,
@@ -17,51 +21,6 @@ function resolvePanelPath(configured, fallback) {
   return typeof configured === "string" && configured.startsWith("/") ? configured : fallback;
 }
 
-const LIGHT_AVATAR_COLORS = [
-  "#F1EFFF",
-  "#EEF7FF",
-  "#EFFFF8",
-  "#F4F7FE",
-  "#FFF4FB",
-  "#FFF6ED",
-];
-
-const DARK_AVATAR_COLORS = [
-  "#2c2850",
-  "#1d3047",
-  "#173b35",
-  "#252a42",
-  "#40223b",
-  "#42331d",
-];
-
-const AVATAR_ICON_KEYS = [
-  "Brain",
-  "Sparkles",
-  "Activity",
-  "BarChart3",
-  "TrendingUp",
-  "Target",
-  "Database",
-  "Wallet",
-  "Users",
-  "Settings",
-  "MessageSquare",
-];
-
-const AVATAR_APP_ICON_KEYS = {
-  Sparkles: "sparkles",
-  Activity: "activity",
-  BarChart3: "chart-column",
-  Database: "database",
-  Wallet: "wallet",
-  Users: "users",
-  Settings: "settings",
-  MessageSquare: "message-square",
-};
-
-const DEFAULT_AVATAR = { key: "Brain", color: LIGHT_AVATAR_COLORS[0] };
-
 const SECTION_KEYS = ["basics", "model", "prompt", "capabilities", "data", "sharing"];
 const OWNER_SECTION_BY_KEY = {
   basics: "basics",
@@ -71,28 +30,6 @@ const OWNER_SECTION_BY_KEY = {
   data: "data",
   sharing: "execution",
 };
-
-function parseAgentAvatar(icon) {
-  if (typeof icon !== "string" || !icon.trim()) return DEFAULT_AVATAR;
-  try {
-    const parsed = JSON.parse(icon);
-    if (parsed && typeof parsed.key === "string" && typeof parsed.color === "string") {
-      return { key: parsed.key, color: parsed.color };
-    }
-  } catch {
-    // Fall back to the default avatar when an icon token is absent or malformed.
-  }
-  return DEFAULT_AVATAR;
-}
-
-function avatarColorIndex(color) {
-  return Math.max(0, LIGHT_AVATAR_COLORS.indexOf(color), DARK_AVATAR_COLORS.indexOf(color));
-}
-
-function storedAgentAvatar(key, colorIndex) {
-  const safeIndex = colorIndex >= 0 && colorIndex < LIGHT_AVATAR_COLORS.length ? colorIndex : 0;
-  return JSON.stringify({ key, color: LIGHT_AVATAR_COLORS[safeIndex] });
-}
 
 function runtimeSkillKey(skill) {
   if (!skill || typeof skill !== "object" || !skill.namespace || typeof skill.name !== "string") return "";
@@ -114,65 +51,6 @@ function runtimeSkillFromKey(key) {
   }
   return null;
 }
-
-function avatarAppIconByKey(key) {
-  const mapped = AVATAR_APP_ICON_KEYS[key];
-  return mapped ? appIcon(mapped) : null;
-}
-
-function avatarSvgKeyByKey(key) {
-  if (key === "TrendingUp" || key === "Target") return key;
-  return "Brain";
-}
-
-const AvatarGlyph = {
-  name: "AgentDetailAvatarGlyph",
-  props: {
-    iconKey: { type: String, required: true },
-    size: { type: Number, default: 18 },
-  },
-  setup(props) {
-    return () => {
-      const appGlyph = avatarAppIconByKey(props.iconKey);
-      if (appGlyph) return h(appGlyph, { size: props.size, "aria-hidden": "true" });
-      const attrs = {
-        viewBox: "0 0 24 24",
-        width: props.size,
-        height: props.size,
-        fill: "none",
-        stroke: "currentColor",
-        "stroke-width": 2,
-        "stroke-linecap": "round",
-        "stroke-linejoin": "round",
-        "aria-hidden": "true",
-      };
-      const key = avatarSvgKeyByKey(props.iconKey);
-      if (key === "TrendingUp") {
-        return h("svg", attrs, [
-          h("path", { d: "M16 7h6v6" }),
-          h("path", { d: "m22 7-8.5 8.5-5-5L2 17" }),
-        ]);
-      }
-      if (key === "Target") {
-        return h("svg", attrs, [
-          h("circle", { cx: 12, cy: 12, r: 10 }),
-          h("circle", { cx: 12, cy: 12, r: 6 }),
-          h("circle", { cx: 12, cy: 12, r: 2 }),
-        ]);
-      }
-      return h("svg", attrs, [
-        h("path", { d: "M12 18V5" }),
-        h("path", { d: "M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4" }),
-        h("path", { d: "M17.598 6.5A3 3 0 1 0 12 5a3 3 0 1 0-5.598 1.5" }),
-        h("path", { d: "M17.997 5.125a4 4 0 0 1 2.526 5.77" }),
-        h("path", { d: "M18 18a4 4 0 0 0 2-7.464" }),
-        h("path", { d: "M19.967 17.483A4 4 0 1 1 12 18a4 4 0 1 1-7.967-.517" }),
-        h("path", { d: "M6 18a4 4 0 0 1-2-7.464" }),
-        h("path", { d: "M6.003 5.125a4 4 0 0 0-2.526 5.77" }),
-      ]);
-    };
-  },
-};
 
 /*
  * Agent detail panel: full-width edit-on-open view for one platform:AgentDefinition.
@@ -388,30 +266,24 @@ await mountPanel({
       classScopeMode.value = "graph";
     });
 
-    // Avatar & color helpers for both the live header avatar and the split-labeled /icon field.
-    const avatarSwatches = computed(() => (isDark.value ? DARK_AVATAR_COLORS : LIGHT_AVATAR_COLORS));
-
-    function avatarStyle(icon) {
-      const idx = avatarColorIndex(parseAgentAvatar(icon).color);
-      return { background: isDark.value ? DARK_AVATAR_COLORS[idx] : LIGHT_AVATAR_COLORS[idx] };
-    }
+    // The swatches the /icon field offers follow the theme; a stored colour is the swatch's light value.
+    const avatarSwatches = computed(() => (isDark.value ? darkAvatarColorOptions : lightAvatarColorOptions));
 
     function avatarKeyOf(icon) {
-      return parseAgentAvatar(icon).key;
+      return agentAvatar(icon ?? null).key;
     }
 
     function avatarSwatchIndexOf(icon) {
-      return avatarColorIndex(parseAgentAvatar(icon).color);
+      const { color } = agentAvatar(icon ?? null);
+      return Math.max(0, lightAvatarColorOptions.indexOf(color), darkAvatarColorOptions.indexOf(color));
     }
 
     function selectAvatarKey(currentIcon, key, set) {
-      const current = parseAgentAvatar(currentIcon);
-      set(storedAgentAvatar(key, avatarColorIndex(current.color)));
+      set(storedAgentAvatar({ key, color: lightAvatarColorOptions[avatarSwatchIndexOf(currentIcon)] }));
     }
 
     function selectAvatarColor(currentIcon, swatchIndex, set) {
-      const current = parseAgentAvatar(currentIcon);
-      set(storedAgentAvatar(current.key, swatchIndex));
+      set(storedAgentAvatar({ key: avatarKeyOf(currentIcon), color: lightAvatarColorOptions[swatchIndex] }));
     }
 
     function selectedClassNames(value) {
@@ -822,12 +694,10 @@ await mountPanel({
       selectedClassNames,
       removeClassName,
       clearClassNames,
-      avatarIconKeys: AVATAR_ICON_KEYS,
+      avatarIconOptions,
       avatarSwatches,
-      avatarStyle,
       avatarKeyOf,
       avatarSwatchIndexOf,
-      avatarGlyph: AvatarGlyph,
       selectAvatarKey,
       selectAvatarColor,
       skillsLoading,

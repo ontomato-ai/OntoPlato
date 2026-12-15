@@ -145,10 +145,6 @@
     "value": "默认角色"
   },
   {
-    "key": "panels.agentDefinition.actionName",
-    "value": "Action 代码生成"
-  },
-  {
     "key": "panels.agentDefinition.retrievalName",
     "value": "取数员"
   },
@@ -163,10 +159,6 @@
   {
     "key": "panels.modelSettings.usage.followLevelUnavailable",
     "value": "跟随域默认时不能单独设档位，请改选具体模型。"
-  },
-  {
-    "key": "panels.modelSettings.usage.sections.ontologyAgents",
-    "value": "本体服务智能体"
   },
   {
     "key": "panels.modelSettings.reasoning.default",
@@ -268,6 +260,14 @@
   {
     "key": "panels.modelSettings.usage.followDefaultCurrent",
     "value": "跟随域默认（{name} · {level}）"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultUnset",
+    "value": "跟随域默认（本域尚未设置默认模型）"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultUnsetHint",
+    "value": "本域尚未设置默认模型，请前往「系统设置 → 模型」设置，或在此直接选择具体模型。"
   },
   {
     "key": "panels.modelSettings.usage.followDefaultLevel",
@@ -2847,7 +2847,7 @@
   },
   {
     "key": "Episteme.errors.EPISTEME_FILE_TOO_LARGE",
-    "value": "文件大小超过 48 MB 限制"
+    "value": "文件大小超过 256 MB 限制"
   },
   {
     "key": "Episteme.errors.EPISTEME_INVALID_DATE_RANGE",
@@ -3000,5 +3000,6 @@
   {
     "key": "panels.action.trial.technicalDetailToggle",
     "value": "查看原始技术细节"
-  }
+  },
+  {"key": "Episteme.errors.EPISTEME_DOCUMENT_OFFLINE", "value": "文档已下线，请先确认重新上线，再发布或上传新版本。"}
 ]

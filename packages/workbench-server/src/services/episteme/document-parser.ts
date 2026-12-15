@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { z } from "zod";
+import { KNOWLEDGE_FILE_MAX_BYTES } from "@ontomato/contracts/episteme";
 import { HttpError } from "../../utils/errors";
 import { epistemeError } from "./errors";
 
@@ -31,7 +32,7 @@ export type DocumentParseResult = z.infer<typeof documentParseResultSchema>;
 
 /** Files stay in a server-owned temporary directory; no user path or shell command is executed. */
 export async function parseKnowledgeDocument(bytes: Uint8Array, filename: string, locale?: string): Promise<DocumentParseResult> {
-  if (bytes.byteLength > 64 * 1024 * 1024) throw epistemeError(413, "PARSER_FILE_LIMIT", locale);
+  if (bytes.byteLength > KNOWLEDGE_FILE_MAX_BYTES) throw epistemeError(413, "PARSER_FILE_LIMIT", locale);
   if (!/\.(pdf|docx?|pptx?|xlsx?|md|markdown|html?|txt|png|jpe?g|tiff?|bmp|webp)$/i.test(filename)) {
     throw epistemeError(415, "PARSER_FORMAT_UNSUPPORTED", locale);
   }

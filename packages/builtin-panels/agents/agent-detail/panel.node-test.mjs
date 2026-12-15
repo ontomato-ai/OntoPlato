@@ -266,9 +266,10 @@ test("detail polish keeps scroll reset, plural save text, bounded scope controls
   assert.equal(messages.en["tools.addConfirm"], "OK");
 
   assert.match(html, /agent-detail-avatar-preview-label/u);
-  assert.match(html, /agent-detail-avatar-preview-circle/u);
-  assert.match(html, /:is="avatarGlyph"/u);
-  assert.match(moduleSource, /avatarGlyph: AvatarGlyph/u);
+  // Avatars are the platform's: drawn by <agent-avatar> and chosen from the SDK's icon options, never a local copy.
+  assert.match(html, /<agent-avatar :icon="value \?\? null"/u);
+  assert.match(html, /v-for="option in avatarIconOptions"/u);
+  assert.doesNotMatch(moduleSource, /AVATAR_ICON_KEYS|AVATAR_COLORS/u);
   assert.match(html, /t\("form\.avatarPreview"\)/u);
   assert.match(html, /agent-detail-scope-mode-switch/u);
   assert.match(html, /max-width: min\(400px, 100%\)/u);

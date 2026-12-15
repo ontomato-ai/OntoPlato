@@ -30,9 +30,9 @@ public class ActionJsonRequestConfiguration implements WebMvcConfigurer {
 
         private static ObjectMapper actionMapper(ObjectMapper mapper) {
             var copy = mapper.copy();
-            // A 48 MiB document becomes 64 MiB of Base64, plus the bounded JSON envelope and metadata.
+            // A 256 MiB document expands to about 342 MiB of Base64; leave room for its bounded metadata.
             copy.getFactory().setStreamReadConstraints(StreamReadConstraints.builder()
-                .maxStringLength(68 * 1024 * 1024).maxDocumentLength(72L * 1024 * 1024).build());
+                .maxStringLength(348 * 1024 * 1024).maxDocumentLength(350L * 1024 * 1024).build());
             return copy;
         }
 

@@ -1,56 +1,7 @@
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
-import { appIcon, mountPanel, panelAddress, usePanelContext, usePanelOutput } from "@ontomato/sdk/panel";
+import { computed, onBeforeUnmount, shallowRef, watch } from "vue";
+import { mountPanel, panelAddress, usePanelContext, usePanelOutput } from "@ontomato/sdk/panel";
 
 const DEFAULT_DETAIL_PATH = "/ontology/agents/detail";
-
-const LIGHT_AVATAR_COLORS = [
-  "#F1EFFF",
-  "#EEF7FF",
-  "#EFFFF8",
-  "#F4F7FE",
-  "#FFF4FB",
-  "#FFF6ED",
-];
-
-const DARK_AVATAR_COLORS = [
-  "#2c2850",
-  "#1d3047",
-  "#173b35",
-  "#252a42",
-  "#40223b",
-  "#42331d",
-];
-
-const DEFAULT_AVATAR = { key: "Brain", color: LIGHT_AVATAR_COLORS[0] };
-
-const AVATAR_APP_ICON_KEYS = {
-  Sparkles: "sparkles",
-  Activity: "activity",
-  BarChart3: "chart-column",
-  Database: "database",
-  Wallet: "wallet",
-  Users: "users",
-  Settings: "settings",
-  MessageSquare: "message-square",
-};
-
-function parseAgentAvatar(icon) {
-  if (typeof icon !== "string" || !icon.trim()) return DEFAULT_AVATAR;
-  try {
-    const parsed = JSON.parse(icon);
-    if (parsed && typeof parsed.key === "string" && typeof parsed.color === "string") {
-      return { key: parsed.key, color: parsed.color };
-    }
-  } catch {
-    // Fall back to the default avatar when an icon token is absent or malformed.
-  }
-  return DEFAULT_AVATAR;
-}
-
-function avatarSwatch(color) {
-  const index = Math.max(0, LIGHT_AVATAR_COLORS.indexOf(color), DARK_AVATAR_COLORS.indexOf(color));
-  return { light: LIGHT_AVATAR_COLORS[index], dark: DARK_AVATAR_COLORS[index] };
-}
 
 /*
  * Agents catalog: full-width searchable table with 28px agent avatars and single-line descriptions,
@@ -67,24 +18,6 @@ await mountPanel({
     const detailPath = computed(() => {
       const configured = values.value.detailPath;
       return typeof configured === "string" && configured.startsWith("/") ? configured : DEFAULT_DETAIL_PATH;
-    });
-
-    const isDark = ref(
-      typeof document !== "undefined" && document.documentElement.classList.contains("dark"),
-    );
-    let themeObserver = null;
-    onMounted(() => {
-      if (typeof document === "undefined" || typeof MutationObserver === "undefined") return;
-      const sync = () => {
-        isDark.value = document.documentElement.classList.contains("dark");
-      };
-      sync();
-      themeObserver = new MutationObserver(sync);
-      themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-    });
-    onBeforeUnmount(() => {
-      themeObserver?.disconnect();
-      themeObserver = null;
     });
 
     // Probe the owner's createForm admission rule directly so view-only readers see the real create availability and reason before entering the editor.
@@ -140,22 +73,6 @@ await mountPanel({
       return "";
     }
 
-    function avatarStyle(icon) {
-      const swatch = avatarSwatch(parseAgentAvatar(icon).color);
-      return { background: isDark.value ? swatch.dark : swatch.light };
-    }
-
-    function avatarAppIcon(icon) {
-      const mapped = AVATAR_APP_ICON_KEYS[parseAgentAvatar(icon).key];
-      return mapped ? appIcon(mapped) : null;
-    }
-
-    function avatarSvgKey(icon) {
-      const key = parseAgentAvatar(icon).key;
-      if (key === "TrendingUp" || key === "Target") return key;
-      return "Brain";
-    }
-
     function detailAddress(primaryKey) {
       return panelAddress(detailPath.value, { selected: primaryKey });
     }
@@ -181,9 +98,6 @@ await mountPanel({
       creating,
       agentCellName,
       agentCellIcon,
-      avatarStyle,
-      avatarAppIcon,
-      avatarSvgKey,
       openDetail,
       startCreate,
       refresh: () => instance.refreshObjects(),

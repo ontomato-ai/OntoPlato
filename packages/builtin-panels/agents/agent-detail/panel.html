@@ -31,16 +31,6 @@
     margin: 0;
     min-width: 0;
   }
-  .agent-detail-avatar {
-    display: inline-grid;
-    flex: 0 0 auto;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    box-sizing: border-box;
-    border-radius: 30%;
-    color: var(--sdk-color-primary);
-  }
   .agent-detail-body {
     display: flex;
     flex-direction: column;
@@ -465,15 +455,6 @@
     font-size: var(--text-xs);
     line-height: 1.4;
   }
-  .agent-detail-avatar-preview-circle {
-    display: inline-grid;
-    place-items: center;
-    width: 70px;
-    height: 70px;
-    box-sizing: border-box;
-    border-radius: 50%;
-    color: var(--sdk-color-primary);
-  }
   .agent-detail-avatar-row {
     display: flex;
     align-items: flex-start;
@@ -622,9 +603,7 @@
           :values="{ title: liveTitle, fallbackTitle: selectedKey }"
         >
           <template v-if="detailReady" #leading>
-            <span class="agent-detail-avatar" :style="avatarStyle(liveIcon)" aria-hidden="true">
-              <component :is="avatarGlyph" :icon-key="avatarKeyOf(liveIcon)" :size="17" />
-            </span>
+            <agent-avatar :icon="liveIcon ?? null" :size="28"></agent-avatar>
           </template>
         </projection>
         <h1 v-else class="agent-detail-title">{{ creating ? t("detail.new") : t("panel.name") }}</h1>
@@ -719,18 +698,18 @@
                           <span class="agent-detail-avatar-sublabel">{{ t("form.avatarIcon") }}</span>
                           <div class="agent-detail-avatar-choices" role="group" :aria-label="t('form.avatarIcon')">
                             <button
-                              v-for="iconKey in avatarIconKeys"
-                              :key="iconKey"
+                              v-for="option in avatarIconOptions"
+                              :key="option.key"
                               type="button"
                               class="agent-detail-avatar-icon"
-                              :class="{ active: avatarKeyOf(value) === iconKey }"
-                              :title="iconKey"
-                              :aria-label="iconKey"
-                              :aria-pressed="avatarKeyOf(value) === iconKey"
+                              :class="{ active: avatarKeyOf(value) === option.key }"
+                              :title="option.key"
+                              :aria-label="option.key"
+                              :aria-pressed="avatarKeyOf(value) === option.key"
                               :disabled="disabled"
-                              @click="selectAvatarKey(value, iconKey, set)"
+                              @click="selectAvatarKey(value, option.key, set)"
                             >
-                              <component :is="avatarGlyph" :icon-key="iconKey" :size="18" />
+                              <component :is="option.icon" :size="18" aria-hidden="true" />
                             </button>
                           </div>
                         </div>
@@ -754,9 +733,7 @@
                       </div>
                       <div class="agent-detail-avatar-preview">
                         <span class="agent-detail-avatar-preview-label">{{ t("form.avatarPreview") }}</span>
-                        <span class="agent-detail-avatar-preview-circle" :style="avatarStyle(value)" aria-hidden="true">
-                          <component :is="avatarGlyph" :icon-key="avatarKeyOf(value)" :size="34" />
-                        </span>
+                        <agent-avatar :icon="value ?? null" :size="70"></agent-avatar>
                       </div>
                     </div>
                   </div>

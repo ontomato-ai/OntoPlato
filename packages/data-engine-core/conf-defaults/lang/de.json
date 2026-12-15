@@ -145,10 +145,6 @@
     "value": "Standardrolle"
   },
   {
-    "key": "panels.agentDefinition.actionName",
-    "value": "Action-Code-Generierung"
-  },
-  {
     "key": "panels.agentDefinition.retrievalName",
     "value": "Datenabruf"
   },
@@ -163,10 +159,6 @@
   {
     "key": "panels.modelSettings.usage.followLevelUnavailable",
     "value": "Wer dem Domänenstandard folgt, übernimmt auch dessen Reasoning-Stufe. Wählen Sie ein Modell, um eine Stufe festzulegen."
-  },
-  {
-    "key": "panels.modelSettings.usage.sections.ontologyAgents",
-    "value": "Agenten des Ontologiedienstes"
   },
   {
     "key": "panels.modelSettings.reasoning.default",
@@ -268,6 +260,14 @@
   {
     "key": "panels.modelSettings.usage.followDefaultCurrent",
     "value": "Domänenstandard folgen ({name} · {level})"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultUnset",
+    "value": "Domänenstandard folgen (kein Standardmodell festgelegt)"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultUnsetHint",
+    "value": "Für diese Domäne ist kein Standardmodell festgelegt. Konfigurieren Sie eines unter „Systemeinstellungen → Modelle“ oder wählen Sie hier ein bestimmtes Modell aus."
   },
   {
     "key": "panels.modelSettings.usage.followDefaultLevel",
@@ -2847,7 +2847,7 @@
   },
   {
     "key": "Episteme.errors.EPISTEME_FILE_TOO_LARGE",
-    "value": "Die Datei überschreitet das Limit von 48 MiB"
+    "value": "Die Datei überschreitet das Limit von 256 MiB"
   },
   {
     "key": "Episteme.errors.EPISTEME_INVALID_DATE_RANGE",
@@ -3000,5 +3000,6 @@
   {
     "key": "panels.action.trial.technicalDetailToggle",
     "value": "Rohe technische Details anzeigen"
-  }
+  },
+  {"key": "Episteme.errors.EPISTEME_DOCUMENT_OFFLINE", "value": "This document is offline. Explicitly put it online before publishing or uploading a new version."}
 ]

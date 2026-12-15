@@ -3,7 +3,7 @@ import { allowedAgents } from "../../services/assistant/authorization";
 import { listAgentDefinitions, saveAgentDefinitionSnapshot } from "../../services/assistant/definitions";
 import { listKnowledgeNotifications } from "../../services/episteme/subscriptions";
 import { connectorOptions, syncConnector } from "../../services/episteme/connectors";
-import { knowledgeAnswerRequestSchema, knowledgeChunkingSchema, knowledgeRetrievalSchema } from "@ontomato/contracts/episteme";
+import { KNOWLEDGE_FILE_MAX_BYTES, KNOWLEDGE_UPLOAD_MAX_BYTES, knowledgeAnswerRequestSchema, knowledgeChunkingSchema, knowledgeRetrievalSchema } from "@ontomato/contracts/episteme";
 import { answerKnowledge, readKnowledgeDataset } from "../../services/episteme/answer";
 import { exportCapabilityProposal, generateKnowledgeProposals } from "../../services/episteme/proposals";
 import { editKnowledgeArticle, evaluateKnowledge, generateKnowledgeArticle } from "../../services/episteme/derived";
@@ -27,7 +27,7 @@ import { readKnowledgeHealth, sourcePassageIds } from "../../services/episteme/g
 import { listPublishedDefinitions } from "../../services/business-definitions/definitions";
 
 export const epistemeRouter = Router();
-const uploadFiles = multer({ storage: multer.memoryStorage(), limits: { fileSize: 48 * 1024 * 1024, files: 10 } }).array("files", 10);
+const uploadFiles = multer({ storage: multer.memoryStorage(), limits: { fileSize: KNOWLEDGE_FILE_MAX_BYTES, files: 10 } }).array("files", 10);
 /** Reads the multipart body inside the route so upload refusals answer the same `{ error: { code, message } }` envelope. */
 const readUploadFiles = (req: Request, res: Response, locale?: string) => new Promise<void>((resolve, reject) => uploadFiles(req, res, error => {
   if (!error) resolve();
@@ -193,7 +193,7 @@ epistemeRouter.post("/preview", wrap(async (req, res) => {
   if (spaces[0].scope_type === "scenario" || spaces[0].access_role === "reader" || !(await configuration(current)).actions.register)
     throw new HttpError(403, "Document preview requires knowledge contribution permission");
   const files = req.files as Express.Multer.File[];
-  if (!files?.length || files.reduce((sum, file) => sum + file.size, 0) > 64 * 1024 * 1024)
+  if (!files?.length || files.reduce((sum, file) => sum + file.size, 0) > KNOWLEDGE_UPLOAD_MAX_BYTES)
     throw epistemeError(400, "KNOWLEDGE_UPLOAD_INVALID", current.credentials.locale);
   if (files.length > 1 && metadata.chunking?.corrections?.length) throw new HttpError(400, "Review corrections one document at a time");
   const results = [];
@@ -242,6 +242,16 @@ epistemeRouter.post("/documents/:id/reprocess", wrap(async (req, res) => {
   }, z.string().min(1).max(200).parse(req.header("Idempotency-Key")), true);
   res.status(202).json({ results: [result] });
 }));
+epistemeRouter.post("/documents/:id/retry-processing", wrap(async (req, res) => {
+  const current = caller(req), source = await sourceVersion(current, String(req.params.id), z.string().min(1).parse(req.body.version_id));
+  if (source.document.state === "offline" || source.version.processing_state !== "failed")
+    throw epistemeError(409, "KNOWLEDGE_RETRY_UNAVAILABLE", current.credentials.locale);
+  const chunking = typeof source.version.chunking_json === "string" ? JSON.parse(source.version.chunking_json) : source.version.chunking_json;
+  const result = await uploadKnowledge(current, source.bytes, String(source.version.filename), {
+    ...source.document, document_id: source.document.id, chunking, activate: false,
+  }, z.string().min(1).max(200).parse(req.header("Idempotency-Key")), true);
+  res.status(202).json({ results: [result] });
+}));
 epistemeRouter.post("/versions/:id/retry-enhancement", wrap(async (req, res) => {
   const current = caller(req);
   const [version] = await queryKnowledge(current, "version", eq("id", String(req.params.id)));
@@ -260,7 +270,7 @@ epistemeRouter.post("/upload", wrap(async (req, res) => {
   const current = caller(req);
   await readUploadFiles(req, res, current.credentials.locale);
   const files = req.files as Express.Multer.File[];
-  if (!files?.length || files.reduce((sum, file) => sum + file.size, 0) > 64 * 1024 * 1024) throw epistemeError(400, "KNOWLEDGE_UPLOAD_INVALID", current.credentials.locale);
+  if (!files?.length || files.reduce((sum, file) => sum + file.size, 0) > KNOWLEDGE_UPLOAD_MAX_BYTES) throw epistemeError(400, "KNOWLEDGE_UPLOAD_INVALID", current.credentials.locale);
   const metadata = epistemeMetadataSchema.parse(JSON.parse(req.body.metadata));
   const key = z.string().min(1).max(200).parse(req.header("Idempotency-Key"));
   if (files.length > 1 && metadata.chunking?.corrections?.length) throw new HttpError(400, "Review corrections one document at a time");

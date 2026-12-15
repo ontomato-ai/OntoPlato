@@ -3,6 +3,7 @@ package io.ontomato.dataengine.controller;
 import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import io.ontomato.dataengine.service.authorization.ObjectSave;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.episteme.EpistemeReadService;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
@@ -340,10 +341,15 @@ public class ModelSettingsController {
 
   /** The model and reasoning level choices an agent definition form offers for the selection it holds. */
   private JSONObject modelChoices(ChatModelChoices choices, SubjectContext subject, JSONObject held) {
+    String language = LocaleContextHolder.getLocale().toLanguageTag();
     var library = ChatModelChoices.Library.fromOptions(panelRuntimeFacts(() -> readModelOptions(subject.identity().domainId())));
-    var offered = choices.choices(library, true, held, LocaleContextHolder.getLocale().toLanguageTag());
+    var offered = choices.choices(library, true, held, language);
     var result = JSONObject.of("options", offered.options());
-    if (offered.warning() != null) result.put("warning", offered.warning());
+    String warning = offered.warning();
+    if (warning == null && library.defaultModel() == null && held.getString("modelId") == null) {
+      warning = choices.followDefaultUnsetHint(language);
+    }
+    if (warning != null) result.put("warning", warning);
     return result;
   }
 
@@ -352,7 +358,7 @@ public class ModelSettingsController {
     if (!(value instanceof Map<?, ?> fields) || !(fields.get("modelId") == null || fields.get("modelId") instanceof String)
         || fields.containsKey("reasoningLevel") && !(fields.get("reasoningLevel") instanceof String))
       throw AgentHttpException.invalid("Invalid agent form " + name);
-    return JSONObject.from(fields);
+    return JSONObject.from(fields, JSONWriter.Feature.WriteMapNullValue);
   }
 
   private void addAgentFormValidation(JSONObject facts, SubjectContext subject, Map<String, Object> parameters, AgentExecutionSettings execution) {

@@ -29,7 +29,8 @@ Installation creates a separate PostgreSQL schema in the platform database and m
 | `GET /api/episteme/documents/:id/deletion-preview` | Check management permission, visible references, and processing tasks |
 | `POST /api/episteme/actions/delete-document` / `restore-document` | Move a document to the recycle bin or restore it; requires `document_id` and `revision` |
 | `GET /api/episteme/documents?space_id=…` | Read documents in a space |
-| `POST /api/episteme/upload` | Multipart `files`, JSON `metadata`, and `Idempotency-Key`; HTTP 202 background processing by default, `?wait=true` for synchronous completion; at most 10 files, 64 MiB total, 48 MiB per file |
+| `POST /api/episteme/upload` | Multipart `files`, JSON `metadata`, and `Idempotency-Key`; HTTP 202 background processing by default, `?wait=true` for synchronous completion; at most 10 files, 512 MiB total, 256 MiB per file |
+| `POST /api/episteme/documents/:id/retry-processing` | Retry a failed version from its authorized stored source and chunk settings, without re-uploading or auto-publishing; an offline document must first be explicitly put online |
 | `GET /api/episteme/ingestions?space_id=…` | Background tasks, stages, and results for this caller’s readable documents in the space |
 | `GET /api/episteme/object-types` | Business types and fields readable by the caller |
 | `POST /api/episteme/object-options` | Search objects in the selected type by name, identifier, or account |
@@ -52,7 +53,7 @@ The upload panel's **Chunk settings** accepts a chunk length of 200–16000 UTF-
 
 The reader's document relationships view supports manual **References**, **Supplements**, **Supersedes** and **Related** links within the same knowledge space, with notes and removal. Direction runs from the source to the target document; removal archives the link. **Supersedes** does not automatically take the old document offline. The document graph shows both manual links and shared-object connections; selecting a connection shows its type, direction and note. Writes use the `save-document-relation` Action, require operation permission on the source document and readable access to both documents and their space. Reads revalidate both endpoints. Manual links are stored in `episteme_document_relation` and do not represent confirmed claims from source text.
 
-Ingestion registration uses the JSON form of the same `POST /action/execute` endpoint, retaining Action authorization and idempotency while avoiding multipart field limits on Base64 file content. A dedicated bounded Action JSON converter accommodates Base64 expansion; other JSON and multipart endpoints retain their existing limits. Knowledge files remain limited to 48 MiB each and 64 MiB per batch. Upstream size refusals retain HTTP 413 instead of becoming a generic 503.
+Ingestion registration uses the JSON form of the same `POST /action/execute` endpoint, retaining Action authorization and idempotency while avoiding multipart field limits on Base64 file content. A dedicated bounded Action JSON converter accommodates Base64 expansion; other JSON and multipart endpoints retain their existing limits. Knowledge files remain limited to 256 MiB each and 512 MiB per batch. Upstream size refusals retain HTTP 413 instead of becoming a generic 503.
 
 Search accepts `query`, `space_id`, `mode`, `limit`, `object_ids`, `object_type`, `document_type`, `state`, `from`, `to`, and optional `definitionId` and `parameters`. `state` supports `active`, `draft`, and `offline`; `from` and `to` filter version creation time. Published Definitions execute on the server; an empty scope never falls back to the full corpus.
 
