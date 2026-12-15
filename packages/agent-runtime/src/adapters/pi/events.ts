@@ -20,9 +20,8 @@ const streamChange = z.object({
 /**
  * PI's lifecycle events, as its controlled extension relays them, as engine facts. A PI turn is exactly one model
  * call and the tools it asked for, so its `turn_start` is the model-call boundary. Text and thinking stream as deltas
- * and tool calls are reported as PI completes them, so blocks keep PI's order; the settled message then ends every
- * text and thinking block with PI's own fields (signatures included). Tool results and the run's inputs come through
- * the extension's own requests.
+ * and tool calls are reported as PI completes them; the settled message then ends every text and thinking block with
+ * PI's own fields (signatures included). Tool results and the run's inputs come through the extension's own requests.
  */
 export class PiEvents {
   private last?: HarnessModelCallMeta;

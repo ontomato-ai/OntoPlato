@@ -293,7 +293,10 @@ export type HarnessModelCallMeta = Partial<
  * - Model output is items, each with its native id: text and thinking stream with `*_delta` when the engine
  *   streams, and always end with `*_end` and the full value; an engine that only has committed content reports
  *   only the end. Everything from the start of a model call to its end, or to the first tool that starts running,
- *   is one assistant message, in the order its items began.
+ *   is one assistant message. Its blocks take their places in the order the engine first reports them: text and
+ *   thinking at their first delta or end, a tool call when it is complete. An engine whose stream interleaves a call
+ *   with text may so record them in another order than the model wrote them; the protocols in use replay text and
+ *   tool calls separately, so the order does not change what the model sees.
  * - `model_call_start` / `model_call_end` mark one model call. An engine that can tell where its model calls are
  *   reports `model_call_start` before each call's output and tools; logical steps follow it from then on.
  *   Otherwise the runtime starts a step at model output after the previous step's tools have all ended, which

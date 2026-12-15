@@ -163,21 +163,21 @@ describe("EngineTurn", () => {
     expect(partials).toEqual([{ type: "text", text: "A" }, { type: "text", text: "AB" }]);
   });
 
-  it("keeps PI's block order when a tool call comes before text", async () => {
+  it("ends PI's blocks with its own fields once the message settles", async () => {
     const events: TurnEvent[] = [];
     const turn = new EngineTurn(async event => { events.push(event); }, piPlugin, "model");
     const pi = new PiEvents(fact => turn.fact(fact));
-    const call = { type: "toolCall", id: "t1", name: "lookup", arguments: { q: 1 } };
+    const call = { type: "toolCall", id: "t1", name: "lookup", arguments: { q: 1 }, thoughtSignature: "kept" };
     await pi.event({ type: "turn_start" });
-    await pi.event({ type: "message_update", nativeId: "m", assistantMessageEvent: { type: "toolcall_end", contentIndex: 0, toolCall: call } });
-    await pi.event({ type: "message_update", nativeId: "m", assistantMessageEvent: { type: "text_delta", contentIndex: 1, delta: "Note" } });
+    await pi.event({ type: "message_update", nativeId: "m", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "Note" } });
+    await pi.event({ type: "message_update", nativeId: "m", assistantMessageEvent: { type: "toolcall_end", contentIndex: 1, toolCall: call } });
     await pi.event({ type: "message_end", nativeId: "m", message: {
-      role: "assistant", content: [call, { type: "text", text: "Note", textSignature: "sig" }], api: "openai-completions",
+      role: "assistant", content: [{ type: "text", text: "Note", textSignature: "sig" }, call], api: "openai-completions",
       provider: "ontomato", model: "model", usage: null, stopReason: "toolUse", timestamp: 1,
     } });
     await turn.finish("toolUse");
     expect(ended(events)[0]!.content).toEqual([
-      { ...call, display: { kind: "other" } }, { type: "text", text: "Note", textSignature: "sig" },
+      { type: "text", text: "Note", textSignature: "sig" }, { ...call, display: { kind: "other" } },
     ]);
   });
 
