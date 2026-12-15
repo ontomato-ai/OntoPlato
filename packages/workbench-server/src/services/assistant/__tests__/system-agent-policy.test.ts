@@ -10,6 +10,7 @@ import {
   supportedCallbacksForAgent,
   systemAgentDeletionRestriction,
   systemAgentFieldLock,
+  systemAgentPrompt,
 } from "../system-agent-policy";
 import { RETRIEVAL_BUILT_IN_SKILLS, RETRIEVAL_KIND } from "../preset-definitions";
 import { assistantDescription, assistantName, storedAssistantDescription, storedAssistantName } from "../labels";
@@ -128,5 +129,13 @@ describe("system-agent-policy", () => {
     expect(workbenchCallbacks.has("page-control")).toBe(true);
     expect(workbenchCallbacks.has("diagnosis-evidence")).toBe(true);
     expect(workbenchCallbacks.has("retrieval-session")).toBe(false);
+  });
+
+  it("returns a static platform prompt for ops-diagnosis without runtime timestamps", async () => {
+    const prompt = await systemAgentPrompt("ops-diagnosis", "zh-CN", async () => "");
+    expect(prompt).toContain("ontoplato-ops-diagnosis");
+    expect(prompt).not.toContain("Current server time");
+    expect(prompt).not.toContain("ISO time:");
+    expect(await systemAgentPrompt("ops-diagnosis", "en", async () => "")).toBe(prompt);
   });
 });
