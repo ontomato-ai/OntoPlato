@@ -98,6 +98,9 @@ final class ModelLibraryPanelReads {
     }
 
     private Map<String, Object> specs(String name, JSONObject model, JSONObject settings, String language) {
+        if ("rerank".equals(model.getString("type"))) {
+            return Map.of("kind", "json", "value", Map.of("text", text(language, "specs.rerank")));
+        }
         if ("embedding".equals(model.getString("type"))) {
             return Map.of("kind", "json", "value", Map.of("text",
                     text(language, "specs.dimensions").replace("{n}", model.getString("dimensions"))));

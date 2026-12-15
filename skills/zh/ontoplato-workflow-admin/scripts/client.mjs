@@ -1017,6 +1017,22 @@ if (cmd === "login") {
       checks.push({ check: `node ${id} capability`, ok: typeof node?.capability === "string" && node.capability.length > 0, value: node?.capability });
       checks.push({ check: `node ${id} performer`, ok: ["human", "service", "agent"].includes(node?.performer), value: node?.performer });
       checks.push({ check: `node ${id} completionPolicy`, ok: completion(node?.completionPolicy), value: node?.completionPolicy });
+      if (node?.timeout !== void 0) {
+        const afterSeconds = Number(node?.timeout?.afterSeconds);
+        checks.push({ check: `node ${id} timeout performer`, ok: node?.performer === "human", value: node?.performer });
+        checks.push({
+          check: `node ${id} timeout afterSeconds`,
+          ok: Number.isFinite(afterSeconds) && afterSeconds > 0 && afterSeconds <= 365 * 24 * 60 * 60,
+          value: node?.timeout?.afterSeconds
+        });
+        checks.push({ check: `node ${id} timeout wait conflict`, ok: !node?.wait, value: node?.wait || null });
+        const hasTimedOutTransition = transitions.some((transition) => String(transition?.from || "") === id && String(transition?.outcome || "") === "timed_out");
+        checks.push({
+          check: `node ${id} timed_out transition`,
+          ok: hasTimedOutTransition,
+          value: hasTimedOutTransition
+        });
+      }
       if (node?.performer === "human") {
         checks.push({ check: `node ${id} actor`, ok: Boolean(node?.actor), value: node?.actor || "missing" });
         checks.push({ check: `node ${id} executionIdentity`, ok: node?.executionIdentity === "actor", value: node?.executionIdentity });

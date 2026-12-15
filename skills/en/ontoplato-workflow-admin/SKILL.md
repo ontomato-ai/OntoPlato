@@ -60,6 +60,7 @@ Core runtime rules:
 - **Rule and Agent selectors only choose an executor**: a `performer:"human"` node remains human-completed even when its selector is an Agent. Use `performer:"agent"` plus `agent.id/instruction` only when the Agent performs the work.
 - **Choose the execution identity by node type.** Human nodes use `actor`. Service and Agent nodes use `requester / triggerExecutor / system / {kind:"principal",id}`. To write back as the approver, configure the write-back action on the approval node.
 - **Human WorkItem handling**: Praxis creates NodeInstances and WorkItems. Eligible principals claim or receive `available/assigned` items. `waiting_input` means an Agent is waiting for input from its execution subject.
+- **Human task timeout**: A `performer:"human"` node may declare `timeout: {"afterSeconds": N}`. When it expires, Praxis records the system outcome `timed_out` on unhandled WorkItems, cancels remaining unfinished items at that node, and follows the node's explicit `outcome:"timed_out"` transition. Timeout does not execute the human node's Action; place any follow-up in nodes after the timeout transition.
 - **Reassignment lock**: once a WorkItem is assigned, peers cannot snatch it; only the current assignee, Run `requester`, or an administrative role may reassign it.
 - **Business preconditions stay on the Action**: Praxis manages ledger state and assignment; the Action's `submissionCriteria` still validates whether the business object is eligible.
 

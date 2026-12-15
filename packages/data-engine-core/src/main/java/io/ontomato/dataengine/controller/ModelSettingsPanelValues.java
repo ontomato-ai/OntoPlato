@@ -183,7 +183,7 @@ final class ModelSettingsPanelValues {
         if (model == null) errors.add(required("/model"));
         else draft.put("model", model);
         String type = str(values.get("type"));
-        if (!"chat".equals(type) && !"embedding".equals(type)) errors.add(invalidOption("/type"));
+        if (!"chat".equals(type) && !"embedding".equals(type) && !"rerank".equals(type)) errors.add(invalidOption("/type"));
         draft.put("type", type);
         number(values, draft, errors, "timeoutSeconds", true, 1, null, false);
         number(values, draft, errors, "maxRetries", true, 0, null, false);

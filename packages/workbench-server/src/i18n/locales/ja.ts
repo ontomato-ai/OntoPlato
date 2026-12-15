@@ -947,6 +947,7 @@ export const ja = {
   "panels.modelSettings.providers.gemini": "Google Gemini",
   "panels.modelSettings.types.chat": "チャット",
   "panels.modelSettings.types.embedding": "埋め込み",
+  "panels.modelSettings.types.rerank": "再ランキング",
   "panels.modelSettings.tags.defaultChat": "既定チャット",
   "panels.modelSettings.tags.defaultEmbedding": "埋め込み",
   "panels.modelSettings.fields.connectionName": "プロバイダー名",

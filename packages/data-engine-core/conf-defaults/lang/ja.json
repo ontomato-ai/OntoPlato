@@ -83,6 +83,7 @@
     "key": "panels.modelSettings.types.embedding",
     "value": "埋め込み"
   },
+  { "key": "panels.modelSettings.types.rerank", "value": "再ランキング" },
   {
     "key": "panels.modelSettings.tags.defaultChat",
     "value": "既定チャット"
@@ -223,6 +224,7 @@
     "key": "panels.modelSettings.specs.dimensions",
     "value": "{n} 次元"
   },
+  { "key": "panels.modelSettings.specs.rerank", "value": "再ランキングモデル" },
   {
     "key": "panels.modelSettings.usages.where",
     "value": "使用箇所"

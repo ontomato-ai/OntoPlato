@@ -948,6 +948,7 @@ export const ar = {
   "panels.modelSettings.providers.gemini": "Google Gemini",
   "panels.modelSettings.types.chat": "محادثة",
   "panels.modelSettings.types.embedding": "تضمين",
+  "panels.modelSettings.types.rerank": "إعادة الترتيب",
   "panels.modelSettings.tags.defaultChat": "المحادثة الافتراضي",
   "panels.modelSettings.tags.defaultEmbedding": "تضمين",
   "panels.modelSettings.fields.connectionName": "اسم المزوّد",

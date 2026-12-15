@@ -104,6 +104,7 @@ node <this-skill>/scripts/client.mjs run-status <runId>
 - `assign-item` obeys organization and reassignment rules. `--clear` remains available only on the legacy step route.
 - Both `runs` and `run-status` return `status`, `templateVersion`, `error`, and `endedAt`. Requesters checking their own started runs can use `runs --mine` or `run-status <runId>`; when a workflow publishes a new version, is deactivated, or is deleted, in-progress runs are terminated by the platform with `status: "cancelled"` and a clear termination reason in `error` — report that reason directly to the requester.
 - In `run-status`, inspect `status`, `error`, `nodes[].status` (`routing` means selector assignment is in flight), `workItems[].status/actor/performer/decision/output/error`, `transitions[]`, and `events[]`. Treat `steps[]` as compatibility projection only.
+- A human node may declare a deadline. WorkItems closed by the system have `status: "timed_out"` and `output.outcome: "timed_out"`; they do not remain in `inbox` and cannot be decided. When checking progress, read `run-status` for that outcome and the current node reached through the timeout transition; do not try to decide or retry the expired item.
 
 ### Assignees and completion policies
 
@@ -129,6 +130,6 @@ node <this-skill>/scripts/client.mjs run-status <runId>
 | 400 `Missing parameter: X` | Required Action parameter omitted | Check `action <actionId>` and supply all declared keys |
 | 400 `preconditions are not met` | Not this step's turn or invalid business state | Inspect current node/status with `dsl` or `run-status` |
 | `ValueError at program.py line N` | Action business validation rejected (custom error text masked by platform) | Read Action `logic` and inspect live state with `dsl` for duplicates or invalid values; do not retry blindly |
-| 400 `Work item is X` / `Step is X, not waiting` | WorkItem is completed, cancelled, or not actionable | Check `run-status.workItems[]`; do not repeat the decision |
+| 400 `Work item is X` / `Step is X, not waiting` | WorkItem is completed, cancelled, timed out, or not actionable | Check `run-status.workItems[]`; do not repeat the decision |
 | 409 `duplicate key` | Scheduled trigger fired twice for the same slot | Treat as already triggered and inspect existing Run |
 | `Cannot reach Praxis` | Product `/api/praxis` route unreachable | Check platform proxy and Praxis service; standalone pull Actions remain usable |

@@ -83,6 +83,7 @@
     "key": "panels.modelSettings.types.embedding",
     "value": "Embedding"
   },
+  { "key": "panels.modelSettings.types.rerank", "value": "Rerank" },
   {
     "key": "panels.modelSettings.tags.defaultChat",
     "value": "Default chat"
@@ -207,6 +208,7 @@
     "key": "panels.modelSettings.specs.dimensions",
     "value": "{n} dim"
   },
+  { "key": "panels.modelSettings.specs.rerank", "value": "Reranking model" },
   {
     "key": "panels.modelSettings.usages.where",
     "value": "Used by"

@@ -1029,6 +1029,7 @@ export const de = {
   "panels.modelSettings.providers.gemini": "Google Gemini",
   "panels.modelSettings.types.chat": "Chat",
   "panels.modelSettings.types.embedding": "Embedding",
+  "panels.modelSettings.types.rerank": "Neusortierung",
   "panels.modelSettings.tags.defaultChat": "Standard-Chat",
   "panels.modelSettings.tags.defaultEmbedding": "Embedding",
   "panels.modelSettings.fields.connectionName": "Anbietername",

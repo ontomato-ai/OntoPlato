@@ -89,6 +89,20 @@ export class ModelGatewayClient {
     return runtimeEmbeddingsResponseSchema.parse({ modelId: model, dimensions, vectors: rows.map(row => row.embedding) });
   }
 
+  async rerank(lease: ModelLease, model: string, query: string, documents: string[], signal: AbortSignal,
+    code = "MODEL_RERANK_FAILED"): Promise<{ order: number[]; relevance: Record<string, number> }> {
+    const body = await this.reply(await this.call(lease, "/v1/rerank", { model, query, documents }, "", signal), code) as {
+      results?: { index?: number; relevance_score?: number }[];
+    };
+    if (!Array.isArray(body.results) || body.results.some(row => !Number.isInteger(row.index)
+      || row.index! < 0 || row.index! >= documents.length || !Number.isFinite(row.relevance_score)
+      || row.relevance_score! < 0 || row.relevance_score! > 1)
+      || new Set(body.results.map(row => row.index)).size !== body.results.length)
+      throw new RuntimeError(502, code, "Rerank response does not match the input candidates");
+    const ranked = [...body.results].sort((a, b) => (b.relevance_score ?? 0) - (a.relevance_score ?? 0));
+    return { order: ranked.map(row => row.index!), relevance: Object.fromEntries(ranked.map(row => [row.index!, row.relevance_score ?? 0])) };
+  }
+
   /** The connection's own model list, for the administrator to pick from. */
   async discover(draft: RuntimeModelDiscoveryRequest, signal: AbortSignal): Promise<RuntimeModelDiscoveryResponse> {
     return await this.reply(await fetch(`${this.controlUrl}/discover`, {

@@ -442,6 +442,7 @@ export const en = {
   "panels.modelSettings.providers.gemini": "Google Gemini",
   "panels.modelSettings.types.chat": "Chat",
   "panels.modelSettings.types.embedding": "Embedding",
+  "panels.modelSettings.types.rerank": "Rerank",
   "panels.modelSettings.fields.connectionName": "Provider name",
   "panels.modelSettings.fields.connectionNameHelp": "Unique identifier referenced by models in this domain (no slashes or spaces).",
   "panels.modelSettings.fields.provider": "Provider type",

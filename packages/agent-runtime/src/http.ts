@@ -244,7 +244,10 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
       const result = config.type === "embedding"
         ? { type: "embedding" as const, dimensions: (await runtime.gateway.embeddings(lease, config.name, [prompt],
           config.dimensions!, controller.signal, "MODEL_TEST_FAILED")).dimensions }
-        : await runtime.gateway.chat(lease, config.name, prompt, ctx.correlationId, controller.signal);
+        : config.type === "rerank"
+          ? { type: "rerank" as const, ...await runtime.gateway.rerank(lease, config.name, prompt,
+            ["A relevant result about the requested topic.", "An unrelated document about another subject."], controller.signal, "MODEL_TEST_FAILED") }
+          : await runtime.gateway.chat(lease, config.name, prompt, ctx.correlationId, controller.signal);
       if (!controller.signal.aborted) res.json(result);
     } finally {
       await runtime.gateway.release(lease);
@@ -312,6 +315,18 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
     } finally {
       await runtime.gateway.release(lease);
     }
+  }));
+  app.post("/v1/models/rerank", route(async (req, res) => {
+    const ctx = scope(req).scope;
+    const { query, documents } = z.object({ query: z.string().min(1), documents: z.array(z.string().min(1)).min(1).max(50) }).strict().parse(req.body);
+    const config = await runtime.models.resolveRerank(ctx.domainId);
+    const controller = new AbortController();
+    res.on("close", () => controller.abort());
+    const lease = await runtime.gateway.lease({ [config.name]: litellmEntry(config) });
+    try {
+      const results = await runtime.gateway.rerank(lease, config.name, query, documents, controller.signal);
+      if (!controller.signal.aborted) res.json(results);
+    } finally { await runtime.gateway.release(lease); }
   }));
   /** A vector rebuild has no session: its lease lasts the batch, and is revoked when the batch ends or is cancelled. */
   app.post("/v1/models/embeddings", route(async (req, res) => {

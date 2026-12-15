@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import os
 import signal
 import socket
@@ -25,13 +26,14 @@ from typing import AsyncIterator
 os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "true")
 
 import litellm
+import httpx
 import uvicorn
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
-from egress import Call, PreviewCaptured, install
+from egress import Call, PreviewCaptured, TICKET_HEADER, install
 from leases import LeaseStore, Model
 from redaction import RedactingFormatter
 from litellm.llms.anthropic.messages.adapters.handler import LiteLLMMessagesToCompletionTransformationHandler
@@ -494,6 +496,54 @@ async def embeddings(request: Request) -> Response:
     return JSONResponse(response.model_dump())
 
 
+async def rerank(request: Request) -> Response:
+    body = await request.json()
+    model = leased_model(authorized(request), body)
+    if model.model_info.get("mode") != "rerank":
+        raise GatewayError(400, "The leased model is not a reranker")
+    query, documents = body.get("query"), body.get("documents")
+    if not isinstance(query, str) or not query.strip() or not isinstance(documents, list) \
+            or not documents or len(documents) > 50 or any(not isinstance(item, str) for item in documents):
+        raise GatewayError(400, "Rerank requires a query and 1 to 50 text documents")
+    params = model.litellm_params
+    base = resolve_api_base(str(params["model"]).partition("/")[0], params.get("api_base"))
+    if not base:
+        raise GatewayError(400, "Reranker API base URL is not configured")
+    endpoint = base.rstrip("/")
+    if not endpoint.endswith("/v1"):
+        endpoint += "/v1"
+    endpoint += "/rerank"
+    headers = {"Authorization": f"Bearer {params['api_key']}", "Content-Type": "application/json",
+               **(params.get("extra_headers") or {})}
+    call = Call(None, model.model_info.get("additional_request_parameters"))
+    headers[TICKET_HEADER] = call.ticket
+    payload_value = {"model": str(params["model"]).partition("/")[2], "query": query, "documents": documents}
+    try:
+        async with httpx.AsyncClient(timeout=float(params.get("timeout", 300))) as client:
+            with call.active():
+                response = await client.post(endpoint, headers=headers, json=payload_value)
+            call.check()
+        response.raise_for_status()
+        data = response.json()
+        results = data.get("results") if isinstance(data, dict) else None
+        if not isinstance(results, list):
+            raise GatewayError(502, "Reranker returned an invalid results list")
+        normalized = []
+        for row in results:
+            if not isinstance(row, dict) or not isinstance(row.get("index"), int) \
+                    or not 0 <= row["index"] < len(documents):
+                raise GatewayError(502, "Reranker returned an invalid candidate index")
+            score = row.get("relevance_score", row.get("score"))
+            if isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(score) or not 0 <= score <= 1:
+                raise GatewayError(502, "Reranker returned an invalid relevance score")
+            if any(item["index"] == row["index"] for item in normalized):
+                raise GatewayError(502, "Reranker returned a duplicate candidate index")
+            normalized.append({"index": row["index"], "relevance_score": score})
+        return JSONResponse({"results": normalized})
+    except Exception as error:  # noqa: BLE001
+        return failure(error)
+
+
 async def preview(request: Request) -> Response:
     body = await request.json()
     model = Model(**body["entry"])
@@ -584,6 +634,7 @@ DATA = [
     Route("/v1/messages", messages, methods=["POST"]),
     Route("/v1/messages/count_tokens", count_tokens, methods=["POST"]),
     Route("/v1/embeddings", embeddings, methods=["POST"]),
+    Route("/v1/rerank", rerank, methods=["POST"]),
 ]
 CONTROL = [
     Route("/leases", issue_lease, methods=["POST"]),

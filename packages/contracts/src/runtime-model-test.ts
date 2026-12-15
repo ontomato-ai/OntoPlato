@@ -14,6 +14,7 @@ export const runtimeModelTestRequestSchema = modelDraftSchema.extend({ model: mo
 export const runtimeModelTestResponseSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("chat"), content: z.string() }).strict(),
   z.object({ type: z.literal("embedding"), dimensions: z.number().int().positive() }).strict(),
+  z.object({ type: z.literal("rerank"), order: z.array(z.number().int()), relevance: z.record(z.string(), z.number()) }).strict(),
 ]);
 export type RuntimeModelTestRequest = z.input<typeof runtimeModelTestRequestSchema>;
 export type RuntimeModelTestResponse = z.output<typeof runtimeModelTestResponseSchema>;

@@ -104,6 +104,7 @@ node <this-skill>/scripts/client.mjs run-status <runId>
 - `assign-item` 受组织与改钉规则约束：已钉住的 WorkItem 仅当前承办人、Run 发起人或管理角色可改钉，同角色成员不得抢单。旧兼容 `assign <stepId> --clear` 只用于没有 canonical WorkItem 的旧 Run。
 - `runs` 与 `run-status` 均返回 `status`、`templateVersion`、`error`、`endedAt`。发起人查询自己发起的流程进度时可用 `runs --mine` 或 `run-status <runId>`；若流程发布新版本、停用或删除导致旧版在途实例被平台终止，`status` 为 `cancelled`，`error` 会明确记录终止原因（例如“流程已发布新版本 vN，本实例已终止，请按新版重新发起”），应原样告知发起人。
 - `run-status` 重点核对：`status`、`error`、`nodes[].status`（`routing` 表示 selector 正在选人）、`workItems[].status/actor/performer/decision/output/error`、`transitions[]` 与 `events[]`。`steps[]` 只作为兼容投影。
+- 人工节点可声明处理期限；到期由系统关闭的 WorkItem `status` 为 `timed_out`、`output.outcome` 为 `timed_out`，它不会留在 `inbox` 中，也不能再被办理。查流程进度时用 `run-status` 读取该结果及超时边后的当前节点，不要尝试代办或重试已超时项。
 
 ### 承办人和节点完成条件
 
@@ -129,6 +130,6 @@ node <this-skill>/scripts/client.mjs run-status <runId>
 | 400 `Missing parameter: X` | 缺少 Action 必填参数 | 从 `action <actionId>` 核对参数补齐 |
 | 400 `preconditions are not met` | 非当前回合或业务状态不满足 | 用 `dsl` / `run-status` 查当前节点与状态 |
 | `ValueError at program.py line N` | 动作脚本业务校验拒绝（平台遮蔽自定义异常文本） | 读动作 `logic` 并用 `dsl` 核对是否已有进行中记录、重复单或非法字段，勿盲目重试 |
-| 400 `Work item is X` / `Step is X, not waiting` | WorkItem 已完成、已取消或不是 `available/assigned/waiting_input` | 查 `run-status.workItems[]`，勿重复办理 |
+| 400 `Work item is X` / `Step is X, not waiting` | WorkItem 已完成、已取消、已超时或不是 `available/assigned/waiting_input` | 查 `run-status.workItems[]`，勿重复办理 |
 | 409 `duplicate key` | 定时触发同一时刻重复发起 | 视为已点火，查已有 Run |
 | `Praxis 连不上` | 产品 `/api/praxis` 入口不可达 | 排查平台代理与 Praxis 服务；独立拉式 Action 仍可用 |

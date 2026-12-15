@@ -83,7 +83,7 @@
   "ontoplato-query/SKILL.md": "40e769d50e748b9fd2d4367f098f74cc8ebfa64886d731c861c80b4c0e91f9f3",
   "ontoplato-report/SKILL.md": "a9997dbccd706f6f64cdfc6cb0f6c617389f3935eafe68199e90506ccf742e0e",
   "ontoplato-report/references/presentation.md": "1cae23e5018cf7d91f238e6732854dec0a1fe825af2cd5ba20c7c25b29988dc4",
-  "ontoplato-workflow-admin/SKILL.md": "ad57c4f4b4547ef8e618bf2ea04d75268cc393cf52da2d977acc4b1a25780f1f",
+  "ontoplato-workflow-admin/SKILL.md": "2b94a8a29ff496524d67f9f162ad070d8fe50ebb3a602e01cdce00cbcd5071e2",
   "ontoplato-workflow-admin/references/environment.md": "093efbf3724625b11db37688961dae1cb71333b132fe7bbe0f62ceb76ff2d6ff",
   "ontoplato-workflow-admin/references/examples/multi-actor.md": "79532e4324e005bb857b8a8c83d191a66a11475420905c6ce695c9dfc1a29e74",
   "ontoplato-workflow-admin/references/examples/trigger-ingress.md": "5dec3f30f3725fd3f782b9ac0ef63b136970f8c3cdd6a32eddf4dce9c1a2da1c",
@@ -91,9 +91,9 @@
   "ontoplato-workflow-admin/references/praxis-helpers.md": "56372e7897e64863904c243053866c977bed750c4ec73f04f6b65240b6f6b065",
   "ontoplato-workflow-admin/references/praxis-multisource.md": "83e431c3bf8a0a9dd92a409c5d861d7ced28c7255992c9e154522db0608199b6",
   "ontoplato-workflow-admin/references/triggers.md": "df3b29e7c007792dd5bfd305c9e13a2d66b64171937af399a27e3a16333a4657",
-  "ontoplato-workflow-admin/references/verification.md": "c0809c5d060e7587d0554d46fc158b62ceea00f75ef193ad4cefda3dfcc2c5de",
+  "ontoplato-workflow-admin/references/verification.md": "a110d9fe877b9ff50658f757be7e129c67789ea3a3e7404434b6caaf119f0e55",
   "ontoplato-workflow-admin/references/workflow-definition.md": "860f683a7379245875d9fb42f2cb4a4437f3c6a1573f75e8fdb8bd7625117942",
   "ontoplato-workflow-operator/SKILL.md": "58e406e5247f0f4c9af1241bec057136962f2a2701abb5345cee9c80b54ccec2",
   "ontoplato-workflow-operator/references/case.md": "80c34ef5fbb5c3bf8c441e7a09e3d85456c032d62e4a45f217e33355b916865f",
-  "ontoplato-workflow-operator/references/operations.md": "c48d9ba2721c810be9c117e2875d9353e8a0df0351a0e5c77054aa166284721b"
+  "ontoplato-workflow-operator/references/operations.md": "832e2174a584be46fe369f3141adbd0a84b9f578214e3d2af0a5068490843e8b"
 }

@@ -83,6 +83,7 @@
     "key": "panels.modelSettings.types.embedding",
     "value": "تضمين"
   },
+  { "key": "panels.modelSettings.types.rerank", "value": "إعادة الترتيب" },
   {
     "key": "panels.modelSettings.tags.defaultChat",
     "value": "المحادثة الافتراضي"
@@ -223,6 +224,7 @@
     "key": "panels.modelSettings.specs.dimensions",
     "value": "{n} بُعد"
   },
+  { "key": "panels.modelSettings.specs.rerank", "value": "نموذج إعادة الترتيب" },
   {
     "key": "panels.modelSettings.usages.where",
     "value": "مُستخدم بواسطة"

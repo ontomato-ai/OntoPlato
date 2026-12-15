@@ -1081,6 +1081,7 @@ export const zhCN = {
   "panels.modelSettings.providers.gemini": "Google Gemini",
   "panels.modelSettings.types.chat": "对话",
   "panels.modelSettings.types.embedding": "向量",
+  "panels.modelSettings.types.rerank": "重排序",
   "panels.modelSettings.tags.defaultChat": "默认对话",
   "panels.modelSettings.tags.defaultEmbedding": "向量",
   "panels.modelSettings.fields.connectionName": "服务商名称",

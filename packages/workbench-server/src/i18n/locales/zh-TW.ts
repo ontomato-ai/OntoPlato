@@ -1062,6 +1062,7 @@ export const zhTW = {
   "panels.modelSettings.providers.gemini": "Google Gemini",
   "panels.modelSettings.types.chat": "對話",
   "panels.modelSettings.types.embedding": "向量",
+  "panels.modelSettings.types.rerank": "重新排序",
   "panels.modelSettings.tags.defaultChat": "預設對話",
   "panels.modelSettings.tags.defaultEmbedding": "向量",
   "panels.modelSettings.fields.connectionName": "服務商名稱",

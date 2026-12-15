@@ -14,6 +14,7 @@ import { litellmEntry, resolvedModel } from "../model";
 let leased: unknown;
 let revoked: string[] = [];
 let embeddings: unknown;
+let reranks: unknown;
 let discovery: unknown;
 let base = "";
 const read = async (req: IncomingMessage) => {
@@ -62,6 +63,10 @@ const server = createServer(async (req, res) => {
     embeddings = body;
     return json(res, 200, { data: [{ index: 1, embedding: [3, 4] }, { index: 0, embedding: [1, 2] }] });
   }
+  if (req.url === "/v1/rerank") {
+    reranks = body;
+    return json(res, 200, { results: [{ index: 1, relevance_score: 0.92 }, { index: 0, relevance_score: 0.12 }] });
+  }
   if (req.url === "/v1/chat/completions") {
     const finish_reason = body.model === "limited" ? "length" : "stop";
     return json(res, 200, { choices: [{ finish_reason, message: { content: "ok" } }] });
@@ -107,6 +112,9 @@ it("leaves out the output limit a model does not set, and carries an embedding m
   const embedding = resolvedModel("embed", "qwen", { ...connection, apiKey: "k" },
     { connection: "qwen", model: "qwen-embed", type: "embedding", dimensions: 1024 });
   expect(litellmEntry(embedding).model_info).toEqual({ mode: "embedding", dimensions: 1024 });
+  const reranker = resolvedModel("reranker", "qwen", { ...connection, apiKey: "k" },
+    { connection: "qwen", model: "qwen3-rerank", type: "rerank" });
+  expect(litellmEntry(reranker).model_info).toEqual({ mode: "rerank" });
 });
 
 it("tests a draft with one call and orders the batch's vectors by the input's own indexes", async () => {
@@ -119,6 +127,13 @@ it("tests a draft with one call and orders the batch's vectors by the input's ow
   expect(embeddings).toEqual({ model: "qwen-embed", input: ["first", "second"] });
   await expect(client().embeddings({ id: "l", token: "t", url: base }, "qwen-embed", ["first", "second"], 3,
     new AbortController().signal)).rejects.toMatchObject({ code: "MODEL_EMBEDDING_FAILED" });
+});
+
+it("sends rerank candidates to the dedicated route and returns scores in relevance order", async () => {
+  const result = await client().rerank({ id: "l", token: "t", url: base }, "qwen3-rerank", "value",
+    ["irrelevant", "relevant"], new AbortController().signal);
+  expect(result).toEqual({ order: [1, 0], relevance: { "0": 0.12, "1": 0.92 } });
+  expect(reranks).toEqual({ model: "qwen3-rerank", query: "value", documents: ["irrelevant", "relevant"] });
 });
 
 it("lists a connection's models through the gateway", async () => {

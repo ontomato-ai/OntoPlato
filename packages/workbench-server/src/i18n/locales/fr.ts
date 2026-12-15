@@ -1037,6 +1037,7 @@ export const fr = {
   "panels.modelSettings.providers.gemini": "Google Gemini",
   "panels.modelSettings.types.chat": "Discussion",
   "panels.modelSettings.types.embedding": "Vectorisation",
+  "panels.modelSettings.types.rerank": "Reclassement",
   "panels.modelSettings.tags.defaultChat": "Discussion par défaut",
   "panels.modelSettings.tags.defaultEmbedding": "Vectorisation",
   "panels.modelSettings.fields.connectionName": "Nom du fournisseur",

@@ -26,7 +26,7 @@ export const modelProviderSchema = z.enum([
   "custom_openai", "anthropic", "gemini",
 ]);
 export type ModelProvider = z.output<typeof modelProviderSchema>;
-export const modelTypeSchema = z.enum(["chat", "embedding"]);
+export const modelTypeSchema = z.enum(["chat", "embedding", "rerank"]);
 export type ModelType = z.output<typeof modelTypeSchema>;
 
 /** A chat model's context length when the connection's owner leaves it out; it is not the upstream's limit. */
@@ -165,10 +165,12 @@ export const modelEntrySchema = z.discriminatedUnion("type", [
     /** Whether the gateway sends dimensions upstream; omitted means true. */
     sendDimensions: z.boolean().optional(),
   }).strict(),
+  z.object({ ...modelFields, type: z.literal("rerank") }).strict(),
 ]);
 export type ModelEntry = z.output<typeof modelEntrySchema>;
 export type ModelEntryChat = Extract<ModelEntry, { type: "chat" }>;
 export type ModelEntryEmbedding = Extract<ModelEntry, { type: "embedding" }>;
+export type ModelEntryRerank = Extract<ModelEntry, { type: "rerank" }>;
 
 export const modelDescriptionRequestSchema = z.object({
   target: z.object({ kind: z.enum(["connection", "model"]), name: modelNameSchema }).strict(),
@@ -202,6 +204,11 @@ function checkModels(settings: {
   defaultModel: string | null;
   embeddingModel: string | null;
 }, ctx: z.RefinementCtx) {
+  const rerankEntries = Object.entries(settings.models).filter(([, model]) => model.type === "rerank");
+  if (rerankEntries.length > 1) {
+    for (const [name] of rerankEntries.slice(1)) ctx.addIssue({ code: z.ZodIssueCode.custom,
+      path: ["models", name, "type"], message: "Only one rerank model may be configured" });
+  }
   for (const [name, model] of Object.entries(settings.models)) {
     const connection = settings.connections[model.connection];
     if (!connection) {
@@ -260,6 +267,7 @@ const optionFields = { name: modelNameSchema };
 export const modelOptionSchema = z.discriminatedUnion("type", [
   z.object({ ...optionFields, type: z.literal("chat"), levels: z.array(reasoningSelectionSchema).optional(), vision: z.boolean() }).strict(),
   z.object({ ...optionFields, type: z.literal("embedding"), dimensions: z.number().int().positive() }).strict(),
+  z.object({ ...optionFields, type: z.literal("rerank") }).strict(),
 ]);
 export type ModelOption = z.output<typeof modelOptionSchema>;
 export const modelOptionsSchema = z.object({

@@ -86,7 +86,7 @@ const directoryValuesSchema = z.object({
 const modelFormValuesSchema = z.object({
   name: z.string(),
   model: z.string(),
-  type: z.enum(["chat", "embedding"]),
+  type: z.enum(["chat", "embedding", "rerank"]),
   responseMode: z.enum(["stream", "complete"]).nullable().optional(),
   contextWindow: z.number().nullable().optional(),
   maxOutputTokens: z.number().nullable().optional(),
@@ -426,7 +426,7 @@ function parseModelEntryDraft(raw: Record<string, unknown>, connectionName: stri
       dimensions: raw.dimensions === null ? undefined : raw.dimensions,
       ...(defined(raw.sendDimensions) ? { sendDimensions: raw.sendDimensions } : {}),
     }
-    : {
+    : raw.type === "rerank" ? { ...common, type: raw.type } : {
       ...common,
       type: raw.type,
       ...(defined(raw.responseMode) ? { responseMode: raw.responseMode } : {}),
@@ -542,6 +542,8 @@ function buildModelForm(
   const evaluated = parseModelDraft(merged, connectionName, existingModelName, settings, locale);
   const embeddingAllowed = supportsEmbeddings(connection.provider);
   const isEmbedding = evaluated.values.type === "embedding";
+  const isRerank = evaluated.values.type === "rerank";
+  const isChat = !isEmbedding && !isRerank;
   const t = (key: string, params?: Record<string, unknown>) => tForLocale(locale, key, params);
 
   const directory = described?.description ?? (existingModelName !== null ? settings.descriptions?.[existingModelName] : undefined);
@@ -566,7 +568,7 @@ function buildModelForm(
   const options = (values: readonly string[], label: (value: string) => string): PanelFormOption[] =>
     values.map(value => ({ value, label: label(value), description: null, disabled: false, disabledReason: null }));
   const reasoningOptions = options(reasoningLevelSchema.options, value => t(`panels.modelSettings.reasoning.${value}`));
-  const showReasoning = !isEmbedding && directory?.capabilities.includes("reasoning");
+  const showReasoning = isChat && directory?.capabilities.includes("reasoning");
   const previewText = described?.preview.map(row => [
     `${row.endpoint} · ${row.selected ? t(`panels.modelSettings.reasoning.${row.selected}`) : "—"} → ${row.actual ? t(`panels.modelSettings.reasoning.${row.actual}`) : "—"}`,
     ...(row.max_tokens != null ? [t("panels.modelSettings.preview.limit", { n: row.max_tokens })] : []),
@@ -582,7 +584,7 @@ function buildModelForm(
       readOnly: false,
       refreshOnChange: true,
       fullWidth: true,
-      valueSchema: cachedZodToRuntimeJsonSchema(z.enum(["chat", "embedding"])),
+      valueSchema: cachedZodToRuntimeJsonSchema(z.enum(["chat", "embedding", "rerank"])),
       control: {
         kind: "select",
         presentation: "radio",
@@ -595,6 +597,7 @@ function buildModelForm(
             disabled: !embeddingAllowed,
             disabledReason: embeddingAllowed ? null : t("panels.modelSettings.errors.providerNoEmbeddings"),
           },
+          { value: "rerank", label: t("panels.modelSettings.types.rerank"), description: null, disabled: false, disabledReason: null },
         ],
       },
     },
@@ -627,7 +630,7 @@ function buildModelForm(
       valueSchema: { type: "string" },
       control: { kind: "text" },
     },
-    ...(!isEmbedding ? [{
+    ...(isChat ? [{
       path: "/capabilities",
       label: t("panels.modelSettings.fields.capabilities"),
       help: directoryHelp("capabilities", baseline.capabilities.map(value =>
@@ -669,7 +672,7 @@ function buildModelForm(
         valueSchema: cachedZodToRuntimeJsonSchema(z.boolean()),
         control: { kind: "switch" as const },
       }]
-      : [
+      : isChat ? [
         {
           path: "/responseMode",
           label: t("panels.modelSettings.fields.responseMode"),
@@ -728,7 +731,7 @@ function buildModelForm(
           valueSchema: cachedZodToRuntimeJsonSchema(z.number().min(0).max(1).nullable()),
           control: { kind: "number" as const, presentation: "stepper" as const, placeholder: t("panels.modelSettings.upstreamDefault"), min: 0, max: 1, step: 0.1 },
         },
-      ]),
+      ] : []),
     {
       path: "/timeoutSeconds",
       label: t("panels.modelSettings.fields.timeoutSeconds"),
@@ -846,13 +849,13 @@ function buildModelForm(
   return {
     values: {
       ...draftValues,
-      ...(!isEmbedding && { ...current, directoryValues: baseline, directoryOverrides: overridden }),
+      ...(isChat && { ...current, directoryValues: baseline, directoryOverrides: overridden }),
       modelMatch: directory ? [t(`panels.modelSettings.match.${directory.match}`), directory.providerId, directory.modelId]
         .filter(Boolean).join(" · ") : "",
       reasoningPreview: previewText,
     },
     sections: [
-      ...(!isEmbedding ? [{ key: "capabilities", title: t("panels.modelSettings.tabs.capabilities") }] : []),
+      ...(isChat ? [{ key: "capabilities", title: t("panels.modelSettings.tabs.capabilities") }] : []),
       { key: "parameters", title: t("panels.modelSettings.tabs.parameters") },
       ...(showReasoning ? [{ key: "reasoning", title: t("panels.modelSettings.tabs.reasoning") }] : []),
       { key: "request", title: t("panels.modelSettings.tabs.request") },

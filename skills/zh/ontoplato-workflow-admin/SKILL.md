@@ -60,6 +60,7 @@ OntoPlato 负责定义、发布和授权能力；Ontopraxis（Praxis）把生效
 - **规则或 Agent selector 只选人**：`performer:"human"` 的节点即使 selector 是 `agent`，Agent 也只返回 `assignedTo`，实际办理仍是真人。Agent 真正执行时节点必须是 `performer:"agent"` 并配置 `agent.id/instruction`。
 - **按节点类型选择执行身份。** 人工节点使用 `actor`，服务和 Agent 节点使用 `requester / triggerExecutor / system / {kind:"principal",id}`。以审批人身份回写时，把写入动作配置在审批节点。
 - **人工 WorkItem 办理**：Praxis 创建 NodeInstance 和 WorkItem 后等待办理。`available/assigned` 工作项由 eligible 主体领取或指派。`waiting_input` 表示 Agent 正在等待执行主体补充信息。
+- **人工任务超时**：`performer:"human"` 的节点可声明 `timeout: {"afterSeconds": N}`；到期仍未办理的 WorkItem 由 Praxis 系统记为 `timed_out`，关闭同节点其余未结束项，并沿该节点显式声明的 `outcome:"timed_out"` 迁移继续。超时不执行该人工节点的 Action；需要后续补偿时放在超时边后的节点。
 - **承办人改钉**：Praxis 提供 WorkItem assignment 接口；已钉住的工作项仅当前承办人、Run `requester` 或管理角色可改钉，同角色成员不可抢单。
 - **业务前置条件仍在 Action**：Praxis 管理运行账本和承办人，Action 的 `submissionCriteria` 继续判定业务对象是否处于可办理状态。
 

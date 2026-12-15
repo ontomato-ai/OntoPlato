@@ -92,6 +92,11 @@ beforeEach(() => {
         type: "embedding",
         dimensions: 1536,
       },
+      "qwen3-rerank": {
+        connection: "openai-main",
+        model: "qwen3-rerank",
+        type: "rerank",
+      },
       "claude-sonnet": {
         connection: "claude-main",
         model: "claude-3-7-sonnet",
@@ -210,6 +215,13 @@ describe("model settings form reads", () => {
     expect(chat.fields.find(field => field.path === "/responseMode"))
       .toMatchObject({ section: "parameters", control: { kind: "select" } });
     expect(chat.fields.some(field => field.path === "/sendDimensions")).toBe(false);
+
+    const rerank = await render("qwen3-rerank");
+    expect(rerank.values.type).toBe("rerank");
+    expect(rerank.fields.find(field => field.path === "/type")?.control).toMatchObject({
+      options: expect.arrayContaining([expect.objectContaining({ value: "rerank", label: "Rerank" })]),
+    });
+    expect(rerank.fields.some(field => ["/dimensions", "/responseMode", "/capabilities"].includes(field.path))).toBe(false);
   });
 
 });

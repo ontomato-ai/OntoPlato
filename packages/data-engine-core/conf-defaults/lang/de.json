@@ -83,6 +83,7 @@
     "key": "panels.modelSettings.types.embedding",
     "value": "Embedding"
   },
+  { "key": "panels.modelSettings.types.rerank", "value": "Neusortierung" },
   {
     "key": "panels.modelSettings.tags.defaultChat",
     "value": "Standard-Chat"
@@ -223,6 +224,7 @@
     "key": "panels.modelSettings.specs.dimensions",
     "value": "{n} Dim."
   },
+  { "key": "panels.modelSettings.specs.rerank", "value": "Neusortierungsmodell" },
   {
     "key": "panels.modelSettings.usages.where",
     "value": "Verwendet von"

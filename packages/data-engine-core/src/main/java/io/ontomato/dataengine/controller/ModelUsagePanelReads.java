@@ -91,7 +91,7 @@ final class ModelUsagePanelReads {
         var models = settings.getJSONObject("models");
         for (String name : models.keySet()) {
             var model = models.getJSONObject(name);
-            if ("chat".equals(model.getString("type"))) continue;
+            if (!"embedding".equals(model.getString("type"))) continue;
             String dimensions = text(language, "specs.dimensions").replace("{n}", model.getString("dimensions"));
             embeddings.add(option(name, name + " · " + dimensions, model.getString("connection") + " · " + model.getString("model"), null));
         }
