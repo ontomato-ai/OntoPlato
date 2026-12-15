@@ -27,7 +27,7 @@ node <this-skill>/scripts/client.mjs trigger-run <triggerId>
 node <this-skill>/scripts/client.mjs trigger-history <triggerId> [runId]
 ```
 
-- `trigger-create` 默认保存待审，加 `--publish` 可直接发布启用；作者以自己身份调用本人有权目标时可直接发布，指定他人作为 `executorId` 发布需管理更改权限。
+- `trigger-create` 默认保存待审，加 `--publish` 可直接发布启用；作者以自己身份调用本人有权目标时可直接发布，指定他人作为 `executorId` 或把 HTTP 入口设为免登录时，发布需管理更改权限。
 - 仅已发布、启用且未被系统暂停的定义会按时或订阅事件执行；到点/收到事件时以 `executorId`（缺省为创建人）作为 Trigger 执行身份，`activation.requester` 保留业务申请人身份。手动 `trigger-run` 按操作者自身身份执行。
-- 事件 Trigger 必须使用 `source.kind="event"` + `frequency.kind="event"`；`orderingKey` 指向 CloudEvent `data`，`maxConcurrency` 限制同一 Trigger 的活跃 Run。HTTP 事件投递到 `/platform/triggers/{id}/events`，MQ 事件体必须是一条完整 CloudEvents 1.0 JSON。
+- 事件 Trigger 必须使用 `source.kind="event"` + `frequency.kind="event"`；`orderingKey` 指向 CloudEvent `data`，`maxConcurrency` 限制同一 Trigger 的活跃 Run。HTTP 事件投递到 `/platform/triggers/{id}/events`，HTTP 入口可设为免登录（`access="public"` 加 `maxPerMinute`，见示例）；MQ 事件体必须是一条完整 CloudEvents 1.0 JSON。
 - 修改定义用 `trigger-update <triggerId> <json>`（携带最新 `revision`）；删除用 `trigger-delete <triggerId> <revision>`。启动流程后的审批与执行进度按 `trigger-history` 中的 `executionDetails.workflowRunId` 到 Praxis 查看。

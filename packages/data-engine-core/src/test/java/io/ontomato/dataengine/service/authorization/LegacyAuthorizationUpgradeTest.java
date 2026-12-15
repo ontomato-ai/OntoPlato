@@ -8,14 +8,16 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.productstorage.GovernedEntryDependencies;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.*;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
-import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import java.io.BufferedWriter;
 import java.io.StringWriter;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentMatchers;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.ClassPathBeanDefinitionScanner;
@@ -60,7 +62,6 @@ class LegacyAuthorizationUpgradeTest {
         verify(store).grantManagementOperation("d", "p", "skills.library.read");
         verify(authority).decide(subject, new Management("skills.library.read"));
         verify(entries).initializeDomainMemberDefaults("d");
-        verify(presets).initialize("d", List.of(OntologyAgentStore.RETRIEVER));
         verify(presets).initialize("d", workbenchPresets);
         verifyNoMoreInteractions(presets);
     }
@@ -98,6 +99,19 @@ class LegacyAuthorizationUpgradeTest {
             assertTrue(java.util.stream.StreamSupport.stream(rules.spliterator(), false)
                     .noneMatch(rule -> rule.path("id").asText().startsWith("create:")));
         }
+    }
+
+    @Test
+    void writeContractExportsCatalogPresetAgentKinds(@TempDir Path tempDir) throws Exception {
+        var mapper = new ObjectMapper();
+        var output = tempDir.resolve("permission-contract.json");
+        LegacyAuthorizationUpgrade.writeContract(mapper, output);
+        var contract = mapper.readTree(Files.readString(output));
+        var kinds = java.util.stream.StreamSupport.stream(contract.required("presetAgentKinds").spliterator(), false)
+                .map(com.fasterxml.jackson.databind.JsonNode::asText)
+                .toList();
+        assertEquals(List.of("regular", "analysis", "knowledge-governance", "app-builder", "ops-diagnosis", "retrieval"),
+                kinds);
     }
 
     private static TransactionTemplate immediateTransaction() {

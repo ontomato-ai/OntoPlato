@@ -132,8 +132,8 @@ export class RuntimeMcpServices {
     if (!ids.length) return [];
     return (
       await this.store.pool.query(
-        `SELECT id,name,url,headers FROM ${this.store.table("mcp_services")} WHERE host_id=$1 AND domain_id=$2 AND id=ANY($3::uuid[]) ORDER BY name,id`,
-        [...scopeValues(scope), ids],
+        `SELECT id,name,url,headers FROM ${this.store.table("mcp_services")} WHERE domain_id=$1 AND id=ANY($2::uuid[]) ORDER BY name,id`,
+        [scope.domainId, ids],
       )
     ).rows;
   }
@@ -143,7 +143,12 @@ export class RuntimeMcpServices {
     correlationId: string,
     signal: AbortSignal,
   ) {
-    const [config] = await this.resolve(scope, [id]);
+    const [config] = (
+      await this.store.pool.query(
+        `SELECT id,name,url,headers FROM ${this.store.table("mcp_services")} WHERE host_id=$1 AND domain_id=$2 AND id=$3`,
+        [...scopeValues(scope), id],
+      )
+    ).rows;
     if (!config) missing();
     try {
       return await discoverMcp(config, correlationId, signal);

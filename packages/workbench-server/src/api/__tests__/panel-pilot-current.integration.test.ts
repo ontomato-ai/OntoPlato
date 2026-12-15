@@ -221,13 +221,8 @@ const pilotOwnerRead: PanelFixtureRead = async (call, owner, viewer) => {
   if (type === AGENT_DEFINITION) {
     if (name === "list")
       return {
-        retriever: ownerData(await owner.get(`/ontology/ai/agent-models/${RETRIEVAL_AGENT_ID}`)),
         applicationNames: { agents: pilotAgentApplicationName },
       };
-    if (name === "record" && key === RETRIEVAL_AGENT_ID)
-      return { retriever: ownerData(await owner.get(`/ontology/ai/agent-models/${RETRIEVAL_AGENT_ID}`)) };
-    if (name === "form" && key === RETRIEVAL_AGENT_ID)
-      return { retriever: ownerData(await owner.get(`/ontology/ai/agent-models/${RETRIEVAL_AGENT_ID}`)), modelChoices: await modelChoices() };
     if (name === "createForm") {
       const { decisions: [save] } = await owner.post("/authorization/objects/decide-batch", { requests: [{ save: "AGENT" }] });
       if (!save.allowed) throw new HttpError(403, save.reason, save.code);
@@ -389,6 +384,31 @@ beforeAll(async () => {
       executionUserId: null,
     },
   });
+  fakeStorage.seed({
+    domainId: "pilot",
+    kind: "AGENT",
+    id: RETRIEVAL_AGENT_ID,
+    ownerId: null,
+    name: "Data retrieval",
+    status: "ACTIVE",
+    definition: {
+      kind: "retrieval",
+      name: "Data retrieval",
+      description: "Answer a data question using the ontology",
+      icon: null,
+      enabled: true,
+      systemPrompt: null,
+      engine: "pi",
+      modelSelection: { modelId: null },
+      skills: [],
+      classNames: [],
+      enabledMcpServiceIds: [],
+      delegationTargets: [],
+      sortOrder: 5,
+      applicationId: null,
+      executionUserId: null,
+    },
+  });
   contentRoot = await mkdtemp(path.join(os.tmpdir(), "panel-pilot-"));
   cataloguePath = await writeBundledAppSdkFixture(contentRoot);
   const skillsFixture = path.join(contentRoot, "skills");
@@ -460,7 +480,10 @@ beforeAll(async () => {
     expect(kind).toBe("AGENT");
     res.json({ ranges: Object.fromEntries(verbs.map(verb => {
       expect(["VIEW", "EDIT", "USE"]).toContain(verb);
-      return [verb, { authorId: null, objectIds: allowsAgentVerb(verb) ? [agentId] : [], all: false }];
+      const ids = verb === "EDIT"
+        ? (allowsAgentVerb(verb) ? [agentId] : [])
+        : [agentId, RETRIEVAL_AGENT_ID];
+      return [verb, { authorId: null, objectIds: ids, all: false }];
     })) });
   });
   app.post("/product-governance/service-authentication", (_req, res) => res.json({ grants: [] }));
@@ -748,15 +771,6 @@ beforeAll(async () => {
         entry: { path: "/agents", entryKey: "agents" }, scheduleAdapter: "java:agents", releaseId: null,
         entryAvailable: true,
       }],
-    });
-  });
-  app.get(`/ontology/ai/agent-models/${RETRIEVAL_AGENT_ID}`, (req, res) => {
-    expect(req.header("tk")).toBe("pilot-reader");
-    res.json({
-      success: true,
-      data: {
-        id: RETRIEVAL_AGENT_ID, kind: "retrieval", name: "Data retrieval", applicationId: null, modelSelection: { modelId: null }, editable: false,
-      },
     });
   });
   app.get("/platform/triggers/targets", (req, res) => {

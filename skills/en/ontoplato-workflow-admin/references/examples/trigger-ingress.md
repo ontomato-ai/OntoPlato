@@ -85,6 +85,24 @@ To run an agent with instructions on a schedule, always use the `application` / 
 
 Deliver a CloudEvents 1.0 JSON body to `POST /api/data-query/platform/triggers/{triggerId}/events`. The event `id` is the idempotency key and is exposed as `variables.event.id`.
 
+## HTTP endpoint without sign-in
+
+To let callers who do not sign in (such as agents on other deployments) start only this one target, set `access="public"` on the HTTP ingress and give a per-minute limit:
+
+```json
+"ingress": {
+  "kind": "http",
+  "access": "public",
+  "maxPerMinute": 30,
+  "eventTypes": ["feedback.submitted"]
+}
+```
+
+- Callers send no `tk` or `X-API-Key` and deliver a CloudEvent to the same address. The platform runs it as `executorId` and answers only `{"id":"<runId>","status":"queued"}`; the run id equals the CloudEvent `id`.
+- Exceeding the per-minute limit returns 429 `RATE_LIMITED`; an event over 64 KB returns 413 `EVENT_TOO_LARGE`. Without `access`, or with `member`, a login token or API Key is still required.
+- Publishing a Trigger without sign-in requires management change permission. Use a member created for this endpoint as the executor and grant it only the minimal role needed to start the target, plus use permission on this Trigger: anonymous callers control only `data` and can do no more than the executor.
+- Model usage is bounded only by the per-minute limit, so put agent steps after a human step (such as claiming); do not let anonymous submissions start an agent directly.
+
 ## RabbitMQ
 
 ```json

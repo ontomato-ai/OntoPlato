@@ -65,7 +65,7 @@ class ModelSettingsControllerTest {
         new OwnerFacts(null, DefinitionState.PUBLISHED))))
         .thenReturn(new Decision(allowed, "OBJECT_FORBIDDEN", "Agent permission is required"));
   }
-  private final ModelSettingsController controller = new ModelSettingsController(runtime, access, agents, retrieverAccess, management);
+  private final ModelSettingsController controller = new ModelSettingsController(runtime, access, agents, management);
   private final OntologyAgentDefinitions definitions = mock(OntologyAgentDefinitions.class);
 
   private void identity() {
@@ -88,8 +88,6 @@ class ModelSettingsControllerTest {
   }
 
   @Test void modelUsageFormOffersEachModelWithItsLevelsAndKeepsAnUnavailableLevelSelected() throws Exception {
-    permit(Verb.VIEW, true);
-    permit(Verb.EDIT, true);
     when(runtime.json("verified-domain", "model-settings", "/v1/models/settings", "GET", null, null))
         .thenReturn(JSONObject.parseObject("""
             {"models":{"chat":{"connection":"one","model":"chat","type":"chat"},
@@ -97,12 +95,12 @@ class ModelSettingsControllerTest {
               "plain":{"connection":"two","model":"plain","type":"chat"}},"defaultModel":"chat",
               "descriptions":{"chat":{"levels":["high"]},"next":{"levels":["low"]},"plain":{"levels":[]}}}
             """));
-    when(agents.list("verified-domain", true)).thenReturn(JSONObject.parseObject("""
-        {"agents":[{"id":"%s","kind":"retrieval","modelSelection":{"modelId":"chat"}}]}
-        """.formatted(OntologyAgentStore.RETRIEVER)));
+    when(agents.list("verified-domain")).thenReturn(JSONObject.parseObject("""
+        {"agents":[{"id":"%s","kind":"quality","modelSelection":{"modelId":"chat"}}]}
+        """.formatted(OntologyGenerationService.agentId("quality"))));
     var panel = new ModelUsagePanelReads((language, key) -> key, new ChatModelChoices((language, key) -> key));
     var stored = (JSONObject) controller.modelUsagePanelForm(panel).handler().read(subject, Map.of("primaryKey", "domain"));
-    assertEquals(JSONObject.of("modelId", "chat"), stored.getJSONObject("values").getJSONObject("taskSelections").get("retrieval"));
+    assertEquals(JSONObject.of("modelId", "chat"), stored.getJSONObject("values").getJSONObject("taskSelections").get("quality"));
     var values = options(field(stored, "/defaultSelection")).stream().map(option -> option.get("value")).toList();
     assertEquals(List.of(JSONObject.of("modelId", null), JSONObject.of("modelId", "chat"),
         JSONObject.of("modelId", "chat", "reasoningLevel", "high"), JSONObject.of("modelId", "next"),
@@ -110,7 +108,7 @@ class ModelSettingsControllerTest {
     assertFalse(stored.toJSONString().contains("$ref"));
 
     var draft = Map.of("defaultSelection", Map.of("modelId", "next", "reasoningLevel", "high"),
-        "taskSelections", Map.of("retrieval", Map.of("modelId", "chat", "reasoningLevel", "default")));
+        "taskSelections", Map.of("quality", Map.of("modelId", "chat", "reasoningLevel", "default")));
     var form = (JSONObject) controller.modelUsagePanelForm(panel).handler().read(subject,
         Map.of("primaryKey", "domain", "values", draft));
     var chat = field(form, "/defaultSelection");
@@ -120,7 +118,7 @@ class ModelSettingsControllerTest {
     assertEquals(JSONObject.of("modelId", "next", "reasoningLevel", "high"), held.getFirst().get("value"));
     assertEquals(List.of("next"), held.getFirst().getJSONArray("groupPath"));
     // The held "default" of a named model is the same choice as leaving the level out, so it is offered as held.
-    var task = field(form, "/taskSelections/retrieval");
+    var task = field(form, "/taskSelections/quality");
     assertNull(task.getString("warning"));
     assertTrue(options(task).stream().anyMatch(option ->
         JSONObject.of("modelId", "chat", "reasoningLevel", "default").equals(option.get("value"))));
@@ -134,7 +132,7 @@ class ModelSettingsControllerTest {
     var invalid = assertThrows(io.ontomato.dataengine.service.OwnerRefusal.class,
         () -> controller.modelUsagePanelForm(panel).handler().read(subject,
             Map.of("primaryKey", "domain", "values", Map.of("defaultSelection", Map.of("modelId", "chat"),
-                "taskSelections", Map.of("retrieval", false)))));
+                "taskSelections", Map.of("quality", false)))));
     assertEquals("PANEL_READ_OWNER_RESPONSE_INVALID", invalid.code());
   }
 
@@ -237,28 +235,39 @@ class ModelSettingsControllerTest {
     verifyNoInteractions(agents);
   }
 
-  @Test void agentDefinitionFormReadsRetrieverFactsWithItsOwnViewAndEditPolicy() throws Exception {
+  @Test void agentDefinitionFormReadsRetrieverPromptThroughUnifiedFormFacts() throws Exception {
     modelOptions();
-    permit(Verb.VIEW, true);
-    permit(Verb.EDIT, false);
-    when(agents.read("verified-domain", OntologyAgentStore.RETRIEVER))
-        .thenReturn(JSONObject.of("id", OntologyAgentStore.RETRIEVER, "modelSelection", JSONObject.of("modelId", "owner-model")));
-    var form = controller.agentDefinitionPanelForm(authorization, mock(AgentExecutionSettings.class), choices, definitions, mock(EpistemeReadService.class));
-    when(definitions.retrieverDefinition(anyString())).thenReturn(JSONObject.of("systemPrompt", "Retrieve", "skills",
-        OntologyAgentDefinitions.RETRIEVER_SKILLS, "delegationTargets", List.of()));
-    var facts = (JSONObject) form.handler().read(subject, Map.of("primaryKey", OntologyAgentStore.RETRIEVER));
-    // The retriever's page shows what it runs with, as its owner defines it.
-    assertEquals(JSONObject.of("systemPrompt", "Retrieve", "skills", OntologyAgentDefinitions.RETRIEVER_SKILLS,
-        "delegationTargets", List.of()), facts.getJSONObject("definition"));
-    assertFalse(facts.getJSONObject("retriever").getBooleanValue("editable"));
-    assertEquals("owner-model", facts.getJSONObject("retriever").getJSONObject("modelSelection").getString("modelId"));
+    var roles = new RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), false);
+    var reader = new SubjectContext(viewer, roles, Map.of(), Set.of(), Set.of());
+    var target = new ObjectTarget("verified-domain", Kind.AGENT, OntologyAgentStore.RETRIEVER);
+    var owner = new OwnerFacts(null, DefinitionState.PUBLISHED);
+    when(authorization.decide(reader, new ObjectAccess(target, Verb.VIEW, owner)))
+        .thenReturn(new Decision(true, null, null), new Decision(true, null, null),
+            new Decision(false, "OBJECT_FORBIDDEN", "View required"));
+    when(authorization.decide(reader, new ObjectAccess(target, Verb.EDIT, owner)))
+        .thenReturn(new Decision(false, "OBJECT_FORBIDDEN", "Edit required"));
+    var knowledgeReads = mock(EpistemeReadService.class);
+    when(knowledgeReads.readableSpaceOptions("verified-domain", "user")).thenReturn(List.of());
+    var form = controller.agentDefinitionPanelForm(authorization, mock(AgentExecutionSettings.class), choices, definitions, knowledgeReads);
+    when(definitions.retrieverSystemPrompt(anyString())).thenReturn("Retrieve");
+    var params = new java.util.HashMap<String, Object>();
+    params.put("primaryKey", OntologyAgentStore.RETRIEVER);
+    params.put("ownerId", null);
+    params.put("modelSelection", JSONObject.of("modelId", "owner-model"));
+
+    var facts = (JSONObject) form.handler().read(reader, params);
+    assertEquals("Retrieve", facts.getString("systemPrompt"));
+    assertFalse(facts.getBooleanValue("editable"));
     assertNull(facts.getJSONObject("modelChoices").get("warning"));
-    var draft = (JSONObject) form.handler().read(subject, Map.of("primaryKey", OntologyAgentStore.RETRIEVER,
-        "modelSelection", Map.of("modelId", "owner-model", "reasoningLevel", "max")));
+
+    var draftParams = new java.util.HashMap<>(params);
+    draftParams.put("modelSelection", Map.of("modelId", "owner-model", "reasoningLevel", "max"));
+    var draft = (JSONObject) form.handler().read(reader, draftParams);
     assertEquals("panels.modelSettings.usage.reasoningUnavailable", draft.getJSONObject("modelChoices").getString("warning"));
-    permit(Verb.VIEW, false);
-    assertThrows(AgentHttpException.class, () -> form.handler().read(subject, Map.of("primaryKey", OntologyAgentStore.RETRIEVER)));
-    verify(agents, times(2)).read("verified-domain", OntologyAgentStore.RETRIEVER);
+
+    assertThrows(AgentHttpException.class, () -> form.handler().read(reader, params));
+    assertEquals("Retrieve", controller.agentDefinitionRetrieverPrompt(definitions).handler().read(reader, Map.of()));
+    verifyNoInteractions(agents);
   }
 
   @Test void agentFormValidationUsesTheSameIdentityAndModelOwnersInOrder() throws Exception {
@@ -380,98 +389,39 @@ class ModelSettingsControllerTest {
         .andExpect(jsonPath("$.success").value(true)).andExpect(jsonPath("$.data.content").value("pong"));
   }
 
-  @Test void retrieverModelReadRequiresViewAndReportsEditability() throws Exception {
-    identity();
-    var mvc = MockMvcBuilders.standaloneSetup(controller).build();
-    permit(Verb.VIEW, false);
-    mvc.perform(get("/ontology/ai/agent-models/" + OntologyAgentStore.RETRIEVER))
-        .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("OBJECT_FORBIDDEN"));
-    verifyNoInteractions(agents);
-
-    permit(Verb.VIEW, true);
-    permit(Verb.EDIT, false);
-    when(agents.read("verified-domain", OntologyAgentStore.RETRIEVER))
-        .thenReturn(JSONObject.of("id", OntologyAgentStore.RETRIEVER, "kind", "retrieval"));
-    mvc.perform(get("/ontology/ai/agent-models/" + OntologyAgentStore.RETRIEVER).header("X-Domain-Id", "untrusted-domain"))
-        .andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value(OntologyAgentStore.RETRIEVER))
-        .andExpect(jsonPath("$.data.editable").value(false));
-    permit(Verb.EDIT, true);
-    mvc.perform(get("/ontology/ai/agent-models/" + OntologyAgentStore.RETRIEVER))
-        .andExpect(status().isOk()).andExpect(jsonPath("$.data.editable").value(true));
-  }
-
-
   @Test void mvcModelReadExposesSystemLevelApplicationIdAsJsonNull() throws Exception {
     identity();
-    when(jdbc.queryForList(anyString(), eq("verified-domain"), eq(OntologyAgentStore.RETRIEVER)))
+    var explainId = OntologyGenerationService.agentId("explain");
+    when(jdbc.queryForList(anyString(), eq("verified-domain"), eq(explainId)))
         .thenReturn(java.util.List.of(java.util.Map.of("model_selection", "{\"modelId\":null}")));
-    permit(Verb.VIEW, true);
-    permit(Verb.EDIT, false);
     var service = new OntologyAgentModelSettings(jdbc, runtime);
-    var mvc = MockMvcBuilders.standaloneSetup(new ModelSettingsController(runtime, access, service, retrieverAccess, management))
+    var mvc = MockMvcBuilders.standaloneSetup(new ModelSettingsController(runtime, access, service, management))
         .setMessageConverters(new org.springframework.http.converter.json.MappingJackson2HttpMessageConverter()).build();
-    var result = mvc.perform(get("/ontology/ai/agent-models/" + OntologyAgentStore.RETRIEVER))
+    var result = mvc.perform(get("/ontology/ai/agent-models/" + explainId))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.applicationId").value(org.hamcrest.Matchers.nullValue()))
         .andReturn();
     assertTrue(result.getResponse().getContentAsString().contains("\"applicationId\":null"), result.getResponse().getContentAsString());
   }
 
-  @Test void panelCountContributesOnlyTheVisibleRetrieverWithoutReadingItsModelSettings() {
-    var read = controller.agentDefinitionPanelCount();
-    permit(Verb.VIEW, false);
-    assertEquals(0, read.handler().read(subject, java.util.Map.of()));
-    permit(Verb.VIEW, true);
-    assertEquals(1, read.handler().read(subject, java.util.Map.of()));
-    verifyNoInteractions(agents, runtime);
-  }
-
-  @Test void panelListContributesTheRetrieverOnlyWhenTheBatchSubjectMayViewIt() {
+  @Test void panelListAndDelegationCandidatesReturnApplicationNamesOnly() {
     var applications = mock(ApplicationCatalog.class);
     var names = Map.of("agents", "Agents", "ops", "Operations");
     when(applications.catalogueApplicationNames(eq(subject), any())).thenReturn(names);
-    var read = controller.agentDefinitionPanelList(applications);
-    permit(Verb.VIEW, false);
-    var denied = (JSONObject) read.handler().read(subject, java.util.Map.of());
-    assertTrue(denied.containsKey("retriever"));
-    assertNull(denied.get("retriever"));
-    assertEquals(names, denied.get("applicationNames"));
-    verifyNoInteractions(agents, access, management);
+    var listRead = controller.agentDefinitionPanelList(applications);
+    var listed = (JSONObject) listRead.handler().read(subject, java.util.Map.of());
+    assertEquals(names, listed.get("applicationNames"));
+    assertFalse(listed.containsKey("retriever"));
 
-    permit(Verb.VIEW, true);
-    permit(Verb.EDIT, false);
-    when(agents.read("verified-domain", OntologyAgentStore.RETRIEVER))
-        .thenReturn(JSONObject.of("id", OntologyAgentStore.RETRIEVER, "modelSelection", JSONObject.of("modelId", "retriever-model")));
-    var model = ((JSONObject) read.handler().read(subject, java.util.Map.of())).getJSONObject("retriever");
-    assertEquals("retriever-model", model.getJSONObject("modelSelection").getString("modelId"));
-    assertFalse(model.getBooleanValue("editable"));
-    verify(agents).read("verified-domain", OntologyAgentStore.RETRIEVER);
-    verifyNoInteractions(access, management, runtime);
+    var delegationRead = controller.agentDefinitionDelegationCandidates(applications);
+    var candidates = (JSONObject) delegationRead.handler().read(subject, java.util.Map.of());
+    assertEquals(names, candidates.get("applicationNames"));
+    assertFalse(candidates.containsKey("retriever"));
+    verifyNoInteractions(agents, access, management, runtime);
 
     var directoryFailure = new IllegalStateException("Directory unavailable");
     when(applications.catalogueApplicationNames(eq(subject), any())).thenThrow(directoryFailure);
-    assertSame(directoryFailure, assertThrows(IllegalStateException.class, () -> read.handler().read(subject, Map.of())));
-  }
-
-  @Test void delegationCandidatesContributesTheRetrieverOnlyWhenTheBatchSubjectMayUseIt() {
-    var applications = mock(ApplicationCatalog.class);
-    var names = Map.of("agents", "Agents");
-    when(applications.catalogueApplicationNames(eq(subject), any())).thenReturn(names);
-    var read = controller.agentDefinitionDelegationCandidates(applications);
-    permit(Verb.VIEW, true);
-    permit(Verb.USE, false);
-    var denied = (JSONObject) read.handler().read(subject, java.util.Map.of());
-    assertTrue(denied.containsKey("retriever"));
-    assertNull(denied.get("retriever"));
-    verifyNoInteractions(agents, access, management);
-
-    permit(Verb.USE, true);
-    permit(Verb.EDIT, false);
-    when(agents.read("verified-domain", OntologyAgentStore.RETRIEVER))
-        .thenReturn(JSONObject.of("id", OntologyAgentStore.RETRIEVER, "modelSelection", JSONObject.of("modelId", "retriever-model")));
-    var model = ((JSONObject) read.handler().read(subject, java.util.Map.of())).getJSONObject("retriever");
-    assertEquals("retriever-model", model.getJSONObject("modelSelection").getString("modelId"));
-    verify(agents).read("verified-domain", OntologyAgentStore.RETRIEVER);
+    assertSame(directoryFailure, assertThrows(IllegalStateException.class, () -> listRead.handler().read(subject, Map.of())));
   }
 
   @Test void panelRecordRequiresViewAndReadsSharingOnlyForEditorsOfTheStoredTarget() {
@@ -521,31 +471,30 @@ class ModelSettingsControllerTest {
     assertEquals(400, assertThrows(AgentHttpException.class, () -> read.handler().read(subject, invalid)).status());
   }
 
-  @Test void panelRetrieverRecordUsesTheVerifiedDomainAndKeepsSharingSeparateFromTheModel() {
+  @Test void panelRetrieverRecordUsesUnifiedStoredOwnerFactsWithoutSpecialModelRead() {
     var policies = mock(AuthorizationPolicies.class);
     var store = mock(JdbcAuthorizationStore.class);
     var applications = mock(ApplicationCatalog.class);
     var read = controller.agentDefinitionPanelRecord(authorization, policies, store, applications);
     var id = OntologyAgentStore.RETRIEVER;
-    var parameters = Map.<String, Object>of("primaryKey", id);
+    var parameters = new java.util.HashMap<String, Object>();
+    parameters.put("primaryKey", id);
+    parameters.put("ownerId", null);
     permit(Verb.VIEW, false);
     assertThrows(AgentHttpException.class, () -> read.handler().read(subject, parameters));
     verifyNoInteractions(agents, policies);
 
     permit(Verb.VIEW, true);
     permit(Verb.EDIT, true);
-    when(agents.read("verified-domain", id))
-        .thenReturn(JSONObject.of("id", id, "modelSelection", JSONObject.of("modelId", "retriever-model")));
     when(store.domainPolicy("verified-domain")).thenReturn(new PolicyRef("member", "default", PolicyKind.OBJECT));
     when(policies.domainUseGranted(new ObjectTarget("verified-domain", Kind.AGENT, id), "default")).thenReturn(false);
     var result = (JSONObject) read.handler().read(subject, parameters);
     assertEquals(false, result.getBoolean("shared"));
     assertTrue(result.getBooleanValue("canViewPermissions"));
-    assertTrue(result.getJSONObject("retriever").getBooleanValue("editable"));
-    assertFalse(result.getJSONObject("retriever").containsKey("shared"));
+    assertTrue(result.getBooleanValue("editable"));
+    assertFalse(result.containsKey("retriever"));
     assertFalse(result.containsKey("applicationName"));
-    verify(agents).read("verified-domain", id);
-    verifyNoInteractions(access, management, runtime, applications);
+    verifyNoInteractions(agents, access, management, runtime, applications);
   }
 
   @Test void agentDeletionAvailabilityUsesOnlyEditOnTheStoredAgentInTheVerifiedDomain() {
@@ -566,35 +515,23 @@ class ModelSettingsControllerTest {
     verifyNoInteractions(agents, access, management, runtime);
   }
 
-  @Test void modelingTasksRemainAvailableWithoutRetrieverView() throws Exception {
+  @Test void modelingTasksListAndSaveUseManagementAuthorizationOnly() throws Exception {
     identity();
     var mvc = MockMvcBuilders.standaloneSetup(controller).build();
-    permit(Verb.VIEW, false);
     var explainId = OntologyGenerationService.agentId("explain");
-    when(agents.list("verified-domain", false)).thenReturn(JSONObject.of("agents", java.util.List.of()));
+    when(agents.list("verified-domain")).thenReturn(JSONObject.of("agents", java.util.List.of()));
     when(agents.save(eq("verified-domain"), eq(explainId), any()))
         .thenReturn(JSONObject.of("id", explainId));
     mvc.perform(get("/ontology/ai/agent-models")).andExpect(status().isOk());
-    verify(agents).list("verified-domain", false);
-    clearInvocations(authorization);
+    verify(agents).list("verified-domain");
     mvc.perform(put("/ontology/ai/agent-models/" + explainId)
         .contentType(MediaType.APPLICATION_JSON).content("{\"modelSelection\":{\"modelId\":null}}"))
         .andExpect(status().isOk());
     verifyNoInteractions(authorization);
   }
 
-  @Test void retrieverModelWriteRequiresEditEvenWithView() throws Exception {
-    identity();
-    permit(Verb.VIEW, true);
-    permit(Verb.EDIT, false);
-    MockMvcBuilders.standaloneSetup(controller).build()
-        .perform(put("/ontology/ai/agent-models/" + OntologyAgentStore.RETRIEVER)
-            .contentType(MediaType.APPLICATION_JSON).content("{\"modelSelection\":{\"modelId\":null}}"))
-        .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("OBJECT_FORBIDDEN"));
-    verifyNoInteractions(agents);
-  }
-
   private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
+  private final String explainId = OntologyGenerationService.agentId("explain");
 
   private MockMvc selectionMvc(String storedSelection) throws Exception {
     identity();
@@ -604,34 +541,33 @@ class ModelSettingsControllerTest {
         .thenReturn(new AgentRuntimeClient.ChatModelSelectionCheck(true, false));
     when(runtime.checkChatModelSelection("verified-domain", "missing", null))
         .thenReturn(new AgentRuntimeClient.ChatModelSelectionCheck(false, true));
-    when(jdbc.queryForList(anyString(), eq("verified-domain"), eq(OntologyAgentStore.RETRIEVER)))
+    when(jdbc.queryForList(anyString(), eq("verified-domain"), eq(explainId)))
         .thenReturn(java.util.List.of(java.util.Map.of("model_selection", storedSelection)));
-    permit(Verb.EDIT, true);
     // Exercise MVC deserialization and the real selection service, mocking only its dependencies.
     var service = new OntologyAgentModelSettings(jdbc, runtime);
-    return MockMvcBuilders.standaloneSetup(new ModelSettingsController(runtime, access, service, retrieverAccess, management)).build();
+    return MockMvcBuilders.standaloneSetup(new ModelSettingsController(runtime, access, service, management)).build();
   }
 
   @Test void mvcSavesAnExistingModelUsingTheVerifiedDomain() throws Exception {
     selectionMvc("{\"modelId\":\"alt1\",\"reasoningLevel\":\"low\"}")
-        .perform(put("/ontology/ai/agent-models/" + OntologyAgentStore.RETRIEVER)
+        .perform(put("/ontology/ai/agent-models/" + explainId)
             .header("X-Domain-Id", "untrusted-domain")
             .contentType(MediaType.APPLICATION_JSON).content("{\"modelSelection\":{\"modelId\":\"alt1\",\"reasoningLevel\":\"low\"}}"))
         .andExpect(status().isOk()).andExpect(jsonPath("$.data.modelSelection.modelId").value("alt1"))
         .andExpect(jsonPath("$.data.modelSelection.reasoningLevel").value("low"));
     var saved = ArgumentCaptor.forClass(String.class);
-    verify(jdbc).update(anyString(), eq("verified-domain"), eq(OntologyAgentStore.RETRIEVER), saved.capture());
+    verify(jdbc).update(anyString(), eq("verified-domain"), eq(explainId), saved.capture());
     assertEquals("alt1", JSONObject.parseObject(saved.getValue()).getString("modelId"));
     assertEquals("low", JSONObject.parseObject(saved.getValue()).getString("reasoningLevel"));
   }
 
   @Test void mvcSavesNullAsTheDomainDefault() throws Exception {
     selectionMvc("{\"modelId\":null}")
-        .perform(put("/ontology/ai/agent-models/" + OntologyAgentStore.RETRIEVER)
+        .perform(put("/ontology/ai/agent-models/" + explainId)
             .contentType(MediaType.APPLICATION_JSON).content("{\"modelSelection\":{\"modelId\":null}}"))
         .andExpect(status().isOk()).andExpect(jsonPath("$.data.modelSelection.modelId").value(org.hamcrest.Matchers.nullValue()));
     var saved = ArgumentCaptor.forClass(String.class);
-    verify(jdbc).update(anyString(), eq("verified-domain"), eq(OntologyAgentStore.RETRIEVER), saved.capture());
+    verify(jdbc).update(anyString(), eq("verified-domain"), eq(explainId), saved.capture());
     assertTrue(JSONObject.parseObject(saved.getValue()).containsKey("modelId"), saved.getValue());
     assertNull(JSONObject.parseObject(saved.getValue()).getString("modelId"), saved.getValue());
     assertFalse(JSONObject.parseObject(saved.getValue()).containsKey("reasoningLevel"));
@@ -640,7 +576,7 @@ class ModelSettingsControllerTest {
 
   @Test void mvcRejectsUnsupportedReasoningForTheDomainDefaultBeforeWriting() throws Exception {
     selectionMvc("{\"modelId\":null}")
-        .perform(put("/ontology/ai/agent-models/" + OntologyAgentStore.RETRIEVER)
+        .perform(put("/ontology/ai/agent-models/" + explainId)
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"modelSelection\":{\"modelId\":null,\"reasoningLevel\":\"high\"}}"))
         .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
@@ -649,13 +585,17 @@ class ModelSettingsControllerTest {
 
   @Test void mvcRejectsAMissingModelBeforeWriting() throws Exception {
     selectionMvc("{\"modelId\":null}")
-        .perform(put("/ontology/ai/agent-models/" + OntologyAgentStore.RETRIEVER)
+        .perform(put("/ontology/ai/agent-models/" + explainId)
             .contentType(MediaType.APPLICATION_JSON).content("{\"modelSelection\":{\"modelId\":\"missing\"}}"))
         .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
     verifyNoInteractions(jdbc);
   }
 
-  @Test void mvcRejectsAnUnknownAgentBeforeReadingModels() throws Exception {
+  @Test void mvcRejectsRetrieverAndUnknownAgentsBeforeReadingModels() throws Exception {
+    selectionMvc("{\"modelId\":null}")
+        .perform(put("/ontology/ai/agent-models/" + OntologyAgentStore.RETRIEVER)
+            .contentType(MediaType.APPLICATION_JSON).content("{\"modelSelection\":{\"modelId\":\"alt1\"}}"))
+        .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("NOT_FOUND"));
     selectionMvc("{\"modelId\":null}")
         .perform(put("/ontology/ai/agent-models/00000000-0000-4000-8000-000000000000")
             .contentType(MediaType.APPLICATION_JSON).content("{\"modelSelection\":{\"modelId\":\"alt1\"}}"))
@@ -674,7 +614,7 @@ class ModelSettingsControllerTest {
         .thenReturn(java.util.concurrent.CompletableFuture.completedFuture(response));
     var client = new AgentRuntimeClient("http://runtime.invalid", "fixture-host-token", "http://ontology.invalid");
     ReflectionTestUtils.setField(client, "http", transport);
-    var mvc = MockMvcBuilders.standaloneSetup(new ModelSettingsController(client, access, agents, retrieverAccess, management)).build();
+    var mvc = MockMvcBuilders.standaloneSetup(new ModelSettingsController(client, access, agents, management)).build();
     var result = mvc.perform(post("/model-settings/test").contentType(MediaType.APPLICATION_JSON)
         .content("{\"model\":{\"type\":\"chat\",\"timeoutSeconds\":25,\"maxRetries\":0}}"))
         .andExpect(request().asyncStarted()).andReturn();
@@ -705,10 +645,10 @@ class ModelSettingsControllerTest {
     when(runtime.json(DOMAIN, "model-settings", "/v1/models/settings", "GET", null, null)).thenReturn(stored);
     when(runtime.json(eq(DOMAIN), eq("model-settings"), eq("/v1/models/settings"), eq("PUT"), any(), isNull()))
         .thenAnswer(call -> call.getArgument(4));
-    when(agents.list(DOMAIN, true)).thenReturn(JSONObject.parseObject("""
+    when(agents.list(DOMAIN)).thenReturn(JSONObject.parseObject("""
         {"agents":[{"id":"task","kind":"quality","modelSelection":{"modelId":"chat"}},
-                   {"id":"%s","kind":"retrieval","modelSelection":{"modelId":"chat"}}]}
-        """.formatted(OntologyAgentStore.RETRIEVER)));
+                   {"id":"%s","kind":"explain","modelSelection":{"modelId":"chat"}}]}
+        """.formatted(explainId)));
     var vectorSave = mock(VectorRebuildService.class);
     when(vectorSave.saveModelSettings(eq(DOMAIN), any())).thenAnswer(call ->
         call.<VectorRebuildTracker.Change<JSONObject, Exception>>getArgument(1).run());
@@ -763,43 +703,44 @@ class ModelSettingsControllerTest {
 
   @ParameterizedTest
   @ValueSource(strings = {"en", "zh-CN"})
-  void panelUsageSaveAcknowledgesTheConfirmedDefaultAndEarlierTaskWhenRetrievalIsDenied(String language) throws Exception {
+  void panelUsageSaveAcknowledgesTheConfirmedDefaultAndEarlierTaskWhenLaterTaskIsRefused(String language) throws Exception {
     var mvc = modelOperations();
     var languagePack = new LangServiceImpl();
     var entries = com.alibaba.fastjson2.JSON.parseArray(Files.readString(Path.of("conf-defaults/lang", language + ".json")));
     ReflectionTestUtils.setField(languagePack, "langMap", Map.of(language, entries));
     ReflectionTestUtils.setField(controller, "modelUsagePanel",
         new ModelUsagePanelReads(languagePack, new ChatModelChoices(languagePack)));
-    permit(Verb.EDIT, false);
     when(runtime.checkChatModelSelections(eq(DOMAIN), anyList()))
         .thenReturn(List.of(new AgentRuntimeClient.ChatModelSelectionCheck(true, true)));
     when(agents.save(eq(DOMAIN), eq("task"), any())).thenReturn(JSONObject.parseObject("""
         {"id":"task","kind":"quality","modelSelection":{"modelId":"alternate"}}
         """));
+    when(agents.save(eq(DOMAIN), eq(explainId), any()))
+        .thenThrow(new AgentHttpException(403, "OBJECT_FORBIDDEN", "Agent permission is required"));
+    String explainLabel = languagePack.get(language, "panels.modelSettings.usage.tasks.explain.label");
     String message = "zh-CN".equals(language)
-        ? "已保存域默认对话模型、问题质量检查。未能保存「取数员」（Agent permission is required）。"
-        : "Saved Domain default chat model, Question quality check. Could not save Data retrieval (Agent permission is required).";
+        ? "已保存域默认对话模型、问题质量检查。未能保存「" + explainLabel + "」（Agent permission is required）。"
+        : "Saved Domain default chat model, Question quality check. Could not save " + explainLabel + " (Agent permission is required).";
     mvc.perform(panelRequest("save-usage", """
         {"target":{"kind":"object","objectType":"platform:ModelUsage","primaryKey":"domain"},
          "input":{"values":{"defaultSelection":{"modelId":"alternate"},
-                            "taskSelections":{"quality":{"modelId":"alternate"},"retrieval":{"modelId":null}}},
+                            "taskSelections":{"quality":{"modelId":"alternate"},"explain":{"modelId":null}}},
                   "submittedFields":["/defaultSelection","/taskSelections"]}}
         """).locale(Locale.forLanguageTag(language))).andExpect(status().isOk()).andExpect(jsonPath("$.kind").value("refusal"))
         .andExpect(jsonPath("$.message").value(message))
         .andExpect(jsonPath("$.errors[0].message").value(message))
         .andExpect(jsonPath("$.code").value("OBJECT_FORBIDDEN"))
-        .andExpect(jsonPath("$.errors[0].field").value("/taskSelections/retrieval"))
+        .andExpect(jsonPath("$.errors[0].field").value("/taskSelections/explain"))
         .andExpect(jsonPath("$.savedFields['/defaultSelection'].modelId").value("alternate"))
         .andExpect(jsonPath("$.savedFields['/taskSelections/quality'].modelId").value("alternate"))
-        .andExpect(jsonPath("$.savedFields['/taskSelections/retrieval']").doesNotExist())
+        .andExpect(jsonPath("$.savedFields['/taskSelections/explain']").doesNotExist())
         .andExpect(jsonPath("$.savedFields['/embeddingModel']").doesNotExist())
         .andExpect(jsonPath("$.affected").doesNotExist());
 
     var ordered = inOrder(runtime, agents);
     ordered.verify(runtime).json(eq(DOMAIN), eq("model-settings"), eq("/v1/models/settings"), eq("PUT"), any(), isNull());
     ordered.verify(agents).save(eq(DOMAIN), eq("task"), any());
-    verify(agents).save(eq(DOMAIN), eq("task"), any());
-    verify(agents, never()).save(eq(DOMAIN), eq(OntologyAgentStore.RETRIEVER), any());
+    ordered.verify(agents).save(eq(DOMAIN), eq(explainId), any());
     assertEquals("embed", savedSettings().getString("embeddingModel"));
   }
 
@@ -822,21 +763,20 @@ class ModelSettingsControllerTest {
 
   @Test void panelUsageSaveKeepsTheOriginalRefusalMessageWhenNoFieldWasSaved() throws Exception {
     var mvc = modelOperations();
-    permit(Verb.EDIT, true);
-    when(agents.save(eq(DOMAIN), eq(OntologyAgentStore.RETRIEVER), any()))
+    when(agents.save(eq(DOMAIN), eq(explainId), any()))
         .thenThrow(new AgentHttpException(409, "MODEL_SELECTION_REFUSED", "The requested model selection was refused"));
     mvc.perform(panelRequest("save-usage", """
         {"target":{"kind":"object","objectType":"platform:ModelUsage","primaryKey":"domain"},
-         "input":{"values":{"taskSelections":{"retrieval":{"modelId":null}}},
-                  "submittedFields":["/taskSelections/retrieval"]}}
+         "input":{"values":{"taskSelections":{"explain":{"modelId":null}}},
+                  "submittedFields":["/taskSelections/explain"]}}
         """)).andExpect(status().isOk())
         .andExpect(jsonPath("$.kind").value("refusal"))
         .andExpect(jsonPath("$.message").value("The requested model selection was refused"))
-        .andExpect(jsonPath("$.errors[0].field").value("/taskSelections/retrieval"))
+        .andExpect(jsonPath("$.errors[0].field").value("/taskSelections/explain"))
         .andExpect(jsonPath("$.errors[0].message").value("The requested model selection was refused"))
         .andExpect(jsonPath("$.savedFields").doesNotExist());
     verify(runtime, never()).json(any(), any(), any(), eq("PUT"), any(), any());
-    verify(agents).save(eq(DOMAIN), eq(OntologyAgentStore.RETRIEVER), any());
+    verify(agents).save(eq(DOMAIN), eq(explainId), any());
   }
 
   @Test void panelDiscoveryAndModelTestKeepThePublicReadResultAndSameDomainCredentials() throws Exception {

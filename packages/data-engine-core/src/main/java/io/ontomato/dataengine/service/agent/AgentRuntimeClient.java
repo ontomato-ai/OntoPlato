@@ -179,7 +179,12 @@ public class AgentRuntimeClient {
 
   public SkillVersion publishSkill(String correlation, Map<String, Object> skill,
       List<Map<String, String>> files) throws Exception {
-    var registered = json(null, correlation, "/v1/skills", "POST", Map.of("skill", skill, "files", files), null);
+    return publishSkill(null, correlation, skill, files);
+  }
+
+  public SkillVersion publishSkill(String domain, String correlation, Map<String, Object> skill,
+      List<Map<String, String>> files) throws Exception {
+    var registered = json(domain, correlation, "/v1/skills", "POST", Map.of("skill", skill, "files", files), null);
     String digest = registered.getString("digest");
     if (!skill.equals(registered.getJSONObject("skill")) || digest == null || !digest.matches("[a-f0-9]{64}"))
       throw new AgentHttpException(502, "DEPENDENCY_UNAVAILABLE", "Runtime returned an invalid published skill version");

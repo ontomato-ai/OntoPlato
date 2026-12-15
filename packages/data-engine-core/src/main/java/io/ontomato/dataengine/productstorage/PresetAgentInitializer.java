@@ -27,7 +27,29 @@ public class PresetAgentInitializer {
 
     public record Result(int insertedCount, int updatedCount) {}
 
+    /** Initializes all platform-defined agents for a domain, aligning placement on already-installed ones. */
     public Result initializeDomain(String domainId) {
+        return applyCatalog(domainId, true);
+    }
+
+    /**
+     * Inserts only missing platform-defined agents (presets and system agents) and their default grants for a domain,
+     * leaving every existing definition and grant untouched (zero writes when already aligned).
+     */
+    public Result reconcileDomain(String domainId) {
+        return applyCatalog(domainId, false);
+    }
+
+    /** Reconciles missing platform-defined agents across every existing domain in {@code sys_domain}. */
+    public int reconcileAllDomains() {
+        int inserted = 0;
+        for (String domainId : store.domainIds()) {
+            inserted += reconcileDomain(domainId).insertedCount();
+        }
+        return inserted;
+    }
+
+    private Result applyCatalog(String domainId, boolean updateExistingPlacement) {
         return transactions.execute(tx -> {
             store.lockDomain(domainId);
             var presets = catalog.presets();
@@ -39,17 +61,20 @@ public class PresetAgentInitializer {
             for (var preset : presets) {
                 var rows = existing.get(preset.kind());
                 if (rows == null) {
-                    var id = UUID.randomUUID().toString();
+                    var id = preset.id() != null ? preset.id() : UUID.randomUUID().toString();
                     var key = new Key(domainId, Kind.AGENT, id);
                     store.insert(key, null, preset.name(), "ACTIVE", 1, preset.definition().toString(), null, null, false);
                     store.insertReferences(key, preset.references());
                     insertedIds.add(id);
-                } else {
+                } else if (updateExistingPlacement) {
                     for (var row : rows)
                         updated += store.updatePresetPlacement(row.key(), preset.sortOrder(), preset.applicationId());
                 }
             }
-            if (!insertedIds.isEmpty()) presetPolicies.initialize(domainId, insertedIds);
+            if (!insertedIds.isEmpty()) {
+                if (updateExistingPlacement) presetPolicies.initialize(domainId, insertedIds);
+                else presetPolicies.initializeIfAbsent(domainId, insertedIds);
+            }
             return new Result(insertedIds.size(), updated);
         });
     }

@@ -226,6 +226,10 @@ export interface PlatformObjectOption {
    * offered (a removed skill, a disabled user) stays listed this way rather than vanishing.
    */
   unavailable?: { reason: string };
+  /**
+   * Present when the choice is platform-locked on the current target and cannot be removed or toggled by the reader.
+   */
+  locked?: { reason: string };
 }
 
 /** The choices of one reference type, as its owner offers them to the reader. */

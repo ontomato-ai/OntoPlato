@@ -38,7 +38,6 @@ export type LegacyRoleName = (typeof LEGACY_ROLE_PRIORITY)[number];
 
 /** Verified 4.1.9 role-to-5.0 ontology usage slot mapping. */
 export const ONTOLOGY_USAGE_SLOT_ROLES: ReadonlyArray<{ kind: string; role: LegacyRoleName }> = [
-  { kind: "retrieval", role: "query" },
   { kind: "describe", role: "query" },
   { kind: "quality", role: "query" },
   { kind: "action", role: "coding" },

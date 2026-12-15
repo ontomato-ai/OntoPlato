@@ -25,7 +25,10 @@ export interface StepCandidatesResult {
   workflowId: string;
   version: number;
   stepNo: number;
+  nodeId?: string | null;
+  eligibleKind?: string | null;
   roleCode: string | null;
+  principal?: string | null;
   degraded: boolean;
   candidates: StepCandidate[];
 }

@@ -15,6 +15,7 @@ import {
 } from "@ontomato/contracts/platform-schedules";
 import { frequencyDraft, frequencyOf } from "@ontomato/contracts/platform-schedule-frequency";
 import { scheduledTaskFieldLabels, scheduledTaskFrequencyText } from "@ontomato/contracts/platform-schedule-text";
+import { environment } from "../../config/environment";
 
 type ReadApplicationForm = (appId: string, request: PlatformScheduleFormRequest) => Promise<PlatformScheduleForm>;
 
@@ -208,7 +209,13 @@ function triggerLogicText(task: PlatformTask, locale: string): string {
           ? [`topic=${ingress.topic}`, `consumerGroup=${ingress.consumerGroup}`]
           : ingress.kind === "rabbitmq" || ingress.kind === "activemq"
             ? [`queue=${ingress.queue}`]
-            : []),
+            : ingress.kind === "http"
+              ? [
+                  `access=${ingress.access ?? "member"}`,
+                  ...(ingress.maxPerMinute !== undefined ? [`maxPerMinute=${ingress.maxPerMinute}`] : []),
+                  `endpoint=POST ${environment.publicBasePath()}/api/data-query/platform/triggers/${task.id}/events`,
+                ]
+              : []),
         ...(ingress.eventTypes?.length ? [`eventTypes=${ingress.eventTypes.join(",")}`] : []),
         ...(source.orderingKey ? [`orderingKey=${source.orderingKey}`] : []),
         ...(source.maxConcurrency !== undefined ? [`maxConcurrency=${source.maxConcurrency}`] : []),

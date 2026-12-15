@@ -189,6 +189,9 @@ export const platformEventIngressSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("http"),
     ...ingressCommon,
+    /** `public` admits events without sign-in, as the trigger executor, within `maxPerMinute`. */
+    access: z.enum(["member", "public"]).optional(),
+    maxPerMinute: z.number().int().positive().safe().optional(),
   }).strict(),
   z.object({
     kind: z.literal("kafka"),

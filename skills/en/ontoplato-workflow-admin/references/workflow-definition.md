@@ -103,7 +103,7 @@ Current `WorkflowStep` projection fields: `stepNo`, `name`, `roleCode`, `actionI
   - Any node using WorkItem actor/assignee as its execution boundary **must set `caseScoped: true`**.
   - Activation writes **no** role-level `role × action` grant; the Action can only run with the Case execution credential issued by Praxis for the current Run, NodeInstance, and WorkItem actor, preventing same-role peers from bypassing that boundary.
   - If an Action appears only in `caseScoped` nodes of ACTIVE workflows, ordinary `/action/execute` returns unauthorized—**never "fix" this by adding a role-level grant**.
-  - Candidate resolution runs live via `POST /workflow/candidates` from the active workflow revision's step `roleCode` and domain roles rather than `/workflow/grants`, so `caseScoped=true` with `rule|agent` no longer requires an extra ordinary role grant.
+  - Candidate resolution runs live under Praxis service authentication via `POST /internal/praxis/step-candidates` from the active workflow revision's node eligibility (`role`, `principal`, or `any`) and effective domain roles (including implicit `domain_member`) rather than `/workflow/grants`, so advancing a step never requires the operator to hold member-directory permission and `caseScoped=true` with `rule|agent` requires no extra ordinary role grant.
 - **`inputBindings` and `locked`**: `inputBindings` populates Action parameters from Case `payload`; `locked` fields always read from the Case and cannot be overridden by callers. Runs auto-create a Case only for temporary workflows or workflows with at least one `caseScoped` step.
 - **`invocationMode`**: only `manual` is executable today; `automatic` can save/compile but fails at runtime on human steps and is ignored on fixed steps.
 

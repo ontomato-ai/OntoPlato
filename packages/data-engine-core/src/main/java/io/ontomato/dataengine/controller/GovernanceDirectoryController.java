@@ -10,6 +10,7 @@ import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.sys.impl.MemberOrganizationDirectory;
 import io.ontomato.dataengine.service.sys.impl.MemberPermissionPolicyDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -39,12 +40,22 @@ public class GovernanceDirectoryController {
     private final SaTokenIdentityService identity;
     private final MemberOrganizationDirectory organization;
     private final MemberPermissionPolicyDirectory policies;
+    private final MemberSubjectDirectory subjects;
 
     public GovernanceDirectoryController(SaTokenIdentityService identity, MemberOrganizationDirectory organization,
-        MemberPermissionPolicyDirectory policies) {
+        MemberPermissionPolicyDirectory policies, MemberSubjectDirectory subjects) {
         this.identity = identity;
         this.organization = organization;
         this.policies = policies;
+        this.subjects = subjects;
+    }
+
+    @ManagementEndpoint(MEMBERS_READ)
+    @PostMapping("/platform/governance/members")
+    public Map<String, ?> members(@RequestBody(required = false) JSONObject param) {
+        String domainId = identity.getCurrentUser().getDomainId();
+        return countOnly(param) ? Map.of("total", subjects.countInDomain(domainId))
+            : Map.of("members", subjects.subjectsInDomain(domainId));
     }
 
     @ManagementEndpoint(ORGANIZATION_READ)

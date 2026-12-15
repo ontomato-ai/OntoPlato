@@ -157,6 +157,8 @@ public class BaseConfiguration implements WebMvcConfigurer {
                     if (PraxisServiceAuthentication.allowsPath(requestPath)
                             && praxisAuth.authenticated(servletRequest)) return;
                     if (servletRequest.getAttribute(io.ontomato.dataengine.service.QueryGrantService.ATTRIBUTE) != null) return;
+                    // A trigger decides itself whether its HTTP ingress admits events without sign-in.
+                    if (SaRouter.isMatch(io.ontomato.dataengine.schedules.PlatformTaskController.EVENTS_PATH, requestPath)) return;
                     if (io.ontomato.dataengine.util.SystemUtils.getCurUser() == null) {
                         // Return 401
                         if (publicQueryPaths.contains(requestPath) || SaHolder.getRequest().isAjax()) {

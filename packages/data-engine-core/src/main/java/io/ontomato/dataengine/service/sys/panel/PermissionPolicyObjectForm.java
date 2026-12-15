@@ -30,8 +30,6 @@ import io.ontomato.dataengine.dao.WorkflowDao;
 import io.ontomato.dataengine.schedules.PlatformTasks;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.PanelFormFields;
-import io.ontomato.dataengine.service.agent.OntologyAgentLabels;
-import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.ManagementOperationCatalog;
@@ -132,7 +130,6 @@ public class PermissionPolicyObjectForm {
     private final WorkflowDao workflowDao;
     private final PlatformTasks platformTasks;
     private final AdminService adminService;
-    private final OntologyAgentLabels ontologyAgentLabels;
 
     public record CatalogItem(String id, String label, String description) {}
 
@@ -394,7 +391,7 @@ public class PermissionPolicyObjectForm {
             case PANEL -> catalogFromWorkbench(workbenchCatalog, "panels");
             case PROJECTION -> catalogFromWorkbench(workbenchCatalog, "projections");
             case COMPONENT -> catalogFromWorkbench(workbenchCatalog, "components");
-            case AGENT -> agentCatalog(workbenchCatalog, copy);
+            case AGENT -> catalogFromWorkbench(workbenchCatalog, "agents");
             case APPLICATION -> applicationCatalog(domainId, copy);
             case ACTION -> actionCatalog(domainId);
             case METRIC -> metricCatalog(domainId);
@@ -1377,7 +1374,7 @@ public class PermissionPolicyObjectForm {
             case PANEL -> catalogFromWorkbench(workbenchCatalog, "panels");
             case PROJECTION -> catalogFromWorkbench(workbenchCatalog, "projections");
             case COMPONENT -> catalogFromWorkbench(workbenchCatalog, "components");
-            case AGENT -> agentCatalog(workbenchCatalog, copy);
+            case AGENT -> catalogFromWorkbench(workbenchCatalog, "agents");
             case APPLICATION -> applicationCatalog(domainId, copy);
             case ACTION -> actionCatalog(domainId);
             case METRIC -> metricCatalog(domainId);
@@ -1465,19 +1462,6 @@ public class PermissionPolicyObjectForm {
                 .map(t -> new CatalogItem(t.id(), t.definition().title(), t.definition().description()))
                 .sorted(Comparator.comparing(CatalogItem::label, String.CASE_INSENSITIVE_ORDER))
                 .toList();
-    }
-
-    private List<CatalogItem> agentCatalog(JSONObject workbenchCatalog, GovernancePanelCopy copy) {
-        List<CatalogItem> items = new ArrayList<>(catalogFromWorkbench(workbenchCatalog, "agents"));
-        boolean hasRetriever = items.stream().anyMatch(item -> OntologyAgentStore.RETRIEVER.equals(item.id()));
-        if (!hasRetriever) {
-            String locale = copy.tag();
-            items.add(new CatalogItem(
-                    OntologyAgentStore.RETRIEVER,
-                    ontologyAgentLabels.localizedName(OntologyAgentStore.RETRIEVER, locale),
-                    ontologyAgentLabels.localizedDescription(OntologyAgentStore.RETRIEVER, locale)));
-        }
-        return items;
     }
 
     private static List<CatalogItem> catalogFromWorkbench(JSONObject workbenchCatalog, String key) {

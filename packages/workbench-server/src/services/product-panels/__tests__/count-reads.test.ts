@@ -5,7 +5,6 @@ import {
 import { applicationPanelUseSchema, productProjectionSchema } from "@ontomato/contracts/product-panels";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { en } from "../../../i18n/locales/en";
 
 const mocks = vi.hoisted(() => ({
   resolveMember: vi.fn(),
@@ -201,18 +200,17 @@ describe("platform count reads", () => {
     }
   });
 
-  it.each([0, 1])("counts visible agent definitions and the retriever fact %i in one batch", async retrievers => {
+  it("counts visible agent definitions directly from the AGENT/VIEW visibility range in one batch", async () => {
     const range = { all: false, authorId: null, objectIds: ["visible-agent"] };
     mocks.read.mockImplementation(async () => ({ viewer: owner, results: [
-      { status: "ready", payload: retrievers, visibility: { AGENT: { VIEW: range } } },
+      { status: "ready", visibility: { AGENT: { VIEW: range } } },
     ] }));
-    mocks.countAgents.mockResolvedValue(2);
+    mocks.countAgents.mockResolvedValue(3);
 
-    await expect(readType(AGENT_DEFINITION)).resolves.toEqual({ status: "ready", value: { rows: [], total: 2 + retrievers } });
-    expect(mocks.read.mock.lastCall![1][0]).toMatchObject({
-      call: { type: AGENT_DEFINITION, name: "count", parameters: {} },
-      visibleKinds: [{ kind: "AGENT", verbs: ["VIEW"] }],
-    });
+    await expect(readType(AGENT_DEFINITION)).resolves.toEqual({ status: "ready", value: { rows: [], total: 3 } });
+    const item = mocks.read.mock.lastCall![1][0];
+    expect(item).not.toHaveProperty("call");
+    expect(item.visibleKinds).toEqual([{ kind: "AGENT", verbs: ["VIEW"] }]);
     expect(mocks.countAgents).toHaveBeenCalledWith(owner.domainId, range, { includeSystem: true });
   });
 
@@ -239,6 +237,6 @@ describe("platform count reads", () => {
     const range = { authorId: null, all: false, objectIds: [visible] };
 
     await expect(countVisibleAgentDefinitions(owner, viewer, range)).resolves.toBe(1);
-    expect(mocks.countAgents).toHaveBeenCalledWith(owner.domainId, range, { includeSystem: false });
+    expect(mocks.countAgents).toHaveBeenCalledWith(owner.domainId, range, { includeSystem: true });
   });
 });

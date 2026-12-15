@@ -2276,6 +2276,14 @@
     "value": "数値は {limit} 以上でなければなりません"
   },
   {
+    "key": "platformSchedules.publicEvent.rateLimited",
+    "value": "このタスクトリガーが受け付けるイベントは 1 分あたり最大 {limit} 件です。しばらくしてから再試行してください。"
+  },
+  {
+    "key": "platformSchedules.publicEvent.tooLarge",
+    "value": "イベントが大きすぎます。サインインなしで送信するイベントは {limit} KB 以下にしてください。"
+  },
+  {
     "key": "Trigger.effect.unsupported",
     "value": "アクションまたはワークフローのみサポートされています"
   },

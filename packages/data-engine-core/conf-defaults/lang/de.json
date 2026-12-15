@@ -2276,6 +2276,14 @@
     "value": "Die Zahl muss größer oder gleich {limit} sein"
   },
   {
+    "key": "platformSchedules.publicEvent.rateLimited",
+    "value": "Dieser Aufgabenauslöser nimmt höchstens {limit} Ereignisse pro Minute an. Versuchen Sie es später erneut."
+  },
+  {
+    "key": "platformSchedules.publicEvent.tooLarge",
+    "value": "Das Ereignis ist zu groß. Ohne Anmeldung gesendete Ereignisse dürfen höchstens {limit} KB groß sein."
+  },
+  {
     "key": "Trigger.effect.unsupported",
     "value": "Es werden nur Aktions- und Workflow-Auswirkungen unterstützt"
   },

@@ -53,7 +53,7 @@ export class Engine {
       Partial<
         Pick<
           OntomatoProvider,
-          "resolveRuleActor" | "actorCandidates" | "resolveAgentActor" | "stepCredential"
+          "resolveRuleActor" | "stepCandidates" | "resolveAgentActor" | "stepCredential"
           | "requireApproval"
         >
       >,
@@ -327,7 +327,8 @@ export class Engine {
     }
 
     const expression = eligibleExpression(actor.eligible);
-    const candidates = await this.candidates(run, node, actor.eligible, credential);
+    const resolvedCandidates = await this.candidates(run, node, actor.eligible);
+    const candidates = resolvedCandidates.candidates;
     const assignments = recordOf(run.runtimeInputs.assignments);
     const selected = assignments[node.id] ? [String(assignments[node.id])] : [];
 
@@ -338,11 +339,16 @@ export class Engine {
         selected.push(await this.resolveAgentActor(run, node, candidates, expression, credential));
       }
     }
-    if (
-      selected.length === 0 &&
-      (actor.eligible.kind === "principal" || actor.eligible.kind === "requester")
-    ) {
-      selected.push(candidates[0]?.loginCode ?? run.requester);
+    if (selected.length === 0) {
+      if (actor.eligible.kind === "requester") {
+        selected.push(run.requester);
+      } else if (actor.eligible.kind === "principal") {
+        if (candidates.length > 0) {
+          selected.push(candidates[0]!.loginCode);
+        } else {
+          throw new Error(`Principal ${actor.eligible.id} is not an active member of this domain`);
+        }
+      }
     }
 
     const items = actor.expansion.kind === "items"
@@ -798,35 +804,49 @@ export class Engine {
     run: RunRecord,
     node: TaskNode,
     eligible: EligibleSource,
-    credential?: PlatformCredential,
-  ): Promise<DomainSubject[]> {
+  ): Promise<{ degraded: boolean; candidates: DomainSubject[] }> {
     if (eligible.kind === "requester") {
-      return [{
-        id: run.requester,
-        loginCode: run.requester,
-        displayName: run.requester,
-        roleIds: [],
-      }];
-    }
-    if (eligible.kind === "itemOwner" || eligible.kind === "outcomeOwner") return [];
-    if (!this.provider.actorCandidates) {
-      if (eligible.kind === "principal") {
-        return [{
-          id: eligible.id,
-          loginCode: eligible.id,
-          displayName: eligible.id,
+      return {
+        degraded: false,
+        candidates: [{
+          id: run.requester,
+          loginCode: run.requester,
+          displayName: run.requester,
           roleIds: [],
-        }];
+        }],
+      };
+    }
+    if (eligible.kind === "itemOwner" || eligible.kind === "outcomeOwner") {
+      return { degraded: false, candidates: [] };
+    }
+    if (!this.provider.stepCandidates) {
+      if (eligible.kind === "principal") {
+        return {
+          degraded: true,
+          candidates: [{
+            id: eligible.id,
+            loginCode: eligible.id,
+            displayName: eligible.id,
+            roleIds: [],
+          }],
+        };
       }
-      if (eligible.kind === "any") return [];
+      if (eligible.kind === "any") return { degraded: true, candidates: [] };
       throw new Error(`Candidate resolution is unavailable for ${eligible.kind}`);
     }
-    const expression = eligibleExpression(eligible);
-    return this.provider.actorCandidates(
-      expression,
-      modelStepCoordinates(run, node),
-      credential ?? (await this.provider.runCredential({ runId: run.id, purpose: "requester" })).credential,
-    );
+    const { workflowId, version } = modelStepCoordinates(run, node);
+    const result = await this.provider.stepCandidates(workflowId, version, node.id);
+    if (
+      eligible.kind === "role" &&
+      !result.degraded &&
+      result.roleCode?.toUpperCase() !== eligible.roleCode.toUpperCase()
+    ) {
+      throw new Error("The workflow node's eligible role does not match its published step role");
+    }
+    return {
+      degraded: result.degraded,
+      candidates: result.candidates.map((subject) => ({ ...subject, roleIds: [] })),
+    };
   }
 
   private async resolveRuleActor(

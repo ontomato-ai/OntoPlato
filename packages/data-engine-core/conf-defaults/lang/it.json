@@ -2276,6 +2276,14 @@
     "value": "Il numero deve essere maggiore o uguale a {limit}"
   },
   {
+    "key": "platformSchedules.publicEvent.rateLimited",
+    "value": "Questo trigger di attività accetta al massimo {limit} eventi al minuto. Riprova più tardi."
+  },
+  {
+    "key": "platformSchedules.publicEvent.tooLarge",
+    "value": "L’evento è troppo grande. Gli eventi inviati senza accesso non possono superare {limit} KB."
+  },
+  {
     "key": "Trigger.effect.unsupported",
     "value": "Sono supportati solo effetti di tipo azione e workflow"
   },

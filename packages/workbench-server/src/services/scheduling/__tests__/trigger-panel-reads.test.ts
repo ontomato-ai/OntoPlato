@@ -119,6 +119,24 @@ it("presents canonical trigger source, activation and event settings as readable
   expect(row.fields.triggerLogic).toContain('"requester":"alice"');
 });
 
+it("presents an HTTP ingress with its access, per-minute limit and the address that receives its events", () => {
+  const workflow = platformTaskSchema.parse(examples.creates.find(item => item.name === "weekly-workflow")!.response);
+  const source = (ingress: Record<string, unknown>) => createTriggerReadPresenter("en", translate).rows([{
+    task: platformTaskSchema.parse({
+      ...workflow,
+      frequency: { kind: "event" },
+      nextRunAt: null,
+      triggerSource: { kind: "event", ingress: { kind: "http", eventTypes: ["feedback.submitted"], ...ingress } },
+      triggerActivation: { kind: "workflow", id: "feedback", inputs: {} },
+    }),
+    attention: { isRunning: false, needsIntervention: false, attentionGroup: "idle" },
+  }])[0]!.fields.triggerLogic;
+  const endpoint = `endpoint=POST /api/data-query/platform/triggers/${workflow.id}/events`;
+  expect(source({ access: "public", maxPerMinute: 30 }))
+    .toContain(`Source: event/http · access=public · maxPerMinute=30 · ${endpoint} · eventTypes=feedback.submitted`);
+  expect(source({})).toContain(`Source: event/http · access=member · ${endpoint} · eventTypes=feedback.submitted`);
+});
+
 it("presents an agent mailbox activation without losing its instruction and delegation facts", () => {
   const workflow = platformTaskSchema.parse(examples.creates.find(item => item.name === "weekly-workflow")!.response);
   const task = platformTaskSchema.parse({

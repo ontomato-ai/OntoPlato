@@ -2276,6 +2276,14 @@
     "value": "數字必須大於或等於 {limit}"
   },
   {
+    "key": "platformSchedules.publicEvent.rateLimited",
+    "value": "此任務觸發每分鐘最多接收 {limit} 個事件，請稍後再試。"
+  },
+  {
+    "key": "platformSchedules.publicEvent.tooLarge",
+    "value": "事件過大：免登入傳送的事件不能超過 {limit} KB。"
+  },
+  {
     "key": "Trigger.effect.unsupported",
     "value": "目前僅支援動作和工作流兩種觸發目標"
   },

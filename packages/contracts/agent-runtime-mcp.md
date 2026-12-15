@@ -4,11 +4,12 @@ Implemented 2026-10-29. Extends [agent-runtime](agent-runtime.md).
 
 ## Ownership and management HTTP
 
-Runtime owns **(hostId, domainId, id)** configuration; each service has an immutable
+Runtime owns **(hostId, domainId, id)** management configuration; each service has an immutable
 UUID assigned by runtime and a unique name within its host/domain. The service credential
-determines host; `X-Domain-Id` carries the host-verified domain. Every operation
-uses this scope, with no global fallback or body-supplied host/domain. Workbench
-owns its existing management permission and service selector.
+determines host for management CRUD; `X-Domain-Id` carries the host-verified domain. Workbench
+owns its existing management permission and service selector. At run start, execution resolves
+explicitly selected UUIDs within the verified `domainId` so ontology-hosted agents (such as Data
+Retrieval) can invoke domain MCP services registered via Workbench while keeping strict domain isolation.
 
 Browser, host and runtime share [src/agent-runtime-mcp.ts](src/agent-runtime-mcp.ts);
 tool metadata reuses the MCP contract:
@@ -62,10 +63,10 @@ No MCP management fields are added to [agent-host](agent-host.md).
 
 ## Selection and execution
 
-`definition.externalMcp` is **`{id:string}[]`** (UUIDs). Workbench maps
+`definition.externalMcp` is **`{id:string}[]`** (UUIDs). Workbench and ontology map
 `enabledMcpServiceIds` directly to these references. At run start, runtime takes
 distinct requested IDs intersected with current configuration in the run's
-host/domain. Missing/deleted IDs are ignored;
+domain (so ontology-hosted agents such as Data Retrieval resolve domain MCP services registered via Workbench). Missing/deleted IDs are ignored;
 empty selection exposes no external tools. Child and auxiliary runs use their own
 definitions; they do not implicitly inherit the parent's selection.
 

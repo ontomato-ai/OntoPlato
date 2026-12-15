@@ -81,7 +81,6 @@ import { tForLocale as agentDefinitionOperationText } from "../../i18n";
 import { panelServerOperation } from "../../services/product-panels/server-operations";
 import { registeredRecordWrite } from "../../services/product-panels/__tests__/registered-operations-fixture";
 import { ready, refusalsOf } from "../../services/product-panels/__tests__/availability-fixture";
-import { saveOpsDiagnosisModel } from "../../services/ops-diagnosis/model-settings";
 
 describe("agent definitions on Java unified storage", () => {
   const previousQueryUrl = config.dataQuery.baseUrl;
@@ -267,10 +266,10 @@ describe("agent definitions on Java unified storage", () => {
     expect(page.agents).toEqual([{ id: author, name: "Same name", description: "Summary", enabled: false, icon: null, applicationId: "agents" }]);
     expect(page.nextCursor).not.toBeNull();
 
-    const next = await fetch(`${base}?limit=2&cursor=${encodeURIComponent(page.nextCursor!)}`);
+    const next = await fetch(`${base}?limit=4&cursor=${encodeURIComponent(page.nextCursor!)}`);
     expect(next.status).toBe(200);
     const last = assistantAgentDefinitionListSchema.parse(await next.json());
-    expect(last.agents.map(agent => agent.id)).toEqual([granted, after]);
+    expect(last.agents.map(agent => agent.id)).toEqual([granted, builder, diagnosis, after]);
     expect(last.nextCursor).toBeNull();
     expect((await fetch(`${base}?cursor=invalid`)).status).toBe(400);
     expect(authCalls.map(({ path, body }) => [path, body])).toEqual([
@@ -724,7 +723,7 @@ describe("agent definitions on Java unified storage", () => {
     expect(stored(id)?.skills).toEqual([]);
   });
 
-  it("filters reference candidates with the definition's read permission and visibility rule", async () => {
+  it("filters reference candidates with the definition's read permission including system agents", async () => {
     const readable = randomUUID(), builder = randomUUID(), foreign = randomUUID();
     seedAgent(readable, owner.domainId, { kind: "custom", applicationId: "agents", ownerId: owner.userId });
     seedAgent(builder, owner.domainId, { kind: "app-builder", applicationId: "app-builder" });
@@ -733,48 +732,92 @@ describe("agent definitions on Java unified storage", () => {
 
     const candidates = [readable, builder, foreign, randomUUID()];
     const credentials = { token: "editor" };
-    expect(await filterReadableAgentDefinitions(owner, credentials, candidates)).toEqual(new Set([readable]));
+    expect(await filterReadableAgentDefinitions(owner, credentials, candidates)).toEqual(new Set([readable, builder]));
     expect(authCalls).toEqual([
       {
         path: "decide-batch",
         body: {
-          requests: [{
-            target: { domainId: owner.domainId, kind: "AGENT", id: readable },
-            ownerFacts: { ownerId: owner.userId, state: "PUBLISHED" },
-            verb: "VIEW",
-          }],
+          requests: [
+            {
+              target: { domainId: owner.domainId, kind: "AGENT", id: readable },
+              ownerFacts: { ownerId: owner.userId, state: "PUBLISHED" },
+              verb: "VIEW",
+            },
+            {
+              target: { domainId: owner.domainId, kind: "AGENT", id: builder },
+              ownerFacts: { ownerId: null, state: "PUBLISHED" },
+              verb: "VIEW",
+            },
+          ],
         },
         tk: "editor",
       },
     ]);
 
-    nextDecideResponse = { status: 200, body: { decisions: [{ allowed: false, code: "FORBIDDEN", reason: "Access denied" }] } };
+    nextDecideResponse = { status: 200, body: { decisions: [
+      { allowed: false, code: "FORBIDDEN", reason: "Access denied" },
+      { allowed: false, code: "FORBIDDEN", reason: "Access denied" },
+    ] } };
     expect(await filterReadableAgentDefinitions(owner, credentials, candidates)).toEqual(new Set());
     nextDecideResponse = { status: 502, body: { message: "Permission service unavailable" } };
     await expect(filterReadableAgentDefinitions(owner, credentials, candidates)).rejects.toMatchObject({ status: 502 });
   });
 
-  it("keeps diagnosis model selection per domain in Java storage and validates changes", async () => {
+  it("edits ops-diagnosis per domain via unified saveAgentDefinition while enforcing system locks", async () => {
     const diagA = randomUUID(), diagB = randomUUID();
     seedAgent(diagA, "diagnosis-a", {
       kind: "ops-diagnosis",
-      name: "Diagnosis",
+      name: "Quality diagnosis",
       modelSelection: { modelId: null },
       applicationId: "operations",
+      skills: [],
     });
     seedAgent(diagB, "diagnosis-b", {
       kind: "ops-diagnosis",
-      name: "Diagnosis",
+      name: "Quality diagnosis",
       modelSelection: { modelId: null },
       applicationId: "operations",
+      skills: [],
     });
-    await saveOpsDiagnosisModel({ domainId: "diagnosis-a", userId: "admin" }, diagA, { modelId: "configured" });
+    const { definition: saved } = await saveAgentDefinitionSnapshot(
+      diagA,
+      {
+        values: { name: "Domain A Diagnosis", modelSelection: { modelId: "configured" } },
+        submittedFields: ["/name", "/modelSelection"],
+      },
+      { domainId: "diagnosis-a", userId: "admin" },
+      { token: "admin-token", locale: "en" },
+    );
+    expect(saved.name).toBe("Domain A Diagnosis");
+    expect(saved.modelSelection).toEqual({ modelId: "configured" });
     expect(stored(diagA, "diagnosis-a")?.model_selection).toEqual({ modelId: "configured" });
+    expect(stored(diagA, "diagnosis-a")?.system_prompt).toBeNull();
     expect(stored(diagB, "diagnosis-b")?.model_selection).toEqual({ modelId: null });
-    await expect(saveOpsDiagnosisModel({ domainId: "diagnosis-a", userId: "admin" }, diagA, { modelId: "test/missing" }))
-      .rejects.toMatchObject({ status: 400 });
-    await expect(saveOpsDiagnosisModel({ domainId: "diagnosis-a", userId: "admin" }, diagB, { modelId: "configured" }))
-      .rejects.toMatchObject({ status: 404 });
+
+    await expect(saveAgentDefinitionSnapshot(
+      diagA,
+      { values: { enabled: false }, submittedFields: ["/enabled"] },
+      { domainId: "diagnosis-a", userId: "admin" },
+      { token: "admin-token", locale: "en" },
+    )).rejects.toMatchObject({ status: 400, code: "SYSTEM_AGENT_FIELD_LOCKED" });
+    await expect(saveAgentDefinitionSnapshot(
+      diagA,
+      { values: { systemPrompt: "Attempted override" }, submittedFields: ["/systemPrompt"] },
+      { domainId: "diagnosis-a", userId: "admin" },
+      { token: "admin-token", locale: "en" },
+    )).rejects.toMatchObject({ status: 400, code: "SYSTEM_AGENT_FIELD_LOCKED" });
+    await expect(saveAgentDefinitionSnapshot(
+      diagA,
+      { values: { modelSelection: { modelId: "test/missing" } }, submittedFields: ["/modelSelection"] },
+      { domainId: "diagnosis-a", userId: "admin" },
+      { token: "admin-token", locale: "en" },
+    )).rejects.toMatchObject({ status: 400 });
+    await expect(saveAgentDefinitionSnapshot(
+      diagB,
+      { values: { modelSelection: { modelId: "configured" } }, submittedFields: ["/modelSelection"] },
+      { domainId: "diagnosis-a", userId: "admin" },
+      { token: "admin-token", locale: "en" },
+    )).rejects.toMatchObject({ status: 404 });
   });
 
   it("replays the same definition and refuses conflicting idempotency reuse by another user or payload", async () => {

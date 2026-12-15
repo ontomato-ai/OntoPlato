@@ -14,7 +14,6 @@ import {
   GRANT_MEMBER_ACCESS, METRIC_VIEW, PERMISSION_POLICY, PRODUCT_PANEL, PRODUCT_PROJECTION, ROLE,
   SDK_COMPONENT, TRIGGER, USER, WORKFLOW,
 } from "@ontomato/contracts/platform-object-types";
-import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { isDomainOwnedComponent } from "@ontomato/contracts/component-reference";
 import { config } from "../../config/application";
 import { backendPost } from "../../utils/backend-client";
@@ -89,13 +88,6 @@ async function resolveWorkbenchTargetForDomain(
     };
   }
   validateAgentDefinitionId(primaryKey);
-  if (primaryKey === RETRIEVAL_AGENT_ID) {
-    return {
-      kind: "AGENT",
-      id: primaryKey,
-      ownerFacts: { ownerId: null, state: "PUBLISHED" },
-    };
-  }
   const agent = await assistantStore.agent(primaryKey, owner);
   return {
     kind: "AGENT",

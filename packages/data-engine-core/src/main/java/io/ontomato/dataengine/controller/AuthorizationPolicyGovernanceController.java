@@ -12,7 +12,6 @@ import io.ontomato.dataengine.bean.workflow.GrantScope;
 import io.ontomato.dataengine.bean.workflow.Workflow;
 import io.ontomato.dataengine.dao.WorkflowDao;
 import io.ontomato.dataengine.schedules.TaskStore;
-import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import io.ontomato.dataengine.core.bean.R;
 import io.ontomato.dataengine.config.ControllerConst;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
@@ -180,7 +179,6 @@ public class AuthorizationPolicyGovernanceController {
                 case WORKFLOW -> workflows.queryList(null, domainId).stream().map(Workflow::getId)
                         .filter(keys::contains).collect(Collectors.toSet());
                 case TRIGGER -> triggers.registeredIds(domainId, keys);
-                case AGENT -> keys.contains(OntologyAgentStore.RETRIEVER) ? Set.of(OntologyAgentStore.RETRIEVER) : Set.<String>of();
                 default -> throw badRequest("This runtime does not own registrations for " + group.getKey());
             };
             registered.forEach(key -> matches.add(new RegistrationTarget(group.getKey(), key)));

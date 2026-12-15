@@ -2276,6 +2276,14 @@
     "value": "يجب أن يكون الرقم أكبر من أو يساوي {limit}"
   },
   {
+    "key": "platformSchedules.publicEvent.rateLimited",
+    "value": "يقبل مشغّل المهام هذا {limit} حدثًا كحد أقصى في الدقيقة. حاول مرة أخرى لاحقًا."
+  },
+  {
+    "key": "platformSchedules.publicEvent.tooLarge",
+    "value": "الحدث كبير جدًا. يجب ألا يتجاوز حجم الأحداث المرسلة دون تسجيل الدخول {limit} كيلوبايت."
+  },
+  {
     "key": "Trigger.effect.unsupported",
     "value": "يتم دعم تأثيرات الإجراء وسير العمل فقط"
   },

@@ -48,12 +48,14 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.controller.ModelSettingsController;
-import io.ontomato.dataengine.service.agent.OntologyAgentAccess;
+import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.agent.OntologyAgentModelSettings;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import io.ontomato.dataengine.service.agent.RetrieverAccess;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.ManagementOperations;
+import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
 import io.ontomato.dataengine.service.authorization.ObjectSave;
 import io.ontomato.dataengine.service.authorization.PresetAgentPolicies;
 import io.ontomato.dataengine.service.authorization.PresetAgentRolePolicies;
@@ -258,15 +260,14 @@ class PlatformIdentityIntegrationTest {
         var access = new RetrieverAccess(authorization);
         assertTrue(access.decide(memberSubject, Verb.USE).allowed());
 
-        var callers = mock(OntologyAgentAccess.class);
-        when(callers.authenticated(any())).thenReturn(new OntologyAgentAccess.Context(
-                new OntologyAgentStore.Owner("admin", "domain"), null, null, null, "en", null, null));
-        var models = mock(OntologyAgentModelSettings.class);
+        var managementAccess = mock(ManagementRequestAccess.class);
+        var domainUser = mock(User.class);
+        when(domainUser.getDomainId()).thenReturn("domain");
+        when(managementAccess.require(anyString())).thenReturn(domainUser);
         var updated = JSONObject.of("modelSelection", JSONObject.of("modelId", "new-model"));
-        when(models.save(eq("domain"), eq(retriever), any())).thenReturn(updated);
-        var controller = new ModelSettingsController(null, callers, models, access, null);
-        controller.agent(retriever, updated, new MockHttpServletRequest());
-        verify(models).save("domain", retriever, updated);
+        var controller = new ModelSettingsController(null, null, new OntologyAgentModelSettings(jdbc, null), managementAccess);
+        assertEquals(404, assertThrows(AgentHttpException.class,
+                () -> controller.agent(retriever, updated)).status());
 
         var adminPolicy = store.policies("domain", Set.of("admin-role")).getFirst().policyId();
         store.replaceObjectLevel(adminPolicy, target, null);

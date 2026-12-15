@@ -2107,4 +2107,75 @@ describe("governance-policy-detail panel component", () => {
       expect(editBasicBtn?.title).toBe(reason);
     }, { timeout: 5000 });
   });
+
+  it("renders missing action, metric, agent, and component dependencies as non-grantable gaps without broken controls", async () => {
+    const initial: MockPolicy = { ...makeInitialPolicies()[1]!, postType: 3, entryIds: ["sales/orders"] };
+    const unavailable = "对象不存在或不可用";
+    const { element } = await mountDetailPanel({
+      policy: initial,
+      entryTree: {
+        canManage: true,
+        manageRefusal: null,
+        applications: [{
+          id: "sales",
+          label: "销售应用",
+          entries: [{
+            id: "sales/orders",
+            label: "订单工作台",
+            granted: true,
+            objects: [
+              {
+                layer: "CAPABILITY", kind: "ACTION", kindLabel: "动作", id: "act-deleted",
+                label: "act-deleted", builtin: false, field: "", levels: [],
+                requiredVerb: "EXECUTE", grantedTier: null, gap: true, grantable: false, restriction: unavailable,
+              },
+              {
+                layer: "CAPABILITY", kind: "ACTION", kindLabel: "动作", id: "act-unpublished",
+                label: "act-unpublished", builtin: false, field: "", levels: [],
+                requiredVerb: "EXECUTE", grantedTier: null, gap: true, grantable: false, restriction: unavailable,
+              },
+              {
+                layer: "CAPABILITY", kind: "METRIC", kindLabel: "指标", id: "metric-deleted",
+                label: "metric-deleted", builtin: false, field: "", levels: [],
+                requiredVerb: "USE", grantedTier: null, gap: true, grantable: false, restriction: unavailable,
+              },
+              {
+                layer: "CAPABILITY", kind: "AGENT", kindLabel: "智能体", id: "agent-deleted",
+                label: "agent-deleted", builtin: false, field: "", levels: [],
+                requiredVerb: "USE", grantedTier: null, gap: true, grantable: false, restriction: unavailable,
+              },
+              {
+                layer: "PRODUCT", kind: "COMPONENT", kindLabel: "组件", id: "@acme/pkg:RemovedCard",
+                label: "@acme/pkg:RemovedCard", builtin: false, field: "", levels: [],
+                requiredVerb: "USE", grantedTier: null, gap: true, grantable: false, restriction: unavailable,
+              },
+            ],
+          }],
+        }],
+      },
+    });
+
+    await vi.waitFor(() => {
+      expect(element.querySelector('[data-entry-expand="sales/orders"]')).not.toBeNull();
+    });
+    element.querySelector<HTMLButtonElement>('[data-entry-expand="sales/orders"]')!.click();
+    await Vue.nextTick();
+
+    for (const [kind, id] of [
+      ["ACTION", "act-deleted"],
+      ["ACTION", "act-unpublished"],
+      ["METRIC", "metric-deleted"],
+      ["AGENT", "agent-deleted"],
+      ["COMPONENT", "@acme/pkg:RemovedCard"],
+    ]) {
+      const row = element.querySelector<HTMLElement>(`[data-entry-object="sales/orders:${kind}:${id}"]`);
+      expect(row, `expected row for ${kind}:${id}`).not.toBeNull();
+      expect(row?.querySelector(`[data-entry-object-gap="sales/orders:${kind}:${id}"]`)).not.toBeNull();
+      expect(row?.querySelector(`[data-entry-object-fill="sales/orders:${kind}:${id}"]`)).toBeNull();
+      expect(row?.textContent).toContain(unavailable);
+      expect(row?.textContent).not.toContain("none");
+      expect(row?.querySelector(`[data-action-execute="${id}"]`)).toBeNull();
+      expect(row?.querySelector(`[data-action-edit="${id}"]`)).toBeNull();
+    }
+  });
 });

@@ -55,7 +55,11 @@ export const agentDirectoryEntrySchema = z.object({
   contextSchema: runtimeJsonObjectSchema.optional(),
 }).strict();
 export const agentDirectorySchema = z.object({ agents: z.array(agentDirectoryEntrySchema) }).strict();
-export const agentAuthoritySchema = z.object({ classNames: z.array(key), executionKind: z.enum(["live", "preview"]) }).strict();
+export const agentAuthoritySchema = z.object({
+  classNames: z.array(key),
+  knowledgeSpaceIds: z.array(key).optional(),
+  executionKind: z.enum(["live", "preview"]),
+}).strict();
 export const agentRunContextSchema = z.object({
   agent: agentRefSchema, actor: agentActorRefSchema,
   authority: agentAuthoritySchema,

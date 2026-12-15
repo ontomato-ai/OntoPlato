@@ -1,20 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const queryMock = vi.fn();
 const channelAgentsMock = vi.fn();
-vi.mock("../../product-panels/component-catalogue", () => ({
-  readReleasedAuthorComponents: async () => new Map([["@ontomato/sdk:ObjectList", { label: "Object list" }]]),
-}));
-const listStoredProductsMock = vi.fn();
-
-vi.mock("../../../infrastructure/postgres", () => ({
-  getPostgresPool: () => ({ query: queryMock }),
-  qualifiedTable: (name: string) => `public.${name}`,
-}));
+const readStoredPolicyCatalogMock = vi.fn();
 
 vi.mock("../../../infrastructure/product-storage-client", async original => ({
   ...(await original<typeof import("../../../infrastructure/product-storage-client")>()),
-  listStoredProducts: (...args: unknown[]) => listStoredProductsMock(...args),
+  readStoredPolicyCatalog: (...args: unknown[]) => readStoredPolicyCatalogMock(...args),
 }));
 
 vi.mock("../../assistant/store", () => ({
@@ -23,103 +14,103 @@ vi.mock("../../assistant/store", () => ({
   },
 }));
 
-import { loadPolicyWorkbenchCatalog, readPolicyWorkbenchObjects } from "../policy-catalog";
-
-function storedItem(kind: "PANEL" | "PROJECTION" | "COMPONENT", id: string, definition: Record<string, unknown>) {
-  const now = new Date(0).toISOString();
-  return {
-    domainId: "d1",
-    kind,
-    id,
-    ownerId: "",
-    name: typeof definition.name === "string" ? definition.name : "",
-    status: "ACTIVE",
-    revision: 1,
-    storageVersion: "1",
-    createdAt: now,
-    updatedAt: now,
-    definition,
-  };
-}
+import { loadPolicyAgentCatalog, loadPolicyWorkbenchCatalog, readPolicyWorkbenchObjects } from "../policy-catalog";
 
 describe("loadPolicyWorkbenchCatalog", () => {
-  it("loads domain panels, projections, components, and all domain agents with localized labels", async () => {
-    listStoredProductsMock.mockImplementation(async ({ kind }: { kind: string }) => {
-      if (kind === "PANEL") {
-        return {
-          items: [
-            storedItem("PANEL", "panel-b", { content: { messages: { "zh-CN": { "panel.name": "审批面板" }, en: { "panel.name": "Approval" } } } }),
-            storedItem("PANEL", "panel-a", { name: "Alpha Panel", description: "First" }),
-          ],
-          total: 2,
-          nextCursor: null,
-        };
-      }
-      if (kind === "PROJECTION") {
-        return {
-          items: [
-            storedItem("PROJECTION", "proj-1", { names: { "zh-CN": "订单投影", en: "Order Projection" }, description: "Orders" }),
-          ],
-          total: 1,
-          nextCursor: null,
-        };
-      }
-      if (kind === "COMPONENT") {
-        return {
-          items: [
-            storedItem("COMPONENT", "domain-component:d1:badge", { name: "Status Badge", description: "Custom badge" }),
-          ],
-          total: 1,
-          nextCursor: null,
-        };
-      }
-      return { items: [], total: 0, nextCursor: null };
+  beforeEach(() => {
+    readStoredPolicyCatalogMock.mockReset();
+    channelAgentsMock.mockReset();
+  });
+
+  it("loads panels, projections, and components from Java policy-catalog and merges domain agents", async () => {
+    readStoredPolicyCatalogMock.mockResolvedValueOnce({
+      panels: [
+        { id: "panel-a", label: "Alpha Panel", description: "First", ownerId: "owner-1" },
+        { id: "panel-b", label: "审批面板" },
+      ],
+      projections: [
+        { id: "proj-1", label: "订单投影", description: "Orders" },
+      ],
+      components: [
+        { id: "domain-component:d1:badge", label: "Status Badge", description: "Custom badge", ownerId: "owner-2" },
+      ],
     });
 
     channelAgentsMock.mockResolvedValueOnce([
-      { id: "agent-regular", kind: "regular", name: "Assistant", description: "Ask questions about your data" },
-      { id: "agent-analysis", kind: "analysis", name: "Analyst", description: "Investigate questions and produce reports" },
-      { id: "agent-gov", kind: "knowledge-governance", name: "Knowledge governance", description: "Review business knowledge with traceable evidence" },
-      { id: "agent-builder", kind: "app-builder", name: "App builder", description: "Build and publish hosted applications" },
-      { id: "agent-ops", kind: "ops-diagnosis", name: "Quality diagnosis", description: "Read evidence and diagnose faults" },
-      { id: "agent-renamed-preset", kind: "regular", name: "学院助手", description: "定制描述" },
-      { id: "agent-custom", kind: "custom", name: "Teaching Assistant", description: "" },
+      { id: "agent-regular", kind: "regular", name: "Assistant", description: "Ask questions about your data", owner_id: null },
+      { id: "agent-analysis", kind: "analysis", name: "Analyst", description: "Investigate questions and produce reports", owner_id: null },
+      { id: "agent-gov", kind: "knowledge-governance", name: "Knowledge governance", description: "Review business knowledge with traceable evidence", owner_id: null },
+      { id: "agent-builder", kind: "app-builder", name: "App builder", description: "Build and publish hosted applications", owner_id: null },
+      { id: "agent-ops", kind: "ops-diagnosis", name: "Quality diagnosis", description: "Read evidence and diagnose faults", owner_id: null },
+      { id: "agent-renamed-preset", kind: "regular", name: "学院助手", description: "定制描述", owner_id: null },
+      { id: "agent-custom", kind: "custom", name: "Teaching Assistant", description: "", owner_id: "owner-3" },
     ]);
 
     const catalog = await loadPolicyWorkbenchCatalog("d1", "zh-CN");
+    expect(readStoredPolicyCatalogMock).toHaveBeenCalledWith({
+      domainId: "d1",
+      locale: "zh-CN",
+      includeDistribution: false,
+    });
     expect(catalog.panels).toEqual([
-      { id: "panel-a", label: "Alpha Panel", description: "First" },
+      { id: "panel-a", label: "Alpha Panel", description: "First", ownerId: "owner-1" },
       { id: "panel-b", label: "审批面板" },
     ]);
     expect(catalog.projections).toEqual([
       { id: "proj-1", label: "订单投影", description: "Orders" },
     ]);
     expect(catalog.components).toEqual([
-      { id: "domain-component:d1:badge", label: "Status Badge", description: "Custom badge" },
+      { id: "domain-component:d1:badge", label: "Status Badge", description: "Custom badge", ownerId: "owner-2" },
     ]);
     expect(catalog.agents).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: "agent-analysis", label: expect.any(String) }),
       { id: "agent-renamed-preset", label: "学院助手", description: "定制描述" },
-      { id: "agent-custom", label: "Teaching Assistant" },
+      { id: "agent-custom", label: "Teaching Assistant", ownerId: "owner-3" },
     ]));
     expect(catalog.agents.find(agent => agent.id === "agent-analysis")?.label).not.toBe("Analyst");
     expect(channelAgentsMock).toHaveBeenCalledWith("d1");
   });
 
-  it("uses stored preset IDs and includes SDK components in the full catalogue", async () => {
-    listStoredProductsMock.mockResolvedValue({ items: [], total: 0, nextCursor: null });
+  it("requests distribution products and preserves ownerIds from Java policy-catalog", async () => {
+    readStoredPolicyCatalogMock.mockResolvedValue({
+      panels: [{ id: "builtin-product-home", label: "Home", ownerId: null }],
+      projections: [],
+      components: [
+        { id: "@ontomato/sdk:ObjectList", label: "ObjectList" },
+        { id: "chora:Card", label: "chora:Card" },
+        { id: "domain-component:badge", label: "Badge", ownerId: "owner-c" },
+      ],
+    });
     channelAgentsMock.mockResolvedValueOnce([
-      { id: "agent-regular", kind: "regular", name: "Assistant", description: "Ask questions about your data" },
+      { id: "agent-regular", kind: "regular", name: "Assistant", description: "Ask questions about your data", owner_id: null },
     ]);
 
-    const { catalog: enCatalog } = await readPolicyWorkbenchObjects("d1", "en", true);
+    const { catalog: enCatalog, ownerIds } = await readPolicyWorkbenchObjects("d1", "en", true);
+    expect(readStoredPolicyCatalogMock).toHaveBeenCalledWith({
+      domainId: "d1",
+      locale: "en",
+      includeDistribution: true,
+    });
     expect(enCatalog.agents).toEqual([
       { id: "agent-regular", label: "Assistant", description: "Ask questions about your data" },
     ]);
+    expect(enCatalog.components).toContainEqual({ id: "@ontomato/sdk:ObjectList", label: "ObjectList" });
+    expect(enCatalog.components).toContainEqual({ id: "chora:Card", label: "chora:Card" });
+    expect(ownerIds.PANEL.get("builtin-product-home")).toBeNull();
+    expect(ownerIds.COMPONENT.get("domain-component:badge")).toBe("owner-c");
+    expect(ownerIds.COMPONENT.get("chora:Card")).toBeNull();
+  });
 
-    channelAgentsMock.mockResolvedValueOnce([]);
-    const { catalog: zhCatalog } = await readPolicyWorkbenchObjects("d1", "zh-CN", true);
-    expect(zhCatalog.agents).toEqual([]);
-    expect(zhCatalog.components).toContainEqual({ id: "@ontomato/sdk:ObjectList", label: "Object list" });
+  it("loads only domain agents without requesting Java policy-catalog", async () => {
+    channelAgentsMock.mockResolvedValueOnce([
+      { id: "agent-custom", kind: "custom", name: "Course Assistant", description: "Helps students", owner_id: "owner-1" },
+    ]);
+
+    const agents = await loadPolicyAgentCatalog("d1", "en");
+    expect(readStoredPolicyCatalogMock).not.toHaveBeenCalled();
+    expect(channelAgentsMock).toHaveBeenCalledWith("d1");
+    expect(agents).toEqual([
+      { id: "agent-custom", label: "Course Assistant", description: "Helps students", ownerId: "owner-1" },
+    ]);
   });
 });

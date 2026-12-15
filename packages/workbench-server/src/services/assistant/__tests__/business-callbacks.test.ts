@@ -35,6 +35,10 @@ vi.mock("../../../config/environment", () => ({
 vi.mock("../../../config/query-settings", () => ({ getQueryTimeoutMs: () => 900_000 }));
 vi.mock("../skills", () => ({
   prepareAssistantSkills: mocks.skills,
+  prepareSystemAgentSkills: async (_domainId: string, builtIn: unknown[], _extra: unknown[], credentials: { locale?: string }) => {
+    const published = await mocks.publishPlatform(builtIn, credentials?.locale);
+    return { ...published, pageControl: published.callbacks.has("page-control"), currentPage: null };
+  },
   publishPlatformSkillsForLocale: mocks.publishPlatform,
   validateCurrentPageContext: async () => null,
 }));

@@ -21,10 +21,8 @@ export type { AssistantCredentials } from "../../utils/assistant-credentials";
 /** Guidance for runs that carry the page operation skill. */
 const PAGE_CONTROL_RULE = [
   "Page operations:",
-  "The page operation skill works through two layers: read persisted data via `$ONTOMATO_PANEL_OPERATIONS_URL/read` (and `/nested`), and control the displayed page beside the conversation via the live display tools (`observe_display`, `present`, `fill_form`, `page_action`).",
-  "Use `present` to open a page or update declared public state in place, `fill_form` to edit fields directly in a mounted form (keeping it unsaved and marking changed fields), and `page_action` to invoke declared operations (including form save, button actions, row actions, batch actions, refresh, and discard) through the exact same UI entry a human clicks.",
-  "Use `fill_form` for edits and let the page supply its current form values when saving. In default confirmation mode, `page_action` prepares the intent and returns `awaiting_confirmation` immediately while the confirmation prompt appears in the conversation; do not wait or poll. When the user confirms in the conversation, the page verifies that the instance, target, and form contents have not changed before dispatching. In full-auto sessions, `page_action` executes immediately.",
-  "Everything else — reading, retrieval, charts, reports, and data outside page operations — keeps its own commands.",
+  "Use the page operator skill for discovery and reading. Its client is read-only. A page description lists what the page supports, not which tools are available to this run.",
+  "For a requested change to saved data, use the relevant authorized skill command when available. For live page interactions, follow the tools supplied to this run and their receipts.",
 ].join("\n");
 /** A run's definition; the agent's reasoning level travels with its model for the runtime to send through the gateway. */
 export function runDefinition(

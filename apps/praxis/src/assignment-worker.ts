@@ -13,7 +13,7 @@ export interface AssignmentWorkerOptions {
  * <p>Agent calls are deliberately outside `Engine.tick`: a model can be slow or unavailable, and a
  * workflow request must not hold a database transaction while it runs. Because no caller is online,
  * the worker requests the step's declared execution principal API key from data-engine using only
- * workflow coordinates, reads live step candidates under that key, asks the Agent for a proposal,
+ * workflow coordinates, reads live step candidates under Praxis service authentication, asks the Agent for a proposal,
  * validates it against the live candidate set, and moves the step from routing to waiting.</p>
  */
 export class AssignmentWorker {
@@ -80,7 +80,6 @@ export class AssignmentWorker {
             workflowId,
             run.templateVersion,
             stepNo,
-            credential,
           );
           if (candidateResult.candidates.length === 0) {
             throw new Error("No eligible actor candidates");

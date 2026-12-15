@@ -103,6 +103,7 @@ it("carries the displayed page placement into human preparation and prompts with
   expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining("UPDATE assistant_sessions SET title=CASE"), [sessionId, message, runId]);
   expect(mocks.skills).toHaveBeenCalledWith(owner.domainId, expect.anything(), { ...credentials, locale: "en" }, pageSkillContext, owner.userId);
   expect(result.definition.systemPrompt).toContain(JSON.stringify(currentPage));
+  expect(result.definition.systemPrompt).toContain("No live display is connected to this run");
   const resumed = await assistantService.prepare({ ...prepare, runId: agentId }, owner, credentials);
   expect(mocks.skills).toHaveBeenLastCalledWith(owner.domainId, expect.anything(), credentials, undefined, owner.userId);
   expect(resumed.definition.systemPrompt).not.toContain(currentPage.path);

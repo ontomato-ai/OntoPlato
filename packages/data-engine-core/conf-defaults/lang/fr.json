@@ -2276,6 +2276,14 @@
     "value": "Le nombre doit être supérieur ou égal à {limit}"
   },
   {
+    "key": "platformSchedules.publicEvent.rateLimited",
+    "value": "Ce déclencheur de tâche accepte au plus {limit} événements par minute. Réessayez plus tard."
+  },
+  {
+    "key": "platformSchedules.publicEvent.tooLarge",
+    "value": "L’événement est trop volumineux. Les événements envoyés sans connexion ne doivent pas dépasser {limit} Ko."
+  },
+  {
     "key": "Trigger.effect.unsupported",
     "value": "Seuls les effets d'action et de workflow sont pris en charge"
   },

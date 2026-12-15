@@ -776,6 +776,7 @@
                       :disabled="disabled"
                       @update:model-value="set($event === 'enabled')"
                     ></sdk-segmented>
+                    <p v-if="field.readOnly && field.readOnlyReason" class="agent-detail-muted">{{ field.readOnlyReason }}</p>
                     <p v-if="field.help" class="agent-detail-muted">{{ field.help }}</p>
                   </div>
                 </sdk-form-item>
@@ -793,6 +794,7 @@
                         {{ promptPreview ? t("prompt.edit") : t("prompt.preview") }}
                       </sdk-button>
                     </div>
+                    <p v-if="field.readOnly && field.readOnlyReason" class="agent-detail-muted">{{ field.readOnlyReason }}</p>
                     <div v-if="promptPreview" class="agent-detail-prompt-preview">
                       <markdown-view :content="typeof value === 'string' ? value : ''"></markdown-view>
                     </div>
@@ -854,14 +856,17 @@
                             <td>
                               <div class="agent-detail-choice-name">
                                 <span>{{ row.label }}</span>
-                                <sdk-tag v-if="agentCategory === 'system'" size="small" type="info">
+                                <sdk-tag v-if="row.locked" size="small" type="info">
                                   {{ t("capabilities.platformBuiltIn") }}
                                 </sdk-tag>
                                 <sdk-tag v-else-if="row.unavailable" size="small" type="warning">
                                   {{ t("capabilities.unavailable") }}
                                 </sdk-tag>
                               </div>
-                              <div v-if="row.unavailable?.reason" class="agent-detail-choice-reason">
+                              <div v-if="row.locked?.reason" class="agent-detail-muted">
+                                {{ row.locked.reason }}
+                              </div>
+                              <div v-else-if="row.unavailable?.reason" class="agent-detail-choice-reason">
                                 {{ row.unavailable.reason }}
                               </div>
                             </td>
@@ -870,12 +875,19 @@
                               <sdk-checkbox
                                 :model-value="row.preload"
                                 size="small"
-                                :disabled="disabled"
+                                :disabled="disabled || Boolean(row.locked)"
                                 @update:model-value="setSkillPreload(value, row.key, $event, set)"
                               ></sdk-checkbox>
                             </td>
                             <td class="agent-detail-choice-actions">
-                              <sdk-button size="small" text type="danger" :disabled="disabled" @click="removeSkill(value, row.key, set)">
+                              <sdk-button
+                                size="small"
+                                text
+                                type="danger"
+                                :disabled="disabled || Boolean(row.locked)"
+                                :title="row.locked?.reason"
+                                @click="removeSkill(value, row.key, set)"
+                              >
                                 {{ t("capabilities.remove") }}
                               </sdk-button>
                             </td>

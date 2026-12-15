@@ -2276,6 +2276,14 @@
     "value": "数字必须大于或等于 {limit}"
   },
   {
+    "key": "platformSchedules.publicEvent.rateLimited",
+    "value": "该任务触发每分钟最多接收 {limit} 个事件，请稍后再试。"
+  },
+  {
+    "key": "platformSchedules.publicEvent.tooLarge",
+    "value": "事件过大：免登录发送的事件不能超过 {limit} KB。"
+  },
+  {
     "key": "Trigger.effect.unsupported",
     "value": "当前仅支持动作和工作流两种触发目标"
   },

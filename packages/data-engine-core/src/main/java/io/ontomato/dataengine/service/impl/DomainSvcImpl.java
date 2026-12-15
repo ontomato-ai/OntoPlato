@@ -33,10 +33,8 @@ import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.FunctionReExplainJobService;
 import io.ontomato.dataengine.service.QueryJobService;
-import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import io.ontomato.dataengine.service.authorization.ApplicationEntryPolicies;
 import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
-import io.ontomato.dataengine.service.authorization.PresetAgentPolicies;
 import io.ontomato.dataengine.service.PraxisDomainProvisioner;
 import io.ontomato.dataengine.service.sys.PostSvc;
 import io.ontomato.dataengine.service.vector.VectorRebuildTracker;
@@ -60,8 +58,6 @@ public class DomainSvcImpl {
     private final DomainDataCleaner domainDataCleaner;
     private final io.ontomato.dataengine.service.sys.impl.DomainMembershipSvc memberships;
     private final io.ontomato.dataengine.dao.sys.SysDomainMembershipDao membershipDao;
-    
-    private final PresetAgentPolicies presetPolicies;
     private final ApplicationEntryPolicies entryPolicies;
 
     @Autowired
@@ -162,7 +158,6 @@ public class DomainSvcImpl {
                         .roleId(userRoleId).postId(dataPostId).postType(PolicyTypes.BUSINESS_DATA).build());
 
                 entryPolicies.initializeDomain(id, userRoleId, adminRoleId);
-                presetPolicies.initialize(id, List.of(OntologyAgentStore.RETRIEVER));
                 return id;
             });
         }

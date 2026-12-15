@@ -163,7 +163,7 @@ const actionDefinitionReads = [
 const workflowDefinitionReads = [
   dataQueryPost("/workflow/query"),
   dataQueryPost("/workflow/grants"),
-  dataQueryPost("/workflow/subjects"),
+  dataQueryPost("/platform/governance/members"),
   dataQueryPost("/action/queryList"),
 ] as const;
 

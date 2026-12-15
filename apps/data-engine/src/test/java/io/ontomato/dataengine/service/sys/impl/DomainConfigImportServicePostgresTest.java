@@ -213,8 +213,10 @@ class DomainConfigImportServicePostgresTest {
         var products = mock(GovernedProductStorageService.class);
         when(products.registered(anyString(), any(), anyString())).thenAnswer(call -> {
             ProductStorageTypes.Kind kind = call.getArgument(1);
-            return (kind == ProductStorageTypes.Kind.PANEL || kind == ProductStorageTypes.Kind.PROJECTION)
-                    && BuiltinProductIds.isValid(call.getArgument(2));
+            String key = call.getArgument(2);
+            return ((kind == ProductStorageTypes.Kind.PANEL || kind == ProductStorageTypes.Kind.PROJECTION)
+                    && BuiltinProductIds.isValid(key))
+                    || (kind == ProductStorageTypes.Kind.AGENT && OntologyAgentStore.RETRIEVER.equals(key));
         });
         episteme = mock(EpistemeStartupReconciler.class);
         imports = new DomainConfigImportService(jdbc, transactions, json, users, functions, metrics, vectors,
@@ -693,8 +695,7 @@ class DomainConfigImportServicePostgresTest {
             RegistrationRequest req = call.getArgument(0);
             Set<RegistrationTarget> matched = new LinkedHashSet<>();
             for (RegistrationTarget target : req.targets()) {
-                if ((target.kind() == Kind.AGENT && OntologyAgentStore.RETRIEVER.equals(target.key()))
-                        || (target.kind() == Kind.ENTRY && "ontology/ontology-objects".equals(target.key()))
+                if ((target.kind() == Kind.ENTRY && "ontology/ontology-objects".equals(target.key()))
                         || (target.kind() == Kind.APPLICATION && "ontology".equals(target.key()))) {
                     matched.add(target);
                 }

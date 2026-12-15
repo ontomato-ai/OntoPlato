@@ -1,23 +1,11 @@
 import { z } from "zod";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { AGENT_DEFINITION } from "@ontomato/contracts/platform-object-types";
-import { modelSelectionSchema } from "@ontomato/contracts/model-settings";
-import { assistantAgentPanelValuesSchema } from "@ontomato/contracts/assistant-chat";
 import { panelFormOptionSchema } from "@ontomato/contracts/form-fields";
-import type { PanelFormField } from "@ontomato/contracts/panel-projection";
-import { tForLocale } from "../../i18n";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { HttpError } from "../../utils/errors";
-import { cachedZodToRuntimeJsonSchema } from "../../utils/zod-json-schema";
 import { readViaJava } from "../product-panels/java-panel-reads";
 import type { AssistantOwner } from "./store";
-
-export const modelSelectionWrite = z.object({ modelSelection: modelSelectionSchema }).strict();
-/** A system agent's form: only the model is written; the other values it shows come back read-only and are ignored. */
-export const systemFormValues = modelSelectionWrite.extend({
-  name: z.string().optional(), description: z.string().optional(),
-  ...assistantAgentPanelValuesSchema.pick({ systemPrompt: true, skills: true, delegationTargets: true }).partial().shape,
-});
 
 /**
  * The model and reasoning level choices the model settings owner offers an agent form for the selection it holds, each
@@ -31,18 +19,6 @@ export type ModelChoices = z.infer<typeof modelChoicesSchema>;
 
 export const knowledgeSpaceOptionsSchema = z.array(panelFormOptionSchema);
 export type KnowledgeSpaceOptions = z.infer<typeof knowledgeSpaceOptionsSchema>;
-
-export const formJsonSchema = (schema: z.ZodTypeAny) => cachedZodToRuntimeJsonSchema(schema, { effectStrategy: "input" });
-
-/** The agent's chat model and reasoning level, chosen as one value: a model first, then one of its levels. */
-export const modelSelectionField = (choices: ModelChoices, locale?: string): PanelFormField => ({
-  path: "/modelSelection",
-  label: tForLocale(locale, "panels.agentForm.modelSelection"),
-  ...(choices.warning && { warning: choices.warning }),
-  valueSchema: formJsonSchema(modelSelectionSchema),
-  required: false, readOnly: false, defaultValue: { modelId: null },
-  control: { kind: "select", presentation: "cascade", options: choices.options },
-});
 
 /** The model settings owner's choices for the selection an agent definition form holds. */
 export async function readModelChoices(
@@ -68,4 +44,17 @@ export async function readKnowledgeSpaceOptions(
   if (result?.status !== "ready")
     throw new HttpError(502, "The form owner did not return knowledge space options", "DEPENDENCY_UNAVAILABLE");
   return knowledgeSpaceOptionsSchema.parse(result.payload);
+}
+
+/** Platform-owned system prompt for the ontology Data Retrieval system agent. */
+export async function readRetrieverSystemPrompt(
+  { userId, domainId }: AssistantOwner, credentials: AssistantCredentials,
+): Promise<string> {
+  const { results: [result] } = await readViaJava({ userId, domainId }, [{
+    source: { kind: "direct" },
+    call: { type: AGENT_DEFINITION, name: "retrieverPrompt", parameters: {} },
+  }], credentials);
+  if (result?.status !== "ready")
+    throw new HttpError(502, "The ontology owner did not return the retriever system prompt", "DEPENDENCY_UNAVAILABLE");
+  return z.string().parse(result.payload);
 }

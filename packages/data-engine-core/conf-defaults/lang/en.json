@@ -2268,6 +2268,14 @@
     "value": "Number must be greater than or equal to {limit}"
   },
   {
+    "key": "platformSchedules.publicEvent.rateLimited",
+    "value": "This task trigger accepts at most {limit} events per minute. Try again later."
+  },
+  {
+    "key": "platformSchedules.publicEvent.tooLarge",
+    "value": "The event is too large. Events sent without sign-in must not exceed {limit} KB."
+  },
+  {
     "key": "Trigger.effect.unsupported",
     "value": "Only action and workflow effects are supported"
   },

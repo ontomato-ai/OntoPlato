@@ -842,7 +842,7 @@ export class PlatformOntologyOwnerReaders {
         return { facts: [fact], read: async results => ownerCountField(await source.read(results), "total") };
       }
       case WORKFLOW: return total("/workflow/query");
-      case USER: return total("/workflow/subjects", countCall(ONTOLOGY_TYPE, "subjectsCount"));
+      case USER: return total("/platform/governance/members", countCall(ONTOLOGY_TYPE, "subjectsCount"));
       case PERMISSION_POLICY: return total("/platform/governance/policies", countCall(ONTOLOGY_TYPE, "policyCount"));
       case BUSINESS_KNOWLEDGE: return total("/admin/getBussinessKnowledge");
       case ROLE: return this.planRoleCount();
@@ -930,8 +930,9 @@ export class PlatformOntologyOwnerReaders {
   }
 
   subjects(): Promise<OwnerReadResult<RawSubject[]>> {
-    return this.memo("java:/workflow/subjects", async () => {
-      const rows = asArray(await this.postDataEngine("/workflow/subjects", {}));
+    return this.memo("java:/platform/governance/members", async () => {
+      const data = asRecord(await this.postDataEngine("/platform/governance/members", {})) ?? {};
+      const rows = asArray(data.members);
       return rows.flatMap((row) => {
         const member = parseMemberIdentity(row);
         if (!member) return [];

@@ -239,11 +239,12 @@ export class OntomatoProvider {
    * (`MEMBERS_READ`) are enforced by data-engine without bypass.
    */
   async subjects(credential: PlatformCredential): Promise<DomainSubject[]> {
-    const data = (await this.post("/workflow/subjects", {}, credential)) as
-      | Array<Partial<DomainSubject>>
+    const data = (await this.post("/platform/governance/members", {}, credential)) as
+      | { members?: Array<Partial<DomainSubject>> }
       | null;
-    if (!Array.isArray(data)) return [];
-    return data
+    const rows = data?.members;
+    if (!Array.isArray(rows)) return [];
+    return rows
       .filter((item) => typeof item?.loginCode === "string" || typeof item?.id === "string")
       .map((item) => ({
         id: String(item.id ?? item.loginCode ?? ""),
@@ -273,36 +274,45 @@ export class OntomatoProvider {
   }
 
   /**
-   * Live eligible candidates for one step of an active workflow revision visible to the caller.
+   * Live eligible candidates for one step or node of an active workflow revision.
    *
-   * Sends only workflow coordinates; data-engine reads the step role from its own frozen active
-   * definition and returns minimal candidate identities without exposing full directory or grants.
+   * Authenticated with Praxis's service identity so advancing a workflow never borrows the
+   * current operator's member-directory permissions. Handles role, principal, and any assignment
+   * through one unified endpoint in data-engine.
    */
   async stepCandidates(
     workflowId: string,
     version: number,
-    stepNo: number,
-    credential: PlatformCredential,
+    step: number | string,
   ): Promise<StepCandidatesResult> {
-    const data = (await this.post(
-      "/workflow/candidates",
-      { workflowId, version, stepNo },
-      credential,
-    )) as {
+    const coordinates = typeof step === "number" ? { stepNo: step } : { nodeId: step };
+    const response = await this.praxisPost("step-candidates", {
+      domainId: this.domain.domainId,
+      workflowId,
+      version,
+      ...coordinates,
+    });
+    const data = await this.jsonResponse<{
       workflowId?: string;
       version?: number;
       stepNo?: number;
+      nodeId?: string | null;
+      eligibleKind?: string | null;
       roleCode?: string | null;
+      principal?: string | null;
       degraded?: boolean;
       candidates?: Array<Partial<StepCandidate>>;
-    } | null;
-    const rawCandidates = Array.isArray(data?.candidates) ? data.candidates : [];
+    }>(response, "step-candidates");
+    const rawCandidates = Array.isArray(data.candidates) ? data.candidates : [];
     return {
-      workflowId: String(data?.workflowId ?? workflowId),
-      version: Number(data?.version ?? version),
-      stepNo: Number(data?.stepNo ?? stepNo),
-      roleCode: data?.roleCode == null ? null : String(data.roleCode),
-      degraded: data?.degraded === true,
+      workflowId: String(data.workflowId ?? workflowId),
+      version: Number(data.version ?? version),
+      stepNo: Number(data.stepNo ?? (typeof step === "number" ? step : 0)),
+      nodeId: data.nodeId == null ? null : String(data.nodeId),
+      eligibleKind: data.eligibleKind == null ? null : String(data.eligibleKind),
+      roleCode: data.roleCode == null ? null : String(data.roleCode),
+      principal: data.principal == null ? null : String(data.principal),
+      degraded: data.degraded === true,
       candidates: rawCandidates
         .filter((item) => typeof item?.loginCode === "string" || typeof item?.id === "string")
         .map((item) => ({
@@ -311,6 +321,44 @@ export class OntomatoProvider {
           displayName: String(item.displayName ?? item.loginCode ?? item.id ?? ""),
         })),
     };
+  }
+
+  /**
+   * Verify that the caller is admitted to start an active workflow revision.
+   *
+   * Uses the same start-node step-admission rule enforced for scheduled and event triggers.
+   */
+  async authorizeStart(
+    workflowId: string,
+    version: number,
+    userId: string,
+    acceptLanguage?: string,
+  ): Promise<void> {
+    const trimmedLanguage = acceptLanguage?.trim();
+    const language = trimmedLanguage && trimmedLanguage !== "*" ? trimmedLanguage : this.requestLanguage;
+    const response = await this.praxisPost(
+      "can-start",
+      {
+        domainId: this.domain.domainId,
+        workflowId,
+        version,
+        userId,
+      },
+      undefined,
+      "POST",
+      language,
+    );
+    const body = await this.jsonResponse<{
+      allowed?: boolean;
+      message?: string;
+      error?: { message?: string };
+    }>(response, "can-start");
+    if (body.allowed !== true) {
+      throw new PlatformHttpError(
+        403,
+        body.error?.message ?? body.message ?? "Workflow start authorization refused",
+      );
+    }
   }
 
   /**
@@ -403,6 +451,7 @@ export class OntomatoProvider {
     body: Record<string, unknown>,
     credential?: PlatformCredential,
     method = "POST",
+    language?: string,
   ): Promise<Response> {
     const internalBase = this.config.DATA_QUERY_BASE_URL?.replace(/\/+$/, "");
     const adminToken = this.config.ONTOPRAXIS_ADMIN_TOKEN;
@@ -414,6 +463,7 @@ export class OntomatoProvider {
       headers: {
         "content-type": "application/json",
         "x-ontopraxis-admin-token": adminToken,
+        ...(language ? { "Accept-Language": language } : {}),
         ...(credential ? credentialHeaders(credential) : {}),
       },
       body: JSON.stringify(body),
@@ -467,9 +517,19 @@ export class OntomatoProvider {
     const candidateResult = await this.stepCandidates(
       context.workflowId,
       context.version,
-      context.stepNo,
-      credential,
+      context.nodeId ?? context.stepNo,
     );
+    if (candidateResult.eligibleKind === "requester") {
+      if (proposed.trim().toLowerCase() !== context.requester.trim().toLowerCase()) {
+        throw new Error(
+          `Rule selected ${proposed}, which is outside the step candidate set`,
+        );
+      }
+      return {
+        principal: context.requester,
+        reason: `MetricView ${policy.metricViewId} selected ${context.requester}`,
+      };
+    }
     if (candidateResult.degraded) {
       return {
         principal: proposed,
@@ -625,27 +685,6 @@ export class OntomatoProvider {
       return row as Record<string, unknown>;
     }
     return envelope;
-  }
-
-  async actorCandidates(
-    assignee: string | null,
-    coords: Pick<RuleActorContext, "workflowId" | "version" | "stepNo">,
-    credential?: PlatformCredential,
-  ): Promise<DomainSubject[]> {
-    if (!credential) throw new Error("A platform credential is required to resolve node candidates");
-    if (assignee?.startsWith("role:") && assignee !== "role:any") {
-      const result = await this.stepCandidates(coords.workflowId, coords.version, coords.stepNo, credential);
-      if (!result.degraded && result.roleCode?.toUpperCase() !== assignee.slice(5).toUpperCase()) {
-        throw new Error("The workflow node's eligible role does not match its published step role");
-      }
-      return result.candidates.map((subject) => ({ ...subject, roleIds: [] }));
-    }
-    const subjects = await this.subjects(credential);
-    if (!assignee || assignee === "role:any") return subjects;
-    const expected = assignee.replace(/^principal:/, "");
-    return subjects.filter(
-      (subject) => subject.id === expected || subject.loginCode.toLowerCase() === expected.toLowerCase(),
-    );
   }
 
   /**

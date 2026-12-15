@@ -145,7 +145,9 @@ class OntologyGenerationContractTest {
         new OntologyGenerationService(
             store,
             runtime,
-            new OntologyAgentDefinitions(runtime, code, models),
+            new OntologyAgentDefinitions(runtime, code, models, new PlatformSkillLibrary(),
+                mock(io.ontomato.dataengine.productstorage.GovernedProductStorageService.class),
+                new io.ontomato.dataengine.productstorage.PresetAgentCatalog(new com.fasterxml.jackson.databind.ObjectMapper())),
             grants,
             sessions,
             operations,
