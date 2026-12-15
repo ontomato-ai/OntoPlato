@@ -243,7 +243,7 @@ describe("OpenCode adapter replay unit tests", () => {
           type: "usage_updated",
           usage: {
             last: { input: 14, output: 5, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 19 },
-            total: { input: 14, output: 5, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 19 },
+            total: null,
             turn: "msg_asst_1",
           },
         },
@@ -336,12 +336,12 @@ describe("OpenCode adapter replay unit tests", () => {
       expect(usageEvents).toHaveLength(2);
       expect(usageEvents[0]!.usage).toEqual({
         last: { input: 14, output: 5, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 19 },
-        total: { input: 28, output: 10, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 38 },
+        total: null,
         turn: "msg_asst_1",
       });
       expect(usageEvents[1]!.usage).toEqual({
         last: { input: 14, output: 5, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 19 },
-        total: { input: 42, output: 15, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 57 },
+        total: null,
         turn: "msg_asst_2",
       });
     } finally {
@@ -590,78 +590,273 @@ describe("OpenCode adapter replay unit tests", () => {
     }
   });
 
-  it("handles early cancel during opening prompt submission (interrupted: false) and runs cleanup exactly once", async () => {
-    let releasePrompt!: () => void;
-    const promptReleased = new Promise<void>((r) => { releasePrompt = r; });
-    let promptSeen!: () => void;
-    const promptStarted = new Promise<void>((r) => { promptSeen = r; });
-    let firstInterruptSeen!: () => void;
-    const firstInterruptDone = new Promise<void>((r) => { firstInterruptSeen = r; });
+  it("handles early cancel cleanly across prompt-in-flight success, prompt rejection without hanging, and already-settled execution", async () => {
+    // Case 1: interrupt() called while POST /prompt is in flight and succeeds -> waits for POST /prompt,
+    // sends exactly ONE POST /interrupt?resume=false, cancels undelivered inbox once, cleans jobs once.
+    {
+      let releasePrompt!: () => void;
+      const promptReleased = new Promise<void>((r) => { releasePrompt = r; });
+      let promptSeen!: () => void;
+      const promptStarted = new Promise<void>((r) => { promptSeen = r; });
+      let openingId = "";
+      let interruptCount = 0;
 
-    let openingId = "";
-    let interruptCount = 0;
-
-    const mock = createMockHarness((call, reply, send) => {
-      if (call.method === "POST" && call.path === "/api/session") {
-        reply(200, { data: { id: "ses_early" } });
-      } else if (call.method === "POST" && call.path === "/api/session/ses_early/prompt") {
-        openingId = (call.body as { id: string }).id;
-        promptSeen();
-        void promptReleased.then(() => {
-          reply(200, { data: { id: openingId } });
-        });
-      } else if (call.method === "POST" && call.path === "/api/session/ses_early/interrupt?resume=false") {
-        interruptCount += 1;
-        if (interruptCount === 1) {
-          // Session has not woken yet while POST /prompt is still preparing.
-          reply(200, { interrupted: false });
-          firstInterruptSeen();
-        } else {
-          // Second interrupt arrives after POST /prompt admitted and woke the session.
+      const mock = createMockHarness((call, reply, send) => {
+        if (call.method === "POST" && call.path === "/api/session") {
+          reply(200, { data: { id: "ses_early_ok" } });
+        } else if (call.method === "POST" && call.path === "/api/session/ses_early_ok/prompt") {
+          openingId = (call.body as { id: string }).id;
+          promptSeen();
+          void promptReleased.then(() => reply(200, { data: { id: openingId } }));
+        } else if (call.method === "POST" && call.path === "/api/session/ses_early_ok/interrupt?resume=false") {
+          interruptCount += 1;
           reply(200, { interrupted: true });
-          send({ type: "sse", event: { type: "session.execution.interrupted", data: { sessionID: "ses_early", reason: "user" } } });
+          send({ type: "sse", event: { type: "session.execution.interrupted", data: { sessionID: "ses_early_ok", reason: "user" } } });
+        } else if (call.method === "DELETE" && call.path === `/api/session/ses_early_ok/inbox/${openingId}`) {
+          reply(204, null);
+        } else if (call.method === "GET" && call.path === "/api/experimental/job?sessionID=ses_early_ok&descendants=true") {
+          reply(200, { data: [] });
+        } else {
+          reply(404, { message: `unexpected ${call.method} ${call.path}` });
         }
-      } else if (call.method === "DELETE" && call.path === `/api/session/ses_early/inbox/${openingId}`) {
-        reply(204, null);
-      } else if (call.method === "GET" && call.path === "/api/experimental/job?sessionID=ses_early&descendants=true") {
-        reply(200, { data: [] });
-      } else {
-        reply(404, { message: `unexpected ${call.method} ${call.path}` });
+      });
+
+      const session = await mock.open();
+      try {
+        const turnEvents: TurnEvent[] = [];
+        const engineTurn = new EngineTurn(async (event) => { turnEvents.push(event); }, openCodePlugin, "conformance-lease");
+        const turnPromise = session.startTurn({
+          runId: "run-early-ok",
+          input: makeInput("early-ok", "Cancel while prompt submits"),
+          context: null,
+          host: {
+            emit: (fact) => engineTurn.fact(fact),
+            invokeTool: async () => { throw new Error("unexpected tool call"); },
+          },
+        });
+
+        await promptStarted;
+        const interrupting = session.interrupt!();
+        // interrupt() must wait for POST /prompt before sending POST /interrupt?resume=false.
+        await Promise.resolve();
+        expect(interruptCount).toBe(0);
+        releasePrompt();
+        await interrupting;
+        const result = await turnPromise;
+        await engineTurn.finish(result.stopReason);
+
+        expect(result).toEqual({ stopReason: "aborted", errorMessage: null });
+        expect(interruptCount).toBe(1);
+        expect(
+          mock.httpCalls.filter((c) => c.method === "DELETE" && c.path === `/api/session/ses_early_ok/inbox/${openingId}`),
+        ).toHaveLength(1);
+        expect(
+          mock.httpCalls.filter((c) => c.method === "GET" && c.path === "/api/experimental/job?sessionID=ses_early_ok&descendants=true"),
+        ).toHaveLength(1);
+        expect(turnEvents.filter((e) => e.type === "input_consumed")).toEqual([]);
+      } finally {
+        await session.close();
       }
-    });
+    }
+
+    // Case 2: interrupt() called while POST /prompt is in flight and FAILS (e.g. rejected attachment) ->
+    // interrupt() returns immediately without hanging or waiting for a terminal SSE, and startTurn
+    // returns stopReason "error" with the readable rejection message.
+    {
+      let rejectPrompt!: () => void;
+      const promptGate = new Promise<void>((r) => { rejectPrompt = r; });
+      let promptSeen!: () => void;
+      const promptStarted = new Promise<void>((r) => { promptSeen = r; });
+
+      const mock = createMockHarness((call, reply) => {
+        if (call.method === "POST" && call.path === "/api/session") {
+          reply(200, { data: { id: "ses_early_fail" } });
+        } else if (call.method === "POST" && call.path === "/api/session/ses_early_fail/prompt") {
+          promptSeen();
+          void promptGate.then(() => reply(400, { message: "Attachment rejected: unsupported media type" }));
+        } else {
+          reply(404, { message: `unexpected ${call.method} ${call.path}` });
+        }
+      });
+
+      const session = await mock.open();
+      try {
+        const turnPromise = session.startTurn({
+          runId: "run-early-fail",
+          input: makeInput("early-fail", "Bad attachment"),
+          context: null,
+          host: {
+            emit: async () => {},
+            invokeTool: async () => { throw new Error("unexpected tool call"); },
+          },
+        });
+
+        await promptStarted;
+        const interrupting = session.interrupt!();
+        rejectPrompt();
+        const [result] = await Promise.all([turnPromise, interrupting]);
+
+        expect(result.stopReason).toBe("error");
+        expect(result.errorMessage).toContain("Attachment rejected");
+        expect(mock.httpCalls.filter((c) => c.path.includes("/interrupt"))).toEqual([]);
+        expect(mock.httpCalls.filter((c) => c.path.includes("/inbox/"))).toEqual([]);
+        expect(mock.httpCalls.filter((c) => c.path.includes("/job"))).toEqual([]);
+      } finally {
+        await session.close();
+      }
+    }
+
+    // Case 3: POST /prompt succeeds and execution finishes before POST /interrupt?resume=false runs
+    // (interrupted: false) -> single interrupt call, settles cleanly without hanging, delivered input
+    // stays consumed and is not deleted from inbox.
+    {
+      let openingId = "";
+      let interruptCount = 0;
+      const mock = createMockHarness((call, reply, send) => {
+        if (call.method === "POST" && call.path === "/api/session") {
+          reply(200, { data: { id: "ses_early_done" } });
+        } else if (call.method === "POST" && call.path === "/api/session/ses_early_done/prompt") {
+          openingId = (call.body as { id: string }).id;
+          reply(200, { data: { id: openingId } });
+          send({ type: "sse", event: { type: "session.inbox.delivered", data: { sessionID: "ses_early_done", inboxID: openingId } } });
+          send({ type: "sse", event: { type: "session.step.started", data: { sessionID: "ses_early_done", assistantMessageID: "m_done" } } });
+          send({ type: "sse", event: { type: "session.text.ended", data: { sessionID: "ses_early_done", assistantMessageID: "m_done", ordinal: 0, text: "Fast reply" } } });
+          send({ type: "sse", event: { type: "session.step.ended", data: { sessionID: "ses_early_done", assistantMessageID: "m_done", finish: "stop" } } });
+        } else if (call.method === "POST" && call.path === "/api/session/ses_early_done/interrupt?resume=false") {
+          interruptCount += 1;
+          reply(200, { interrupted: false });
+          send({ type: "sse", event: { type: "session.execution.succeeded", data: { sessionID: "ses_early_done" } } });
+        } else if (call.method === "GET" && call.path === "/api/experimental/job?sessionID=ses_early_done&descendants=true") {
+          reply(200, { data: [] });
+        } else {
+          reply(404, { message: `unexpected ${call.method} ${call.path}` });
+        }
+      });
+
+      const session = await mock.open();
+      try {
+        const turnEvents: TurnEvent[] = [];
+        const engineTurn = new EngineTurn(async (event) => { turnEvents.push(event); }, openCodePlugin, "conformance-lease");
+        let stepSeen!: () => void;
+        const stepReady = new Promise<void>((r) => { stepSeen = r; });
+        const turnPromise = session.startTurn({
+          runId: "run-early-done",
+          input: makeInput("early-done", "Fast prompt"),
+          context: null,
+          host: {
+            emit: async (fact) => {
+              await engineTurn.fact(fact);
+              if (fact.type === "model_call_end") stepSeen();
+            },
+            invokeTool: async () => { throw new Error("unexpected tool call"); },
+          },
+        });
+        await stepReady;
+        await session.interrupt!();
+        const result = await turnPromise;
+        await engineTurn.finish(result.stopReason);
+
+        expect(result).toEqual({ stopReason: "stop", errorMessage: null });
+        expect(interruptCount).toBe(1);
+        expect(turnEvents.filter((e) => e.type === "input_consumed").map((e) => e.inputId)).toEqual(["early-done"]);
+        expect(mock.httpCalls.filter((c) => c.method === "DELETE" && c.path.includes("/inbox/"))).toEqual([]);
+      } finally {
+        await session.close();
+      }
+    }
+  });
+
+  it("never emits tool_start or tool_end or invokes host for platform tools arriving during cancellation", async () => {
+    let releaseInterrupt!: () => void;
+    const interruptGate = new Promise<void>((r) => { releaseInterrupt = r; });
+    let interruptEntered!: () => void;
+    const interruptStarted = new Promise<void>((r) => { interruptEntered = r; });
+    let stepStarted!: () => void;
+    const stepReady = new Promise<void>((r) => { stepStarted = r; });
+    let invokeCount = 0;
+    const toolCancels: number[] = [];
+
+    const mock = createMockHarness(
+      (call, reply, send) => {
+        if (call.method === "POST" && call.path === "/api/session") {
+          reply(200, { data: { id: "ses_cancel_tool" } });
+        } else if (call.method === "POST" && call.path === "/api/session/ses_cancel_tool/prompt") {
+          const id = (call.body as { id: string }).id;
+          reply(200, { data: { id } });
+          send({ type: "sse", event: { type: "session.inbox.delivered", data: { sessionID: "ses_cancel_tool", inboxID: id } } });
+          send({ type: "sse", event: { type: "session.step.started", data: { sessionID: "ses_cancel_tool", assistantMessageID: "asst_c" } } });
+          send({ type: "sse", event: { type: "session.tool.called", data: { sessionID: "ses_cancel_tool", id: "call_late", name: "platform_probe", input: { value: "late" } } } });
+        } else if (call.method === "POST" && call.path === "/api/session/ses_cancel_tool/interrupt?resume=false") {
+          interruptEntered();
+          void interruptGate.then(() => {
+            reply(200, { interrupted: true });
+            send({
+              type: "sse",
+              event: {
+                type: "session.tool.failed",
+                data: { sessionID: "ses_cancel_tool", id: "call_late", error: { type: "aborted", message: "Aborted" } },
+              },
+            });
+            send({
+              type: "sse",
+              event: {
+                type: "session.step.failed",
+                data: { sessionID: "ses_cancel_tool", assistantMessageID: "asst_c", error: { type: "aborted", message: "Aborted" } },
+              },
+            });
+            send({ type: "sse", event: { type: "session.execution.interrupted", data: { sessionID: "ses_cancel_tool", reason: "user" } } });
+          });
+        } else {
+          reply(200, { data: [] });
+        }
+      },
+      (frame) => {
+        if (frame.type === "tool_cancel" && typeof frame.id === "number") toolCancels.push(frame.id);
+      },
+    );
 
     const session = await mock.open();
     try {
       const turnEvents: TurnEvent[] = [];
       const engineTurn = new EngineTurn(async (event) => { turnEvents.push(event); }, openCodePlugin, "conformance-lease");
       const turnPromise = session.startTurn({
-        runId: "run-early-cancel",
-        input: makeInput("early-in", "Cancel before execution wakes"),
+        runId: "run-cancel-late-tool",
+        input: makeInput("in-c", "Cancel before tool starts"),
         context: null,
         host: {
-          emit: (fact) => engineTurn.fact(fact),
-          invokeTool: async () => { throw new Error("unexpected tool call"); },
+          emit: async (fact) => {
+            await engineTurn.fact(fact);
+            if (fact.type === "tool_call") stepStarted();
+          },
+          invokeTool: async () => {
+            invokeCount += 1;
+            throw new Error("Must never invoke platform tool during cancellation");
+          },
         },
       });
 
-      await promptStarted;
+      await stepReady;
       const interrupting = session.interrupt!();
-      await firstInterruptDone;
-      // Only release POST /prompt AFTER first interrupt returned { interrupted: false }.
-      releasePrompt();
+      await interruptStarted;
+      // Platform tool arrives AFTER interrupt() began (while native HTTP interrupt is still in flight).
+      mock.sendToHost({
+        type: "tool_invoke",
+        id: 7,
+        callId: "call_late",
+        toolName: "platform_probe",
+        args: { value: "late" },
+      });
+      // Release native interrupt so execution settles.
+      releaseInterrupt();
       await interrupting;
       const result = await turnPromise;
       await engineTurn.finish(result.stopReason);
 
       expect(result).toEqual({ stopReason: "aborted", errorMessage: null });
-      expect(interruptCount).toBe(2);
-      expect(
-        mock.httpCalls.filter((c) => c.method === "DELETE" && c.path === `/api/session/ses_early/inbox/${openingId}`),
-      ).toHaveLength(1);
-      expect(
-        mock.httpCalls.filter((c) => c.method === "GET" && c.path === "/api/experimental/job?sessionID=ses_early&descendants=true"),
-      ).toHaveLength(1);
-      expect(turnEvents.filter((e) => e.type === "input_consumed")).toEqual([]);
+      expect(invokeCount).toBe(0);
+      expect(turnEvents.filter((e) => e.type === "tool_execution_start")).toEqual([]);
+      expect(turnEvents.filter((e) => e.type === "tool_execution_end")).toEqual([]);
+      expect(toolCancels.length).toBeLessThanOrEqual(1);
     } finally {
       await session.close();
     }
@@ -705,7 +900,6 @@ describe("OpenCode adapter replay unit tests", () => {
     await events.event({ type: "session.text.ended", data: { sessionID: "ses_batch", assistantMessageID: "asst_final", ordinal: 0, text: "All done" } });
     await events.event({ type: "session.step.ended", data: { sessionID: "ses_batch", assistantMessageID: "asst_final", finish: "stop" } });
     await events.event({ type: "session.execution.succeeded", data: { sessionID: "ses_batch" } });
-    await events.finish();
     await engineTurn.finish("stop");
 
     const assistantMessages = turnEvents
@@ -740,186 +934,6 @@ describe("OpenCode adapter replay unit tests", () => {
       "tool_execution_start:call_slow",
       "tool_execution_end:call_slow",
     ]);
-  });
-
-  it("pairs asynchronous session.usage.updated totals order-independently when arriving after next step start or terminal", async () => {
-    // 1. Direct event-stream ordering: step 1 usage.updated arrives AFTER step 2 starts;
-    // compaction usage.updated arrives AFTER compaction.ended and AFTER step 3 starts;
-    // step 3 usage.updated arrives AFTER session.execution.succeeded.
-    const directEvents: TurnEvent[] = [];
-    const directTurn = new EngineTurn(async (event) => { directEvents.push(event); }, openCodePlugin, "conformance-lease");
-    const events = new OpenCodeEvents((fact) => directTurn.fact(fact), "ses_usage");
-
-    await events.event({ type: "session.step.started", data: { sessionID: "ses_usage", assistantMessageID: "asst_1" } });
-    await events.event({
-      type: "session.step.ended",
-      data: {
-        sessionID: "ses_usage",
-        assistantMessageID: "asst_1",
-        finish: "tool-calls",
-        tokens: { input: 100, output: 20, reasoning: 0, cache: { read: 0, write: 0 } },
-      },
-    });
-    // Step 2 starts BEFORE step 1's cumulative usage.updated arrives.
-    await events.event({ type: "session.step.started", data: { sessionID: "ses_usage", assistantMessageID: "asst_2" } });
-    await events.event({
-      type: "session.usage.updated",
-      data: { sessionID: "ses_usage", cost: 0.01, tokens: { input: 100, output: 20, reasoning: 0, cache: { read: 0, write: 0 } } },
-    });
-    await events.event({
-      type: "session.step.ended",
-      data: {
-        sessionID: "ses_usage",
-        assistantMessageID: "asst_2",
-        finish: "stop",
-        tokens: { input: 50, output: 10, reasoning: 0, cache: { read: 0, write: 0 } },
-      },
-    });
-    // Compaction starts and ends BEFORE either step 2's or compaction's usage.updated arrives.
-    await events.event({ type: "session.compaction.started", data: { sessionID: "ses_usage", reason: "auto" } });
-    await events.event({
-      type: "session.compaction.ended",
-      data: {
-        sessionID: "ses_usage",
-        reason: "auto",
-        text: "Summary",
-        tokens: { input: 30, output: 5, reasoning: 0, cache: { read: 0, write: 0 } },
-      },
-    });
-    await events.event({ type: "session.step.started", data: { sessionID: "ses_usage", assistantMessageID: "asst_3" } });
-    // Now step 2's and compaction's cumulative updates arrive late, after step 3 has already started.
-    await events.event({
-      type: "session.usage.updated",
-      data: { sessionID: "ses_usage", cost: 0.02, tokens: { input: 150, output: 30, reasoning: 0, cache: { read: 0, write: 0 } } },
-    });
-    await events.event({
-      type: "session.usage.updated",
-      data: { sessionID: "ses_usage", cost: 0.03, tokens: { input: 180, output: 35, reasoning: 0, cache: { read: 0, write: 0 } } },
-    });
-    await events.event({
-      type: "session.step.ended",
-      data: {
-        sessionID: "ses_usage",
-        assistantMessageID: "asst_3",
-        finish: "stop",
-        tokens: { input: 40, output: 15, reasoning: 0, cache: { read: 0, write: 0 } },
-      },
-    });
-    // Terminal arrives BEFORE step 3's usage.updated arrives.
-    const terminal = await events.event({ type: "session.execution.succeeded", data: { sessionID: "ses_usage" } });
-    expect(terminal).toEqual({ stopReason: "stop", errorMessage: null });
-    await events.event({
-      type: "session.usage.updated",
-      data: { sessionID: "ses_usage", cost: 0.04, tokens: { input: 220, output: 50, reasoning: 0, cache: { read: 0, write: 0 } } },
-    });
-    await events.finish();
-    await directTurn.finish("stop");
-
-    const directUsage = assertUsageSchemaValid(directEvents);
-    expect(directUsage.map((e) => e.usage)).toEqual([
-      {
-        last: { input: 100, output: 20, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 120 },
-        total: { input: 100, output: 20, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 120 },
-        turn: "asst_1",
-      },
-      {
-        last: { input: 50, output: 10, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 60 },
-        total: { input: 150, output: 30, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 180 },
-        turn: "asst_2",
-      },
-      {
-        last: { input: 30, output: 5, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 35 },
-        total: { input: 180, output: 35, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 215 },
-        turn: null,
-      },
-      {
-        last: { input: 40, output: 15, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 55 },
-        total: { input: 220, output: 50, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 270 },
-        turn: "asst_3",
-      },
-    ]);
-
-    // 2. End-to-end session test: late usage.updated arriving after session.execution.succeeded
-    // while turn cleanup is settling is still delivered to the right turn; if none arrives, finish()
-    // flushes total: null without dropping last.
-    let turnNumber = 0;
-    const mock = createMockHarness((call, reply, send) => {
-      if (call.method === "POST" && call.path === "/api/session") {
-        reply(200, { data: { id: "ses_late_usage" } });
-      } else if (call.method === "POST" && call.path === "/api/session/ses_late_usage/prompt") {
-        turnNumber += 1;
-        const id = (call.body as { id: string }).id;
-        const asstId = `asst_late_${turnNumber}`;
-        reply(200, { data: { id } });
-        send({ type: "sse", event: { type: "session.inbox.delivered", data: { sessionID: "ses_late_usage", inboxID: id } } });
-        send({ type: "sse", event: { type: "session.step.started", data: { sessionID: "ses_late_usage", assistantMessageID: asstId } } });
-        send({ type: "sse", event: { type: "session.text.ended", data: { sessionID: "ses_late_usage", assistantMessageID: asstId, ordinal: 0, text: "ok" } } });
-        send({
-          type: "sse",
-          event: {
-            type: "session.step.ended",
-            data: {
-              sessionID: "ses_late_usage",
-              assistantMessageID: asstId,
-              finish: "stop",
-              tokens: { input: 11, output: 4, reasoning: 0, cache: { read: 0, write: 0 } },
-            },
-          },
-        });
-        send({ type: "sse", event: { type: "session.execution.succeeded", data: { sessionID: "ses_late_usage" } } });
-        if (turnNumber === 1) {
-          // Arrives AFTER session.execution.succeeded on the wire!
-          send({
-            type: "sse",
-            event: {
-              type: "session.usage.updated",
-              data: { sessionID: "ses_late_usage", cost: 0.01, tokens: { input: 11, output: 4, reasoning: 0, cache: { read: 0, write: 0 } } },
-            },
-          });
-        }
-      } else {
-        reply(200, { data: [] });
-      }
-    });
-
-    const session = await mock.open();
-    try {
-      const turn1Events: TurnEvent[] = [];
-      const turn1Engine = new EngineTurn(async (e) => { turn1Events.push(e); }, openCodePlugin, "conformance-lease");
-      const r1 = await session.startTurn({
-        runId: "r1",
-        input: makeInput("in1", "hi"),
-        context: null,
-        host: { emit: (f) => turn1Engine.fact(f), invokeTool: async () => { throw new Error("unexpected"); } },
-      });
-      await turn1Engine.finish(r1.stopReason);
-      expect(assertUsageSchemaValid(turn1Events).map((e) => e.usage)).toEqual([
-        {
-          last: { input: 11, output: 4, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 15 },
-          total: { input: 11, output: 4, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 15 },
-          turn: "asst_late_1",
-        },
-      ]);
-
-      const turn2Events: TurnEvent[] = [];
-      const turn2Engine = new EngineTurn(async (e) => { turn2Events.push(e); }, openCodePlugin, "conformance-lease");
-      const r2 = await session.startTurn({
-        runId: "r2",
-        input: makeInput("in2", "hi2"),
-        context: null,
-        host: { emit: (f) => turn2Engine.fact(f), invokeTool: async () => { throw new Error("unexpected"); } },
-      });
-      await turn2Engine.finish(r2.stopReason);
-      expect(assertUsageSchemaValid(turn2Events).map((e) => e.usage)).toEqual([
-        {
-          last: { input: 11, output: 4, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 15 },
-          total: null,
-          turn: "asst_late_2",
-        },
-      ]);
-    } finally {
-      await session.close();
-    }
   });
 
   it("propagates HTTP failure from POST /interrupt?resume=false", async () => {
@@ -1123,7 +1137,6 @@ describe("OpenCode adapter contracts, background jobs, tool lifecycle, compactio
       data: { sessionID: "ses_fixture", id: "ok_2", content: [{ type: "text", text: "file body" }] },
     });
     await events.event({ type: "session.step.ended", data: { sessionID: "ses_fixture", assistantMessageID: "m2", finish: "tool-calls" } });
-    await events.finish();
     await engineTurn.finish("stop");
 
     expect(facts.filter((f) => f.type === "tool_call").map((f) => f.toolCallId)).toEqual(["bad_1", "ok_2"]);
@@ -1138,14 +1151,18 @@ describe("OpenCode adapter contracts, background jobs, tool lifecycle, compactio
     expect(assistantMessages.every((m) => m.content.length > 0)).toBe(true);
   });
 
-  it("reports compaction usage accurately from UsageRecorded or compaction.ended without reusing totals or old steps, and correlates start/end keys", async () => {
+  it("reports per-call usage directly with total: null across multi-request compaction, steps, and subsequent turns without leaking cumulative totals", async () => {
     const turnEvents: TurnEvent[] = [];
     const engineTurn = new EngineTurn(async (event) => { turnEvents.push(event); }, openCodePlugin, "conformance-lease");
     const events = new OpenCodeEvents((fact) => engineTurn.fact(fact), "ses_compact");
 
-    // Case 1: Compaction BEFORE first step on a resumed session (cumulative session total = 1000, compaction call = 120).
-    // OpenCode v2.5.1 SSE sends usage.updated (total=1000) then compaction.ended (tokens=120) without UsageRecorded on SSE.
+    // Compaction makes TWO model requests (e.g. template retry in compaction.ts:530-546), emitting two
+    // session.usage.updated events before one session.compaction.ended with its own tokens.
     await events.event({ type: "session.compaction.started", data: { sessionID: "ses_compact", reason: "auto" } });
+    await events.event({
+      type: "session.usage.updated",
+      data: { sessionID: "ses_compact", cost: 0.05, tokens: { input: 700, output: 100, reasoning: 0, cache: { read: 0, write: 0 } } },
+    });
     await events.event({
       type: "session.usage.updated",
       data: { sessionID: "ses_compact", cost: 0.1, tokens: { input: 800, output: 200, reasoning: 0, cache: { read: 0, write: 0 } } },
@@ -1160,7 +1177,7 @@ describe("OpenCode adapter contracts, background jobs, tool lifecycle, compactio
       },
     });
 
-    // Case 2: Normal step (step call = 50, session total = 1050).
+    // Next normal step: extra cumulative updates from compaction must NOT leak onto this step.
     await events.event({ type: "session.step.started", data: { sessionID: "ses_compact", assistantMessageID: "asst_1" } });
     await events.event({ type: "session.text.ended", data: { sessionID: "ses_compact", assistantMessageID: "asst_1", ordinal: 0, text: "Hi" } });
     await events.event({
@@ -1177,48 +1194,38 @@ describe("OpenCode adapter contracts, background jobs, tool lifecycle, compactio
       data: { sessionID: "ses_compact", cost: 0.11, tokens: { input: 840, output: 210, reasoning: 0, cache: { read: 0, write: 0 } } },
     });
 
-    // Case 3: Compaction AFTER step with explicit UsageRecorded (must report compaction's 70, never step's old 50, and not double-emit).
+    // Second compaction (failed with tokens) correlates its own start/end key and reports its own last.
     await events.event({ type: "session.compaction.started", data: { sessionID: "ses_compact", reason: "manual" } });
-    await events.event({
-      type: "session.usage.recorded",
-      data: {
-        sessionID: "ses_compact",
-        source: "compaction",
-        cost: 0.01,
-        tokens: { input: 60, output: 10, reasoning: 0, cache: { read: 0, write: 0 } },
-      },
-    });
     await events.event({
       type: "session.usage.updated",
       data: { sessionID: "ses_compact", cost: 0.12, tokens: { input: 900, output: 220, reasoning: 0, cache: { read: 0, write: 0 } } },
     });
     await events.event({
-      type: "session.compaction.ended",
+      type: "session.compaction.failed",
       data: {
         sessionID: "ses_compact",
         reason: "manual",
-        text: "Manual summary",
+        error: { type: "compaction.failed", message: "Template mismatch" },
         tokens: { input: 60, output: 10, reasoning: 0, cache: { read: 0, write: 0 } },
       },
     });
-    await events.finish();
     await engineTurn.finish("stop");
 
     const usageEvents = assertUsageSchemaValid(turnEvents);
     expect(usageEvents.map((e) => e.usage)).toEqual([
       {
         last: { input: 100, output: 20, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 120 },
-        total: { input: 800, output: 200, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 1000 },
+        total: null,
         turn: null,
       },
       {
         last: { input: 40, output: 10, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 50 },
-        total: { input: 840, output: 210, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 1050 },
+        total: null,
         turn: "asst_1",
       },
       {
         last: { input: 60, output: 10, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 70 },
-        total: { input: 900, output: 220, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 1120 },
+        total: null,
         turn: null,
       },
     ]);
@@ -1229,6 +1236,33 @@ describe("OpenCode adapter contracts, background jobs, tool lifecycle, compactio
     expect(details[1]!.detail).toMatchObject({ category: "compaction", key: "compaction:1", status: "completed" });
     expect(details[2]!.detail).toMatchObject({ category: "compaction", key: "compaction:2", status: "started" });
     expect(details[3]!.detail).toMatchObject({ category: "compaction", key: "compaction:2", status: "completed" });
+
+    // Late session.usage.updated from a previous turn arriving on a reused session must NOT leak into the next turn.
+    const turn2Events: TurnEvent[] = [];
+    const turn2Engine = new EngineTurn(async (event) => { turn2Events.push(event); }, openCodePlugin, "conformance-lease");
+    const turn2 = new OpenCodeEvents((fact) => turn2Engine.fact(fact), "ses_compact");
+    await turn2.event({
+      type: "session.usage.updated",
+      data: { sessionID: "ses_compact", cost: 0.13, tokens: { input: 950, output: 240, reasoning: 0, cache: { read: 0, write: 0 } } },
+    });
+    await turn2.event({ type: "session.step.started", data: { sessionID: "ses_compact", assistantMessageID: "asst_2" } });
+    await turn2.event({
+      type: "session.step.ended",
+      data: {
+        sessionID: "ses_compact",
+        assistantMessageID: "asst_2",
+        finish: "stop",
+        tokens: { input: 25, output: 5, reasoning: 0, cache: { read: 0, write: 0 } },
+      },
+    });
+    await turn2Engine.finish("stop");
+    expect(assertUsageSchemaValid(turn2Events).map((e) => e.usage)).toEqual([
+      {
+        last: { input: 25, output: 5, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 30 },
+        total: null,
+        turn: "asst_2",
+      },
+    ]);
   });
 
   it("rejects malformed tool inputs and content without silent empty fallbacks, and shares one native tool list", async () => {

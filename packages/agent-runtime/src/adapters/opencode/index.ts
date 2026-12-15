@@ -58,9 +58,10 @@ interface ActiveTurn {
   readonly calls: Map<number, ActiveToolCall>;
   readonly abort: AbortController;
   order: Promise<void>;
-  interruptHttp?: Promise<void>;
+  interruptHttp?: Promise<boolean>;
   interrupt?: Promise<void>;
   cleanup?: Promise<void>;
+  promptState: "pending" | "admitted" | "failed";
   ended: boolean;
 }
 
@@ -84,8 +85,11 @@ class OpenCodeSession implements HarnessSession {
       calls: new Map(),
       abort: new AbortController(),
       order: Promise.resolve(),
+      promptState: "pending",
       ended: false,
     };
+    // Prevent unhandled rejections if transport aborts while POST /prompt is still in flight.
+    void active.terminal.promise.catch(() => undefined);
     this.active = active;
     const openingNativeId = nativeMessageId(turn.input.id, ++this.inputSequence);
     active.events.registerInput(openingNativeId, turn.input.id);
@@ -93,14 +97,20 @@ class OpenCodeSession implements HarnessSession {
     const onTransportAbort = () => active.terminal.reject(this.transport.signal.reason);
     this.transport.signal.addEventListener("abort", onTransportAbort, { once: true });
 
+    let promptError: unknown = null;
     try {
       try {
         await this.transport.json("POST", `/api/session/${encodeURIComponent(this.engineRef)}/prompt`, {
           id: openingNativeId,
           ...promptPayload(turn.input, turn.context),
         });
+        active.promptState = "admitted";
         active.promptSubmitted.resolve(true);
       } catch (error) {
+        promptError = error;
+        active.promptState = "failed";
+        active.ended = true;
+        active.abort.abort(error);
         active.promptSubmitted.resolve(false);
         throw error;
       }
@@ -109,17 +119,15 @@ class OpenCodeSession implements HarnessSession {
       await active.order;
       await Promise.allSettled([...active.calls.values()].map((call) => call.promise));
       await this.cleanupTurn(active, result.stopReason !== "stop");
-      await active.order;
-      await active.events.finish();
       return result;
     } catch (error) {
       active.ended = true;
       active.abort.abort(error);
+      await active.interrupt?.catch(() => undefined);
       await Promise.allSettled([active.order, ...[...active.calls.values()].map((call) => call.promise)]);
-      await active.events.finish().catch(() => undefined);
       return {
-        stopReason: active.interrupt ? "aborted" : "error",
-        errorMessage: errorMessage(error),
+        stopReason: active.interrupt && active.promptState !== "failed" ? "aborted" : "error",
+        errorMessage: errorMessage(promptError ?? error),
       };
     } finally {
       this.active = undefined;
@@ -130,31 +138,27 @@ class OpenCodeSession implements HarnessSession {
   async interrupt(): Promise<void> {
     const active = this.active;
     if (!active) return;
-    // Set interruption markers synchronously before any await so concurrent platform tool
-    // aborts triggered by the runtime's whole-turn AbortSignal wait for native interruption
-    // instead of sending tool_cancel or tearing down the transport.
+    // Mark interruption synchronously before any await so concurrent or newly arriving platform
+    // tool calls never emit tool_start, invoke host tools, or tear down the transport.
     active.events.markInterrupted();
     active.interruptHttp ??= (async () => {
-      if (active.ended || this.transport.signal.aborted) return;
-      const interrupted = await this.sendInterrupt();
-      // Session.prompt (packages/core/src/session/session.ts:169-207) prepares the prompt
-      // asynchronously before calling admission.admit() + execution.wake() synchronously prior
-      // to HTTP 200. If interrupt landed during preparation, wait for POST /prompt to finish
-      // admitting/waking and interrupt the woken execution so the prompt cannot run.
-      if (!interrupted && !active.ended && !this.transport.signal.aborted) {
-        const admitted = await active.promptSubmitted.promise;
-        if (admitted && !active.ended && !this.transport.signal.aborted) {
-          await this.sendInterrupt();
-        }
+      if (active.promptState === "pending") {
+        await active.promptSubmitted.promise;
       }
+      if (active.promptState !== "admitted" || active.ended || this.transport.signal.aborted) return false;
+      return this.sendInterrupt();
     })();
     active.interrupt ??= (async () => {
       await active.interruptHttp;
       active.abort.abort();
-      await active.terminal.promise.catch(() => undefined);
+      if (active.promptState === "admitted" && !active.ended && !this.transport.signal.aborted) {
+        await active.terminal.promise.catch(() => undefined);
+      }
       await active.order;
       await Promise.allSettled([...active.calls.values()].map((call) => call.promise));
-      await this.cleanupTurn(active, true);
+      if (active.promptState === "admitted") {
+        await this.cleanupTurn(active, true);
+      }
     })();
     await active.interrupt;
   }
@@ -168,14 +172,7 @@ class OpenCodeSession implements HarnessSession {
     const active = this.active;
     if (!active) return;
     void this.ordered(active, async () => {
-      if (active.ended) {
-        // SessionProjector publishes session.usage.updated asynchronously in a forked fiber,
-        // so the final step's cumulative total can arrive right after the terminal SSE frame.
-        if (event.type === "session.usage.updated" && active.events.hasPendingUsage()) {
-          await active.events.event(event);
-        }
-        return;
-      }
+      if (active.ended) return;
       const terminal = await active.events.event(event);
       if (terminal) {
         active.ended = true;
@@ -187,18 +184,31 @@ class OpenCodeSession implements HarnessSession {
 
   receiveToolInvoke(call: OpenCodeToolInvoke) {
     const active = this.active;
-    if (!active) {
-      this.transport.send({ type: "tool_cancel", id: call.id });
+    if (!active || active.ended || active.abort.signal.aborted || active.interrupt !== undefined) {
+      if (active?.interruptHttp) {
+        const cancelPromise = (async () => {
+          await active.interruptHttp!.catch(() => undefined);
+          if (!this.transport.signal.aborted && !active.ended) {
+            this.transport.send({ type: "tool_cancel", id: call.id });
+          }
+        })().finally(() => active.calls.delete(call.id));
+        active.calls.set(call.id, { abort: new AbortController(), promise: cancelPromise });
+      } else if (!this.transport.signal.aborted) {
+        this.transport.send({ type: "tool_cancel", id: call.id });
+      }
       return;
     }
     const callAbort = new AbortController();
     const signal = AbortSignal.any([active.abort.signal, callAbort.signal]);
-    const ready = this.ordered(active, () =>
-      active.events.startTool(call.callId, call.toolName, call.args, true),
-    );
+    let started = false;
+    const ready = this.ordered(active, async () => {
+      if (active.ended || signal.aborted || active.interrupt !== undefined) return;
+      started = await active.events.startTool(call.callId, call.toolName, call.args, true);
+    });
     const promise = (async () => {
       await ready;
-      if (signal.aborted || active.interrupt !== undefined) {
+      if (!started || active.ended || signal.aborted || active.interrupt !== undefined) {
+        active.events.dropDeferredTool(call.callId);
         if (active.interruptHttp) await active.interruptHttp.catch(() => undefined);
         if (!this.transport.signal.aborted && !active.ended) {
           this.transport.send({ type: "tool_cancel", id: call.id });

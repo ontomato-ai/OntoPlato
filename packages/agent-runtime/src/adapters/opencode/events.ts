@@ -57,7 +57,6 @@ const toolContentBlock = z.union([
   z.object({ type: z.literal("text"), text: str }),
   z.object({ type: z.literal("file"), mediaType: str.min(1), data: str }),
 ]);
-const usageRecordedSourceSchema = z.enum(["title", "compaction", "generate"]);
 
 function toUsageCount(raw: z.infer<typeof tokenUsageSchema>): RuntimeUsageCount {
   const cacheRead = raw.cache.read;
@@ -135,12 +134,6 @@ type DeferredToolFact =
   | { readonly type: "update"; readonly id: string; readonly partialResult: HarnessToolPartialResult }
   | { readonly type: "end"; readonly id: string; readonly outcome: HarnessToolCallResult };
 
-interface PendingUsageEntry {
-  readonly callId: string;
-  readonly last: RuntimeUsageCount;
-  readonly turn: string | null;
-}
-
 /**
  * Translates one OpenCode v2.5.1 turn's SSE events into ordered engine facts.
  * - `session.tool.called` reports `tool_call` (intent) only; `tool_start` is emitted only once the
@@ -151,9 +144,10 @@ interface PendingUsageEntry {
  *   settlement), so a fast tool completing mid-stream never splits the assistant message batch.
  * - Because OpenCode emits `session.step.ended` after tools finish, `model_call_end` is emitted
  *   only when `tool_start` has not already closed the assistant message for that step.
- * - Per-call usage is keyed by its native step/compaction identifier and paired with asynchronous
- *   `session.usage.updated` totals via order-independent FIFO queues, never cleared on subsequent
- *   steps or compactions.
+ * - Per-call usage (`last`) comes directly from each call's own `tokens` on `session.step.ended`,
+ *   `session.step.failed`, and `session.compaction.ended`/`failed`. Cumulative session totals
+ *   (`total`) are reported as `null` because OpenCode's `session.usage.updated` carries only
+ *   `sessionID` and cannot be reliably attributed to a specific model or compaction call.
  */
 export class OpenCodeEvents {
   private readonly inboxToInput = new Map<string, string>();
@@ -171,15 +165,11 @@ export class OpenCodeEvents {
   private inStep = false;
   private stepStreamed = false;
   private stepHadToolStart = false;
-  private readonly pendingUsageQueue: PendingUsageEntry[] = [];
-  private readonly unconsumedTotals: RuntimeUsageCount[] = [];
-  private readonly recordedUsageCallIds = new Set<string>();
   private activeCompactionKey: string | null = null;
   private lastAssistantId: string | null = null;
   private lastFinish?: string;
   private interrupted = false;
   private detailSeq = 0;
-  private usageSeq = 0;
   failure: string | null = null;
 
   constructor(
@@ -207,23 +197,12 @@ export class OpenCodeEvents {
     this.interrupted = true;
   }
 
-  hasPendingUsage(): boolean {
-    return this.pendingUsageQueue.length > 0;
-  }
-
-  /** Flush any per-call usage whose asynchronous cumulative `session.usage.updated` never arrived. */
-  async finish() {
-    while (this.pendingUsageQueue.length > 0) {
-      const pending = this.pendingUsageQueue.shift()!;
-      await this.emit({
-        type: "usage",
-        usage: {
-          last: pending.last,
-          total: null,
-          turn: pending.turn,
-        },
-      });
-    }
+  /** Remove any not-yet-flushed deferred facts for a tool call that was cancelled before running. */
+  dropDeferredTool(id: string) {
+    if (!this.deferredStartIds.has(id)) return;
+    this.deferredStartIds.delete(id);
+    this.deferredEndIds.delete(id);
+    this.deferredToolFacts = this.deferredToolFacts.filter((entry) => entry.id !== id);
   }
 
   private isStartedOrDeferred(id: string): boolean {
@@ -263,53 +242,30 @@ export class OpenCodeEvents {
     }
   }
 
-  private async recordCallUsage(entry: PendingUsageEntry, expectTotalUpdate: boolean) {
-    if (this.recordedUsageCallIds.has(entry.callId)) return;
-    this.recordedUsageCallIds.add(entry.callId);
-    if (!expectTotalUpdate) {
-      await this.emit({
-        type: "usage",
-        usage: { last: entry.last, total: null, turn: entry.turn },
-      });
-      return;
-    }
-    const earlyTotal = this.unconsumedTotals.shift();
-    if (earlyTotal !== undefined) {
-      await this.emit({
-        type: "usage",
-        usage: { last: entry.last, total: earlyTotal, turn: entry.turn },
-      });
-      return;
-    }
-    this.pendingUsageQueue.push(entry);
+  private emitCallUsage(last: RuntimeUsageCount, turn: string | null) {
+    return this.emit({
+      type: "usage",
+      usage: { last, total: null, turn },
+    });
   }
 
-  private async recordSessionTotalUsage(total: RuntimeUsageCount) {
-    const pending = this.pendingUsageQueue.shift();
-    if (pending !== undefined) {
-      await this.emit({
-        type: "usage",
-        usage: { last: pending.last, total, turn: pending.turn },
-      });
-      return;
-    }
-    this.unconsumedTotals.push(total);
-  }
-
-  async startTool(id: string, name: string, args: RuntimeJsonObject, isPlatform: boolean) {
+  async startTool(id: string, name: string, args: RuntimeJsonObject, isPlatform: boolean): Promise<boolean> {
     if (isPlatform) this.platformTools.add(id);
     this.toolNames.set(id, name);
+    if (this.interrupted) return false;
     if (!this.calledTools.has(id)) {
       this.calledTools.set(id, { name, args });
       await this.emit({ type: "tool_call", toolCallId: id, toolName: name, args });
     }
-    if (this.isStartedOrDeferred(id)) return;
+    if (this.interrupted) return false;
+    if (this.isStartedOrDeferred(id)) return true;
     if (this.inStep && !this.stepStreamed) {
       this.deferredStartIds.add(id);
       this.deferredToolFacts.push({ type: "start", id, name, args });
-      return;
+      return true;
     }
     await this.emitToolStart(id, name, args);
+    return true;
   }
 
   async progress(id: string, partialResult: HarnessToolPartialResult) {
@@ -456,6 +412,7 @@ export class OpenCodeEvents {
 
         const call = this.calledTools.get(id);
         if (call && !this.isStartedOrDeferred(id)) {
+          if (this.interrupted) return null;
           await this.startTool(id, call.name, call.args, false);
         }
         if ("ontomatoStarted" in record) return null;
@@ -547,16 +504,6 @@ export class OpenCodeEvents {
         const finish = str.parse(data.finish);
         this.lastFinish = finish;
         const stepId = typeof data.assistantMessageID === "string" ? data.assistantMessageID : this.lastAssistantId;
-        if (data.tokens !== undefined) {
-          await this.recordCallUsage(
-            {
-              callId: stepId ? `step:${stepId}` : `step:${++this.usageSeq}`,
-              last: toUsageCount(tokenUsageSchema.parse(data.tokens)),
-              turn: stepId,
-            },
-            true,
-          );
-        }
         // Only emit model_call_end when tool_start has not already closed this step's assistant
         // message; otherwise EngineTurn would open an empty extra assistant message.
         if (!this.stepHadToolStart) {
@@ -567,6 +514,9 @@ export class OpenCodeEvents {
               ...(typeof data.rawFinish === "string" ? { rawStopReason: data.rawFinish } : {}),
             },
           });
+        }
+        if (data.tokens !== undefined) {
+          await this.emitCallUsage(toUsageCount(tokenUsageSchema.parse(data.tokens)), stepId);
         }
         this.inStep = false;
         this.stepStreamed = false;
@@ -579,18 +529,6 @@ export class OpenCodeEvents {
         const isAborted = this.interrupted || error.type === "aborted";
         if (!isAborted) this.failure = error.message;
         const stepId = typeof data.assistantMessageID === "string" ? data.assistantMessageID : this.lastAssistantId;
-        if (data.tokens !== undefined) {
-          // SessionProjector (packages/core/src/session/projector.ts:970-975) emits
-          // session.usage.updated for Step.Failed only when both cost and tokens are defined.
-          await this.recordCallUsage(
-            {
-              callId: stepId ? `step:${stepId}` : `step:${++this.usageSeq}`,
-              last: toUsageCount(tokenUsageSchema.parse(data.tokens)),
-              turn: stepId,
-            },
-            data.cost !== undefined,
-          );
-        }
         if (!this.stepHadToolStart) {
           await this.emit({
             type: "model_call_end",
@@ -600,31 +538,11 @@ export class OpenCodeEvents {
             },
           });
         }
+        if (data.tokens !== undefined) {
+          await this.emitCallUsage(toUsageCount(tokenUsageSchema.parse(data.tokens)), stepId);
+        }
         this.inStep = false;
         this.stepStreamed = false;
-        return null;
-      }
-
-      case "session.usage.recorded": {
-        const source = usageRecordedSourceSchema.parse(data.source);
-        const last = toUsageCount(tokenUsageSchema.parse(data.tokens));
-        const callId =
-          source === "compaction" && this.activeCompactionKey
-            ? this.activeCompactionKey
-            : `recorded:${source}:${++this.usageSeq}`;
-        const turn =
-          source === "compaction"
-            ? null
-            : typeof data.assistantMessageID === "string"
-              ? data.assistantMessageID
-              : this.lastAssistantId;
-        await this.recordCallUsage({ callId, last, turn }, true);
-        return null;
-      }
-
-      case "session.usage.updated": {
-        const total = toUsageCount(tokenUsageSchema.parse(data.tokens));
-        await this.recordSessionTotalUsage(total);
         return null;
       }
 
@@ -654,17 +572,7 @@ export class OpenCodeEvents {
           text: "Context compacted",
         });
         if (data.tokens !== undefined) {
-          // OpenCode v2.5.1 publishes UsageRecorded internally (driving session.usage.updated)
-          // and repeats compaction's token counts on session.compaction.ended. Keyed by `key`
-          // so explicit UsageRecorded (if present) and compaction.ended never double-report.
-          await this.recordCallUsage(
-            {
-              callId: key,
-              last: toUsageCount(tokenUsageSchema.parse(data.tokens)),
-              turn: null,
-            },
-            true,
-          );
+          await this.emitCallUsage(toUsageCount(tokenUsageSchema.parse(data.tokens)), null);
         }
         return null;
       }
@@ -682,14 +590,7 @@ export class OpenCodeEvents {
           text: error.success ? `Context compaction failed: ${error.data.message}` : "Context compaction failed",
         });
         if (data.tokens !== undefined) {
-          await this.recordCallUsage(
-            {
-              callId: key,
-              last: toUsageCount(tokenUsageSchema.parse(data.tokens)),
-              turn: null,
-            },
-            true,
-          );
+          await this.emitCallUsage(toUsageCount(tokenUsageSchema.parse(data.tokens)), null);
         }
         return null;
       }

@@ -252,15 +252,17 @@ describe.skipIf(!openCodeBinary)("OpenCode engine live integration tests", () =>
     expect(await readdir(stateDir)).toContain("xdg-data");
   });
 
-  it("cancels cleanly when interrupt is called immediately while opening prompt is being submitted", async () => {
+  it("cancels cleanly during opening prompt submission and keeps input_consumed consistent with resumed context", async () => {
+    const cancelledPromptText = "UNIQUE_CANCELLED_OPENING_PROMPT_MARKER";
     upstream.script.push(answer("Should not be reached for cancelled turn"), answer("Clean second turn"));
     const first = await session.open();
-    const run = startTurn(wrappedPlugin, first.handle, input("early-live", "Cancel right on submission"));
+    const run = startTurn(wrappedPlugin, first.handle, input("early-live", cancelledPromptText));
     const cancelling = first.handle.interrupt!();
     const [result] = await Promise.all([run.done, cancelling]);
     expect(result.stopReason).toBe("aborted");
 
-    // Verify no stale cancelled opening prompt triggers an extra model call on resume.
+    const wasConsumed = run.events.some((e) => e.type === "input_consumed" && e.inputId === "early-live");
+
     await session.release();
     const requestsAfterCancel = upstream.requests.length;
     upstream.script[requestsAfterCancel] = answer("Fresh resumed answer");
@@ -270,6 +272,12 @@ describe.skipIf(!openCodeBinary)("OpenCode engine live integration tests", () =>
     const nextResult = await nextRun.done;
     expect(nextResult.stopReason, nextResult.errorMessage ?? undefined).toBe("stop");
     expect(upstream.requests.length).toBe(requestsAfterCancel + 1);
+
+    const resumedRequestJson = JSON.stringify(upstream.requests[requestsAfterCancel]?.body ?? {});
+    expect(resumedRequestJson).toContain("Say fresh resumed answer");
+    // Unconsumed opening input must never linger in OpenCode's inbox and run on the next turn;
+    // if OpenCode already delivered it before interrupt, input_consumed was reported and it is in history.
+    expect(resumedRequestJson.includes(cancelledPromptText)).toBe(wasConsumed);
   });
 
   it("handles concurrent whole-turn AbortSignal on platform tool and interrupt, then resumes the same engineRef cleanly", async () => {
