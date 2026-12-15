@@ -1,20 +1,17 @@
 package io.ontomato.dataengine.service.authorization;
 
-import io.ontomato.dataengine.dao.sys.SysPost;
 import io.ontomato.dataengine.bean.workflow.GrantScope;
 import io.ontomato.dataengine.productstorage.BuiltinProductCatalog;
 import io.ontomato.dataengine.productstorage.GovernedEntryDependencies;
 import io.ontomato.dataengine.productstorage.PlatformComponentPackageStore;
 import io.ontomato.dataengine.productstorage.PresetAgentInitializer;
 import io.ontomato.dataengine.productstorage.ProductStorageTypes;
-import io.ontomato.dataengine.dao.sys.SysRolePostRlt;
 import io.ontomato.dataengine.dao.sys.SysRolePostRltDao;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectGrant;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectTarget;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import io.ontomato.dataengine.service.sys.PostSvc;
-import io.ontomato.dataengine.util.SystemUtils;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -22,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,6 +35,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class ApplicationEntryPolicies {
     static final String BASELINE_TABLE = "builtin_entry_dependency_baseline";
     static final String PLATFORM_COMPONENT_DEFAULT_BASELINE_KEY = "__platform_component_default__";
+    static final String BUILTIN_DOMAIN_ENTRY_DEFAULT_BASELINE_KEY = "__builtin_entry_default__:DOMAIN";
+    static final String BUILTIN_ADMIN_ENTRY_DEFAULT_BASELINE_KEY = "__builtin_entry_default__:ADMIN";
+    static final String BUILTIN_USER_ENTRY_DEFAULT_BASELINE_KEY = "__builtin_entry_default__:USER";
+    private static final String MANAGEMENT_OBJECT_TYPE = "MANAGEMENT";
+    private static final String MANAGEMENT_OPERATE_VERB = "OPERATE";
     public static final long PLATFORM_COMPONENT_LOCK_KEY = 0x6275696c74696eL;
     private static final long RECONCILE_LOCK_KEY = PLATFORM_COMPONENT_LOCK_KEY;
 
@@ -54,12 +57,22 @@ public class ApplicationEntryPolicies {
     private final TransactionTemplate transactions;
     private final BuiltinProductCatalog builtinProducts;
     private final PlatformComponentPackageStore platformPackages;
+    private final DomainDefaultObjectGrants defaultGrants;
 
     @Autowired
     public ApplicationEntryPolicies(DomainMemberPolicy members, JdbcAuthorizationStore store,
             PostSvc policies, SysRolePostRltDao rolePolicies, GovernedEntryDependencies dependencies,
             PresetAgentInitializer presetAgents, JdbcTemplate jdbc, TransactionTemplate transactions,
             @Lazy BuiltinProductCatalog builtinProducts, PlatformComponentPackageStore platformPackages) {
+        this(members, store, policies, rolePolicies, dependencies, presetAgents, jdbc, transactions,
+                builtinProducts, platformPackages, DomainDefaultObjectGrants.shipped());
+    }
+
+    ApplicationEntryPolicies(DomainMemberPolicy members, JdbcAuthorizationStore store,
+            PostSvc policies, SysRolePostRltDao rolePolicies, GovernedEntryDependencies dependencies,
+            PresetAgentInitializer presetAgents, JdbcTemplate jdbc, TransactionTemplate transactions,
+            BuiltinProductCatalog builtinProducts, PlatformComponentPackageStore platformPackages,
+            DomainDefaultObjectGrants defaultGrants) {
         this.members = members;
         this.store = store;
         this.policies = policies;
@@ -70,18 +83,21 @@ public class ApplicationEntryPolicies {
         this.transactions = transactions;
         this.builtinProducts = builtinProducts;
         this.platformPackages = platformPackages;
+        this.defaultGrants = Objects.requireNonNull(defaultGrants, "default grants must not be null");
     }
 
     public ApplicationEntryPolicies(DomainMemberPolicy members, JdbcAuthorizationStore store,
             PostSvc policies, SysRolePostRltDao rolePolicies, GovernedEntryDependencies dependencies,
             PresetAgentInitializer presetAgents, JdbcTemplate jdbc, TransactionTemplate transactions) {
-        this(members, store, policies, rolePolicies, dependencies, presetAgents, jdbc, transactions, null, null);
+        this(members, store, policies, rolePolicies, dependencies, presetAgents, jdbc, transactions,
+                null, null, DomainDefaultObjectGrants.shipped());
     }
 
     public ApplicationEntryPolicies(DomainMemberPolicy members, JdbcAuthorizationStore store,
             PostSvc policies, SysRolePostRltDao rolePolicies, GovernedEntryDependencies dependencies,
             PresetAgentInitializer presetAgents) {
-        this(members, store, policies, rolePolicies, dependencies, presetAgents, null, null, null, null);
+        this(members, store, policies, rolePolicies, dependencies, presetAgents, null, null,
+                null, null, DomainDefaultObjectGrants.shipped());
     }
 
     public static boolean isBuiltinDependency(GovernedEntryDependencies.Dependency dependency) {
@@ -98,19 +114,22 @@ public class ApplicationEntryPolicies {
 
     @Transactional
     public void initializeDomain(String domainId, String userRoleId, String adminRoleId) {
-        String userPolicy = createRolePolicy(domainId, userRoleId, "User");
-        String administratorPolicy = createRolePolicy(domainId, adminRoleId, "Administrator");
-        grantUserReadManagementOperations(domainId, userRoleId, DomainDefaultObjectGrants.userManagementOperations());
+        String userPolicy = DomainDefaultPolicies.createObjectPolicy(
+                domainId, userRoleId, DomainDefaultPolicies.USER_OBJECT_POLICY_NAME, policies, rolePolicies);
+        String administratorPolicy = DomainDefaultPolicies.createObjectPolicy(
+                domainId, adminRoleId, DomainDefaultPolicies.ADMIN_OBJECT_POLICY_NAME, policies, rolePolicies);
+        grantUserReadManagementOperations(domainId, userRoleId, defaultGrants.userManagementOperationIds());
         presetAgents.initializeDomain(domainId);
         initializeDomainMemberDefaults(domainId);
-        grantEntries(domainId, userPolicy, DomainDefaultObjectGrants.userEntries());
-        grantEntries(domainId, administratorPolicy, DomainDefaultObjectGrants.administratorRoleEntries());
+        grantEntries(domainId, userPolicy, defaultGrants.userEntryKeys());
+        grantEntries(domainId, administratorPolicy, defaultGrants.administratorRoleEntryKeys());
     }
 
-    /** Creates the default read-only management policy for the regular user role and grants the given operations. */
+    /** Grants read-only management operations to the default user role's exclusive management policy. */
     public String grantUserReadManagementOperations(String domainId, String userRoleId, Set<String> operations) {
         if (operations == null || operations.isEmpty()) return null;
-        String policyId = createRoleManagementPolicy(domainId, userRoleId, "User");
+        String policyId = DomainDefaultPolicies.findOrCreateUserManagementPolicy(
+                jdbc, policies, rolePolicies, domainId, userRoleId);
         for (String operation : operations) {
             store.grantManagementOperation(domainId, policyId, operation);
         }
@@ -121,7 +140,7 @@ public class ApplicationEntryPolicies {
         String policyId = members.require(domainId).policyId();
         grantMemberManagementDefaults(domainId);
         grantDefaultPlatformComponents(domainId);
-        return grantEntries(domainId, policyId, DomainDefaultObjectGrants.memberEntries()).missingTargets();
+        return grantEntries(domainId, policyId, defaultGrants.memberEntryKeys()).missingTargets();
     }
 
     /**
@@ -203,50 +222,37 @@ public class ApplicationEntryPolicies {
     }
 
     /**
-     * Reconciles built-in entry dependencies after built-in application declarations are updated at startup.
-     * Only newly introduced dependencies (relative to the persisted baseline) are backfilled to policies
-     * holding {@code ENTRY/<entry>/ENTER}; removed dependencies are never revoked and manually revoked
-     * dependencies that were already in the baseline are never re-added.
+     * Records the current built-in entry, dependency, and SDK component baseline without backfilling
+     * existing domains. Used by offline 4.1.9 authorization conversion after its planned grants have
+     * already been applied and verified.
+     */
+    public void recordCurrentBuiltinBaseline() {
+        if (jdbc == null || transactions == null || dependencies == null) return;
+        transactions.executeWithoutResult(tx -> {
+            jdbc.execute("SELECT pg_advisory_xact_lock(" + RECONCILE_LOCK_KEY + ")");
+            ensureBaselineTable();
+            writeBaseline(currentBaseline());
+        });
+    }
+
+    /**
+     * Reconciles built-in default entries, built-in entry dependencies, and official SDK component
+     * defaults after built-in application declarations are updated at startup. Only items newly
+     * introduced relative to the persisted baseline are backfilled into matching default policies or
+     * policies holding {@code ENTRY/<entry>/ENTER}; removed items are never revoked and manually
+     * revoked items already in the baseline are never re-added.
      */
     public List<SavePermissionReconfiguration.MissingTarget> reconcileBuiltinEntryDependencies() {
         if (jdbc == null || transactions == null || dependencies == null) return List.of();
         return transactions.execute(tx -> {
             jdbc.execute("SELECT pg_advisory_xact_lock(" + RECONCILE_LOCK_KEY + ")");
-            jdbc.execute("""
-                    CREATE TABLE IF NOT EXISTS builtin_entry_dependency_baseline (
-                        entry_key VARCHAR(256) NOT NULL,
-                        object_type VARCHAR(32) NOT NULL,
-                        object_key VARCHAR(256) NOT NULL,
-                        verb VARCHAR(32) NOT NULL,
-                        PRIMARY KEY (entry_key, object_type, object_key, verb)
-                    )
-                    """);
+            ensureBaselineTable();
             if (!Boolean.TRUE.equals(jdbc.queryForObject(
                     "SELECT to_regclass('object_policy_grant') IS NOT NULL", Boolean.class))) {
                 return List.of();
             }
 
-            var currentByEntry = new LinkedHashMap<String, Set<DependencyKey>>();
-            for (var entry : dependencies.readBuiltinEntries()) {
-                var deps = new LinkedHashSet<DependencyKey>();
-                for (var dependency : entry.dependencies()) {
-                    if (!dependency.missingTarget() && isBuiltinDependency(dependency)) {
-                        deps.add(canonicalKey(dependency));
-                    }
-                }
-                if (!deps.isEmpty()) {
-                    currentByEntry.put(entry.entryKey(), deps);
-                }
-            }
-            if (builtinProducts != null) {
-                var sdkDeps = new LinkedHashSet<DependencyKey>();
-                for (var item : builtinProducts.list(ProductStorageTypes.Kind.COMPONENT)) {
-                    sdkDeps.add(new DependencyKey(Kind.COMPONENT.name(), item.id(), Verb.USE.name()));
-                }
-                if (!sdkDeps.isEmpty()) {
-                    currentByEntry.put(PLATFORM_COMPONENT_DEFAULT_BASELINE_KEY, sdkDeps);
-                }
-            }
+            var currentByEntry = currentBaseline();
 
             var previousByEntry = new LinkedHashMap<String, Set<DependencyKey>>();
             jdbc.query(
@@ -273,14 +279,51 @@ public class ApplicationEntryPolicies {
             }
 
             var addedSdkDeps = addedByEntry.remove(PLATFORM_COMPONENT_DEFAULT_BASELINE_KEY);
-            int addedDefaultSdkComponents = 0;
-            if (addedSdkDeps != null && !addedSdkDeps.isEmpty()) {
-                var addedSdkIds = addedSdkDeps.stream().map(DependencyKey::objectKey).toList();
-                grantDefaultPlatformComponentsToAllDomains(addedSdkIds);
-                addedDefaultSdkComponents = addedSdkIds.size();
+            var addedSdkIds = addedSdkDeps == null ? List.<String>of()
+                    : addedSdkDeps.stream().map(DependencyKey::objectKey).toList();
+            var addedDomainEntries = extractKeys(
+                    addedByEntry.remove(BUILTIN_DOMAIN_ENTRY_DEFAULT_BASELINE_KEY), Kind.ENTRY.name());
+            var addedAdminEntries = extractKeys(
+                    addedByEntry.remove(BUILTIN_ADMIN_ENTRY_DEFAULT_BASELINE_KEY), Kind.ENTRY.name());
+            var addedUserDeps = addedByEntry.remove(BUILTIN_USER_ENTRY_DEFAULT_BASELINE_KEY);
+            var addedUserEntries = extractKeys(addedUserDeps, Kind.ENTRY.name());
+            var addedUserManagementOps = extractKeys(addedUserDeps, MANAGEMENT_OBJECT_TYPE);
+
+            var missing = new LinkedHashSet<SavePermissionReconfiguration.MissingTarget>();
+            boolean backfillDomainDefaults = !addedSdkIds.isEmpty()
+                    || !addedDomainEntries.isEmpty()
+                    || !addedAdminEntries.isEmpty()
+                    || !addedUserEntries.isEmpty()
+                    || !addedUserManagementOps.isEmpty();
+            if (backfillDomainDefaults) {
+                var lockedDomains = lockAllDomains();
+                if (!addedSdkIds.isEmpty()) {
+                    grantDefaultPlatformComponentsToDomains(lockedDomains, addedSdkIds);
+                }
+                for (String domainId : lockedDomains) {
+                    if (!addedDomainEntries.isEmpty()) {
+                        String memberPolicyId = members.require(domainId).policyId();
+                        missing.addAll(grantEntries(domainId, memberPolicyId, addedDomainEntries).missingTargets());
+                    }
+                    if (!addedAdminEntries.isEmpty()) {
+                        for (String adminPolicyId : DomainDefaultPolicies.findOrCreateAdministratorObjectPolicies(
+                                jdbc, policies, rolePolicies, domainId)) {
+                            missing.addAll(grantEntries(domainId, adminPolicyId, addedAdminEntries).missingTargets());
+                        }
+                    }
+                    if (!addedUserEntries.isEmpty() || !addedUserManagementOps.isEmpty()) {
+                        for (var userRole : DomainDefaultPolicies.findDefaultUserObjectPolicies(jdbc, domainId)) {
+                            if (!addedUserEntries.isEmpty()) {
+                                missing.addAll(grantEntries(domainId, userRole.policyId(), addedUserEntries).missingTargets());
+                            }
+                            if (!addedUserManagementOps.isEmpty()) {
+                                grantUserReadManagementOperations(domainId, userRole.roleId(), addedUserManagementOps);
+                            }
+                        }
+                    }
+                }
             }
 
-            var missing = new ArrayList<SavePermissionReconfiguration.MissingTarget>();
             if (!addedByEntry.isEmpty()) {
                 var entryKeys = List.copyOf(addedByEntry.keySet());
                 String placeholders = String.join(", ", Collections.nCopies(entryKeys.size(), "?"));
@@ -329,50 +372,99 @@ public class ApplicationEntryPolicies {
             }
 
             if (!currentByEntry.equals(previousByEntry)) {
-                jdbc.update("DELETE FROM " + BASELINE_TABLE);
-                var rows = new ArrayList<Object[]>();
-                for (var item : currentByEntry.entrySet()) {
-                    for (var dep : item.getValue()) {
-                        rows.add(new Object[] { item.getKey(), dep.objectType(), dep.objectKey(), dep.verb() });
-                    }
-                }
-                if (!rows.isEmpty()) {
-                    jdbc.batchUpdate(
-                            "INSERT INTO " + BASELINE_TABLE + " (entry_key, object_type, object_key, verb) VALUES (?, ?, ?, ?)",
-                            rows);
-                }
-                log.info("Reconciled built-in entry dependency baseline: {} entries updated, {} entries with new dependencies, {} new default SDK components, {} missing targets",
-                        currentByEntry.size(), addedByEntry.size(), addedDefaultSdkComponents, missing.size());
+                writeBaseline(currentByEntry);
+                int addedDefaultEntries = addedDomainEntries.size() + addedAdminEntries.size() + addedUserEntries.size();
+                log.info("Reconciled built-in entry dependency baseline: {} groups updated, {} entries with new dependencies, {} new default entry grants, {} new default SDK components, {} missing targets",
+                        currentByEntry.size(), addedByEntry.size(), addedDefaultEntries, addedSdkIds.size(), missing.size());
                 if (!missing.isEmpty()) {
-                    log.warn("Missing targets while backfilling built-in entry dependencies: {}", missing);
+                    log.warn("Missing targets while backfilling built-in entry defaults or dependencies: {}", missing);
                 }
             }
             return List.copyOf(missing);
         });
     }
 
-    private String createRolePolicy(String domainId, String roleId, String roleName) {
-        var policy = new SysPost();
-        policy.setDomainId(domainId);
-        policy.setPostName("Application entries (" + roleName + ")");
-        policy.setPostType(PolicyTypes.OBJECT);
-        policy.setFullData(0);
-        policy.setParentId(SystemUtils.ROOT_PARENT_ID);
-        String policyId = policies.createPresetPolicy(policy);
-        rolePolicies.insert(SysRolePostRlt.builder().roleId(roleId).postId(policyId).postType(PolicyTypes.OBJECT).build());
-        return policyId;
+    private void ensureBaselineTable() {
+        jdbc.execute("""
+                CREATE TABLE IF NOT EXISTS builtin_entry_dependency_baseline (
+                    entry_key VARCHAR(256) NOT NULL,
+                    object_type VARCHAR(32) NOT NULL,
+                    object_key VARCHAR(256) NOT NULL,
+                    verb VARCHAR(32) NOT NULL,
+                    PRIMARY KEY (entry_key, object_type, object_key, verb)
+                )
+                """);
     }
 
-    private String createRoleManagementPolicy(String domainId, String roleId, String roleName) {
-        var policy = new SysPost();
-        policy.setDomainId(domainId);
-        policy.setPostName("Application read operations (" + roleName + ")");
-        policy.setPostType(PolicyTypes.MANAGEMENT);
-        policy.setFullData(0);
-        policy.setParentId(SystemUtils.ROOT_PARENT_ID);
-        String policyId = policies.createPresetPolicy(policy);
-        rolePolicies.insert(SysRolePostRlt.builder().roleId(roleId).postId(policyId).postType(PolicyTypes.MANAGEMENT).build());
-        return policyId;
+    private Map<String, Set<DependencyKey>> currentBaseline() {
+        var currentByEntry = new LinkedHashMap<String, Set<DependencyKey>>();
+        for (var entry : dependencies.readBuiltinEntries()) {
+            var deps = new LinkedHashSet<DependencyKey>();
+            for (var dependency : entry.dependencies()) {
+                if (!dependency.missingTarget() && isBuiltinDependency(dependency)) {
+                    deps.add(canonicalKey(dependency));
+                }
+            }
+            if (!deps.isEmpty()) {
+                currentByEntry.put(entry.entryKey(), deps);
+            }
+        }
+        if (builtinProducts != null) {
+            var sdkDeps = new LinkedHashSet<DependencyKey>();
+            for (var item : builtinProducts.list(ProductStorageTypes.Kind.COMPONENT)) {
+                sdkDeps.add(new DependencyKey(Kind.COMPONENT.name(), item.id(), Verb.USE.name()));
+            }
+            if (!sdkDeps.isEmpty()) {
+                currentByEntry.put(PLATFORM_COMPONENT_DEFAULT_BASELINE_KEY, sdkDeps);
+            }
+        }
+        addDefaultEntryBaseline(currentByEntry, BUILTIN_DOMAIN_ENTRY_DEFAULT_BASELINE_KEY,
+                defaultGrants.memberEntryKeys(), Set.of());
+        addDefaultEntryBaseline(currentByEntry, BUILTIN_ADMIN_ENTRY_DEFAULT_BASELINE_KEY,
+                defaultGrants.administratorRoleEntryKeys(), Set.of());
+        addDefaultEntryBaseline(currentByEntry, BUILTIN_USER_ENTRY_DEFAULT_BASELINE_KEY,
+                defaultGrants.userEntryKeys(), defaultGrants.userManagementOperationIds());
+        return currentByEntry;
+    }
+
+    private static void addDefaultEntryBaseline(
+            Map<String, Set<DependencyKey>> target, String baselineKey, Set<String> entryKeys, Set<String> managementOps) {
+        var items = new LinkedHashSet<DependencyKey>();
+        for (String entryKey : entryKeys) {
+            items.add(new DependencyKey(Kind.ENTRY.name(), entryKey, Verb.ENTER.name()));
+        }
+        for (String operation : managementOps) {
+            items.add(new DependencyKey(MANAGEMENT_OBJECT_TYPE, operation, MANAGEMENT_OPERATE_VERB));
+        }
+        if (!items.isEmpty()) {
+            target.put(baselineKey, items);
+        }
+    }
+
+    private static Set<String> extractKeys(Set<DependencyKey> deps, String objectType) {
+        if (deps == null || deps.isEmpty()) return Set.of();
+        var keys = new LinkedHashSet<String>();
+        for (var dep : deps) {
+            if (objectType.equals(dep.objectType())) {
+                keys.add(dep.objectKey());
+            }
+        }
+        return keys;
+    }
+
+    private void writeBaseline(Map<String, Set<DependencyKey>> currentByEntry) {
+        jdbc.update("DELETE FROM " + BASELINE_TABLE);
+        var rows = new ArrayList<Object[]>();
+        for (var item : currentByEntry.entrySet()) {
+            for (var dep : item.getValue()) {
+                rows.add(new Object[] { item.getKey(), dep.objectType(), dep.objectKey(), dep.verb() });
+            }
+        }
+        if (!rows.isEmpty()) {
+            jdbc.batchUpdate(
+                    "INSERT INTO " + BASELINE_TABLE + " (entry_key, object_type, object_key, verb) VALUES (?, ?, ?, ?)",
+                    rows);
+        }
     }
 
     /** Grants each entry and expands its dependencies through the single entry-dependency implementation. */

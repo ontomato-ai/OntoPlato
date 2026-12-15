@@ -10,6 +10,7 @@ import io.ontomato.dataengine.dao.sys.SysPost;
 import io.ontomato.dataengine.dao.sys.SysPostDao;
 import io.ontomato.dataengine.dao.sys.SysRolePostRlt;
 import io.ontomato.dataengine.dao.sys.SysRolePostRltDao;
+import io.ontomato.dataengine.episteme.EpistemeGovernance;
 import io.ontomato.dataengine.service.sys.PostSvc;
 import io.ontomato.dataengine.service.sys.impl.PostSvcImpl;
 import java.sql.ResultSet;
@@ -34,11 +35,12 @@ class PresetAgentRolePoliciesTest {
         var posts = mock(PostSvc.class);
         var links = mock(SysRolePostRltDao.class);
         var administrator = mock(ResultSet.class);
-        when(administrator.getString("id")).thenReturn("admin-role");
-        when(administrator.getString("role_name")).thenReturn("Administrators");
+        when(administrator.getString("role_id")).thenReturn("admin-role");
         when(administrator.getString("policy_id")).thenReturn(existingPolicyId);
-        when(jdbc.query(contains("WHERE r.domain_id=? AND r.role_type=1"), any(RowMapper.class),
-                eq(PolicyTypes.OBJECT), eq(PolicyTypes.OBJECT), eq("domain")))
+        when(jdbc.query(contains("WHERE r.domain_id = ? AND r.role_type = 1"), any(RowMapper.class),
+                eq(PolicyTypes.OBJECT), eq(PolicyTypes.OBJECT), eq(EpistemeGovernance.OPERATOR_POLICY_NAME),
+                eq(DomainDefaultPolicies.ADMIN_OBJECT_POLICY_NAME),
+                eq(DomainDefaultPolicies.LEGACY_UPGRADE_ADMIN_POLICY_NAME), eq("domain")))
                 .thenAnswer(call -> {
                     RowMapper<?> mapper = call.getArgument(1);
                     return List.of(mapper.mapRow(administrator, 0));
@@ -52,6 +54,7 @@ class PresetAgentRolePoliciesTest {
             var createdPolicy = ArgumentCaptor.forClass(SysPost.class);
             verify(posts).createPresetPolicy(createdPolicy.capture());
             assertEquals("domain", createdPolicy.getValue().getDomainId());
+            assertEquals(DomainDefaultPolicies.ADMIN_OBJECT_POLICY_NAME, createdPolicy.getValue().getPostName());
             assertEquals(PolicyTypes.OBJECT, createdPolicy.getValue().getPostType());
             var createdLink = ArgumentCaptor.forClass(SysRolePostRlt.class);
             verify(links).insert(createdLink.capture());
@@ -71,7 +74,7 @@ class PresetAgentRolePoliciesTest {
         var existing = new SysPost();
         existing.setId("existing-obj");
         existing.setDomainId("domain");
-        existing.setPostName("Preset agents (Administrators)");
+        existing.setPostName(DomainDefaultPolicies.ADMIN_OBJECT_POLICY_NAME);
         existing.setPostType(PolicyTypes.OBJECT);
         existing.setParentId("0");
         existing.setFullData(0);
@@ -97,11 +100,12 @@ class PresetAgentRolePoliciesTest {
         var store = mock(JdbcAuthorizationStore.class);
         var links = mock(SysRolePostRltDao.class);
         var administrator = mock(ResultSet.class);
-        when(administrator.getString("id")).thenReturn("admin-role");
-        when(administrator.getString("role_name")).thenReturn("Administrators");
+        when(administrator.getString("role_id")).thenReturn("admin-role");
         when(administrator.getString("policy_id")).thenReturn(null);
-        when(jdbc.query(contains("WHERE r.domain_id=? AND r.role_type=1"), any(RowMapper.class),
-                eq(PolicyTypes.OBJECT), eq(PolicyTypes.OBJECT), eq("domain")))
+        when(jdbc.query(contains("WHERE r.domain_id = ? AND r.role_type = 1"), any(RowMapper.class),
+                eq(PolicyTypes.OBJECT), eq(PolicyTypes.OBJECT), eq(EpistemeGovernance.OPERATOR_POLICY_NAME),
+                eq(DomainDefaultPolicies.ADMIN_OBJECT_POLICY_NAME),
+                eq(DomainDefaultPolicies.LEGACY_UPGRADE_ADMIN_POLICY_NAME), eq("domain")))
                 .thenAnswer(call -> {
                     RowMapper<?> mapper = call.getArgument(1);
                     return List.of(mapper.mapRow(administrator, 0));
@@ -112,7 +116,7 @@ class PresetAgentRolePoliciesTest {
         policies.initialize("domain", List.of("preset"));
 
         assertEquals(2, stored.size());
-        assertEquals("Preset agents (Administrators) 2", stored.get(1).getPostName());
+        assertEquals(DomainDefaultPolicies.ADMIN_OBJECT_POLICY_NAME + " 2", stored.get(1).getPostName());
         var createdLink = ArgumentCaptor.forClass(SysRolePostRlt.class);
         verify(links).insert(createdLink.capture());
         assertEquals("admin-role", createdLink.getValue().getRoleId());

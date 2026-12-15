@@ -70,7 +70,7 @@ public class ApplicationCatalogUpgrade implements InitializingBean {
     }
     @Component("applicationBuiltins")
     @DependsOn("applicationCatalogUpgrade")
-    @Order(Ordered.HIGHEST_PRECEDENCE + 1)
+    @Order(Ordered.HIGHEST_PRECEDENCE + 2)
     public static class Builtins implements ApplicationRunner {
         private static final ObjectReader DECLARATIONS = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
@@ -96,11 +96,15 @@ public class ApplicationCatalogUpgrade implements InitializingBean {
             reconcile();
         }
 
-        public void reconcile() throws IOException {
+        public void reconcileCatalog() throws IOException {
             var declarations = new ArrayList<ApplicationCatalog.Builtin>();
             for (var resource : new PathMatchingResourcePatternResolver().getResources("classpath*:applications/*.json"))
                 declarations.add(readDeclaration(resource));
             catalog.reconcileBuiltins("data-engine", declarations);
+        }
+
+        public void reconcile() throws IOException {
+            reconcileCatalog();
             if (entryPolicies != null) {
                 entryPolicies.reconcileBuiltinEntryDependencies();
             }

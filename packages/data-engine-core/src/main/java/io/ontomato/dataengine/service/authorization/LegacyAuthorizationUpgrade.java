@@ -166,8 +166,9 @@ public final class LegacyAuthorizationUpgrade {
         try (var context = OfflineDataEngineMigration.offlineContext(args[0]);
              var output = Files.newBufferedWriter(resultsPath, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
             context.refresh();
-            context.getBean(io.ontomato.dataengine.applications.ApplicationCatalogUpgrade.Builtins.class).reconcile();
+            context.getBean(io.ontomato.dataengine.applications.ApplicationCatalogUpgrade.Builtins.class).reconcileCatalog();
             report = assemble(context).run(plan, mapper, output);
+            context.getBean(ApplicationEntryPolicies.class).recordCurrentBuiltinBaseline();
         }
         writeManagementGroupReportFiles(resultsPath, report, mapper);
     }
@@ -279,9 +280,12 @@ public final class LegacyAuthorizationUpgrade {
             }
         }
 
+        var objectPolicies = new HashMap<String, String>();
+        if (plan.candidates().stream().anyMatch(Candidate::administratorGrant)) {
+            objectPolicies.put("", administratorPolicy(domain, adminRole));
+        }
         presetInitializer.initializeDomain(domain);
         report.addAll(entries.initializeDomainMemberDefaults(domain));
-        var objectPolicies = new HashMap<String, String>();
         for (var candidate : plan.candidates()) {
             Target target = candidate.target();
             if (target.management()) {
@@ -325,7 +329,7 @@ public final class LegacyAuthorizationUpgrade {
 
     private String administratorPolicy(String domain, String adminRole) {
         return objectPolicy(domain, stableId("administrator-policy", domain, adminRole),
-                "升级保留的域管理员对象权限", SystemUtils.ROOT_PARENT_ID, List.of(adminRole));
+                DomainDefaultPolicies.LEGACY_UPGRADE_ADMIN_POLICY_NAME, SystemUtils.ROOT_PARENT_ID, List.of(adminRole));
     }
 
     private String objectPolicy(String domain, String id, String label, String parent, List<String> roles) {
