@@ -15,6 +15,7 @@ import {
 test("normalizes valid domains, IPs, and CIDRs while rejecting wildcards, blocked ranges, and malformed targets", () => {
   assert.equal(normalizeEgressDomainPattern(" API.Example.COM "), "api.example.com");
   assert.equal(normalizeEgressDomainPattern("Example.org"), "example.org");
+  assert.equal(normalizeEgressDomainPattern("api.0xbeef"), "api.0xbeef");
   assert.equal(normalizeEgressDomainPattern(" 10.100.31.62 "), "10.100.31.62");
   assert.equal(normalizeEgressDomainPattern("10.100.31.62/32"), "10.100.31.62");
   assert.equal(normalizeEgressDomainPattern("10.100.31.0/24"), "10.100.31.0/24");

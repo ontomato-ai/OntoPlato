@@ -49,18 +49,19 @@ export const DEFAULT_EGRESS_APPROVAL_TIMEOUT_SECONDS = 180;
 const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const STRICT_IPV4_RE = /^(?:0|[1-9]\d{0,2})(?:\.(?:0|[1-9]\d{0,2})){3}$/;
 const STRICT_PREFIX_RE = /^(?:0|[1-9]\d{0,2})$/;
+const ALL_DIGITS_RE = /^\d+$/;
 const NUMERIC_OR_HEX_LABEL_RE = /^(?:\d+|0x[0-9a-f]+)$/;
 
 /**
  * Returns true if a non-IP hostname uses alternate numeric/hex/octal IPv4 spellings
- * (such as `0xc0.0x00.0x02.0x01`, `010.0.0.1`, `10.1`, or a numeric/hex final label)
+ * (such as `0xc0.0x00.0x02.0x01`, `010.0.0.1`, `10.1`, or an all-decimal final label)
  * that OS resolvers like `getaddrinfo` may interpret numerically as an IPv4 address.
  */
 export function isNonCanonicalNumericHost(host: string): boolean {
   const labels = host.split(".");
   if (labels.length === 0) return true;
   if (labels.every((label) => NUMERIC_OR_HEX_LABEL_RE.test(label))) return true;
-  return NUMERIC_OR_HEX_LABEL_RE.test(labels[labels.length - 1]!);
+  return ALL_DIGITS_RE.test(labels[labels.length - 1]!);
 }
 
 export type IpClassification = "public" | "private" | "always_blocked";

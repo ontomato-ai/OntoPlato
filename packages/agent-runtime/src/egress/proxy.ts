@@ -583,6 +583,7 @@ export class SandboxEgressProxy {
     clientSocket.on("error", () => {});
 
     let handedOff = false;
+    let failed = false;
     const abortClient = () => {
       if (!handedOff && !clientSocket.destroyed) {
         clientSocket.destroy();
@@ -783,9 +784,14 @@ export class SandboxEgressProxy {
         started,
         track,
       });
+    } catch (error) {
+      failed = true;
+      throw error;
     } finally {
       ctx.signal?.removeEventListener("abort", abortClient);
-      if (!handedOff && !clientSocket.destroyed) {
+      // On cancellation or early normal return before handoff, close clientSocket immediately;
+      // on thrown errors let the outer CONNECT catch handler write its 502 response and close.
+      if (!handedOff && !failed && !clientSocket.destroyed) {
         clientSocket.destroy();
       }
     }

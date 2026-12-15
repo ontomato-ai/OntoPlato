@@ -218,9 +218,9 @@ function proxyHttpsRequest(
       path: `${authorityHost}:${targetPort}`,
     });
     connectReq.on("error", reject);
-    connectReq.on("connect", (connectRes, socket) => {
+    connectReq.on("connect", (connectRes, socket, head) => {
       if (connectRes.statusCode !== 200) {
-        let errBody = "";
+        let errBody = head.toString("utf8");
         socket.setEncoding("utf8");
         socket.on("data", (c) => {
           errBody += c;
@@ -1335,6 +1335,36 @@ describe("SandboxEgressProxy and EgressApprovalCoordinator", () => {
     await waitForQuestion(1);
     controller.abort();
     await closedPromise;
+  });
+
+  it("returns HTTP 502 instead of resetting the socket if policy lookup throws during CONNECT", async () => {
+    const proxyCa = new EgressCertificateAuthority();
+    const fake = createFakeStore(DEFAULT_DEPLOYMENT_EGRESS_POLICY, DEFAULT_DOMAIN_EGRESS_POLICY);
+    (fake.store as unknown as { getDomainPolicy: () => Promise<DomainEgressPolicy> }).getDomainPolicy = async () => {
+      throw new Error("simulated db failure");
+    };
+    const { bridge } = createFakeBridge();
+    const proxy = new SandboxEgressProxy(proxyCa, fake.store, new EgressApprovalCoordinator(fake.store, bridge, 30), {
+      hostResolver: async () => [{ address: "127.0.0.1", family: 4 }],
+      allowLoopbackForTests: true,
+    });
+    const bound = await proxy.bindLoopback(() => ({
+      domainId: "domain-1",
+      hostId: "data-engine",
+      sourceKind: "code_execution",
+      sessionId: null,
+      runId: "00000000-0000-4000-8000-000000000750",
+      actorUserId: "user-1",
+      callerKind: "action",
+      callerId: "act-502",
+      callerName: "policy_error",
+      language: "en",
+    }));
+    closers.push(bound.close);
+
+    const res = await proxyHttpsRequest(bound.url, proxyCa.caCertPem, "GET", "api.example.com", 443, "/");
+    expect(res.connectStatus).toBe(502);
+    expect(res.body).toContain("Sandbox egress proxy internal error");
   });
 
   it("handles pipelined TLS ClientHello bytes arriving in CONNECT head under MITM mode", async () => {
