@@ -97,6 +97,12 @@ class LegacyAuthorizationUpgradeTest {
                     .findFirst().orElseThrow();
             assertEquals(6, settings.required("targets").size());
             assertTrue(java.util.stream.StreamSupport.stream(rules.spliterator(), false)
+                    .anyMatch(rule -> "settings/sandbox-egress".equals(rule.path("target").path("key").asText())));
+            assertTrue(java.util.stream.StreamSupport.stream(rules.spliterator(), false)
+                    .anyMatch(rule -> "operation:settings.egress.read".equals(rule.path("id").asText())));
+            assertTrue(java.util.stream.StreamSupport.stream(rules.spliterator(), false)
+                    .anyMatch(rule -> "operation:settings.egress.change".equals(rule.path("id").asText())));
+            assertTrue(java.util.stream.StreamSupport.stream(rules.spliterator(), false)
                     .noneMatch(rule -> rule.path("id").asText().startsWith("create:")));
         }
     }
