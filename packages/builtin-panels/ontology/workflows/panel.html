@@ -570,7 +570,7 @@
     >
       <div v-if="selectedNode" class="wf-dialog-body" data-workflow-node-detail>
         <div class="wf-node-summary">
-          <span class="wf-node-summary-kind">{{ selectedNode.kind || 'task' }} · {{ selectedNode.performer || '—' }}</span>
+          <span class="wf-node-summary-kind">{{ selectedNode.kind || 'task' }} · {{ performerText(selectedNode.performer) }}</span>
           <strong>{{ nodeLabel(selectedNode) }}</strong>
           <code>{{ selectedNode.id }}</code>
         </div>
