@@ -193,10 +193,7 @@ export async function describeAgentDefinitionForm(
     readModelChoices(owner, credentials, values.modelSelection),
     readKnowledgeSpaceOptions(owner, credentials),
   ]);
-  const shownValues = submittedValues === undefined
-    ? { ...values, engine: displayedEngineValue(engineCatalog, values.engine) }
-    : values;
-  return presentAgentDefinitionForm(target, shownValues, errors, canEdit, canSetExecutionUser, engineCatalog, modelChoices, knowledgeSpaceOptions, credentials.locale, agentKind, skillView, publicationOptions);
+  return presentAgentDefinitionForm(target, values, errors, canEdit, canSetExecutionUser, engineCatalog, modelChoices, knowledgeSpaceOptions, credentials.locale, agentKind, skillView, publicationOptions);
 }
 
 export const agentFormExecutionFactsSchema = z.object({
@@ -233,14 +230,10 @@ export function prepareAgentDefinitionFormFromFacts(
     errors: FormFieldError[] = [],
     skillView?: AssistantSkillView,
     catalog?: RuntimeEngineCatalog,
-    fillDefaultEngine = false,
   ) => {
     const engineCatalog = catalog ?? (await readEngineCatalog(owner.domainId));
-    const shownValues = fillDefaultEngine
-      ? { ...values, engine: displayedEngineValue(engineCatalog, values.engine) }
-      : values;
     return presentAgentDefinitionForm(
-      target, shownValues, errors, facts.editable, facts.canSetExecutionUser, engineCatalog, facts.modelChoices, facts.knowledgeSpaceOptions,
+      target, values, errors, facts.editable, facts.canSetExecutionUser, engineCatalog, facts.modelChoices, facts.knowledgeSpaceOptions,
       credentials.locale, agentKind, skillView, facts.firstPublicationOptions);
   };
   const shown = { modelSelection: submitted?.modelSelection ?? current.modelSelection };
@@ -249,7 +242,7 @@ export function prepareAgentDefinitionFormFromFacts(
     if (!definition) {
       return {
         parameters: shown,
-        present: facts => render(facts, { ...current, publicationAccess: { kind: "self" } }, [], undefined, undefined, true),
+        present: facts => render(facts, { ...current, publicationAccess: { kind: "self" } }),
       };
     }
     return {
@@ -266,7 +259,6 @@ export function prepareAgentDefinitionFormFromFacts(
           [],
           view,
           engineCatalog,
-          true,
         );
       },
     };
@@ -363,13 +355,7 @@ function storedFormValues({ id: _id, sortOrder: _sortOrder, applicationId: _appl
   return values;
 }
 
-function displayedEngineValue(catalog: RuntimeEngineCatalog, value: unknown): string | null {
-  if (typeof value === "string" && value.length > 0) return value;
-  if (isEngineInstalled(catalog, catalog.defaultEngine)) return catalog.defaultEngine;
-  return catalog.engines[0]?.id ?? null;
-}
-
-function engineFieldChoices(catalog: RuntimeEngineCatalog, selectedEngine: unknown) {
+function engineFieldChoices(catalog: RuntimeEngineCatalog, selectedEngine: unknown, locale?: string) {
   const options = catalog.engines.map(({ id, displayName }) => ({
     value: id,
     label: displayName,
@@ -389,7 +375,11 @@ function engineFieldChoices(catalog: RuntimeEngineCatalog, selectedEngine: unkno
       disabledReason: unavailableEngineMessage,
     });
   }
-  return { options, ...(unavailable && { warning: unavailableEngineMessage }) };
+  const defaultDisplayName = catalog.engines.find(({ id }) => id === catalog.defaultEngine)?.displayName;
+  const placeholder = defaultDisplayName
+    ? tForLocale(locale, "panels.agentForm.engineFollowDefaultNamed", { name: defaultDisplayName })
+    : tForLocale(locale, "panels.agentForm.engineFollowDefault");
+  return { options, placeholder, ...(unavailable && { warning: unavailableEngineMessage }) };
 }
 
 function presentAgentDefinitionForm(
@@ -398,7 +388,7 @@ function presentAgentDefinitionForm(
   knowledgeSpaceOptions: KnowledgeSpaceOptions, locale?: string,
   agentKind?: string, skillView?: AssistantSkillView, publicationOptions?: FirstPublicationOptions,
 ): PanelFormDescription {
-  const engineChoices = engineFieldChoices(engineCatalog, values.engine);
+  const engineChoices = engineFieldChoices(engineCatalog, values.engine, locale);
   const text = (key: string) => tForLocale(locale, `panels.agentForm.${key}`);
   const helped = new Set(fields.filter((field) => "help" in field).map(({ key }) => key));
   const suggested = new Set(fields.filter((field) => "placeholder" in field).map(({ key }) => key));
@@ -474,7 +464,7 @@ function presentAgentDefinitionForm(
         ...(defaultValue !== undefined ? { defaultValue } : {}),
         ...(suggested.has(key) && field.control.kind === "text" ? { control: { ...field.control, placeholder: text(`placeholder.${key}`) } } : {}),
         ...(key === "engine" && field.control.kind === "select" ? {
-          control: { ...field.control, options: engineChoices.options },
+          control: { ...field.control, clearable: true, placeholder: engineChoices.placeholder, options: engineChoices.options },
           ...(engineChoices.warning && { warning: engineChoices.warning }),
         } : {}),
         ...(key === "modelSelection" && field.control.kind === "select" ? {

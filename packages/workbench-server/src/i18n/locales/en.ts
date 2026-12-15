@@ -170,6 +170,8 @@ export const en = {
   "panels.agentForm.enabledOff": "Disabled",
   "panels.agentForm.systemPrompt": "System prompt",
   "panels.agentForm.engine": "Execution engine",
+  "panels.agentForm.engineFollowDefault": "Follow runtime default",
+  "panels.agentForm.engineFollowDefaultNamed": "Follow runtime default (current: {name})",
   "panels.agentForm.modelSelection": "Model",
   "panels.agentForm.skills": "Skills",
   "panels.agentForm.knowledgeSpaceIds": "Knowledge scope",

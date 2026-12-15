@@ -344,6 +344,8 @@ export const fr = {
   "panels.agentForm.enabledOff": "Désactivé",
   "panels.agentForm.systemPrompt": "Instruction système",
   "panels.agentForm.engine": "Moteur d’exécution",
+  "panels.agentForm.engineFollowDefault": "Suivre la valeur par défaut du moteur d’exécution",
+  "panels.agentForm.engineFollowDefaultNamed": "Suivre la valeur par défaut du moteur d’exécution (actuel : {name})",
   "panels.agentForm.modelSelection": "Modèle",
   "panels.agentForm.skills": "Compétences",
   "panels.agentForm.knowledgeSpaceIds": "Périmètre des connaissances",

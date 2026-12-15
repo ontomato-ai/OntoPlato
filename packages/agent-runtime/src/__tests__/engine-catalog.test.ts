@@ -1,8 +1,9 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { runtimeEngineCatalogSchema } from "@ontomato/contracts/agent-runtime";
 import { createCodexPlugin } from "../adapters/codex";
@@ -11,7 +12,6 @@ import { discoverInstalledHarnesses, loadCompiledHarnesses } from "../adapters/i
 import { defaultEngineId, HarnessRegistry } from "../adapters/registry";
 import { createRuntimeHttp } from "../http";
 import type { AgentRuntime } from "../runtime";
-import { externalEnginesDirectory, readOnlySystemDirectories } from "../sandbox/mounts";
 
 function stubPlugin(id: string, displayName: string, installed: boolean): HarnessPlugin {
   return {
@@ -122,8 +122,33 @@ describe("runtime engine catalog", () => {
     });
   });
 
-  it("includes the site external engines directory in read-only sandbox mounts", () => {
-    expect(externalEnginesDirectory).toBe("/opt/ontoplato/engines");
-    expect(readOnlySystemDirectories).toContain(externalEnginesDirectory);
+  it("loads only the default export of each adapter directory and rejects missing default exports", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "engine-default-export-"));
+    try {
+      const validDir = join(dir, "alpha");
+      await mkdir(validDir, { recursive: true });
+      await writeFile(
+        join(validDir, "index.ts"),
+        `export const namedStub = { id: "named", displayName: "Named", installed: async () => true, open: async () => { throw new Error("unused"); } };
+export default { id: "alpha", displayName: "Alpha", installed: async () => true, open: async () => { throw new Error("unused"); } };
+`,
+      );
+      const loaded = await loadCompiledHarnesses(pathToFileURL(`${dir}/`));
+      expect(loaded.map((plugin) => ({ id: plugin.id, displayName: plugin.displayName }))).toEqual([
+        { id: "alpha", displayName: "Alpha" },
+      ]);
+
+      const invalidDir = join(dir, "broken");
+      await mkdir(invalidDir, { recursive: true });
+      await writeFile(
+        join(invalidDir, "index.ts"),
+        `export const onlyNamed = { id: "broken", displayName: "Broken", installed: async () => true, open: async () => { throw new Error("unused"); } };\n`,
+      );
+      await expect(loadCompiledHarnesses(pathToFileURL(`${dir}/`))).rejects.toThrowError(
+        /Adapter broken must default-export a HarnessPlugin/,
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

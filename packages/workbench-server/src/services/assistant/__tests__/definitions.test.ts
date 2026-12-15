@@ -286,6 +286,39 @@ describe("agent definitions via thin product-storage-client stubs", () => {
     expect(cleared.definition.starterPrompts).toEqual([]);
   });
 
+  it("keeps null engine untouched when editing another field and clears a pinned engine back to null when cleared", async () => {
+    const id = "11111111-1111-4111-8111-111111111113";
+    const record = agentRecord(id, "Follow-default agent");
+    record.definition!.engine = null;
+    stored.set(id, record);
+
+    const promptUpdated = await saveAgentDefinitionSnapshot(
+      id,
+      { values: { systemPrompt: "Updated prompt", engine: null }, submittedFields: ["/systemPrompt"] },
+      owner,
+      credentials,
+    );
+    expect(promptUpdated.definition.engine).toBeNull();
+    expect(stored.get(id)?.definition?.engine).toBeNull();
+
+    const pinned = await saveAgentDefinitionSnapshot(
+      id,
+      { values: { engine: "codex" }, submittedFields: ["/engine"] },
+      owner,
+      credentials,
+    );
+    expect(pinned.definition.engine).toBe("codex");
+
+    const cleared = await saveAgentDefinitionSnapshot(
+      id,
+      { values: { engine: null }, submittedFields: ["/engine"] },
+      owner,
+      credentials,
+    );
+    expect(cleared.definition.engine).toBeNull();
+    expect(stored.get(id)?.definition?.engine).toBeNull();
+  });
+
   it("blocks deleting an agent referenced by visible and hidden projections without leaking unauthorized projection names", async () => {
     const agentId = "33333333-3333-4333-8333-333333333333";
     stored.set(agentId, agentRecord(agentId, "Sales Analyst"));

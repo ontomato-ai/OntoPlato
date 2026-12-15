@@ -199,7 +199,7 @@ describe("agent definition form defaultValue rules", () => {
     },
   );
 
-  it("populates engine select options from the runtime catalog and flags unavailable held engines", async () => {
+  it("preserves null engine while showing the runtime default display name, and flags unavailable held engines", async () => {
     engineCatalogMock.readEngineCatalog.mockResolvedValue({
       defaultEngine: "pi",
       engines: [
@@ -213,14 +213,65 @@ describe("agent definition form defaultValue rules", () => {
       owner,
       credentials,
     ).present(facts);
-    expect(created.values.engine).toBe("pi");
+    expect(created.values.engine).toBeNull();
     expect(created.fields.find((field) => field.path === "/engine")).toMatchObject({
       control: {
         kind: "select",
+        clearable: true,
+        placeholder: "跟随运行时默认（当前：PI）",
         options: [
           { value: "pi", label: "PI", disabled: false },
           { value: "dsh", label: "DSH", disabled: false },
         ],
+      },
+    });
+
+    const storedFollowDefault = storedDefinition({ engine: null });
+    const openedFollowDefault = await prepareAgentDefinitionFormFromFacts(
+      { target: { kind: "object", objectType: AGENT_DEFINITION, primaryKey: storedFollowDefault.id }, changedField: null },
+      storedFollowDefault,
+      owner,
+      { ...credentials, locale: "en" },
+      "regular",
+    ).present(facts);
+    expect(openedFollowDefault.values.engine).toBeNull();
+    expect(openedFollowDefault.fields.find((field) => field.path === "/engine")).toMatchObject({
+      control: {
+        kind: "select",
+        clearable: true,
+        placeholder: "Follow runtime default (current: PI)",
+      },
+    });
+    const editedPromptOnly = await prepareAgentDefinitionFormFromFacts(
+      {
+        target: { kind: "object", objectType: AGENT_DEFINITION, primaryKey: storedFollowDefault.id },
+        changedField: null,
+        values: { systemPrompt: "Updated prompt" },
+      },
+      storedFollowDefault,
+      owner,
+      credentials,
+      "regular",
+    ).present(facts);
+    expect(editedPromptOnly.errors).toEqual([]);
+    expect(editedPromptOnly.values.engine).toBeNull();
+
+    engineCatalogMock.readEngineCatalog.mockResolvedValueOnce({
+      defaultEngine: "pi",
+      engines: [{ id: "dsh", displayName: "DSH" }],
+    });
+    const openedWithoutDefaultInstalled = await prepareAgentDefinitionFormFromFacts(
+      { target: { kind: "object", objectType: AGENT_DEFINITION, primaryKey: storedFollowDefault.id }, changedField: null },
+      storedFollowDefault,
+      owner,
+      credentials,
+      "regular",
+    ).present(facts);
+    expect(openedWithoutDefaultInstalled.fields.find((field) => field.path === "/engine")).toMatchObject({
+      control: {
+        kind: "select",
+        clearable: true,
+        placeholder: "跟随运行时默认",
       },
     });
 
@@ -236,6 +287,8 @@ describe("agent definition form defaultValue rules", () => {
     expect(engineField?.warning).toBeTruthy();
     expect(engineField?.control).toMatchObject({
       kind: "select",
+      clearable: true,
+      placeholder: "跟随运行时默认（当前：PI）",
       options: [
         { value: "pi", label: "PI", disabled: false },
         { value: "dsh", label: "DSH", disabled: false },

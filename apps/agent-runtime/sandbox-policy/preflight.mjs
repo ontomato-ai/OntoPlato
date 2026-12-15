@@ -69,6 +69,7 @@ try {
       `127.0.0.1:${extra.port}`, `${outerAddress}:${extra.port}`,
       `${outerAddress}:5432`, "1.1.1.1:443",
     ].join(" "),
+    ...(process.env.PREFLIGHT_SITE_ENGINE_FILE ? { PREFLIGHT_SITE_ENGINE_FILE: process.env.PREFLIGHT_SITE_ENGINE_FILE } : {}),
   });
   const channel = createInterface({ input: probe.channel });
   let request;

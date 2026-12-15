@@ -344,6 +344,8 @@ export const ar = {
   "panels.agentForm.enabledOff": "معطّل",
   "panels.agentForm.systemPrompt": "موجّه النظام",
   "panels.agentForm.engine": "محرك التنفيذ",
+  "panels.agentForm.engineFollowDefault": "اتباع الافتراضي لبيئة التشغيل",
+  "panels.agentForm.engineFollowDefaultNamed": "اتباع الافتراضي لبيئة التشغيل (الحالي: {name})",
   "panels.agentForm.modelSelection": "النموذج",
   "panels.agentForm.skills": "المهارات",
   "panels.agentForm.knowledgeSpaceIds": "نطاق المعرفة",

@@ -385,6 +385,8 @@ export const zhTW = {
   "panels.agentForm.enabledOff": "停用",
   "panels.agentForm.systemPrompt": "系統提示詞",
   "panels.agentForm.engine": "執行引擎",
+  "panels.agentForm.engineFollowDefault": "跟隨執行時預設",
+  "panels.agentForm.engineFollowDefaultNamed": "跟隨執行時預設（目前：{name}）",
   "panels.agentForm.modelSelection": "模型",
   "panels.agentForm.skills": "技能",
   "panels.agentForm.knowledgeSpaceIds": "知識範圍",

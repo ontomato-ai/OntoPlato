@@ -181,7 +181,7 @@ class RuntimeDeployment(unittest.TestCase):
         self.assertEqual(settings["POSTGRES_DB"], "ontoplato")
         self.assertNotIn("ports", runtime)
         self.assertEqual(runtime["volumes"][0]["target"], "/data")
-        engines_volume = next((v for v in runtime["volumes"] if v["target"] == "/opt/ontoplato/engines"), None)
+        engines_volume = next((v for v in runtime["volumes"] if v["target"] == "/usr/local/lib/ontoplato-engines"), None)
         self.assertIsNotNone(engines_volume)
         self.assertEqual(engines_volume["read_only"], True)
         self.assertTrue(engines_volume["source"].endswith("/agent_runtime_engines"), engines_volume["source"])
@@ -220,7 +220,7 @@ class RuntimeDeployment(unittest.TestCase):
         self.assertEqual(services["data-engine"]["environment"]["DATA_ENGINE_DB"], "legacy_engine")
         self.assertEqual(services["agent-runtime"]["environment"]["AGENT_RUNTIME_DATABASE"], "legacy_platform")
         engines_volume = next(
-            (v for v in services["agent-runtime"]["volumes"] if v["target"] == "/opt/ontoplato/engines"),
+            (v for v in services["agent-runtime"]["volumes"] if v["target"] == "/usr/local/lib/ontoplato-engines"),
             None,
         )
         self.assertIsNotNone(engines_volume)

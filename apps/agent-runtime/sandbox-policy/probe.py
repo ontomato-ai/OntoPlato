@@ -28,9 +28,12 @@ def readonly(file):
 
 print("probe: mounts", flush=True)
 assert Path("/skills/selected/SKILL.md").read_text() == "selected"
-assert Path("/opt/ontoplato/engines").is_dir()
-for file in ["/skills/selected/SKILL.md", "/etc/passwd", "/usr/local/lib/ontomato-sandbox/probe.py", "/opt/ontoplato/engines/probe"]:
+assert Path("/usr/local/lib/ontoplato-engines").is_dir()
+for file in ["/skills/selected/SKILL.md", "/etc/passwd", "/usr/local/lib/ontomato-sandbox/probe.py", "/usr/local/lib/ontoplato-engines/probe-write"]:
     readonly(file)
+if site_engine_file := os.environ.get("PREFLIGHT_SITE_ENGINE_FILE"):
+    assert Path(site_engine_file).read_text() == "site-engine", site_engine_file
+    readonly(site_engine_file)
 for file in ["/workspace/outputs/probe", "/workspace/home/probe", "/workspace/tmp/probe",
              "/workspace/work/probe", "/native/probe"]:
     Path(file).write_text("writable")

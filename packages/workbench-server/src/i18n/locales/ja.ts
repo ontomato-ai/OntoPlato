@@ -344,6 +344,8 @@ export const ja = {
   "panels.agentForm.enabledOff": "無効",
   "panels.agentForm.systemPrompt": "システムプロンプト",
   "panels.agentForm.engine": "実行エンジン",
+  "panels.agentForm.engineFollowDefault": "ランタイム既定に従う",
+  "panels.agentForm.engineFollowDefaultNamed": "ランタイム既定に従う（現在：{name}）",
   "panels.agentForm.modelSelection": "モデル",
   "panels.agentForm.skills": "スキル",
   "panels.agentForm.knowledgeSpaceIds": "知識範囲",

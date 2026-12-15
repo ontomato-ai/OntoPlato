@@ -227,12 +227,17 @@ POSTGRES_PORT=5990
 PRAXIS_PORT=18690
 EOF
   (cd "$SMOKE_DIR" && python3 prepare-env.py .env)
+  mkdir -p "$SMOKE_DIR/agent_runtime_engines"
+  chmod 0755 "$SMOKE_DIR/agent_runtime_engines"
+  printf 'site-engine' > "$SMOKE_DIR/agent_runtime_engines/probe"
+  chmod 0444 "$SMOKE_DIR/agent_runtime_engines/probe"
   (cd "$SMOKE_DIR" && docker compose pull postgres)
   (cd "$SMOKE_DIR" && python3 -B prepare-env.py .env --sandbox-preflight)
   if ! (cd "$SMOKE_DIR" && docker compose up -d --wait --wait-timeout 600); then
     (cd "$SMOKE_DIR" && docker compose ps -a && docker compose logs --tail 200) || true
     exit 1
   fi
+  (cd "$SMOKE_DIR" && docker compose exec -T -e PREFLIGHT_SITE_ENGINE_FILE=/usr/local/lib/ontoplato-engines/probe agent-runtime node --import tsx /usr/local/lib/ontomato-sandbox/preflight.mjs)
   (cd "$SMOKE_DIR" && docker compose exec -T praxis node -e "Promise.all([fetch('http://127.0.0.1:18600/health').then(async r=>{const body=await r.json();if(!r.ok||!body.ok||!Array.isArray(body.domains)||!body.domains.includes('registry-smoke'))throw new Error(JSON.stringify(body));return body;}),fetch('http://127.0.0.1:18600/runs').then(async r=>{if(r.status!==401)throw new Error('expected 401 on unauthenticated /runs, got '+r.status+': '+await r.text());return r.status;})]).then(([health,runsStatus])=>console.log(JSON.stringify({health,unauthenticatedRunsStatus:runsStatus})))")
   for path in / /api/health /ontology-manager/ /api/data-query/health; do
     url="http://127.0.0.1:$SMOKE_PORT$path"

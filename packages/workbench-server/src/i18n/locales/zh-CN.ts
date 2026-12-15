@@ -384,6 +384,8 @@ export const zhCN = {
   "panels.agentForm.enabledOff": "停用",
   "panels.agentForm.systemPrompt": "系统提示词",
   "panels.agentForm.engine": "执行引擎",
+  "panels.agentForm.engineFollowDefault": "跟随运行时默认",
+  "panels.agentForm.engineFollowDefaultNamed": "跟随运行时默认（当前：{name}）",
   "panels.agentForm.modelSelection": "模型",
   "panels.agentForm.skills": "技能",
   "panels.agentForm.knowledgeSpaceIds": "知识范围",

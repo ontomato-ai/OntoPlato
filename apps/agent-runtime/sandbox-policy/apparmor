@@ -28,7 +28,7 @@ profile ontomato-agent-runtime flags=(attach_disconnected,mediate_deleted) {
   mount fstype=proc -> /run/user/nsjail.0.root/proc/,
   mount options=(rw,rbind) -> /run/user/nsjail.0.root/{,**},
   mount options in (ro,rw,remount,bind,nosuid,nodev,noexec,noatime,nodiratime,relatime,strictatime,silent) -> /run/user/nsjail.0.root/{,**},
-  mount options in (ro,rw,remount,bind,nosuid,nodev,noexec,noatime,nodiratime,relatime,strictatime,silent) -> /{usr,bin,lib,lib64,etc,etc/**,opt/ontoplato/engines,skills,skills/**,proc,workspace,workspace/work,native,relay}/,
+  mount options in (ro,rw,remount,bind,nosuid,nodev,noexec,noatime,nodiratime,relatime,strictatime,silent) -> /{usr,bin,lib,lib64,etc,etc/**,skills,skills/**,proc,workspace,workspace/work,native,relay}/,
   mount options in (ro,rw,remount,bind,nosuid,nodev,noexec,noatime,nodiratime,relatime,strictatime,silent) -> /{etc/**,dev/{null,urandom,random}},
   pivot_root oldroot=/run/user/nsjail.0.root/ /run/user/nsjail.0.root/,
 

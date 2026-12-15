@@ -344,6 +344,8 @@ export const de = {
   "panels.agentForm.enabledOff": "Deaktiviert",
   "panels.agentForm.systemPrompt": "Systemanweisung",
   "panels.agentForm.engine": "Ausführungsengine",
+  "panels.agentForm.engineFollowDefault": "Laufzeitstandard folgen",
+  "panels.agentForm.engineFollowDefaultNamed": "Laufzeitstandard folgen (aktuell: {name})",
   "panels.agentForm.modelSelection": "Modell",
   "panels.agentForm.skills": "Fähigkeiten",
   "panels.agentForm.knowledgeSpaceIds": "Wissensumfang",

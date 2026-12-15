@@ -105,7 +105,7 @@ COPY --from=payload /stage/ /app/
 COPY --from=payload /engines/lib/ /usr/local/lib/
 COPY --from=payload /engines/licenses/ /app/licenses/
 COPY tools/workbench/runtime-layout.mjs /tmp/runtime-layout.mjs
-RUN node -e 'import("/tmp/runtime-layout.mjs").then(m => m.checkNoBrokenSymlinks("/app"))' && rm /tmp/runtime-layout.mjs && mkdir -p /data /opt/ontoplato/engines
+RUN node -e 'import("/tmp/runtime-layout.mjs").then(m => m.checkNoBrokenSymlinks("/app"))' && rm /tmp/runtime-layout.mjs && mkdir -p /data /usr/local/lib/ontoplato-engines
 LABEL org.opencontainers.image.source="https://github.com/ontomato-ai/OntoPlato" \
       org.opencontainers.image.licenses="LicenseRef-OntoPlato"
 WORKDIR /app/apps/agent-runtime

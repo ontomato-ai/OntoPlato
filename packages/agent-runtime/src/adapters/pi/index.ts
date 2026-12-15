@@ -286,3 +286,5 @@ export const piPlugin: HarnessPlugin = {
   },
   open,
 };
+
+export default piPlugin;

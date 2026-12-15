@@ -24,12 +24,11 @@ export async function loadCompiledHarnesses(
   for (const name of entries) {
     const entrypoint = new URL(`${name}/index.ts`, directory);
     if (!existsSync(entrypoint)) continue;
-    const mod = (await import(entrypoint.href)) as Record<string, unknown>;
-    const found = Object.values(mod).filter(isHarnessPlugin);
-    if (found.length !== 1) {
-      throw new Error(`Adapter ${name} must export exactly one HarnessPlugin (found ${found.length})`);
+    const mod = (await import(entrypoint.href)) as { default?: unknown };
+    if (!isHarnessPlugin(mod.default)) {
+      throw new Error(`Adapter ${name} must default-export a HarnessPlugin`);
     }
-    plugins.push(found[0]!);
+    plugins.push(mod.default);
   }
   plugins.sort((a, b) =>
     a.id === defaultEngineId ? -1 : b.id === defaultEngineId ? 1 : a.id.localeCompare(b.id),

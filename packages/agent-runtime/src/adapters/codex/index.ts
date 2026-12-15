@@ -258,3 +258,5 @@ export function createCodexPlugin(program = binary, entrypoint = launcher): Harn
 }
 
 export const codexPlugin = createCodexPlugin();
+
+export default codexPlugin;

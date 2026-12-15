@@ -344,6 +344,8 @@ export const it = {
   "panels.agentForm.enabledOff": "Disabilitato",
   "panels.agentForm.systemPrompt": "Prompt di sistema",
   "panels.agentForm.engine": "Motore di esecuzione",
+  "panels.agentForm.engineFollowDefault": "Segui il predefinito del runtime",
+  "panels.agentForm.engineFollowDefaultNamed": "Segui il predefinito del runtime (attuale: {name})",
   "panels.agentForm.modelSelection": "Modello",
   "panels.agentForm.skills": "Competenze",
   "panels.agentForm.knowledgeSpaceIds": "Ambito delle conoscenze",
