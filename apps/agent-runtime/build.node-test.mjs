@@ -517,7 +517,9 @@ test("engine integration test preparation installs manifest binaries, exports en
   }));
 
   const tempBase = join(root, "tmp");
-  const options = { arch: "amd64", tempBase, env: { PATH: process.env.PATH } };
+  const npmHome = join(root, "npm-home");
+  mkdirSync(npmHome);
+  const options = { arch: "amd64", tempBase, env: { HOME: npmHome, PATH: process.env.PATH } };
   const prepared = prepareEngineIntegrationTests(root, options);
   assert.equal(prepared.env.LITELLM_LOCAL_MODEL_COST_MAP, "true");
   assert.equal(prepared.env.ONTO_TEST_ALPHA, join(tempBase, "ontomato-alpha/bin/alpha"));
