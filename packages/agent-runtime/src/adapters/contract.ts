@@ -36,6 +36,11 @@ export interface HarnessPlugin {
   readonly importsHistory: boolean;
   /** The model-visible names of the engine's own tools; no platform tool may take one of them. */
   readonly nativeTools: readonly string[];
+  /**
+   * Names an earlier version of this adapter recorded for the engine's own tools, by today's name. Read once, when
+   * history stored before tool displays existed gets its display.
+   */
+  readonly storedToolNames?: Readonly<Record<string, string>>;
   /** Where this engine's skill catalog presents one mounted skill, when it differs from the mount itself. */
   readonly skillCatalogDirectory?: (directories: HarnessDirectories, name: string) => string;
   /**

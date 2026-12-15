@@ -29,10 +29,7 @@ export type TurnEvent =
   | { readonly type: "turn_start" }
   | { readonly type: "turn_end" }
   | { readonly type: "message_start"; readonly key: string; readonly message: TurnAssistantMessage | TurnToolResultMessage }
-  /**
-   * A change to the pending assistant message, with the message as it stands after it. The message shares its content
-   * with the turn until the message ends; readers keep it as it is and never change it.
-   */
+  /** A change to the pending assistant message, with the message as it stands right after it. */
   | { readonly type: "message_update"; readonly key: string; readonly update: TurnMessageUpdate; readonly message: TurnAssistantMessage }
   | { readonly type: "message_end"; readonly key: string; readonly message: TurnAssistantMessage | TurnToolResultMessage }
   | {
@@ -123,9 +120,11 @@ export class EngineTurn {
         await this.beforeOutput();
         const kind = fact.type === "text_delta" ? "text" : "thinking";
         const index = await this.block(fact.item, kind, fact.type === "text_delta" ? fact.phase : undefined);
-        const block = this.message!.content[index]!;
-        if (block.type === "text") block.text += fact.delta;
-        else if (block.type === "thinking") block.thinking += fact.delta;
+        const { content } = this.message!;
+        const block = content[index]!;
+        // Blocks are replaced, never changed in place: a partial already handed out keeps what was published with it.
+        if (block.type === "text") content[index] = { ...block, text: block.text + fact.delta };
+        else if (block.type === "thinking") content[index] = { ...block, thinking: block.thinking + fact.delta };
         await this.update({ type: `${kind}_delta`, contentIndex: index, delta: fact.delta });
         return;
       }
@@ -277,7 +276,7 @@ export class EngineTurn {
 
   private update(update: TurnMessageUpdate) {
     const message = this.message!;
-    return this.sink({ type: "message_update", key: message.key, update, message: this.assistant(message.content, "pending") });
+    return this.sink({ type: "message_update", key: message.key, update, message: this.assistant([...message.content], "pending") });
   }
 
   private async closeMessage(meta: HarnessModelCallMeta = {}) {

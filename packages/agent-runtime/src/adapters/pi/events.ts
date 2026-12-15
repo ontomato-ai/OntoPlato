@@ -12,13 +12,17 @@ const assistantMeta = runtimeAssistantMessageSchema
 const nativeContent = z.object({
   content: z.array(z.union([runtimeTextSchema, runtimeThinkingSchema, runtimeToolCallSchema.omit({ display: true })])),
 }).passthrough();
-const streamChange = z.object({ type: z.string(), contentIndex: z.number(), delta: z.string().optional() });
+const nativeCall = runtimeToolCallSchema.omit({ display: true });
+const streamChange = z.object({
+  type: z.string(), contentIndex: z.number(), delta: z.string().optional(), toolCall: nativeCall.optional(),
+});
 
 /**
  * PI's lifecycle events, as its controlled extension relays them, as engine facts. A PI turn is exactly one model
- * call and the tools it asked for, so its `turn_start` is the model-call boundary. Text and thinking stream as deltas;
- * the settled message then reports every block with PI's own fields (signatures included), and the tool calls the
- * model asked for. Tool results and the run's inputs come through the extension's own requests.
+ * call and the tools it asked for, so its `turn_start` is the model-call boundary. Text and thinking stream as deltas
+ * and tool calls are reported as PI completes them, so blocks keep PI's order; the settled message then ends every
+ * text and thinking block with PI's own fields (signatures included). Tool results and the run's inputs come through
+ * the extension's own requests.
  */
 export class PiEvents {
   private last?: HarnessModelCallMeta;
@@ -34,17 +38,15 @@ export class PiEvents {
       const { content } = nativeContent.parse(frame.message);
       for (const [index, block] of content.entries()) {
         const item = `${nativeId}:${index}`;
+        if (block.type === "toolCall") continue;
         if (block.type === "text") {
           await this.emit({ type: "text_end", item, text: block.text, ...(block.textSignature ? { textSignature: block.textSignature } : {}) });
-        } else if (block.type === "thinking") {
+        } else {
           const { thinkingSignature, redacted } = block;
           await this.emit({
             type: "thinking_end", item, text: block.thinking,
             ...(thinkingSignature ? { thinkingSignature } : {}), ...(redacted === undefined ? {} : { redacted }),
           });
-        } else {
-          const { id, name, arguments: args, type: _type, ...native } = block;
-          await this.emit({ type: "tool_call", toolCallId: id, toolName: name, args, ...native });
         }
       }
       this.last = assistantMeta.parse(frame.message);
@@ -52,6 +54,10 @@ export class PiEvents {
     }
     if (frame.type !== "message_update") throw new Error(`Unexpected PI lifecycle event ${frame.type}`);
     const change = streamChange.parse(frame.assistantMessageEvent);
+    if (change.type === "toolcall_end") {
+      const { id, name, arguments: args, type: _type, ...native } = change.toolCall!;
+      return this.emit({ type: "tool_call", toolCallId: id, toolName: name, args, ...native });
+    }
     if (change.type !== "text_delta" && change.type !== "thinking_delta") return;
     return this.emit({ type: change.type, item: `${nativeId}:${change.contentIndex}`, delta: z.string().parse(change.delta) });
   }

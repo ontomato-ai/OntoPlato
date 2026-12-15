@@ -3,6 +3,8 @@ import type { RuntimeToolDisplay } from "@ontomato/contracts/agent-runtime-messa
 import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import type { HarnessFact } from "../adapters/contract";
 import { EngineTurn, type TurnEvent } from "../engine-turn";
+import { piPlugin } from "../adapters/pi";
+import { PiEvents } from "../adapters/pi/events";
 import { historyHandoff } from "../history-handoff";
 
 const describeTool = (name: string, args: RuntimeJsonObject): RuntimeToolDisplay =>
@@ -149,6 +151,34 @@ describe("EngineTurn", () => {
     ]);
     const displays = events.flatMap(event => event.type === "tool_execution_start" ? [event.display] : []);
     expect(displays).toEqual([{ kind: "command", command: "ls" }, { kind: "other" }]);
+  });
+
+  it("hands out each partial as it was published, unchanged by later deltas", async () => {
+    const events = await assemble([
+      { type: "text_delta", item: "a", delta: "A" },
+      { type: "text_delta", item: "a", delta: "B" },
+    ]);
+    const partials = events.flatMap(event => event.type === "message_update" && event.update.type === "text_delta"
+      ? [event.message.content[0]] : []);
+    expect(partials).toEqual([{ type: "text", text: "A" }, { type: "text", text: "AB" }]);
+  });
+
+  it("keeps PI's block order when a tool call comes before text", async () => {
+    const events: TurnEvent[] = [];
+    const turn = new EngineTurn(async event => { events.push(event); }, piPlugin, "model");
+    const pi = new PiEvents(fact => turn.fact(fact));
+    const call = { type: "toolCall", id: "t1", name: "lookup", arguments: { q: 1 } };
+    await pi.event({ type: "turn_start" });
+    await pi.event({ type: "message_update", nativeId: "m", assistantMessageEvent: { type: "toolcall_end", contentIndex: 0, toolCall: call } });
+    await pi.event({ type: "message_update", nativeId: "m", assistantMessageEvent: { type: "text_delta", contentIndex: 1, delta: "Note" } });
+    await pi.event({ type: "message_end", nativeId: "m", message: {
+      role: "assistant", content: [call, { type: "text", text: "Note", textSignature: "sig" }], api: "openai-completions",
+      provider: "ontomato", model: "model", usage: null, stopReason: "toolUse", timestamp: 1,
+    } });
+    await turn.finish("toolUse");
+    expect(ended(events)[0]!.content).toEqual([
+      { ...call, display: { kind: "other" } }, { type: "text", text: "Note", textSignature: "sig" },
+    ]);
   });
 
   it("refuses a tool end for a call that never started", async () => {

@@ -14,11 +14,12 @@ it("gives tool calls stored before displays existed theirs once, from their own 
   const admin = new pg.Pool({ connectionString: database });
   const store = new RuntimeStore(database, schema);
   const [host, domain] = ["host", "domain"];
-  const sessions = { pi: randomUUID(), codex: randomUUID() };
+  const sessions = { pi: randomUUID(), codex: randomUUID(), codexCommand: randomUUID() };
   try {
     await store.initialize();
-    const legacy = async (engine: "pi" | "codex", toolName: string, args: object) => {
-      const sessionId = sessions[engine];
+    const legacy = async (session: keyof typeof sessions, toolName: string, args: object) => {
+      const sessionId = sessions[session];
+      const engine = session === "pi" ? "pi" : "codex";
       const runId = randomUUID();
       await store.pool.query(`INSERT INTO ${store.table("sessions")}(host_id,domain_id,id,engine) VALUES($1,$2,$3,$4)`,
         [host, domain, sessionId, engine]);
@@ -42,9 +43,14 @@ it("gives tool calls stored before displays existed theirs once, from their own 
     };
     await legacy("pi", "bash", { command: "node skills/query/run.mjs" });
     await legacy("codex", "apply_patch", { changes: [{ path: "a.md", diff: "", kind: { type: "update" } }] });
+    // Earlier Codex adapters recorded the command tool under another name.
+    await legacy("codexCommand", "exec_command", { command: "ls", cwd: "/workspace" });
 
     const plugins = { pi: piPlugin, codex: codexPlugin } as Record<string, typeof piPlugin>;
-    await store.backfillToolDisplay((engine, name, args) => toolDisplay(plugins[engine]!, name, args));
+    await store.backfillToolDisplay((engine, name, args) => {
+      const plugin = plugins[engine]!;
+      return toolDisplay(plugin, plugin.storedToolNames?.[name] ?? name, args);
+    });
     await store.backfillToolDisplay(() => { throw new Error("Already converted records are not read again"); });
 
     const read = async (sessionId: string) => ({
@@ -55,6 +61,7 @@ it("gives tool calls stored before displays existed theirs once, from their own 
     for (const [sessionId, display] of [
       [sessions.pi, { kind: "command", command: "node skills/query/run.mjs" }],
       [sessions.codex, { kind: "file_change", paths: ["a.md"] }],
+      [sessions.codexCommand, { kind: "command", command: "ls" }],
     ] as const) {
       const { message, events: [ended, start, end, agentEnd] } = await read(sessionId);
       expect(message.content[0].display).toEqual(display);

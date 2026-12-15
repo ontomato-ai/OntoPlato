@@ -52,6 +52,8 @@ try {
   // The runtime assembles the engine's facts into events; the smoke test does the same.
   const events = [];
   const turn = new EngineTurn(async event => { events.push(event); }, piPlugin, model);
+  // The whole turn has the same 30 seconds; ending the sandbox ends a turn that runs over.
+  const deadline = setTimeout(() => void sandbox.stop(), 30000);
   const result = await engine.startTurn({
     runId: "pi-smoke", context: null,
     input: { id: "smoke-input", message: { role: "user", content: prompt, timestamp: Date.now() }, context: null },
@@ -60,6 +62,7 @@ try {
       async invokeTool() { throw new Error("Unexpected tool in the PI image smoke test"); },
     },
   });
+  clearTimeout(deadline);
   await turn.finish(result.stopReason);
   assert.equal(result.stopReason, "stop", result.errorMessage);
   assert.deepEqual(events.filter(event => event.type === "input_consumed").map(event => event.inputId), ["smoke-input"]);

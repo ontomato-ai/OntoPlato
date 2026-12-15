@@ -100,8 +100,8 @@ interface Active {
   sealed: boolean;
   /** The runtime ending this run's engine work after cancellation; the run settles only once it has. */
   cancelling?: Promise<void>;
-  /** The history handed to the engine as text, until the opening input is confirmed in the model context. */
-  handoff?: string;
+  /** The input that carried the history handover to the engine, until the engine confirms it in the model context. */
+  handoffInput?: string;
 }
 /** Aborts a run on its own behalf with the stop reason and notice message to record. */
 class RunStop extends Error {
@@ -214,7 +214,10 @@ export class AgentRuntime {
   async initialize() {
     runtimeLogging.initialize({ directory: process.env.AGENT_RUNTIME_LOG_DIR || path.join(this.options.root, "logs"), level: process.env.LOG_LEVEL });
     await this.store.initialize();
-    await this.store.backfillToolDisplay((engine, name, args) => toolDisplay(this.sessionEngines.plugin(engine), name, args));
+    await this.store.backfillToolDisplay((engine, name, args) => {
+      const plugin = this.sessionEngines.plugin(engine);
+      return toolDisplay(plugin, plugin.storedToolNames?.[name] ?? name, args);
+    });
     await this.models.initialize();
     runtimeLogging.attach(this.logs);
     if (!this.worker.development) {
@@ -700,8 +703,8 @@ export class AgentRuntime {
       active.sentInputs.delete(inputId);
       if (input.context !== null) await this.updateHostContext(scope, run.id, input.context);
       this.publish(active, envelope);
-      if (active.handoff) {
-        active.handoff = undefined;
+      if (active.handoffInput === inputId) {
+        active.handoffInput = undefined;
         this.sessionEngines.handoffTaken(scope, run.sessionId);
       }
     });
@@ -858,7 +861,8 @@ export class AgentRuntime {
       active.sentInputs.set(openingInputId, { message: request.input, context: null });
       this.sessionEngines.beginRun(scope, run.sessionId, run.id);
       const turn = new EngineTurn(event => this.receive(active, event, step => bound.beginTurn(step)), plugin, config.name);
-      active.handoff = engine.handoff;
+      const handoff = engine.handoff;
+      if (handoff) active.handoffInput = openingInputId;
       const cancel = () => { active.cancelling = this.cancelEngine(engine.handle, engine.sandbox); };
       signal.throwIfAborted();
       signal.addEventListener("abort", cancel, { once: true });
@@ -866,7 +870,7 @@ export class AgentRuntime {
       try {
         const pending = engine.handle.startTurn({
           runId: run.id,
-          context: [active.handoff, run.definition.context].filter(Boolean).join("\n\n") || null,
+          context: [handoff, run.definition.context].filter(Boolean).join("\n\n") || null,
           input: { id: openingInputId, message: input, context: null },
           host: {
             emit: fact => turn.fact(fact),
