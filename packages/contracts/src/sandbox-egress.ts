@@ -5,6 +5,10 @@ export const EGRESS_HTTP_METHODS = ["GET", "HEAD", "OPTIONS", "POST", "PUT", "PA
 export type EgressHttpMethod = typeof EGRESS_HTTP_METHODS[number];
 export const egressHttpMethodSchema = z.enum(EGRESS_HTTP_METHODS);
 
+export const EGRESS_RECORD_METHODS = [...EGRESS_HTTP_METHODS, "CONNECT"] as const;
+export type EgressRecordMethod = typeof EGRESS_RECORD_METHODS[number];
+export const egressRecordMethodSchema = z.enum(EGRESS_RECORD_METHODS);
+
 export const EGRESS_ACTIONS = ["allow", "ask", "deny"] as const;
 export type EgressAction = typeof EGRESS_ACTIONS[number];
 export const egressActionSchema = z.enum(EGRESS_ACTIONS);
@@ -43,43 +47,358 @@ export const DEFAULT_EGRESS_RETENTION_DAYS = 30;
 export const DEFAULT_EGRESS_APPROVAL_TIMEOUT_SECONDS = 180;
 
 const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
-const IPV4_LITERAL = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+const STRICT_IPV4_RE = /^(?:0|[1-9]\d{0,2})(?:\.(?:0|[1-9]\d{0,2})){3}$/;
+const STRICT_PREFIX_RE = /^(?:0|[1-9]\d{0,2})$/;
+const ALL_DIGITS_RE = /^\d+$/;
+
+export type IpClassification = "public" | "private" | "always_blocked";
+
+export type ParsedIpLiteral =
+  | {
+      readonly family: 4;
+      readonly canonical: string;
+      readonly octets: readonly [number, number, number, number];
+      readonly value: number;
+    }
+  | {
+      readonly family: 6;
+      readonly canonical: string;
+      readonly groups: readonly [number, number, number, number, number, number, number, number];
+      readonly value: bigint;
+      readonly ipv4Mapped: string | null;
+    };
+
+type ParsedIpCidr =
+  | { readonly family: 4; readonly network: number; readonly prefix: number; readonly canonical: string }
+  | { readonly family: 6; readonly network: bigint; readonly prefix: number; readonly canonical: string };
+
+function parseIpv4Strict(raw: string): Extract<ParsedIpLiteral, { family: 4 }> | null {
+  if (!STRICT_IPV4_RE.test(raw)) return null;
+  const parts = raw.split(".");
+  const nums = parts.map(Number);
+  if (nums.some((n) => n < 0 || n > 255)) return null;
+  const [a, b, c, d] = nums as [number, number, number, number];
+  const value = ((a << 24) | (b << 16) | (c << 8) | d) >>> 0;
+  return {
+    family: 4,
+    canonical: `${a}.${b}.${c}.${d}`,
+    octets: [a, b, c, d],
+    value,
+  };
+}
+
+function formatIpv4Int(value: number): string {
+  return `${(value >>> 24) & 0xff}.${(value >>> 16) & 0xff}.${(value >>> 8) & 0xff}.${value & 0xff}`;
+}
+
+function formatIpv6Groups(groups: readonly number[]): string {
+  let bestStart = -1;
+  let bestLen = 0;
+  let curStart = -1;
+  let curLen = 0;
+  for (let i = 0; i < 8; i++) {
+    if (groups[i] === 0) {
+      if (curStart === -1) curStart = i;
+      curLen++;
+      if (curLen > bestLen) {
+        bestStart = curStart;
+        bestLen = curLen;
+      }
+    } else {
+      curStart = -1;
+      curLen = 0;
+    }
+  }
+  if (bestLen < 2) {
+    return groups.map((g) => g.toString(16)).join(":");
+  }
+  const head = groups.slice(0, bestStart).map((g) => g.toString(16)).join(":");
+  const tail = groups.slice(bestStart + bestLen).map((g) => g.toString(16)).join(":");
+  return `${head}::${tail}`;
+}
+
+function extractIpv4Mapped(groups: readonly number[]): string | null {
+  if (
+    groups[0] === 0 &&
+    groups[1] === 0 &&
+    groups[2] === 0 &&
+    groups[3] === 0 &&
+    groups[4] === 0 &&
+    groups[5] === 0xffff
+  ) {
+    const hi = groups[6]!;
+    const lo = groups[7]!;
+    return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+  }
+  return null;
+}
+
+function parseIpv6Strict(raw: string): Extract<ParsedIpLiteral, { family: 6 }> | null {
+  if (!raw.includes(":") || /[\s/[\]%@#?*]/.test(raw)) return null;
+  const lower = raw.toLowerCase();
+  const doubleColonParts = lower.split("::");
+  if (doubleColonParts.length > 2) return null;
+
+  const expandHalf = (half: string): number[] | null => {
+    if (!half) return [];
+    const tokens = half.split(":");
+    const groups: number[] = [];
+    for (let i = 0; i < tokens.length; i++) {
+      const token = tokens[i]!;
+      if (token.includes(".")) {
+        if (i !== tokens.length - 1) return null;
+        const ipv4 = parseIpv4Strict(token);
+        if (!ipv4) return null;
+        const [a, b, c, d] = ipv4.octets;
+        groups.push((a << 8) | b, (c << 8) | d);
+      } else {
+        if (!/^[0-9a-f]{1,4}$/.test(token)) return null;
+        groups.push(parseInt(token, 16));
+      }
+    }
+    return groups;
+  };
+
+  let groups: number[] | null;
+  if (doubleColonParts.length === 1) {
+    const expanded = expandHalf(doubleColonParts[0]!);
+    groups = expanded && expanded.length === 8 ? expanded : null;
+  } else {
+    const head = expandHalf(doubleColonParts[0]!);
+    const tail = expandHalf(doubleColonParts[1]!);
+    if (!head || !tail) return null;
+    const missing = 8 - head.length - tail.length;
+    if (missing < 1) return null;
+    groups = [...head, ...Array<number>(missing).fill(0), ...tail];
+  }
+  if (!groups || groups.length !== 8) return null;
+
+  const tuple = groups as [number, number, number, number, number, number, number, number];
+  let value = 0n;
+  for (const g of tuple) {
+    value = (value << 16n) | BigInt(g);
+  }
+  return {
+    family: 6,
+    canonical: formatIpv6Groups(tuple),
+    groups: tuple,
+    value,
+    ipv4Mapped: extractIpv4Mapped(tuple),
+  };
+}
 
 /**
- * Normalize and strictly validate an egress rule domain.
- * One rule domain (e.g. `example.com`) covers both the domain itself and all its subdomains
- * (`api.example.com`, `a.b.example.com`). Wildcard syntax (`*.`), single-label internal hostnames,
- * schemes, ports, paths, and IP literals are rejected.
+ * Parse a strict IPv4 or IPv6 literal (without brackets or zone IDs).
+ * Rejects octal/short-form IPv4, IPv4-mapped IPv6 literals, and non-IP strings.
+ */
+export function parseIpLiteral(raw: string): ParsedIpLiteral | null {
+  const ipv4 = parseIpv4Strict(raw);
+  if (ipv4) return ipv4;
+  const ipv6 = parseIpv6Strict(raw);
+  if (ipv6 && !ipv6.ipv4Mapped) return ipv6;
+  return null;
+}
+
+/**
+ * Classify an IPv4 or IPv6 address for SSRF enforcement:
+ * - `always_blocked`: loopback, link-local, cloud metadata endpoints (IPv4 169.254.0.0/16,
+ *   Alibaba Cloud 100.100.100.200, AWS EC2 IPv6 IMDS fd00:ec2::254), unspecified, multicast, reserved.
+ * - `private`: RFC1918, CGNAT 100.64/10, IPv6 ULA fc00::/7 (requires deployment `allowPrivateNetworks: true`).
+ * - `public`: globally routable address.
+ */
+export function classifyIpAddress(ip: string): IpClassification {
+  const stripped = ip.trim().toLowerCase().split("%")[0] ?? "";
+  const ipv4 = parseIpv4Strict(stripped);
+  if (ipv4) {
+    const [a, b, c, d] = ipv4.octets;
+    if (a === 0 || a === 127) return "always_blocked";
+    if (a === 169 && b === 254) return "always_blocked";
+    if (a === 100 && b === 100 && c === 100 && d === 200) return "always_blocked";
+    if (a >= 224) return "always_blocked";
+    if (a === 10) return "private";
+    if (a === 172 && b >= 16 && b <= 31) return "private";
+    if (a === 192 && b === 168) return "private";
+    if (a === 100 && b >= 64 && b <= 127) return "private";
+    return "public";
+  }
+  const ipv6 = parseIpv6Strict(stripped);
+  if (ipv6) {
+    if (ipv6.ipv4Mapped) return classifyIpAddress(ipv6.ipv4Mapped);
+    const { groups } = ipv6;
+    const allZero = groups.every((g) => g === 0);
+    const isLoopback = groups.slice(0, 7).every((g) => g === 0) && groups[7] === 1;
+    if (allZero || isLoopback) return "always_blocked";
+    // AWS EC2 IPv6 IMDS (fd00:ec2::254) is always blocked even when allowPrivateNetworks is true.
+    if (
+      groups[0] === 0xfd00 &&
+      groups[1] === 0x0ec2 &&
+      groups[2] === 0 &&
+      groups[3] === 0 &&
+      groups[4] === 0 &&
+      groups[5] === 0 &&
+      groups[6] === 0 &&
+      groups[7] === 0x0254
+    ) {
+      return "always_blocked";
+    }
+    const first = groups[0];
+    // fe80::/10 link-local, ff00::/8 multicast
+    if ((first & 0xffc0) === 0xfe80 || (first & 0xff00) === 0xff00) return "always_blocked";
+    // fc00::/7 ULA private
+    if ((first & 0xfe00) === 0xfc00) return "private";
+    return "public";
+  }
+  return "always_blocked";
+}
+
+function parseRuleIpOrCidr(trimmed: string): ParsedIpCidr | null {
+  if (trimmed.includes("/")) {
+    const parts = trimmed.split("/");
+    if (parts.length !== 2) return null;
+    const [addrPart, prefixPart] = parts as [string, string];
+    if (!STRICT_PREFIX_RE.test(prefixPart)) return null;
+    const prefix = Number(prefixPart);
+    const ipv4 = parseIpv4Strict(addrPart);
+    if (ipv4) {
+      if (prefix < 1 || prefix > 32) {
+        throw new Error(`Invalid CIDR '${trimmed}': IPv4 prefix length must be between 1 and 32`);
+      }
+      const mask = prefix === 32 ? 0xffffffff : ((0xffffffff << (32 - prefix)) >>> 0);
+      const network = (ipv4.value & mask) >>> 0;
+      if (network !== ipv4.value) {
+        throw new Error(
+          `Invalid CIDR '${trimmed}': host bits must be zero (use '${formatIpv4Int(network)}/${prefix}')`,
+        );
+      }
+      if (classifyIpAddress(ipv4.canonical) === "always_blocked") {
+        throw new Error(
+          `Invalid target '${trimmed}': loopback, link-local, metadata, and reserved ranges are permanently blocked`,
+        );
+      }
+      return {
+        family: 4,
+        network,
+        prefix,
+        canonical: prefix === 32 ? ipv4.canonical : `${ipv4.canonical}/${prefix}`,
+      };
+    }
+    const ipv6 = parseIpv6Strict(addrPart);
+    if (ipv6 && !ipv6.ipv4Mapped) {
+      if (prefix < 1 || prefix > 128) {
+        throw new Error(`Invalid CIDR '${trimmed}': IPv6 prefix length must be between 1 and 128`);
+      }
+      const hostMask = (1n << BigInt(128 - prefix)) - 1n;
+      if ((ipv6.value & hostMask) !== 0n) {
+        throw new Error(`Invalid CIDR '${trimmed}': host bits must be zero`);
+      }
+      if (classifyIpAddress(ipv6.canonical) === "always_blocked") {
+        throw new Error(
+          `Invalid target '${trimmed}': loopback, link-local, metadata, and reserved ranges are permanently blocked`,
+        );
+      }
+      return {
+        family: 6,
+        network: ipv6.value,
+        prefix,
+        canonical: prefix === 128 ? ipv6.canonical : `${ipv6.canonical}/${prefix}`,
+      };
+    }
+    return null;
+  }
+
+  const ipv4 = parseIpv4Strict(trimmed);
+  if (ipv4) {
+    if (classifyIpAddress(ipv4.canonical) === "always_blocked") {
+      throw new Error(
+        `Invalid target '${trimmed}': loopback, link-local, metadata, and reserved IP addresses are permanently blocked`,
+      );
+    }
+    return { family: 4, network: ipv4.value, prefix: 32, canonical: ipv4.canonical };
+  }
+  const ipv6 = parseIpv6Strict(trimmed);
+  if (ipv6) {
+    if (ipv6.ipv4Mapped) {
+      throw new Error(`Invalid target '${trimmed}': use the IPv4 address directly instead of IPv4-mapped IPv6`);
+    }
+    if (classifyIpAddress(ipv6.canonical) === "always_blocked") {
+      throw new Error(
+        `Invalid target '${trimmed}': loopback, link-local, metadata, and reserved IP addresses are permanently blocked`,
+      );
+    }
+    return { family: 6, network: ipv6.value, prefix: 128, canonical: ipv6.canonical };
+  }
+  return null;
+}
+
+/**
+ * Normalize and strictly validate an egress rule target (`domain` field).
+ * Accepts:
+ * - Domain names (e.g. `example.com`), covering both the domain itself and all subdomains.
+ * - IPv4 / IPv6 addresses (e.g. `10.100.31.62`, `fd00:1::10`).
+ * - IPv4 / IPv6 CIDR ranges (e.g. `10.100.31.0/24`, `fd00:1::/64`) with zero host bits.
+ *
+ * Rejects wildcard syntax (`*.`), single-label internal hostnames, `localhost`, schemes, ports,
+ * URL paths, and permanently blocked ranges (loopback, link-local, cloud metadata, multicast).
  */
 export function normalizeEgressDomainPattern(raw: string): string {
   const trimmed = raw.trim().toLowerCase();
   if (!trimmed || trimmed.length > 253) {
-    throw new Error("Domain must be a non-empty hostname (max 253 chars)");
+    throw new Error("Target must be a non-empty domain, IP address, or CIDR range (max 253 chars)");
   }
+
+  const ipOrCidr = parseRuleIpOrCidr(trimmed);
+  if (ipOrCidr) {
+    return ipOrCidr.canonical;
+  }
+
   if (/[\s/:@#?[\]*]/.test(trimmed) || trimmed.startsWith(".") || trimmed.endsWith(".") || trimmed.includes("..")) {
-    throw new Error(`Invalid domain '${raw}': specify only a domain name such as 'example.com' (covers its subdomains)`);
-  }
-  if (IPV4_LITERAL.test(trimmed)) {
-    throw new Error(`Invalid domain '${raw}': IP literals are not allowed in egress rules`);
+    throw new Error(
+      `Invalid target '${raw}': specify a domain (e.g. 'example.com'), IP (e.g. '10.100.31.62'), or CIDR (e.g. '10.100.31.0/24')`,
+    );
   }
   const labels = trimmed.split(".");
   if (labels.length < 2) {
-    throw new Error(`Invalid domain '${raw}': domain must contain at least two labels (e.g. 'example.com')`);
+    throw new Error(`Invalid target '${raw}': domain must contain at least two labels (e.g. 'example.com')`);
+  }
+  if (trimmed === "localhost" || trimmed.endsWith(".localhost")) {
+    throw new Error(`Invalid target '${raw}': localhost is permanently blocked`);
   }
   for (const label of labels) {
     if (!DNS_LABEL.test(label)) {
-      throw new Error(`Invalid domain '${raw}': invalid DNS label '${label}'`);
+      throw new Error(`Invalid target '${raw}': invalid DNS label '${label}'`);
     }
+  }
+  if (ALL_DIGITS_RE.test(labels[labels.length - 1]!)) {
+    throw new Error(`Invalid target '${raw}': malformed IP address or numeric TLD`);
   }
   return trimmed;
 }
 
+/**
+ * Normalize an incoming request host (domain, IPv4 literal, or optional-bracketed IPv6 literal).
+ */
 export function normalizeEgressHost(raw: string): string | null {
-  const trimmed = raw.trim().toLowerCase().replace(/\.$/, "");
-  if (!trimmed || trimmed.length > 253 || /[\s/:@#?[\]]/.test(trimmed) || trimmed.startsWith(".") || trimmed.includes("..")) {
+  const trimmed = raw.trim().toLowerCase();
+  if (!trimmed || trimmed.length > 253) return null;
+
+  if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+    const inner = trimmed.slice(1, -1);
+    const ipv6 = parseIpv6Strict(inner);
+    return ipv6 && !ipv6.ipv4Mapped ? ipv6.canonical : null;
+  }
+  if (trimmed.includes(":")) {
+    const ipv6 = parseIpv6Strict(trimmed);
+    return ipv6 && !ipv6.ipv4Mapped ? ipv6.canonical : null;
+  }
+
+  const ipv4 = parseIpv4Strict(trimmed);
+  if (ipv4) return ipv4.canonical;
+
+  const stripped = trimmed.replace(/\.$/, "");
+  if (!stripped || /[\s/:@#?[\]*]/.test(stripped) || stripped.startsWith(".") || stripped.includes("..")) {
     return null;
   }
-  return trimmed;
+  return stripped;
 }
 
 const egressDomainPatternSchema = z.string().min(1).max(253).transform((value, ctx) => {
@@ -88,7 +407,7 @@ const egressDomainPatternSchema = z.string().min(1).max(253).transform((value, c
   } catch (error) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
-      message: error instanceof Error ? error.message : "Invalid domain pattern",
+      message: error instanceof Error ? error.message : "Invalid egress target",
     });
     return z.NEVER;
   }
@@ -174,7 +493,7 @@ export const egressRecordQuerySchema = z.object({
   decision: egressDecisionSchema.optional(),
   sourceKind: egressSourceKindSchema.optional(),
   host: z.string().trim().min(1).max(253).optional(),
-  method: egressHttpMethodSchema.optional(),
+  method: egressRecordMethodSchema.optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 }).strict();
@@ -233,11 +552,55 @@ interface MatchedRule {
   methodSpecificity: number;
 }
 
+function parseNormalizedRuleCidr(pattern: string): ParsedIpCidr | null {
+  if (pattern.includes("/")) {
+    const [addrPart, prefixPart] = pattern.split("/") as [string, string];
+    if (!STRICT_PREFIX_RE.test(prefixPart)) return null;
+    const prefix = Number(prefixPart);
+    const ipv4 = parseIpv4Strict(addrPart);
+    if (ipv4 && prefix >= 1 && prefix <= 32) {
+      const mask = prefix === 32 ? 0xffffffff : ((0xffffffff << (32 - prefix)) >>> 0);
+      return { family: 4, network: (ipv4.value & mask) >>> 0, prefix, canonical: pattern };
+    }
+    const ipv6 = parseIpv6Strict(addrPart);
+    if (ipv6 && !ipv6.ipv4Mapped && prefix >= 1 && prefix <= 128) {
+      const shift = BigInt(128 - prefix);
+      return { family: 6, network: (ipv6.value >> shift) << shift, prefix, canonical: pattern };
+    }
+    return null;
+  }
+  const ipv4 = parseIpv4Strict(pattern);
+  if (ipv4) return { family: 4, network: ipv4.value, prefix: 32, canonical: pattern };
+  const ipv6 = parseIpv6Strict(pattern);
+  if (ipv6 && !ipv6.ipv4Mapped) return { family: 6, network: ipv6.value, prefix: 128, canonical: pattern };
+  return null;
+}
+
 /**
- * Match a host against a rule domain: `example.com` matches both `example.com` and any
- * subdomain (`api.example.com`, `a.b.example.com`), returning specificity (domain length) or -1.
+ * Match a normalized request host against a normalized rule target:
+ * - Domain pattern (`example.com`) matches `example.com` and any subdomain (`api.example.com`),
+ *   returning pattern length as specificity.
+ * - IP / CIDR pattern (`10.100.31.62`, `10.100.31.0/24`, `fd00:1::/64`) matches IP literals of
+ *   the same family within the range, returning prefix length (`32`/`128` for exact IP) as specificity.
  */
 export function matchesEgressDomainPattern(pattern: string, host: string): number {
+  const hostIp = parseIpLiteral(host);
+  if (hostIp) {
+    const ruleCidr = parseNormalizedRuleCidr(pattern);
+    if (!ruleCidr || ruleCidr.family !== hostIp.family) return -1;
+    if (hostIp.family === 4 && ruleCidr.family === 4) {
+      const mask = ruleCidr.prefix === 32 ? 0xffffffff : ((0xffffffff << (32 - ruleCidr.prefix)) >>> 0);
+      return ((hostIp.value & mask) >>> 0) === ruleCidr.network ? ruleCidr.prefix : -1;
+    }
+    if (hostIp.family === 6 && ruleCidr.family === 6) {
+      const shift = BigInt(128 - ruleCidr.prefix);
+      return (hostIp.value >> shift) === (ruleCidr.network >> shift) ? ruleCidr.prefix : -1;
+    }
+    return -1;
+  }
+  if (pattern.includes("/") || pattern.includes(":") || parseIpv4Strict(pattern) !== null) {
+    return -1;
+  }
   if (host === pattern || host.endsWith("." + pattern)) {
     return pattern.length;
   }
@@ -344,4 +707,46 @@ export function evaluateEgressPolicy(
     source: "default_policy",
     matchedRule: null,
   };
+}
+
+const METHOD_INSPECTION_PROBES: readonly string[] = [...EGRESS_HTTP_METHODS, "__OTHER__"];
+
+/**
+ * Determines whether HTTPS traffic to `rawHost` requires TLS termination to inspect HTTP methods.
+ *
+ * TLS is terminated ONLY when the effective policy outcome for `rawHost` depends on the HTTP
+ * method (i.e. an effective matching rule restricts by HTTP method). Otherwise, HTTPS CONNECT
+ * tunnels are decided at CONNECT time and forwarded verbatim so client-side certificate checks
+ * (including private enterprise CAs) remain intact.
+ */
+export function requiresEgressHttpMethodInspection(
+  deployment: DeploymentEgressPolicy,
+  domain: DomainEgressPolicy,
+  rawHost: string,
+): boolean {
+  if (!deployment.enabled) return false;
+  const host = normalizeEgressHost(rawHost);
+  if (!host) return false;
+
+  const hasMethodRule = (rules: readonly EgressRule[]) =>
+    rules.some(
+      (rule) =>
+        Boolean(rule.methods && rule.methods.length > 0) &&
+        matchesEgressDomainPattern(rule.domain, host) >= 0,
+    );
+
+  if (!hasMethodRule(deployment.rules) && !hasMethodRule(domain.rules)) {
+    return false;
+  }
+
+  const evaluations = METHOD_INSPECTION_PROBES.map((method) =>
+    evaluateEgressPolicy(deployment, domain, { host, method }),
+  );
+  const first = evaluations[0]!;
+  return evaluations.some(
+    (ev) =>
+      ev.action !== first.action ||
+      ev.source !== first.source ||
+      ev.matchedRule !== first.matchedRule,
+  );
 }

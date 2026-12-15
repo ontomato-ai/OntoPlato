@@ -8,7 +8,7 @@ import {
 } from "@ontomato/sdk/panel";
 
 const POLICY_REF = { className: "platform:SandboxEgressPolicy", primaryKey: "domain" };
-const METHODS = ["GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"];
+const METHODS = ["GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE", "CONNECT"];
 
 await mountPanel({
   setup() {

@@ -405,7 +405,7 @@ function buildPolicyFormDescription(
             required: true,
             readOnly: disabledByDeployment,
             valueSchema: cachedZodToRuntimeJsonSchema(z.string().trim().min(1)),
-            control: { kind: "text", placeholder: "api.example.com" },
+            control: { kind: "text", placeholder: "api.example.com / 10.100.31.0/24" },
           },
           {
             path: "/action",
@@ -502,16 +502,17 @@ function toEgressRecordPanelRow(
     ? (userNames.get(record.approverUserId) ?? record.approverUserId)
     : "—";
   const defaultPort = record.scheme === "https" ? 443 : 80;
+  const displayHost = record.host.includes(":") ? `[${record.host}]` : record.host;
   const target =
     record.port === defaultPort
-      ? `${record.scheme}://${record.host}`
-      : `${record.scheme}://${record.host}:${record.port}`;
+      ? `${record.scheme}://${displayHost}`
+      : `${record.scheme}://${displayHost}:${record.port}`;
   const callerParts = [record.callerKind, record.callerName ?? record.callerId].filter(Boolean);
 
   return {
     primaryKey: record.id,
     className: SANDBOX_EGRESS_RECORD,
-    label: `${record.method} ${record.host}${record.path}`,
+    label: record.path ? `${record.method} ${displayHost}${record.path}` : `${record.method} ${displayHost}`,
     subtitle: `${t(`sourceKinds.${record.sourceKind}`)} · ${t(`decisionSources.${record.decisionSource}`)}`,
     fieldLabels: recordFieldLabels(locale),
     fields: {
@@ -524,7 +525,7 @@ function toEgressRecordPanelRow(
       caller: callerParts.length > 0 ? callerParts.join(" / ") : "—",
       method: record.method,
       target,
-      path: record.path,
+      path: record.path || "—",
       decision: {
         kind: "tag",
         label: t(`decisions.${record.decision}`),

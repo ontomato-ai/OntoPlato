@@ -421,4 +421,84 @@ describe("sandbox egress reads and save operation", () => {
       rules: [{ domain: "example.org", methods: ["GET", "POST"], action: "allow", note: "Partner API" }],
     });
   });
+
+  it("accepts IP and CIDR rules, rejects blocked/malformed CIDRs, and formats CONNECT passthrough and IPv6 records cleanly", async () => {
+    const handler = registeredPanelOperation(SAVE_SANDBOX_EGRESS_POLICY)?.handler;
+    if (handler?.kind !== "form.save") throw new Error("Missing save handler");
+
+    const target = { kind: "object" as const, objectType: SANDBOX_EGRESS_POLICY, primaryKey: "domain" };
+
+    const refused = await handler.execute(makeHost(), target, {
+      values: {
+        defaultAction: "inherit",
+        rules: [
+          { domain: "127.0.0.1", methods: [], action: "allow", note: "" },
+          { domain: "169.254.0.0/16", methods: [], action: "allow", note: "" },
+          { domain: "10.100.31.62/24", methods: [], action: "allow", note: "" },
+        ],
+      },
+    }, "intent-ip-bad");
+    expect(refused).toMatchObject({
+      kind: "refusal",
+      code: "INVALID_EGRESS_POLICY",
+      errors: expect.arrayContaining([
+        expect.objectContaining({ field: "/rules/0/domain", code: "invalid_format" }),
+        expect.objectContaining({ field: "/rules/1/domain", code: "invalid_format" }),
+        expect.objectContaining({ field: "/rules/2/domain", code: "invalid_format" }),
+      ]),
+    });
+
+    const saved = await handler.execute(makeHost(), target, {
+      values: {
+        defaultAction: "inherit",
+        rules: [
+          { domain: "10.100.31.62", methods: [], action: "allow", note: "OPC server" },
+          { domain: "10.100.31.0/24", methods: [], action: "allow", note: "Plant subnet" },
+          { domain: "FD00:0001::/64", methods: ["GET"], action: "allow", note: "IPv6 subnet" },
+        ],
+      },
+    }, "intent-ip-ok");
+    expect(saved).toMatchObject({ kind: "success", data: { id: "domain" } });
+    expect(mocks.saveEgressPolicy).toHaveBeenCalledWith({
+      version: 1,
+      defaultAction: null,
+      rules: [
+        { domain: "10.100.31.62", action: "allow", note: "OPC server" },
+        { domain: "10.100.31.0/24", action: "allow", note: "Plant subnet" },
+        { domain: "fd00:1::/64", methods: ["GET"], action: "allow", note: "IPv6 subnet" },
+      ],
+    });
+
+    const passthroughRecord: EgressRecord = {
+      ...sampleRecord,
+      id: "44444444-4444-4444-8444-444444444444",
+      method: "CONNECT",
+      scheme: "https",
+      host: "fd00:1::10",
+      port: 8443,
+      path: "",
+      statusCode: null,
+      decisionSource: "domain_rule",
+      matchedRule: "domain: fd00:1::/64 -> allow",
+    };
+    mocks.egressRecords.mockResolvedValueOnce({
+      items: [passthroughRecord],
+      total: 1,
+      page: 1,
+      pageSize: 20,
+      retentionDays: 30,
+    });
+    const queryCtx = makeReadContext(SANDBOX_EGRESS_RECORD, "query", {
+      params: { method: "CONNECT", page: { number: 1, size: 20 } },
+    });
+    const queryPlan = await findRead(SANDBOX_EGRESS_RECORD, "query").plan(queryCtx);
+    const queryResult = (await queryPlan.present([
+      { status: "ready", payload: workbenchManagement.settingsEgressRead.id },
+    ], queryCtx)) as { rows: Array<{ label: string; fields: Record<string, unknown> }> };
+    expect(mocks.egressRecords).toHaveBeenCalledWith(expect.objectContaining({ method: "CONNECT" }));
+    expect(queryResult.rows[0]!.label).toBe("CONNECT [fd00:1::10]");
+    expect(queryResult.rows[0]!.fields.target).toBe("https://[fd00:1::10]:8443");
+    expect(queryResult.rows[0]!.fields.path).toBe("—");
+    expect(queryResult.rows[0]!.fields.statusCode).toBe("—");
+  });
 });

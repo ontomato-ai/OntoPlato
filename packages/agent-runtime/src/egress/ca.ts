@@ -7,6 +7,7 @@ import {
 } from "node:crypto";
 import { chmod, writeFile } from "node:fs/promises";
 import tls from "node:tls";
+import { parseIpLiteral } from "@ontomato/contracts/sandbox-egress";
 
 function encodeLength(length: number): Buffer {
   if (length < 0x80) return Buffer.from([length]);
@@ -218,7 +219,20 @@ export class EgressCertificateAuthority {
 
     // digitalSignature (bit 0) => 0x80, unusedBits = 7
     const leafKeyUsage = derBitString(Buffer.from([0x80]), 7);
-    const san = derSequence([derTag(0x82, Buffer.from(normalized, "ascii"))]);
+    const parsedIp = parseIpLiteral(normalized);
+    let sanEntry: Buffer;
+    if (parsedIp?.family === 4) {
+      sanEntry = derTag(0x87, Buffer.from(parsedIp.octets));
+    } else if (parsedIp?.family === 6) {
+      const ipBytes = Buffer.alloc(16);
+      for (let i = 0; i < 8; i++) {
+        ipBytes.writeUInt16BE(parsedIp.groups[i]!, i * 2);
+      }
+      sanEntry = derTag(0x87, ipBytes);
+    } else {
+      sanEntry = derTag(0x82, Buffer.from(normalized, "ascii"));
+    }
+    const san = derSequence([sanEntry]);
     const eku = derSequence([derOid(OID_SERVER_AUTH)]);
     const aki = derSequence([derTag(0x80, this.caSki)]);
     const extensions = derExplicit(

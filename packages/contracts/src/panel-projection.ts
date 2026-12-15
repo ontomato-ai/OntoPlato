@@ -371,7 +371,7 @@ export const panelReadParameterSchemas = {
   auditLogOperation: z.enum(["ADD", "UPD", "DEL"]),
   egressDecision: z.enum(["all", "allow", "deny"]),
   egressSourceKind: z.enum(["all", "agent_session", "code_execution"]),
-  egressMethod: z.enum(["all", "GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"]),
+  egressMethod: z.enum(["all", "GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE", "CONNECT"]),
   knowledgeCountField: z.literal("status"),
   knowledgeStatus: z.enum(["all", "pending", "approved"]),
   feedbackCountField: z.enum(["sourceType", "rating"]),

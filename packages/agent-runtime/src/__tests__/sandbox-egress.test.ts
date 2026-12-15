@@ -202,12 +202,14 @@ function proxyHttpsRequest(
   headers?: Record<string, string>,
 ): Promise<{ connectStatus: number; status?: number; body: string }> {
   const proxy = new URL(proxyUrl);
+  const authorityHost = targetHost.includes(":") ? `[${targetHost}]` : targetHost;
+  const isIp = /^\d+\.\d+\.\d+\.\d+$/.test(targetHost) || targetHost.includes(":");
   return new Promise((resolve, reject) => {
     const connectReq = http.request({
       hostname: proxy.hostname,
       port: Number(proxy.port),
       method: "CONNECT",
-      path: `${targetHost}:${targetPort}`,
+      path: `${authorityHost}:${targetPort}`,
     });
     connectReq.on("error", reject);
     connectReq.on("connect", (connectRes, socket) => {
@@ -222,9 +224,10 @@ function proxyHttpsRequest(
       }
       const tlsSocket = tls.connect({
         socket,
-        servername: targetHost,
+        ...(isIp ? {} : { servername: targetHost }),
         ca: caCertPem,
         rejectUnauthorized: true,
+        checkServerIdentity: (_host, cert) => tls.checkServerIdentity(targetHost, cert),
       });
       tlsSocket.on("error", reject);
       const req = https.request(
@@ -278,11 +281,44 @@ describe("sandbox egress network guard & ephemeral CA", () => {
     expect(classifyIpAddress("fe80::1")).toBe("always_blocked");
   });
 
-  it("blocks bare IPs, single-label internal names, metadata IPs, and gates private ranges on allowPrivateNetworks", async () => {
+  it("blocks always-blocked IPs and single-label internal names, while gating private IP literals on allowPrivateNetworks", async () => {
     const ip4 = (...octets: [number, number, number, number]) => octets.join(".");
-    const bareIp = await validateAndResolveEgressTarget("192.0.2.1", 443, false);
-    expect(bareIp.ok).toBe(false);
-    if (!bareIp.ok) expect(bareIp.reason).toBe("invalid_target");
+    // Public IP literal is accepted by target validation (still governed by policy rules).
+    const publicIp = await validateAndResolveEgressTarget("192.0.2.1", 443, false);
+    expect(publicIp).toEqual({
+      ok: true,
+      host: "192.0.2.1",
+      port: 443,
+      resolved: { address: "192.0.2.1", family: 4 },
+    });
+
+    // Private IP literal is blocked when allowPrivateNetworks=false and allowed when true.
+    const privateLiteral = ip4(10, 100, 31, 62);
+    const privateLiteralBlocked = await validateAndResolveEgressTarget(privateLiteral, 18764, false);
+    expect(privateLiteralBlocked.ok).toBe(false);
+    if (!privateLiteralBlocked.ok) expect(privateLiteralBlocked.reason).toBe("private_network_blocked");
+
+    const privateLiteralAllowed = await validateAndResolveEgressTarget(privateLiteral, 18764, true);
+    expect(privateLiteralAllowed).toEqual({
+      ok: true,
+      host: privateLiteral,
+      port: 18764,
+      resolved: { address: privateLiteral, family: 4 },
+    });
+
+    // Loopback, link-local, and cloud metadata IP literals are permanently blocked even with allowPrivateNetworks=true.
+    for (const blockedLiteral of [
+      "127.0.0.1",
+      ip4(169, 254, 169, 254),
+      ip4(100, 100, 100, 200),
+      "::1",
+      "fe80::1",
+      "fd00:ec2::254",
+    ]) {
+      const blocked = await validateAndResolveEgressTarget(blockedLiteral, 80, true);
+      expect(blocked.ok).toBe(false);
+      if (!blocked.ok) expect(blocked.reason).toBe("private_network_blocked");
+    }
 
     const badTarget = await validateAndResolveEgressTarget("bad host?x=1", 0, false, undefined, false, 443);
     expect(badTarget.ok).toBe(false);
@@ -291,9 +327,11 @@ describe("sandbox egress network guard & ephemeral CA", () => {
       expect(badTarget.port).toBe(443);
     }
 
-    const internalName = await validateAndResolveEgressTarget("postgres", 5432, true);
-    expect(internalName.ok).toBe(false);
-    if (!internalName.ok) expect(internalName.reason).toBe("invalid_target");
+    for (const badHost of ["postgres", "data-engine", "localhost", "api.localhost", "10.100.31.999", "::ffff:10.0.0.1"]) {
+      const invalid = await validateAndResolveEgressTarget(badHost, 5432, true);
+      expect(invalid.ok).toBe(false);
+      if (!invalid.ok) expect(invalid.reason).toBe("invalid_target");
+    }
 
     for (const meta of [
       { address: ip4(169, 254, 169, 254), family: 4 as const },
@@ -329,39 +367,43 @@ describe("sandbox egress network guard & ephemeral CA", () => {
     expect(privateAllowed.ok).toBe(true);
   });
 
-  it("signs valid per-host leaf certificates trusted by the ephemeral CA", async () => {
+  it("signs valid per-host leaf certificates with DNS SAN for domains and IP SAN for IPv4/IPv6 literals", async () => {
     const ca = new EgressCertificateAuthority();
-    const leaf = ca.leafCredentials("api.example.com");
-    const server = https.createServer({ key: leaf.key, cert: leaf.cert }, (_req, res) => {
-      res.end("ok");
-    });
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const port = (server.address() as AddressInfo).port;
-    try {
-      const body = await new Promise<string>((resolve, reject) => {
-        const req = https.request(
-          {
-            hostname: "127.0.0.1",
-            port,
-            servername: "api.example.com",
-            ca: ca.caCertPem,
-            rejectUnauthorized: true,
-          },
-          (res) => {
-            let out = "";
-            res.on("data", (c) => {
-              out += c;
-            });
-            res.on("end", () => resolve(out));
-          },
-        );
-        req.on("error", reject);
-        req.end();
+    for (const target of ["api.example.com", "10.100.31.62", "fd00:1::10"]) {
+      const leaf = ca.leafCredentials(target);
+      const server = https.createServer({ key: leaf.key, cert: leaf.cert }, (_req, res) => {
+        res.end(`ok:${target}`);
       });
-      expect(body).toBe("ok");
-    } finally {
-      server.closeAllConnections();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      const port = (server.address() as AddressInfo).port;
+      const isIp = /^\d+\.\d+\.\d+\.\d+$/.test(target) || target.includes(":");
+      try {
+        const body = await new Promise<string>((resolve, reject) => {
+          const req = https.request(
+            {
+              hostname: "127.0.0.1",
+              port,
+              ...(isIp ? {} : { servername: target }),
+              ca: ca.caCertPem,
+              rejectUnauthorized: true,
+              checkServerIdentity: (_host, cert) => tls.checkServerIdentity(target, cert),
+            },
+            (res) => {
+              let out = "";
+              res.on("data", (c) => {
+                out += c;
+              });
+              res.on("end", () => resolve(out));
+            },
+          );
+          req.on("error", reject);
+          req.end();
+        });
+        expect(body).toBe(`ok:${target}`);
+      } finally {
+        server.closeAllConnections();
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+      }
     }
   });
 });
@@ -393,9 +435,9 @@ describe("SandboxEgressProxy and EgressApprovalCoordinator", () => {
     return { port: (server.address() as AddressInfo).port, seen };
   }
 
-  async function startHttpsUpstream() {
+  async function startHttpsUpstream(certHost = "api.example.com") {
     const upstreamCa = new EgressCertificateAuthority();
-    const leaf = upstreamCa.leafCredentials("api.example.com");
+    const leaf = upstreamCa.leafCredentials(certHost);
     const seen: Array<{ method: string; url: string; body: string }> = [];
     const server = https.createServer({ key: leaf.key, cert: leaf.cert }, async (req, res) => {
       const chunks: Buffer[] = [];
@@ -800,12 +842,321 @@ describe("SandboxEgressProxy and EgressApprovalCoordinator", () => {
     });
 
     const res = await pendingReq;
-    expect(res.status).toBe(403);
+    expect(res.connectStatus).toBe(403);
     expect(upstream.seen).toHaveLength(0);
     expect(fake.records.at(-1)).toMatchObject({
+      method: "CONNECT",
+      path: "",
       decision: "deny",
       decisionSource: "domain_rule",
       matchedRule: "domain: example.com -> deny",
+    });
+  });
+
+  it("passes through CONNECT tunnels verbatim for private-IP HTTPS with private CA when no method restriction applies, and blocks when allowPrivateNetworks=false", async () => {
+    const privateIp = "10.100.31.62";
+    const upstream = await startHttpsUpstream(privateIp);
+    const proxyCa = new EgressCertificateAuthority();
+    const { bridge } = createFakeBridge();
+
+    // 1) allowPrivateNetworks=true + CIDR allow rule (no methods): client verifies upstream's own private CA directly!
+    const fakeAllowed = createFakeStore(
+      { ...DEFAULT_DEPLOYMENT_EGRESS_POLICY, allowPrivateNetworks: true },
+      { version: 1, defaultAction: "ask", rules: [{ domain: "10.100.31.0/24", action: "allow" }] },
+    );
+    const proxyAllowed = new SandboxEgressProxy(
+      proxyCa,
+      fakeAllowed.store,
+      new EgressApprovalCoordinator(fakeAllowed.store, bridge, 30),
+      {
+        ipDialOverrideForTests: (ip) => (ip === privateIp ? { address: "127.0.0.1", family: 4 } : null),
+      },
+    );
+    const boundAllowed = await proxyAllowed.bindLoopback(() => ({
+      domainId: "domain-1",
+      hostId: "data-engine",
+      sourceKind: "code_execution",
+      sessionId: null,
+      runId: "00000000-0000-4000-8000-000000000401",
+      actorUserId: "user-1",
+      callerKind: "action",
+      callerId: "act-opc",
+      callerName: "opc_sync",
+      language: "zh-CN",
+    }));
+    closers.push(boundAllowed.close);
+
+    // Client trusts ONLY the upstream server's private CA (NOT proxyCa!) -> succeeds ONLY because TLS is NOT MITM'd!
+    const resOk = await proxyHttpsRequest(
+      boundAllowed.url,
+      upstream.caPem,
+      "POST",
+      privateIp,
+      upstream.port,
+      "/api/opc?token=do-not-log",
+      JSON.stringify({ device: "pump-1" }),
+    );
+    expect(resOk.connectStatus).toBe(200);
+    expect(resOk.status).toBe(200);
+    expect(JSON.parse(resOk.body)).toMatchObject({ ok: true, method: "POST", url: "/api/opc?token=do-not-log" });
+    expect(fakeAllowed.records).toHaveLength(1);
+    expect(fakeAllowed.records[0]).toMatchObject({
+      method: "CONNECT",
+      scheme: "https",
+      host: privateIp,
+      port: upstream.port,
+      path: "",
+      decision: "allow",
+      decisionSource: "domain_rule",
+      matchedRule: "domain: 10.100.31.0/24 -> allow",
+      statusCode: null,
+      errorCode: null,
+    });
+
+    // 2) allowPrivateNetworks=false + same CIDR rule -> blocked with private_network_blocked and recorded!
+    const fakeBlocked = createFakeStore(
+      { ...DEFAULT_DEPLOYMENT_EGRESS_POLICY, allowPrivateNetworks: false },
+      { version: 1, defaultAction: "ask", rules: [{ domain: "10.100.31.0/24", action: "allow" }] },
+    );
+    let capturedDenial = "";
+    const proxyBlocked = new SandboxEgressProxy(
+      proxyCa,
+      fakeBlocked.store,
+      new EgressApprovalCoordinator(fakeBlocked.store, bridge, 30),
+      {
+        ipDialOverrideForTests: (ip) => (ip === privateIp ? { address: "127.0.0.1", family: 4 } : null),
+      },
+    );
+    const boundBlocked = await proxyBlocked.bindLoopback(() => ({
+      domainId: "domain-1",
+      hostId: "data-engine",
+      sourceKind: "code_execution",
+      sessionId: null,
+      runId: "00000000-0000-4000-8000-000000000402",
+      actorUserId: "user-1",
+      callerKind: "action",
+      callerId: "act-opc",
+      callerName: "opc_sync",
+      language: "zh-CN",
+      onDenied: (msg) => {
+        capturedDenial = msg;
+      },
+    }));
+    closers.push(boundBlocked.close);
+
+    const resBlocked = await proxyHttpsRequest(boundBlocked.url, upstream.caPem, "GET", privateIp, upstream.port, "/api/opc");
+    expect(resBlocked.connectStatus).toBe(403);
+    expect(capturedDenial).toContain("allowPrivateNetworks");
+    expect(upstream.seen).toHaveLength(1);
+    expect(fakeBlocked.records).toHaveLength(1);
+    expect(fakeBlocked.records[0]).toMatchObject({
+      method: "CONNECT",
+      scheme: "https",
+      host: privateIp,
+      path: "",
+      decision: "deny",
+      decisionSource: "private_network_blocked",
+      statusCode: 403,
+    });
+  });
+
+  it("supports private-IP plain HTTP gated on allowPrivateNetworks and TLS MITM on private-IP method-restricted HTTPS", async () => {
+    const httpIp = "10.100.31.34";
+    const httpsIp = "10.100.31.62";
+    const httpUpstream = await startHttpUpstream();
+    const httpsUpstream = await startHttpsUpstream(httpsIp);
+    const proxyCa = new EgressCertificateAuthority();
+    const { bridge } = createFakeBridge();
+
+    const fake = createFakeStore(
+      { ...DEFAULT_DEPLOYMENT_EGRESS_POLICY, allowPrivateNetworks: true },
+      {
+        version: 1,
+        defaultAction: "ask",
+        rules: [
+          { domain: httpIp, action: "allow" },
+          { domain: httpsIp, methods: ["GET"], action: "allow" },
+          { domain: httpsIp, methods: ["POST"], action: "deny" },
+        ],
+      },
+    );
+    const proxy = new SandboxEgressProxy(
+      proxyCa,
+      fake.store,
+      new EgressApprovalCoordinator(fake.store, bridge, 30),
+      {
+        upstreamCaForTests: httpsUpstream.caPem,
+        ipDialOverrideForTests: (ip) =>
+          ip === httpIp || ip === httpsIp ? { address: "127.0.0.1", family: 4 } : null,
+      },
+    );
+    const bound = await proxy.bindLoopback(() => ({
+      domainId: "domain-1",
+      hostId: "data-engine",
+      sourceKind: "code_execution",
+      sessionId: null,
+      runId: "00000000-0000-4000-8000-000000000403",
+      actorUserId: "user-1",
+      callerKind: "action",
+      callerId: "act-intranet",
+      callerName: "intranet_sync",
+      language: "en",
+    }));
+    closers.push(bound.close);
+
+    // 1) Private-IP plain HTTP passes when allowPrivateNetworks=true and logs exact method + stripped path.
+    const httpRes = await proxyHttpRequest(bound.url, "GET", `http://${httpIp}:${httpUpstream.port}/notify?key=secret`);
+    expect(httpRes.status).toBe(200);
+    expect(fake.records[0]).toMatchObject({
+      method: "GET",
+      scheme: "http",
+      host: httpIp,
+      path: "/notify",
+      decision: "allow",
+      decisionSource: "domain_rule",
+    });
+
+    // 1b) Private-IP plain HTTP is blocked and recorded when allowPrivateNetworks=false.
+    const fakeHttpBlocked = createFakeStore(
+      { ...DEFAULT_DEPLOYMENT_EGRESS_POLICY, allowPrivateNetworks: false },
+      { version: 1, defaultAction: "ask", rules: [{ domain: httpIp, action: "allow" }] },
+    );
+    const proxyHttpBlocked = new SandboxEgressProxy(
+      proxyCa,
+      fakeHttpBlocked.store,
+      new EgressApprovalCoordinator(fakeHttpBlocked.store, bridge, 30),
+      { ipDialOverrideForTests: (ip) => (ip === httpIp ? { address: "127.0.0.1", family: 4 } : null) },
+    );
+    const boundHttpBlocked = await proxyHttpBlocked.bindLoopback(() => ({
+      domainId: "domain-1",
+      hostId: "data-engine",
+      sourceKind: "code_execution",
+      sessionId: null,
+      runId: "00000000-0000-4000-8000-000000000404",
+      actorUserId: "user-1",
+      callerKind: "action",
+      callerId: "act-intranet",
+      callerName: "intranet_sync",
+      language: "en",
+    }));
+    closers.push(boundHttpBlocked.close);
+    const httpBlockedRes = await proxyHttpRequest(boundHttpBlocked.url, "GET", `http://${httpIp}:${httpUpstream.port}/notify`);
+    expect(httpBlockedRes.status).toBe(403);
+    expect(fakeHttpBlocked.records[0]).toMatchObject({
+      method: "GET",
+      scheme: "http",
+      host: httpIp,
+      path: "/notify",
+      decision: "deny",
+      decisionSource: "private_network_blocked",
+      statusCode: 403,
+    });
+
+    // 2) Private-IP HTTPS with method restriction terminates TLS using IP SAN leaf cert and enforces GET allow / POST deny.
+    const httpsGet = await proxyHttpsRequest(bound.url, proxyCa.caCertPem, "GET", httpsIp, httpsUpstream.port, "/v1/data?x=1");
+    expect(httpsGet.connectStatus).toBe(200);
+    expect(httpsGet.status).toBe(200);
+    expect(fake.records[1]).toMatchObject({
+      method: "GET",
+      scheme: "https",
+      host: httpsIp,
+      path: "/v1/data",
+      decision: "allow",
+      decisionSource: "domain_rule",
+      statusCode: 200,
+    });
+
+    const httpsPost = await proxyHttpsRequest(bound.url, proxyCa.caCertPem, "POST", httpsIp, httpsUpstream.port, "/v1/data", "{}");
+    expect(httpsPost.connectStatus).toBe(200);
+    expect(httpsPost.status).toBe(403);
+    expect(httpsUpstream.seen).toHaveLength(1);
+    expect(fake.records[2]).toMatchObject({
+      method: "POST",
+      scheme: "https",
+      host: httpsIp,
+      path: "/v1/data",
+      decision: "deny",
+      decisionSource: "domain_rule",
+      statusCode: 403,
+    });
+  });
+
+  it("supports interactive CONNECT passthrough approval preserving private CA and per-session caching", async () => {
+    const privateIp = "10.100.31.62";
+    const upstream = await startHttpsUpstream(privateIp);
+    const proxyCa = new EgressCertificateAuthority();
+    const fake = createFakeStore(
+      { ...DEFAULT_DEPLOYMENT_EGRESS_POLICY, allowPrivateNetworks: true },
+      DEFAULT_DOMAIN_EGRESS_POLICY,
+    );
+    const { bridge, publishedQuestions, waitForQuestion } = createFakeBridge();
+    const approvals = new EgressApprovalCoordinator(fake.store, bridge, 30);
+    const proxy = new SandboxEgressProxy(proxyCa, fake.store, approvals, {
+      ipDialOverrideForTests: (ip) => (ip === privateIp ? { address: "127.0.0.1", family: 4 } : null),
+    });
+
+    const scope = { hostId: "workbench", domainId: "domain-1" };
+    const sessionId = "00000000-0000-4000-8000-000000000500";
+    const runId = "00000000-0000-4000-8000-000000000501";
+    const sessionRef = { providerId: "workbench", sessionId };
+    const bound = await proxy.bindLoopback(() => ({
+      domainId: "domain-1",
+      hostId: "workbench",
+      sourceKind: "agent_session",
+      sessionId,
+      runId,
+      actorUserId: "alice",
+      callerKind: "agent",
+      callerId: "agent-1",
+      callerName: null,
+      language: "zh-CN",
+      interactive: {
+        sourceScope: scope,
+        sourceSession: sessionRef,
+        sourceRunId: runId,
+        rootRunId: runId,
+        recipient: { session: sessionRef, actor: { id: "00000000-0000-4000-8000-000000000502", domainId: "domain-1" } },
+        recipientScope: scope,
+        initiatorUserId: "alice",
+      },
+    }));
+    closers.push(bound.close);
+
+    // First HTTPS CONNECT asks user (no path shown); user selects Allow for session -> private CA succeeds verbatim!
+    const req1 = proxyHttpsRequest(bound.url, upstream.caPem, "GET", privateIp, upstream.port, "/first");
+    const q1 = await waitForQuestion(1);
+    expect(q1.message).toContain(privateIp);
+    await approvals.tryHandleUserAnswer({
+      scope,
+      sessionId,
+      inputId: randomUUID(),
+      questionId: q1.questionId,
+      selectedOption: 2,
+      respondentUserId: "alice",
+      sessionRef,
+    });
+    const res1 = await req1;
+    expect(res1.connectStatus).toBe(200);
+    expect(res1.status).toBe(200);
+    expect(fake.records[0]).toMatchObject({
+      method: "CONNECT",
+      host: privateIp,
+      path: "",
+      decision: "allow",
+      decisionSource: "user_approved_session",
+      approverUserId: "alice",
+    });
+
+    // Second HTTPS CONNECT in same session reuses in-memory allow without re-asking.
+    const res2 = await proxyHttpsRequest(bound.url, upstream.caPem, "GET", privateIp, upstream.port, "/second");
+    expect(res2.connectStatus).toBe(200);
+    expect(res2.status).toBe(200);
+    expect(publishedQuestions).toHaveLength(1);
+    expect(fake.records[1]).toMatchObject({
+      method: "CONNECT",
+      host: privateIp,
+      decision: "allow",
+      decisionSource: "user_approved_session",
     });
   });
 });
