@@ -350,6 +350,21 @@ class GovernedProductStorageServiceTest {
         }
     }
 
+    @Test
+    void registeredRecognizesInstalledPlatformComponentPackageMembers() {
+        var platformPackages = mock(PlatformComponentPackageStore.class);
+        when(platformPackages.existsComponent("chora:Card")).thenReturn(true);
+        when(platformPackages.existsComponent("chora:Removed")).thenReturn(false);
+        var service = new GovernedProductStorageService(
+                store, new TransactionTemplate(manager), builtins, platformPackages,
+                authorization, policies, apps, audit);
+
+        assertTrue(service.registered(DOMAIN, Kind.COMPONENT, "@ontomato/sdk:AgentChat"));
+        assertTrue(service.registered(DOMAIN, Kind.COMPONENT, "chora:Card"));
+        assertFalse(service.registered(DOMAIN, Kind.COMPONENT, "chora:Removed"));
+        assertFalse(service.registered(DOMAIN, Kind.PANEL, "chora:Card"));
+    }
+
     private static Key key(Kind kind, String id) {
         return new Key(DOMAIN, kind, id);
     }

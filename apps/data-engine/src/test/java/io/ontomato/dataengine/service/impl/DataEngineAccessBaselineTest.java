@@ -96,7 +96,8 @@ class DataEngineAccessBaselineTest {
             "IdentityPluginAdminController");
     private static final Set<String> SERVICE_CONTROLLERS = Set.of(
             "EntryDependencyController",
-            "KnowledgeSubmissionController", "MetricSettlementController", "ProductSourceFunctionController",
+            "KnowledgeSubmissionController", "MetricSettlementController",
+            "PlatformComponentPackageController", "ProductSourceFunctionController",
             "WorkbenchPanelReadsController");
     private static final Map<String, Set<String>> SERVICE_METHODS = Map.of(
             "AgentExecutionController", Set.of("validate", "prepare", "resolve"),

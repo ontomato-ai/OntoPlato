@@ -11,12 +11,16 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.ontomato.dataengine.applications.ApplicationEntryEvents.Roots;
+import io.ontomato.dataengine.productstorage.BuiltinProductCatalog;
 import io.ontomato.dataengine.productstorage.GovernedEntryDependencies;
 import io.ontomato.dataengine.productstorage.GovernedEntryDependencies.Dependency;
 import io.ontomato.dataengine.productstorage.GovernedEntryDependencies.Entry;
+import io.ontomato.dataengine.productstorage.ProductStorageTypes;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectGrant;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectTarget;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes.PolicyKind;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes.PolicyRef;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import java.sql.ResultSet;
 import java.util.ArrayList;
@@ -132,6 +136,71 @@ class BuiltinEntryDependencyReconcileTest {
         // Baseline updated to v2 (5 items, with canonical preset:assistant key):
         assertEquals(5, baselineRows.size());
         assertTrue(baselineRows.stream().anyMatch(r -> "AGENT".equals(r[1]) && "preset:assistant".equals(r[2])));
+    }
+
+    @Test
+    void reconcilesOfficialSdkComponentBaselineIntoDomainMemberDefaultWithoutRestoringManualRevocations() {
+        var baselineRows = new ArrayList<Object[]>();
+        var storedGrants = new LinkedHashSet<ObjectGrant>();
+        var jdbc = mockJdbc(baselineRows, List.of());
+        when(jdbc.queryForList("SELECT id FROM sys_domain ORDER BY id FOR KEY SHARE", String.class))
+                .thenReturn(List.of(DOMAIN));
+
+        var txManager = mock(PlatformTransactionManager.class);
+        when(txManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        var transactions = new TransactionTemplate(txManager);
+
+        var members = mock(DomainMemberPolicy.class);
+        when(members.require(DOMAIN)).thenReturn(new PolicyRef("member-role", "member-policy", PolicyKind.OBJECT));
+
+        var store = mock(JdbcAuthorizationStore.class);
+        when(store.objectGrantsForVerbs(any(), any(), any())).thenAnswer(inv -> {
+            ObjectTarget target = inv.getArgument(0);
+            Set<Verb> verbs = inv.getArgument(1);
+            Set<String> policyIds = inv.getArgument(2);
+            return storedGrants.stream()
+                    .filter(g -> policyIds.contains(g.policyId()) && g.target().equals(target) && verbs.contains(g.verb()))
+                    .toList();
+        });
+        doAnswer(inv -> {
+            storedGrants.add(inv.getArgument(0));
+            return null;
+        }).when(store).grantObject(any());
+
+        var deps = mock(GovernedEntryDependencies.class);
+        when(deps.readBuiltinEntries()).thenReturn(List.of());
+
+        var v1Builtins = new BuiltinProductCatalog(new BuiltinProductCatalog.Catalog(2, List.of(
+                new BuiltinProductCatalog.Item(ProductStorageTypes.Kind.COMPONENT, "@ontomato/sdk:EChart", "EChart", null, List.of(), null),
+                new BuiltinProductCatalog.Item(ProductStorageTypes.Kind.COMPONENT, "@ontomato/sdk:TwoPaneLayout", "TwoPaneLayout", null, List.of(), null))));
+        var v1Policies = new ApplicationEntryPolicies(members, store, null, null, deps, null, jdbc, transactions, v1Builtins, null);
+
+        // 1. First boot backfills both SDK components into domain_member_default and records them in baseline.
+        assertTrue(v1Policies.reconcileBuiltinEntryDependencies().isEmpty());
+        var echartGrant = new ObjectGrant("member-policy", new ObjectTarget(DOMAIN, Kind.COMPONENT, "@ontomato/sdk:EChart"), Verb.USE, null);
+        var layoutGrant = new ObjectGrant("member-policy", new ObjectTarget(DOMAIN, Kind.COMPONENT, "@ontomato/sdk:TwoPaneLayout"), Verb.USE, null);
+        assertTrue(storedGrants.contains(echartGrant));
+        assertTrue(storedGrants.contains(layoutGrant));
+        assertEquals(2, baselineRows.size());
+        assertTrue(baselineRows.stream().allMatch(r -> ApplicationEntryPolicies.PLATFORM_COMPONENT_DEFAULT_BASELINE_KEY.equals(r[0])));
+
+        // 2. Admin manually revokes EChart; same-version restart does NOT restore it.
+        assertTrue(storedGrants.remove(echartGrant));
+        assertTrue(v1Policies.reconcileBuiltinEntryDependencies().isEmpty());
+        assertFalse(storedGrants.contains(echartGrant));
+
+        // 3. Later version introduces FormFields; only FormFields is backfilled and EChart stays revoked.
+        var v2Builtins = new BuiltinProductCatalog(new BuiltinProductCatalog.Catalog(2, List.of(
+                new BuiltinProductCatalog.Item(ProductStorageTypes.Kind.COMPONENT, "@ontomato/sdk:EChart", "EChart", null, List.of(), null),
+                new BuiltinProductCatalog.Item(ProductStorageTypes.Kind.COMPONENT, "@ontomato/sdk:TwoPaneLayout", "TwoPaneLayout", null, List.of(), null),
+                new BuiltinProductCatalog.Item(ProductStorageTypes.Kind.COMPONENT, "@ontomato/sdk:FormFields", "FormFields", null, List.of(), null))));
+        var v2Policies = new ApplicationEntryPolicies(members, store, null, null, deps, null, jdbc, transactions, v2Builtins, null);
+
+        assertTrue(v2Policies.reconcileBuiltinEntryDependencies().isEmpty());
+        assertTrue(storedGrants.contains(new ObjectGrant("member-policy",
+                new ObjectTarget(DOMAIN, Kind.COMPONENT, "@ontomato/sdk:FormFields"), Verb.USE, null)));
+        assertFalse(storedGrants.contains(echartGrant));
+        assertEquals(3, baselineRows.size());
     }
 
     private static JdbcTemplate mockJdbc(List<Object[]> baselineRows, List<String[]> entryGrants) {

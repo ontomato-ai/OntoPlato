@@ -7,9 +7,11 @@ import { expect } from "vitest";
 import { COMPONENT_PACKAGES_PATH, componentPackageResponseSchema } from "@ontomato/contracts/component-packages";
 import { errorHandler } from "../../api/middleware";
 import { createComponentPackagesRouter, mountComponentPackageAssets } from "../../api/routes/component-packages";
+import { config } from "../../config/application";
 import { overrideContentPaths } from "../../content/layout";
 import type { CheckComponentPackageUpgrade } from "../../services/component-packages/store";
 import { writeBundledAppSdkFixture } from "./bundled-app-sdk";
+import { createFakeJavaProductStorage, type FakeJavaProductStorageOptions } from "./java-product-storage";
 
 export const name = "@example/testing";
 export const cataloguePath = COMPONENT_PACKAGES_PATH + "/" + encodeURIComponent(name);
@@ -56,12 +58,20 @@ export interface ComponentPackageIdentity {
 export async function startComponentPackageServer(
   identity: ComponentPackageIdentity,
   checkUpgrade?: CheckComponentPackageUpgrade,
+  storageOptions?: FakeJavaProductStorageOptions,
 ) {
   const root = await mkdtemp(join(tmpdir(), "component-packages-"));
   await writeBundledAppSdkFixture(root);
   overrideContentPaths({ runtimeRoot: root, skillsRoot: root, knowledgeRoot: root });
 
+  const serviceToken = storageOptions?.token ?? "fixture-component-packages-service-token";
+  const storage = createFakeJavaProductStorage({ ...storageOptions, token: serviceToken });
+  const previousBaseUrl = config.dataQuery.baseUrl;
+  const previousToken = process.env.ONTOMATO_QUERY_SERVICE_TOKEN;
+
   const app = express();
+  app.use(express.json());
+  storage.mount(app);
   mountComponentPackageAssets(app);
   app.use(COMPONENT_PACKAGES_PATH, identity.authenticate,
     createComponentPackagesRouter(identity.requireDeploymentMaintenance, checkUpgrade));
@@ -69,12 +79,22 @@ export async function startComponentPackageServer(
   const server = app.listen(0, "127.0.0.1");
   await new Promise<void>(resolve => server.once("listening", resolve));
   const base = "http://127.0.0.1:" + (server.address() as { port: number }).port;
+  config.dataQuery.baseUrl = base;
+  process.env.ONTOMATO_QUERY_SERVICE_TOKEN = serviceToken;
   return {
     base,
+    root,
+    storage,
     post(body: FormData, headers: Record<string, string>) {
       return fetch(base + COMPONENT_PACKAGES_PATH + "/install", { method: "POST", body, headers });
     },
+    remove(packageName: string, headers: Record<string, string>) {
+      return fetch(base + COMPONENT_PACKAGES_PATH + "/" + encodeURIComponent(packageName), { method: "DELETE", headers });
+    },
     async close() {
+      config.dataQuery.baseUrl = previousBaseUrl;
+      if (previousToken === undefined) delete process.env.ONTOMATO_QUERY_SERVICE_TOKEN;
+      else process.env.ONTOMATO_QUERY_SERVICE_TOKEN = previousToken;
       server.closeAllConnections();
       await new Promise<void>(resolve => server.close(() => resolve()));
       overrideContentPaths(null);

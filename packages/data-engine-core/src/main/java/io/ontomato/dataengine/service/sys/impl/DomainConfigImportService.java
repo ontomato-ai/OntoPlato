@@ -48,9 +48,11 @@ import io.ontomato.dataengine.dao.KnowledgeEntity;
 import io.ontomato.dataengine.dao.sys.*;
 import io.ontomato.dataengine.service.ActionService;
 import io.ontomato.dataengine.service.AdminService;
+import io.ontomato.dataengine.service.ComponentReferences;
 import io.ontomato.dataengine.service.KnowledgeService;
 import io.ontomato.dataengine.service.MetricViewService.DomainConfigBinding;
 import io.ontomato.dataengine.service.OwnerFieldRefusal;
+import io.ontomato.dataengine.service.authorization.ApplicationEntryPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectGrant;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectTarget;
@@ -615,6 +617,9 @@ public class DomainConfigImportService {
         if (!dryRun && episteme != null) {
             episteme.acquireReconciliationLock();
         }
+        if (!dryRun) {
+            jdbc.execute("SELECT pg_advisory_xact_lock(" + ApplicationEntryPolicies.PLATFORM_COMPONENT_LOCK_KEY + ")");
+        }
         String lockMode = dryRun ? "ROW EXCLUSIVE" : "SHARE ROW EXCLUSIVE";
         jdbc.execute("LOCK TABLE " + TABLES.stream().map(DomainDataTable::sql).collect(Collectors.joining(", "))
                 + " IN " + lockMode + " MODE");
@@ -625,6 +630,16 @@ public class DomainConfigImportService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "TARGET_CHANGED");
         requireTargetVectors(request.bundle(), domain);
         requireNoScheduleReferences(request.expectedTables());
+        if (!dryRun) {
+            for (var item : prepared.grants()) {
+                var target = item.grant().target();
+                if (target.kind() == Kind.COMPONENT
+                        && ComponentReferences.isPlatformComponent(target.id())
+                        && !products.registered(domain, ProductStorageTypes.Kind.COMPONENT, target.id())) {
+                    throw item.row().invalid("no owner registration for " + target.kind() + ", key " + target.id());
+                }
+            }
+        }
 
         String previousGrants = dryRun ? null : jdbc.queryForObject(OBJECT_ROWS, String.class, domain);
         var ids = mapIds(bundle, domain);

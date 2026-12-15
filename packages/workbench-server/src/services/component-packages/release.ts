@@ -15,6 +15,10 @@ import { readCurrentAppSdkRelease } from "../app-builder/sdk";
 import { validateComponentResultReferences } from "../product-panels/component-catalogue";
 
 export const componentPackageAssetsPath = "/apps-sdk/component-packages";
+
+export function platformPackageArtifactRoot(name: string, digest: string) {
+  return `${environment.publicBasePath()}${componentPackageAssetsPath}/${encodeURIComponent(name)}/${digest}/`;
+}
 const moduleFile = /\.(?:m?js)$/iu;
 type ModuleFacts = Awaited<ReturnType<typeof readModuleFacts>>;
 type Files = Map<string, Uint8Array>;
@@ -190,7 +194,7 @@ export async function inspectComponentPackage(request: ComponentPackageInstallRe
   const components = parse(componentPackageComponentsSchema, jsonFile(files, componentFile), componentFile);
   const manifest = [...files.keys()].sort().map(path => [path, createHash("sha256").update(files.get(path)!).digest("hex")]);
   const digest = createHash("sha256").update(JSON.stringify(manifest)).digest("hex");
-  const artifactRoot = `${environment.publicBasePath()}${componentPackageAssetsPath}/${encodeURIComponent(name)}/${digest}/`;
+  const artifactRoot = platformPackageArtifactRoot(name, digest);
   const release = parse(componentPackageResponseSchema, { name, version, author, digest, artifactRoot, components, entries, styles }, name);
   for (const component of release.components) {
     if (component.data) validateComponentResultReferences(component.componentId, component.data);

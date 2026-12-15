@@ -531,6 +531,14 @@ public class JdbcAuthorizationStore {
                 """, key);
     }
 
+    @Transactional
+    public int retireObjectAllDomains(Kind kind, String objectId) {
+        return jdbc.update("""
+                DELETE FROM object_policy_grant
+                WHERE target_kind = :kind AND target_key = :target
+                """, Map.of("kind", kind.name(), "target", objectId));
+    }
+
     public void grantManagementOperation(String domainId, String policyId, String operationId) {
         requireManagementPolicy(domainId, policyId);
         jdbc.update("""

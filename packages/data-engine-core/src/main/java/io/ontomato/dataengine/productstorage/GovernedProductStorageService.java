@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -36,25 +37,37 @@ public class GovernedProductStorageService {
     private final GovernedProductStore store;
     private final TransactionTemplate transactions;
     private final BuiltinProductCatalog builtins;
+    private final PlatformComponentPackageStore platformPackages;
     private final AuthorizationService authorization;
     private final AuthorizationPolicies policies;
     private final ApplicationCatalog applications;
     private final AuditLogDao audit;
 
+    @Autowired
     GovernedProductStorageService(GovernedProductStore store, TransactionTemplate transactions,
-            @Lazy BuiltinProductCatalog builtins, AuthorizationService authorization, AuthorizationPolicies policies,
+            @Lazy BuiltinProductCatalog builtins, PlatformComponentPackageStore platformPackages,
+            AuthorizationService authorization, AuthorizationPolicies policies,
             ApplicationCatalog applications, AuditLogDao audit) {
         this.store = store;
         this.transactions = transactions;
         this.builtins = builtins;
+        this.platformPackages = platformPackages;
         this.authorization = authorization;
         this.policies = policies;
         this.applications = applications;
         this.audit = audit;
     }
 
+    GovernedProductStorageService(GovernedProductStore store, TransactionTemplate transactions,
+            @Lazy BuiltinProductCatalog builtins, AuthorizationService authorization, AuthorizationPolicies policies,
+            ApplicationCatalog applications, AuditLogDao audit) {
+        this(store, transactions, builtins, null, authorization, policies, applications, audit);
+    }
+
     public boolean registered(String domain, Kind kind, String id) {
-        return builtins.exists(kind, id) || store.exists(new Key(domain, kind, id));
+        return builtins.exists(kind, id)
+                || (kind == Kind.COMPONENT && platformPackages != null && platformPackages.existsComponent(id))
+                || store.exists(new Key(domain, kind, id));
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -235,6 +248,19 @@ public class GovernedProductStorageService {
         if (inbound.isEmpty() && fixed.isEmpty()) return null;
         return usedBy(new UsedByInput(domainId, TargetKind.COMPONENT, componentIds.getFirst(), false),
                 inbound, fixed, subject);
+    }
+
+    /** Returns deployment-wide references to any of the given platform component IDs, or {@code null} when unused. */
+    UsedBy platformComponentReferences(List<String> componentIds) {
+        if (componentIds.isEmpty()) return null;
+        var inbound = store.referringAnyAllDomains(TargetKind.COMPONENT, componentIds);
+        var fixed = componentIds.stream()
+                .flatMap(id -> builtins.findReferencing(TargetKind.COMPONENT, id).stream())
+                .distinct()
+                .toList();
+        if (inbound.isEmpty() && fixed.isEmpty()) return null;
+        return usedBy(new UsedByInput(null, TargetKind.COMPONENT, componentIds.getFirst(), true),
+                inbound, fixed, null);
     }
 
     static ObjectVisibilityRange useRange(AuthorizationService authorization, SubjectContext subject,

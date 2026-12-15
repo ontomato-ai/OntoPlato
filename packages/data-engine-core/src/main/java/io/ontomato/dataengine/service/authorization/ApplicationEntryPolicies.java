@@ -2,8 +2,11 @@ package io.ontomato.dataengine.service.authorization;
 
 import io.ontomato.dataengine.dao.sys.SysPost;
 import io.ontomato.dataengine.bean.workflow.GrantScope;
+import io.ontomato.dataengine.productstorage.BuiltinProductCatalog;
 import io.ontomato.dataengine.productstorage.GovernedEntryDependencies;
+import io.ontomato.dataengine.productstorage.PlatformComponentPackageStore;
 import io.ontomato.dataengine.productstorage.PresetAgentInitializer;
+import io.ontomato.dataengine.productstorage.ProductStorageTypes;
 import io.ontomato.dataengine.dao.sys.SysRolePostRlt;
 import io.ontomato.dataengine.dao.sys.SysRolePostRltDao;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
@@ -13,6 +16,7 @@ import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import io.ontomato.dataengine.service.sys.PostSvc;
 import io.ontomato.dataengine.util.SystemUtils;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -21,6 +25,7 @@ import java.util.Map;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,7 +36,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class ApplicationEntryPolicies {
     static final String BASELINE_TABLE = "builtin_entry_dependency_baseline";
-    private static final long RECONCILE_LOCK_KEY = 0x6275696c74696eL;
+    static final String PLATFORM_COMPONENT_DEFAULT_BASELINE_KEY = "__platform_component_default__";
+    public static final long PLATFORM_COMPONENT_LOCK_KEY = 0x6275696c74696eL;
+    private static final long RECONCILE_LOCK_KEY = PLATFORM_COMPONENT_LOCK_KEY;
 
     public record EntryGrantResult(int addedGrants, List<SavePermissionReconfiguration.MissingTarget> missingTargets) {}
 
@@ -45,11 +52,14 @@ public class ApplicationEntryPolicies {
     private final PresetAgentInitializer presetAgents;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
+    private final BuiltinProductCatalog builtinProducts;
+    private final PlatformComponentPackageStore platformPackages;
 
     @Autowired
     public ApplicationEntryPolicies(DomainMemberPolicy members, JdbcAuthorizationStore store,
             PostSvc policies, SysRolePostRltDao rolePolicies, GovernedEntryDependencies dependencies,
-            PresetAgentInitializer presetAgents, JdbcTemplate jdbc, TransactionTemplate transactions) {
+            PresetAgentInitializer presetAgents, JdbcTemplate jdbc, TransactionTemplate transactions,
+            @Lazy BuiltinProductCatalog builtinProducts, PlatformComponentPackageStore platformPackages) {
         this.members = members;
         this.store = store;
         this.policies = policies;
@@ -58,12 +68,20 @@ public class ApplicationEntryPolicies {
         this.presetAgents = presetAgents;
         this.jdbc = jdbc;
         this.transactions = transactions;
+        this.builtinProducts = builtinProducts;
+        this.platformPackages = platformPackages;
+    }
+
+    public ApplicationEntryPolicies(DomainMemberPolicy members, JdbcAuthorizationStore store,
+            PostSvc policies, SysRolePostRltDao rolePolicies, GovernedEntryDependencies dependencies,
+            PresetAgentInitializer presetAgents, JdbcTemplate jdbc, TransactionTemplate transactions) {
+        this(members, store, policies, rolePolicies, dependencies, presetAgents, jdbc, transactions, null, null);
     }
 
     public ApplicationEntryPolicies(DomainMemberPolicy members, JdbcAuthorizationStore store,
             PostSvc policies, SysRolePostRltDao rolePolicies, GovernedEntryDependencies dependencies,
             PresetAgentInitializer presetAgents) {
-        this(members, store, policies, rolePolicies, dependencies, presetAgents, null, null);
+        this(members, store, policies, rolePolicies, dependencies, presetAgents, null, null, null, null);
     }
 
     public static boolean isBuiltinDependency(GovernedEntryDependencies.Dependency dependency) {
@@ -102,7 +120,71 @@ public class ApplicationEntryPolicies {
     List<SavePermissionReconfiguration.MissingTarget> initializeDomainMemberDefaults(String domainId) {
         String policyId = members.require(domainId).policyId();
         grantMemberManagementDefaults(domainId);
+        grantDefaultPlatformComponents(domainId);
         return grantEntries(domainId, policyId, DomainDefaultObjectGrants.memberEntries()).missingTargets();
+    }
+
+    /**
+     * Single default grant rule for platform components: every official SDK component and every
+     * registered platform shared package member receives {@code COMPONENT/USE} in the domain's
+     * reserved {@code domain_member_default} ("Everyone in the domain") policy.
+     */
+    public int grantDefaultPlatformComponents(String domainId) {
+        if (jdbc != null) {
+            jdbc.execute("SELECT pg_advisory_xact_lock(" + RECONCILE_LOCK_KEY + ")");
+        }
+        return grantDefaultPlatformComponents(domainId, currentPlatformComponentIds());
+    }
+
+    /** Grants the given platform component IDs to one domain's {@code domain_member_default} policy. */
+    public int grantDefaultPlatformComponents(String domainId, Collection<String> componentIds) {
+        if (componentIds == null || componentIds.isEmpty()) return 0;
+        String policyId = members.require(domainId).policyId();
+        var policy = Set.of(policyId);
+        var satisfying = ObjectPermissionVocabulary.satisfyingStoredVerbs(Kind.COMPONENT, Verb.USE);
+        int added = 0;
+        for (String componentId : componentIds) {
+            var target = new ObjectTarget(domainId, Kind.COMPONENT, componentId);
+            if (!store.objectGrantsForVerbs(target, satisfying, policy).isEmpty()) continue;
+            store.grantObject(new ObjectGrant(policyId, target, Verb.USE, null));
+            added++;
+        }
+        return added;
+    }
+
+    /** Locks all existing domain rows in stable order before mutating cross-domain grants. */
+    public List<String> lockAllDomains() {
+        if (jdbc == null) return List.of();
+        return jdbc.queryForList("SELECT id FROM sys_domain ORDER BY id FOR KEY SHARE", String.class);
+    }
+
+    /** Grants newly introduced platform component IDs to every domain's {@code domain_member_default} policy. */
+    public int grantDefaultPlatformComponentsToAllDomains(Collection<String> componentIds) {
+        if (componentIds == null || componentIds.isEmpty() || jdbc == null) return 0;
+        return grantDefaultPlatformComponentsToDomains(lockAllDomains(), componentIds);
+    }
+
+    /** Grants newly introduced platform component IDs to the given locked domains' {@code domain_member_default} policy. */
+    public int grantDefaultPlatformComponentsToDomains(Collection<String> domainIds, Collection<String> componentIds) {
+        if (domainIds == null || domainIds.isEmpty() || componentIds == null || componentIds.isEmpty()) return 0;
+        int added = 0;
+        for (String domainId : domainIds) {
+            added += grantDefaultPlatformComponents(domainId, componentIds);
+        }
+        return added;
+    }
+
+    private List<String> currentPlatformComponentIds() {
+        var ids = new LinkedHashSet<String>();
+        if (builtinProducts != null) {
+            for (var item : builtinProducts.list(ProductStorageTypes.Kind.COMPONENT)) {
+                ids.add(item.id());
+            }
+        }
+        if (platformPackages != null) {
+            ids.addAll(platformPackages.listComponentIds());
+        }
+        return List.copyOf(ids);
     }
 
     void grantMemberManagementOperation(String domainId, String operation) {
@@ -156,6 +238,15 @@ public class ApplicationEntryPolicies {
                     currentByEntry.put(entry.entryKey(), deps);
                 }
             }
+            if (builtinProducts != null) {
+                var sdkDeps = new LinkedHashSet<DependencyKey>();
+                for (var item : builtinProducts.list(ProductStorageTypes.Kind.COMPONENT)) {
+                    sdkDeps.add(new DependencyKey(Kind.COMPONENT.name(), item.id(), Verb.USE.name()));
+                }
+                if (!sdkDeps.isEmpty()) {
+                    currentByEntry.put(PLATFORM_COMPONENT_DEFAULT_BASELINE_KEY, sdkDeps);
+                }
+            }
 
             var previousByEntry = new LinkedHashMap<String, Set<DependencyKey>>();
             jdbc.query(
@@ -179,6 +270,14 @@ public class ApplicationEntryPolicies {
                 if (!added.isEmpty()) {
                     addedByEntry.put(item.getKey(), added);
                 }
+            }
+
+            var addedSdkDeps = addedByEntry.remove(PLATFORM_COMPONENT_DEFAULT_BASELINE_KEY);
+            int addedDefaultSdkComponents = 0;
+            if (addedSdkDeps != null && !addedSdkDeps.isEmpty()) {
+                var addedSdkIds = addedSdkDeps.stream().map(DependencyKey::objectKey).toList();
+                grantDefaultPlatformComponentsToAllDomains(addedSdkIds);
+                addedDefaultSdkComponents = addedSdkIds.size();
             }
 
             var missing = new ArrayList<SavePermissionReconfiguration.MissingTarget>();
@@ -242,8 +341,8 @@ public class ApplicationEntryPolicies {
                             "INSERT INTO " + BASELINE_TABLE + " (entry_key, object_type, object_key, verb) VALUES (?, ?, ?, ?)",
                             rows);
                 }
-                log.info("Reconciled built-in entry dependency baseline: {} entries updated, {} entries with new dependencies, {} missing targets",
-                        currentByEntry.size(), addedByEntry.size(), missing.size());
+                log.info("Reconciled built-in entry dependency baseline: {} entries updated, {} entries with new dependencies, {} new default SDK components, {} missing targets",
+                        currentByEntry.size(), addedByEntry.size(), addedDefaultSdkComponents, missing.size());
                 if (!missing.isEmpty()) {
                     log.warn("Missing targets while backfilling built-in entry dependencies: {}", missing);
                 }

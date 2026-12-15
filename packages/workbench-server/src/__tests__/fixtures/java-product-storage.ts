@@ -1,4 +1,11 @@
 import type { Express, Request, RequestHandler } from "express";
+import type { DomainPackageRelease } from "@ontomato/contracts/component-packages";
+import {
+  JAVA_PLATFORM_COMPONENT_PACKAGE_PATHS,
+  javaPlatformPackageDeleteRequestSchema,
+  javaPlatformPackageGetRequestSchema,
+  javaPlatformPackageSaveRequestSchema,
+} from "@ontomato/contracts/java-component-packages";
 import {
   JAVA_PRODUCT_STORAGE_PATHS,
   productStorageBatchUpsertRequestSchema,
@@ -55,6 +62,8 @@ export interface FakeJavaProductStorageOptions {
     },
   ) => void;
   onDelete?: (req: Request, deleted: ProductStorageDeletedItem[], domainId: string) => void;
+  onPlatformPackageSave?: (req: Request, event: { added: string[]; removed: string[]; release: DomainPackageRelease }) => void;
+  onPlatformPackageDelete?: (req: Request, event: { name: string; memberIds: string[] }) => void;
   canEdit?: (req: Request, record: StoredProductRecord) => boolean;
   canUse?: (req: Request, record: StoredProductRecord) => boolean;
   getApplicationUses?: (
@@ -133,6 +142,7 @@ function hasAnyUse(usedBy: ProductStorageUsedBy): boolean {
  */
 export function createFakeJavaProductStorage(initialOptions: FakeJavaProductStorageOptions = {}) {
   const records = new Map<string, StoredProductRecord>();
+  const platformPackages = new Map<string, DomainPackageRelease>();
   let versionSeq = 0;
   let timestampSeq = 0;
 
@@ -314,7 +324,25 @@ export function createFakeJavaProductStorage(initialOptions: FakeJavaProductStor
 
   function clear(): void {
     records.clear();
+    platformPackages.clear();
     clearProductStorageCache();
+  }
+
+  function listPlatformPackages(): DomainPackageRelease[] {
+    return [...platformPackages.values()]
+      .sort((left, right) => left.name.localeCompare(right.name))
+      .map(release => structuredClone(release));
+  }
+
+  function getPlatformPackage(name: string): DomainPackageRelease | undefined {
+    const release = platformPackages.get(name);
+    return release ? structuredClone(release) : undefined;
+  }
+
+  function seedPlatformPackage(release: DomainPackageRelease): DomainPackageRelease {
+    const copy = structuredClone(release);
+    platformPackages.set(copy.name, copy);
+    return structuredClone(copy);
   }
 
   function mount(app: Express, mountOptions: FakeJavaProductStorageOptions & { prefix?: string } = {}): void {
@@ -527,7 +555,84 @@ export function createFakeJavaProductStorage(initialOptions: FakeJavaProductStor
         canUse: opts.canUse,
       }));
     });
+
+    const platformComponentInUse = (componentIds: readonly string[]): ProductStorageUsedBy | undefined => {
+      for (const componentId of componentIds) {
+        const usedBy = computeUsedBy(null, "COMPONENT", componentId, true, {
+          getApplicationUses: opts.getApplicationUses,
+        });
+        if (hasAnyUse(usedBy)) return usedBy;
+      }
+      return undefined;
+    };
+
+    app.post(prefix + JAVA_PLATFORM_COMPONENT_PACKAGE_PATHS.list, checkToken, (_req, res) => {
+      res.json({ releases: listPlatformPackages() });
+    });
+
+    app.post(prefix + JAVA_PLATFORM_COMPONENT_PACKAGE_PATHS.get, checkToken, (req, res) => {
+      const parsed = javaPlatformPackageGetRequestSchema.safeParse(req.body);
+      if (!parsed.success) { res.status(400).json({ code: "INVALID_REQUEST", message: parsed.error.message }); return; }
+      res.json({ release: getPlatformPackage(parsed.data.name) ?? null });
+    });
+
+    app.post(prefix + JAVA_PLATFORM_COMPONENT_PACKAGE_PATHS.save, checkToken, (req, res) => {
+      const parsed = javaPlatformPackageSaveRequestSchema.safeParse(req.body);
+      if (!parsed.success) { res.status(400).json({ code: "INVALID_REQUEST", message: parsed.error.message }); return; }
+      const { expectedDigest, release } = parsed.data;
+      const existing = platformPackages.get(release.name);
+      if (!existing && expectedDigest !== null) {
+        res.status(409).json({ code: "REVISION_CONFLICT", message: `Platform component package does not exist: ${release.name}` });
+        return;
+      }
+      if (existing && expectedDigest !== existing.digest) {
+        res.status(409).json({ code: "REVISION_CONFLICT", message: `Platform component package digest has changed: ${release.name}` });
+        return;
+      }
+      const existingMembers = new Set(existing?.components.map(c => c.componentId) ?? []);
+      const nextMembers = new Set(release.components.map(c => c.componentId));
+      const added = [...nextMembers].filter(id => !existingMembers.has(id));
+      const removed = [...existingMembers].filter(id => !nextMembers.has(id));
+      if (removed.length) {
+        const usedBy = platformComponentInUse(removed);
+        if (usedBy) {
+          res.status(409).json({ code: "OBJECT_IN_USE", message: `Removed platform package component is still in use: ${removed.join(", ")}`, usedBy });
+          return;
+        }
+      }
+      const copy = structuredClone(release);
+      platformPackages.set(copy.name, copy);
+      opts.onPlatformPackageSave?.(req, { added, removed, release: structuredClone(copy) });
+      res.json({ release: structuredClone(copy) });
+    });
+
+    app.post(prefix + JAVA_PLATFORM_COMPONENT_PACKAGE_PATHS.delete, checkToken, (req, res) => {
+      const parsed = javaPlatformPackageDeleteRequestSchema.safeParse(req.body);
+      if (!parsed.success) { res.status(400).json({ code: "INVALID_REQUEST", message: parsed.error.message }); return; }
+      const { name, expectedDigest } = parsed.data;
+      const existing = platformPackages.get(name);
+      if (!existing) {
+        res.status(404).json({ code: "COMPONENT_PACKAGE_NOT_FOUND", message: `Component package '${name}' is not installed.` });
+        return;
+      }
+      if (existing.digest !== expectedDigest) {
+        res.status(409).json({ code: "REVISION_CONFLICT", message: `Platform component package digest has changed: ${name}` });
+        return;
+      }
+      const memberIds = existing.components.map(c => c.componentId);
+      const usedBy = platformComponentInUse(memberIds);
+      if (usedBy) {
+        res.status(409).json({ code: "OBJECT_IN_USE", message: `Platform component package is still in use: ${name}`, usedBy });
+        return;
+      }
+      platformPackages.delete(name);
+      opts.onPlatformPackageDelete?.(req, { name, memberIds });
+      res.sendStatus(204);
+    });
   }
 
-  return { seed, get, list, updateRaw, deleteRaw, clear, mount };
+  return {
+    seed, get, list, updateRaw, deleteRaw, clear, mount,
+    listPlatformPackages, getPlatformPackage, seedPlatformPackage,
+  };
 }

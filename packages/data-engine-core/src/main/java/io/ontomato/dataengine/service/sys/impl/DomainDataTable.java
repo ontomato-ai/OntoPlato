@@ -204,6 +204,8 @@ public enum DomainDataTable {
             "platform_deployment_identity",
             "data_engine_migration",
             "builtin_entry_dependency_baseline",
+            "platform_component_package",
+            "platform_component_package_member",
             "session_registry",
             "check_v2",
             "executed_query_lineage",

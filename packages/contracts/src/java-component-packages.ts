@@ -46,3 +46,29 @@ export const javaPackageDeleteRequestSchema = z.object({
 }).strict();
 export const javaPackageResolveRequestSchema = domainPackageResolveRequestSchema.extend({ domainId });
 export const javaPackageAssetRequestSchema = domainPackageAssetRequestSchema.extend({ domainId });
+
+const platformRoot = JAVA_PRODUCT_STORAGE_BASE_PATH + "/platform-component-packages";
+export const JAVA_PLATFORM_COMPONENT_PACKAGE_PATHS = {
+  list: platformRoot + "/list",
+  get: platformRoot + "/get",
+  save: platformRoot + "/save",
+  delete: platformRoot + "/delete",
+} as const;
+
+export const javaPlatformPackageGetRequestSchema = z.object({
+  name: componentPackageNameSchema,
+}).strict();
+export const javaPlatformPackageGetResponseSchema = z.object({
+  release: domainPackageReleaseSchema.nullable(),
+}).strict();
+export const javaPlatformPackageListResponseSchema = z.object({
+  releases: z.array(domainPackageReleaseSchema),
+}).strict();
+export const javaPlatformPackageSaveRequestSchema = z.object({
+  expectedDigest: digest.nullable(),
+  release: domainPackageReleaseSchema,
+}).strict();
+export const javaPlatformPackageDeleteRequestSchema = z.object({
+  name: componentPackageNameSchema,
+  expectedDigest: digest,
+}).strict();

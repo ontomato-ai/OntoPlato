@@ -241,6 +241,14 @@ async function transport(input: Parameters<typeof fetch>[0], init?: globalThis.R
       expect(body).toMatchObject({ domainId: owner.domainId, kind: "COMPONENT", allDomains: false });
       return Response.json({ items: [], total: 0 });
     }
+    if (path === "/internal/product-storage/platform-component-packages/list") {
+      expect(headers.get("x-ontomato-query-service-token")).toBe("query-fixture");
+      return Response.json({ releases: [] });
+    }
+    if (path === "/internal/product-storage/platform-component-packages/get") {
+      expect(headers.get("x-ontomato-query-service-token")).toBe("query-fixture");
+      return Response.json({ release: null });
+    }
     if (path === "/internal/product-storage/get") {
       expect(headers.get("x-ontomato-query-service-token")).toBe("query-fixture");
       const { domainId, kind, ids } = body as { domainId: string; kind: "PANEL" | "PROJECTION" | "AGENT"; ids: string[] };

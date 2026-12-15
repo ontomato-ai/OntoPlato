@@ -461,6 +461,12 @@ beforeEach(() => {
       });
       return answer({ records });
     }
+    if (url.pathname.endsWith("/internal/product-storage/platform-component-packages/list")) {
+      return answer({ releases: [] });
+    }
+    if (url.pathname.endsWith("/internal/product-storage/platform-component-packages/get")) {
+      return answer({ release: null });
+    }
     if (url.pathname.endsWith("/authorization/objects/read-ranges")) {
       const { verbs } = values as { verbs: string[] };
       return answer({
