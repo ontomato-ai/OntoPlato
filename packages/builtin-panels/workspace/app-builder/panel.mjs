@@ -103,6 +103,12 @@ await mountPanel({
       projectsRef.value?.refresh?.();
       if (outcome.message) notify({ kind: "success", text: outcome.message });
     }
+    function onAssetUploaded(response) {
+      const uploadedPath = response.outcome.data.path;
+      instance.state.set("file", uploadedPath);
+      refreshWorkspaceViews();
+      previewReloadKey.value += 1;
+    }
     const createDialogOpen = computed({
       get: () => values.value.createDialogOpen === true,
       set: (value) => {
@@ -555,7 +561,7 @@ await mountPanel({
 
     return {
       t,
-      importPackageOpen, exportPackage, onPackageImported,
+      importPackageOpen, exportPackage, onPackageImported, onAssetUploaded,
       projectsRef,
       projectRef,
       sourceFilesRef,

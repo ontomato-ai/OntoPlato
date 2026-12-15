@@ -1363,6 +1363,8 @@ it("validates skill ZIP handles before staging is resolved and gives the declare
 
   await expect(stagePanelUpload(owner, credentials, operation, { name: "skill.txt", bytes }))
     .rejects.toMatchObject({ code: "UPLOAD_TYPE_UNSUPPORTED" });
+  await expect(stagePanelUpload(owner, credentials, operation, { name: "empty.zip", bytes: Buffer.alloc(0) }))
+    .rejects.toMatchObject({ code: "UPLOAD_FILE_EMPTY" });
   await expect(stagePanelUpload(owner, credentials, operation, { name: "large.zip", bytes: Buffer.alloc(20 * 1024 * 1024 + 1) }))
     .rejects.toMatchObject({ code: "UPLOAD_TOO_LARGE" });
   await expect(stagePanelUpload(owner, credentials, operation, { name: "skill.zip", bytes }, { input: "/other" }))

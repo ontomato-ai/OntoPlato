@@ -6,14 +6,18 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.ontomato.dataengine.applications.ApplicationCatalog;
+import io.ontomato.dataengine.applications.ApplicationEntryEvents;
 import io.ontomato.dataengine.dao.sys.CSysPost;
 import io.ontomato.dataengine.dao.sys.SysPost;
 import io.ontomato.dataengine.dao.sys.SysPostDao;
 import io.ontomato.dataengine.dao.sys.SysRolePostRlt;
 import io.ontomato.dataengine.dao.sys.SysRolePostRltDao;
+import io.ontomato.dataengine.episteme.EpistemeGovernance;
 import io.ontomato.dataengine.productstorage.BuiltinProductCatalog;
 import io.ontomato.dataengine.productstorage.PlatformComponentPackageStore;
 import io.ontomato.dataengine.productstorage.ProductStorageTypes;
+import io.ontomato.dataengine.service.sys.ApplicationRegistry;
 import io.ontomato.dataengine.service.sys.PostSvc;
 import io.ontomato.dataengine.service.sys.impl.PostSvcImpl;
 import java.nio.file.Path;
@@ -28,6 +32,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -56,6 +61,34 @@ class DomainDefaultObjectGrantsTest {
         var union = new LinkedHashSet<>(DomainDefaultObjectGrants.memberEntries());
         union.addAll(DomainDefaultObjectGrants.administratorRoleEntries());
         assertEquals(DomainDefaultObjectGrants.allBuiltinEntries(), union);
+    }
+
+    @Test
+    void everyNonEpistemeShippedBuiltinEntryHasDefaultGrantRuleIncludingRailDefaultsAndSandboxEgress() throws Exception {
+        var mapper = new ObjectMapper();
+        var registry = new ApplicationRegistry();
+        var declared = new TreeSet<String>();
+        for (var resource : new PathMatchingResourcePatternResolver().getResources("classpath*:applications/*.json")) {
+            var root = mapper.readTree(resource.getInputStream());
+            String appId = root.required("id").asText();
+            var rawDeclaration = mapper.treeToValue(root.required("declaration"), ApplicationCatalog.Declaration.class);
+            var extended = registry.extendBuiltinDeclaration(appId, rawDeclaration);
+            if (!extended.panelUses().isEmpty()) {
+                for (var use : extended.panelUses()) {
+                    declared.add(ApplicationEntryEvents.entryId(appId, use.id()));
+                }
+            } else {
+                String entryKey = root.path("entry").path("entryKey").asText("main");
+                declared.add(ApplicationEntryEvents.entryId(appId, entryKey));
+            }
+        }
+        declared.remove(EpistemeGovernance.OPERATOR_ENTRY_ID);
+
+        assertEquals(declared, new TreeSet<>(DomainDefaultObjectGrants.allBuiltinEntries()));
+        assertTrue(DomainDefaultObjectGrants.administratorRoleEntries().contains("settings/rail-defaults"));
+        assertTrue(DomainDefaultObjectGrants.administratorRoleEntries().contains("settings/sandbox-egress"));
+        assertFalse(DomainDefaultObjectGrants.memberEntries().contains("settings/rail-defaults"));
+        assertFalse(DomainDefaultObjectGrants.memberEntries().contains("settings/sandbox-egress"));
     }
 
     @Test

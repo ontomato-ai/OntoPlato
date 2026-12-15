@@ -2,11 +2,8 @@ package io.ontomato.dataengine.service.authorization;
 
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
 
-import io.ontomato.dataengine.dao.sys.SysPost;
-import io.ontomato.dataengine.dao.sys.SysRolePostRlt;
 import io.ontomato.dataengine.dao.sys.SysRolePostRltDao;
 import io.ontomato.dataengine.service.sys.PostSvc;
-import io.ontomato.dataengine.util.SystemUtils;
 import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -26,47 +23,13 @@ public class PresetAgentRolePolicies {
         this.rolePolicies = rolePolicies;
     }
 
-    private record Role(String id, String name, String policyId) {}
-
     public void initialize(String domainId, List<String> ids) {
-        var administrators = jdbc.query("""
-                SELECT r.id, r.role_name, existing.policy_id
-                FROM sys_role r
-                LEFT JOIN LATERAL (
-                    SELECT p.id AS policy_id FROM sys_post p
-                    JOIN sys_role_post_rlt link ON link.post_id=p.id AND link.post_type=?
-                    WHERE p.domain_id=r.domain_id AND p.post_type=? AND link.role_id=r.id
-                      AND NOT EXISTS (
-                          SELECT 1 FROM sys_role_post_rlt shared
-                          WHERE shared.post_id=p.id AND shared.role_id IS DISTINCT FROM r.id
-                      )
-                    ORDER BY p.id LIMIT 1
-                ) existing ON true
-                WHERE r.domain_id=? AND r.role_type=1
-                """, (row, index) -> new Role(row.getString("id"), row.getString("role_name"),
-                        row.getString("policy_id")), PolicyTypes.OBJECT, PolicyTypes.OBJECT, domainId);
-        for (var administrator : administrators) {
-            grantRole(domainId, administrator, ids);
+        for (String policyId : DomainDefaultPolicies.findOrCreateAdministratorObjectPolicies(
+                jdbc, policies, rolePolicies, domainId)) {
+            for (String id : ids) {
+                var target = new ObjectTarget(domainId, Kind.AGENT, id);
+                store.grantObject(new ObjectGrant(policyId, target, Verb.EDIT, null));
+            }
         }
-    }
-
-    private void grantRole(String domainId, Role role, List<String> ids) {
-        String policyId = role.policyId() != null ? role.policyId() : createPolicy(domainId, role);
-        for (String id : ids) {
-            var target = new ObjectTarget(domainId, Kind.AGENT, id);
-            store.grantObject(new ObjectGrant(policyId, target, Verb.EDIT, null));
-        }
-    }
-
-    private String createPolicy(String domainId, Role role) {
-        var policy = new SysPost();
-        policy.setDomainId(domainId);
-        policy.setPostName("Preset agents (" + role.name() + ")");
-        policy.setPostType(PolicyTypes.OBJECT);
-        policy.setFullData(0);
-        policy.setParentId(SystemUtils.ROOT_PARENT_ID);
-        String policyId = policies.createPresetPolicy(policy);
-        rolePolicies.insert(SysRolePostRlt.builder().roleId(role.id()).postId(policyId).postType(PolicyTypes.OBJECT).build());
-        return policyId;
     }
 }

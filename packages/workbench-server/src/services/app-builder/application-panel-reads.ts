@@ -236,6 +236,7 @@ export class ApplicationBuilderReadAdapter {
         content: isText ? file.bytes.toString("utf8") : "",
         language,
         isText,
+        binary: !isText,
         nonTextNotice: isText ? "" : this.text("notText"),
       },
     };

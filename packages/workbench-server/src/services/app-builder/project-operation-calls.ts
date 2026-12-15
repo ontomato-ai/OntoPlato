@@ -24,8 +24,9 @@ import {
   builderRestoreBlock, builderRollbackBlock, createDraftProject, deleteApplicationBuilderDraft, getBuilderProject, getBuilderProjectStatus,
   listApplicationBuilderReleases, listBuilderUncommittedFiles, prepareBuilderProjectFacts, publishApplicationBuilderSource, readBuilderProjectDrift, readBuilderProjectStatus,
   readBuilderSourceReleases, restoreApplicationSourceCommit, rollbackApplicationBuilderRelease, syncApplicationBuilderSource,
-  updateBuilderProjectMeta, type AuthorizedProjectContext,
+  updateBuilderProjectMeta, uploadBuilderAsset, type AuthorizedProjectContext,
 } from "./project-service";
+import type { PanelUploadedFile } from "../product-panels/upload-store";
 
 export const releaseInput = z.object({ releaseId: workspaceIdSchema }).strict();
 const appRef = (primaryKey: string) => ({ objectType: APPLICATION, primaryKey });
@@ -120,6 +121,11 @@ type BuilderStatus = Awaited<ReturnType<typeof readBuilderProjectStatus>>;
 const syncAvailability: PanelOperationAvailability<undefined, boolean> = {
   read: builderProjectRead(projectStatus, ({ busy }) => busy),
   refuse: ({ facts: busy, locale }) => blocked(busy ? "busySync" : undefined, locale),
+};
+
+const uploadAssetAvailability: PanelOperationAvailability<undefined, boolean> = {
+  read: builderProjectRead(projectStatus, ({ busy }) => busy),
+  refuse: ({ facts: busy, locale }) => blocked(busy ? "busyUploadAsset" : undefined, locale),
 };
 
 const restoreAvailability: PanelOperationAvailability<undefined, BuilderStatus> = {
@@ -265,6 +271,10 @@ export function importPackageRefusal(error: HttpError, host: PanelOperationHost)
   return builderOperationRefusal(error, host.locale ?? host.executor.credentials.locale, "APPLICATION_PACKAGE_INVALID");
 }
 
+export function uploadAssetRefusal(error: HttpError, host: PanelOperationHost) {
+  return builderOperationRefusal(error, host.locale ?? host.executor.credentials.locale, "ASSET_UPLOAD_REFUSED");
+}
+
 const builderMetaPatchSchema = builderDraftFieldsSchema.partial({ name: true });
 
 export const builderWrites = {
@@ -298,6 +308,8 @@ export const builderWrites = {
     deleteApplicationBuilderDraft(executor.owner, executor.credentials, target.primaryKey),
   rollback: ({ executor }: PanelOperationHost, target: PanelRecordTarget, input: z.infer<typeof releaseInput>) =>
     rollbackApplicationBuilderRelease(executor.owner, executor.credentials, target.primaryKey, input.releaseId),
+  uploadAsset: ({ executor, locale }: PanelOperationHost, target: PanelRecordTarget, file: PanelUploadedFile) =>
+    uploadBuilderAsset(executor.owner, executor.credentials, target.primaryKey, file, locale),
 };
 
 export async function builderApplicationLabel({ initiator }: PanelOperationHost, target: PanelRecordTarget) {
@@ -310,6 +322,7 @@ export const builderAvailabilities = {
   rollback: rollbackAvailability,
   restore: restoreAvailability,
   sync: syncAvailability,
+  uploadAsset: uploadAssetAvailability,
 };
 
 export const builderImpacts: Record<"restore" | "sync" | "deleteDraft" | "rollback", PanelImpactInspector["inspect"]> = {

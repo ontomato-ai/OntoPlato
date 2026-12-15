@@ -1215,6 +1215,7 @@ export default {
     "personalLayoutReadFailed": "Impossible de lire la disposition personnelle",
     "retry": "Réessayer",
     "customHomeUnavailable": "Votre panneau d’accueil personnalisé n’est plus disponible ou vous n’y avez plus accès.",
+    "customHomeMountFailed": "Le panneau d’accueil n’a pas pu être chargé. Vous pouvez rétablir l’espace par défaut.",
     "restoreDefaultWorkspace": "Rétablir l’espace par défaut",
     "restoreDefaultWorkspaceFailed": "Impossible de rétablir l’espace par défaut : {reason}",
     "dashboardPicker": {

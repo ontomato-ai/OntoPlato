@@ -12,6 +12,10 @@ import { expandPanelAuthoringMember } from "@ontomato/contracts/panel-authoring-
 import { panelAuthoringManifestSchema } from "@ontomato/contracts/panel-authoring";
 import { AGENT_DEFINITION, AGENT_SESSION } from "@ontomato/contracts/platform-object-identifiers";
 import {
+  APPLICATION_ASSET_MAX_FILE_BYTES,
+  APPLICATION_ASSET_UPLOAD_ACCEPT,
+} from "@ontomato/contracts/application-assets";
+import {
   APPLICATION,
   APPLICATION_CREATE_DRAFT,
   APPLICATION_DELETE_DRAFT,
@@ -22,6 +26,7 @@ import {
   APPLICATION_ROLLBACK_BUILDER_RELEASE,
   APPLICATION_SYNC_BUILDER_SOURCE,
   APPLICATION_UPDATE_BUILDER_META,
+  APPLICATION_UPLOAD_BUILDER_ASSET,
   platformObjectTypes,
 } from "@ontomato/contracts/platform-object-types";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
@@ -71,6 +76,7 @@ const applicationTypeEntry = platformTypeTableEntrySchema.parse({
     { id: APPLICATION_UPDATE_BUILDER_META, kind: "action", effect: "write", batch: false, inputSchema: { type: "object" }, target: { source: "input", input: "target" } },
     { id: APPLICATION_PUBLISH_BUILDER_SOURCE, kind: "form.save", effect: "write", batch: false, inputSchema: { type: "object" }, target: { source: "draft" } },
     { id: APPLICATION_ROLLBACK_BUILDER_RELEASE, kind: "action", effect: "write", batch: false, inputSchema: { type: "object", properties: { releaseId: { type: "string" } } }, target: { source: "input", input: "target" } },
+    { id: APPLICATION_UPLOAD_BUILDER_ASSET, kind: "action", effect: "write", batch: false, inputSchema: { type: "object", properties: { file: { type: "object" } }, required: ["file"] }, target: { source: "input", input: "app" }, uploads: [{ input: "/file", accept: [...APPLICATION_ASSET_UPLOAD_ACCEPT], maxBytes: APPLICATION_ASSET_MAX_FILE_BYTES }] },
   ],
 });
 

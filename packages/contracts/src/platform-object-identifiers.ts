@@ -68,6 +68,7 @@ export const APPLICATION_RESTORE_SOURCE_COMMIT = "applications.restoreSourceComm
 export const APPLICATION_SYNC_BUILDER_SOURCE = "applications.syncBuilderSource";
 export const APPLICATION_PUBLISH_BUILDER_SOURCE = "applications.publishBuilderSource";
 export const APPLICATION_ROLLBACK_BUILDER_RELEASE = "applications.rollbackBuilderRelease";
+export const APPLICATION_UPLOAD_BUILDER_ASSET = "applications.uploadBuilderAsset";
 export const APPLICATION_PANEL_USE = "platform:ApplicationPanelUse";
 export const ONTOLOGY_TYPE = "platform:OntologyType";
 export const ONTOLOGY_RELATION_KIND = "platform:OntologyRelationKind";

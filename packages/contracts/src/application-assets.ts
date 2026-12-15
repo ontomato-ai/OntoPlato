@@ -28,6 +28,19 @@ export const APPLICATION_ASSET_TYPES = {
 export type ApplicationAssetExtension = keyof typeof APPLICATION_ASSET_TYPES;
 export type ApplicationAssetMime = (typeof APPLICATION_ASSET_TYPES)[ApplicationAssetExtension];
 
+export type ApplicationAssetUploadAcceptEntry = {
+  readonly extension: ApplicationAssetExtension;
+  readonly mime: ApplicationAssetMime;
+};
+
+/** Panel upload accept list derived directly from `APPLICATION_ASSET_TYPES` so there is one whitelist authority. */
+export const APPLICATION_ASSET_UPLOAD_ACCEPT = (
+  Object.entries(APPLICATION_ASSET_TYPES) as Array<[ApplicationAssetExtension, ApplicationAssetMime]>
+).map(([extension, mime]) => ({ extension, mime })) as unknown as readonly [
+  ApplicationAssetUploadAcceptEntry,
+  ...ApplicationAssetUploadAcceptEntry[],
+];
+
 /** Recognized static HTML URL attribute names (plus inline `style` and `<style>`/`panel.css` `url(...)`). */
 export const APPLICATION_ASSET_HTML_ATTRIBUTES = ["src", "poster", "srcset"] as const;
 

@@ -9,6 +9,10 @@ import { panelAuthoringManifestSchema } from "@ontomato/contracts/panel-authorin
 import { panelAddress, type ProductPanelReadRequest } from "@ontomato/contracts/panel-host";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import {
+  APPLICATION_ASSET_MAX_FILE_BYTES,
+  APPLICATION_ASSET_UPLOAD_ACCEPT,
+} from "@ontomato/contracts/application-assets";
+import {
   AGENT_DEFINITION,
   AGENT_SESSION,
   APPLICATION,
@@ -21,6 +25,7 @@ import {
   APPLICATION_ROLLBACK_BUILDER_RELEASE,
   APPLICATION_SYNC_BUILDER_SOURCE,
   APPLICATION_UPDATE_BUILDER_META,
+  APPLICATION_UPLOAD_BUILDER_ASSET,
   ANSWER_AGENT_SESSION,
   CANCEL_AGENT_SESSION,
   CREATE_AGENT_SESSION,
@@ -79,6 +84,7 @@ const applicationTypeEntry = platformTypeTableEntrySchema.parse({
     { id: APPLICATION_UPDATE_BUILDER_META, kind: "action", effect: "write", batch: false, inputSchema: { type: "object" }, target: { source: "input", input: "target" } },
     { id: APPLICATION_PUBLISH_BUILDER_SOURCE, kind: "form.save", effect: "write", batch: false, inputSchema: { type: "object" }, target: { source: "draft" } },
     { id: APPLICATION_ROLLBACK_BUILDER_RELEASE, kind: "action", effect: "write", batch: false, inputSchema: { type: "object", properties: { releaseId: { type: "string" } } }, target: { source: "input", input: "target" } },
+    { id: APPLICATION_UPLOAD_BUILDER_ASSET, kind: "action", effect: "write", batch: false, inputSchema: { type: "object", properties: { file: { type: "object" } }, required: ["file"] }, target: { source: "input", input: "app" }, uploads: [{ input: "/file", accept: [...APPLICATION_ASSET_UPLOAD_ACCEPT], maxBytes: APPLICATION_ASSET_MAX_FILE_BYTES }] },
   ],
 });
 
@@ -86,6 +92,9 @@ const { members: authoring, ...manifest } = panelAuthoringManifestSchema.parse(s
 const catalogue = components.map((component) =>
   appsSdkComponentCatalogEntrySchema.parse({
     ...component,
+    ...(component.componentId === "FileUploadControl" || component.componentId === "OperationButton"
+      ? { config: [{ name: "operation", type: "string", required: true, description: "Operation local name" }] }
+      : {}),
     ports: { props: [], events: [], slots: [] },
   }),
 );
@@ -1275,5 +1284,195 @@ describe("builtin-product-app-builder three-column panel", () => {
       const path = router.currentRoute.value.fullPath;
       return path.includes("app-orders") && !path.includes("app-deleted-stale");
     }, "the stale link replaced by the first listed application");
+  });
+
+  it("uploads static assets from the Files tab into assets/, refreshes the file tree, and refuses unsupported or oversized files", async () => {
+    const uploadedId = "9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+    let sourceFiles = [
+      { primaryKey: "application.json", label: "application.json", fields: { path: "application.json", size: 120, isText: true, language: "json" } },
+    ];
+    let uploadStageRequests = 0;
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: use.path, component: { template: "<div />" } }],
+    });
+    const preparations = new Map<string, { operationId: string; call: { target?: unknown; input?: Record<string, unknown> } }>();
+
+    installPlatform((request: Sent) => {
+      const { path } = request;
+      if (path === `/api/data-query/platform/applications/${APP_ID}/panel-uses`) {
+        return Response.json({
+          data: { applicationId: APP_ID, entry: { path: ENTRY_PATH, renderer: "panels" }, panelUses: [use] },
+        });
+      }
+      if (path === `/api/product-panels/${appBuilderPanel.id}`) return panelAnswer(appBuilderPanel, request);
+      if (path === `/api/product-panels/${appBuilderPanel.id}/snapshot`) {
+        return panelSnapshot(appBuilderPanel, Object.fromEntries(projections), request);
+      }
+      if (path.startsWith("/api/product-projections/")) {
+        return Response.json({ projection: projections.get(path.split("/").at(-1)!) });
+      }
+      if (request.method === "POST" && path === "/api/panel-operations/uploads") {
+        uploadStageRequests += 1;
+        return Response.json({ uploadId: uploadedId, name: "hero.png", size: 12, mime: "image/png" });
+      }
+      if (request.method === "POST" && path === "/api/panel-operations/intents") {
+        const body = request.body as { operationId: string; call: { target?: unknown; input?: Record<string, unknown> } };
+        const intentId = randomUUID();
+        preparations.set(intentId, body);
+        return Response.json({ intentId, operationId: body.operationId, label: body.operationId, confirmation: { kind: "none" } });
+      }
+      if (request.method === "GET" && path.startsWith("/api/panel-operation-intents/")) {
+        const intentId = path.split("/").at(-1)!;
+        const preparation = preparations.get(intentId);
+        if (!preparation) return nothingAt(request);
+        return Response.json({
+          intentId,
+          operationId: preparation.operationId,
+          label: preparation.operationId,
+          confirmation: { kind: "none" },
+        });
+      }
+      if (request.method === "POST" && path.startsWith("/api/panel-operations/intents/") && path.endsWith("/dispatch")) {
+        const intentId = path.split("/").at(-2)!;
+        const preparation = preparations.get(intentId);
+        if (!preparation) return nothingAt(request);
+        if (preparation.operationId === "uploadAsset.uploadBuilderAsset") {
+          sourceFiles = [
+            ...sourceFiles,
+            { primaryKey: "assets/hero.png", label: "hero.png", fields: { path: "assets/hero.png", size: 12, isText: false, language: "" } },
+          ];
+          return Response.json({
+            kind: "dispatched",
+            intentId,
+            outcome: {
+              kind: "success",
+              message: "Uploaded “assets/hero.png”.",
+              data: { path: "assets/hero.png", commit: WORKSPACE_COMMIT, size: 12, mime: "image/png" },
+              affected: { objects: [{ objectType: APPLICATION, primaryKey: "app-orders" }], objectTypes: [APPLICATION] },
+            },
+          });
+        }
+        return Response.json({ kind: "dispatched", intentId, outcome: { kind: "success", data: {}, affected: { objects: [], objectTypes: [] } } });
+      }
+      if (path === "/api/product-panels/read") {
+        const body = request.body as ProductPanelReadRequest;
+        const member = body.memberPath[0]?.member;
+        if ("operations" in body) {
+          if (member === "uploadAsset") {
+            return Response.json({
+              status: "ready",
+              value: {
+                uploadBuilderAsset: {
+                  handlerRef: APPLICATION_UPLOAD_BUILDER_ASSET,
+                  kind: "action",
+                  effect: "write",
+                  batch: false,
+                  label: "Upload static asset",
+                  target: { source: "input", input: "app" },
+                  inputSchema: { type: "object", properties: { file: { type: "object" } }, required: ["file"] },
+                  resultSchema: { type: "object" },
+                  uploads: [{ input: "/file", accept: [...APPLICATION_ASSET_UPLOAD_ACCEPT], maxBytes: APPLICATION_ASSET_MAX_FILE_BYTES }],
+                },
+              },
+            });
+          }
+          return Response.json({ status: "ready", value: {} });
+        }
+        if (member === "chat") return readBuilderChat(request) ?? nothingAt(request);
+        if (member === "projects") {
+          return Response.json({
+            status: "ready",
+            value: [{ className: APPLICATION, primaryKey: "app-orders", label: "Orders Portal", fields: { icon: "package", statusTag: "Draft", published: false } }],
+          });
+        }
+        if (member === "project") {
+          return Response.json({
+            status: "ready",
+            value: {
+              className: APPLICATION,
+              primaryKey: "app-orders",
+              label: "Orders Portal",
+              fields: { shortHeadCommit: "abc1234", busyLabel: "Idle" },
+              outputs: { name: "Orders Portal", icon: "package", published: false, headCommit: WORKSPACE_COMMIT, busy: false, activeRunCount: 0, otherActiveRunCount: 0, previewEntriesJson: "[]" },
+            },
+          });
+        }
+        if (member === "sessions") return Response.json({ status: "ready", value: { rows: [], hasMore: false } });
+        if (member === "sourceFiles") return Response.json({ status: "ready", value: sourceFiles });
+        if (member === "sourceFile") {
+          const requestedPath = String(body.inputs?.path ?? "application.json");
+          const isPng = requestedPath.endsWith(".png");
+          return Response.json({
+            status: "ready",
+            value: {
+              primaryKey: requestedPath,
+              label: requestedPath,
+              fields: { path: requestedPath, content: isPng ? "" : "{}", binary: isPng, isText: !isPng },
+            },
+          });
+        }
+        return Response.json({ status: "ready", value: [] });
+      }
+      return nothingAt(request);
+    }, router);
+
+    useApplicationCatalog().applications.value = [{
+      id: APP_ID, kind: "product", names: { en: "App builder" }, descriptions: {}, icon: "builder",
+      rail: "apps", category: "build", sort: 0, entry: { path: ENTRY_PATH, renderer: "panels" },
+      scheduleAdapter: null, releaseId: null, panelUses: [use],
+    }];
+
+    await router.push(panelAddress(
+      use.path,
+      { app: { className: APPLICATION, primaryKey: "app-orders" }, tab: "files", pane: "side" },
+      appBuilderPanel.manifest,
+    ));
+    const mounted = mountPlatformPage(() => h(PanelApplicationRoute, { applicationId: APP_ID }), router);
+
+    const uploadBar = () => mounted.element.querySelector(".ab-files-bar");
+    await waitFor(
+      () => uploadBar()?.querySelector<HTMLButtonElement>(".sdk-file-upload-trigger")?.disabled === false,
+      "Files tab static asset upload control ready",
+    );
+
+    const fileInput = uploadBar()!.querySelector<HTMLInputElement>('input[type="file"]')!;
+    expect(fileInput.getAttribute("accept")).toBe(".png,.jpg,.jpeg,.webp,.gif,.webm");
+
+    // Unsupported type (.svg) is refused locally without staging.
+    const svg = new File(["<svg/>"], "vector.svg", { type: "image/svg+xml" });
+    Object.defineProperty(fileInput, "files", { value: [svg], configurable: true });
+    fileInput.dispatchEvent(new Event("change"));
+    await waitFor(
+      () => (uploadBar()!.querySelector(".sdk-file-upload-error")?.textContent ?? "").includes(".png,.jpg,.jpeg,.webp,.gif,.webm"),
+      "unsupported extension refused locally",
+    );
+    expect(uploadStageRequests).toBe(0);
+
+    // Oversized file (> 8 MiB) is refused locally without staging.
+    const huge = new File(["x"], "huge.png", { type: "image/png" });
+    Object.defineProperty(huge, "size", { value: APPLICATION_ASSET_MAX_FILE_BYTES + 1 });
+    Object.defineProperty(fileInput, "files", { value: [huge], configurable: true });
+    fileInput.dispatchEvent(new Event("change"));
+    await waitFor(
+      () => (uploadBar()!.querySelector(".sdk-file-upload-error")?.textContent ?? "").includes("8 MB"),
+      "oversized file refused locally",
+    );
+    expect(uploadStageRequests).toBe(0);
+
+    // Valid PNG uploads, refreshes sourceFiles tree, and shows assets/hero.png immediately.
+    const png = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01, 0x02, 0x03, 0x04])], "hero.png", { type: "image/png" });
+    Object.defineProperty(fileInput, "files", { value: [png], configurable: true });
+    fileInput.dispatchEvent(new Event("change"));
+    await waitFor(
+      () => (mounted.element.querySelector(".ab-files-tree")?.textContent ?? "").includes("hero.png"),
+      "uploaded assets/hero.png visible in Files tree immediately",
+    );
+    expect(uploadStageRequests).toBe(1);
+    expect(router.currentRoute.value.query.file).toBe("assets/hero.png");
+    await waitFor(
+      () => mounted.element.querySelector(".sdk-object-text-reader-binary") !== null,
+      "binary file reader notice shown for uploaded PNG",
+    );
   });
 });

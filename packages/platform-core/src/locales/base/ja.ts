@@ -1215,6 +1215,7 @@ export default {
     "personalLayoutReadFailed": "個人用レイアウトを読み込めませんでした",
     "retry": "再試行",
     "customHomeUnavailable": "設定されたカスタムホームパネルは利用できないか、アクセス権限がありません。",
+    "customHomeMountFailed": "パーソナルワークスペースのパネルを読み込めませんでした。デフォルトのワークスペースに戻せます。",
     "restoreDefaultWorkspace": "デフォルトのワークスペースに戻す",
     "restoreDefaultWorkspaceFailed": "デフォルトのワークスペースに戻せませんでした：{reason}",
     "dashboardPicker": {

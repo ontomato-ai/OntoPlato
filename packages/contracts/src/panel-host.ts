@@ -36,6 +36,7 @@ export const registeredPanelSourceSchema = z.object({
   use: panelApplicationEntryUseSchema,
   panel: productPanelSchema,
   applicationAssets: applicationAssetManifestSchema.optional(),
+  assetApplicationId: z.string().min(1).optional(),
 }).strict();
 
 /** The author-only source. Only the host installs this workspace's execution context into the request bridge. */
@@ -184,6 +185,10 @@ export const productPanelNestedReadResponseSchema = z.object({
   projections: productPanelResponseSchema.shape.projections,
   /** Author-registered components declared in the nested panel's `manifest.components`. */
   domainComponents: panelTemplateComponentsSchema.optional(),
+  /** Current published asset manifest for the application serving this nested panel's static assets. */
+  applicationAssets: applicationAssetManifestSchema.optional(),
+  /** Application whose published static assets serve this nested panel when different from the hosting entry's application. */
+  assetApplicationId: productCurrentIdParamsSchema.shape.id.optional(),
 }).strict();
 export type ProductPanelNestedReadResponse = z.infer<typeof productPanelNestedReadResponseSchema>;
 

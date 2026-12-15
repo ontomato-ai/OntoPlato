@@ -10,6 +10,9 @@ const mocks = vi.hoisted(() => ({
   admitEntryViaJava: vi.fn(),
   listManifest: vi.fn(),
   findByDigestAndPath: vi.fn(),
+  findResourceOwners: vi.fn(),
+  findCurrentProduct: vi.fn(),
+  homePanelId: vi.fn(),
   readApplicationPreviewAsset: vi.fn(),
   readWorkspaceCandidateAsset: vi.fn(),
   authenticated: true,
@@ -23,6 +26,20 @@ vi.mock("../../../services/application-assets/store", () => ({
     listManifest: mocks.listManifest,
     findByDigestAndPath: mocks.findByDigestAndPath,
   },
+}));
+vi.mock("../../../services/app-builder/project-store", () => ({
+  appBuilderProjectStore: {
+    findResourceOwners: mocks.findResourceOwners,
+  },
+}));
+vi.mock("../../../services/platform-home/store", () => ({
+  platformHomeStore: {
+    homePanelId: mocks.homePanelId,
+  },
+}));
+vi.mock("../../../infrastructure/product-current", async original => ({
+  ...await original<typeof import("../../../infrastructure/product-current")>(),
+  findCurrentProduct: mocks.findCurrentProduct,
 }));
 vi.mock("../../../services/app-builder/preview-service", () => ({
   readApplicationPreviewAsset: mocks.readApplicationPreviewAsset,
@@ -64,6 +81,9 @@ afterAll(async () => {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.authenticated = true;
+  mocks.findResourceOwners.mockResolvedValue(new Map());
+  mocks.findCurrentProduct.mockResolvedValue(undefined);
+  mocks.homePanelId.mockResolvedValue(null);
 });
 
 describe("application-assets routes", () => {
@@ -165,5 +185,102 @@ describe("application-assets routes", () => {
     const wsPreview = await fetch(`${base}${APPLICATION_ASSETS_API_PATH}/preview/workspace/${wsId}/assets/hero.png?ref=working`);
     expect(wsPreview.status).toBe(200);
     expect(Buffer.from(await wsPreview.arrayBuffer()).equals(PNG_BYTES)).toBe(true);
+  });
+
+  it("serves assets for the user's actual personal home panel scoped to referenced paths and rejects spoofing", async () => {
+    const SECRET_DIGEST = "b".repeat(64);
+    mocks.admitEntryViaJava.mockResolvedValue({
+      viewer: { userId: "alice", domainId: "domain-a" },
+      status: "ready",
+    });
+    mocks.homePanelId.mockResolvedValue("panel-media");
+    mocks.findResourceOwners.mockResolvedValue(new Map([["panel-media", "app-owner"]]));
+    mocks.findCurrentProduct.mockResolvedValue({
+      id: "panel-media",
+      domainId: "domain-a",
+      ownerId: "alice",
+      definition: {
+        name: "Media panel",
+        description: "",
+        visibility: "domain",
+        content: { html: `<div id="app"><img src="app-asset:assets/hero.png" /></div>` },
+        manifest: { state: {}, members: {} },
+      },
+      revision: 1,
+      createdAt: new Date("2026-12-15T00:00:00Z"),
+      updatedAt: new Date("2026-12-15T00:00:00Z"),
+    });
+    mocks.listManifest.mockImplementation(async (_domainId: string, appId: string) =>
+      appId === "app-owner"
+        ? {
+            "assets/hero.png": { digest: PNG_DIGEST, mime: "image/png", size: PNG_BYTES.byteLength },
+            "assets/secret.png": { digest: SECRET_DIGEST, mime: "image/png", size: PNG_BYTES.byteLength },
+          }
+        : {});
+    mocks.findByDigestAndPath.mockResolvedValue({
+      path: "assets/hero.png",
+      digest: PNG_DIGEST,
+      mime: "image/png",
+      size: PNG_BYTES.byteLength,
+      bytes: PNG_BYTES,
+    });
+
+    // Manifest lookup on /home resolves the user's saved homePanelId from platformHomeStore and scopes to referenced paths only.
+    const resolvedManifestRes = await fetch(`${base}${APPLICATION_ASSETS_API_PATH}/home?use=home`);
+    expect(resolvedManifestRes.status).toBe(200);
+    expect(await resolvedManifestRes.json()).toEqual({
+      applicationId: "app-owner",
+      assets: {
+        "assets/hero.png": { digest: PNG_DIGEST, mime: "image/png", size: PNG_BYTES.byteLength },
+      },
+    });
+    expect(mocks.admitEntryViaJava).toHaveBeenCalledWith(
+      { applicationId: "home", useId: "home", panelId: "panel-media" },
+      expect.objectContaining({ token: "tok-1" }),
+    );
+
+    // Byte fetch targeting owning appId with entryApp=home succeeds for the referenced asset.
+    const bytesRes = await fetch(
+      `${base}${APPLICATION_ASSETS_API_PATH}/app-owner/${PNG_DIGEST}/assets/hero.png?use=home&entryApp=home`,
+    );
+    expect(bytesRes.status).toBe(200);
+    expect(Buffer.from(await bytesRes.arrayBuffer()).equals(PNG_BYTES)).toBe(true);
+
+    // Rejects unreferenced sibling asset in app-owner via personal home.
+    const unreferencedRes = await fetch(
+      `${base}${APPLICATION_ASSETS_API_PATH}/app-owner/${SECRET_DIGEST}/assets/secret.png?use=home&entryApp=home`,
+    );
+    expect(unreferencedRes.status).toBe(404);
+
+    // Rejects cross-app spoofing when homePanelId is not owned by the requested appId.
+    const wrongOwnerRes = await fetch(
+      `${base}${APPLICATION_ASSETS_API_PATH}/app-other/${PNG_DIGEST}/assets/hero.png?use=home&entryApp=home`,
+    );
+    expect(wrongOwnerRes.status).toBe(404);
+
+    // Rejects cross-app request when entryApp is not home and no memberPath is supplied.
+    const nonHomeEntryAppRes = await fetch(
+      `${base}${APPLICATION_ASSETS_API_PATH}/app-owner/${PNG_DIGEST}/assets/hero.png?use=main&entryApp=app-other`,
+    );
+    expect(nonHomeEntryAppRes.status).toBe(404);
+
+    // Rejects when Java forbids PANEL:USE on the user's saved homePanelId.
+    mocks.admitEntryViaJava.mockResolvedValueOnce({
+      viewer: { userId: "alice", domainId: "domain-a" },
+      status: "forbidden",
+      code: "OBJECT_FORBIDDEN",
+      reason: "The panel cannot be used",
+    });
+    const forbiddenRes = await fetch(
+      `${base}${APPLICATION_ASSETS_API_PATH}/app-owner/${PNG_DIGEST}/assets/hero.png?use=home&entryApp=home`,
+    );
+    expect(forbiddenRes.status).toBe(403);
+
+    // Rejects when the user no longer has a custom home panel saved.
+    mocks.homePanelId.mockResolvedValueOnce(null);
+    const clearedHomeRes = await fetch(
+      `${base}${APPLICATION_ASSETS_API_PATH}/app-owner/${PNG_DIGEST}/assets/hero.png?use=home&entryApp=home`,
+    );
+    expect(clearedHomeRes.status).toBe(404);
   });
 });

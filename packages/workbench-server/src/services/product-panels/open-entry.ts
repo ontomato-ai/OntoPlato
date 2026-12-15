@@ -1,4 +1,3 @@
-import { scanPanelContentAssetReferences } from "@ontomato/contracts/application-assets";
 import {
   isApplicationPanelUse, type ApplicationEntryResolutionQuery, type ApplicationOpenResponse, type ApplicationPanelUse,
 } from "@ontomato/contracts/product-panels";
@@ -6,7 +5,7 @@ import { findCurrentProducts, type CurrentProductRow } from "../../infrastructur
 import type { AssistantCredentials } from "../../utils/assistant-credentials";
 import { HttpError } from "../../utils/errors";
 import { type DefinitionKind, definitionKinds, definitionVisibleInRange } from "./access";
-import { applicationAssetsStore } from "../application-assets/store";
+import { resolvePanelAssetContext } from "../application-assets/panel-assets";
 import { personalEntry } from "./application-use";
 import type { CurrentProjectionBatchItem } from "./current";
 import { openViaJava, type PanelReadRanges, type PanelReadVisibility } from "./java-panel-reads";
@@ -41,15 +40,24 @@ export async function openApplicationDefinitions(query: ApplicationEntryResoluti
   };
   const frame = readAdmittedPanel(framePanelId);
   const content = readAdmittedPanel(use?.panelId, use?.inputs);
-  const needsAssets = [frame?.panel, content?.panel].some(
-    panel => panel !== undefined && scanPanelContentAssetReferences(panel.content).all.length > 0,
-  );
   const projectionIds = [...new Set([...(frame?.projectionIds ?? []), ...(content?.projectionIds ?? [])])];
-  const [rows, rawAssets] = await Promise.all([
+  const isPersonalHome = entry.applicationId === "home" && use?.id === "home";
+  const [rows, frameAssets, contentAssets] = await Promise.all([
     findCurrentProducts(domainId, "projection", projectionIds),
-    needsAssets ? applicationAssetsStore.listManifest(domainId, entry.applicationId) : Promise.resolve(undefined),
+    frame ? resolvePanelAssetContext(domainId, entry.applicationId, frame.panel) : Promise.resolve(null),
+    content ? resolvePanelAssetContext(domainId, entry.applicationId, content.panel, { useOwningApplication: isPersonalHome }) : Promise.resolve(null),
   ]);
-  const applicationAssets = rawAssets && Object.keys(rawAssets).length > 0 ? rawAssets : undefined;
+  const withAssets = <T extends NonNullable<typeof content>>(root: T | null, assets: Awaited<typeof contentAssets>) => {
+    if (!root) return null;
+    const assetApplicationId = assets && assets.assetApplicationId !== entry.applicationId
+      ? assets.assetApplicationId
+      : undefined;
+    return {
+      ...root,
+      ...(assets?.applicationAssets && { applicationAssets: assets.applicationAssets }),
+      ...(assetApplicationId && { assetApplicationId }),
+    };
+  };
   const projections = new Map<string, CurrentProjectionBatchItem>(projectionIds.map(id => {
     const row = rows.get(id);
     if (!row) return [id, { ok: false, error: new HttpError(404, "Current product definition not found", "PRODUCT_UNAVAILABLE") }];
@@ -68,7 +76,8 @@ export async function openApplicationDefinitions(query: ApplicationEntryResoluti
   return {
     owner,
     entry: { ...entry, pageSkillContext },
-    frame, content, projections, componentUsable,
-    ...(applicationAssets && { applicationAssets }),
+    frame: withAssets(frame, frameAssets),
+    content: withAssets(content, contentAssets),
+    projections, componentUsable,
   };
 }

@@ -150,6 +150,10 @@ export class Workspaces {
       return { commit: await git.commit(message) };
     });
   }
+  async writeFile(scope: Scope, owner: string, id: string, file: WorkspaceFile, message: string) {
+    return this.write(scope, owner, id, async (git, uid) =>
+      git.writeFile(file, message, this.policy.development ? undefined : uid));
+  }
   async restore(scope: Scope, owner: string, id: string, commit: string) {
     return this.write(scope, owner, id, async (git, uid) => {
       await git.replace((await git.export(commit)).files, this.policy.development ? undefined : uid);

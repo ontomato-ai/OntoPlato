@@ -1403,6 +1403,7 @@ export default {
     "personalLayoutReadFailed": "Personal layout could not be read",
     "retry": "Retry",
     "customHomeUnavailable": "Your custom home panel is no longer available or you do not have access to it.",
+    "customHomeMountFailed": "The personal home panel could not be loaded. You can restore the default workspace.",
     "restoreDefaultWorkspace": "Restore default workspace",
     "restoreDefaultWorkspaceFailed": "Could not restore default workspace: {reason}",
     "dashboardPicker": {
