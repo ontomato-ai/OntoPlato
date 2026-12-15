@@ -71,7 +71,7 @@ describe("AssignmentWorker", () => {
     );
     await worker.drain();
     expect(provider.stepCredential).toHaveBeenCalledWith("wf-1", 3, 2);
-    expect(provider.stepCandidates).toHaveBeenCalledWith("wf-1", 3, 2, credential);
+    expect(provider.stepCandidates).toHaveBeenCalledWith("wf-1", 3, 2);
     expect(provider.resolveAgentActor).toHaveBeenCalledWith(
       request.policy,
       expect.objectContaining({

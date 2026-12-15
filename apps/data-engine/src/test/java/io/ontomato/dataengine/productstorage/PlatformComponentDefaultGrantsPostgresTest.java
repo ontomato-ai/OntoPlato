@@ -22,7 +22,11 @@ import io.ontomato.dataengine.applications.ApplicationCatalogUpgrade;
 import io.ontomato.dataengine.applications.ApplicationIconCatalog;
 import io.ontomato.dataengine.core.bean.Entity;
 import io.ontomato.dataengine.core.db.jdbc.AbsJdbcBaseDao;
+import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.AuditLogDao;
+import io.ontomato.dataengine.dao.FunctionDao;
+import io.ontomato.dataengine.dao.MetricViewDao;
+import io.ontomato.dataengine.dao.WorkflowDao;
 import io.ontomato.dataengine.dao.sys.SysDomain;
 import io.ontomato.dataengine.dao.sys.SysDomainMembership;
 import io.ontomato.dataengine.dao.sys.SysPost;
@@ -140,7 +144,9 @@ class PlatformComponentDefaultGrantsPostgresTest {
                 productStore, transactions, builtinProducts, platformPackages,
                 authorization, policies, applicationCatalog, auditLogDao);
 
-        var dependencies = new GovernedEntryDependencies(applicationCatalog, productStore, builtinProducts, json);
+        var dependencies = new GovernedEntryDependencies(applicationCatalog, productStore, builtinProducts,
+                platformPackages, mock(ActionDao.class), mock(MetricViewDao.class),
+                mock(FunctionDao.class), mock(WorkflowDao.class), json);
         var presetAgents = mock(PresetAgentInitializer.class);
         entryPolicies = new ApplicationEntryPolicies(
                 domainMemberPolicy, authStore, postSvc, rolePostDao, dependencies,

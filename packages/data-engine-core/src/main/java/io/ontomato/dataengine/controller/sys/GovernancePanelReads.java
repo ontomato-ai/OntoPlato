@@ -6,12 +6,11 @@ import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Management;
 import io.ontomato.dataengine.service.OwnerRefusal;
-import io.ontomato.dataengine.service.authorization.PolicyEntryRoots;
-import io.ontomato.dataengine.service.authorization.PolicyTypes;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import io.ontomato.dataengine.service.sys.panel.OrganizationGovernancePanelSvc;
 import io.ontomato.dataengine.service.sys.panel.PermissionAttributeGovernancePanelSvc;
+import io.ontomato.dataengine.service.sys.panel.PermissionPolicyFormSnapshotSvc;
 import io.ontomato.dataengine.service.sys.panel.PermissionPolicyGovernancePanelSvc;
 import io.ontomato.dataengine.service.sys.panel.RoleGovernancePanelSvc;
 import java.util.ArrayList;
@@ -19,7 +18,6 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Function;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -45,18 +43,18 @@ class GovernancePanelReads {
     private final RoleGovernancePanelSvc roles;
     private final OrganizationGovernancePanelSvc organization;
     private final PermissionPolicyGovernancePanelSvc policies;
-    private final PolicyEntryRoots entryRoots;
+    private final PermissionPolicyFormSnapshotSvc policyForms;
     private final PermissionAttributeGovernancePanelSvc attributes;
 
     GovernancePanelReads(AuthorizationService authorization, RoleGovernancePanelSvc roles,
             OrganizationGovernancePanelSvc organization, PermissionPolicyGovernancePanelSvc policies,
-            PolicyEntryRoots entryRoots, PermissionAttributeGovernancePanelSvc attributes) {
+            PermissionPolicyFormSnapshotSvc policyForms, PermissionAttributeGovernancePanelSvc attributes) {
         this.attributes = attributes;
         this.authorization = authorization;
         this.roles = roles;
         this.organization = organization;
         this.policies = policies;
-        this.entryRoots = entryRoots;
+        this.policyForms = policyForms;
     }
 
     @Bean
@@ -250,18 +248,9 @@ class GovernancePanelReads {
 
     @Bean
     WorkbenchPanelRead policyPanelForm() {
-        return policy("form", (subject, copy, p) -> {
-            var policyId = primaryKey(p);
-            var form = policies.form(subject, policyId, draft(p), jsonObject(p, "workbenchCatalog"), copy);
-            var postType = form.getJSONObject("values").get("postType");
-            var domainId = subject.identity().domainId();
-            if (domainId != null && !domainId.isEmpty()
-                    && postType instanceof Number type && type.doubleValue() == PolicyTypes.OBJECT) {
-                return Map.of("form", form,
-                        "entryRoots", entryRoots.read(subject, policyId, Set.of(), LocaleContextHolder.getLocale()));
-            }
-            return Map.of("form", form);
-        });
+        return policy("form", (subject, copy, p) -> policyForms.readForm(
+                subject, primaryKey(p), draft(p), jsonObject(p, "workbenchCatalog"), copy,
+                LocaleContextHolder.getLocale()));
     }
 
     @Bean

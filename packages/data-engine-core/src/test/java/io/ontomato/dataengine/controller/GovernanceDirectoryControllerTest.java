@@ -47,26 +47,31 @@ class GovernanceDirectoryControllerTest {
         when(organization.countInDomain("domain")).thenReturn(new MemberOrganizationDirectory.Counts(2, 3, 7));
         var policies = mock(MemberPermissionPolicyDirectory.class);
         when(policies.countInDomain("domain")).thenReturn(11L);
-        var mvc = MockMvcBuilders.standaloneSetup(new GovernanceDirectoryController(identity, organization, policies))
+        var subjects = mock(MemberSubjectDirectory.class);
+        when(subjects.countInDomain("domain")).thenReturn(4L);
+        var mvc = MockMvcBuilders.standaloneSetup(new GovernanceDirectoryController(identity, organization, policies, subjects))
             .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
         String request = """
             {"countOnly":true,"domainId":"other"}""";
 
+        mvc.perform(post("/platform/governance/members").contentType(MediaType.APPLICATION_JSON).content(request))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(4)).andExpect(jsonPath("$.members").doesNotExist());
         mvc.perform(post("/platform/governance/organization").contentType(MediaType.APPLICATION_JSON).content(request))
             .andExpect(status().isOk()).andExpect(jsonPath("$.units").value(2)).andExpect(jsonPath("$.positions").value(3))
             .andExpect(jsonPath("$.grants").value(7)).andExpect(jsonPath("$.memberships").doesNotExist());
         mvc.perform(post("/platform/governance/policies").contentType(MediaType.APPLICATION_JSON).content(request))
             .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(11)).andExpect(jsonPath("$.policies").doesNotExist());
+        verify(subjects).countInDomain("domain");
         verify(organization).countInDomain("domain");
         verify(policies).countInDomain("domain");
-        verifyNoMoreInteractions(organization, policies);
+        verifyNoMoreInteractions(subjects, organization, policies);
     }
 
     @Test void policyInstanceDirectoryRequiresPolicyReadAndUsesTheVerifiedDomain() {
         var policyDirectory = mock(MemberPermissionPolicyDirectory.class);
         var management = mock(ManagementRequestAccess.class);
         var controller = new GovernanceDirectoryController(mock(SaTokenIdentityService.class),
-            mock(MemberOrganizationDirectory.class), policyDirectory);
+            mock(MemberOrganizationDirectory.class), policyDirectory, mock(MemberSubjectDirectory.class));
         var subject = new SubjectContext(new VerifiedIdentity("domain", "member", CredentialLimit.UNRESTRICTED),
             null, Map.of(), Set.of(), Set.of());
         var read = controller.policyInstanceDirectory(management);
@@ -163,7 +168,7 @@ class GovernanceDirectoryControllerTest {
         var subject = new SubjectContext(new VerifiedIdentity("domain", "member", CredentialLimit.UNRESTRICTED),
                 null, Map.of(), Set.of(), Set.of());
         var controller = new GovernanceDirectoryController(mock(SaTokenIdentityService.class), organization,
-                mock(MemberPermissionPolicyDirectory.class));
+                mock(MemberPermissionPolicyDirectory.class), mock(MemberSubjectDirectory.class));
         var units = controller.orgUnitInstanceDirectory(management);
         var positions = controller.orgPositionInstanceDirectory(management);
         var grants = controller.orgGrantInstanceDirectory(management);
@@ -318,8 +323,17 @@ class GovernanceDirectoryControllerTest {
         when(policies.listPolicies("domain")).thenReturn(List.of(new MemberPermissionPolicyDirectory.Policy("post", "Post", 2, false, "0")));
         when(policies.listRolePolicies("domain")).thenReturn(List.of(new MemberPermissionPolicyDirectory.RolePolicy("role", "post")));
         when(policies.listPolicyDataPermissions("domain")).thenReturn(List.of(new MemberPermissionPolicyDirectory.PolicyDataPermission("post", "Orders")));
-        var mvc = MockMvcBuilders.standaloneSetup(new GovernanceDirectoryController(identity, organization, policies))
+        var subjects = mock(MemberSubjectDirectory.class);
+        when(subjects.subjectsInDomain("domain")).thenReturn(List.of(
+            new MemberSubjectDirectory.Subject("u1", "alice", "Alice", Set.of("r-member"))));
+        var mvc = MockMvcBuilders.standaloneSetup(new GovernanceDirectoryController(identity, organization, policies, subjects))
             .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
+
+        mvc.perform(post("/platform/governance/members")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.members[0].id").value("u1"))
+            .andExpect(jsonPath("$.members[0].roleIds[0]").value("r-member"));
+        verify(subjects).subjectsInDomain("domain");
+        verifyNoMoreInteractions(subjects);
 
         mvc.perform(post("/platform/governance/organization").contentType(MediaType.APPLICATION_JSON)
             .content("{\"domainId\":\"other\"}")).andExpect(status().isOk()).andExpect(jsonPath("$.units[0].id").value("root"));

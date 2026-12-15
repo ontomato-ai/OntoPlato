@@ -192,76 +192,6 @@ public class WorkflowController {
         return ret;
     }
 
-    /**
-     * Eligible candidates for one step of an active workflow revision visible in the caller's domain.
-     *
-     * <p>Accepts only workflow coordinates ({@code workflowId}, {@code version}, {@code stepNo}) and
-     * never arbitrary role codes, reading the step role from the platform's own frozen active
-     * definition so member-directory permissions cannot be bypassed.</p>
-     */
-    @PostMapping("/workflow/candidates")
-    @ResponseBody
-    public JSONObject candidates(@RequestBody JSONObject param) {
-        JSONObject ret = new JSONObject();
-        try {
-            User user = requireDomainUser();
-            String domainId = user.getDomainId();
-            String workflowId = param == null ? null : param.getString("workflowId");
-            Integer version = param == null ? null : param.getInteger("version");
-            Integer stepNo = param == null ? null : param.getInteger("stepNo");
-            if (workflowId == null || workflowId.isBlank()
-                    || version == null || version < 1
-                    || stepNo == null || stepNo < 1) {
-                throw new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST, "workflowId, version, and stepNo are required");
-            }
-            Workflow active = workflowService.queryActiveById(workflowId.trim(), domainId);
-            if (active == null || !Objects.equals(active.getVersion(), version)) {
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Active workflow revision not found");
-            }
-            WorkflowStep step = workflowSteps(active).stream()
-                    .filter(candidate -> Objects.equals(candidate.getStepNo(), stepNo))
-                    .findFirst()
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workflow step not found"));
-
-            String roleCode = step.getRoleCode();
-            List<MemberSubjectDirectory.Subject> domainSubjects = subjects.subjectsInDomain(domainId);
-            boolean degraded = domainSubjects.isEmpty();
-            JSONArray candidates = new JSONArray();
-            if (!degraded && roleCode != null && !roleCode.isBlank()) {
-                Set<String> matchingRoleIds = platformAccess.rolesInDomain(domainId).stream()
-                        .filter(role -> role.roleCode() != null
-                                && role.roleCode().trim().equalsIgnoreCase(roleCode.trim()))
-                        .map(MemberPlatformAccessQuery.RoleAccess::roleId)
-                        .filter(Objects::nonNull)
-                        .collect(Collectors.toSet());
-                for (MemberSubjectDirectory.Subject subject : domainSubjects) {
-                    if (subject.roleIds().stream().anyMatch(matchingRoleIds::contains)) {
-                        candidates.add(JSONObject.of(
-                                "id", subject.id(),
-                                "loginCode", subject.loginCode(),
-                                "displayName", subject.displayName()));
-                    }
-                }
-            }
-            ret.put("success", true);
-            ret.put("data", JSONObject.of(
-                    "workflowId", active.getId(),
-                    "version", active.getVersion(),
-                    "stepNo", step.getStepNo(),
-                    "roleCode", roleCode,
-                    "degraded", degraded,
-                    "candidates", candidates));
-        } catch (ResponseStatusException e) {
-            throw e;
-        } catch (Exception e) {
-            log.error(e.getMessage(), e);
-            ret.put("success", false);
-            ret.put("message", e.getMessage());
-        }
-        return ret;
-    }
-
     private User requireDomainUser() {
         User user = SystemUtils.getCurUser();
         if (user == null || user.getId() == null || user.getId().isBlank()
@@ -389,39 +319,10 @@ public class WorkflowController {
         return ret;
     }
 
-    /**
-     * Who can act in this domain, with the roles each subject effectively holds.
-     *
-     * <p>Provenance columns store a subject id; this is how a reader turns one into a name without the
-     * stored value carrying a copy of it. Roles are folded in through the same resolution authorization
-     * uses, so a graph drawn from this cannot claim authority the executor would refuse.</p>
-     */
-    @ManagementEndpoint(GovernanceDirectoryController.MEMBERS_READ)
-    @PostMapping("/workflow/subjects")
-    @ResponseBody
-    public JSONObject subjects(@RequestBody(required = false) JSONObject param) {
-        if (countOnly(param)) {
-            return countResult(JSONObject.of("total", subjects.countInDomain(SystemUtils.getCurUser().getDomainId())));
-        }
-        JSONObject ret = new JSONObject();
-        try {
-            User user = SystemUtils.getCurUser();
-            ret.put("success", true);
-            ret.put("data", subjectRows(user.getDomainId(), true));
-        } catch (Exception e) {
-            log.error(e.getMessage(), e);
-            ret.put("success", false);
-            ret.put("message", e.getMessage());
-        }
-        return ret;
-    }
-
-    private JSONArray subjectRows(String domain, boolean includeRoles) {
+    private JSONArray subjectRows(String domain) {
         JSONArray data = new JSONArray();
         for (MemberSubjectDirectory.Subject subject : subjects.subjectsInDomain(domain)) {
-            var item = JSONObject.of("id", subject.id(), "loginCode", subject.loginCode(), "displayName", subject.displayName());
-            if (includeRoles) item.put("roleIds", JSONArray.of(subject.roleIds().toArray()));
-            data.add(item);
+            data.add(JSONObject.of("id", subject.id(), "loginCode", subject.loginCode(), "displayName", subject.displayName()));
         }
         return data;
     }
@@ -753,7 +654,7 @@ public class WorkflowController {
     private JSONArray workflowPanelSubjects(SubjectContext subject) {
         // A denied directory contributes no names or options to the workflow display.
         return authorization.decide(subject, new Management(GovernanceDirectoryController.MEMBERS_READ)).allowed()
-                ? subjectRows(subject.identity().domainId(), false) : new JSONArray();
+                ? subjectRows(subject.identity().domainId()) : new JSONArray();
     }
 
     private WorkflowPanelRecords workflowPanelRecords(SubjectContext subject, List<Workflow> workflows) {

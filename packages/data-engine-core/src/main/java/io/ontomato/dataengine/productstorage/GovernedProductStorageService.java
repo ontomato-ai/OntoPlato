@@ -3,6 +3,7 @@ package io.ontomato.dataengine.productstorage;
 import io.ontomato.dataengine.service.authorization.ObjectSave;
 import static io.ontomato.dataengine.productstorage.ProductStorageTypes.*;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.bean.AuditLog;
 import io.ontomato.dataengine.dao.AuditLogDao;
@@ -13,6 +14,7 @@ import io.ontomato.dataengine.service.authorization.AuthorizationService.ObjectV
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -43,6 +45,11 @@ public class GovernedProductStorageService {
     private final ApplicationCatalog applications;
     private final AuditLogDao audit;
 
+    private static final Comparator<PolicyCatalogItem> POLICY_CATALOG_ORDER = Comparator
+            .comparing(PolicyCatalogItem::label, String.CASE_INSENSITIVE_ORDER)
+            .thenComparing(PolicyCatalogItem::label)
+            .thenComparing(PolicyCatalogItem::id);
+
     @Autowired
     GovernedProductStorageService(GovernedProductStore store, TransactionTemplate transactions,
             @Lazy BuiltinProductCatalog builtins, PlatformComponentPackageStore platformPackages,
@@ -58,16 +65,119 @@ public class GovernedProductStorageService {
         this.audit = audit;
     }
 
-    GovernedProductStorageService(GovernedProductStore store, TransactionTemplate transactions,
-            @Lazy BuiltinProductCatalog builtins, AuthorizationService authorization, AuthorizationPolicies policies,
-            ApplicationCatalog applications, AuditLogDao audit) {
-        this(store, transactions, builtins, null, authorization, policies, applications, audit);
-    }
-
     public boolean registered(String domain, Kind kind, String id) {
         return builtins.exists(kind, id)
-                || (kind == Kind.COMPONENT && platformPackages != null && platformPackages.existsComponent(id))
+                || (kind == Kind.COMPONENT && platformPackages.existsComponent(id))
                 || store.exists(new Key(domain, kind, id));
+    }
+
+    /**
+     * Authoritative policy catalog for panels, projections, and components from Java's single product
+     * storage, built-in catalog, and platform component package registry.
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public PolicyCatalogResult policyCatalog(PolicyCatalogInput input) {
+        String domainId = input.domainId();
+        String locale = nonBlank(input.locale());
+        boolean includeDistribution = input.includeDistribution();
+        return new PolicyCatalogResult(
+                productPolicyCatalog(domainId, Kind.PANEL, locale, includeDistribution),
+                productPolicyCatalog(domainId, Kind.PROJECTION, locale, includeDistribution),
+                componentPolicyCatalog(domainId, locale, includeDistribution));
+    }
+
+    private List<PolicyCatalogItem> productPolicyCatalog(
+            String domainId, Kind kind, String locale, boolean includeDistribution) {
+        var byId = new LinkedHashMap<String, PolicyCatalogItem>();
+        for (var row : store.list(new ListInput(domainId, false, kind, null, null, null, true, false, null)).items()) {
+            byId.put(row.id(), new PolicyCatalogItem(
+                    row.id(),
+                    localizedDefinitionName(row.definition(), null, row.id(), locale),
+                    definitionDescription(row.definition()),
+                    nonBlank(row.ownerId())));
+        }
+        if (includeDistribution) {
+            for (var item : builtins.list(kind)) {
+                byId.putIfAbsent(item.id(), new PolicyCatalogItem(
+                        item.id(),
+                        localizedDefinitionName(item.definition(), item.name(), item.id(), locale),
+                        definitionDescription(item.definition()),
+                        null));
+            }
+        }
+        return byId.values().stream().sorted(POLICY_CATALOG_ORDER).toList();
+    }
+
+    private List<PolicyCatalogItem> componentPolicyCatalog(
+            String domainId, String locale, boolean includeDistribution) {
+        var byId = new LinkedHashMap<String, PolicyCatalogItem>();
+        for (var row : store.list(new ListInput(domainId, false, Kind.COMPONENT, null, null, null, true, false, null)).items()) {
+            byId.put(row.id(), new PolicyCatalogItem(
+                    row.id(),
+                    localizedDefinitionName(row.definition(), null, row.id(), locale),
+                    definitionDescription(row.definition()),
+                    nonBlank(row.ownerId())));
+        }
+        if (includeDistribution) {
+            for (var item : builtins.list(Kind.COMPONENT)) {
+                String label = nonBlank(item.name());
+                byId.putIfAbsent(item.id(), new PolicyCatalogItem(
+                        item.id(),
+                        label != null ? label : item.id(),
+                        null,
+                        null));
+            }
+            for (String componentId : platformPackages.listComponentIds()) {
+                byId.putIfAbsent(componentId, new PolicyCatalogItem(componentId, componentId, null, null));
+            }
+        }
+        return byId.values().stream().sorted(POLICY_CATALOG_ORDER).toList();
+    }
+
+    private static String localizedDefinitionName(JsonNode definition, String fallbackName, String id, String locale) {
+        if (definition != null && definition.isObject()) {
+            JsonNode names = definition.get("names");
+            if (names != null && names.isObject()) {
+                String preferred = locale != null ? textValue(names.get(locale)) : null;
+                if (preferred != null) return preferred;
+                String english = textValue(names.get("en"));
+                if (english != null) return english;
+                for (var entry : names.properties()) {
+                    String value = textValue(entry.getValue());
+                    if (value != null) return value;
+                }
+            }
+            String direct = textValue(definition.get("name"));
+            if (direct != null) return direct;
+            JsonNode messages = definition.path("content").path("messages");
+            if (messages.isObject()) {
+                JsonNode pack = locale != null ? messages.get(locale) : null;
+                if (pack == null || !pack.isObject()) pack = messages.get("en");
+                if ((pack == null || !pack.isObject()) && !messages.isEmpty()) {
+                    pack = messages.elements().next();
+                }
+                if (pack != null && pack.isObject()) {
+                    String panelName = textValue(pack.get("panel.name"));
+                    if (panelName != null) return panelName;
+                }
+            }
+        }
+        String fallback = nonBlank(fallbackName);
+        return fallback != null ? fallback : id;
+    }
+
+    private static String definitionDescription(JsonNode definition) {
+        return definition != null && definition.isObject() ? textValue(definition.get("description")) : null;
+    }
+
+    private static String textValue(JsonNode node) {
+        return node != null && node.isTextual() ? nonBlank(node.asText()) : null;
+    }
+
+    private static String nonBlank(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

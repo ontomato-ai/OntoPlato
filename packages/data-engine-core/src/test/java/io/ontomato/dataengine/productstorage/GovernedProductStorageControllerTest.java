@@ -36,7 +36,7 @@ class GovernedProductStorageControllerTest {
     @Test
     void allRoutesRequireWorkbenchServiceAuthentication() throws Exception {
         for (String route : List.of("get", "revisions", "list", "upsert", "batch-upsert", "delete",
-                "references/used-by", "product-graph")) {
+                "references/used-by", "policy-catalog", "product-graph")) {
             http.perform(body(route, "{}")).andExpect(status().isForbidden());
         }
         verifyNoInteractions(identity, storage, graph);
@@ -112,6 +112,26 @@ class GovernedProductStorageControllerTest {
                 """).header(HEADER, SERVICE)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].ownerId").hasJsonPath())
                 .andExpect(jsonPath("$.items[0].ownerId").value(org.hamcrest.Matchers.nullValue()));
+        verifyNoInteractions(identity);
+    }
+
+    @Test
+    void policyCatalogValidatesDomainAndReturnsServiceScopedCatalog() throws Exception {
+        http.perform(body("policy-catalog", "{\"domainId\":\"\"}").header(HEADER, SERVICE))
+                .andExpect(status().isBadRequest());
+        when(storage.policyCatalog(new PolicyCatalogInput("d", "zh-CN", true))).thenReturn(new PolicyCatalogResult(
+                List.of(new PolicyCatalogItem("panel-1", "面板一", "说明", "owner-1")),
+                List.of(),
+                List.of(new PolicyCatalogItem("@ontomato/sdk:ObjectList", "ObjectList", null, null))));
+        http.perform(body("policy-catalog", """
+                {"domainId":"d","locale":"zh-CN","includeDistribution":true}
+                """).header(HEADER, SERVICE))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.panels[0].id").value("panel-1"))
+                .andExpect(jsonPath("$.panels[0].label").value("面板一"))
+                .andExpect(jsonPath("$.panels[0].ownerId").value("owner-1"))
+                .andExpect(jsonPath("$.components[0].id").value("@ontomato/sdk:ObjectList"))
+                .andExpect(jsonPath("$.components[0].ownerId").doesNotExist());
         verifyNoInteractions(identity);
     }
 

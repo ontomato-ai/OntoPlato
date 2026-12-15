@@ -425,11 +425,11 @@ beforeEach(() => {
         k1: { knowledgeID: "k1", knowledgeTitle: "Order Policy", status: 1 },
       });
     }
-    if (url.endsWith("/workflow/subjects")) {
-      return okJson([
+    if (url.endsWith("/platform/governance/members")) {
+      return okJson({ members: [
         { id: "user-1", loginCode: "alice", displayName: "Alice", roleIds: ["r-1"] },
         { id: "user-2", loginCode: "bob", displayName: "Bob", roleIds: [] },
-      ]);
+      ] });
     }
     if (url.endsWith("/workflow/grants")) {
       return okJson([
@@ -2280,7 +2280,7 @@ describe("platform-ontology composite query", () => {
 
     // OSS: subjects returns empty, actions have createdBy: "admin", aligned to "system"
     vi.mocked(backendPost).mockImplementation(async (_endpoint, url) => {
-      if (url.endsWith("/workflow/subjects")) return okJson([]);
+      if (url.endsWith("/platform/governance/members")) return okJson({ members: [] });
       if (url.endsWith("/action/queryList")) {
         return okJson([{ id: "act-oss", name: "OSS Action", createdBy: "admin", reviewedBy: "admin" }]);
       }

@@ -611,8 +611,7 @@ public class UserGovernancePanelSvc {
     }
 
     /**
-     * The roles that reach this member: the ones the view counts, plus every role a policy arrives through — the
-     * member role carries the domain's default policy and is not part of the view's own role list.
+     * The roles that reach this member, including the implicit domain-member role resolved into the effective role set.
      */
     private Map<String, SysRole> rolesById(String domainId, EffectivePermissionView view, SubjectAttribution attribution) {
         Set<String> roleIds = new LinkedHashSet<>();

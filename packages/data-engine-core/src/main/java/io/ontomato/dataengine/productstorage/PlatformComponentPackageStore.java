@@ -3,11 +3,14 @@ package io.ontomato.dataengine.productstorage;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import org.springframework.context.annotation.DependsOn;
 import org.springframework.dao.support.DataAccessUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 
 /** Single authoritative registry for deployment-wide shared component packages and their declared members. */
@@ -55,6 +58,15 @@ public class PlatformComponentPackageStore {
                 FROM platform_component_package_member
                 ORDER BY component_id ASC
                 """, String.class);
+    }
+
+    public Set<String> findExistingComponentIds(Collection<String> componentIds) {
+        if (componentIds.isEmpty()) return Set.of();
+        return Set.copyOf(db.queryForList("""
+                SELECT component_id
+                FROM platform_component_package_member
+                WHERE component_id = ANY (?)
+                """, String.class, new SqlArrayValue("varchar", componentIds.toArray())));
     }
 
     public boolean existsComponent(String componentId) {

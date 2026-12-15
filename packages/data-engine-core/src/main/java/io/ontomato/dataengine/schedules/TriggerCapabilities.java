@@ -1,7 +1,6 @@
 package io.ontomato.dataengine.schedules;
 
 import static io.ontomato.dataengine.schedules.ScheduleJson.*;
-import static io.ontomato.dataengine.service.authorization.CapabilityDefinitions.access;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.ontomato.dataengine.bean.action.Action;
@@ -18,8 +17,7 @@ import io.ontomato.dataengine.service.WorkflowService;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Standalone;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
-import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
-import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
+import io.ontomato.dataengine.service.authorization.WorkflowStartAuthorization;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -39,7 +37,7 @@ class TriggerCapabilities {
   private final ActionService actions;
   private final ActionAuthorization actionAccess;
   private final WorkflowService workflows;
-  private final CapabilityDefinitions definitions;
+  private final WorkflowStartAuthorization workflowStart;
   private final URI praxisBase;
   private final URI praxisRuns;
   private final URI praxisMailbox;
@@ -47,12 +45,12 @@ class TriggerCapabilities {
   private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
   TriggerCapabilities(ActionService actions, ActionAuthorization actionAccess, WorkflowService workflows,
-      CapabilityDefinitions definitions, @Value("${ONTOPRAXIS_BASE_URL:http://127.0.0.1:18600}") String praxis,
+      WorkflowStartAuthorization workflowStart, @Value("${ONTOPRAXIS_BASE_URL:http://127.0.0.1:18600}") String praxis,
       @Value("${ONTOPRAXIS_ADMIN_TOKEN:}") String praxisToken) {
     this.actions = actions;
     this.actionAccess = actionAccess;
     this.workflows = workflows;
-    this.definitions = definitions;
+    this.workflowStart = workflowStart;
     this.praxisBase = URI.create(praxis.replaceAll("/+$", ""));
     this.praxisRuns = praxisBase.resolve("/runs");
     this.praxisMailbox = praxisBase.resolve("/agent-mailbox/items");
@@ -61,10 +59,6 @@ class TriggerCapabilities {
 
   private static ScheduleException missing() {
     return new ScheduleException(422, "TARGET_UNAVAILABLE", "The trigger target is missing or not published");
-  }
-
-  private static ScheduleException denied() {
-    return new ScheduleException(403, "PERMISSION_DENIED", "The member cannot use the trigger target");
   }
 
   private Action action(TaskDefinition definition, String domain, String locale) {
@@ -102,28 +96,31 @@ class TriggerCapabilities {
   }
 
   void authorize(TaskDefinition definition, User user, String locale) {
-    var subject = definitions.subject(user);
     if ("action".equals(definition.activation().kind())) {
+      var subject = actionAccess.subject(user);
       try {
         actionAccess.requireExecution(subject, action(definition, user.getDomainId(), locale),
             new Standalone(), ExecutionTarget.LIVE);
       } catch (ActionAuthorization.Denied refused) {
         throw new ScheduleException(403, "PERMISSION_DENIED", refused.getMessage());
       }
-    } else if ("workflow".equals(definition.activation().kind())
-        && !definitions.allows(subject, access(workflow(definition, user.getDomainId()), Verb.USE))) {
-      throw denied();
+    } else if ("workflow".equals(definition.activation().kind())) {
+      var decision = workflowStart.decide(user.getId(), workflow(definition, user.getDomainId()), locale);
+      if (!decision.allowed()) {
+        throw new ScheduleException(403, "PERMISSION_DENIED", decision.reason());
+      }
     }
   }
 
   JsonNode targets(SubjectContext subject) {
     String domain = subject.identity().domainId();
+    String userId = subject.asJavaUser().identity().userId();
     return object("actions", actions.queryList(Action.STATUS_PUBLISHED, null, null, domain).stream()
         .filter(action -> action.getFunction() == null || !Parameter.hasFileParameter(action.getFunction().getParameters()))
         .filter(action -> actionAccess.standalone(subject, action, ExecutionTarget.LIVE).admitted())
         .map(action -> object("id", action.getId(), "name", action.getName(), "description", action.getDescription())).toList(),
         "workflows", workflows.queryList(Workflow.STATUS_ACTIVE, domain).stream()
-        .filter(workflow -> definitions.allows(subject, access(workflow, Verb.USE)))
+        .filter(workflow -> workflowStart.allows(userId, workflow))
         .map(workflow -> object("id", workflow.getId(), "name", workflow.getName(), "description", workflow.getDescription())).toList());
   }
 
