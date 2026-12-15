@@ -51,8 +51,8 @@ const downloadPlatformBundleInput = z.object({
 }).strict();
 const createdOwnApiKeyResponse = z.object({
   success: z.boolean().optional(),
-  message: z.string().optional(),
-  data: z.object({ apiKey: z.string().min(1) }).optional(),
+  message: z.string().nullish(),
+  data: z.object({ apiKey: z.string().min(1) }).nullish(),
 });
 const importInput = z.object({
   file: panelFileInputSchema,
