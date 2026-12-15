@@ -11,23 +11,23 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { codeLimitsSchema } from "@ontomato/contracts/agent-runtime-code";
 import type { RuntimeMessage } from "@ontomato/contracts/agent-runtime-messages";
-import { NativeSessionMissing } from "../adapters/contract";
+import { NativeSessionMissing } from "../../contract";
 import type {
   HarnessFact, HarnessOpenRequest, HarnessProcess, HarnessSession, HarnessTurnHost, HarnessTurnInput,
-} from "../adapters/contract";
+} from "../../contract";
 import type { RuntimeStopReason } from "@ontomato/contracts/agent-runtime-values";
-import { EngineTurn, type TurnEvent } from "../engine-turn";
+import { EngineTurn, type TurnEvent } from "../../../engine-turn";
 import { randomUUID } from "node:crypto";
-import { HarnessRegistry } from "../adapters/registry";
-import type { ModelGatewayClient } from "../gateway-client";
-import { resolvedModel } from "../model";
-import { SessionEngines } from "../session-engines";
-import type { RuntimeStore } from "../store";
-import { piPlugin } from "../adapters/pi";
-import { PiEvents } from "../adapters/pi/events";
-import { deferred } from "../adapters/pi/transport";
+import { HarnessRegistry } from "../../registry";
+import type { ModelGatewayClient } from "../../../gateway-client";
+import { resolvedModel } from "../../../model";
+import { SessionEngines } from "../../../session-engines";
+import type { RuntimeStore } from "../../../store";
+import { piPlugin } from "../index";
+import { PiEvents } from "../events";
+import { deferred } from "../transport";
 
-const program = fileURLToPath(new URL("../adapters/pi/import.mjs", import.meta.url));
+const program = fileURLToPath(new URL("../import.mjs", import.meta.url));
 const text = (value: string) => ({ type: "text" as const, text: value });
 const user = (value: string): RuntimeMessage => ({ role: "user", content: value, timestamp: Date.now() });
 const input = (id: string, value: string, context: string | null = null): HarnessTurnInput =>

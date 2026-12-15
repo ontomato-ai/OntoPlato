@@ -181,7 +181,13 @@ export function createCodexPlugin(program = binary, entrypoint = launcher): Harn
   return {
     id: "codex",
     displayName: "Codex",
-    installed: () => access(program).then(() => true, () => false),
+    installed: () => access(program).then(
+      () => true,
+      (error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT") return false;
+        throw error;
+      },
+    ),
     importsHistory: true,
     // The tools Codex 0.171.0 declares to the model when engine tools are on, as the gateway receives them.
     nativeTools: ["exec_command", "write_stdin", "apply_patch"],

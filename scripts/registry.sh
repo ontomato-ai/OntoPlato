@@ -219,12 +219,19 @@ DATA_ENGINE_IMAGE=data-engine:deploy-$arch
 AGENT_RUNTIME_IMAGE=ontomato-agent-runtime:deploy-$arch
 GATEWAY_IMAGE=ontomato-gateway:deploy-$arch
 PRAXIS_IMAGE=ontomato-praxis:deploy-$arch
+COMPOSE_FILE=docker-compose.yml:docker-compose.site-engines.yml
 COMPOSE_PROFILES=praxis
 PRAXIS_DOMAIN_ID=registry-smoke
 COMPOSE_PROJECT_NAME=ontoplato-registry-smoke
 PORT=$SMOKE_PORT
 POSTGRES_PORT=5990
 PRAXIS_PORT=18690
+EOF
+  cat > "$SMOKE_DIR/docker-compose.site-engines.yml" <<'EOF'
+services:
+  agent-runtime:
+    volumes:
+      - ./agent_runtime_engines:/usr/local/lib/ontoplato-engines:ro,z
 EOF
   (cd "$SMOKE_DIR" && python3 prepare-env.py .env)
   mkdir -p "$SMOKE_DIR/agent_runtime_engines"

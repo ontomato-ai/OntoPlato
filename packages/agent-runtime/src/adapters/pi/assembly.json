@@ -8,6 +8,6 @@
     "pi-MIT.txt": "UPSTREAM-LICENSE"
   },
   "notices": [
-    "PI CLI 1.4.0 (https://github.com/earendil-works/pi/releases/tag/v1.4.0): /app/licenses/pi-MIT.txt"
+    "PI CLI {{version}} (https://github.com/earendil-works/pi/releases/tag/v{{version}}): /app/licenses/pi-MIT.txt"
   ]
 }

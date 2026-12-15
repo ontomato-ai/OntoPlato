@@ -10,7 +10,7 @@ import type { ModelSelection } from "@ontomato/contracts/model-settings";
 import { EXTERNAL_MCP_SERVICE, OBJECT_TYPE, RELATIONSHIP, SKILL, USER, AGENT_DEFINITION } from "@ontomato/contracts/panel-client-requests";
 import { tForLocale } from "../../i18n";
 import { tForLocale as agentDefinitionOperationText } from "../../i18n";
-import { isEngineInstalled, readEngineCatalog, unavailableEngineMessage } from "../../platform/agent-runtime/engine-selection";
+import { isEngineInstalled, isEngineSelectionAllowed, readEngineCatalog, unavailableEngineMessage } from "../../platform/agent-runtime/engine-selection";
 import { checksModelSelection, unavailableChatModelMessage } from "../../platform/agent-runtime/model-selection";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { HttpError } from "../../utils/errors";
@@ -146,12 +146,13 @@ export async function describeAgentDefinitionForm(
     await requireAgentCreation(credentials);
   }
   // The form uses the caller's capability. The user picker resolves the selected member separately.
-  const [definition, openOptions, skillView, publicationOptions, builtInSkills] = await Promise.all([
+  const [definition, openOptions, skillView, publicationOptions, builtInSkills, engineCatalog] = await Promise.all([
     definitionRead,
     checkDraft ? undefined : readExecutionOptions(credentials, null),
     target.kind === "object" ? readAssistantSkillView(owner.domainId, credentials, undefined, agentKind) : undefined,
     target.kind === "draft" ? readFirstPublicationOptions(credentials) : undefined,
     agentKind && isSystemAgentKind(agentKind) ? systemAgentBuiltInSkills(agentKind, credentials.locale) : Promise.resolve([]),
+    readEngineCatalog(owner.domainId),
   ]);
   const current = definition ? storedFormValues(definition) : initialValues;
 
@@ -174,6 +175,7 @@ export async function describeAgentDefinitionForm(
         current.delegationTargets,
         systemKind ? { kind: systemKind, currentSystemPrompt: current.systemPrompt, builtInSkills } : undefined,
         target.kind === "object" ? current.engine : undefined,
+        engineCatalog,
       );
       values = { ...input, ...checked };
       if (systemKind && checked.skills !== undefined) {
@@ -187,9 +189,8 @@ export async function describeAgentDefinitionForm(
       errors = error.errors;
     }
   }
-  const [{ canSetExecutionUser }, engineCatalog, modelChoices, knowledgeSpaceOptions] = await Promise.all([
+  const [{ canSetExecutionUser }, modelChoices, knowledgeSpaceOptions] = await Promise.all([
     openOptions ?? readExecutionOptions(credentials, null),
-    readEngineCatalog(owner.domainId),
     readModelChoices(owner, credentials, values.modelSelection),
     readKnowledgeSpaceOptions(owner, credentials),
   ]);
@@ -289,7 +290,7 @@ export function prepareAgentDefinitionFormFromFacts(
     async present(facts) {
       const engineCatalog = await readEngineCatalog(owner.domainId);
       const oldEngine = target.kind === "object" ? current.engine : undefined;
-      if (input.engine != null && input.engine !== oldEngine && !isEngineInstalled(engineCatalog, input.engine))
+      if (!isEngineSelectionAllowed(engineCatalog, input.engine, oldEngine))
         return render(facts, submitted, [{
           field: "/engine", code: "target_unavailable", message: unavailableEngineMessage,
         }], undefined, engineCatalog);

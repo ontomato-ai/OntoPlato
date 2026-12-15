@@ -17,7 +17,11 @@ const adapters = (await readdir(new URL("../adapters/", import.meta.url), { with
   .sort((a, b) => a.name.localeCompare(b.name));
 const descriptions = await Promise.all(adapters.map(async entry => {
   const dir = new URL(`../adapters/${entry.name}/`, import.meta.url);
-  if (!(await readdir(dir)).includes("conformance.ts")) return;
+  const files = await readdir(dir);
+  if (!files.includes("index.ts")) return;
+  if (!files.includes("conformance.ts")) {
+    throw new Error(`Adapter "${entry.name}" declares index.ts without conformance.ts`);
+  }
   const mod = await import(`../adapters/${entry.name}/conformance.ts`) as { default?: ConformanceAdapter };
   if (!mod.default) {
     throw new Error(`Adapter ${entry.name}/conformance.ts must default-export a ConformanceAdapter`);

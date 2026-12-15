@@ -12,15 +12,32 @@ export function isEngineInstalled(catalog: RuntimeEngineCatalog, engine: string)
   return catalog.engines.some((entry) => entry.id === engine);
 }
 
+function needsEngineValidation(
+  engine: string | null | undefined,
+  oldEngine: string | null | undefined,
+): engine is string {
+  return engine != null && engine !== oldEngine;
+}
+
+/** Whether a newly created or changed non-null engine is allowed against the runtime's installed catalog; unchanged stored values pass. */
+export function isEngineSelectionAllowed(
+  catalog: RuntimeEngineCatalog,
+  engine: string | null | undefined,
+  oldEngine: string | null | undefined = undefined,
+): boolean {
+  return !needsEngineValidation(engine, oldEngine) || isEngineInstalled(catalog, engine);
+}
+
 /** Validate a newly created or changed non-null engine against the runtime's installed catalog; leave unchanged stored values alone. */
 export async function validateEngineSelection(
   domainId: string,
   engine: string | null | undefined,
   oldEngine: string | null | undefined = undefined,
+  catalog?: RuntimeEngineCatalog,
 ): Promise<void> {
-  if (engine == null || engine === oldEngine) return;
-  const catalog = await readEngineCatalog(domainId);
-  if (!isEngineInstalled(catalog, engine)) {
+  if (!needsEngineValidation(engine, oldEngine)) return;
+  const resolved = catalog ?? (await readEngineCatalog(domainId));
+  if (!isEngineSelectionAllowed(resolved, engine, oldEngine)) {
     throw new HttpError(400, unavailableEngineMessage, "INVALID_REQUEST");
   }
 }

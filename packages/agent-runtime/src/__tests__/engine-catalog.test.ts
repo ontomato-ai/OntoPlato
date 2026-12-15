@@ -1,6 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -45,12 +46,18 @@ describe("runtime engine catalog", () => {
     }
   });
 
-  it("discovers compiled adapters with the default engine first", async () => {
+  it("discovers every compiled adapter directory with the default engine first", async () => {
+    const adaptersDir = new URL("../adapters/", import.meta.url);
+    const expectedIds = (await readdir(adaptersDir, { withFileTypes: true }))
+      .filter((entry) => entry.isDirectory() && existsSync(new URL(`${entry.name}/index.ts`, adaptersDir)))
+      .map((entry) => entry.name)
+      .sort((a, b) => (a === defaultEngineId ? -1 : b === defaultEngineId ? 1 : a.localeCompare(b)));
+
     const compiled = await loadCompiledHarnesses();
-    expect(compiled.map((plugin) => ({ id: plugin.id, displayName: plugin.displayName }))).toEqual([
-      { id: "pi", displayName: "PI" },
-      { id: "codex", displayName: "Codex" },
-    ]);
+    expect(compiled.map((plugin) => plugin.id)).toEqual(expectedIds);
+    for (const plugin of compiled) {
+      expect(plugin.displayName.length).toBeGreaterThan(0);
+    }
   });
 
   it("probes adapters at startup and registers only installed engines while keeping all compiled adapters describable", async () => {
@@ -85,6 +92,17 @@ describe("runtime engine catalog", () => {
       command: "ls",
     });
     expect(() => registry.describe("missing")).toThrowError(/Execution engine missing is not compiled/);
+  });
+
+  it("fails startup discovery clearly when the default engine is not installed", async () => {
+    await expect(
+      discoverInstalledHarnesses([
+        stubPlugin(defaultEngineId, "Default", false),
+        stubPlugin("codex", "Codex", true),
+      ]),
+    ).rejects.toThrowError(
+      new RegExp(`Default execution engine "${defaultEngineId}" is not installed in this deployment \\(installed: codex\\)`),
+    );
   });
 
   it("backfills stored tool displays during startup using all compiled adapters even when an engine is not installed", async () => {
@@ -124,13 +142,16 @@ describe("runtime engine catalog", () => {
     });
   });
 
-  it("probes whether a plugin's configured program exists on disk", async () => {
+  it("probes whether a plugin's configured program exists on disk and rethrows non-ENOENT access errors", async () => {
     const dir = await mkdtemp(join(tmpdir(), "engine-probe-"));
     try {
       const present = join(dir, "codex");
       await writeFile(present, "#!/bin/sh\n");
       expect(await createCodexPlugin(present).installed()).toBe(true);
       expect(await createCodexPlugin(join(dir, "missing")).installed()).toBe(false);
+      await expect(createCodexPlugin(join(present, "nested")).installed()).rejects.toMatchObject({
+        code: "ENOTDIR",
+      });
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

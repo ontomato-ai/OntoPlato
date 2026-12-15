@@ -7,13 +7,13 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { expect, it, vi } from "vitest";
 import { codeLimitsSchema } from "@ontomato/contracts/agent-runtime-code";
-import { NativeSessionMissing, NativeSessionRebuildRequired, toolSurfaceSignature } from "../adapters/contract";
-import type { HarnessFact, HarnessOpenRequest, HarnessProcess, HarnessTurnHost, HarnessTurnInput } from "../adapters/contract";
-import { codexPlugin } from "../adapters/codex";
-import { deferred } from "../adapters/codex/transport";
+import { NativeSessionMissing, NativeSessionRebuildRequired, toolSurfaceSignature } from "../../contract";
+import type { HarnessFact, HarnessOpenRequest, HarnessProcess, HarnessTurnHost, HarnessTurnInput } from "../../contract";
+import { codexPlugin } from "../index";
+import { deferred } from "../transport";
 
 type Frame = { id?: number; method?: string; params?: Record<string, unknown>; result?: unknown; error?: { code: number; message: string } };
-const recording: Frame[] = readFileSync(new URL("../adapters/codex/fixtures/steer-dynamic.jsonl", import.meta.url), "utf8")
+const recording: Frame[] = readFileSync(new URL("./fixtures/steer-dynamic.jsonl", import.meta.url), "utf8")
   .trim().split("\n").map(line => JSON.parse(line));
 const input = (id: string, content: string): HarnessTurnInput => ({
   id, context: null, message: { role: "user", content, timestamp: 1 },
@@ -134,7 +134,7 @@ it("signals NativeSessionRebuildRequired with reason=tools-changed when launch r
 });
 
 it("detects missing state vs changed tool-surface in codex launch.mjs", () => {
-  const launcher = fileURLToPath(new URL("../adapters/codex/launch.mjs", import.meta.url));
+  const launcher = fileURLToPath(new URL("../launch.mjs", import.meta.url));
   const state = mkdtempSync(join(tmpdir(), "codex-launch-surface-"));
   const runLauncher = (toolSurface: string) =>
     execFileSync(process.execPath, [launcher], {

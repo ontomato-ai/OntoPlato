@@ -1,7 +1,7 @@
 # PI adapter capabilities
 
 All rows target `@earendil-works/pi-coding-agent@1.4.0`. Tests in
-`src/__tests__/pi-plugin.test.ts` run the real npm CLI through a temporary
+`src/adapters/pi/__tests__/pi-plugin.test.ts` run the real npm CLI through a temporary
 workspace, a spawn-based sandbox and a local Chat Completions gateway. They
 exercise the adapter boundary. Linux nsjail, real gateway and platform tools,
 and product acceptance belong to the assembled runtime.

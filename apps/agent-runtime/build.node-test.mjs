@@ -289,6 +289,13 @@ test("runtime production closure excludes adapter packages and adapter manifests
     for (const src of Object.values(manifest.licenses ?? {})) {
       assert.equal(existsSync(join(dir, src)), true, `missing license file ${relativeDir}/${src}`);
     }
+    for (const notice of manifest.notices ?? []) {
+      assert.equal(
+        notice.includes(manifest.version),
+        false,
+        `notice in ${relativeDir}/assembly.json must reference {{version}} instead of hardcoding ${manifest.version}`,
+      );
+    }
     if (manifest.stageScript) {
       assert.equal(
         existsSync(join(dir, manifest.stageScript)),
@@ -377,7 +384,7 @@ test("engine assembly helpers stage installers, binaries, payloads, licenses, an
       downloadInstall: { script: "install.sh", files: ["install.sh", "sources.lock"] },
       payloadFiles: ["launch.mjs"],
       licenses: { "alpha-license.txt": "UPSTREAM-LICENSE" },
-      notices: ["Alpha 2.0.0: /app/licenses/alpha-license.txt"],
+      notices: ["Alpha {{version}}: /app/licenses/alpha-license.txt"],
     }),
   );
   writeFileSync(join(alphaDir, "sources.lock"), `arm64 2.0.0 ${"a".repeat(64)} https://example.com/a.tgz\n`);
@@ -398,7 +405,7 @@ test("engine assembly helpers stage installers, binaries, payloads, licenses, an
       targetDir: "ontomato-beta",
       stageScript: "stage.mjs",
       licenses: { "beta-license.txt": "UPSTREAM-LICENSE" },
-      notices: ["Beta 3.1.0: /app/licenses/beta-license.txt"],
+      notices: ["Beta {{version}}: /app/licenses/beta-license.txt"],
     }),
   );
   writeFileSync(join(betaDir, "UPSTREAM-LICENSE"), "Beta License");

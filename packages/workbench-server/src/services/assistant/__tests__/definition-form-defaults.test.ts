@@ -309,6 +309,7 @@ describe("agent definition form defaultValue rules", () => {
     ).present(facts);
     expect(unchangedEdit.errors).toEqual([]);
 
+    engineCatalogMock.readEngineCatalog.mockClear();
     const changedToUninstalled = await prepareAgentDefinitionFormFromFacts(
       {
         target: { kind: "object", objectType: AGENT_DEFINITION, primaryKey: heldUnavailable.id },
@@ -320,6 +321,7 @@ describe("agent definition form defaultValue rules", () => {
       credentials,
       "custom",
     ).present(facts);
+    expect(engineCatalogMock.readEngineCatalog).toHaveBeenCalledTimes(1);
     expect(changedToUninstalled.errors).toEqual([
       expect.objectContaining({ field: "/engine", code: "target_unavailable" }),
     ]);

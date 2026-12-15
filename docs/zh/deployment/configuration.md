@@ -11,9 +11,27 @@
   - **部署标识与数据库名称**：统一只在 `.env` 中配置（`COMPOSE_PROJECT_NAME` 默认 `ontoplato`，`POSTGRES_USER` 默认 `ontoplato`，`POSTGRES_DB` 默认 `ontoplato`，`DATA_ENGINE_DB` 默认 `ontoplato_engine`，`AGENT_RUNTIME_DATABASE` 默认继承 `POSTGRES_DB`）。容器名称由 Docker Compose 按 `COMPOSE_PROJECT_NAME` 自动派生。注意：PostgreSQL 镜像入口负责创建 `POSTGRES_DB`，`deploy/initdb.sh` 仅补建 `DATA_ENGINE_DB`；若将 `AGENT_RUNTIME_DATABASE` 设为独立数据库，必须在启动或重建 `agent-runtime` 之前先在 PostgreSQL 中手工创建该库，并授予 `POSTGRES_USER` 创建 `agent_runtime` schema、执行建表迁移及读写该库对象的权限。
   - **访问入口与反代**：`PORT`（默认 `3000`，网关对外端口）、`PUBLIC_BASE_PATH`（统一路径前缀，默认为空）、`TRUSTED_PROXY_CIDR`（外层反代来源网段）。
   - **镜像仓库覆盖**：`IMAGE_REGISTRY`（默认 `ghcr.io/ontomato-ai`）仅控制 OntoPlato 自己的 5 张应用镜像（`workbench`、`data-engine`、`agent-runtime`、`gateway`、`praxis`）。PostgreSQL（`pgvector/pgvector:pg18`）和 Watchtower（`nickfedor/watchtower:1.23.1`）为上游官方镜像；国内网络拉不动或需切换私有镜像仓库时，请自行配置 Docker 镜像加速，或在 `.env` 中通过 `POSTGRES_IMAGE`、`WATCHTOWER_IMAGE` 等单项 `*_IMAGE` 变量覆盖镜像地址。
-  - **可选 Profile 与插件**：通过 `COMPOSE_PROFILES=praxis` 开启流程执行面；需要向 `agent-runtime` 提供现场自备的执行引擎程序时，可将其放入宿主机目录（默认 `./agent_runtime_engines`，可通过 `AGENT_RUNTIME_ENGINES_DIR` 指定），容器内固定只读挂载至 `/usr/local/lib/ontoplato-engines` 并随 `/usr` 只读可见于每个会话沙箱；需要外部账密认证（如 LDAP）、跳转单点登录或目录同步时，将身份插件 JAR 放入 `backend_data/identity-plugins/<插件ID>/`，在 `backend_data/identity-plugins.yaml` 登记，并在 `.env` 配置 `ONTOMATO_IDENTITY_PLUGINS_CONFIG`、凭据变量及可选的 `ONTOMATO_PUBLIC_ORIGIN` / `ONTOMATO_TRUSTED_GATEWAY`（修改 `.env` 后须重建 `data-engine` 容器）。官方标准 LDAP（`standard-ldap`）与企业微信自建应用（`wecom`）插件托管在公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins)，详见 `deploy/identity-plugins.example.yaml` 与[身份插件开发与安装](../identity-plugins/development-and-install.md)。
+  - **可选 Profile 与插件**：通过 `COMPOSE_PROFILES=praxis` 开启流程执行面；需要向 `agent-runtime` 提供现场自备的执行引擎程序时，见下文[挂载现场自备执行引擎](#site-provided-execution-engines)；需要外部账密认证（如 LDAP）、跳转单点登录或目录同步时，将身份插件 JAR 放入 `backend_data/identity-plugins/<插件ID>/`，在 `backend_data/identity-plugins.yaml` 登记，并在 `.env` 配置 `ONTOMATO_IDENTITY_PLUGINS_CONFIG`、凭据变量及可选的 `ONTOMATO_PUBLIC_ORIGIN` / `ONTOMATO_TRUSTED_GATEWAY`（修改 `.env` 后须重建 `data-engine` 容器）。官方标准 LDAP（`standard-ldap`）与企业微信自建应用（`wecom`）插件托管在公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins)，详见 `deploy/identity-plugins.example.yaml` 与[身份插件开发与安装](../identity-plugins/development-and-install.md)。
   - **沙箱出网策略（`SANDBOX_EGRESS_POLICY`）**：统一管控 `agent-runtime` 内智能体沙箱与动作/函数 Python 代码执行的全部 HTTP/HTTPS 出网请求（未设置时采用默认策略：`enabled: true`、`locked: false`、`defaultAction: "ask"`、`allowPrivateNetworks: false`、`retentionDays: 30`、`approvalTimeoutSeconds: 180`、`rules: []`）。`locked: true` 时锁定部署边界，未命中部署规则的域名按部署 `defaultAction` 处理；域级策略始终只能收紧、不能放宽部署规则。若动作或智能体需要访问企业内网 API，须在部署级将 `allowPrivateNetworks` 设为 `true` 并在规则中显式放行目标域名（环回地址、云元数据地址与单标签内部主机名始终拦截）。修改 `.env` 后须执行 `docker compose up -d --force-recreate --no-deps agent-runtime` 使配置生效；JSON 非法时 `agent-runtime` 启动即失败。
 - **更新已有部署**：**不要用新版模板直接覆盖现场的 `.env`**；只按对应版本说明增改发生变化的项，保留原有的配置、密钥和数据目录，见[更新部署](operations.md#更新部署)。
+
+<a name="site-provided-execution-engines"></a>
+
+## 挂载现场自备执行引擎
+
+默认 `docker-compose.yml` 不挂载宿主机引擎目录。对于不随镜像分发的专有执行引擎程序，由现场通过自维护附加编排挂载到 `agent-runtime` 容器内固定的 `/usr/local/lib/ontoplato-engines`（该目录随 `/usr` 只读进入每个会话沙箱，适配器的探测与启动共用这一路径）：
+
+1. 在宿主机自建引擎目录（例如 `./agent_runtime_engines` 或绝对路径）并放入对应引擎程序。
+2. 在部署目录新建现场自维护附加编排（例如 `docker-compose.site-engines.yml`）：
+
+```yaml
+services:
+  agent-runtime:
+    volumes:
+      - <宿主目录>:/usr/local/lib/ontoplato-engines:ro,z
+```
+
+3. 在 `.env` 的 `COMPOSE_FILE` 末尾追加该文件（例如 `COMPOSE_FILE=docker-compose.yml:docker-compose.site-engines.yml`；已有其他附加编排时继续以 `:` 追加），然后执行 `docker compose up -d --force-recreate --no-deps agent-runtime` 使挂载生效。升级与更新部署时，该文件会随其他现场自维护附加编排一起保留。
 
 <a name="back-up-authentication-secrets"></a>
 

@@ -3,18 +3,6 @@ import { readdir } from "node:fs/promises";
 import type { HarnessPlugin } from "./contract";
 import { defaultEngineId, HarnessRegistry } from "./registry";
 
-function isHarnessPlugin(value: unknown): value is HarnessPlugin {
-  return typeof value === "object"
-    && value !== null
-    && typeof (value as HarnessPlugin).id === "string"
-    && typeof (value as HarnessPlugin).displayName === "string"
-    && typeof (value as HarnessPlugin).installed === "function"
-    && typeof (value as HarnessPlugin).importsHistory === "boolean"
-    && Array.isArray((value as HarnessPlugin).nativeTools)
-    && typeof (value as HarnessPlugin).describeTool === "function"
-    && typeof (value as HarnessPlugin).open === "function";
-}
-
 /** Load every compiled adapter directory under `adapters/<engine>` in a stable order (default engine first). */
 export async function loadCompiledHarnesses(
   directory: URL = new URL(".", import.meta.url),
@@ -27,8 +15,8 @@ export async function loadCompiledHarnesses(
   for (const name of entries) {
     const entrypoint = new URL(`${name}/index.ts`, directory);
     if (!existsSync(entrypoint)) continue;
-    const mod = (await import(entrypoint.href)) as { default?: unknown };
-    if (!isHarnessPlugin(mod.default)) {
+    const mod = (await import(entrypoint.href)) as { default?: HarnessPlugin };
+    if (!mod.default) {
       throw new Error(`Adapter ${name} must default-export a HarnessPlugin`);
     }
     plugins.push(mod.default);
@@ -47,8 +35,12 @@ export async function discoverInstalledHarnesses(
   const checks = await Promise.all(
     candidates.map(async (plugin) => ({ plugin, available: await plugin.installed() })),
   );
-  return new HarnessRegistry(
-    checks.filter((entry) => entry.available).map((entry) => entry.plugin),
-    candidates,
-  );
+  const installed = checks.filter((entry) => entry.available).map((entry) => entry.plugin);
+  if (!installed.some((plugin) => plugin.id === defaultEngineId)) {
+    const found = installed.map((plugin) => plugin.id).join(", ") || "none";
+    throw new Error(
+      `Default execution engine "${defaultEngineId}" is not installed in this deployment (installed: ${found})`,
+    );
+  }
+  return new HarnessRegistry(installed, candidates);
 }

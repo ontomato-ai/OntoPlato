@@ -102,7 +102,10 @@ export function stageEnginePayloads(workspaceRoot, outputDir) {
       }
     }
     if (manifest.notices?.length) {
-      appendFileSync(noticesFile, manifest.notices.map((line) => `${line}\n`).join(""));
+      appendFileSync(
+        noticesFile,
+        manifest.notices.map((line) => `${line.replaceAll("{{version}}", manifest.version)}\n`).join(""),
+      );
     }
     if (manifest.stageScript) {
       mkdirSync(targetDir, { recursive: true });

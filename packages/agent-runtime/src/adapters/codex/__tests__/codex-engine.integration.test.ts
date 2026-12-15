@@ -12,19 +12,19 @@ import pg from "pg";
 import { expect, it } from "vitest";
 import { codeLimitsSchema } from "@ontomato/contracts/agent-runtime-code";
 import { runtimeRunSnapshotSchema, type RuntimeStartRunRequest } from "@ontomato/contracts/agent-runtime";
-import { createCodexPlugin } from "../adapters/codex";
-import { HarnessRegistry } from "../adapters/registry";
-import { ModelGatewayClient } from "../gateway-client";
-import { ModelGatewayProcess } from "../gateway-process";
-import { RuntimeModelSettings } from "../model-settings";
-import { AgentRuntime } from "../runtime";
-import type { SessionEngineSandboxFactory } from "../session-engines";
-import { RuntimeStore } from "../store";
+import { createCodexPlugin } from "../index";
+import { HarnessRegistry } from "../../registry";
+import { ModelGatewayClient } from "../../../gateway-client";
+import { ModelGatewayProcess } from "../../../gateway-process";
+import { RuntimeModelSettings } from "../../../model-settings";
+import { AgentRuntime } from "../../../runtime";
+import type { SessionEngineSandboxFactory } from "../../../session-engines";
+import { RuntimeStore } from "../../../store";
 
 const database = process.env.RUNTIME_TEST_DATABASE_URL;
 const binary = process.env.ONTO_TEST_CODEX;
 if (!database || !binary) throw new Error("Set RUNTIME_TEST_DATABASE_URL and ONTO_TEST_CODEX for the native Codex test");
-const launcher = fileURLToPath(new URL("../adapters/codex/launch.mjs", import.meta.url));
+const launcher = fileURLToPath(new URL("../launch.mjs", import.meta.url));
 const host = { id: "fixture", token: "fixture-host", providers: [] };
 const scope = { hostId: host.id, domainId: "fixture-domain" };
 const tool = {

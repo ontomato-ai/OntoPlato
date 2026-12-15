@@ -14,11 +14,11 @@
     "codex-sources.lock": "sources.lock"
   },
   "notices": [
-    "Codex CLI 0.171.0 (https://github.com/openai/codex/releases/tag/rust-v0.171.0): /app/licenses/codex-Apache-2.0.txt"
+    "Codex CLI {{version}} (https://github.com/openai/codex/releases/tag/rust-v{{version}}): /app/licenses/codex-Apache-2.0.txt"
   ],
   "integrationTest": {
     "binaryEnv": "ONTO_TEST_CODEX",
     "binaryPath": "bin/codex",
-    "testFile": "src/__tests__/codex-engine.integration.test.ts"
+    "testFile": "src/adapters/codex/__tests__/codex-engine.integration.test.ts"
   }
 }

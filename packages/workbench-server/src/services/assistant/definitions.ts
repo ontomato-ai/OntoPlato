@@ -2,6 +2,7 @@ import { queryKnowledge } from "../episteme/service";
 import { tForLocale as agentDefinitionOperationText } from "../../i18n";
 import { z } from "zod";
 import type { AgentRef } from "@ontomato/contracts/agent-channel";
+import type { RuntimeEngineCatalog } from "@ontomato/contracts/agent-runtime";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { validateEngineSelection } from "../../platform/agent-runtime/engine-selection";
 import { validateModelSelection } from "../../platform/agent-runtime/model-selection";
@@ -274,6 +275,7 @@ export async function checkedDefinition(
     changed?: (field: "enabled" | "systemPrompt" | "skills") => boolean;
   },
   oldEngine?: string | null,
+  engineCatalog?: RuntimeEngineCatalog,
 ) {
   let skillsToCheck = input.skills;
   if (systemLock && isSystemAgentKind(systemLock.kind)) {
@@ -300,7 +302,7 @@ export async function checkedDefinition(
     throw error;
   }
   try {
-    await validateEngineSelection(owner.domainId, input.engine, oldEngine);
+    await validateEngineSelection(owner.domainId, input.engine, oldEngine, engineCatalog);
   } catch (error) {
     if (!(error instanceof HttpError) || error.status !== 400 || error.code !== "INVALID_REQUEST") throw error;
     throw AgentDefinitionFieldError.fromOption(error, "/engine", "target_unavailable");

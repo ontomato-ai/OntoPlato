@@ -266,7 +266,13 @@ async function open(request: HarnessOpenRequest): Promise<HarnessSession> {
 export const piPlugin: HarnessPlugin = {
   id: "pi",
   displayName: "PI",
-  installed: () => access(program).then(() => true, () => false),
+  installed: () => access(program).then(
+    () => true,
+    (error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return false;
+      throw error;
+    },
+  ),
   importsHistory: true,
   nativeTools: ["read", "write", "edit", "bash"],
   describeTool: describePiTool,
