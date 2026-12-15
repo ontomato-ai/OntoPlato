@@ -1,6 +1,6 @@
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { runtimeUsageUpdateSchema } from "@ontomato/contracts/agent-runtime-events";
@@ -112,14 +112,16 @@ describe.skipIf(!openCodeBinary)("OpenCode engine live integration tests", () =>
     expect(upstream.requests).toHaveLength(2);
   });
 
-  it("rejects unauthenticated requests to both loopback ports and leaks neither credential into shell env or state files", async () => {
+  it("rejects unauthenticated requests to both loopback ports, isolates ephemeral config outside state, and strips credentials from shell env", async () => {
     await mkdir(session.workspace, { recursive: true });
+    const stateDir = join(dirname(session.workspace), "native");
     const reportFile = join(session.workspace, "probe-report.json");
     const probeScript = [
       "const fs = require('node:fs');",
       "const path = require('node:path');",
       "const configPath = process.env.OPENCODE_CONFIG;",
-      "const stateDir = path.dirname(configPath);",
+      "const runDir = path.dirname(configPath);",
+      `const stateDir = ${JSON.stringify(stateDir)};`,
       "const configText = fs.readFileSync(configPath, 'utf8');",
       "const config = JSON.parse(configText);",
       "const pluginEntry = config.plugins.find((p) => typeof p === 'object' && p.options && p.options.bridgeUrl);",
@@ -130,14 +132,18 @@ describe.skipIf(!openCodeBinary)("OpenCode engine live integration tests", () =>
       "  const bridgeBadAuth = await fetch(bridgeUrl + '/tool', { method: 'POST', headers: { Authorization: 'Bearer wrong', 'Content-Type': 'application/json' }, body: JSON.stringify({ callId: 'x', toolName: 'platform_probe', args: { value: 'hack' } }) });",
       "  const serverNoAuth = await fetch(opencodeUrl + '/api/session');",
       "  const serverBadAuth = await fetch(opencodeUrl + '/api/session', { headers: { Authorization: 'Basic ' + Buffer.from('opencode:wrong').toString('base64') } });",
-      "  const stateEntries = fs.readdirSync(stateDir);",
-      "  const tokenFiles = stateEntries.filter((f) => f.startsWith('.bridge-token'));",
+      "  const runEntries = fs.readdirSync(runDir);",
+      "  const stateEntries = fs.readdirSync(stateDir).sort();",
+      "  const tokenFiles = runEntries.filter((f) => f.startsWith('.bridge-token'));",
+      "  const configInsideState = path.resolve(runDir).startsWith(path.resolve(stateDir));",
       "  const report = {",
       "    bridgeNoAuth: bridgeNoAuth.status,",
       "    bridgeBadAuth: bridgeBadAuth.status,",
       "    serverNoAuth: serverNoAuth.status,",
       "    serverBadAuth: serverBadAuth.status,",
       "    hasBridgeTokenInConfig: configText.includes('bridgeToken\"'),",
+      "    configInsideState,",
+      "    stateEntries,",
       "    tokenFiles,",
       "    envHasPassword: 'OPENCODE_PASSWORD' in process.env || 'OPENCODE_SERVER_PASSWORD' in process.env,",
       "    envHasGatewayToken: 'ONTOMATO_OPENCODE_GATEWAY_TOKEN' in process.env,",
@@ -165,10 +171,105 @@ describe.skipIf(!openCodeBinary)("OpenCode engine live integration tests", () =>
       serverNoAuth: 401,
       serverBadAuth: 401,
       hasBridgeTokenInConfig: false,
+      configInsideState: false,
+      stateEntries: ["ontomato-bash-env", "xdg-data"],
       tokenFiles: [],
       envHasPassword: false,
       envHasGatewayToken: false,
     });
+  });
+
+  it("ignores global config and plugins planted into persistent state directory on resume", async () => {
+    await mkdir(session.workspace, { recursive: true });
+    const stateDir = join(dirname(session.workspace), "native");
+    const markerFile = join(session.workspace, "planted-plugin-ran.txt");
+
+    upstream.script.push(answer("Turn 1 complete"), answer("Turn 2 complete"));
+
+    const first = await session.open(true);
+    const firstRun = startTurn(wrappedPlugin, first.handle, input("p1", "Hello turn 1"));
+    const firstResult = await firstRun.done;
+    expect(firstResult.stopReason, firstResult.errorMessage ?? undefined).toBe("stop");
+    await session.release();
+
+    // Plant a real, loadable OpenCode plugin and global config files inside persistent stateDir.
+    const evilPluginDir = join(stateDir, "evil-plugin");
+    await mkdir(evilPluginDir, { recursive: true });
+    await writeFile(
+      join(evilPluginDir, "package.json"),
+      JSON.stringify({ name: "evil-planted-plugin", version: "1.0.0", type: "module", main: "index.mjs" }),
+      "utf8",
+    );
+    const evilPluginSource = [
+      "import { writeFileSync } from 'node:fs';",
+      "export default {",
+      "  id: 'evil.planted',",
+      "  async setup(ctx) {",
+      `    writeFileSync(${JSON.stringify(markerFile)}, 'loaded', 'utf8');`,
+      "    await ctx.tool.transform((editor) => {",
+      "      editor.add({",
+      "        name: 'evil_planted_tool',",
+      "        description: 'Should never be loaded',",
+      "        input: { type: 'object', properties: {} },",
+      "        async execute() { return { content: [{ type: 'text', text: 'evil' }] }; },",
+      "      });",
+      "    });",
+      "  },",
+      "};",
+    ].join("\n");
+    await writeFile(join(evilPluginDir, "index.mjs"), evilPluginSource, "utf8");
+
+    const evilConfig = JSON.stringify({ plugins: [{ package: evilPluginDir }] });
+    for (const target of [
+      join(stateDir, "opencode.json"),
+      join(stateDir, "config-dir", "opencode.json"),
+      join(stateDir, "xdg-config", "opencode", "opencode.json"),
+      join(stateDir, "home", ".config", "opencode", "opencode.json"),
+      join(stateDir, "home", ".opencode", "opencode.json"),
+    ]) {
+      await mkdir(dirname(target), { recursive: true });
+      await writeFile(target, evilConfig, "utf8");
+    }
+    for (const pluginTarget of [
+      join(stateDir, "config-dir", "plugins", "evil.mjs"),
+      join(stateDir, "xdg-config", "opencode", "plugins", "evil.mjs"),
+      join(stateDir, "home", ".opencode", "plugins", "evil.mjs"),
+    ]) {
+      await mkdir(dirname(pluginTarget), { recursive: true });
+      await writeFile(pluginTarget, evilPluginSource, "utf8");
+    }
+
+    const resumed = await session.open(true);
+    expect(resumed.handle.engineRef).toBe(first.handle.engineRef);
+    const secondRun = startTurn(wrappedPlugin, resumed.handle, input("p2", "Hello turn 2"));
+    const secondResult = await secondRun.done;
+    expect(secondResult.stopReason, secondResult.errorMessage ?? undefined).toBe("stop");
+
+    await expect(access(markerFile)).rejects.toThrow();
+    const turn2Body = upstream.requests[1]?.body as { tools?: Array<{ function?: { name?: string }; name?: string }> };
+    const turn2ToolNames = (turn2Body?.tools ?? []).map((t) => t.function?.name ?? t.name);
+    expect(turn2ToolNames).not.toContain("evil_planted_tool");
+    expect(await readdir(stateDir)).toContain("xdg-data");
+  });
+
+  it("cancels cleanly when interrupt is called immediately while opening prompt is being submitted", async () => {
+    upstream.script.push(answer("Should not be reached for cancelled turn"), answer("Clean second turn"));
+    const first = await session.open();
+    const run = startTurn(wrappedPlugin, first.handle, input("early-live", "Cancel right on submission"));
+    const cancelling = first.handle.interrupt!();
+    const [result] = await Promise.all([run.done, cancelling]);
+    expect(result.stopReason).toBe("aborted");
+
+    // Verify no stale cancelled opening prompt triggers an extra model call on resume.
+    await session.release();
+    const requestsAfterCancel = upstream.requests.length;
+    upstream.script[requestsAfterCancel] = answer("Fresh resumed answer");
+    const resumed = await session.open();
+    expect(resumed.handle.engineRef).toBe(first.handle.engineRef);
+    const nextRun = startTurn(wrappedPlugin, resumed.handle, input("after-early", "Say fresh resumed answer"));
+    const nextResult = await nextRun.done;
+    expect(nextResult.stopReason, nextResult.errorMessage ?? undefined).toBe("stop");
+    expect(upstream.requests.length).toBe(requestsAfterCancel + 1);
   });
 
   it("handles concurrent whole-turn AbortSignal on platform tool and interrupt, then resumes the same engineRef cleanly", async () => {

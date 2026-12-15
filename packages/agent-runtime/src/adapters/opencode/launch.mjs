@@ -1,8 +1,9 @@
 import { spawn } from "node:child_process";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
-import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { Socket } from "node:net";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
@@ -12,6 +13,7 @@ const channel = new Socket({ fd: 3, readable: true, writable: true });
 let shuttingDown = false;
 let opencodeUrl = "";
 let opencodeAuth = "";
+let ephemeralRunDir = "";
 let serverProcess;
 let bridgeServer;
 const sseAbort = new AbortController();
@@ -76,6 +78,14 @@ async function shutdown(exitCode = 0) {
         /* ignore */
       }
     }
+  }
+  if (ephemeralRunDir) {
+    const dirToRemove = ephemeralRunDir;
+    ephemeralRunDir = "";
+    for (const subdir of ["home", "xdg-config", "config-dir"]) {
+      await chmod(join(dirToRemove, subdir), 0o700).catch(() => undefined);
+    }
+    await rm(dirToRemove, { recursive: true, force: true }).catch(() => undefined);
   }
   process.exit(exitCode);
 }
@@ -287,40 +297,54 @@ async function initialize(init) {
   const workspace = await realpath(directories.workspace);
   const state = directories.state;
   const resolvedPluginDir = await realpath(pluginDirectory);
-  const homeDir = join(state, "home");
-  const xdgConfig = join(state, "xdg-config");
+
+  // Persistent session SQLite data lives solely under directories.state/xdg-data. OpenCode
+  // never loads config or plugins from XDG_DATA_HOME (packages/core/src/config/discovery.ts).
+  // All config, home, and runtime directories are generated fresh per launch in an ephemeral
+  // directory outside directories.state and removed on shutdown so tool writes cannot persist
+  // config or plugins across resumes.
   const xdgData = join(state, "xdg-data");
-  const xdgCache = join(state, "xdg-cache");
-  const xdgState = join(state, "xdg-state");
-  const configDir = join(state, "config-dir");
-  const tmpDir = process.env.TMPDIR || join(state, "tmp");
+  const baseTmpDir = process.env.TMPDIR || tmpdir();
   await Promise.all([
-    mkdir(homeDir, { recursive: true }),
-    mkdir(xdgConfig, { recursive: true }),
     mkdir(xdgData, { recursive: true }),
-    mkdir(xdgCache, { recursive: true }),
-    mkdir(xdgState, { recursive: true }),
-    mkdir(configDir, { recursive: true }),
-    mkdir(tmpDir, { recursive: true }),
+    mkdir(baseTmpDir, { recursive: true }),
+  ]);
+
+  const runDir = await mkdtemp(join(baseTmpDir, "ontomato-opencode-run-"));
+  ephemeralRunDir = runDir;
+  await chmod(runDir, 0o700);
+  const homeDir = join(runDir, "home");
+  const xdgConfig = join(runDir, "xdg-config");
+  const xdgCache = join(runDir, "xdg-cache");
+  const xdgState = join(runDir, "xdg-state");
+  const configDir = join(runDir, "config-dir");
+  const tmpDir = join(runDir, "tmp");
+  await Promise.all([
+    mkdir(homeDir, { recursive: true, mode: 0o700 }),
+    mkdir(xdgConfig, { recursive: true, mode: 0o700 }),
+    mkdir(xdgCache, { recursive: true, mode: 0o700 }),
+    mkdir(xdgState, { recursive: true, mode: 0o700 }),
+    mkdir(configDir, { recursive: true, mode: 0o700 }),
+    mkdir(tmpDir, { recursive: true, mode: 0o700 }),
   ]);
 
   const bridgeToken = randomBytes(32).toString("base64url");
   const bridgeUrl = await startBridgeServer(bridgeToken);
-  // Hand the bridge token to the in-process plugin via a one-time 0600 file that the plugin
-  // unlinks during startup (before any session or tool runs), so it never sits in opencode.json
-  // or in any process environment visible to child tools.
-  const bridgeTokenFile = join(state, `.bridge-token-${randomBytes(8).toString("hex")}`);
+  // Hand the bridge token to the in-process plugin via a one-time 0600 file in the ephemeral
+  // run dir that the plugin unlinks during startup (before any session or tool runs), so it
+  // never sits in opencode.json, persistent state, or any child tool environment.
+  const bridgeTokenFile = join(runDir, `.bridge-token-${randomBytes(8).toString("hex")}`);
   await writeFile(bridgeTokenFile, bridgeToken, { encoding: "utf8", mode: 0o600 });
 
-  const promptFile = join(state, "platform-prompt.md");
-  await writeFile(promptFile, prompt.system, "utf8");
+  const promptFile = join(runDir, "platform-prompt.md");
+  await writeFile(promptFile, prompt.system, { encoding: "utf8", mode: 0o400 });
 
   const modelLimit = {
     context: model.contextWindow,
     ...(model.maxOutputTokens !== null ? { output: model.maxOutputTokens } : {}),
   };
 
-  const configPath = join(state, "opencode.json");
+  const configPath = join(runDir, "opencode.json");
   const config = {
     update: "disable",
     share: "disabled",
@@ -391,7 +415,13 @@ async function initialize(init) {
       },
     },
   };
-  await writeFile(configPath, JSON.stringify(config, null, 2), "utf8");
+  await writeFile(configPath, JSON.stringify(config, null, 2), { encoding: "utf8", mode: 0o400 });
+  // Lock generated config/home directories read-only for the lifetime of this launch.
+  await Promise.all([
+    chmod(configDir, 0o500),
+    chmod(xdgConfig, 0o500),
+    chmod(homeDir, 0o500),
+  ]);
 
   const password = randomBytes(32).toString("base64url");
   opencodeAuth = `Basic ${Buffer.from(`opencode:${password}`, "utf8").toString("base64")}`;

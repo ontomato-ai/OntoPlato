@@ -39,6 +39,9 @@ const jobsSchema = z.object({
       .passthrough(),
   ),
 });
+const interruptReplySchema = z.object({
+  interrupted: z.boolean(),
+});
 
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -51,11 +54,13 @@ interface ActiveTurn {
   readonly host: HarnessTurnRequest["host"];
   readonly events: OpenCodeEvents;
   readonly terminal: ReturnType<typeof deferred<HarnessTurnResult>>;
+  readonly promptSubmitted: ReturnType<typeof deferred<boolean>>;
   readonly calls: Map<number, ActiveToolCall>;
   readonly abort: AbortController;
   order: Promise<void>;
   interruptHttp?: Promise<void>;
   interrupt?: Promise<void>;
+  cleanup?: Promise<void>;
   ended: boolean;
 }
 
@@ -75,6 +80,7 @@ class OpenCodeSession implements HarnessSession {
       host: turn.host,
       events: new OpenCodeEvents((fact) => turn.host.emit(fact), this.engineRef),
       terminal: deferred<HarnessTurnResult>(),
+      promptSubmitted: deferred<boolean>(),
       calls: new Map(),
       abort: new AbortController(),
       order: Promise.resolve(),
@@ -88,26 +94,29 @@ class OpenCodeSession implements HarnessSession {
     this.transport.signal.addEventListener("abort", onTransportAbort, { once: true });
 
     try {
-      await this.transport.json("POST", `/api/session/${encodeURIComponent(this.engineRef)}/prompt`, {
-        id: openingNativeId,
-        ...promptPayload(turn.input, turn.context),
-      });
+      try {
+        await this.transport.json("POST", `/api/session/${encodeURIComponent(this.engineRef)}/prompt`, {
+          id: openingNativeId,
+          ...promptPayload(turn.input, turn.context),
+        });
+        active.promptSubmitted.resolve(true);
+      } catch (error) {
+        active.promptSubmitted.resolve(false);
+        throw error;
+      }
       const result = await active.terminal.promise;
       await active.interrupt;
       await active.order;
       await Promise.allSettled([...active.calls.values()].map((call) => call.promise));
-      if (result.stopReason !== "stop") {
-        await this.cancelUndeliveredInbox(active);
-      }
-      await this.cleanupBackgroundJobs();
+      await this.cleanupTurn(active, result.stopReason !== "stop");
+      await active.order;
+      await active.events.finish();
       return result;
     } catch (error) {
       active.ended = true;
       active.abort.abort(error);
       await Promise.allSettled([active.order, ...[...active.calls.values()].map((call) => call.promise)]);
-      if (!this.transport.signal.aborted) {
-        await this.cleanupBackgroundJobs().catch(() => undefined);
-      }
+      await active.events.finish().catch(() => undefined);
       return {
         stopReason: active.interrupt ? "aborted" : "error",
         errorMessage: errorMessage(error),
@@ -127,25 +136,25 @@ class OpenCodeSession implements HarnessSession {
     active.events.markInterrupted();
     active.interruptHttp ??= (async () => {
       if (active.ended || this.transport.signal.aborted) return;
-      const reply = await this.transport.http(
-        "POST",
-        `/api/session/${encodeURIComponent(this.engineRef)}/interrupt?resume=false`,
-      );
-      if (reply.status < 200 || reply.status >= 300) {
-        throw new OpenCodeHttpError(
-          reply.status,
-          reply.body,
-          `OpenCode POST /api/session/${this.engineRef}/interrupt?resume=false failed (${reply.status})`,
-        );
+      const interrupted = await this.sendInterrupt();
+      // Session.prompt (packages/core/src/session/session.ts:169-207) prepares the prompt
+      // asynchronously before calling admission.admit() + execution.wake() synchronously prior
+      // to HTTP 200. If interrupt landed during preparation, wait for POST /prompt to finish
+      // admitting/waking and interrupt the woken execution so the prompt cannot run.
+      if (!interrupted && !active.ended && !this.transport.signal.aborted) {
+        const admitted = await active.promptSubmitted.promise;
+        if (admitted && !active.ended && !this.transport.signal.aborted) {
+          await this.sendInterrupt();
+        }
       }
     })();
     active.interrupt ??= (async () => {
       await active.interruptHttp;
       active.abort.abort();
       await active.terminal.promise.catch(() => undefined);
+      await active.order;
       await Promise.allSettled([...active.calls.values()].map((call) => call.promise));
-      await this.cancelUndeliveredInbox(active);
-      await this.cleanupBackgroundJobs();
+      await this.cleanupTurn(active, true);
     })();
     await active.interrupt;
   }
@@ -159,7 +168,14 @@ class OpenCodeSession implements HarnessSession {
     const active = this.active;
     if (!active) return;
     void this.ordered(active, async () => {
-      if (active.ended) return;
+      if (active.ended) {
+        // SessionProjector publishes session.usage.updated asynchronously in a forked fiber,
+        // so the final step's cumulative total can arrive right after the terminal SSE frame.
+        if (event.type === "session.usage.updated" && active.events.hasPendingUsage()) {
+          await active.events.event(event);
+        }
+        return;
+      }
       const terminal = await active.events.event(event);
       if (terminal) {
         active.ended = true;
@@ -248,6 +264,31 @@ class OpenCodeSession implements HarnessSession {
     active.order = active.order.then(operation);
     void active.order.catch((error) => this.transport.fail(error));
     return active.order;
+  }
+
+  private async sendInterrupt(): Promise<boolean> {
+    const reply = await this.transport.http(
+      "POST",
+      `/api/session/${encodeURIComponent(this.engineRef)}/interrupt?resume=false`,
+    );
+    if (reply.status < 200 || reply.status >= 300) {
+      throw new OpenCodeHttpError(
+        reply.status,
+        reply.body,
+        `OpenCode POST /api/session/${this.engineRef}/interrupt?resume=false failed (${reply.status})`,
+      );
+    }
+    return interruptReplySchema.parse(reply.body).interrupted;
+  }
+
+  private cleanupTurn(active: ActiveTurn, cancelInbox: boolean): Promise<void> {
+    active.cleanup ??= (async () => {
+      if (cancelInbox) {
+        await this.cancelUndeliveredInbox(active);
+      }
+      await this.cleanupBackgroundJobs();
+    })();
+    return active.cleanup;
   }
 
   private async cancelUndeliveredInbox(active: ActiveTurn) {

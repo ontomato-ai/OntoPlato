@@ -581,6 +581,342 @@ describe("OpenCode adapter replay unit tests", () => {
         .map((e) => e.message)
         .filter((m) => m.role === "assistant");
       expect(assistantMessages).toHaveLength(1);
+      // Cleanup (job list) must run exactly once even when interrupt() and startTurn() both settle.
+      expect(
+        mock.httpCalls.filter((c) => c.method === "GET" && c.path.startsWith("/api/experimental/job")).length,
+      ).toBe(1);
+    } finally {
+      await session.close();
+    }
+  });
+
+  it("handles early cancel during opening prompt submission (interrupted: false) and runs cleanup exactly once", async () => {
+    let releasePrompt!: () => void;
+    const promptReleased = new Promise<void>((r) => { releasePrompt = r; });
+    let promptSeen!: () => void;
+    const promptStarted = new Promise<void>((r) => { promptSeen = r; });
+    let firstInterruptSeen!: () => void;
+    const firstInterruptDone = new Promise<void>((r) => { firstInterruptSeen = r; });
+
+    let openingId = "";
+    let interruptCount = 0;
+
+    const mock = createMockHarness((call, reply, send) => {
+      if (call.method === "POST" && call.path === "/api/session") {
+        reply(200, { data: { id: "ses_early" } });
+      } else if (call.method === "POST" && call.path === "/api/session/ses_early/prompt") {
+        openingId = (call.body as { id: string }).id;
+        promptSeen();
+        void promptReleased.then(() => {
+          reply(200, { data: { id: openingId } });
+        });
+      } else if (call.method === "POST" && call.path === "/api/session/ses_early/interrupt?resume=false") {
+        interruptCount += 1;
+        if (interruptCount === 1) {
+          // Session has not woken yet while POST /prompt is still preparing.
+          reply(200, { interrupted: false });
+          firstInterruptSeen();
+        } else {
+          // Second interrupt arrives after POST /prompt admitted and woke the session.
+          reply(200, { interrupted: true });
+          send({ type: "sse", event: { type: "session.execution.interrupted", data: { sessionID: "ses_early", reason: "user" } } });
+        }
+      } else if (call.method === "DELETE" && call.path === `/api/session/ses_early/inbox/${openingId}`) {
+        reply(204, null);
+      } else if (call.method === "GET" && call.path === "/api/experimental/job?sessionID=ses_early&descendants=true") {
+        reply(200, { data: [] });
+      } else {
+        reply(404, { message: `unexpected ${call.method} ${call.path}` });
+      }
+    });
+
+    const session = await mock.open();
+    try {
+      const turnEvents: TurnEvent[] = [];
+      const engineTurn = new EngineTurn(async (event) => { turnEvents.push(event); }, openCodePlugin, "conformance-lease");
+      const turnPromise = session.startTurn({
+        runId: "run-early-cancel",
+        input: makeInput("early-in", "Cancel before execution wakes"),
+        context: null,
+        host: {
+          emit: (fact) => engineTurn.fact(fact),
+          invokeTool: async () => { throw new Error("unexpected tool call"); },
+        },
+      });
+
+      await promptStarted;
+      const interrupting = session.interrupt!();
+      await firstInterruptDone;
+      // Only release POST /prompt AFTER first interrupt returned { interrupted: false }.
+      releasePrompt();
+      await interrupting;
+      const result = await turnPromise;
+      await engineTurn.finish(result.stopReason);
+
+      expect(result).toEqual({ stopReason: "aborted", errorMessage: null });
+      expect(interruptCount).toBe(2);
+      expect(
+        mock.httpCalls.filter((c) => c.method === "DELETE" && c.path === `/api/session/ses_early/inbox/${openingId}`),
+      ).toHaveLength(1);
+      expect(
+        mock.httpCalls.filter((c) => c.method === "GET" && c.path === "/api/experimental/job?sessionID=ses_early&descendants=true"),
+      ).toHaveLength(1);
+      expect(turnEvents.filter((e) => e.type === "input_consumed")).toEqual([]);
+    } finally {
+      await session.close();
+    }
+  });
+
+  it("defers fast tool start/update/end until session.step.streamed so one batch stays in a single assistant message", async () => {
+    const turnEvents: TurnEvent[] = [];
+    const engineTurn = new EngineTurn(async (event) => { turnEvents.push(event); }, openCodePlugin, "conformance-lease");
+    const events = new OpenCodeEvents((fact) => engineTurn.fact(fact), "ses_batch");
+
+    await events.event({ type: "session.step.started", data: { sessionID: "ses_batch", assistantMessageID: "asst_batch" } });
+    // Tool 1 is called, runs, streams progress, AND succeeds BEFORE tool 2 or trailing text or step.streamed arrive.
+    await events.event({ type: "session.tool.input.started", data: { sessionID: "ses_batch", id: "call_fast", name: "platform_probe" } });
+    await events.event({ type: "session.tool.called", data: { sessionID: "ses_batch", id: "call_fast", input: { value: "fast" } } });
+    await events.startTool("call_fast", "platform_probe", { value: "fast" }, true);
+    await events.progress("call_fast", { text: "fast progress" });
+    events.reply("call_fast", { isError: false, result: { content: [{ type: "text", text: "fast result" }], details: {} } });
+    await events.event({
+      type: "session.tool.success",
+      data: { sessionID: "ses_batch", id: "call_fast", content: [{ type: "text", text: "fast result" }] },
+    });
+
+    // Tool 2 and trailing text arrive in the SAME model output stream before step.streamed.
+    await events.event({ type: "session.tool.input.started", data: { sessionID: "ses_batch", id: "call_slow", name: "platform_probe" } });
+    await events.event({ type: "session.tool.called", data: { sessionID: "ses_batch", id: "call_slow", input: { value: "slow" } } });
+    await events.event({ type: "session.text.delta", data: { sessionID: "ses_batch", assistantMessageID: "asst_batch", ordinal: 0, delta: "Trailing batch note" } });
+    await events.event({ type: "session.text.ended", data: { sessionID: "ses_batch", assistantMessageID: "asst_batch", ordinal: 0, text: "Trailing batch note" } });
+    await events.event({ type: "session.step.streamed", data: { sessionID: "ses_batch", assistantMessageID: "asst_batch" } });
+
+    // Tool 2 runs after step.streamed.
+    await events.startTool("call_slow", "platform_probe", { value: "slow" }, true);
+    events.reply("call_slow", { isError: false, result: { content: [{ type: "text", text: "slow result" }], details: {} } });
+    await events.event({
+      type: "session.tool.success",
+      data: { sessionID: "ses_batch", id: "call_slow", content: [{ type: "text", text: "slow result" }] },
+    });
+    await events.event({ type: "session.step.ended", data: { sessionID: "ses_batch", assistantMessageID: "asst_batch", finish: "tool-calls" } });
+
+    // Step 2: final answer.
+    await events.event({ type: "session.step.started", data: { sessionID: "ses_batch", assistantMessageID: "asst_final" } });
+    await events.event({ type: "session.text.ended", data: { sessionID: "ses_batch", assistantMessageID: "asst_final", ordinal: 0, text: "All done" } });
+    await events.event({ type: "session.step.ended", data: { sessionID: "ses_batch", assistantMessageID: "asst_final", finish: "stop" } });
+    await events.event({ type: "session.execution.succeeded", data: { sessionID: "ses_batch" } });
+    await events.finish();
+    await engineTurn.finish("stop");
+
+    const assistantMessages = turnEvents
+      .filter((e): e is Extract<TurnEvent, { type: "message_end" }> => e.type === "message_end")
+      .map((e) => e.message)
+      .filter((m) => m.role === "assistant");
+    expect(assistantMessages).toHaveLength(2);
+    expect(assistantMessages[0]!.content).toEqual([
+      { type: "toolCall", id: "call_fast", name: "platform_probe", arguments: { value: "fast" }, display: { kind: "other" } },
+      { type: "toolCall", id: "call_slow", name: "platform_probe", arguments: { value: "slow" }, display: { kind: "other" } },
+      { type: "text", text: "Trailing batch note" },
+    ]);
+    expect(assistantMessages[1]!.content).toEqual([{ type: "text", text: "All done" }]);
+
+    // Verify tool execution order: batch message closes first, then fast start/update/end, then slow start/end.
+    const batchCloseIdx = turnEvents.findIndex(
+      (e) => e.type === "message_end" && e.message.role === "assistant",
+    );
+    const toolSequence = turnEvents
+      .map((e, idx) => ({ e, idx }))
+      .filter(
+        ({ e }) =>
+          e.type === "tool_execution_start" ||
+          e.type === "tool_execution_update" ||
+          e.type === "tool_execution_end",
+      );
+    expect(toolSequence.every(({ idx }) => idx > batchCloseIdx)).toBe(true);
+    expect(toolSequence.map(({ e }) => `${e.type}:${"toolCallId" in e ? e.toolCallId : ""}`)).toEqual([
+      "tool_execution_start:call_fast",
+      "tool_execution_update:call_fast",
+      "tool_execution_end:call_fast",
+      "tool_execution_start:call_slow",
+      "tool_execution_end:call_slow",
+    ]);
+  });
+
+  it("pairs asynchronous session.usage.updated totals order-independently when arriving after next step start or terminal", async () => {
+    // 1. Direct event-stream ordering: step 1 usage.updated arrives AFTER step 2 starts;
+    // compaction usage.updated arrives AFTER compaction.ended and AFTER step 3 starts;
+    // step 3 usage.updated arrives AFTER session.execution.succeeded.
+    const directEvents: TurnEvent[] = [];
+    const directTurn = new EngineTurn(async (event) => { directEvents.push(event); }, openCodePlugin, "conformance-lease");
+    const events = new OpenCodeEvents((fact) => directTurn.fact(fact), "ses_usage");
+
+    await events.event({ type: "session.step.started", data: { sessionID: "ses_usage", assistantMessageID: "asst_1" } });
+    await events.event({
+      type: "session.step.ended",
+      data: {
+        sessionID: "ses_usage",
+        assistantMessageID: "asst_1",
+        finish: "tool-calls",
+        tokens: { input: 100, output: 20, reasoning: 0, cache: { read: 0, write: 0 } },
+      },
+    });
+    // Step 2 starts BEFORE step 1's cumulative usage.updated arrives.
+    await events.event({ type: "session.step.started", data: { sessionID: "ses_usage", assistantMessageID: "asst_2" } });
+    await events.event({
+      type: "session.usage.updated",
+      data: { sessionID: "ses_usage", cost: 0.01, tokens: { input: 100, output: 20, reasoning: 0, cache: { read: 0, write: 0 } } },
+    });
+    await events.event({
+      type: "session.step.ended",
+      data: {
+        sessionID: "ses_usage",
+        assistantMessageID: "asst_2",
+        finish: "stop",
+        tokens: { input: 50, output: 10, reasoning: 0, cache: { read: 0, write: 0 } },
+      },
+    });
+    // Compaction starts and ends BEFORE either step 2's or compaction's usage.updated arrives.
+    await events.event({ type: "session.compaction.started", data: { sessionID: "ses_usage", reason: "auto" } });
+    await events.event({
+      type: "session.compaction.ended",
+      data: {
+        sessionID: "ses_usage",
+        reason: "auto",
+        text: "Summary",
+        tokens: { input: 30, output: 5, reasoning: 0, cache: { read: 0, write: 0 } },
+      },
+    });
+    await events.event({ type: "session.step.started", data: { sessionID: "ses_usage", assistantMessageID: "asst_3" } });
+    // Now step 2's and compaction's cumulative updates arrive late, after step 3 has already started.
+    await events.event({
+      type: "session.usage.updated",
+      data: { sessionID: "ses_usage", cost: 0.02, tokens: { input: 150, output: 30, reasoning: 0, cache: { read: 0, write: 0 } } },
+    });
+    await events.event({
+      type: "session.usage.updated",
+      data: { sessionID: "ses_usage", cost: 0.03, tokens: { input: 180, output: 35, reasoning: 0, cache: { read: 0, write: 0 } } },
+    });
+    await events.event({
+      type: "session.step.ended",
+      data: {
+        sessionID: "ses_usage",
+        assistantMessageID: "asst_3",
+        finish: "stop",
+        tokens: { input: 40, output: 15, reasoning: 0, cache: { read: 0, write: 0 } },
+      },
+    });
+    // Terminal arrives BEFORE step 3's usage.updated arrives.
+    const terminal = await events.event({ type: "session.execution.succeeded", data: { sessionID: "ses_usage" } });
+    expect(terminal).toEqual({ stopReason: "stop", errorMessage: null });
+    await events.event({
+      type: "session.usage.updated",
+      data: { sessionID: "ses_usage", cost: 0.04, tokens: { input: 220, output: 50, reasoning: 0, cache: { read: 0, write: 0 } } },
+    });
+    await events.finish();
+    await directTurn.finish("stop");
+
+    const directUsage = assertUsageSchemaValid(directEvents);
+    expect(directUsage.map((e) => e.usage)).toEqual([
+      {
+        last: { input: 100, output: 20, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 120 },
+        total: { input: 100, output: 20, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 120 },
+        turn: "asst_1",
+      },
+      {
+        last: { input: 50, output: 10, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 60 },
+        total: { input: 150, output: 30, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 180 },
+        turn: "asst_2",
+      },
+      {
+        last: { input: 30, output: 5, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 35 },
+        total: { input: 180, output: 35, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 215 },
+        turn: null,
+      },
+      {
+        last: { input: 40, output: 15, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 55 },
+        total: { input: 220, output: 50, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 270 },
+        turn: "asst_3",
+      },
+    ]);
+
+    // 2. End-to-end session test: late usage.updated arriving after session.execution.succeeded
+    // while turn cleanup is settling is still delivered to the right turn; if none arrives, finish()
+    // flushes total: null without dropping last.
+    let turnNumber = 0;
+    const mock = createMockHarness((call, reply, send) => {
+      if (call.method === "POST" && call.path === "/api/session") {
+        reply(200, { data: { id: "ses_late_usage" } });
+      } else if (call.method === "POST" && call.path === "/api/session/ses_late_usage/prompt") {
+        turnNumber += 1;
+        const id = (call.body as { id: string }).id;
+        const asstId = `asst_late_${turnNumber}`;
+        reply(200, { data: { id } });
+        send({ type: "sse", event: { type: "session.inbox.delivered", data: { sessionID: "ses_late_usage", inboxID: id } } });
+        send({ type: "sse", event: { type: "session.step.started", data: { sessionID: "ses_late_usage", assistantMessageID: asstId } } });
+        send({ type: "sse", event: { type: "session.text.ended", data: { sessionID: "ses_late_usage", assistantMessageID: asstId, ordinal: 0, text: "ok" } } });
+        send({
+          type: "sse",
+          event: {
+            type: "session.step.ended",
+            data: {
+              sessionID: "ses_late_usage",
+              assistantMessageID: asstId,
+              finish: "stop",
+              tokens: { input: 11, output: 4, reasoning: 0, cache: { read: 0, write: 0 } },
+            },
+          },
+        });
+        send({ type: "sse", event: { type: "session.execution.succeeded", data: { sessionID: "ses_late_usage" } } });
+        if (turnNumber === 1) {
+          // Arrives AFTER session.execution.succeeded on the wire!
+          send({
+            type: "sse",
+            event: {
+              type: "session.usage.updated",
+              data: { sessionID: "ses_late_usage", cost: 0.01, tokens: { input: 11, output: 4, reasoning: 0, cache: { read: 0, write: 0 } } },
+            },
+          });
+        }
+      } else {
+        reply(200, { data: [] });
+      }
+    });
+
+    const session = await mock.open();
+    try {
+      const turn1Events: TurnEvent[] = [];
+      const turn1Engine = new EngineTurn(async (e) => { turn1Events.push(e); }, openCodePlugin, "conformance-lease");
+      const r1 = await session.startTurn({
+        runId: "r1",
+        input: makeInput("in1", "hi"),
+        context: null,
+        host: { emit: (f) => turn1Engine.fact(f), invokeTool: async () => { throw new Error("unexpected"); } },
+      });
+      await turn1Engine.finish(r1.stopReason);
+      expect(assertUsageSchemaValid(turn1Events).map((e) => e.usage)).toEqual([
+        {
+          last: { input: 11, output: 4, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 15 },
+          total: { input: 11, output: 4, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 15 },
+          turn: "asst_late_1",
+        },
+      ]);
+
+      const turn2Events: TurnEvent[] = [];
+      const turn2Engine = new EngineTurn(async (e) => { turn2Events.push(e); }, openCodePlugin, "conformance-lease");
+      const r2 = await session.startTurn({
+        runId: "r2",
+        input: makeInput("in2", "hi2"),
+        context: null,
+        host: { emit: (f) => turn2Engine.fact(f), invokeTool: async () => { throw new Error("unexpected"); } },
+      });
+      await turn2Engine.finish(r2.stopReason);
+      expect(assertUsageSchemaValid(turn2Events).map((e) => e.usage)).toEqual([
+        {
+          last: { input: 11, output: 4, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 15 },
+          total: null,
+          turn: "asst_late_2",
+        },
+      ]);
     } finally {
       await session.close();
     }
@@ -787,6 +1123,7 @@ describe("OpenCode adapter contracts, background jobs, tool lifecycle, compactio
       data: { sessionID: "ses_fixture", id: "ok_2", content: [{ type: "text", text: "file body" }] },
     });
     await events.event({ type: "session.step.ended", data: { sessionID: "ses_fixture", assistantMessageID: "m2", finish: "tool-calls" } });
+    await events.finish();
     await engineTurn.finish("stop");
 
     expect(facts.filter((f) => f.type === "tool_call").map((f) => f.toolCallId)).toEqual(["bad_1", "ok_2"]);
@@ -864,6 +1201,7 @@ describe("OpenCode adapter contracts, background jobs, tool lifecycle, compactio
         tokens: { input: 60, output: 10, reasoning: 0, cache: { read: 0, write: 0 } },
       },
     });
+    await events.finish();
     await engineTurn.finish("stop");
 
     const usageEvents = assertUsageSchemaValid(turnEvents);
