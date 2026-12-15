@@ -129,20 +129,34 @@ export function prepareEngineIntegrationTests(repoRoot, options = {}) {
   const testFiles = [];
 
   for (const { dir, manifest } of discoverEngineAssemblies(repoRoot)) {
-    if (manifest.downloadInstall && manifest.integrationTest) {
+    const test = manifest.integrationTest;
+    if (test && (manifest.downloadInstall || test.npmInstall)) {
       const target = join(tempBase, manifest.targetDir);
       rmSync(target, { recursive: true, force: true });
       mkdirSync(target, { recursive: true });
-      execFileSync("sh", [join(dir, manifest.downloadInstall.script), arch, target], {
-        stdio: "inherit",
-        env: { ...env, GITHUB_DOWNLOAD_SCRIPT: downloadScript },
-      });
-      if (manifest.integrationTest.binaryEnv && manifest.integrationTest.binaryPath) {
-        const binary = join(target, manifest.integrationTest.binaryPath);
+      if (test.npmInstall) {
+        const cache = join(target, ".npm-cache");
+        try {
+          execFileSync("npm", [
+            "install", "--prefix", target, "--cache", cache, "--no-audit", "--no-fund",
+            "--registry", "https://registry.npmjs.org",
+            ...Object.entries(test.npmInstall).map(([name, version]) => `${name}@${version}`),
+          ], { stdio: "inherit", env });
+        } finally {
+          rmSync(cache, { recursive: true, force: true });
+        }
+      } else {
+        execFileSync("sh", [join(dir, manifest.downloadInstall.script), arch, target], {
+          stdio: "inherit",
+          env: { ...env, GITHUB_DOWNLOAD_SCRIPT: downloadScript },
+        });
+      }
+      if (test.binaryEnv && test.binaryPath) {
+        const binary = join(target, test.binaryPath);
         if (!existsSync(binary)) {
           throw new Error(`Engine "${manifest.id}" installer did not produce ${binary}`);
         }
-        env[manifest.integrationTest.binaryEnv] = binary;
+        env[test.binaryEnv] = binary;
       }
     }
     if (manifest.integrationTest?.testFile) {

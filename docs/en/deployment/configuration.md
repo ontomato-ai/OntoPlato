@@ -33,6 +33,8 @@ The default `docker-compose.yml` does not bind a host engine directory. For prop
 
 3. Append that file to `COMPOSE_FILE` in `.env` (for example `COMPOSE_FILE=docker-compose.yml:docker-compose.site-engines.yml`, or append with `:` after existing overlay files), then run `docker compose up -d --force-recreate --no-deps agent-runtime`. During upgrades and updates, the file is preserved alongside other site-maintained Compose overlays.
 
+See the [adapter’s site installation instructions](../../../packages/agent-runtime/src/adapters/claude-code/CAPABILITIES.md#site-installation) for the Claude Code version and directory layout.
+
 <a name="back-up-authentication-secrets"></a>
 
 ## Safeguard and back up authentication secrets

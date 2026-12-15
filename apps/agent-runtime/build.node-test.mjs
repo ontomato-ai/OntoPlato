@@ -497,11 +497,37 @@ test("engine integration test preparation installs manifest binaries, exports en
   mkdirSync(join(root, "packages/agent-runtime/src/__tests__"), { recursive: true });
   writeFileSync(conformancePath, "// fixture\n");
 
+  const betaDir = join(root, ADAPTERS_RELATIVE_DIR, "beta");
+  const npmFixture = join(root, "npm-fixture");
+  mkdirSync(betaDir, { recursive: true });
+  mkdirSync(npmFixture);
+  writeFileSync(join(npmFixture, "package.json"), JSON.stringify({
+    name: "engine-fixture", version: "1.0.0", bin: { beta: "beta.mjs" },
+  }));
+  writeFileSync(join(npmFixture, "beta.mjs"), "#!/usr/bin/env node\n");
+  writeFileSync(join(betaDir, "assembly.json"), JSON.stringify({
+    id: "beta",
+    version: "1.0.0",
+    targetDir: "ontomato-beta",
+    integrationTest: {
+      npmInstall: { "engine-fixture": `file:${npmFixture}` },
+      binaryEnv: "ONTO_TEST_BETA",
+      binaryPath: "node_modules/.bin/beta",
+    },
+  }));
+
   const tempBase = join(root, "tmp");
-  const prepared = prepareEngineIntegrationTests(root, { arch: "amd64", tempBase, env: {} });
+  const options = { arch: "amd64", tempBase, env: { PATH: process.env.PATH } };
+  const prepared = prepareEngineIntegrationTests(root, options);
   assert.equal(prepared.env.LITELLM_LOCAL_MODEL_COST_MAP, "true");
   assert.equal(prepared.env.ONTO_TEST_ALPHA, join(tempBase, "ontomato-alpha/bin/alpha"));
+  assert.equal(prepared.env.ONTO_TEST_BETA, join(tempBase, "ontomato-beta/node_modules/.bin/beta"));
+  assert.equal(existsSync(join(tempBase, "ontomato-beta/.npm-cache")), false);
   assert.equal(prepared.env.ONTO_TEST_GAMMA, join(tempBase, "ontomato-gamma/bin/gamma"));
+  assert.deepEqual(stageEngineInstallers(root, join(root, "image-installers")).assemblies.map(({ id }) => id),
+    ["alpha", "beta", "gamma"]);
+  assert.equal(existsSync(join(root, "image-installers/beta")), false);
+  assert.equal(existsSync(join(root, "image-installers/manifest.json")), true);
   assert.deepEqual(prepared.testFiles, [
     "src/__tests__/alpha.integration.test.ts",
     CONFORMANCE_TEST_FILE,
@@ -509,7 +535,7 @@ test("engine integration test preparation installs manifest binaries, exports en
 
   writeFileSync(join(gammaDir, "install.sh"), "#!/bin/sh\nset -eu\n");
   assert.throws(
-    () => prepareEngineIntegrationTests(root, { arch: "amd64", tempBase, env: {} }),
+    () => prepareEngineIntegrationTests(root, options),
     /Engine "gamma" installer did not produce/,
   );
 });

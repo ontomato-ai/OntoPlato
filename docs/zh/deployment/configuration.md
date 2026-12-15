@@ -33,6 +33,8 @@
 
 3. 在 `.env` 的 `COMPOSE_FILE` 末尾追加该文件（例如 `COMPOSE_FILE=docker-compose.yml:docker-compose.site-engines.yml`；已有其他附加编排时继续以 `:` 追加），然后执行 `docker compose up -d --force-recreate --no-deps agent-runtime` 使挂载生效。升级与更新部署时，该文件会随其他现场自维护附加编排一起保留。
 
+Claude Code 的版本和目录布局见[适配器的现场安装约定](../../../packages/agent-runtime/src/adapters/claude-code/CAPABILITIES.md#site-installation)。
+
 <a name="back-up-authentication-secrets"></a>
 
 ## 认证密钥的保管与备份
