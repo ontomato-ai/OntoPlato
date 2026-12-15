@@ -347,8 +347,8 @@ function parseRuleIpOrCidr(trimmed: string): ParsedIpCidr | null {
  * Normalize and strictly validate an egress rule target (`domain` field).
  * Accepts:
  * - Domain names (e.g. `example.com`), covering both the domain itself and all subdomains.
- * - IPv4 / IPv6 addresses (e.g. `10.100.31.62`, `fd00:1::10`).
- * - IPv4 / IPv6 CIDR ranges (e.g. `10.100.31.0/24`, `fd00:1::/64`) with zero host bits.
+ * - IPv4 / IPv6 addresses (e.g. `10.20.30.40`, `fd00:1::10`).
+ * - IPv4 / IPv6 CIDR ranges (e.g. `10.20.30.0/24`, `fd00:1::/64`) with zero host bits.
  *
  * Rejects wildcard syntax (`*.`), single-label internal hostnames, `localhost`, schemes, ports,
  * URL paths, and permanently blocked ranges (loopback, link-local, cloud metadata, multicast).
@@ -366,7 +366,7 @@ export function normalizeEgressDomainPattern(raw: string): string {
 
   if (/[\s/:@#?[\]*]/.test(trimmed) || trimmed.startsWith(".") || trimmed.endsWith(".") || trimmed.includes("..")) {
     throw new Error(
-      `Invalid target '${raw}': specify a domain (e.g. 'example.com'), IP (e.g. '10.100.31.62'), or CIDR (e.g. '10.100.31.0/24')`,
+      `Invalid target '${raw}': specify a domain (e.g. 'example.com'), IP (e.g. '10.20.30.40'), or CIDR (e.g. '10.20.30.0/24')`,
     );
   }
   const labels = trimmed.split(".");
@@ -593,7 +593,7 @@ function parseNormalizedRuleCidr(pattern: string): ParsedIpCidr | null {
  * Match a normalized request host against a normalized rule target:
  * - Domain pattern (`example.com`) matches `example.com` and any subdomain (`api.example.com`),
  *   returning pattern length as specificity.
- * - IP / CIDR pattern (`10.100.31.62`, `10.100.31.0/24`, `fd00:1::/64`) matches IP literals of
+ * - IP / CIDR pattern (`10.20.30.40`, `10.20.30.0/24`, `fd00:1::/64`) matches IP literals of
  *   the same family within the range, returning prefix length (`32`/`128` for exact IP) as specificity.
  */
 export function matchesEgressDomainPattern(pattern: string, host: string): number {

@@ -405,7 +405,7 @@ function buildPolicyFormDescription(
             required: true,
             readOnly: disabledByDeployment,
             valueSchema: cachedZodToRuntimeJsonSchema(z.string().trim().min(1)),
-            control: { kind: "text", placeholder: "api.example.com / 10.100.31.0/24" },
+            control: { kind: "text", placeholder: "api.example.com / 10.20.30.0/24" },
           },
           {
             path: "/action",

@@ -338,7 +338,7 @@ describe("sandbox egress network guard & ephemeral CA", () => {
       "data-engine",
       "localhost",
       "api.localhost",
-      "10.100.31.999",
+      "10.20.30.999",
       "0xC0.0x00.0x02.0x01",
       "0x7f.0.0.1",
       "0177.0.0.1",
@@ -386,7 +386,7 @@ describe("sandbox egress network guard & ephemeral CA", () => {
 
   it("signs valid per-host leaf certificates with DNS SAN for domains and IP SAN for IPv4/IPv6 literals", async () => {
     const ca = new EgressCertificateAuthority();
-    for (const target of ["api.example.com", "10.100.31.62", "fd00:1::10"]) {
+    for (const target of ["api.example.com", "10.20.30.40", "fd00:1::10"]) {
       const leaf = ca.leafCredentials(target);
       const server = https.createServer({ key: leaf.key, cert: leaf.cert }, (_req, res) => {
         res.end(`ok:${target}`);
@@ -871,7 +871,7 @@ describe("SandboxEgressProxy and EgressApprovalCoordinator", () => {
   });
 
   it("passes through CONNECT tunnels verbatim for private-IP HTTPS with private CA when no method restriction applies, and blocks when allowPrivateNetworks=false", async () => {
-    const privateIp = "10.100.31.62";
+    const privateIp = "10.20.30.40";
     const upstream = await startHttpsUpstream(privateIp);
     const proxyCa = new EgressCertificateAuthority();
     const { bridge } = createFakeBridge();
@@ -879,7 +879,7 @@ describe("SandboxEgressProxy and EgressApprovalCoordinator", () => {
     // 1) allowPrivateNetworks=true + CIDR allow rule (no methods): client verifies upstream's own private CA directly!
     const fakeAllowed = createFakeStore(
       { ...DEFAULT_DEPLOYMENT_EGRESS_POLICY, allowPrivateNetworks: true },
-      { version: 1, defaultAction: "ask", rules: [{ domain: "10.100.31.0/24", action: "allow" }] },
+      { version: 1, defaultAction: "ask", rules: [{ domain: "10.20.30.0/24", action: "allow" }] },
     );
     const proxyAllowed = new SandboxEgressProxy(
       proxyCa,
@@ -897,8 +897,8 @@ describe("SandboxEgressProxy and EgressApprovalCoordinator", () => {
       runId: "00000000-0000-4000-8000-000000000401",
       actorUserId: "user-1",
       callerKind: "action",
-      callerId: "act-opc",
-      callerName: "opc_sync",
+      callerId: "act-internal",
+      callerName: "internal_sync",
       language: "zh-CN",
     }));
     closers.push(boundAllowed.close);
@@ -910,12 +910,12 @@ describe("SandboxEgressProxy and EgressApprovalCoordinator", () => {
       "POST",
       privateIp,
       upstream.port,
-      "/api/opc?token=do-not-log",
+      "/api/internal?token=do-not-log",
       JSON.stringify({ device: "pump-1" }),
     );
     expect(resOk.connectStatus).toBe(200);
     expect(resOk.status).toBe(200);
-    expect(JSON.parse(resOk.body)).toMatchObject({ ok: true, method: "POST", url: "/api/opc?token=do-not-log" });
+    expect(JSON.parse(resOk.body)).toMatchObject({ ok: true, method: "POST", url: "/api/internal?token=do-not-log" });
     expect(fakeAllowed.records).toHaveLength(1);
     expect(fakeAllowed.records[0]).toMatchObject({
       method: "CONNECT",
@@ -925,7 +925,7 @@ describe("SandboxEgressProxy and EgressApprovalCoordinator", () => {
       path: "",
       decision: "allow",
       decisionSource: "domain_rule",
-      matchedRule: "domain: 10.100.31.0/24 -> allow",
+      matchedRule: "domain: 10.20.30.0/24 -> allow",
       statusCode: null,
       errorCode: null,
     });
@@ -933,7 +933,7 @@ describe("SandboxEgressProxy and EgressApprovalCoordinator", () => {
     // 2) allowPrivateNetworks=false + same CIDR rule -> blocked with private_network_blocked and recorded!
     const fakeBlocked = createFakeStore(
       { ...DEFAULT_DEPLOYMENT_EGRESS_POLICY, allowPrivateNetworks: false },
-      { version: 1, defaultAction: "ask", rules: [{ domain: "10.100.31.0/24", action: "allow" }] },
+      { version: 1, defaultAction: "ask", rules: [{ domain: "10.20.30.0/24", action: "allow" }] },
     );
     let capturedDenial = "";
     const proxyBlocked = new SandboxEgressProxy(
@@ -952,8 +952,8 @@ describe("SandboxEgressProxy and EgressApprovalCoordinator", () => {
       runId: "00000000-0000-4000-8000-000000000402",
       actorUserId: "user-1",
       callerKind: "action",
-      callerId: "act-opc",
-      callerName: "opc_sync",
+      callerId: "act-internal",
+      callerName: "internal_sync",
       language: "zh-CN",
       onDenied: (msg) => {
         capturedDenial = msg;
@@ -961,7 +961,7 @@ describe("SandboxEgressProxy and EgressApprovalCoordinator", () => {
     }));
     closers.push(boundBlocked.close);
 
-    const resBlocked = await proxyHttpsRequest(boundBlocked.url, upstream.caPem, "GET", privateIp, upstream.port, "/api/opc");
+    const resBlocked = await proxyHttpsRequest(boundBlocked.url, upstream.caPem, "GET", privateIp, upstream.port, "/api/internal");
     expect(resBlocked.connectStatus).toBe(403);
     expect(capturedDenial).toContain("allowPrivateNetworks");
     expect(upstream.seen).toHaveLength(1);
@@ -978,8 +978,8 @@ describe("SandboxEgressProxy and EgressApprovalCoordinator", () => {
   });
 
   it("supports private-IP plain HTTP gated on allowPrivateNetworks and TLS MITM on private-IP method-restricted HTTPS", async () => {
-    const httpIp = "10.100.31.34";
-    const httpsIp = "10.100.31.62";
+    const httpIp = "10.20.30.41";
+    const httpsIp = "10.20.30.40";
     const httpUpstream = await startHttpUpstream();
     const httpsUpstream = await startHttpsUpstream(httpsIp);
     const proxyCa = new EgressCertificateAuthority();
@@ -1099,7 +1099,7 @@ describe("SandboxEgressProxy and EgressApprovalCoordinator", () => {
   });
 
   it("supports interactive CONNECT passthrough approval preserving private CA and per-session caching", async () => {
-    const privateIp = "10.100.31.62";
+    const privateIp = "10.20.30.40";
     const upstream = await startHttpsUpstream(privateIp);
     const proxyCa = new EgressCertificateAuthority();
     const fake = createFakeStore(
@@ -1205,7 +1205,7 @@ describe("SandboxEgressProxy and EgressApprovalCoordinator", () => {
   });
 
   it("preserves reverse-direction traffic when passthrough upstream half-closes first", async () => {
-    const privateIp = "10.100.31.62";
+    const privateIp = "10.20.30.40";
     let resolveServerDone!: (received: string) => void;
     const serverDone = new Promise<string>((resolve) => {
       resolveServerDone = resolve;

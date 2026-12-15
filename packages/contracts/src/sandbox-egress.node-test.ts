@@ -16,9 +16,9 @@ test("normalizes valid domains, IPs, and CIDRs while rejecting wildcards, blocke
   assert.equal(normalizeEgressDomainPattern(" API.Example.COM "), "api.example.com");
   assert.equal(normalizeEgressDomainPattern("Example.org"), "example.org");
   assert.equal(normalizeEgressDomainPattern("api.0xbeef"), "api.0xbeef");
-  assert.equal(normalizeEgressDomainPattern(" 10.100.31.62 "), "10.100.31.62");
-  assert.equal(normalizeEgressDomainPattern("10.100.31.62/32"), "10.100.31.62");
-  assert.equal(normalizeEgressDomainPattern("10.100.31.0/24"), "10.100.31.0/24");
+  assert.equal(normalizeEgressDomainPattern(" 10.20.30.40 "), "10.20.30.40");
+  assert.equal(normalizeEgressDomainPattern("10.20.30.40/32"), "10.20.30.40");
+  assert.equal(normalizeEgressDomainPattern("10.20.30.0/24"), "10.20.30.0/24");
   assert.equal(normalizeEgressDomainPattern("10.0.0.0/8"), "10.0.0.0/8");
   assert.equal(normalizeEgressDomainPattern("172.16.0.0/12"), "172.16.0.0/12");
   assert.equal(normalizeEgressDomainPattern("192.168.1.0/24"), "192.168.1.0/24");
@@ -27,8 +27,8 @@ test("normalizes valid domains, IPs, and CIDRs while rejecting wildcards, blocke
   assert.equal(normalizeEgressDomainPattern("FD00:0001::0010/128"), "fd00:1::10");
   assert.equal(normalizeEgressDomainPattern("FD00:0001::/64"), "fd00:1::/64");
   assert.equal(normalizeEgressHost("[FD00:0001::0010]"), "fd00:1::10");
-  assert.equal(normalizeEgressHost("10.100.31.62"), "10.100.31.62");
-  assert.equal(normalizeEgressHost("[::ffff:10.100.31.62]"), null);
+  assert.equal(normalizeEgressHost("10.20.30.40"), "10.20.30.40");
+  assert.equal(normalizeEgressHost("[::ffff:10.20.30.40]"), null);
 
   for (const invalid of [
     "",
@@ -58,16 +58,16 @@ test("normalizes valid domains, IPs, and CIDRs while rejecting wildcards, blocke
     "ff00::/8",
     "fd00:ec2::254",
     "fd00:ec2::254/128",
-    "::ffff:10.100.31.62",
-    "10.100.31.62/24",
+    "::ffff:10.20.30.40",
+    "10.20.30.40/24",
     "10.100.31.0/0",
     "10.100.31.0/33",
     "10.100.31.0/08",
-    "010.100.31.62",
+    "010.20.30.40",
     "0xC0.0x00.0x02.0x01",
     "0x7f.0.0.1",
     "10.0x01",
-    "10.100.31.999",
+    "10.20.30.999",
     "10.1",
     "fd00:1::1/64",
     "fd00:1::/0",
@@ -85,7 +85,7 @@ test("normalizes valid domains, IPs, and CIDRs while rejecting wildcards, blocke
 
 test("classifies IPv4 and IPv6 addresses consistently across public, private, and always-blocked ranges", () => {
   assert.equal(classifyIpAddress("198.51.100.34"), "public");
-  assert.equal(classifyIpAddress("10.100.31.62"), "private");
+  assert.equal(classifyIpAddress("10.20.30.40"), "private");
   assert.equal(classifyIpAddress("172.16.5.10"), "private");
   assert.equal(classifyIpAddress("192.168.1.1"), "private");
   assert.equal(classifyIpAddress("100.64.0.1"), "private");
@@ -114,7 +114,7 @@ test("parseDeploymentEgressPolicy returns factory defaults when unset and fails 
   assert.throws(() => parseDeploymentEgressPolicy('{"rules":[{"domain":"postgres","action":"allow"}]}'));
   assert.throws(() => parseDeploymentEgressPolicy('{"rules":[{"domain":"*.example.com","action":"allow"}]}'));
   assert.throws(() => parseDeploymentEgressPolicy('{"rules":[{"domain":"169.254.0.0/16","action":"allow"}]}'));
-  assert.throws(() => parseDeploymentEgressPolicy('{"rules":[{"domain":"10.100.31.62/24","action":"allow"}]}'));
+  assert.throws(() => parseDeploymentEgressPolicy('{"rules":[{"domain":"10.20.30.40/24","action":"allow"}]}'));
 });
 
 test("deployment master switch disabled denies everything", () => {
@@ -154,30 +154,30 @@ test("IP and CIDR rules match by longest prefix within a layer and take stricter
   const dep = deploymentEgressPolicySchema.parse({
     allowPrivateNetworks: true,
     rules: [
-      { domain: "10.100.0.0/16", action: "allow" },
-      { domain: "10.100.31.99", action: "deny" },
+      { domain: "10.20.0.0/16", action: "allow" },
+      { domain: "10.20.30.99", action: "deny" },
     ],
   });
   const dom = domainEgressPolicySchema.parse({
     rules: [
       { domain: "10.0.0.0/8", action: "deny" },
-      { domain: "10.100.31.0/24", action: "allow" },
-      { domain: "10.100.31.62", methods: ["POST"], action: "ask" },
-      { domain: "10.100.31.99", action: "allow" },
+      { domain: "10.20.30.0/24", action: "allow" },
+      { domain: "10.20.30.40", methods: ["POST"], action: "ask" },
+      { domain: "10.20.30.99", action: "allow" },
       { domain: "fd00:1::/64", action: "allow" },
       { domain: "fd00:1::10", action: "deny" },
     ],
   });
 
-  // 10.100.31.34 matches dep 10.100.0.0/16 (allow) and dom 10.100.31.0/24 (allow, more specific than 10.0.0.0/8).
-  assert.equal(evaluateEgressPolicy(dep, dom, { host: "10.100.31.34", method: "GET" }).action, "allow");
-  // 10.100.32.1 matches dep 10.100.0.0/16 (allow) but dom 10.0.0.0/8 (deny) -> stricter wins.
-  assert.equal(evaluateEgressPolicy(dep, dom, { host: "10.100.32.1", method: "GET" }).action, "deny");
-  // 10.100.31.62 exact IP rule [POST] -> ask beats 10.100.31.0/24 -> allow.
-  assert.equal(evaluateEgressPolicy(dep, dom, { host: "10.100.31.62", method: "GET" }).action, "allow");
-  assert.equal(evaluateEgressPolicy(dep, dom, { host: "10.100.31.62", method: "POST" }).action, "ask");
-  // Deployment deny on 10.100.31.99 cannot be relaxed by domain allow.
-  const depDeny = evaluateEgressPolicy(dep, dom, { host: "10.100.31.99", method: "GET" });
+  // 10.20.30.41 matches dep 10.20.0.0/16 (allow) and dom 10.20.30.0/24 (allow, more specific than 10.0.0.0/8).
+  assert.equal(evaluateEgressPolicy(dep, dom, { host: "10.20.30.41", method: "GET" }).action, "allow");
+  // 10.20.31.1 matches dep 10.20.0.0/16 (allow) but dom 10.0.0.0/8 (deny) -> stricter wins.
+  assert.equal(evaluateEgressPolicy(dep, dom, { host: "10.20.31.1", method: "GET" }).action, "deny");
+  // 10.20.30.40 exact IP rule [POST] -> ask beats 10.20.30.0/24 -> allow.
+  assert.equal(evaluateEgressPolicy(dep, dom, { host: "10.20.30.40", method: "GET" }).action, "allow");
+  assert.equal(evaluateEgressPolicy(dep, dom, { host: "10.20.30.40", method: "POST" }).action, "ask");
+  // Deployment deny on 10.20.30.99 cannot be relaxed by domain allow.
+  const depDeny = evaluateEgressPolicy(dep, dom, { host: "10.20.30.99", method: "GET" });
   assert.equal(depDeny.action, "deny");
   assert.equal(depDeny.source, "deployment_rule");
   // IPv6 CIDR vs exact IP specificity.
@@ -290,32 +290,32 @@ test("requiresEgressHttpMethodInspection terminates TLS only when effective poli
   const dep = deploymentEgressPolicySchema.parse({
     allowPrivateNetworks: true,
     rules: [
-      { domain: "uino.com", action: "allow" },
+      { domain: "corp.example.com", action: "allow" },
       { domain: "blocked.example.com", action: "deny" },
     ],
   });
   const dom = domainEgressPolicySchema.parse({
     rules: [
-      { domain: "10.100.31.62", action: "allow" },
-      { domain: "10.100.31.62", methods: ["GET"], action: "allow" },
-      { domain: "10.100.31.34", methods: ["GET"], action: "allow" },
+      { domain: "10.20.30.40", action: "allow" },
+      { domain: "10.20.30.40", methods: ["GET"], action: "allow" },
+      { domain: "10.20.30.41", methods: ["GET"], action: "allow" },
       { domain: "10.0.0.0/8", methods: ["GET"], action: "allow" },
-      { domain: "api.uino.com", methods: ["DELETE"], action: "deny" },
+      { domain: "api.corp.example.com", methods: ["DELETE"], action: "deny" },
       { domain: "sub.blocked.example.com", methods: ["GET"], action: "allow" },
     ],
   });
 
   // No method restriction on unlisted host or host-wide allow -> passthrough (no TLS MITM).
   assert.equal(requiresEgressHttpMethodInspection(dep, dom, "unlisted.example.org"), false);
-  assert.equal(requiresEgressHttpMethodInspection(dep, dom, "www.uino.com"), false);
-  // Redundant method-specific rule with identical action (10.100.31.62 allow + [GET] allow) -> passthrough!
-  assert.equal(requiresEgressHttpMethodInspection(dep, dom, "10.100.31.62"), false);
+  assert.equal(requiresEgressHttpMethodInspection(dep, dom, "www.corp.example.com"), false);
+  // Redundant method-specific rule with identical action (10.20.30.40 allow + [GET] allow) -> passthrough!
+  assert.equal(requiresEgressHttpMethodInspection(dep, dom, "10.20.30.40"), false);
   // Unconditional deployment deny shadows domain method rule -> reject at CONNECT, no TLS MITM!
   assert.equal(requiresEgressHttpMethodInspection(dep, dom, "sub.blocked.example.com"), false);
   // Method-scoped allow or deny actually changes outcome by method -> requires TLS MITM!
-  assert.equal(requiresEgressHttpMethodInspection(dep, dom, "10.100.31.34"), true);
-  assert.equal(requiresEgressHttpMethodInspection(dep, dom, "10.100.32.5"), true);
-  assert.equal(requiresEgressHttpMethodInspection(dep, dom, "api.uino.com"), true);
+  assert.equal(requiresEgressHttpMethodInspection(dep, dom, "10.20.30.41"), true);
+  assert.equal(requiresEgressHttpMethodInspection(dep, dom, "10.20.31.5"), true);
+  assert.equal(requiresEgressHttpMethodInspection(dep, dom, "api.corp.example.com"), true);
   // Disabled deployment never terminates TLS.
-  assert.equal(requiresEgressHttpMethodInspection({ ...dep, enabled: false }, dom, "api.uino.com"), false);
+  assert.equal(requiresEgressHttpMethodInspection({ ...dep, enabled: false }, dom, "api.corp.example.com"), false);
 });

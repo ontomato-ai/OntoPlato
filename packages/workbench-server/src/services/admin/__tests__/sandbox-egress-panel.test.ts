@@ -434,7 +434,7 @@ describe("sandbox egress reads and save operation", () => {
         rules: [
           { domain: "127.0.0.1", methods: [], action: "allow", note: "" },
           { domain: "169.254.0.0/16", methods: [], action: "allow", note: "" },
-          { domain: "10.100.31.62/24", methods: [], action: "allow", note: "" },
+          { domain: "10.20.30.40/24", methods: [], action: "allow", note: "" },
         ],
       },
     }, "intent-ip-bad");
@@ -452,8 +452,8 @@ describe("sandbox egress reads and save operation", () => {
       values: {
         defaultAction: "inherit",
         rules: [
-          { domain: "10.100.31.62", methods: [], action: "allow", note: "OPC server" },
-          { domain: "10.100.31.0/24", methods: [], action: "allow", note: "Plant subnet" },
+          { domain: "10.20.30.40", methods: [], action: "allow", note: "Internal API" },
+          { domain: "10.20.30.0/24", methods: [], action: "allow", note: "Plant subnet" },
           { domain: "FD00:0001::/64", methods: ["GET"], action: "allow", note: "IPv6 subnet" },
         ],
       },
@@ -463,8 +463,8 @@ describe("sandbox egress reads and save operation", () => {
       version: 1,
       defaultAction: null,
       rules: [
-        { domain: "10.100.31.62", action: "allow", note: "OPC server" },
-        { domain: "10.100.31.0/24", action: "allow", note: "Plant subnet" },
+        { domain: "10.20.30.40", action: "allow", note: "Internal API" },
+        { domain: "10.20.30.0/24", action: "allow", note: "Plant subnet" },
         { domain: "fd00:1::/64", methods: ["GET"], action: "allow", note: "IPv6 subnet" },
       ],
     });
