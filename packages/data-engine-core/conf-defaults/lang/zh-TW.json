@@ -270,6 +270,14 @@
     "value": "跟隨域預設（{name} · {level}）"
   },
   {
+    "key": "panels.modelSettings.usage.followDefaultUnset",
+    "value": "跟隨域預設（本域尚未設定預設模型）"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultUnsetHint",
+    "value": "本域尚未設定預設模型，請前往「系統設定 → 模型」設定，或在此直接選擇具體模型。"
+  },
+  {
     "key": "panels.modelSettings.usage.followDefaultLevel",
     "value": "域預設檔：{level}"
   },

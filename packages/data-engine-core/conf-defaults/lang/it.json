@@ -270,6 +270,14 @@
     "value": "Segui il predefinito del dominio ({name} · {level})"
   },
   {
+    "key": "panels.modelSettings.usage.followDefaultUnset",
+    "value": "Segui il predefinito del dominio (nessun modello predefinito impostato)"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultUnsetHint",
+    "value": "Nessun modello predefinito impostato per questo dominio. Configuralo in «Impostazioni di sistema → Modelli» oppure seleziona un modello specifico qui."
+  },
+  {
     "key": "panels.modelSettings.usage.followDefaultLevel",
     "value": "Livello predefinito del dominio: {level}"
   },

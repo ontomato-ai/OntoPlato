@@ -15,9 +15,13 @@ const open = { value: 1, label: "Read", description: "Inspect reports", disabled
 const locked = { ...open, value: 2, label: "Write", disabled: true, disabledReason: "Managed centrally" };
 const audit = { ...open, value: "audit-trail", label: "Audit", description: "Inspect events", badge: "GET" };
 
-function draw(control: PanelFormField["control"], initial: RuntimeJsonValue) {
+function draw(
+  control: PanelFormField["control"],
+  initial: RuntimeJsonValue,
+  fieldOverrides: Partial<Omit<PanelFormField, "control">> = {},
+) {
   const values = ref<PanelFormValues>({ field: initial });
-  const field = { path: "/field", label: "Field", required: false, readOnly: false, valueSchema: {}, control };
+  const field: PanelFormField = { path: "/field", label: "Field", required: false, readOnly: false, valueSchema: {}, ...fieldOverrides, control };
   const controls: FormControls = {
     formSlot: "form", values, prunedValues: values, errors: ref({}), changed: ref(new Set()),
     busy: ref(false), layout: ref("stacked"), hasDefaults: ref(false), sharedReadOnlyReasons: ref(new Set()),
@@ -119,6 +123,56 @@ describe("owner form choice controls", () => {
     const { wrapper, values } = draw({ kind: "select", options: [open] }, "obsolete");
     await removeButton(wrapper, "obsolete").trigger("click");
     expect(values.value).not.toHaveProperty("field");
+  });
+
+  it("matches follow-domain-default cascade selection without showing no-longer-offered, while keeping removed values unavailable", () => {
+    const configuredOption = {
+      value: { modelId: null },
+      label: "Follow domain default (gpt-5 · low)",
+      description: null,
+      disabled: false,
+      disabledReason: null,
+    };
+    const configured = draw({ kind: "select", presentation: "cascade", options: [configuredOption] }, { modelId: null });
+    expect(configured.wrapper.text()).toContain(configuredOption.label);
+    expect(configured.wrapper.text()).not.toContain(t("platform.formOptionNoLonger"));
+
+    const unsetOption = {
+      value: { modelId: null },
+      label: "Follow domain default (no default model set)",
+      description: null,
+      disabled: false,
+      disabledReason: null,
+    };
+    const unsetWarning = "No default chat model is set for this domain. Configure one in System settings → Models, or choose a specific model here.";
+    const unset = draw(
+      { kind: "select", presentation: "cascade", options: [unsetOption] },
+      { modelId: null },
+      { warning: unsetWarning },
+    );
+    expect(unset.wrapper.text()).toContain(unsetOption.label);
+    expect(unset.wrapper.text()).toContain(unsetWarning);
+    expect(unset.wrapper.text()).not.toContain(t("platform.formOptionNoLonger"));
+
+    const removedOption = {
+      value: { modelId: "gone" },
+      label: "gone (unavailable)",
+      description: null,
+      disabled: true,
+      disabledReason: "This model is no longer configured.",
+    };
+    const removedWarning = 'Model "gone" is no longer configured. Select an available model.';
+    const removed = draw(
+      { kind: "select", presentation: "cascade", options: [configuredOption, removedOption] },
+      { modelId: "gone" },
+      { warning: removedWarning },
+    );
+    expect(removed.wrapper.text()).toContain(removedOption.label);
+    expect(removed.wrapper.text()).toContain(removedWarning);
+    expect(removed.wrapper.text()).not.toContain(t("platform.formOptionNoLonger"));
+
+    const retired = draw({ kind: "select", presentation: "cascade", options: [configuredOption] }, { modelId: "gone" });
+    expect(retired.wrapper.text()).toContain(t("platform.formOptionNoLonger"));
   });
 
   it("sets one matrix row or all editable rows while preserving disabled and historical rows", async () => {

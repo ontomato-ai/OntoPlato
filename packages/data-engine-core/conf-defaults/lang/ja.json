@@ -270,6 +270,14 @@
     "value": "ドメイン既定に従う（{name} · {level}）"
   },
   {
+    "key": "panels.modelSettings.usage.followDefaultUnset",
+    "value": "ドメイン既定に従う（このドメインでは既定モデル未設定）"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultUnsetHint",
+    "value": "このドメインには既定モデルが設定されていません。「システム設定 → モデル」で設定するか、ここで具体的なモデルを選択してください。"
+  },
+  {
     "key": "panels.modelSettings.usage.followDefaultLevel",
     "value": "ドメイン既定レベル：{level}"
   },

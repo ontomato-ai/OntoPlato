@@ -270,6 +270,14 @@
     "value": "اتباع الافتراضي للنطاق ({name} · {level})"
   },
   {
+    "key": "panels.modelSettings.usage.followDefaultUnset",
+    "value": "اتباع الافتراضي للنطاق (لم يتم تعيين نموذج افتراضي)"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultUnsetHint",
+    "value": "لم يتم تعيين نموذج افتراضي لهذا النطاق. قم بإعداده في «إعدادات النظام ← النماذج»، أو اختر نموذجًا محددًا هنا."
+  },
+  {
     "key": "panels.modelSettings.usage.followDefaultLevel",
     "value": "مستوى النطاق الافتراضي: {level}"
   },

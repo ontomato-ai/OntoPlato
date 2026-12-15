@@ -250,6 +250,14 @@
     "value": "Follow domain default ({name} · {level})"
   },
   {
+    "key": "panels.modelSettings.usage.followDefaultUnset",
+    "value": "Follow domain default (no default model set)"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultUnsetHint",
+    "value": "No default chat model is set for this domain. Configure one in System settings → Models, or choose a specific model here."
+  },
+  {
     "key": "panels.modelSettings.usage.reasoningDefault",
     "value": "Default (omit)"
   },

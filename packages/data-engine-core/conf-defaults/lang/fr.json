@@ -270,6 +270,14 @@
     "value": "Suivre le modèle par défaut du domaine ({name} · {level})"
   },
   {
+    "key": "panels.modelSettings.usage.followDefaultUnset",
+    "value": "Suivre le modèle par défaut du domaine (aucun modèle par défaut défini)"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultUnsetHint",
+    "value": "Aucun modèle par défaut n'est défini pour ce domaine. Configurez-en un dans « Paramètres système → Modèles » ou sélectionnez directement un modèle ici."
+  },
+  {
     "key": "panels.modelSettings.usage.followDefaultLevel",
     "value": "Niveau par défaut du domaine : {level}"
   },

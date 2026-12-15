@@ -1,6 +1,7 @@
 package io.ontomato.dataengine.controller;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import java.io.IOException;
@@ -137,13 +138,13 @@ final class ModelUsagePanelReads {
         var tasks = new JSONObject();
         for (var agent : agents) tasks.put(agent.getString("kind"), new JSONObject(agent.getJSONObject("modelSelection")));
         if (draft instanceof Map<?, ?> fields) {
-            var values = JSONObject.from(fields);
+            var values = JSONObject.from(fields, JSONWriter.Feature.WriteMapNullValue);
             if (values.containsKey("taskSelections")) {
                 if (!(values.get("taskSelections") instanceof Map<?, ?> draftTasks)
                         || draftTasks.values().stream().anyMatch(selection -> !(selection instanceof Map<?, ?>))) {
                     throw new OwnerRefusal("PANEL_READ_OWNER_RESPONSE_INVALID", "Task selections must be an object of model selections");
                 }
-                tasks.putAll(JSONObject.from(draftTasks));
+                tasks.putAll(JSONObject.from(draftTasks, JSONWriter.Feature.WriteMapNullValue));
             }
             if (!(values.get("defaultSelection") instanceof Map<?, ?>)) {
                 throw new OwnerRefusal("PANEL_READ_OWNER_RESPONSE_INVALID", "The default selection must be a model selection");

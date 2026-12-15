@@ -270,6 +270,14 @@
     "value": "Domänenstandard folgen ({name} · {level})"
   },
   {
+    "key": "panels.modelSettings.usage.followDefaultUnset",
+    "value": "Domänenstandard folgen (kein Standardmodell festgelegt)"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultUnsetHint",
+    "value": "Für diese Domäne ist kein Standardmodell festgelegt. Konfigurieren Sie eines unter „Systemeinstellungen → Modelle“ oder wählen Sie hier ein bestimmtes Modell aus."
+  },
+  {
     "key": "panels.modelSettings.usage.followDefaultLevel",
     "value": "Domänenstandardstufe: {level}"
   },
