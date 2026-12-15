@@ -125,15 +125,24 @@ public class ApplicationEntryPolicies {
         grantEntries(domainId, administratorPolicy, defaultGrants.administratorRoleEntryKeys());
     }
 
-    /** Grants read-only management operations to the default user role's exclusive management policy. */
+    /** Creates the dedicated read-only management policy for the default user role and grants the given operations. */
     public String grantUserReadManagementOperations(String domainId, String userRoleId, Set<String> operations) {
         if (operations == null || operations.isEmpty()) return null;
+        String policyId = DomainDefaultPolicies.createManagementPolicy(
+                domainId, userRoleId, DomainDefaultPolicies.USER_READ_MANAGEMENT_POLICY_NAME, policies, rolePolicies);
+        for (String operation : operations) {
+            store.grantManagementOperation(domainId, policyId, operation);
+        }
+        return policyId;
+    }
+
+    private void grantReconciledUserReadManagementOperations(String domainId, String userRoleId, Set<String> operations) {
+        if (operations.isEmpty()) return;
         String policyId = DomainDefaultPolicies.findOrCreateUserManagementPolicy(
                 jdbc, policies, rolePolicies, domainId, userRoleId);
         for (String operation : operations) {
             store.grantManagementOperation(domainId, policyId, operation);
         }
-        return policyId;
     }
 
     List<SavePermissionReconfiguration.MissingTarget> initializeDomainMemberDefaults(String domainId) {
@@ -223,11 +232,13 @@ public class ApplicationEntryPolicies {
 
     /**
      * Records the current built-in entry, dependency, and SDK component baseline without backfilling
-     * existing domains. Used by offline 4.1.9 authorization conversion after its planned grants have
-     * already been applied and verified.
+     * existing domains. Participates in the caller's transaction (such as offline 4.1.9 authorization
+     * conversion) so authorization writes and baseline persistence commit or roll back atomically.
      */
     public void recordCurrentBuiltinBaseline() {
-        if (jdbc == null || transactions == null || dependencies == null) return;
+        Objects.requireNonNull(jdbc, "jdbc must not be null");
+        Objects.requireNonNull(transactions, "transactions must not be null");
+        Objects.requireNonNull(dependencies, "dependencies must not be null");
         transactions.executeWithoutResult(tx -> {
             jdbc.execute("SELECT pg_advisory_xact_lock(" + RECONCILE_LOCK_KEY + ")");
             ensureBaselineTable();
@@ -295,29 +306,32 @@ public class ApplicationEntryPolicies {
                     || !addedAdminEntries.isEmpty()
                     || !addedUserEntries.isEmpty()
                     || !addedUserManagementOps.isEmpty();
-            if (backfillDomainDefaults) {
+            if (backfillDomainDefaults || !addedByEntry.isEmpty()) {
+                // Keep lock order consistent with domain deletion: RECONCILE_LOCK_KEY -> sys_domain -> sys_post/grants.
                 var lockedDomains = lockAllDomains();
-                if (!addedSdkIds.isEmpty()) {
-                    grantDefaultPlatformComponentsToDomains(lockedDomains, addedSdkIds);
-                }
-                for (String domainId : lockedDomains) {
-                    if (!addedDomainEntries.isEmpty()) {
-                        String memberPolicyId = members.require(domainId).policyId();
-                        missing.addAll(grantEntries(domainId, memberPolicyId, addedDomainEntries).missingTargets());
+                if (backfillDomainDefaults) {
+                    if (!addedSdkIds.isEmpty()) {
+                        grantDefaultPlatformComponentsToDomains(lockedDomains, addedSdkIds);
                     }
-                    if (!addedAdminEntries.isEmpty()) {
-                        for (String adminPolicyId : DomainDefaultPolicies.findOrCreateAdministratorObjectPolicies(
-                                jdbc, policies, rolePolicies, domainId)) {
-                            missing.addAll(grantEntries(domainId, adminPolicyId, addedAdminEntries).missingTargets());
+                    for (String domainId : lockedDomains) {
+                        if (!addedDomainEntries.isEmpty()) {
+                            String memberPolicyId = members.require(domainId).policyId();
+                            missing.addAll(grantMissingEntries(domainId, memberPolicyId, addedDomainEntries).missingTargets());
                         }
-                    }
-                    if (!addedUserEntries.isEmpty() || !addedUserManagementOps.isEmpty()) {
-                        for (var userRole : DomainDefaultPolicies.findDefaultUserObjectPolicies(jdbc, domainId)) {
-                            if (!addedUserEntries.isEmpty()) {
-                                missing.addAll(grantEntries(domainId, userRole.policyId(), addedUserEntries).missingTargets());
+                        if (!addedAdminEntries.isEmpty()) {
+                            for (String adminPolicyId : DomainDefaultPolicies.findOrCreateAdministratorObjectPolicies(
+                                    jdbc, policies, rolePolicies, domainId)) {
+                                missing.addAll(grantMissingEntries(domainId, adminPolicyId, addedAdminEntries).missingTargets());
                             }
-                            if (!addedUserManagementOps.isEmpty()) {
-                                grantUserReadManagementOperations(domainId, userRole.roleId(), addedUserManagementOps);
+                        }
+                        if (!addedUserEntries.isEmpty() || !addedUserManagementOps.isEmpty()) {
+                            for (var userRole : DomainDefaultPolicies.findDefaultUserObjectPolicies(jdbc, domainId)) {
+                                if (!addedUserEntries.isEmpty()) {
+                                    missing.addAll(grantMissingEntries(domainId, userRole.policyId(), addedUserEntries).missingTargets());
+                                }
+                                if (!addedUserManagementOps.isEmpty()) {
+                                    grantReconciledUserReadManagementOperations(domainId, userRole.roleId(), addedUserManagementOps);
+                                }
                             }
                         }
                     }
@@ -371,17 +385,46 @@ public class ApplicationEntryPolicies {
                 }
             }
 
-            if (!currentByEntry.equals(previousByEntry)) {
-                writeBaseline(currentByEntry);
+            var persistedBaseline = new LinkedHashMap<String, Set<DependencyKey>>();
+            for (var item : currentByEntry.entrySet()) {
+                persistedBaseline.put(item.getKey(), new LinkedHashSet<>(item.getValue()));
+            }
+            for (var previous : previousByEntry.entrySet()) {
+                if (isRetainedDefaultEntryBaselineKey(previous.getKey())) {
+                    persistedBaseline.computeIfAbsent(previous.getKey(), ignored -> new LinkedHashSet<>())
+                            .addAll(previous.getValue());
+                }
+            }
+
+            if (!persistedBaseline.equals(previousByEntry)) {
+                writeBaseline(persistedBaseline);
                 int addedDefaultEntries = addedDomainEntries.size() + addedAdminEntries.size() + addedUserEntries.size();
                 log.info("Reconciled built-in entry dependency baseline: {} groups updated, {} entries with new dependencies, {} new default entry grants, {} new default SDK components, {} missing targets",
-                        currentByEntry.size(), addedByEntry.size(), addedDefaultEntries, addedSdkIds.size(), missing.size());
+                        persistedBaseline.size(), addedByEntry.size(), addedDefaultEntries, addedSdkIds.size(), missing.size());
                 if (!missing.isEmpty()) {
                     log.warn("Missing targets while backfilling built-in entry defaults or dependencies: {}", missing);
                 }
             }
             return List.copyOf(missing);
         });
+    }
+
+    private static boolean isRetainedDefaultEntryBaselineKey(String key) {
+        return BUILTIN_DOMAIN_ENTRY_DEFAULT_BASELINE_KEY.equals(key)
+                || BUILTIN_ADMIN_ENTRY_DEFAULT_BASELINE_KEY.equals(key)
+                || BUILTIN_USER_ENTRY_DEFAULT_BASELINE_KEY.equals(key);
+    }
+
+    private EntryGrantResult grantMissingEntries(String domainId, String policyId, Set<String> candidateKeys) {
+        var policy = Set.of(policyId);
+        var missingEntries = new LinkedHashSet<String>();
+        for (String key : candidateKeys) {
+            var target = new ObjectTarget(domainId, Kind.ENTRY, key);
+            if (store.objectGrantsForVerbs(target, Set.of(Verb.ENTER), policy).isEmpty()) {
+                missingEntries.add(key);
+            }
+        }
+        return missingEntries.isEmpty() ? new EntryGrantResult(0, List.of()) : grantEntries(domainId, policyId, missingEntries);
     }
 
     private void ensureBaselineTable() {

@@ -62,8 +62,44 @@ class LegacyAuthorizationUpgradeTest {
         verify(store).grantManagementOperation("d", "p", "skills.library.read");
         verify(authority).decide(subject, new Management("skills.library.read"));
         verify(entries).initializeDomainMemberDefaults("d");
+        verify(entries, never()).recordCurrentBuiltinBaseline();
         verify(presets).initialize("d", workbenchPresets);
         verifyNoMoreInteractions(presets);
+    }
+
+    @Test
+    void recordsCurrentBuiltinBaselineInsideTransactionAfterVerificationSucceeds() throws Exception {
+        var transactions = immediateTransaction();
+        var store = mock(JdbcAuthorizationStore.class);
+        when(store.domainPolicy("d")).thenReturn(new PolicyRef("member", "member-policy", PolicyKind.OBJECT));
+        var authority = mock(AuthorizationService.class);
+        var subject = mock(SubjectContext.class);
+        when(authority.resolveSubject(new VerifiedIdentity("d", "u", CredentialLimit.UNRESTRICTED))).thenReturn(subject);
+        when(authority.resolveData(subject, new Data(List.of()))).thenReturn(new UserDataPermission());
+        when(authority.decide(subject, new Management("skills.library.read")))
+                .thenReturn(Decision.ALLOWED);
+        var presets = mock(PresetAgentPolicies.class);
+        var entries = mock(ApplicationEntryPolicies.class);
+        var reconfiguration = mock(SavePermissionReconfiguration.class);
+        when(reconfiguration.read(List.of("d"))).thenReturn(List.of());
+        var initializer = mock(io.ontomato.dataengine.productstorage.PresetAgentInitializer.class);
+        var upgrade = new LegacyAuthorizationUpgrade(null, transactions, null, null, null, null, store,
+                authority, mock(AuthorizationPolicies.class), reconfiguration, presets, null, entries, initializer);
+        var target = new LegacyAuthorizationUpgrade.Target("MANAGEMENT", "skills.library.read", null, null, null);
+        var candidate = new LegacyAuthorizationUpgrade.Candidate("skill", target, List.of("p"), false, false,
+                Set.of("u"), Set.of("u"), Map.of("u", List.of("p")));
+        var person = new LegacyAuthorizationUpgrade.Person("u", true, false, false, List.of("r"), List.of());
+        var domain = new LegacyAuthorizationUpgrade.DomainPlan("d", "admin", List.of(), List.of(person), List.of(candidate), List.of());
+        var plan = new LegacyAuthorizationUpgrade.Plan(List.of(domain));
+        var text = new StringWriter();
+
+        try (var output = new BufferedWriter(text)) {
+            upgrade.run(plan, new ObjectMapper(), output);
+        }
+
+        var order = inOrder(authority, entries);
+        order.verify(authority).decide(subject, new Management("skills.library.read"));
+        order.verify(entries).recordCurrentBuiltinBaseline();
     }
 
     @Test

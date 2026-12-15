@@ -52,7 +52,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Real PostgreSQL verification of incremental built-in entry default grant reconciliation across
- * existing domains, manual admin revocations, newly created domains, and 4.1.9-upgraded domains.
+ * existing domains, manual admin revocations, emptied canonical default policies, newly created
+ * domains, and 4.1.9-upgraded domains.
  */
 class BuiltinEntryDefaultGrantsPostgresTest {
     private static final String RAIL_DEFAULTS = "settings/rail-defaults";
@@ -61,6 +62,7 @@ class BuiltinEntryDefaultGrantsPostgresTest {
     private static final String RAIL_DEFAULTS_PANEL = "builtin-product-rail-defaults";
     private static final String SANDBOX_EGRESS_PANEL = "builtin-product-sandbox-egress";
     private static final String ADMIN_BASELINE_KEY = "__builtin_entry_default__:ADMIN";
+    private static final String LEGACY_ADMIN_POLICY_NAME = "升级保留的域管理员对象权限";
 
     private final PostgresTestDatabase database = new PostgresTestDatabase();
     private final ObjectMapper json = new ObjectMapper();
@@ -74,7 +76,6 @@ class BuiltinEntryDefaultGrantsPostgresTest {
     private GovernedProductStore productStore;
     private BuiltinProductCatalog builtinProducts;
     private ApplicationCatalog applicationCatalog;
-    private PresetAgentRolePolicies presetAgentRolePolicies;
     private PresetAgentInitializer presetAgentInitializer;
     private ApplicationEntryPolicies entryPolicies;
     private ApplicationCatalogUpgrade.Builtins builtins;
@@ -109,7 +110,7 @@ class BuiltinEntryDefaultGrantsPostgresTest {
         var dependencies = new GovernedEntryDependencies(applicationCatalog, productStore, builtinProducts,
                 platformPackages, mock(ActionDao.class), mock(MetricViewDao.class),
                 mock(FunctionDao.class), mock(WorkflowDao.class), json);
-        presetAgentRolePolicies = new PresetAgentRolePolicies(jdbc, authStore, postSvc, rolePostDao);
+        var presetAgentRolePolicies = new PresetAgentRolePolicies(jdbc, authStore, postSvc, rolePostDao);
         var presetAgentPolicies = new PresetAgentPolicies(authStore, presetAgentRolePolicies);
         presetAgentInitializer = new PresetAgentInitializer(
                 productStore, transactions, new PresetAgentCatalog(json), presetAgentPolicies);
@@ -126,8 +127,8 @@ class BuiltinEntryDefaultGrantsPostgresTest {
 
     @Test
     void existingDomainsBackfillNewBuiltinEntriesIntoSamePolicyAsNewDomainsAndPreserveRevocations() throws Exception {
-        // 1. Existing 5.0 domain whose admin role has lower-ID "Episteme operators" and "Preset agents (admin)"
-        //    alongside "Application entries (Administrator)" (missing rail-defaults & sandbox-egress).
+        // 1. Existing 5.0 domain whose admin role has lower-ID Episteme operators and Preset agents policies
+        //    alongside the canonical administrator policy (missing rail-defaults & sandbox-egress).
         String domStandard = "dom-existing-standard";
         insertDomain(domStandard);
         String adminRoleStd = createRole(domStandard, "admin", 1);
@@ -146,7 +147,19 @@ class BuiltinEntryDefaultGrantsPostgresTest {
         grantRawEntry(domStandard, adminPolicyStd, "settings/general-settings");
         grantRawEntry(domStandard, userPolicyStd, "browser/browser-data");
 
-        // 2. Existing older-naming domain (mirrors univ_demo): "Application entries (admin)", no "user" role.
+        // 2. Existing domain whose canonical administrator policy was emptied while another exclusive custom policy
+        //    still holds an entry: canonical policy identity MUST still win over the custom policy.
+        String domEmptiedCanonical = "dom-emptied-canonical";
+        insertDomain(domEmptiedCanonical);
+        String adminRoleEmptied = createRole(domEmptiedCanonical, "admin", 1);
+        String customAdminEntryPolicy = createLinkedPolicy(domEmptiedCanonical, "0500-custom-admin", "Custom Admin Entries",
+                PolicyTypes.OBJECT, adminRoleEmptied);
+        String canonicalEmptiedPolicy = createLinkedPolicy(domEmptiedCanonical, "0501-canonical-admin",
+                "Application entries (Administrator)", PolicyTypes.OBJECT, adminRoleEmptied);
+        grantRawEntry(domEmptiedCanonical, customAdminEntryPolicy, "settings/general-settings");
+
+        // 3. Existing older-naming domain: "Application entries (admin)" already holds rail-defaults WITHOUT its
+        //    panel (simulating manual panel revocation), misses sandbox-egress, and has no "user" role.
         String domLegacyName = "dom-existing-legacy-name";
         insertDomain(domLegacyName);
         String adminRoleLegacy = createRole(domLegacyName, "admin", 1);
@@ -163,7 +176,7 @@ class BuiltinEntryDefaultGrantsPostgresTest {
         grantRawEntry(domLegacyName, adminPolicyLegacyDup, "settings/general-settings");
         grantRawEntry(domLegacyName, sharedCustomPolicy, "settings/general-settings");
 
-        // 3. Existing domain where admin stripped the "user" role's entry policy (mirrors star_read).
+        // 4. Existing domain where admin stripped the "user" role's entry policy, leaving only a custom action policy.
         String domUserStripped = "dom-user-stripped";
         insertDomain(domUserStripped);
         String adminRoleStripped = createRole(domUserStripped, "admin", 1);
@@ -173,6 +186,22 @@ class BuiltinEntryDefaultGrantsPostgresTest {
         String userActionOnlyPolicy = createLinkedPolicy(domUserStripped, "2002-user-actions", "Custom Actions Only",
                 PolicyTypes.OBJECT, userRoleStripped);
         grantRawEntry(domUserStripped, adminPolicyStripped, "settings/general-settings");
+
+        // Pre-seed the entry dependency baseline for rail-defaults so the entry dependency step does not backfill its panel.
+        builtins.reconcileCatalog();
+        jdbc.execute("""
+                CREATE TABLE IF NOT EXISTS builtin_entry_dependency_baseline (
+                    entry_key VARCHAR(256) NOT NULL,
+                    object_type VARCHAR(32) NOT NULL,
+                    object_key VARCHAR(256) NOT NULL,
+                    verb VARCHAR(32) NOT NULL,
+                    PRIMARY KEY (entry_key, object_type, object_key, verb)
+                )
+                """);
+        jdbc.update("""
+                INSERT INTO builtin_entry_dependency_baseline (entry_key, object_type, object_key, verb)
+                VALUES (?, 'PANEL', ?, 'USE')
+                """, RAIL_DEFAULTS, RAIL_DEFAULTS_PANEL);
 
         // Startup order: preset agents reconcile first, then built-in catalog + entry/dependency defaults.
         presetAgentInitializer.reconcileAllDomains();
@@ -188,7 +217,6 @@ class BuiltinEntryDefaultGrantsPostgresTest {
         assertFalse(hasEntry(domStandard, epistemeStd, SANDBOX_EGRESS));
         assertFalse(hasEntry(domStandard, presetAgentsStd, RAIL_DEFAULTS));
         assertFalse(hasEntry(domStandard, presetAgentsStd, SANDBOX_EGRESS));
-        // PresetAgentRolePolicies also targets Application entries (Administrator), not Episteme operators.
         var presetAgentIds = productStore.presetAgents(domStandard, List.of("regular")).stream()
                 .map(ProductStorageTypes.StoredRecord::id).toList();
         assertFalse(presetAgentIds.isEmpty());
@@ -197,8 +225,15 @@ class BuiltinEntryDefaultGrantsPostgresTest {
         assertTrue(authStore.objectGrants(new ObjectTarget(domStandard, Kind.AGENT, presetAgentIds.getFirst()),
                 Verb.EDIT, Set.of(epistemeStd)).isEmpty());
 
-        // Legacy-named domain receives sandbox-egress (+ panel) in "Application entries (admin)", not duplicate or shared policy.
+        // Emptied canonical administrator policy still wins over the entry-bearing custom policy.
+        assertTrue(hasEntry(domEmptiedCanonical, canonicalEmptiedPolicy, RAIL_DEFAULTS));
+        assertTrue(hasEntry(domEmptiedCanonical, canonicalEmptiedPolicy, SANDBOX_EGRESS));
+        assertFalse(hasEntry(domEmptiedCanonical, customAdminEntryPolicy, SANDBOX_EGRESS));
+
+        // Legacy-named domain receives sandbox-egress (+ panel) in "Application entries (admin)", does NOT re-add
+        // the manually revoked panel for already-held rail-defaults, and never mutates duplicate or shared policies.
         assertTrue(hasEntry(domLegacyName, adminPolicyLegacy, RAIL_DEFAULTS));
+        assertFalse(hasPanelUse(domLegacyName, adminPolicyLegacy, RAIL_DEFAULTS_PANEL));
         assertTrue(hasEntry(domLegacyName, adminPolicyLegacy, SANDBOX_EGRESS));
         assertTrue(hasPanelUse(domLegacyName, adminPolicyLegacy, SANDBOX_EGRESS_PANEL));
         assertFalse(hasEntry(domLegacyName, adminPolicyLegacyDup, SANDBOX_EGRESS));
@@ -210,7 +245,7 @@ class BuiltinEntryDefaultGrantsPostgresTest {
                 "SELECT count(*) FROM sys_role_post_rlt WHERE role_id = ? AND post_type = ?",
                 Integer.class, userRoleStripped, PolicyTypes.OBJECT));
 
-        // 4. Newly created domain has the exact same default admin entries as the reconciled existing domain.
+        // 5. Newly created domain has the exact same default policies & entries as the reconciled existing domain.
         String domNew = "dom-new";
         insertDomain(domNew);
         String adminRoleNew = createRole(domNew, "admin", 1);
@@ -241,7 +276,7 @@ class BuiltinEntryDefaultGrantsPostgresTest {
                 authStore.managementOperations(domNew, Set.of(userMgmtNew)),
                 authStore.managementOperations(domStandard, Set.of(userMgmtStd)));
 
-        // 5. Admin manually revokes sandbox-egress in existing domain; same-version restart does NOT re-add it.
+        // 6. Admin manually revokes sandbox-egress in existing domain; same-version restart does NOT re-add it.
         revokeEntryAndPanel(domStandard, adminPolicyStd, SANDBOX_EGRESS, SANDBOX_EGRESS_PANEL);
         assertFalse(hasEntry(domStandard, adminPolicyStd, SANDBOX_EGRESS));
         builtins.reconcile();
@@ -249,7 +284,7 @@ class BuiltinEntryDefaultGrantsPostgresTest {
         assertFalse(hasPanelUse(domStandard, adminPolicyStd, SANDBOX_EGRESS_PANEL));
         assertTrue(hasEntry(domStandard, adminPolicyStd, RAIL_DEFAULTS));
 
-        // 6. Simulated future version introducing settings/audit-log (absent from baseline) grants ONLY audit-log,
+        // 7. Simulated future version introducing settings/audit-log (absent from baseline) grants ONLY audit-log,
         //    leaving the manually revoked sandbox-egress revoked.
         authStore.revokeObject(new ObjectGrant(adminPolicyStd, new ObjectTarget(domStandard, Kind.ENTRY, AUDIT_LOG), Verb.ENTER, null));
         jdbc.update("DELETE FROM builtin_entry_dependency_baseline WHERE entry_key = ? AND object_key = ?",
@@ -260,41 +295,45 @@ class BuiltinEntryDefaultGrantsPostgresTest {
     }
 
     @Test
-    void legacy419UpgradedDomainRecordsBaselineWithoutEscalatingUserRoleAndBackfillsFutureEntries() throws Exception {
+    void legacy419UpgradedDomainPreservesPolicyIdentityBeforeGrantsAndBackfillsFutureEntries() throws Exception {
         String dom419 = "dom-419-upgraded";
         insertDomain(dom419);
         String adminRole = createRole(dom419, "admin", 1);
         String restrictedUserRole = createRole(dom419, "user", 0);
 
-        // Mirrors LegacyAuthorizationUpgrade: admin has "升级保留的域管理员对象权限" + derived "Administrators（对象）",
-        // while a 4.1.9 role named "user" only had browser/browser-data (no ontology-modeling).
-        String derivedAdminPolicy = createLinkedPolicy(dom419, "0001-derived-admin", "Administrators（对象）",
+        // Mirrors real LegacyAuthorizationUpgrade.apply order: derived policy already has an entry,
+        // legacy upgrade admin policy is created empty before presetAgentInitializer runs, and a
+        // 4.1.9 role named "user" only holds browser/browser-data.
+        String derivedAdminPolicy = createLinkedPolicy(dom419, "0001-derived-admin", "Administrators (objects)",
                 PolicyTypes.OBJECT, adminRole);
-        String upgradeAdminPolicy = createLinkedPolicy(dom419, "0002-upgrade-admin", "升级保留的域管理员对象权限",
+        String upgradeAdminPolicy = createLinkedPolicy(dom419, "0002-upgrade-admin", LEGACY_ADMIN_POLICY_NAME,
                 PolicyTypes.OBJECT, adminRole);
-        String restrictedUserPolicy = createLinkedPolicy(dom419, "0003-legacy-user", "普通用户（对象）",
+        String restrictedUserPolicy = createLinkedPolicy(dom419, "0003-legacy-user", "Regular Users (objects)",
                 PolicyTypes.OBJECT, restrictedUserRole);
         grantRawEntry(dom419, derivedAdminPolicy, "settings/general-settings");
-        grantRawEntry(dom419, upgradeAdminPolicy, RAIL_DEFAULTS);
         grantRawEntry(dom419, restrictedUserPolicy, "browser/browser-data");
 
-        // Offline 4.1.9 upgrade populates catalog, initializes preset agents, and records the baseline.
+        // Offline 4.1.9 upgrade populates catalog, initializes preset agents while upgradeAdminPolicy is still empty,
+        // then applies admin grants and records the baseline in the same transaction.
         builtins.reconcileCatalog();
         presetAgentInitializer.initializeDomain(dom419);
+        grantRawEntry(dom419, upgradeAdminPolicy, RAIL_DEFAULTS);
         entryPolicies.recordCurrentBuiltinBaseline();
 
-        // Preset agent EDIT lands in "升级保留的域管理员对象权限", not the derived policy.
+        // Preset agent EDIT lands in upgradeAdminPolicy (canonical name beats entry-bearing derivedAdminPolicy).
         var presetAgentIds = productStore.presetAgents(dom419, List.of("regular")).stream()
                 .map(ProductStorageTypes.StoredRecord::id).toList();
         assertFalse(authStore.objectGrants(new ObjectTarget(dom419, Kind.AGENT, presetAgentIds.getFirst()),
                 Verb.EDIT, Set.of(upgradeAdminPolicy)).isEmpty());
+        assertTrue(authStore.objectGrants(new ObjectTarget(dom419, Kind.AGENT, presetAgentIds.getFirst()),
+                Verb.EDIT, Set.of(derivedAdminPolicy)).isEmpty());
 
         // First 5.0 startup after 4.1.9 upgrade makes zero unexpected grants to the restricted 4.1.9 "user" role.
         builtins.reconcile();
         assertEquals(Set.of("browser/browser-data"), policyEntries(dom419, restrictedUserPolicy));
         assertFalse(hasEntry(dom419, upgradeAdminPolicy, SANDBOX_EGRESS));
 
-        // Future version introducing sandbox-egress backfills it into "升级保留的域管理员对象权限" (not derivedAdminPolicy).
+        // Future version introducing sandbox-egress backfills it into upgradeAdminPolicy (not derivedAdminPolicy).
         jdbc.update("DELETE FROM builtin_entry_dependency_baseline WHERE entry_key = ? AND object_key = ?",
                 ADMIN_BASELINE_KEY, SANDBOX_EGRESS);
         builtins.reconcile();

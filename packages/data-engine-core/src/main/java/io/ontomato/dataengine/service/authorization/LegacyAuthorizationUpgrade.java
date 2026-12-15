@@ -168,7 +168,6 @@ public final class LegacyAuthorizationUpgrade {
             context.refresh();
             context.getBean(io.ontomato.dataengine.applications.ApplicationCatalogUpgrade.Builtins.class).reconcileCatalog();
             report = assemble(context).run(plan, mapper, output);
-            context.getBean(ApplicationEntryPolicies.class).recordCurrentBuiltinBaseline();
         }
         writeManagementGroupReportFiles(resultsPath, report, mapper);
     }
@@ -226,6 +225,7 @@ public final class LegacyAuthorizationUpgrade {
                 verifyData(domain, dataBefore, mapper, output);
             }
             report.addAll(reconfiguration.read(plan.domains().stream().map(DomainPlan::domainId).toList()));
+            entries.recordCurrentBuiltinBaseline();
             return new ManagementGroupReport(List.copyOf(report));
         });
     }

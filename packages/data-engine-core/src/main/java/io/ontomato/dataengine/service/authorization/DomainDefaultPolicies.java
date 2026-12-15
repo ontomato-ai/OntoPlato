@@ -49,8 +49,9 @@ final class DomainDefaultPolicies {
 
     /**
      * Resolves the exclusive default object policy for each domain administrator role ({@code role_type = 1}),
-     * creating {@value #ADMIN_OBJECT_POLICY_NAME} when none exists. Never targets {@code Episteme operators}
-     * or policies shared with other roles.
+     * creating {@value #ADMIN_OBJECT_POLICY_NAME} when none exists. Prefers canonical default policy names
+     * over arbitrary entry-bearing policies so emptying the canonical default policy never diverts future
+     * grants to another policy, and never targets {@code Episteme operators} or policies shared with other roles.
      */
     static List<String> findOrCreateAdministratorObjectPolicies(
             JdbcTemplate jdbc, PostSvc policies, SysRolePostRltDao rolePolicies, String domainId) {
@@ -70,15 +71,15 @@ final class DomainDefaultPolicies {
                           WHERE shared.post_id = p.id AND shared.role_id IS DISTINCT FROM r.id
                       )
                     ORDER BY
-                        CASE WHEN EXISTS (
-                            SELECT 1 FROM object_policy_grant g
-                            WHERE g.domain_id = p.domain_id AND g.policy_id = p.id
-                              AND g.target_kind = 'ENTRY' AND g.verb = 'ENTER'
-                        ) THEN 0 ELSE 1 END,
                         CASE
                             WHEN p.post_name = ? THEN 0
                             WHEN p.post_name = ? THEN 1
-                            ELSE 2
+                            WHEN EXISTS (
+                                SELECT 1 FROM object_policy_grant g
+                                WHERE g.domain_id = p.domain_id AND g.policy_id = p.id
+                                  AND g.target_kind = 'ENTRY' AND g.verb = 'ENTER'
+                            ) THEN 2
+                            ELSE 3
                         END,
                         p.id
                     LIMIT 1
@@ -105,8 +106,8 @@ final class DomainDefaultPolicies {
 
     /**
      * Finds existing exclusive entry object policies attached to the domain's default regular {@code user}
-     * role ({@code role_name = 'user' AND role_type = 0}). Returns empty when the role or its exclusive
-     * entry policy is absent, never recreating a removed user policy or mutating a shared policy.
+     * role ({@code role_name = 'user' AND role_type = 0}). Prefers {@value #USER_OBJECT_POLICY_NAME} over
+     * renamed entry-bearing policies, and returns empty when the role or its exclusive entry policy is absent.
      */
     static List<RolePolicy> findDefaultUserObjectPolicies(JdbcTemplate jdbc, String domainId) {
         return jdbc.query("""
@@ -133,11 +134,6 @@ final class DomainDefaultPolicies {
                           )
                       )
                     ORDER BY
-                        CASE WHEN EXISTS (
-                            SELECT 1 FROM object_policy_grant g
-                            WHERE g.domain_id = p.domain_id AND g.policy_id = p.id
-                              AND g.target_kind = 'ENTRY' AND g.verb = 'ENTER'
-                        ) THEN 0 ELSE 1 END,
                         CASE WHEN p.post_name = ? THEN 0 ELSE 1 END,
                         p.id
                     LIMIT 1
@@ -161,33 +157,31 @@ final class DomainDefaultPolicies {
      */
     static String findOrCreateUserManagementPolicy(
             JdbcTemplate jdbc, PostSvc policies, SysRolePostRltDao rolePolicies, String domainId, String userRoleId) {
-        if (jdbc != null) {
-            var existing = jdbc.queryForList("""
-                    SELECT p.id
-                    FROM sys_post p
-                    JOIN sys_role_post_rlt link ON link.post_id = p.id AND link.post_type = ?
-                    WHERE p.domain_id = ?
-                      AND p.post_type = ?
-                      AND link.role_id = ?
-                      AND NOT EXISTS (
-                          SELECT 1 FROM sys_role_post_rlt shared
-                          WHERE shared.post_id = p.id AND shared.role_id IS DISTINCT FROM ?
-                      )
-                    ORDER BY
-                        CASE WHEN p.post_name = ? THEN 0 ELSE 1 END,
-                        p.id
-                    LIMIT 1
-                    """,
-                    String.class,
-                    PolicyTypes.MANAGEMENT,
-                    domainId,
-                    PolicyTypes.MANAGEMENT,
-                    userRoleId,
-                    userRoleId,
-                    USER_READ_MANAGEMENT_POLICY_NAME);
-            if (!existing.isEmpty()) {
-                return existing.getFirst();
-            }
+        var existing = jdbc.queryForList("""
+                SELECT p.id
+                FROM sys_post p
+                JOIN sys_role_post_rlt link ON link.post_id = p.id AND link.post_type = ?
+                WHERE p.domain_id = ?
+                  AND p.post_type = ?
+                  AND link.role_id = ?
+                  AND NOT EXISTS (
+                      SELECT 1 FROM sys_role_post_rlt shared
+                      WHERE shared.post_id = p.id AND shared.role_id IS DISTINCT FROM ?
+                  )
+                ORDER BY
+                    CASE WHEN p.post_name = ? THEN 0 ELSE 1 END,
+                    p.id
+                LIMIT 1
+                """,
+                String.class,
+                PolicyTypes.MANAGEMENT,
+                domainId,
+                PolicyTypes.MANAGEMENT,
+                userRoleId,
+                userRoleId,
+                USER_READ_MANAGEMENT_POLICY_NAME);
+        if (!existing.isEmpty()) {
+            return existing.getFirst();
         }
         return createManagementPolicy(domainId, userRoleId, USER_READ_MANAGEMENT_POLICY_NAME, policies, rolePolicies);
     }

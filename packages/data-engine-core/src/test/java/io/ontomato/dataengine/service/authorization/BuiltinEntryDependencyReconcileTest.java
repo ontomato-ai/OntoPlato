@@ -2,6 +2,7 @@ package io.ontomato.dataengine.service.authorization;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -210,32 +211,43 @@ class BuiltinEntryDependencyReconcileTest {
         var v1Rules = new LinkedHashMap<String, EntryRule>();
         v1Rules.put("domain-member", new EntryRule(Audience.DOMAIN, Set.of("home/home"), Set.of()));
         v1Rules.put("ontology-modeling", new EntryRule(Audience.USER, Set.of("ontology/ontology-objects"), Set.of("ontology-model.read")));
-        v1Rules.put("system-config", new EntryRule(Audience.ADMIN, Set.of("settings/rail-defaults", "agents/agents-agent-settings"), Set.of()));
+        v1Rules.put("system-config", new EntryRule(Audience.ADMIN, Set.of("settings/rail-defaults", "settings/already-held", "agents/agents-agent-settings"), Set.of()));
         var v1Grants = new DomainDefaultObjectGrants(v1Rules);
+
+        // Pre-seed settings/already-held WITHOUT its panel dependency (simulating an admin who kept the entry
+        // but manually revoked its panel before this entry entered the default baseline).
+        storedGrants.add(entryGrant(ADMIN_POLICY, "settings/already-held"));
 
         var v1Policies = new ApplicationEntryPolicies(members, store, mock(PostSvc.class), mock(SysRolePostRltDao.class),
                 deps, null, jdbc, immediateTransactions(), null, null, v1Grants);
 
-        // 1. First boot backfills all audiences into their matching default policies, expanding dependencies.
+        // 1. First boot backfills missing entries into their matching default policies, expanding dependencies,
+        //    without re-expanding dependencies of an already-held entry.
         assertTrue(v1Policies.reconcileBuiltinEntryDependencies().isEmpty());
         var homeGrant = entryGrant(MEMBER_POLICY, "home/home");
         var railGrant = entryGrant(ADMIN_POLICY, "settings/rail-defaults");
+        var movedAgentSettingsAdminGrant = entryGrant(ADMIN_POLICY, "agents/agents-agent-settings");
         var userObjectsGrant = entryGrant(USER_POLICY, "ontology/ontology-objects");
         var adminObjectsGrant = entryGrant(ADMIN_POLICY, "ontology/ontology-objects");
         assertTrue(storedGrants.contains(homeGrant));
         assertTrue(storedGrants.contains(panelGrant(MEMBER_POLICY, "builtin-product-home-home")));
         assertTrue(storedGrants.contains(railGrant));
         assertTrue(storedGrants.contains(panelGrant(ADMIN_POLICY, "builtin-product-settings-rail-defaults")));
+        assertTrue(storedGrants.contains(movedAgentSettingsAdminGrant));
+        assertFalse(storedGrants.contains(panelGrant(ADMIN_POLICY, "builtin-product-settings-already-held")));
         assertTrue(storedGrants.contains(userObjectsGrant));
         assertTrue(storedGrants.contains(adminObjectsGrant));
         assertTrue(storedOps.contains(USER_MGMT_POLICY + ":ontology-model.read"));
 
-        // 2. Admin revokes settings/rail-defaults (ADMIN), ontology/ontology-objects (USER), and ontology-model.read.
+        // 2. Admin revokes settings/rail-defaults, agents/agents-agent-settings (ADMIN), ontology/ontology-objects (USER),
+        //    and ontology-model.read; same-version restart MUST NOT restore any of them.
         assertTrue(storedGrants.remove(railGrant));
+        assertTrue(storedGrants.remove(movedAgentSettingsAdminGrant));
         assertTrue(storedGrants.remove(userObjectsGrant));
         assertTrue(storedOps.remove(USER_MGMT_POLICY + ":ontology-model.read"));
         assertTrue(v1Policies.reconcileBuiltinEntryDependencies().isEmpty());
         assertFalse(storedGrants.contains(railGrant));
+        assertFalse(storedGrants.contains(movedAgentSettingsAdminGrant));
         assertFalse(storedGrants.contains(userObjectsGrant));
         assertFalse(storedOps.contains(USER_MGMT_POLICY + ":ontology-model.read"));
 
@@ -245,25 +257,44 @@ class BuiltinEntryDependencyReconcileTest {
         v2Rules.put("domain-member", new EntryRule(Audience.DOMAIN, Set.of("home/home", "agents/agents-agent-settings"), Set.of()));
         v2Rules.put("ontology-modeling", new EntryRule(Audience.USER, Set.of("ontology/ontology-objects", "ontology/new-page"),
                 Set.of("ontology-model.read", "ontology-new.read")));
-        v2Rules.put("system-config", new EntryRule(Audience.ADMIN, Set.of("settings/rail-defaults", "settings/sandbox-egress"), Set.of()));
+        v2Rules.put("system-config", new EntryRule(Audience.ADMIN, Set.of("settings/rail-defaults", "settings/already-held", "settings/sandbox-egress"), Set.of()));
         var v2Grants = new DomainDefaultObjectGrants(v2Rules);
 
         var v2Policies = new ApplicationEntryPolicies(members, store, mock(PostSvc.class), mock(SysRolePostRltDao.class),
                 deps, null, jdbc, immediateTransactions(), null, null, v2Grants);
 
         assertTrue(v2Policies.reconcileBuiltinEntryDependencies().isEmpty());
-        // Newly introduced entries & dependencies are backfilled:
         assertTrue(storedGrants.contains(entryGrant(ADMIN_POLICY, "settings/sandbox-egress")));
         assertTrue(storedGrants.contains(panelGrant(ADMIN_POLICY, "builtin-product-settings-sandbox-egress")));
         assertTrue(storedGrants.contains(entryGrant(ADMIN_POLICY, "ontology/new-page")));
         assertTrue(storedGrants.contains(entryGrant(USER_POLICY, "ontology/new-page")));
         assertTrue(storedOps.contains(USER_MGMT_POLICY + ":ontology-new.read"));
-        // Entry promoted from ADMIN to DOMAIN is granted to domain_member_default:
         assertTrue(storedGrants.contains(entryGrant(MEMBER_POLICY, "agents/agents-agent-settings")));
-        // Previously revoked entries & operations are NOT restored:
         assertFalse(storedGrants.contains(railGrant));
+        assertFalse(storedGrants.contains(movedAgentSettingsAdminGrant));
         assertFalse(storedGrants.contains(userObjectsGrant));
         assertFalse(storedOps.contains(USER_MGMT_POLICY + ":ontology-model.read"));
+
+        // 4. Future version moves agents/agents-agent-settings back from DOMAIN to ADMIN:
+        //    because the historical ADMIN baseline entry was retained, the earlier ADMIN revocation stays intact.
+        var v3Rules = new LinkedHashMap<String, EntryRule>();
+        v3Rules.put("domain-member", new EntryRule(Audience.DOMAIN, Set.of("home/home"), Set.of()));
+        v3Rules.put("ontology-modeling", new EntryRule(Audience.USER, Set.of("ontology/ontology-objects", "ontology/new-page"),
+                Set.of("ontology-model.read", "ontology-new.read")));
+        v3Rules.put("system-config", new EntryRule(Audience.ADMIN,
+                Set.of("settings/rail-defaults", "settings/already-held", "settings/sandbox-egress", "agents/agents-agent-settings"),
+                Set.of()));
+        var v3Policies = new ApplicationEntryPolicies(members, store, mock(PostSvc.class), mock(SysRolePostRltDao.class),
+                deps, null, jdbc, immediateTransactions(), null, null, new DomainDefaultObjectGrants(v3Rules));
+
+        assertTrue(v3Policies.reconcileBuiltinEntryDependencies().isEmpty());
+        assertFalse(storedGrants.contains(movedAgentSettingsAdminGrant));
+    }
+
+    @Test
+    void recordCurrentBuiltinBaselineFailsFastWhenRequiredDependenciesAreMissing() {
+        var miswired = new ApplicationEntryPolicies(null, mock(JdbcAuthorizationStore.class), null, null, null, null);
+        assertThrows(NullPointerException.class, miswired::recordCurrentBuiltinBaseline);
     }
 
     @Test
