@@ -123,13 +123,12 @@ def sse(data: str) -> bytes:
     return f"data: {data}\n\n".encode()
 
 
-def authorized(request: Request):
+def authorized(request: Request) -> Model:
     """The lease's entry for the model this request names."""
     header = request.headers.get("authorization") or ""
-    token = header[len("Bearer "):] if header.startswith("Bearer ") else request.headers.get("x-api-key")
-    if not token:
+    if not header.startswith("Bearer "):
         raise GatewayError(401, "A model lease token is required")
-    lease = request.app.state.leases.by_token(token)
+    lease = request.app.state.leases.by_token(header[len("Bearer "):])
     if lease is None:
         raise GatewayError(401, "Unknown or revoked model lease")
     return lease
@@ -407,7 +406,7 @@ async def complete(request: Request, api: str) -> Response:
                         nxt = await first_chunk(result)
                         if nxt is not None:
                             head.append(nxt)
-                if getattr(result, "stream_failure", None) is not None:
+                if api == "messages" and result.stream_failure is not None:
                     raise result.stream_failure
                 call.check()
             except BaseException:
@@ -430,7 +429,7 @@ async def complete(request: Request, api: str) -> Response:
             while True:
                 with call.active():
                     chunk = await first_chunk(result)
-                if getattr(result, "stream_failure", None) is not None:
+                if api == "messages" and result.stream_failure is not None:
                     raise result.stream_failure
                 if chunk is None:
                     break
@@ -505,14 +504,9 @@ async def preview(request: Request) -> Response:
         call = Call(None, model.model_info.get("additional_request_parameters"))
         invoke = litellm.aembedding
     else:
-        if api == "responses":
-            sample = {"input": example}
-        else:
-            sample = {"messages": [{"role": "user", "content": example}]}
-            if api == "messages" and not isinstance(model.model_info.get("max_output_tokens"), int):
-                sample["max_tokens"] = 1
+        sample = {"messages": [{"role": "user", "content": example}]} if api == "chat" else {"input": example}
         params, call = prepare(model, sample, api)
-        invoke = INVOKE[api]
+        invoke = litellm.acompletion if api == "chat" else litellm.aresponses
     params.pop("extra_headers", None)
     params.update(api_key="preview-key", max_retries=0)
     call.preview = True

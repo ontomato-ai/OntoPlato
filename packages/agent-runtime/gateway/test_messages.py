@@ -14,7 +14,7 @@ import litellm
 
 import egress
 from leases import LeaseStore, Model
-from server import CONTROL, DATA, app
+from server import DATA, app
 
 CHAT = "openai-chat-completions"
 ANTHROPIC = "anthropic-messages"
@@ -126,12 +126,11 @@ class GatewayMessagesTest(unittest.IsolatedAsyncioTestCase):
             {"model": name, "api_key": "fixture-key", "max_retries": 0, **params}, model_info,
         )})
 
-    async def post_messages(self, lease, *, auth_header="authorization", **body):
-        headers = (
-            {"Authorization": f"Bearer {lease.token}"} if auth_header == "authorization"
-            else {"x-api-key": lease.token}
+    async def post_messages(self, lease, **body):
+        return await self.client.post(
+            "/v1/messages", headers={"Authorization": f"Bearer {lease.token}"},
+            json={**SAMPLE, "model": "public", **body},
         )
-        return await self.client.post("/v1/messages", headers=headers, json={**SAMPLE, "model": "public", **body})
 
     async def test_non_streaming_and_streaming_across_providers_with_additional_params(self):
         cases = (
@@ -228,16 +227,16 @@ class GatewayMessagesTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("application/json", complete_json.headers["content-type"])
         self.assertEqual(complete_json.json()["stop_reason"], "tool_use")
 
-    async def test_auth_headers_lease_scope_output_limit_and_lease_protection(self):
+    async def test_auth_lease_scope_output_limit_and_lease_protection(self):
         lease = self.lease(
             "openai/gpt-5", api_base="https://leased.test/v1", timeout=19,
             info={"max_output_tokens": 512}, plan={CHAT: {"kind": "omit"}},
         )
 
-        # Missing or unknown token is rejected with 401.
+        # Missing or unknown Bearer token is rejected with 401.
         self.assertEqual((await self.client.post("/v1/messages", json={**SAMPLE, "model": "public"})).status_code, 401)
         self.assertEqual((await self.client.post(
-            "/v1/messages", headers={"x-api-key": "wrong-token"}, json={**SAMPLE, "model": "public"},
+            "/v1/messages", headers={"Authorization": "Bearer wrong-token"}, json={**SAMPLE, "model": "public"},
         )).status_code, 401)
 
         # Model outside the lease is rejected with 400 and never reaches upstream.
@@ -245,18 +244,17 @@ class GatewayMessagesTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rejected.status_code, 400)
         self.assertEqual(self.upstream, [])
 
-        # Both Bearer and x-api-key authenticate; max_tokens is clamped and lease fields cannot be overridden.
-        for auth_header, requested_max in (("authorization", 4096), ("x-api-key", None)):
-            with self.subTest(auth_header=auth_header, requested_max=requested_max):
+        # max_tokens is clamped or filled from max_output_tokens, and lease fields cannot be overridden.
+        for requested_max in (4096, None):
+            with self.subTest(requested_max=requested_max):
                 payload = {"messages": SAMPLE["messages"], "api_base": "https://evil.test", "api_key": "evil",
                            "_is_async": False, "extra_body": {"model": "other", "reasoning_effort": "high"}}
                 if requested_max is not None:
                     payload["max_tokens"] = requested_max
-                headers = (
-                    {"Authorization": f"Bearer {lease.token}"} if auth_header == "authorization"
-                    else {"x-api-key": lease.token}
+                response = await self.client.post(
+                    "/v1/messages", headers={"Authorization": f"Bearer {lease.token}"},
+                    json={"model": "public", **payload},
                 )
-                response = await self.client.post("/v1/messages", headers=headers, json={"model": "public", **payload})
                 self.assertEqual(response.status_code, 200, response.text)
                 request, body = self.upstream[-1]
                 self.assertEqual(request.url.host, "leased.test")
@@ -426,13 +424,14 @@ class GatewayMessagesTest(unittest.IsolatedAsyncioTestCase):
 
         await asyncio.wait_for(upstream_cancelled.wait(), timeout=2)
 
-    async def test_count_tokens_and_preview(self):
+    async def test_count_tokens(self):
         lease = self.lease("openai/gpt-5")
+        headers = {"Authorization": f"Bearer {lease.token}"}
 
-        # Count tokens works with ?beta=true and x-api-key without contacting any upstream.
+        # Count tokens works with ?beta=true without contacting any upstream.
         res = await self.client.post(
             "/v1/messages/count_tokens?beta=true",
-            headers={"x-api-key": lease.token},
+            headers=headers,
             json={
                 "model": "public",
                 "system": [{"type": "text", "text": "You are Claude."}],
@@ -448,28 +447,13 @@ class GatewayMessagesTest(unittest.IsolatedAsyncioTestCase):
 
         # Validation and lease boundaries on count_tokens.
         self.assertEqual((await self.client.post(
-            "/v1/messages/count_tokens", headers={"x-api-key": lease.token},
+            "/v1/messages/count_tokens", headers=headers,
             json={"model": "public", "messages": []},
         )).status_code, 400)
         self.assertEqual((await self.client.post(
-            "/v1/messages/count_tokens", headers={"x-api-key": lease.token},
+            "/v1/messages/count_tokens", headers=headers,
             json={"model": "unknown", "messages": SAMPLE["messages"]},
         )).status_code, 400)
         self.assertEqual((await self.client.post(
             "/v1/messages/count_tokens", json={"model": "public", "messages": SAMPLE["messages"]},
         )).status_code, 401)
-
-        # Control-plane /preview supports api="messages" without sending over transport.
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app(CONTROL, self.store)),
-            base_url="http://control.test",
-        ) as control:
-            preview = await control.post("/preview", json={"api": "messages", "entry": {
-                "litellm_params": {"model": "anthropic/claude-sonnet-4-5", "api_key": "real-key"},
-                "model_info": {"max_output_tokens": 2048, "reasoning_plan": {ANTHROPIC: STANDARD}},
-            }})
-        self.assertEqual(preview.status_code, 200, preview.text)
-        self.assertEqual(preview.json()["after"]["thinking"], {"type": "enabled", "budget_tokens": 1024})
-        self.assertEqual(preview.json()["max_tokens"], 2048)
-        self.assertEqual(self.upstream, [])
-        self.assertIsNone(egress.current_call.get())
