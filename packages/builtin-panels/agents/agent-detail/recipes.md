@@ -35,8 +35,8 @@ level together.
 
 The page header has Back, the object title, `Chat with this agent` (a `trigger-only` `OperationButton` bound to
 `chat.createSession` / `agents.createSession` that disables with the owner's reason when the agent cannot start a
-conversation, and otherwise opens `<chatPath>?agentId=<id>`), and an
-overflow menu for delete. It has no Save
+conversation, and otherwise opens `<chatPath>?agentId=<id>`), and a
+visible delete button. It has no Save
 button. Save and Discard live in the page header draft controls whenever the `form` draft is editable;
 the bar is still backed by `usePanelFormDraft("form")`, so platform leave confirmation and stashed-draft behavior stay
 with the SDK form registry.
@@ -54,7 +54,7 @@ with the SDK form registry.
   when the section already matches those defaults, and writes the preset `defaultValue`s back into the fields of the
   active screen; it does not save by itself.
 - Deleting (`remove.delete`) is admitted only for editable custom agents; product preset, system built-in, and
-  view-only agents are marked unavailable by the owner. The visible menu item follows that operation admission.
+  view-only agents are marked unavailable by the owner. The visible header button follows that operation admission.
 
 ## Managing permissions
 

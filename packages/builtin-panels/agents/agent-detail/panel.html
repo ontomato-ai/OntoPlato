@@ -1,6 +1,6 @@
 <!--
   Agent detail panel: full-width edit-on-open detail entry for a single platform:AgentDefinition.
-  The page header owns Back, ObjectHeader, Chat with this agent, and the overflow Delete action.
+  The page header owns Back, ObjectHeader, Chat with this agent, and the visible Delete action.
   Six left-navigation sections drive one grouped owner form; Save/Discard live in the page header draft controls.
   Permissions & sharing is the sixth screen and also holds the execution identity field.
   Shared by /ontology/agents/detail and /agents/settings/detail via entry-wired `catalogPath`.
@@ -574,9 +574,6 @@
     cursor: not-allowed;
     opacity: 0.5;
   }
-  .agent-detail-dropdown-danger {
-    color: var(--sdk-color-danger);
-  }
   @container agent-detail-page (max-width: 720px) {
     .agent-detail-workspace {
       grid-template-columns: minmax(0, 1fr);
@@ -645,16 +642,10 @@
             {{ t("action.chatWithAgent") }}
           </operation-button>
         </span>
-        <sdk-dropdown v-if="canRunDelete" trigger="click" placement="bottom-end" @command="onMoreCommand">
-          <sdk-button :aria-label="t('action.more')">···</sdk-button>
-          <template #dropdown>
-            <sdk-dropdown-menu>
-              <sdk-dropdown-item command="delete" class="agent-detail-dropdown-danger">
-                {{ t("action.delete") }}
-              </sdk-dropdown-item>
-            </sdk-dropdown-menu>
-          </template>
-        </sdk-dropdown>
+        <projection
+          v-if="detailReady && !creating"
+          slot="remove"
+        ></projection>
       </template>
     </page-header>
 

@@ -907,22 +907,19 @@ async function openDetailSection(page: { element: HTMLElement }, label: string) 
   await nextTick();
 }
 
-function headerMoreButton(page: { element: HTMLElement }): HTMLButtonElement | undefined {
+function headerDeleteButton(page: { element: HTMLElement }): HTMLButtonElement | undefined {
   return [...page.element.querySelectorAll<HTMLButtonElement>(".sdk-page-header button")]
-    .find((button) => button.textContent?.trim() === "···");
+    .find((button) => button.textContent?.trim() === "Delete agent");
 }
 
 async function clickHeaderDelete(page: { element: HTMLElement }) {
-  const more = headerMoreButton(page);
-  expect(more, "Expected header overflow menu button").toBeTruthy();
-  more!.click();
-  const item = await vi.waitFor(() => {
-    const found = [...document.querySelectorAll<HTMLElement>(".el-dropdown-menu__item")]
-      .find((candidate) => candidate.textContent?.trim() === "Delete");
-    if (!found) throw new Error("Expected Delete item in header overflow menu");
+  const button = await vi.waitFor(() => {
+    const found = headerDeleteButton(page);
+    if (!found) throw new Error("Expected visible Delete agent button in the page header");
     return found;
   });
-  item.click();
+  expect(button.disabled).toBe(false);
+  button.click();
 }
 
 afterEach(() => {
@@ -1076,7 +1073,7 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
       // A new agent has no ID yet: the skill catalogue is read for a draft rather than waiting for a selection.
       await vi.waitFor(() => expect(app.reads.some((r) => r.memberPath[0]?.member === "skills"
         && "dataName" in r && r.dataName === "options" && r.inputs.agentTarget === "draft")).toBe(true));
-      expect(page.element.querySelector(".agent-detail-dropdown-danger")).toBeNull();
+      expect(headerDeleteButton(page)).toBeUndefined();
       expect(document.querySelector(".el-dialog")).toBeNull();
       const promptSection = [...page.element.querySelectorAll<HTMLButtonElement>(".agent-detail-nav-item")]
         .find(btn => btn.textContent?.trim() === detailSource.content.messages.en["section.prompt"])!;
@@ -1168,8 +1165,11 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
       expect(page.element.textContent).toContain("System");
       expect(page.element.textContent).toContain("only support changing their model configuration");
       expect(page.element.querySelector('[data-field="/systemPrompt"]')).toBeNull();
-      // Delete is not offered in the header overflow menu for system built-in agents.
-      expect(headerMoreButton(page)).toBeUndefined();
+      // Delete is not offered in the page header for system built-in agents and its member wrapper stays hidden.
+      expect(headerDeleteButton(page)).toBeUndefined();
+      await vi.waitFor(() => {
+        expect(page.element.querySelector<HTMLElement>('[data-member="remove"]')?.hidden).toBe(true);
+      });
     } finally {
       page.app.unmount();
     }
@@ -1197,7 +1197,10 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
       expect(page.element.textContent).toContain("Preset");
       // View class is only shown in ontology manager context, not under /agents/settings/detail.
       expect(page.element.textContent).not.toContain("View class");
-      expect(headerMoreButton(page)).toBeUndefined();
+      expect(headerDeleteButton(page)).toBeUndefined();
+      await vi.waitFor(() => {
+        expect(page.element.querySelector<HTMLElement>('[data-member="remove"]')?.hidden).toBe(true);
+      });
 
       // Back returns to /agents/settings (the wired catalogPath).
       const backBtn = page.element.querySelector<HTMLButtonElement>(".sdk-page-header-back");
@@ -1274,11 +1277,33 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
         .find((btn) => btn.textContent?.trim() === "View class");
       expect(viewClassBtn).toBeUndefined();
 
-      // Delete lives in the header overflow menu and returns to /ontology/agents.
+      // Delete is directly visible in the page header and returns to /ontology/agents.
       await clickHeaderDelete(page);
       await vi.waitFor(() => {
         expect(deletedId).toBe(CUSTOM_ID);
         expect(app.router.currentRoute.value.path).toBe("/ontology/agents");
+      });
+    } finally {
+      page.app.unmount();
+    }
+  });
+
+  it("returns to /agents/settings after deleting a custom agent from the Agent platform entry", async () => {
+    let deletedId: string | null = null;
+    const app = mountTwoEntryApp({
+      appId: "agents",
+      initialPath: panelAddress("/agents/settings/detail", { selected: CUSTOM_ID }),
+      onDeleted: (id) => { deletedId = id; },
+    });
+    const page = await app.open();
+    try {
+      await vi.waitFor(() => {
+        expect(page.element.querySelector('[data-field="/name"] input')).toBeTruthy();
+      });
+      await clickHeaderDelete(page);
+      await vi.waitFor(() => {
+        expect(deletedId).toBe(CUSTOM_ID);
+        expect(app.router.currentRoute.value.path).toBe("/agents/settings");
       });
     } finally {
       page.app.unmount();
@@ -1406,7 +1431,7 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
       ]);
       expect(page.element.querySelector(".sdk-obj-perm")).toBeNull();
       expect(app.reads.some((r) => "dataName" in r && r.memberPath[0]?.member === "permissions")).toBe(false);
-      expect(headerMoreButton(page)).toBeUndefined();
+      expect(headerDeleteButton(page)).toBeUndefined();
 
       await openDetailSection(page, "Basic information");
       await vi.waitFor(() => {

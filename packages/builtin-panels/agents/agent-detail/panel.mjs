@@ -6,7 +6,6 @@ import {
   panelAddress,
   usePanelContext,
   usePanelFormDraft,
-  usePanelOperation,
   usePanelOutput,
   valueAt,
 } from "@ontomato/sdk/panel";
@@ -753,41 +752,6 @@ await mountPanel({
       }));
     }
 
-    function settledOutcome(receipt) {
-      if (!receipt || receipt.decision !== "confirm") return null;
-      return receipt.response?.kind === "dispatched" ? receipt.response.outcome ?? null : null;
-    }
-
-    async function onRemoveSettled(receipt) {
-      const outcome = settledOutcome(receipt);
-      if (!outcome) return;
-      if (outcome.kind !== "success") {
-        if (outcome.message) {
-          notify({ kind: "error", text: outcome.message });
-        }
-        return;
-      }
-      notify({ kind: "success", text: outcome.message || t("detail.deleted") });
-      if (selectedKey.value) state.set("selected", null);
-      await nextTick();
-      void navigate(catalogPath.value).catch(() => undefined);
-    }
-
-    const removeOp = usePanelOperation("remove", "delete", {
-      available: () => detailReady.value && !creating.value,
-      onSettled: onRemoveSettled,
-    });
-    const deleteDescriptor = computed(() =>
-      removeOp.state.value.status === "ready" ? removeOp.state.value.value?.delete ?? null : null,
-    );
-    const canRunDelete = computed(() =>
-      !creating.value && detailReady.value && Boolean(deleteDescriptor.value) && !deleteDescriptor.value.unavailable,
-    );
-
-    function onMoreCommand(command) {
-      if (command === "delete") void removeOp.run().catch(() => undefined);
-    }
-
     async function openChat() {
       if (!selectedKey.value) return;
       if (detailDraft.value?.dirty) {
@@ -874,10 +838,8 @@ await mountPanel({
       removeDelegationTarget,
       openDelegationPicker,
       onDelegationPickerConfirm,
-      canRunDelete,
       goBack,
       openChat,
-      onMoreCommand,
       retry,
       onSaved,
     };

@@ -159,9 +159,13 @@ test("all owner operations remain declared including unified object permissions"
   assert.equal(members.permissions.operations.change.operation, "permissionPolicies.changeObjectPermission");
   assert.match(html, /<operation-button[\s\S]*?operation="chat\.createSession"[\s\S]*?trigger-only[\s\S]*?@trigger="openChat"/u);
   assert.equal(html.includes('slot="chat"'), false, "chat trigger-only button uses qualified operation binding");
-  assert.equal(html.includes('slot="remove"'), false, "remove has no hidden projection");
+  assert.equal(panel.manifest.state.selected.leaveWhenRemoved, "catalogPath");
+  assert.match(html, /<projection\b[\s\S]*?slot="remove"/u, "remove is a visible page-header operation");
+  assert.equal(html.includes("<sdk-dropdown"), false, "delete is not hidden in an overflow menu");
+  assert.equal(html.includes("onMoreCommand"), false);
   assert.match(html, /slot="permissions"/u, "permissions projection stays mounted");
   assert.equal(html.includes("agent-detail-operation-sources"), false);
+  assert.equal(moduleSource.includes("usePanelOperation"), false);
   assert.equal(moduleSource.includes("entry: false"), false);
   assert.equal(moduleSource.includes("onShareDone"), false);
   assert.equal(moduleSource.includes("onRemoveDone"), false);

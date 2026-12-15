@@ -60,6 +60,17 @@ describe("agent-settings and agent-detail builtin panels", () => {
       operation: "agents.createSession",
       config: { triggerOnly: true, labelKey: "action.chatWithAgent" },
     });
+    expect(json.manifest.state.selected.leaveWhenRemoved).toBe("catalogPath");
+    expect(json.manifest.members.remove).toMatchObject({
+      component: "OperationButton",
+      target: "selected",
+      operation: "agents.delete",
+      config: { type: "danger", plain: true, icon: "trash", hideWhenUnavailable: true },
+    });
+    expect(html).toContain('slot="remove"');
+    expect(html).not.toContain("<sdk-dropdown");
+    expect(module).not.toContain("onRemoveDone");
+    expect(module).not.toContain("usePanelOperation");
     expect(html).toContain('operation="chat.createSession"');
     expect(html).toContain("trigger-only");
     expect(html).toContain('@trigger="openChat"');
