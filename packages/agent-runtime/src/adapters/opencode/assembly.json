@@ -1,0 +1,26 @@
+{
+  "id": "opencode",
+  "version": "2.5.1",
+  "targetDir": "ontomato-opencode",
+  "pinnedLock": "sources.lock",
+  "downloadInstall": {
+    "script": "install.sh",
+    "files": ["install.sh", "sources.lock"]
+  },
+  "payloadFiles": [
+    "launch.mjs",
+    "bridge-plugin/package.json",
+    "bridge-plugin/index.mjs"
+  ],
+  "licenses": {
+    "opencode-MIT.txt": "UPSTREAM-LICENSE",
+    "opencode-sources.lock": "sources.lock"
+  },
+  "notices": [
+    "OpenCode CLI {{version}} (https://github.com/anomalyco/opencode/releases/tag/v{{version}}): /app/licenses/opencode-MIT.txt"
+  ],
+  "integrationTest": {
+    "binaryEnv": "ONTO_TEST_OPENCODE",
+    "binaryPath": "bin/opencode"
+  }
+}
