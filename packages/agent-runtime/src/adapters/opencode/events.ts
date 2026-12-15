@@ -252,12 +252,12 @@ export class OpenCodeEvents {
   async startTool(id: string, name: string, args: RuntimeJsonObject, isPlatform: boolean): Promise<boolean> {
     if (isPlatform) this.platformTools.add(id);
     this.toolNames.set(id, name);
-    if (this.interrupted) return false;
+    if (isPlatform && this.interrupted) return false;
     if (!this.calledTools.has(id)) {
       this.calledTools.set(id, { name, args });
       await this.emit({ type: "tool_call", toolCallId: id, toolName: name, args });
     }
-    if (this.interrupted) return false;
+    if (isPlatform && this.interrupted) return false;
     if (this.isStartedOrDeferred(id)) return true;
     if (this.inStep && !this.stepStreamed) {
       this.deferredStartIds.add(id);
@@ -412,7 +412,6 @@ export class OpenCodeEvents {
 
         const call = this.calledTools.get(id);
         if (call && !this.isStartedOrDeferred(id)) {
-          if (this.interrupted) return null;
           await this.startTool(id, call.name, call.args, false);
         }
         if ("ontomatoStarted" in record) return null;

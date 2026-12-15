@@ -1356,6 +1356,76 @@ describe("OpenCode adapter contracts, background jobs, tool lifecycle, compactio
     expect(facts.some((f) => f.type === "tool_end")).toBe(false);
   });
 
+  it("still reports native shell tool_start, progress, and outcome when first progress arrives after markInterrupted", async () => {
+    // Case A: native shell already started, first progress frame arrives right after markInterrupted,
+    // then shell fails as interrupted -> tool_start + tool_update appear and tool_end stays open (unknown).
+    {
+      const turnEvents: TurnEvent[] = [];
+      const engineTurn = new EngineTurn(async (event) => { turnEvents.push(event); }, openCodePlugin, "conformance-lease");
+      const events = new OpenCodeEvents((fact) => engineTurn.fact(fact), "ses_native_int");
+
+      await events.event({ type: "session.step.started", data: { sessionID: "ses_native_int", assistantMessageID: "msg_1" } });
+      await events.event({ type: "session.tool.input.started", data: { sessionID: "ses_native_int", id: "sh_int", name: "shell" } });
+      await events.event({ type: "session.tool.called", data: { sessionID: "ses_native_int", id: "sh_int", input: { command: "sleep 60" } } });
+      await events.event({ type: "session.step.streamed", data: { sessionID: "ses_native_int", assistantMessageID: "msg_1" } });
+      // Cancellation begins before the first native progress frame arrives on SSE.
+      events.markInterrupted();
+      await events.event({
+        type: "session.tool.progress",
+        data: { sessionID: "ses_native_int", id: "sh_int", metadata: { shellID: "shell_1", output: "started\n" } },
+      });
+      await events.event({
+        type: "session.tool.failed",
+        data: {
+          sessionID: "ses_native_int",
+          id: "sh_int",
+          error: { type: "tool.execution", message: "Command interrupted" },
+          metadata: { interrupted: true },
+        },
+      });
+      const terminal = await events.event({ type: "session.execution.interrupted", data: { sessionID: "ses_native_int", reason: "user" } });
+      await engineTurn.finish(terminal!.stopReason);
+
+      expect(terminal).toEqual({ stopReason: "aborted", errorMessage: null });
+      expect(turnEvents.filter((e) => e.type === "tool_execution_start").map((e) => e.toolCallId)).toEqual(["sh_int"]);
+      expect(turnEvents.filter((e) => e.type === "tool_execution_update").map((e) => e.partialResult)).toEqual([{ text: "started\n" }]);
+      expect(turnEvents.filter((e) => e.type === "tool_execution_end")).toEqual([]);
+    }
+
+    // Case B: native shell already started, first progress frame and success arrive right after markInterrupted ->
+    // tool_start, tool_update, and tool_end all appear faithfully as observed.
+    {
+      const turnEvents: TurnEvent[] = [];
+      const engineTurn = new EngineTurn(async (event) => { turnEvents.push(event); }, openCodePlugin, "conformance-lease");
+      const events = new OpenCodeEvents((fact) => engineTurn.fact(fact), "ses_native_ok");
+
+      await events.event({ type: "session.step.started", data: { sessionID: "ses_native_ok", assistantMessageID: "msg_2" } });
+      await events.event({ type: "session.tool.input.started", data: { sessionID: "ses_native_ok", id: "sh_ok", name: "shell" } });
+      await events.event({ type: "session.tool.called", data: { sessionID: "ses_native_ok", id: "sh_ok", input: { command: "echo hi" } } });
+      await events.event({ type: "session.step.streamed", data: { sessionID: "ses_native_ok", assistantMessageID: "msg_2" } });
+      events.markInterrupted();
+      await events.event({
+        type: "session.tool.progress",
+        data: { sessionID: "ses_native_ok", id: "sh_ok", metadata: { shellID: "shell_2", output: "hi\n" } },
+      });
+      await events.event({
+        type: "session.tool.success",
+        data: { sessionID: "ses_native_ok", id: "sh_ok", content: [{ type: "text", text: "hi\n" }] },
+      });
+      const terminal = await events.event({ type: "session.execution.interrupted", data: { sessionID: "ses_native_ok", reason: "user" } });
+      await engineTurn.finish(terminal!.stopReason);
+
+      expect(terminal).toEqual({ stopReason: "aborted", errorMessage: null });
+      expect(turnEvents.filter((e) => e.type === "tool_execution_start").map((e) => e.toolCallId)).toEqual(["sh_ok"]);
+      expect(turnEvents.filter((e) => e.type === "tool_execution_update").map((e) => e.partialResult)).toEqual([{ text: "hi\n" }]);
+      const ended = turnEvents.filter((e): e is Extract<TurnEvent, { type: "tool_execution_end" }> => e.type === "tool_execution_end");
+      expect(ended).toHaveLength(1);
+      expect(ended[0]!.toolCallId).toBe("sh_ok");
+      expect(ended[0]!.isError).toBe(false);
+      expect(ended[0]!.result.content).toEqual([{ type: "text", text: "hi\n" }]);
+    }
+  });
+
   it("converts text, host context, notifications, and images into OpenCode prompt payloads", () => {
     const payload = promptPayload(
       {
