@@ -11,6 +11,7 @@ import {
 import type { PanelDefinitionSnapshot, ProductDefinitionRevision, ProductDefinitionTarget } from "@ontomato/contracts/product-subscriptions";
 import { inject, nextTick, onScopeDispose, shallowRef, watch, type ComputedRef, type InjectionKey, type Ref, type ShallowRef } from "vue";
 import { onDocumentVisibility } from "@ontomato/foundation-ui/visibility";
+import type { ErrorDisplayLabels } from "@ontomato/foundation-ui/data-state";
 import type { PageContext } from "@ontomato/contracts/page-context";
 import type { ApplicationEntryMenu, CurrentApplicationEntry } from "@ontomato/contracts/product-panels";
 import {
@@ -237,6 +238,8 @@ export interface PanelHostLabels {
    * `{file}` stands for that file), and a script that failed while it ran or rejected with nothing to say.
    */
   failures: { fileUnavailable: string; scriptThrew: string; scriptRejected: string };
+  /** The shared error display's localized labels when a mount failure collapses its technical detail. */
+  error: ErrorDisplayLabels;
   /** What a panel tells its author: its CSS reached outside it. */
   content: { styleOutside: string };
   /** The page command that reads the panel's shown data again. */
@@ -365,6 +368,14 @@ export interface PanelInstanceOptions {
 
 /** What a failure is called in the panel's error place: its own message, or what it was, verbatim. */
 const failureText = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure));
+
+/** A failure of the mount path itself, kept separate from reads of the panel's source and personal state. */
+class PanelMountFailure extends Error {
+  constructor(cause: unknown) {
+    super(failureText(cause), { cause });
+    this.name = "PanelMountFailure";
+  }
+}
 
 export class PanelPersonalStateReadError extends Error {
   constructor(cause: unknown) {
@@ -514,15 +525,20 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
   }
 
   function reportPanelUnavailable(failure: unknown) {
-    error.value = failureText(failure);
-    const personal = failure instanceof PanelPersonalStateReadError;
-    personalStateFailure.value = personal ? { message: failure.message, retry: retryPersonalState } : null;
+    const mountFailure = failure instanceof PanelMountFailure;
+    const underlying = mountFailure ? failure.cause : failure;
+    error.value = failureText(underlying);
+    const personal = underlying instanceof PanelPersonalStateReadError;
+    personalStateFailure.value = personal ? { message: underlying.message, retry: retryPersonalState } : null;
     if (displayLoad.value.status === "error") return;
-    displayLoad.value = panelUnavailable(personal ? failure.cause : failure);
+    displayLoad.value = mountFailure && !personal
+      ? { status: "error", error: { code: PANEL_LOAD_ERROR_CODES.scriptRejected, message: error.value } }
+      : panelUnavailable(personal ? underlying.cause : underlying);
   }
 
   function shouldKeepAdmittedOnRecheckFailure(failure: unknown): boolean {
-    if (!isTransientTransportFailure(failure)) return false;
+    const underlying = failure instanceof PanelMountFailure ? failure.cause : failure;
+    if (!isTransientTransportFailure(underlying)) return false;
     if (!direct.value || displayLoad.value.status !== "ready") return false;
     recheckInterrupted = true;
     return true;
@@ -563,9 +579,13 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
     loopTrippedAddresses = null;
     personalStateFailure.value = null;
     error.value = "";
-    const requested = requestedState(next.panel) as PanelHostState;
-    const requestedAddress = panelAddress(options.address(), requested, next.panel.manifest);
-    await adoptCoded(next, requested, requestedAddress);
+    try {
+      const requested = requestedState(next.panel) as PanelHostState;
+      const requestedAddress = panelAddress(options.address(), requested, next.panel.manifest);
+      await adoptCoded(next, requested, requestedAddress);
+    } catch (failure) {
+      throw new PanelMountFailure(failure);
+    }
   }
 
   function validatePublicStatePatch(

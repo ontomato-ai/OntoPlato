@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
-import type { DisplayLoad, DisplayPageAddressInput } from "@ontomato/contracts/agent-presentation";
+import { PANEL_LOAD_ERROR_CODES, type DisplayLoad, type DisplayPageAddressInput } from "@ontomato/contracts/agent-presentation";
+import type { PlatformErrorBody } from "@ontomato/contracts/error-body";
 import type { PanelCurrentUser } from "@ontomato/contracts/panel-host";
 import { productPanelDisplayName } from "@ontomato/contracts/product-panels";
 import { panelOverlayContainerKey, platformCurrentUserKey, usePanelInstance, type PanelHostLabels, type PanelHostPort } from "./panel-instance";
 import { confirmDanger } from "@ontomato/foundation-ui/overlay";
+import { ErrorDisplay, type ErrorDisplayLabels } from "@ontomato/foundation-ui/data-state";
 import { createPanelBackController } from "./panel-back";
 import { useOptionalLeaveConfirmation } from "@ontomato/foundation-ui/unsaved-changes";
 
@@ -193,6 +195,23 @@ watch(view.dirty, (dirty) => emit("display-dirty", dirty), { flush: "sync", imme
 const surfaceReady = computed(() => Boolean(view.direct.value || view.error.value));
 watch(surfaceReady, (ready) => emit("surface-ready", ready), { immediate: true });
 
+/** Mount and frame failures use the shared presentation: a reader-facing sentence first, browser detail collapsed. */
+const sharedMountError = computed<{ error: PlatformErrorBody; labels: ErrorDisplayLabels } | null>(() => {
+  const failure = view.displayLoad.value.error;
+  const detail = view.error.value.trim();
+  if (!failure || !detail) return null;
+  const genericMessage = failure.code === PANEL_LOAD_ERROR_CODES.scriptRejected
+    ? props.labels.failures.scriptRejected
+    : failure.code === PANEL_LOAD_ERROR_CODES.scriptThrew
+      ? props.labels.failures.scriptThrew
+      : undefined;
+  if (!genericMessage) return null;
+  return {
+    error: { code: failure.code, detail },
+    labels: { ...props.labels.error, genericMessage },
+  };
+});
+
 const operations = computed(() =>
   view.operations.value.map((operation) => ({
     ...operation,
@@ -211,6 +230,12 @@ defineExpose({ ...view, operations });
       v-if="view.personalStateFailure.value && $slots['personal-state-error']"
       name="personal-state-error"
       v-bind="view.personalStateFailure.value"
+    />
+    <ErrorDisplay
+      v-else-if="sharedMountError"
+      class="panel-host-error"
+      :error="sharedMountError.error"
+      :labels="sharedMountError.labels"
     />
     <p v-else-if="view.error.value" role="alert" class="panel-host-error">{{ view.error.value }}</p>
     <!-- A host notice stands above the content box so the box height adjusts around it and never scrolls the notice. -->

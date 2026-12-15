@@ -221,7 +221,7 @@ jobs:
       - name: Test runtime session engine integration
         run: pnpm --filter @ontomato/agent-runtime exec vitest run --maxWorkers=2 --minWorkers=1 src/__tests__/session-engine.integration.test.ts src/__tests__/http.integration.test.ts src/__tests__/tool-display-backfill.integration.test.ts
 
-      - name: Test engine adapters through the runtime session engine
+      - name: Test engine adapters and conformance
         run: node scripts/agent-runtime/engines.mjs run-integration-tests
 
       - name: Test workbench server integration

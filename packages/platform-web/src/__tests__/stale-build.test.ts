@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ElNotification } from "element-plus";
-import { PanelMountCancelledError } from "@ontomato/panel-runtime";
+import { evaluatePanelModule, PanelMountCancelledError } from "@ontomato/panel-runtime";
 import { isStaleBuildPreloadError, reloadOnStaleBuild } from "../stale-build";
 
 vi.mock("@ontomato/platform-core/i18n", () => ({ t: (key: string) => key }));
@@ -44,6 +44,34 @@ it("preserves the mounted conversation and allows a manual reload after a real a
 
   document.querySelector<HTMLButtonElement>('[role="alert"] button')!.click();
   expect(window.location.reload).toHaveBeenCalledOnce();
+});
+
+it("routes a panel script stale-asset failure through the same refresh notice", async () => {
+  const root = document.getElementById("app")!;
+  root.setAttribute("data-v-app", "");
+  const detail = "Failed to fetch dynamically imported module: https://example.com/assets/preview-stale.js";
+
+  await expect(evaluatePanelModule(`throw new TypeError(${JSON.stringify(detail)});`, {
+    vue: {},
+    "@ontomato/sdk/panel": {},
+  })).rejects.toThrow(detail);
+
+  expect(window.location.reload).not.toHaveBeenCalled();
+  expect(document.querySelectorAll('[role="alert"] button')).toHaveLength(1);
+  expect(document.querySelector('[role="alert"]')?.textContent).not.toContain(detail);
+});
+
+it("does not turn an ordinary panel script error into a refresh notice", async () => {
+  const root = document.getElementById("app")!;
+  root.setAttribute("data-v-app", "");
+
+  await expect(evaluatePanelModule(`throw new ReferenceError("x is not defined");`, {
+    vue: {},
+    "@ontomato/sdk/panel": {},
+  })).rejects.toThrow("x is not defined");
+
+  expect(document.querySelectorAll('[role="alert"]')).toHaveLength(0);
+  expect(window.location.reload).not.toHaveBeenCalled();
 });
 
 it("recovers automatically once when the entry has not mounted on a real preload failure", () => {

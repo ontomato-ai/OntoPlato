@@ -365,6 +365,7 @@ describe("controlled personal state fields", () => {
   const hostLabels: PanelHostLabels = {
     notStarted: "Not started",
     failures: { fileUnavailable: "Could not load {file}", scriptThrew: "Script failed", scriptRejected: "Script rejected" },
+    error: { genericMessage: "Request failed", codeLabel: "Error code", correlationIdLabel: "Correlation ID", showDetails: "Technical details", hideDetails: "Hide technical details", copyDetails: "Copy details", copied: "Copied" },
     content: { styleOutside: "Style outside" },
     refresh: "Refresh",
   };
@@ -1045,6 +1046,7 @@ describe("dynamic and nested member projection access verification", () => {
   const hostLabels: PanelHostLabels = {
     notStarted: "Not started",
     failures: { fileUnavailable: "Could not load {file}", scriptThrew: "Script failed", scriptRejected: "Script rejected" },
+    error: { genericMessage: "Request failed", codeLabel: "Error code", correlationIdLabel: "Correlation ID", showDetails: "Technical details", hideDetails: "Hide technical details", copyDetails: "Copy details", copied: "Copied" },
     content: { styleOutside: "Style outside" },
     refresh: "Refresh",
   };
@@ -1803,6 +1805,7 @@ describe("dynamic and nested member projection access verification", () => {
     const hostLabels: PanelHostLabels = {
       notStarted: "Not started",
       failures: { fileUnavailable: "Unavailable", scriptThrew: "Threw", scriptRejected: "Rejected" },
+      error: { genericMessage: "Request failed", codeLabel: "Error code", correlationIdLabel: "Correlation ID", showDetails: "Technical details", hideDetails: "Hide technical details", copyDetails: "Copy details", copied: "Copied" },
       content: { styleOutside: "Outside" },
       refresh: "Refresh",
     };
@@ -1915,6 +1918,7 @@ describe("dynamic and nested member projection access verification", () => {
     const hostLabels: PanelHostLabels = {
       notStarted: "Not started",
       failures: { fileUnavailable: "Unavailable", scriptThrew: "Threw", scriptRejected: "Rejected" },
+      error: { genericMessage: "Request failed", codeLabel: "Error code", correlationIdLabel: "Correlation ID", showDetails: "Technical details", hideDetails: "Hide technical details", copyDetails: "Copy details", copied: "Copied" },
       content: { styleOutside: "Outside" },
       refresh: "Refresh",
     };
@@ -2033,6 +2037,7 @@ describe("the page placement a mounted panel instance carries", () => {
   const labels: PanelHostLabels = {
     notStarted: "Not started",
     failures: { fileUnavailable: "Could not load {file}", scriptThrew: "Script failed", scriptRejected: "Script rejected" },
+    error: { genericMessage: "Request failed", codeLabel: "Error code", correlationIdLabel: "Correlation ID", showDetails: "Technical details", hideDetails: "Hide technical details", copyDetails: "Copy details", copied: "Copied" },
     content: { styleOutside: "Style outside" },
     refresh: "Refresh",
   };

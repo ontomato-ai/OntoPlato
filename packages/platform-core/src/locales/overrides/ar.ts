@@ -88,7 +88,7 @@ export default {
     "panelNotStarted": "لم تبدأ اللوحة بعد",
     "panelFileUnavailable": "تعذر على اللوحة تحميل {file}",
     "panelScriptThrew": "فشل النص البرمجي للوحة أثناء التشغيل",
-    "panelScriptRejected": "فشل النص البرمجي للوحة",
+    "panelScriptRejected": "تعذر تحميل اللوحة. حدّث الصفحة وحاول مرة أخرى.",
     "panelStyleOutside": "يتجاوز CSS هذه اللوحة حدودها، لذا لم يُطبَّق أي جزء منه. يقتصر CSS اللوحة على اللوحة نفسها.",
     "panelAddressUnavailable": "{address} ليست صفحة يمكنك فتحها: إما أنها غير موجودة، أو أنه لا يُسمح لك بفتحها.",
     "currentEntryOutsideFrame": "يظهر هنا المدخل الذي تفتحه عندما تكون هذه اللوحة إطار تطبيق.",

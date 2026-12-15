@@ -4930,7 +4930,7 @@ defineExpose({
     </div>
     <div
       v-else-if="isCards && listResult.status === 'loading'"
-      class="sdk-object-list-cards sdk-object-list-cards-loading"
+      class="sdk-card-grid sdk-object-list-cards sdk-object-list-cards-loading"
       aria-busy="true"
     >
       <el-skeleton
@@ -5758,7 +5758,7 @@ defineExpose({
         v-else-if="isCards"
         ref="scrollContainerRef"
         :role="rowSelectable ? 'listbox' : undefined"
-        class="sdk-object-list-cards"
+        class="sdk-card-grid sdk-object-list-cards"
         :data-virtualized="isVirtualized ? 'true' : undefined"
         @scroll="onContainerScroll"
       >
@@ -7569,12 +7569,8 @@ defineExpose({
   color: var(--el-color-danger-text, var(--el-color-danger));
 }
 .sdk-object-list-cards {
-  align-content: start;
-  display: grid;
   flex: 1 1 auto;
-  gap: var(--spacing-md);
   grid-auto-rows: max-content;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 256px), 1fr));
   min-height: 0;
   overflow-y: auto;
 }
@@ -8270,3 +8266,5 @@ mark {
   cursor: default;
 }
 </style>
+
+<style scoped src="./card-grid.css"></style>

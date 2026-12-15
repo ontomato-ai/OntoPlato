@@ -229,6 +229,11 @@ it("runs real PI through the runtime, relays a skill callback and resumes the sa
     await runtime.store.append(scope, recoveryRun, { type: "usage_updated", usage });
     await runtime.store.recover();
 
+    const recorded = (await runtime.store.toolEvents(scope, recoveryRun)).map(envelope => envelope.event);
+    expect(recorded).toMatchObject([
+      { type: "tool_execution_start", toolCallId: "unfinished" },
+      { type: "tool_execution_end", toolCallId: "unfinished", toolName: "external_tool", display: { kind: "other" }, outcome: "unknown" },
+    ]);
     const recovered = runtimeRunSnapshotSchema.parse(await runtime.snapshot(scope, recoveryRun));
     expect(recovered.run).toMatchObject({ stopReason: "aborted", errorMessage: expect.stringContaining("send it again") });
     expect(recovered.messages).toEqual(expect.arrayContaining([

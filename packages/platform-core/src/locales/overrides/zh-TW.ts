@@ -88,7 +88,7 @@ export default {
     "panelNotStarted": "面板還沒啟動",
     "panelFileUnavailable": "面板無法載入 {file}",
     "panelScriptThrew": "面板腳本執行時出錯",
-    "panelScriptRejected": "面板腳本執行失敗",
+    "panelScriptRejected": "面板載入失敗。請重新整理頁面後再試。",
     "panelStyleOutside": "這張面板的 CSS 超出了面板本身，因此整段沒有生效。面板的 CSS 只作用於它自己。",
     "panelAddressUnavailable": "{address} 不是你能開啟的頁面：頁面不存在，或你沒有權限開啟。",
     "currentEntryOutsideFrame": "這塊面板作為應用的外框時，你開啟的入口顯示在這裡。",

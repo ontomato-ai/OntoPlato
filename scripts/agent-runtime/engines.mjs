@@ -115,14 +115,18 @@ export function stageEnginePayloads(workspaceRoot, outputDir) {
   }
 }
 
-export function runEngineIntegrationTests(repoRoot) {
-  const arch = process.arch === "arm64" ? "arm64" : "amd64";
-  const tempBase = process.env.RUNNER_TEMP || tmpdir();
+export const CONFORMANCE_TEST_FILE = "src/__tests__/engine-conformance.integration.test.ts";
+
+export function prepareEngineIntegrationTests(repoRoot, options = {}) {
+  const arch = options.arch ?? (process.arch === "arm64" ? "arm64" : "amd64");
+  const tempBase = options.tempBase ?? (process.env.RUNNER_TEMP || tmpdir());
+  const baseEnv = options.env ?? process.env;
   const downloadScript = join(repoRoot, "scripts/github-download.sh");
+  const env = { ...baseEnv, LITELLM_LOCAL_MODEL_COST_MAP: "true" };
+  const testFiles = [];
+
   for (const { dir, manifest } of discoverEngineAssemblies(repoRoot)) {
-    if (!manifest.integrationTest) continue;
-    const env = { ...process.env, LITELLM_LOCAL_MODEL_COST_MAP: "true" };
-    if (manifest.downloadInstall) {
+    if (manifest.downloadInstall && manifest.integrationTest) {
       const target = join(tempBase, manifest.targetDir);
       rmSync(target, { recursive: true, force: true });
       mkdirSync(target, { recursive: true });
@@ -131,24 +135,42 @@ export function runEngineIntegrationTests(repoRoot) {
         env: { ...env, GITHUB_DOWNLOAD_SCRIPT: downloadScript },
       });
       if (manifest.integrationTest.binaryEnv && manifest.integrationTest.binaryPath) {
-        env[manifest.integrationTest.binaryEnv] = join(target, manifest.integrationTest.binaryPath);
+        const binary = join(target, manifest.integrationTest.binaryPath);
+        if (!existsSync(binary)) {
+          throw new Error(`Engine "${manifest.id}" installer did not produce ${binary}`);
+        }
+        env[manifest.integrationTest.binaryEnv] = binary;
       }
     }
-    execFileSync(
-      "pnpm",
-      [
-        "--filter",
-        "@ontomato/agent-runtime",
-        "exec",
-        "vitest",
-        "run",
-        "--maxWorkers=2",
-        "--minWorkers=1",
-        manifest.integrationTest.testFile,
-      ],
-      { cwd: repoRoot, stdio: "inherit", env },
-    );
+    if (manifest.integrationTest?.testFile) {
+      testFiles.push(manifest.integrationTest.testFile);
+    }
   }
+
+  if (existsSync(join(repoRoot, "packages/agent-runtime", CONFORMANCE_TEST_FILE))) {
+    testFiles.push(CONFORMANCE_TEST_FILE);
+  }
+
+  return { env, testFiles };
+}
+
+export function runEngineIntegrationTests(repoRoot) {
+  const { env, testFiles } = prepareEngineIntegrationTests(repoRoot);
+  if (testFiles.length === 0) return;
+  execFileSync(
+    "pnpm",
+    [
+      "--filter",
+      "@ontomato/agent-runtime",
+      "exec",
+      "vitest",
+      "run",
+      "--maxWorkers=2",
+      "--minWorkers=1",
+      ...testFiles,
+    ],
+    { cwd: repoRoot, stdio: "inherit", env },
+  );
 }
 
 function main(args) {

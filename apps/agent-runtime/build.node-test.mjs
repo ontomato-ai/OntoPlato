@@ -7,8 +7,10 @@ import yaml from "yaml";
 import { app } from "./build.mjs";
 import {
   ADAPTERS_RELATIVE_DIR,
+  CONFORMANCE_TEST_FILE,
   discoverEngineAssemblies,
   installEngineBinaries,
+  prepareEngineIntegrationTests,
   stageEngineInstallers,
   stageEnginePayloads,
 } from "../../scripts/agent-runtime/engines.mjs";
@@ -301,10 +303,17 @@ test("runtime production closure excludes adapter packages and adapter manifests
     }
     if (manifest.integrationTest) {
       assert.equal(
-        existsSync(join(app.repoRoot, "packages/agent-runtime", manifest.integrationTest.testFile)),
-        true,
-        `missing integration test ${manifest.integrationTest.testFile}`,
+        Boolean(manifest.integrationTest.binaryEnv),
+        Boolean(manifest.integrationTest.binaryPath),
+        `integrationTest in ${relativeDir}/assembly.json must pair binaryEnv with binaryPath`,
       );
+      if (manifest.integrationTest.testFile) {
+        assert.equal(
+          existsSync(join(app.repoRoot, "packages/agent-runtime", manifest.integrationTest.testFile)),
+          true,
+          `missing integration test ${manifest.integrationTest.testFile}`,
+        );
+      }
     }
   }
   assert.equal(app.appImporter, "apps/agent-runtime");
@@ -427,6 +436,74 @@ appendFileSync(noticesFile, "beta-dep 1.0.0 (MIT): /app/licenses/beta-dep.txt\\n
       "beta-dep 1.0.0 (MIT): /app/licenses/beta-dep.txt",
       "",
     ].join("\n"),
+  );
+});
+
+test("engine integration test preparation installs manifest binaries, exports env vars, and appends shared conformance", async (t) => {
+  const { mkdtempSync, mkdirSync, rmSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const root = mkdtempSync(join(tmpdir(), "runtime-engine-tests-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+
+  const alphaDir = join(root, ADAPTERS_RELATIVE_DIR, "alpha");
+  mkdirSync(alphaDir, { recursive: true });
+  writeFileSync(
+    join(alphaDir, "assembly.json"),
+    JSON.stringify({
+      id: "alpha",
+      version: "1.0.0",
+      targetDir: "ontomato-alpha",
+      downloadInstall: { script: "install.sh", files: ["install.sh"] },
+      integrationTest: {
+        binaryEnv: "ONTO_TEST_ALPHA",
+        binaryPath: "bin/alpha",
+        testFile: "src/__tests__/alpha.integration.test.ts",
+      },
+    }),
+  );
+  writeFileSync(
+    join(alphaDir, "install.sh"),
+    '#!/bin/sh\nset -eu\nmkdir -p "$2/bin"\nprintf "%s" "$1" > "$2/bin/alpha"\n',
+  );
+
+  const gammaDir = join(root, ADAPTERS_RELATIVE_DIR, "gamma");
+  mkdirSync(gammaDir, { recursive: true });
+  writeFileSync(
+    join(gammaDir, "assembly.json"),
+    JSON.stringify({
+      id: "gamma",
+      version: "1.0.0",
+      targetDir: "ontomato-gamma",
+      downloadInstall: { script: "install.sh", files: ["install.sh"] },
+      integrationTest: {
+        binaryEnv: "ONTO_TEST_GAMMA",
+        binaryPath: "bin/gamma",
+      },
+    }),
+  );
+  writeFileSync(
+    join(gammaDir, "install.sh"),
+    '#!/bin/sh\nset -eu\nmkdir -p "$2/bin"\nprintf "%s" "$1" > "$2/bin/gamma"\n',
+  );
+
+  const conformancePath = join(root, "packages/agent-runtime", CONFORMANCE_TEST_FILE);
+  mkdirSync(join(root, "packages/agent-runtime/src/__tests__"), { recursive: true });
+  writeFileSync(conformancePath, "// fixture\n");
+
+  const tempBase = join(root, "tmp");
+  const prepared = prepareEngineIntegrationTests(root, { arch: "amd64", tempBase, env: {} });
+  assert.equal(prepared.env.LITELLM_LOCAL_MODEL_COST_MAP, "true");
+  assert.equal(prepared.env.ONTO_TEST_ALPHA, join(tempBase, "ontomato-alpha/bin/alpha"));
+  assert.equal(prepared.env.ONTO_TEST_GAMMA, join(tempBase, "ontomato-gamma/bin/gamma"));
+  assert.deepEqual(prepared.testFiles, [
+    "src/__tests__/alpha.integration.test.ts",
+    CONFORMANCE_TEST_FILE,
+  ]);
+
+  writeFileSync(join(gammaDir, "install.sh"), "#!/bin/sh\nset -eu\n");
+  assert.throws(
+    () => prepareEngineIntegrationTests(root, { arch: "amd64", tempBase, env: {} }),
+    /Engine "gamma" installer did not produce/,
   );
 });
 

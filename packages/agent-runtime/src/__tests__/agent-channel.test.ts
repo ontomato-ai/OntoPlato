@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentChannel } from "../channel";
 import { ChannelStore, type ChannelBinding } from "../channel-store";
 import { AgentRuntime } from "../runtime";
+import type { HarnessSession, HarnessTurnHost } from "../adapters/contract";
 import { openSkillCallback } from "../skill-callback";
 import { RuntimeError } from "../errors";
 import { runtimeLogger } from "../logging";
@@ -1009,20 +1010,63 @@ function delegatedChild(status: AgentRunIntent["status"] = "running"): AgentRunI
   };
 }
 
-it("wait wakes once the runtime has received a result notification, before any engine takes it in, without reading the delivery itself", async () => {
-  const { channel: port } = channel();
+it("finishes delegation wait and admits the queued result next when the engine has no steer", async () => {
+  const { runtime, port, activeRun, intents, receipts, finish } = currentRun(humanChannel, "running");
   const child = delegatedChild();
-  vi.spyOn(port.facts, "task").mockResolvedValue({ scope, intent: child });
+  intents.set(child.id, child);
+  vi.spyOn(port.facts, "delivered").mockResolvedValue(undefined);
   const callback = vi.spyOn(port, "callback");
-  const pending = vi.spyOn(port.facts, "pending").mockResolvedValue([]);
+  const observed: string[] = [];
+  let waitResult: unknown;
+  const engine: HarnessSession = {
+    engineRef: "no-steer",
+    async close() {},
+    async startTurn({ input, host }) {
+      await host.emit({ type: "input_consumed", inputId: input.id });
+      if (input.id === runId) {
+        waitResult = await host.invokeTool({
+          toolName: "agent", toolCallId: "wait", args: { op: "wait", taskId: child.id },
+          signal: AbortSignal.timeout(1000), onUpdate() {},
+        });
+      }
+      return { stopReason: "stop", errorMessage: null };
+    },
+  };
+  const host: HarnessTurnHost = {
+    async emit(fact) {
+      if (fact.type === "input_consumed") observed.push(fact.inputId);
+    },
+    invokeTool: port.tool(scope, activeRun).execute,
+  };
+  const active = runtime["active"].get(canonical([scope.hostId, scope.domainId, runId]))!;
+  Object.assign(active, { engine, inputPending: true, steering: new AbortController(), sentInputs: new Map() });
+  const prepareSteer = vi.spyOn(port, "prepareSteer");
+  const pending = port.facts.pending.bind(port.facts);
+  let checked!: () => void;
+  const emptyWait = new Promise<void>(resolve => { checked = resolve; });
+  vi.mocked(port.facts.pending).mockImplementationOnce(async (...args) => {
+    const rows = await pending(...args);
+    expect(rows).toEqual([]);
+    checked();
+    return rows;
+  });
 
-  const waiting = port.execute(scope, run, { op: "wait", taskId: child.id });
-  await new Promise(resolve => setImmediate(resolve));
-  expect(callback).not.toHaveBeenCalled();
-  pending.mockResolvedValue([{ id: inputId, runId: null, intentId: runId, messageSeq: 8, contextSeq: null, message: deliveredResult }]);
-  (port as unknown as { emitChange(scope: Scope, sessionId: string): void }).emitChange(scope, sessionId);
+  const waiting = engine.startTurn({ runId, input: { id: runId, message: userInput, context: null }, context: null, host });
+  await emptyWait;
+  await port.deliver(source.session, context.actor, deliveredResult, { steer: true, resultRecipientRunId: runId });
+  await AgentRuntime.prototype["sendInputs"].call(runtime, active);
+  await expect(waiting).resolves.toMatchObject({ stopReason: "stop" });
+  expect(waitResult).toMatchObject({ isError: false, result: { content: [
+    { type: "text", text: JSON.stringify({ taskId: child.id, state: "input-available", input: { kind: "agent-result", taskId: child.id, outcome: "completed" } }) },
+  ] } });
+  expect(observed).toEqual([runId]);
+  expect(prepareSteer).not.toHaveBeenCalled();
+  expect(receipts.get(inputId)).toMatchObject({ intentId: runId, contextSeq: null, runId: null });
 
-  await expect(waiting).resolves.toEqual({ taskId: child.id, state: "input-available", input: { kind: "agent-result", taskId: inputId, outcome: "completed" } });
+  const next = (await finish())!;
+  expect(next.inputId).toBe(inputId);
+  await engine.startTurn({ runId: next.id, input: { id: next.inputId, message: deliveredResult, context: null }, context: null, host });
+  expect(observed).toEqual([runId, inputId]);
   expect(callback).not.toHaveBeenCalled();
 });
 

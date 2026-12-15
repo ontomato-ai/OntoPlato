@@ -505,7 +505,7 @@ async function dispatchCardOperation(task: ScheduledTaskSummaryItem, name: strin
       :labels="labels"
     />
     <DataState v-slot="{ value }" :result="resolvedData" :labels="labels">
-      <div v-if="presentation === 'cards'" class="sdk-sts-cards" :aria-busy="cardsRefreshing">
+      <div v-if="presentation === 'cards'" class="sdk-card-grid sdk-sts-cards" :aria-busy="cardsRefreshing">
         <article
           v-for="task in value"
           :key="taskKey(task)"
@@ -686,9 +686,7 @@ async function dispatchCardOperation(task: ScheduledTaskSummaryItem, name: strin
 
 <style scoped>
 .sdk-sts-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
-  gap: var(--spacing-md, 12px);
+  --sdk-card-grid-min-width: 290px;
 }
 
 .sdk-sts-card {
@@ -982,3 +980,5 @@ async function dispatchCardOperation(task: ScheduledTaskSummaryItem, name: strin
   color: #fff;
 }
 </style>
+
+<style scoped src="./card-grid.css"></style>
