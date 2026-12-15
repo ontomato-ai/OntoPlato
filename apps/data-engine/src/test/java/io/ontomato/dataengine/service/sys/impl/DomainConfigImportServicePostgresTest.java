@@ -27,6 +27,7 @@ import io.ontomato.dataengine.dao.sys.impl.*;
 import io.ontomato.dataengine.episteme.EpistemeStartupReconciler;
 import io.ontomato.dataengine.service.BuiltinProductIds;
 import io.ontomato.dataengine.productstorage.GovernedProductStorageService;
+import io.ontomato.dataengine.productstorage.RailDefaults;
 import io.ontomato.dataengine.productstorage.ProductStorageTypes;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OwnerRefusal;
@@ -113,6 +114,7 @@ class DomainConfigImportServicePostgresTest {
             jdbc.execute(AbsJdbcBaseDao.get(entity).ddl());
         jdbc.execute("CREATE TABLE business_config (id varchar PRIMARY KEY, content text)");
         jdbc.execute("CREATE TABLE sys_application (id varchar(128) PRIMARY KEY, domain_id varchar(128), kind varchar(16))");
+        RailDefaults.ensureTable(jdbc);
 
         var jsonRuleDao = new JSONRuleDao();
         ReflectionTestUtils.setField(jsonRuleDao, "jdbcTemplate", jdbc);

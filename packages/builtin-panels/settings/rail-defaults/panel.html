@@ -1,0 +1,92 @@
+<style>
+  [v-cloak] { display: none; }
+  .rd-page {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 100%;
+    background: var(--sdk-bg-color);
+    container: rd-page / inline-size;
+  }
+  .rd-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--page-content-gap, 24px);
+    width: min(100%, 960px);
+    padding: var(--spacing-md) var(--page-gutter) var(--page-content-gap);
+    box-sizing: border-box;
+  }
+  .rd-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-sm);
+    min-width: 0;
+  }
+  .rd-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-md);
+    flex-wrap: wrap;
+  }
+  .rd-section-title {
+    margin: 0;
+    font-size: var(--text-base);
+    font-weight: var(--font-medium, 500);
+    color: var(--sdk-text-color-primary);
+  }
+  .rd-search {
+    width: min(100%, 280px);
+  }
+  .rd-app-icon {
+    display: inline-grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    color: var(--sdk-text-color-secondary);
+  }
+</style>
+
+<div id="app" v-cloak>
+  <section class="rd-page">
+    <page-header :title="t('panel.title')" :description="t('panel.description')"></page-header>
+    <div class="rd-body">
+      <section class="rd-section">
+        <h2 class="rd-section-title">{{ t('defaults.apps') }}</h2>
+        <projection slot="defaultApps">
+          <template #item-leading="{ icon }">
+            <span class="rd-app-icon"><component :is="appIcon(icon ?? 'app-window')" :size="16"></component></span>
+          </template>
+        </projection>
+      </section>
+
+      <section class="rd-section">
+        <h2 class="rd-section-title">{{ t('defaults.agents') }}</h2>
+        <projection slot="defaultAgents">
+          <template #item-leading="{ icon }">
+            <agent-avatar :icon="icon" :size="22"></agent-avatar>
+          </template>
+        </projection>
+      </section>
+
+      <section class="rd-section">
+        <div class="rd-section-head">
+          <h2 class="rd-section-title">{{ t('candidates.title') }}</h2>
+          <sdk-input
+            v-model="searchText"
+            class="rd-search"
+            clearable
+            :placeholder="t('candidates.search')"
+            :aria-label="t('candidates.search')"
+          ></sdk-input>
+        </div>
+        <projection slot="candidates">
+          <template #item-leading="{ ref, icon }">
+            <agent-avatar v-if="ref.className === 'platform:AgentDefinition'" :icon="icon" :size="22"></agent-avatar>
+            <span v-else class="rd-app-icon"><component :is="appIcon(icon ?? 'app-window')" :size="16"></component></span>
+          </template>
+        </projection>
+      </section>
+    </div>
+  </section>
+</div>

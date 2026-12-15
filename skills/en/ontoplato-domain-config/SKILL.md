@@ -92,7 +92,7 @@ node <this-skill>/scripts/domain-config.mjs import production.json production-be
 
 ## Results, failures, and timeouts
 
-- On success, prints target domain, per-table `counts`, excluded asset/grant counts, `authorizationChanges` (`removedGrants`, `removedWorkflowGrants`, `removedProductGrants`, `workflowMetrics`, `productFunctions`, `preservedGrants`, `restoredGrants`, `skippedGrants`, and human-readable `notices`), backup path, and `<BACKUP>.result.json` report path (full `idMap` lives in the report file).
+- On success, prints target domain, per-table `counts`, excluded asset/grant counts, `authorizationChanges` (`removedGrants`, `removedWorkflowGrants`, `removedProductGrants`, `workflowMetrics`, `productFunctions`, `preservedGrants`, `restoredGrants`, `skippedGrants`, and human-readable `notices`), the rail defaults a cross-domain release could not carry because the target domain has no matching object (`skippedRailDefaults`), backup path, and `<BACKUP>.result.json` report path (full `idMap` lives in the report file).
 - Any unknown column, invalid field, missing reference, or transaction failure rejects the entire import with table name and 1-based row number; all config writes, newly created accounts, and new domain memberships roll back cleanly.
 - On HTTP timeout or ambiguous commit state, stop and inspect live target state first—never auto-retry or auto-restore.
 - Never print passwords, tokens, or API keys in output; when deep post-migration verification or release QA is requested, follow [Domain Migration Verification Checklist](references/acceptance.md).
