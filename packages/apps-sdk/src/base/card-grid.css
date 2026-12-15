@@ -1,0 +1,6 @@
+.sdk-card-grid {
+  align-content: start;
+  display: grid;
+  gap: var(--spacing-md, 12px);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--sdk-card-grid-min-width, 256px)), 1fr));
+}
