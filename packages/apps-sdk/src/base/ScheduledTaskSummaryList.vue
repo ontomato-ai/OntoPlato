@@ -485,7 +485,7 @@ async function dispatchCardOperation(task: ScheduledTaskSummaryItem, name: strin
     if (!outcome || outcome.kind === "batch") {
       operationErrors.value[key] = t("platform.operationUnknown", { message: "" });
     } else if (outcome.kind === "success") {
-      panel.notify({ kind: "success", text: formatOperationOutcome(outcome, t) });
+      panel.notify({ kind: outcome.tone ?? "success", text: formatOperationOutcome(outcome, t) });
     } else {
       operationErrors.value[key] = formatOperationOutcome(outcome, t);
     }

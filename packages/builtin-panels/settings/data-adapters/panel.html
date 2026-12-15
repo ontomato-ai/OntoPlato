@@ -132,7 +132,7 @@
     <div class="da-body">
       <section class="da-section">
         <div class="da-form-wrap">
-          <projection slot="adapterForm" @saved="(_target, outcome) => onAdapterSaved(outcome)">
+          <projection slot="adapterForm" @saved="onAdapterSaved">
             <template #array-item-footer-dataSources="{ item, key, disabled }">
               <div class="da-source-card-footer">
                 <div
@@ -203,7 +203,7 @@
 
       <section v-if="isMultiMode" class="da-section">
         <div class="da-form-wrap">
-          <projection slot="routingForm" @saved="(_target, outcome) => onRoutingSaved(outcome)">
+          <projection slot="routingForm">
             <template #field-classRoutes.*.className="{ value }">
               <span class="da-routing-name">{{ value }}</span>
             </template>

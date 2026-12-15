@@ -1217,4 +1217,90 @@ describe("builtin-product-data-adapters panel", () => {
     });
     expect(confirmSpy).toHaveBeenCalledTimes(2);
   });
+
+  it.each([
+    {
+      label: "normal success receipt",
+      outcome: {
+        kind: "success" as const,
+        message: "Data adapter configuration saved.",
+        data: { adapterMode: "multi", sandboxCapability: { status: "passed", supported: true, canCreateAndDrop: true, reason: "", probeNote: "", details: {} } },
+      },
+      expectedClass: "el-message--success",
+      expectedText: "Data adapter configuration saved.",
+    },
+    {
+      label: "sandbox failed warning receipt",
+      outcome: {
+        kind: "success" as const,
+        tone: "warning" as const,
+        message: "Configuration saved, but the sandbox permission check failed. CREATE denied",
+        data: { adapterMode: "multi", sandboxCapability: { status: "failed", supported: true, canCreateAndDrop: false, reason: "CREATE denied", probeNote: "", details: {} } },
+      },
+      expectedClass: "el-message--warning",
+      expectedText: "Configuration saved, but the sandbox permission check failed. CREATE denied",
+    },
+    {
+      label: "read-only unsupported info receipt",
+      outcome: {
+        kind: "success" as const,
+        tone: "info" as const,
+        message: "Configuration saved. This data source is read-only and does not support write actions.",
+        data: { adapterMode: "multi", sandboxCapability: { status: "unsupported", supported: false, canCreateAndDrop: false, reason: "", probeNote: "", details: {} } },
+      },
+      expectedClass: "el-message--info",
+      expectedText: "Configuration saved. This data source is read-only and does not support write actions.",
+    },
+  ])("shows exactly one owner-authored toast on save for $label", async ({ outcome, expectedClass, expectedText }) => {
+    const intents = humanIntents(() => outcome, { source: "input", input: "target" });
+    await openDataAdaptersPanel({
+      extra(sent) {
+        if (sent.path.startsWith("/api/panel-operations/") || sent.path.startsWith("/api/panel-operation-intents/")) {
+          return intents(sent);
+        }
+        return undefined;
+      },
+      read(request) {
+        const slot = request.memberPath.at(-1)!.member;
+        if ("operations" in request && request.operations) {
+          if (slot === "adapterForm") return adapterFormOperationsResponse();
+          if (slot === "routingForm") return routingFormOperationsResponse();
+          if (slot === "testConnection") return testButtonOperationsResponse();
+          return Response.json({ status: "ready", value: {} });
+        }
+        if (slot === "sandboxCapability") return sandboxCapabilityRecordResponse();
+        if (slot === "adapterForm") return multiSourceAdapterFormResponse();
+        if (slot === "routingForm") return multiSourceRoutingFormResponse();
+        return Response.json({ status: "empty" });
+      },
+    });
+
+    await vi.waitFor(() => {
+      expect(document.querySelectorAll(".da-source-card-footer")).toHaveLength(2);
+    });
+
+    const labelInput = [...document.querySelectorAll<HTMLInputElement>("input")]
+      .find((el) => el.value === "CRM DB")!;
+    labelInput.value = "CRM Saved";
+    labelInput.dispatchEvent(new Event("input", { bubbles: true }));
+
+    let saveBtn: HTMLButtonElement | undefined;
+    await vi.waitFor(() => {
+      saveBtn = [...document.querySelectorAll<HTMLButtonElement>("button")]
+        .find((btn) => btn.textContent?.trim() === "Save");
+      expect(saveBtn).toBeDefined();
+      expect(saveBtn!.disabled).toBe(false);
+    });
+    saveBtn!.click();
+
+    await vi.waitFor(() => {
+      const toasts = [...document.querySelectorAll<HTMLElement>(".el-message")];
+      expect(toasts).toHaveLength(1);
+      expect(toasts[0]!.classList.contains(expectedClass)).toBe(true);
+      expect(toasts[0]!.textContent?.trim()).toBe(expectedText);
+    });
+    // Wait a tick to ensure no second delayed toast is emitted by panel handlers.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(document.querySelectorAll(".el-message")).toHaveLength(1);
+  });
 });

@@ -15,10 +15,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -87,6 +90,11 @@ class BusinessConfigControllerTestDataAdapterTest {
 		ReflectionTestUtils.setField(controller, "businessConfigService", businessConfigService);
 		ReflectionTestUtils.setField(controller, "dataAdapterRegistry", registry);
 		ReflectionTestUtils.setField(controller, "connectionSecretCodec", new ConnectionSecretCodec(registry, mock(SecretCipher.class)));
+	}
+
+	@AfterEach
+	void resetLocale() {
+		LocaleContextHolder.resetLocaleContext();
 	}
 
 	@Test
@@ -369,6 +377,37 @@ class BusinessConfigControllerTestDataAdapterTest {
             assertEquals("", response.getContentAsString());
         }
         verify(businessConfigService, never()).set(any(), anyString());
+    }
+
+    @Test
+    void panelSaveReceiptReturnsLocalizedMessageAndToneForSandboxStates() {
+        var saveInput = new BusinessConfigController.DataAdapterPanelSave(
+                Map.of("adapterMode", "postgresql", "connection", Map.of("url", "jdbc:postgresql://new.example.com/sample")),
+                List.of("/connection/url"));
+
+        LocaleContextHolder.setLocale(Locale.SIMPLIFIED_CHINESE);
+        when(permissions.check(anyString(), any())).thenReturn(JSONObject.of("status", "passed", "supported", true,
+                "canCreateAndDrop", true, "reason", "", "probeNote", "", "details", JSONObject.of()));
+        var passed = controller.saveDataAdapterPanel(saveInput);
+        assertEquals("success", passed.getString("kind"));
+        assertNull(passed.getString("tone"));
+        assertEquals("数据适配器配置已保存。", passed.getString("message"));
+
+        when(permissions.check(anyString(), any())).thenReturn(JSONObject.of("status", "failed", "supported", true,
+                "canCreateAndDrop", false, "reason", "CREATE denied", "probeNote", "", "details", JSONObject.of()));
+        var failed = controller.saveDataAdapterPanel(saveInput);
+        assertEquals("success", failed.getString("kind"));
+        assertEquals("warning", failed.getString("tone"));
+        assertEquals("配置已保存，但沙箱权限检查失败。获得建表和删表权限后才能试跑或发布动作。CREATE denied", failed.getString("message"));
+
+        LocaleContextHolder.setLocale(Locale.ENGLISH);
+        when(permissions.check(anyString(), any())).thenReturn(JSONObject.of("status", "unsupported", "supported", false,
+                "canCreateAndDrop", false, "reason", "", "probeNote", "", "details", JSONObject.of()));
+        var unsupported = controller.saveDataAdapterPanel(saveInput);
+        assertEquals("success", unsupported.getString("kind"));
+        assertEquals("info", unsupported.getString("tone"));
+        assertEquals("Configuration saved. This data source is read-only and does not support write actions.",
+                unsupported.getString("message"));
     }
 
 	/** A provider that hands out one stubbed adapter and records what it was given. */
