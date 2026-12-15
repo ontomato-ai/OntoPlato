@@ -1,5 +1,4 @@
 import {expect,it} from 'vitest';
-import type {CatalogApplication} from '@ontomato/contracts/platform-identity';
 import type {HomeItemRef} from '@ontomato/contracts/platform-home';
 import {agentBuilderShortcut, railEntries, reorderFavorites} from '../application-shortcuts';
 import type {PlatformAppDeclaration} from '../apps';
@@ -15,19 +14,6 @@ const application = (id: string): HomeItemRef => ({kind: 'application', id});
 const agentRef = (id: string): HomeItemRef => ({kind: 'agent', id});
 const ids = (entries: ReturnType<typeof railEntries>, section: string) =>
   entries.filter(entry => entry.section === section).map(entry => entry.kind === 'application' ? entry.app.id : entry.agent.id);
-
-it('places only the platform\'s own applications by their catalog position; every other application waits for defaults or favorites', () => {
-  const catalog = catalogFixture();
-  const seed = catalog[0]!;
-  const published = {...seed, id: 'app-panel', kind: 'product' as const, rail: 'apps' as const, releaseId: null,
-    entry: {path: '/panel', renderer: 'panels'}} satisfies CatalogApplication;
-  const connected = {...seed, id: 'app-connected', kind: 'connected' as const, rail: 'top' as const} satisfies CatalogApplication;
-  const native = {...seed, id: 'app-native', kind: 'native' as const, rail: 'builders' as const} satisfies CatalogApplication;
-  const placed = new Map(catalogPartition([...catalog, published, connected, native], 'en').map(part => [part.id, part.rail]));
-  expect(placed.get('app-panel')).toBe('shortcuts');
-  expect(placed.get('app-connected')).toBe('shortcuts');
-  expect(placed.get('app-native')).toBe('builders');
-});
 
 it('lists the domain defaults before the reader\'s favorites, skipping what is fixed, repeated or unavailable', () => {
   const apps = [

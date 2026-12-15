@@ -238,7 +238,13 @@ public record DomainConfigPackage(String sourceDomain, boolean backup, List<Memb
             }
             case KNOWLEDGEINDEX -> row.parse("knowledge_tags", INPUT_JSON.readerFor(STRINGS));
             case OBJECT_POLICY_GRANT -> row.parse("scope", INPUT_JSON.readerFor(GrantScope.class));
-            case DOMAIN_RAIL_DEFAULT -> row.payloads().put("items", row.save(() -> RailDefaults.parseItems(row.node("items"))));
+            case DOMAIN_RAIL_DEFAULT -> {
+                try {
+                    row.payloads().put("items", RailDefaults.parseItems(row.node("items")));
+                } catch (IllegalArgumentException invalid) {
+                    throw row.invalid(invalid.getMessage());
+                }
+            }
             default -> { }
         }
     }

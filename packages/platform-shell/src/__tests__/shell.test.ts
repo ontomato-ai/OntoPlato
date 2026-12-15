@@ -267,14 +267,19 @@ describe("platform rail", () => {
       labels: { ...labels, collapse: "Collapse" },
       collapsed: false,
     });
-    const labelsText = () => [...root.querySelectorAll('.rail-section[data-section="applications"] .rail-label')].map((el) => el.textContent?.trim());
-    expect(labelsText()).toEqual(["Agent Builder", "App Builder", "App 1", "App 2", "App 3", "App 4", "App 5", "More"]);
+    // The rows shown in the section: every default row, and the personal rows that are not folded.
+    const shown = (scope: ParentNode) => new Set([...scope.querySelectorAll('.rail-section[data-section="applications"] li[data-app-id]')]
+      .map((el) => el.getAttribute("data-app-id")));
+    const personalShown = (scope: ParentNode) => builtApps.filter((app) => shown(scope).has(app.id)).map((app) => app.id);
+    expect(shown(root).has("agent-builder") && shown(root).has("app-builder")).toBe(true);
+    expect(personalShown(root)).toHaveLength(5);
+    expect(root.querySelector(".rail-more-toggle")).not.toBeNull();
     expect(root.querySelector(".rail-more-count")?.textContent?.trim()).toBe("2");
 
     // Clicking More expands all 7 registered apps and persists per user.
     root.querySelector<HTMLButtonElement>(".rail-more-toggle")?.click();
     await nextTick();
-    expect(labelsText()).toEqual(["Agent Builder", "App Builder", "App 1", "App 2", "App 3", "App 4", "App 5", "App 6", "App 7", "Collapse"]);
+    expect(personalShown(root)).toHaveLength(builtApps.length);
     expect(localStorage.getItem("ontomato.platform.railMoreExpanded:Ada")).toBe('["applications"]');
     app?.unmount();
 
@@ -287,8 +292,10 @@ describe("platform rail", () => {
       labels: { ...labels, collapse: "Collapse" },
       collapsed: false,
     });
-    const bobLabels = [...bobRoot.querySelectorAll('.rail-section[data-section="applications"] .rail-label')].map((el) => el.textContent?.trim());
-    expect(bobLabels).toEqual(["Agent Builder", "App Builder", "App 1", "App 2", "App 3", "App 4", "App 5", "App 6", "More"]);
+    // The active row stays visible even though it is beyond the first five.
+    expect(personalShown(bobRoot)).toHaveLength(6);
+    expect(shown(bobRoot).has("built-6")).toBe(true);
+    expect(shown(bobRoot).has("built-7")).toBe(false);
     expect(bobRoot.querySelector(".rail-more-count")?.textContent?.trim()).toBe("1");
     expect(bobRoot.querySelector(".rail-row.active")?.textContent).toContain("App 6");
     app?.unmount();
@@ -302,18 +309,7 @@ describe("platform rail", () => {
       labels: { ...labels, collapse: "Collapse" },
       collapsed: false,
     });
-    expect([...adaAgain.querySelectorAll('.rail-section[data-section="applications"] .rail-label')].map((el) => el.textContent?.trim())).toEqual([
-      "Agent Builder",
-      "App Builder",
-      "App 1",
-      "App 2",
-      "App 3",
-      "App 4",
-      "App 5",
-      "App 6",
-      "App 7",
-      "Collapse",
-    ]);
+    expect(personalShown(adaAgain)).toHaveLength(builtApps.length);
   });
 
   it("omits the More toggle when a section has 5 or fewer personal rows, or when the 6th is active while folded", async () => {

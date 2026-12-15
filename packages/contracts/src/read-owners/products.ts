@@ -179,6 +179,7 @@ export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclarati
         result: sdkResults.panelRecordQuery,
         outputs: {
           openPath: { kind: "scalar", type: "string" },
+          railFixed: { kind: "scalar", type: "boolean" },
         },
       },
       record: {

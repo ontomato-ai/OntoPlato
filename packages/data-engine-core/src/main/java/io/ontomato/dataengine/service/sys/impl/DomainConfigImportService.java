@@ -804,28 +804,13 @@ public class DomainConfigImportService {
             }
             var sourceApps = row.node("builtin_applications").valueStream().map(JsonNode::textValue).collect(Collectors.toSet());
             var targetApps = sourceApps.isEmpty() ? Set.<String>of() : Set.copyOf(jdbc.queryForList(BUILTIN_APPLICATIONS, String.class));
-            var sourcePresets = row.node("preset_agents");
+            var sourcePresets = new LinkedHashMap<String, String>();
+            row.node("preset_agents").properties().forEach(entry -> sourcePresets.put(entry.getKey(), entry.getValue().textValue()));
             var targetPresets = sourcePresets.isEmpty() ? Map.<String, String>of() : railDefaults.presetIds(domain);
-            var mapped = new LinkedHashSet<RailDefaults.Item>();
-            for (var item : items) {
-                if (RailDefaults.APPLICATION.equals(item.kind()) && sourceApps.contains(item.id())) {
-                    if (targetApps.contains(item.id())) {
-                        mapped.add(item);
-                    } else {
-                        skipped.add(new SkippedRailDefault(item.kind(), item.id(), "missing_target"));
-                    }
-                } else if (RailDefaults.AGENT.equals(item.kind()) && sourcePresets.has(item.id())) {
-                    String id = targetPresets.get(sourcePresets.get(item.id()).textValue());
-                    if (id != null) {
-                        mapped.add(new RailDefaults.Item(RailDefaults.AGENT, id));
-                    } else {
-                        skipped.add(new SkippedRailDefault(item.kind(), item.id(), "missing_target"));
-                    }
-                } else {
-                    skipped.add(new SkippedRailDefault(item.kind(), item.id(), REASON_NON_MIGRATED_OBJECT_TYPE));
-                }
-            }
-            railDefaults.save(domain, List.copyOf(mapped));
+            var release = RailDefaults.release(items, sourceApps, sourcePresets, targetApps, targetPresets);
+            release.skipped().forEach(item -> skipped.add(new SkippedRailDefault(item.item().kind(), item.item().id(),
+                    item.builtin() ? "missing_target" : REASON_NON_MIGRATED_OBJECT_TYPE)));
+            railDefaults.save(domain, release.items());
         });
         return List.copyOf(skipped);
     }

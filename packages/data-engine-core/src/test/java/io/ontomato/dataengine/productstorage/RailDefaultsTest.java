@@ -14,6 +14,8 @@ import io.ontomato.dataengine.productstorage.ProductStorageTypes.Kind;
 import io.ontomato.dataengine.productstorage.ProductStorageTypes.StoredRecord;
 import io.ontomato.dataengine.productstorage.RailDefaults.Item;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -39,6 +41,24 @@ class RailDefaultsTest {
         when(jdbc.queryForList(anyString(), eq(String.class), eq("d1"))).thenReturn(List.of("[]"));
         assertEquals(List.of(), defaults.effective("d1"));
         verifyNoInteractions(products);
+    }
+
+    @Test
+    void aReleaseKeepsBuiltinsTheTargetHasMapsPresetsByIdentityAndReportsTheRest() {
+        String sourceAnalyst = "11111111-1111-4111-8111-111111111111";
+        String sourceWriter = "22222222-2222-4222-8222-222222222222";
+        String sourceCustom = "33333333-3333-4333-8333-333333333333";
+        String targetAnalyst = "44444444-4444-4444-8444-444444444444";
+        var items = List.of(new Item(APPLICATION, "dashboards"), new Item(APPLICATION, "retired"),
+                new Item(APPLICATION, "app-private"), new Item(AGENT, sourceAnalyst), new Item(AGENT, sourceWriter),
+                new Item(AGENT, sourceCustom));
+        var release = RailDefaults.release(items, Set.of("dashboards", "retired"),
+                Map.of(sourceAnalyst, "analysis", sourceWriter, "writer"), Set.of("dashboards"), Map.of("analysis", targetAnalyst));
+        assertEquals(List.of(new Item(APPLICATION, "dashboards"), new Item(AGENT, targetAnalyst)), release.items());
+        assertEquals(List.of(new RailDefaults.Skipped(new Item(APPLICATION, "retired"), true),
+                new RailDefaults.Skipped(new Item(APPLICATION, "app-private"), false),
+                new RailDefaults.Skipped(new Item(AGENT, sourceWriter), true),
+                new RailDefaults.Skipped(new Item(AGENT, sourceCustom), false)), release.skipped());
     }
 
     private static StoredRecord preset(String id, String kind) {

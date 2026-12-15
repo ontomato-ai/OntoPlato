@@ -21,7 +21,7 @@ const catalogApps = ([
   { id: "app-b", kind: "connected", path: "/applications/app-b", label: "Inventory" },
 ] as const).map(({ id, kind, path, label }, sort): CatalogApplication => ({
   id, kind, names: { en: label }, descriptions: {},
-  ownerService: "workbench", icon: "pages", rail: "top", category: "business", sort,
+  ownerService: "workbench", icon: "pages", rail: kind === "native" ? "top" : "shortcuts", category: "business", sort,
   entry: { path, renderer: kind === "native" ? (id === "agents" ? "agents" : "application-gallery") : undefined },
   scheduleAdapter: null, releaseId: null, entryPaths: [], panelUses: [],
 }));
@@ -34,7 +34,7 @@ const builtCatalogApps: CatalogApplication[] = [
     descriptions: {},
     ownerService: "workbench",
     icon: "pages",
-    rail: "apps",
+    rail: "shortcuts",
     category: "business",
     sort: index + 1,
     entry: { path: `/applications/built-${index + 1}`, renderer: "panels" },
@@ -56,7 +56,7 @@ const agent = (n: number, name: string, enabled = true) => ({
   attachments: { files: true, images: false },
 });
 
-async function mountShell() {
+async function mountShell(canEnter: (path: string) => boolean = () => true) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: ["/home", "/agents/chat", "/ontology/objects", "/settings/general", "/applications"].map((path) => ({
@@ -65,7 +65,7 @@ async function mountShell() {
   });
   await router.push("/home");
   const host = {
-    access: { ready: true, error: null, canEnter: () => true, verifyEntry: async () => "allowed", load: async () => {} },
+    access: { ready: true, error: null, canEnter, verifyEntry: async () => "allowed", load: async () => {} },
     navigation: computed(() => ({ groups: [], pages: [] })),
     account: null,
     preferences: {
@@ -291,6 +291,58 @@ describe("PlatformShellLayout home shortcuts refresh", () => {
       expect(personal()).toEqual(["built-4", "built-1", "built-3"]);
     } finally {
       window.removeEventListener(FAVORITES_CHANGED, refreshes);
+      wrapper.unmount();
+    }
+  });
+  it("shows no agent rows to a reader who may not open the conversation", async () => {
+    railDefaults = [{ kind: "agent", id: agentId(1) }];
+    const { wrapper } = await mountShell(path => path !== "/agents/chat");
+    try {
+      expect(wrapper.find(agentsSection).exists()).toBe(false);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it("keeps an earlier drag when another section is dragged before the first save returns", async () => {
+    activeCatalog = [...catalogApps, ...builtCatalogApps];
+    favorites = [
+      { kind: "application", id: "built-1" }, { kind: "application", id: "built-2" },
+      { kind: "agent", id: agentId(1) }, { kind: "agent", id: agentId(3) },
+    ];
+    const pending: Array<() => void> = [];
+    const realFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/platform/home/favorites" && init?.method === "PUT") {
+        await new Promise<void>(resolve => pending.push(resolve));
+      }
+      return realFetch(input, init);
+    });
+    const { wrapper } = await mountShell();
+    try {
+      const drag = async (from: string, onto: string) => {
+        const target = wrapper.get(`li[data-app-id="${onto}"]`);
+        vi.spyOn(target.element, "getBoundingClientRect").mockReturnValue({
+          top: 100, bottom: 136, height: 36, left: 0, right: 200, width: 200, x: 0, y: 100, toJSON: () => ({}),
+        });
+        await wrapper.get(`li[data-app-id="${from}"]`).trigger("dragstart");
+        await target.trigger("dragover", { clientY: 105 });
+        await target.trigger("drop", { clientY: 105 });
+        await flushPromises();
+      };
+      await drag("built-2", "built-1");
+      await drag(`agent:${agentId(3)}`, `agent:${agentId(1)}`);
+      pending.splice(0).forEach(resolve => resolve());
+      await flushPromises();
+      expect(putRequests.at(-1)).toEqual({
+        path: "/api/platform/home/favorites",
+        body: { items: [
+          { kind: "application", id: "built-2" }, { kind: "application", id: "built-1" },
+          { kind: "agent", id: agentId(3) }, { kind: "agent", id: agentId(1) },
+        ] },
+      });
+    } finally {
       wrapper.unmount();
     }
   });

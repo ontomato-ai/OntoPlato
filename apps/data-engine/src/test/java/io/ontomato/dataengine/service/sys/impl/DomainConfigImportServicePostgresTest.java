@@ -225,6 +225,10 @@ class DomainConfigImportServicePostgresTest {
                 mock(OntologyScheduleReferences.class), registrations, authorization, admin, actions, knowledge, organizations,
                 new PostSvcImpl(postDao, dataPermissions, rolePosts, domainPolicy), roles, dataPermissions,
                 products, episteme);
+        // The rail defaults store writes through this test's database; preset lookups are not reached by these packages.
+        var railDefaults = mock(RailDefaults.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+        ReflectionTestUtils.setField(railDefaults, "jdbc", jdbc);
+        ReflectionTestUtils.setField(imports, "railDefaults", railDefaults);
     }
 
     @AfterEach
@@ -502,6 +506,10 @@ class DomainConfigImportServicePostgresTest {
                         .put("role_id", reservedRoleId)
                         .put("user_id", "alice-id"));
 
+        assertParityRefusal("domain_rail_default", "domain_rail_default row 1", "Invalid rail default reference", bundle ->
+                ((ObjectNode) tables(bundle).path("domain_rail_default").get(0)).putArray("items").addObject()
+                        .put("kind", "dashboard").put("id", "dashboards"));
+
         // users: built-in superAdmin cannot be imported as a member.
         jdbc.update("INSERT INTO sys_user(id, login_code, user_name, active, enable) VALUES (?, 'superAdmin', 'Super', 1, 1)",
                 io.ontomato.dataengine.util.SystemUtils.SUPER_ADMIN);
@@ -778,6 +786,8 @@ class DomainConfigImportServicePostgresTest {
     }
 
     private void seedFullDomainFixture() {
+        jdbc.update("INSERT INTO domain_rail_default(domain_id, items) VALUES (?, ?::jsonb)", DOMAIN,
+                "[{\"kind\":\"application\",\"id\":\"dashboards\"}]");
         jdbc.update("INSERT INTO json_rule(id, content) VALUES (?, ?)", DOMAIN, """
                 {"classDef":[{"className":"Employee","attrs":[
                   {"name":"id","type":"varchar","enable":true,"primaryKey":true},

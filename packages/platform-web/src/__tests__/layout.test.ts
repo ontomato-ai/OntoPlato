@@ -125,7 +125,7 @@ describe("the platform layout", () => {
     router.addRoute({ path: "/home", component: page("home") });
     const catalog = catalogFixture();
     const product = {
-      ...catalog[0]!, id: "app-report", names: { en: "Report" }, kind: "product" as const,
+      ...catalog[0]!, id: "app-report", names: { en: "Report" }, kind: "product" as const, rail: "shortcuts" as const,
       category: "business" as const, releaseId: "release-1", allowStandalone: true,
       entry: { path: "/products/app-report?applicationId=app-report" },
     };
@@ -253,7 +253,7 @@ describe("the platform layout", () => {
     router.addRoute({ path: "/applications/:applicationId/:panelPath(.*)?", component: page("application") });
     const catalog = catalogFixture();
     const openPanel = {
-      ...catalog[0]!, id: "app-open", names: { en: "Open panel" }, kind: "product" as const,
+      ...catalog[0]!, id: "app-open", names: { en: "Open panel" }, kind: "product" as const, rail: "shortcuts" as const,
       category: "business" as const, releaseId: null, allowStandalone: true,
       entry: { path: "/applications/app-open", renderer: "panels" },
       panelUses: [{ id: "tasks", pageKey: "tasks", panelId: "tasks", path: "/applications/app-open/tasks", names: { en: "Tasks" } }],

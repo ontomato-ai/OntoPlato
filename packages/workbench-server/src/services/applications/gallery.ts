@@ -76,6 +76,8 @@ function prepareApplicationGalleryRead(
           ...(description && { subtitle: description }),
           fields: {
             category: app.category,
+            // Only applications reached through defaults or favorites can be pinned to the rail; the others always show.
+            railFixed: app.rail !== "shortcuts",
             icon: app.icon,
             ...(favoritesResult.ok && { favorite: favoriteAppSet.has(app.id) }),
           },

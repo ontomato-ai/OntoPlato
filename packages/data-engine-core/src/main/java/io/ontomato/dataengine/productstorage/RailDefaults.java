@@ -7,6 +7,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -129,6 +131,34 @@ public class RailDefaults {
     public static boolean enabledPlatformAgent(ProductStorageTypes.StoredRecord record) {
         return "agents".equals(record.definition().path("applicationId").textValue())
                 && record.definition().path("enabled").booleanValue();
+    }
+
+    /** A default a release could not carry, and whether it named a built-in object (missing in the target) or a private one. */
+    public record Skipped(Item item, boolean builtin) {}
+    public record Release(List<Item> items, List<Skipped> skipped) {}
+
+    /**
+     * The source domain's defaults as the target domain can hold them: a built-in application keeps its ID when the
+     * target has it, a preset agent becomes the target's agent of the same preset identity, and anything private to the
+     * source domain is left out. Each item left out is reported.
+     */
+    public static Release release(List<Item> items, Set<String> sourceApps, Map<String, String> sourcePresets,
+            Set<String> targetApps, Map<String, String> targetPresets) {
+        var mapped = new LinkedHashSet<Item>();
+        var skipped = new ArrayList<Skipped>();
+        for (var item : items) {
+            if (APPLICATION.equals(item.kind()) && sourceApps.contains(item.id())) {
+                if (targetApps.contains(item.id())) mapped.add(item);
+                else skipped.add(new Skipped(item, true));
+            } else if (AGENT.equals(item.kind()) && sourcePresets.containsKey(item.id())) {
+                String id = targetPresets.get(sourcePresets.get(item.id()));
+                if (id != null) mapped.add(new Item(AGENT, id));
+                else skipped.add(new Skipped(item, true));
+            } else {
+                skipped.add(new Skipped(item, false));
+            }
+        }
+        return new Release(List.copyOf(mapped), List.copyOf(skipped));
     }
 
     public static int neighbor(List<Item> items, int index, int step) {

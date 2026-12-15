@@ -90,8 +90,12 @@ async function readShortcuts() {
   }
 }
 
-/** The application the conversation route belongs to: its agents are the ones the rail can show. */
-const conversationApplicationId = computed(() => appAt(declarations.value, platformRoutes.chat.path)?.id ?? null);
+/**
+ * The application the conversation route belongs to, when the reader may open that conversation: its agents are the ones
+ * the rail can show, and a reader who may not open it gets no agent rows.
+ */
+const conversationApplicationId = computed(() =>
+  host.access.canEnter(platformRoutes.chat.path) ? appAt(declarations.value, platformRoutes.chat.path)?.id ?? null : null);
 async function readAgents() {
   const applicationId = conversationApplicationId.value;
   if (!applicationId) {
@@ -108,10 +112,13 @@ async function readAgents() {
   }
 }
 
-/** The reader dragged their own favorites of one kind into a new order; the whole list is written back. */
+/**
+ * The reader dragged their own favorites of one kind into a new order; the whole list is written back. A drag builds on
+ * the order the rail shows, so a second drag before the first is saved keeps the first one.
+ */
 async function reorderRailFavorites(kind: HomeItemRef["kind"], ids: string[]) {
   const seq = ++favoritesSaveSeq;
-  favorites.value = reorderFavorites(confirmedFavorites, kind, ids);
+  favorites.value = reorderFavorites(favorites.value ?? confirmedFavorites, kind, ids);
   try {
     const saved = await saveFavorites(favorites.value);
     if (seq !== favoritesSaveSeq) return;

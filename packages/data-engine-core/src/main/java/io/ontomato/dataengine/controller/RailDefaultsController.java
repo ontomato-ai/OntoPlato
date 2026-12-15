@@ -184,6 +184,7 @@ public class RailDefaultsController {
                 if (APPLICATION.equals(item.kind())) {
                     if (!applications.registeredApplicationIds(domain, Set.of(item.id())).contains(item.id()))
                         throw refusal("deleted");
+                    if (!applications.railShortcut(domain, item.id())) throw refusal("fixedInRail");
                 } else if (defaults.agents(domain, List.of(item.id())).stream().noneMatch(RailDefaults::enabledPlatformAgent)) {
                     throw refusal("agentUnavailable");
                 }

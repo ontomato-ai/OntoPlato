@@ -7,9 +7,10 @@ const names = applicationMetadataSchema.shape.names;
 const sequence = z.string().regex(/^[0-9]+$/).refine((value) => BigInt(value) <= 9223372036854775807n);
 const categories = z.enum(["business", "build", "admin"]);
 /**
- * Where a platform application sits in the rail: the platform's navigation (`top`), only through the domain's defaults
- * or a reader's favorites (`shortcuts`), the builders, ontology and operations (`apps`), or settings above the account
- * (`bottom`).
+ * Where an application sits in the rail: the platform's navigation (`top`), only through the domain's defaults or a
+ * reader's favorites (`shortcuts`), the builders, ontology and operations (`apps`), or settings above the account
+ * (`bottom`). The ontology service's catalog reports it: only the platform's own applications have a fixed place, and
+ * every other application is a `shortcuts` one.
  */
 export const applicationRailSchema = z.enum(["top", "shortcuts", "builders", "apps", "bottom"]);
 export type ApplicationRail = z.infer<typeof applicationRailSchema>;
@@ -45,15 +46,6 @@ export const applicationCatalogSchema = z.array(z.object({
 }));
 export type CatalogApplication = z.infer<typeof applicationCatalogSchema>[number];
 export const navigationApplicationCatalogSchema = z.array(applicationCatalogSchema.element.required({ entryPaths: true, ownerService: true }));
-
-/**
- * The rail position of a catalog application. Only the platform's own applications have a fixed place, the one their
- * declaration gives; every other application (published, connected or linked) reaches the rail only through the
- * domain's defaults or a reader's favorites.
- */
-export function railPlacement(app: Pick<CatalogApplication, "kind" | "rail">): ApplicationRail {
-  return app.kind === "native" ? app.rail : "shortcuts";
-}
 
 /** Whether an application permits opening in standalone mode (`standalone=1`); defaults to enabled when omitted. */
 export function allowsStandalone(app: { allowStandalone?: boolean } | null | undefined): boolean {

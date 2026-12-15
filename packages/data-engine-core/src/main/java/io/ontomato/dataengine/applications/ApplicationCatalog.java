@@ -204,7 +204,7 @@ public class ApplicationCatalog {
                 "coauthorIds", JSON.parseArray(row.getString("coauthor_ids"), String.class),
                 "kind", row.getString("kind"), "names", JSON.parseObject(row.getString("names")),
                 "descriptions", JSON.parseObject(row.getString("descriptions")), "icon", row.getString("icon"),
-                "rail", row.getString("rail"), "category", row.getString("category"), "sort", row.getInt("sort"), "entry", JSON.parseObject(row.getString("entry")),
+                "rail", railPlacement(row.getString("kind"), row.getString("rail")), "category", row.getString("category"), "sort", row.getInt("sort"), "entry", JSON.parseObject(row.getString("entry")),
                 "scheduleAdapter", row.getString("schedule_adapter"),
                 "releaseId", row.getString("release_id"),
                 "panelUses", JSON.parseArray(row.getString("panel_uses"), ApplicationPanelUse.class),
@@ -1680,6 +1680,21 @@ public class ApplicationCatalog {
 
     public boolean ownsEntry(String domainId, String entryId) {
         return registeredEntryIds(domainId, Set.of(entryId)).contains(entryId);
+    }
+
+    /**
+     * Where an application sits in the platform rail. Only the platform's own (native) applications have the fixed place
+     * their declaration gives; every other application reaches the rail only through the domain's defaults or a reader's
+     * favorites. The catalog reports this position, so every reader of the catalog places applications alike.
+     */
+    static String railPlacement(String kind, String rail) {
+        return "native".equals(kind) ? rail : "shortcuts";
+    }
+
+    /** Whether the application exists in the domain and reaches the rail only through defaults or favorites. */
+    public boolean railShortcut(String domainId, String id) {
+        return applicationsInDomain(domainId).stream()
+                .anyMatch(app -> id.equals(app.getString("id")) && "shortcuts".equals(app.getString("rail")));
     }
 
     public Set<String> registeredApplicationIds(String domainId, Set<String> keys) {
