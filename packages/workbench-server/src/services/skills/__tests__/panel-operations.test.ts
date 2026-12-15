@@ -836,7 +836,9 @@ describe("skill panel server operations", () => {
             issuedRequests.push({ path: reqPath, body: JSON.parse(String(init.body)), as });
             return Response.json({
               success: true,
-              data: { id: "key-1", name: "External", apiKey: "sk-onto-issued-123", createdAt: 1700000000000 },
+              code: 200,
+              message: null,
+              data: { id: "key-1", name: "External", apiKey: "sk-onto-issued-123", createdAt: 1700000000000, lastUsedAt: null },
             });
           },
         };
