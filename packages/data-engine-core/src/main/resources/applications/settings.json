@@ -158,7 +158,7 @@
         "pageKey": "rail-defaults",
         "panelId": "builtin-product-rail-defaults",
         "path": "/settings/system-config/rail-defaults",
-        "icon": "list",
+        "icon": "panels-top-left",
         "groupKey": "system-settings",
         "names": {
           "en": "Rail defaults",
