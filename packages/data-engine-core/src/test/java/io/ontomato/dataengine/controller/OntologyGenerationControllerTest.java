@@ -8,7 +8,6 @@ import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.service.FunctionPackage;
 import io.ontomato.dataengine.service.agent.*;
-import io.ontomato.dataengine.service.impl.ActionDraftService;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -50,8 +49,7 @@ class OntologyGenerationControllerTest {
         mock(GenerationOperations.class),
         access,
         mock(OntologyAgentStore.class),
-        mock(AgentRuntimeClient.class),
-        mock(ActionDraftService.class));
+        mock(AgentRuntimeClient.class));
     ReflectionTestUtils.setField(controller, "platform", platform);
 
     var fn = new LinkedHashMap<String, Object>();
@@ -97,8 +95,7 @@ class OntologyGenerationControllerTest {
         mock(GenerationOperations.class),
         access,
         mock(OntologyAgentStore.class),
-        mock(AgentRuntimeClient.class),
-        mock(ActionDraftService.class));
+        mock(AgentRuntimeClient.class));
     ReflectionTestUtils.setField(controller, "platform", platform);
 
     var testInput = new LinkedHashMap<String, Object>();
@@ -133,7 +130,7 @@ class OntologyGenerationControllerTest {
     var platform = mock(PlatformAuthoringService.class);
     var controller = new OntologyGenerationController(mock(OntologyGenerationService.class),
         mock(GenerationOperations.class), mock(OntologyAgentAccess.class), mock(OntologyAgentStore.class),
-        mock(AgentRuntimeClient.class), mock(ActionDraftService.class));
+        mock(AgentRuntimeClient.class));
     ReflectionTestUtils.setField(controller, "platform", platform);
     var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(controller).build();
     var input = Map.of("files", List.of(Map.of("path", "main.py", "content", "# ontomato-python:2\npass\n")));

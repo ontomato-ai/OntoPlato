@@ -460,7 +460,20 @@ final class DataAdapterPanelOperations {
         if (envelope.getBooleanValue("success")) {
             var data = envelope.getJSONObject("data");
             data.put("adapterMode", prepared.mode());
-            return JSONObject.of("kind", "success", "data", data);
+            var receipt = JSONObject.of("kind", "success", "data", data);
+            var capability = data.getJSONObject("sandboxCapability");
+            String status = capability == null ? null : capability.getString("status");
+            if ("failed".equals(status)) {
+                String reason = Objects.requireNonNullElse(capability.getString("reason"), "").trim();
+                receipt.put("tone", "warning");
+                receipt.put("message", text("sandbox.savedFailed", "reason", reason).trim());
+            } else if ("unsupported".equals(status)) {
+                receipt.put("tone", "info");
+                receipt.put("message", text("sandbox.savedUnsupported"));
+            } else {
+                receipt.put("message", text("saved"));
+            }
+            return receipt;
         }
         var data = envelope.getJSONObject("data");
         if (data != null && !data.getJSONArray("problems").isEmpty()) {

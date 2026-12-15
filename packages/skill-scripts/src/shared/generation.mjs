@@ -24,10 +24,6 @@ export async function generationCommand(args, env = process.env, request = fetch
   }
   let operation = command, body;
   switch (command) {
-    case "explain":
-      operation = "explainDraft";
-      body = {};
-      break;
     case "test": {
       const { files, options } = fileArguments(values, ["--parameters", "--column-labels"]);
       body = { files: await collectFunctionFiles(files, env.ONTOMATO_OUTPUT_DIR ?? "outputs") };
@@ -45,7 +41,7 @@ export async function generationCommand(args, env = process.env, request = fetch
       if (values.length > 1) throw new Error("Usage: source [filePath]");
       break;
     case "helpers": break;
-    default: throw new Error("Commands: explain, helpers, source, test, prepare, reset, query");
+    default: throw new Error("Commands: helpers, source, test, prepare, reset, query");
   }
   const { runId } = await call("/runtime-context");
   const selection = command === "source" && values[0] ? "?file=" + encodeURIComponent(values[0]) : "";

@@ -570,13 +570,14 @@ class ModelSettingsControllerTest {
     identity();
     var mvc = MockMvcBuilders.standaloneSetup(controller).build();
     permit(Verb.VIEW, false);
+    var explainId = OntologyGenerationService.agentId("explain");
     when(agents.list("verified-domain", false)).thenReturn(JSONObject.of("agents", java.util.List.of()));
-    when(agents.save(eq("verified-domain"), eq(ActionCreationService.AGENT), any()))
-        .thenReturn(JSONObject.of("id", ActionCreationService.AGENT));
+    when(agents.save(eq("verified-domain"), eq(explainId), any()))
+        .thenReturn(JSONObject.of("id", explainId));
     mvc.perform(get("/ontology/ai/agent-models")).andExpect(status().isOk());
     verify(agents).list("verified-domain", false);
     clearInvocations(authorization);
-    mvc.perform(put("/ontology/ai/agent-models/" + ActionCreationService.AGENT)
+    mvc.perform(put("/ontology/ai/agent-models/" + explainId)
         .contentType(MediaType.APPLICATION_JSON).content("{\"modelSelection\":{\"modelId\":null}}"))
         .andExpect(status().isOk());
     verifyNoInteractions(authorization);

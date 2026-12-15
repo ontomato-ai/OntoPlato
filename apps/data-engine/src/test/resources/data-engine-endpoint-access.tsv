@@ -5,7 +5,6 @@ DELETE /ontology/retrievals/{id}	login-or-service-token	handler-owned
 DELETE /platform/applications/entry-cookie	public	handler-owned
 DELETE /platform/applications/{id}	login-or-service-token	handler-owned
 DELETE /platform/triggers/{id}	login-or-service-token	handler-owned
-GET /action/creationAgent	login-or-service-token	handler-owned
 GET /action/export	login-or-service-token	handler-owned
 GET /action/sandboxCapability	login-or-service-token	handler-owned
 GET /admin/getAllClassNames	login-or-service-token	domain-operation:ontology-model.read
@@ -123,8 +122,6 @@ PATCH /ontology/ai/sessions/{id}	login-or-service-token	handler-owned
 POST /abcProgram/execute	login-or-service-token	domain-operation:programs.execute
 POST /action/definitionForm	login-or-service-token	handler-owned
 POST /action/delete	login-or-service-token	handler-owned
-POST /action/drafts	login-or-service-token	handler-owned
-POST /action/exampleRequests	login-or-service-token	handler-owned
 POST /action/execute	login-or-service-token	handler-owned
 POST /action/execute [application/json]	login-or-service-token	handler-owned
 POST /action/find	login-or-service-token	handler-owned
@@ -137,7 +134,6 @@ POST /action/queryById	login-or-service-token	handler-owned
 POST /action/queryList	login-or-service-token	handler-owned
 POST /action/re-explain	login-or-service-token	handler-owned
 POST /action/save	login-or-service-token	handler-owned
-POST /action/saveDraft	login-or-service-token	handler-owned
 POST /action/setStatus	login-or-service-token	handler-owned
 POST /action/trial [!multipart/form-data]	login-or-service-token	handler-owned
 POST /action/trial [multipart/form-data]	login-or-service-token	handler-owned
@@ -150,7 +146,6 @@ POST /admin/editBucketIndicatorDesc	login-or-service-token	domain-operation:onto
 POST /admin/editBucketIndicatorUnit	login-or-service-token	domain-operation:ontology-model.change
 POST /admin/editBussinessKnowledge	login-or-service-token	domain-operation:business-knowledge.change
 POST /admin/editClassAttrTimeFormat	login-or-service-token	domain-operation:ontology-model.change
-POST /admin/editClassInStarChart	login-or-service-token	domain-operation:ontology-model.change
 POST /admin/editdatasetdesc	login-or-service-token	domain-operation:ontology-model.change
 POST /admin/getBussinessKnowledge	login-or-service-token	domain-operation:business-knowledge.read
 POST /admin/getMetas	login-or-service-token	domain-operation:ontology-model.read
@@ -300,7 +295,6 @@ POST /ontology/ai/generation/platform/{kind}/{operation}	login-or-service-token	
 POST /ontology/ai/generation/platform/{run}/close	login-or-service-token	service-token
 POST /ontology/ai/generation/{run}/authoring/{kind}/{operation}	login-or-service-token	handler-owned
 POST /ontology/ai/generation/{run}/close	login-or-service-token	handler-owned
-POST /ontology/ai/generation/{run}/explainDraft	login-or-service-token	handler-owned
 POST /ontology/ai/generation/{run}/prepare	login-or-service-token	handler-owned
 POST /ontology/ai/generation/{run}/query	login-or-service-token	handler-owned
 POST /ontology/ai/generation/{run}/reset	login-or-service-token	handler-owned

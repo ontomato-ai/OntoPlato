@@ -221,8 +221,7 @@ class OntologyRetrievalContractTest {
             runtime,
             retrieval,
             mock(OntologyGenerationService.class),
-            mock(ActionCreationService.class), mock(OntologyAgentLabels.class),
-            mock(io.ontomato.dataengine.service.authorization.AuthorizationService.class));
+            mock(OntologyAgentLabels.class));
     var scheduleIdentity = mock(ScheduleIdentity.class);
     when(scheduleIdentity.dataPermission(owner.domainId(), owner.userId())).thenAnswer(call -> permission);
     when(scheduleIdentity.dataPermission(owner.domainId(), executor.getId())).thenAnswer(call -> executorPermission);
@@ -232,7 +231,7 @@ class OntologyRetrievalContractTest {
     ReflectionTestUtils.setField(callers, "executions", executions);
     var grantFilter = new QueryGrantFilter(grants, executions, identity);
     var channelController = new AgentChannelController(callers, mock(AgentDirectory.class), store, runtime,
-        new WorkbenchServiceAuthentication("fixture-service"), retrieval, tasks, mock(ActionCreationService.class),
+        new WorkbenchServiceAuthentication("fixture-service"), retrieval, tasks,
         mock(OntologyGenerationService.class), authorization);
     http =
         MockMvcBuilders.standaloneSetup(

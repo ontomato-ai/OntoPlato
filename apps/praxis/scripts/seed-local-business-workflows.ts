@@ -167,7 +167,6 @@ const classDefs = [
     name: BUSINESS_CLASSES.task,
     instanceToCard: false,
     desc: "任务工单主流程的真实业务对象，由 Praxis Action 读写。",
-    inStarChart: true,
     attrs: attributes([
       ["id", "varchar", "任务工单 ID", true],
       ["title", "varchar", "任务简称"],
@@ -198,7 +197,6 @@ const classDefs = [
     name: BUSINESS_CLASSES.taskStep,
     instanceToCard: false,
     desc: "任务工单每次审批或验收的独立业务记录。",
-    inStarChart: true,
     attrs: attributes([
       ["id", "varchar", "阶段记录 ID", true],
       ["task_id", "varchar", "任务工单 ID"],
@@ -215,7 +213,6 @@ const classDefs = [
     name: BUSINESS_CLASSES.risk,
     instanceToCard: false,
     desc: "声明式条件路由示例的真实业务对象。",
-    inStarChart: true,
     attrs: attributes([
       ["id", "varchar", "评估单 ID", true],
       ["title", "varchar", "评估主题"],

@@ -169,7 +169,7 @@ public final class MetricViewForm {
       itemFields.add(
           PanelFormFields.field(
               "/parameters/" + PanelFormFields.pointer(name),
-              name + (type == null ? "" : " (" + type + ")"),
+              name + (type == null ? "" : " (" + FunctionForm.parameterTypeLabel(type, lang, langService) + ")"),
               PanelFormFields.code("json"),
               parameterSchema(type),
               false,
@@ -241,12 +241,39 @@ public final class MetricViewForm {
       return errors.list();
     }
     List<MetricViewBinding> bindings = metric.getBindings() == null ? List.of() : metric.getBindings();
+    checkBindingParameterValues(function, bindings, errors, lang, langService);
+    if (!errors.isEmpty()) return errors.list();
     try {
       MetricViewBindings.validate(function, bindings);
     } catch (RuntimeException error) {
       errors.invalidObject("/bindings", error);
     }
     return errors.list();
+  }
+
+  private static void checkBindingParameterValues(
+      Function function,
+      List<MetricViewBinding> bindings,
+      PanelFormErrors errors,
+      String lang,
+      LangService langService) {
+    List<Parameter> parameters = function.getParameters();
+    if (parameters == null || parameters.isEmpty()) return;
+    for (int i = 0; i < bindings.size(); i++) {
+      JSONObject values = bindings.get(i).getParameters();
+      if (values == null) continue;
+      for (Parameter parameter : parameters) {
+        String name = parameter.getName();
+        String type = parameter.getType();
+        if (name == null || name.isBlank() || type == null || !Parameter.TYPES.contains(type)) continue;
+        String pointer = "/bindings/" + i + "/parameters/" + PanelFormFields.pointer(name);
+        if (!values.containsKey(name)) {
+          errors.required(pointer, FunctionForm.parameterValueRequiredMessage(lang, langService));
+        } else if (!MetricViewBindings.acceptsDeclared(type, values.get(name), true)) {
+          FunctionForm.recordParameterValueError(errors, pointer, type, lang, langService);
+        }
+      }
+    }
   }
 
   public static void requireValidLengths(MetricView metric, String lang, LangService langService) {
@@ -267,7 +294,7 @@ public final class MetricViewForm {
     String functionName = errors.optionalString(function, "name", "/function/name");
     errors.maxLength(functionName, FunctionForm.NAME_MAX_LENGTH, "/function/name", langService, lang);
     FunctionForm.checkFiles(function.get("files"), errors, "/function");
-    FunctionForm.checkParameters(function.get("parameters"), errors, "/function");
+    FunctionForm.checkParameters(function.get("parameters"), errors, "/function", false, lang, langService);
     JSONObject returnDef = errors.objectField(function, "returnDef", "/function/returnDef");
     if (returnDef != null) errors.objectField(returnDef, "columnLabels", "/function/returnDef/columnLabels");
   }

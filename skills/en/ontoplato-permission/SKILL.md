@@ -19,7 +19,7 @@ Use an HTTP client with the initiator’s existing permissions. Consult the rele
 - [Permission Architecture Configuration Guide](references/permission-guide.md): administrator guide for organizations, positions, grants, and batch API Keys;
 - [User Attribute Row Permission Operations Manual](references/user-attribute-row-permissions.md): dynamic parameter row conditions and troubleshooting.
 
-When the audience, task and data scope are clear, inspect current access, make the requested change and read it back. Resolve roles, policy types and operations yourself. Describe the effect using familiar names, leaving out internal IDs, endpoints and implementation steps. Do not ask users to choose a policy type, approve technical steps or submit a form manually. If the audience, target or scope remains ambiguous, ask only for that business decision in plain language. Keep inquiries read-only.
+When the audience, task and data scope are clear, inspect current access, make the requested change and read it back. Resolve roles, policy types and operations yourself. Do not ask users to choose a policy type, approve technical steps or submit a form manually. If the audience, target or scope remains ambiguous, ask only for that business decision in plain language. Keep inquiries read-only.
 
 ## Permission model overview
 
@@ -96,4 +96,6 @@ Unified sync rule: locked memberships (`locked=1`) are always preserved; unlocke
 
 Read back the grants and associations that changed. For row and column access, also call `POST /user/getEffectivePermissions` to verify individual, shared and effective data permissions and their sources. Check both `fullData` and `fullRowPermissions`.
 
-Treat a non-2xx response, `success: false` or a refused operation as a failure. Stop dependent writes, report completed changes and the reason for refusal, and never escalate privileges. Explain who can do what, the scope and any unverified results in plain language. Distinguish saving a policy, binding it to a role and verifying access as a member. Report credential file locations only, never plaintext passwords or tokens.
+Treat a non-2xx response, `success: false` or a refused operation as a failure. Stop dependent writes, report completed changes and the reason for refusal, and never escalate privileges. Report credential file locations only, never plaintext passwords or tokens.
+
+**Reporting to users** — Briefly explain in plain language whose access changed, what they gained or lost, the scope and what remains. Omit permission codes, policy types, endpoints, internal IDs and procedural details unless requested. Limit claims to what you verified. A single policy tells you only its own effect. Members may have other grants. For example, “I added access to the product catalog to the Store Staff policy. No roles use this policy yet, so nobody gained access from this change.”

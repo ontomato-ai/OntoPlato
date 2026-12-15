@@ -36,7 +36,7 @@ export const LEGACY_ROLE_PRIORITY = [
 ] as const;
 export type LegacyRoleName = (typeof LEGACY_ROLE_PRIORITY)[number];
 
-/** Verified 4.1.9 role-to-5.0 ontology usage slot mapping. actionCreation is new in 5.0 and follows domain default. */
+/** Verified 4.1.9 role-to-5.0 ontology usage slot mapping. */
 export const ONTOLOGY_USAGE_SLOT_ROLES: ReadonlyArray<{ kind: string; role: LegacyRoleName }> = [
   { kind: "retrieval", role: "query" },
   { kind: "describe", role: "query" },

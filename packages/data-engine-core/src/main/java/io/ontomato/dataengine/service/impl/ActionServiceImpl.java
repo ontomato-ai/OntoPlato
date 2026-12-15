@@ -49,6 +49,7 @@ import io.ontomato.dataengine.service.ActionTrialStore;
 import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
 import io.ontomato.dataengine.service.FunctionCodeExplanationService;
 import io.ontomato.dataengine.service.FunctionExplanationStatus;
+import io.ontomato.dataengine.service.FunctionForm;
 import io.ontomato.dataengine.service.FunctionPackage;
 import io.ontomato.dataengine.service.FunctionPackage.ExplanationWrite;
 import io.ontomato.dataengine.service.FunctionDefinitionWriter;
@@ -62,7 +63,6 @@ import io.ontomato.dataengine.service.OwnerFieldRefusal;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.PanelFormFields;
 import io.ontomato.dataengine.service.ParameterForms;
-import io.ontomato.dataengine.service.agent.AgentRuntimeClient;
 import io.ontomato.dataengine.service.agent.OntologyGenerationPrompts;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore.Owner;
@@ -121,8 +121,6 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
 
   @Autowired private OntologyAgentStore store;
 
-  @Autowired private AgentRuntimeClient runtimeClient;
-
   @Autowired private OntologyScheduleReferences scheduledReferences;
 
   @Autowired private ActionPreconditionService preconditions;
@@ -178,72 +176,6 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
   public Action generateFromNatureLanguage(
       String question, String lang, String domainId, boolean persistence) throws Exception {
     return generateFromNatureLanguage(question, lang, domainId, persistence, null);
-  }
-
-  @Override
-  public List<String> exampleRequests(String lang, String domainId) throws Exception {
-    Map<String, Object> jsonRule = adminService.getJSONRule(domainId);
-    List<Map<String, Object>> classDefs = (List<Map<String, Object>>) jsonRule.get("classDef");
-    StringBuilder schema = new StringBuilder();
-    int classCount = 0;
-    for (Map<String, Object> cls : classDefs) {
-      if (classCount++ >= 8) break;
-      String className = String.valueOf(cls.get("className"));
-      String showName = cls.get("showName") == null ? className : String.valueOf(cls.get("showName"));
-      schema.append("- ").append(showName).append(" (").append(className).append(")");
-      Object attrs = cls.get("attrs");
-      if (attrs instanceof List<?> list && !list.isEmpty()) {
-        schema.append(": ");
-        int attrCount = 0;
-        for (Object item : list) {
-          if (attrCount++ >= 6) break;
-          Map<String, Object> attr = (Map<String, Object>) item;
-          String name = String.valueOf(attr.get("name"));
-          String label = attr.get("showName") == null ? name : String.valueOf(attr.get("showName"));
-          schema.append(label).append("(").append(name).append("), ");
-        }
-      }
-      schema.append("\n");
-    }
-    Object relations = jsonRule.get("relationship_rule");
-    if (relations instanceof Map<?, ?> map) {
-      int relationCount = 0;
-      for (Map.Entry<?, ?> entry : map.entrySet()) {
-        if (relationCount++ >= 8) break;
-        Object value = entry.getValue();
-        if (!(value instanceof Map<?, ?> relation)) continue;
-        schema.append("- ").append(entry.getKey()).append(": ")
-            .append(relation.get("fromclass")).append(" -> ").append(relation.get("toclass")).append("\n");
-      }
-    }
-    String language = lang != null && lang.startsWith("zh") ? "Chinese" : "English";
-    String prompt =
-        "You help a user try an ontology **write action** generator. Based on the classes and relations below, "
-            + "write exactly 3 very short business-like requests a user could type to change data: create, update or delete an object, "
-            + "or create or delete a relation. Never ask for queries, lists, counts, dashboards or reports. "
-            + "Each must be one sentence, use display names, avoid IDs and technical jargon, and be feasible as one action. "
-            + "Vary the wording and the operation across the three examples. "
-            + "Return strict JSON only: {\"examples\":[\"...\",\"...\",\"...\"]}. Language: "
-            + language
-            + ".\n\nClasses:\n"
-            + schema;
-    String content =
-        runtimeClient.modelText(domainId, UUID.randomUUID().toString(), prompt);
-    if (content == null || content.isBlank()) return List.of();
-    String json = content.trim();
-    int start = json.indexOf('{');
-    int end = json.lastIndexOf('}');
-    if (start >= 0 && end > start) json = json.substring(start, end + 1);
-    JSONObject parsed = JSON.parseObject(json);
-    JSONArray examples = parsed == null ? null : parsed.getJSONArray("examples");
-    List<String> result = new ArrayList<>();
-    if (examples != null) {
-      for (int i = 0; i < examples.size() && result.size() < 3; i++) {
-        String value = examples.getString(i);
-        if (value != null && !value.isBlank()) result.add(value.trim());
-      }
-    }
-    return result;
   }
 
   @Override
@@ -551,6 +483,7 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
     } catch (IllegalArgumentException error) {
       throw new OwnerFieldRefusal("ACTION_FUNCTION_INVALID", "/function", "invalid_object", error.getMessage());
     }
+    FunctionForm.requireValidParametersForOperation(function, "/function", lang, langService);
   }
 
   private Action requireOwnedAction(String id, String domainId, String lang) {
@@ -1236,8 +1169,13 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
     JSONObject values = request.getJSONObject("values");
     // A stored Action and a refresh carry no verdict; an incoming draft is checked and its errors returned with it.
     List<ObjectNode> errors = List.of();
-    if (values == null) values = PanelFormFields.definitionValues(action, !existing);
-    else if (request.get("changedField") == null) errors = ActionForm.fieldErrors(values, lang, langService);
+    JSONObject current = PanelFormFields.definitionValues(action, !existing);
+    if (values == null) {
+      values = current;
+    } else {
+      values = PanelFormFields.withDraft(current, values);
+      if (request.get("changedField") == null) errors = ActionForm.fieldErrors(values, lang, langService);
+    }
     if (existing) values.remove("status");
     String readOnlyReason = null;
     if (Action.ORIGIN_SYSTEM.equals(action.getOrigin()))
@@ -1351,14 +1289,5 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
     if (reused == null) return false;
     setExplanation(action, reused.codeHash(), reused.codeSegments(), reused.businessMeaning(), reused.sourceAnalysis());
     return true;
-  }
-
-  /** Fills the explanation of an already assembled draft Action. */
-  public void explainForDraft(Action action, String lang) throws Exception {
-    Function function = action.getFunction();
-    if (function == null) throw new IllegalArgumentException("The draft has no function");
-    if (explanationService == null) return;
-    var explained = explanationService.explainFunction(function, lang);
-    setExplanation(action, explained.codeHash(), explained.codeSegments(), explained.businessMeaning(), explained.sourceAnalysis());
   }
 }

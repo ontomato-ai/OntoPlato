@@ -99,7 +99,9 @@ class MetricViewFormTest {
             Parameter.TYPE_TIME,
             Parameter.TYPE_STRING_ARRAY,
             Parameter.TYPE_NUMBER_ARRAY,
-            Parameter.TYPE_TIME_ARRAY),
+            Parameter.TYPE_TIME_ARRAY,
+            Parameter.TYPE_ONTOOBJ,
+            Parameter.TYPE_DATASET),
         parameterTypeOptions.stream().map(opt -> ((JSONObject) opt).getString("value")).toList());
     assertEquals(
         List.of(
@@ -108,7 +110,9 @@ class MetricViewFormTest {
             "PanelForm.parameter.type.time",
             "PanelForm.parameter.type.stringArray",
             "PanelForm.parameter.type.numberArray",
-            "PanelForm.parameter.type.timeArray"),
+            "PanelForm.parameter.type.timeArray",
+            "PanelForm.parameter.type.object",
+            "PanelForm.parameter.type.objectArray"),
         parameterTypeOptions.stream().map(opt -> ((JSONObject) opt).getString("label")).toList());
     assertEquals("code", field(form, "/function/returnDef/columnLabels").getJSONObject("control").getString("kind"));
 
@@ -324,13 +328,73 @@ class MetricViewFormTest {
     values.put("bindings", JSONArray.of(binding));
 
     List<ObjectNode> missing = draftErrors(values);
-    assertError(missing, "/bindings", "invalid_object");
-    assertTrue(missing.get(0).get("message").asText().contains("Missing parameter: amount"));
+    assertError(missing, "/bindings/0/parameters/amount", "required");
+    assertEquals("PanelForm.error.parameterValue.required", missing.get(0).get("message").asText());
 
     binding.put("parameters", JSONObject.of("amount", "not a number"));
     List<ObjectNode> wrongType = draftErrors(values);
-    assertError(wrongType, "/bindings", "invalid_object");
-    assertTrue(wrongType.get(0).get("message").asText().contains("Parameter 'amount' requires TYPE_NUMBER"));
+    assertError(wrongType, "/bindings/0/parameters/amount", "invalid_number");
+    assertEquals("PanelForm.error.parameterValue.number", wrongType.get(0).get("message").asText());
+  }
+
+  @Test
+  void supportsObjectAndDatasetParametersAndReportsWrongShapesAtEachBindingParameter() {
+    MetricView existing = metric();
+    Parameter filter = new Parameter();
+    filter.setName("filter");
+    filter.setType(Parameter.TYPE_ONTOOBJ);
+    filter.setValue(JSONObject.of("dept", "sales"));
+    Parameter targets = new Parameter();
+    targets.setName("targets");
+    targets.setType(Parameter.TYPE_DATASET);
+    targets.setValue(List.of(JSONObject.of("id", "t1")));
+    existing.getFunction().setParameters(new ArrayList<>(List.of(filter, targets)));
+    MetricViewBinding preset = binding();
+    preset.setParameters(JSONObject.of("filter", JSONObject.of("dept", "ops"), "targets", List.of(JSONObject.of("id", "t2"))));
+    existing.setBindings(new ArrayList<>(List.of(preset)));
+    stubMetric(existing);
+
+    // Binding fields expose object and object-array JSON schemas and localized labels.
+    JSONObject opened = form(objectTarget("m1"));
+    JSONArray bindingFields = field(opened, "/bindings").getJSONObject("control").getJSONArray("itemFields");
+    assertEquals(List.of("object", "null"),
+        field(bindingFields, "/parameters/filter").getJSONObject("valueSchema").getJSONArray("type").toJavaList(String.class));
+    assertEquals(List.of("array", "null"),
+        field(bindingFields, "/parameters/targets").getJSONObject("valueSchema").getJSONArray("type").toJavaList(String.class));
+    assertEquals("object",
+        field(bindingFields, "/parameters/targets").getJSONObject("valueSchema").getJSONObject("items").getString("type"));
+
+    // Editing only description preserves existing TYPE_ONTOOBJ and TYPE_DATASET parameters and bindings.
+    JSONObject editDesc = objectTarget("m1");
+    editDesc.put("values", JSONObject.of("description", "Updated metric description"));
+    editDesc.put("changedField", null);
+    JSONObject checked = form(editDesc);
+    assertEquals(List.of(), errorsOf(checked));
+    JSONArray keptParams = checked.getJSONObject("values").getJSONObject("function").getJSONArray("parameters");
+    assertEquals(Parameter.TYPE_ONTOOBJ, keptParams.getJSONObject(0).getString("type"));
+    assertEquals(JSONObject.of("dept", "sales"), keptParams.getJSONObject(0).getJSONObject("value"));
+    assertEquals(Parameter.TYPE_DATASET, keptParams.getJSONObject(1).getString("type"));
+    assertEquals(1, keptParams.getJSONObject(1).getJSONArray("value").size());
+
+    // Wrong-shaped binding values report localized errors on each offending parameter.
+    JSONObject bad = MetricViewForm.defaults();
+    bad.put("name", "Structured metric");
+    bad.getJSONObject("function").put("parameters", JSONArray.of(
+        JSONObject.of("name", "filter", "type", Parameter.TYPE_ONTOOBJ),
+        JSONObject.of("name", "targets", "type", Parameter.TYPE_DATASET)));
+    bad.put("bindings", JSONArray.of(JSONObject.of(
+        "name", "Invalid preset",
+        "description", "",
+        "matchQuestions", new JSONArray(),
+        "parameters", JSONObject.of("filter", JSONArray.of(JSONObject.of("id", "1")), "targets", JSONObject.of("id", "1")))));
+    List<ObjectNode> errors = draftErrors(bad);
+    assertEquals(2, errors.size());
+    assertEquals("/bindings/0/parameters/filter", errors.get(0).get("field").asText());
+    assertEquals("invalid_object", errors.get(0).get("code").asText());
+    assertEquals("PanelForm.error.parameterValue.object", errors.get(0).get("message").asText());
+    assertEquals("/bindings/0/parameters/targets", errors.get(1).get("field").asText());
+    assertEquals("invalid_array", errors.get(1).get("code").asText());
+    assertEquals("PanelForm.error.parameterValue.objectArray", errors.get(1).get("message").asText());
   }
 
   @Test

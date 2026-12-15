@@ -1,7 +1,6 @@
 export const ja = {
   "dashboard.createDataForbidden": "このダッシュボードに必要なデータオブジェクトを作成する権限がありません。管理者にお問い合わせください。",
   "dashboard.datasetSourceUnavailable": "チャートの元データセットが利用できないか検証できません。ダッシュボードに追加する前に、エージェントにデータの再取得を依頼してください。",
-  "panels.agentDefinition.actionCreationName": "Action 対話作成",
   "panels.agentDefinition.actionName": "Action コード生成",
   "panels.objectDetail.panelId": "パネル ID",
   "panels.objectDetail.panelName": "詳細パネル",

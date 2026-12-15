@@ -79,7 +79,6 @@ export interface CreateOntologyObjectInput {
   /** Kept on the caller's draft; the owner's create interface sets these flags to false. */
   classToCard?: boolean;
   instanceToCard?: boolean;
-  inStarChart?: boolean;
 }
 
 export interface CreateOntologyAttributeInput {

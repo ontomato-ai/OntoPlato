@@ -124,10 +124,6 @@
     "value": "Ruolo predefinito"
   },
   {
-    "key": "panels.agentDefinition.actionCreationName",
-    "value": "Creazione di Action tramite conversazione"
-  },
-  {
     "key": "panels.agentDefinition.actionName",
     "value": "Generazione del codice Action"
   },
@@ -1720,6 +1716,14 @@
     "value": "Array di ore"
   },
   {
+    "key": "PanelForm.parameter.type.object",
+    "value": "Oggetto"
+  },
+  {
+    "key": "PanelForm.parameter.type.objectArray",
+    "value": "Array di oggetti"
+  },
+  {
     "key": "PanelForm.parameter.type.file",
     "value": "File"
   },
@@ -1858,14 +1862,6 @@
   {
     "key": "OntologyAgent.governance.description",
     "value": "Esaminare le conoscenze aziendali e salvare i suggerimenti"
-  },
-  {
-    "key": "OntologyAgent.action.name",
-    "value": "Creazione di un’azione"
-  },
-  {
-    "key": "OntologyAgent.action.description",
-    "value": "Descrivi in una conversazione un’azione di scrittura. L’agente la prepara e la verifica."
   },
   {
     "key": "OntologyAgent.useDenied",
@@ -2898,6 +2894,50 @@
   {
     "key": "PanelForm.error.valueTooLong",
     "value": "Può contenere al massimo {max} caratteri."
+  },
+  {
+    "key": "PanelForm.error.parameterType.unsupported",
+    "value": "Tipo di parametro non supportato."
+  },
+  {
+    "key": "PanelForm.error.parameterValue.required",
+    "value": "È richiesto un valore per il parametro."
+  },
+  {
+    "key": "PanelForm.error.parameterValue.string",
+    "value": "Deve essere una stringa."
+  },
+  {
+    "key": "PanelForm.error.parameterValue.number",
+    "value": "Deve essere un numero."
+  },
+  {
+    "key": "PanelForm.error.parameterValue.time",
+    "value": "Deve essere una stringa di ora."
+  },
+  {
+    "key": "PanelForm.error.parameterValue.stringArray",
+    "value": "Deve essere un array di stringhe."
+  },
+  {
+    "key": "PanelForm.error.parameterValue.numberArray",
+    "value": "Deve essere un array di numeri."
+  },
+  {
+    "key": "PanelForm.error.parameterValue.timeArray",
+    "value": "Deve essere un array di ore."
+  },
+  {
+    "key": "PanelForm.error.parameterValue.object",
+    "value": "Deve essere un oggetto JSON."
+  },
+  {
+    "key": "PanelForm.error.parameterValue.objectArray",
+    "value": "Deve essere un array JSON di oggetti."
+  },
+  {
+    "key": "PanelForm.error.parameterValue.file",
+    "value": "Deve essere un oggetto file."
   },
   {
     "key": "Action.trialMissingSampleData",

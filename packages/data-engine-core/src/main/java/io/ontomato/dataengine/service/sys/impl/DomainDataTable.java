@@ -77,7 +77,6 @@ public enum DomainDataTable {
     PLATFORM_TASK_CREDENTIAL,
     PLATFORM_TASK_RUN,
     PLATFORM_TASK,
-    ACTION_DRAFTS,
     ACTION_TRIALS,
     DATA_SANDBOX_PROBES,
     DATA_SANDBOXES,
@@ -96,7 +95,6 @@ public enum DomainDataTable {
     ONTOLOGY_GENERATION_TESTS,
     ONTOLOGY_GENERATIONS,
     ONTOLOGY_RETRIEVALS,
-    ONTOLOGY_ACTION_CREATION_SESSIONS,
     ONTOLOGY_AGENT_RUNS,
     ONTOLOGY_RETRIEVAL_CALLERS,
     ONTOLOGY_AGENT_SESSIONS;
@@ -160,7 +158,7 @@ public enum DomainDataTable {
             WORKFLOW_EVENT,
             WORKFLOW_VERSION,
             WORKFLOW,
-            // Ontology agents, retrieval, generation, action creation, and knowledge governance
+            // Ontology agents, retrieval, generation, and knowledge governance
             ONTOLOGY_GOVERNANCE_WORK,
             ONTOLOGY_GOVERNANCE_WINDOWS,
             ONTOLOGY_GOVERNANCE_RECORDS,
@@ -170,18 +168,16 @@ public enum DomainDataTable {
             ONTOLOGY_GENERATION_TESTS,
             ONTOLOGY_GENERATIONS,
             ONTOLOGY_RETRIEVALS,
-            ONTOLOGY_ACTION_CREATION_SESSIONS,
             ONTOLOGY_AGENT_RUNS,
             ONTOLOGY_RETRIEVAL_CALLERS,
             ONTOLOGY_AGENT_SESSIONS,
             ONTOLOGY_KNOWLEDGE_SUBMISSIONS,
             ONTOLOGY_PLATFORM_AUTHORING_RUNS,
             ONTOLOGY_AGENT_SETTINGS,
-            // Execution jobs, grants, drafts, trials, and sandboxes
+            // Execution jobs, grants, trials, and sandboxes
             FUNCTION_REEXPLAIN_JOBS,
             ONTOLOGY_QUERY_JOBS,
             QUERY_RUNTIME_GRANTS,
-            ACTION_DRAFTS,
             ACTION_TRIALS,
             DATA_SANDBOX_PROBES,
             DATA_SANDBOXES,
@@ -339,7 +335,7 @@ public enum DomainDataTable {
                     "run_id IN (SELECT r.id FROM ontology_agent_runs r "
                             + "WHERE r.session_id IN (SELECT id FROM ontology_agent_sessions WHERE domain_id = " + TARGET_DOMAIN + ") "
                             + "OR r.caller_id IN (SELECT id FROM ontology_retrieval_callers WHERE domain_id = " + TARGET_DOMAIN + "))";
-            case ONTOLOGY_RETRIEVALS, ONTOLOGY_ACTION_CREATION_SESSIONS ->
+            case ONTOLOGY_RETRIEVALS ->
                     "id IN (SELECT id FROM ontology_agent_sessions WHERE domain_id = " + TARGET_DOMAIN + ")";
             case ONTOLOGY_AGENT_RUNS ->
                     "session_id IN (SELECT id FROM ontology_agent_sessions WHERE domain_id = " + TARGET_DOMAIN + ") "

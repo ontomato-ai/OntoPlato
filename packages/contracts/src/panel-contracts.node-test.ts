@@ -1459,12 +1459,19 @@ test("direct panel read replies retain the owner's localized field and operation
   assert.equal(panelReadResultSchemas.panelRecord.safeParse({ ...row, fieldLabels: { state: 1 } }).success, false);
 });
 
-test("a dispatched success carries the owner's message alongside the result data", () => {
+test("a dispatched success carries the owner's message and optional tone alongside the result data", () => {
   const reply = {
     kind: "dispatched", intentId: "eeb5fc31-8ecf-46a9-882f-728ce4ba3fff",
     outcome: { kind: "success", message: "已开始运行", data: { status: "running" } },
   };
   assert.deepEqual(panelHumanOperationDispatchResponseSchema.parse(reply), reply);
+  for (const tone of ["success", "info", "warning"] as const) {
+    const toned = { ...reply, outcome: { ...reply.outcome, tone } };
+    assert.deepEqual(panelHumanOperationDispatchResponseSchema.parse(toned), toned);
+  }
+  for (const invalidTone of ["error", "danger", "", null]) {
+    assert.equal(panelOperationOutcomeSchema.safeParse({ ...reply.outcome, tone: invalidTone }).success, false);
+  }
   assert.deepEqual(panelOperationOutcomeSchema.parse({ kind: "success", data: {} }), { kind: "success", data: {} });
   assert.equal(panelOperationOutcomeSchema.safeParse({ ...reply.outcome, message: { key: "started" } }).success, false);
   const refusalWithError = {

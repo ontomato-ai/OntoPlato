@@ -357,7 +357,7 @@ class MetricViewBindingContractTest {
     String before = JSON.toJSONString(functions);
     m.getFunction().getParameters().get(0).setType(Parameter.TYPE_STRING);
     m.setBindings(null); // Definition-only clients preserve the saved binding collection.
-    assertFieldRefusal("METRIC_VIEW_BINDING_INVALID", "/bindings", "invalid_object", () -> saveExplained(m));
+    assertFieldRefusal("METRIC_VIEW_BINDING_INVALID", "/bindings/0/parameters/amount", "invalid_object", () -> saveExplained(m));
     assertEquals(before, JSON.toJSONString(functions));
     MetricView renamed = service.queryById(m.getId(), "domain-a");
     renamed.getFunction().getParameters().get(0).setName("renamed");
@@ -505,7 +505,7 @@ class MetricViewBindingContractTest {
     second.getParameters().put("amount", "not a number");
     assertFieldRefusal("METRIC_VIEW_BINDING_INVALID", "/bindings/1/parameters", "invalid_object", restore);
     stored.getBindings().get(1).getParameters().put("amount", "not a number");
-    assertFieldRefusal("METRIC_VIEW_BINDING_INVALID", "/bindings", "invalid_object", () -> saveExplained(stored));
+    assertFieldRefusal("METRIC_VIEW_BINDING_INVALID", "/bindings/1/parameters/amount", "invalid_number", () -> saveExplained(stored));
 
     second.getParameters().put("amount", 12);
     second.getParameters().put("optional", "{{acount.id}}");

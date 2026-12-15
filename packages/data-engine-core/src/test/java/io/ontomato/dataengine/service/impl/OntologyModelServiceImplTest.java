@@ -74,12 +74,12 @@ class OntologyModelServiceImplTest {
 			{"datasetdesc":"","classlist":["Device","Site"],"relationship_rule":{
 			  "owns":{"fromclass":"Device","toclass":"Site","desc":"owns","fromField":"site_id","toField":"id","fromdesc":"","todesc":""}
 			},"classDef":[
-			  {"className":"Device","showName":"Device","classDesc":"","classToCard":false,"instanceToCard":false,"inStarChart":false,
+			  {"className":"Device","showName":"Device","classDesc":"","classToCard":false,"instanceToCard":false,
 			   "attrs":[
 			     {"name":"id","showName":"id","attrDesc":"","type":"varchar","enable":true,"primaryKey":true},
 			     {"name":"site_id","showName":"Site","attrDesc":"","type":"varchar","bizzkey":true,"enable":true,"primaryKey":false},
 			     {"name":"size","showName":"Size","attrDesc":"","type":"int","bizzkey":false,"enable":true,"primaryKey":false}]},
-			  {"className":"Site","showName":"Site","classDesc":"A site","classToCard":false,"instanceToCard":false,"inStarChart":false,
+			  {"className":"Site","showName":"Site","classDesc":"A site","classToCard":false,"instanceToCard":false,
 			   "attrs":[{"name":"id","showName":"id","attrDesc":"","type":"varchar","enable":true,"primaryKey":true}]}]}""";
 
 	private final AdminServiceImpl adminService = new AdminServiceImpl();
@@ -228,8 +228,9 @@ class OntologyModelServiceImplTest {
 		Map<String, Object> saved = savedRule();
 		var classDef = findClass(saved, "Pump");
 		assertEquals("", classDef.get("classDesc"));
-		assertEquals(List.of(false, false, false),
-				List.of(classDef.get("classToCard"), classDef.get("instanceToCard"), classDef.get("inStarChart")));
+		assertEquals(List.of(false, false),
+				List.of(classDef.get("classToCard"), classDef.get("instanceToCard")));
+		assertFalse(classDef.containsKey("inStarChart"));
 		Map<String, Object> key = firstAttr(classDef);
 		assertEquals(List.of("pump_no", "pump_no", "varchar", true, true),
 				List.of(key.get("name"), key.get("showName"), key.get("type"), key.get("enable"), key.get("primaryKey")));
@@ -329,6 +330,23 @@ class OntologyModelServiceImplTest {
 		assertFalse(prettySize(exported).containsKey("options"));
 		adminService.setPrettyJSONRule(exported, "d1");
 		assertFalse(findAttr(findClass(savedRule(), "Device"), "size").containsKey("options"));
+	}
+
+	@Test
+	void persistedLegacyInStarChartIsIgnoredOnReadAndOmittedOnSchemaRoundTrip() {
+		rule.getJSONArray("classDef").getJSONObject(0).put("inStarChart", true);
+
+		assertEquals(2, service.objectTypes("d1", "en").size());
+		var updated = service.updateObjectType("Device", new ObjectTypeUpdate("Device Updated", "desc"), user, "en");
+		assertEquals("Device Updated", updated.showName());
+
+		var exported = adminService.getPrettyJSONRule("d1");
+		var exportedDevice = exported.getJSONArray("classDefs").getJSONObject(0);
+		assertFalse(exportedDevice.containsKey("inStarChart"));
+
+		exportedDevice.put("inStarChart", true);
+		adminService.setPrettyJSONRule(exported, "d1");
+		assertFalse(findClass(savedRule(2), "Device").containsKey("inStarChart"));
 	}
 
 	@Test

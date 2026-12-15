@@ -66,9 +66,7 @@ import io.ontomato.dataengine.service.PanelFormFields;
 import io.ontomato.dataengine.service.PreviewExecution;
 import io.ontomato.dataengine.service.SandboxPermissionPresentation;
 import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
-import io.ontomato.dataengine.service.agent.ActionCreationService;
 import io.ontomato.dataengine.service.agent.OntologyAgentAccess;
-import io.ontomato.dataengine.service.impl.ActionDraftService;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup.Admission;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
@@ -132,9 +130,6 @@ public class ActionController {
 	@Autowired
 	private SandboxPermissionPresentation sandboxPermissionPresentation;
 
-	@Autowired
-	private ActionDraftService actionDraftService;
-
 	@Autowired private ActionTrialService actionTrials;
 
 	@Autowired private ActionTrialStore actionTrialStore;
@@ -166,25 +161,6 @@ public class ActionController {
 			}
 			ret.put("success", true);
 			ret.put("data", action);
-		} catch (Exception e) {
-            if (e instanceof ActionAuthorization.Denied denied) throw denied;
-			log.error(e.getMessage(), e);
-			ret.put("success", false);
-			ret.put("message", e.getMessage());
-		}
-		return ret;
-	}
-	
-	@PostMapping("/action/exampleRequests")
-    @ResponseBody
-    public JSONObject exampleRequests(@RequestHeader(ControllerConst.LANG_HEADER_KEY) String lang) {
-		JSONObject ret = new JSONObject();
-		try {
-			User user = SystemUtils.getCurUser();
-			authorization.requireSave(authorization.subject(user));
-			List<String> examples = actionService.exampleRequests(lang, user.getDomainId());
-			ret.put("success", true);
-			ret.put("data", JSONObject.of("examples", examples));
 		} catch (Exception e) {
             if (e instanceof ActionAuthorization.Denied denied) throw denied;
 			log.error(e.getMessage(), e);
@@ -252,60 +228,6 @@ public class ActionController {
             if (e instanceof ActionAuthorization.Denied denied) throw denied;
 			e.writeTo(ret);
 		} catch (Exception e) {
-			log.error(e.getMessage(), e);
-			ret.put("success", false);
-			ret.put("message", e.getMessage());
-		}
-		return ret;
-	}
-	
-	@GetMapping("/action/creationAgent")
-    @ResponseBody
-    public JSONObject creationAgent() {
-        authorization.requireSave(authorization.subject(SystemUtils.getCurUser()));
-		return JSONObject.of("success", true, "data", JSONObject.of("agentId", ActionCreationService.AGENT));
-	}
-
-	/**
-	 * Builds a draft from the last files of a conversational action-creation run. The explain
-	 * agent runs here once; the returned draft carries its explanation for a direct save.
-	 */
-	@PostMapping("/action/drafts")
-    @ResponseBody
-    public JSONObject drafts(@RequestHeader(ControllerConst.LANG_HEADER_KEY) String lang, @RequestBody JSONObject param) {
-		JSONObject ret = new JSONObject();
-		try {
-			String sessionId = param.getString("sessionId");
-			String runId = param.getString("runId");
-			if (sessionId == null || runId == null) {
-				throw new Exception("sessionId and runId are required");
-			}
-			JSONObject draft = actionDraftService.create(sessionId, runId, lang);
-			ret.put("success", true);
-			ret.put("data", draft);
-		} catch (Exception e) {
-            if (e instanceof ActionAuthorization.Denied denied) throw denied;
-			log.error(e.getMessage(), e);
-			ret.put("success", false);
-			ret.put("message", e.getMessage());
-		}
-		return ret;
-	}
-
-	/** Saves the snapshot as a pending draft, with explanation work done outside the request. */
-	@ManagementEndpoint(value = ObjectSave.ACTION, enforced = false)
-	@PostMapping("/action/saveDraft")
-    @ResponseBody
-    public JSONObject saveDraft(@RequestHeader(ControllerConst.LANG_HEADER_KEY) String lang, @RequestBody JSONObject param) {
-		JSONObject ret = new JSONObject();
-		try {
-			String draftId = param.getString("draftId");
-			if (draftId == null) throw new Exception("draftId is required");
-			Action action = actionDraftService.save(draftId, lang);
-			ret.put("success", true);
-			ret.put("data", action);
-		} catch (Exception e) {
-            if (e instanceof ActionAuthorization.Denied denied) throw denied;
 			log.error(e.getMessage(), e);
 			ret.put("success", false);
 			ret.put("message", e.getMessage());

@@ -293,17 +293,6 @@ await mountPanel({
       };
     });
 
-    function notifySaved(outcome) {
-      const capability = outcome?.data?.sandboxCapability;
-      if (capability?.status === "failed") {
-        notify({ kind: "warning", text: t("sandbox.savedFailed", { reason: capability.reason }) });
-      } else if (capability?.status === "unsupported") {
-        notify({ kind: "info", text: t("sandbox.savedUnsupported") });
-      } else {
-        notify({ kind: "success", text: t("saved") });
-      }
-    }
-
     function onSandboxChecked(outcome) {
       if (outcome.kind !== "success") return;
       instance.refreshObjects();
@@ -321,16 +310,11 @@ await mountPanel({
       }
     }
 
-    function onAdapterSaved(outcome) {
+    function onAdapterSaved() {
       const routingHandle = instance.forms.handle("routingForm");
       if (routingHandle?.dirty.value) {
         void routingHandle.reset({ confirm: false });
       }
-      notifySaved(outcome);
-    }
-
-    function onRoutingSaved(outcome) {
-      notifySaved(outcome);
     }
 
     return {
@@ -353,7 +337,6 @@ await mountPanel({
       onCardTestRead,
       onCardTestError,
       onAdapterSaved,
-      onRoutingSaved,
     };
   },
 });

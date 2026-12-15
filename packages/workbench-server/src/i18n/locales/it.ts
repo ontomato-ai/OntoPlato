@@ -1,7 +1,6 @@
 export const it = {
   "dashboard.createDataForbidden": "Non hai il permesso di creare gli oggetti dati necessari per questa dashboard. Contatta un amministratore.",
   "dashboard.datasetSourceUnavailable": "Il dataset di origine del grafico non è disponibile o verificabile. Chiedi all’agente di recuperare nuovamente i dati prima di aggiungerlo alla dashboard.",
-  "panels.agentDefinition.actionCreationName": "Creazione di Action tramite conversazione",
   "panels.agentDefinition.actionName": "Generazione del codice Action",
   "panels.objectDetail.panelId": "ID del pannello",
   "panels.objectDetail.panelName": "Pannello dei dettagli",

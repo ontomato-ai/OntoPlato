@@ -249,7 +249,8 @@ class FunctionFormTest {
     assertEquals("", control.getJSONObject("defaultItem").getString("name"));
     assertEquals("TYPE_STRING", control.getJSONObject("defaultItem").getString("type"));
     assertEquals("", control.getJSONObject("defaultItem").getString("sample"));
-    assertEquals("", control.getJSONObject("defaultItem").getString("value"));
+    assertTrue(control.getJSONObject("defaultItem").containsKey("value"));
+    assertNull(control.getJSONObject("defaultItem").get("value"));
     assertTrue(control.getJSONObject("defaultItem").getJSONArray("classNames").isEmpty());
     assertEquals("select", field(control.getJSONArray("itemFields"), "/type").getJSONObject("control").getString("kind"));
     JSONArray typeOptions = field(control.getJSONArray("itemFields"), "/type").getJSONObject("control").getJSONArray("options");
@@ -261,6 +262,8 @@ class FunctionFormTest {
             Parameter.TYPE_STRING_ARRAY,
             Parameter.TYPE_NUMBER_ARRAY,
             Parameter.TYPE_TIME_ARRAY,
+            Parameter.TYPE_ONTOOBJ,
+            Parameter.TYPE_DATASET,
             Parameter.TYPE_FILE),
         typeOptions.stream().map(opt -> ((JSONObject) opt).getString("value")).toList());
     assertEquals(
@@ -271,6 +274,8 @@ class FunctionFormTest {
             "PanelForm.parameter.type.stringArray",
             "PanelForm.parameter.type.numberArray",
             "PanelForm.parameter.type.timeArray",
+            "PanelForm.parameter.type.object",
+            "PanelForm.parameter.type.objectArray",
             "PanelForm.parameter.type.file"),
         typeOptions.stream().map(opt -> ((JSONObject) opt).getString("label")).toList());
     assertEquals("string-array", field(control.getJSONArray("itemFields"), "/classNames").getJSONObject("control").getString("kind"));
@@ -410,6 +415,92 @@ class FunctionFormTest {
     values.put("operation", Function.OPERATION_WRITE);
     values.put("parameters", JSONArray.of(JSONObject.of("name", "amount", "type", "TYPE_BOOLEAN")));
     assertError(draftErrors(values), "/parameters/0/type", "invalid_option");
+  }
+
+  @Test
+  void supportsObjectAndDatasetParametersForReadAndWriteFunctionsAndRejectsWrongValueShapes() {
+    Function read = readFunction();
+    Parameter obj = new Parameter();
+    obj.setName("subject");
+    obj.setType(Parameter.TYPE_ONTOOBJ);
+    obj.setValue(JSONObject.of("id", "emp-1"));
+    Parameter rows = new Parameter();
+    rows.setName("records");
+    rows.setType(Parameter.TYPE_DATASET);
+    rows.setValue(List.of(JSONObject.of("id", "emp-1"), JSONObject.of("id", "emp-2")));
+    read.setParameters(new ArrayList<>(List.of(obj, rows)));
+    when(functionDao.queryById("f1")).thenReturn(read);
+
+    // Read function exposes TYPE_ONTOOBJ and TYPE_DATASET (without TYPE_FILE).
+    JSONObject opened = form(objectTarget("f1"));
+    JSONArray readTypes = field(field(opened, "/parameters").getJSONObject("control").getJSONArray("itemFields"), "/type")
+        .getJSONObject("control").getJSONArray("options");
+    assertEquals(
+        List.of(
+            Parameter.TYPE_STRING,
+            Parameter.TYPE_NUMBER,
+            Parameter.TYPE_TIME,
+            Parameter.TYPE_STRING_ARRAY,
+            Parameter.TYPE_NUMBER_ARRAY,
+            Parameter.TYPE_TIME_ARRAY,
+            Parameter.TYPE_ONTOOBJ,
+            Parameter.TYPE_DATASET),
+        readTypes.stream().map(opt -> ((JSONObject) opt).getString("value")).toList());
+
+    // Editing only description on an existing definition preserves TYPE_ONTOOBJ and TYPE_DATASET values.
+    JSONObject editDesc = objectTarget("f1");
+    editDesc.put("values", JSONObject.of("description", "Updated description only"));
+    editDesc.put("changedField", null);
+    JSONObject checked = form(editDesc);
+    assertEquals(List.of(), checked.get("errors"));
+    JSONArray kept = checked.getJSONObject("values").getJSONArray("parameters");
+    assertEquals(Parameter.TYPE_ONTOOBJ, kept.getJSONObject(0).getString("type"));
+    assertEquals(JSONObject.of("id", "emp-1"), kept.getJSONObject(0).getJSONObject("value"));
+    assertEquals(Parameter.TYPE_DATASET, kept.getJSONObject(1).getString("type"));
+    assertEquals(2, kept.getJSONObject(1).getJSONArray("value").size());
+
+    // Valid object and dataset drafts pass for both read and write functions.
+    for (String op : List.of(Function.OPERATION_READ, Function.OPERATION_WRITE)) {
+      JSONObject valid = FunctionForm.defaultValues();
+      valid.put("name", "Structured fn");
+      valid.put("operation", op);
+      valid.put("parameters", JSONArray.of(
+          JSONObject.of("name", "subject", "type", Parameter.TYPE_ONTOOBJ, "value", JSONObject.of("id", "1")),
+          JSONObject.of("name", "records", "type", Parameter.TYPE_DATASET, "value", JSONArray.of(JSONObject.of("id", "1")))));
+      assertEquals(List.of(), draftErrors(valid));
+    }
+
+    // Wrong-shaped default values report localized errors at the parameter field.
+    JSONObject badObj = FunctionForm.defaultValues();
+    badObj.put("name", "Bad object");
+    badObj.put("parameters", JSONArray.of(
+        JSONObject.of("name", "subject", "type", Parameter.TYPE_ONTOOBJ, "value", "not-an-object")));
+    List<ObjectNode> objErrors = draftErrors(badObj);
+    assertError(objErrors, "/parameters/0/type", "invalid_object");
+    assertEquals("PanelForm.error.parameterValue.object", objErrors.get(0).get("message").asText());
+
+    JSONObject badDataset = FunctionForm.defaultValues();
+    badDataset.put("name", "Bad dataset");
+    badDataset.put("operation", Function.OPERATION_WRITE);
+    badDataset.put("parameters", JSONArray.of(
+        JSONObject.of("name", "records", "type", Parameter.TYPE_DATASET, "value", JSONObject.of("id", "1"))));
+    List<ObjectNode> datasetErrors = draftErrors(badDataset);
+    assertError(datasetErrors, "/parameters/0/type", "invalid_array");
+    assertEquals("PanelForm.error.parameterValue.objectArray", datasetErrors.get(0).get("message").asText());
+
+    // Save-time parameter validation refuses wrong-shaped values at the parameter field too.
+    Function invalidOnSave = writeFunction();
+    Parameter broken = new Parameter();
+    broken.setName("records");
+    broken.setType(Parameter.TYPE_DATASET);
+    broken.setValue(List.of("not-an-object"));
+    invalidOnSave.setParameters(List.of(broken));
+    OwnerFieldRefusal refusal = assertThrows(OwnerFieldRefusal.class,
+        () -> FunctionForm.requireValidParametersForOperation(invalidOnSave, "", "zh-CN", langService));
+    assertEquals("FUNCTION_PARAMETER_VALUE_INVALID", refusal.code());
+    assertEquals("/parameters/0/type", refusal.errors().get(0).get("field").asText());
+    assertEquals("invalid_array", refusal.errors().get(0).get("code").asText());
+    assertEquals("PanelForm.error.parameterValue.objectArray", refusal.errors().get(0).get("message").asText());
   }
 
   @Test

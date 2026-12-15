@@ -124,10 +124,6 @@
     "value": "Rôle par défaut"
   },
   {
-    "key": "panels.agentDefinition.actionCreationName",
-    "value": "Création d'Action par conversation"
-  },
-  {
     "key": "panels.agentDefinition.actionName",
     "value": "Génération du code d'Action"
   },
@@ -1720,6 +1716,14 @@
     "value": "Tableau d'heures"
   },
   {
+    "key": "PanelForm.parameter.type.object",
+    "value": "Objet"
+  },
+  {
+    "key": "PanelForm.parameter.type.objectArray",
+    "value": "Tableau d'objets"
+  },
+  {
     "key": "PanelForm.parameter.type.file",
     "value": "Fichier"
   },
@@ -1858,14 +1862,6 @@
   {
     "key": "OntologyAgent.governance.description",
     "value": "Examiner les connaissances métier et enregistrer les recommandations"
-  },
-  {
-    "key": "OntologyAgent.action.name",
-    "value": "Création d’une action"
-  },
-  {
-    "key": "OntologyAgent.action.description",
-    "value": "Décrivez une action d’écriture dans la conversation. L’agent la prépare et la teste."
   },
   {
     "key": "OntologyAgent.useDenied",
@@ -2898,6 +2894,50 @@
   {
     "key": "PanelForm.error.valueTooLong",
     "value": "Doit contenir au maximum {max} caractères."
+  },
+  {
+    "key": "PanelForm.error.parameterType.unsupported",
+    "value": "Type de paramètre non pris en charge."
+  },
+  {
+    "key": "PanelForm.error.parameterValue.required",
+    "value": "Une valeur de paramètre est requise."
+  },
+  {
+    "key": "PanelForm.error.parameterValue.string",
+    "value": "Doit être une chaîne."
+  },
+  {
+    "key": "PanelForm.error.parameterValue.number",
+    "value": "Doit être un nombre."
+  },
+  {
+    "key": "PanelForm.error.parameterValue.time",
+    "value": "Doit être une chaîne d'heure."
+  },
+  {
+    "key": "PanelForm.error.parameterValue.stringArray",
+    "value": "Doit être un tableau de chaînes."
+  },
+  {
+    "key": "PanelForm.error.parameterValue.numberArray",
+    "value": "Doit être un tableau de nombres."
+  },
+  {
+    "key": "PanelForm.error.parameterValue.timeArray",
+    "value": "Doit être un tableau d'heures."
+  },
+  {
+    "key": "PanelForm.error.parameterValue.object",
+    "value": "Doit être un objet JSON."
+  },
+  {
+    "key": "PanelForm.error.parameterValue.objectArray",
+    "value": "Doit être un tableau JSON d'objets."
+  },
+  {
+    "key": "PanelForm.error.parameterValue.file",
+    "value": "Doit être un objet fichier."
   },
   {
     "key": "Action.trialMissingSampleData",

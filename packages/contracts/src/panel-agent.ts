@@ -196,9 +196,17 @@ export const panelSecretDeliverySchema = z.object({
 );
 export type PanelSecretDelivery = z.infer<typeof panelSecretDeliverySchema>;
 
+export const panelOperationReceiptToneSchema = z.enum(["success", "info", "warning"]);
+export type PanelOperationReceiptTone = z.infer<typeof panelOperationReceiptToneSchema>;
+
 // Owner receipts carry business answers. The operation coordinator supplies refresh and other host fields.
 export const panelOwnerReceiptSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("success"), data: runtimeJsonObjectSchema, message: z.string().min(1).optional() }).strict(),
+  z.object({
+    kind: z.literal("success"),
+    data: runtimeJsonObjectSchema,
+    message: z.string().min(1).optional(),
+    tone: panelOperationReceiptToneSchema.optional(),
+  }).strict(),
   z.object({ kind: z.literal("refusal"), code: key, message: z.string(), details: runtimeJsonObjectSchema.optional(),
     error: platformErrorBodySchema.optional(),
     errors: rejectedFormFields.errors, savedFields: rejectedFormFields.savedFields }).strict(),

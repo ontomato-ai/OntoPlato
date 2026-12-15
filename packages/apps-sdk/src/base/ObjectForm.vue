@@ -2784,7 +2784,7 @@ function settleSave(into: PanelFormTarget, payloadValues: PanelFormValues, optio
         if (!options?.allowPendingSwitch) moveTo({ kind: "object", objectType, primaryKey: saved.primaryKey! });
       }
     }
-    panel.notify({ kind: "success", text: saved.message ?? t("platform.operationDone") });
+    panel.notify({ kind: saved.tone ?? "success", text: saved.message ?? t("platform.operationDone") });
     emit("saved", { className: objectType, primaryKey: saved.primaryKey }, saved);
   };
 }

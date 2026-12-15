@@ -542,7 +542,7 @@ async function saveDraft(): Promise<unknown> {
     const outcome = answer.response.outcome;
     if (outcome?.kind === "success") {
       internalDraftValues.value = null;
-      panel.notify({ kind: "success", text: formatOperationOutcome(outcome, t) });
+      panel.notify({ kind: outcome.tone ?? "success", text: formatOperationOutcome(outcome, t) });
     } else if (outcome && outcome.kind !== "batch") {
       lastOpNotice.value = {
         tone: outcome.kind === "failure" || outcome.kind === "refusal" ? "danger" : "info",
@@ -1018,7 +1018,7 @@ async function executeRowOperation(
     if (answer.decision === "cancel" || !answer.response) return {};
     const outcome = answer.response.kind === "dispatched" ? answer.response.outcome : undefined;
     if (outcome?.kind === "success") {
-      panel.notify({ kind: "success", text: formatOperationOutcome(outcome, t) });
+      panel.notify({ kind: outcome.tone ?? "success", text: formatOperationOutcome(outcome, t) });
     } else if (outcome && outcome.kind !== "batch") {
       lastOpNotice.value = {
         tone: outcome.kind === "failure" || outcome.kind === "refusal" ? "danger" : "info",

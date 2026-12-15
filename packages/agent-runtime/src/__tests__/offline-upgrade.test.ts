@@ -9,7 +9,6 @@ import { openSealedModelKey, sealModelKey } from "@ontomato/contracts/model-key-
 import { litellmEntry, resolvedModel } from "../model";
 import { importLegacyEmbedding } from "../model-migration";
 import {
-  ONTOLOGY_USAGE_SLOT_ROLES,
   runOfflineRuntimeUpgrade,
   type OfflineUpgradeClient,
   type OfflineUpgradeStore,
@@ -237,8 +236,7 @@ describe("offline 4.1.9 runtime upgrade", () => {
     ]);
     expect(domain.models[1]!.warnings).toContain("max_tokens_superseded_by_max_completion_tokens");
 
-    // Verified #602 ontology slot mapping: query -> retrieval/describe/quality; coding -> action/metric/explain; NO actionCreation.
-    expect(ONTOLOGY_USAGE_SLOT_ROLES.map((s) => s.kind)).not.toContain("actionCreation");
+    // Verified #602 ontology slot mapping: query -> retrieval/describe/quality; coding -> action/metric/explain.
     expect(domain.ontologySlotOverrides).toEqual([
       { kind: "retrieval", role: "query", modelId: "qwen-turbo" },
       { kind: "describe", role: "query", modelId: "qwen-turbo" },
