@@ -1,7 +1,7 @@
 {
   "id": "dashboards",
   "kind": "native",
-  "rail": "top",
+  "rail": "shortcuts",
   "category": "business",
   "sort": 20,
   "entry": {

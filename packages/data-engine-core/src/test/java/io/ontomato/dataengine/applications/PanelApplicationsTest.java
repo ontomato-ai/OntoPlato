@@ -641,13 +641,13 @@ class PanelApplicationsTest {
             Map.of("en", "Missing"), null, null, "records", "activity", null);
         assertThrows(ResponseStatusException.class, () -> ApplicationPanelUse.validate(List.of(missingPanelId), true));
 
-        // Shipped settings.json parses cleanly with its 4 groups, 7 panel entries, and shared system-monitor native entry.
+        // Shipped settings.json parses cleanly with its 4 groups, 8 panel entries, and shared system-monitor native entry.
         var settings = ApplicationCatalogUpgrade.Builtins.readDeclaration(
             new org.springframework.core.io.ClassPathResource("applications/settings.json"));
         assertEquals("settings", settings.id());
         assertEquals(4, settings.declaration().groups().size());
         var uses = ApplicationPanelUse.canonical(settings.declaration().panelUses(), true);
-        assertEquals(8, uses.size());
+        assertEquals(9, uses.size());
         var monitor = uses.stream().filter(use -> "system-monitor".equals(use.id())).findFirst().orElseThrow();
         assertTrue(monitor.nativeEntry());
         assertEquals("/settings/records/system-monitor", monitor.path());

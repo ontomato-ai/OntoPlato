@@ -463,6 +463,7 @@ export default {
       "publishedMcpService": "對外 MCP 服務",
       "auditLog": "稽核日誌",
       "generalSettings": "一般設定",
+      "railDefaults": "左欄預設顯示",
       "dataAdapterConfig": "資料轉接器設定",
       "scheduledTask": "任務觸發",
       "externalMcpService": "外部 MCP 服務",

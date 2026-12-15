@@ -463,6 +463,7 @@ export default {
       "publishedMcpService": "Veröffentlichter MCP-Dienst",
       "auditLog": "Audit-Protokoll",
       "generalSettings": "Allgemeine Einstellungen",
+      "railDefaults": "Standardinhalte der Seitenleiste",
       "dataAdapterConfig": "Datenadapter-Konfiguration",
       "scheduledTask": "Aufgabenauslöser",
       "externalMcpService": "Externer MCP-Dienst",

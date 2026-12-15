@@ -1,8 +1,10 @@
 package io.ontomato.dataengine.service.sys.impl;
 
+import static io.ontomato.dataengine.service.sys.impl.DomainDataTable.DOMAIN_RAIL_DEFAULT;
 import static io.ontomato.dataengine.service.sys.impl.DomainDataTable.SYS_PERMISSION_ATTR_SOURCE;
 import static org.junit.jupiter.api.Assertions.*;
 
+import io.ontomato.dataengine.productstorage.RailDefaults.Item;
 import java.util.List;
 import java.util.Locale;
 
@@ -54,6 +56,30 @@ class DomainConfigPackageVersionTest {
         ((ObjectNode) obsoleteTable.path("tables")).putArray("management_policy_group");
         assertThrows(DomainConfigPackage.Refusal.class,
                 () -> DomainConfigPackage.parse(obsoleteTable, tables(true), "d", Locale.ENGLISH));
+    }
+
+    @Test
+    void oldFormatFivePackageCanOmitRailDefaults() {
+        var source = bundle(5, true);
+        ((ObjectNode) source.path("tables")).remove(DOMAIN_RAIL_DEFAULT.key());
+        var parsed = DomainConfigPackage.parse(source, tables(true), "d", Locale.ENGLISH);
+        assertFalse(parsed.tables().containsKey(DOMAIN_RAIL_DEFAULT));
+    }
+
+    @Test
+    void configuredRailDefaultsKeepTheirOrderAndAnEmptyListIsValid() {
+        var source = bundle(5, true);
+        var row = ((ObjectNode) source.path("tables")).withArray(DOMAIN_RAIL_DEFAULT.key()).addObject();
+        row.put("domain_id", "d");
+        var items = row.putArray("items");
+        items.addObject().put("kind", "application").put("id", "schedules");
+        items.addObject().put("kind", "application").put("id", "dashboards");
+        var parsed = DomainConfigPackage.parse(source, tables(true), "d", Locale.ENGLISH);
+        assertEquals(List.of(new Item("application", "schedules"), new Item("application", "dashboards")),
+                parsed.tables().get(DOMAIN_RAIL_DEFAULT).getFirst().payload("items"));
+        items.removeAll();
+        var cleared = DomainConfigPackage.parse(source, tables(true), "d", Locale.ENGLISH);
+        assertEquals(List.of(), cleared.tables().get(DOMAIN_RAIL_DEFAULT).getFirst().payload("items"));
     }
 
     @Test

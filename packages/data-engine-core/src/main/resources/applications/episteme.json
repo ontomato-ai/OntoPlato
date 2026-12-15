@@ -1,7 +1,7 @@
 {
   "id": "episteme",
   "kind": "native",
-  "rail": "top",
+  "rail": "shortcuts",
   "category": "business",
   "sort": 45,
   "entry": {

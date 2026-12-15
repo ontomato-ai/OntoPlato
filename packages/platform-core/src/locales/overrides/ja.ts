@@ -463,6 +463,7 @@ export default {
       "publishedMcpService": "公開 MCP サービス",
       "auditLog": "監査ログ",
       "generalSettings": "一般設定",
+      "railDefaults": "サイドバーの既定項目",
       "dataAdapterConfig": "データアダプター設定",
       "scheduledTask": "タスクトリガー",
       "externalMcpService": "外部 MCP サービス",
