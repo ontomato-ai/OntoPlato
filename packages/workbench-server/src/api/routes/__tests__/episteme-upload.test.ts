@@ -1,8 +1,9 @@
 import express from "express";
 import type { Server } from "node:http";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { errorHandler } from "../../middleware/error-handler";
 import { epistemeRouter } from "../episteme";
+import * as service from "../../../services/episteme/service";
 
 let server: Server;
 let base: string;
@@ -13,6 +14,7 @@ beforeAll(async () => {
     Object.assign(req, { userId: "alice", domainId: "domain-a", token: "tok-1", locale: "en" });
     next();
   });
+  app.use(express.json());
   app.use("/episteme", epistemeRouter);
   app.use(errorHandler);
   server = app.listen(0, "127.0.0.1");
@@ -34,4 +36,34 @@ it("answers a multipart upload refusal in the same { error: { code, message } } 
   const body = await response.json();
   expect(body.error.code).toBe("KNOWLEDGE_UPLOAD_INVALID");
   expect(body.error.message).toMatch(/[A-Za-z]/);
+});
+
+afterEach(() => { vi.restoreAllMocks(); });
+
+it("accepts a 200 MiB document through the multipart boundary", async () => {
+  const upload = vi.spyOn(service, "uploadKnowledge").mockResolvedValue({ document_id: "doc", version_id: "v", runId: "run", state: "running" });
+  const form = new FormData();
+  form.append("files", new Blob([new Uint8Array(200 * 1024 * 1024)]), "large.pdf");
+  form.append("metadata", JSON.stringify({ space_id: "space-a", title: "Large manual", document_type: "manual" }));
+  const response = await fetch(`${base}/episteme/upload`, { method: "POST", headers: { "Idempotency-Key": "large" }, body: form });
+  expect(response.status).toBe(202);
+  expect(upload.mock.calls[0][1].byteLength).toBe(200 * 1024 * 1024);
+}, 30000);
+
+it("retries a failed version with its stored source and chunk settings", async () => {
+  const query = vi.spyOn(service, "queryKnowledge").mockImplementation(async (_caller, kind) => kind === "document"
+    ? [{ id: "doc", space_id: "space-a", state: "draft", title: "Manual" }]
+    : [{ id: "v", document_id: "doc", filename: "manual.txt", processing_state: "failed", chunking_json: '{"maxLength":800}' }]);
+  const upload = vi.spyOn(service, "uploadKnowledge").mockResolvedValue({ document_id: "doc", version_id: "v", runId: "retry", state: "running" });
+  const originalFetch = globalThis.fetch;
+  vi.spyOn(globalThis, "fetch").mockImplementation((url, init) => String(url).endsWith('/episteme/files/v')
+    ? Promise.resolve(new Response('stored source')) : originalFetch(url, init));
+  const response = await fetch(`${base}/episteme/documents/doc/retry-processing`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'retry' }, body: JSON.stringify({ version_id: 'v' }) });
+  expect(response.status).toBe(202);
+  expect(upload.mock.calls[0][3]).toMatchObject({ document_id: 'doc', chunking: { maxLength: 800 }, activate: false });
+  expect(new TextDecoder().decode(upload.mock.calls[0][1])).toBe('stored source');
+  query.mockImplementation(async (_caller, kind) => kind === "document" ? [{ id: "doc", state: "offline" }] : [{ id: "v", document_id: "doc", processing_state: "failed", filename: "manual.txt" }]);
+  const denied = await fetch(`${base}/episteme/documents/doc/retry-processing`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'retry-offline' }, body: JSON.stringify({ version_id: 'v' }) });
+  expect(denied.status).toBe(409);
+  expect(upload).toHaveBeenCalledTimes(1);
 });

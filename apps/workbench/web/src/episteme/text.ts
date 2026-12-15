@@ -123,7 +123,7 @@ const messages = {
   files: ["文档文件", "Files"],
   dropFiles: ["点击选择或拖拽文件到此处", "Click to choose files or drop them here"],
   formats: ["支持 PDF、Word、PPT、Excel、Markdown、HTML、图片和文本", "PDF, Word, PPT, Excel, Markdown, HTML, images, and text"],
-  fileLimits: ["最多 10 个文件，单个不超过 48 MB，合计不超过 64 MB", "Up to 10 files, 48 MB per file, 64 MB in total"],
+  fileLimits: ["最多 10 个文件，单个不超过 256 MB，合计不超过 512 MB", "Up to 10 files, 256 MB per file, 512 MB in total"],
   removeFile: ["移除文件", "Remove file"], uploadSettings: ["文档信息", "Document details"],
   fileTitleHint: ["留空使用文件名；批量上传时分别使用各文件名", "Leave blank to use the filename; batch uploads use each filename"],
   ownerHint: ["默认由当前用户负责，可按姓名或账号搜索本域成员", "Defaults to you; search this domain's members by name or account"],

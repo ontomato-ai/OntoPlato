@@ -262,6 +262,14 @@
     "value": "ドメイン既定に従う（{name} · {level}）"
   },
   {
+    "key": "panels.modelSettings.usage.followDefaultUnset",
+    "value": "ドメイン既定に従う（このドメインでは既定モデル未設定）"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultUnsetHint",
+    "value": "このドメインには既定モデルが設定されていません。「システム設定 → モデル」で設定するか、ここで具体的なモデルを選択してください。"
+  },
+  {
     "key": "panels.modelSettings.usage.followDefaultLevel",
     "value": "ドメイン既定レベル：{level}"
   },
@@ -2839,7 +2847,7 @@
   },
   {
     "key": "Episteme.errors.EPISTEME_FILE_TOO_LARGE",
-    "value": "ファイルサイズが 48 MiB の上限を超えています"
+    "value": "ファイルサイズが 256 MiB の上限を超えています"
   },
   {
     "key": "Episteme.errors.EPISTEME_INVALID_DATE_RANGE",
@@ -2992,5 +3000,6 @@
   {
     "key": "panels.action.trial.technicalDetailToggle",
     "value": "元の技術詳細を表示"
-  }
+  },
+  {"key": "Episteme.errors.EPISTEME_DOCUMENT_OFFLINE", "value": "This document is offline. Explicitly put it online before publishing or uploading a new version."}
 ]

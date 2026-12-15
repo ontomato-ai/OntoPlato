@@ -16,6 +16,14 @@ export interface ConformanceAdapter {
   nativeInstructions: RegExp;
   nativeCommand?(command: string): ModelToolCall;
   platformToolName?(name: string): string;
+  /** Model-visible native tools for the fixture model, when narrower than the engine's catalog. */
+  nativeTools?: readonly string[];
+  /** The engine issues another model request after a length stop in the same turn. */
+  lengthContinuation?: {
+    exhausted?: { continuations: number; errorMessage: RegExp };
+  };
+  /** Total model requests observed on rejection, including the initial request. */
+  rejectedCallAttempts?: number;
   limitations?: {
     steering?: string;
     interruption?: string;

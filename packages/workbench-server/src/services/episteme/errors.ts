@@ -12,7 +12,10 @@ export type EpistemeErrorCode =
   | "PARSER_FORMAT_UNSUPPORTED"
   | "PARSER_EMPTY_DOCUMENT"
   | "PARSER_DEPENDENCY_MISSING"
-  | "PARSER_FAILED";
+  | "PARSER_FAILED"
+  | "KNOWLEDGE_RETRY_UNAVAILABLE"
+  | "KNOWLEDGE_ACCESS_UNAVAILABLE"
+  | "RERANK_INVALID";
 
 export function epistemeMessage(code: EpistemeErrorCode, locale?: string | null): string {
   return tForLocale(locale ?? undefined, `episteme.errors.${code}`);
@@ -36,4 +39,14 @@ export function versionProcessingError(version: Record<string, unknown>, locale?
   const code = version.processing_error_code as string | null;
   if (!code || code.startsWith("EPISTEME_")) return (version.processing_error as string | undefined) ?? null;
   return epistemeMessage(code as EpistemeErrorCode, locale);
+}
+
+/** Translate known refusals without changing authorization or hiding unrelated failures. */
+export function localizedKnowledgeError(error: unknown, locale?: string): unknown {
+  if (!(error instanceof Error)) return error;
+  if (/Ontology class not found in the current query scope: episteme_/.test(error.message))
+    return epistemeError(error instanceof HttpError ? error.status : 404, "KNOWLEDGE_ACCESS_UNAVAILABLE", locale);
+  if ((error instanceof HttpError && error.code === "RERANK_INVALID") || error.message === "Invalid relevance scores")
+    return epistemeError(422, "RERANK_INVALID", locale);
+  return error;
 }

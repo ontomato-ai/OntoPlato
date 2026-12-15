@@ -510,7 +510,7 @@ public class EpistemeActions implements NativeActionExecutor {
         }
         validateDates(body, lang);
         byte[] bytes = Base64.getDecoder().decode(required(body, "bytes"));
-        if (bytes.length > 48 * 1024 * 1024) throw refusal(lang, "EPISTEME_FILE_TOO_LARGE");
+        if (bytes.length > 256 * 1024 * 1024) throw refusal(lang, "EPISTEME_FILE_TOO_LARGE");
         String hash = digest(bytes);
         String documentId = body.getString("document_id");
         jdbc.queryForObject("SELECT pg_advisory_xact_lock(hashtext(?))", Object.class, domain + space + hash);
@@ -541,7 +541,10 @@ public class EpistemeActions implements NativeActionExecutor {
                 "document_type", body.getString("document_type"), "owner_id", owner, "labels", JSON.toJSONString(inherited),
                 "state", "draft", "revision", 0, "effective_from", body.getString("effective_from"), "effective_to", body.getString("effective_to"),
                 "review_at", body.getString("review_at"), "updated_at", now));
-        } else if (!space.equals(docs.getFirst().get("space_id"))) throw new IllegalArgumentException("Document belongs to a different space");
+        } else {
+            if (!space.equals(docs.getFirst().get("space_id"))) throw new IllegalArgumentException("Document belongs to a different space");
+            if ("offline".equals(docs.getFirst().get("state"))) throw refusal(lang, "EPISTEME_DOCUMENT_OFFLINE");
+        }
         var duplicate = jdbc.queryForList("SELECT * FROM " + table(domain, "version") + " WHERE document_id=? AND file_hash=? AND COALESCE(chunking_json,?)=?", documentId, hash, chunkingOptions(null).toJSONString(), chunking);
         if (!duplicate.isEmpty()) return JSONObject.of("document_id", documentId, "version_id", duplicate.getFirst().get("id"), "duplicate", true);
         String version = UUID.randomUUID().toString();
@@ -805,6 +808,7 @@ public class EpistemeActions implements NativeActionExecutor {
         String version = "publish".equals(operation) ? body.getString("version_id") : null;
         Integer parseRevision = null;
         if ("publish".equals(operation)) {
+            if ("offline".equals(original.get("state")) && !body.getBooleanValue("reactivate")) throw refusal(lang, "EPISTEME_DOCUMENT_OFFLINE");
             var candidate = one(domain, "version", required(body, "version_id"));
             if (!document.equals(candidate.get("document_id"))) throw new IllegalArgumentException("Version is not ready to publish");
             if ("failed".equals(candidate.get("processing_state"))) throw refusal(lang, "EPISTEME_VERSION_FAILED");

@@ -43,3 +43,7 @@ Answers, articles, and passage feedback in a scenario can reference its selected
 Existing spaces preserve their previous data-policy behavior so upgrades do not silently change sharing. A manager can explicitly select a new type to enable inherited access; newly created spaces default to personal. After updating, compile and start the backend, allow schema synchronization to complete, then verify signed-in pages and APIs.
 
 Verify with at least two members: private documents cannot be read by another member, shared readers cannot edit, revocation removes access, organization changes take effect, scenarios exclude unselected documents, and file downloads and ordinary queries enforce the same boundary. Keyword retrieval can verify scope without sending materials to a model.
+
+## Preview spreadsheet sources
+
+The source pane for XLSX and XLS documents displays worksheet cell data with a worksheet selector, row pagination and horizontal scrolling. Cells outside a spreadsheet's print area remain available. This preview displays values rather than reproducing merged cells, styles or print layout; download the original when you need its formatting. Previously imported documents use their stored extraction; reprocess them to refresh worksheet names.

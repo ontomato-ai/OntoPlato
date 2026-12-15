@@ -155,6 +155,28 @@ class EpistemeRefusalAndUpdatedAtTest {
         assertEquals("該版本處理失敗，無法發布", twFailed.getMessage());
     }
 
+    @Test void offlineDocumentCannotBeRepublishedOrReceiveNewVersionsImplicitly() throws Exception {
+        var jdbc = mock(JdbcTemplate.class);
+        var actions = new EpistemeActions(jdbc, noopTransactions(), mock(ActionDao.class), mock(FunctionDao.class),
+            mock(AdminService.class), mock(EpistemeAuthority.class), mock(EpistemeReadService.class), mock(EpistemeExtraction.class));
+        actions.setLangService(packLangService());
+        when(jdbc.queryForList(contains("episteme_receipt"), anyString())).thenReturn(List.of());
+        when(jdbc.queryForMap(contains("episteme_document"), eq("doc-1")))
+            .thenReturn(Map.of("id", "doc-1", "state", "offline", "revision", 2));
+        var payload = JSONObject.of("document_id", "doc-1", "version_id", "v1", "revision", 2);
+        var params = JSONObject.of("idempotency_key", "publish-offline", "payload", payload.toJSONString());
+        var refusal = assertThrows(OwnerRefusal.class, () -> actions.executeAdmitted(nativeAction("domain-a", "publish"), params,
+            "zh-CN", user(), ExecutionTarget.LIVE, new AuthorizationService.Standalone()));
+        assertEquals("EPISTEME_DOCUMENT_OFFLINE", refusal.code());
+        verify(jdbc, never()).update(contains("SET state="), any(Object[].class));
+        when(jdbc.queryForList(contains("episteme_space"), eq("space-1"))).thenReturn(List.of(Map.of("id", "space-1")));
+        when(jdbc.queryForList(contains("episteme_document"), eq("doc-1"))).thenReturn(List.of(Map.of("id", "doc-1", "space_id", "space-1", "state", "offline")));
+        payload = JSONObject.of("space_id", "space-1", "document_id", "doc-1", "title", "Manual", "filename", "manual.txt", "bytes", Base64.getEncoder().encodeToString("source".getBytes()));
+        var upload = JSONObject.of("idempotency_key", "register-offline", "payload", payload.toJSONString());
+        assertEquals("EPISTEME_DOCUMENT_OFFLINE", assertThrows(OwnerRefusal.class, () -> actions.executeAdmitted(nativeAction("domain-a", "register"), upload,
+            "en", user(), ExecutionTarget.LIVE, new AuthorizationService.Standalone())).code());
+    }
+
     @Test void publishRefusesStaleRevisionWithCodeAndWritesUpdatedAt() throws Exception {
         var jdbc = mock(JdbcTemplate.class);
         var authority = mock(EpistemeAuthority.class);

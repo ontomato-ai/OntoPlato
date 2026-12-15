@@ -262,6 +262,14 @@
     "value": "Suivre le modèle par défaut du domaine ({name} · {level})"
   },
   {
+    "key": "panels.modelSettings.usage.followDefaultUnset",
+    "value": "Suivre le modèle par défaut du domaine (aucun modèle par défaut défini)"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultUnsetHint",
+    "value": "Aucun modèle par défaut n'est défini pour ce domaine. Configurez-en un dans « Paramètres système → Modèles » ou sélectionnez directement un modèle ici."
+  },
+  {
     "key": "panels.modelSettings.usage.followDefaultLevel",
     "value": "Niveau par défaut du domaine : {level}"
   },
@@ -2839,7 +2847,7 @@
   },
   {
     "key": "Episteme.errors.EPISTEME_FILE_TOO_LARGE",
-    "value": "La taille du fichier dépasse la limite de 48 Mio"
+    "value": "La taille du fichier dépasse la limite de 256 Mio"
   },
   {
     "key": "Episteme.errors.EPISTEME_INVALID_DATE_RANGE",
@@ -2992,5 +3000,6 @@
   {
     "key": "panels.action.trial.technicalDetailToggle",
     "value": "Afficher les détails techniques bruts"
-  }
+  },
+  {"key": "Episteme.errors.EPISTEME_DOCUMENT_OFFLINE", "value": "This document is offline. Explicitly put it online before publishing or uploading a new version."}
 ]

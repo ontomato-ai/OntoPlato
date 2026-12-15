@@ -66,7 +66,7 @@ const cards = computed(() => report.value ? [
   { label: t("conflicts"), value: report.value.metrics.conflicts },
 ] : []);
 defineExpose({ refresh: async () => { await Promise.all([refresh(), editor.value?.refresh()]); }, beforeLeave });
-function percent(value: number | null) { return value === null ? "—" : `${Math.round(value * 100)}%`; }
+function percent(value: number | null) { return value === null ? "—" : value > 0 && value < 0.0001 ? "<0.01%" : `${Number((value * 100).toFixed(2))}%`; }
 async function review(row: any) {
   busy.value = true; error.value = "";
   try { await props.request("/actions/review-feedback", { id: row.id, space_id: props.spaceId, state: "resolved" }); await refresh(); }
