@@ -11,13 +11,11 @@ import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 @Component
 final class ModelUsagePanelReads {
-    private static final Set<String> BACKGROUND_TASKS = Set.of("quality", "describe", "explain", "metric");
     private static final String MODEL_SETTINGS = "panels.modelSettings.";
     private static final String NO_MODEL = "@none";
     private static final List<String> LEVELS = reasoningLevels();
@@ -113,7 +111,7 @@ final class ModelUsagePanelReads {
 
         var sections = new ArrayList<JSONObject>();
         sections.add(JSONObject.of("key", "defaults", "title", text(language, "usage.sections.defaults")));
-        if (visibleAgents.stream().anyMatch(agent -> BACKGROUND_TASKS.contains(agent.getString("kind")))) {
+        if (!visibleAgents.isEmpty()) {
             sections.add(JSONObject.of("key", "backgroundTasks", "title", text(language, "usage.sections.backgroundTasks"),
                     "hint", text(language, "usage.sections.backgroundTasksHint")));
         }

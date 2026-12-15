@@ -145,10 +145,6 @@
     "value": "Ruolo predefinito"
   },
   {
-    "key": "panels.agentDefinition.actionName",
-    "value": "Generazione del codice Action"
-  },
-  {
     "key": "panels.agentDefinition.retrievalName",
     "value": "Recupero dati"
   },
@@ -163,10 +159,6 @@
   {
     "key": "panels.modelSettings.usage.followLevelUnavailable",
     "value": "Seguire il predefinito del dominio segue anche il suo livello di ragionamento. Scegli un modello per impostare un livello."
-  },
-  {
-    "key": "panels.modelSettings.usage.sections.ontologyAgents",
-    "value": "Agenti del servizio di ontologia"
   },
   {
     "key": "panels.modelSettings.reasoning.default",

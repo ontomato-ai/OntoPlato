@@ -34,7 +34,8 @@ describe("agent-settings and agent-detail builtin panels", () => {
     expect(json.manifest.state.creating.deepLink).toBe(true);
     expect(json.manifest.members.list.config.columns[0]).toMatchObject({ key: "agentTitle", labelKey: "col.name" });
     expect(html).toContain("#cell-agentTitle=");
-    expect(html).toContain("agents-avatar");
+    expect(html).toContain("<agent-avatar");
+    expect(module).not.toMatch(/AVATAR_APP_ICON_KEYS|AVATAR_COLORS/);
     expect(html).toContain(":disabled=\"createButtonDisabled\"");
     expect(module).toContain("memberContext(\"createForm\")");
     expect(module).toContain("data.use(\"createForm\")");

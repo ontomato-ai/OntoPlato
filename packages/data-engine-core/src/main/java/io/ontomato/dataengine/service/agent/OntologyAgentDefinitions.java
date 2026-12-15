@@ -249,7 +249,11 @@ public class OntologyAgentDefinitions {
     var definition = baseDefinition(domain, remainingMs, preload(skills, GENERATION_SKILL));
     definition.put("toolCallPolicy", TOOL_LOOP_POLICY);
     definition.put("agentId", OntologyGenerationService.agentId(kind));
-    definition.putAll(models.selection(domain, OntologyGenerationService.agentId(kind)));
+    if (OntologyAgentModelSettings.TASK_KINDS.contains(kind)) {
+      definition.putAll(models.selection(domain, OntologyGenerationService.agentId(kind)));
+    } else {
+      definition.put("modelId", null);
+    }
     definition.put("systemPrompt", prompt + "\n\n" + JSON.parseObject(
             resource("ontology-contracts/agent-artifact-markdown-prompt.json"), String.class));
     return definition;

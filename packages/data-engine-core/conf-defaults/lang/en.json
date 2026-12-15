@@ -149,10 +149,6 @@
     "value": "Data retrieval"
   },
   {
-    "key": "panels.agentDefinition.actionName",
-    "value": "Action code generation"
-  },
-  {
     "key": "panels.modelSettings.reasoning.default",
     "value": "Default"
   },
@@ -260,10 +256,6 @@
   {
     "key": "panels.modelSettings.usage.followLevelUnavailable",
     "value": "Following the domain default takes its reasoning level too. Choose a model to set a level."
-  },
-  {
-    "key": "panels.modelSettings.usage.sections.ontologyAgents",
-    "value": "Ontology service agents"
   },
   {
     "key": "panels.modelSettings.usage.sections.defaults",
