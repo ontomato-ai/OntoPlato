@@ -463,8 +463,10 @@ export const productPanelResponseSchema = z.object({
   projections: z.record(id, bundledPanelProjectionSchema).optional(),
   /** Author-registered components declared in `panel.manifest.components` for direct template/slot rendering. */
   domainComponents: panelTemplateComponentsSchema.optional(),
-  /** Current published asset manifest for the consuming application, when read in an application context. */
+  /** Current published asset manifest for the application serving this panel's static assets. */
   applicationAssets: applicationAssetManifestSchema.optional(),
+  /** Application whose published static assets serve this panel when different from the hosting entry's application. */
+  assetApplicationId: id.optional(),
 }).strict();
 export type ProductPanelResponse = z.infer<typeof productPanelResponseSchema>;
 

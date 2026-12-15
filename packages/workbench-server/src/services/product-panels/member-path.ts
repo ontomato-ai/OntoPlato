@@ -27,8 +27,12 @@ import { parseStoredDefinition } from "./definition-diagnostics";
 import { bundledPanelProjectionIds, panelDefinition } from "./render-definitions";
 import { readBundledPanelProjections } from "./bundled-projections";
 import { readPanelDomainComponents, requireProjectionComponentUse } from "./component-catalogue";
+import { scanPanelContentAssetReferences } from "@ontomato/contracts/application-assets";
 import { findObjectDetailPanelId } from "./object-detail";
 import { panelStateKey, type PanelStatePathKey } from "./personal-state-key";
+import { resolvePanelAssetContext } from "../application-assets/panel-assets";
+import { platformHomeStore } from "../platform-home/store";
+import { admitEntryViaJava } from "./java-panel-reads";
 
 type QueryClient = Pick<PoolClient, "query">;
 type Target = { kind: CurrentProductKind; id: string };
@@ -329,15 +333,37 @@ export async function readNestedPanel(
   const { id, revision, content, manifest, theme, domainId } = placement.panel;
   const member = placement.trail.at(-1)!.member;
   const projectionsForRender = bundleForRender && (source.kind === "registered" || source.kind === "frame");
-  const [domainComponents, projections] = await Promise.all([
+  const resolvedPanel = placement.panel;
+  const resolveNestedAssetsIfAdmitted = async () => {
+    if ((source.kind !== "registered" && source.kind !== "frame") || scanPanelContentAssetReferences(resolvedPanel.content).all.length === 0) {
+      return null;
+    }
+    const isPersonalHome = source.kind === "registered" && source.applicationId === "home" && source.useId === "home";
+    const homePanelId = isPersonalHome ? await platformHomeStore.homePanelId(owner) : null;
+    const decision = await admitEntryViaJava(
+      { applicationId: source.applicationId, useId: source.useId, ...(homePanelId !== null && { panelId: homePanelId }) },
+      credentials,
+    );
+    if (decision.status !== "ready") return null;
+    const useOwningApplication = source.applicationId === "home"
+      || placement.trail.some(step => "fromState" in step.member.target);
+    return resolvePanelAssetContext(owner.domainId, source.applicationId, resolvedPanel, { useOwningApplication });
+  };
+  const [domainComponents, projections, assetContext] = await Promise.all([
     readPanelDomainComponents({ domainId, viewerDomainId: owner.domainId, credentials }, manifest.components),
     projectionsForRender ? readBundledPanelProjections(owner, credentials, bundledPanelProjectionIds(
       placement.panel, "fromPlatform" in member.target ? entryInputs : member.inputs,
     )) : undefined,
+    resolveNestedAssetsIfAdmitted(),
   ]);
+  const assetApplicationId = assetContext && (source.kind === "registered" || source.kind === "frame") && assetContext.assetApplicationId !== source.applicationId
+    ? assetContext.assetApplicationId
+    : undefined;
   return {
     panel: { id, revision, content, manifest, ...(theme !== undefined && { theme }) },
     ...(projections && { projections }),
     ...(domainComponents && { domainComponents }),
+    ...(assetContext?.applicationAssets && { applicationAssets: assetContext.applicationAssets }),
+    ...(assetApplicationId && { assetApplicationId }),
   };
 }

@@ -149,4 +149,51 @@ describe("resolvePanelAssets", () => {
     expect(createdUrls).toHaveLength(1);
     expect(revokedUrls).toEqual(createdUrls);
   });
+
+  it("loads assets from a panel's owning application when mounted in a different hosting entry (such as home)", async () => {
+    const seenUrls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL) => {
+      const url = String(input);
+      seenUrls.push(url);
+      if (url === "/api/application-assets/home?use=home") {
+        return Response.json({
+          applicationId: "app-owner",
+          assets: { "assets/4a/1-1-1.png": { digest: DIGEST_A, mime: "image/png", size: 4 } },
+        });
+      }
+      return new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), { status: 200 });
+    }));
+
+    // Bundled manifest with explicit assetApplicationId.
+    const bundled = await resolvePanelAssets(
+      { html: `<img src="app-asset:assets/4a/1-1-1.png" />` },
+      {
+        kind: "registered",
+        applicationId: "home",
+        useId: "home",
+        assetApplicationId: "app-owner",
+        manifest: { "assets/4a/1-1-1.png": { digest: DIGEST_A, mime: "image/png", size: 4 } },
+      },
+    );
+    expect(bundled.html).not.toContain("app-asset:");
+    bundled.dispose();
+
+    // On-demand manifest lookup resolves the owning applicationId from the manifest response.
+    const onDemand = await resolvePanelAssets(
+      { html: `<img src="app-asset:assets/4a/1-1-1.png" />` },
+      {
+        kind: "registered",
+        applicationId: "home",
+        useId: "home",
+      },
+    );
+    expect(onDemand.html).not.toContain("app-asset:");
+    onDemand.dispose();
+
+    expect(seenUrls).toEqual([
+      `/api/application-assets/app-owner/${DIGEST_A}/assets/4a/1-1-1.png?use=home&entryApp=home`,
+      "/api/application-assets/home?use=home",
+      `/api/application-assets/app-owner/${DIGEST_A}/assets/4a/1-1-1.png?use=home&entryApp=home`,
+    ]);
+  });
 });

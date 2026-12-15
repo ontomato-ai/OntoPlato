@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, markRaw, onBeforeUnmount, provide, reactive, ref, shallowRef, toRaw, watch, type Ref } from "vue";
+import { computed, inject, markRaw, onBeforeUnmount, provide, reactive, ref, shallowRef, toRaw, unref, watch, type Ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { ElButton } from "element-plus";
@@ -96,7 +96,7 @@ const pageCounter = usePageCounter();
 const language = computed(() => ({ locale: locale.value, fallback: String(fallbackLocale.value) }));
 /** The shown page's instance, which the conversation's object signal reaches; kept pages are reconciled when shown again. */
 /** What the conversation's and an operation's changes reach: the shown page's instance. */
-type ShownInstance = Pick<PanelInstanceView, "refresh" | "validateState" | "applyState" | "blockedForms" | "blocksNavigation" | "guardNavigation" | "guardAgentPresentation" | "presentationAddress" | "fillForm" | "executeAction" | "snapshotMeta" | "isLoading">;
+type ShownInstance = Pick<PanelInstanceView, "refresh" | "validateState" | "applyState" | "blockedForms" | "blocksNavigation" | "guardNavigation" | "guardAgentPresentation" | "presentationAddress" | "fillForm" | "executeAction" | "snapshotMeta" | "isLoading" | "personalStateFailure">;
 const host = shallowRef<ShownInstance | null>(null);
 /** Enclosing single outer frame host at full page; null beside a conversation (`props.navigate`). */
 const outerFrame = props.navigate ? null : inject(applicationFrameHostKey, null);
@@ -329,7 +329,7 @@ function revokeEntry(path: string) {
 async function requestEntryResolution(
   applicationId: string,
   path: string,
-  options: { blocking: boolean; epoch?: number; useInitial?: boolean },
+  options: { blocking: boolean; epoch?: number; useInitial?: boolean; preserveOnTransientError?: boolean },
 ) {
   const epoch = options.epoch ?? ++resolveEpoch;
   if (options.blocking) {
@@ -376,6 +376,7 @@ async function requestEntryResolution(
   } catch (error) {
     if (unmounted || epoch !== resolveEpoch || props.applicationId !== applicationId || entryPath.value !== path) return;
     const alreadyAdmitted = !options.blocking
+      && options.preserveOnTransientError !== false
       && currentResolution.value !== null
       && panelUsePath(currentResolution.value.use.path) === path
       && deniedPath.value !== path;
@@ -473,6 +474,7 @@ const baseUse = computed<EntryUse | null>(() => {
   return resolvedUse.value;
 });
 
+const isHomeRoute = computed(() => props.applicationId === "home" && entryPath.value === "/home");
 const isHomeMainEntry = computed(() => props.applicationId === "home" && baseUse.value?.id === "home");
 const homePanelStatus = ref<"idle" | "loading" | "ready" | "unavailable">("idle");
 const customHomePanel = shallowRef<ProductPanel | null>(null);
@@ -506,9 +508,24 @@ async function loadCustomHomePanel(options: { blocking: boolean }) {
 async function restoreDefaultHomeWorkspace() {
   if (restoringDefaultHome.value) return;
   restoringDefaultHome.value = true;
+  homePanelError.value = "";
   try {
     await saveHomePanel(null);
-    await loadCustomHomePanel({ blocking: true });
+    const wasHomeEntry = isHomeMainEntry.value;
+    homePanelStatus.value = "loading";
+    kept.value = kept.value.filter((page) => page.use.id !== "home");
+    refreshInFlight = null;
+    const path = entryPath.value;
+    if (path) {
+      await requestEntryResolution(props.applicationId, path, {
+        blocking: false,
+        preserveOnTransientError: false,
+      });
+    }
+    if (!currentResolution.value) return;
+    if (wasHomeEntry) {
+      await loadCustomHomePanel({ blocking: true });
+    }
   } catch (reason) {
     const detail = reason instanceof Error && reason.message ? reason.message : String(reason);
     homePanelError.value = t("home.restoreDefaultWorkspaceFailed", { reason: detail });
@@ -530,6 +547,12 @@ watch(isHomeMainEntry, (active) => {
 }, { immediate: true });
 
 function onHomePreferencesChanged() {
+  if (restoringDefaultHome.value || !isHomeRoute.value) return;
+  refreshInFlight = null;
+  const path = entryPath.value;
+  if (path) {
+    void requestEntryResolution(props.applicationId, path, { blocking: false });
+  }
   if (isHomeMainEntry.value) {
     void loadCustomHomePanel({ blocking: false });
   }
@@ -573,6 +596,14 @@ watch(frameConversation, (active) => {
   }
 });
 const homeUnavailableBanner = computed(() => isHomeMainEntry.value && homePanelStatus.value === "unavailable");
+const homeEntryFailed = computed(() => isHomeRoute.value && (Boolean(failure.value) || Boolean(missing.value)));
+const homeMountFailed = computed(() => {
+  if (!isHomeRoute.value) return false;
+  const page = shownPage.value;
+  if (page?.load.status !== "error") return false;
+  return !unref(page.controller?.personalStateFailure);
+});
+const homeRecoveryBanner = computed(() => homeUnavailableBanner.value || homeMountFailed.value || homeEntryFailed.value);
 /**
  * The application's theme from Java's answer (a `panels` application's only). At full page the platform's layout assigns
  * it on the application's area, its menu and its page; beside a conversation it is assigned on this content alone.
@@ -1028,8 +1059,15 @@ function reportDirty(page: KeptPage, dirty: boolean) {
       <span class="panel-application-recheck-notice-text">{{ recheckFailure }}</span>
       <ElButton text size="small" @click="refreshEntryTable">{{ t("common.retry") }}</ElButton>
     </div>
-    <div v-if="!failure && homeUnavailableBanner" class="panel-application-home-recovery platform-page-gutter" role="alert" data-testid="custom-home-unavailable">
-      <p class="panel-application-home-recovery-text">{{ homePanelError || t("home.customHomeUnavailable") }}</p>
+    <div
+      v-if="homeRecoveryBanner"
+      class="panel-application-home-recovery platform-page-gutter"
+      role="alert"
+      :data-testid="homeUnavailableBanner ? 'custom-home-unavailable' : 'custom-home-mount-failed'"
+    >
+      <p class="panel-application-home-recovery-text">
+        {{ homePanelError || (homeUnavailableBanner ? t("home.customHomeUnavailable") : t("home.customHomeMountFailed")) }}
+      </p>
       <ElButton
         type="primary"
         size="small"

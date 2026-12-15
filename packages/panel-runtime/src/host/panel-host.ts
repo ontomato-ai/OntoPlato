@@ -1,5 +1,5 @@
 import { loadDomainComponent } from "./domain-component";
-import { fetchRegisteredAssetManifest, resolvePanelAssets, type PanelAssetLocator } from "./application-assets";
+import { fetchRegisteredAssetManifest, resolvePanelAssets, type NestedPanelAssetMount, type PanelAssetLocator } from "./application-assets";
 import { scanPanelContentAssetReferences } from "@ontomato/contracts/application-assets";
 import { ApiRequestError, nodeApiRequest } from "@ontomato/platform-core";
 import {
@@ -122,8 +122,11 @@ function hasPanelAssetReferences(panel: Pick<ProductPanel, "content">): boolean 
 }
 
 async function currentApplicationAssets(applicationId: string, useId: string) {
-  const manifest = await fetchRegisteredAssetManifest(applicationId, useId);
-  return Object.keys(manifest).length > 0 ? manifest : undefined;
+  const { applicationId: resolvedAppId, assets } = await fetchRegisteredAssetManifest(applicationId, useId);
+  return {
+    applicationAssets: Object.keys(assets).length > 0 ? assets : undefined,
+    assetApplicationId: resolvedAppId !== applicationId ? resolvedAppId : undefined,
+  };
 }
 
 interface PendingPanelRead {
@@ -345,6 +348,7 @@ export function platformPanelHost(
           use,
           panel: answer.panel,
           ...(answer.applicationAssets && { applicationAssets: answer.applicationAssets }),
+          ...(answer.assetApplicationId && { assetApplicationId: answer.assetApplicationId }),
         };
       }
       {
@@ -369,7 +373,7 @@ export function platformPanelHost(
           }
           const forbidden = reconcileDefinitionCacheWithSnapshot(use.panelId, cached, verified, scope);
           if (verified.panel.revision === cached.revision) {
-            const applicationAssets = hasPanelAssetReferences(cached)
+            const fetchedAssets = hasPanelAssetReferences(cached)
               ? await currentApplicationAssets(applicationId, use.id)
               : undefined;
             lastPanel = cached;
@@ -388,7 +392,8 @@ export function platformPanelHost(
               applicationId,
               use,
               panel: cached,
-              ...(applicationAssets && { applicationAssets }),
+              ...(fetchedAssets?.applicationAssets && { applicationAssets: fetchedAssets.applicationAssets }),
+              ...(fetchedAssets?.assetApplicationId && { assetApplicationId: fetchedAssets.assetApplicationId }),
             };
           }
           invalidateCachedPanel(use.panelId);
@@ -409,6 +414,7 @@ export function platformPanelHost(
           use,
           panel: answer.panel,
           ...(answer.applicationAssets && { applicationAssets: answer.applicationAssets }),
+          ...(answer.assetApplicationId && { assetApplicationId: answer.assetApplicationId }),
         };
       }
     },
@@ -419,6 +425,7 @@ export function platformPanelHost(
       kind: "registered",
       applicationId: source.applicationId,
       useId: source.use.id,
+      ...(source.assetApplicationId && { assetApplicationId: source.assetApplicationId }),
       ...(source.applicationAssets && { manifest: source.applicationAssets }),
     }),
     applicationAssets: () => currentApplicationAssets(applicationId, use.id),
@@ -433,6 +440,7 @@ export function platformPanelHost(
         return {
           panel: answer.panel,
           ...(answer.applicationAssets && { applicationAssets: answer.applicationAssets }),
+          ...(answer.assetApplicationId && { assetApplicationId: answer.assetApplicationId }),
         };
       }
       return panel(panelId);
@@ -553,6 +561,7 @@ export function framePanelHost(
             use,
             panel: answer.panel,
             ...(answer.applicationAssets && { applicationAssets: answer.applicationAssets }),
+            ...(answer.assetApplicationId && { assetApplicationId: answer.assetApplicationId }),
           };
         }
       }
@@ -560,7 +569,7 @@ export function framePanelHost(
       if (reconciled) {
         sourceReconciled = true;
         if (reconciled.panel) {
-          const applicationAssets = hasPanelAssetReferences(reconciled.panel)
+          const fetchedAssets = hasPanelAssetReferences(reconciled.panel)
             ? await currentApplicationAssets(applicationId, use.id)
             : undefined;
           lastPanel = reconciled.panel;
@@ -571,7 +580,8 @@ export function framePanelHost(
             applicationId,
             use,
             panel: reconciled.panel,
-            ...(applicationAssets && { applicationAssets }),
+            ...(fetchedAssets?.applicationAssets && { applicationAssets: fetchedAssets.applicationAssets }),
+            ...(fetchedAssets?.assetApplicationId && { assetApplicationId: fetchedAssets.assetApplicationId }),
           };
         }
       }
@@ -591,6 +601,7 @@ export function framePanelHost(
         use,
         panel: answer.panel,
         ...(answer.applicationAssets && { applicationAssets: answer.applicationAssets }),
+        ...(answer.assetApplicationId && { assetApplicationId: answer.assetApplicationId }),
       };
     },
     sourceReconciled: () => sourceReconciled,
@@ -600,6 +611,7 @@ export function framePanelHost(
       kind: "registered",
       applicationId: source.applicationId,
       useId: source.use.id,
+      ...(source.assetApplicationId && { assetApplicationId: source.assetApplicationId }),
       ...(source.applicationAssets && { manifest: source.applicationAssets }),
     }),
     applicationAssets: () => currentApplicationAssets(applicationId, use.id),
@@ -615,6 +627,7 @@ export function framePanelHost(
         return {
           panel: answer.panel,
           ...(answer.applicationAssets && { applicationAssets: answer.applicationAssets }),
+          ...(answer.assetApplicationId && { assetApplicationId: answer.assetApplicationId }),
         };
       }
       return panel(panelId);
@@ -1041,14 +1054,33 @@ function readPlatformCurrentUser(): PanelCurrentUser | null {
 /** Where a panel's reads come from: its application use, or an author's candidate. */
 type PanelReadSource = ProductPanelReadRequest["source"];
 
-function assetLocatorForReadSource(source: PanelReadSource): PanelAssetLocator {
+function assetLocatorForReadSource(
+  source: PanelReadSource,
+  nested?: {
+    memberPath: PanelMemberPath;
+    assetApplicationId?: string;
+    manifest?: import("@ontomato/contracts/application-assets").ApplicationAssetManifest;
+  },
+): PanelAssetLocator {
   if (source.kind === "candidate") {
     return { kind: "candidate", workspaceId: source.workspace.id, ref: source.workspace.ref };
   }
   if (source.kind === "app-candidate") {
     return { kind: "app-candidate", appId: source.app.id, ref: source.app.ref };
   }
-  return { kind: "registered", applicationId: source.applicationId, useId: source.useId };
+  const nestedMount: NestedPanelAssetMount | undefined = nested
+    ? { sourceKind: source.kind, memberPath: nested.memberPath }
+    : undefined;
+  return {
+    kind: "registered",
+    applicationId: source.applicationId,
+    useId: source.useId,
+    ...(nested && {
+      ...(nested.assetApplicationId && { assetApplicationId: nested.assetApplicationId }),
+      ...(nested.manifest && { manifest: nested.manifest }),
+      ...(nestedMount && { nested: nestedMount }),
+    }),
+  };
 }
 
 /** A panel's options in this document before the panels its state places inside it can be mounted. */
@@ -1090,13 +1122,17 @@ async function mountNested(
         throw new PanelMemberUnavailable(failure.status, failure.message);
       throw failure;
     });
-  const { panel, domainComponents, projections } = productPanelNestedReadResponseSchema.parse(answer);
+  const { panel, domainComponents, projections, applicationAssets, assetApplicationId } = productPanelNestedReadResponseSchema.parse(answer);
   const mountBundle = ingestBundledPanelProjections(projections, scope);
   // An object's detail panel is Node's to name: the placement asked by the object alone, and the panel Node answered
   // with completes it, so the placed panel's own reads and operations name the panel they were admitted for.
   const placedAt: PanelMemberPath = [...path.slice(0, -1) as PanelMemberPath, resolvedSegment(path.at(-1)!, panel.id)];
   const instance = newPanelInstanceName();
-  const preparedAssets = await resolvePanelAssets(panel.content, assetLocatorForReadSource(source));
+  const preparedAssets = await resolvePanelAssets(panel.content, assetLocatorForReadSource(source, {
+    memberPath: placedAt,
+    ...(assetApplicationId && { assetApplicationId }),
+    ...(applicationAssets && { manifest: applicationAssets }),
+  }));
   let dropStyle: (() => void) | undefined;
   let dropTheme: (() => void) | undefined;
   let overlay: ReturnType<typeof createPanelOverlayRoot> | undefined;

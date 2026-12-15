@@ -1,7 +1,8 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
+import { PANEL_LOAD_ERROR_CODES, type DisplayLoad } from "@ontomato/contracts/agent-presentation";
 import type { ApplicationPanelUse, ProductPanel } from "@ontomato/contracts/product-panels";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import { installWorkbenchI18n, workbenchI18n } from "@ontomato/platform-core/i18n";
@@ -22,6 +23,11 @@ const homeUse: ApplicationPanelUse = {
 const mountedPanels: { useId: string; panelId: string; pageComposer?: string }[] = [];
 const readHomePanelMock = vi.fn<[], Promise<{ panel: ProductPanel | null }>>();
 const saveHomePanelMock = vi.fn<[string | null], Promise<{ homePanelId: string | null }>>();
+let resolvedEntryUse: ApplicationPanelUse = homeUse;
+let failingPanelId: string | null = null;
+let failingLoad: DisplayLoad | null = null;
+let resolveEntryError: Error | null = null;
+let resolveEntryCount = 0;
 
 vi.mock("../features/home/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../features/home/api")>()),
@@ -33,21 +39,32 @@ vi.mock("@ontomato/panel-runtime", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@ontomato/panel-runtime")>();
   return {
     ...actual,
-    resolveApplicationEntry: async () => ({
-      applicationId: "home",
-      use: homeUse,
-      allowStandalone: true,
-      frame: null,
-      content: null,
-      menu: { singleEntry: true, groups: [], panelUses: [homeUse] },
-    }),
+    resolveApplicationEntry: async () => {
+      resolveEntryCount += 1;
+      if (resolveEntryError) throw resolveEntryError;
+      return {
+        applicationId: "home",
+        use: resolvedEntryUse,
+        allowStandalone: true,
+        frame: null,
+        content: null,
+        menu: { singleEntry: true, groups: [], panelUses: [resolvedEntryUse] },
+      };
+    },
     platformPanelHost: (_applicationId: string, use: ApplicationPanelUse) => ({ use }),
     onPanelReadDenied: () => () => {},
     PanelHost: defineComponent({
       props: { port: { type: Object, required: true }, address: { type: String, required: true } },
-      setup(props) {
+      emits: ["display-loaded", "surface-ready"],
+      setup(props, { emit }) {
         const use = (props.port as { use: ApplicationPanelUse }).use;
         mountedPanels.push({ useId: use.id, panelId: use.panelId, pageComposer: use.pageComposer });
+        emit("surface-ready", true);
+        if (failingPanelId === use.panelId && failingLoad) {
+          emit("display-loaded", failingLoad);
+        } else {
+          emit("display-loaded", { status: "ready" });
+        }
         return () => h("div", { "data-testid": "mock-panel-host", "data-panel-id": use.panelId, "data-page-composer": use.pageComposer ?? "bottom" });
       },
     }),
@@ -87,6 +104,17 @@ beforeEach(() => {
   mountedPanels.length = 0;
   readHomePanelMock.mockReset();
   saveHomePanelMock.mockReset();
+  resolvedEntryUse = homeUse;
+  failingPanelId = null;
+  failingLoad = null;
+  resolveEntryError = null;
+  resolveEntryCount = 0;
+});
+
+const mountedWrappers: Array<ReturnType<typeof mount>> = [];
+
+afterEach(() => {
+  while (mountedWrappers.length) mountedWrappers.pop()!.unmount();
 });
 
 async function mountHomeRoute() {
@@ -107,6 +135,7 @@ async function mountHomeRoute() {
   const wrapper = mount(defineComponent({ render: () => h(RouterView) }), {
     global: { plugins: [router, workbenchI18n()] },
   });
+  mountedWrappers.push(wrapper);
   await flushPromises();
   return { router, wrapper };
 }
@@ -196,6 +225,78 @@ describe("personal workspace /home cutover and custom home panel lifecycle", () 
 
     expect(saveHomePanelMock).toHaveBeenCalledWith(null);
     expect(wrapper.find("[data-testid='custom-home-unavailable']").exists()).toBe(false);
+    expect(mountedPanels).toEqual([
+      { useId: "home", panelId: "builtin-product-personal-workspace", pageComposer: "none" },
+    ]);
+  });
+
+  it("shows localized recovery banner on custom home mount failure and restores default workspace even when resolve-entry initially returned the broken custom panel", async () => {
+    const brokenPanelId = "broken-custom-home";
+    resolvedEntryUse = { ...homeUse, panelId: brokenPanelId };
+    failingPanelId = brokenPanelId;
+    failingLoad = {
+      status: "error",
+      error: {
+        code: PANEL_LOAD_ERROR_CODES.scriptRejected,
+        message: "Application 'home' does not provide asset 'assets/4a/1-1-1.png'",
+      },
+    };
+    readHomePanelMock.mockResolvedValueOnce({ panel: fakePanel(brokenPanelId, false) });
+    saveHomePanelMock.mockImplementationOnce(async (homePanelId) => {
+      expect(homePanelId).toBeNull();
+      resolvedEntryUse = homeUse;
+      failingPanelId = null;
+      failingLoad = null;
+      // Match real saveHomePanel(), which synchronously dispatches HOME_PREFERENCES_CHANGED.
+      window.dispatchEvent(new Event(HOME_PREFERENCES_CHANGED));
+      return { homePanelId: null };
+    });
+    readHomePanelMock.mockResolvedValueOnce({ panel: null });
+
+    const { wrapper } = await mountHomeRoute();
+    expect(wrapper.find("[data-testid='custom-home-mount-failed']").exists()).toBe(true);
+    expect(wrapper.get("[data-testid='custom-home-mount-failed']").text())
+      .toContain(workbenchI18n().global.t("home.customHomeMountFailed"));
+    expect(wrapper.find("[data-testid='restore-default-home-btn']").exists()).toBe(true);
+    // Keeps PanelHost mounted beneath the recovery banner so its shared 1202 ErrorDisplay remains visible.
+    expect(wrapper.find("[data-testid='mock-panel-host']").exists()).toBe(true);
+
+    const resolveBeforeRestore = resolveEntryCount;
+    await wrapper.get("[data-testid='restore-default-home-btn']").trigger("click");
+    await flushPromises();
+
+    expect(saveHomePanelMock).toHaveBeenCalledWith(null);
+    expect(resolveEntryCount).toBe(resolveBeforeRestore + 1);
+    expect(readHomePanelMock).toHaveBeenCalledTimes(2);
+    expect(wrapper.find("[data-testid='custom-home-mount-failed']").exists()).toBe(false);
+    expect(mountedPanels.at(-1)).toEqual({
+      useId: "home",
+      panelId: "builtin-product-personal-workspace",
+      pageComposer: "none",
+    });
+  });
+
+  it("shows restore-default button when /home entry opening fails before PanelHost mounts and recovers on click", async () => {
+    resolveEntryError = new Error("500 Internal Server Error");
+    saveHomePanelMock.mockImplementationOnce(async (homePanelId) => {
+      expect(homePanelId).toBeNull();
+      resolveEntryError = null;
+      resolvedEntryUse = homeUse;
+      window.dispatchEvent(new Event(HOME_PREFERENCES_CHANGED));
+      return { homePanelId: null };
+    });
+    readHomePanelMock.mockResolvedValueOnce({ panel: null });
+
+    const { wrapper } = await mountHomeRoute();
+    expect(wrapper.find("[data-testid='custom-home-mount-failed']").exists()).toBe(true);
+    expect(wrapper.find("[data-testid='restore-default-home-btn']").exists()).toBe(true);
+    expect(mountedPanels).toHaveLength(0);
+
+    await wrapper.get("[data-testid='restore-default-home-btn']").trigger("click");
+    await flushPromises();
+
+    expect(saveHomePanelMock).toHaveBeenCalledWith(null);
+    expect(wrapper.find("[data-testid='custom-home-mount-failed']").exists()).toBe(false);
     expect(mountedPanels).toEqual([
       { useId: "home", panelId: "builtin-product-personal-workspace", pageComposer: "none" },
     ]);

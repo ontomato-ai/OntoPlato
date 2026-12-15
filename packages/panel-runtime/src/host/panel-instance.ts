@@ -81,10 +81,15 @@ import { randomId } from "@ontomato/contracts/random-id";
  * reader's use themselves — or an author's workspace candidate, which Node reads under the author's workspace access and
  * which has no panel ID, revision or use of its own.
  */
-/** A registered panel record paired with its owning application's current static asset manifest (if any). */
-export interface PanelHostPanelRead {
-  panel: ProductPanel;
+/** Current static asset manifest paired with its owning application ID when different from the hosting entry. */
+export interface PanelHostApplicationAssets {
   applicationAssets?: ApplicationAssetManifest;
+  assetApplicationId?: string;
+}
+
+/** A registered panel record paired with its owning application's current static asset manifest (if any). */
+export interface PanelHostPanelRead extends PanelHostApplicationAssets {
+  panel: ProductPanel;
 }
 
 export interface PanelHostPort<Source extends HostedPanelSource = HostedPanelSource> {
@@ -96,8 +101,8 @@ export interface PanelHostPort<Source extends HostedPanelSource = HostedPanelSou
   readonly use: PanelUseRef | null;
   /** A registered panel's current record and application asset manifest, read again when its revision moves. */
   panel(panelId: string): Promise<PanelHostPanelRead>;
-  /** Current static asset manifest for the active registered application entry, checked on reopen/resume. */
-  applicationAssets?(): Promise<ApplicationAssetManifest | undefined>;
+  /** Current static asset manifest and owning application for the active registered entry, checked on reopen/resume. */
+  applicationAssets?(): Promise<PanelHostApplicationAssets | undefined>;
   /**
    * Resolves static `app-asset:assets/<path>` literals in the panel's HTML/CSS into in-memory `blob:` URLs
    * before template compilation and stylesheet adoption, returning a `dispose()` callback called on unmount.
@@ -466,8 +471,8 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
   const pendingForbiddenProjections = new Set<string>();
   /** A candidate read again whose definition differs from the one shown; it waits like a changed record does. */
   let pendingCandidate: HostedPanelSource | null = null;
-  /** Latest application asset manifest observed while panel revision stayed unchanged; waits for unsaved forms. */
-  let pendingAssets: { manifest: ApplicationAssetManifest | undefined } | null = null;
+  /** Latest application asset manifest + owner observed while panel revision stayed unchanged; waits for unsaved forms. */
+  let pendingAssets: { manifest: ApplicationAssetManifest | undefined; assetApplicationId: string | undefined } | null = null;
   let pendingObjectRefresh = false;
   const shownToReader = options.shown ?? (() => true);
   let applying = Promise.resolve();
@@ -794,6 +799,7 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
       manifest: shown.panel.manifest,
       ...(shown.kind === "app-candidate" && shown.projections && { projections: shown.projections }),
       ...(shown.applicationAssets && { applicationAssets: shown.applicationAssets }),
+      ...(shown.kind === "registered" && shown.assetApplicationId && { assetApplicationId: shown.assetApplicationId }),
     };
   }
 
@@ -854,24 +860,31 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
     shown: Extract<HostedPanelSource, { kind: "registered" }>,
     panel: ProductPanel,
     assets: ApplicationAssetManifest | undefined,
+    assetApplicationId: string | undefined,
   ): HostedPanelSource {
-    const { applicationAssets: _previousAssets, ...base } = shown;
+    const { applicationAssets: _previousAssets, assetApplicationId: _previousOwner, ...base } = shown;
     const nextAssets = normalizedAssets(assets);
     return {
       ...base,
       panel,
       ...(nextAssets ? { applicationAssets: nextAssets } : {}),
+      ...(assetApplicationId ? { assetApplicationId } : {}),
     } as HostedPanelSource;
   }
 
   function queueChangedAssets(
     shown: Extract<HostedPanelSource, { kind: "registered" }>,
-    manifest: ApplicationAssetManifest | undefined,
+    next: PanelHostApplicationAssets | undefined,
   ): boolean {
-    const nextAssets = normalizedAssets(manifest);
+    const nextAssets = normalizedAssets(next?.applicationAssets);
     const currentAssets = normalizedAssets(shown.applicationAssets);
-    if (JSON.stringify(nextAssets ?? null) === JSON.stringify(currentAssets ?? null)) return false;
-    pendingAssets = { manifest: nextAssets };
+    const nextOwner = next?.assetApplicationId;
+    const currentOwner = shown.assetApplicationId;
+    if (
+      JSON.stringify(nextAssets ?? null) === JSON.stringify(currentAssets ?? null)
+      && (nextOwner ?? null) === (currentOwner ?? null)
+    ) return false;
+    pendingAssets = { manifest: nextAssets, assetApplicationId: nextOwner };
     return true;
   }
 
@@ -946,14 +959,14 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
           if (loaded.panel.revision < pending.get(key)!.revision) return;
           pending.delete(key);
           pendingAssets = null;
-          const next = withReplacedAssets(shown, loaded.panel, loaded.applicationAssets);
+          const next = withReplacedAssets(shown, loaded.panel, loaded.applicationAssets, loaded.assetApplicationId);
           await adopt(next);
           syncAuthorTargets(next);
           if (!active || !instanceReady || dirty.value || source.value !== next) return;
         } else if (pendingAssets !== null) {
-          const nextAssets = pendingAssets.manifest;
+          const nextAssets = pendingAssets;
           pendingAssets = null;
-          const next = withReplacedAssets(shown, shown.panel, nextAssets);
+          const next = withReplacedAssets(shown, shown.panel, nextAssets.manifest, nextAssets.assetApplicationId);
           await adopt(next);
           if (!active || !instanceReady || dirty.value || source.value !== next) return;
         }
@@ -1112,7 +1125,9 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
       const assetsChanged = checkAssets && queueChangedAssets(shown, nextAssets);
       // Recover a kept instance whose previous mount failed instead of leaving it permanently poisoned.
       if ((error.value !== "" || displayLoad.value.status === "error") && !direct.value) {
-        const recovered = checkAssets ? withReplacedAssets(shown, shown.panel, nextAssets) : shown;
+        const recovered = checkAssets
+          ? withReplacedAssets(shown, shown.panel, nextAssets?.applicationAssets, nextAssets?.assetApplicationId)
+          : shown;
         pendingAssets = null;
         await adopt(recovered);
         if (!active || !shownToReader()) return;
