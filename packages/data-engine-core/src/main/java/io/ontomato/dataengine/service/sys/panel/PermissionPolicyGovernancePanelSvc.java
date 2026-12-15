@@ -264,15 +264,20 @@ public class PermissionPolicyGovernancePanelSvc {
     }
 
     public JSONObject form(User actor, String policyId, JSONObject draft, JSONObject workbenchCatalog, GovernancePanelCopy copy) {
-        return form(actor.getDomainId(), () -> subjectContext(actor), policyId, draft, workbenchCatalog, copy);
+        return form(actor.getDomainId(), () -> subjectContext(actor), policyId, draft, () -> workbenchCatalog, copy);
     }
 
     public JSONObject form(SubjectContext subject, String policyId, JSONObject draft, JSONObject workbenchCatalog, GovernancePanelCopy copy) {
+        return form(subject.identity().domainId(), () -> subject, policyId, draft, () -> workbenchCatalog, copy);
+    }
+
+    JSONObject formWithCatalog(SubjectContext subject, String policyId, JSONObject draft,
+            Supplier<JSONObject> workbenchCatalog, GovernancePanelCopy copy) {
         return form(subject.identity().domainId(), () -> subject, policyId, draft, workbenchCatalog, copy);
     }
 
     private JSONObject form(String domainId, Supplier<SubjectContext> subject, String policyId, JSONObject draft,
-            JSONObject workbenchCatalog, GovernancePanelCopy copy) {
+            Supplier<JSONObject> workbenchCatalog, GovernancePanelCopy copy) {
         SysPost existing = nonBlank(policyId) == null ? null : requirePolicy(domainId, policyId, copy);
         boolean isDefault = existing != null && isReservedPolicy(domainId, existing.getId());
         JSONObject values = basicValues(existing, isDefault, copy);
@@ -304,7 +309,7 @@ public class PermissionPolicyGovernancePanelSvc {
             SubjectContext ctx = subject.get();
             List<ObjectGrant> savedGrants = authorizationPolicies.listObjectGrants(ctx, policyId);
             Map<Verb, String> restrictions = authorizationPolicies.objectGrantRestrictions(ctx, policyId);
-            objectForm.describeObjectGrants(ctx, savedGrants, restrictions, draft, workbenchCatalog, copy, fields, values);
+            objectForm.describeObjectGrants(ctx, savedGrants, restrictions, draft, workbenchCatalog.get(), copy, fields, values);
         } else if (existing != null && policyType(existing) == PolicyTypes.BUSINESS_DATA) {
             dataForm.describe(domainId, policyId, draft == null ? null : draft.getJSONObject("dataPermissions"),
                     copy, fields, values);

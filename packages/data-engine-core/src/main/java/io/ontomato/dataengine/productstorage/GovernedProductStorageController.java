@@ -129,6 +129,13 @@ public class GovernedProductStorageController {
         return storage.usedBy(input, input.filterByViewer() ? actor(request, input.domainId()) : null);
     }
 
+    @PostMapping("/policy-catalog")
+    public PolicyCatalogResult policyCatalog(HttpServletRequest request, @RequestBody PolicyCatalogInput input) {
+        workbench.authenticate(request);
+        requireDomain(input.domainId());
+        return storage.policyCatalog(input);
+    }
+
     @PostMapping("/product-graph")
     public GovernedProductGraph.Facts productGraph(HttpServletRequest request, @RequestBody GraphInput input) {
         workbench.authenticate(request);

@@ -101,7 +101,7 @@ await mountPanel({
     }
 
     function canEditField(path) {
-      return !savePolicyUnavailableReason.value && !isFieldReadOnly(path);
+      return Boolean(path) && !savePolicyUnavailableReason.value && !isFieldReadOnly(path);
     }
 
     function fieldHasError(path) {
@@ -228,11 +228,13 @@ await mountPanel({
     }
 
     function draftObjectTier(obj) {
+      if (!obj.field) return "none";
       const fieldMap = formValues.value[fieldNameOf(obj.field)];
       return fieldMap?.[obj.id] ?? "none";
     }
 
     function draftActionExecRow(obj) {
+      if (!obj.field) return null;
       const rows = formValues.value[fieldNameOf(obj.field)] ?? [];
       return rows.find((item) => item.actionId === obj.id) ?? null;
     }
@@ -262,7 +264,7 @@ await mountPanel({
     }
 
     function canActionExecute(obj) {
-      return !isFieldReadOnly(obj.field);
+      return Boolean(obj.field) && !isFieldReadOnly(obj.field);
     }
 
     function canActionEdit(obj) {
