@@ -312,7 +312,7 @@ function mountDetailRoute(options: HarnessOptions = {}) {
                 batch: false,
                 target: { source: "input", input: "target" },
                 targetTypes: favoriteTargetTypes,
-                inputSchema: { type: "object", properties: { title: { type: "string" } } },
+                inputSchema: { type: "object", properties: {}, additionalProperties: false },
                 resultSchema: {},
               },
             },
@@ -579,7 +579,7 @@ describe("builtin object-detail and object-detail-body panels", () => {
       expect(route.intentCalls.at(-1)).toMatchObject({
         operationId: "addFavorite.add",
         target: { kind: "object", objectType: "Order", primaryKey: "ord-1" },
-        input: { title: "Order #1" },
+        input: {},
       });
 
       element.querySelector<HTMLButtonElement>('button[aria-label="Remove from favorites"]')!.click();

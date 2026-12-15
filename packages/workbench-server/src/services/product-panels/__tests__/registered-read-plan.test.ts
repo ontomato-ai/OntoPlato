@@ -1248,7 +1248,7 @@ it("uses only the admitted personal owner and directory facts for the workspace 
     favorites: [{ kind: "application", id: "app-visible" }, { kind: "agent", id }, { kind: "agent", id: hiddenId }],
     dashboardIds: ["stale-board"], dashboardCards: {}, pinnedSessions: ["stale-session"], pinnedObjects: [],
   };
-  mocks.favoriteState.mockResolvedValueOnce(favorites).mockResolvedValueOnce(favorites).mockResolvedValueOnce(favorites);
+  mocks.favoriteState.mockResolvedValueOnce(favorites);
   mocks.dashboards.mockResolvedValueOnce([]);
   const emptyRange = { all: false, objectIds: [], authorId: null };
   const catalog = [{ id: "app-visible", kind: "native", names: { en: "Visible app" }, descriptions: {},
@@ -5928,11 +5928,11 @@ it("presents the five registered business graph reads with the owner's sample, v
 
 it("reads only the verified viewer's pinned objects in one batch and keeps unavailable rows in order", async () => {
   const pinned = [
-    { className: "Customer", primaryKey: "c/1", title: "Saved name" },
-    { className: "Order", primaryKey: "missing", title: "Deleted order" },
-    { className: "Customer", primaryKey: "revoked", title: "Old private name" },
-    { className: "Removed", primaryKey: "removed", title: "Removed class" },
-    { className: "Private", primaryKey: "hidden", title: "Removed model permission" },
+    { className: "Customer", primaryKey: "c/1" },
+    { className: "Order", primaryKey: "missing" },
+    { className: "Customer", primaryKey: "revoked" },
+    { className: "Removed", primaryKey: "removed" },
+    { className: "Private", primaryKey: "hidden" },
   ];
   const unavailable = tForLocale(credentials.locale, "panels.favorite.unavailable");
   const fetch = vi.fn();
@@ -6007,9 +6007,9 @@ it("reads only the verified viewer's pinned objects in one batch and keeps unava
 
 it("isolates per-item favorite object failures as row errors while preserving denied placements and sibling rows", async () => {
   const pinned = [
-    { className: "Customer", primaryKey: "c-ok", title: "Saved ok" },
-    { className: "Order", primaryKey: "o-missing", title: "Deleted order" },
-    { className: "Customer", primaryKey: "c-boom", title: "Saved boom" },
+    { className: "Customer", primaryKey: "c-ok" },
+    { className: "Order", primaryKey: "o-missing" },
+    { className: "Customer", primaryKey: "c-boom" },
   ];
   const unavailable = tForLocale(credentials.locale, "panels.favorite.unavailable");
   const state = { favorites: [], dashboardIds: [], dashboardCards: {}, pinnedSessions: [], pinnedObjects: pinned };

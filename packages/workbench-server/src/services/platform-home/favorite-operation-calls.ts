@@ -17,7 +17,6 @@ async function resolveTargetNameAndVerify(
   host: PanelOperationHost,
   objectType: string,
   primaryKey: string,
-  suppliedTitle?: string,
 ): Promise<string> {
   const { owner, credentials } = host.executor;
   const language = resolveLocale(host.locale ?? credentials.locale);
@@ -62,17 +61,17 @@ async function resolveTargetNameAndVerify(
     throw new HttpError(400, tForLocale(language, "panels.favorite.unsupportedType", { objectType }), "FAVORITE_TYPE_UNSUPPORTED");
   }
   const record = await readCustomerRecord(owner, credentials, objectType, primaryKey);
-  const resolved = resolveFavoriteObjectTitle(primaryKey, suppliedTitle, record);
+  const resolved = resolveFavoriteObjectTitle(primaryKey, record);
   if (resolved.kind === "error") throw resolved.rawError;
   if (resolved.kind === "unavailable") {
     throw new HttpError(404, tForLocale(language, "panels.favorite.objectUnavailable"), "NOT_FOUND");
   }
-  return suppliedTitle?.trim() || resolved.title;
+  return resolved.title;
 }
 
-export async function addFavorite(host: PanelOperationHost, target: PanelRecordTarget, title?: string) {
-  const resolvedTitle = await resolveTargetNameAndVerify(host, target.objectType, target.primaryKey, title);
-  await addFavoriteTarget(host.executor.owner, { ...target, title: resolvedTitle }, host.locale);
+export async function addFavorite(host: PanelOperationHost, target: PanelRecordTarget) {
+  await resolveTargetNameAndVerify(host, target.objectType, target.primaryKey);
+  await addFavoriteTarget(host.executor.owner, target, host.locale);
 }
 
 export function removeFavorite(host: PanelOperationHost, target: PanelRecordTarget) {

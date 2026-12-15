@@ -114,6 +114,11 @@
         "component": "OperationButton",
         "operation": "functions.reExplain",
         "target": "selected",
+        "operationParams": {
+          "missingOnly": {
+            "literal": false
+          }
+        },
         "config": {
           "type": "default",
           "plain": true,

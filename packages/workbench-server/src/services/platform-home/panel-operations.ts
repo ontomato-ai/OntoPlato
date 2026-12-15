@@ -32,7 +32,6 @@ const favoriteTargetSchema = panelFormTargetSchema.options[0].extend({ primaryKe
   () => ({ message: tForLocale(undefined, "panels.favorite.invalidTarget") }),
 );
 
-const addFavoriteInput = z.object({ title: z.string().trim().min(1).max(200).optional() }).strict();
 const moveFavoriteInput = z.object({ direction: favoriteMoveDirectionSchema }).strict();
 
 function favoriteAffected(target: PanelRecordTarget) {
@@ -147,11 +146,11 @@ export const platformHomeOperations: readonly PanelWriteServerOperation[] = [
     id: ADD_FAVORITE,
     labelKey: "panels.favorite.add",
     doneKey: "panels.favorite.added",
-    inputSchema: addFavoriteInput,
+    inputSchema: emptyInput,
     field: "favorited",
     value: true,
     refusalCode: "FAVORITE_REFUSED",
-    run: (host, target, { title }) => addFavorite(host, target, title),
+    run: (host, target) => addFavorite(host, target),
   }),
   favoriteOperation({
     id: REMOVE_FAVORITE,
