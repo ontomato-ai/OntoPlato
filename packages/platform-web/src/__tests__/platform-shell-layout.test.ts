@@ -9,39 +9,24 @@ import { providePlatformHost } from "@ontomato/platform-admin";
 import { installWorkbenchI18n } from "@ontomato/platform-core/i18n";
 import publicEn from "@ontomato/platform-core/locales/en";
 import PlatformShellLayout from "../PlatformShellLayout.vue";
-import { HOME_PREFERENCES_CHANGED } from "../features/home/api";
+import { FAVORITES_CHANGED, HOME_PREFERENCES_CHANGED } from "../features/home/api";
 
 
 installWorkbenchI18n();
 
 const catalogApps = ([
   { id: "application-gallery", kind: "native", path: "/applications", label: "Gallery" },
+  { id: "agents", kind: "native", path: "/agents", label: "Agent platform" },
   { id: "app-a", kind: "connected", path: "/applications/app-a", label: "Sales" },
   { id: "app-b", kind: "connected", path: "/applications/app-b", label: "Inventory" },
 ] as const).map(({ id, kind, path, label }, sort): CatalogApplication => ({
   id, kind, names: { en: label }, descriptions: {},
   ownerService: "workbench", icon: "pages", rail: "top", category: "business", sort,
-  entry: { path, renderer: kind === "native" ? "application-gallery" : undefined },
+  entry: { path, renderer: kind === "native" ? (id === "agents" ? "agents" : "application-gallery") : undefined },
   scheduleAdapter: null, releaseId: null, entryPaths: [], panelUses: [],
 }));
 
 const builtCatalogApps: CatalogApplication[] = [
-  {
-    id: "app-builder",
-    kind: "native",
-    names: { en: "App Builder" },
-    descriptions: {},
-    ownerService: "workbench",
-    icon: "builder",
-    rail: "apps",
-    category: "build",
-    sort: 0,
-    entry: { path: "/app-builder", renderer: "app-builder" },
-    scheduleAdapter: null,
-    releaseId: null,
-    entryPaths: [],
-    panelUses: [],
-  },
   ...Array.from({ length: 6 }, (_, index): CatalogApplication => ({
     id: `built-${index + 1}`,
     kind: "product",
@@ -60,9 +45,16 @@ const builtCatalogApps: CatalogApplication[] = [
   })),
 ];
 
-const shortcutsSection = '.rail-section[data-section="top"]';
-const retry = `${shortcutsSection} button[aria-label*="${publicEn.common.retry}"]`;
-const sales = 'button[title="Sales"]';
+const topSection = '.rail-section[data-section="top"]';
+const applicationsSection = '.rail-section[data-section="applications"]';
+const agentsSection = '.rail-section[data-section="agents"]';
+const retry = `${topSection} button[aria-label*="${publicEn.common.retry}"]`;
+const sales = `${applicationsSection} button[title="Sales"]`;
+const agentId = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+const agent = (n: number, name: string, enabled = true) => ({
+  id: agentId(n), name, description: "", icon: null, enabled, applicationId: "agents",
+  attachments: { files: true, images: false },
+});
 
 async function mountShell() {
   const router = createRouter({
@@ -90,51 +82,44 @@ async function mountShell() {
     },
   });
   await flushPromises();
-  return { wrapper, router, shortcuts: () => wrapper.get(shortcutsSection) };
+  return { wrapper, router };
 }
 
 describe("PlatformShellLayout home shortcuts refresh", () => {
   const failureReason = "Home preferences store is unavailable";
   let homeRequests: string[] = [];
-  let favoriteIds: string[] = [];
-  let savedBuiltAppOrder: string[] = [];
+  let favorites: Array<{ kind: "application" | "agent"; id: string }> = [];
+  let railDefaults: Array<{ kind: "application" | "agent"; id: string }> = [];
   let activeCatalog: CatalogApplication[] = catalogApps;
   let putRequests: Array<{ path: string; body: unknown }> = [];
-  let saveOrderFails = false;
+  let saveFails = false;
   let homeFails = false;
 
   beforeEach(() => {
     localStorage.clear();
     homeRequests = [];
-    favoriteIds = ["app-a"];
-    savedBuiltAppOrder = [];
+    favorites = [{ kind: "application", id: "app-a" }];
+    railDefaults = [];
     activeCatalog = catalogApps;
     putRequests = [];
-    saveOrderFails = false;
+    saveFails = false;
     homeFails = false;
     vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
       const url = new URL(String(input), "http://localhost");
       if (url.pathname === "/api/platform/home") {
         homeRequests.push(url.pathname + url.search);
         if (homeFails) return Response.json({ error: { message: failureReason } }, { status: 500 });
-        return Response.json({
-          favorites: favoriteIds.map((id) => ({ kind: "application", id })),
-          dashboardIds: [],
-          builtAppOrder: savedBuiltAppOrder,
-          recentApplications: [],
-          recentConversations: [],
-        });
-      }
-      if (url.pathname === "/api/platform/home/built-app-order" && init?.method === "PUT") {
-        const body = JSON.parse(String(init.body ?? "{}")) as { ids: string[] };
-        putRequests.push({ path: url.pathname, body });
-        if (saveOrderFails) return Response.json({ error: { message: "Save failed" } }, { status: 500 });
-        savedBuiltAppOrder = [...body.ids];
-        return Response.json({ ids: savedBuiltAppOrder });
+        return Response.json({ favorites, dashboardIds: [], railDefaults, recentApplications: [], recentConversations: [] });
       }
       if (url.pathname === "/api/platform/home/favorites" && init?.method === "PUT") {
-        putRequests.push({ path: url.pathname, body: JSON.parse(String(init.body ?? "{}")) });
-        return Response.json({ items: [] });
+        const body = JSON.parse(String(init.body ?? "{}")) as { items: typeof favorites };
+        putRequests.push({ path: url.pathname, body });
+        if (saveFails) return Response.json({ error: { message: "Save failed" } }, { status: 500 });
+        favorites = body.items;
+        return Response.json({ items: favorites });
+      }
+      if (url.pathname === "/api/assistant/agents" && url.searchParams.get("applicationId") === "agents") {
+        return Response.json({ agents: [agent(1, "Analyst"), agent(2, "Retired", false), agent(3, "Writer")] });
       }
       if (url.pathname === "/api/data-query/platform/applications") {
         return Response.json({ success: true, data: activeCatalog });
@@ -154,7 +139,7 @@ describe("PlatformShellLayout home shortcuts refresh", () => {
   it("shows an initial read failure where shortcuts belong and retries without blocking navigation", async () => {
     homeFails = true;
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const { wrapper, router, shortcuts } = await mountShell();
+    const { wrapper, router } = await mountShell();
     try {
       expect(wrapper.find('[data-page="/home"]').exists()).toBe(true);
       const retryButton = wrapper.get(retry);
@@ -164,7 +149,7 @@ describe("PlatformShellLayout home shortcuts refresh", () => {
         expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(failureReason);
       });
 
-      await shortcuts().get('button[title="Gallery"]').trigger("click");
+      await wrapper.get(`${topSection} button[title="Gallery"]`).trigger("click");
       await flushPromises();
       expect(router.currentRoute.value.path).toBe("/applications");
 
@@ -173,17 +158,17 @@ describe("PlatformShellLayout home shortcuts refresh", () => {
       await flushPromises();
       expect(homeRequests).toHaveLength(2);
       expect(wrapper.find(retry).exists()).toBe(false);
-      expect(shortcuts().find(sales).exists()).toBe(true);
+      expect(wrapper.find(sales).exists()).toBe(true);
     } finally {
       wrapper.unmount();
     }
   });
 
   it("reads /api/platform/home on mount and HOME_PREFERENCES_CHANGED without re-fetching on route changes", async () => {
-    const { wrapper, router, shortcuts } = await mountShell();
+    const { wrapper, router } = await mountShell();
     try {
       expect(homeRequests).toEqual(["/api/platform/home"]);
-      expect(shortcuts().find(sales).exists()).toBe(true);
+      expect(wrapper.find(sales).exists()).toBe(true);
 
       // Routine route changes must not re-fetch /api/platform/home.
       await router.push("/agents/chat");
@@ -197,11 +182,11 @@ describe("PlatformShellLayout home shortcuts refresh", () => {
       expect(homeRequests).toEqual(["/api/platform/home"]);
 
       // Explicit shortcut preference changes still refresh pinned applications.
-      favoriteIds = ["app-a", "app-b"];
+      favorites = [{ kind: "application", id: "app-a" }, { kind: "application", id: "app-b" }];
       window.dispatchEvent(new Event(HOME_PREFERENCES_CHANGED));
       await flushPromises();
       expect(homeRequests).toHaveLength(2);
-      expect(shortcuts().find('button[title="Inventory"]').exists()).toBe(true);
+      expect(wrapper.find(`${applicationsSection} button[title="Inventory"]`).exists()).toBe(true);
     } finally {
       wrapper.unmount();
     }
@@ -215,79 +200,97 @@ describe("PlatformShellLayout home shortcuts refresh", () => {
   it.each([
     { state: "pinned", favorites: ["app-a"] },
     { state: "empty", favorites: [] },
-  ])("keeps the last successful shortcuts when a refresh fails ($state)", async ({ favorites }) => {
-    favoriteIds = favorites;
+  ])("keeps the last successful shortcuts when a refresh fails ($state)", async ({ favorites: ids }) => {
+    favorites = ids.map(id => ({ kind: "application" as const, id }));
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const { wrapper, shortcuts } = await mountShell();
+    const { wrapper } = await mountShell();
     try {
       homeFails = true;
       window.dispatchEvent(new Event(HOME_PREFERENCES_CHANGED));
       await flushPromises();
       expect(homeRequests).toHaveLength(2);
       expect(wrapper.find(retry).exists()).toBe(false);
-      expect(shortcuts().find(sales).exists()).toBe(favorites.length > 0);
+      expect(wrapper.find(sales).exists()).toBe(ids.length > 0);
     } finally {
       wrapper.unmount();
     }
   });
 
-  it("loads builtAppOrder from home state, persists drag-reorder via PUT /built-app-order without touching favorites, and rolls back on failure", async () => {
+  it("shows the domain's defaults ahead of the reader's favorites, without repeating one in both", async () => {
+    railDefaults = [{ kind: "application", id: "app-b" }, { kind: "agent", id: agentId(1) }];
+    favorites = [{ kind: "application", id: "app-a" }, { kind: "application", id: "app-b" }, { kind: "agent", id: agentId(2) }, { kind: "agent", id: agentId(3) }];
+    const { wrapper, router } = await mountShell();
+    try {
+      const titles = (section: string) => wrapper.findAll(`${section} .rail-row`).map(row => row.attributes("title"));
+      expect(titles(applicationsSection)).toEqual(["Inventory", "Sales"]);
+      // A disabled agent is not offered, so a favorite naming it is not shown.
+      expect(titles(agentsSection)).toEqual(["Analyst", "Writer"]);
+      // Only the reader's own rows can be dragged.
+      expect(wrapper.get('li[data-app-id="app-b"]').attributes("draggable")).toBe("false");
+
+      await wrapper.get(`${agentsSection} button[title="Writer"]`).trigger("click");
+      await flushPromises();
+      expect(router.currentRoute.value.fullPath).toBe(`/agents/chat?agentId=${agentId(3)}`);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it("writes a drag back as the whole favorites list, keeping the favorites it did not show, and rolls back on failure", async () => {
     activeCatalog = [...catalogApps, ...builtCatalogApps];
-    savedBuiltAppOrder = ["built-3", "built-1"];
+    railDefaults = [{ kind: "application", id: "built-2" }];
+    favorites = [
+      { kind: "application", id: "built-1" },
+      { kind: "agent", id: agentId(1) },
+      { kind: "application", id: "built-2" },
+      { kind: "application", id: "missing-app" },
+      { kind: "application", id: "built-3" },
+      { kind: "application", id: "built-4" },
+    ];
+    const refreshes = vi.fn();
+    window.addEventListener(FAVORITES_CHANGED, refreshes);
     const { wrapper } = await mountShell();
     try {
-      const builderLabels = () =>
-        wrapper.findAll('.rail-section[data-section="builders"] .rail-label').map((el) => el.text().trim());
-      // Ordered apps come first, then unlisted built apps in catalog order, folded at 5 + More (1).
-      expect(builderLabels()).toEqual(["Built 3", "Built 1", "Built 2", "Built 4", "Built 5", publicEn.common.more]);
-
-      // Expand More to drag Built 6 into the top 5 (before Built 3).
-      await wrapper.get(".rail-more-toggle").trigger("click");
-      expect(builderLabels()).toEqual([
-        "Built 3",
-        "Built 1",
-        "Built 2",
-        "Built 4",
-        "Built 5",
-        "Built 6",
-        publicEn.common.collapse,
-      ]);
-
-      const row6 = wrapper.get('li[data-app-id="built-6"]');
-      const row3 = wrapper.get('li[data-app-id="built-3"]');
-      vi.spyOn(row3.element, "getBoundingClientRect").mockReturnValue({
-        top: 100, bottom: 136, height: 36, left: 0, right: 200, width: 200, x: 0, y: 100, toJSON: () => ({}),
-      });
-      await row6.trigger("dragstart");
-      await row3.trigger("dragover", { clientY: 105 });
-      await row3.trigger("drop", { clientY: 105 });
-      await flushPromises();
-
-      expect(putRequests).toEqual([
-        {
-          path: "/api/platform/home/built-app-order",
-          body: { ids: ["built-6", "built-3", "built-1", "built-2", "built-4", "built-5"] },
-        },
-      ]);
-      // Collapsing More keeps Built 6 visible in the top 5 and folds Built 5.
-      await wrapper.get(".rail-more-toggle").trigger("click");
-      expect(builderLabels()).toEqual(["Built 6", "Built 3", "Built 1", "Built 2", "Built 4", publicEn.common.more]);
-
-      // A failed save reverts back to the last confirmed server order.
-      saveOrderFails = true;
-      vi.spyOn(console, "error").mockImplementation(() => {});
       const row4 = wrapper.get('li[data-app-id="built-4"]');
-      const row6After = wrapper.get('li[data-app-id="built-6"]');
-      vi.spyOn(row6After.element, "getBoundingClientRect").mockReturnValue({
+      const row1 = wrapper.get('li[data-app-id="built-1"]');
+      vi.spyOn(row1.element, "getBoundingClientRect").mockReturnValue({
         top: 100, bottom: 136, height: 36, left: 0, right: 200, width: 200, x: 0, y: 100, toJSON: () => ({}),
       });
       await row4.trigger("dragstart");
-      await row6After.trigger("dragover", { clientY: 105 });
-      await row6After.trigger("drop", { clientY: 105 });
+      await row1.trigger("dragover", { clientY: 105 });
+      await row1.trigger("drop", { clientY: 105 });
       await flushPromises();
 
-      expect(builderLabels()).toEqual(["Built 6", "Built 3", "Built 1", "Built 2", "Built 4", publicEn.common.more]);
+      expect(putRequests).toEqual([{
+        path: "/api/platform/home/favorites",
+        body: { items: [
+          { kind: "application", id: "built-4" },
+          { kind: "agent", id: agentId(1) },
+          { kind: "application", id: "built-2" },
+          { kind: "application", id: "missing-app" },
+          { kind: "application", id: "built-1" },
+          { kind: "application", id: "built-3" },
+        ] },
+      }]);
+      // A page showing the favorites reads them again.
+      expect(refreshes).toHaveBeenCalledTimes(1);
+
+      saveFails = true;
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const personal = () => wrapper.findAll(`${applicationsSection} li[draggable="true"]`).map(row => row.attributes("data-app-id"));
+      expect(personal()).toEqual(["built-4", "built-1", "built-3"]);
+      const row3 = wrapper.get('li[data-app-id="built-3"]');
+      const row4After = wrapper.get('li[data-app-id="built-4"]');
+      vi.spyOn(row4After.element, "getBoundingClientRect").mockReturnValue({
+        top: 100, bottom: 136, height: 36, left: 0, right: 200, width: 200, x: 0, y: 100, toJSON: () => ({}),
+      });
+      await row3.trigger("dragstart");
+      await row4After.trigger("dragover", { clientY: 105 });
+      await row4After.trigger("drop", { clientY: 105 });
+      await flushPromises();
+      expect(personal()).toEqual(["built-4", "built-1", "built-3"]);
     } finally {
+      window.removeEventListener(FAVORITES_CHANGED, refreshes);
       wrapper.unmount();
     }
   });

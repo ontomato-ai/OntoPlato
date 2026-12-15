@@ -1,6 +1,5 @@
 import {
   homeApplicationOpenedSchema,
-  homeBuiltAppOrderSchema,
   homeDashboardsSchema,
   homeFavoritesSchema,
   homePanelPreferenceSchema,
@@ -8,8 +7,11 @@ import {
   homeStateSchema,
   type HomeItemRef,
 } from "@ontomato/contracts/platform-home";
+import { assistantAgentListSchema } from "@ontomato/contracts/assistant-chat";
 import { nodeApiGet, nodeApiPost, nodeApiPut } from "@ontomato/platform-core";
 export const HOME_PREFERENCES_CHANGED='ontomato:home-preferences-changed';
+/** The reader's favourites changed outside the page (reordered in the rail): a shown page reads them again. */
+export const FAVORITES_CHANGED='ontomato:favorites-changed';
 
 /** The reader's own chosen home panel in the current domain, or null when using the built-in default workspace. */
 export async function readHomePanel() {
@@ -31,18 +33,19 @@ export async function readHomeState() {
 /** Replaces the reader's favourites, in their order; the answer is the order the server kept. */
 export async function saveFavorites(items: HomeItemRef[]) {
   const saved=homeFavoritesSchema.parse(await nodeApiPut("/platform/home/favorites", { items })).items;
-  window.dispatchEvent(new Event(HOME_PREFERENCES_CHANGED));
+  window.dispatchEvent(new Event(FAVORITES_CHANGED));
   return saved;
+}
+
+/** The agents a conversation of the application offers the reader, as its own agent list gives them. */
+export async function readConversationAgents(applicationId: string) {
+  const query = new URLSearchParams({ applicationId });
+  return assistantAgentListSchema.parse(await nodeApiGet(`/assistant/agents?${query}`)).agents;
 }
 
 /** Replaces the dashboards the home shows, in tab order. */
 export async function saveDashboards(ids: string[]) {
   return homeDashboardsSchema.parse(await nodeApiPut("/platform/home/dashboards", { ids })).ids;
-}
-
-/** Replaces the reader's built application order in the platform rail. */
-export async function saveBuiltAppOrder(ids: string[]) {
-  return homeBuiltAppOrderSchema.parse(await nodeApiPut("/platform/home/built-app-order", { ids })).ids;
 }
 
 /** Records that the reader opened an application now; the time is the server's. */

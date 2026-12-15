@@ -173,6 +173,7 @@ export default {
     "confirmUploadFile": "File: {name} ({size})",
     "noPages": "No page is available to this account",
     "apps": "Applications",
+    "railAgents": "Agents",
     "expandRail": "Pin sidebar",
     "agentBuilder": "Agent Builder",
     "builtApplication": "App Builder",

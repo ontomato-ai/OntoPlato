@@ -54,6 +54,7 @@ export default {
     "formMatrixChoiceHeader": "級別",
     "formVariablesToggle": "可用參數（{count}）",
     "apps": "應用",
+    "railAgents": "智能體",
     "expandRail": "固定展開",
     "agentBuilder": "智慧體建構",
     "builtApplication": "應用建構",

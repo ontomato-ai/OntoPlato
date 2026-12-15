@@ -7,7 +7,7 @@ import type { AddressInfo } from "node:net";
 import express from "express";
 import pg from "pg";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { homeBuiltAppOrderSchema, homePanelResponseSchema, homeStateSchema } from "@ontomato/contracts/platform-home";
+import { homePanelResponseSchema, homeStateSchema } from "@ontomato/contracts/platform-home";
 import { productPanelInputSchema } from "@ontomato/contracts/product-panels";
 import { vuePanelContent } from "../../__tests__/fixtures/vue-panel";
 import { config } from "../../config/application";
@@ -36,6 +36,8 @@ const fakeStorage = createFakeJavaProductStorage();
 let server: Server | undefined;
 let base: string;
 let canUsePanel = true;
+let railDefaultsFail = false;
+const railDefaults = [{ kind: "application", id: "dashboards" }, { kind: "agent", id: "00000000-0000-4000-8000-000000000001" }];
 
 beforeAll(async () => {
   state.schema = `platform_home_${randomUUID().replaceAll("-", "")}`;
@@ -56,6 +58,10 @@ beforeAll(async () => {
     res.json({ allowed: canUsePanel && req.get("tk") === "home-reader" && req.body.id === "shared-home" && req.body.verb === "use" });
   });
   app.post("/java/product-governance/resources", (_req, res) => res.json({ ids: [] }));
+  app.get("/java/platform/rail-defaults", (_req, res) => {
+    if (railDefaultsFail) res.status(500).json({ success: false, message: "rail defaults unavailable" });
+    else res.json({ success: true, data: { items: railDefaults } });
+  });
   app.use("/api/platform/home", (req, _res, next) => {
     const userId = req.header("test-user") ?? "owner";
     Object.assign(req, { userId, domainId: req.header("test-domain") ?? "domain-a", token: userId });
@@ -134,45 +140,25 @@ it("stores only the caller's home panel choice and checks current use when savin
   expect((await preferences()).rows).toEqual([{ homePanelId: null, favorites, dashboardIds }]);
 });
 
-it("persists built application order per user and domain without touching favorites or dashboards", async () => {
-  const userId = "order-reader";
-  const favorites = [{ kind: "application", id: "dashboards" }];
-  const dashboardIds = ["metrics"];
+it("relays the domain's rail defaults from the ontology service beside the reader's own favorites, and fails when it cannot read them", async () => {
+  const userId = "rail-reader";
+  const favorites = [{ kind: "application", id: "schedules" }];
   await state.pool!.query(
     `INSERT INTO ${table("platform_home_preferences")} (domain_id,user_id,favorites,dashboard_ids)
-     VALUES ('domain-a',$1,$2::jsonb,$3::jsonb)`,
-    [userId, JSON.stringify(favorites), JSON.stringify(dashboardIds)],
+     VALUES ('domain-a',$1,$2::jsonb,'[]'::jsonb)`,
+    [userId, JSON.stringify(favorites)],
   );
+  const readHome = () => fetch(base + "/api/platform/home", { headers: { "test-user": userId, "test-domain": "domain-a" } });
 
-  const readHome = (owner = userId, domain = "domain-a") =>
-    fetch(base + "/api/platform/home", {
-      headers: { "test-user": owner, "test-domain": domain },
-    });
-  const saveOrder = (ids: string[], owner = userId, domain = "domain-a") =>
-    fetch(base + "/api/platform/home/built-app-order", {
-      method: "PUT",
-      headers: { "content-type": "application/json", "test-user": owner, "test-domain": domain },
-      body: JSON.stringify({ ids }),
-    });
+  const home = homeStateSchema.parse(await (await readHome()).json());
+  expect(home.railDefaults).toEqual(railDefaults);
+  expect(home.favorites).toEqual(favorites);
 
-  const initial = homeStateSchema.parse(await (await readHome()).json());
-  expect(initial.builtAppOrder).toEqual([]);
-  expect(initial.favorites).toEqual(favorites);
-
-  const saved = await saveOrder(["app-c", "app-a", "app-b"]);
-  expect(saved.status).toBe(200);
-  expect(homeBuiltAppOrderSchema.parse(await saved.json())).toEqual({ ids: ["app-c", "app-a", "app-b"] });
-
-  const afterSave = homeStateSchema.parse(await (await readHome()).json());
-  expect(afterSave.builtAppOrder).toEqual(["app-c", "app-a", "app-b"]);
-  expect(afterSave.favorites).toEqual(favorites);
-  expect(afterSave.dashboardIds).toEqual(dashboardIds);
-
-  // Isolated by user and by domain.
-  expect(homeStateSchema.parse(await (await readHome("other-user", "domain-a")).json()).builtAppOrder).toEqual([]);
-  expect(homeStateSchema.parse(await (await readHome(userId, "domain-b")).json()).builtAppOrder).toEqual([]);
-
-  // Duplicate IDs are rejected by contract validation.
-  const duplicate = await saveOrder(["app-a", "app-a"]);
-  expect(duplicate.status).toBe(400);
+  // No empty list stands in for defaults it could not read.
+  railDefaultsFail = true;
+  try {
+    expect((await readHome()).status).toBeGreaterThanOrEqual(500);
+  } finally {
+    railDefaultsFail = false;
+  }
 });

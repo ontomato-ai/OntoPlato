@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from "vue";
 import { ElMessage } from "element-plus";
-import { HOME_PREFERENCES_CHANGED, readHomeState, saveBuiltAppOrder } from "./features/home/api";
+import { HOME_PREFERENCES_CHANGED, readConversationAgents, readHomeState, saveFavorites } from "./features/home/api";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import {
@@ -36,7 +36,9 @@ import { createRecentVisitReporter, recentDestination } from "./recent-work";
 import { openApplicationKey, platformApplicationsKey, platformBrandKey, type PlatformAppDeclaration } from "./apps";
 import { useApplicationOpening } from "./application-opening";
 import { installPanelApplicationOpener } from "./panel-navigate";
-import { agentBuilderShortcut } from "./application-shortcuts";
+import { agentBuilderShortcut, reorderFavorites, type RailAgent } from "./application-shortcuts";
+import { conversationAgentKey, createConversationAgentChannel } from "./conversation-agent";
+import type { HomeItemRef } from "@ontomato/contracts/platform-home";
 
 /**
  * The platform's one shell around the router: the rail, the current application's column and the page area, with the
@@ -60,53 +62,85 @@ const route = useRoute();
 const router = useRouter();
 
 const catalog = useApplicationCatalog();
-const pinnedAppIds = ref<string[] | null>(null);
-const builtAppOrder = ref<string[]>([]);
-let confirmedBuiltAppOrder: string[] = [];
-let orderSaveSeq = 0;
+/** The reader's favorites and the domain's defaults, as last read or as last confirmed by a save. */
+const favorites = ref<HomeItemRef[] | null>(null);
+const railDefaults = ref<HomeItemRef[]>([]);
+let confirmedFavorites: HomeItemRef[] = [];
+let favoritesSaveSeq = 0;
 const shortcutReadError = ref<string | null>(null);
-const dynamicAppIds=computed(()=>catalog.mergedApplications.value.filter(app=>['connected','link'].includes(app.kind)).map(app=>app.id));
+/** The agents the conversation application offers the reader; the rail names those the defaults or favorites list. */
+const railAgents = ref<RailAgent[]>([]);
+const agentsReadError = ref<string | null>(null);
 
 async function readShortcuts() {
-  const readSeq = orderSaveSeq;
+  const readSeq = favoritesSaveSeq;
   try {
-    const { favorites, builtAppOrder: savedBuiltAppOrder } = await readHomeState();
-    pinnedAppIds.value = favorites.filter(item => item.kind === "application").map(item => item.id);
-    if (readSeq === orderSaveSeq) {
-      confirmedBuiltAppOrder = savedBuiltAppOrder;
-      builtAppOrder.value = savedBuiltAppOrder;
+    const home = await readHomeState();
+    railDefaults.value = home.railDefaults;
+    if (readSeq === favoritesSaveSeq) {
+      confirmedFavorites = home.favorites;
+      favorites.value = home.favorites;
     }
     shortcutReadError.value = null;
   } catch (error) {
     console.error(error);
-    if (pinnedAppIds.value === null) {
+    if (favorites.value === null) {
       shortcutReadError.value = (error instanceof Error ? error.message : String(error)).trim();
     }
   }
 }
 
-async function reorderBuiltApps(ids: string[]) {
-  const seq = ++orderSaveSeq;
-  builtAppOrder.value = ids;
+/** The application the conversation route belongs to: its agents are the ones the rail can show. */
+const conversationApplicationId = computed(() => appAt(declarations.value, platformRoutes.chat.path)?.id ?? null);
+async function readAgents() {
+  const applicationId = conversationApplicationId.value;
+  if (!applicationId) {
+    railAgents.value = [];
+    return;
+  }
   try {
-    const saved = await saveBuiltAppOrder(ids);
-    if (seq !== orderSaveSeq) return;
-    confirmedBuiltAppOrder = saved;
-    builtAppOrder.value = saved;
+    const agents = await readConversationAgents(applicationId);
+    railAgents.value = agents.filter(agent => agent.enabled).map(agent => ({ id: agent.id, name: agent.name, icon: agent.icon }));
+    agentsReadError.value = null;
   } catch (error) {
     console.error(error);
-    if (seq !== orderSaveSeq) return;
-    builtAppOrder.value = confirmedBuiltAppOrder;
+    agentsReadError.value = (error instanceof Error ? error.message : String(error)).trim();
+  }
+}
+
+/** The reader dragged their own favorites of one kind into a new order; the whole list is written back. */
+async function reorderRailFavorites(kind: HomeItemRef["kind"], ids: string[]) {
+  const seq = ++favoritesSaveSeq;
+  favorites.value = reorderFavorites(confirmedFavorites, kind, ids);
+  try {
+    const saved = await saveFavorites(favorites.value);
+    if (seq !== favoritesSaveSeq) return;
+    confirmedFavorites = saved;
+    favorites.value = saved;
+  } catch (error) {
+    console.error(error);
+    if (seq !== favoritesSaveSeq) return;
+    favorites.value = confirmedFavorites;
     const reason = (error instanceof Error ? error.message : String(error)).trim();
     ElMessage.error(reason || t("platform.dataUnreachable"));
   }
 }
 
-const shortcutReadFailure = computed(() => shortcutReadError.value === null ? undefined : {
-  reason: shortcutReadError.value || t("platform.dataUnreachable"),
-  label: `${t("home.favorites")} · ${t("common.retry")}`,
-  retry: readShortcuts,
+const shortcutReadFailure = computed(() => {
+  const reason = shortcutReadError.value ?? agentsReadError.value;
+  return reason === null ? undefined : {
+    reason: reason || t("platform.dataUnreachable"),
+    label: `${t("home.favorites")} · ${t("common.retry")}`,
+    retry: () => {
+      void readShortcuts();
+      void readAgents();
+    },
+  };
 });
+
+/** The conversation on the page reports the agent it talks to, so the rail can mark it. */
+const conversationAgents = createConversationAgentChannel();
+provide(conversationAgentKey, conversationAgents.channel);
 const railVisible = ref(false);
 let railDataLoaded = false;
 function loadRailData() {
@@ -143,6 +177,9 @@ const partition = computed(() => catalogPartition(catalog.mergedApplications.val
 const declarations = computed<PlatformAppDeclaration[]>(() =>
   appDeclarations(host.navigation.value, host.access, partition.value, (key) => t(key)),
 );
+watch([railVisible, conversationApplicationId], ([visible]) => {
+  if (visible) void readAgents();
+});
 // Static native routes opened standalone without the rail still need their owning application summary to verify `allowStandalone`.
 watch(
   [railVisible, () => route.path, () => Boolean(appAt(declarations.value, route.path))],
@@ -173,7 +210,8 @@ const agentBuilder = computed(() => agentBuilderShortcut(
   host.access.canEnter(platformRoutes.agents.path),
   t("platform.agentBuilder"),
 ));
-const railDeclarations = computed(() => agentBuilder.value ? [...declarations.value, agentBuilder.value] : declarations.value);
+// The synthesized agent builder heads the builders, ahead of the catalog's.
+const railDeclarations = computed(() => agentBuilder.value ? [agentBuilder.value, ...declarations.value] : declarations.value);
 
 /** The page the navigation names for this address; a screen of a page (a detail) names the page it belongs to. */
 function pageAt(path: string): PlatformPage | undefined {
@@ -215,6 +253,7 @@ const labels = computed(() => ({
   expandRail: t("platform.expandRail"),
   collapseRail: t("platform.collapseRail"),
   applications: t("platform.apps"),
+  railSections: { applications: t("platform.apps"), agents: t("platform.railAgents") },
   home: t("ontology.productHomeTitle"),
   builtApplication: t("platform.builtApplication"),
   brand: t("platform.serviceName"),
@@ -242,7 +281,8 @@ const uninstallApplicationOpener = installPanelApplicationOpener((address, { bes
 });
 onBeforeUnmount(uninstallApplicationOpener);
 function selectRailApp(id: string) {
-  if (id !== "agent-builder") openApplication(id);
+  if (id.startsWith("agent:")) void router.push({ path: platformRoutes.chat.path, query: { agentId: id.slice("agent:".length) } });
+  else if (id !== "agent-builder") openApplication(id);
   else if (agentBuilder.value?.home) void router.push(agentBuilder.value.home);
 }
 provide(openApplicationKey, openApplication);
@@ -374,9 +414,10 @@ const blocked = computed(() => {
 <template>
   <PlatformLayout
     :apps="railDeclarations"
-    :dynamic-app-ids="dynamicAppIds"
-    :pinned-app-ids="pinnedAppIds ?? undefined"
-    :built-app-order="builtAppOrder"
+    :agents="railAgents"
+    :rail-defaults="railDefaults"
+    :favorites="favorites ?? undefined"
+    :conversation-agent="conversationAgents.current.value"
     :shortcut-read-failure="shortcutReadFailure"
     :loading="railLoading"
     :shown-page="shownPage"
@@ -391,7 +432,7 @@ const blocked = computed(() => {
     :blocked="catalog.error.value ? { reason: 'no-pages', message: catalog.error.value } : blocked"
     @select-app="selectRailApp"
     @rail-visible="railVisible = $event"
-    @reorder-built-apps="reorderBuiltApps"
+    @reorder-favorites="reorderRailFavorites"
   >
     <template v-if="$slots['application-identity']" #application-identity="scope">
       <slot name="application-identity" v-bind="scope" />

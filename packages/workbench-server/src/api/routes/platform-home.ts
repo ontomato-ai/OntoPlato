@@ -1,7 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
 import {
-  homeBuiltAppOrderSchema,
   homeDashboardsSchema,
   homeFavoritesSchema,
   homePanelPreferenceSchema,
@@ -13,7 +12,6 @@ import {
   readHome,
   readHomePanel,
   recordApplicationOpen,
-  saveBuiltAppOrder,
   saveDashboards,
   saveFavorites,
   saveHomePanel,
@@ -41,7 +39,8 @@ router.put("/panel", wrap(async (req, res) => {
 router.get(
   "/",
   wrap(async (req, res) => {
-    res.json(await readHome(context(req).owner));
+    const { owner, credentials } = context(req);
+    res.json(await readHome(owner, credentials));
   }),
 );
 
@@ -58,14 +57,6 @@ router.put(
   wrap(async (req, res) => {
     const { ids } = homeDashboardsSchema.parse(req.body);
     res.json(await saveDashboards(context(req).owner, ids));
-  }),
-);
-
-router.put(
-  "/built-app-order",
-  wrap(async (req, res) => {
-    const { ids } = homeBuiltAppOrderSchema.parse(req.body);
-    res.json(await saveBuiltAppOrder(context(req).owner, ids));
   }),
 );
 

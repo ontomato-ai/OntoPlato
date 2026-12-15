@@ -54,6 +54,7 @@ export default {
     "formMatrixChoiceHeader": "レベル",
     "formVariablesToggle": "利用可能なパラメーター（{count}）",
     "apps": "アプリケーション",
+    "railAgents": "エージェント",
     "expandRail": "サイドバーを固定",
     "agentBuilder": "エージェント構築",
     "builtApplication": "アプリ構築",

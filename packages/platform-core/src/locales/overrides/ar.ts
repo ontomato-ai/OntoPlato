@@ -54,6 +54,7 @@ export default {
     "formMatrixChoiceHeader": "المستوى",
     "formVariablesToggle": "المعلمات المتاحة ({count})",
     "apps": "التطبيقات",
+    "railAgents": "الوكلاء",
     "expandRail": "تثبيت الشريط الجانبي",
     "agentBuilder": "منشئ الوكلاء",
     "builtApplication": "منشئ التطبيقات",

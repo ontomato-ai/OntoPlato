@@ -33,7 +33,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   selectApp: [id: string];
   "update:collapsed": [value: boolean];
-  reorderBuiltApps: [ids: string[]];
+  reorderPersonal: [ids: string[]];
 }>();
 
 const RAIL_KEY = "ontomato.platform.railCollapsed";
@@ -91,7 +91,7 @@ const collapsed = computed({
         :collapsed="collapsed"
         @select-app="emit('selectApp', $event)"
         @update:collapsed="collapsed = $event"
-        @reorder-built-apps="emit('reorderBuiltApps', $event)"
+        @reorder-personal="emit('reorderPersonal', $event)"
       />
     </div>
     <!-- The application: one surface on the rail's ground, filling the rest of the page. -->

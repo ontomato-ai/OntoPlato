@@ -6,6 +6,13 @@ import { applicationMenuEntrySchema, panelApplicationEntryUseSchema } from "./pr
 const names = applicationMetadataSchema.shape.names;
 const sequence = z.string().regex(/^[0-9]+$/).refine((value) => BigInt(value) <= 9223372036854775807n);
 const categories = z.enum(["business", "build", "admin"]);
+/**
+ * Where a platform application sits in the rail: the platform's navigation (`top`), only through the domain's defaults
+ * or a reader's favorites (`shortcuts`), the builders, ontology and operations (`apps`), or settings above the account
+ * (`bottom`).
+ */
+export const applicationRailSchema = z.enum(["top", "shortcuts", "builders", "apps", "bottom"]);
+export type ApplicationRail = z.infer<typeof applicationRailSchema>;
 
 export const applicationDeclarationSchema = applicationMetadataSchema.extend({
   panelUses: z.array(panelApplicationEntryUseSchema).optional(),
@@ -16,7 +23,7 @@ export const builtinApplicationDeclarationSchema = applicationMetadataSchema.ext
 }).strict();
 export const builtinApplicationSchema = z.object({
   id: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/), kind: z.enum(["native", "link"]),
-  rail: z.enum(["top", "apps", "bottom"]), category: categories, sort: z.number().int(),
+  rail: applicationRailSchema, category: categories, sort: z.number().int(),
   entry: z.object({ path: z.string(), renderer: z.string(), entryKey: z.string().min(1).optional(), home: z.string().optional() }),
   scheduleAdapter: z.string().nullable(), declaration: builtinApplicationDeclarationSchema,
   framePanelId: z.string().min(1).optional(),
@@ -26,7 +33,7 @@ export type BuiltinApplication = z.infer<typeof builtinApplicationSchema>;
 export const applicationCatalogSchema = z.array(z.object({
   id: z.string(), kind: z.enum(["native", "hosted", "connected", "link",'product']), names,
   ownerService: z.string().min(1).optional(),
-  descriptions: z.record(z.string()), icon: z.string(), rail: z.enum(["top", "apps", "bottom"]), category: categories, sort: z.number(),
+  descriptions: z.record(z.string()), icon: z.string(), rail: applicationRailSchema, category: categories, sort: z.number(),
   entry: z.object({ path: z.string(), renderer: z.string().optional(), entryKey: z.string().min(1).optional(), home: z.string().optional() }),
   scheduleAdapter: z.string().nullable(), releaseId: z.string().nullable(),
   entryPaths: z.array(z.string().min(1)).optional(),
@@ -38,6 +45,15 @@ export const applicationCatalogSchema = z.array(z.object({
 }));
 export type CatalogApplication = z.infer<typeof applicationCatalogSchema>[number];
 export const navigationApplicationCatalogSchema = z.array(applicationCatalogSchema.element.required({ entryPaths: true, ownerService: true }));
+
+/**
+ * The rail position of a catalog application. Only the platform's own applications have a fixed place, the one their
+ * declaration gives; every other application (published, connected or linked) reaches the rail only through the
+ * domain's defaults or a reader's favorites.
+ */
+export function railPlacement(app: Pick<CatalogApplication, "kind" | "rail">): ApplicationRail {
+  return app.kind === "native" ? app.rail : "shortcuts";
+}
 
 /** Whether an application permits opening in standalone mode (`standalone=1`); defaults to enabled when omitted. */
 export function allowsStandalone(app: { allowStandalone?: boolean } | null | undefined): boolean {

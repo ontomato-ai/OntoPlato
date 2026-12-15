@@ -99,7 +99,7 @@
         "panel.searchPlaceholder": "搜索应用或智能体",
         "panel.empty": "没有可显示的应用或智能体",
         "panel.clear": "清除筛选",
-        "panel.addFavorite": "收藏到个人工作台",
+        "panel.addFavorite": "收藏到左栏和个人工作台",
         "panel.removeFavorite": "取消收藏"
       },
       "en": {
@@ -114,8 +114,8 @@
         "panel.searchPlaceholder": "Search applications or agents",
         "panel.empty": "No applications or agents to show",
         "panel.clear": "Clear",
-        "panel.addFavorite": "Pin to personal workspace",
-        "panel.removeFavorite": "Remove from personal workspace"
+        "panel.addFavorite": "Pin to the rail and personal workspace",
+        "panel.removeFavorite": "Unpin from the rail and personal workspace"
       },
       "zh-TW": {
         "panel.title": "應用廣場",
@@ -129,7 +129,7 @@
         "panel.searchPlaceholder": "搜尋應用或智慧體",
         "panel.empty": "沒有可顯示的應用或智慧體",
         "panel.clear": "清除篩選",
-        "panel.addFavorite": "收藏至個人工作台",
+        "panel.addFavorite": "收藏至左欄與個人工作台",
         "panel.removeFavorite": "取消收藏"
       },
       "ja": {
@@ -144,7 +144,7 @@
         "panel.searchPlaceholder": "アプリまたはエージェントを検索",
         "panel.empty": "表示できるアプリやエージェントがありません",
         "panel.clear": "クリア",
-        "panel.addFavorite": "個人ワークスペースに固定",
+        "panel.addFavorite": "サイドバーと個人ワークスペースに固定",
         "panel.removeFavorite": "固定を解除"
       },
       "de": {
@@ -159,8 +159,8 @@
         "panel.searchPlaceholder": "Anwendungen oder Agenten suchen",
         "panel.empty": "Keine Anwendungen oder Agenten vorhanden",
         "panel.clear": "Zurücksetzen",
-        "panel.addFavorite": "Im persönlichen Arbeitsbereich anheften",
-        "panel.removeFavorite": "Aus persönlichem Arbeitsbereich entfernen"
+        "panel.addFavorite": "In Seitenleiste und persönlichem Arbeitsbereich anheften",
+        "panel.removeFavorite": "Aus Seitenleiste und persönlichem Arbeitsbereich entfernen"
       },
       "fr": {
         "panel.title": "Galerie d'applications",
@@ -174,8 +174,8 @@
         "panel.searchPlaceholder": "Rechercher des applications ou agents",
         "panel.empty": "Aucune application ni aucun agent à afficher",
         "panel.clear": "Effacer",
-        "panel.addFavorite": "Épingler dans l'espace personnel",
-        "panel.removeFavorite": "Retirer de l'espace personnel"
+        "panel.addFavorite": "Épingler dans la barre latérale et l'espace personnel",
+        "panel.removeFavorite": "Retirer de la barre latérale et de l'espace personnel"
       },
       "it": {
         "panel.title": "Galleria applicazioni",
@@ -189,8 +189,8 @@
         "panel.searchPlaceholder": "Cerca applicazioni o agenti",
         "panel.empty": "Nessuna applicazione o agente da mostrare",
         "panel.clear": "Cancella",
-        "panel.addFavorite": "Aggiungi allo spazio personale",
-        "panel.removeFavorite": "Rimuovi dallo spazio personale"
+        "panel.addFavorite": "Aggiungi alla barra laterale e allo spazio personale",
+        "panel.removeFavorite": "Rimuovi dalla barra laterale e dallo spazio personale"
       },
       "ar": {
         "panel.title": "معرض التطبيقات",
@@ -204,8 +204,8 @@
         "panel.searchPlaceholder": "ابحث عن التطبيقات أو الوكلاء",
         "panel.empty": "لا توجد تطبيقات أو وكلاء للعرض",
         "panel.clear": "مسح",
-        "panel.addFavorite": "تثبيت في مساحة العمل الشخصية",
-        "panel.removeFavorite": "إزالة من مساحة العمل الشخصية"
+        "panel.addFavorite": "تثبيت في الشريط الجانبي ومساحة العمل الشخصية",
+        "panel.removeFavorite": "إزالة من الشريط الجانبي ومساحة العمل الشخصية"
       }
     }
   }
