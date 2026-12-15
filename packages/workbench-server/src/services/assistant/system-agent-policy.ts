@@ -7,7 +7,7 @@ import {
 import type { AgentDefinitionCategory } from "@ontomato/contracts/platform-object-types";
 import { tForLocale } from "../../i18n";
 import { APP_BUILDER_KIND, appBuilderSkills } from "../app-builder/definition";
-import { OPS_DIAGNOSIS, OPS_DIAGNOSIS_KIND, opsDiagnosisSystemPrompt } from "../ops-diagnosis/definition";
+import { OPS_DIAGNOSIS, OPS_DIAGNOSIS_KIND, opsDiagnosisBasePrompt } from "../ops-diagnosis/definition";
 import { skillRegistryManager } from "../skills/registry-manager";
 import { AgentDefinitionFieldError } from "./definition-form-schema";
 import { RUN_SKILL_CALLBACKS } from "./execution-callback";
@@ -96,7 +96,7 @@ export async function systemAgentPrompt(
   readRetrieverPrompt: () => Promise<string>,
 ): Promise<string> {
   if (kind === APP_BUILDER_KIND) return defaultSystemPrompt(APP_BUILDER_KIND, locale) ?? "";
-  if (kind === OPS_DIAGNOSIS_KIND) return opsDiagnosisSystemPrompt(locale);
+  if (kind === OPS_DIAGNOSIS_KIND) return opsDiagnosisBasePrompt();
   return readRetrieverPrompt();
 }
 
