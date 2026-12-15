@@ -1,0 +1,18 @@
+{
+  "tool_key": "import_prepared_tables",
+  "name": "逐表导入项目数据源",
+  "category": "data_access",
+  "tool_layer": "commit",
+  "capability_domain": "business_commit",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "medium",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": ["ai_schema_recognition", "structure_normalization"],
+  "contains_llm_call": false,
+  "mutates_business_state": true,
+  "business_refresh_events": ["source_data_updated", "data_access_refreshed"],
+  "source_scope": "business"
+}

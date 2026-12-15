@@ -1,0 +1,30 @@
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+package: mapping-rule-design
+provenance:
+  migration: 20260718-skill-prompt-assets.json
+  source: legacy_skill_prompt_registry
+prompts:
+- prompt_key: mapping_rule_design.llm_structuring_sample_validation
+  domain: mapping_rule_design
+  path: llm_structuring_sample_validation.md
+  renderer: plain-system/v1
+  content_digest: sha256:b7395512dd1f9b8559e800062f598dceeeddc9913b53a1bc9141dff38840907c
+  variables:
+    required: []
+    optional: []
+  legacy_selection:
+    module: mapping_rule_design
+    scene: skill_prompt
+    node_name: llm_structuring_sample_validation
+  name: mapping_rule_design.llm_structuring_sample_validation
+- prompt_key: mapping_rule_design.joint_extraction
+  domain: mapping_rule_design
+  path: joint_extraction.md
+  renderer: plain-system/v1
+  content_digest: sha256:906250ed64f29b6b6b80670d2d17f9bdf46abaed15dcd1c023b0aa75b838d824
+  variables:
+    required: []
+    optional: []
+  name: mapping_rule_design.joint_extraction

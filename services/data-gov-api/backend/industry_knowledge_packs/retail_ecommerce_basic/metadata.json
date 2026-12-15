@@ -1,0 +1,14 @@
+{
+  "pack_key": "retail_ecommerce_basic",
+  "industry_id": "retail_ecommerce",
+  "name": "零售电商基础知识素材包",
+  "version": "1.0",
+  "description": "覆盖商品、SKU、店铺、会员、订单、售后、优惠券、物流等零售电商常见语义。",
+  "license_type": "builtin-package",
+  "license_summary": "平台内置零售电商行业素材包，仅作为候选语义参考。",
+  "tags": ["零售", "电商", "售后"],
+  "source_summary": {
+    "source_type": "builtin_package",
+    "source_package": "retail_ecommerce_basic"
+  }
+}

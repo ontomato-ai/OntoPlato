@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "query": {
+      "type": "string",
+      "description": "必填。要检索的具体偏好、历史决策、项目约定、问题或关键词；没有明确查询目标时不要调用。"
+    },
+    "scope": {
+      "type": "string",
+      "enum": ["system", "project", "user", "session", "case"],
+      "default": "project",
+      "description": "检索范围，默认当前项目。"
+    },
+    "domain": {
+      "type": "string",
+      "description": "可选的业务域过滤。"
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20,
+      "default": 10,
+      "description": "返回条数上限。"
+    }
+  },
+  "required": ["query"]
+}

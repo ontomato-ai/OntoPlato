@@ -1,0 +1,24 @@
+{
+  "tool_key": "apply_industry_knowledge_operations",
+  "name": "执行行业知识素材操作",
+  "category": "industry_knowledge",
+  "tool_layer": "commit",
+  "capability_domain": "business_commit",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "medium",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "knowledge_extraction",
+    "ontology_modeling"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": true,
+  "business_refresh_events": [
+    "industry_knowledge_updated",
+    "knowledge_assets_updated"
+  ],
+  "source_scope": "business"
+}

@@ -1,0 +1,20 @@
+{
+  "tool_key": "enumerate_document_candidates",
+  "name": "枚举文档候选",
+  "category": "knowledge_extraction",
+  "tool_layer": "evidence",
+  "capability_domain": "db_read",
+  "operation_type": "read",
+  "safety": "idempotent",
+  "risk_level": "low",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "knowledge_extraction",
+    "ai_schema_recognition"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": false,
+  "source_scope": "business"
+}

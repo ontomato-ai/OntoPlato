@@ -1,0 +1,13 @@
+skill_key: industry_knowledge_generation
+name: industry-knowledge-generation
+entry_actions:
+- generate_industry_pack_draft
+module: asset_center
+stage: industry_knowledge_generation
+compatibility: data-gov-harness
+display_name: 行业知识生成
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+
+

@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "success": { "type": "boolean" },
+    "mapping_definition_id": { "type": "string" },
+    "generation_scope": { "type": "string" },
+    "version": { "type": "object" },
+    "nodes": {
+      "type": "array",
+      "items": { "type": "object" }
+    },
+    "edges": {
+      "type": "array",
+      "items": { "type": "object" }
+    },
+    "business_refresh_events": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "display": { "type": "object" }
+  },
+  "additionalProperties": true
+}

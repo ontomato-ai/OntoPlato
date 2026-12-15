@@ -22,7 +22,10 @@ export async function prepareRegisteredOperationRead(
   credentials: AssistantCredentials,
 ) {
   const { locale } = credentials;
-  const context = { owner: viewer, credentials, locale };
+  const effectiveCredentials = viewer.interactiveLogin !== undefined
+    ? { ...credentials, interactiveLogin: viewer.interactiveLogin }
+    : credentials;
+  const context = { owner: viewer, credentials: effectiveCredentials, locale };
   const descriptions = prepareOperationDescriptions(placement, inputs, locale);
   const actions = descriptions.flatMap(description => description.kind === "action" ? [description] : []);
   const actionRead = actions.length ? [actionDefinitionsRead(actions)] : [];
@@ -32,7 +35,7 @@ export async function prepareRegisteredOperationRead(
     if (description.kind === "action") return undefined;
     const { name, target, handler, calls } = description;
     const planned = await planDescription(context, handler, calls,
-      inputSchema => describeServerOperation(handler, locale, placement.slot, target, inputSchema));
+      inputSchema => describeServerOperation(handler, locale, placement.slot, target, inputSchema, undefined, context));
     return { name, ...planned } satisfies PlannedDescription;
   }));
   return {

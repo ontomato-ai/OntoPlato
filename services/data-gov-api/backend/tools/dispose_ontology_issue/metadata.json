@@ -1,0 +1,23 @@
+{
+  "tool_key": "dispose_ontology_issue",
+  "name": "处置本体问题",
+  "category": "ontology_modeling",
+  "tool_layer": "commit",
+  "capability_domain": "ontology_write",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "medium",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "ontology_modeling"
+  ],
+  "contains_llm_call": false,
+  "governed_model_task": false,
+  "mutates_business_state": true,
+  "business_refresh_events": [
+    "ontology_governance_todo_refreshed"
+  ],
+  "source_scope": "business"
+}

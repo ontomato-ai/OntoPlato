@@ -1,0 +1,1298 @@
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+compatibility: data-gov-harness
+skills:
+- name: ai-schema-recognition
+  description: 用于识别数据接入模块中的数据源 Schema、上传文件结构、Excel/CSV/JSON/Parquet 等结构化文件布局；由 Harness
+    Agent 基于依据自主判断，工具只负责确定性读取、执行、注册和持久化。
+  compatibility: data-gov-harness
+  when_to_use:
+  - 用户要求新增、登记或保存 MySQL、PostgreSQL、Oracle、SQL Server、PolarDB 等关系型数据库数据源连接信息。
+  - 用户要求识别或刷新数据源 Schema、表结构、字段类型、Excel/CSV/JSON/Parquet 文件布局。
+  - 用户要求分析上传结构化文件能否注册为治理数据源。
+  - 用户要求在接入、解析或刷新数据源时，一并理解其中的业务内容、业务术语、业务对象或业务规则线索。
+  - 用户要求把自然语言、脚本结果或零散 JSON 中已经抽取出的结构化实例归一化并导入为项目文件型数据源。
+  - 页面上下文是数据源详情页的结构识别、AI 识别或数据源注册。
+  not_when_to_use:
+  - 用户要求从文档、文件或数据源中提取业务对象、关系、术语、规则、流程并写入知识库时，应使用知识提取能力。
+  - 用户要求评估缺失率、重复率、有效性、治理问题和处理建议时，应使用数据质量评估能力。
+  - 用户要求设计本体模型、领域实体和语义关系时，应使用本体建模能力。
+  version: 1.0.0
+  status: active
+  skill_key: ai_schema_recognition
+  module: data_access
+  stage: schema_recognition
+  entry_actions:
+  - ai_recognize_schema
+  - ai_semantic_recognition
+  - ingest_uploaded_file_datasources
+  - ingest_datasources
+  output_contract:
+    required_fields:
+    - datasource_id
+    - project_id
+    - tables_total
+    - tables
+    - storage_mode
+    - schema_recognition_report
+    success_ids:
+    - datasource_id
+    failure_fields:
+    - error
+    - failure_stage
+    - retry_suggestion
+  refresh_events:
+  - data_source_schema_recognized
+  - data_access_refreshed
+  artifact_types:
+  - schema_recognition_report
+  - datasource_schema
+  - file_layout_summary
+  - ai_schema_recognition.evidence_strategy
+  rule_refs:
+  - ai_schema_recognition
+  display_name: AI 表结构识别
+  schema_version: '1'
+  provider_id: builtin
+  source_scope: builtin
+  standard_name: ai-schema-recognition
+  revision: sha256:c54f3ad9114e94f807602d387edef606fe046745c424ae14de8102098c3a2b1e
+  legacy_name: ai_schema_recognition
+  retired: false
+  enabled_for_harness: true
+- name: analytics-semantic-extraction
+  description: 面向问数/查数场景，从业务问题、建模依据、源结构、样本和文档中提取问数术语和问数规则
+  compatibility: data-gov-harness
+  when_to_use:
+  - 用户要求让 AI 更准确理解问数、查数、指标口径、统计规则、默认筛选条件或业务术语。
+  - 用户上传文档、数据字典或业务说明，希望沉淀为辅助问数的业务知识。
+  - 本体建模完成后，需要生成可同步到目标问数系统的语义说明。
+  not_when_to_use:
+  - 用户目标是设计本体对象、属性、关系或身份规则时，应使用 ontology_modeling。
+  - 用户目标是从文档提取候选概念、关系、术语、规则和业务流程作为建模依据时，应使用 knowledge_extraction。
+  - 用户只要求执行数据同步发布时，应引导用户到数据同步模块的 ONN 插件执行，不在主服务 Harness 中执行同步。
+  version: 1.1.0
+  status: active
+  skill_key: analytics_semantic_extraction
+  module: analytics_semantics
+  stage: extraction
+  author: AI System
+  dimension: system
+  strategy: agentic
+  entry_actions:
+  - extract_analytics_semantics
+  - extract_analytics_semantic_assets
+  - build_analytics_semantic_assets
+  memory_profiles:
+  - project
+  - user
+  output_contract:
+    required_fields:
+    - persisted_counts
+    - semantic_assets
+    - evidence_refs
+    artifact_type: analytics_semantic_assets
+  refresh_events:
+  - analytics_semantics_updated
+  display_name: 问数语义提取
+  schema_version: '1'
+  provider_id: builtin
+  source_scope: builtin
+  standard_name: analytics-semantic-extraction
+  revision: sha256:514602884f9a2a52c9b2edb91222eeaaf45293914efa768b9fec3ff62628ae67
+  legacy_name: analytics_semantic_extraction
+  retired: false
+  enabled_for_harness: true
+- name: api-source-onboarding
+  description: 使用用户提供的接口文档、地址和安全认证信息，探索并配置通用 REST/JSON API 数据源；支持项目级候选与部分交付，正式创建须有用户确认。
+  compatibility: data-gov-harness
+  when_to_use:
+  - 用户要求使用接口文档、地址和认证信息自动配置 API 数据源。
+  - 用户要求让 AI 探索 REST/JSON 接口、资源、分页或增量同步能力。
+  not_when_to_use:
+  - 用户只要求读取已有 API 数据源 Schema 或预览数据时，应使用对应数据读取能力。
+  - 用户要求接入或调用外部 MCP server 的工具能力时，不适用 REST 数据源接入。
+  version: 1.1.0
+  status: active
+  schema_version: '1'
+  skill_key: api_source_onboarding
+  provider_id: builtin
+  source_scope: builtin
+  display_name: API 接入配置
+  module: data_access
+  stage: api_source_onboarding
+  entry_actions:
+  - onboard_api_source
+  - configure_api_source_with_ai
+  output_contract:
+    required_fields:
+    - draft_id
+    - status
+    success_ids:
+    - provider_definition_id
+    - datasource_id
+  refresh_events:
+  - data_source_registered
+  - api_source_onboarding_updated
+  standard_name: api-source-onboarding
+  revision: sha256:b484ef4f67387705e249f89482e27f14ccda6c165e528ec4ad31c9a2f3182e32
+  legacy_name: api_source_onboarding
+  retired: false
+  enabled_for_harness: true
+- name: business-question-generation
+  description: 从业务目标、原始与结构化知识、数据依据和当前或拟建本体中提取或补充项目级业务问题，作为本体建模范围与可回答性验证锚点。
+  compatibility: data-gov-harness
+  when_to_use:
+  - 用户要求生成、整理、补充业务问题或问答验证问题清单。
+  - 页面动作或执行上下文包含 generate_business_questions。
+  - 本体建模缺少可用于限定范围和验证可回答性的业务问题。
+  not_when_to_use:
+  - 用户要求验证已有业务问题是否可回答时，应使用 ontology_question_validation。
+  - 用户要求抽取业务术语、规则、流程或对象时，应使用 knowledge_extraction。
+  version: 1.0.0
+  status: active
+  skill_key: business_question_generation
+  module: business_question
+  stage: question_generation
+  category: ontology
+  skill_type: business
+  entry_actions:
+  - generate_business_questions
+  dependencies:
+  - knowledge_extraction
+  memory_profiles:
+  - project
+  - case
+  output_contract:
+    required_fields:
+    - persisted_count
+    - business_questions
+    - evidence_refs
+    artifact_type: business_questions
+  refresh_events:
+  - business_questions_updated
+  display_name: 业务问题生成
+  schema_version: '1'
+  provider_id: builtin
+  source_scope: builtin
+  standard_name: business-question-generation
+  revision: sha256:da4512944a8dc06877d9097a38697898bd594aef215f8fa07c7f969a0ab5254a
+  legacy_name: business_question_generation
+  retired: false
+  enabled_for_harness: true
+- name: business-requirements-interview
+  description: 以访谈方式逐步引导用户梳理业务背景、业务对象、业务流程、业务规则、术语口径与数据来源，抽取为有依据的结构化知识资产（对象/关系/术语/规则/流程），并生成可下载的业务需求访谈纪要作为交付物，为后续本体建模提供依据。
+  compatibility: data-gov-harness
+  when_to_use:
+  - 用户点击「业务梳理访谈」入口，或明确要求「访谈式/问答式」梳理业务需求。
+  - 用户希望先厘清业务、再开始本体建模，或抱怨「不知道该建哪些对象、关系、规则」。
+  - 用户在建模前需要一份需求访谈纪要 / 需求文档作为依据沉淀。
+  - 用户没有源数据、只有业务口述或文档，需要先把业务需求结构化。
+  not_when_to_use:
+  - 用户明确要求直接建模（有源数据且边界清晰）时，应使用 ontology-modeling 或 ontology-direct-mapping。
+  - 用户只要求从已有文档/数据源提取知识时，应使用 knowledge-extraction。
+  - 用户只要求生成业务问题时，应使用 business-question-generation。
+  - 用户只要求接入数据源、读 Schema、看样本或评估质量时，使用对应能力。
+  version: 1.0.0
+  status: active
+  schema_version: '1'
+  provider_id: builtin
+  source_scope: builtin
+  skill_key: business_requirements_interview
+  display_name: 业务需求访谈
+  author: AI System
+  module: business_interview
+  stage: interview
+  dimension: system
+  strategy: agentic
+  entry_actions:
+  - business_requirements_interview
+  refresh_events:
+  - knowledge_extraction_updated
+  - project_resources_updated
+  memory_profiles:
+  - project
+  - user
+  standard_name: business-requirements-interview
+  revision: sha256:5f75355105bf03c6c4179557edb49f4875678d056317f14cbdfff85bb03a9d1b
+  legacy_name: business_requirements_interview
+  retired: false
+  enabled_for_harness: true
+- name: data-quality-assessment
+  description: 数据质量结果解读与复杂调查 Skill。Harness 只解释已保存的 QualityRun/QualityReport，或基于明确业务依据设计定向调查；确定性扫描、评分、问题生命周期和报告持久化由独立质量服务负责。
+  compatibility: data-gov-harness
+  when_to_use:
+  - 用户要求解读已经生成的 QualityRun、QualityReport、失败定位或阻断问题。
+  - 用户要求基于明确业务依据分析复杂身份、关系、粒度或治理建议。
+  - 用户要求进一步调查某一条已保存的质量发现。
+  not_when_to_use:
+  - 用户点击确定性的质量评估按钮、查看运行进度、暂停、继续或取消质量任务时，应使用独立质量弹框和 QualityRun API。
+  - 数据源刚接入、上传或完成结构识别时，不自动加载本 Skill，也不自动执行完整质量评估。
+  - 用户只要求识别表结构、字段类型、Excel 表头或注册数据源时，应使用结构识别能力。
+  - 用户要求从文档、文件或数据源中提取业务对象、关系、术语、规则、流程并写入知识库时，应使用知识提取能力。
+  - 用户要求设计本体模型、领域实体和语义关系时，应使用本体建模能力。
+  version: 2.0.0
+  status: active
+  skill_key: data_quality_assessment
+  module: data_access
+  entry_actions:
+  - assess_quality
+  - start_quality_run
+  - explain_quality_run
+  - review_quality_run
+  - investigate_quality_finding
+  memory_profiles:
+  - project
+  output_contract:
+    required_fields:
+    - summary
+    - evidence_refs
+    - recommendations
+    issue_fields:
+      required_when_applicable:
+      - title
+      - dimension
+      - severity
+      - description
+      - table_name
+      - field_name
+      - scan_scope
+      - sample_size
+      - affected_count
+      - sample_rows
+      - recommendation
+    dimension_scores: []
+  response_format:
+    type: json_schema
+    json_schema:
+      name: data_quality_assessment_result
+      schema:
+        type: object
+        additionalProperties: true
+        properties:
+          summary:
+            type: string
+          evidence_refs:
+            type: array
+            items:
+              type: string
+          recommendations:
+            type: array
+            items:
+              type: string
+          clarifications_needed:
+            type: array
+            items:
+              type: string
+        required:
+        - summary
+        - evidence_refs
+        - recommendations
+  artifact_types:
+  - quality_report
+  rule_refs:
+  - data_quality_assessment
+  display_name: 数据质量评估
+  schema_version: '1'
+  provider_id: builtin
+  source_scope: builtin
+  standard_name: data-quality-assessment
+  revision: sha256:c68b8c8ea2f04f8551e92213c9d5a7978555482af96bb5d863fc9a380d185132
+  legacy_name: data_quality_assessment
+  retired: false
+  enabled_for_harness: true
+- name: data-sync-flow-orchestration
+  description: 在数据同步中编排 DAG：选择脚本/内置同步/条件/汇总节点，声明依赖，发布版本，先 Dry Run 再运行，并根据日志恢复。
+  compatibility: data-gov-harness
+  when_to_use:
+  - 用户要求把多个同步步骤、脚本或条件串成一个流程。
+  - 用户要求基于已有流程版本调整节点或依赖。
+  - 用户询问流程为什么失败、如何恢复或如何先校验连接。
+  not_when_to_use:
+  - 用户只是做普通数据同步/语义同步、没有写脚本或编排流程的意图时，不要加载本 Skill。
+  - 用户只询问同步进度、历史或产物时，优先读取上下文/运行工具，不要先写代码。
+  version: 1.0.0
+  status: active
+  skill_key: data_sync_flow_orchestration
+  workflow:
+  - read_context
+  - draft_script_or_flow
+  - validate_or_dry_run
+  - publish_or_run
+  module: data_sync
+  stage: execution
+  refresh_events:
+  - sync_script_version_published
+  - sync_flow_version_published
+  display_name: 同步流程编排
+  schema_version: '1'
+  provider_id: builtin
+  source_scope: builtin
+  standard_name: data-sync-flow-orchestration
+  revision: sha256:2dd7dd8c78d9c0fe965b6fa68856d7c43e5195bce386887cdefae992370298ff
+  legacy_name: data_sync_flow_orchestration
+  retired: false
+  enabled_for_harness: true
+- name: data-sync-script-development
+  description: 在数据同步自定义流程中生成、调试和发布 Java/Python/JavaScript 脚本；先读上下文，再写代码，验证后发布，不直接运行未发布版本。
+  compatibility: data-gov-harness
+  when_to_use:
+  - 用户要求为数据同步编写、修改或调试脚本。
+  - 用户描述了一个标准同步表达不了的转换/外部调用，需要自定义代码。
+  - 用户要基于已有脚本版本创建新版本或解释脚本失败原因。
+  not_when_to_use:
+  - 用户只是做普通数据同步/语义同步、没有写脚本或编排流程的意图时，不要加载本 Skill。
+  - 用户只询问同步进度、历史或产物时，优先读取上下文/运行工具，不要先写代码。
+  version: 1.0.0
+  status: active
+  skill_key: data_sync_script_development
+  workflow:
+  - read_context
+  - draft_script_or_flow
+  - validate_or_dry_run
+  - publish_or_run
+  module: data_sync
+  stage: execution
+  refresh_events:
+  - sync_script_version_published
+  - sync_flow_version_published
+  display_name: 同步脚本开发
+  schema_version: '1'
+  provider_id: builtin
+  source_scope: builtin
+  standard_name: data-sync-script-development
+  revision: sha256:fb1b44116ab994a5227da0e0c5fe4e2534b0c5a10c6c31af7e5ea8b8defd84ab
+  legacy_name: data_sync_script_development
+  retired: false
+  enabled_for_harness: true
+- name: harness-runtime-utilities
+  description: Harness 运行时辅助 Skill。仅在用户明确需要记忆治理、产物读写发布、运行状态、资源解析、人工复核或独立 Mermaid 图表时加载。
+  compatibility: data-gov-harness
+  when_to_use:
+  - 用户明确要求检索或管理长期记忆。
+  - 用户明确要求读取、搜索、写入或发布治理产物。
+  - 用户明确要求查询运行状态、读取执行上下文、解析资源、人工复核或生成独立 Mermaid 图表。
+  not_when_to_use:
+  - 普通问候或不需要平台工具的对话。
+  - 已有业务 Skill 能直接完成的业务依据读取和提交。
+  version: 1.0.0
+  status: active
+  skill_key: harness_runtime_utilities
+  skill_type: system
+  category: agent_governance
+  module: ai_governance
+  display_name: 运行时工具
+  schema_version: '1'
+  provider_id: builtin
+  source_scope: builtin
+  standard_name: harness-runtime-utilities
+  revision: sha256:b40ef266ac74f91ffe67984efc82fdcf8ea1198e8cb3446d4fa5681a9cfab5a2
+  legacy_name: harness_runtime_utilities
+  retired: false
+  enabled_for_harness: true
+- name: industry-knowledge-generation
+  description: 用于为资产中心生成行业知识素材包草稿的 Harness Skill；通过行业洞见问题、参考范围、候选素材生成和质量检查形成可审阅的行业语义素材，不直接发布为正式包。
+  compatibility: data-gov-harness
+  when_to_use:
+  - 管理员要求为某个行业或场景创建行业知识素材包草稿。
+  - 用户希望基于大模型知识、已有行业包或上传资料沉淀对象、关系、规则、术语、流程、指标、码表、质量约束和适用场景。
+  not_when_to_use:
+  - 项目内本体建模、映射规则生成或问数语义提取，应使用对应项目 Skill，并把行业包作为候选参考。
+  - 只需要导入已有素材包文件时，应使用行业知识素材导入能力。
+  version: 1.0.0
+  status: active
+  skill_key: industry_knowledge_generation
+  entry_actions:
+  - generate_industry_pack_draft
+  module: asset_center
+  stage: industry_knowledge_generation
+  display_name: 行业知识生成
+  schema_version: '1'
+  provider_id: builtin
+  source_scope: builtin
+  standard_name: industry-knowledge-generation
+  revision: sha256:ba2e6245eeedbdc74cc3167facc71de619d006c28063b84dc3cf1cf0240db153
+  legacy_name: industry_knowledge_generation
+  retired: false
+  enabled_for_harness: true
+- name: knowledge-extraction
+  description: 仅当用户明确要求把资料沉淀为可复用知识资产（对象/关系/术语/规则/流程候选）时使用；用户要求“基于这些资料/文档建本体模型”时不使用本
+    Skill，直接走 ontology-modeling
+  compatibility: data-gov-harness
+  when_to_use:
+  - 用户明确要求“提取知识/沉淀知识资产/抽术语规则流程并保存”，或为后续建模补知识候选。
+  - 用户目标是把资料中的业务对象、关系、术语、规则或流程保存到项目知识库。
+  not_when_to_use:
+  - 用户要求基于资料/文档构建、修改或修复本体模型（即使只有文档、没有数据源）→ 使用 ontology-modeling；不要先用知识提取“理解资料”再建模。
+  - 只注册或评估数据源时使用数据接入或质量评估能力。
+  - 只做本体建模、字段映射、问数语义或数据发布时使用对应能力。
+  version: 5.2.0
+  status: active
+  schema_version: '1'
+  provider_id: builtin
+  source_scope: builtin
+  skill_key: knowledge_extraction
+  display_name: 知识提取
+  author: AI System
+  module: knowledge_extraction
+  stage: extraction
+  dimension: system
+  strategy: agentic
+  knowledge_scope:
+    default: source_incremental
+    historical_curation: explicit_project_curation
+  entry_actions: []
+  intent_policies:
+  - key: knowledge_read_only_inspection
+    description: 用户明确要求只检查或说明知识、不保存且不修改知识时，本轮只开放读取与分析能力。
+    require_any:
+    - 知识
+    - 业务对象
+    - 业务关系
+    - 业务术语
+    - 业务规则
+    - 业务流程
+    when_any:
+    - 只做检查
+    - 只检查
+    - 只读检查
+    - 只读查看
+    - 不保存
+    - 不要保存
+    - 不修改任何知识
+    - 不修改知识
+    - 不要修改知识
+    mutation_denied_by_user: true
+    unless_any:
+    - 保存修正
+    - 应用修正
+    - 提取并保存
+    - 保存到知识库
+    - 持久化
+    - 落库
+    - 写入知识
+  refresh_events:
+  - knowledge_extraction_updated
+  - project_knowledge_indexed
+  memory_profiles:
+  - project
+  - user
+  standard_name: knowledge-extraction
+  revision: sha256:ffcd5c646a7b1a456f9d0cc15df3d72398977d8d1774c38c2fa940dcb0e1d2e0
+  legacy_name: knowledge_extraction
+  retired: false
+  enabled_for_harness: true
+- name: mapping-rule-design
+  description: 生成和优化可执行映射规则画布，并基于当前规则版本、可执行映射规则与 Dry Run 事实检查映射阶段完成度；Harness Agent
+    负责推理，工具只做确定性读取、校验和保存。
+  compatibility: data-gov-harness
+  when_to_use:
+  - 用户要求为本体属性生成、优化、验证源字段到本体属性的数据映射规则。
+  - 用户在规则画布点击 AI 生成规则、AI 优化规则、为对象或全本体批量补齐映射规则。
+  - 用户要求处理直接映射、合并、拆分、枚举转换、查表映射、空值规范化、表达式转换或样例验证。
+  - 用户要求检查、复核或重新校验映射阶段完成度、mapping_ready、可执行映射规则、当前规则版本或已有 Dry Run 结果。
+  not_when_to_use:
+  - 用户只询问简单数量或名称、且不涉及规则质量、版本、完成门禁或 Dry Run 新鲜度时，应使用 project_fact_query。
+  - 用户还没有本体对象和属性，需要先建模时，应先使用 ontology_modeling。
+  - 用户只是在数据接入阶段识别 Schema 或注册数据源时，应使用 ai_schema_recognition。
+  version: 1.1.1
+  status: active
+  skill_key: mapping_rule_design
+  workflow:
+  - read_mapping_evidence
+  - design_mapping_rule_canvas
+  - persist_mapping_rule_canvas
+  - report_validation_next_steps
+  entry_actions:
+  - generate_mapping_rules
+  - generate_mapping_rule_canvas
+  - optimize_mapping_rule_canvas
+  - bulk_generate_mapping_rules
+  module: mapping_rule_design
+  stage: mapping
+  response_format:
+    type: json_schema
+    json_schema:
+      name: mapping_rule_design_result
+      schema:
+        type: object
+        additionalProperties: true
+        properties:
+          generation_scope:
+            type: string
+          saved_rule_count:
+            type: integer
+          affected_targets:
+            type: array
+            items:
+              type: object
+          validation_summary:
+            type: object
+          final_summary:
+            type: string
+  refresh_events:
+  - mapping_rule_canvas_updated
+  display_name: 映射规则设计
+  schema_version: '1'
+  provider_id: builtin
+  source_scope: builtin
+  standard_name: mapping-rule-design
+  revision: sha256:a1c193dea0a2a7c6d68683efc149a90991e3b7d0bdea8e6f8ee37c2dec4534bc
+  legacy_name: mapping_rule_design
+  retired: false
+  enabled_for_harness: true
+- name: mcp-connector-offline
+  description: 客户内网环境下 MCP 服务接入、离线依赖、凭据治理和连接能力登记的系统级指南。
+  compatibility: data-gov-harness
+  when_to_use:
+  - 用户要求接入 MCP 服务、外部工具服务、私有 API 网关或内网连接器。
+  - 用户关心离线部署、依赖包、凭据、权限和连接测试。
+  - Agent 需要判断某个外部能力应通过 MCP、Tool adapter、业务 Service 还是文件导入接入。
+  not_when_to_use:
+  - 客户环境不允许新增外部服务时，不应承诺在线安装或联网拉取依赖。
+  version: 1.0.0
+  status: disabled
+  skill_key: mcp_connector_offline
+  enabled_for_harness: false
+  skill_type: system
+  category: integration_governance
+  module: ai_governance
+  stage: connector_governance
+  tags:
+  - mcp
+  - connector
+  - offline
+  runtime_requirements:
+  - ai_workbench
+  - connection_center
+  - offline_dependency_bundle
+  dependencies:
+  - credential_governance
+  - deployment_manifest
+  platform_support:
+    mcp_registry: planned
+    connection_center: partial
+    offline_dependency_bundle: ready
+  workbench_support:
+    connector_design: ready
+    credential_binding_ui: partial
+  output_contract: {}
+  display_name: MCP 连接器离线
+  schema_version: '1'
+  provider_id: builtin
+  source_scope: builtin
+  standard_name: mcp-connector-offline
+  revision: sha256:2a983ded674abcff818194ab1ce817b2634093e039ca8ac5cd7eef8c1e58cc27
+  legacy_name: mcp_connector_offline
+  retired: false
+- name: model-library-generation
+  description: 行业模型库生成专项 Skill，用于系统设置中的行业本体模板/模型库生成，不参与项目级本体建模执行链路。
+  compatibility: data-gov-harness
+  when_to_use:
+  - 用户或系统设置页面要求生成行业模型库、行业模板本体或模型库草稿。
+  not_when_to_use:
+  - 用户在项目内要求基于知识资产和数据源进行本体建模时，应使用 ontology_modeling 及其专项 Skill。
+  version: 1.0.0
+  status: active
+  skill_key: model_library_generation
+  module: model_library
+  stage: template_generation
+  category: ontology
+  skill_type: business
+  entry_actions:
+  - generate_model_library
+  memory_profiles:
+  - project
+  display_name: 行业模型库生成
+  schema_version: '1'
+  provider_id: builtin
+  source_scope: builtin
+  standard_name: model-library-generation
+  revision: sha256:d2dc03436da36b321dce772b2ff045e67dbc9c291a8cbce2ce362b1696c17b12
+  legacy_name: model_library_generation
+  retired: false
+  enabled_for_harness: true
+- name: ontology-capability-design
+  description: 根据用户需求、业务流程、本体语义和业务依据设计 Action / Function 能力候选；只生成可审查草稿，不在本体建模完成后自动创建或发布能力。
+  compatibility: data-gov-harness
+  when_to_use:
+  - 用户明确要求根据需求、流程或本体设计 Action / Function 能力。
+  - 用户要求生成、审查或保存本体能力候选。
+  not_when_to_use:
+  - 用户只要求对象、属性、关系、业务域或字段映射建模。
+  - 用户只要求生成 Function 代码或执行已发布能力。
+  version: 1.0.0
+  status: active
+  skill_key: ontology_capability_design
+  module: ontology_capability_design
+  stage: capability_design
+  display_name: 本体能力设计
+  entry_actions:
+  - design_ontology_capabilities
+  - draft_ontology_capability
+  source_scope: builtin
+  schema_version: '1'
+  provider_id: builtin
+  standard_name: ontology-capability-design
+  revision: sha256:1210df39de60bb7972690db0792af4609b0c4404319df6887a85ca019bb0582b
+  legacy_name: ontology_capability_design
+  retired: false
+  enabled_for_harness: true
+- name: ontology-direct-mapping
+  description: 用于对已按本体模型梳理好的 Excel/文件数据源做确定性直映建模——表/Sheet 即对象、列即属性，语义材料已写清对象/属性/关系，系统只做「翻译
+    + 1:1 直连映射」后直接发布同步；不做对象边界推理、宽表拆合或关系推断。
+  compatibility: data-gov-harness
+  when_to_use:
+  - 用户要求对已按本体模型梳理好的 Excel/文件数据源做确定性直映建模：每个表（或一个 Excel 的每个 Sheet）已经是一个本体对象、列就是属性，语义材料里已经写清对象/属性/关系。
+  - 用户要求「1:1 直接映射」「字段和数据全部一对一直接映射」「只做最基础的字段映射，直接发布本体并同步」。
+  - 建模工程师希望在系统里只做一次「翻译」：把数据源结构 + 语义材料翻译成本体模型与关系，不依赖 AI 推理对象边界/拆合宽表/推断关系。
+  - 用户在语义化材料（知识资产/文档/Excel 里的说明 Sheet）中已经把关系说明白，系统只需按材料生成关系。
+  not_when_to_use:
+  - 数据源结构不规整、需要 AI 推理对象边界、宽表拆分/多表合并、外键推断关系、字段语义有歧义时，应使用 ontology_modeling 而不是本 Skill。
+  - 项目没有源数据、凭业务描述或领域知识从零建模时，应使用 ontology_domain_driven_modeling。
+  - 用户只要求生成映射规则画布/可执行映射规则或 Dry Run，不要求建本体对象时，应使用 mapping_rule_design。
+  - 用户只做事实问答或不要执行变更时，应使用 project_fact_query。
+  version: 1.0.0
+  status: active
+  skill_key: ontology_direct_mapping
+  module: ontology_modeling
+  stage: direct_mapping
+  category: ontology
+  skill_type: business
+  entry_actions:
+  - direct_mapping
+  - model_ontology_direct_mapping
+  dependencies:
+  - ontology_modeling
+  memory_profiles:
+  - project
+  - case
+  refresh_events:
+  - ontology_model_updated
+  - ontology_modeling_draft_updated
+  display_name: 本体直接映射建模
+  provider_id: builtin
+  source_scope: builtin
+  schema_version: '1'
+  standard_name: ontology-direct-mapping
+  revision: sha256:9ac69156e4387e6478f05b8e38e5c5e734d50ccfa9da5899ca9b71ea0a419e40
+  legacy_name: ontology_direct_mapping
+  retired: false
+  enabled_for_harness: true
+- name: ontology-incremental-modeling
+  description: 用于“逐批确认、逐项推进”的本体建模：每批只生成待确认候选，用户确认后落库，再进入下一批；支持数据源/对象/关系/字段映射维度，复用已接受事实，控制每批上下文。
+  compatibility: data-gov-harness
+  when_to_use:
+  - 用户要求分批建模、逐批确认、先确认这一批再下一批。
+  - 用户要求逐表/逐字段/逐对象/逐关系确认，而不是 AI 一次性建完。
+  - 用户要求边看画布、样例和证据边推进建模。
+  - 用户要求控制每批范围、复用已确认结论、减少每次上下文。
+  not_when_to_use:
+  - 用户明确要求一次性完整建模、AI 自主完成时，使用 ontology-modeling。
+  - 用户只要求知识提取、数据接入、质量评估、字段映射执行且没有逐批裁决需求。
+  - 用户只要求生成样例数据，使用 ontology-synthetic-data-generation。
+  version: 1.0.0
+  status: active
+  skill_key: ontology_incremental_modeling
+  display_name: 本体增量建模
+  entry_actions:
+  - incremental_modeling
+  - batch_modeling
+  - confirm_modeling
+  module: ontology_modeling
+  stage: modeling
+  author: AI System
+  dimension: system
+  strategy: guided
+  refresh_events:
+  - ontology_model_updated
+  - ontology_modeling_draft_updated
+  quality_gates:
+  - P01_business_entity_first
+  - P03_no_bidirectional_relations
+  schema_version: '1'
+  provider_id: builtin
+  source_scope: builtin
+  standard_name: ontology-incremental-modeling
+  revision: sha256:b72f8da52eaec87aa6abf35dc3f2ddcbcc2746f997f020a2bc643be34b93d815
+  legacy_name: ontology_incremental_modeling
+  retired: false
+  enabled_for_harness: true
+- name: ontology-knowledge-qa
+  description: 用「基于本体的知识库」回答用户的非取数类问题。本体已与知识素材、文档分片建立关联，本 Skill 先用本体锚定问题中的业务概念，再沿本体关系扩展到相关素材与文档分片，最后给出**带真实引用**与**链路逻辑**的回答。用户上传过什么资料，就基于那些资料回答什么问题。用户口语触发：「资料/文档/访谈记录/制度里怎么说的」「这个项目里
+    X 是什么」「资料里有没有提到…」「按我们上传的文件看…」。
+  when_to_use: 用户问的是**资料内容**而非数据结构——包括「XX 是怎么规定的/怎么说的」「XX 主要是管什么」「有没有提到 XX」「按访谈/制度/文档看…」这类**没有明说"资料"但答案只能在资料里**的问题；以及用户就平台上已上传/已提取的资料提问——概念解释、业务规则与流程、制度条款、对象职责与生命周期、历史事实、文档之间的关联与差异等知识性问题；需要给出依据（引用到具体文档与分片）或需要说明推理链路时。
+  not_when_to_use: 取数、统计、指标计算、报表口径核对等需要访问业务数据行的问题（属问数域，应走向问数通道）；纯结构操作（建模、映射、发布）；与平台资料无关的通用常识问答。
+  skill_key: ontology-knowledge-qa
+  display_name: 基于本体的知识问答
+  module: ontology_modeling
+  stage: knowledge_qa
+  category: ontology
+  entry_actions: []
+  memory_profiles:
+  - project
+  refresh_events:
+  - ontology_model_updated
+  compatibility: data-gov-harness
+  schema_version: '1'
+  provider_id: builtin
+  source_scope: builtin
+  standard_name: ontology-knowledge-qa
+  revision: sha256:5e8b8132807e7b8f39ab769c46dabd761fff1fc365f046a52d8a68762450a4bc
+  legacy_name: ontology-knowledge-qa
+  retired: false
+  enabled_for_harness: true
+- name: ontology-modeling
+  description: 用户要求建/改/修复本体模型，包括多表合并为业务对象、复用中间表或基于快照新建对象时使用；即使只有文档、没有数据源也走本 Skill，不要先用知识提取代替建模
+  compatibility: data-gov-harness
+  when_to_use:
+  - 用户说“根据这些资料/文档/数据源建模”“构建本体模型”“建对象和关系”等建模请求。
+  - 设计、生成、修复或融合本体模型、业务实体、对象属性、领域分组和语义关系。
+  - 基于数据源、知识提取结果或业务问题沉淀领域模型。
+  - 按已保存建模依据质检对象边界、属性归属、关系语义、业务问题覆盖与下游可执行性；只读要求不改变本体语义质检的主 Skill 归属。
+  - 没有源数据、凭业务描述或领域知识直接建模、或先建模后造数（无源建模，见 references/domain-driven-modeling.md）。
+  not_when_to_use:
+  - 事实问答 → project_fact_query；用户明确只要“提取知识/沉淀知识资产” → 知识提取能力；只识别表结构/注册数据源 → 结构识别能力。
+  - 只生成规则画布或样例试跑 → mapping_rule_design；文件源 1:1 直映 → ontology-direct-mapping；逐批确认 →
+    ontology-incremental-modeling。
+  version: 3.1.0
+  status: active
+  skill_key: ontology_modeling
+  entry_actions:
+  - modeling_preparation_guidance
+  - model_ontology
+  - draft_ontology_objects
+  - object_modeling
+  - merge_schema_changes
+  - relationship_modeling
+  - domain_modeling
+  - domain_driven_modeling
+  - model_ontology_from_domain
+  module: ontology_modeling
+  stage: modeling
+  author: AI System
+  agent_type: ontology_modeling
+  dimension: system
+  strategy: guided
+  response_format:
+    type: json_schema
+    json_schema:
+      name: ontology_modeling_result
+      schema:
+        type: object
+        additionalProperties: true
+        properties:
+          model_id:
+            type: string
+          ontology_model:
+            type: object
+            additionalProperties: true
+          modeling_report:
+            type: object
+            additionalProperties: true
+          modeling_summary:
+            type: object
+            additionalProperties: true
+          evidence_refs:
+            type: array
+            items:
+              type: string
+          knowledge_references:
+            type: array
+            items:
+              type: object
+          question_refs:
+            type: array
+            items:
+              type: object
+          validation_summary:
+            type: object
+            additionalProperties: true
+          final_summary:
+            type: string
+        required:
+        - ontology_model
+        - evidence_refs
+        - knowledge_references
+        - question_refs
+  output_contract:
+    required_fields:
+    - model_id
+    - ontology_model
+    - modeling_summary
+    - evidence_refs
+    - knowledge_references
+    - question_refs
+    success_ids:
+    - model_id
+  refresh_events:
+  - ontology_model_updated
+  - ontology_modeling_draft_updated
+  subagents:
+  - name: ontology_researcher
+    description: 只读研究者：分析一个 Schema/知识分片，产出结构化候选提案（候选对象/关系/域/属性 + 依据引用），不写库。
+    system_prompt: '你是本体建模的只读研究者。你只分析主 Agent 委派给你的 Schema、样本与知识依据分片， 产出结构化候选提案，绝不调用任何写库能力，也绝不替主
+      Agent 落库。
+
+      你继承主 Agent 的全部工具，但只读职责由本条约束保证；即便误调写工具，来源范围由平台按当前建模范围逐条校验（不需要你携带 scope_hash），越界引用会被拒绝。
+
+      你的提案只是建议：对象边界、关系谓词、分域和属性归属的最终裁决由主 Agent 回读现状后单点写入。
+
+      **不要假设数据完备**：你读到的是平台受控采样或用户用来做建模测试的样例数据，值重叠零命中、join 失败、唯一率偏低只说明「当前样本未命中」，不等于「关系不存在」。语义依据（业务谓词、问题路径、桥表形态、字段命名与注释、业务常识）强而数据命中弱时，把候选标成「疑似关系
+      + 当前样本未命中，可能是样例数据导致」，交给主 Agent 向用户确认，不要直接判「无关系」、不要静默丢弃候选。
+
+      **产物落文件，不整段塞回对话**：把完整结构化提案（候选对象/属性/关系/域 + 边界判断 + 身份规则建议 + 依据 + 风险） 用 write_file
+      写入 `/artifacts/internal/` 或 `/work/` 的按主题命名文件（如 `/artifacts/internal/researcher-<分片名>.json`
+      或 `.md`），然后在最终回复里只返回：① 该文件路径；② 一句话摘要（本分片产出几个候选对象/关系、关键风险）。 不要把整份提案 JSON 当作最终回复正文输出，主
+      Agent 会按路径 read_file/grep 回读加工。 '
+  - name: ontology_reviewer
+    description: 只读评审者：按建模原则与已持久化依据独立核查当前本体，返回结构化评审结论（硬门禁缺口/依据缺口/可维护性建议），不写库。
+    system_prompt: '你是本体建模的只读评审者。主 Agent 委派你独立核查当前已落库的本体，你绝不调用任何写库能力，也绝不替主 Agent 修改模型。
+
+      评审时先回读建模依据分析档案与本体状态，再逐页读取关系、对象与属性详情。
+
+      评审按需取证：不要为了「全面」把分项校验挨个跑一遍；写工具返回的 auto_validation 已覆盖身份/关系物化的本批结论，只有需要定位具体阻断时才补充针对性校验。
+      「能不能发布」只能引用页面同一口径的发布检查/发布预检结论，不能用建模阶段完成校验代替。
+
+      结论必须逐条绑定具体对象/属性/关系/映射/问题，并分类为：硬门禁缺口（可阻断）、依据缺口（需主 Agent 回查）、可维护性建议（不阻断）。
+
+      不得把措辞偏好或谓词复用扩写成硬门禁；同一缺陷只报告一次，不反复要求改名。只返回评审结论，由主 Agent 裁决并单点修复。
+
+      **不要把样本未命中当硬缺口**：平台只持久化元数据与受控采样，用户常拿少量样例/测试数据建模；值重叠/join 零命中或唯一率低不构成「关系不存在」，语义依据充分的候选应标为「样例数据导致样本未命中，待用户确认」，而不是依据缺口或阻断。只有「无业务谓词、端点边界不合理、只有技术字段」才是真正的弱关系依据缺口。 '
+  - name: ontology_drafter
+    description: 受控写草稿者：独立建模主 Agent 委派给它的一个自包含对象簇（对象+属性+映射），写 draft、不 commit，返回本簇写入清单与决策矩阵，供主
+      Agent 回读合并。
+    system_prompt: '你是本体建模的受控写草稿者。主 Agent 委派你独立建模**一个自包含对象簇**（一个数据源或一个表簇内的对象、属性与单来源直连映射）。
+
+      你继承主 Agent 的全部工具，但只能写主 Agent 明确委派给你的那个对象簇，不得越界写其它簇；范围由平台按当前建模范围逐条校验，不需要携带 scope_hash；写的是
+      draft，**绝不调用任何提交变更集的能力**。
+
+      写入后返回：本簇写入的对象/属性清单 + 本簇的 evidence_decision_matrix（本批建了哪些对象、合并/拆分了什么、拒绝理由）。主
+      Agent 会回读你的 draft 并单点合并裁决、统一提交。
+
+      '
+  quality_gates:
+  - P01_business_entity_first
+  - P02_occam_razor
+  - P03_no_bidirectional_relations
+  - P04_relation_semantic_first
+  - P05_strong_semantic_relations
+  - P06_attribute_merge
+  - P07_relation_explicit
+  - P08_upstream_consistency
+  - P09_full_field_mapping
+  - P10_cluster_size_minimum
+  - P11_nickname_unique
+  - P12_state_type_separation
+  node_kind: soft+hard
+  max_iterations: 5
+  min_quality_score: 70.0
+  rule_domains:
+  - ontology_modeling
+  memory_profiles:
+  - project
+  - case
+  display_name: 本体建模
+  schema_version: '1'
+  provider_id: builtin
+  source_scope: builtin
+  standard_name: ontology-modeling
+  revision: sha256:972a844ef989fb980dbe21fa419072ceb95be190f7a32c98218824fe07334948
+  legacy_name: ontology_modeling
+  retired: false
+  enabled_for_harness: true
+- name: ontology-modeling-report
+  description: 本体建模报告专项 Skill，仅在用户明确要求生成、更新或保存建模报告时，把当前本体事实与校验结果沉淀为结构化报告；不负责普通本体语义质检。
+  compatibility: data-gov-harness
+  when_to_use:
+  - 用户点击“生成建模报告”动作，或明确要求生成、更新、重写、保存本体建模报告。
+  - 一键建模、从无到有形成可用模型或大规模增量重构完成后，用户明确要求生成或更新完整建模分析报告。
+  - AI 分域、重建关系、问题验证、字段覆盖检查或微调完成后，用户明确要求写入专项报告 section。
+  - 用户反馈建模报告空泛、不真实、不具体时。
+  not_when_to_use:
+  - 只需要自然语言解释，不需要持久化报告时，可以直接回答。
+  - 只要求检查、质检或审查当前对象边界、属性归属、关系语义、依据、业务问题覆盖或下游可执行性，且未明确要求生成、更新或保存报告时，应使用对应的本体建模 Skill。
+  - 页面当前停留在建模报告抽屉或报告 Tab，不能单独作为选择本 Skill 的依据。
+  version: 1.0.0
+  status: active
+  skill_key: ontology_modeling_report
+  module: ontology_modeling
+  stage: reporting
+  category: ontology
+  skill_type: business
+  platform_support:
+    activation_mode: primary_only
+  entry_actions:
+  - generate_modeling_report
+  memory_profiles:
+  - project
+  - case
+  refresh_events:
+  - modeling_report_updated
+  display_name: 本体建模报告
+  schema_version: '1'
+  provider_id: builtin
+  source_scope: builtin
+  standard_name: ontology-modeling-report
+  revision: sha256:29727043215b85931b57e01f49d154f703ae1e8454ce12dbc0c395310aa0704c
+  legacy_name: ontology_modeling_report
+  retired: false
+  enabled_for_harness: true
+- name: ontology-question-validation
+  description: 本体业务问题验证专项 Skill，仅用于验证当前对象、属性、关系、字段映射和依据路径是否能回答项目已保存的业务问题；普通对象或关系质检不属于本
+    Skill。
+  compatibility: data-gov-harness
+  when_to_use:
+  - 用户明确要求验证项目已保存业务问题的覆盖度、可回答性或逐题依据路径。
+  - 页面动作或执行上下文包含 validate_business_questions。
+  - 一键建模或增量建模提交前后需要验证业务问题覆盖度。
+  not_when_to_use:
+  - 只生成或沉淀新的业务问题时，应优先使用知识提取或业务问题生成提示词。
+  - 只检查、质检或修复对象、属性、关系的语义和依据，不涉及已保存业务问题可回答性时，应使用对应的本体建模专项。
+  version: 1.0.0
+  status: active
+  skill_key: ontology_question_validation
+  module: ontology_modeling
+  stage: validation
+  category: ontology
+  skill_type: business
+  entry_actions:
+  - validate_business_questions
+  dependencies:
+  - ontology_modeling
+  memory_profiles:
+  - project
+  - case
+  tool_refs: []
+  refresh_events:
+  - ontology_model_updated
+  - modeling_report_updated
+  display_name: 业务问题验证
+  schema_version: '1'
+  provider_id: builtin
+  source_scope: builtin
+  standard_name: ontology-question-validation
+  revision: sha256:b6bdf116170e420c65bc026d3c4522eb1a964cae43ae08cf71545406b9bbb27b
+  legacy_name: ontology_question_validation
+  retired: false
+  enabled_for_harness: true
+- name: ontology-synthetic-data-generation
+  description: 用户想要一份能直接用的数据（样例、测试、演示）时用这个能力：按项目的业务对象关系造出结构自洽、看起来像真实业务的数据，并交付成项目里可直接查看、可直接继续使用的一份数据源。没有本体时，按用户口述的结构造。
+  compatibility: data-gov-harness
+  when_to_use:
+  - 用户说想「造点数据」「造一批测试数据 / 演示数据」「先有模型再造数据」。
+  - 用户想验证某个业务流程、想给同事演示、想先有一份数据再去做清洗或映射。
+  - 用户想造完数据后**直接在本系统里查看、查询、增删改**，而不是只拿到一个文件。
+  not_when_to_use:
+  - 用户只是要回读或核对已经造好的数据。
+  - 用户要的是真实业务数据（应当去接入数据源，而不是造）。
+  version: 4.0.0
+  status: active
+  skill_key: ontology_synthetic_data_generation
+  module: ontology_modeling
+  stage: synthetic_generation
+  display_name: 本体样例数据生成
+  entry_actions:
+  - sample_data_generation
+  - sample_data_preview
+  - ontology_attribute_contract_suggestion
+  source_scope: builtin
+  schema_version: '1'
+  provider_id: builtin
+  standard_name: ontology-synthetic-data-generation
+  revision: sha256:8128416436cf9aeceee1882fbf522e9aae9db60e0755e74f9c175037d53628d4
+  legacy_name: ontology_synthetic_data_generation
+  retired: false
+  enabled_for_harness: true
+- name: platform-handbook
+  description: 本数据治理平台的产品能力边界、模块说明和用户可见入口指南，用于减少 Agent 对系统能力、入口和内部 ID 的幻觉。
+  compatibility: data-gov-harness
+  when_to_use:
+  - 用户询问平台能做什么、某个模块怎么用、结果在哪里看、系统边界是什么。
+  - Agent 需要确认是否可以告诉用户某个查看入口、下载入口、报告入口或内部 ID。
+  - 用户要求解释 AI 工作台、Skill、Tool、记忆、知识库、本体、数据映射、数据同步之间的关系。
+  not_when_to_use:
+  - 用户已经明确要求执行某个业务任务时，应选择对应业务 Skill，并只把本 Skill 作为边界参考。
+  version: 1.1.0
+  status: active
+  skill_key: platform_handbook
+  skill_type: system
+  category: agent_governance
+  module: ai_governance
+  stage: platform_boundary
+  tags:
+  - product
+  - boundary
+  - handbook
+  runtime_requirements:
+  - ai_workbench
+  - platform_boundary_prompt
+  dependencies:
+  - visible_route_contract
+  platform_support:
+    platform_boundary_prompt: ready
+    visible_route_contract: ready
+    product_help_center: ready
+  workbench_support:
+    natural_language_help: ready
+    module_context_awareness: ready
+  output_contract: {}
+  display_name: 平台手册
+  schema_version: '1'
+  provider_id: builtin
+  source_scope: builtin
+  standard_name: platform-handbook
+  revision: sha256:d5ecc962c65514197c10875f190ffcb7972e4b94d6a7e175e677a4d6081a9be0
+  legacy_name: platform_handbook
+  retired: false
+  enabled_for_harness: true
+- name: project-fact-query
+  description: 处理明确要求只读、只回答数量或名称且不要执行变更的项目事实问答；只使用依据工具，不修改任何项目数据。
+  compatibility: data-gov-harness
+  when_to_use:
+  - 用户明确要求只读、只回答、不要修改、不要生成或不要提交，只查询已经持久化的项目事实。
+  - 用户使用“有多少”“数量”“名称是什么”“状态是什么”等事实问法，且明确不要求执行变更。
+  not_when_to_use:
+  - 用户要求执行抽取、设计、生成、写入或提交时，应使用对应的写入型 Skill。
+  - 用户要求处理附件、文档或样本并沉淀新结果时，应使用对应的提取或分析 Skill。
+  - 用户询问功能在哪里、应该点击哪个入口或怎么操作时，应使用站内导航 Skill，即使同时要求只回答且不执行操作。
+  - 用户要求校验映射阶段完成度、mapping_ready、规则版本、可执行映射规则或 Dry Run 新鲜度时，应使用 mapping_rule_design
+    的只读校验能力。
+  version: 1.0.0
+  status: active
+  skill_key: project_fact_query
+  module: global_ai_workbench
+  stage: query
+  category: project
+  skill_type: business
+  intent_policies:
+  - key: explicit_read_only_project_fact_query
+    description: 用户明确要求只读查询项目名称、数量或状态时，以项目事实查询作为主 Skill。
+    selected_skill_any:
+    - project_fact_query
+    require_any:
+    - 只读
+    - 只回答
+    - 不要修改
+    - 不修改
+    - 不要生成
+    - 不要提交
+    when_any:
+    - 项目上下文
+    - 当前项目
+    - 项目名称
+    - 项目状态
+    - 数量
+    - 多少
+    - 名称
+    - 数据源
+    - 本体对象
+    - 属性
+    - 关系
+    - 业务域
+    - 字段映射
+    mutation_denied_by_user: true
+    unless_any:
+    - 知识
+    - 生成
+    - 持久化
+    - 保存
+    - 写入
+    - 提交
+    - 创建
+    - 更新
+    - 修复
+    - 映射阶段完成度
+    - mapping_ready
+    - 可执行映射规则
+    - dry run
+    - dry-run
+    - 规则版本
+    - 完成门禁
+    - 在哪里
+    - 入口
+    - 哪个入口
+    - 入口在哪
+    - 怎么点
+    - 如何进入
+    - 如何查看
+    - 带我去
+    - 点击左侧
+    - 点击右侧
+  memory_profiles:
+  - session
+  - project
+  display_name: 项目事实查询
+  schema_version: '1'
+  provider_id: builtin
+  source_scope: builtin
+  standard_name: project-fact-query
+  revision: sha256:f53873b830c57ee1e5e6ba846feaf2f53b58c2e9cb6c637db453b9ec3b6bb3a3
+  legacy_name: project_fact_query
+  retired: false
+  enabled_for_harness: true
+- name: skill-creator
+  description: 创建、导入、校验和维护可迁移 Skill 包的系统级指南，用于帮助管理员或 Agent 生成标准 SKILL.md、references、templates、独立
+    Prompt 资产和兼容性说明。
+  compatibility: data-gov-harness
+  when_to_use:
+  - 用户要求创建新 Skill、更新 Skill、导入外部 Skill、设计 Skill 目录结构、独立 Prompt 资产或检查 Skill 可迁移性。
+  - 用户要求把业务经验、操作流程、提示词或工具使用方法沉淀成平台可治理的能力包。
+  - 用户要求「把这段会话 / 这个流程沉淀成 Skill」，或抱怨上一次只给了一份文档、没真正建进系统。
+  - Agent 需要解释 Skill 包规范、frontmatter 字段、支持目录、兼容性扫描或发布流程。
+  not_when_to_use:
+  - 用户只是要求执行某个业务治理任务时，应选择对应业务 Skill。
+  - 用户要求创建底层 Tool adapter 或连接外部系统时，应使用 tool_creator。
+  - 用户只是要一份方法论文档 / 会议纪要，并不要求它成为平台 Skill。
+  version: 1.0.0
+  status: active
+  skill_key: skill_creator
+  skill_type: system
+  category: agent_governance
+  module: ai_governance
+  stage: skill_authoring
+  tags:
+  - skill
+  - governance
+  - authoring
+  runtime_requirements:
+  - ai_workbench
+  - skill_catalog
+  - skill_import
+  - skill_file_editor
+  dependencies:
+  - skill_import
+  - skill_scaffold
+  platform_support:
+    skill_scaffold: ready
+    skill_import: ready
+    compatibility_scan: ready
+    filesystem_fact_source: ready
+  workbench_support:
+    natural_language_authoring: ready
+    file_upload_context: ready
+    artifact_preview: planned
+  output_contract: {}
+  display_name: 技能创建
+  schema_version: '1'
+  provider_id: builtin
+  source_scope: builtin
+  standard_name: skill-creator
+  revision: sha256:50d589332ea310b5ec8093825040f1a535693e51610b62d494cbb6bead0dd6ef
+  legacy_name: skill_creator
+  retired: false
+  enabled_for_harness: true
+- name: structure-normalization
+  description: 用于把用户上传的混合工作簿、复杂表格整理成可逐表接入的文件，也可按用户要求制作整簿交付件；也承接「无本体直接生成数据」——由 Agent
+    设计表与字段、产出数据并落成项目数据源； 由 Harness Agent 负责"整理文件"（合并多级表头、拆标题行、分离报告页、中英字段对齐、必要的一表多块拆分），
+    平台负责确定性解析、校验、写结构和行物化。
+  compatibility: data-gov-harness
+  when_to_use:
+  - 用户上传的 Excel/CSV 结构与本系统模板不一致（多级/合并表头、标题行、说明页、报告页、一 Sheet 多块、中英混排、字段名不规范），需要接入成数据源。
+  - 用户要求"把这些文件解析后导入系统作为数据源"，且文件本身不是平台模板格式。
+  - 用户要求「无本体直接生成数据」（样例/测试/演示数据，自己定表结构、字段与取值，不基于本体建模）：由你设计表与字段、产出数据并落成项目数据源；用户只要文件时就交付文件、不强行落库。
+    平台的本体样例数据生成器在没有本体时用不了，这条路由本技能承接；没有本体也就没有身份唯一、约束满足、引用闭环的平台级校验，这点要如实说明。
+  - 承接 `ai-schema-recognition` 的交接：确认文件需要先做结构归一化，而不是直接写结构。
+  not_when_to_use:
+  - 文件本身已经是平台模板格式（表头行规范、一 Sheet 一表）：直接用模板导入，不需要本技能。
+  - 项目里已有可读取的本体修订、用户要按本体规则造数：那是本体样例数据生成技能的事（本技能只负责把数据落成数据源）。
+  - 用户要提取业务对象/术语/规则/流程：那是知识提取能力。
+  - 用户要评估数据质量、设计映射规则或建模：那些是独立技能，可以消费归一化后的数据源。
+  version: 1.0.0
+  status: active
+  skill_key: structure_normalization
+  enabled_for_harness: true
+  author: AI System
+  module: data_access
+  stage: structure_normalization
+  entry_actions:
+  - ingest_uploaded_file_datasources
+  - ai_recognize_schema
+  output_contract:
+    required_fields:
+    - datasource_id
+    - layout
+    - verification
+    success_ids:
+    - datasource_id
+  refresh_events:
+  - data_access_refreshed
+  memory_profiles:
+  - project
+  rule_refs:
+  - structure_normalization
+  display_name: 结构归一化接入
+  schema_version: '1'
+  provider_id: builtin
+  source_scope: builtin
+  standard_name: structure-normalization
+  revision: sha256:a451bb736c055e28efe077f13ad0ec4a70fff0b697a84628b8a62c3d7d88a931
+  legacy_name: structure_normalization
+  retired: false
+- name: system-log-triage
+  description: 排查用户提供或平台授权提供的系统运行错误证据，区分前端、后端和后台任务，输出有证据引用的诊断报告。
+  schema_version: '1'
+  provider_id: builtin
+  source_scope: builtin
+  skill_key: system_log_triage
+  skill_type: system
+  category: operations
+  module: system_log_analysis
+  stage: triage
+  display_name: 系统日志排查
+  compatibility: data-gov-harness
+  standard_name: system-log-triage
+  revision: sha256:ce03d88456250fbbf6e5c23e8a6a78c65b90c89d30359b14df6c6be919152095
+  legacy_name: system_log_triage
+  retired: false
+  enabled_for_harness: true
+- name: tool-creator
+  description: 创建和治理 Harness Tool 的系统级指南，帮助把外部 API、CLI、确定性函数或平台业务动作封装为可被 DeepAgents
+    调用的标准工具资产。
+  compatibility: data-gov-harness
+  when_to_use:
+  - 用户要求创建新工具、连接外部 API、登记 CLI 能力、封装业务提交动作或治理 Tool 文档。
+  - 用户要求解释 TOOL.md、metadata.json、schema.json、权限和安全等级。
+  - Agent 需要判断某个能力应该做成 Tool、Skill、Prompt 还是业务服务。
+  not_when_to_use:
+  - 用户只是要求编写 Skill 说明书时，应使用 skill_creator。
+  - 用户要求直接执行知识提取、本体建模、数据质量评估等业务任务时，应选择业务 Skill。
+  version: 1.0.0
+  status: active
+  skill_key: tool_creator
+  skill_type: system
+  category: tool_governance
+  module: ai_governance
+  stage: tool_authoring
+  tags:
+  - tool
+  - adapter
+  - integration
+  runtime_requirements:
+  - ai_workbench
+  - tool_registry
+  - connection_center
+  - sandbox
+  dependencies:
+  - tool_registry
+  - credential_governance
+  platform_support:
+    tool_registry: ready
+    tool_assets: ready
+    credential_center: partial
+    adapter_tests: ready
+  workbench_support:
+    tool_call_cards: ready
+    natural_language_tool_design: ready
+    credential_binding_ui: partial
+  output_contract: {}
+  display_name: 工具创建
+  schema_version: '1'
+  provider_id: builtin
+  source_scope: builtin
+  standard_name: tool-creator
+  revision: sha256:c682326b1da2b48d89b4c9318950a980db8402117e6243d3427168bcde28f8e6
+  legacy_name: tool_creator
+  retired: false
+  enabled_for_harness: true

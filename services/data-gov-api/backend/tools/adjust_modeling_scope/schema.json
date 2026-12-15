@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "required": ["op"],
+  "properties": {
+    "op": {
+      "type": "string",
+      "enum": ["read", "exclude_table", "exclude_field", "include_table", "include_field"],
+      "description": "read=读当前建模范围与冲突；exclude_table/exclude_field=把表/字段排除出本体建模范围；include_table/include_field=把表/字段重新纳入。"
+    },
+    "datasource_id": {
+      "type": "integer",
+      "description": "目标数据源（exclude_*/include_* 必填）。"
+    },
+    "table_name": {
+      "type": "string",
+      "maxLength": 500,
+      "description": "表名或表引用名（排除/纳入表或字段时必填）。"
+    },
+    "field_name": {
+      "type": "string",
+      "maxLength": 255,
+      "description": "字段名（排除/纳入字段时必填）。"
+    },
+    "reason": {
+      "type": "string",
+      "maxLength": 2000,
+      "description": "排除/纳入的原因（可选，只做留痕；建议写清业务原因）。"
+    }
+  },
+  "additionalProperties": false
+}

@@ -9,6 +9,7 @@ const identityData = z.object({
   roles: z.array(z.string()).nullish(),
   domainId: z.string().trim().min(1).nullish(),
   domainName: z.string().nullish(),
+  interactiveLogin: z.boolean().optional(),
 });
 const verifiedIdentity = z.object({ success: z.literal(true), data: identityData });
 const verifiedApiKeyResponseSchema = verifiedIdentity.extend({

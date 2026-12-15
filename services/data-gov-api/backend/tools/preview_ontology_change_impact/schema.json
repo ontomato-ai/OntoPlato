@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "properties": {
+    "change_file": {"type":"string","description":"相对当前会话的 outputs/modeling/ 变更 JSON 文件，包含 ontology_id、source_stamp、action、payload。"},
+    "ontology_id": {
+      "type": "integer",
+      "description": "可选本体模型 ID。缺省时使用当前项目最新本体。"
+    },
+    "proposed_changes": {
+      "type": "object",
+      "description": "拟提交的变更。局部重映射时提供 remapping 对象，包含 entities、attributes、relationships、field_mappings 或 remove_mapping_keys，返回 effect 用于应用同一份变更。"
+    }
+  },
+  "additionalProperties": true
+}

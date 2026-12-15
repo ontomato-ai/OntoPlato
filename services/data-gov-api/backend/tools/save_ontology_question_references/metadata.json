@@ -1,0 +1,28 @@
+{
+  "tool_key": "save_ontology_question_references",
+  "name": "保存业务问题本体引用",
+  "category": "ontology_modeling",
+  "toolset": "ontology",
+  "module": "ontology_evidence",
+  "adapter_name": "save_ontology_question_references",
+  "tool_layer": "commit",
+  "capability_domain": "ontology_mapping",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "medium",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "ontology_modeling",
+    "ontology_question_validation",
+    "business_question_generation"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": true,
+  "business_refresh_events": [
+    "question_references_updated",
+    "refresh_ontology"
+  ],
+  "source_scope": "business"
+}

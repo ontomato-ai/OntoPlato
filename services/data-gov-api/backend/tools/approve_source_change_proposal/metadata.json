@@ -1,0 +1,24 @@
+{
+  "tool_key": "approve_source_change_proposal",
+  "name": "确认数据源变更提案",
+  "category": "data_access",
+  "tool_layer": "commit",
+  "capability_domain": "business_commit",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "high",
+  "requires_confirmation": true,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "ontology_modeling"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": true,
+  "business_refresh_events": [
+    "refresh_data_access",
+    "refresh_mapping",
+    "refresh_release_candidates"
+  ],
+  "source_scope": "business"
+}

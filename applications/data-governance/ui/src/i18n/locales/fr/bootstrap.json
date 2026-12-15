@@ -1,0 +1,5 @@
+{
+  "[bootstrap] 应用启动失败": "[bootstrap] Échec du démarrage de l'application",
+  "[i18n] 语言包初始化失败，回落简体中文": "[i18n] Échec de l'initialisation du pack de langue, repli sur le chinois simplifié",
+  "[i18n] 组件库语言包初始化失败": "[i18n] Échec de l'initialisation du pack de langue de la bibliothèque de composants"
+}

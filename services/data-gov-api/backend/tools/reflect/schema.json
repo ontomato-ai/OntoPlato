@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "properties": {
+    "note": {"type": "string", "description": "自检结论。"},
+    "evidence": {"type": "array", "items": {}, "description": "依据列表。"},
+    "risks": {"type": "array", "items": {}, "description": "风险列表。"},
+    "next_steps": {"type": "array", "items": {}, "description": "下一步建议。"}
+  }
+}

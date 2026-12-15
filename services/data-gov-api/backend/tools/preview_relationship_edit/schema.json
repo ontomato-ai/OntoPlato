@@ -1,0 +1,40 @@
+{
+  "type": "object",
+  "properties": {
+    "project_id": {
+      "type": "integer"
+    },
+    "ontology_id": {
+      "type": "integer"
+    },
+    "relationship_key": {
+      "type": "string"
+    },
+    "from_class": {
+      "type": "string"
+    },
+    "to_class": {
+      "type": "string"
+    },
+    "relationship_definition": {
+      "type": "object"
+    },
+    "relationship_mapping": {
+      "type": "object"
+    },
+    "include_sample": {
+      "type": "boolean",
+      "description": "仅显式选择时读取受控样本，不保存或入队"
+    },
+    "cardinality": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "ontology_id",
+    "from_class",
+    "to_class",
+    "relationship_definition"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,15 @@
+fastapi==0.110.0
+uvicorn[standard]==0.27.0
+pydantic==2.6.0
+pydantic-settings==2.1.0
+httpx==0.27.0
+python-multipart==0.0.6
+PyMySQL==1.1.1
+cryptography>=42.0.0
+psycopg[binary,pool]==3.2.9
+redis==5.0.8
+# 达梦（DM8）目标写入驱动；manylinux wheel（自带 dmpython.libs/dmssl），
+# 容器里不需要安装 DM 客户端。达梦既是来源也是关系型发布目标（见 app/targets/plugins/dm/），
+# 所以本镜像必须内置该驱动；离线审计规则同口径（audit_dameng_driver_contract）。
+dmPython==2.5.38
+ijson==3.3.0

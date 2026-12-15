@@ -149,6 +149,8 @@ export default [
       "packages/data-adapters/**",
       "packages/data-adapter-test-support/**",
       "apps/data-engine/**",
+      // Standalone CommonJS operational tooling with its own offline selftest.
+      "scripts/feishu-requirement-ledger/**",
     ],
   },
   js.configs.recommended,
@@ -183,6 +185,12 @@ export default [
     // the skill script sources): add only the Node globals.
     files: ["scripts/**/*.mjs", "apps/*/*.mjs", "apps/praxis/scripts/**/*.mjs", "packages/builtin-panels/index.mjs", "packages/skill-scripts/**/*.mjs", "packages/agent-runtime/src/**/*.mjs", "packages/contracts/scripts/**/*.mjs", "packages/apps-sdk/*.mjs", "packages/apps-sdk/scripts/**/*.mjs", "packages/apps-sdk/examples/**/*.mjs"],
     languageOptions: { globals: globals.node },
+  },
+  {
+    // Fusion acceptance scripts run in a Node container with Playwright's browser globals.
+    files: ["scripts/fusion/*.cjs"],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+    rules: { "no-empty": ["error", { allowEmptyCatch: true }] },
   },
   {
     // A built-in panel's module is the same author module a registered panel ships: it runs in the

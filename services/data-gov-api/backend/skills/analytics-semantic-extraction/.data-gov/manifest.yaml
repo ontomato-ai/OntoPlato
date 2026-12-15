@@ -1,0 +1,27 @@
+skill_key: analytics_semantic_extraction
+name: analytics-semantic-extraction
+module: analytics_semantics
+stage: extraction
+author: AI System
+dimension: system
+strategy: agentic
+entry_actions:
+- extract_analytics_semantics
+- extract_analytics_semantic_assets
+- build_analytics_semantic_assets
+memory_profiles:
+- project
+- user
+output_contract:
+  required_fields:
+  - persisted_counts
+  - semantic_assets
+  - evidence_refs
+  artifact_type: analytics_semantic_assets
+refresh_events:
+- analytics_semantics_updated
+compatibility: data-gov-harness
+display_name: 问数语义提取
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin

@@ -6,12 +6,13 @@ set -eu
 : "${JAVA_UPSTREAM:=data-engine:18087}"
 : "${WEB_MOUNT:=/}"
 : "${LEGACY_API_PREFIX:=ontomato}"
+: "${DATAGOV_API_UPSTREAM:=backend:8080}"
 : "${TRUSTED_PROXY_CIDR:=127.0.0.1/32}"
 # Deployment input is substituted into Nginx syntax. Restrict it to path segments and host:port values.
 if [ -n "$PUBLIC_BASE_PATH" ] && ! printf '%s' "$PUBLIC_BASE_PATH" | grep -Eq '^(/[A-Za-z0-9_-]+)+$'; then
   echo 'PUBLIC_BASE_PATH must be empty or slash-separated letters, digits, underscores and hyphens, without a trailing slash' >&2; exit 1
 fi
-for upstream in "$WORKBENCH_UPSTREAM" "$WEB_UPSTREAM" "$JAVA_UPSTREAM"; do
+for upstream in "$WORKBENCH_UPSTREAM" "$WEB_UPSTREAM" "$JAVA_UPSTREAM" "$DATAGOV_API_UPSTREAM"; do
   printf '%s' "$upstream" | grep -Eq '^[A-Za-z0-9_.-]+:[0-9]+$' || { echo 'Invalid gateway upstream' >&2; exit 1; }
 done
 printf '%s' "$WEB_MOUNT" | grep -Eq '^/([A-Za-z0-9_-]+/)*$' || { echo 'Invalid upstream mount' >&2; exit 1; }
@@ -31,7 +32,8 @@ resolve_dev_host() {
 WORKBENCH_UPSTREAM=$(resolve_dev_host "$WORKBENCH_UPSTREAM")
 WEB_UPSTREAM=$(resolve_dev_host "$WEB_UPSTREAM")
 JAVA_UPSTREAM=$(resolve_dev_host "$JAVA_UPSTREAM")
-export PUBLIC_BASE_PATH WORKBENCH_UPSTREAM WEB_UPSTREAM JAVA_UPSTREAM WEB_MOUNT LEGACY_API_PREFIX TRUSTED_PROXY_CIDR
-envsubst '${PUBLIC_BASE_PATH} ${WORKBENCH_UPSTREAM} ${WEB_UPSTREAM} ${JAVA_UPSTREAM} ${WEB_MOUNT} ${LEGACY_API_PREFIX} ${TRUSTED_PROXY_CIDR}' \
+DATAGOV_API_UPSTREAM=$(resolve_dev_host "$DATAGOV_API_UPSTREAM")
+export PUBLIC_BASE_PATH WORKBENCH_UPSTREAM WEB_UPSTREAM JAVA_UPSTREAM WEB_MOUNT LEGACY_API_PREFIX TRUSTED_PROXY_CIDR DATAGOV_API_UPSTREAM
+envsubst '${PUBLIC_BASE_PATH} ${WORKBENCH_UPSTREAM} ${WEB_UPSTREAM} ${JAVA_UPSTREAM} ${WEB_MOUNT} ${LEGACY_API_PREFIX} ${TRUSTED_PROXY_CIDR} ${DATAGOV_API_UPSTREAM}' \
   < /etc/nginx/templates/gateway.conf.template > /etc/nginx/conf.d/default.conf
 exec "$@"

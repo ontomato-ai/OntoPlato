@@ -1,0 +1,23 @@
+# Fusion image for the sync execution engine.
+#
+# The isolated stack must not run an image built by the legacy product repository.
+# Building here keeps the runtime equal to the source versioned in this repository
+# while inheriting the already-provisioned dependencies of the offline base image
+# (no package registry is reachable on the test host).
+#
+# Build:
+#   docker build --network none -f services/sync-engine/Dockerfile.fusion \
+#     -t ontoplato/fusion-sync-engine:<tag> services/sync-engine
+#
+# The base is pinned by image id so a rebuilt base cannot silently change the
+# runtime under this source tree.
+FROM sha256:436972dcc3e8df3bcdbb41f952e8c56c7874f5669c1c653c6c8f611f502f0edf
+
+ENV PYTHONDONTWRITEBYTECODE=1
+
+# Application code only: dependencies, entrypoint and ui assets stay as the base
+# image provisioned them.
+COPY backend/app /app/app
+COPY backend/plugin_templates /app/plugin_templates
+
+WORKDIR /app

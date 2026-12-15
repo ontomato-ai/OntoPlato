@@ -1,0 +1,16 @@
+{
+  "type": "object",
+  "required": ["project_id", "draft_id", "tool_name"],
+  "properties": {
+    "user_confirmed": {"type": "boolean", "description": "用户已确认调用该 MCP 工具（可能改变外部系统状态）。先 ask 说明将调用什么、影响什么，得到明确同意后再带 true 重试。"},
+
+    "project_id": {"type": "integer"},
+    "draft_id": {"type": "string"},
+    "endpoint": {"type": "string"},
+    "tool_name": {"type": "string"},
+    "arguments": {"type": "object"},
+    "read_only": {"type": "boolean"},
+    "confirmed": {"type": "boolean"}
+  },
+  "additionalProperties": false
+}

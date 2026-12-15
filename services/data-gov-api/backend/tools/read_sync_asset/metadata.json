@@ -1,0 +1,21 @@
+{
+  "tool_key": "read_sync_asset",
+  "name": "读取同步资产",
+  "category": "data_sync",
+  "tool_layer": "evidence",
+  "capability_domain": "db_read",
+  "operation_type": "read",
+  "safety": "idempotent",
+  "risk_level": "low",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "data_sync_script_development",
+    "data_sync_flow_orchestration"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": false,
+  "business_refresh_events": [],
+  "source_scope": "business"
+}

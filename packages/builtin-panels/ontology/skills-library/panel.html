@@ -10,6 +10,56 @@
     overflow: hidden;
     container: skills-page / inline-size;
   }
+  .skills-header-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--component-gap, 8px);
+  }
+  .skills-bundle-dialog {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .skills-bundle-intro {
+    margin: 0;
+    font-size: var(--text-sm);
+    line-height: var(--leading-sm);
+    color: var(--sdk-text-color-primary);
+  }
+  .skills-bundle-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .skills-bundle-label {
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium, 500);
+    color: var(--sdk-text-color-primary);
+  }
+  .skills-bundle-apikey {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 12px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--sdk-border-color, var(--ui-border));
+    background: var(--ui-fill-tertiary, var(--sdk-fill-color-light));
+  }
+  .skills-bundle-apikey-hint {
+    margin: 0;
+    padding-inline-start: 22px;
+    font-size: var(--text-xs, 12px);
+    line-height: 1.5;
+    color: var(--sdk-text-color-secondary);
+  }
+  .skills-dialog-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 4px;
+  }
   .skills-btn-icon {
     margin-inline-end: 6px;
     flex-shrink: 0;
@@ -41,15 +91,63 @@
   <section class="skills-page">
     <page-header :title="t('panel.title')" :description="t('panel.description')">
       <template #actions>
-        <sdk-button type="primary" :disabled="importing" @click="openImport">
-          <svg class="skills-btn-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
-          <span>{{ t("panel.import") }}</span>
-        </sdk-button>
+        <div class="skills-header-actions">
+          <sdk-button
+            icon="download"
+            :disabled="downloadingBundle"
+            data-action="download-external-bundle"
+            @click="openDownloadBundle"
+          >
+            {{ t("panel.downloadBundle") }}
+          </sdk-button>
+          <sdk-button type="primary" :disabled="importing" @click="openImport">
+            <svg class="skills-btn-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+            <span>{{ t("panel.import") }}</span>
+          </sdk-button>
+        </div>
       </template>
     </page-header>
     <div class="skills-catalog">
       <projection slot="list" class="skills-list-fill" @choose="open"></projection>
     </div>
+
+    <sdk-dialog
+      v-model="downloadBundleDialog"
+      :title="t('panel.downloadBundle')"
+      width="520px"
+      append-to-body
+      destroy-on-close
+    >
+      <div class="skills-bundle-dialog">
+        <p class="skills-bundle-intro">{{ t("panel.downloadBundleIntro") }}</p>
+        <div class="skills-bundle-field">
+          <span class="skills-bundle-label">{{ t("panel.downloadBundleLanguage") }}</span>
+          <sdk-radio-group v-model="bundleLanguage" :disabled="downloadingBundle">
+            <sdk-radio-button value="zh">{{ t("panel.downloadBundleLangZh") }}</sdk-radio-button>
+            <sdk-radio-button value="en">{{ t("panel.downloadBundleLangEn") }}</sdk-radio-button>
+          </sdk-radio-group>
+        </div>
+        <div v-if="canIncludeApiKey" class="skills-bundle-apikey">
+          <sdk-checkbox v-model="includeApiKey" :disabled="downloadingBundle" data-action="bundle-include-api-key">
+            {{ t("panel.downloadBundleIncludeApiKey") }}
+          </sdk-checkbox>
+          <p class="skills-bundle-apikey-hint">{{ t("panel.downloadBundleApiKeyHint") }}</p>
+        </div>
+        <div class="skills-dialog-footer">
+          <sdk-button :disabled="downloadingBundle" @click="closeDownloadBundle">{{ t("panel.cancel") }}</sdk-button>
+          <sdk-button
+            type="primary"
+            icon="download"
+            :loading="downloadingBundle"
+            :disabled="downloadingBundle"
+            data-action="confirm-download-external-bundle"
+            @click="confirmDownloadBundle"
+          >
+            {{ t("panel.downloadBundleConfirm") }}
+          </sdk-button>
+        </div>
+      </div>
+    </sdk-dialog>
 
     <!-- Centered ZIP import dialog: file selection and submission remain human-operated per standard 2.4.2. -->
     <sdk-dialog

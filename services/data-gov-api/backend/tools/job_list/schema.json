@@ -1,0 +1,10 @@
+{
+  "type": "object",
+  "properties": {
+    "queue": {
+      "type": "string",
+      "description": "可选，按队列过滤 worker 和任务（如 datagov-file-materialization）。不传则查看全部队列。"
+    }
+  },
+  "additionalProperties": false
+}

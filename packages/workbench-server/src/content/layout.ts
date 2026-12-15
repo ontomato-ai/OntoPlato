@@ -68,6 +68,12 @@ export function resolveSkillsRootForLocale(root: string, locale?: string): strin
   return hasEn ? enDir : zhDir;
 }
 
+/** Return the exact localized skill directory (`<root>/<language>`) when present, or `null` if unavailable. */
+export function resolveExactSkillsRootForLanguage(root: string, language: "zh" | "en"): string | null {
+  const dir = path.join(root, language);
+  return hasDirectory(dir) ? dir : null;
+}
+
 let overrides: ContentPathOverrides | null = null;
 
 export function overrideContentPaths(next: ContentPathOverrides | null): void {

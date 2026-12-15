@@ -14,6 +14,7 @@ import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.QueryGrantService;
 import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
 import io.ontomato.dataengine.service.agent.AgentExecutionScope;
+import io.ontomato.dataengine.service.agent.OntologyAgentAccess;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.CredentialLimit;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.ObjectVisibilityRange;
@@ -67,7 +68,11 @@ public final class WorkbenchPanelReadsController {
 
     /** Workbench-owned reads use this identity, not a transferable authorization decision. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record Viewer(String userId, String domainId, String userName) {}
+    public record Viewer(String userId, String domainId, String userName, Boolean interactiveLogin) {
+        public Viewer(String userId, String domainId, String userName) {
+            this(userId, domainId, userName, null);
+        }
+    }
     public record ViewerKey(String userId, String domainId) {}
     public record OpenResult(JSONObject entry, Map<Kind, Map<Verb, ObjectVisibilityRange>> visibility, Viewer viewer) {}
     public record LocateResult(Viewer viewer, List<LocatedEntry> entries) {}
@@ -115,7 +120,9 @@ public final class WorkbenchPanelReadsController {
         workbench.authenticate(servlet);
         var user = verifiedUser(servlet);
         ServiceLogContext.user(user);
-        var viewer = new Viewer(identity.workbenchSubjectId(user), user.getDomainId(), user.getUserName());
+        boolean interactiveLogin = servlet.getHeader(OntologyAgentAccess.AGENT_EXECUTION_HEADER) == null
+                && identity.isInteractiveLogin();
+        var viewer = new Viewer(identity.workbenchSubjectId(user), user.getDomainId(), user.getUserName(), interactiveLogin);
         String caller = servlet.getHeader(AgentExecutionScope.CALLER_HEADER);
         if (caller != null && !(request instanceof Read))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Caller scope requires a panel read batch");

@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "required": ["op"],
+  "properties": {
+    "op": { "type": "string", "enum": ["dry_run", "compare_samples"] },
+    "run_id": {"type": "string", "minLength": 1, "description": "compare_samples 使用的平台试跑记录；用该次冻结的样本与当前规则版本比较，返回修改前后的结果。"},
+    "project_id": { "type": "integer", "description": "映射所属项目，默认取当前项目。" },
+    "ontology_id": { "type": "integer", "description": "映射所属本体，默认取当前本体。" },
+    "mapping_definition_id": {
+      "type": "string", "minLength": 1,
+      "description": "单条字段映射的稳定标识。平台选取其当前已保存的规则版本，不传规则版本号。"
+    },
+    "mapping_definition_ids": {
+      "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1, "uniqueItems": true,
+      "description": "指定字段映射的稳定标识列表。两个映射筛选参数都省略时，试跑当前本体全部可执行规则。"
+    },
+    "sample_rows": {
+      "type": "array", "items": { "type": "object" },
+      "description": "非空时仅预览调用方样本。要保存当前规则版本的验证证据，请省略本参数，由平台按规则绑定采集项目来源样本。"
+    }
+  },
+  "allOf": [{"if": {"properties": {"op": {"const": "compare_samples"}}}, "then": {"required": ["run_id"], "not": {"required": ["sample_rows"]}}}],
+  "additionalProperties": false
+}

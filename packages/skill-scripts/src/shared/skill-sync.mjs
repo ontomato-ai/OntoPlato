@@ -66,6 +66,7 @@ function applyPackage(dir, files, digest) {
   const staging = `${dir}.sync-${process.pid}`;
   fs.rmSync(staging, { recursive: true, force: true });
   for (const [file, bytes] of incoming) {
+    if (LOCAL_FILES.has(file)) continue;
     const target = path.resolve(staging, file);
     if (!target.startsWith(staging + path.sep)) throw new Error(`Refusing skill file outside the package: ${file}`);
     fs.mkdirSync(path.dirname(target), { recursive: true });

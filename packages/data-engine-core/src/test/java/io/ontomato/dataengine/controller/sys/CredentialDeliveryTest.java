@@ -83,4 +83,28 @@ class CredentialDeliveryTest {
         }
         verifyNoInteractions(users);
     }
+
+    @Test
+    void verifyTokenReportsWhetherTheSessionIsInteractive() throws Exception {
+        SSOSvc sso = mock(SSOSvc.class);
+        var detail = new io.ontomato.dataengine.service.sys.bean.UserDetail();
+        detail.setId("u1");
+        detail.setDomainId("d1");
+        detail.setUserName("Alice");
+        when(sso.verifyToken("interactive-tk")).thenReturn(detail);
+        when(sso.verifyToken("key-session-tk")).thenReturn(detail);
+        var mvc = MockMvcBuilders.standaloneSetup(new SSOController(null, sso, null, null))
+                .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
+
+        try (var session = Mockito.mockStatic(SaTokenSession.class)) {
+            session.when(() -> SaTokenSession.isInteractiveToken("interactive-tk")).thenReturn(true);
+            session.when(() -> SaTokenSession.isInteractiveToken("key-session-tk")).thenReturn(false);
+            mvc.perform(post("/sso/verify").contentType(MediaType.APPLICATION_JSON).content("{\"tk\":\"interactive-tk\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(content().json("{\"data\":{\"id\":\"u1\",\"domainId\":\"d1\",\"interactiveLogin\":true}}"));
+            mvc.perform(post("/sso/verify").contentType(MediaType.APPLICATION_JSON).content("{\"tk\":\"key-session-tk\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(content().json("{\"data\":{\"id\":\"u1\",\"domainId\":\"d1\",\"interactiveLogin\":false}}"));
+        }
+    }
 }

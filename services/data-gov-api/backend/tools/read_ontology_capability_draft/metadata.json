@@ -1,0 +1,18 @@
+{
+  "tool_key": "read_ontology_capability_draft",
+  "name": "读取本体能力候选",
+  "category": "ontology_capability_design",
+  "toolset": "ontology_capability_design",
+  "module": "ontology_capability_design",
+  "stage": "capability_design",
+  "tool_layer": "evidence",
+  "capability_domain": "ontology_read",
+  "operation_type": "read",
+  "risk_level": "low",
+  "safety": "idempotent",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": ["ontology_capability_design"],
+  "source_scope": "business"
+}

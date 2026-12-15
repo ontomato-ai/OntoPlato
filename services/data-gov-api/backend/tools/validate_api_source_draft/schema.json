@@ -1,0 +1,6 @@
+{
+  "type": "object",
+  "required": ["project_id", "draft_id"],
+  "properties": {"project_id": {"type": "integer", "description": "草稿所属项目；仅检查该项目草稿。"}, "draft_id": {"type": "string", "minLength": 1, "description": "已有 REST/JSON 数据源草稿 ID；本调用只读基础就绪检查，不接收/更新候选，不进行网络探测或 MCP 发现。"}},
+  "additionalProperties": false
+}

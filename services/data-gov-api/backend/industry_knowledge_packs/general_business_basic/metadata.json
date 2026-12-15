@@ -1,0 +1,14 @@
+{
+  "pack_key": "general_business_basic",
+  "industry_id": "general",
+  "name": "通用企业经营知识素材包",
+  "version": "1.0",
+  "description": "覆盖客户、订单、合同、产品、组织等通用经营语义，用于项目启动阶段的候选参考。",
+  "license_type": "builtin-package",
+  "license_summary": "平台内置通用行业素材包，仅作为候选语义参考。",
+  "tags": ["通用", "经营", "主数据"],
+  "source_summary": {
+    "source_type": "builtin_package",
+    "source_package": "general_business_basic"
+  }
+}

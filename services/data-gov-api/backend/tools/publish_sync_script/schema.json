@@ -1,0 +1,67 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "project_id",
+    "name",
+    "language"
+  ],
+  "properties": {
+    "project_id": {
+      "type": "integer",
+      "description": "项目 ID，由平台上下文注入，不要向用户索要。"
+    },
+    "name": {
+      "type": "string",
+      "description": "脚本名称，1-100 字符。"
+    },
+    "language": {
+      "type": "string",
+      "enum": [
+        "python",
+        "java",
+        "javascript"
+      ]
+    },
+    "source": {
+      "type": "string",
+      "description": "完整源码；Java 入口为 Main。与 source_file 二选一。"
+    },
+    "source_file": {
+      "type": "string",
+      "description": "当前会话工作区内的源码文件路径。源码较大时优先写入文件再传此参数；与 source 二选一。"
+    },
+    "target_ids": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      },
+      "description": "脚本运行时可用的目标连接 ID；可空。"
+    },
+    "timeout_seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 7200
+    },
+    "retry_safe": {
+      "type": "boolean",
+      "description": "脚本是否可安全重试；非幂等写外部系统时保持 false。"
+    },
+    "input_schema": {
+      "type": "object",
+      "description": "输入 JSON Schema，默认 {}。"
+    },
+    "output_schema": {
+      "type": "object",
+      "description": "输出 JSON Schema，默认 {}。"
+    },
+    "resource_budget": {
+      "type": "object",
+      "description": "可选：memory_mb / cpu_seconds。"
+    },
+    "user_confirmed": {
+      "type": "boolean",
+      "description": "用户已明确确认本次有副作用的操作。必须先用 ask 向用户说明目标、版本和副作用，得到明确同意后才带 true 重试；未确认时平台会拒绝并返回指引。"
+    }
+  }
+}

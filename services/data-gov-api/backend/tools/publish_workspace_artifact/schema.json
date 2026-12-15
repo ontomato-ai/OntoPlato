@@ -1,0 +1,33 @@
+{
+  "type": "object",
+  "required": ["file_path"],
+  "properties": {
+    "file_path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000,
+      "description": "当前项目工作区中的最终交付物路径，必须位于 /artifacts/deliverables/，例如 /artifacts/deliverables/report.md。"
+    },
+    "title": {
+      "type": "string",
+      "maxLength": 240,
+      "description": "面向用户展示的交付物标题；省略时使用文件名。"
+    },
+    "summary": {
+      "type": "string",
+      "maxLength": 2000,
+      "description": "交付物内容摘要。"
+    },
+    "artifact_type": {
+      "type": "string",
+      "maxLength": 50,
+      "description": "可选的稳定产物类型，例如 markdown、json、csv、html。省略时按文件扩展名推导。"
+    },
+    "idempotency_key": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "可选的本次发布幂等键；通常不需要传，平台会按项目、路径、类型和内容哈希去重。"
+    }
+  },
+  "additionalProperties": false
+}

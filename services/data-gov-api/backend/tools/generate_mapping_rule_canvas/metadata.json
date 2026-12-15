@@ -1,0 +1,25 @@
+{
+  "tool_key": "generate_mapping_rule_canvas",
+  "name": "生成映射规则画布",
+  "category": "ontology_modeling",
+  "toolset": "ontology",
+  "module": "mapping_rule_design",
+  "adapter_name": "generate_mapping_rule_canvas",
+  "tool_layer": "commit",
+  "capability_domain": "artifact",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "medium",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "mapping_rule_design"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": true,
+  "business_refresh_events": [
+    "mapping_rule_canvas_updated"
+  ],
+  "source_scope": "business"
+}

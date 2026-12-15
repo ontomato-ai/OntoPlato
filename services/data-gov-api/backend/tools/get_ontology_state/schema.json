@@ -1,0 +1,110 @@
+{
+  "type": "object",
+  "properties": {
+    "scope": {
+      "type": "string",
+      "enum": [
+        "summary",
+        "compositions",
+        "keyed_lookup_preview",
+        "entities",
+        "search",
+        "entity_detail",
+        "relationships",
+        "domains",
+        "revisions",
+        "evidence_analysis",
+        "modeling_report",
+        "decision_feedback",
+        "generation_context",
+        "unassigned_entities",
+        "progress"
+      ],
+      "default": "summary",
+      "description": "compositions=按来源表或业务对象反查合并中间表、目标对象、快照和实际属性映射；回读范围（首选入口，不要逐个挑旧读工具）：summary=本体摘要；entities/search=搜索对象列表；entity_detail=单个对象详情（需 entity_key/entity_id），对象按 entity_type 区分普通业务对象/业务关联实体；纯桥表不属于对象；relationships=关系列表，每项返回 relationship_definition（业务关系意图/匹配条件）、relationship_mapping（独立桥表执行绑定，可为空）和 materialization_status（实例物化状态；不可与定义/绑定互相推断）；domains=域列表；revisions=语义修订列表；evidence_analysis=建模决策留痕；modeling_report=建模报告；decision_feedback=决策反馈；generation_context=固定修订的生成上下文（需 ontology_revision_id）；unassigned_entities=未分域对象；progress=建模写入进度/剩余字段/工具调用效率与换路建议；返回 source_field_coverage=mapped/total、source_field_disposition=handled/total（handled=mapped+ignored+unresolved），modeled_rate_internal 不是字段覆盖率。"
+    },
+    "keyed_lookup": {
+      "type": "object",
+      "description": "keyed_lookup_preview 参数。包含 entity_key、attribute_key、driver_fields、datasource_id、table_name、match_fields、return_field、cardinality（one 或 many）。"
+    },
+    "ontology_id": {
+      "type": "integer"
+    },
+    "entity_key": {
+      "type": "string"
+    },
+    "q": {
+      "type": "string"
+    },
+    "entity_id": {
+      "type": "integer",
+      "description": "entity_detail 用；与 entity_key 二选一。"
+    },
+    "entity_keys": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "entity_detail 批量读取多个对象（最多 50）。"
+    },
+    "entity_ids": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      },
+      "description": "entity_detail 批量读取多个对象 ID。"
+    },
+    "ontology_revision_id": {
+      "type": "integer",
+      "description": "generation_context 必填：固定本体修订 ID。"
+    },
+    "scope_entity_keys": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "generation_context 可选：只分析这些对象。"
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "description": "entities/relationships/unassigned_entities 每页条数（默认 20/50，最大 200）。"
+    },
+    "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "分页起点。"
+    },
+    "report_id": {
+      "type": "integer",
+      "description": "modeling_report 指定报告 ID。"
+    },
+    "include_attributes": {
+      "type": "boolean",
+      "description": "entity_detail 是否展开属性（默认 true）。"
+    },
+    "attribute_columns": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "entity_detail 属性列裁剪。"
+    },
+    "include_coverage_details": {
+      "type": "boolean",
+      "description": "summary 是否返回完整 coverage_summary（excluded_fields/table_coverage/coverage_gaps 等）；默认 false，只回紧凑计数，避免 200KB+ 结果被 offload。"
+    },
+    "source_tables": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+      },
+      "description": "compositions 可选：表名或 数据源ID::表名。不依赖目标对象或业务键；返回完全及部分匹配。"
+    }
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,12 @@
+{
+  "分片 {0} 上传失败": "Chunk {0} upload failed",
+  "分片上传初始化失败": "Failed to initialize chunked upload",
+  "没显式建出来的外键关系": "Foreign-key relationship that is not explicitly defined",
+  "推断关系": "Inferred relationship",
+  "外键关系": "Foreign key relationship",
+  "未命名术语": "Unnamed term",
+  "显式关系": "Explicit relationship",
+  "业务关系": "Business relationship",
+  "语义关系": "Semantic relationship",
+  "知识增强任务": "Knowledge enhancement task"
+}

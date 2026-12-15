@@ -1,0 +1,21 @@
+{
+  "tool_key": "dry_run_sync_flow",
+  "name": "校验同步流程连接",
+  "category": "data_sync",
+  "tool_layer": "utility",
+  "capability_domain": "db_read",
+  "operation_type": "read",
+  "safety": "idempotent",
+  "risk_level": "low",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "data_sync_script_development",
+    "data_sync_flow_orchestration"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": false,
+  "business_refresh_events": [],
+  "source_scope": "business"
+}

@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "properties": {
+    "job_id": {"type": "string"},
+    "status": {"type": "string"},
+    "result": {"type": "object"},
+    "error": {"type": "object"}
+  }
+}

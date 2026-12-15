@@ -1,0 +1,106 @@
+{
+  "type": "object",
+  "anyOf": [
+    { "required": ["questions"] },
+    { "required": ["delete_question_ids"] }
+  ],
+  "properties": {
+    "question_set_name": {
+      "type": "string",
+      "description": "问题集名称，建议使用能说明依据来源和用途的中文名称。"
+    },
+    "question_set_ref": {
+      "type": "string",
+      "description": "可选，写入已有问题集的业务引用 ID。通常无需填写。"
+    },
+    "questions": {
+      "type": "array",
+      "description": "Harness Agent 基于文档、Schema、样本或知识依据抽取出的业务问题。仅当 question_set_ref 已提供且 replace_question_set=true 时允许传空数组，此时删除指定问题集。",
+      "items": {
+        "type": "object",
+        "required": ["question_text"],
+        "properties": {
+          "question_id": {
+            "type": "string",
+            "description": "可选。修正已有问题时必须传 list_business_questions 返回的原 question_id；不传则按正文/标题匹配已有问题或新增问题。"
+          },
+          "title": {
+            "type": "string",
+            "description": "可选的内部短标题。未提供时系统会用问题正文自动生成。"
+          },
+          "question_text": {
+            "type": "string",
+            "description": "完整业务问题，是业务用户在界面中看到的主文本。"
+          },
+          "question_type": {
+            "type": "string",
+            "description": "问题类型，如 analysis、query、monitoring。默认 analysis。"
+          },
+          "complexity_level": {
+            "type": "string",
+            "description": "复杂度，如 simple、professional、advanced。默认 simple。"
+          },
+          "scenario_type": {
+            "type": "string",
+            "description": "业务场景，如运营、客服、风控、财务。"
+          },
+          "priority": {
+            "type": "string",
+            "enum": ["core", "high", "medium", "low", "核心", "高", "中", "低"],
+            "description": "优先级。文档明确列出的价值问题通常为 core。"
+          },
+          "expected_entities": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "回答该问题预期需要的本体对象。"
+          },
+          "expected_relations": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "回答该问题预期需要的本体关系。"
+          },
+          "expected_attributes": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "回答该问题预期需要的属性或指标。"
+          },
+          "expected_datasources": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "支撑问题的数据源、表或文档。"
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "依据引用，如 document:2908:chunk:3、datasource.table.field。"
+          },
+          "evidence_summary": {
+            "type": "string",
+            "description": "简短依据说明。"
+          },
+          "confidence_score": {
+            "type": "number",
+            "description": "Agent 对该问题抽取结果的置信度。"
+          },
+          "notes": {
+            "type": "string",
+            "description": "补充说明。"
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "delete_question_ids": {
+      "type": "array",
+      "items": { "type": "string" },
+      "uniqueItems": true,
+      "description": "要删除的公开业务问题 ID。必须先调用 list_business_questions，并且只能传当前项目返回的 question_id。仅删除时 questions 可省略或传空数组。"
+    },
+    "replace_question_set": {
+      "type": "boolean",
+      "description": "是否用本次 questions 完整替换 question_set_ref 指定的问题集。为 true 时，未出现在本次列表中的旧问题会被移除；questions=[] 时删除指定问题集，不保留空问题集。仅补充或修改部分问题时保持 false。",
+      "default": false
+    }
+  },
+  "additionalProperties": true
+}

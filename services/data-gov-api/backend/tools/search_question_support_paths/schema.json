@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "source_entity": {
+      "type": "string",
+      "minLength": 1,
+      "description": "起点对象。可以用 entity_key（如 Customer）或中文名/英文名，忽略大小写。"
+    },
+    "target_entity": {
+      "type": "string",
+      "minLength": 1,
+      "description": "终点对象。规则同 source_entity。"
+    },
+    "max_depth": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 6,
+      "default": 4,
+      "description": "最大路径跳数（BFS 深度限制）。超过 3 跳的路径需要额外依据（中间对象和关系的完整物化校验），建议从 1 跳开始按需加深。"
+    },
+    "max_paths": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20,
+      "default": 10,
+      "description": "最多返回的路径数量。"
+    }
+  },
+  "required": ["source_entity", "target_entity"]
+}

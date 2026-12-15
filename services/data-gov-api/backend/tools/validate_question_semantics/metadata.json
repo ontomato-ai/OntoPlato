@@ -1,0 +1,20 @@
+{
+  "tool_key": "validate_question_semantics",
+  "name": "校验业务问题问数语义",
+  "category": "analytics_semantics",
+  "tool_layer": "evidence",
+  "capability_domain": "validation",
+  "operation_type": "analysis",
+  "safety": "idempotent",
+  "risk_level": "low",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "analytics_semantic_extraction"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": false,
+  "business_refresh_events": [],
+  "source_scope": "business"
+}

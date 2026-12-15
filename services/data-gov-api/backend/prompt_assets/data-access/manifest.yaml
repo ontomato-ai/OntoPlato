@@ -1,0 +1,109 @@
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+package: data-access
+provenance:
+  migration: 20260718-skill-prompt-assets.json
+  source: legacy_skill_prompt_registry
+prompts:
+- prompt_key: data_access.ai_diagnosis
+  domain: data_access
+  path: ai_diagnosis.md
+  renderer: sectioned-markdown/v1
+  content_digest: sha256:3534200285955054735a4549de2e3d4de64caeeb72f3b007394aaf235c415847
+  variables:
+    required:
+    - datasource_name
+    - issues
+    - overall_score
+    - quality_level
+    - scores
+    - tables
+    optional: []
+  legacy_selection:
+    module: data_access
+    scene: skill_prompt
+    node_name: ai_diagnosis
+  name: data_access.ai_diagnosis
+- prompt_key: data_access.document_chunk_enrich
+  domain: data_access
+  path: document_chunk_enrich.md
+  renderer: sectioned-markdown/v1
+  content_digest: sha256:6c154b0bfaae9b322f317a5c5489d8a859b9e6ec79adcd9b7da52ad2e2ccc332
+  variables:
+    required:
+    - chunks_json
+    - document_preview
+    - file_name
+    optional: []
+  legacy_selection:
+    module: data_access
+    scene: document_parse_enrich
+    node_name: parse_document_text
+  name: 文档分块解析增强
+  scene: document_parse_enrich
+  node_name: parse_document_text
+- prompt_key: data_access.phrase_translation
+  domain: data_access
+  path: phrase_translation.md
+  renderer: sectioned-markdown/v1
+  content_digest: sha256:75c0d93c91588a82cc361b0d0eb527d637a4da15f6d833e82d32899601751c3a
+  variables:
+    required:
+    - phrases_json
+    optional: []
+  legacy_selection:
+    module: data_access
+    scene: phrase_translation
+    node_name: translate_short_phrases
+  name: 数据治理短语翻译
+  scene: phrase_translation
+  node_name: translate_short_phrases
+- prompt_key: data_access.field_semantic_enrichment
+  domain: data_access
+  path: field_semantic_enrichment.md
+  renderer: sectioned-markdown/v1
+  content_digest: sha256:937b6c2198f5df943a5c1c72b8419a811b038c03ecd19d86862af9f400f8105a
+  variables:
+    required:
+    - fields_json
+    optional: []
+  legacy_selection:
+    module: data_access
+    scene: field_semantic_enrichment
+    node_name: enrich_field_descriptions
+  name: 数据治理字段语义说明
+  scene: field_semantic_enrichment
+  node_name: enrich_field_descriptions
+- prompt_key: data_access.source_relationship_semantics
+  domain: data_access
+  path: source_relationship_semantics.md
+  renderer: sectioned-markdown/v1
+  content_digest: sha256:32e0cbbeefdc7d4b1cba4fb1870b1adbede349b324c6e1e0799da4614acd481e
+  variables:
+    required:
+    - source_bundle
+    optional: []
+  legacy_selection:
+    module: data_access
+    scene: source_relationship_semantics
+    node_name: infer_source_relationships_batch
+  name: 数据源关系语义分析
+  scene: source_relationship_semantics
+  node_name: infer_source_relationships_batch
+- prompt_key: data_access.table_semantic_names
+  domain: data_access
+  path: table_semantic_names.md
+  renderer: sectioned-markdown/v1
+  content_digest: sha256:e09c265921c61edf06d7c00722f72c685b175db7020c096b770e7d59d82f59f8
+  variables:
+    required:
+    - phrases_json
+    optional: []
+  legacy_selection:
+    module: data_access
+    scene: table_semantic_names
+    node_name: translate_table_semantic_names
+  name: 表业务名翻译
+  scene: table_semantic_names
+  node_name: translate_table_semantic_names

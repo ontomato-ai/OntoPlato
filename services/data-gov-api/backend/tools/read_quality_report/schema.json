@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "properties": {
+    "datasource_id": {
+      "type": "integer",
+      "description": "可选。回读当前项目该数据源最近保存的质量报告。"
+    },
+    "report_id": {
+      "type": "string",
+      "description": "可选。精确回读写入工具返回的质量报告引用。"
+    },
+    "quality_run_id": {
+      "type": "string",
+      "description": "可选。精确回读指定 QualityRun 生成的质量报告。"
+    }
+  },
+  "additionalProperties": false
+}

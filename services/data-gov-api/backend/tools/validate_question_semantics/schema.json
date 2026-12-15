@@ -1,0 +1,1 @@
+{"type":"object","required":["project_id"],"properties":{"project_id":{"type":"integer"},"question_id":{"type":["integer","string","null"]},"question_text":{"type":"string"},"question":{"type":"string"}},"additionalProperties":true}

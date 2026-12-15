@@ -1,0 +1,17 @@
+{
+  "tool_key": "commit_api_source_draft",
+  "name": "提交 API 接入草稿",
+  "category": "api_source_onboarding",
+  "tool_layer": "commit",
+  "capability_domain": "business_commit",
+  "operation_type": "write",
+  "risk_level": "high",
+  "requires_confirmation": true,
+  "suspends_run": true,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": ["api_source_onboarding"],
+  "source_scope": "business",
+  "mutates_business_state": true,
+  "business_refresh_events": ["data_source_registered", "api_source_onboarding_updated"]
+}

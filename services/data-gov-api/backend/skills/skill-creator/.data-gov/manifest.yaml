@@ -1,0 +1,35 @@
+skill_key: skill_creator
+name: skill-creator
+skill_type: system
+category: agent_governance
+module: ai_governance
+stage: skill_authoring
+tags:
+- skill
+- governance
+- authoring
+runtime_requirements:
+- ai_workbench
+- skill_catalog
+- skill_import
+- skill_file_editor
+dependencies:
+- skill_import
+- skill_scaffold
+platform_support:
+  skill_scaffold: ready
+  skill_import: ready
+  compatibility_scan: ready
+  filesystem_fact_source: ready
+workbench_support:
+  natural_language_authoring: ready
+  file_upload_context: ready
+  artifact_preview: planned
+output_contract: {}
+compatibility: data-gov-harness
+display_name: 技能创建
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+
+

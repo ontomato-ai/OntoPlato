@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "user_confirmed": {"type": "boolean", "description": "用户已确认回滚版本。必须先用 ask 说明回滚到哪个版本及影响，得到明确同意后再带 true 重试。"},
+
+    "ontology_id": {
+      "type": "integer",
+      "description": "要回退的本体 ID；省略时取当前项目的最新本体。"
+    },
+    "target_version_id": {
+      "type": "integer",
+      "description": "目标正式版本快照 ID，优先于 target_version。"
+    },
+    "target_version": {
+      "type": "string",
+      "description": "目标正式版本号，如 v1.0。"
+    },
+    "confirm": {
+      "type": "boolean",
+      "description": "回退是破坏性操作，必须用户二次确认后才传 true；缺省或 false 时只做影响预检并返回将被覆盖与失效的内容。"
+    }
+  }
+}

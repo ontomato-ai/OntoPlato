@@ -1,0 +1,18 @@
+{
+  "tool_key": "manage_relationship_candidates",
+  "name": "管理关系候选",
+  "category": "ontology_modeling",
+  "tool_layer": "commit",
+  "capability_domain": "ontology_relationship",
+  "operation_type": "analysis",
+  "safety": "idempotent",
+  "risk_level": "medium",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": ["ontology_modeling"],
+  "contains_llm_call": false,
+  "mutates_business_state": true,
+  "business_refresh_events": [],
+  "source_scope": "business"
+}

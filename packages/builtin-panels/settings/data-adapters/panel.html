@@ -11,13 +11,19 @@
   .da-body {
     display: flex;
     flex-direction: column;
-    gap: var(--spacing-lg);
+    gap: var(--manager-module-gap, var(--spacing-xl));
     max-width: 960px;
     width: 100%;
-    padding: var(--spacing-md) var(--page-gutter) var(--page-content-gap);
+    padding: var(--manager-module-padding, var(--spacing-lg)) var(--page-gutter) var(--page-content-gap);
     box-sizing: border-box;
     min-width: 0;
   }
+  .da-page .sdk-page-header.compact > .sdk-page-header-row > .sdk-page-header-text {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--spacing-xs);
+  }
+  .da-page .sdk-page-header.compact .sdk-page-header-description { flex: none; }
   .da-section {
     display: flex;
     flex-direction: column;
@@ -64,6 +70,51 @@
   .da-form-wrap .sdk-owner-form-body {
     overflow: visible;
   }
+  .da-form-layout {
+    display: grid;
+    gap: var(--manager-module-gap, var(--spacing-xl));
+    min-width: 0;
+  }
+  .da-mode-field {
+    display: grid;
+    gap: var(--spacing-sm);
+    min-width: 0;
+  }
+  .da-mode-label {
+    font-size: var(--text-sm);
+    font-weight: var(--font-semibold);
+    color: var(--sdk-text-color-primary);
+  }
+  .da-mode-select { width: min(100%, 360px); }
+  .da-field-error { margin: 0; color: var(--sdk-color-danger-text); font-size: var(--text-xs); }
+  .da-form-wrap .sdk-form-row {
+    padding: var(--manager-module-padding, var(--spacing-lg));
+  }
+  .da-page .da-form-wrap .sdk-form-row-fields.is-multi-col,
+  .da-page .da-form-wrap .sdk-form-object.is-multi-col {
+    row-gap: var(--manager-field-gap, var(--spacing-md));
+  }
+  .da-form-wrap .sdk-form-row-fields > .sdk-form-field,
+  .da-form-wrap .sdk-form-object > .sdk-form-field {
+    margin-bottom: 0;
+  }
+  .da-form-wrap .sdk-form-row-fields > [data-field$="/adapter"] {
+    padding-top: var(--spacing-md);
+    border-top: 1px solid var(--sdk-border-color, var(--ui-border));
+  }
+  .da-form-wrap [data-field$="/adapter"] > .el-form-item__label { display: none; }
+  .da-readonly-field {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    grid-column: 1 / -1;
+    font-size: var(--text-sm);
+    color: var(--sdk-text-color-regular);
+  }
+  .da-form-wrap .sdk-form-row-tools { margin-top: var(--spacing-md); }
+  .da-form-wrap .sdk-form-row-footer { margin-top: var(--spacing-sm); padding-top: var(--spacing-md); }
+  .da-routing-form [data-field="/classRoutes"] > .el-form-item__label,
+  .da-routing-form [data-field="/relationshipRoutes"] > .el-form-item__label { display: none; }
   .da-test-action {
     display: flex;
     flex-direction: column;
@@ -119,6 +170,10 @@
     font-size: var(--text-mono);
     user-select: text;
   }
+  @container da-page (max-width: 640px) {
+    .da-form-wrap .sdk-form-row { padding: var(--spacing-md); }
+    .da-mode-select { width: 100%; }
+  }
 </style>
 
 <div id="app" v-cloak>
@@ -133,6 +188,30 @@
       <section class="da-section">
         <div class="da-form-wrap">
           <projection slot="adapterForm" @saved="onAdapterSaved">
+            <template #default>
+              <div class="da-form-layout">
+                <object-form-fields :fields="['/adapterMode']"></object-form-fields>
+                <object-form-fields rest :columns="2"></object-form-fields>
+              </div>
+            </template>
+            <template #field-adapterMode="{ field, path, value, disabled, error, set }">
+              <div class="da-mode-field" :data-field="path">
+                <label class="da-mode-label" for="da-adapter-mode">{{ field.label }}</label>
+                <sdk-select id="da-adapter-mode" class="da-mode-select" :model-value="value" :disabled="disabled"
+                  :aria-label="field.label" :aria-required="field.required" :aria-invalid="Boolean(error)" :aria-describedby="error ? 'da-mode-hint da-mode-error' : 'da-mode-hint'"
+                  filterable @update:model-value="set">
+                  <sdk-option v-for="option in field.control.options" :key="option.value" :value="option.value" :label="option.label" :disabled="option.disabled"></sdk-option>
+                </sdk-select>
+                <p id="da-mode-hint" class="da-section-hint">{{ t(isMultiMode ? 'mode.multiHint' : 'mode.singleHint') }}</p>
+                <p v-if="error" id="da-mode-error" class="da-field-error" role="alert">{{ error }}</p>
+              </div>
+            </template>
+            <template #field-dataSources.*.readOnly="{ field, path, value, disabled, set }">
+              <div class="da-readonly-field" :data-field="path">
+                <sdk-switch :id="path" :model-value="Boolean(value)" :disabled="disabled" :aria-label="field.label" @update:model-value="set"></sdk-switch>
+                <label :for="path">{{ field.label }}</label>
+              </div>
+            </template>
             <template #array-item-footer-dataSources="{ item, key, disabled }">
               <div class="da-source-card-footer">
                 <div
@@ -202,7 +281,7 @@
       </section>
 
       <section v-if="isMultiMode" class="da-section">
-        <div class="da-form-wrap">
+        <div class="da-form-wrap da-routing-form">
           <projection slot="routingForm">
             <template #field-classRoutes.*.className="{ value }">
               <span class="da-routing-name">{{ value }}</span>
