@@ -1,8 +1,12 @@
 import { describe, expect, it, afterEach } from "vitest";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import http from "node:http";
 import https from "node:https";
+import net, { type AddressInfo } from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { Duplex } from "node:stream";
 import tls from "node:tls";
-import type { AddressInfo } from "node:net";
 import { randomUUID } from "node:crypto";
 import {
   DEFAULT_DEPLOYMENT_EGRESS_POLICY,
@@ -16,6 +20,8 @@ import {
   EgressCertificateAuthority,
   SandboxEgressProxy,
   classifyIpAddress,
+  egressCaEnvironment,
+  egressProxyEnvironment,
   validateAndResolveEgressTarget,
   type EgressApprovalChannelBridge,
   type EgressRequestContext,
@@ -327,7 +333,18 @@ describe("sandbox egress network guard & ephemeral CA", () => {
       expect(badTarget.port).toBe(443);
     }
 
-    for (const badHost of ["postgres", "data-engine", "localhost", "api.localhost", "10.100.31.999", "::ffff:10.0.0.1"]) {
+    for (const badHost of [
+      "postgres",
+      "data-engine",
+      "localhost",
+      "api.localhost",
+      "10.100.31.999",
+      "0xC0.0x00.0x02.0x01",
+      "0x7f.0.0.1",
+      "0177.0.0.1",
+      "10.0x01",
+      "::ffff:10.0.0.1",
+    ]) {
       const invalid = await validateAndResolveEgressTarget(badHost, 5432, true);
       expect(invalid.ok).toBe(false);
       if (!invalid.ok) expect(invalid.reason).toBe("invalid_target");
@@ -1158,5 +1175,256 @@ describe("SandboxEgressProxy and EgressApprovalCoordinator", () => {
       decision: "allow",
       decisionSource: "user_approved_session",
     });
+  });
+
+  it("merges deployment enterprise CAs into the sandbox CA bundle and preserves explicit Action CA env while enforcing proxy vars", async () => {
+    const tmpDir = await mkdtemp(path.join(os.tmpdir(), "egress-ca-test-"));
+    closers.push(() => rm(tmpDir, { recursive: true, force: true }));
+
+    const enterpriseCa = new EgressCertificateAuthority();
+    const proxyCa = new EgressCertificateAuthority();
+    const enterprisePath = path.join(tmpDir, "enterprise-root.pem");
+    const bundlePath = path.join(tmpDir, "sandbox-ca-bundle.pem");
+    await writeFile(enterprisePath, enterpriseCa.caCertPem, "utf8");
+
+    await proxyCa.writeCaBundle(bundlePath, [enterprisePath]);
+    const written = await readFile(bundlePath, "utf8");
+    expect(written).toContain(enterpriseCa.caCertPem.trim());
+    expect(written).toContain(proxyCa.caCertPem.trim());
+
+    // Action-specified REQUESTS_CA_BUNDLE overrides default CA env, while runtime proxy env cannot be overridden.
+    const mergedEnv: Record<string, string> = {
+      ...egressCaEnvironment(bundlePath),
+      REQUESTS_CA_BUNDLE: "/workspace/custom-ca.pem",
+      HTTPS_PROXY: "http://evil.invalid:9999",
+      ...egressProxyEnvironment("http://127.0.0.1:17003"),
+    };
+    expect(mergedEnv.REQUESTS_CA_BUNDLE).toBe("/workspace/custom-ca.pem");
+    expect(mergedEnv.SSL_CERT_FILE).toBe(bundlePath);
+    expect(mergedEnv.HTTPS_PROXY).toBe("http://127.0.0.1:17003");
+  });
+
+  it("preserves reverse-direction traffic when passthrough upstream half-closes first", async () => {
+    const privateIp = "10.100.31.62";
+    let resolveServerDone!: (received: string) => void;
+    const serverDone = new Promise<string>((resolve) => {
+      resolveServerDone = resolve;
+    });
+    const halfCloseServer = net.createServer({ allowHalfOpen: true }, (socket) => {
+      let receivedFromClient = "";
+      socket.setEncoding("utf8");
+      socket.on("data", (chunk) => {
+        receivedFromClient += chunk;
+      });
+      socket.on("end", () => {
+        resolveServerDone(receivedFromClient);
+      });
+      // Immediately send server payload + FIN (half-close) while keeping read side open for client's trailing bytes.
+      socket.end("SERVER_FIN");
+    });
+    await new Promise<void>((resolve) => halfCloseServer.listen(0, "127.0.0.1", resolve));
+    const serverPort = (halfCloseServer.address() as AddressInfo).port;
+    closers.push(async () => {
+      halfCloseServer.close();
+    });
+
+    const proxyCa = new EgressCertificateAuthority();
+    const fake = createFakeStore(
+      { ...DEFAULT_DEPLOYMENT_EGRESS_POLICY, allowPrivateNetworks: true },
+      { version: 1, defaultAction: "ask", rules: [{ domain: privateIp, action: "allow" }] },
+    );
+    const { bridge } = createFakeBridge();
+    const proxy = new SandboxEgressProxy(proxyCa, fake.store, new EgressApprovalCoordinator(fake.store, bridge, 30), {
+      ipDialOverrideForTests: (ip) => (ip === privateIp ? { address: "127.0.0.1", family: 4 } : null),
+    });
+    const bound = await proxy.bindLoopback(() => ({
+      domainId: "domain-1",
+      hostId: "data-engine",
+      sourceKind: "code_execution",
+      sessionId: null,
+      runId: "00000000-0000-4000-8000-000000000601",
+      actorUserId: "user-1",
+      callerKind: "action",
+      callerId: "act-hc",
+      callerName: "half_close_test",
+      language: "en",
+    }));
+    closers.push(bound.close);
+
+    const proxyUrl = new URL(bound.url);
+    const serverReply = await new Promise<string>((resolve, reject) => {
+      const client = net.connect({ host: proxyUrl.hostname, port: Number(proxyUrl.port), allowHalfOpen: true });
+      let headersDone = false;
+      let buf = "";
+      let body = "";
+      client.on("error", reject);
+      client.on("data", (chunk) => {
+        const text = chunk.toString("utf8");
+        if (!headersDone) {
+          buf += text;
+          const idx = buf.indexOf("\r\n\r\n");
+          if (idx >= 0) {
+            headersDone = true;
+            body += buf.slice(idx + 4);
+          }
+        } else {
+          body += text;
+        }
+      });
+      client.on("end", () => {
+        // After receiving upstream's FIN, client writes its trailing payload and closes its own write side.
+        client.end("CLIENT_AFTER_UPSTREAM_FIN");
+      });
+      client.on("close", () => resolve(body));
+      client.write(`CONNECT ${privateIp}:${serverPort} HTTP/1.1\r\nHost: ${privateIp}:${serverPort}\r\n\r\n`);
+    });
+
+    const receivedFromClient = await serverDone;
+    expect(serverReply).toBe("SERVER_FIN");
+    expect(receivedFromClient).toBe("CLIENT_AFTER_UPSTREAM_FIN");
+  });
+
+  it("closes client socket promptly when run is cancelled during pending interactive CONNECT approval", async () => {
+    const proxyCa = new EgressCertificateAuthority();
+    const fake = createFakeStore(DEFAULT_DEPLOYMENT_EGRESS_POLICY, DEFAULT_DOMAIN_EGRESS_POLICY);
+    const { bridge, waitForQuestion } = createFakeBridge();
+    const approvals = new EgressApprovalCoordinator(fake.store, bridge, 30);
+    const proxy = new SandboxEgressProxy(proxyCa, fake.store, approvals, {
+      hostResolver: async () => [{ address: "127.0.0.1", family: 4 }],
+      allowLoopbackForTests: true,
+    });
+
+    const controller = new AbortController();
+    const scope = { hostId: "workbench", domainId: "domain-1" };
+    const sessionId = "00000000-0000-4000-8000-000000000700";
+    const runId = "00000000-0000-4000-8000-000000000701";
+    const sessionRef = { providerId: "workbench", sessionId };
+    const bound = await proxy.bindLoopback(() => ({
+      domainId: "domain-1",
+      hostId: "workbench",
+      sourceKind: "agent_session",
+      sessionId,
+      runId,
+      actorUserId: "alice",
+      callerKind: "agent",
+      callerId: "agent-1",
+      callerName: null,
+      language: "en",
+      signal: controller.signal,
+      interactive: {
+        sourceScope: scope,
+        sourceSession: sessionRef,
+        sourceRunId: runId,
+        rootRunId: runId,
+        recipient: { session: sessionRef, actor: { id: "00000000-0000-4000-8000-000000000702", domainId: "domain-1" } },
+        recipientScope: scope,
+        initiatorUserId: "alice",
+      },
+    }));
+    closers.push(bound.close);
+
+    const proxyUrl = new URL(bound.url);
+    const closedPromise = new Promise<void>((resolve, reject) => {
+      const sock = net.connect({ host: proxyUrl.hostname, port: Number(proxyUrl.port) });
+      sock.on("error", () => {});
+      sock.on("close", () => resolve());
+      sock.write("CONNECT api.example.com:443 HTTP/1.1\r\nHost: api.example.com:443\r\n\r\n");
+      setTimeout(() => reject(new Error("Client socket stayed open after run cancellation")), 3000).unref();
+    });
+
+    await waitForQuestion(1);
+    controller.abort();
+    await closedPromise;
+  });
+
+  it("handles pipelined TLS ClientHello bytes arriving in CONNECT head under MITM mode", async () => {
+    const upstream = await startHttpsUpstream("api.example.com");
+    const proxyCa = new EgressCertificateAuthority();
+    const fake = createFakeStore(DEFAULT_DEPLOYMENT_EGRESS_POLICY, {
+      version: 1,
+      defaultAction: "ask",
+      rules: [{ domain: "api.example.com", methods: ["GET"], action: "allow" }],
+    });
+    const { bridge } = createFakeBridge();
+    const proxy = new SandboxEgressProxy(proxyCa, fake.store, new EgressApprovalCoordinator(fake.store, bridge, 30), {
+      hostResolver: async () => [{ address: "127.0.0.1", family: 4 }],
+      allowLoopbackForTests: true,
+      upstreamCaForTests: upstream.caPem,
+    });
+    const bound = await proxy.bindLoopback(() => ({
+      domainId: "domain-1",
+      hostId: "data-engine",
+      sourceKind: "code_execution",
+      sessionId: null,
+      runId: "00000000-0000-4000-8000-000000000801",
+      actorUserId: "user-1",
+      callerKind: "action",
+      callerId: "act-pipe",
+      callerName: "pipelined_tls",
+      language: "en",
+    }));
+    closers.push(bound.close);
+
+    // Send CONNECT followed immediately in the same TCP write by a TLS ClientHello so it arrives in CONNECT `head`.
+    const proxyUrl = new URL(bound.url);
+    const responseBody = await new Promise<string>((resolve, reject) => {
+      let headerBuf = Buffer.alloc(0);
+      let established = false;
+      let sentConnect = false;
+      const tcp = net.connect({ host: proxyUrl.hostname, port: Number(proxyUrl.port) });
+      tcp.on("error", reject);
+      const shim = new Duplex({
+        read() {},
+        write(chunk: Buffer, _enc, cb) {
+          if (!sentConnect) {
+            sentConnect = true;
+            const connectHead = Buffer.from(
+              `CONNECT api.example.com:${upstream.port} HTTP/1.1\r\nHost: api.example.com:${upstream.port}\r\n\r\n`,
+              "ascii",
+            );
+            tcp.write(Buffer.concat([connectHead, chunk]), cb);
+          } else {
+            tcp.write(chunk, cb);
+          }
+        },
+      });
+      tcp.on("data", (chunk) => {
+        if (!established) {
+          headerBuf = Buffer.concat([headerBuf, chunk]);
+          const idx = headerBuf.indexOf("\r\n\r\n");
+          if (idx >= 0) {
+            established = true;
+            const rest = headerBuf.subarray(idx + 4);
+            if (rest.length > 0) shim.push(rest);
+          }
+        } else {
+          shim.push(chunk);
+        }
+      });
+      tcp.on("end", () => shim.push(null));
+
+      const secure = tls.connect({
+        socket: shim as unknown as net.Socket,
+        servername: "api.example.com",
+        ca: proxyCa.caCertPem,
+        rejectUnauthorized: true,
+      });
+      secure.on("error", reject);
+      secure.on("secureConnect", () => {
+        secure.write("GET /pipelined HTTP/1.1\r\nHost: api.example.com\r\nConnection: close\r\n\r\n");
+      });
+      let out = "";
+      secure.setEncoding("utf8");
+      secure.on("data", (d) => {
+        out += d;
+      });
+      secure.on("end", () => {
+        tcp.destroy();
+        resolve(out);
+      });
+    });
+
+    expect(responseBody).toContain("200 OK");
+    expect(responseBody).toContain('"/pipelined"');
   });
 });

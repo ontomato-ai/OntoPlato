@@ -5,7 +5,8 @@ import {
   sign,
   type KeyObject,
 } from "node:crypto";
-import { chmod, writeFile } from "node:fs/promises";
+import { chmod, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
 import tls from "node:tls";
 import { parseIpLiteral } from "@ontomato/contracts/sandbox-egress";
 
@@ -197,9 +198,52 @@ export class EgressCertificateAuthority {
     this.leafSpki = leafPair.publicKey.export({ type: "spki", format: "der" });
   }
 
-  /** Write combined system + ephemeral egress CA bundle for read-only mounting into sandboxes. */
-  async writeCaBundle(destinationPath: string): Promise<string> {
-    const bundle = [...tls.rootCertificates, this.caCertPem].join("\n") + "\n";
+  /**
+   * Write combined system + deployment enterprise trust + ephemeral egress CA bundle
+   * for read-only mounting into sandboxes.
+   */
+  async writeCaBundle(destinationPath: string, extraCaPaths?: readonly string[]): Promise<string> {
+    const resolvedDest = path.resolve(destinationPath);
+    const candidatePaths = extraCaPaths ?? [
+      process.env.SSL_CERT_FILE,
+      process.env.NODE_EXTRA_CA_CERTS,
+      process.env.REQUESTS_CA_BUNDLE,
+      process.env.CURL_CA_BUNDLE,
+      "/etc/ssl/certs/ca-certificates.crt",
+    ].filter((value): value is string => Boolean(value && value.trim()));
+
+    const seenCerts = new Set<string>();
+    const certs: string[] = [];
+    const addPemBlocks = (raw: string) => {
+      const matches = raw.match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g);
+      if (!matches) return;
+      for (const block of matches) {
+        const normalized = block.trim();
+        if (!seenCerts.has(normalized)) {
+          seenCerts.add(normalized);
+          certs.push(normalized);
+        }
+      }
+    };
+
+    for (const root of tls.rootCertificates) {
+      addPemBlocks(root);
+    }
+    const seenPaths = new Set<string>();
+    for (const candidate of candidatePaths) {
+      const resolved = path.resolve(candidate.trim());
+      if (resolved === resolvedDest || seenPaths.has(resolved)) continue;
+      seenPaths.add(resolved);
+      try {
+        const content = await readFile(resolved, "utf8");
+        addPemBlocks(content);
+      } catch {
+        // Optional host/system CA path not present in this environment.
+      }
+    }
+    addPemBlocks(this.caCertPem);
+
+    const bundle = certs.join("\n") + "\n";
     await writeFile(destinationPath, bundle, { mode: 0o644 });
     await chmod(destinationPath, 0o644);
     return destinationPath;

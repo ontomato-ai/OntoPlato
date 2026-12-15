@@ -63,6 +63,9 @@ test("normalizes valid domains, IPs, and CIDRs while rejecting wildcards, blocke
     "10.100.31.0/33",
     "10.100.31.0/08",
     "010.100.31.62",
+    "0xC0.0x00.0x02.0x01",
+    "0x7f.0.0.1",
+    "10.0x01",
     "10.100.31.999",
     "10.1",
     "fd00:1::1/64",
@@ -293,6 +296,7 @@ test("requiresEgressHttpMethodInspection terminates TLS only when effective poli
   const dom = domainEgressPolicySchema.parse({
     rules: [
       { domain: "10.100.31.62", action: "allow" },
+      { domain: "10.100.31.62", methods: ["GET"], action: "allow" },
       { domain: "10.100.31.34", methods: ["GET"], action: "allow" },
       { domain: "10.0.0.0/8", methods: ["GET"], action: "allow" },
       { domain: "api.uino.com", methods: ["DELETE"], action: "deny" },
@@ -303,7 +307,7 @@ test("requiresEgressHttpMethodInspection terminates TLS only when effective poli
   // No method restriction on unlisted host or host-wide allow -> passthrough (no TLS MITM).
   assert.equal(requiresEgressHttpMethodInspection(dep, dom, "unlisted.example.org"), false);
   assert.equal(requiresEgressHttpMethodInspection(dep, dom, "www.uino.com"), false);
-  // More-specific host-wide allow (10.100.31.62) shadows broader method-scoped 10.0.0.0/8 -> passthrough!
+  // Redundant method-specific rule with identical action (10.100.31.62 allow + [GET] allow) -> passthrough!
   assert.equal(requiresEgressHttpMethodInspection(dep, dom, "10.100.31.62"), false);
   // Unconditional deployment deny shadows domain method rule -> reject at CONNECT, no TLS MITM!
   assert.equal(requiresEgressHttpMethodInspection(dep, dom, "sub.blocked.example.com"), false);

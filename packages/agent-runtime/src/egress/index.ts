@@ -20,7 +20,9 @@ export {
 } from "./approvals";
 export {
   SandboxEgressProxy,
+  egressCaEnvironment,
   egressEnvironment,
+  egressProxyEnvironment,
   type EgressContextResolver,
   type EgressInteractiveContext,
   type EgressRequestContext,

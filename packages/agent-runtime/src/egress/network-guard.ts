@@ -1,6 +1,7 @@
 import { lookup as dnsLookup } from "node:dns/promises";
 import {
   classifyIpAddress,
+  isNonCanonicalNumericHost,
   normalizeEgressHost,
   parseIpLiteral,
   type IpClassification,
@@ -24,8 +25,6 @@ export const defaultHostResolver: HostResolver = async (host) => {
 };
 
 export const INVALID_EGRESS_HOST = "<invalid>";
-
-const ALL_DIGITS_RE = /^\d+$/;
 
 export type TargetValidationResult =
   | { ok: true; host: string; port: number; resolved: ResolvedAddress }
@@ -81,20 +80,20 @@ export async function validateAndResolveEgressTarget(
     };
   }
 
-  // Reject single-label internal hostnames (e.g. localhost, postgres, data-engine) and malformed IPv4s.
+  // Reject single-label internal hostnames (e.g. localhost, postgres, data-engine) and non-canonical numeric IP spellings.
   const labels = host.split(".");
   if (
     labels.length < 2 ||
     host === "localhost" ||
     host.endsWith(".localhost") ||
-    ALL_DIGITS_RE.test(labels[labels.length - 1]!)
+    isNonCanonicalNumericHost(host)
   ) {
     return {
       ok: false,
       host,
       port,
       reason: "invalid_target",
-      detail: "Single-label internal hostnames and malformed addresses are forbidden",
+      detail: "Single-label internal hostnames and non-canonical numeric addresses are forbidden",
     };
   }
 

@@ -36,7 +36,8 @@ import {
 } from "./worker";
 import { ArtifactFiles } from "./files";
 import {
-  egressEnvironment,
+  egressCaEnvironment,
+  egressProxyEnvironment,
   type EgressRequestContext,
   type SandboxEgressProxy,
 } from "./egress";
@@ -419,6 +420,8 @@ export class CodeExecutor {
         });
         const env: Record<string, string | undefined> = {
           PYTHONPATH: codeSandbox.libraryPaths.join(path.posix.delimiter),
+          // Default CA trust first so explicit Action CA env vars (e.g. REQUESTS_CA_BUNDLE) are preserved.
+          ...(codeSandbox.caBundlePath ? egressCaEnvironment(codeSandbox.caBundlePath) : {}),
           ...request.environment.values,
           ...request.environment.secrets,
           ...(request.callbacks?.ontology && codeSandbox.callbackBaseUrl
@@ -427,9 +430,8 @@ export class CodeExecutor {
           ...(request.callbacks?.praxis && codeSandbox.callbackBaseUrl
             ? { ONTOMATO_PRAXIS_URL: `${codeSandbox.callbackBaseUrl}/praxis` }
             : {}),
-          ...(codeSandbox.egressProxyUrl && codeSandbox.caBundlePath
-            ? egressEnvironment(codeSandbox.egressProxyUrl, codeSandbox.caBundlePath)
-            : {}),
+          // Enforce proxy routing after Action env vars so sandbox proxy variables cannot be overridden.
+          ...(codeSandbox.egressProxyUrl ? egressProxyEnvironment(codeSandbox.egressProxyUrl) : {}),
           ONTOMATO_CORRELATION_ID: correlationId,
           ONTOMATO_RUN_ID: execution.id,
           ONTOMATO_LANGUAGE: request.locale,
@@ -487,6 +489,8 @@ export class CodeExecutor {
           PYTHONPATH: libraries.join(path.delimiter),
           HOME: directory,
           TMPDIR: directory,
+          // Default CA trust first so explicit Action CA env vars (e.g. REQUESTS_CA_BUNDLE) are preserved.
+          ...(loopbackEgress && this.egress ? egressCaEnvironment(this.egress.caBundlePath()) : {}),
           ...request.environment.values,
           ...request.environment.secrets,
           ...(request.callbacks?.ontology && callbackBridge
@@ -495,9 +499,8 @@ export class CodeExecutor {
           ...(request.callbacks?.praxis && callbackBridge
             ? { ONTOMATO_PRAXIS_URL: `${callbackBridge.baseUrl}/praxis` }
             : {}),
-          ...(loopbackEgress && this.egress
-            ? egressEnvironment(loopbackEgress.url, this.egress.caBundlePath())
-            : {}),
+          // Enforce proxy routing after Action env vars so sandbox proxy variables cannot be overridden.
+          ...(loopbackEgress && this.egress ? egressProxyEnvironment(loopbackEgress.url) : {}),
           ONTOMATO_CORRELATION_ID: correlationId,
           ONTOMATO_RUN_ID: execution.id,
           ONTOMATO_LANGUAGE: request.locale,
