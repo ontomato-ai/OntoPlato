@@ -8,14 +8,12 @@ import {
   marketPlatformUpgradePreflightResponseSchema,
   type MarketInstallation,
 } from "@ontomato/contracts/market";
-import { panelReadInputMatches, panelRecordSchema } from "@ontomato/contracts/panel-projection";
 import { productCatalogueTypes } from "@ontomato/contracts/read-owners/products";
 import { HttpError } from "../../../utils/errors";
 import type { AssistantCredentials } from "../../../utils/assistant-credentials";
 import { createMarketPackage, projectMarketIndexEntry, type MarketIndex } from "../manifest";
 import { marketDataReads } from "../panel-capability";
-import { marketUpgradePreflightRows } from "../panel-rows";
-import { parseTargetBuiltinsParam, runPlatformUpgradePreflight } from "../upgrade-preflight";
+import { runPlatformUpgradePreflight } from "../upgrade-preflight";
 
 const tempDirs: string[] = [];
 
@@ -474,7 +472,7 @@ describe("platform upgrade preflight", () => {
     expect(legacyRow.candidates[0]!.unconfirmedFacts).toContain("target_sdk");
   });
 
-  it("never leaks upstream URLs or private tokens in preflight responses or panel rows", async () => {
+  it("never leaks upstream URLs or private tokens in preflight responses", async () => {
     const privatePkgV2 = buildPackageZip({
       id: "corp:application:erp",
       kind: "application",
@@ -519,35 +517,11 @@ describe("platform upgrade preflight", () => {
     expect(serialized).not.toContain("private-market.example.com");
     expect(serialized).not.toContain("public-market.example.com");
     expect(serialized).not.toContain(SECRET_TOKEN);
-
-    const rows = await marketUpgradePreflightRows(
-      { ...report, callerScope: { kind: "deployment" } },
-      [installation],
-      domainCredentials,
-    );
-    expect(rows).toHaveLength(1);
-    const parsedRow = panelRecordSchema.parse(rows[0]);
-    const serializedRows = JSON.stringify(parsedRow);
-    expect(serializedRows).not.toContain("private-market.example.com");
-    expect(serializedRows).not.toContain(SECRET_TOKEN);
-    expect(parsedRow.fields.verdict).toBe("platform_incompatible");
-    expect(parsedRow.tones?.verdict).toBe("danger");
+    expect(report.rows[0]?.verdict).toBe("platform_incompatible");
   });
 
-  it("registers platform:Market.platformUpgradePreflight with matching parameter contracts", () => {
-    const declaration = productCatalogueTypes[MARKET]?.reads?.platformUpgradePreflight;
-    expect(declaration).toBeDefined();
-    expect(declaration?.source).toBe("type");
-    expect(declaration?.parameterMode).toBe("fixed");
-    if (declaration?.parameterMode === "fixed") {
-      expect(declaration.requiredParams).toEqual(["targetRelease", "targetVersion", "targetBuiltins"]);
-    }
-    expect(panelReadInputMatches("marketTargetRelease", { kind: "scalar", type: "string" })).toBe(true);
-    expect(panelReadInputMatches("marketTargetBuiltins", { kind: "scalar", type: "string" })).toBe(true);
-    expect(panelReadInputMatches("marketTargetBuiltins", { kind: "json" })).toBe(true);
-    expect(marketDataReads.some(read => read.typeId === MARKET && read.method === "platformUpgradePreflight")).toBe(true);
-
-    expect(parseTargetBuiltinsParam('{"builtins":[]}', "en")).toEqual({ builtins: [] });
-    expect(() => parseTargetBuiltinsParam("{bad-json", "en")).toThrow(HttpError);
+  it("retires the domain-market platformUpgradePreflight panel read while keeping the HTTP preflight engine", () => {
+    expect(productCatalogueTypes[MARKET]?.reads?.platformUpgradePreflight).toBeUndefined();
+    expect(marketDataReads.some(read => read.typeId === MARKET && read.method === "platformUpgradePreflight")).toBe(false);
   });
 });

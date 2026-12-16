@@ -3,7 +3,7 @@ import { runtimeJsonObjectSchema, type RuntimeJsonObject } from "@ontomato/contr
 import { createPlatformErrorBody } from "@ontomato/contracts/error-body";
 import { hostedAppIdSchema } from "@ontomato/contracts/workspaces";
 import {
-  MARKET, MARKET_OPERATIONS, marketIdSchema, marketKindSchema, marketSourceLevelSchema, parseMarketCatalogRef,
+  MARKET, MARKET_OPERATIONS, marketIdSchema, marketKindSchema, parseMarketCatalogRef,
   type MarketKind,
 } from "@ontomato/contracts/market";
 import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
@@ -24,7 +24,7 @@ import type { AssistantCredentials } from "../../utils/assistant-credentials";
 import { HttpError } from "../../utils/errors";
 import {
   applyMarketFromSource, browseMarketCatalog, downloadMarketBundle, prepareMarketCatalogPlanForm,
-  prepareMarketSourceForm, readMarketCatalogEntry, readMarketCatalogVersions, readMarketSourceState,
+  prepareMarketSourceForm, prepareMarketUpgradeForm, readMarketCatalogEntry, readMarketCatalogVersions,
 } from "./catalog";
 import { MARKET_PACKAGE_BYTE_LIMIT, marketKindOf, type MarketSource } from "./manifest";
 import {
@@ -32,12 +32,11 @@ import {
   marketDraftRequest, marketExportRequest, marketSourceDraftRequest,
 } from "./panel-forms";
 import {
-  canMaintainApplication, marketCatalogEntryRecord, marketCatalogRows, marketCatalogVersionRows, marketInventoryRows,
-  marketSourceStatusRecord, marketUpgradePreflightRows, marketUsageRows,
+  canMaintainApplication, marketCatalogEntryRecord, marketCatalogQueryResult, marketCatalogVersionRows,
+  marketInventoryRows, marketUninstallPreflightQuery, resolveInstalledProductNames,
 } from "./panel-rows";
 import { marketSourcesAvailability } from "./sources";
 import { marketText } from "./text";
-import { executePlatformUpgradePreflight, parseTargetBuiltinsParam } from "./upgrade-preflight";
 import {
   applyMarket, hasMarketOwner, marketChangeRefusal, marketError, marketReadRefusal, prepareMarketForm,
   preflightMarketUninstall, transferMarketApplication, uninstallFromMarket,
@@ -57,6 +56,7 @@ const bundleDownloadInput = z.object({
   draft: runtimeJsonObjectSchema,
   parameters: runtimeJsonObjectSchema,
 }).strict();
+const catalogSourceFilterSchema = z.enum(["all", "public", "private"]);
 
 type MarketChangeFacts = {
   change: boolean;
@@ -225,7 +225,6 @@ export const marketPanelOperations: readonly PanelServerOperation[] = [
       await transferMarketApplication(executor.credentials, appId);
       return { appId };
     }) },
-
 ];
 
 function requireCatalogRef(primaryKey: string | undefined) {
@@ -243,9 +242,6 @@ async function mapCatalogReadError<T>(action: () => Promise<T>): Promise<T> {
         throw new RegisteredDataReadFailure({ status: "empty" });
       }
       if (error.code === "MARKET_SOURCE_UNAVAILABLE"
-        || error.code === "MARKET_TARGET_RELEASE_INVALID"
-        || error.code === "MARKET_TARGET_VERSION_INVALID"
-        || error.code === "MARKET_TARGET_BUILTINS_INVALID"
         || error.code === "MARKET_PACKAGE_INVALID"
         || error.code === "MARKET_PACKAGE_DUPLICATE") {
         throw new RegisteredDataReadFailure({
@@ -269,26 +265,17 @@ export const marketDataReads = [
       };
     },
   }),
-  localReadRegistration(MARKET, "sourceStatus", {
-    async read(_owner, _visibility, _facts, credentials, _key, params) {
-      const source = marketSourceLevelSchema.parse(params.source);
-      const state = await readMarketSourceState(credentials, source);
-      if (!state.configured) throw new RegisteredDataReadFailure({ status: "empty" });
-      return marketSourceStatusRecord(state, credentials.locale);
-    },
-  }),
   localReadRegistration(MARKET, "catalog", {
     read: (_owner, _visibility, _facts, credentials, _key, params) => mapCatalogReadError(async () => {
-      const source = marketSourceLevelSchema.parse(params.source);
+      const source = params.source === undefined ? "all" : catalogSourceFilterSchema.parse(params.source);
       const kind = params.kind === undefined || params.kind === "all"
         ? "all" : marketKindSchema.parse(params.kind) as MarketKind;
       const result = await browseMarketCatalog(credentials, {
         source,
         search: typeof params.search === "string" ? params.search : undefined,
         kind,
-        includeArchived: params.includeArchived === true,
       });
-      return marketCatalogRows(result.items, result.canChange, credentials.locale);
+      return marketCatalogQueryResult(result.items, result.canChange, result.diagnostics, credentials.locale);
     }),
   }),
   localReadRegistration(MARKET, "catalogEntry", {
@@ -302,18 +289,21 @@ export const marketDataReads = [
     }),
   }),
   localReadRegistration(MARKET, "catalogVersions", {
-    read: (_owner, _visibility, _facts, credentials, key, params) => mapCatalogReadError(async () => {
+    read: (_owner, _visibility, _facts, credentials, key) => mapCatalogReadError(async () => {
       const ref = requireCatalogRef(key);
-      const data = await readMarketCatalogVersions(credentials, {
-        ...ref,
-        includeArchived: params.includeArchived === true,
-      });
+      const data = await readMarketCatalogVersions(credentials, ref);
       return marketCatalogVersionRows(data, credentials.locale);
     }),
   }),
   localReadRegistration(MARKET, "catalogPlan", {
-    read: (_owner, _visibility, _facts, credentials, key, params) => mapCatalogReadError(async () =>
-      prepareMarketCatalogPlanForm(credentials, requireCatalogRef(key), formParams(params).values ?? {})),
+    read: (_owner, _visibility, _facts, credentials, key, params) => mapCatalogReadError(async () => {
+      const ref = requireCatalogRef(key);
+      return prepareMarketCatalogPlanForm(
+        credentials,
+        { ...ref, version: typeof params.version === "string" ? params.version : undefined },
+        formParams(params).values ?? {},
+      );
+    }),
   }),
   localReadRegistration(MARKET, "inventory", {
     read: async (owner, _visibility, _facts, credentials) =>
@@ -332,32 +322,23 @@ export const marketDataReads = [
         source: params.source as MarketSource,
         id: params.packageId as string,
         version: typeof params.version === "string" ? params.version : undefined,
-        instanceId: typeof params.instanceId === "string" ? params.instanceId : undefined,
       },
+      formParams(params).values ?? {},
+    )),
+  }),
+  localReadRegistration(MARKET, "prepareUpgrade", {
+    read: (owner, _visibility, _facts, credentials, _key, params) => mapCatalogReadError(() => prepareMarketUpgradeForm(
+      { userId: owner.userId, credentials },
+      params.instanceId as string,
       formParams(params).values ?? {},
     )),
   }),
   localReadRegistration(MARKET, "uninstallPreflight", {
     async read(owner, _visibility, _facts, credentials, _key, params) {
-      const { issues, impacts } = await preflightMarketUninstall({ userId: owner.userId, credentials }, params.instanceId as string);
-      return marketUsageRows(issues, impacts);
+      const preflight = await preflightMarketUninstall({ userId: owner.userId, credentials }, params.instanceId as string);
+      const { names } = await resolveInstalledProductNames([preflight.installation], owner, credentials);
+      return marketUninstallPreflightQuery(preflight, names, credentials.locale);
     },
-  }),
-  localReadRegistration(MARKET, "platformUpgradePreflight", {
-    read: (_owner, _visibility, _facts, credentials, _key, params) => mapCatalogReadError(async () => {
-      const staged = params.packages as { references: PanelFileInput[]; files: PanelUploadedFile[] } | undefined;
-      const targetBuiltins = parseTargetBuiltinsParam(params.targetBuiltins, credentials.locale);
-      const { report, installations } = await executePlatformUpgradePreflight(
-        credentials,
-        {
-          targetRelease: params.targetRelease,
-          targetVersion: params.targetVersion,
-          targetBuiltins,
-        },
-        staged ? staged.files.map(file => file.bytes) : [],
-      );
-      return marketUpgradePreflightRows(report, installations, credentials);
-    }),
   }),
   localReadRegistration(APPLICATION, "marketExport", {
     read: async (owner, _visibility, _facts, credentials, key, params) =>

@@ -3,7 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import AdmZip from "adm-zip";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { panelFormDescriptionSchema, panelRecordListSchema, panelRecordSchema } from "@ontomato/contracts/panel-projection";
+import {
+  panelFormDescriptionSchema, panelRecordListSchema, panelRecordQuerySchema, panelRecordSchema,
+} from "@ontomato/contracts/panel-projection";
 import { overrideContentPaths } from "../../../content/layout";
 import { en } from "../../../i18n/locales/en";
 import { ar } from "../../../i18n/locales/ar";
@@ -15,13 +17,16 @@ import { zhCN } from "../../../i18n/locales/zh-CN";
 import { zhTW } from "../../../i18n/locales/zh-TW";
 import {
   applyMarketFromSource, browseMarketCatalog, computeMarketCatalogPlan, downloadMarketBundle,
-  prepareMarketCatalogPlanForm, readMarketCatalogEntry, readMarketCatalogVersions, readMarketSourceState,
+  prepareMarketCatalogPlanForm, prepareMarketSourceForm, prepareMarketUpgradeForm,
+  readMarketCatalogEntry, readMarketCatalogVersions,
 } from "../catalog";
 import {
   createMarketPackage, MARKET_PACKAGE_BYTE_LIMIT,
   projectMarketIndexEntry, type MarketIndex, type MarketKind, type MarketSource,
 } from "../manifest";
-import { marketCatalogEntryRecord, marketCatalogRows, marketCatalogVersionRows, marketSourceStatusRecord } from "../panel-rows";
+import {
+  marketCatalogEntryRecord, marketCatalogQueryResult, marketCatalogVersionRows,
+} from "../panel-rows";
 import { fetchMarketIndex, marketSourcesAvailability } from "../sources";
 import * as installationStore from "../installation-store";
 import { marketInstaller } from "../use-cases";
@@ -41,6 +46,7 @@ function buildArtifact(options: {
   version: string;
   source: MarketSource;
   platformRange?: string;
+  title?: string;
   inputs?: unknown[];
   provides?: string[];
   payload?: ReadonlyMap<string, Uint8Array>;
@@ -48,12 +54,13 @@ function buildArtifact(options: {
   const payload = options.payload ?? new Map<string, Uint8Array>([
     ["ontoplato-package.json", Buffer.from(JSON.stringify({ id: options.id, version: options.version }))],
   ]);
+  const title = options.title ?? `Title ${options.id}`;
   const bytes = createMarketPackage(payload, {
     id: options.id,
     kind: options.kind,
     version: options.version,
     platformRange: options.platformRange ?? "^5.0.0",
-    title: `Title ${options.id}`,
+    title,
     description: `Description ${options.id}`,
     provides: options.provides ?? ["main"],
     inputs: options.inputs ?? [],
@@ -65,7 +72,7 @@ function buildArtifact(options: {
       kind: options.kind,
       version: options.version,
       platformRange: options.platformRange ?? "^5.0.0",
-      title: `Title ${options.id}`,
+      title,
       description: `Description ${options.id}`,
       provides: options.provides ?? ["main"],
       inputs: (options.inputs ?? []) as never,
@@ -95,7 +102,7 @@ let tempDir: string;
 let tokenFile: string;
 
 beforeEach(() => {
-  tempDir = mkdtempSync(join(tmpdir(), "ontoplato-market-1b-d-"));
+  tempDir = mkdtempSync(join(tmpdir(), "ontoplato-market-s2-"));
   tokenFile = join(tempDir, "deploy.token");
   writeFileSync(tokenFile, `${SECRET_TOKEN}\n`);
   writeFileSync(join(tempDir, "build-info.json"), JSON.stringify({ version: "5.0.0", sources: [] }));
@@ -119,28 +126,46 @@ function binaryResponse(bytes: Buffer, status = 200): Response {
   return new Response(new Uint8Array(bytes), { status });
 }
 
-describe("market source configuration, token isolation, and status differentiation", () => {
-  it("omits private source when unconfigured and never sends DEPLOY-TOKEN across origins on redirect", async () => {
+describe("unified catalog browsing, source isolation, and one-line source errors", () => {
+  it("merges configured public and private catalogs, surfaces installed status, and never leaks tokens or URLs", async () => {
     expect(marketSourcesAvailability(makeEnv({ includePrivate: false }))).toEqual({
       publicConfigured: true, privateConfigured: false,
     });
-    const publicOnlyFetch = mockFetch(async () =>
-      new Response(JSON.stringify({ source: "public", entries: [] }), { status: 200 }),
-    );
-    const publicOnlyEnv = makeEnv({ includePrivate: false });
-    expect(await readMarketSourceState(readerCreds, "public", { env: publicOnlyEnv, fetch: publicOnlyFetch }))
-      .toEqual({ source: "public", configured: true, status: "empty", entryCount: 0 });
-    expect(await readMarketSourceState(readerCreds, "private", { env: publicOnlyEnv, fetch: publicOnlyFetch }))
-      .toEqual({ source: "private", configured: false, status: "unavailable", entryCount: 0 });
 
-    const app = buildArtifact({ id: "corp:application:private-app", kind: "application", version: "1.0.0", source: "private" });
-    const artifactPath = app.entry.versions[0]!.artifact.path;
-    const privateIndex: MarketIndex = { source: "private", entries: [app.entry] };
+    const pubApp = buildArtifact({ id: "pub:application:alpha", kind: "application", version: "1.0.0", source: "public", title: "Alpha App" });
+    const privApp = buildArtifact({ id: "corp:application:private-app", kind: "application", version: "1.0.0", source: "private", title: "Beta Private App" });
+    const artifactPath = privApp.entry.versions[0]!.artifact.path;
+    const publicIndex: MarketIndex = { source: "public", entries: [pubApp.entry] };
+    const privateIndex: MarketIndex = { source: "private", entries: [privApp.entry] };
+
+    vi.spyOn(installationStore, "readMarketAccess").mockResolvedValue({
+      canRead: true,
+      canChange: true,
+      scope: domainScope,
+      installations: [{
+        instanceId: "00000000-0000-4000-8000-000000000011",
+        id: "pub:application:alpha",
+        title: "Alpha App",
+        version: "1.0.0",
+        platformRange: "^5.0.0",
+        checksum: "sha256:" + "1".repeat(64),
+        sourceLevel: "public",
+        acquisition: "source",
+        scope: domainScope,
+        inputs: {},
+        products: [{ kind: "APPLICATION", id: "app-alpha", version: "1.0.0", ownership: "installed" }],
+        grants: [],
+      }],
+    });
+
     const seenHeaders: Array<{ url: string; token: string | null }> = [];
     const fetchMock = mockFetch(async (input, init) => {
       const url = String(input);
       const headers = new Headers(init?.headers);
       seenHeaders.push({ url, token: headers.get("DEPLOY-TOKEN") });
+      if (url === `${PUBLIC_ORIGIN}/market-index/index.json`) {
+        return new Response(JSON.stringify(publicIndex), { status: 200 });
+      }
       if (url.endsWith("/index.json")) {
         return new Response(JSON.stringify(privateIndex), { status: 200 });
       }
@@ -148,40 +173,61 @@ describe("market source configuration, token isolation, and status differentiati
         return new Response(null, { status: 302, headers: { Location: `${CDN_ORIGIN}/signed/package.zip` } });
       }
       if (url === `${CDN_ORIGIN}/signed/package.zip`) {
-        return binaryResponse(app.bytes);
+        return binaryResponse(privApp.bytes);
       }
       return new Response("not found", { status: 404 });
     });
 
-    const env = makeEnv({ includePrivate: true, tokenFile, publicDisabled: true });
-    const privateDeps = { env, fetch: fetchMock };
+    const env = makeEnv({ includePrivate: true, tokenFile });
+    const deps = { env, fetch: fetchMock };
+
+    const merged = await browseMarketCatalog(readerCreds, {}, deps);
+    expect(merged.diagnostics).toEqual([]);
+    expect(merged.items.map(item => ({ source: item.source, id: item.id, installedCount: item.installedCount, installedVersion: item.installedVersion }))).toEqual([
+      { source: "public", id: "pub:application:alpha", installedCount: 1, installedVersion: "1.0.0" },
+      { source: "private", id: "corp:application:private-app", installedCount: 0, installedVersion: undefined },
+    ]);
+
+    const queryResult = panelRecordQuerySchema.parse(
+      marketCatalogQueryResult(merged.items, merged.canChange, merged.diagnostics, "en"),
+    );
+    expect(queryResult.total).toBe(2);
+    expect(queryResult.rows[0]?.fields.installed).toBe(true);
+    expect(queryResult.rows[0]?.fields.installedSummary).toBe("Installed: 1.0.0");
+
+    // Filtering by source still works; unconfigured private returns empty cleanly without error.
+    const privateOnly = await browseMarketCatalog(readerCreds, { source: "private" }, deps);
+    expect(privateOnly.items.map(item => item.id)).toEqual(["corp:application:private-app"]);
+    const unconfiguredPrivate = await browseMarketCatalog(readerCreds, { source: "private" }, {
+      env: makeEnv({ includePrivate: false }),
+      fetch: fetchMock,
+    });
+    expect(unconfiguredPrivate.items).toEqual([]);
+    expect(unconfiguredPrivate.diagnostics).toEqual([]);
+
+    // Downloading a private bundle never forwards DEPLOY-TOKEN across origins.
+    seenHeaders.length = 0;
     const bundle = await downloadMarketBundle(readerCreds, {
       source: "private", id: "corp:application:private-app", version: "1.0.0", platformVersion: "5.0.0", scope: "domain",
-    }, privateDeps);
-
+    }, { env: makeEnv({ includePrivate: true, tokenFile, publicDisabled: true }), fetch: fetchMock });
     expect(seenHeaders).toEqual([
       { url: `${PRIVATE_ORIGIN}/api/v4/projects/1/packages/generic/market-index/1.0.0/index.json`, token: SECRET_TOKEN },
       { url: `${PRIVATE_ORIGIN}/api/v4/projects/1/packages/generic/${artifactPath}`, token: SECRET_TOKEN },
       { url: `${CDN_ORIGIN}/signed/package.zip`, token: null },
     ]);
-    const outerZip = new AdmZip(bundle.bytes);
-    const names = outerZip.getEntries().map(entry => entry.entryName);
-    expect(names).toEqual(["01-corp-application-private-app-1.0.0.zip"]);
+    expect(new AdmZip(bundle.bytes).getEntries().map(entry => entry.entryName)).toEqual([
+      "01-corp-application-private-app-1.0.0.zip",
+    ]);
 
-    // None of the service outputs, panel payloads, or outer ZIP may expose upstream URLs, artifact paths, or tokens.
-    const statusState = await readMarketSourceState(readerCreds, "private", privateDeps);
-    const browse = await browseMarketCatalog(readerCreds, { source: "private" }, privateDeps);
-    const entryDetail = await readMarketCatalogEntry(readerCreds, { source: "private", id: "corp:application:private-app" }, privateDeps);
-    const versions = await readMarketCatalogVersions(readerCreds, { source: "private", id: "corp:application:private-app" }, privateDeps);
+    // None of the payloads expose upstream URLs, artifact paths, or tokens.
+    const entryDetail = await readMarketCatalogEntry(readerCreds, { source: "private", id: "corp:application:private-app" }, deps);
+    const versions = await readMarketCatalogVersions(readerCreds, { source: "private", id: "corp:application:private-app" }, deps);
     const plan = await computeMarketCatalogPlan(readerCreds, {
       source: "private", id: "corp:application:private-app", version: "1.0.0", platformVersion: "5.0.0", scope: "domain",
-    }, privateDeps);
-    const planForm = await prepareMarketCatalogPlanForm(readerCreds, { source: "private", id: "corp:application:private-app" }, {}, privateDeps);
-    const serializedPayloads = [
-      JSON.stringify(statusState),
-      JSON.stringify(marketSourceStatusRecord(statusState, "en")),
-      JSON.stringify(browse),
-      JSON.stringify(marketCatalogRows(browse.items, browse.canChange, "en")),
+    }, deps);
+    const planForm = await prepareMarketCatalogPlanForm(readerCreds, { source: "private", id: "corp:application:private-app" }, {}, deps);
+    for (const payload of [
+      JSON.stringify(queryResult),
       JSON.stringify(entryDetail),
       JSON.stringify(marketCatalogEntryRecord(entryDetail, "en")),
       JSON.stringify(versions),
@@ -189,8 +235,7 @@ describe("market source configuration, token isolation, and status differentiati
       JSON.stringify(plan),
       JSON.stringify(planForm),
       bundle.bytes.toString("latin1"),
-    ];
-    for (const payload of serializedPayloads) {
+    ]) {
       expect(payload).not.toContain(SECRET_TOKEN);
       expect(payload).not.toContain(PRIVATE_ORIGIN);
       expect(payload).not.toContain(CDN_ORIGIN);
@@ -198,25 +243,27 @@ describe("market source configuration, token isolation, and status differentiati
     }
   });
 
-  it("distinguishes available, valid empty catalog, timeout, auth rejection, invalid format, and invalid config without leaking URLs or tokens", async () => {
+  it("shows readable items alongside one-line source errors when one source fails without leaking secrets", async () => {
+    const pubApp = buildArtifact({ id: "pub:application:demo", kind: "application", version: "1.0.0", source: "public" });
     const env = makeEnv({ includePrivate: true, tokenFile });
-    const valid = buildArtifact({ id: "pub:application:demo", kind: "application", version: "1.0.0", source: "public" });
-
-    const okResult = await fetchMarketIndex("public", "en", {
-      env, fetch: mockFetch(async () => new Response(JSON.stringify({ source: "public", entries: [valid.entry] }), { status: 200 })),
-    });
-    expect(okResult).toMatchObject({ ok: true, status: "available" });
-
-    const emptyResult = await fetchMarketIndex("public", "en", {
-      env, fetch: mockFetch(async () => new Response(JSON.stringify({ source: "public", entries: [] }), { status: 200 })),
-    });
-    expect(emptyResult).toMatchObject({ ok: true, status: "empty" });
-
     const timeoutErr = Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
-    const timeoutResult = await fetchMarketIndex("private", "en", {
-      env, fetch: mockFetch(async () => { throw timeoutErr; }),
+
+    const partial = await browseMarketCatalog(readerCreds, {}, {
+      env,
+      fetch: mockFetch(async input => {
+        if (String(input).startsWith(PUBLIC_ORIGIN)) {
+          return new Response(JSON.stringify({ source: "public", entries: [pubApp.entry] }), { status: 200 });
+        }
+        throw timeoutErr;
+      }),
     });
-    expect(timeoutResult).toMatchObject({ ok: false, configured: true, status: "unavailable", reasonCode: "timeout" });
+    expect(partial.items.map(item => item.id)).toEqual(["pub:application:demo"]);
+    expect(partial.diagnostics).toEqual(["Private source: Timed out while reading the market source."]);
+
+    const queryResult = panelRecordQuerySchema.parse(
+      marketCatalogQueryResult(partial.items, partial.canChange, partial.diagnostics, "en"),
+    );
+    expect(queryResult.diagnostics).toEqual(["Private source: Timed out while reading the market source."]);
 
     const authResult = await fetchMarketIndex("private", "en", {
       env, fetch: mockFetch(async () => new Response("Unauthorized", { status: 401 })),
@@ -234,23 +281,18 @@ describe("market source configuration, token isolation, and status differentiati
     });
     expect(badConfigResult).toMatchObject({ ok: false, configured: true, status: "unavailable", reasonCode: "invalid_config" });
 
-    for (const failure of [timeoutResult, authResult, badFormatResult, badConfigResult]) {
+    for (const failure of [authResult, badFormatResult, badConfigResult]) {
       if (!failure.ok && failure.configured) {
         expect(failure.reason).not.toContain(PRIVATE_ORIGIN);
         expect(failure.reason).not.toContain(PUBLIC_ORIGIN);
         expect(failure.reason).not.toContain(SECRET_TOKEN);
         expect(failure.reason).not.toContain(tempDir);
-        const banner = panelRecordSchema.parse(marketSourceStatusRecord({
-          source: failure.source, configured: true, status: "unavailable", entryCount: 0,
-          reasonCode: failure.reasonCode, reason: failure.reason,
-        }, "en"));
-        expect(banner.fields.message).toBe(failure.reason);
       }
     }
   });
 });
 
-describe("catalog browsing, builtin hiding, exact-coordinate install, and offline bundle limits", () => {
+describe("catalog details, archived lookup, direct upgrade, and data cleanup", () => {
   it("hides a built-in market ID on the version that includes it and exposes it on an older version", async () => {
     const app = buildArtifact({ id: "example:application:sample", kind: "application", version: "1.0.0", source: "public" });
     const skill = buildArtifact({ id: "example:skill:helper", kind: "skill", version: "1.0.0", source: "public" });
@@ -260,14 +302,12 @@ describe("catalog browsing, builtin hiding, exact-coordinate install, and offlin
       fetch: mockFetch(async () => new Response(JSON.stringify(index), { status: 200 })),
     };
 
-    // Older platform release: market-builtins.json does not include example:application:sample.
     writeFileSync(join(tempDir, "market-builtins.json"), JSON.stringify({ builtins: [] }));
-    const oldBrowse = await browseMarketCatalog(readerCreds, { source: "public" }, deps);
-    expect(oldBrowse.items.map(item => item.id)).toEqual(["example:application:sample", "example:skill:helper"]);
+    const oldBrowse = await browseMarketCatalog(readerCreds, {}, deps);
+    expect(oldBrowse.items.map(item => item.id).sort()).toEqual(["example:application:sample", "example:skill:helper"]);
     await expect(readMarketCatalogEntry(readerCreds, { source: "public", id: "example:application:sample" }, deps))
       .resolves.toMatchObject({ entry: { id: "example:application:sample" } });
 
-    // Newer platform release: market-builtins.json declares example:application:sample as built-in.
     writeFileSync(join(tempDir, "market-builtins.json"), JSON.stringify({
       builtins: [{
         id: "example:application:sample",
@@ -276,7 +316,7 @@ describe("catalog browsing, builtin hiding, exact-coordinate install, and offlin
         handoff: "Use the built-in Sample application; existing entries continue at /applications/sample.",
       }],
     }));
-    const newBrowse = await browseMarketCatalog(readerCreds, { source: "public" }, deps);
+    const newBrowse = await browseMarketCatalog(readerCreds, {}, deps);
     expect(newBrowse.items.map(item => item.id)).toEqual(["example:skill:helper"]);
     await expect(readMarketCatalogEntry(readerCreds, { source: "public", id: "example:application:sample" }, deps))
       .rejects.toMatchObject({ status: 404, code: "MARKET_ENTRY_NOT_FOUND" });
@@ -288,35 +328,185 @@ describe("catalog browsing, builtin hiding, exact-coordinate install, and offlin
     }, deps)).rejects.toMatchObject({ status: 409, code: "MARKET_BUILTIN_INCLUDED" });
   });
 
-  it("hides archived versions by default and expands them only on explicit version selection", async () => {
+  it("hides archived-only entries by default, reveals them on exact ID search, and separates recommended vs other versions", async () => {
     const v1 = buildArtifact({ id: "example:application:demo", kind: "application", version: "1.0.0", source: "public" });
     const v2 = buildArtifact({ id: "example:application:demo", kind: "application", version: "2.0.0", source: "public" });
-    const mergedEntry = {
+    const archivedOnly = buildArtifact({ id: "example:application:retired", kind: "application", version: "0.9.0", source: "public" });
+    const demoEntry = {
       ...v2.entry,
       versions: [{ ...v2.entry.versions[0]!, archived: true }, v1.entry.versions[0]!],
     };
-    const index: MarketIndex = { source: "public", entries: [mergedEntry] };
+    const retiredEntry = {
+      ...archivedOnly.entry,
+      versions: [{ ...archivedOnly.entry.versions[0]!, archived: true }],
+    };
+    const index: MarketIndex = { source: "public", entries: [demoEntry, retiredEntry] };
     const deps = {
       env: makeEnv({ includePrivate: false }),
       fetch: mockFetch(async () => new Response(JSON.stringify(index), { status: 200 })),
     };
 
-    const defaultVersions = await readMarketCatalogVersions(readerCreds, { source: "public", id: "example:application:demo" }, deps);
-    expect(defaultVersions.versions.map(item => item.version)).toEqual(["1.0.0"]);
-    expect(panelRecordListSchema.parse(marketCatalogVersionRows(defaultVersions, "en"))).toHaveLength(1);
+    const defaultBrowse = await browseMarketCatalog(readerCreds, {}, deps);
+    expect(defaultBrowse.items.map(item => item.id)).toEqual(["example:application:demo"]);
 
-    const allVersions = await readMarketCatalogVersions(readerCreds, {
-      source: "public", id: "example:application:demo", includeArchived: true,
-    }, deps);
-    expect(allVersions.versions.map(item => ({ version: item.version, archived: item.archived }))).toEqual([
-      { version: "2.0.0", archived: true },
-      { version: "1.0.0", archived: false },
+    // Exact package ID search surfaces archived-only entries without a global archived toggle.
+    const exactBrowse = await browseMarketCatalog(readerCreds, { search: "example:application:retired" }, deps);
+    expect(exactBrowse.items.map(item => ({ id: item.id, archived: item.archived }))).toEqual([
+      { id: "example:application:retired", archived: true },
+    ]);
+
+    // catalogVersions returns all versions with recommended vs other grouping.
+    const allVersions = await readMarketCatalogVersions(readerCreds, { source: "public", id: "example:application:demo" }, deps);
+    expect(allVersions.versions.map(item => ({ version: item.version, archived: item.archived, recommended: item.recommended }))).toEqual([
+      { version: "2.0.0", archived: true, recommended: false },
+      { version: "1.0.0", archived: false, recommended: true },
+    ]);
+    const versionRows = panelRecordListSchema.parse(marketCatalogVersionRows(allVersions, "en"));
+    expect(versionRows.map(row => ({ version: row.fields.version, group: row.fields.group, status: row.fields.status }))).toEqual([
+      { version: "2.0.0", group: "other", status: "archived" },
+      { version: "1.0.0", group: "recommended", status: "recommended" },
     ]);
 
     const detail = await readMarketCatalogEntry(readerCreds, { source: "public", id: "example:application:demo" }, deps);
     expect(panelRecordSchema.parse(marketCatalogEntryRecord(detail, "en")).outputs).toMatchObject({
-      version: "1.0.0", hasArchivedVersions: true, archived: false, installSupported: true,
+      version: "1.0.0", hasArchivedVersions: true, archived: false, hasOtherVersions: true, installed: false, installedCount: 0,
     });
+  });
+
+  it("rejects explicitly requested non-existent versions and requires explicit target platform when build version is unreadable", async () => {
+    const app = buildArtifact({ id: "example:application:demo", kind: "application", version: "1.0.0", source: "public" });
+    const index: MarketIndex = { source: "public", entries: [app.entry] };
+    const deps = {
+      env: makeEnv({ includePrivate: false }),
+      fetch: mockFetch(async input => {
+        if (String(input).endsWith("/index.json")) return new Response(JSON.stringify(index), { status: 200 });
+        return binaryResponse(app.bytes);
+      }),
+    };
+
+    // Missing explicit version fails directly instead of falling back to default version.
+    await expect(prepareMarketCatalogPlanForm(readerCreds, {
+      source: "public", id: "example:application:demo", version: "9.9.9",
+    }, {}, deps)).rejects.toMatchObject({ status: 404, code: "MARKET_ENTRY_NOT_FOUND" });
+    await expect(prepareMarketSourceForm(caller, {
+      source: "public", id: "example:application:demo", version: "9.9.9",
+    }, {}, deps)).rejects.toMatchObject({ status: 404, code: "MARKET_ENTRY_NOT_FOUND" });
+
+    // Offline plan form omits showArchived, includeOptional, scope dropdown, pins, and duplicate visible version picker.
+    const validPlanForm = panelFormDescriptionSchema.parse(
+      await prepareMarketCatalogPlanForm(readerCreds, { source: "public", id: "example:application:demo" }, {}, deps),
+    );
+    expect(validPlanForm.fields.filter(field => field.control.kind !== "hidden").map(field => field.path)).toEqual([
+      "/platformVersion",
+    ]);
+    expect(validPlanForm.values).toEqual({
+      source: "public", id: "example:application:demo", version: "1.0.0", platformVersion: "5.0.0", scope: "domain",
+    });
+
+    // Unreadable build version requires explicit target platform version instead of falling back to 5.0.0.
+    writeFileSync(join(tempDir, "build-info.json"), JSON.stringify({ version: "dev", sources: [] }));
+    const missingBuildForm = panelFormDescriptionSchema.parse(
+      await prepareMarketCatalogPlanForm(readerCreds, { source: "public", id: "example:application:demo" }, {}, deps),
+    );
+    expect(missingBuildForm.values.platformVersion).toBe("");
+    expect(missingBuildForm.errors).toEqual([
+      expect.objectContaining({ field: "/platformVersion", code: "required" }),
+    ]);
+
+    // Supplying an explicit platform version computes the plan normally.
+    const explicitPlatformForm = panelFormDescriptionSchema.parse(
+      await prepareMarketCatalogPlanForm(readerCreds, { source: "public", id: "example:application:demo" }, {
+        platformVersion: "5.0.0",
+      }, deps),
+    );
+    expect(explicitPlatformForm.errors).toEqual([]);
+    expect(explicitPlatformForm.sections?.some(section => section.key === "step:example:application:demo")).toBe(true);
+  });
+
+  it("prepares direct instance upgrades by market ID across configured sources without cross-page upgrade mode", async () => {
+    const v1 = buildArtifact({ id: "corp:application:demo", kind: "application", version: "1.0.0", source: "private" });
+    const v2 = buildArtifact({ id: "corp:application:demo", kind: "application", version: "2.0.0", source: "public", platformRange: "^5.0.0" });
+    const v3 = buildArtifact({ id: "corp:application:demo", kind: "application", version: "3.0.0", source: "public", platformRange: "^6.0.0" });
+    const instanceId = "00000000-0000-4000-8000-000000000022";
+    const installation = {
+      instanceId,
+      id: "corp:application:demo",
+      title: "Demo App",
+      version: "1.0.0",
+      platformRange: "^5.0.0",
+      checksum: "sha256:" + "2".repeat(64),
+      sourceLevel: "private" as const,
+      acquisition: "file" as const, // Originally installed from file; upgrade still finds candidates by market ID.
+      scope: domainScope,
+      inputs: {
+        record: { id: "invoice", scope: domainScope, inputType: "OBJECT_TYPE" },
+      },
+      products: [{ kind: "APPLICATION", id: "app-demo", version: "1.0.0", ownership: "installed" as const }],
+      grants: [],
+    };
+    vi.spyOn(installationStore.javaMarketInstallations, "get").mockResolvedValue(installation);
+    vi.spyOn(marketInstaller, "preflight").mockResolvedValue([{
+      artifact: { id: "corp:application:demo", version: "2.0.0" },
+      title: "Demo App",
+      description: "Description corp:application:demo",
+      scope: domainScope,
+      issues: [],
+      impacts: [],
+      inputs: [{
+        key: "record",
+        title: "Record type",
+        type: "site",
+        required: true,
+        usePoints: ["table"],
+        candidates: [{ label: "Invoices", target: { id: "invoice", scope: domainScope } }],
+        selected: { id: "invoice", scope: domainScope },
+      }],
+    }]);
+
+    const publicIndex: MarketIndex = {
+      source: "public",
+      entries: [{ ...v3.entry, versions: [v3.entry.versions[0]!, v2.entry.versions[0]!] }],
+    };
+    const privateIndex: MarketIndex = { source: "private", entries: [v1.entry] };
+    const deps = {
+      env: makeEnv({ includePrivate: true, tokenFile }),
+      fetch: mockFetch(async input => {
+        const url = String(input);
+        if (url === `${PUBLIC_ORIGIN}/market-index/index.json`) return new Response(JSON.stringify(publicIndex), { status: 200 });
+        if (url.endsWith("/index.json")) return new Response(JSON.stringify(privateIndex), { status: 200 });
+        if (url.endsWith(v2.entry.versions[0]!.artifact.path)) return binaryResponse(v2.bytes);
+        return new Response("missing", { status: 404 });
+      }),
+    };
+
+    const form = panelFormDescriptionSchema.parse(await prepareMarketUpgradeForm(caller, instanceId, {}, deps));
+    expect(form.save.operation).toBe("market.applySource");
+    expect(form.values).toMatchObject({
+      source: "public",
+      id: "corp:application:demo",
+      version: "2.0.0",
+      instanceId,
+      coordinates: [{ source: "public", id: "corp:application:demo", version: "2.0.0" }],
+    });
+    expect(form.sections?.[0]?.hint).toContain("Current version: 1.0.0 · Recommended version: 2.0.0");
+    // Incompatible 3.0.0 is disabled with platform requirement explanation; 2.0.0 is recommended.
+    const versionField = form.fields.find(field => field.path === "/version")!;
+    expect(versionField.control.kind === "select" ? versionField.control.options : []).toEqual([
+      expect.objectContaining({ value: "3.0.0", disabled: true, disabledReason: "Requires platform ^6.0.0" }),
+      expect.objectContaining({ value: "2.0.0", disabled: false }),
+    ]);
+    // Valid reused input is collapsed; audience is omitted on upgrade.
+    expect(form.fields.find(field => field.label === "Record type")?.advanced).toBe(true);
+    expect(form.fields.some(field => field.path === "/audience")).toBe(false);
+
+    // Explicitly requesting a non-existent upgrade version fails with 404 instead of falling back.
+    await expect(prepareMarketUpgradeForm(caller, instanceId, { version: "9.9.9" }, deps))
+      .rejects.toMatchObject({ status: 404, code: "MARKET_ENTRY_NOT_FOUND" });
+
+    // When already at latest version, explains clearly while keeping file upgrade available.
+    vi.spyOn(installationStore.javaMarketInstallations, "get").mockResolvedValue({ ...installation, version: "3.0.0" });
+    const latestForm = panelFormDescriptionSchema.parse(await prepareMarketUpgradeForm(caller, instanceId, {}, deps));
+    expect(latestForm.sections?.[0]?.hint).toContain("Already at the latest available version (3.0.0)");
   });
 
   it("fetches exact coordinates, re-verifies artifacts, passes acquisition=source to MarketInstaller, and rejects tampered bytes", async () => {
@@ -359,7 +549,6 @@ describe("catalog browsing, builtin hiding, exact-coordinate install, and offlin
       status: 502, code: "MARKET_ARTIFACT_INVALID",
     });
 
-    // Shifted snapshot where the chosen coordinate is no longer in the index.
     const emptyFetch = mockFetch(async () => new Response(JSON.stringify({ source: "public", entries: [] }), { status: 200 }));
     await expect(applyMarketFromSource(caller, {
       operation: "install",
@@ -371,7 +560,7 @@ describe("catalog browsing, builtin hiding, exact-coordinate install, and offlin
     });
   });
 
-  it("enforces offline bundle boundaries (max 16 files and 256 MiB total) and reports cross-scope prerequisites", async () => {
+  it("enforces offline bundle boundaries (max 16 files and 256 MiB total at the single response boundary) and reports cross-scope prerequisites", async () => {
     const depInputs = Array.from({ length: 16 }, (_, index) => ({
       type: "package", key: `dep-${index}`, title: `Dep ${index}`, required: true,
       id: `example:skill:dep-${index}`, versionRange: "^1.0.0",
@@ -400,19 +589,30 @@ describe("catalog browsing, builtin hiding, exact-coordinate install, and offlin
       message: expect.stringContaining("17"),
     });
 
-    // Exceeding 256 MiB via Content-Length is rejected before buffering.
-    const single = buildArtifact({ id: "example:application:big", kind: "application", version: "1.0.0", source: "public" });
-    const bigIndex: MarketIndex = { source: "public", entries: [single.entry] };
+    // Exceeding 256 MiB via remaining budget reports the total bundle limit in error details.
+    const depOne = buildArtifact({ id: "example:skill:dep-one", kind: "skill", version: "1.0.0", source: "public" });
+    const appWithDep = buildArtifact({
+      id: "example:application:big", kind: "application", version: "1.0.0", source: "public",
+      inputs: [{
+        type: "package", key: "dep", title: "Dep", required: true,
+        id: "example:skill:dep-one", versionRange: "^1.0.0", scopes: ["domain"], uses: ["main"], usePoints: ["run"],
+      }],
+    });
+    const bigIndex: MarketIndex = { source: "public", entries: [appWithDep.entry, depOne.entry] };
     const oversizedFetch = mockFetch(async input => {
-      if (String(input).endsWith("/index.json")) return new Response(JSON.stringify(bigIndex), { status: 200 });
+      const url = String(input);
+      if (url.endsWith("/index.json")) return new Response(JSON.stringify(bigIndex), { status: 200 });
+      if (url.endsWith(depOne.entry.versions[0]!.artifact.path)) return binaryResponse(depOne.bytes);
       return new Response(new Uint8Array(0), {
-        status: 200, headers: { "Content-Length": String(MARKET_PACKAGE_BYTE_LIMIT + 1) },
+        status: 200, headers: { "Content-Length": String(MARKET_PACKAGE_BYTE_LIMIT) },
       });
     });
     await expect(downloadMarketBundle(readerCreds, {
       source: "public", id: "example:application:big", version: "1.0.0", platformVersion: "5.0.0", scope: "domain",
     }, { env: makeEnv({ includePrivate: false }), fetch: oversizedFetch })).rejects.toMatchObject({
-      status: 413, code: "MARKET_BUNDLE_TOO_LARGE",
+      status: 413,
+      code: "MARKET_BUNDLE_TOO_LARGE",
+      details: { maxBytes: MARKET_PACKAGE_BYTE_LIMIT },
     });
   });
 
@@ -425,14 +625,13 @@ describe("catalog browsing, builtin hiding, exact-coordinate install, and offlin
     });
     const deps = { env: makeEnv({ includePrivate: false }), fetch: fetchMock };
 
-    // Read-only reader can browse, plan, and download bundle, but cannot install.
     vi.spyOn(installationStore, "readMarketAccess").mockResolvedValue({
       canRead: true, canChange: false, scope: domainScope, installations: [],
     });
-    const catalog = await browseMarketCatalog(readerCreds, { source: "public" }, deps);
+    const catalog = await browseMarketCatalog(readerCreds, {}, deps);
     expect(catalog.items[0]).toMatchObject({ id: "example:skill:only-bundle", installSupported: false });
-    const rows = panelRecordListSchema.parse(marketCatalogRows(catalog.items, catalog.canChange, "en"));
-    expect(rows[0]!.fields.installSupported).toBe(false);
+    const query = panelRecordQuerySchema.parse(marketCatalogQueryResult(catalog.items, catalog.canChange, catalog.diagnostics, "en"));
+    expect(query.rows[0]!.fields.installSupported).toBe(false);
     const planForm = panelFormDescriptionSchema.parse(
       await prepareMarketCatalogPlanForm(readerCreds, { source: "public", id: "example:skill:only-bundle" }, {}, deps),
     );
@@ -446,7 +645,6 @@ describe("catalog browsing, builtin hiding, exact-coordinate install, and offlin
       coordinates: [{ source: "public", id: "example:skill:only-bundle", version: "1.0.0" }],
     }, deps)).rejects.toMatchObject({ status: 403, code: "MANAGEMENT_FORBIDDEN" });
 
-    // Even with market.change, non-application kinds without an owner cannot be installed.
     vi.spyOn(installationStore, "readMarketAccess").mockResolvedValue({
       canRead: true, canChange: true, scope: domainScope, installations: [],
     });
@@ -456,22 +654,20 @@ describe("catalog browsing, builtin hiding, exact-coordinate install, and offlin
       coordinates: [{ source: "public", id: "example:skill:only-bundle", version: "1.0.0" }],
     }, deps)).rejects.toMatchObject({ status: 422, code: "MARKET_OWNER_UNAVAILABLE" });
 
-    // Without market.read, browse and download are refused.
     vi.spyOn(installationStore, "readMarketAccess").mockResolvedValue({
       canRead: false, canChange: true, scope: domainScope, installations: null,
     });
-    await expect(browseMarketCatalog(readerCreds, { source: "public" }, deps))
+    await expect(browseMarketCatalog(readerCreds, {}, deps))
       .rejects.toMatchObject({ status: 403, code: "MANAGEMENT_FORBIDDEN" });
     await expect(downloadMarketBundle(readerCreds, {
       source: "public", id: "example:skill:only-bundle", version: "1.0.0", platformVersion: "5.0.0", scope: "domain",
     }, deps)).rejects.toMatchObject({ status: 403, code: "MANAGEMENT_FORBIDDEN" });
 
-    // Panel operation availability exposes owner-unavailable refusal on non-application rows.
     const { marketPanelOperations } = await import("../panel-capability");
     const applySource = marketPanelOperations.find(op => op.handlerRef === "market.applySource")!;
     expect(applySource.availability?.refuse({
       shared: undefined,
-      facts: applySource.availability.row!(rows[0]!),
+      facts: applySource.availability.row!(query.rows[0]!),
       target: null,
       params: {},
       locale: "en",
@@ -483,6 +679,39 @@ describe("catalog browsing, builtin hiding, exact-coordinate install, and offlin
       params: {},
       locale: "en",
     })).toEqual({ reason: "No market owner supports skill" });
+  });
+
+  it("registers only the simplified S2 market reads matching the platform read contracts", async () => {
+    const { MARKET } = await import("@ontomato/contracts/market");
+    const { productCatalogueTypes } = await import("@ontomato/contracts/read-owners/products");
+    const { marketDataReads } = await import("../panel-capability");
+    const declared = Object.keys(productCatalogueTypes[MARKET]!.reads ?? {}).sort();
+    const registered = marketDataReads.filter(read => read.typeId === MARKET).map(read => read.method!).sort();
+    expect(registered).toEqual(declared);
+    expect(declared).toEqual([
+      "access",
+      "catalog",
+      "catalogEntry",
+      "catalogPlan",
+      "catalogVersions",
+      "inventory",
+      "prepare",
+      "prepareSource",
+      "prepareUpgrade",
+      "uninstallPreflight",
+    ]);
+    const prepareSourceDecl = productCatalogueTypes[MARKET]!.reads!.prepareSource;
+    expect(prepareSourceDecl.parameterMode).toBe("fixed");
+    if (prepareSourceDecl.parameterMode === "fixed") {
+      expect(prepareSourceDecl.params).not.toHaveProperty("instanceId");
+    }
+    const catalogDecl = productCatalogueTypes[MARKET]!.reads!.catalog;
+    expect(catalogDecl.parameterMode).toBe("fixed");
+    if (catalogDecl.parameterMode === "fixed") {
+      expect(catalogDecl.requiredParams).toBeUndefined();
+      expect(catalogDecl.params).not.toHaveProperty("includeArchived");
+      expect(catalogDecl.result.id).toBe("panelRecordQuery");
+    }
   });
 
   it("keeps every panels.market.* locale key in sync across all 8 locales", () => {

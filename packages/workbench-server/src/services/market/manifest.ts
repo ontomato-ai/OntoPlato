@@ -337,8 +337,13 @@ export function createMarketPackage(payload: ReadonlyMap<string, Uint8Array>, de
   return bytes;
 }
 
-export function readMarketPackage(bytes: Buffer): MarketPackage {
-  const archive = readMarketArchive(bytes);
+export function isMarketBundleArchive(archive: ReadonlyMap<string, Uint8Array>): boolean {
+  return archive.size > 0
+    && marketManifestEntries(archive).length === 0
+    && [...archive.keys()].every(path => /^[^/]+\.zip$/iu.test(path));
+}
+
+export function parseMarketPackageArchive(archive: ReadonlyMap<string, Uint8Array>): MarketPackage {
   const manifests = marketManifestEntries(archive);
   if (manifests.length !== 1) throw new MarketPackageError(`Expected one ${MARKET_MANIFEST_NAME} in the ZIP`);
   const [[path, manifestBytes]] = manifests;
@@ -356,4 +361,8 @@ export function readMarketPackage(bytes: Buffer): MarketPackage {
     throw new MarketPackageError("Market package payload checksum does not match");
   }
   return { manifest, files };
+}
+
+export function readMarketPackage(bytes: Buffer): MarketPackage {
+  return parseMarketPackageArchive(readMarketArchive(bytes));
 }

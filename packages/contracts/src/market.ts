@@ -69,8 +69,6 @@ export const marketCatalogPlanRequestSchema = z.object({
   version: name,
   platformVersion: name,
   scope: marketScopeKindSchema,
-  versions: z.record(marketIdSchema, name).optional(),
-  includeOptional: z.boolean().optional(),
 }).strict();
 
 const trimmedText = z.string().min(1).refine(value => value.trim() === value && value.length > 0);
@@ -382,7 +380,7 @@ export interface MarketPackageInspection {
 
 export const marketExportPreviewSchema = z.object({
   defaults: z.object({
-    id: name, version: name, title: name, description: z.string(), platformRange: name,
+    id: name, version: name, title: name, description: z.string(), platformRange: z.string(),
     sourceLevel: marketSourceLevelSchema, maintainerName: z.string(),
   }).strict(),
   slots: z.array(z.object({

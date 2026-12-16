@@ -1,9 +1,7 @@
 import semver from "semver";
 import {
-  marketBuiltinsFileSchema,
   marketPlatformUpgradePreflightRequestSchema,
   type MarketBuiltinEntry,
-  type MarketBuiltinsFile,
   type MarketCatalogCoordinate,
   type MarketInstallation,
   type MarketKind,
@@ -85,22 +83,6 @@ function ownerFactsForKind(kind: MarketKind): MarketUpgradeUnconfirmedFact[] {
     case "skill":
       return ["runtime_facts"];
   }
-}
-
-export function parseTargetBuiltinsParam(value: unknown, locale?: string): MarketBuiltinsFile {
-  let raw = value;
-  if (typeof value === "string") {
-    try {
-      raw = JSON.parse(value);
-    } catch {
-      throw new HttpError(400, marketText(locale, "upgradeInvalidTargetBuiltins"), "MARKET_TARGET_BUILTINS_INVALID");
-    }
-  }
-  const parsed = marketBuiltinsFileSchema.safeParse(raw);
-  if (!parsed.success) {
-    throw new HttpError(400, marketText(locale, "upgradeInvalidTargetBuiltins"), "MARKET_TARGET_BUILTINS_INVALID");
-  }
-  return parsed.data;
 }
 
 function parseUpgradeRequest(rawInput: unknown, locale?: string) {
@@ -508,15 +490,15 @@ async function evaluateCandidatesFor(
   return candidates;
 }
 
-export async function executePlatformUpgradePreflight(
+export async function runPlatformUpgradePreflight(
   credentials: AssistantCredentials,
   rawInput: unknown,
   preparedFiles: readonly Buffer[] = [],
   deps: MarketUpgradePreflightDeps = {},
-): Promise<{ report: MarketPlatformUpgradePreflightResponse; installations: readonly MarketInstallation[] }> {
+): Promise<MarketPlatformUpgradePreflightResponse> {
   const { locale } = credentials;
   const request = parseUpgradeRequest(rawInput, locale);
-  const preparedPackages = preparedFiles.length > 0 ? marketArchives(preparedFiles) : [];
+  const preparedPackages = preparedFiles.length > 0 ? marketArchives(preparedFiles, locale) : [];
   const currentVersion = (deps.currentVersion ?? (() => readBuildInfo().version))();
   const targetCore = marketPlatformCore(request.targetVersion);
   const currentCore = semver.parse(currentVersion) ? marketPlatformCore(currentVersion) : undefined;
@@ -834,23 +816,11 @@ export async function executePlatformUpgradePreflight(
   }
 
   return {
-    report: {
-      currentVersion,
-      targetRelease: request.targetRelease,
-      targetVersion: request.targetVersion,
-      callerScope: inventory.scope,
-      sources,
-      rows,
-    },
-    installations: inventory.installations,
+    currentVersion,
+    targetRelease: request.targetRelease,
+    targetVersion: request.targetVersion,
+    callerScope: inventory.scope,
+    sources,
+    rows,
   };
-}
-
-export async function runPlatformUpgradePreflight(
-  credentials: AssistantCredentials,
-  rawInput: unknown,
-  preparedFiles: readonly Buffer[] = [],
-  deps: MarketUpgradePreflightDeps = {},
-): Promise<MarketPlatformUpgradePreflightResponse> {
-  return (await executePlatformUpgradePreflight(credentials, rawInput, preparedFiles, deps)).report;
 }

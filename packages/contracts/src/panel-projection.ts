@@ -12,7 +12,7 @@ import {
 } from "./product-catalog-query";
 import { z } from "zod";
 import { PANEL_UPLOAD_RECEIPTS, panelFilesInputSchema } from "./panel-upload";
-import { marketBuiltinsFileSchema, marketIdSchema, marketKindSchema, marketSourceLevelSchema } from "./market";
+import { marketIdSchema, marketKindSchema, marketSourceLevelSchema } from "./market";
 import { workspaceCommitSchema, workspacePathSchema } from "./workspaces";
 import { componentReferenceIdSchema } from "./component-reference";
 import { agentSkillTargetSchema } from "./skills";
@@ -334,12 +334,10 @@ export const panelReadParameterSchemas = {
   stagedFiles: panelFilesInputSchema,
   uuid: z.string().uuid(),
   marketSource: marketSourceLevelSchema,
+  marketCatalogSource: z.enum(["all", "public", "private"]),
   marketKind: z.union([z.literal("all"), marketKindSchema]),
   marketPackageId: marketIdSchema,
   marketVersion: z.string().min(1),
-  marketIncludeArchived: z.boolean(),
-  marketTargetRelease: z.string().min(1),
-  marketTargetBuiltins: z.union([marketBuiltinsFileSchema, z.string().min(1)]),
   productScope: productCatalogQuerySchema.shape.scope.removeDefault(),
   productSort: productCatalogQuerySchema.shape.sort.removeDefault(),
   productTemplate: productPanelCatalogQuerySchema.shape.template.unwrap(),
@@ -430,10 +428,10 @@ export function panelReadInputMatches(parameter: PanelReadParameterId, input: Re
   switch (parameter) {
     case "uuid":
     case "marketSource":
+    case "marketCatalogSource":
     case "marketKind":
     case "marketPackageId":
     case "marketVersion":
-    case "marketTargetRelease":
     case "changedField":
     case "keyword":
     case "logSource":
@@ -488,12 +486,9 @@ export function panelReadInputMatches(parameter: PanelReadParameterId, input: Re
     case "agentKinds":
     case "sessionOrigins":
       return input?.kind === "json" || (input?.kind === "list" && input.items.kind === "scalar" && input.items.type === "string");
-    case "marketTargetBuiltins":
-      return input?.kind === "json" || (input?.kind === "scalar" && input.type === "string");
     case "productTemplate":
     case "productProjectionStandalone":
     case "favoritesOnly":
-    case "marketIncludeArchived":
       return input?.kind === "scalar" && input.type === "boolean";
     case "size":
     case "offset":

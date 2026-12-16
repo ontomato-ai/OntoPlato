@@ -1,4 +1,5 @@
 import AdmZip from "adm-zip";
+import semver from "semver";
 import type { z } from "zod";
 import type { MarketExportPreview, marketApplicationExportRequestSchema } from "@ontomato/contracts/market";
 import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
@@ -93,6 +94,7 @@ export async function previewMarketApplicationExport(owner: AssistantOwner, cred
   const publisher = marketSlug(identity.domainName ?? "") || marketSlug(owner.domainId);
   const englishName = Object.entries(declaration.names).find(([locale]) => locale === "en" || locale.startsWith("en-"))?.[1];
   const appSlug = marketSlug(englishName ?? "") || marketSlug(entry.path.split("/").filter(Boolean).at(-1) ?? "") || marketSlug(appId);
+  const buildVersion = readBuildInfo().version;
   return {
     defaults: {
       id: `${publisher}:application:${appSlug}`,
@@ -101,7 +103,7 @@ export async function previewMarketApplicationExport(owner: AssistantOwner, cred
       description: localizedApplicationText(declaration.descriptions, resolveLocale(credentials.locale)) ?? "",
       sourceLevel: "private",
       maintainerName: identity.userName?.trim() || identity.loginCode || "",
-      platformRange: `~${marketPlatformCore(readBuildInfo().version)}`,
+      platformRange: semver.parse(buildVersion) ? `~${marketPlatformCore(buildVersion)}` : "",
     },
     slots: slots.map(slot => slot.type === "package"
       ? {
