@@ -88,21 +88,6 @@ await mountPanel({
     const selectedCommit = computed(() => (typeof values.value.commit === "string" && values.value.commit ? values.value.commit : null));
     const diffMode = computed(() => (typeof values.value.diffMode === "string" && values.value.diffMode ? values.value.diffMode : "latest"));
 
-    const importPackageOpen = ref(false);
-    const exportPackageOp = usePanelOperation("project", "exportPackage", {
-      available: () => Boolean(currentAppId.value),
-      onError: (error) => notify({ kind: "error", text: error.message }),
-    });
-    async function exportPackage() { await exportPackageOp.run(); }
-    function onPackageImported(response) {
-      const outcome = response?.kind === "dispatched" ? response.outcome : null;
-      if (outcome?.kind !== "success") return;
-      importPackageOpen.value = false;
-      const appId = outcome.data?.appId ?? outcome.objects?.find(item => item.objectType === APPLICATION_TYPE)?.primaryKey;
-      if (appId) instance.state.setState({ app: { className: APPLICATION_TYPE, primaryKey: appId }, session: null, selectedSession: null, tab: "files" });
-      projectsRef.value?.refresh?.();
-      if (outcome.message) notify({ kind: "success", text: outcome.message });
-    }
     function onAssetUploaded(response) {
       const uploadedPath = response.outcome.data.path;
       instance.state.set("file", uploadedPath);
@@ -561,7 +546,7 @@ await mountPanel({
 
     return {
       t,
-      importPackageOpen, exportPackage, onPackageImported, onAssetUploaded,
+      onAssetUploaded,
       projectsRef,
       projectRef,
       sourceFilesRef,
