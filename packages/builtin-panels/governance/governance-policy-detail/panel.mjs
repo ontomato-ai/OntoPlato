@@ -272,13 +272,23 @@ await mountPanel({
       return Boolean(obj.editField) && !obj.builtin && !isFieldReadOnly(obj.editField);
     }
 
+    function putMatrixTier(map, objectId, tier) {
+      if (!tier || tier === "none") delete map[objectId];
+      else map[objectId] = tier;
+    }
+
+    function addActionExecuteRow(rows, actionId) {
+      if (rows.some((item) => item.actionId === actionId)) return false;
+      rows.push({ actionId, scopeKind: "all", className: "", field: "" });
+      return true;
+    }
+
     function setObjectTier(obj, tier) {
       const handle = formHandle.value;
       if (!handle || !canEditField(obj.field)) return;
       const fieldName = fieldNameOf(obj.field);
       const next = { ...(formValues.value[fieldName] ?? {}) };
-      if (!tier || tier === "none") delete next[obj.id];
-      else next[obj.id] = tier;
+      putMatrixTier(next, obj.id, tier);
       handle.set(obj.field, next);
     }
 
@@ -288,8 +298,7 @@ await mountPanel({
       const fieldName = fieldNameOf(obj.field);
       const rows = [...(formValues.value[fieldName] ?? [])];
       if (checked) {
-        if (rows.some((item) => item.actionId === obj.id)) return;
-        rows.push({ actionId: obj.id, scopeKind: "all", className: "", field: "" });
+        if (!addActionExecuteRow(rows, obj.id)) return;
         handle.set(obj.field, rows);
       } else {
         handle.set(obj.field, rows.filter((item) => item.actionId !== obj.id));
@@ -316,8 +325,7 @@ await mountPanel({
       if (!handle || !obj.editField || obj.builtin || !canEditField(obj.editField)) return;
       const fieldName = fieldNameOf(obj.editField);
       const next = { ...(formValues.value[fieldName] ?? {}) };
-      if (checked) next[obj.id] = "edit";
-      else delete next[obj.id];
+      putMatrixTier(next, obj.id, checked ? "edit" : "none");
       handle.set(obj.editField, next);
     }
 
@@ -733,13 +741,11 @@ await mountPanel({
       });
     }
 
-    function setActionTierForAll(kindGroup, tier) {
-      const handle = formHandle.value;
-      if (!handle) return;
+    function setActionTierForAll(handle, kindGroup, tier) {
       if (tier === "execute") {
         const rowsByPointer = new Map();
         for (const obj of kindGroup.items) {
-          if (!objectSupportsBulkTier(obj, "execute") || !canEditField(obj.field)) continue;
+          if (!objectSupportsBulkTier(obj, "execute")) continue;
           if (!rowsByPointer.has(obj.field)) {
             rowsByPointer.set(obj.field, {
               rows: [...(formValues.value[fieldNameOf(obj.field)] ?? [])],
@@ -747,9 +753,7 @@ await mountPanel({
             });
           }
           const pending = rowsByPointer.get(obj.field);
-          if (pending.rows.some((row) => row.actionId === obj.id)) continue;
-          pending.rows.push({ actionId: obj.id, scopeKind: "all", className: "", field: "" });
-          pending.changed = true;
+          if (addActionExecuteRow(pending.rows, obj.id)) pending.changed = true;
         }
         for (const [pointer, pending] of rowsByPointer) {
           if (pending.changed) handle.set(pointer, pending.rows);
@@ -759,13 +763,13 @@ await mountPanel({
       const pendingMaps = new Map();
       const changedPointers = new Set();
       for (const obj of kindGroup.items) {
-        if (!obj.editField || !objectSupportsBulkTier(obj, "edit") || !canEditField(obj.editField)) continue;
+        if (!objectSupportsBulkTier(obj, "edit")) continue;
         const pointer = obj.editField;
         if (!pendingMaps.has(pointer)) {
           pendingMaps.set(pointer, { ...(formValues.value[fieldNameOf(pointer)] ?? {}) });
         }
         if (pendingMaps.get(pointer)[obj.id] !== "edit") changedPointers.add(pointer);
-        pendingMaps.get(pointer)[obj.id] = "edit";
+        putMatrixTier(pendingMaps.get(pointer), obj.id, "edit");
       }
       for (const [pointer, map] of pendingMaps) {
         if (changedPointers.has(pointer)) handle.set(pointer, map);
@@ -777,19 +781,19 @@ await mountPanel({
       if (!handle || !canSetObjectKind(kindGroup)) return;
       if (!objectKindBulkLevels(kindGroup).some((level) => level.id === tier)) return;
       if (kindGroup.kind === "ACTION") {
-        setActionTierForAll(kindGroup, tier);
+        setActionTierForAll(handle, kindGroup, tier);
         return;
       }
       const pendingMaps = new Map();
       const changedPointers = new Set();
       for (const obj of kindGroup.items) {
-        if (!objectSupportsBulkTier(obj, tier) || !canEditField(obj.field)) continue;
+        if (!objectSupportsBulkTier(obj, tier)) continue;
         const pointer = obj.field;
         if (!pendingMaps.has(pointer)) {
           pendingMaps.set(pointer, { ...(formValues.value[fieldNameOf(pointer)] ?? {}) });
         }
         if (pendingMaps.get(pointer)[obj.id] !== tier) changedPointers.add(pointer);
-        pendingMaps.get(pointer)[obj.id] = tier;
+        putMatrixTier(pendingMaps.get(pointer), obj.id, tier);
       }
       for (const [pointer, map] of pendingMaps) {
         if (changedPointers.has(pointer)) handle.set(pointer, map);

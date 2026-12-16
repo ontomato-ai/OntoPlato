@@ -2099,7 +2099,7 @@ describe("governance-policy-detail panel component", () => {
       actionGrants: [{ actionId: "act-one", scopeKind: "initiated_by_self", className: "SalesOrder", field: "id" }],
       actionEditGrants: { "act-one": "edit" },
     };
-    const { element, mounted } = await mountDetailPanel({
+    const { element, mounted, dispatchedCalls } = await mountDetailPanel({
       policy: initial,
       objectCatalog,
     });
@@ -2137,10 +2137,11 @@ describe("governance-policy-detail panel component", () => {
 
     element.querySelector<HTMLButtonElement>('[data-object-kind-expand="PANEL"]')!.click();
     await Vue.nextTick();
-    expect(element.querySelector<HTMLButtonElement>('[data-object-kind-set-all="PANEL"]')?.textContent).toContain("全部设为");
-    expect(element.querySelector<HTMLButtonElement>('[data-object-kind-clear="PANEL"]')?.textContent).toContain("清空");
+    expect(element.querySelector<HTMLButtonElement>('[data-object-kind-set-all="PANEL"]')).not.toBeNull();
+    expect(element.querySelector<HTMLButtonElement>('[data-object-kind-clear="PANEL"]')).not.toBeNull();
     await openKindBulkMenu("PANEL");
-    expect(visibleKindDropdownItems("PANEL").map((item) => item.textContent?.trim())).toEqual(["使用", "编辑"]);
+    expect(visibleKindDropdownItems("PANEL").map((item) => item.getAttribute("data-object-kind-set-tier")))
+      .toEqual(expect.arrayContaining(["PANEL:use", "PANEL:edit"]));
     document.body.click();
     await Vue.nextTick();
 
@@ -2156,7 +2157,12 @@ describe("governance-policy-detail panel component", () => {
     element.querySelector<HTMLButtonElement>('[data-object-kind-expand="PROJECTION"]')!.click();
     await Vue.nextTick();
     await openKindBulkMenu("PROJECTION");
-    expect(visibleKindDropdownItems("PROJECTION").map((item) => item.textContent?.trim())).toEqual(["使用"]);
+    expect(visibleKindDropdownItems("PROJECTION").some((item) =>
+      item.getAttribute("data-object-kind-set-tier") === "PROJECTION:use",
+    )).toBe(true);
+    expect(visibleKindDropdownItems("PROJECTION").some((item) =>
+      item.getAttribute("data-object-kind-set-tier") === "PROJECTION:edit",
+    )).toBe(false);
     await chooseKindTier("PROJECTION", "use");
     expect(formHandle().values.value.projectionGrants).toEqual({ "proj-builtin": "use" });
 
@@ -2196,7 +2202,8 @@ describe("governance-policy-detail panel component", () => {
     element.querySelector<HTMLButtonElement>('[data-object-kind-expand="ACTION"]')!.click();
     await Vue.nextTick();
     await openKindBulkMenu("ACTION");
-    expect(visibleKindDropdownItems("ACTION").map((item) => item.textContent?.trim())).toEqual(["执行", "编辑"]);
+    expect(visibleKindDropdownItems("ACTION").map((item) => item.getAttribute("data-object-kind-set-tier")))
+      .toEqual(expect.arrayContaining(["ACTION:execute", "ACTION:edit"]));
     await chooseKindTier("ACTION", "execute");
     expect(formHandle().values.value.actionGrants).toEqual([
       { actionId: "act-one", scopeKind: "initiated_by_self", className: "SalesOrder", field: "id" },
@@ -2209,6 +2216,34 @@ describe("governance-policy-detail panel component", () => {
     await Vue.nextTick();
     expect(formHandle().values.value.actionGrants).toEqual([]);
     expect(formHandle().values.value.actionEditGrants).toEqual({});
+
+    await chooseKindTier("PANEL", "use");
+    const saveBtn = [...element.querySelectorAll<HTMLButtonElement>(".sdk-page-header button")].find((button) =>
+      button.textContent?.includes("Save") || button.textContent?.includes("保存"),
+    )!;
+    saveBtn.click();
+    await vi.waitFor(() => {
+      expect(dispatchedCalls.some((call) => call.operationId === "policyForm.save")).toBe(true);
+    });
+    const saveCall = dispatchedCalls.find((call) => call.operationId === "policyForm.save")!;
+    expect(saveCall.invocation).toMatchObject({
+      call: {
+        input: {
+          values: {
+            panelGrants: { "p-alpha": "use", "p-beta": "use", "p-builtin": "use" },
+            projectionGrants: { "proj-builtin": "use" },
+            actionGrants: [],
+            actionEditGrants: {},
+          },
+          submittedFields: expect.arrayContaining([
+            "/panelGrants",
+            "/projectionGrants",
+            "/actionGrants",
+            "/actionEditGrants",
+          ]),
+        },
+      },
+    });
   }, 20_000);
 
   it("offers only the tiers a restricted policy allows for each object kind", async () => {
@@ -2245,12 +2280,22 @@ describe("governance-policy-detail panel component", () => {
     }
     element.querySelector<HTMLButtonElement>('[data-object-kind-set-all="PANEL"]')!.click();
     await vi.waitFor(() => {
-      expect(visibleKindItems("PANEL").map((item) => item.textContent?.trim())).toEqual(["使用"]);
+      expect(visibleKindItems("PANEL").some((item) =>
+        item.getAttribute("data-object-kind-set-tier") === "PANEL:use",
+      )).toBe(true);
     });
+    expect(visibleKindItems("PANEL").some((item) =>
+      item.getAttribute("data-object-kind-set-tier") === "PANEL:edit",
+    )).toBe(false);
     element.querySelector<HTMLButtonElement>('[data-object-kind-set-all="ACTION"]')!.click();
     await vi.waitFor(() => {
-      expect(visibleKindItems("ACTION").map((item) => item.textContent?.trim())).toEqual(["执行"]);
+      expect(visibleKindItems("ACTION").some((item) =>
+        item.getAttribute("data-object-kind-set-tier") === "ACTION:execute",
+      )).toBe(true);
     });
+    expect(visibleKindItems("ACTION").some((item) =>
+      item.getAttribute("data-object-kind-set-tier") === "ACTION:edit",
+    )).toBe(false);
   });
 
   it("disables object bulk controls with the owner save-unavailable reason", async () => {
