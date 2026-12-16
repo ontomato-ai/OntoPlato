@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   createPlatformErrorBody,
+  defaultPlatformErrorCodeForStatus,
   parsePlatformErrorBody,
+  platformErrorBodyFromText,
   platformErrorBodySchema,
   platformFieldErrorSchema,
 } from "./error-body";
@@ -55,4 +57,29 @@ test("createPlatformErrorBody strips blank optional strings, empty params, and e
     fieldErrors: [],
   });
   assert.deepEqual(body, { code: "INVALID_REQUEST" });
+});
+
+test("platformErrorBodyFromText keeps gateway HTML and 5xx text out of the reader-facing message", () => {
+  const html = "<html><head><title>502 Bad Gateway</title></head><body>nginx</body></html>";
+  const gateway = platformErrorBodyFromText(html, {
+    status: 502,
+    correlationId: "req-502",
+    treatAsTechnical: html.startsWith("<"),
+  });
+  assert.deepEqual(gateway, {
+    code: "UPSTREAM_UNAVAILABLE",
+    correlationId: "req-502",
+    detail: html,
+  });
+  assert.equal("message" in gateway, false);
+
+  assert.deepEqual(platformErrorBodyFromText("Bad Gateway", { status: 503 }), {
+    code: "UPSTREAM_UNAVAILABLE",
+    detail: "Bad Gateway",
+  });
+  assert.deepEqual(platformErrorBodyFromText("The title is required", { status: 400 }), {
+    code: "BAD_REQUEST",
+    message: "The title is required",
+  });
+  assert.equal(defaultPlatformErrorCodeForStatus(504), "UPSTREAM_UNAVAILABLE");
 });

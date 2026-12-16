@@ -251,6 +251,7 @@ const chat: ReturnType<typeof usePanelAgentConversation> | null = hasReads ? use
   sessionApplicationId: () => props.sessionApplicationId,
   otherApplication: () => t("assistant.sessionOtherApplication"),
   loadFailed: () => t("assistant.loadFailed"),
+  sendFailed: () => props.labels?.sendFailed ?? t("assistant.sendFailed"),
   error: message => emit("error", message),
   complete: payload => emit("runComplete", payload),
   sessionChanged(id) {
@@ -603,7 +604,7 @@ async function requestArtifactAction(message: string) {
   const sessionId = currentSessionId.value;
   if (!chat || !sessionId || innerBusy.value) throw new Error(effectiveLabels.value.working);
   const delivery = await chat.deliver(message);
-  if (delivery?.delivery !== "run") throw new Error(model.value?.sendError ?? effectiveLabels.value.working);
+  if (delivery?.delivery !== "run") throw new Error(model.value?.sendError?.message ?? effectiveLabels.value.sendFailed ?? effectiveLabels.value.working);
 }
 
 const expandEntry: PageComposerExpand = async request => {

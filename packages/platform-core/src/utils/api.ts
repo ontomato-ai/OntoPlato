@@ -1,4 +1,4 @@
-import { parsePlatformErrorBody, type PlatformErrorBody } from "@ontomato/contracts/error-body";
+import { parsePlatformErrorBody, platformErrorBodyFromText, type PlatformErrorBody } from "@ontomato/contracts/error-body";
 import type { HttpErrorResponse } from "@ontomato/contracts/http";
 import { workbenchI18n } from "../i18n";
 import { workbenchAuth } from "./auth";
@@ -112,16 +112,34 @@ function formatFieldErrors(fieldErrors: PlatformErrorBody["fieldErrors"]): strin
 async function createApiRequestError(res: Response, _path: string): Promise<ApiRequestError> {
   const fallback = t("admin.requestFailed") + `: HTTP ${res.status}`;
   try {
-    const contentType = res.headers.get("content-type") || "";
-    if (contentType.includes("application/json")) {
-      const payload = (await res.json()) as ApiErrorPayload;
-      const problem = parsePlatformErrorBody(payload.error);
-      const message = errorMessage(payload, fallback);
-      const fieldSummary = formatFieldErrors(problem?.fieldErrors);
-      return new ApiRequestError(fieldSummary ? `${message}${workbenchErrorPunctuation.detailSeparator}${fieldSummary}` : message, res.status, payload);
-    }
+    const contentType = (res.headers.get("content-type") || "").toLowerCase();
     const text = (await res.text()).trim();
-    return new ApiRequestError(text || fallback, res.status);
+    const jsonExpected = contentType.includes("json") || text.startsWith("{");
+    let unusableJson = false;
+    if (jsonExpected) {
+      let payload: ApiErrorPayload | undefined;
+      try {
+        const parsed = JSON.parse(text) as unknown;
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) payload = parsed as ApiErrorPayload;
+      } catch {
+        payload = undefined;
+      }
+      if (payload) {
+        const problem = parsePlatformErrorBody(payload.error);
+        const message = errorMessage(payload, fallback);
+        const fieldSummary = formatFieldErrors(problem?.fieldErrors);
+        return new ApiRequestError(fieldSummary ? `${message}${workbenchErrorPunctuation.detailSeparator}${fieldSummary}` : message, res.status, payload);
+      }
+      unusableJson = true;
+    }
+    const correlationId = res.headers.get("x-correlation-id") ?? res.headers.get("x-request-id") ?? undefined;
+    const problem = platformErrorBodyFromText(text || `HTTP ${res.status}`, {
+      status: res.status,
+      correlationId,
+      treatAsTechnical: !text || text.startsWith("<") || unusableJson,
+    });
+    const payload: ApiErrorPayload = { success: false, error: problem };
+    return new ApiRequestError(problem.message ?? t("platform.errorGenericFallback"), res.status, payload);
   } catch {
     return new ApiRequestError(fallback, res.status);
   }

@@ -550,6 +550,7 @@ export default {
     "thinking": "Denkt nach",
     "working": "In Arbeit",
     "queuedWaiting": "Empfangen — warte auf den Abschluss der vorherigen Runde",
+    "sendFailed": "Die Nachricht wurde nicht gesendet. Ihr Text ist weiterhin im Eingabefeld; senden Sie ihn erneut.",
     "pageAgentUnavailable": "Der Agent dieser Seite ist nicht verfügbar: Ihre Seitenskill hat keinen Agenten für Sie, oder der genannte Agent existiert nicht mehr. Bitten Sie einen Domänenadministrator, die Seiteneinstellung zu prüfen.",
     "collapseComposer": "Nachrichtenfeld ausblenden",
     "expandComposer": "Zu dieser Seite fragen",

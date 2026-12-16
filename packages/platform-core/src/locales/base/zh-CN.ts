@@ -550,6 +550,7 @@ export default {
     "thinking": "思考中",
     "working": "处理中",
     "queuedWaiting": "已收到 — 正在等待上一轮完成",
+    "sendFailed": "这条消息没有发出去。原文还在输入框里，请再次发送。",
     "pageAgentUnavailable": "这一页的智能体不可用：页面技能没有为你提供智能体，或它指定的智能体已被删除。请让域管理员核对页面配置。",
     "collapseComposer": "收起输入框",
     "expandComposer": "问问这个页面",

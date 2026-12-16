@@ -12,6 +12,7 @@ import {
 } from "@ontomato/agent-shell-ui";
 import { useLeaveConfirmation, usePageAccess, usePageAdmission, usePilotPage, useUnsavedChanges } from "@ontomato/platform-shell";
 import { type PanelInstanceView } from "@ontomato/panel-runtime";
+import { errorBodyFromCaught } from "@ontomato/panel-runtime/core/member-data-state";
 import "@ontomato/agent-shell-ui/style.css";
 import type { DisplayPageAddressInput } from "@ontomato/contracts/agent-presentation";
 import type { WorkbenchAppearance } from "@ontomato/contracts/workbench-appearance";
@@ -436,7 +437,10 @@ async function sendInConversation(text: string, continuation = false, attachment
     return receipt !== null;
   } catch (error) {
     if (continuation) throw error;
-    if (!unmounted.value && request === paneSubmission) ElMessage.error(error instanceof Error ? error.message : String(error));
+    if (!unmounted.value && request === paneSubmission) {
+      const failure = errorBodyFromCaught(error, "SEND_FAILED");
+      ElMessage.error(failure.message ?? labels.value.sendFailed ?? t("assistant.sendFailed"));
+    }
     return false;
   } finally {
     if (request === paneSubmission) sendingFromPane.value = false;

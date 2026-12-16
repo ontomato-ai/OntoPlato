@@ -1,7 +1,10 @@
 import {
   createPlatformErrorBody,
+  defaultPlatformErrorCodeForStatus,
   errorBodyParamsSchema,
+  isLikelyTechnicalPlatformErrorText,
   parsePlatformErrorBody,
+  platformErrorBodyFromText,
   platformFieldErrorSchema,
   type ErrorBodyParams,
   type PlatformErrorBody,
@@ -21,34 +24,6 @@ export interface NormalizeErrorOptions {
   source?: UpstreamErrorSource;
   /** When true, forces the message into `detail` and omits `message` (tier-3 fallback). */
   treatAsTechnical?: boolean;
-}
-
-const GENERIC_UPSTREAM_TITLES = new Set([
-  "bad request",
-  "unauthorized",
-  "forbidden",
-  "not found",
-  "conflict",
-  "unprocessable entity",
-  "internal server error",
-  "bad gateway",
-  "service unavailable",
-  "gateway timeout",
-  "unknown error",
-]);
-
-const TECHNICAL_TEXT_PATTERNS: readonly RegExp[] = [
-  /^\s*[[{][\s\S]*[\]}]\s*$/,
-  /^\s*(?:HTTP\s*)?[45]\d{2}\b(?:\s*[:-])/i,
-  /\n\s*at\s+\S+\s*\(/,
-  /\b(?:TypeError|ReferenceError|SyntaxError|RangeError|AxiosError|FetchError|NullPointerException|IllegalStateException|IllegalArgumentException|ResponseStatusException)\b/,
-  /\b(?:ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ERR_INVALID_URL)\b/,
-];
-
-function isLikelyTechnicalErrorText(text: string): boolean {
-  const trimmed = text.trim();
-  if (!trimmed) return false;
-  return TECHNICAL_TEXT_PATTERNS.some((pattern) => pattern.test(trimmed));
 }
 
 const PG_SQLSTATE_PATTERN = /^[0-9A-Z]{5}$/;
@@ -96,16 +71,8 @@ export function zodIssuesToFieldErrors(issues: readonly ZodIssue[]): PlatformFie
 
 /** Maps an HTTP status code to a stable machine-readable fallback code. */
 export function defaultCodeForStatus(status: number, source?: UpstreamErrorSource): string {
-  if (status === 401) return "UNAUTHORIZED";
-  if (status === 403) return "FORBIDDEN";
-  if (status === 404) return "NOT_FOUND";
-  if (status === 409) return "CONFLICT";
-  if (status === 422) return "VALIDATION_ERROR";
-  if (status >= 400 && status < 500) return "BAD_REQUEST";
-  if (status === 502 || status === 503 || status === 504) {
-    return source === "praxis" ? "PRAXIS_UNAVAILABLE" : "UPSTREAM_UNAVAILABLE";
-  }
-  return "INTERNAL_ERROR";
+  if ((status === 502 || status === 503 || status === 504) && source === "praxis") return "PRAXIS_UNAVAILABLE";
+  return defaultPlatformErrorCodeForStatus(status);
 }
 
 function activeCorrelationId(explicit?: string): string | undefined {
@@ -178,9 +145,7 @@ function shouldDemoteToDetail(text: string | undefined, status: number, treatAsT
   if (!text) return false;
   if (treatAsTechnical) return true;
   if (status >= 500) return true;
-  if (isLikelyTechnicalErrorText(text)) return true;
-  if (GENERIC_UPSTREAM_TITLES.has(text.toLowerCase())) return true;
-  return false;
+  return isLikelyTechnicalPlatformErrorText(text);
 }
 
 /**
@@ -301,12 +266,11 @@ export function normalizeErrorBody(input: unknown, options: NormalizeErrorOption
   }
 
   const rawText = typeof input === "string" ? input.trim() : String(input ?? "").trim();
-  const demote = shouldDemoteToDetail(rawText, status, options.treatAsTechnical);
-  return createPlatformErrorBody({
-    code: defaultCodeForStatus(status, options.source),
-    message: demote ? undefined : rawText || undefined,
+  return platformErrorBodyFromText(rawText, {
+    status,
     correlationId,
-    detail: demote ? rawText : undefined,
+    code: defaultCodeForStatus(status, options.source),
+    treatAsTechnical: options.treatAsTechnical,
   });
 }
 
@@ -339,6 +303,6 @@ export async function normalizeUpstreamErrorResponse(
     ...options,
     status,
     correlationId: options.correlationId ?? headerCorrelation,
-    treatAsTechnical: status >= 500 || isLikelyTechnicalErrorText(text) || text.startsWith("<"),
+    treatAsTechnical: status >= 500 || isLikelyTechnicalPlatformErrorText(text) || text.startsWith("<"),
   });
 }

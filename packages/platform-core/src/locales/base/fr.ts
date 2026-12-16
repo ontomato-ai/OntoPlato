@@ -550,6 +550,7 @@ export default {
     "thinking": "Réflexion",
     "working": "En cours",
     "queuedWaiting": "Reçu — en attente de la fin du tour précédent",
+    "sendFailed": "Le message n’a pas été envoyé. Votre texte est toujours dans la zone de saisie ; essayez de l’envoyer à nouveau.",
     "pageAgentUnavailable": "L’agent de cette page est indisponible : la compétence de la page n’a aucun agent pour vous, ou l’agent qu’elle désigne n’existe plus. Demandez à un administrateur du domaine de vérifier la configuration de la page.",
     "collapseComposer": "Masquer la zone de message",
     "expandComposer": "Poser une question sur cette page",

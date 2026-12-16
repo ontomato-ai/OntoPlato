@@ -550,6 +550,7 @@ export default {
     "thinking": "Sta pensando",
     "working": "In corso",
     "queuedWaiting": "Ricevuto — in attesa del completamento del turno precedente",
+    "sendFailed": "Il messaggio non è stato inviato. Il testo è ancora nella casella di input; prova a inviarlo di nuovo.",
     "pageAgentUnavailable": "L’agente di questa pagina non è disponibile: la competenza della pagina non ha un agente per te, oppure l’agente indicato non esiste più. Chiedi a un amministratore del dominio di verificare la configurazione della pagina.",
     "collapseComposer": "Nascondi la casella del messaggio",
     "expandComposer": "Chiedi di questa pagina",

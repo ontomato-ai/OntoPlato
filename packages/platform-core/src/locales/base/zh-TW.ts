@@ -550,6 +550,7 @@ export default {
     "thinking": "思考中",
     "working": "處理中",
     "queuedWaiting": "已收到 — 正在等待上一輪完成",
+    "sendFailed": "這則訊息尚未送出。原文仍在輸入框中，請再次送出。",
     "pageAgentUnavailable": "這一頁的智慧體不可用：頁面技能沒有為你提供智慧體，或它指定的智慧體已被刪除。請讓域管理員核對頁面設定。",
     "collapseComposer": "收起輸入框",
     "expandComposer": "問問這個頁面",

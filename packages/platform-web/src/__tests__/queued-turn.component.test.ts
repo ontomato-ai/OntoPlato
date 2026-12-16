@@ -145,7 +145,7 @@ function mountMember(initial: AgentSessionHistoryValue) {
     setup() {
       chat = usePanelAgentConversation({
         agentId: () => agentId, createInput: () => ({}), display: () => null, loadFailed: () => "Read failed",
-        error: errors, complete() {}, sessionChanged() {}, sessionRevoked() {},
+        sendFailed: () => "Send failed", error: errors, complete() {}, sessionChanged() {}, sessionRevoked() {},
       });
       const actions: RegisteredConversationActions = {
         send: async (text) => await chat.deliver(text) ? sessionId : null,

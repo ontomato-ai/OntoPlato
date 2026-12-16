@@ -18,7 +18,8 @@ import { AGENT_DEFINITION, AGENT_SESSION } from "@ontomato/contracts/platform-ob
 import { usePanelContext } from "@ontomato/panel-runtime/core/context";
 import { useMember, useMemberParam, useMemberRead } from "@ontomato/panel-runtime/core/member";
 import type { MemberDataAppendConsume, MemberDataObserveOptions } from "@ontomato/panel-runtime/core/direct";
-import type { MemberDataState } from "@ontomato/panel-runtime/core/member-data-state";
+import { errorBodyFromCaught, type MemberDataState } from "@ontomato/panel-runtime/core/member-data-state";
+import { createPlatformErrorBody, type PlatformErrorBody } from "@ontomato/contracts/error-body";
 import { sameSubmissionValue } from "@ontomato/panel-runtime/core/operation-binding";
 import { agentSessionRunUsage, createAgentSessionReadState, orderAgentSessionProcess, type AgentSessionReplyValue } from "./session-read";
 import { agentSessionReaderControls, sessionReadDenied, useAgentSessionReader } from "./useAgentSessionReader";
@@ -34,6 +35,7 @@ interface ConversationOptions {
   sessionApplicationId?: () => string | undefined;
   otherApplication?: () => string;
   loadFailed: () => string;
+  sendFailed: () => string;
   error: (message: string) => void;
   complete: (result: AgentRunComplete) => void;
   sessionChanged: (id: string | null) => void;
@@ -83,7 +85,7 @@ export function usePanelAgentConversation(options: ConversationOptions) {
   const loadError = computed(() => loadIssue.value ? memberReadError(loadIssue.value, options.loadFailed()) : null);
   const olderError = computed(() => reads.olderState.value.status === "error"
     ? memberReadError(reads.olderState.value, options.loadFailed()) : null);
-  const sendError = ref<string | null>(null);
+  const sendError = ref<PlatformErrorBody | null>(null);
   const sending = ref(false);
   const pendingInput = ref<string | null>(null);
   const submittedRun = ref<string | null>(null);
@@ -115,8 +117,10 @@ export function usePanelAgentConversation(options: ConversationOptions) {
   let sendSequence = 0;
   let pendingCreationAgentId: string | null = null;
 
-  function report(reason: unknown) {
-    const message = reason instanceof Error ? reason.message : String(reason);
+  function report(reason: unknown, failure?: PlatformErrorBody) {
+    const message = failure?.message
+      ?? (failure ? options.sendFailed() : undefined)
+      ?? (reason instanceof Error ? reason.message : String(reason));
     options.error(message);
     return message;
   }
@@ -328,8 +332,16 @@ export function usePanelAgentConversation(options: ConversationOptions) {
     }
     const outcome = response.outcome;
     if (outcome?.kind === "success") return { receipt, data: outcome.data };
-    const err = new Error(outcome && "message" in outcome ? outcome.message : options.loadFailed()) as Error & { code?: string };
+    const err = new Error(outcome && "message" in outcome ? outcome.message : options.loadFailed()) as Error & {
+      code?: string;
+      problem?: PlatformErrorBody;
+    };
     if (outcome && "code" in outcome && typeof outcome.code === "string") err.code = outcome.code;
+    if (outcome?.kind === "unknown") {
+      err.problem = createPlatformErrorBody({ code: "ACTION_OUTCOME_UNKNOWN", message: outcome.message });
+    } else if (outcome && "error" in outcome && outcome.error) {
+      err.problem = { ...outcome.error, message: outcome.error.message ?? outcome.message };
+    }
     throw err;
   }
 
@@ -421,7 +433,9 @@ export function usePanelAgentConversation(options: ConversationOptions) {
         if (reason instanceof Error && (reason as { code?: string }).code === "CONFIRMATION_ALREADY_SETTLED") {
           void reader.refreshTail();
         }
-        sendError.value = report(reason);
+        const failure = errorBodyFromCaught(reason, "SEND_FAILED");
+        report(reason, failure);
+        sendError.value = failure;
         restoreDraft?.();
       }
       return null;
@@ -449,7 +463,9 @@ export function usePanelAgentConversation(options: ConversationOptions) {
         void reader.refreshTail(cancelled.receipt);
       }
     } catch (reason) {
-      if (selection === current.value) sendError.value = report(reason);
+      if (selection === current.value) {
+        sendError.value = createPlatformErrorBody({ code: "CANCEL_FAILED", message: report(reason) });
+      }
     }
   }
 

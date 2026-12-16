@@ -921,6 +921,7 @@ export default {
     "thinking": "Thinking",
     "working": "Working",
     "queuedWaiting": "Received — waiting for the previous turn to finish",
+    "sendFailed": "The message was not sent. Your text is still in the input box; try sending it again.",
     "collapseComposer": "Hide the message box",
     "expandComposer": "Ask about this page",
     "attach": "Attach files or images",

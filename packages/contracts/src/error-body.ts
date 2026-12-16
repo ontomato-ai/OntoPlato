@@ -63,6 +63,72 @@ export interface CreatePlatformErrorBodyInput {
   fieldErrors?: readonly PlatformFieldError[] | null;
 }
 
+const GENERIC_UPSTREAM_TITLES = new Set([
+  "bad request",
+  "unauthorized",
+  "forbidden",
+  "not found",
+  "conflict",
+  "unprocessable entity",
+  "internal server error",
+  "bad gateway",
+  "service unavailable",
+  "gateway timeout",
+  "unknown error",
+]);
+
+const TECHNICAL_TEXT_PATTERNS: readonly RegExp[] = [
+  /^\s*[[{][\s\S]*[\]}]\s*$/,
+  /^\s*(?:HTTP\s*)?[45]\d{2}\b(?:\s*[:-])/i,
+  /\n\s*at\s+\S+\s*\(/,
+  /\b(?:TypeError|ReferenceError|SyntaxError|RangeError|AxiosError|FetchError|NullPointerException|IllegalStateException|IllegalArgumentException|ResponseStatusException)\b/,
+  /\b(?:ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ERR_INVALID_URL)\b/,
+];
+
+/** Whether response text is a technical diagnostic rather than reader-facing localized copy. */
+export function isLikelyTechnicalPlatformErrorText(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  return TECHNICAL_TEXT_PATTERNS.some((pattern) => pattern.test(trimmed)) || GENERIC_UPSTREAM_TITLES.has(trimmed.toLowerCase());
+}
+
+/** Maps an HTTP status code to the platform's stable machine-readable fallback error code. */
+export function defaultPlatformErrorCodeForStatus(status: number): string {
+  if (status === 401) return "UNAUTHORIZED";
+  if (status === 403) return "FORBIDDEN";
+  if (status === 404) return "NOT_FOUND";
+  if (status === 409) return "CONFLICT";
+  if (status === 422) return "VALIDATION_ERROR";
+  if (status >= 400 && status < 500) return "BAD_REQUEST";
+  if (status === 502 || status === 503 || status === 504) return "UPSTREAM_UNAVAILABLE";
+  return "INTERNAL_ERROR";
+}
+
+export interface PlatformErrorBodyFromTextOptions {
+  readonly status?: number;
+  readonly correlationId?: string | null;
+  readonly code?: string;
+  /** When true, forces the text into `detail` and omits `message` (tier-3 fallback). */
+  readonly treatAsTechnical?: boolean;
+}
+
+/**
+ * Converts unstructured response text into the unified error body: readable owner text can be shown,
+ * while gateway HTML, status pages, stack traces, and 5xx diagnostics stay collapsed as technical detail.
+ */
+export function platformErrorBodyFromText(input: unknown, options: PlatformErrorBodyFromTextOptions = {}): PlatformErrorBody {
+  const status = options.status ?? 500;
+  const rawText = typeof input === "string" ? input.trim() : String(input ?? "").trim();
+  const demote = Boolean(rawText)
+    && (options.treatAsTechnical === true || status >= 500 || isLikelyTechnicalPlatformErrorText(rawText));
+  return createPlatformErrorBody({
+    code: options.code?.trim() || defaultPlatformErrorCodeForStatus(status),
+    message: demote ? undefined : rawText || undefined,
+    correlationId: options.correlationId,
+    detail: demote ? rawText : undefined,
+  });
+}
+
 /** Builds a validated unified error body, omitting blank optional fields. */
 export function createPlatformErrorBody(input: CreatePlatformErrorBodyInput): PlatformErrorBody {
   const code = input.code.trim() || "INTERNAL_ERROR";

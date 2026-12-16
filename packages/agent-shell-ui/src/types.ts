@@ -16,6 +16,8 @@ import type { PanelQuestionDispatchResponse } from "@ontomato/contracts/panel-ag
 import type { PageSkillContext } from "@ontomato/contracts/page-context";
 import type { InlineMarkdownNode } from "./artifacts";
 import type { UserAttachment } from "@ontomato/contracts/user-attachments";
+import type { PlatformErrorBody } from "@ontomato/contracts/error-body";
+import type { ErrorDisplayLabels } from "@ontomato/foundation-ui/data-state";
 import type { AttachmentRefusalReason, AttachmentTray } from "./composer-attachments";
 
 export type ArtifactPresentation = "inline" | "panel";
@@ -46,7 +48,7 @@ export interface RegisteredConversation {
   hasOlder: boolean;
   loadError: string | null;
   olderError: string | null;
-  sendError: string | null;
+  sendError: PlatformErrorBody | null;
   pendingInput: string | null;
   historyRevision: number;
 }
@@ -342,6 +344,10 @@ export interface ShellLabels {
   steps: (count: number) => string;
   thinking: string;
   working: string;
+  /** Shown when a message could not be sent; it tells the reader that sending did not complete and to try again. */
+  sendFailed?: string;
+  /** Localized labels for the shared collapsed technical details of a conversation send failure. */
+  errorDetails?: Partial<ErrorDisplayLabels>;
   /** Shown on a received message waiting in the session queue for the previous turn to finish. */
   queuedWaiting: string;
   /**

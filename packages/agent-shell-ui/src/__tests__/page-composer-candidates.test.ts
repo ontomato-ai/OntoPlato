@@ -33,7 +33,8 @@ vi.mock("../components/AgentPicker.vue", () => ({
 const labels = {
   placeholder: "Ask", send: "Send", stop: "Stop", agent: "Agent",
   pageAgentUnavailable: "This page's agent is unavailable", collapseComposer: "Hide", expandComposer: "Ask about this page",
-} as Pick<ShellLabels, "placeholder" | "send" | "stop" | "agent" | "pageAgentUnavailable" | "collapseComposer" | "expandComposer" | "attachments">;
+  sendFailed: "The message was not sent. Your text is still in the input box; try sending it again.",
+} as Pick<ShellLabels, "placeholder" | "send" | "stop" | "agent" | "pageAgentUnavailable" | "collapseComposer" | "expandComposer" | "attachments" | "sendFailed">;
 
 const agent = (id: string, name: string): AgentHostAgent => ({ id, name, description: "", icon: null, enabled: true, applicationId: "agents", attachments: { files: true, images: true } });
 const pageContext = (applicationId: string, entryKey: string, pageKey: string, memberPath: PageSkillContext["memberPath"] = []): PageSkillContext => ({
@@ -422,4 +423,50 @@ it("hands a preview's entry to the counter as a new conversation of the preview'
   expect(drawn.ask).toHaveBeenCalledWith("assistant", "Check the current selection", "/dashboards?dashboardId=board-a", {
     submit: true, newSession: true, pageSkill: dashboardSkill, preview: true,
   });
+});
+
+it("keeps the written text through a gateway failure and clears it only after the counter accepts it", async () => {
+  const drawn = draw({ pageAgents: async () => ({ agents: [agent("assistant", "Assistant")], defaultAgentId: "assistant" }) });
+  await settle();
+  const text = "Check the current selection";
+  const textarea = box(drawn.root)!;
+  textarea.value = text;
+  textarea.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  await settle();
+
+  const failure = Object.assign(new Error("Request failed. Please try again."), {
+    problem: { code: "UPSTREAM_UNAVAILABLE", detail: "<html><body>nginx</body></html>" },
+  });
+  drawn.ask.mockRejectedValueOnce(failure);
+  drawn.root.querySelector<HTMLButtonElement>("button[type='submit']")!.click();
+  await vi.waitFor(() => expect(drawn.errors).toEqual([labels.sendFailed]));
+  expect(box(drawn.root)!.value).toBe(text);
+  expect(drawn.errors[0]).not.toContain("<html>");
+
+  drawn.root.querySelector<HTMLButtonElement>("button[type='submit']")!.click();
+  await vi.waitFor(() => expect(box(drawn.root)!.value).toBe(""));
+  expect(drawn.ask).toHaveBeenCalledTimes(2);
+});
+
+it("keeps an edit made while a send is waiting when that send succeeds", async () => {
+  const drawn = draw({ pageAgents: async () => ({ agents: [agent("assistant", "Assistant")], defaultAgentId: "assistant" }) });
+  await settle();
+  const text = "Check the current selection";
+  const edited = `${text} and the totals`;
+  const textarea = box(drawn.root)!;
+  textarea.value = text;
+  textarea.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  await settle();
+
+  let release: () => void = () => {};
+  drawn.ask.mockImplementationOnce(() => new Promise<void>((resolve) => { release = resolve; }));
+  drawn.root.querySelector<HTMLButtonElement>("button[type='submit']")!.click();
+  await vi.waitFor(() => expect(drawn.ask).toHaveBeenCalledTimes(1));
+
+  textarea.value = edited;
+  textarea.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  await settle();
+  release();
+  await vi.waitFor(() => expect(drawn.root.querySelector<HTMLButtonElement>("button[type='submit']")!.disabled).toBe(false));
+  expect(box(drawn.root)!.value).toBe(edited);
 });

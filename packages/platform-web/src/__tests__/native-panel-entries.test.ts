@@ -245,7 +245,7 @@ async function conversationFixture(wholeWorkbench = false) {
   const tasks = () => ({ sessionId: session.primaryKey, tasks: [],
     queuedRuns: queued ? [{ runId: queuedRunId, inputIds: [] }] : [], preparationFailures: [] });
   let publishTasks: (() => void) | undefined;
-  const send = { confirmation: false, refusal: false, wait: Promise.resolve() };
+  const send = { confirmation: false, refusal: false, badGateway: false, wait: Promise.resolve() };
   const descriptors = Object.fromEntries(Object.entries(chat.projection.operations as Record<string, {
     operation: { id: string }; target: { input: string };
   }>).map(([name, binding]) => [name, { kind: "action", effect: "write", batch: false,
@@ -319,6 +319,12 @@ async function conversationFixture(wholeWorkbench = false) {
     if (request.path.endsWith("/dispatch")) {
       const intentId = request.path.split("/").at(-2)!;
       const op = preparations.get(intentId)!.operationId;
+      if (op === "chat.send" && send.badGateway) {
+        return new Response("<html><head><title>502 Bad Gateway</title></head><body><center><h1>502 Bad Gateway</h1></center><hr><center>nginx/1.27.5</center></body></html>", {
+          status: 502,
+          headers: { "content-type": "text/html", "x-request-id": "req-native-502" },
+        });
+      }
       if (op === "chat.send") await send.wait;
       const messageId = randomUUID();
       const runId = randomUUID();
@@ -511,6 +517,46 @@ it.each([
   } finally {
     release?.();
     close();
+  }
+});
+
+it("keeps the floating composer input and reports a readable send failure through a gateway 502", async () => {
+  const { app, mounted, dispatched, sendCentral, send, close, router, prefill } = await openConversationWorkbench();
+  try {
+    await sendCentral();
+    await vi.waitFor(() => expect(dispatched("chat.send")).toHaveLength(1));
+    await vi.waitFor(() => expect(app.get(".native-conversation-panel .user-bubble:not(.pending)").text()).toBe(prefill));
+    await router.push({ path: chatUse.path, query: { page: "/dashboards" } });
+    const region = ".page-pane.paired.full .pane-dock";
+    const box = await vi.waitFor(() => app.get<HTMLTextAreaElement>(region + " textarea"));
+    const text = "Keep this gateway failure draft.";
+    await box.setValue(text);
+    await vi.waitFor(() => expect(mounted.emitted("state")?.at(-1)?.[0]).toMatchObject({ draft: text }));
+
+    send.badGateway = true;
+    await app.get(region + " button[type=submit]").trigger("click");
+    await vi.waitFor(() => {
+      expect(dispatched("chat.send")).toHaveLength(2);
+      expect(box.element.value).toBe(text);
+      expect(mounted.emitted("state")?.at(-1)?.[0]).toMatchObject({ draft: text });
+    });
+    const toast = await vi.waitFor(() => {
+      const found = [...document.querySelectorAll<HTMLElement>(".el-message")].at(-1);
+      expect(found?.textContent).toContain("The message was not sent. Your text is still in the input box; try sending it again.");
+      return found!;
+    });
+    expect(toast.textContent).not.toContain("<html>");
+    expect(toast.textContent).not.toContain("nginx");
+
+    send.badGateway = false;
+    await app.get(region + " button[type=submit]").trigger("click");
+    await vi.waitFor(() => {
+      expect(dispatched("chat.send")).toHaveLength(3);
+      expect(box.element.value).toBe("");
+    });
+  } finally {
+    close();
+    document.querySelectorAll(".el-message").forEach((node) => node.remove());
   }
 });
 

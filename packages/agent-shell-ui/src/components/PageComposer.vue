@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import type { AgentHostAgent } from "@ontomato/contracts/agent-host";
+import { parsePlatformErrorBody } from "@ontomato/contracts/error-body";
 import type { PageSkillContext } from "@ontomato/contracts/page-context";
 import type { ShellLabels } from "../types";
 import { usePageCounter } from "../page-counter";
@@ -22,7 +23,7 @@ import { createAttachmentTray } from "../composer-attachments";
 const props = defineProps<{
   /** The page's address, as the counter opens it beside the message. */
   page: string;
-  labels: Pick<ShellLabels, "placeholder" | "send" | "stop" | "agent" | "pageAgentUnavailable" | "collapseComposer" | "expandComposer" | "attachments">;
+  labels: Pick<ShellLabels, "placeholder" | "send" | "stop" | "agent" | "pageAgentUnavailable" | "collapseComposer" | "expandComposer" | "attachments" | "sendFailed">;
   /** The page's own skill declaration, when it has one; it is the one the page hands its conversation too. */
   pageSkill?: PageSkillContext;
 }>();
@@ -102,6 +103,13 @@ const tray = createAttachmentTray(() => selectedAgent.value?.attachments ?? null
 watch(agentId, () => tray.clear());
 /** A message carrying files is on its way while they upload; the box holds the next one back. */
 const asking = ref(false);
+const draft = ref("");
+
+function sendFailureMessage(reason: unknown): string {
+  const object = reason && typeof reason === "object" ? reason as { problem?: unknown; payload?: { error?: unknown } } : null;
+  const problem = object ? parsePlatformErrorBody(object.problem) ?? parsePlatformErrorBody(object.payload?.error) : null;
+  return problem?.message ?? props.labels.sendFailed ?? (reason instanceof Error ? reason.message : String(reason));
+}
 
 /**
  * Why the page offered no agent. A page whose mapping or registered default is gone is the page's configuration — the
@@ -122,10 +130,11 @@ async function ask(text: string) {
     if (preview) await counter.ask(agentId.value, text, props.page, { submit: true, newSession: true, pageSkill: props.pageSkill, preview: true }, attachments);
     else if (newSession) await counter.ask(agentId.value, text, props.page, { submit: true, newSession: true, pageSkill: props.pageSkill }, attachments);
     else await counter.ask(agentId.value, text, props.page, undefined, attachments);
+    if (draft.value === text) draft.value = "";
     newSession = false;
     preview = false;
   } catch (reason) {
-    emit("error", reason instanceof Error ? reason.message : String(reason));
+    emit("error", sendFailureMessage(reason));
   } finally {
     asking.value = false;
   }
@@ -182,7 +191,7 @@ onBeforeUnmount(() => withdraw?.());
 <template>
   <div v-if="agents.length || candidatesError !== null" class="page-ask">
     <p v-if="candidatesError" class="page-ask-error" role="alert">{{ candidatesError }}</p>
-    <ShellComposer floating :busy="false" :sending="asking" :disabled="!agentId" :labels="labels" :tray="tray" :entry="entry" @send="ask">
+    <ShellComposer v-model:draft="draft" floating :busy="false" :sending="asking" :disabled="!agentId" :labels="labels" :tray="tray" :entry="entry" @send="ask">
       <template v-if="agents.length" #agent>
         <AgentPicker variant="pill" :agents="agents" :agent-id="agentId" :label="labels.agent" @select="chosen = $event" />
       </template>

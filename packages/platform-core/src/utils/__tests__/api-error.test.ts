@@ -41,6 +41,51 @@ describe("web API errors", () => {
     });
   });
 
+  it("turns a gateway HTML error page into a structured tier-3 error without exposing the HTML as the message", async () => {
+    const html = "<html><head><title>502 Bad Gateway</title></head><body><center>nginx</center></body></html>";
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(html, {
+      status: 502,
+      headers: { "Content-Type": "text/html", "X-Request-ID": "req-502" },
+    })));
+
+    const error = await nodeApiPost("/panel-operations/intents", {}).catch((reason) => reason);
+    expect(error).toBeInstanceOf(Error);
+    expect(error.message).not.toContain("<html>");
+    expect(error.message).not.toContain("nginx");
+    expect(error.problem).toEqual({
+      code: "UPSTREAM_UNAVAILABLE",
+      correlationId: "req-502",
+      detail: html,
+    });
+  });
+
+  it("keeps readable non-JSON client-error text as the message while demoting gateway status text", async () => {
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(new Response("The title is required", { status: 400, headers: { "Content-Type": "text/plain" } }))
+      .mockResolvedValueOnce(new Response("Bad Gateway", { status: 502, headers: { "Content-Type": "text/plain" } })));
+
+    await expect(nodeApiPost("/x", {})).rejects.toMatchObject({
+      message: "The title is required",
+      problem: { code: "BAD_REQUEST", message: "The title is required" },
+    });
+    await expect(nodeApiPost("/x", {})).rejects.toMatchObject({
+      problem: { code: "UPSTREAM_UNAVAILABLE", detail: "Bad Gateway" },
+    });
+  });
+
+  it("keeps malformed JSON and empty gateway bodies out of the reader-facing message", async () => {
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(new Response("{not json", { status: 400, headers: { "Content-Type": "application/json" } }))
+      .mockResolvedValueOnce(new Response("", { status: 502, headers: { "Content-Type": "text/html" } })));
+
+    await expect(nodeApiPost("/x", {})).rejects.toMatchObject({
+      problem: { code: "BAD_REQUEST", detail: "{not json" },
+    });
+    const empty = await nodeApiPost("/x", {}).catch((reason) => reason);
+    expect(empty.problem).toEqual({ code: "UPSTREAM_UNAVAILABLE", detail: "HTTP 502" });
+    expect(empty.message).not.toContain("HTTP 502");
+  });
+
   it("includes field-level validation details in the frontend error message", async () => {
     vi.stubGlobal(
       "fetch",

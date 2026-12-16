@@ -370,6 +370,11 @@ function ownerOperation(handlerRef: string, target: Record<string, unknown>) {
 
 async function mountConcurrentBuilderPanel(activeRunCount: number, options: ConcurrentPanelOptions = {}) {
   const projectReads: Array<Record<string, unknown>> = [];
+  const gateway = { down: false };
+  const badGateway = () => new Response(
+    "<html><head><title>502 Bad Gateway</title></head><body><center><h1>502 Bad Gateway</h1></center><hr><center>nginx/1.27.5</center></body></html>",
+    { status: 502, headers: { "Content-Type": "text/html", "X-Request-ID": "req-builder-502" } },
+  );
   let projectsReads = 0;
   let listedApps = options.apps ?? ["app-orders"];
   const openApp = options.openApp === undefined ? "app-orders" : options.openApp;
@@ -425,6 +430,7 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
       const intentId = path.split("/").at(-2)!;
       const preparation = preparations.get(intentId);
       if (!preparation) return nothingAt(request);
+      if (gateway.down && preparation.operationId === "chat.send") return badGateway();
       if (preparation.operationId === "projects.deleteDraft") {
         const deleted = (preparation.call as { target?: { primaryKey?: string } }).target?.primaryKey;
         listedApps = listedApps.filter((id) => id !== deleted);
@@ -493,6 +499,7 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
       }
       if (member === "project") {
         projectReads.push(body.inputs);
+        if (gateway.down) return badGateway();
         // The owner leaves the viewer's running session out; in this fixture SESSION_ID is the running one.
         const otherActiveRunCount = activeRunCount - Number(body.inputs.session === SESSION_ID);
         return Response.json({
@@ -564,7 +571,7 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
       "the current conversation is running",
     );
   }
-  return { mounted, preparations, sent, router, projectReads, projectsReads: () => projectsReads };
+  return { mounted, preparations, sent, router, projectReads, projectsReads: () => projectsReads, gateway };
 }
 
 describe("builtin-product-app-builder three-column panel", () => {
@@ -626,6 +633,80 @@ describe("builtin-product-app-builder three-column panel", () => {
     const [create, send] = [...preparations.values()];
     expect(create!.call.input).toMatchObject({ context: { appId: "app-orders" } });
     expect(send!.call.input).toMatchObject({ message: "Add a customers page" });
+  });
+
+  it("keeps the input, a readable send failure, and the application name through a gateway 502, then sends after recovery", async () => {
+    const { mounted, preparations, projectReads, gateway, sent } = await mountConcurrentBuilderPanel(1);
+    const newSessionHistoryReads = () => sent.filter((request) => {
+      const read = frameDatum(request, "chat", chatProjection);
+      if (read?.dataName !== "history") return false;
+      const target = read.inputs.sessionTarget as { primaryKey?: unknown } | undefined;
+      return target?.primaryKey === NEW_CHAT_SESSION_ID;
+    }).length;
+    mounted.element.querySelector<HTMLButtonElement>(".ab-nav-btn.is-primary")!.click();
+    await waitFor(
+      () => projectReads.at(-1)?.session === null,
+      "who else is running read again for the new conversation",
+    );
+    await waitFor(
+      () => mounted.element.querySelector(".composer-button.stop") === null,
+      "the new conversation is no longer bound to the running session",
+    );
+
+    const text = "Add a customers page";
+    const textarea = () => mounted.element.querySelector<HTMLTextAreaElement>(".ab-chat-col textarea")!;
+    textarea().value = text;
+    textarea().dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await waitFor(() => {
+      const button = mounted.element.querySelector<HTMLButtonElement>(".composer-button:not(.stop)");
+      return button !== null && !button.disabled;
+    }, "new conversation submit button enabled");
+
+    gateway.down = true;
+    mounted.element.querySelector<HTMLButtonElement>(".composer-button:not(.stop)")!.click();
+
+    await waitFor(
+      () => mounted.element.querySelector('[data-error-code="UPSTREAM_UNAVAILABLE"]') !== null,
+      "the gateway failure shown as a structured send error",
+    );
+    await waitFor(
+      () => projectReads.at(-1)?.session === NEW_CHAT_SESSION_ID,
+      "the project read tried again for the created session",
+    );
+    const failure = () => mounted.element.querySelector<HTMLElement>('[data-error-code="UPSTREAM_UNAVAILABLE"]')!;
+    expect(failure().textContent).toContain("The message was not sent. Your text is still in the input box; try sending it again.");
+    expect(failure().textContent).toContain("UPSTREAM_UNAVAILABLE");
+    expect(failure().textContent).toContain("req-builder-502");
+    expect(failure().textContent).not.toContain("<html>");
+    expect(failure().textContent).not.toContain("nginx");
+    expect(failure().querySelector("[data-error-detail-body]")).toBeNull();
+    expect(textarea().value).toBe(text);
+    expect(mounted.element.querySelector(".empty .greeting")?.textContent).toContain("Orders Portal");
+    expect(mounted.element.querySelector(".empty .greeting")?.textContent).not.toContain("app-orders");
+
+    failure().querySelector<HTMLButtonElement>("[data-error-details-toggle]")!.click();
+    await waitFor(
+      () => (failure().querySelector("[data-error-detail-body]")?.textContent ?? "").includes("nginx/1.27.5"),
+      "the gateway HTML stays available only inside collapsed technical details",
+    );
+
+    gateway.down = false;
+    const sendsBeforeRetry = [...preparations.values()].filter(({ operationId }) => operationId === "chat.send").length;
+    const historyReadsBeforeRetry = newSessionHistoryReads();
+    mounted.element.querySelector<HTMLButtonElement>(".composer-button:not(.stop)")!.click();
+    await waitFor(
+      () => [...preparations.values()].filter(({ operationId }) => operationId === "chat.send").length > sendsBeforeRetry,
+      "the preserved message prepared again after recovery",
+    );
+    await waitFor(
+      () => newSessionHistoryReads() > historyReadsBeforeRetry,
+      "the accepted retry refreshed the conversation",
+    );
+    await waitFor(
+      () => textarea().value === "",
+      "the composer cleared after the retry was accepted",
+    );
+    expect(mounted.element.querySelector('[data-error-code="UPSTREAM_UNAVAILABLE"]')).toBeNull();
   });
 
   it("tells a refused sync as a notice and keeps the builder on screen", async () => {
