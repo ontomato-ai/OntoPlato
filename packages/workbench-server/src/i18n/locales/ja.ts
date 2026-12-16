@@ -153,6 +153,7 @@ export const ja = {
   "platformOntology.typeDetails.application.properties.icon": "アプリケーションの表示に使用されるアイコン識別子。",
   "platformOntology.typeDetails.application.properties.source": "プラットフォーム組み込みかドメイン登録かの区分。",
   "platformOntology.typeDetails.application.properties.canMaintain": "現在の呼び出し元がこのドメインアプリケーションの基本情報編集や削除を行えるか。",
+  "platformOntology.typeDetails.application.properties.managed": "Java のインストール記録で、このアプリがマーケット管理になっているかどうか。管理可能なアプリの一覧に返されます。",
   "platformOntology.typeDetails.application.properties.canEditEntries": "現在の呼び出し元がこのドメインパネルアプリケーションのエントリ表を編集する編集権限を持つか。",
   "platformOntology.typeDetails.application.properties.allowStandalone": "このアプリをプラットフォームのサイドバーなしで単独で開き、外部リンクを公開できるか。",
   "platformOntology.typeDetails.application.properties.externalLink": "単独起動が有効な場合に公開される単独入口リンク。無効時は省略されます。",

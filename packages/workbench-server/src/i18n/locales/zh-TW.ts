@@ -213,6 +213,7 @@ export const zhTW = {
   "platformOntology.typeDetails.application.properties.icon": "顯示應用程式時使用的圖示識別碼。",
   "platformOntology.typeDetails.application.properties.source": "應用程式來自平台內建宣告或域內登記。",
   "platformOntology.typeDetails.application.properties.canMaintain": "目前呼叫者能否編輯域內應用程式身分或刪除該應用程式。",
+  "platformOntology.typeDetails.application.properties.managed": "Java 安裝記錄是否將此應用程式標記為由市場管理。此欄位由可維護應用程式清單傳回。",
   "platformOntology.typeDetails.application.properties.canEditEntries": "目前呼叫者是否擁有編輯該域內面板應用程式入口表的編輯權限。",
   "platformOntology.typeDetails.application.properties.allowStandalone": "是否允許此應用程式脫離平台左側欄單獨開啟並提供對外連結。",
   "platformOntology.typeDetails.application.properties.externalLink": "允許單獨開啟時產出的獨立存取連結；開關關閉時不提供。",

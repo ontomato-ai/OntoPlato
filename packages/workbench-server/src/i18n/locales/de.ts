@@ -153,6 +153,7 @@ export const de = {
   "platformOntology.typeDetails.application.properties.icon": "Die Symbolkennung zur Anzeige der Anwendung.",
   "platformOntology.typeDetails.application.properties.source": "Ob die Anwendung von der Plattform deklariert oder in einer Domäne registriert ist.",
   "platformOntology.typeDetails.application.properties.canMaintain": "Ob der aktuelle Aufrufer die Identität dieser Domänenanwendung bearbeiten oder sie löschen darf.",
+  "platformOntology.typeDetails.application.properties.managed": "Ob der Java-Installationsdatensatz diese Anwendung als vom Marktplatz verwaltet kennzeichnet. Das Feld erscheint in der Liste verwaltbarer Anwendungen.",
   "platformOntology.typeDetails.application.properties.canEditEntries": "Ob der aktuelle Aufrufer die Bearbeitungsberechtigung zum Ändern der Einstiegstabelle dieser Domänen-Panel-Anwendung besitzt.",
   "platformOntology.typeDetails.application.properties.allowStandalone": "Ob diese Anwendung eigenständig ohne Plattform-Seitenleiste geöffnet werden darf und einen externen Link bereitstellt.",
   "platformOntology.typeDetails.application.properties.externalLink": "Der eigenständige Einstiegslink, wenn das eigenständige Öffnen aktiviert ist; bei Deaktivierung weggelassen.",

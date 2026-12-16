@@ -20,6 +20,12 @@ export const applicationTypeDetail = {
       description: "Whether the current caller may edit the identity or delete this domain application.",
     },
     {
+      name: "managed",
+      type: "boolean",
+      optional: true,
+      description: "Whether the Java installation record marks this application as market-managed. Returned in the maintainable application list.",
+    },
+    {
       name: "canEditEntries",
       type: "boolean",
       description: "Whether the current caller has Edit permission to edit this domain panel application's entry table.",

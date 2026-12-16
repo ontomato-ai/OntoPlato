@@ -72,7 +72,7 @@ const marketExportPreviewShape = {
 
 export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclaration>> = {
   [MARKET]: {
-    ...describeType("market", "product"),
+    ...describeType("market"),
     reads: { inventory: { source: "type", parameterMode: "fixed", params: {}, result: marketInventoryShape } },
     operations: Object.values(MARKET_OPERATIONS),
   },

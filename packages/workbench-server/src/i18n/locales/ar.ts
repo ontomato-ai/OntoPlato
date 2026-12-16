@@ -153,6 +153,7 @@ export const ar = {
   "platformOntology.typeDetails.application.properties.icon": "معرّف الأيقونة المستخدم لعرض التطبيق.",
   "platformOntology.typeDetails.application.properties.source": "ما إذا كان التطبيق مصرّحاً به من المنصة أو مسجّلاً في نطاق.",
   "platformOntology.typeDetails.application.properties.canMaintain": "ما إذا كان يحق للمستدعي الحالي تعديل هوية تطبيق النطاق هذا أو حذفه.",
+  "platformOntology.typeDetails.application.properties.managed": "ما إذا كان سجل التثبيت في Java يشير إلى أن التطبيق مُدار من السوق. يظهر هذا الحقل في قائمة التطبيقات القابلة للصيانة.",
   "platformOntology.typeDetails.application.properties.canEditEntries": "ما إذا كان للمستدعي الحالي إذن تعديل لتحرير جدول مداخل تطبيق اللوحات هذا.",
   "platformOntology.typeDetails.application.properties.allowStandalone": "ما إذا كان يمكن فتح هذا التطبيق بشكل مستقل دون الشريط الجانبي للمنصة وإتاحة رابطه الخارجي.",
   "platformOntology.typeDetails.application.properties.externalLink": "رابط الدخول المستقل المعروض عند تفعيل الفتح المستقل، ويُحذف عند تعطيله.",

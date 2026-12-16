@@ -153,6 +153,7 @@ export const fr = {
   "platformOntology.typeDetails.application.properties.icon": "L'identifiant d'icône utilisé pour afficher l'application.",
   "platformOntology.typeDetails.application.properties.source": "Indique si l'application est déclarée par la plateforme ou enregistrée dans un domaine.",
   "platformOntology.typeDetails.application.properties.canMaintain": "Indique si l'appelant actuel peut modifier l'identité ou supprimer cette application de domaine.",
+  "platformOntology.typeDetails.application.properties.managed": "Indique si l’enregistrement d’installation Java marque cette application comme gérée par le marché. Ce champ figure dans la liste des applications maintenables.",
   "platformOntology.typeDetails.application.properties.canEditEntries": "Indique si l'appelant actuel dispose du droit de modification pour éditer la table d'entrées de cette application de domaine.",
   "platformOntology.typeDetails.application.properties.allowStandalone": "Indique si cette application peut être ouverte en mode autonome sans barre latérale et exposer un lien externe.",
   "platformOntology.typeDetails.application.properties.externalLink": "Le lien d'entrée autonome exposé lorsque l'ouverture autonome est activée ; omis lorsqu'elle est désactivée.",

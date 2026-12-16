@@ -216,6 +216,7 @@ export const zhCN = {
   "platformOntology.typeDetails.application.properties.icon": "显示应用时使用的图标标识。",
   "platformOntology.typeDetails.application.properties.source": "应用来自平台内置声明或域内登记。",
   "platformOntology.typeDetails.application.properties.canMaintain": "当前调用者能否编辑域内应用身份或删除该应用。",
+  "platformOntology.typeDetails.application.properties.managed": "Java 安装记录是否将此应用标记为市场受管。该字段由可维护应用列表返回。",
   "platformOntology.typeDetails.application.properties.canEditEntries": "当前调用者是否拥有编辑该域内面板应用入口表的编辑权限。",
   "platformOntology.typeDetails.application.properties.allowStandalone": "是否允许该应用脱离平台左侧栏单独打开并提供对外链接。",
   "platformOntology.typeDetails.application.properties.externalLink": "允许单独打开时产出的独立访问链接；开关关闭时不提供。",
