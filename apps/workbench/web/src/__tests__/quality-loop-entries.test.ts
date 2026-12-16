@@ -1,3 +1,4 @@
+import { productProjectionSchema } from "@ontomato/contracts/product-panels";
 import { afterEach, expect, it, vi } from "vitest";
 import { h, nextTick } from "vue";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
@@ -80,11 +81,11 @@ function buildPanel(panelId: string, source: typeof turnSource, html: string, mo
       const { projection, placement } = expandPanelAuthoringMember(memberName, definition, {
         state: manifest.state, typeTable: { objectTypes }, components: catalogue,
       });
-      projections.set(definition.id!, {
+      projections.set(definition.id!, productProjectionSchema.parse({
         ...projection, id: definition.id!, name: memberName, description: memberName, visibility: "platform",
         domainId: null, ownerId: null, editable: false, revision: 1,
         createdAt: "2026-12-10T00:00:00Z", updatedAt: "2026-12-10T00:00:00Z",
-      });
+      }));
       return [memberName, { ...placement, target: { projectionId: definition.id! } }];
     }),
   );

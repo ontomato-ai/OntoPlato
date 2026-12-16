@@ -15,7 +15,7 @@ import { SkillSourceRecordError } from "../../core/skills/providers";
 import { getLocale, resolveLocale } from "../../i18n";
 import type { CurrentProductRow } from "../../infrastructure/product-current";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
-import { readObjectActions } from "../action/panel-reads";
+import { readObjectActions } from "../action/catalog";
 import { readPanelComponentCatalogue, readProjectionComponent } from "./component-catalogue";
 import { boundProjectionOperations, type BoundProjectionOperation } from "./operation-bindings";
 import { panelServerOperationLabel } from "./server-operations";

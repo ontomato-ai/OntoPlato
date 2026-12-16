@@ -1,3 +1,4 @@
+import { productProjectionSchema } from "@ontomato/contracts/product-panels";
 import { EditorView } from "../../../../../packages/foundation-ui/node_modules/@codemirror/view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h, nextTick, onBeforeUnmount } from "vue";
@@ -112,7 +113,7 @@ function compilePanel(
         typeTable,
         components: builtinCatalogue,
       });
-      projections.set(entry.id!, {
+      projections.set(entry.id!, productProjectionSchema.parse({
         ...projection,
         id: entry.id!,
         name: memberName,
@@ -124,7 +125,7 @@ function compilePanel(
         revision: 1,
         createdAt: "2026-11-24T00:00:00.000Z",
         updatedAt: "2026-11-24T00:00:00.000Z",
-      });
+      }));
       return [memberName, { ...placement, target: { projectionId: entry.id! } }];
     }),
   );

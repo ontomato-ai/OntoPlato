@@ -5,7 +5,7 @@ import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { AgentSessionRef } from "@ontomato/contracts/agent-channel";
-import type { ApplicationPanelUse, ProductPanel, ProductProjection } from "@ontomato/contracts/product-panels";
+import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import {
   PANEL_CONFIRMATION_EXPIRED, panelHumanOperationPreparationSchema, panelOperationOutcomeSchema, withoutPanelSecretDelivery,
   type inspectPanelOperationImpactRequestSchema,
@@ -41,9 +41,8 @@ import { restoreAgentCaller, readAgentSessionActor } from "../agent-host/caller"
 import { publishObjectChanged } from "../agent-host/presentation";
 import { mergeObjectActionBoundParams } from "../action/object-actions";
 import { readCurrentPanelRecord } from "./current";
-import { declaredCandidateOperation, declaredDirectOperation, factsContext, type DeclaredDirectOperationOptions, type PlacedOperationTarget } from "./direct-operations";
+import { declaredCandidateOperation, declaredOperation, declaredPanelUpload, factsContext, operationForUse, type PlacedOperationTarget } from "./direct-operations";
 import { refuseDirect } from "./operation-availability";
-import { requireRegisteredPanelRoot } from "./member-path";
 import { requirePanelUseEntry } from "./application-use";
 import {
   panelResultProjection, type PanelBatchCalls, type PanelOperationInvocation, type SinglePanelOperationOutcome,
@@ -114,33 +113,6 @@ function asPreview(credentials: AssistantCredentials): AssistantCredentials {
 
 function requireHumanSecretInput(locale: AssistantCredentials["locale"]): never {
   throw new HttpError(400, tForLocale(locale, "panels.secret.humanInput"), "PANEL_SECRET_HUMAN_INPUT_REQUIRED");
-}
-
-async function declaredOperation(
-  owner: AssistantOwner, credentials: AssistantCredentials, panel: ProductPanel, rootPanelId: string, use: ApplicationPanelUse | undefined,
-  ref: RegisteredPanelOperationRef, target: PanelOperationCall["target"] | undefined,
-  options?: DeclaredDirectOperationOptions,
-) {
-  const operation = await declaredDirectOperation(owner, credentials, use, panel, ref.operationId, target, ref.memberPath, {
-    ...options,
-    ...(ref.root === "frame" && { isFrameRoot: true }),
-  });
-  return { ...operation, rootPanelId };
-}
-
-async function operationForUse(
-  owner: AssistantOwner, credentials: AssistantCredentials, ref: RegisteredPanelOperationRef, target?: PanelOperationCall["target"],
-  options?: DeclaredDirectOperationOptions,
-) {
-  if (ref.root === "frame") {
-    const { applicationId, useId } = ref;
-    const { panel, entry, framePanelId } = await requireRegisteredPanelRoot(owner, credentials,
-      { kind: ref.root, applicationId, useId }, { admitEntry: true });
-    return declaredOperation(owner, credentials, panel, panel.id, entry, ref, target, { framePanelId, ...options });
-  }
-  const { use, framePanelId } = await requirePanelUseEntry(credentials, ref, owner);
-  const panel = await readCurrentPanelRecord(owner, credentials, use.panelId);
-  return declaredOperation(owner, credentials, panel, use.panelId, use, ref, target, { framePanelId, ...options });
 }
 
 function invocationTarget(
@@ -563,27 +535,6 @@ export async function stagePanelUpload(
   if (declared.maxFiles === undefined && !declared.group) return uploads.stage(owner, ref, staged[0]!, declared.input);
   const receipts = await uploads.stageMany(owner, ref, staged, declared.input, declared.group);
   return declared.maxFiles === undefined ? receipts[0]! : { files: receipts };
-}
-
-export async function declaredPanelUpload(
-  owner: AssistantOwner, credentials: AssistantCredentials, ref: RegisteredPanelOperationRef,
-  input?: string, target?: PanelOperationCall["target"],
-): Promise<PanelUploadDeclaration> {
-  const current = await operationForUse(owner, credentials, ref, target);
-  const declaredUploads = current.descriptor.uploads;
-  if (!declaredUploads?.length)
-    throw new HttpError(422, "This operation does not take a file", "OPERATION_UPLOAD_UNSUPPORTED");
-  let declared: PanelUploadDeclaration | undefined;
-  if (input !== undefined) {
-    declared = declaredUploads.find(item => item.input === input);
-    if (!declared)
-      throw new HttpError(400, `Upload input '${input}' is not declared by this operation`, "OPERATION_UPLOAD_UNSUPPORTED");
-  } else if (declaredUploads.length === 1) {
-    declared = declaredUploads[0];
-  } else {
-    throw new HttpError(400, "Specify the upload input pointer when an operation declares multiple file inputs", "INVALID_REQUEST");
-  }
-  return declared;
 }
 
 function refuseAgentUpload(declaredUploads: readonly PanelUploadDeclaration[] | undefined, locale?: string) {

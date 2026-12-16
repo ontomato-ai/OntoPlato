@@ -88,7 +88,7 @@ describe("a panel's instance", () => {
 
     // What the form can do is the owner's operation its record names, whatever component draws it.
     const form = await panelInstance.projection("projection-task-form");
-    expect(Object.values(form.operations ?? {}).map(({ operation }) => operation.id)).toEqual([`${TRIGGER}.save`]);
+    expect(Object.values(form.operations ?? {})).toMatchObject([{ operation: { id: `${TRIGGER}.save` } }]);
   });
 
   it("draws the component the catalogue names, and refuses one this version has not got", async () => {

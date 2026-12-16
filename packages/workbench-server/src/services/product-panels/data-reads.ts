@@ -2,10 +2,11 @@ import { isDomainOwnedComponent } from "@ontomato/contracts/component-reference"
 import { appsSdkComponentDatum } from "@ontomato/contracts/apps-sdk";
 import { z } from "zod";
 import type { ProductPanelReadRequest, ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
-import { matchesDirectPanelValue, panelObjectRefSchema } from "@ontomato/contracts/panel-manifest";
+import { matchesDirectPanelValue, panelObjectRefSchema, panelOperationId } from "@ontomato/contracts/panel-manifest";
+import type { PanelFileInput } from "@ontomato/contracts/panel-upload";
 import type { PanelReadResultShape } from "@ontomato/contracts/panel-read-results";
 import {
-  authoredReadParameterSource, directReadDeclaration, panelReadParameterId, panelReadParameterSchemas, readParameterUsesStateField,
+  authoredReadParameterSource, directReadDeclaration, panelReadParameterId, panelReadParameterSchemas, readParameterUsesStateField, stagedReadUploadSource,
   type DirectProjectionData,
 } from "@ontomato/contracts/panel-projection";
 import type { PlatformReadDeclaration } from "@ontomato/contracts/platform-object-types";
@@ -23,6 +24,8 @@ import { PanelReadBatchCache, requireRegisteredPanelRoot, resolvePanelMemberPath
 import { unwrapReadDirective } from "./read-directive";
 import { RegisteredDataReadFailure, type PanelReadSelection } from "./registered-data-read";
 import { currentDefinition } from "./access";
+import { declaredPanelUpload } from "./direct-operations";
+import { resolveStagedUploads } from "./upload-store";
 
 type ReadInputs = ProductPanelReadRequest["inputs"];
 type ReadMember = ProductPanel["manifest"]["members"][string];
@@ -193,6 +196,34 @@ export async function prepareProjectionDataRead(
       if (!Object.hasOwn(params, name)) throw new HttpError(400, `Missing read parameter: ${name}`, "PANEL_INPUT_REQUIRED");
   }
   return { declaration, inputs, params, selection: readSelection(data, inputs) };
+}
+
+/** Resolve the read parameter against the upload placement admitted by the operation owner. */
+export async function resolveStagedReadParameters(
+  viewer: ProductOwner, credentials: AssistantCredentials,
+  request: Extract<ProductPanelReadRequest, { dataName: string }>,
+  placement: ReadPlacement & { panel: Pick<ProductPanel, "manifest"> },
+  declaration: PlatformReadDeclaration, params: Record<string, unknown>,
+) {
+  const { source } = request;
+  const parameters = declaration.parameterMode === "fixed" ? Object.entries(declaration.params) : [];
+  for (const [name, type] of parameters) {
+    if (type !== "stagedFiles" || !Object.hasOwn(params, name)) continue;
+    const upload = stagedReadUploadSource(placement.projection.data[request.dataName], name, placement.member, placement.panel.manifest.members);
+    if (!upload || (source.kind !== "registered" && source.kind !== "frame"))
+      throw new HttpError(422, "Staged files require a declared upload member in a published panel", "PANEL_UPLOAD_SOURCE_REQUIRED");
+    const path = [...request.memberPath.slice(0, -1), { member: upload.member }];
+    const operation = {
+      applicationId: source.applicationId, useId: source.useId,
+      ...(source.kind === "frame" && { root: source.kind }),
+      operationId: panelOperationId(path.map(segment => segment.member), upload.operation),
+      ...(path.length > 1 && { memberPath: path as typeof request.memberPath }),
+    };
+    const declared = await declaredPanelUpload(viewer, credentials, operation, upload.input);
+    const references = params[name] as PanelFileInput[];
+    const files = await resolveStagedUploads(viewer, operation, declared, references, credentials.locale);
+    params[name] = { references, files: files.map(file => file.staged) };
+  }
 }
 
 /** Validate the data owner's answer once, using the shape resolved from the requested read. */

@@ -34,6 +34,11 @@ const importSkill = {
   uploads: [{ input: "/file", accept: [{ mime: "application/zip", extension: ".zip" }], maxBytes: 20 * 1024 * 1024 }],
 };
 const uploadId = "6d1b8a0e-3c2f-4a51-9e07-2b8c4d1f0a93";
+function singleUpload(file: File | readonly File[]) {
+  if (!(file instanceof File)) throw new Error("Expected a single file");
+  return file;
+}
+
 const staged = (file: File): PanelUploadReceipt => ({ uploadId, name: file.name, size: file.size, mime: "application/zip" });
 const secret = { items: [{ label: "Key", value: "upload-fixture-key" }] };
 const imported: PanelOperationOutcome = {
@@ -69,8 +74,9 @@ function open(exists: boolean, unavailable?: { reason: string }, targeted = fals
     operations: {
       ...noOperations.operations,
       upload: async (_operationId, file) => {
-        uploads.push(file);
-        return staged(file);
+        const uploaded = singleUpload(file);
+        uploads.push(uploaded);
+        return staged(uploaded);
       },
       prepare: async (operationId, invocation) => {
         prepared.push([operationId, invocation]);
@@ -229,7 +235,7 @@ it("renders tier-3 upload refusal with localized generic headline, error code, a
     text: createPanelText({}, { value: "en" } as never, "en"),
     operations: {
       ...noOperations.operations,
-      upload: async (_operationId, file) => staged(file),
+      upload: async (_operationId, file) => staged(singleUpload(file)),
       prepare: async (operationId) => ({
         intentId: "5f0c1a2e-6a0b-4f8e-9a51-0c6f3e2b1d99",
         operationId,
@@ -291,7 +297,7 @@ it("preserves stable Tier-2 refusal codes in ErrorDisplay when outcome omits err
     text: createPanelText({}, { value: "en" } as never, "en"),
     operations: {
       ...noOperations.operations,
-      upload: async (_operationId, file) => staged(file),
+      upload: async (_operationId, file) => staged(singleUpload(file)),
       prepare: async (operationId) => ({
         intentId: "5f0c1a2e-6a0b-4f8e-9a51-0c6f3e2b1d98",
         operationId,

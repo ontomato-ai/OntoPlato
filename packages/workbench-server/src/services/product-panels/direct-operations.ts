@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { ACTION } from "@ontomato/contracts/platform-object-types";
-import { panelWriteOperationSnapshotSchema, type PanelCandidateOperationRef } from "@ontomato/contracts/panel-agent";
+import { panelWriteOperationSnapshotSchema, type PanelCandidateOperationRef, type RegisteredPanelOperationRef } from "@ontomato/contracts/panel-agent";
 import { PREVIEW_WRITE_FORBIDDEN, PREVIEW_WRITE_MESSAGE } from "@ontomato/contracts/execution-context";
 import {
   matchesObjectType, panelObjectRefSchema, panelOperationId, panelOperationUnavailableSchema,
-  panelPortAccepts, panelStateInputType, type PanelMember, type PanelMemberPath,
+  panelPortAccepts, panelStateInputType, type PanelMember, type PanelOperationCall, type PanelMemberPath,
 } from "@ontomato/contracts/panel-manifest";
+import type { PanelUploadDeclaration } from "@ontomato/contracts/panel-upload";
 import type { PanelOwnerOperationDescriptor } from "@ontomato/contracts/panel-operations";
 import {
   declaredCustomerFormSaveName, formatOperationTargetTypes, operationAcceptsTargetType,
@@ -21,10 +22,11 @@ import {
 } from "../action/object-actions";
 import type { ProductOwner } from "../product-governance/service-authentication";
 import { sha256Canonical } from "../app-builder/source-codec";
-import { requireDirectPanelMember } from "./current";
+import { requirePanelUseEntry } from "./application-use";
+import { readCurrentPanelRecord, requireDirectPanelMember } from "./current";
 import { resolvePinnedInputs } from "./input-wiring";
 import type { JavaPanelReadResult } from "./java-panel-reads";
-import { resolvePanelMemberPath, type ResolvedPanelPathStep } from "./member-path";
+import { requireRegisteredPanelRoot, resolvePanelMemberPath, type ResolvedPanelPathStep } from "./member-path";
 import {
   bindingRefusal, placedObject, planAvailability, readDirect, resolvePinnedBoundParams, rowParamBinding,
   rowTargetBinding, type AvailabilityCall,
@@ -589,4 +591,52 @@ async function resolvePlacedOperation(
     projection: { id: placement.projection.id, binding: current.handler.binding },
     projectionDefinition: placement.projection,
   };
+}
+
+export async function declaredOperation(
+  owner: ProductOwner, credentials: AssistantCredentials, panel: ProductPanel, rootPanelId: string, use: ApplicationPanelUse | undefined,
+  ref: RegisteredPanelOperationRef, target: PanelOperationCall["target"] | undefined,
+  options?: DeclaredDirectOperationOptions,
+) {
+  const operation = await declaredDirectOperation(owner, credentials, use, panel, ref.operationId, target, ref.memberPath, {
+    ...options,
+    ...(ref.root === "frame" && { isFrameRoot: true }),
+  });
+  return { ...operation, rootPanelId };
+}
+
+export async function operationForUse(
+  owner: ProductOwner, credentials: AssistantCredentials, ref: RegisteredPanelOperationRef, target?: PanelOperationCall["target"],
+  options?: DeclaredDirectOperationOptions,
+) {
+  if (ref.root === "frame") {
+    const { applicationId, useId } = ref;
+    const { panel, entry, framePanelId } = await requireRegisteredPanelRoot(owner, credentials,
+      { kind: ref.root, applicationId, useId }, { admitEntry: true });
+    return declaredOperation(owner, credentials, panel, panel.id, entry, ref, target, { framePanelId, ...options });
+  }
+  const { use, framePanelId } = await requirePanelUseEntry(credentials, ref, owner);
+  const panel = await readCurrentPanelRecord(owner, credentials, use.panelId);
+  return declaredOperation(owner, credentials, panel, use.panelId, use, ref, target, { framePanelId, ...options });
+}
+
+export async function declaredPanelUpload(
+  owner: ProductOwner, credentials: AssistantCredentials, ref: RegisteredPanelOperationRef,
+  input?: string, target?: PanelOperationCall["target"],
+): Promise<PanelUploadDeclaration> {
+  const current = await operationForUse(owner, credentials, ref, target);
+  const declaredUploads = current.descriptor.uploads;
+  if (!declaredUploads?.length)
+    throw new HttpError(422, "This operation does not take a file", "OPERATION_UPLOAD_UNSUPPORTED");
+  let declared: PanelUploadDeclaration | undefined;
+  if (input !== undefined) {
+    declared = declaredUploads.find(item => item.input === input);
+    if (!declared)
+      throw new HttpError(400, `Upload input '${input}' is not declared by this operation`, "OPERATION_UPLOAD_UNSUPPORTED");
+  } else if (declaredUploads.length === 1) {
+    declared = declaredUploads[0];
+  } else {
+    throw new HttpError(400, "Specify the upload input pointer when an operation declares multiple file inputs", "INVALID_REQUEST");
+  }
+  return declared;
 }

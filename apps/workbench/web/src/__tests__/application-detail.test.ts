@@ -1,3 +1,4 @@
+import { productProjectionSchema } from "@ontomato/contracts/product-panels";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { h } from "vue";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
@@ -77,7 +78,7 @@ const members = Object.fromEntries(
       typeTable: { objectTypes },
       components: catalogue,
     });
-    projections.set(definition.id!, {
+    projections.set(definition.id!, productProjectionSchema.parse({
       ...projection,
       id: definition.id!,
       name,
@@ -89,7 +90,7 @@ const members = Object.fromEntries(
       revision: 1,
       createdAt: "2026-11-23T00:00:00Z",
       updatedAt: "2026-11-23T00:00:00Z",
-    });
+    }));
     return [name, { ...placement, target: { projectionId: definition.id! } }];
   }),
 );
@@ -634,7 +635,7 @@ describe("application-detail panel regressions (#2 nullable totals, #4 cross-app
           typeTable: { objectTypes },
           components: catalogue,
         });
-        catalogProjections.set(definition.id!, {
+        catalogProjections.set(definition.id!, productProjectionSchema.parse({
           ...projection,
           id: definition.id!,
           name,
@@ -646,7 +647,7 @@ describe("application-detail panel regressions (#2 nullable totals, #4 cross-app
           revision: 1,
           createdAt: "2026-12-09T00:00:00Z",
           updatedAt: "2026-12-09T00:00:00Z",
-        });
+        }));
         return [name, { ...placement, target: { projectionId: definition.id! } }];
       }),
     );

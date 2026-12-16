@@ -6737,7 +6737,7 @@ it("keeps append actions and opaque positions distinct in the Java reuse key", a
 it("resolves each form reread's staged reference against its declared sibling operation", async () => {
   const { MARKET } = await import("@ontomato/contracts/market");
   const { prepareProjectionDataRead } = await vi.importActual<typeof import("../data-reads")>("../data-reads");
-  const operations = await import("../operations");
+  const operations = await import("../direct-operations");
   const { panelUploadStore } = await import("../upload-store");
   const receipt = { kind: "upload" as const, uploadId: "00000000-0000-4000-8000-000000000001" };
   const file = { name: "example.zip", bytes: Buffer.from("example"), mime: "application/zip", size: 7 };

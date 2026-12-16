@@ -183,7 +183,7 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
     export {
       componentPackageRefSchema, componentReferenceIdSchema, implicitProjectionReadParameters,
       packageComponentId, panelComponentAcceptsResult, panelComponentResultsSchema, panelPortAccepts,
-      parseComponentPackageRef, parseComponentReference, sdkGenericPanelReadResultIds,
+      parseComponentPackageRef, parseComponentReference, sdkGenericPanelReadResultIds, validatePanelStagedReads,
     } from ${JSON.stringify(checksUrl.href)};
     export { APPLICATION_ASSET_ROOT, isApplicationAssetSourcePath, scanPanelContentAssetReferences, validateApplicationAssetBytes, validateApplicationSourceTotalSize } from ${JSON.stringify(assetChecksUrl.href)};
     const ok = data => ({ success: true, data });
@@ -366,7 +366,7 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
     } else if (request.url === storedChartPath && request.method === "GET" && registeredChart) {
       response.end(JSON.stringify({ projection: chartProjection }));
     } else if ([projectionPath, "/api/product-projections/builtin-product-reusable"].includes(request.url)) {
-      response.end(JSON.stringify({ projection: { componentId: "@ontomato/sdk:ObjectList" } }));
+      response.end(JSON.stringify({ projection: { componentId: "@ontomato/sdk:ObjectList", data: {}, inputs: {}, outputs: {}, config: {} } }));
     }
     else if (request.url === "/api/product-projections/unwritten") {
       response.statusCode = 404;

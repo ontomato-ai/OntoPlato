@@ -16,7 +16,7 @@ import { lockProducts } from "../../infrastructure/product-write-lock";
 import { postStorage } from "../../infrastructure/product-storage-client";
 import type { AssistantCredentials } from "../../utils/assistant-credentials";
 import { HttpError } from "../../utils/errors";
-import { readObjectActions } from "../action/panel-reads";
+import { readObjectActions } from "../action/catalog";
 import { applicationAssetsStore } from "../application-assets/store";
 import type { AssistantOwner } from "../assistant/store";
 import { assistantName } from "../assistant/labels";
