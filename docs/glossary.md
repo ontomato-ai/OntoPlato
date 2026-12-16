@@ -218,9 +218,13 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 展开上下文 | Show context | `apps/workbench/web/src/episteme/KnowledgeEvidence.vue` | Source text and readable neighbors. |
 | 折叠分组 | Collapse groups | `apps/workbench/web/src/episteme/ObjectBacklinks.vue` | Collapse source document groups. |
 | 展开分组 | Expand groups | `apps/workbench/web/src/episteme/ObjectBacklinks.vue` | Expand source document groups. |
-| 导出应用包 | Export application package | `builtin-panels/workspace/app-builder/panel.json` | Application source transfer action. |
-| 导入应用包 | Import application package | `builtin-panels/workspace/app-builder/panel.json` | Create an independent application draft from a package. |
-| 选择应用包 | Choose application package | `builtin-panels/workspace/app-builder/panel.json` | Application package file picker. |
+| 市场管理 | Market management | `builtin-panels/workspace/application-gallery/panel.json` | Manage market package installations, upgrades, and uninstallation in the current domain. |
+| 导出与维护 | Export & maintenance | `builtin-panels/workspace/application-gallery/panel.json` | Export maintainable applications as market packages or transfer managed applications to local maintenance. |
+| 导出安装包 | Export package | `builtin-panels/workspace/application-gallery/panel.json` | Export a maintainable application as a market package ZIP archive. |
+| 市场包 | Market package | `builtin-panels/workspace/application-gallery/panel.json` | Portable ZIP archive distributed for market installation and upgrade. |
+| 从文件安装 | Install from file | `builtin-panels/workspace/application-gallery/panel.json` | Upload market package ZIP archive(s), review preflight, map inputs, and publish directly. |
+| 转为本地维护 | Transfer to local maintenance | `builtin-panels/workspace/application-gallery/panel.json` | Irreversibly detach a market-managed application so the current domain maintains it locally. |
+| 市场托管（受管） | Managed by market | `builtin-panels/workspace/application-gallery/panel.json` | Managed state of an application installed from the market; prevents direct local edits until transferred to local maintenance. |
 | 任一等价来源即可 | Accept any equivalent source | `apps/workbench/web/src/episteme/KnowledgeRecordsPanel.vue` | Curator-confirmed alternative evidence. |
 | 失败环节 | Failure stage | `apps/workbench/web/src/episteme/KnowledgeRecordsPanel.vue` | Retrieval, citation, or answer-status failure. |
 | 受策略限制的片段 | Policy-restricted chunks | `apps/workbench/web/src/episteme/EpistemePage.vue` | Chunks blocked from embedding by label policy. |
