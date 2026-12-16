@@ -1,0 +1,213 @@
+import { randomUUID } from "node:crypto";
+import type {
+  MarketAcquisition, MarketApplyRequest, MarketApplyResponse, MarketInputPreflight, MarketInputTarget,
+  MarketInstallation, MarketInstallReceipt, MarketIssue, MarketPlanStep, MarketUninstallPreflight,
+  MarketUninstallReceipt,
+} from "@ontomato/contracts/market";
+import { HttpError } from "../../utils/errors";
+import { matchesMarketRequirement, resolveMarketDependencies, type MarketRequirement } from "./dependencies";
+import type { MarketInstallationStore } from "./installation-store";
+import { marketKindOf, satisfiesMarketVersion, type MarketKind, type MarketPackage } from "./manifest";
+import type { MarketActor, MarketInstallContext, MarketOwner, MarketUninstallContext } from "./owners";
+
+interface PlannedPackage {
+  context: MarketInstallContext;
+  owner: MarketOwner;
+  step: MarketPlanStep;
+  requirements: MarketRequirement[];
+}
+
+function sameTarget(a: MarketInputTarget, b: MarketInputTarget): boolean {
+  return a.id === b.id && a.installationId === b.installationId && a.scope.kind === b.scope.kind &&
+    (a.scope.kind !== "domain" || (b.scope.kind === "domain" && a.scope.domainId === b.scope.domainId));
+}
+
+function inputIssue(input: MarketPackage["manifest"]["inputs"][number], code: string, message: string): MarketIssue {
+  return { input: input.key, usePoints: input.usePoints, code, message };
+}
+
+export class MarketApplyFailure extends Error {
+  constructor(
+    readonly completed: readonly MarketInstallReceipt[],
+    readonly failed: { id: string; version: string },
+    readonly ownerApplied: boolean,
+    cause: unknown,
+  ) {
+    super("Market package operation failed", { cause });
+  }
+}
+
+export class MarketInstaller {
+  constructor(
+    private readonly owners: ReadonlyMap<MarketKind, MarketOwner>,
+    private readonly storage: MarketInstallationStore,
+    private readonly platformVersion: () => string,
+  ) {}
+
+  async preflight(actor: MarketActor, request: MarketApplyRequest, packages: readonly MarketPackage[]) {
+    return (await this.plan(actor, request, packages)).map(item => item.step);
+  }
+
+  async apply(actor: MarketActor, request: MarketApplyRequest, packages: readonly MarketPackage[],
+    acquisition: MarketAcquisition): Promise<MarketApplyResponse> {
+    const plan = await this.plan(actor, request, packages);
+    if (plan.some(item => item.step.issues.length)) {
+      throw new HttpError(409, "Resolve market preflight issues before applying the packages", "MARKET_PREFLIGHT_BLOCKED",
+        { plan: plan.map(item => item.step) });
+    }
+    const completed: MarketInstallReceipt[] = [];
+    const installed = new Map<string, MarketInstallation>();
+    for (const { context, owner, step } of plan) {
+      const { id, version, platformRange, checksum, sourceLevel } = context.package.manifest;
+      const inputs: [string, MarketInputTarget][] = [];
+      const dependencies = new Map<string, MarketInstallation>();
+      for (const input of step.inputs) {
+        if (input.selected) inputs.push([input.key, input.selected]);
+        if (input.planned) {
+          const dependency = installed.get(input.planned.id)!;
+          dependencies.set(input.key, dependency);
+          inputs.push([input.key, { id: dependency.id, scope: dependency.scope, installationId: dependency.instanceId }]);
+        }
+      }
+      const installation = {
+        instanceId: context.previous?.instanceId ?? randomUUID(),
+        id, version, platformRange, checksum, sourceLevel, acquisition,
+        scope: actor.scope, inputs: Object.fromEntries(inputs),
+      };
+      let ownerApplied = false;
+      try {
+        const { restartRequired, ...facts } = await owner.installOrReplace({ ...context, installation, dependencies });
+        ownerApplied = true;
+        const record = { ...installation, ...facts };
+        const saved = owner.recording === "transactional" ? record :
+          await this.storage.save(actor.credentials, record, context.previous !== undefined);
+        installed.set(id, saved);
+        completed.push({ installation: saved, restartRequired });
+      } catch (cause) {
+        throw new MarketApplyFailure(completed, step.artifact, ownerApplied, cause);
+      }
+    }
+    return { completed };
+  }
+
+  async preflightUninstall(actor: MarketActor, instanceId: string): Promise<MarketUninstallPreflight> {
+    const { owner, context } = await this.uninstallContext(actor, instanceId);
+    return { installation: context.installation, ...await owner.preflightUninstall(context) };
+  }
+
+  async uninstall(actor: MarketActor, instanceId: string): Promise<MarketUninstallReceipt> {
+    const { owner, context } = await this.uninstallContext(actor, instanceId);
+    const check = await owner.preflightUninstall(context);
+    if (check.issues.length) {
+      throw new HttpError(409, "Resolve market uninstall preflight issues before removing the package",
+        "MARKET_PREFLIGHT_BLOCKED", { installation: context.installation, ...check });
+    }
+    const { restartRequired } = await owner.uninstall(context);
+    if (owner.recording === "after-owner") {
+      try {
+        await this.storage.delete(actor.credentials, instanceId);
+      } catch (cause) {
+        const { id, version } = context.installation;
+        throw new MarketApplyFailure([], { id, version }, true, cause);
+      }
+    }
+    return { instanceId, restartRequired };
+  }
+
+  private async uninstallContext(actor: MarketActor, instanceId: string): Promise<{
+    owner: MarketOwner; context: MarketUninstallContext;
+  }> {
+    const installation = await this.storage.get(actor.credentials, instanceId);
+    return { owner: this.owner(marketKindOf(installation.id)), context: { actor, installation } };
+  }
+
+  private owner(kind: MarketKind): MarketOwner {
+    const owner = this.owners.get(kind);
+    if (!owner) throw new HttpError(422, `No market owner supports ${kind}`, "MARKET_OWNER_UNAVAILABLE");
+    return owner;
+  }
+
+  private async plan(actor: MarketActor, request: MarketApplyRequest, packages: readonly MarketPackage[]) {
+    const root = packages.find(({ manifest }) => manifest.id === request.artifact.id && manifest.version === request.artifact.version);
+    if (!root) throw new HttpError(400, "The requested market artifact must be supplied", "MARKET_PACKAGE_MISSING");
+    const previous = request.operation === "upgrade" ? await this.storage.get(actor.credentials, request.instanceId) : undefined;
+    if (previous && (previous.id !== root.manifest.id || previous.version === root.manifest.version)) {
+      throw new HttpError(409, "Upgrade requires another version of the installed artifact", "MARKET_UPGRADE_MISMATCH");
+    }
+    const available = packages.map(item => item.manifest);
+    const drafts = new Map<MarketPackage, PlannedPackage>();
+    const graph = await resolveMarketDependencies(root, packages, actor.scope.kind, this.platformVersion(), async packageFile => {
+      let draft = drafts.get(packageFile);
+      if (!draft) {
+        draft = await this.preflightPackage({
+          actor, package: packageFile, available,
+          previous: packageFile === root ? previous : undefined,
+          choices: request.choices?.[packageFile.manifest.id] ?? {},
+        });
+        drafts.set(packageFile, draft);
+      }
+      return draft.requirements;
+    });
+    return graph.ordered.map(packageFile => {
+      const draft = drafts.get(packageFile)!;
+      for (const requirement of draft.requirements) {
+        const candidate = graph.selected.get(requirement.id);
+        if (!candidate || !matchesMarketRequirement(candidate, requirement, actor.scope.kind)) continue;
+        const input = draft.step.inputs.find(item => item.key === requirement.input)!;
+        input.planned = { id: requirement.id, version: candidate.manifest.version };
+      }
+      return draft;
+    });
+  }
+
+  private async preflightPackage(context: MarketInstallContext): Promise<PlannedPackage> {
+    const { id, version, kind, inputs, title, description } = context.package.manifest;
+    const artifact = { id, version };
+    const owner = this.owner(kind);
+    const checkout = await owner.preflight(context);
+    const issues = [...checkout.issues];
+    const inputPlans: MarketInputPreflight[] = [];
+    const requirements: MarketRequirement[] = [];
+    const requestedInputs = context.choices.inputs ?? {};
+    const inputsByKey = new Map(inputs.map(item => [item.key, item]));
+    for (const key of Object.keys(requestedInputs)) {
+      if (!inputsByKey.has(key)) throw new HttpError(400, `Unknown market input: ${key}`, "INVALID_REQUEST");
+    }
+    for (const input of inputs) {
+      const { key, required, usePoints, disableWhenMissing } = input;
+      const candidates = (checkout.candidates.get(key) ?? []).filter(({ target, package: provided }) =>
+        input.type === "site" || (provided && input.id === provided.id &&
+          input.scopes.includes(target.scope.kind) && satisfiesMarketVersion(provided.version, input.versionRange) &&
+          input.uses.every(member => provided.provides.includes(member)))).map(item => item.target);
+      const plan: MarketInputPreflight = { key, required, usePoints, disableWhenMissing, candidates };
+      inputPlans.push(plan);
+      const explicit = Object.hasOwn(requestedInputs, key);
+      const requested = explicit ? requestedInputs[key] : context.previous?.inputs[key];
+      if (requested) {
+        plan.selected = candidates.find(candidate => sameTarget(candidate, requested));
+        if (plan.selected) continue;
+        issues.push(inputIssue(input, "MARKET_INPUT_UNAVAILABLE", "The selected input is no longer available"));
+        continue;
+      }
+      if (explicit) {
+        if (required) issues.push(inputIssue(input, "MARKET_INPUT_REQUIRED", "This input is required"));
+        continue;
+      }
+      if (input.type === "package") {
+        if (candidates.length === 1) {
+          plan.selected = candidates[0];
+        } else if (candidates.length > 1) {
+          issues.push(inputIssue(input, "MARKET_INPUT_CHOICE_REQUIRED", "Choose the installed package to use or omit this optional input"));
+        } else {
+          requirements.push({ id: input.id, from: artifact, input: key, required,
+            versionRange: input.versionRange, scopes: input.scopes, uses: input.uses });
+        }
+      } else if (required) {
+        issues.push(inputIssue(input, "MARKET_INPUT_REQUIRED", "Choose a target for this required input"));
+      }
+    }
+    return { context, owner, requirements, step: {
+      artifact, title, description, scope: context.actor.scope, inputs: inputPlans, issues, impacts: checkout.impacts,
+    } };
+  }
+}

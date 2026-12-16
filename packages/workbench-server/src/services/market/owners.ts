@@ -1,0 +1,53 @@
+import type {
+  MarketChoices, MarketFacts, MarketInputTarget, MarketInstallation, MarketIssue, MarketScope,
+} from "@ontomato/contracts/market";
+import type { RequestIdentity } from "@ontomato/contracts/identity";
+import type { AssistantCredentials } from "../../utils/assistant-credentials";
+import type { MarketManifest, MarketPackage } from "./manifest";
+
+export type MarketActor = RequestIdentity & { credentials: AssistantCredentials; scope: MarketScope };
+
+export interface MarketOwnerInputCandidate {
+  target: MarketInputTarget;
+  // Package candidates reported by an owner have already passed its access and running-availability checks.
+  package?: { id: string; version: string; provides: readonly string[] };
+}
+
+export interface MarketOwnerPreflight {
+  candidates: ReadonlyMap<string, readonly MarketOwnerInputCandidate[]>;
+  issues: readonly MarketIssue[];
+  impacts: readonly MarketIssue[];
+}
+
+export interface MarketInstallContext {
+  actor: MarketActor;
+  package: MarketPackage;
+  previous?: MarketInstallation;
+  choices: MarketChoices;
+  available: readonly MarketManifest[];
+}
+
+export type PendingMarketInstallation = Omit<MarketInstallation, keyof MarketFacts>;
+
+export interface MarketOwnerInstallCommand extends MarketInstallContext {
+  installation: PendingMarketInstallation;
+  dependencies: ReadonlyMap<string, MarketInstallation>;
+}
+
+export interface MarketUninstallContext {
+  actor: MarketActor;
+  installation: MarketInstallation;
+}
+
+/** Owners check native format, supported scope, dependencies, permissions, publication, and live references. */
+export interface MarketOwner {
+  /** Transactional owners commit the record with their writes. Other owners return their actual effects first. */
+  recording: "transactional" | "after-owner";
+  preflight(context: MarketInstallContext): Promise<MarketOwnerPreflight>;
+  installOrReplace(command: MarketOwnerInstallCommand): Promise<MarketFacts & { restartRequired: boolean }>;
+  preflightUninstall(context: MarketUninstallContext): Promise<{
+    issues: readonly MarketIssue[];
+    impacts: readonly MarketIssue[];
+  }>;
+  uninstall(context: MarketUninstallContext): Promise<{ restartRequired: boolean }>;
+}

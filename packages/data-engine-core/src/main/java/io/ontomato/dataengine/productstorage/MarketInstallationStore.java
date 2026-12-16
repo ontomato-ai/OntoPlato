@@ -1,0 +1,100 @@
+package io.ontomato.dataengine.productstorage;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.ontomato.dataengine.config.PlatformRefusalException;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.context.annotation.DependsOn;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@DependsOn("governedProductStorageSchema")
+public class MarketInstallationStore {
+    private final JdbcTemplate db;
+    private final ObjectMapper json;
+
+    MarketInstallationStore(JdbcTemplate db, ObjectMapper json) {
+        this.db = db;
+        this.json = json;
+    }
+
+    public record Product(String kind, String id, String version, String ownership) {}
+    public record Grant(String policyId, String targetKind, String targetId, String verb) {}
+    public record Facts(String id, String version, String platformRange, String checksum, String sourceLevel,
+                        String acquisition, Map<String, JsonNode> inputs, List<Product> products, List<Grant> grants) {}
+    public record Installation(UUID instanceId, String domainId, Facts facts) {}
+
+    private static final String COLUMNS = "instance_id, domain_id, facts";
+    private static final String SCOPE = "domain_id IS NOT DISTINCT FROM ?";
+
+    @Transactional
+    public Installation create(Installation installation) {
+        try {
+            db.update("INSERT INTO market_installation (instance_id, domain_id, facts) VALUES (?, ?, ?::jsonb)",
+                    installation.instanceId(), installation.domainId(), json.valueToTree(installation.facts()).toString());
+        } catch (DuplicateKeyException conflict) {
+            var refusal = new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_INSTANCE_EXISTS",
+                    "Installation instance already exists");
+            refusal.initCause(conflict);
+            throw refusal;
+        }
+        return installation;
+    }
+
+    @Transactional
+    public Installation update(Installation installation) {
+        var changed = db.update("UPDATE market_installation SET facts = ?::jsonb WHERE instance_id = ? AND "
+                + SCOPE + " AND facts->>'id' = ?", json.valueToTree(installation.facts()).toString(),
+                installation.instanceId(), installation.domainId(), installation.facts().id());
+        requireMatch(changed);
+        return installation;
+    }
+
+    @Transactional
+    public void delete(String domainId, UUID instanceId) {
+        requireMatch(db.update("DELETE FROM market_installation WHERE instance_id = ? AND " + SCOPE, instanceId, domainId));
+    }
+
+    public Installation get(String domainId, UUID instanceId) {
+        var matches = db.query("SELECT " + COLUMNS + " FROM market_installation WHERE instance_id = ? AND " + SCOPE,
+                this::read, instanceId, domainId);
+        requireMatch(matches.size());
+        return matches.getFirst();
+    }
+
+    public List<Installation> list(String domainId) {
+        return db.query("SELECT " + COLUMNS + " FROM market_installation WHERE " + SCOPE
+                + " ORDER BY facts->>'id', instance_id", this::read, domainId);
+    }
+
+    /** Finds installations that introduced the product, for the owner's lifecycle operations. */
+    public List<Installation> findByProduct(String domainId, String kind, String id) {
+        return db.query("SELECT " + COLUMNS + " FROM market_installation WHERE " + SCOPE
+                + " AND facts->'products' @> jsonb_build_array(jsonb_build_object("
+                + "'kind', ?::text, 'id', ?::text, 'ownership', 'installed'))",
+                this::read, domainId, kind, id);
+    }
+
+    private Installation read(ResultSet row, int index) throws SQLException {
+        try {
+            return new Installation(row.getObject("instance_id", UUID.class), row.getString("domain_id"),
+                    json.readValue(row.getString("facts"), Facts.class));
+        } catch (JsonProcessingException invalid) {
+            throw new IllegalStateException("Invalid persisted market installation facts", invalid);
+        }
+    }
+
+    private static void requireMatch(int affectedRows) {
+        if (affectedRows == 0) throw new PlatformRefusalException(
+                HttpStatus.NOT_FOUND, "MARKET_INSTANCE_NOT_FOUND", "Installation instance not found");
+    }
+}
