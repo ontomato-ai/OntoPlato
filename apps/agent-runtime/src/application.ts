@@ -84,6 +84,15 @@ export async function startAgentRuntime(
     runtimeLogger.info(
       `Sandbox egress permanently blocks deployment container subnets: ${runtime.egressProxy.protectedSubnets.join(", ")}\n`,
     );
+    if (runtime.egressProxy.protectedSubnets.every((cidr) => cidr.endsWith("/32") || cidr.endsWith("/128"))) {
+      runtimeLogger.warn(
+        "Sandbox egress only detected host-scoped (/32 or /128) container interfaces; peer container subnets in point-to-point networks could not be inferred automatically.\n",
+      );
+    }
+  } else if (!runtime.worker.development) {
+    runtimeLogger.warn(
+      "Sandbox egress detected no deployment container subnets (not running inside a recognized container network); container-subnet protection is inactive.\n",
+    );
   }
   if (runtime.worker.development)
     runtimeLogger.warn(

@@ -36,11 +36,6 @@ export interface ContainerNetworkDetectionDeps {
   readonly existsSync?: (path: string) => boolean;
   readonly readFileSync?: (path: string, encoding: "utf8") => string;
   readonly networkInterfaces?: () => NodeJS.Dict<NetworkInterfaceInfo[]>;
-  /**
-   * When true (production Linux agent-runtime), always treat non-internal local interface subnets
-   * as deployment container subnets even if container marker files are absent.
-   */
-  readonly forceOnLinux?: boolean;
 }
 
 const CONTAINER_CGROUP_RE = /\b(?:docker|containerd|kubepods|podman|libpod|crio|lxc)\b/i;
@@ -136,9 +131,7 @@ export function normalizeProtectedSubnets(cidrs: readonly string[]): readonly st
 export function detectDeploymentContainerSubnets(
   deps?: ContainerNetworkDetectionDeps,
 ): readonly string[] {
-  const platform = deps?.platform ?? process.platform;
-  if (platform !== "linux") return [];
-  if (!deps?.forceOnLinux && !isRunningInContainer(deps)) return [];
+  if (!isRunningInContainer(deps)) return [];
   const interfaces = (deps?.networkInterfaces ?? osNetworkInterfaces)();
   return extractInterfaceSubnets(interfaces);
 }
@@ -281,6 +274,9 @@ export async function validateAndResolveEgressTarget(
     return { ok: false, host, port, reason: "dns_failed", detail: "DNS returned no addresses" };
   }
 
+  // Evaluate every resolved IP so permanent blocks (container subnets, loopback, metadata)
+  // always take precedence over private-network denials regardless of DNS answer order.
+  let privateBlock: { detail: string } | null = null;
   for (const entry of addresses) {
     const blocked = checkIpAgainstGuard(
       entry.address,
@@ -289,16 +285,29 @@ export async function validateAndResolveEgressTarget(
       normalizedProtectedSubnets,
       allowLoopbackForTests,
     );
-    if (blocked) {
+    if (blocked?.permanentlyBlocked) {
       return {
         ok: false,
         host,
         port,
         reason: "private_network_blocked",
-        permanentlyBlocked: blocked.permanentlyBlocked,
+        permanentlyBlocked: true,
         detail: blocked.detail,
       };
     }
+    if (blocked && !privateBlock) {
+      privateBlock = { detail: blocked.detail };
+    }
+  }
+  if (privateBlock) {
+    return {
+      ok: false,
+      host,
+      port,
+      reason: "private_network_blocked",
+      permanentlyBlocked: false,
+      detail: privateBlock.detail,
+    };
   }
 
   const preferred = addresses.find((a) => a.family === 4) ?? addresses[0]!;

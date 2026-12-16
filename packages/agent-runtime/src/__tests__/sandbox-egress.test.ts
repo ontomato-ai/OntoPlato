@@ -422,7 +422,7 @@ describe("sandbox egress network guard & ephemeral CA", () => {
       }),
     ).toEqual([]);
 
-    // Non-container Linux host (development) returns empty when forceOnLinux is false.
+    // Non-container Linux host returns empty so host enterprise LAN subnets are never misclassified.
     expect(
       detectDeploymentContainerSubnets({
         platform: "linux",
@@ -433,7 +433,7 @@ describe("sandbox egress network guard & ephemeral CA", () => {
       }),
     ).toEqual([]);
 
-    // Production Linux mode (forceOnLinux) and Docker/Podman/K8s/cgroup containers all extract subnets.
+    // Docker, Podman, Kubernetes, and container cgroup environments all extract container subnets.
     const expected = [`${ip4(10, 89, 0, 0)}/24`, `${ip4(172, 18, 0, 0)}/16`, "fd00:1234::/64"];
     expect(
       detectDeploymentContainerSubnets({
@@ -456,7 +456,7 @@ describe("sandbox egress network guard & ephemeral CA", () => {
     expect(
       detectDeploymentContainerSubnets({
         platform: "linux",
-        env: { KUBERNETES_SERVICE_HOST: "10.96.0.1" },
+        env: { KUBERNETES_SERVICE_HOST: "192.0.2.1" },
         existsSync: () => false,
         readFileSync: () => "0::/\n",
         networkInterfaces: () => interfaces,
@@ -469,16 +469,6 @@ describe("sandbox egress network guard & ephemeral CA", () => {
         existsSync: () => false,
         readFileSync: () => "12:memory:/docker/abcdef123456\n",
         networkInterfaces: () => interfaces,
-      }),
-    ).toEqual(expected);
-    expect(
-      detectDeploymentContainerSubnets({
-        platform: "linux",
-        env: {},
-        existsSync: () => false,
-        readFileSync: () => "0::/\n",
-        networkInterfaces: () => interfaces,
-        forceOnLinux: true,
       }),
     ).toEqual(expected);
   });
@@ -520,6 +510,33 @@ describe("sandbox egress network guard & ephemeral CA", () => {
       if (!result.ok) {
         expect(result.reason).toBe("private_network_blocked");
         expect(result.permanentlyBlocked).toBe(true);
+      }
+    }
+
+    // Mixed DNS records with allowPrivateNetworks=false always prioritize permanent blocks regardless of order.
+    for (const orderedAnswers of [
+      [
+        { address: ip4(10, 20, 30, 40), family: 4 as const },
+        { address: ip4(172, 18, 0, 2), family: 4 as const },
+      ],
+      [
+        { address: ip4(172, 18, 0, 2), family: 4 as const },
+        { address: ip4(10, 20, 30, 40), family: 4 as const },
+      ],
+    ]) {
+      const mixed = await validateAndResolveEgressTarget(
+        "mixed.internal.example.com",
+        5432,
+        false,
+        async () => orderedAnswers,
+        false,
+        443,
+        protectedSubnets,
+      );
+      expect(mixed.ok).toBe(false);
+      if (!mixed.ok) {
+        expect(mixed.reason).toBe("private_network_blocked");
+        expect(mixed.permanentlyBlocked).toBe(true);
       }
     }
 
@@ -1273,6 +1290,7 @@ describe("SandboxEgressProxy and EgressApprovalCoordinator", () => {
     const { bridge, publishedQuestions, waitForQuestion } = createFakeBridge();
     const approvals = new EgressApprovalCoordinator(fake.store, bridge, 30);
     const proxy = new SandboxEgressProxy(proxyCa, fake.store, approvals, {
+      protectedSubnets: [],
       ipDialOverrideForTests: (ip) => (ip === privateIp ? { address: "127.0.0.1", family: 4 } : null),
     });
 
@@ -1399,6 +1417,7 @@ describe("SandboxEgressProxy and EgressApprovalCoordinator", () => {
     );
     const { bridge } = createFakeBridge();
     const proxy = new SandboxEgressProxy(proxyCa, fake.store, new EgressApprovalCoordinator(fake.store, bridge, 30), {
+      protectedSubnets: [],
       ipDialOverrideForTests: (ip) => (ip === privateIp ? { address: "127.0.0.1", family: 4 } : null),
     });
     const bound = await proxy.bindLoopback(() => ({
@@ -1797,5 +1816,61 @@ describe("SandboxEgressProxy and EgressApprovalCoordinator", () => {
     expect(fake.records).toHaveLength(7);
     expect(fake.records[5]).toMatchObject({ host: siblingPrivateIp, decision: "allow", method: "GET", statusCode: 200 });
     expect(fake.records[6]).toMatchObject({ host: siblingPrivateIp, decision: "allow", method: "CONNECT", statusCode: null });
+
+    // 7) Cancelling a run while DNS lookup is in flight still audits permanent container-subnet denials.
+    const fakeCancel = createFakeStore(
+      { ...DEFAULT_DEPLOYMENT_EGRESS_POLICY, allowPrivateNetworks: true },
+      DEFAULT_DOMAIN_EGRESS_POLICY,
+    );
+    let releaseDns: (() => void) | null = null;
+    const dnsStarted = new Promise<void>((resolve) => {
+      releaseDns = resolve;
+    });
+    let resolveDnsPromise!: (addrs: readonly { address: string; family: 4 }[]) => void;
+    const proxyCancel = new SandboxEgressProxy(
+      proxyCa,
+      fakeCancel.store,
+      new EgressApprovalCoordinator(fakeCancel.store, bridge, 30),
+      {
+        protectedSubnets: [containerSubnet],
+        hostResolver: () => {
+          releaseDns?.();
+          return new Promise((resolve) => {
+            resolveDnsPromise = resolve;
+          });
+        },
+      },
+    );
+    const abortController = new AbortController();
+    const boundCancel = await proxyCancel.bindLoopback(() => ({
+      domainId: "domain-1",
+      hostId: "workbench",
+      sourceKind: "agent_session",
+      sessionId,
+      runId,
+      actorUserId: "alice",
+      callerKind: "agent",
+      callerId: "agent-1",
+      callerName: "analyst",
+      language: "en",
+      signal: abortController.signal,
+    }));
+    closers.push(boundCancel.close);
+
+    const cancelReq = proxyHttpRequest(boundCancel.url, "GET", `http://slow-container.example.com:${httpUpstream.port}/ping`).catch(
+      () => null,
+    );
+    await dnsStarted;
+    abortController.abort();
+    resolveDnsPromise([{ address: containerDbIp, family: 4 }]);
+    await cancelReq;
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(fakeCancel.records).toHaveLength(1);
+    expect(fakeCancel.records[0]).toMatchObject({
+      host: "slow-container.example.com",
+      decision: "deny",
+      decisionSource: "private_network_blocked",
+      errorCode: "PROTECTED_NETWORK_BLOCKED",
+    });
   });
 });

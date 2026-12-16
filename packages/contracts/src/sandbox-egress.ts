@@ -304,9 +304,21 @@ function parseIpCidrParts(raw: string): ParsedIpCidr | null {
   return null;
 }
 
+function matchesParsedCidr(ip: ParsedIpLiteral, cidr: ParsedIpCidr): boolean {
+  if (ip.family !== cidr.family) return false;
+  if (ip.family === 4 && cidr.family === 4) {
+    return ((ip.value & ipv4SubnetMask(cidr.prefix)) >>> 0) === cidr.network;
+  }
+  if (ip.family === 6 && cidr.family === 6) {
+    const shift = BigInt(128 - cidr.prefix);
+    return (ip.value >> shift) === (cidr.network >> shift);
+  }
+  return false;
+}
+
 /**
  * Normalize an IPv4/IPv6 address or CIDR range by zeroing host bits (for example,
- * `172.18.0.4/16` -> `172.18.0.0/16`, `fd00:1::4/64` -> `fd00:1::/64`).
+ * `198.51.100.42/24` -> `198.51.100.0/24`, `2001:db8:1::4/64` -> `2001:db8:1::/64`).
  * Rejects `/0` prefixes, IPv4-mapped IPv6 literals, and malformed inputs.
  */
 export function normalizeIpCidr(raw: string): string | null {
@@ -322,18 +334,13 @@ export function isIpInCidr(ip: string, cidr: string): boolean {
   if (!parsedCidr) return false;
   const stripped = ip.trim().toLowerCase().split("%")[0] ?? "";
   const ipv4 = parseIpv4Strict(stripped);
-  if (ipv4) {
-    if (parsedCidr.family !== 4) return false;
-    return ((ipv4.value & ipv4SubnetMask(parsedCidr.prefix)) >>> 0) === parsedCidr.network;
-  }
+  if (ipv4) return matchesParsedCidr(ipv4, parsedCidr);
   const ipv6 = parseIpv6Strict(stripped);
   if (!ipv6) return false;
   if (ipv6.ipv4Mapped) {
     return isIpInCidr(ipv6.ipv4Mapped, cidr);
   }
-  if (parsedCidr.family !== 6) return false;
-  const shift = BigInt(128 - parsedCidr.prefix);
-  return (ipv6.value >> shift) === (parsedCidr.network >> shift);
+  return matchesParsedCidr(ipv6, parsedCidr);
 }
 
 function parseRuleIpOrCidr(trimmed: string): ParsedIpCidr | null {
@@ -648,15 +655,8 @@ export function matchesEgressDomainPattern(pattern: string, host: string): numbe
   const hostIp = parseIpLiteral(host);
   if (hostIp) {
     const ruleCidr = parseIpCidrParts(pattern);
-    if (!ruleCidr || ruleCidr.family !== hostIp.family) return -1;
-    if (hostIp.family === 4 && ruleCidr.family === 4) {
-      return ((hostIp.value & ipv4SubnetMask(ruleCidr.prefix)) >>> 0) === ruleCidr.network ? ruleCidr.prefix : -1;
-    }
-    if (hostIp.family === 6 && ruleCidr.family === 6) {
-      const shift = BigInt(128 - ruleCidr.prefix);
-      return (hostIp.value >> shift) === (ruleCidr.network >> shift) ? ruleCidr.prefix : -1;
-    }
-    return -1;
+    if (!ruleCidr) return -1;
+    return matchesParsedCidr(hostIp, ruleCidr) ? ruleCidr.prefix : -1;
   }
   if (pattern.includes("/") || pattern.includes(":") || parseIpv4Strict(pattern) !== null) {
     return -1;

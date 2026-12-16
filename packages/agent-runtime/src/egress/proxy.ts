@@ -68,11 +68,6 @@ export interface SandboxEgressProxyOptions {
    * When omitted, detected automatically from the runtime container's non-loopback interfaces.
    */
   readonly protectedSubnets?: readonly string[];
-  /**
-   * When true (production Linux runtime), always include non-internal local interface subnets
-   * even when container marker files are absent.
-   */
-  readonly forceLinuxInterfaceSubnets?: boolean;
 }
 
 interface TunnelMetadata {
@@ -222,7 +217,7 @@ export class SandboxEgressProxy {
     this.protectedSubnets =
       options.protectedSubnets !== undefined
         ? normalizeProtectedSubnets(options.protectedSubnets)
-        : detectDeploymentContainerSubnets({ forceOnLinux: options.forceLinuxInterfaceSubnets });
+        : detectDeploymentContainerSubnets();
   }
 
   private resolveDialAddress(resolved: ResolvedAddress): ResolvedAddress {
@@ -654,7 +649,6 @@ export class SandboxEgressProxy {
         443,
         this.protectedSubnets,
       );
-      if (clientSocket.destroyed || ctx.signal?.aborted) return;
 
       if (!validation.ok) {
         const decisionSource: EgressDecisionSource =
@@ -678,7 +672,7 @@ export class SandboxEgressProxy {
                 { method: "CONNECT", host: validation.host, path: "" },
                 { permanentlyBlocked: validation.permanentlyBlocked },
               );
-        if (validation.reason !== "dns_failed") ctx.onDenied?.(msg);
+        if (validation.reason !== "dns_failed" && !ctx.signal?.aborted) ctx.onDenied?.(msg);
         await this.safeRecord(ctx, {
           method: "CONNECT",
           scheme: "https",
@@ -693,10 +687,13 @@ export class SandboxEgressProxy {
           durationMs: performance.now() - started,
           errorCode,
         });
-        handedOff = true;
-        writeConnectRejection(clientSocket, status, reasonPhrase, msg);
+        if (!clientSocket.destroyed && !ctx.signal?.aborted) {
+          handedOff = true;
+          writeConnectRejection(clientSocket, status, reasonPhrase, msg);
+        }
         return;
       }
+      if (clientSocket.destroyed || ctx.signal?.aborted) return;
 
       const domainPolicy = await this.egressStore.getDomainPolicy(ctx.domainId);
       if (clientSocket.destroyed || ctx.signal?.aborted) return;
@@ -928,7 +925,6 @@ export class SandboxEgressProxy {
         80,
         this.protectedSubnets,
       );
-      if (requestAbort.signal.aborted) return;
       if (!validation.ok) {
         const decisionSource: EgressDecisionSource =
           validation.reason === "private_network_blocked"
@@ -950,7 +946,7 @@ export class SandboxEgressProxy {
                 { method, host: validation.host, path: auditPath },
                 { permanentlyBlocked: validation.permanentlyBlocked },
               );
-        if (validation.reason !== "dns_failed") ctx.onDenied?.(msg);
+        if (validation.reason !== "dns_failed" && !requestAbort.signal.aborted) ctx.onDenied?.(msg);
         await this.safeRecord(ctx, {
           method,
           scheme: "http",
@@ -965,7 +961,15 @@ export class SandboxEgressProxy {
           durationMs: performance.now() - started,
           errorCode,
         });
-        this.sendDenial(res, status, msg);
+        if (!requestAbort.signal.aborted) {
+          this.sendDenial(res, status, msg);
+        } else if (!res.destroyed) {
+          res.destroy();
+        }
+        return;
+      }
+      if (requestAbort.signal.aborted) {
+        if (!res.destroyed) res.destroy();
         return;
       }
 
