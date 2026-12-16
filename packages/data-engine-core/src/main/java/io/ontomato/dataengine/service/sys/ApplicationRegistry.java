@@ -9,13 +9,11 @@ import io.ontomato.dataengine.applications.ApplicationPanelUse;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 
-/** Built-in application presentation. */
+/** Built-in application entry extensions. Application names and descriptions live solely in applications/*.json. */
 @Service
 public class ApplicationRegistry {
     private static final ObjectReader EXTENSIONS = JsonMapper.builder()
@@ -24,19 +22,14 @@ public class ApplicationRegistry {
             .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .build().readerFor(BuiltinExtension.class);
 
-    private record BuiltinExtension(Map<String, String> names, Map<String, String> descriptions,
-                                    List<ApplicationPanelUse> panelUses) {}
+    private record BuiltinExtension(List<ApplicationPanelUse> panelUses) {}
 
     public Declaration extendBuiltinDeclaration(String applicationId, Declaration declaration) {
         var extension = builtinExtension(applicationId);
-        if (extension == null) return declaration;
-        var names = new LinkedHashMap<>(declaration.names());
-        names.putAll(extension.names());
-        var descriptions = new LinkedHashMap<>(declaration.descriptions());
-        descriptions.putAll(extension.descriptions());
+        if (extension == null || extension.panelUses() == null || extension.panelUses().isEmpty()) return declaration;
         var uses = new ArrayList<>(declaration.panelUses());
-        if (extension.panelUses() != null) uses.addAll(extension.panelUses());
-        return new Declaration(names, descriptions, declaration.icon(), declaration.groups(),
+        uses.addAll(extension.panelUses());
+        return new Declaration(declaration.names(), declaration.descriptions(), declaration.icon(), declaration.groups(),
                 declaration.includePlatformAgentsInChat(), uses);
     }
 

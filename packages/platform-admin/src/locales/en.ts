@@ -31,7 +31,6 @@ export default {
     "copiedToClipboard": "Copied To Clipboard",
     "copyFailedManual": "Copy failed. Select and copy it manually.",
     "copy": "Copy",
-    "dataGovernance": "Data Governance Platform",
     "dataGovernanceJumpFailed": "Failed to jump to Data Governance platform, please try again later",
     "deleted": "Deleted",
     "description": "Description",
@@ -439,10 +438,5 @@ export default {
     "enterLoginCode": "Enter Login Account",
     "loginCode": "Login Account",
     "mobilePhone": "Mobile Phone"
-  },
-  "platform": {
-    "descriptions": {
-      "permissions": "Members, roles, permission policies and organization"
-    }
   }
 };

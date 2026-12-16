@@ -39,10 +39,10 @@ After a successful submission, clearly report to the user:
 - **Claim code** (`claimCode`)
 - **Site URL** (`siteUrl`) and the included **product version** (`productVersion`)
 
-Explain that assessment starts only after someone claims the feedback. Tell users how to follow up.
+Only staff who can sign in to the company site with WeCom can claim feedback, check progress on the site, or add details. Explain that assessment starts after a claim and tell users how to follow up.
 
-- If you can sign in to the company site with WeCom, sign in and give the assistant the feedback ID and claim code to claim the feedback yourself. You can then check progress or add details.
-- Otherwise, **privately share both the feedback ID and the claim code with your designated delivery contact** so they can claim the feedback and follow up. Do not post them in group chats, tickets, or public channels. Keep the ID to ask your contact for updates.
+- **Staff** sign in and use the feedback ID and claim code in the assistant to claim their own submissions. This includes reports filed on a customer's behalf. Give the customer the ID for status inquiries. Never pass the claim code to a customer.
+- **If you cannot sign in**, privately share **both the feedback ID and the claim code with your designated delivery contact** so they can claim the feedback and follow up. Do not post them in group chats, tickets, or public channels. Keep the ID to ask your contact for updates.
 
 ## 4. Handling Failures
 

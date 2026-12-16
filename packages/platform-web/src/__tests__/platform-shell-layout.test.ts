@@ -65,12 +65,21 @@ async function mountShell(canEnter: (path: string) => boolean = () => true, agen
     })),
   });
   await router.push("/home");
+  const locale = ref("en");
+  const i18n = createI18n({ legacy: false, locale: "en", messages: { en: publicEn, "zh-TW": publicEn, ar: publicEn } });
   const host = {
     access: { ready: true, error: null, canEnter, verifyEntry: async () => "allowed", load: async () => {} },
     navigation: computed(() => ({ groups: [], pages: [] })),
     account: null,
     preferences: {
-      locales: ["en"], locale: ref("en"), setLocale: () => {}, theme: ref<"light" | "dark">("light"), setTheme: () => {},
+      locales: ["en", "zh-TW", "ar"],
+      locale,
+      setLocale: (next: string) => {
+        locale.value = next;
+        i18n.global.locale.value = next as "en" | "zh-TW" | "ar";
+      },
+      theme: ref<"light" | "dark">("light"),
+      setTheme: () => {},
     },
     blocked: computed(() => null),
   };
@@ -78,12 +87,12 @@ async function mountShell(canEnter: (path: string) => boolean = () => true, agen
     attachTo: document.body,
     props: { renderers: { "application-gallery": { sections: [] } } },
     global: {
-      plugins: [router, createI18n({ legacy: false, locale: "en", messages: { en: publicEn } })],
+      plugins: [router, i18n],
       provide: providePlatformHost(host as never),
     },
   });
   await flushPromises();
-  return { wrapper, router };
+  return { wrapper, router, host };
 }
 
 describe("PlatformShellLayout home shortcuts refresh", () => {
@@ -481,6 +490,73 @@ describe("PlatformShellLayout home shortcuts refresh", () => {
           { kind: "agent", id: agentId(3) }, { kind: "agent", id: agentId(1) },
         ] },
       });
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it("reloads navigation catalog and rail agents without re-reading shortcuts or blocking on transient refresh failure when the UI locale changes", async () => {
+    activeCatalog = catalogApps.map((app) => ({
+      ...app,
+      names: {
+        en: app.names.en,
+        "zh-TW": app.id === "app-a" ? "銷售" : app.id === "agents" ? "智慧體平台" : app.names.en,
+        ar: app.id === "app-a" ? "المبيعات" : app.id === "agents" ? "منصة الوكلاء" : app.names.en,
+      },
+    }));
+    railDefaults = [{ kind: "agent", id: agentId(1) }];
+    favorites = [{ kind: "application", id: "app-a" }];
+    let currentAgentName = "Analyst";
+    let catalogFetches = 0;
+    let agentFetches = 0;
+    let failCatalog = false;
+    const baseFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/data-query/platform/applications") {
+        catalogFetches += 1;
+        if (failCatalog) return Response.json({ success: false, message: "Temporary outage" }, { status: 503 });
+        return Response.json({ success: true, data: activeCatalog });
+      }
+      if (url.pathname === "/api/assistant/agents" && url.searchParams.get("applicationId") === "agents") {
+        agentFetches += 1;
+        return Response.json({ agents: [agent(1, currentAgentName)] });
+      }
+      return baseFetch(input, init);
+    });
+
+    const { wrapper, host } = await mountShell();
+    try {
+      expect(wrapper.get(`${applicationsSection} .rail-row`).attributes("title")).toBe("Sales");
+      expect(wrapper.get(`${agentsSection} .rail-row`).attributes("title")).toBe("Analyst");
+      const initialCatalogFetches = catalogFetches;
+      const initialAgentFetches = agentFetches;
+      const initialHomeFetches = homeRequests.length;
+
+      currentAgentName = "分析助手";
+      host.preferences.setLocale("zh-TW");
+      await flushPromises();
+
+      expect(catalogFetches).toBe(initialCatalogFetches + 1);
+      expect(agentFetches).toBe(initialAgentFetches + 1);
+      // Home shortcuts carry ID references only, so switching locale must not race with in-flight favorite saves.
+      expect(homeRequests.length).toBe(initialHomeFetches);
+      expect(wrapper.get(`${applicationsSection} .rail-row`).attributes("title")).toBe("銷售");
+      expect(wrapper.get(`${agentsSection} .rail-row`).attributes("title")).toBe("分析助手");
+
+      // A transient catalog failure during locale refresh keeps the active page mounted instead of blocking the shell.
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      failCatalog = true;
+      currentAgentName = "مساعد التحليل";
+      host.preferences.setLocale("ar");
+      await flushPromises();
+
+      expect(catalogFetches).toBe(initialCatalogFetches + 2);
+      expect(agentFetches).toBe(initialAgentFetches + 2);
+      expect(homeRequests.length).toBe(initialHomeFetches);
+      expect(wrapper.find(".platform-blocked").exists()).toBe(false);
+      expect(wrapper.get(`${applicationsSection} .rail-row`).attributes("title")).toBe("المبيعات");
+      expect(wrapper.get(`${agentsSection} .rail-row`).attributes("title")).toBe("مساعد التحليل");
     } finally {
       wrapper.unmount();
     }

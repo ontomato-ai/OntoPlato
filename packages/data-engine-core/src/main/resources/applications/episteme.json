@@ -16,11 +16,23 @@
   "declaration": {
     "names": {
       "en": "Ontology-enhanced knowledge base",
-      "zh-CN": "本体增强知识库"
+      "zh-CN": "本体增强知识库",
+      "zh-TW": "本體增強知識庫",
+      "ja": "オントロジー強化ナレッジベース",
+      "ar": "قاعدة المعرفة المعزّزة بالأنطولوجيا",
+      "fr": "Base de connaissances enrichie par l'ontologie",
+      "de": "Ontologiegestützte Wissensbasis",
+      "it": "Base di conoscenza potenziata dall'ontologia"
     },
     "descriptions": {
       "en": "Ontology-linked document knowledge and evidence",
-      "zh-CN": "与本体关联的文档知识与证据"
+      "zh-CN": "与本体关联的文档知识与证据",
+      "zh-TW": "與本體關聯的文件知識與證據",
+      "ja": "オントロジーと連携した文書ナレッジと根拠",
+      "ar": "معرفة وأدلة مستندية مرتبطة بالأنطولوجيا",
+      "fr": "Connaissances documentaires et preuves liées à l'ontologie",
+      "de": "Mit der Ontologie verknüpftes Dokumentenwissen und Belege",
+      "it": "Conoscenza documentale ed evidenze collegate all'ontologia"
     },
     "icon": "book-open",
     "groups": [],
@@ -33,7 +45,13 @@
         "icon": "book-open",
         "names": {
           "en": "Knowledge library",
-          "zh-CN": "知识库"
+          "zh-CN": "知识库",
+          "zh-TW": "知識庫",
+          "ja": "ナレッジベース",
+          "ar": "مكتبة المعرفة",
+          "fr": "Bibliothèque de connaissances",
+          "de": "Wissensbibliothek",
+          "it": "Libreria di conoscenza"
         }
       }
     ]

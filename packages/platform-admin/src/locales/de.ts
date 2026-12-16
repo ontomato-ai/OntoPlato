@@ -31,7 +31,6 @@ export default {
     "copiedToClipboard": "In Zwischenablage kopiert",
     "copyFailedManual": "Kopieren fehlgeschlagen. Bitte manuell auswählen und kopieren.",
     "copy": "Kopieren",
-    "dataGovernance": "Data-Governance-Plattform",
     "dataGovernanceJumpFailed": "Weiterleitung zur Data-Governance-Plattform fehlgeschlagen. Bitte versuchen Sie es später erneut.",
     "deleted": "Gelöscht",
     "description": "Beschreibung",
@@ -442,9 +441,6 @@ export default {
   },
   "platform": {
     "layers": { "facts": "Fakten", "capabilities": "Fähigkeiten", "governance": "Governance", "products":"Produkte" },
-    "productAssets":"Produktressourcen",
-    "descriptions": {
-      "permissions": "Mitglieder, Rollen, Berechtigungsrichtlinien und Organisation"
-    }
+    "productAssets":"Produktressourcen"
   }
 };

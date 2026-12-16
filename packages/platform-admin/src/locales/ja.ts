@@ -31,7 +31,6 @@ export default {
     "copiedToClipboard": "クリップボードにコピー",
     "copyFailedManual": "コピーに失敗しました。手動で選択してコピーしてください。",
     "copy": "コピー",
-    "dataGovernance": "データガバナンスプラットフォーム",
     "dataGovernanceJumpFailed": "データガバナンスプラットフォームへの移動に失敗しました。後でもう一度お試しください",
     "deleted": "削除済み",
     "description": "説明",
@@ -442,9 +441,6 @@ export default {
   },
   "platform": {
     "layers": { "facts": "事実層", "capabilities": "能力層", "governance": "ガバナンス層", "products":"プロダクト層" },
-    "productAssets":"プロダクト資産",
-    "descriptions": {
-      "permissions": "メンバー、ロール、権限ポリシー、組織"
-    }
+    "productAssets":"プロダクト資産"
   }
 };

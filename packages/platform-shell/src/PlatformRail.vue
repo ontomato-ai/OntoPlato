@@ -299,6 +299,7 @@ const railRoot = ref<HTMLElement | null>(null);
 const hovered = ref(false);
 const menuOpen = ref(false);
 const menuRoot = ref<HTMLElement | null>(null);
+const accountTrigger = ref<HTMLButtonElement | null>(null);
 
 const visuallyExpanded = computed(() => !props.collapsed || hovered.value || menuOpen.value || draggingAppId.value !== null);
 const floating = computed(() => props.collapsed && visuallyExpanded.value);
@@ -335,7 +336,13 @@ function closeMenu() {
   document.removeEventListener("pointerdown", onDocumentPointer);
 }
 function onMenuClose() {
+  const restoreFocus = Boolean(menuRoot.value?.contains(document.activeElement));
   closeMenu();
+  if (restoreFocus) {
+    void nextTick(() => {
+      accountTrigger.value?.focus();
+    });
+  }
   if (!props.collapsed) return;
   void nextTick(() => {
     try {
@@ -346,6 +353,15 @@ function onMenuClose() {
   });
 }
 const initial = computed(() => props.account?.userName.trim().charAt(0).toUpperCase() ?? "");
+const failureTooltipPlacement = computed(() => {
+  void props.preferences.locale;
+  const el = railRoot.value;
+  const explicitDir = el?.closest("[dir]")?.getAttribute("dir")?.toLowerCase();
+  if (explicitDir === "rtl") return "left";
+  if (explicitDir === "ltr") return "right";
+  if (el && getComputedStyle(el).direction === "rtl") return "left";
+  return typeof document !== "undefined" && document.documentElement.dir.toLowerCase() === "rtl" ? "left" : "right";
+});
 
 // Unpinning while the account menu is open closes the menu together with the rail.
 watch(
@@ -563,7 +579,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
             </div>
           </li>
           <li v-if="section.key === 'top' && shortcutReadFailure">
-            <ElTooltip v-bind="actionTooltipProps" placement="right" :content="shortcutReadFailure.reason">
+            <ElTooltip v-bind="actionTooltipProps" :placement="failureTooltipPlacement" :content="shortcutReadFailure.reason">
               <button
                 type="button"
                 class="rail-row"
@@ -712,6 +728,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
     <div ref="menuRoot" class="rail-account">
       <div class="rail-divider" aria-hidden="true" />
       <button
+        ref="accountTrigger"
         type="button"
         class="account-trigger"
         aria-haspopup="menu"
@@ -791,9 +808,8 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
 /* Unpinned rail stays positioned over the collapsed slot so widening and narrowing slide smoothly with no layout snap. */
 .platform-rail.unpinned {
   position: absolute;
-  top: 0;
-  left: 0;
-  bottom: 0;
+  inset-block: 0;
+  inset-inline-start: 0;
   z-index: 40;
 }
 .platform-rail.collapsed {
@@ -802,8 +818,11 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
 /* Hover-expanded while unpinned: floats over the application surface without shifting or narrowing page content. */
 .platform-rail.floating {
   width: var(--shell-platform-rail);
-  border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
-  box-shadow: inset -1px 0 0 var(--shell-app-edge), var(--elevation-overlay);
+  border-radius: 0;
+  border-start-end-radius: var(--radius-lg);
+  border-end-end-radius: var(--radius-lg);
+  border-inline-end: 1px solid var(--shell-app-edge);
+  box-shadow: var(--elevation-overlay);
 }
 .rail-brand {
   display: flex;
@@ -839,8 +858,8 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
   width: 28px;
   height: 28px;
   flex-shrink: 0;
-  margin-left: auto;
-  margin-right: 4px;
+  margin-inline-start: auto;
+  margin-inline-end: 4px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -893,8 +912,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
 .rail-draggable.drop-after::after {
   content: "";
   position: absolute;
-  left: 6px;
-  right: 6px;
+  inset-inline: 6px;
   height: 2px;
   border-radius: var(--radius-full);
   background: var(--brand-link);
@@ -944,10 +962,10 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
   background: transparent;
 }
 .rail-item.action-count-1 > .rail-row {
-  padding-right: 32px;
+  padding-inline-end: 32px;
 }
 .rail-item.action-count-2 > .rail-row {
-  padding-right: 60px;
+  padding-inline-end: 60px;
 }
 .rail-item.has-actions > .rail-row:hover,
 .rail-item.has-actions > .rail-row.active,
@@ -957,7 +975,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
 .rail-actions {
   position: absolute;
   top: 50%;
-  right: 4px;
+  inset-inline-end: 4px;
   transform: translateY(-50%);
   display: flex;
   align-items: center;
@@ -1006,8 +1024,8 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
 }
 .rail-temporary-dot {
   position: absolute;
-  top: 7px;
-  left: calc(var(--rail-icon-inset) + 11px);
+  inset-block-start: 7px;
+  inset-inline-start: calc(var(--rail-icon-inset) + 11px);
   width: 5px;
   height: 5px;
   border-radius: var(--radius-full);
@@ -1029,7 +1047,8 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
   gap: var(--rail-icon-inset);
   width: 100%;
   height: var(--shell-rail-button);
-  padding: 0 10px 0 var(--rail-icon-inset);
+  padding-block: 0;
+  padding-inline: var(--rail-icon-inset) 10px;
   box-sizing: border-box;
   border: 0;
   border-radius: var(--radius-md);
@@ -1039,7 +1058,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
   font-weight: var(--font-normal);
-  text-align: left;
+  text-align: start;
   text-decoration: none;
   white-space: nowrap;
   overflow: hidden;
@@ -1121,14 +1140,15 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
   gap: 6px;
   width: 100%;
   height: var(--shell-rail-button);
-  padding: 0 10px 0 0;
+  padding-block: 0;
+  padding-inline: 0 10px;
   box-sizing: border-box;
   border: 0;
   border-radius: var(--radius-md);
   background: transparent;
   color: var(--el-text-color-regular);
   font: inherit;
-  text-align: left;
+  text-align: start;
   white-space: nowrap;
   overflow: hidden;
   cursor: pointer;
@@ -1183,12 +1203,12 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
 .account-menu-anchor {
   position: absolute;
   z-index: 30;
-  bottom: calc(100% + 4px);
-  left: 0;
+  inset-block-end: calc(100% + 4px);
+  inset-inline-start: 0;
 }
 .platform-rail.collapsed .account-menu-anchor {
-  left: calc(100% + 4px);
-  bottom: 0;
+  inset-inline-start: calc(100% + 4px);
+  inset-block-end: 0;
 }
 .rail-toggle:focus-visible,
 .rail-row:focus-visible,

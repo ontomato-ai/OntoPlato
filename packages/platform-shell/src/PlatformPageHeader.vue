@@ -365,6 +365,9 @@ watch(moreOpen, (open, _previous, onCleanup) => {
 .page-back:focus-visible {
   color: var(--el-color-primary);
 }
+.page-back > svg:dir(rtl) {
+  transform: scaleX(-1);
+}
 .page-back-divider {
   align-self: center;
   flex-shrink: 0;

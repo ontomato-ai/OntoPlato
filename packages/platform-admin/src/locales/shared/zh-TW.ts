@@ -192,10 +192,8 @@ export default {
     "title": "平台管理",
     "serviceName": "Ontomato",
     "navigation": "本體服務導覽",
-    "agentPlatform": "智慧體平台",
     "openInNewTab": "在新分頁開啟",
     "descriptions": {
-      "objectBrowser": "查詢物件實例，探索實例之間的關係",
       "auditLog": "平台內的登入與變更紀錄",
       "systemMonitor": "資料引擎的服務狀態與資源用量",
       "userFeedback": "使用者對問答與分析結果的評價與留言",

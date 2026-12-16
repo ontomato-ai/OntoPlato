@@ -31,7 +31,6 @@ export default {
     "copiedToClipboard": "Copiato negli appunti",
     "copyFailedManual": "Copia non riuscita. Seleziona e copia manualmente.",
     "copy": "Copia",
-    "dataGovernance": "Piattaforma di governance dei dati",
     "dataGovernanceJumpFailed": "Reindirizzamento a Governance dati non riuscito, riprova più tardi",
     "deleted": "Eliminato",
     "description": "Descrizione",
@@ -442,9 +441,6 @@ export default {
   },
   "platform": {
     "layers": { "facts": "Fatti", "capabilities": "Capacità", "governance": "Governance", "products":"Prodotti" },
-    "productAssets":"Risorse di prodotto",
-    "descriptions": {
-      "permissions": "Membri, ruoli, criteri di autorizzazione e organizzazione"
-    }
+    "productAssets":"Risorse di prodotto"
   }
 };

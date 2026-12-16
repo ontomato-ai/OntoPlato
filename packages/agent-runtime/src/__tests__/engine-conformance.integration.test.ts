@@ -146,7 +146,8 @@ for (const adapter of activeDescriptions) {
 
     function assertPlatformCalls(events: TurnEvent[], values: string[]) {
       const started = events.filter(event => event.type === "tool_execution_start");
-      expect(started.map(event => event.args.value)).toEqual(values);
+      // Tools of one model call may run in parallel, so engines can report their starts in either order.
+      expect(started.map(event => event.args.value).sort()).toEqual([...values].sort());
       for (const { toolCallId, args } of started) {
         const display = { kind: "other" };
         expect(assistant(events).flatMap(message => message.content)).toContainEqual(expect.objectContaining({

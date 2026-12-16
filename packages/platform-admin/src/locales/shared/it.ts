@@ -192,10 +192,8 @@ export default {
     "title": "Gestione piattaforma",
     "serviceName": "Ontomato",
     "navigation": "Navigazione del servizio ontologico",
-    "agentPlatform": "Piattaforma agenti",
     "openInNewTab": "Si apre in una nuova scheda",
     "descriptions": {
-      "objectBrowser": "Consultare i dati degli oggetti ed esplorare le relazioni tra le istanze",
       "auditLog": "Accessi e modifiche registrati sulla piattaforma",
       "systemMonitor": "Stato del servizio e uso delle risorse del motore dati",
       "userFeedback": "Valutazioni e commenti degli utenti su risposte e analisi",

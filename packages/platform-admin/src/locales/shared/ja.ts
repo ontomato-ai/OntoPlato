@@ -192,10 +192,8 @@ export default {
     "title": "プラットフォーム管理",
     "serviceName": "Ontomato",
     "navigation": "オントロジーサービスのナビゲーション",
-    "agentPlatform": "エージェントプラットフォーム",
     "openInNewTab": "新しいタブで開く",
     "descriptions": {
-      "objectBrowser": "オブジェクトのレコードを検索し、インスタンス間の関係を確認",
       "auditLog": "プラットフォーム全体のサインインと変更の記録",
       "systemMonitor": "データエンジンのサービス状態とリソース使用量",
       "userFeedback": "ユーザーが問答や分析結果に付けた評価とコメント",
