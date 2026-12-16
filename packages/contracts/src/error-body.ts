@@ -229,7 +229,7 @@ export function platformErrorBodyFromPayload(input: unknown, options: PlatformEr
       message: demote ? undefined : unified.message,
       params: unified.params,
       correlationId: unified.correlationId ?? correlationId,
-      detail: unified.detail ?? (demote ? unified.message : undefined),
+      detail: demote ? combineErrorDetails(unified.message, unified.detail) : unified.detail,
       fieldErrors: unified.fieldErrors,
     });
   }
@@ -237,8 +237,7 @@ export function platformErrorBodyFromPayload(input: unknown, options: PlatformEr
   const message = rawMessage(record);
   const demote = Boolean(message.text)
     && (options.treatAsTechnical === true || status >= 500 || isLikelyTechnicalPlatformErrorText(message.text!));
-  const detail = rawDetail(record)
-    ?? (demote ? message.text : undefined)
+  const detail = (demote ? combineErrorDetails(message.text, rawDetail(record)) : rawDetail(record))
     ?? (!message.text && status >= 500 ? JSON.stringify(record) : undefined);
   return createPlatformErrorBody({
     code: rawCode(record, status) ?? (options.code?.trim() || defaultPlatformErrorCodeForStatus(status)),
@@ -293,23 +292,26 @@ export function parsePlatformErrorBody(value: unknown): PlatformErrorBody | null
   return parsed.success ? parsed.data : null;
 }
 
+function combineErrorDetails(primary: string | undefined, secondary: string | undefined): string | undefined {
+  const parts = [primary, secondary]
+    .map((part) => (typeof part === "string" ? part.trim() : ""))
+    .filter(Boolean);
+  if (parts.length === 0) return undefined;
+  if (parts.length === 2 && parts[0] === parts[1]) return parts[0];
+  return parts.join("\n");
+}
+
 /**
  * Normalizes any HTTP 504 error body at the HTTP boundary: a gateway timeout never proves the upstream
  * did not accept the request, so any untrusted body message is demoted into collapsed detail and the code
  * is always `GATEWAY_TIMEOUT`.
  */
 export function normalizeGatewayTimeoutErrorBody(problem: PlatformErrorBody): PlatformErrorBody {
-  const details = [problem.message, problem.detail].filter(
-    (part): part is string => typeof part === "string" && Boolean(part.trim()),
-  );
-  const detail = details.length === 2 && details[0] === details[1]
-    ? details[0]
-    : details.join("\n") || undefined;
   return createPlatformErrorBody({
     ...problem,
     code: "GATEWAY_TIMEOUT",
     message: undefined,
-    detail,
+    detail: combineErrorDetails(problem.message, problem.detail),
   });
 }
 

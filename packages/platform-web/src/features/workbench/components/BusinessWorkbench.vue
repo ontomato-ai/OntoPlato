@@ -431,6 +431,7 @@ async function sendInConversation(text: string, continuation = false, attachment
   const request = ++paneSubmission;
   let session = conversationId.value;
   if (continuation && !session) return false;
+  const submittedIds = attachments?.items.length ? new Set(attachments.items.map((item) => item.id)) : null;
   sendingFromPane.value = true;
   // Clear any prior send/upload error at the single owner as soon as a new attempt starts, including before
   // attachment uploads begin.
@@ -463,7 +464,6 @@ async function sendInConversation(text: string, continuation = false, attachment
     await nextTick();
     if (request !== paneSubmission || unmounted.value || agentId.value !== agent || conversationId.value !== session) return false;
     const sessionId = session;
-    const submittedIds = attachments?.items.length ? new Set(attachments.items.map((item) => item.id)) : null;
     let files: Awaited<ReturnType<AttachmentTray["upload"]>> | undefined;
     try {
       files = submittedIds

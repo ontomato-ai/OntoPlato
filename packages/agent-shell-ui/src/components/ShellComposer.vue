@@ -475,11 +475,11 @@ function pasted(event: ClipboardEvent) {
   addFiles([...files].map((file) => isUserAttachmentImage(file.type) ? pastedImageFile(file, labels.pastedImageName) : file));
 }
 
-const carriesFiles = (event: DragEvent) => Boolean(attach.value && !props.sending && !props.disabled && event.dataTransfer?.types.includes("Files"));
+const carriesFiles = (event: DragEvent) => Boolean(attach.value && event.dataTransfer?.types.includes("Files"));
 function dragOver(event: DragEvent) {
   if (!carriesFiles(event)) return;
   event.preventDefault();
-  dropping.value = true;
+  dropping.value = !props.sending && !props.disabled;
 }
 function dropped(event: DragEvent) {
   dropping.value = false;
