@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { ElMessage } from "element-plus";
-import { Archive, RefreshCw, Upload } from "lucide-vue-next";
+import { Archive, Copy, RefreshCw, Upload } from "lucide-vue-next";
 import { useI18n } from "vue-i18n";
+import { copyText } from "@ontomato/foundation-ui/clipboard";
 import { usePageActions } from "@ontomato/platform-shell";
 import type {
   MarketAdoptableAsset,
@@ -14,10 +15,17 @@ import type {
   MarketInstallation,
   MarketInstallReceipt,
   MarketIssue,
+  MarketKind,
   MarketPackageInspection,
   MarketPackageSummary,
+  MarketPluginPendingStatus,
+  MarketPluginRuntimeFact,
+  MarketPluginRuntimeReport,
+  MarketPluginRuntimeStatus,
+  MarketPostInstallGuidance,
   MarketPreflightResponse,
   MarketDeploymentSourcesResponse,
+  MarketUninstallReceipt,
   MarketUpgradeCandidateSummary,
   MarketUpgradeCandidatesResponse,
 } from "@ontomato/contracts/market";
@@ -37,6 +45,9 @@ type DeploymentMarketKind = "component-package" | "identity-plugin" | "data-adap
 type MarketSource = "public" | "private";
 type FileDialogMode = "install" | "upgrade";
 type AdoptVerification = "source" | "file";
+type AdoptableDeploymentKind = "component-package" | "identity-plugin" | "data-adapter";
+type AdoptKindFilter = "all" | AdoptableDeploymentKind;
+type GuidanceOperation = "install" | "upgrade" | "uninstall";
 
 interface MarketApplyFailureDetails {
   completed: readonly MarketInstallReceipt[];
@@ -44,11 +55,32 @@ interface MarketApplyFailureDetails {
   ownerApplied: boolean;
 }
 
+interface InstallationTableRow {
+  installation: MarketInstallation;
+  runtimeFact?: MarketPluginRuntimeFact;
+}
+
+interface GuidanceNotice {
+  key: string;
+  operation: GuidanceOperation;
+  instanceId: string;
+  name: string;
+  version: string;
+  restartRequired: boolean;
+  guidance?: MarketPostInstallGuidance;
+}
+
 const deploymentKinds: DeploymentMarketKind[] = [
   "component-package",
   "identity-plugin",
   "data-adapter",
   "execution-engine-adapter",
+];
+
+const adoptableDeploymentKinds: AdoptableDeploymentKind[] = [
+  "component-package",
+  "identity-plugin",
+  "data-adapter",
 ];
 
 const { t, locale } = useI18n();
@@ -64,6 +96,8 @@ const catalogDiagnostics = ref<string[]>([]);
 const catalogCanChange = ref(false);
 const installations = ref<MarketInstallation[]>([]);
 const installationsCanChange = ref(false);
+const pluginRuntime = ref<MarketPluginRuntimeReport | null>(null);
+const guidanceNotices = ref<GuidanceNotice[]>([]);
 const catalogFilters = reactive({
   source: "all" as "all" | MarketSource,
   kind: "all" as "all" | DeploymentMarketKind,
@@ -133,8 +167,9 @@ let uninstallRequestSerial = 0;
 const adoptVisible = ref(false);
 const adoptLoading = ref(false);
 const adoptAssets = ref<MarketAdoptableAsset[]>([]);
-const adoptCatalogCoordinates = ref<Array<MarketCatalogCoordinate & { title: string; archived: boolean }>>([]);
-const adoptSelectedAssetId = ref("");
+const adoptCatalogCoordinates = ref<Array<MarketCatalogCoordinate & { kind: MarketKind; title: string; archived: boolean }>>([]);
+const adoptKindFilter = ref<AdoptKindFilter>("all");
+const adoptSelectedAssetKey = ref("");
 const adoptVerification = ref<AdoptVerification>("source");
 const adoptCoordinateKey = ref("");
 const adoptFileInput = ref<HTMLInputElement | null>(null);
@@ -182,7 +217,7 @@ const upgradeApplyBlocked = computed(() => planBlocked(upgradePreflight.value?.p
 const fileDialogTitle = computed(() => fileMode.value === "upgrade"
   ? t("superAdmin.market.fileUpgradeTitle")
   : t("superAdmin.market.fileInstallTitle"));
-const selectedAdoptAsset = computed(() => adoptAssets.value.find(asset => asset.assetId === adoptSelectedAssetId.value) ?? null);
+const selectedAdoptAsset = computed(() => adoptAssets.value.find(asset => adoptAssetKey(asset) === adoptSelectedAssetKey.value) ?? null);
 const fileRootOptions = computed(() => {
   const packages = fileInspection.value?.packages ?? [];
   if (fileMode.value === "install") return packages;
@@ -198,12 +233,41 @@ const selectedUpgradeCandidate = computed(() => {
 const upgradeCanConfirm = computed(() => Boolean(
   upgradePreflight.value && selectedUpgradeCandidate.value && !upgradeApplyBlocked.value && !upgradeApplying.value,
 ));
-const adoptCoordinateOptions = computed(() => adoptCatalogCoordinates.value.map(item => ({
-  key: coordinateKey(item),
-  coordinate: { source: item.source, id: item.id, version: item.version } satisfies MarketCatalogCoordinate,
-  label: `${item.title} ${item.version} · ${sourceLabel(item.source)}${item.archived ? ` · ${t("superAdmin.market.archived")}` : ""}`,
-})));
+const adoptCoordinateOptions = computed(() => {
+  const kind = selectedAdoptAsset.value?.kind;
+  return adoptCatalogCoordinates.value
+    .filter(item => !kind || item.kind === kind)
+    .map(item => ({
+      key: coordinateKey(item),
+      coordinate: { source: item.source, id: item.id, version: item.version } satisfies MarketCatalogCoordinate,
+      label: `${item.title} ${item.version} · ${sourceLabel(item.source)}${item.archived ? ` · ${t("superAdmin.market.archived")}` : ""}`,
+    }));
+});
 const adoptCanConfirm = computed(() => adoptPreflight.value?.ok === true && adoptBusy.value !== "apply");
+const filteredAdoptAssets = computed(() => adoptAssets.value.filter(asset =>
+  adoptKindFilter.value === "all" || asset.kind === adoptKindFilter.value,
+));
+const runtimeFactsByInstance = computed(() => {
+  const facts = new Map<string, MarketPluginRuntimeFact>();
+  for (const fact of pluginRuntime.value?.plugins ?? []) {
+    if (fact.instanceId) facts.set(fact.instanceId, fact);
+  }
+  return facts;
+});
+const runtimeFactsByPlugin = computed(() => {
+  const facts = new Map<string, MarketPluginRuntimeFact>();
+  for (const fact of pluginRuntime.value?.plugins ?? []) {
+    if (!fact.instanceId) facts.set(`${fact.kind}:${fact.pluginId}`, fact);
+  }
+  return facts;
+});
+const pendingRemovalFacts = computed(() => (pluginRuntime.value?.plugins ?? []).filter(fact =>
+  fact.instanceId === undefined && fact.pendingStatus === "pending_remove",
+));
+const installationRows = computed<InstallationTableRow[]>(() => installations.value.map(installation => ({
+  installation,
+  runtimeFact: runtimeFactForInstallation(installation),
+})));
 
 watch(() => [catalogFilters.source, catalogFilters.kind], () => {
   void loadCatalog().catch(showError);
@@ -282,9 +346,12 @@ function applyFailureDetails(error: unknown): MarketApplyFailureDetails | null {
   return { completed, failed, ownerApplied: error.details.ownerApplied };
 }
 
-function captureApplyFailure(error: unknown): MarketApplyFailureDetails | null {
+function captureApplyFailure(error: unknown, operation?: GuidanceOperation): MarketApplyFailureDetails | null {
   const failure = applyFailureDetails(error);
-  if (failure) void refreshAfterMutation();
+  if (failure) {
+    if (operation) captureApplyGuidance(failure.completed, operation);
+    void refreshAfterMutation();
+  }
   return failure;
 }
 
@@ -339,6 +406,150 @@ function issueReference(issue: MarketIssue): string {
   return issue.entry ? `${issue.entry.className} (${issue.entry.primaryKey})` : "";
 }
 
+function installationKind(installation: MarketInstallation): string {
+  return installation.id.split(":")[1] ?? "";
+}
+
+function isJavaPluginKind(kind: string): kind is "identity-plugin" | "data-adapter" {
+  return kind === "identity-plugin" || kind === "data-adapter";
+}
+
+function installedJavaPluginId(installation: MarketInstallation): string {
+  const kind = installationKind(installation);
+  const productKind = kind === "identity-plugin" ? "IDENTITY_PLUGIN" : "DATA_ADAPTER";
+  const owned = installation.products.find(product => product.ownership === "installed" && product.kind === productKind);
+  return owned?.id ?? installation.id.split(":")[2] ?? installation.id;
+}
+
+function runtimeFactForInstallation(installation: MarketInstallation): MarketPluginRuntimeFact | undefined {
+  const direct = runtimeFactsByInstance.value.get(installation.instanceId);
+  if (direct) return direct;
+  const kind = installationKind(installation);
+  if (!isJavaPluginKind(kind)) return undefined;
+  return runtimeFactsByPlugin.value.get(`${kind}:${installedJavaPluginId(installation)}`);
+}
+
+function runtimeFactKey(fact: MarketPluginRuntimeFact): string {
+  return fact.instanceId ?? `${fact.kind}:${fact.pluginId}`;
+}
+
+function runtimeUnreadableForInstallation(installation: MarketInstallation): boolean {
+  return pluginRuntime.value?.readable === false && isJavaPluginKind(installationKind(installation));
+}
+
+function usesDiskPluginMetadata(fact: MarketPluginRuntimeFact): boolean {
+  return fact.runtimeStatus === "not_found" && !fact.loadedVersion && !fact.loadedChecksum;
+}
+
+function runtimeStatusLabel(status: MarketPluginRuntimeStatus): string {
+  const keys: Record<MarketPluginRuntimeStatus, string> = {
+    loaded: "superAdmin.market.runtimeStatusLoaded",
+    unconfigured: "superAdmin.market.runtimeStatusUnconfigured",
+    not_found: "superAdmin.market.runtimeStatusNotFound",
+    failed: "superAdmin.market.runtimeStatusFailed",
+    unavailable: "superAdmin.market.runtimeStatusUnavailable",
+  };
+  return t(keys[status]);
+}
+
+function runtimeStatusTagType(status: MarketPluginRuntimeStatus): "success" | "warning" | "danger" | "info" {
+  if (status === "loaded") return "success";
+  if (status === "failed" || status === "not_found") return "danger";
+  if (status === "unavailable") return "warning";
+  return "info";
+}
+
+function pendingStatusLabel(status: MarketPluginPendingStatus | null | undefined): string {
+  if (!status) return t("superAdmin.market.pendingStatusUnavailable");
+  const keys: Record<MarketPluginPendingStatus, string> = {
+    active: "superAdmin.market.pendingStatusActive",
+    pending_enable: "superAdmin.market.pendingStatusPendingEnable",
+    pending_replace: "superAdmin.market.pendingStatusPendingReplace",
+    pending_remove: "superAdmin.market.pendingStatusPendingRemove",
+  };
+  return t(keys[status]);
+}
+
+function pendingStatusTagType(status: MarketPluginPendingStatus | null | undefined): "success" | "warning" | "info" {
+  if (!status) return "info";
+  return status === "active" ? "success" : "warning";
+}
+
+function showPendingRestart(fact: MarketPluginRuntimeFact): boolean {
+  if (fact.runtimeStatus === "failed" && fact.pendingStatus === "active") return false;
+  return fact.restartRequired && fact.pendingStatus !== null && fact.pendingStatus !== "active";
+}
+
+function spiCompatibilityLabel(compatible: boolean | undefined): string {
+  if (compatible === true) return t("superAdmin.market.spiCompatible");
+  if (compatible === false) return t("superAdmin.market.spiIncompatible");
+  return "—";
+}
+
+function guidanceOperationLabel(operation: GuidanceOperation): string {
+  if (operation === "install") return t("superAdmin.market.install");
+  if (operation === "upgrade") return t("superAdmin.market.upgrade");
+  return t("superAdmin.market.uninstall");
+}
+
+function guidanceNoticeTitle(notice: GuidanceNotice): string {
+  if (notice.guidance?.message) return notice.guidance.message;
+  if (notice.restartRequired && notice.guidance?.restartService) {
+    return t("superAdmin.market.guidanceRestartFallback", { service: notice.guidance.restartService });
+  }
+  if (notice.restartRequired) return t("superAdmin.market.guidanceRestartGeneric");
+  return t("superAdmin.market.guidanceNoticeFallback");
+}
+
+function addGuidanceNotices(notices: readonly GuidanceNotice[]): void {
+  if (!notices.length) return;
+  const keys = new Set(notices.map(notice => notice.key));
+  guidanceNotices.value = [
+    ...notices,
+    ...guidanceNotices.value.filter(notice => !keys.has(notice.key)),
+  ];
+}
+
+function captureApplyGuidance(receipts: readonly MarketInstallReceipt[], operation: GuidanceOperation): void {
+  addGuidanceNotices(receipts
+    .filter(receipt => receipt.restartRequired || receipt.guidance)
+    .map(receipt => ({
+      key: `${operation}:${receipt.installation.instanceId}`,
+      operation,
+      instanceId: receipt.installation.instanceId,
+      name: installationTitle(receipt.installation),
+      version: receipt.installation.version,
+      restartRequired: receipt.restartRequired,
+      ...(receipt.guidance ? { guidance: receipt.guidance } : {}),
+    })));
+}
+
+function captureUninstallGuidance(receipt: MarketUninstallReceipt, installation: MarketInstallation): void {
+  if (!receipt.restartRequired && !receipt.guidance) return;
+  addGuidanceNotices([{
+    key: `uninstall:${receipt.instanceId}`,
+    operation: "uninstall",
+    instanceId: receipt.instanceId,
+    name: installationTitle(installation),
+    version: installation.version,
+    restartRequired: receipt.restartRequired,
+    ...(receipt.guidance ? { guidance: receipt.guidance } : {}),
+  }]);
+}
+
+function dismissGuidanceNotice(key: string): void {
+  guidanceNotices.value = guidanceNotices.value.filter(notice => notice.key !== key);
+}
+
+async function copyGuidanceSnippet(snippet: string | undefined): Promise<void> {
+  if (!snippet) return;
+  if (await copyText(snippet)) {
+    ElMessage.success(t("common.copiedToClipboard"));
+  } else {
+    ElMessage.warning(t("common.copyFailedManual"));
+  }
+}
+
 async function loadSources(): Promise<void> {
   sources.value = await adminApi.getMarketDeploymentSources();
 }
@@ -371,6 +582,7 @@ async function loadInstallations(): Promise<void> {
     if (serial !== installationsRequestSerial) return;
     installations.value = result.installations ?? [];
     installationsCanChange.value = result.canChange;
+    pluginRuntime.value = result.pluginRuntime ?? null;
   } catch (error) {
     if (serial === installationsRequestSerial) throw error;
   } finally {
@@ -485,12 +697,13 @@ async function confirmSourceInstall(): Promise<void> {
       coordinates: preflight.coordinates,
     });
     const restart = applied.completed.some(receipt => receipt.restartRequired);
+    captureApplyGuidance(applied.completed, "install");
     ElMessage.success(t(restart ? "superAdmin.market.installSuccessRestart" : "superAdmin.market.installSuccess"));
     detail.installOpen = false;
     invalidateDetailPreflight();
     await refreshAfterMutation();
   } catch (error) {
-    detail.installFailure = captureApplyFailure(error);
+    detail.installFailure = captureApplyFailure(error, "install");
     detail.installError = errorMessage(error);
   } finally {
     detail.installApplying = false;
@@ -649,11 +862,12 @@ async function confirmFileApply(): Promise<void> {
   try {
     const applied = await adminApi.applyMarketDeploymentFiles(request, selectedFiles.value);
     const restart = applied.completed.some(receipt => receipt.restartRequired);
+    captureApplyGuidance(applied.completed, fileMode.value === "upgrade" ? "upgrade" : "install");
     ElMessage.success(t(restart ? "superAdmin.market.applySuccessRestart" : "superAdmin.market.applySuccess"));
     fileDialogVisible.value = false;
     await refreshAfterMutation();
   } catch (error) {
-    fileApplyFailure.value = captureApplyFailure(error);
+    fileApplyFailure.value = captureApplyFailure(error, fileMode.value === "upgrade" ? "upgrade" : "install");
     fileError.value = errorMessage(error);
   } finally {
     if (fileBusy.value === "apply") fileBusy.value = "";
@@ -735,11 +949,12 @@ async function confirmOnlineUpgrade(): Promise<void> {
       coordinates: preflight.coordinates,
     });
     const restart = applied.completed.some(receipt => receipt.restartRequired);
+    captureApplyGuidance(applied.completed, "upgrade");
     ElMessage.success(t(restart ? "superAdmin.market.upgradeSuccessRestart" : "superAdmin.market.upgradeSuccess"));
     upgradeVisible.value = false;
     await refreshAfterMutation();
   } catch (error) {
-    upgradeApplyFailure.value = captureApplyFailure(error);
+    upgradeApplyFailure.value = captureApplyFailure(error, "upgrade");
     upgradeError.value = errorMessage(error);
   } finally {
     upgradeApplying.value = false;
@@ -777,6 +992,7 @@ async function confirmUninstall(): Promise<void> {
   uninstallApplyFailure.value = null;
   try {
     const receipt = await adminApi.uninstallMarketDeploymentInstallation(installation.instanceId);
+    captureUninstallGuidance(receipt, installation);
     ElMessage.success(t(receipt.restartRequired ? "superAdmin.market.uninstallSuccessRestart" : "superAdmin.market.uninstallSuccess"));
     uninstallVisible.value = false;
     await refreshAfterMutation();
@@ -798,6 +1014,10 @@ function coordinateKey(coordinate: MarketCatalogCoordinate): string {
   return `${coordinate.source}|${coordinate.id}|${coordinate.version}`;
 }
 
+function adoptAssetKey(asset: MarketAdoptableAsset): string {
+  return `${asset.kind}:${asset.assetId}`;
+}
+
 function resetAdoptVerification(): void {
   invalidateAdoptFlow();
   adoptError.value = "";
@@ -808,7 +1028,8 @@ async function openAdoptDialog(): Promise<void> {
   adoptVisible.value = true;
   adoptAssets.value = [];
   adoptCatalogCoordinates.value = [];
-  adoptSelectedAssetId.value = "";
+  adoptKindFilter.value = "all";
+  adoptSelectedAssetKey.value = "";
   adoptVerification.value = "source";
   adoptCoordinateKey.value = "";
   adoptFile.value = null;
@@ -818,16 +1039,17 @@ async function openAdoptDialog(): Promise<void> {
   try {
     const [adoptable, catalog] = await Promise.all([
       adminApi.getMarketDeploymentAdoptable(),
-      adminApi.getMarketDeploymentCatalog({ kind: "component-package" }),
+      adminApi.getMarketDeploymentCatalog(),
     ]);
     if (serial !== adoptDialogSerial) return;
-    adoptAssets.value = adoptable.assets.filter(asset => asset.kind === "component-package");
-    const entries = catalog.items.filter(item => item.kind === "component-package");
+    adoptAssets.value = adoptable.assets.filter(asset => isAdoptableDeploymentKind(asset.kind));
+    const entries = catalog.items.filter(item => isAdoptableDeploymentKind(item.kind));
     const versioned = await Promise.all(entries.map(async item => {
       try {
         const answer = await adminApi.getMarketDeploymentCatalogVersions(item.source, item.id);
         return answer.versions.map(release => ({
           source: item.source as MarketSource,
+          kind: item.kind,
           id: item.id,
           version: release.version,
           title: release.title,
@@ -836,6 +1058,7 @@ async function openAdoptDialog(): Promise<void> {
       } catch {
         return [{
           source: item.source as MarketSource,
+          kind: item.kind,
           id: item.id,
           version: item.version,
           title: item.title,
@@ -852,8 +1075,21 @@ async function openAdoptDialog(): Promise<void> {
   }
 }
 
+function isAdoptableDeploymentKind(kind: MarketKind): kind is AdoptableDeploymentKind {
+  return kind === "component-package" || kind === "identity-plugin" || kind === "data-adapter";
+}
+
 function selectAdoptAsset(asset: MarketAdoptableAsset | undefined): void {
-  adoptSelectedAssetId.value = asset?.assetId ?? "";
+  adoptSelectedAssetKey.value = asset ? adoptAssetKey(asset) : "";
+  adoptCoordinateKey.value = "";
+  resetAdoptVerification();
+}
+
+function changeAdoptKindFilter(): void {
+  const selected = selectedAdoptAsset.value;
+  if (selected && (adoptKindFilter.value === "all" || selected.kind === adoptKindFilter.value)) return;
+  adoptSelectedAssetKey.value = "";
+  adoptCoordinateKey.value = "";
   resetAdoptVerification();
 }
 
@@ -936,6 +1172,72 @@ function localeList(values: readonly string[]): string {
 
 <template>
   <section class="admin-card super-admin-market" data-test="super-admin-market">
+    <div v-if="guidanceNotices.length" class="market-guidance-list" data-test="post-install-guidance">
+      <el-alert
+        v-for="notice in guidanceNotices"
+        :key="notice.key"
+        class="market-guidance-alert"
+        type="warning"
+        show-icon
+        closable
+        @close="dismissGuidanceNotice(notice.key)"
+      >
+        <template #title>{{ guidanceNoticeTitle(notice) }}</template>
+        <div class="guidance-body">
+          <div class="guidance-package">
+            <strong>{{ guidanceOperationLabel(notice.operation) }}</strong>
+            <span>{{ notice.name }} {{ notice.version }}</span>
+          </div>
+          <dl class="guidance-facts">
+            <div v-if="notice.guidance?.restartService">
+              <dt>{{ t("superAdmin.market.guidanceRestartService") }}</dt>
+              <dd>{{ notice.guidance.restartService }}</dd>
+            </div>
+            <div v-if="notice.guidance?.configFile">
+              <dt>{{ t("superAdmin.market.guidanceConfigFile") }}</dt>
+              <dd class="mono-value">{{ notice.guidance.configFile }}</dd>
+            </div>
+            <div v-if="notice.guidance?.settingsPath">
+              <dt>{{ t("superAdmin.market.guidanceSettingsPath") }}</dt>
+              <dd>{{ notice.guidance.settingsPath }}</dd>
+            </div>
+          </dl>
+          <p v-if="notice.guidance?.restartHint" class="guidance-note">{{ notice.guidance.restartHint }}</p>
+          <div v-if="notice.guidance?.envVars?.length" class="guidance-env">
+            <span>{{ t("superAdmin.market.guidanceEnvVars") }}</span>
+            <el-tag v-for="name in notice.guidance.envVars" :key="name" size="small" effect="plain">{{ name }}</el-tag>
+          </div>
+          <section v-if="notice.guidance?.steps?.length" class="guidance-steps">
+            <h4>{{ t("superAdmin.market.guidanceSteps") }}</h4>
+            <ol>
+              <li v-for="(step, index) in notice.guidance.steps" :key="`${notice.key}-step-${index}`">{{ step }}</li>
+            </ol>
+          </section>
+          <section v-if="notice.guidance?.configSnippet" class="guidance-config">
+            <div class="guidance-config-head">
+              <strong>{{ t("superAdmin.market.guidanceExampleConfig") }}</strong>
+              <el-button
+                link
+                type="primary"
+                size="small"
+                :icon="Copy"
+                :aria-label="t('superAdmin.market.guidanceCopyConfig')"
+                @click="copyGuidanceSnippet(notice.guidance?.configSnippet)"
+              >
+                {{ t("superAdmin.market.guidanceCopyConfig") }}
+              </el-button>
+            </div>
+            <details>
+              <summary>{{ t("superAdmin.market.guidanceShowExample") }}</summary>
+              <pre>{{ notice.guidance.configSnippet }}</pre>
+            </details>
+          </section>
+          <a v-if="notice.guidance?.verifyPath" class="guidance-verify-link" :href="notice.guidance.verifyPath">
+            {{ t("superAdmin.market.guidanceVerify") }}
+          </a>
+        </div>
+      </el-alert>
+    </div>
     <el-tabs v-model="activeView" class="market-tabs">
       <el-tab-pane :label="t('superAdmin.market.installable')" name="installable">
         <div class="market-toolbar">
@@ -1024,28 +1326,65 @@ function localeList(values: readonly string[]): string {
       </el-tab-pane>
 
       <el-tab-pane :label="t('superAdmin.market.installedTab')" name="installed">
+        <el-alert
+          v-if="pluginRuntime && pluginRuntime.readable === false"
+          class="market-runtime-alert"
+          data-test="runtime-unreadable"
+          type="error"
+          show-icon
+          :closable="false"
+          :title="t('superAdmin.market.runtimeUnreadableTitle')"
+          :description="pluginRuntime.error || t('superAdmin.market.runtimeUnreadableFallback')"
+        />
+        <div v-if="pendingRemovalFacts.length" class="pending-remove-list" data-test="pending-remove-list">
+          <el-alert
+            v-for="fact in pendingRemovalFacts"
+            :key="`pending-remove-${runtimeFactKey(fact)}`"
+            class="market-runtime-alert"
+            type="warning"
+            show-icon
+            :closable="false"
+            :title="t('superAdmin.market.pendingRemoveTitle', { name: fact.pluginId })"
+          >
+            <div class="pending-remove-body">
+              <div class="runtime-status-line">
+                <el-tag size="small" :type="runtimeStatusTagType(fact.runtimeStatus)" effect="plain">
+                  {{ runtimeStatusLabel(fact.runtimeStatus) }}
+                </el-tag>
+                <el-tag v-if="fact.pendingStatus" size="small" :type="pendingStatusTagType(fact.pendingStatus)" effect="plain">
+                  {{ pendingStatusLabel(fact.pendingStatus) }}
+                </el-tag>
+              </div>
+              <span>{{ kindLabel(fact.kind) }}</span>
+              <span v-if="fact.diskVersion || fact.loadedVersion">{{ t('superAdmin.market.version') }} {{ fact.diskVersion || fact.loadedVersion }}</span>
+              <span v-if="fact.jarName" class="mono-value">{{ fact.jarName }}</span>
+              <span v-if="fact.runtimeStatus === 'failed' && fact.failureReason" class="runtime-failure" data-test="runtime-failure">{{ fact.failureReason }}</span>
+              <span>{{ t('superAdmin.market.pendingRemoveHint', { service: 'data-engine' }) }}</span>
+            </div>
+          </el-alert>
+        </div>
         <el-table
           v-loading="installationsLoading"
-          :data="installations"
+          :data="installationRows"
           class="admin-table market-installations-table"
           :empty-text="t('superAdmin.market.installationsEmpty')"
         >
           <el-table-column :label="t('superAdmin.market.package')" min-width="230">
             <template #default="{ row }">
               <div class="market-package-cell">
-                <strong>{{ installationTitle(row) }}</strong>
-                <CopyableId :value="row.id" @click.stop />
+                <strong>{{ installationTitle(row.installation) }}</strong>
+                <CopyableId :value="row.installation.id" @click.stop />
               </div>
             </template>
           </el-table-column>
           <el-table-column :label="t('superAdmin.market.version')" width="105">
-            <template #default="{ row }">{{ row.version }}</template>
+            <template #default="{ row }">{{ row.installation.version }}</template>
           </el-table-column>
           <el-table-column :label="t('superAdmin.market.source')" width="105">
-            <template #default="{ row }">{{ sourceLabel(row.sourceLevel) }}</template>
+            <template #default="{ row }">{{ sourceLabel(row.installation.sourceLevel) }}</template>
           </el-table-column>
           <el-table-column :label="t('superAdmin.market.acquisition')" width="110">
-            <template #default="{ row }">{{ acquisitionLabel(row.acquisition) }}</template>
+            <template #default="{ row }">{{ acquisitionLabel(row.installation.acquisition) }}</template>
           </el-table-column>
           <el-table-column :label="t('superAdmin.market.scope')" width="110">
             <template #default>
@@ -1053,12 +1392,86 @@ function localeList(values: readonly string[]): string {
             </template>
           </el-table-column>
           <el-table-column :label="t('superAdmin.market.platformRange')" width="135">
-            <template #default="{ row }"><span class="mono-value">{{ row.platformRange }}</span></template>
+            <template #default="{ row }"><span class="mono-value">{{ row.installation.platformRange }}</span></template>
+          </el-table-column>
+          <el-table-column :label="t('superAdmin.market.runtimeLoadedColumn')" min-width="270">
+            <template #default="{ row }">
+              <div v-if="row.runtimeFact" class="runtime-fact" :data-test="`runtime-fact-${runtimeFactKey(row.runtimeFact)}`">
+                <div class="runtime-status-line">
+                  <el-tag size="small" :type="runtimeStatusTagType(row.runtimeFact.runtimeStatus)" effect="plain">
+                    {{ runtimeStatusLabel(row.runtimeFact.runtimeStatus) }}
+                  </el-tag>
+                  <span v-if="row.runtimeFact.loadedVersion" class="mono-value">{{ row.runtimeFact.loadedVersion }}</span>
+                  <span v-else class="cell-placeholder">—</span>
+                </div>
+                <div v-if="row.runtimeFact.runtimeStatus === 'failed' && row.runtimeFact.failureReason" class="runtime-failure" data-test="runtime-failure">
+                  {{ row.runtimeFact.failureReason }}
+                </div>
+                <div class="runtime-meta">
+                  <span v-if="row.runtimeFact.jarName && !usesDiskPluginMetadata(row.runtimeFact)">{{ t('superAdmin.market.runtimeJar', { name: row.runtimeFact.jarName }) }}</span>
+                  <span v-if="row.runtimeFact.loadedChecksum" class="mono-value">{{ t('superAdmin.market.runtimeChecksum', { checksum: row.runtimeFact.loadedChecksum }) }}</span>
+                  <span v-if="(row.runtimeFact.declaredApiVersion || row.runtimeFact.expectedApiVersion) && !usesDiskPluginMetadata(row.runtimeFact)">
+                    {{ t('superAdmin.market.runtimeApi', {
+                      declared: row.runtimeFact.declaredApiVersion || '—',
+                      expected: row.runtimeFact.expectedApiVersion || '—',
+                    }) }}
+                  </span>
+                  <span v-if="row.runtimeFact.capabilities?.length">
+                    {{ t('superAdmin.market.runtimeCapabilities', { values: localeList(row.runtimeFact.capabilities) }) }}
+                  </span>
+                  <span v-if="row.runtimeFact.adapterTypes?.length">
+                    {{ t('superAdmin.market.runtimeAdapterTypes', { values: localeList(row.runtimeFact.adapterTypes) }) }}
+                  </span>
+                  <span v-if="row.runtimeFact.nativeStatus">
+                    {{ t('superAdmin.market.runtimeNativeStatus', { status: row.runtimeFact.nativeStatus }) }}
+                  </span>
+                </div>
+              </div>
+              <div v-else-if="runtimeUnreadableForInstallation(row.installation)" class="runtime-fact">
+                <el-tag size="small" :type="runtimeStatusTagType('unavailable')" effect="plain">
+                  {{ runtimeStatusLabel('unavailable') }}
+                </el-tag>
+              </div>
+              <span v-else class="cell-placeholder">—</span>
+            </template>
+          </el-table-column>
+          <el-table-column :label="t('superAdmin.market.pendingChangesColumn')" min-width="220">
+            <template #default="{ row }">
+              <div v-if="row.runtimeFact" class="pending-fact" :data-test="`pending-fact-${runtimeFactKey(row.runtimeFact)}`">
+                <el-tag size="small" :type="pendingStatusTagType(row.runtimeFact.pendingStatus)" effect="plain">
+                  {{ pendingStatusLabel(row.runtimeFact.pendingStatus) }}
+                </el-tag>
+                <span v-if="row.runtimeFact.pendingStatus !== 'active' && row.runtimeFact.diskVersion" class="cell-subtitle">
+                  {{ t('superAdmin.market.pendingDiskVersion', { version: row.runtimeFact.diskVersion }) }}
+                </span>
+                <span v-if="row.runtimeFact.pendingStatus !== 'active' && row.runtimeFact.diskChecksum" class="mono-value">
+                  {{ t('superAdmin.market.pendingDiskChecksum', { checksum: row.runtimeFact.diskChecksum }) }}
+                </span>
+                <span v-if="row.runtimeFact.pendingStatus !== 'active' && usesDiskPluginMetadata(row.runtimeFact) && row.runtimeFact.jarName">
+                  {{ t('superAdmin.market.runtimeJar', { name: row.runtimeFact.jarName }) }}
+                </span>
+                <span v-if="row.runtimeFact.pendingStatus !== 'active' && usesDiskPluginMetadata(row.runtimeFact) && (row.runtimeFact.declaredApiVersion || row.runtimeFact.expectedApiVersion)">
+                  {{ t('superAdmin.market.runtimeApi', {
+                    declared: row.runtimeFact.declaredApiVersion || '—',
+                    expected: row.runtimeFact.expectedApiVersion || '—',
+                  }) }}
+                </span>
+                <span v-if="showPendingRestart(row.runtimeFact)" class="pending-restart">
+                  {{ t('superAdmin.market.restartRequiredForService', { service: 'data-engine' }) }}
+                </span>
+              </div>
+              <div v-else-if="runtimeUnreadableForInstallation(row.installation)" class="pending-fact">
+                <el-tag size="small" :type="pendingStatusTagType(null)" effect="plain">
+                  {{ pendingStatusLabel(null) }}
+                </el-tag>
+              </div>
+              <span v-else class="cell-placeholder">—</span>
+            </template>
           </el-table-column>
           <el-table-column :label="t('superAdmin.market.products')" min-width="210">
             <template #default="{ row }">
               <div class="product-tags">
-                <el-tag v-for="product in row.products" :key="`${product.kind}:${product.id}`" size="small" effect="plain">
+                <el-tag v-for="product in row.installation.products" :key="`${product.kind}:${product.id}`" size="small" effect="plain">
                   {{ productLabel(product) }}
                 </el-tag>
               </div>
@@ -1066,13 +1479,13 @@ function localeList(values: readonly string[]): string {
           </el-table-column>
           <el-table-column :label="t('common.operation')" width="260" fixed="right">
             <template #default="{ row }">
-              <el-button link type="primary" :disabled="!marketCanChange" @click="openUpgradeDialog(row)">
+              <el-button link type="primary" :disabled="!marketCanChange" @click="openUpgradeDialog(row.installation)">
                 {{ t("superAdmin.market.upgradeOnline") }}
               </el-button>
-              <el-button link type="primary" :disabled="!marketCanChange" @click="openFileDialog('upgrade', row)">
+              <el-button link type="primary" :disabled="!marketCanChange" @click="openFileDialog('upgrade', row.installation)">
                 {{ t("superAdmin.market.upgradeFromFile") }}
               </el-button>
-              <el-button link type="danger" :disabled="!marketCanChange" @click="openUninstallDialog(row)">
+              <el-button link type="danger" :disabled="!marketCanChange" @click="openUninstallDialog(row.installation)">
                 {{ t("superAdmin.market.uninstall") }}
               </el-button>
             </template>
@@ -1361,11 +1774,17 @@ function localeList(values: readonly string[]): string {
     </template>
   </el-dialog>
 
-  <el-dialog v-model="adoptVisible" :title="t('superAdmin.market.adoptLocalPackages')" width="820px" class="admin-dialog market-adopt-dialog">
+  <el-dialog v-model="adoptVisible" :title="t('superAdmin.market.adoptLocalPackages')" width="1020px" class="admin-dialog market-adopt-dialog">
     <div v-loading="adoptLoading">
       <el-alert v-if="adoptError" class="market-dialog-alert" type="error" show-icon :closable="false" :title="adoptError" />
+      <div class="adopt-toolbar">
+        <el-select v-model="adoptKindFilter" class="adopt-kind-filter" :aria-label="t('superAdmin.market.kind')" @change="changeAdoptKindFilter">
+          <el-option :label="t('superAdmin.market.allKinds')" value="all" />
+          <el-option v-for="kind in adoptableDeploymentKinds" :key="kind" :label="kindLabel(kind)" :value="kind" />
+        </el-select>
+      </div>
       <el-table
-        :data="adoptAssets"
+        :data="filteredAdoptAssets"
         highlight-current-row
         class="admin-table adopt-asset-table"
         :empty-text="t('superAdmin.market.adoptableEmpty')"
@@ -1379,11 +1798,38 @@ function localeList(values: readonly string[]): string {
             </div>
           </template>
         </el-table-column>
+        <el-table-column :label="t('superAdmin.market.kind')" width="145">
+          <template #default="{ row }">{{ kindLabel(row.kind) }}</template>
+        </el-table-column>
         <el-table-column :label="t('superAdmin.market.version')" width="110">
           <template #default="{ row }">{{ row.version || "—" }}</template>
         </el-table-column>
-        <el-table-column :label="t('superAdmin.market.members')" min-width="160">
+        <el-table-column :label="t('superAdmin.market.members')" min-width="150">
           <template #default="{ row }">{{ row.members?.length ? localeList(row.members) : "—" }}</template>
+        </el-table-column>
+        <el-table-column :label="t('superAdmin.market.pluginDiagnostics')" min-width="250">
+          <template #default="{ row }">
+            <div v-if="row.marketId || row.jarName || row.declaredApiVersion || row.expectedApiVersion || row.spiCompatible !== undefined" class="adopt-diagnostics">
+              <span v-if="row.marketId">
+                {{ t('superAdmin.market.adoptDiagnosticMarketId') }} <span class="mono-value">{{ row.marketId }}</span>
+              </span>
+              <span v-if="row.jarName">
+                {{ t('superAdmin.market.adoptDiagnosticJar') }} <span class="mono-value">{{ row.jarName }}</span>
+              </span>
+              <span v-if="row.declaredApiVersion || row.expectedApiVersion">
+                {{ t('superAdmin.market.adoptDiagnosticApi', {
+                  declared: row.declaredApiVersion || '—',
+                  expected: row.expectedApiVersion || '—',
+                }) }}
+              </span>
+              <span v-if="row.spiCompatible !== undefined">
+                <el-tag size="small" :type="row.spiCompatible ? 'success' : 'danger'" effect="plain">
+                  {{ spiCompatibilityLabel(row.spiCompatible) }}
+                </el-tag>
+              </span>
+            </div>
+            <span v-else class="cell-placeholder">—</span>
+          </template>
         </el-table-column>
       </el-table>
 
@@ -1532,6 +1978,176 @@ function localeList(values: readonly string[]): string {
   font-family: var(--el-font-family-monospace, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 12px;
   word-break: break-all;
+}
+
+.market-guidance-list {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.market-guidance-alert :deep(.el-alert__content) {
+  width: 100%;
+}
+
+.guidance-body {
+  display: grid;
+  gap: 10px;
+  margin-top: 6px;
+  color: var(--el-text-color-regular);
+}
+
+.guidance-package {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.guidance-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+  margin: 0;
+}
+
+.guidance-facts dt {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+
+.guidance-facts dd {
+  margin: 2px 0 0;
+  word-break: break-word;
+}
+
+.guidance-note {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.guidance-env {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.guidance-steps h4 {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+
+.guidance-steps ol {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.guidance-config {
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 8px;
+  padding: 8px;
+}
+
+.guidance-config-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.guidance-config summary {
+  cursor: pointer;
+  color: var(--el-text-color-secondary);
+}
+
+.guidance-config pre {
+  overflow-x: auto;
+  margin: 8px 0 0;
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--el-fill-color-light);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.guidance-verify-link {
+  color: var(--el-color-primary);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.guidance-verify-link:hover {
+  text-decoration: underline;
+}
+
+.market-runtime-alert {
+  margin-bottom: 10px;
+}
+
+.pending-remove-list {
+  display: grid;
+  gap: 8px;
+}
+
+.pending-remove-body {
+  display: grid;
+  gap: 3px;
+  margin-top: 4px;
+}
+
+.runtime-fact,
+.pending-fact {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.runtime-status-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.runtime-failure {
+  color: var(--el-color-danger);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.runtime-meta {
+  display: grid;
+  gap: 2px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.pending-restart {
+  color: var(--el-color-warning);
+  font-size: 12px;
+}
+
+.adopt-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 10px;
+}
+
+.adopt-kind-filter {
+  width: 210px;
+}
+
+.adopt-diagnostics {
+  display: grid;
+  gap: 3px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+  word-break: break-word;
 }
 
 .product-tags {
@@ -1700,8 +2316,17 @@ function localeList(values: readonly string[]): string {
     margin-left: 0;
   }
 
-  .market-facts {
+  .market-facts,
+  .guidance-facts {
     grid-template-columns: 1fr;
+  }
+
+  .adopt-toolbar {
+    justify-content: stretch;
+  }
+
+  .adopt-kind-filter {
+    width: 100%;
   }
 }
 </style>
