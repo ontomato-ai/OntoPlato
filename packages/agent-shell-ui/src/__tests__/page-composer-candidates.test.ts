@@ -102,12 +102,13 @@ function draw(
       onError: (message: string) => errors.push(message),
     }),
   });
-  app.provide(pageCounterKey as symbol, { pageAgents, agents, ask, preferredAgentId: ref<string | null>("remembered") } satisfies PageCounter);
+  const supersede = vi.fn();
+  app.provide(pageCounterKey as symbol, { pageAgents, agents, ask, supersede, preferredAgentId: ref<string | null>("remembered") } satisfies PageCounter);
   app.provide(servePageComposerKey, serve);
   app.mount(root);
   apps.push(app);
   const shown = () => seen.at(-1)!;
-  return { app, root, pageAgents, agents, ask, errors, shown, skillRef, served };
+  return { app, root, pageAgents, agents, ask, supersede, errors, shown, skillRef, served };
 }
 
 it("offers only the page's candidates and starts from its registered default", async () => {
@@ -686,9 +687,10 @@ it("does not merge a late failed preview auto-submit into a newer live entry ope
   });
   await settle();
 
-  // Opening a newer live entry for the same agent supersedes the in-flight preview submission.
+  // Opening a newer live entry for the same agent supersedes the in-flight preview submission and its navigation handoff.
   await drawn.served.at(-1)!({ target: { kind: "page-default" }, prefill: "Live question" });
   await settle();
+  expect(drawn.supersede).toHaveBeenCalledTimes(1);
   expect(box(drawn.root)?.value).toBe("Live question");
 
   rejectPreview(new TypeError("Failed to fetch"));

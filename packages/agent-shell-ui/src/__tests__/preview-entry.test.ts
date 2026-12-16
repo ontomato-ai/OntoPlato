@@ -175,6 +175,22 @@ it("keeps a failed preview entry's text in the draft, reports a structured error
   await settle();
   await expect(shellRef.value!.retryPreviewSend("Do not Which orders are late?")).resolves.toBe("pass");
   await expect(shellRef.value!.retryPreviewSend("Which orders are late?")).resolves.toBe("pass");
+
+  // Opening a same-agent live entry with no prefill after a failed preview auto-submit strips the unedited
+  // preview text from the draft and clears the preview error so it can never be sent to the open live session.
+  draft.value = "";
+  ask.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await served.at(-1)!({
+    target: { kind: "id", id: agentId }, prefill: "Preview only question", submit: true, preview: true,
+  });
+  await settle();
+  expect(draft.value).toBe("Preview only question");
+
+  await served.at(-1)!({ target: { kind: "id", id: agentId } });
+  await settle();
+  expect(draft.value).toBe("");
+  expect(previewErrors.at(-1)).toBeNull();
+  expect(send).not.toHaveBeenCalled();
 });
 
 it("marks the request that opens a preview's conversation, and only that one", async () => {

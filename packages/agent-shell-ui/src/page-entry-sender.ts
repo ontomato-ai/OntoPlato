@@ -1,4 +1,4 @@
-import { ref, shallowRef, watch, type Ref } from "vue";
+import { onScopeDispose, ref, shallowRef, watch, type Ref } from "vue";
 import { platformErrorBodyFromCaught, type PlatformErrorBody } from "@ontomato/contracts/error-body";
 import type { PageSkillContext } from "@ontomato/contracts/page-context";
 import type { AttachmentTray } from "./composer-attachments";
@@ -28,6 +28,15 @@ export function mergeUnsentDraft(current: string, text: string): string {
   if (!current) return text;
   if (current === text || current.endsWith(`\n\n${text}`)) return current;
   return `${current}\n\n${text}`;
+}
+
+/** Removes previously merged unsent text when the draft has not been edited since that failure. */
+export function stripUnsentDraft(current: string, text: string | null, draftText?: string): string {
+  if (!text || !draftText || current.trim() !== draftText) return current;
+  if (current.trim() === text) return "";
+  const trimmedEnd = current.trimEnd();
+  const suffix = `\n\n${text}`;
+  return trimmedEnd.endsWith(suffix) ? trimmedEnd.slice(0, -suffix.length) : current;
 }
 
 /** Builds a bound entry record from an admitted `PageComposerRequest` and its resolved target agent. */
@@ -96,9 +105,10 @@ export function usePageEntrySender(options: UsePageEntrySenderOptions) {
   let sendSeq = 0;
 
   // Switching to another agent invalidates any in-flight send for the previous agent so a late failure
-  // can never write an error or merge unsent text into the newly selected agent's composer.
+  // or navigation can never write an error, merge unsent text, or navigate away from the newly selected agent.
   watch(options.agentId, (next, previous) => {
     if (next === previous) return;
+    if (asking.value) options.counter()?.supersede?.();
     sendSeq++;
     asking.value = false;
     sendError.value = null;
@@ -107,7 +117,12 @@ export function usePageEntrySender(options: UsePageEntrySenderOptions) {
     }
   }, { flush: "sync" });
 
+  onScopeDispose(() => {
+    if (asking.value) options.counter()?.supersede?.();
+  });
+
   function reset() {
+    if (asking.value) options.counter()?.supersede?.();
     sendSeq++;
     asking.value = false;
     sendError.value = null;
@@ -115,11 +130,16 @@ export function usePageEntrySender(options: UsePageEntrySenderOptions) {
   }
 
   function bindEntry(request: PageComposerRequest, agentId: string) {
-    // Opening a new entry supersedes any in-flight send so its late failure cannot merge into
-    // the new entry's draft or inherit the new entry's parameters.
+    // Opening a new entry supersedes any in-flight send so its late failure or navigation cannot clobber
+    // the new entry's draft, and strips an unedited failed preview draft when switching to a live entry.
+    const previous = entryParams;
+    if (asking.value) options.counter()?.supersede?.();
     sendSeq++;
     asking.value = false;
     sendError.value = null;
+    if (previous?.preview && !request.preview) {
+      draft.value = stripUnsentDraft(draft.value, previous.text, previous.draftText);
+    }
     entryParams = bindEntryParams(request, agentId);
   }
 

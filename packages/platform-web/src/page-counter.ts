@@ -14,6 +14,7 @@ import { readRememberedAgent, readRememberedSession } from "./features/workbench
 export function providePlatformPageCounter(router: Router) {
   /** Read when a page shows its composer, once per page load: the platform's own pages do not read agents at startup. */
   let counterAgents: Promise<readonly AgentHostAgent[]> | null = null;
+  let handoffEpoch = 0;
   provide(pageCounterKey, {
     agents: () =>
       (counterAgents ??= createAssistantClient()
@@ -23,7 +24,11 @@ export function providePlatformPageCounter(router: Router) {
     // (no mapping for this reader, or a registered default that is gone) goes back to the page as what it is.
     pageAgents: (page) => createAssistantClient().listPageAgents(page),
     preferredAgentId: ref(readRememberedAgent()),
+    supersede() {
+      handoffEpoch++;
+    },
     async ask(agentId, text, page, requested, attachments) {
+      const epoch = ++handoffEpoch;
       // Files cannot travel in the address: a message carrying them is sent from here, in a new conversation.
       const submittedIds = attachments?.items.length ? new Set(attachments.items.map((item) => item.id)) : null;
       const entry = requested ?? (submittedIds ? { submit: true as const, newSession: true } : undefined);
@@ -31,16 +36,25 @@ export function providePlatformPageCounter(router: Router) {
         // A preview's entry opens a conversation of its own, as the preview's, so every run in it runs as the preview.
         const client = entry.preview ? createPreviewAssistantClient() : createAssistantClient();
         const held = entry.newSession || entry.preview ? null : readRememberedSession(agentId);
-        const sessionId = held && await client.listSessions(agentId, null).then(result => result.sessions.some(session => session.id === held))
-          ? held
-          : (await client.createSession(agentId)).id;
+        let sessionId: string | null = null;
+        if (held) {
+          const exists = await client.listSessions(agentId, null).then(result => result.sessions.some(session => session.id === held));
+          if (epoch !== handoffEpoch) return false;
+          if (exists) sessionId = held;
+        }
+        if (!sessionId) {
+          sessionId = (await client.createSession(agentId)).id;
+          if (epoch !== handoffEpoch) return false;
+        }
         const files = submittedIds
           ? await attachments!.upload((file, name) => client.uploadInput(sessionId, file, name), sessionId, submittedIds)
           : undefined;
+        if (epoch !== handoffEpoch) return false;
         await client.send(sessionId, {
           message: text, ...(files && { attachments: files }), ...(entry.pageSkill ? { pageSkillContext: entry.pageSkill } : {}),
         });
         if (submittedIds) attachments!.clear(submittedIds);
+        if (epoch !== handoffEpoch) return false;
         // Once the conversation accepted the message, navigation no longer decides whether the input may clear.
         await router.push({ path: platformRoutes.chat.path, query: { agentId, sessionId, ...(page ? { page } : {}) } }).catch(() => undefined);
         return true;

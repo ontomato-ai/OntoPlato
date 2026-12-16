@@ -108,3 +108,32 @@ it("sends and clears only the attachments that were in the tray when ask() was s
   expect(tray.items.map((item) => item.name)).toEqual(["b.csv"]);
   app.unmount();
 });
+
+it("does not navigate away when an in-flight ask() is superseded before completion", async () => {
+  client.createSession.mockReset();
+  client.uploadInput.mockReset();
+  client.send.mockReset();
+  const push = vi.fn(async () => undefined);
+  let counter: PageCounter | undefined;
+  const Child = defineComponent({ setup() { counter = inject(pageCounterKey); return () => null; } });
+  const app = createApp({ setup() { providePlatformPageCounter({ push } as unknown as Router); return () => h(Child); } });
+  app.mount(document.createElement("div"));
+
+  let resolveSend!: (value: Record<string, never>) => void;
+  let markSendStarted!: () => void;
+  const sendStarted = new Promise<void>((resolve) => { markSendStarted = resolve; });
+  client.createSession.mockResolvedValueOnce({ id: "preview-2" });
+  client.send.mockImplementationOnce(() => {
+    markSendStarted();
+    return new Promise((resolve) => { resolveSend = resolve; });
+  });
+
+  const pending = counter!.ask("agent-1", "Preview question", "/dashboards", { submit: true, newSession: true, preview: true });
+  await sendStarted;
+  counter!.supersede!();
+  resolveSend({});
+
+  await expect(pending).resolves.toBe(false);
+  expect(push).not.toHaveBeenCalled();
+  app.unmount();
+});

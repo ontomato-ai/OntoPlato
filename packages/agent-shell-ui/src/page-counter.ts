@@ -37,6 +37,8 @@ export interface PageCounter {
     entry?: { submit: true; newSession?: boolean; pageSkill?: PageSkillContext; preview?: true },
     attachments?: AttachmentTray,
   ): void | boolean | Promise<void | boolean>;
+  /** Invalidates any in-flight `ask` handoff so its late completion does not navigate away from a newer entry. */
+  supersede?(): void;
 }
 
 export const pageCounterKey: InjectionKey<PageCounter> = Symbol("page-counter");

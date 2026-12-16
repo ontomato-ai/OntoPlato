@@ -7,7 +7,7 @@ import { platformErrorBodyFromCaught, type PlatformErrorBody } from "@ontomato/c
 import type { PageSkillContext } from "@ontomato/contracts/page-context";
 import { displayPlacementKey, shellContextKey, shellQuestions, type ShellContext } from "../context";
 import { entryAgent, servePageComposerKey, type ComposerEntry, type PageComposerExpand, type PageComposerRequest } from "../page-composer-entry";
-import { mergeUnsentDraft } from "../page-entry-sender";
+import { mergeUnsentDraft, stripUnsentDraft } from "../page-entry-sender";
 import { displayLink, type ConversationDisplay, type DisplayPage } from "../conversation-display";
 import type { AgentHostClient } from "../host";
 import { usePageCounter } from "../page-counter";
@@ -309,6 +309,7 @@ let previewSeq = 0;
 
 watch([agentId, sessionId], ([nextAgent, nextSession], [prevAgent, prevSession]) => {
   if (nextAgent === prevAgent && nextSession === prevSession) return;
+  if (previewSending.value) pageCounter?.supersede?.();
   previewSeq++;
   previewSending.value = false;
   pendingPreviewEntry = null;
@@ -410,10 +411,17 @@ const expandEntry: PageComposerExpand = async (request) => {
     }
     return;
   }
-  // A live entry supersedes any in-flight or failed preview entry so its late settlement cannot merge into the live draft.
+  // A live entry supersedes any in-flight or failed preview entry so its late settlement cannot merge into the live
+  // draft, and any unedited failed preview draft is stripped so it can never be sent to the live conversation.
+  const supersededPreview = pendingPreviewEntry;
+  if (previewSending.value) pageCounter?.supersede?.();
   previewSeq++;
   previewSending.value = false;
   pendingPreviewEntry = null;
+  if (supersededPreview) {
+    const stripped = stripUnsentDraft(draft.value ?? "", supersededPreview.text, supersededPreview.draftText);
+    if (stripped !== (draft.value ?? "")) draft.value = stripped;
+  }
   if (localPreviewSendError.value !== null) {
     localPreviewSendError.value = null;
     emit("previewSendError", null);
@@ -440,7 +448,10 @@ watch(() => nav.agentsState.value, (state) => {
 });
 const serveEntry = inject(servePageComposerKey, null);
 const withdrawEntry = serveEntry?.(expandEntry);
-onBeforeUnmount(() => withdrawEntry?.());
+onBeforeUnmount(() => {
+  if (previewSending.value) pageCounter?.supersede?.();
+  withdrawEntry?.();
+});
 
 /** Sending from a full page brings the conversation back beside it, so the reply is visible. */
 /**
