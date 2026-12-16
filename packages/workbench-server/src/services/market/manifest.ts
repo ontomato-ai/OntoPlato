@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import AdmZip from "adm-zip";
 import semver from "semver";
 import { z } from "zod";
@@ -14,6 +15,8 @@ const marketKindSchema = z.enum([
 const slug = "[a-z0-9]+(?:[-_.][a-z0-9]+)*";
 const idPattern = new RegExp(`^${slug}:(${marketKindSchema.options.join("|")}):${slug}$`, "u");
 const marketId = z.string().regex(idPattern);
+const publisherSchema = z.string().regex(new RegExp(`^${slug}$`, "u"));
+export { marketSourceLevelSchema } from "@ontomato/contracts/market";
 const text = z.string().min(1).refine(value => value.trim() === value && value.length > 0);
 const textList = z.array(text).min(1);
 const version = z.string().refine(value => {
@@ -31,51 +34,115 @@ const input = z.object({
   usePoints: textList,
   disableWhenMissing: textList.optional(),
 });
-const manifestSchema = z.object({
-  id: marketId,
-  kind: marketKindSchema,
-  version,
-  platformRange: versionRange,
-  title: text,
-  description: text,
-  provides: z.array(text).min(1),
-  inputs: z.array(z.discriminatedUnion("type", [
-    input.extend({
-      type: z.literal("package"),
-      id: marketId,
-      versionRange,
-      scopes: z.array(marketScopeKindSchema).min(1),
-      uses: textList,
-    }).strict(),
-    input.extend({
-      type: z.literal("site"),
-      inputType: text,
-      constraints: z.record(z.unknown()),
-      dependsOn: z.array(text).optional(),
-    }).strict(),
-  ])),
-  checksum,
-  sourceLevel: marketSourceLevelSchema,
-  maintainer: z.object({ name: text, contact: text }).strict(),
-}).strict().superRefine((manifest, context) => {
+const inputs = z.array(z.discriminatedUnion("type", [
+  input.extend({
+    type: z.literal("package"),
+    id: marketId,
+    versionRange,
+    scopes: z.array(marketScopeKindSchema).min(1),
+    uses: textList,
+  }).strict(),
+  input.extend({
+    type: z.literal("site"),
+    inputType: text,
+    constraints: z.record(z.unknown()),
+    dependsOn: z.array(text).optional(),
+  }).strict(),
+])).superRefine((items, context) => {
   const issue = (path: (string | number)[], message: string) =>
     context.addIssue({ code: z.ZodIssueCode.custom, path, message });
-  if (marketKindOf(manifest.id) !== manifest.kind) issue(["kind"], "Kind must match the market identifier");
   const keys = new Set<string>();
-  manifest.inputs.forEach((item, index) => {
-    if (keys.has(item.key)) issue(["inputs", index, "key"], "Duplicate input key");
+  items.forEach((item, index) => {
+    if (keys.has(item.key)) issue([index, "key"], "Duplicate input key");
     if (!item.required && !item.disableWhenMissing) {
-      issue(["inputs", index, "disableWhenMissing"], "Optional inputs must declare what to disable");
+      issue([index, "disableWhenMissing"], "Optional inputs must declare what to disable");
     }
     if (item.disableWhenMissing?.some(point => !item.usePoints.includes(point))) {
-      issue(["inputs", index, "disableWhenMissing"], "Disabled points must be declared in usePoints");
+      issue([index, "disableWhenMissing"], "Disabled points must be declared in usePoints");
     }
     if (item.type === "site" && item.dependsOn?.some(key => !keys.has(key))) {
-      issue(["inputs", index, "dependsOn"], "Input prerequisites must be declared earlier");
+      issue([index, "dependsOn"], "Input prerequisites must be declared earlier");
     }
     keys.add(item.key);
   });
 });
+
+const identityFields = { id: marketId, kind: marketKindSchema };
+const releaseFields = {
+  version,
+  platformRange: versionRange,
+  title: text,
+  description: text,
+  provides: textList,
+  inputs,
+};
+const maintainer = z.object({ name: text, contact: text }).strict();
+export const marketCoordinateSchema = z.object({ id: marketId, version }).strict();
+
+function checkKind(value: { id: string; kind: z.infer<typeof marketKindSchema> }, context: z.RefinementCtx) {
+  if (marketKindOf(value.id) !== value.kind) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["kind"], message: "Kind must match the market identifier" });
+  }
+}
+
+const manifestDeclaration = z.object({
+  ...identityFields,
+  ...releaseFields,
+  maintainer,
+  checksum,
+  sourceLevel: marketSourceLevelSchema,
+}).strict();
+const manifestSchema = manifestDeclaration.superRefine(checkKind);
+const indexVersionSchema = z.object({
+  ...releaseFields,
+  artifact: z.object({ path: text, sha256: checksum }).strict(),
+  archived: z.boolean(),
+}).strict();
+const indexEntrySchema = z.object({
+  ...identityFields,
+  maintainer,
+  versions: z.array(indexVersionSchema).min(1),
+}).strict().superRefine(checkKind);
+
+export const marketIndexSchema = z.object({
+  source: marketSourceLevelSchema,
+  entries: z.array(indexEntrySchema),
+}).strict().transform((index, context) => {
+  const { source, entries } = index;
+  const ids = new Set<string>();
+  entries.forEach((entry, entryIndex) => {
+    const path = ["entries", entryIndex];
+    const issue = (suffix: (string | number)[], message: string) =>
+      context.addIssue({ code: z.ZodIssueCode.custom, path: [...path, ...suffix], message });
+    if (ids.has(entry.id)) issue(["id"], "Duplicate market identifier");
+    ids.add(entry.id);
+    const versions = new Set<string>();
+    entry.versions.forEach((release, position) => {
+      if (versions.has(release.version)) issue(["versions", position, "version"], "Duplicate market version");
+      versions.add(release.version);
+      if (position > 0 && compareMarketVersions(entry.versions[position - 1].version, release.version) < 0) {
+        issue(["versions", position, "version"], "Versions must be in descending SemVer order");
+      }
+      if (release.artifact.path !== marketArtifactPath(source, { id: entry.id, version: release.version })) {
+        issue(["versions", position, "artifact", "path"], "Artifact path must match its market coordinate and source");
+      }
+    });
+  });
+  return index;
+});
+
+export const marketPublishersSchema = z.array(publisherSchema);
+export const marketIndexChangesSchema = z.object({
+  maintainers: z.array(z.object({ id: marketId, maintainer }).strict()).default([]),
+  archive: z.array(marketCoordinateSchema).default([]),
+}).strict();
+
+export type MarketCoordinate = z.infer<typeof marketCoordinateSchema>;
+export type MarketIndex = z.infer<typeof marketIndexSchema>;
+export type MarketIndexEntry = MarketIndex["entries"][number];
+export type MarketIndexVersion = MarketIndexEntry["versions"][number];
+export type MarketSource = MarketIndex["source"];
+export type MarketIndexChanges = z.infer<typeof marketIndexChangesSchema>;
 
 export type MarketManifest = z.infer<typeof manifestSchema>;
 export type MarketKind = MarketManifest["kind"];
@@ -89,6 +156,11 @@ export interface MarketPackage {
 export class MarketPackageError extends Error {}
 export class MarketPlatformVersionError extends Error {}
 
+/** Suggest a manifest segment using the same grammar the manifest validates. */
+export function marketSlug(text: string): string {
+  return text.normalize("NFKD").toLowerCase().replace(/\p{Mark}/gu, "").match(new RegExp(slug, "gu"))?.join("-") ?? "";
+}
+
 export function marketKindOf(id: string): MarketKind {
   return id.split(":")[1] as MarketKind;
 }
@@ -98,6 +170,68 @@ export function parseMarketManifest(value: unknown): MarketManifest {
   if (!parsed.success) throw new MarketPackageError(parsed.error.issues.map(issue =>
     `${issue.path.join(".") || MARKET_MANIFEST_NAME}: ${issue.message}`).join("\n"));
   return parsed.data;
+}
+
+export function parseMarketIndex(value: unknown, source: MarketSource): MarketIndex {
+  const index = marketIndexSchema.parse(value);
+  if (index.source !== source) {
+    throw new MarketPackageError(`Expected the ${source} market index, got ${index.source}`);
+  }
+  return index;
+}
+
+export function marketArtifactKey({ id, version }: MarketCoordinate): string {
+  return createHash("sha256").update(JSON.stringify([id, version]), "utf8").digest("hex");
+}
+
+export function marketArtifactPath(source: MarketSource, coordinate: MarketCoordinate): string {
+  const directory = `market-${marketArtifactKey(coordinate)}`;
+  return source === "public" ? `${directory}/package.zip` : `${directory}/1.0.0/package.zip`;
+}
+
+export function marketArtifactChecksum(bytes: Uint8Array): string {
+  return `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
+}
+
+function indexDeclaration({ version, platformRange, title, description, provides, inputs }: MarketManifest) {
+  return { version, platformRange, title, description, provides, inputs };
+}
+
+function checkSource(manifest: MarketManifest, source: MarketSource): void {
+  if (manifest.sourceLevel !== source) {
+    throw new MarketPackageError(`Market package ${manifest.id}@${manifest.version} declares ${manifest.sourceLevel}, expected ${source}`);
+  }
+}
+
+export function projectMarketIndexEntry(
+  manifest: MarketManifest, source: MarketSource, bytes: Uint8Array,
+): MarketIndexEntry {
+  checkSource(manifest, source);
+  return {
+    id: manifest.id,
+    kind: manifest.kind,
+    maintainer: manifest.maintainer,
+    versions: [{
+      ...indexDeclaration(manifest),
+      artifact: { path: marketArtifactPath(source, manifest), sha256: marketArtifactChecksum(bytes) },
+      archived: false,
+    }],
+  };
+}
+
+export function verifyMarketArtifact(
+  bytes: Buffer, source: MarketSource, id: string, release: MarketIndexVersion,
+): MarketPackage {
+  if (marketArtifactChecksum(bytes) !== release.artifact.sha256) {
+    throw new MarketPackageError(`Market artifact download checksum does not match for ${id}@${release.version}`);
+  }
+  const pack = readMarketPackage(bytes);
+  checkSource(pack.manifest, source);
+  const { artifact: _artifact, archived: _archived, ...declaration } = release;
+  if (pack.manifest.id !== id || !isDeepStrictEqual(indexDeclaration(pack.manifest), declaration)) {
+    throw new MarketPackageError(`Market package does not match the index declaration for ${id}@${release.version}`);
+  }
+  return pack;
 }
 
 function platformComparators(range: string) {
@@ -142,7 +276,7 @@ export function marketPayloadChecksum(files: ReadonlyMap<string, Uint8Array>): s
   return `sha256:${hash.digest("hex")}`;
 }
 
-function readArchive(bytes: Buffer): Map<string, Uint8Array> {
+export function readMarketArchive(bytes: Buffer): Map<string, Uint8Array> {
   if (bytes.length > MARKET_PACKAGE_BYTE_LIMIT) throw new MarketPackageError("Market ZIP exceeds the size limit");
   const files = new Map<string, Uint8Array>();
   let expandedBytes = 0;
@@ -187,9 +321,29 @@ function readManifestJson(bytes: Uint8Array): unknown {
   }
 }
 
+export function marketManifestEntries(archive: ReadonlyMap<string, Uint8Array>) {
+  return [...archive].filter(([path]) => path.split("/").at(-1) === MARKET_MANIFEST_NAME);
+}
+
+export function createMarketPackage(payload: ReadonlyMap<string, Uint8Array>, declaration: unknown, source: MarketSource,
+  prefix = "",
+): Buffer {
+  const manifest = {
+    ...z.record(z.unknown()).parse(declaration),
+    sourceLevel: source,
+    checksum: marketPayloadChecksum(payload),
+  };
+  const zip = new AdmZip();
+  for (const [path, bytes] of payload) zip.addFile(prefix + path, Buffer.from(bytes));
+  zip.addFile(prefix + MARKET_MANIFEST_NAME, Buffer.from(JSON.stringify(manifest, null, 2)));
+  const bytes = zip.toBuffer();
+  readMarketPackage(bytes);
+  return bytes;
+}
+
 export function readMarketPackage(bytes: Buffer): MarketPackage {
-  const archive = readArchive(bytes);
-  const manifests = [...archive].filter(([path]) => path.split("/").at(-1) === MARKET_MANIFEST_NAME);
+  const archive = readMarketArchive(bytes);
+  const manifests = marketManifestEntries(archive);
   if (manifests.length !== 1) throw new MarketPackageError(`Expected one ${MARKET_MANIFEST_NAME} in the ZIP`);
   const [[path, manifestBytes]] = manifests;
   const manifest = parseMarketManifest(readManifestJson(manifestBytes));

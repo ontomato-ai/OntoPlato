@@ -122,7 +122,7 @@ class QueryGrantScopeTest {
     rejected(HttpStatus.FORBIDDEN, () -> grants.issueExecution(
         PythonAuthority.read("user", "domain").withParent(reference), "child", deadline));
     var token = grants.issueExecution(authority.withParent(reference), "child", deadline);
-    for (String path : List.of(QUERY, "/writeFunctionOperation/insert")) {
+    for (String path : List.of(QUERY, "/internal/ontology/query/vector-attachment", "/writeFunctionOperation/insert")) {
       var scoped = QueryGrantService.target(grants.verifyRequest(token, "child", "POST", path));
       assertEquals(ExecutionTarget.Mode.SANDBOX, scoped.mode());
       assertEquals("author-sandbox", scoped.sandboxId());

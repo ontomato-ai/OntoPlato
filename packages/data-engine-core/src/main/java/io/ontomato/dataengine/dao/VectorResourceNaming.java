@@ -100,7 +100,11 @@ public final class VectorResourceNaming {
 	public static boolean isValidResourceDownload(String indexName, String fileName) {
 		return indexName != null && fileName != null
 				&& RESOURCE_INDEX_PATTERN.matcher(indexName).matches()
-				&& RESOURCE_FILE_PATTERN.matcher(fileName).matches();
+				&& isValidFileId(fileName);
+	}
+
+	public static boolean isValidFileId(String fileId) {
+		return fileId != null && RESOURCE_FILE_PATTERN.matcher(fileId).matches();
 	}
 
 	/**

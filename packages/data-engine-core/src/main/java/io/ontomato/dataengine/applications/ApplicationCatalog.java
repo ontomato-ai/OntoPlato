@@ -756,6 +756,10 @@ public class ApplicationCatalog {
                 ? principals.principalNames(subject.actor.domainId(), List.of(ownerId))
                 : Map.<String, String>of();
             result = catalogueSummary(app, maintain, uses.size(), ownerNames, locale);
+            if (access.isManagedApplication(app.getString("domainId"), id)) {
+                result.put("managed", true);
+                result.put("managedReason", access.managedApplicationReason(locale));
+            }
             boolean canReadPolicies = access.canReadPolicies(subject.context());
             result.put("canReadPolicies", canReadPolicies);
             if (canReadPolicies) {

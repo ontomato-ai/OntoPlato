@@ -36,7 +36,8 @@ public class MarketInstallationStore {
     public record Product(String kind, String id, String version, String ownership,
             @JsonInclude(JsonInclude.Include.NON_NULL) String sourceId) {}
     public record Grant(String policyId, String targetKind, String targetId, String verb) {}
-    public record Facts(String id, String version, String platformRange, String checksum, String sourceLevel,
+    public record Facts(String id, @JsonInclude(JsonInclude.Include.NON_NULL) String title,
+                        String version, String platformRange, String checksum, String sourceLevel,
                         String acquisition, Map<String, JsonNode> inputs, List<Product> products, List<Grant> grants) {}
     public record Installation(UUID instanceId, String domainId, Facts facts) {}
 
@@ -122,12 +123,20 @@ public class MarketInstallationStore {
                 this::read, domainId, kind, id);
     }
 
+    public boolean isManagedProduct(String domainId, String kind, String id) {
+        return !findByProduct(domainId, kind, id).isEmpty();
+    }
+
+    public static String managedMessage(Locale locale) {
+        return GovernancePanelCopy.of(locale != null ? locale.toLanguageTag() : "en").get("market.installation.managed");
+    }
+
     /** A market writer can change its own products only. Ordinary writes have no installation identity. */
     public void requireProductWrite(String domainId, String kind, String id, UUID writingInstallationId) {
         if (findByProduct(domainId, kind, id).stream()
                 .anyMatch(installation -> !installation.instanceId().equals(writingInstallationId))) {
             throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_INSTALLATION_MANAGED",
-                    GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag()).get("market.installation.managed"));
+                    managedMessage(LocaleContextHolder.getLocale()));
         }
     }
 

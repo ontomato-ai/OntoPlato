@@ -7,6 +7,7 @@ import { applicationMarketOwner, applicationMarketCall } from "../app-builder/ma
 import { readFirstPublicationOptions } from "../product-governance/authorization";
 import { MarketApplyFailure, MarketInstaller } from "./installer";
 import { javaMarketInstallations, readMarketAccess } from "./installation-store";
+import { marketText } from "./text";
 import { describeMarketPrepare, marketDraftRequest, selectedMarketRoot } from "./panel-forms";
 import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelFileInput } from "@ontomato/contracts/panel-upload";
@@ -69,6 +70,7 @@ export async function prepareMarketForm(caller: MarketCaller, selection: {
   files: PanelUploadedFile[];
 }, instanceId: string | undefined, incoming: RuntimeJsonObject) {
   const actor = await installerActor(caller);
+  const { locale } = actor.credentials;
   const packages = marketArchives(selection.files.map(file => file.bytes));
   const roots = packages.map(({ manifest: { id, version, title, description } }) => ({ id, version, title, description }));
   const selected = selectedMarketRoot(roots, incoming.root);
@@ -83,12 +85,15 @@ export async function prepareMarketForm(caller: MarketCaller, selection: {
       if (error.code === "MARKET_DEPENDENCY_CONFLICT") {
         const { constraints } = error.details as MarketDependencyConflictDetails;
         problem = [problem, ...constraints.map(({ from, versionRange, scopes, uses }) =>
-          `${from.id}@${from.version} requires ${versionRange} (${scopes.join(", ")}) · ${uses.join(", ")}`)].join("\n");
+          marketText(locale, "dependencyConstraint", {
+            artifact: `${from.id}@${from.version}`, range: versionRange,
+            scopes: scopes.map(scope => marketText(locale, scope)).join(", "), uses: uses.join(", "),
+          }))].join("\n");
       }
     }
   }
   const publication = !instanceId && actor.scope.kind === "domain" ? await readFirstPublicationOptions(caller.credentials) : undefined;
-  return describeMarketPrepare({ references: selection.references, instanceId, incoming, selected, roots, plan, publication, problem });
+  return describeMarketPrepare({ references: selection.references, instanceId, incoming, selected, roots, plan, publication, problem, locale });
 }
 
 export async function preflightMarket(caller: MarketCaller, request: MarketApplyRequest, files: readonly Buffer[]) {

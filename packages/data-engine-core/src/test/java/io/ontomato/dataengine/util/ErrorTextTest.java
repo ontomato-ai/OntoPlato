@@ -118,8 +118,8 @@ class ErrorTextTest {
     String denial = "Outbound request to api.example.com was denied by sandbox egress policy.";
     assertEquals(
         "Exception at program.py line 8\n" + denial,
-        ErrorText.pythonError(stderr, null, denial, PROGRAM));
+        ErrorText.pythonError(stderr, null, denial, PROGRAM, "en"));
     // Exit-0 Python action with empty stderr returns the trusted denial directly.
-    assertEquals(denial, ErrorText.pythonError("", null, denial, PROGRAM));
+    assertEquals(denial, ErrorText.pythonError("", null, denial, PROGRAM, "en"));
   }
 }

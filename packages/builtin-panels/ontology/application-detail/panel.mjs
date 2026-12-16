@@ -50,6 +50,10 @@ const ApplicationDetailPanel = {
       get: () => values.value.copyDialog === true,
       set: (open) => instance.state.set("copyDialog", open ? true : false),
     });
+    const publishDialogOpen = computed({
+      get: () => values.value.publishDialog === true,
+      set: (open) => instance.state.set("publishDialog", open ? true : false),
+    });
     const copyNameSeededFor = ref("");
     watch(
       [copyDialogOpen, selectedKey, () => instance.forms.handle("copyForm")?.values.value?.declaration?.names],
@@ -75,6 +79,7 @@ const ApplicationDetailPanel = {
     const recordStatus = usePanelOutput("headerTitle", "status");
     const recordError = usePanelOutput("headerTitle", "errorMessage");
     const canMaintainOutput = usePanelOutput("headerTitle", "canMaintain");
+    const managedOutput = usePanelOutput("headerTitle", "managed");
     const canEditEntriesOutput = usePanelOutput("headerTitle", "canEditEntries");
     const canCopyOutput = usePanelOutput("headerTitle", "canCopy");
     const openPathOutput = usePanelOutput("headerTitle", "openPath");
@@ -87,6 +92,7 @@ const ApplicationDetailPanel = {
 
     const recordReady = computed(() => recordStatus.value === "ready");
     const canMaintain = computed(() => canMaintainOutput.value === true);
+    const managed = computed(() => managedOutput.value === true);
     const canEditEntries = computed(() => canEditEntriesOutput.value === true);
     const canCopy = computed(() => canCopyOutput.value === true);
     const openPath = computed(() => (typeof openPathOutput.value === "string" ? openPathOutput.value : ""));
@@ -124,6 +130,7 @@ const ApplicationDetailPanel = {
           entriesView: "list",
           editingEntryId: null,
           inspectedPanel: null,
+          publishDialog: false,
         };
         const resetPatch = {};
         for (const [field, fallback] of Object.entries(defaults)) {
@@ -224,6 +231,19 @@ const ApplicationDetailPanel = {
       }
     }
 
+    function openPublishDialog() {
+      if (!selectedKey.value || !recordReady.value) return;
+      instance.state.set("publishDialog", true);
+    }
+
+    function closePublishDialog() {
+      instance.state.set("publishDialog", false);
+    }
+
+    function onPublished() {
+      instance.state.set("publishDialog", false);
+    }
+
     function openCopyDialog() {
       if (!selectedKey.value || !recordReady.value) return;
       copyNameSeededFor.value = "";
@@ -308,10 +328,12 @@ const ApplicationDetailPanel = {
       editingEntryId,
       entryDialogOpen,
       copyDialogOpen,
+      publishDialogOpen,
       recordStatus,
       recordReady,
       recordErrorText,
       canMaintain,
+      managed,
       canEditEntries,
       canCopy,
       openPath,
@@ -334,6 +356,9 @@ const ApplicationDetailPanel = {
       onEntryRowAction,
       onDeleteDone,
       openApplication,
+      openPublishDialog,
+      closePublishDialog,
+      onPublished,
       openCopyDialog,
       closeCopyDialog,
       onCopied,

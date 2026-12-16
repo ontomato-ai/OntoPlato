@@ -265,9 +265,7 @@
           <!-- Install or Upgrade flow -->
           <template v-if="marketFlow === 'install' || marketFlow === 'upgrade'">
             <div class="market-flow-bar">
-              <h2 class="market-flow-heading">
-                {{ marketFlow === "upgrade" ? t("market.upgradeHeading", { label: activeTargetLabel }) : t("market.installHeading") }}
-              </h2>
+              <h2 class="market-flow-heading">{{ installFlowHeading }}</h2>
               <sdk-button @click="clearMarketFlow">{{ t("common.back") }}</sdk-button>
             </div>
 
@@ -293,9 +291,7 @@
           <!-- Uninstall flow -->
           <template v-else-if="marketFlow === 'uninstall' && uninstallInstanceId">
             <div class="market-flow-bar">
-              <h2 class="market-flow-heading">
-                {{ t("market.uninstallHeading", { label: activeTargetLabel }) }}
-              </h2>
+              <h2 class="market-flow-heading">{{ uninstallFlowHeading }}</h2>
               <sdk-button @click="clearMarketFlow">{{ t("common.back") }}</sdk-button>
             </div>
 
@@ -316,9 +312,9 @@
             </section-group>
           </template>
 
-          <!-- Domain installation inventory -->
+          <!-- Domain installation inventory (kept mounted via v-show so ObjectList.selectedLabel stays reactive for sub-flow titles) -->
           <section-group
-            v-else
+            v-show="!marketFlow"
             :title="t('market.installationsTitle')"
             :description="t('market.installationsDescription')"
           >
@@ -340,9 +336,7 @@
           <!-- Export flow -->
           <template v-if="exportApp">
             <div class="market-flow-bar">
-              <h2 class="market-flow-heading">
-                {{ t("export.heading", { label: exportTargetLabel }) }}
-              </h2>
+              <h2 class="market-flow-heading">{{ exportFlowHeading }}</h2>
               <sdk-button @click="clearExportFlow">{{ t("common.back") }}</sdk-button>
             </div>
 
@@ -357,9 +351,9 @@
             </section-group>
           </template>
 
-          <!-- Maintainable applications list -->
+          <!-- Maintainable applications list (kept mounted via v-show so ObjectList.selectedLabel stays reactive for export title) -->
           <section-group
-            v-else
+            v-show="!exportApp"
             :title="t('maintain.title')"
             :description="t('maintain.description')"
           >

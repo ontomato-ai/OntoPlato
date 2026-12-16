@@ -202,7 +202,7 @@ class HttpRequestUtilVectorTest {
 				  "graph":{"patterns":[{"objects":[{"variable":"p","class":"/Product"}]}]},
 				  "output":{"fields":[{"variable":"p","field":"photos","as":"photos"}]}}]}}]""";
 		DataAdapter adapter = mock(DataAdapter.class);
-		String stored = "[{\"path\":\"idx/a.pdf\",\"text\":\"summary\",\"name\":\"contract.pdf\"},{\"path\":\"idx/b.txt\",\"text\":\"legacy\"}]";
+		String stored = "[{\"path\":\"idx/a.pdf\",\"text\":\"summary\",\"name\":\"contract.pdf\"},{\"path\":\"http://card/vectorResource/resource/idx/b.txt\",\"text\":\"legacy\"}]";
 		when(adapter.executeDsl(anyString(), anyString(), any(), any()))
 				.thenReturn(JSON.toJSONString(List.of(JSONObject.of("answer", List.of(JSONObject.of("photos", stored))))));
 		DataRagConfig dataRagConfig = new DataRagConfig();

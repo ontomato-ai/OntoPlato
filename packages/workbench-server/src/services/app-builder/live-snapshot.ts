@@ -40,6 +40,8 @@ export interface LiveSnapshotResult {
     source: "builtin" | "domain";
     canMaintain: boolean;
     canEditEntries: boolean;
+    managed?: boolean;
+    managedReason?: string;
     entryPath: string;
     entryHome?: string;
     renderer?: string;
@@ -255,6 +257,8 @@ async function assembleLiveApplicationSnapshot(
       source: record.source,
       canMaintain: record.canMaintain,
       canEditEntries: record.canEditEntries,
+      ...(record.managed !== undefined && { managed: record.managed }),
+      ...(record.managedReason !== undefined && { managedReason: record.managedReason }),
       entryPath: record.entry.path,
       entryHome: record.entry.home,
       renderer: record.entry.renderer,

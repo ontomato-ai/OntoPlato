@@ -400,7 +400,7 @@ export const builderPublishHooks: Pick<Extract<PanelWriteServerOperation, { kind
     if (commit) {
       frozenCommit = workspaceCommitSchema.parse(commit);
     } else {
-      const status = await getBuilderProjectStatus(executor.owner, executor.credentials, appId);
+      const status = await getBuilderProjectStatus(executor.owner, executor.credentials, appId, { localWrite: true });
       if (!status.materialized || !status.headCommit) {
         throw new HttpError(409, builderText(locale ?? executor.credentials.locale, "notMaterialized"), "SOURCE_NOT_MATERIALIZED");
       }

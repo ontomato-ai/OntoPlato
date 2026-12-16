@@ -52,6 +52,25 @@ Java uses the accepted column source graph to mask the final output and checks
 that the output column keys match. Query truncation is recorded through the
 runtime so the caller can report a partial result.
 
+## Read an existing attachment
+
+Use `query_runtime.readVectorFile(className, attrName, objectId, fileId)` in a
+Python Function or Action to get the original bytes of an attached file. Choose
+the entry from the object's vector attribute and pass its stored path's last
+segment, including the original suffix. All four arguments are required.
+
+```python
+from query_runtime import readVectorFile
+
+file_id = selected["path"].rsplit("/", 1)[-1]
+data = readVectorFile("Document", "files", document_id, file_id)
+```
+
+The execution must be able to read the row and the attribute in detail. The file
+must still belong to that object in the current domain or trial sandbox. The
+helper uses an internal callback, so it needs no site address, browser token or
+sandbox egress rule. The bytes must fit in the execution's memory.
+
 ## Testing, delivery and explanation
 
 Authoring tests and draft explanations take `files`, optionally `parameters`

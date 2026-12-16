@@ -80,6 +80,15 @@ await mountPanel({
     const stagedReceipts = usePanelOutput("marketPackages", "receipts");
     const hasStagedPackages = computed(() => Array.isArray(stagedReceipts.value) && stagedReceipts.value.length > 0);
 
+    const selectedInstallationLabelOutput = usePanelOutput("marketInventory", "selectedLabel");
+    const selectedMaintainableLabelOutput = usePanelOutput("maintainableApps", "selectedLabel");
+    const selectedInstallationLabel = computed(() =>
+      typeof selectedInstallationLabelOutput.value === "string" ? selectedInstallationLabelOutput.value : "",
+    );
+    const selectedMaintainableLabel = computed(() =>
+      typeof selectedMaintainableLabelOutput.value === "string" ? selectedMaintainableLabelOutput.value : "",
+    );
+
     // ---- Top-level view state ----
     const availableViews = computed(() => {
       const list = ["gallery"];
@@ -102,7 +111,6 @@ await mountPanel({
 
     // ---- Active market sub-flow (driven purely by state & step outputs) ----
     const marketFlow = ref(null); // null | "install" | "upgrade" | "uninstall"
-    const activeTargetLabel = ref("");
 
     const uninstallInstanceId = computed(() =>
       typeof values.value.uninstallInstanceId === "string" && values.value.uninstallInstanceId
@@ -110,20 +118,38 @@ await mountPanel({
         : null,
     );
     const exportApp = computed(() => values.value.exportApp ?? null);
-    const exportTargetLabel = ref("");
+
+    const installFlowHeading = computed(() => {
+      if (marketFlow.value !== "upgrade") return t("market.installHeading");
+      return selectedInstallationLabel.value
+        ? t("market.upgradeHeading", { label: selectedInstallationLabel.value })
+        : t("market.upgrade");
+    });
+
+    const uninstallFlowHeading = computed(() =>
+      selectedInstallationLabel.value
+        ? t("market.uninstallHeading", { label: selectedInstallationLabel.value })
+        : t("market.uninstall"),
+    );
+
+    const exportFlowHeading = computed(() =>
+      selectedMaintainableLabel.value
+        ? t("export.heading", { label: selectedMaintainableLabel.value })
+        : t("market.export"),
+    );
 
     function clearMarketFlow() {
       marketFlow.value = null;
-      activeTargetLabel.value = "";
       instance.state.setState({
+        selectedInstallation: null,
         upgradeInstanceId: null,
         uninstallInstanceId: null,
       });
     }
 
     function clearExportFlow() {
-      exportTargetLabel.value = "";
       instance.state.setState({
+        selectedMaintainable: null,
         exportApp: null,
         exportAppId: null,
       });
@@ -144,9 +170,9 @@ await mountPanel({
     function openInstallFlow() {
       clearExportFlow();
       marketFlow.value = "install";
-      activeTargetLabel.value = "";
       instance.state.setState({
         view: "market",
+        selectedInstallation: null,
         upgradeInstanceId: null,
         uninstallInstanceId: null,
       });
@@ -155,9 +181,9 @@ await mountPanel({
     function openUpgradeFlow(installationRef) {
       if (!installationRef?.primaryKey) return;
       marketFlow.value = "upgrade";
-      activeTargetLabel.value = installationRef.label || installationRef.primaryKey;
       instance.state.setState({
         view: "market",
+        selectedInstallation: installationRef,
         upgradeInstanceId: installationRef.primaryKey,
         uninstallInstanceId: null,
       });
@@ -166,9 +192,9 @@ await mountPanel({
     function openUninstallFlow(installationRef) {
       if (!installationRef?.primaryKey) return;
       marketFlow.value = "uninstall";
-      activeTargetLabel.value = installationRef.label || installationRef.primaryKey;
       instance.state.setState({
         view: "market",
+        selectedInstallation: installationRef,
         upgradeInstanceId: null,
         uninstallInstanceId: installationRef.primaryKey,
       });
@@ -176,10 +202,11 @@ await mountPanel({
 
     function openExportFlow(appRef) {
       if (!appRef?.primaryKey) return;
-      exportTargetLabel.value = appRef.label || appRef.primaryKey;
+      const target = { className: APPLICATION_TYPE, primaryKey: appRef.primaryKey };
       instance.state.setState({
         view: "maintain",
-        exportApp: { className: APPLICATION_TYPE, primaryKey: appRef.primaryKey },
+        selectedMaintainable: target,
+        exportApp: target,
         exportAppId: appRef.primaryKey,
       });
     }
@@ -211,6 +238,8 @@ await mountPanel({
 
     function onExportDownloaded(result) {
       if (result?.kind === "file") {
+        // Clear dirty state once the archive download has succeeded so returning to the list does not prompt.
+        instance.forms.discard("exportForm");
         clearExportFlow();
       }
     }
@@ -235,11 +264,12 @@ await mountPanel({
       selectView,
       refreshAll,
       marketFlow,
-      activeTargetLabel,
+      installFlowHeading,
+      uninstallFlowHeading,
+      exportFlowHeading,
       hasStagedPackages,
       uninstallInstanceId,
       exportApp,
-      exportTargetLabel,
       openInstallFlow,
       clearMarketFlow,
       clearExportFlow,

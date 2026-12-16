@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./market-catalog-plan": "./src/services/market/catalog-plan.ts",
     "./market-manifest": "./src/services/market/manifest.ts",
     "./*": "./src/*.ts"
   },

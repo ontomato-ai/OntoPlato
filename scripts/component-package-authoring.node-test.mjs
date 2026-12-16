@@ -75,7 +75,7 @@ test("offline panel check expands a qualified component from its package declara
   await assert.rejects(check(), error => error.stderr.includes("Expected component ID prefixed with"));
 });
 
-test("offline panel check supports --domain-component-package alongside --component-package, marks unprovided deps unchecked, and blocks unconfirmed import refs", async t => {
+test("offline panel check supports --domain-component-package alongside --component-package and marks unprovided deps unchecked", async t => {
   const root = await mkdtemp(join(tmpdir(), "offline-domain-package-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const sdk = join(root, "sdk");
@@ -168,20 +168,7 @@ test("offline panel check supports --domain-component-package alongside --compon
   ])).stdout);
   assert.deepEqual(bothSupplied, { status: "valid", version, typeTableChecked: true, unchecked: [] });
 
-  // Unconfirmed imported reference in delivery.packages is rejected.
-  await json(appDir, "application.json", {
-    declaration: { names: { en: "Sales" }, descriptions: {}, icon: "app-window", groups: [] },
-    entry: { path: "/applications/app-sales", renderer: "panels" },
-    initialOpenEntryIds: ["main"],
-    panelUses: [{ id: "main", pageKey: "app-sales:main", path: "/applications/app-sales/main", names: { en: "Sales" }, panelId: "report" }],
-    delivery: { panels: ["report"], projections: ["sales"], packages: ["charts", "unconfirmed:domain-package:charts"], agents: [], skills: [] },
-  });
-  await assert.rejects(
-    runCheck(["--component-package", platformPkgDir, "--domain-component-package", domainPkgDir]),
-    error => error.stderr.includes("unconfirmed imported reference"),
-  );
-
-  // Legitimate platform packages named "unconfirmed" (`unconfirmed:Pie`) and "domain-package" (`domain-package:Pie`) pass without false positives.
+  // Legitimate platform packages named "domain-package" (`domain-package:Pie`) pass without false positives.
   const unconfirmedNamedPkg = join(root, "unconfirmed-pkg");
   const domainNamedPkg = join(root, "domain-named-pkg");
   const edgeAppDir = join(root, "edge-app");

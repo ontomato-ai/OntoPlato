@@ -184,6 +184,20 @@ it("loads the authorized frame label only when the owner includes a frame panel"
     tones: { myPermission: "success" },
   });
   expect(loadNames.mock.calls).toEqual([[owner.domainId, ["frame-panel"], view]]);
+
+  const managedDetail = applicationCatalogueRecordSchema.parse({
+    ...legacy,
+    source: "domain",
+    canMaintain: true,
+    canEditEntries: false,
+    canCopy: true,
+    managed: true,
+    managedReason: "This application is managed by the market.",
+  });
+  expect(panelRecordSchema.parse(await presentRegisteredApplicationRecord(owner.domainId, "en", managedDetail, view))).toMatchObject({
+    fields: { managed: true, managedReason: "This application is managed by the market." },
+    outputs: { managed: true, managedReason: "This application is managed by the market." },
+  });
 });
 
 it("maps projection summaries and details to standard PanelRecord records with outputs and sub-tables", async () => {

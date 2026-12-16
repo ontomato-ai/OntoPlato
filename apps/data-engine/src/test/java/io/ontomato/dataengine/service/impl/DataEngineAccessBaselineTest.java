@@ -345,6 +345,9 @@ class DataEngineAccessBaselineTest {
         if (SERVICE_CONTROLLERS.contains(controller) || SERVICE_METHODS.getOrDefault(controller, Set.of()).contains(method)) {
             return "service-token";
         }
+        if ("OntologyQueryController".equals(controller) && "vectorAttachment".equals(method)) {
+            return "python-execution-grant:read/write/trial+DETAIL+row+current-scope-attachment";
+        }
         if ("OntologyRetrievalController".equals(controller) && "runtimeContext".equals(method)) {
             return "query-grant";
         }
