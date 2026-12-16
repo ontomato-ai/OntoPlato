@@ -200,6 +200,9 @@
             <path d="M6 5h5v5" />
           </svg>
         </entry-link>
+        <sdk-button v-if="canEditEntries" type="primary" data-action="publish-app" @click="openPublishDialog">
+          {{ t('action.publish') }}
+        </sdk-button>
         <sdk-button v-if="canCopy" @click="openCopyDialog">{{ t('action.copy') }}</sdk-button>
         <projection slot="deleteApp" @done="onDeleteDone"></projection>
       </template>
@@ -403,6 +406,25 @@
         </section>
       </div>
     </div>
+
+    <!-- Publish application dialog (shares the owner-described publish ObjectForm with App Builder) -->
+    <sdk-dialog
+      v-model="publishDialogOpen"
+      :title="t('publish.title')"
+      width="520px"
+      append-to-body
+      destroy-on-close
+    >
+      <div class="apps-dialog-form">
+        <projection
+          v-if="publishDialogOpen && selectedKey"
+          slot="publishForm"
+          @saved="onPublished"
+          @discarded="closePublishDialog"
+          @cancel="closePublishDialog"
+        ></projection>
+      </div>
+    </sdk-dialog>
 
     <!-- Copy application dialog -->
     <sdk-dialog

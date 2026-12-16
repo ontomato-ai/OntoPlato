@@ -60,6 +60,7 @@ export const applicationCatalogueRecordSchema = summary
   }).partial())
   .extend(applicationMetadataSchema.shape)
   .extend({
+    managedReason: z.string().min(1).optional(),
     canReadPolicies: z.boolean().optional(),
     domainPolicyId: z.string().min(1).optional(),
   })

@@ -50,6 +50,10 @@ const ApplicationDetailPanel = {
       get: () => values.value.copyDialog === true,
       set: (open) => instance.state.set("copyDialog", open ? true : false),
     });
+    const publishDialogOpen = computed({
+      get: () => values.value.publishDialog === true,
+      set: (open) => instance.state.set("publishDialog", open ? true : false),
+    });
     const copyNameSeededFor = ref("");
     watch(
       [copyDialogOpen, selectedKey, () => instance.forms.handle("copyForm")?.values.value?.declaration?.names],
@@ -124,6 +128,7 @@ const ApplicationDetailPanel = {
           entriesView: "list",
           editingEntryId: null,
           inspectedPanel: null,
+          publishDialog: false,
         };
         const resetPatch = {};
         for (const [field, fallback] of Object.entries(defaults)) {
@@ -224,6 +229,20 @@ const ApplicationDetailPanel = {
       }
     }
 
+    function openPublishDialog() {
+      if (!selectedKey.value || !recordReady.value) return;
+      instance.state.set("publishDialog", true);
+    }
+
+    function closePublishDialog() {
+      instance.state.set("publishDialog", false);
+    }
+
+    function onPublished() {
+      instance.state.set("publishDialog", false);
+      instance.refreshObjects();
+    }
+
     function openCopyDialog() {
       if (!selectedKey.value || !recordReady.value) return;
       copyNameSeededFor.value = "";
@@ -308,6 +327,7 @@ const ApplicationDetailPanel = {
       editingEntryId,
       entryDialogOpen,
       copyDialogOpen,
+      publishDialogOpen,
       recordStatus,
       recordReady,
       recordErrorText,
@@ -334,6 +354,9 @@ const ApplicationDetailPanel = {
       onEntryRowAction,
       onDeleteDone,
       openApplication,
+      openPublishDialog,
+      closePublishDialog,
+      onPublished,
       openCopyDialog,
       closeCopyDialog,
       onCopied,

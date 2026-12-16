@@ -354,4 +354,138 @@ describe("app-builder publish create form", () => {
     expect(panel.content.messages.en["action.publish"]).toBe("Publish");
     expect(panel.content.messages["zh-CN"]["action.publish"]).toBe("发布");
   });
+
+  it("shares the exact same owner-described publishForm and operation in ontology application-detail across all 8 locales", () => {
+    const panelPath = builtinPanelFile("application-detail", "panel.json");
+    const panel = JSON.parse(readFileSync(panelPath, "utf8")) as {
+      manifest: { members: Record<string, Record<string, unknown>> };
+      content: { messages: Record<string, Record<string, string>> };
+    };
+    const publishForm = panel.manifest.members.publishForm;
+    expect(publishForm).toMatchObject({
+      component: "ObjectForm",
+      type: APPLICATION,
+      data: {
+        createForm: {
+          read: "builderPublishForm",
+          params: {
+            appId: { state: "selected", field: "primaryKey" },
+          },
+        },
+      },
+      operation: APPLICATION_PUBLISH_BUILDER_SOURCE,
+      config: { actions: "footer", submitLabel: "action.publish" },
+    });
+    expect(publishForm).not.toHaveProperty("target");
+    expect(publishForm.data).not.toHaveProperty("form");
+
+    for (const locale of supportedLocales()) {
+      expect(panel.content.messages[locale]?.["action.publish"]?.trim()).toBeTruthy();
+      expect(panel.content.messages[locale]?.["publish.title"]?.trim()).toBeTruthy();
+    }
+    expect(panel.content.messages.en["action.publish"]).toBe("Publish");
+    expect(panel.content.messages["zh-CN"]["action.publish"]).toBe("发布");
+  });
+
+  it("blocks market-managed applications in the publish form ahead of notMaterialized and preserves MARKET_INSTALLATION_MANAGED refusals", async () => {
+    const adapter = new ApplicationBuilderReadAdapter(owner, credentials);
+    const managedReason = "此应用或产品由市场管理。请先在应用广场中将它转为本地维护，再进行编辑。";
+    const managedDetail = makeDetail({
+      published: true,
+      materialized: false,
+      managed: true,
+      managedReason,
+    });
+    const form = adapter.presentBuilderPublishForm(managedDetail, []);
+    expect(form.fields.every(field => field.readOnly && field.readOnlyReason === managedReason)).toBe(true);
+
+    const managedError = new BackendResponseError(
+      409,
+      JSON.stringify({ code: "MARKET_INSTALLATION_MANAGED", message: managedReason }),
+    );
+    mocks.publishApplicationBuilderSource.mockRejectedValueOnce(managedError);
+    const outcome = await publishOperation().execute(host as never, { kind: "draft" }, {
+      values: { appId: "app-demo", icon: "box" },
+      submittedFields: [],
+    }, "test-intent");
+    expect(outcome).toEqual({
+      kind: "refusal",
+      code: "MARKET_INSTALLATION_MANAGED",
+      message: managedReason,
+    });
+  });
+
+  it("offers /initialOpenEntryIds choices for unpublished drafts, resets them on commit change, and passes them through on publish", async () => {
+    const adapter = new ApplicationBuilderReadAdapter(owner, credentials);
+    const detail = makeDetail({ published: false });
+    const commits = [
+      { id: commitB, parentIds: [commitA], message: "Add detail entry", createdAt: "2026-12-03T00:01:00Z" },
+      { id: commitA, parentIds: [], message: "Initial scaffold", createdAt: "2026-12-03T00:00:00Z" },
+    ];
+    const entryChoices = {
+      entries: [
+        { id: "main", label: "主页面", path: "/applications/app-demo/main" },
+        { id: "detail", label: "详情", path: "/applications/app-demo/detail" },
+      ],
+      initialOpenEntryIds: ["main"],
+    };
+
+    const form = adapter.presentBuilderPublishForm(detail, commits, undefined, entryChoices);
+    expect(form.fields.map(field => [field.path, field.control.kind])).toEqual([
+      ["/appId", "hidden"],
+      ["/name", "text"],
+      ["/icon", "application-icon"],
+      ["/commit", "select"],
+      ["/initialOpenEntryIds", "select"],
+    ]);
+    expect(form.fields.find(f => f.path === "/commit")).toMatchObject({ refreshOnChange: true });
+    expect(form.fields.find(f => f.path === "/initialOpenEntryIds")).toMatchObject({
+      required: false,
+      control: {
+        kind: "select",
+        multiple: true,
+        presentation: "checkbox",
+        options: [
+          { value: "main", label: "主页面", description: "/applications/app-demo/main", disabled: false, disabledReason: null },
+          { value: "detail", label: "详情", description: "/applications/app-demo/detail", disabled: false, disabledReason: null },
+        ],
+      },
+    });
+    expect(form.values.initialOpenEntryIds).toEqual(["main"]);
+
+    const afterCommitSwitch = adapter.presentBuilderPublishForm(
+      detail,
+      commits,
+      { appId: "app-demo", name: "Demo App", icon: "box", commit: commitB, initialOpenEntryIds: ["main", "detail"] },
+      entryChoices,
+      "/commit",
+    );
+    expect(afterCommitSwitch.values.initialOpenEntryIds).toEqual(["main"]);
+
+    const releaseId = "77777777-7777-4777-8777-777777777777";
+    mocks.publishApplicationBuilderSource.mockResolvedValueOnce({
+      appId: "app-demo",
+      releaseId,
+      commit: commitB,
+    });
+    const outcome = await publishOperation().execute(host as never, { kind: "draft" }, {
+      values: { appId: "app-demo", name: "Demo App", icon: "box", initialOpenEntryIds: ["main", "detail"] },
+      submittedFields: [],
+    }, "test-intent");
+    expect(mocks.publishApplicationBuilderSource).toHaveBeenCalledWith(owner, credentials, "app-demo", {
+      name: "Demo App",
+      icon: "box",
+      initialOpenEntryIds: ["main", "detail"],
+    });
+    expect(outcome).toMatchObject({ kind: "success", data: { appId: "app-demo", releaseId, commit: commitB } });
+
+    const publishedForm = adapter.presentBuilderPublishForm(
+      makeDetail({ published: true }),
+      commits,
+      { appId: "app-demo", icon: "box", initialOpenEntryIds: ["main"] },
+      entryChoices,
+    );
+    expect(publishedForm.fields.some(f => f.path === "/initialOpenEntryIds")).toBe(false);
+    expect(publishedForm.values).not.toHaveProperty("initialOpenEntryIds");
+  });
 });
