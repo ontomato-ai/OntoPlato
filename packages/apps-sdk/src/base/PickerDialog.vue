@@ -25,7 +25,8 @@ import { readConfigString, resolveLocalizedText } from "./localized-text";
  * - **Automatic search without configuration**: when the owner returns a complete list, search filters in memory with
  *   no extra request; when the owner signals truncation (`total > loaded`, `hasMore`, or `nextCursor`), the search term
  *   is sent back to the owner (`keyword` on `options`, or `keyword`/`search` on `rows`) and a truncation notice prompts
- *   the reader to search to narrow results.
+ *   the reader to search to narrow results. Select-all applies only to enabled options already loaded in the current
+ *   filtered result and stays disabled while that result is truncated.
  * - **Selection & unavailable rows**: items already in `selected` are pre-checked on open; unavailable items remain
  *   listed with disabled checkboxes and their `disabledReason` shown inline in the row's secondary description (never a
  *   hover tooltip). Confirm stays disabled until the selection differs from when the dialog opened, then writes
@@ -99,6 +100,8 @@ const { t: tLocal } = useI18n({
       pickerTitle: "Select items",
       pickerSelectedCount: "{count} selected",
       pickerConfirmCount: "Confirm ({count})",
+      pickerSelectAll: "Select all current results",
+      pickerSelectAllTruncated: "Results are truncated. Search to narrow results before selecting all.",
       pickerTruncated: "Showing the first {loaded} items. Search to narrow results.",
       pickerTruncatedWithTotal: "Showing {loaded} of {total} items. Search to narrow results.",
     },
@@ -106,6 +109,8 @@ const { t: tLocal } = useI18n({
       pickerTitle: "选择项目",
       pickerSelectedCount: "已选 {count} 项",
       pickerConfirmCount: "确认 ({count})",
+      pickerSelectAll: "全选当前结果",
+      pickerSelectAllTruncated: "结果未显示完整，请先搜索缩小范围再全选。",
       pickerTruncated: "仅显示前 {loaded} 项，请搜索缩小范围",
       pickerTruncatedWithTotal: "已显示 {loaded} / {total} 项，请搜索缩小范围",
     },
@@ -113,6 +118,8 @@ const { t: tLocal } = useI18n({
       pickerTitle: "選擇項目",
       pickerSelectedCount: "已選 {count} 項",
       pickerConfirmCount: "確認 ({count})",
+      pickerSelectAll: "全選目前結果",
+      pickerSelectAllTruncated: "結果未完整顯示，請先搜尋縮小範圍再全選。",
       pickerTruncated: "僅顯示前 {loaded} 項，請搜尋縮小範圍",
       pickerTruncatedWithTotal: "已顯示 {loaded} / {total} 項，請搜尋縮小範圍",
     },
@@ -120,6 +127,8 @@ const { t: tLocal } = useI18n({
       pickerTitle: "項目を選択",
       pickerSelectedCount: "{count} 件選択中",
       pickerConfirmCount: "確定 ({count})",
+      pickerSelectAll: "現在の結果をすべて選択",
+      pickerSelectAllTruncated: "結果が一部しか表示されていません。検索で絞り込んでからすべて選択してください。",
       pickerTruncated: "先頭 {loaded} 件を表示しています。検索して絞り込んでください",
       pickerTruncatedWithTotal: "{total} 件中 {loaded} 件を表示しています。検索して絞り込んでください",
     },
@@ -127,6 +136,8 @@ const { t: tLocal } = useI18n({
       pickerTitle: "تحديد العناصر",
       pickerSelectedCount: "تم تحديد {count}",
       pickerConfirmCount: "تأكيد ({count})",
+      pickerSelectAll: "تحديد كل النتائج الحالية",
+      pickerSelectAllTruncated: "النتائج مقتطعة. ابحث لتضييق النتائج قبل تحديد الكل.",
       pickerTruncated: "يتم عرض أول {loaded} عنصر. ابحث لتضييق النتائج.",
       pickerTruncatedWithTotal: "يتم عرض {loaded} من {total} عنصر. ابحث لتضييق النتائج.",
     },
@@ -134,6 +145,8 @@ const { t: tLocal } = useI18n({
       pickerTitle: "Sélectionner des éléments",
       pickerSelectedCount: "{count} sélectionné(s)",
       pickerConfirmCount: "Confirmer ({count})",
+      pickerSelectAll: "Tout sélectionner dans les résultats actuels",
+      pickerSelectAllTruncated: "Les résultats sont tronqués. Recherchez pour les affiner avant de tout sélectionner.",
       pickerTruncated: "Affichage des {loaded} premiers éléments. Recherchez pour affiner les résultats.",
       pickerTruncatedWithTotal: "Affichage de {loaded} sur {total} éléments. Recherchez pour affiner les résultats.",
     },
@@ -141,6 +154,8 @@ const { t: tLocal } = useI18n({
       pickerTitle: "Elemente auswählen",
       pickerSelectedCount: "{count} ausgewählt",
       pickerConfirmCount: "Bestätigen ({count})",
+      pickerSelectAll: "Alle aktuellen Ergebnisse auswählen",
+      pickerSelectAllTruncated: "Die Ergebnisse sind gekürzt. Grenzen Sie sie zuerst per Suche ein, bevor Sie alle auswählen.",
       pickerTruncated: "Die ersten {loaded} Einträge werden angezeigt. Suchen Sie, um die Ergebnisse einzugrenzen.",
       pickerTruncatedWithTotal: "{loaded} von {total} Einträgen werden angezeigt. Suchen Sie, um die Ergebnisse einzugrenzen.",
     },
@@ -148,6 +163,8 @@ const { t: tLocal } = useI18n({
       pickerTitle: "Seleziona elementi",
       pickerSelectedCount: "{count} selezionati",
       pickerConfirmCount: "Conferma ({count})",
+      pickerSelectAll: "Seleziona tutti i risultati correnti",
+      pickerSelectAllTruncated: "I risultati sono troncati. Cerca per restringerli prima di selezionare tutto.",
       pickerTruncated: "Visualizzazione dei primi {loaded} elementi. Cerca per restringere i risultati.",
       pickerTruncatedWithTotal: "Visualizzazione di {loaded} di {total} elementi. Cerca per restringere i risultati.",
     },
@@ -531,6 +548,27 @@ const visibleOptions = computed<readonly PanelFormOption[]>(() => {
   );
 });
 
+const selectableVisibleKeys = computed(() =>
+  visibleOptions.value.filter((option) => !option.disabled).map((option) => optionKey(option)),
+);
+const allVisibleSelected = computed(
+  () => selectableVisibleKeys.value.length > 0 && selectableVisibleKeys.value.every((key) => selectedSet.value.has(key)),
+);
+const canSelectAllVisible = computed(
+  () => !loading.value
+    && !currentTruncated.value
+    && selectableVisibleKeys.value.length > 0
+    && !allVisibleSelected.value,
+);
+const selectAllText = computed(() => tLocal("pickerSelectAll"));
+const selectAllTitle = computed(() => (currentTruncated.value ? tLocal("pickerSelectAllTruncated") : undefined));
+
+function selectAllVisible() {
+  if (!canSelectAllVisible.value) return;
+  const additions = selectableVisibleKeys.value.filter((key) => !selectedSet.value.has(key));
+  draftSelection.value = [...draftSelection.value, ...additions];
+}
+
 watch(
   isOpen,
   (open) => {
@@ -720,20 +758,31 @@ defineExpose({ refresh });
     @update:model-value="onDialogModelUpdate"
   >
     <div class="sdk-picker-dialog-body" @keydown="onDialogKeydown">
-      <el-input
-        :model-value="searchDraft"
-        :placeholder="resolvedSearchPlaceholder"
-        :aria-label="resolvedSearchPlaceholder"
-        :prefix-icon="searchIcon"
-        clearable
-        class="sdk-picker-dialog-search"
-        data-picker-search
-        @update:model-value="onSearchInput"
-        @clear="onSearchClear"
-        @compositionstart="onSearchCompositionStart"
-        @compositionend="onSearchCompositionEnd"
-        @keydown="onSearchKeydown"
-      />
+      <div class="sdk-picker-dialog-toolbar">
+        <el-input
+          :model-value="searchDraft"
+          :placeholder="resolvedSearchPlaceholder"
+          :aria-label="resolvedSearchPlaceholder"
+          :prefix-icon="searchIcon"
+          clearable
+          class="sdk-picker-dialog-search"
+          data-picker-search
+          @update:model-value="onSearchInput"
+          @clear="onSearchClear"
+          @compositionstart="onSearchCompositionStart"
+          @compositionend="onSearchCompositionEnd"
+          @keydown="onSearchKeydown"
+        />
+        <el-button
+          size="small"
+          :disabled="!canSelectAllVisible"
+          :title="selectAllTitle"
+          data-picker-select-all
+          @click="selectAllVisible"
+        >
+          {{ selectAllText }}
+        </el-button>
+      </div>
 
       <p v-if="truncationNotice" class="sdk-picker-dialog-notice" role="status" data-picker-truncated>
         {{ truncationNotice }}
@@ -827,8 +876,18 @@ defineExpose({ refresh });
   flex-direction: column;
   gap: var(--spacing-sm);
 }
+.sdk-picker-dialog-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
 .sdk-picker-dialog-search {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
+}
+.sdk-picker-dialog-toolbar .el-button {
+  flex: 0 0 auto;
+  margin-inline-start: 0;
 }
 .sdk-picker-dialog-notice {
   margin: 0;

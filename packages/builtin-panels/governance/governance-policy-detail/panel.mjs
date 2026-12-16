@@ -690,6 +690,156 @@ await mountPanel({
       return layers;
     });
 
+    function objectBulkLevelsFor(obj) {
+      if (obj.kind === "ACTION") {
+        const levels = [];
+        if (canActionExecute(obj)) levels.push({ id: "execute", label: t("detail.permissionExecute") });
+        if (canActionEdit(obj)) levels.push({ id: "edit", label: t("detail.actionEdit") });
+        return levels;
+      }
+      if (!obj.field || isFieldReadOnly(obj.field)) return [];
+      return effectiveLevels(obj).filter((level) => level.id !== "none");
+    }
+
+    function objectKindBulkLevels(kindGroup) {
+      const levels = [];
+      const seen = new Set();
+      for (const obj of kindGroup.items) {
+        for (const level of objectBulkLevelsFor(obj)) {
+          if (seen.has(level.id)) continue;
+          seen.add(level.id);
+          levels.push(level);
+        }
+      }
+      return levels;
+    }
+
+    function objectSupportsBulkTier(obj, tier) {
+      return objectBulkLevelsFor(obj).some((level) => level.id === tier);
+    }
+
+    function canSetObjectKind(kindGroup) {
+      return !savePolicyUnavailableReason.value && objectKindBulkLevels(kindGroup).length > 0;
+    }
+
+    function canClearObjectKind(kindGroup) {
+      if (savePolicyUnavailableReason.value) return false;
+      return kindGroup.items.some((obj) => {
+        if (obj.kind === "ACTION") {
+          return (Boolean(draftActionExecRow(obj)) && canEditField(obj.field))
+            || (draftActionEdit(obj) && Boolean(obj.editField) && canEditField(obj.editField));
+        }
+        return draftObjectTier(obj) !== "none" && canEditField(obj.field);
+      });
+    }
+
+    function setActionTierForAll(kindGroup, tier) {
+      const handle = formHandle.value;
+      if (!handle) return;
+      if (tier === "execute") {
+        const rowsByPointer = new Map();
+        for (const obj of kindGroup.items) {
+          if (!objectSupportsBulkTier(obj, "execute") || !canEditField(obj.field)) continue;
+          if (!rowsByPointer.has(obj.field)) {
+            rowsByPointer.set(obj.field, {
+              rows: [...(formValues.value[fieldNameOf(obj.field)] ?? [])],
+              changed: false,
+            });
+          }
+          const pending = rowsByPointer.get(obj.field);
+          if (pending.rows.some((row) => row.actionId === obj.id)) continue;
+          pending.rows.push({ actionId: obj.id, scopeKind: "all", className: "", field: "" });
+          pending.changed = true;
+        }
+        for (const [pointer, pending] of rowsByPointer) {
+          if (pending.changed) handle.set(pointer, pending.rows);
+        }
+        return;
+      }
+      const pendingMaps = new Map();
+      const changedPointers = new Set();
+      for (const obj of kindGroup.items) {
+        if (!obj.editField || !objectSupportsBulkTier(obj, "edit") || !canEditField(obj.editField)) continue;
+        const pointer = obj.editField;
+        if (!pendingMaps.has(pointer)) {
+          pendingMaps.set(pointer, { ...(formValues.value[fieldNameOf(pointer)] ?? {}) });
+        }
+        if (pendingMaps.get(pointer)[obj.id] !== "edit") changedPointers.add(pointer);
+        pendingMaps.get(pointer)[obj.id] = "edit";
+      }
+      for (const [pointer, map] of pendingMaps) {
+        if (changedPointers.has(pointer)) handle.set(pointer, map);
+      }
+    }
+
+    function applyObjectKindTier(kindGroup, tier) {
+      const handle = formHandle.value;
+      if (!handle || !canSetObjectKind(kindGroup)) return;
+      if (!objectKindBulkLevels(kindGroup).some((level) => level.id === tier)) return;
+      if (kindGroup.kind === "ACTION") {
+        setActionTierForAll(kindGroup, tier);
+        return;
+      }
+      const pendingMaps = new Map();
+      const changedPointers = new Set();
+      for (const obj of kindGroup.items) {
+        if (!objectSupportsBulkTier(obj, tier) || !canEditField(obj.field)) continue;
+        const pointer = obj.field;
+        if (!pendingMaps.has(pointer)) {
+          pendingMaps.set(pointer, { ...(formValues.value[fieldNameOf(pointer)] ?? {}) });
+        }
+        if (pendingMaps.get(pointer)[obj.id] !== tier) changedPointers.add(pointer);
+        pendingMaps.get(pointer)[obj.id] = tier;
+      }
+      for (const [pointer, map] of pendingMaps) {
+        if (changedPointers.has(pointer)) handle.set(pointer, map);
+      }
+    }
+
+    function clearObjectKind(kindGroup) {
+      const handle = formHandle.value;
+      if (!handle || !canClearObjectKind(kindGroup)) return;
+      const ids = new Set(kindGroup.items.map((obj) => obj.id));
+      if (kindGroup.kind === "ACTION") {
+        const executePointers = [...new Set(kindGroup.items.map((obj) => obj.field).filter(Boolean))];
+        for (const pointer of executePointers) {
+          if (!canEditField(pointer)) continue;
+          const rows = formValues.value[fieldNameOf(pointer)] ?? [];
+          const nextRows = rows.filter((row) => !ids.has(row.actionId));
+          if (nextRows.length !== rows.length) handle.set(pointer, nextRows);
+        }
+        const editPointers = [...new Set(kindGroup.items.map((obj) => obj.editField).filter(Boolean))];
+        for (const pointer of editPointers) {
+          if (!canEditField(pointer)) continue;
+          const current = formValues.value[fieldNameOf(pointer)] ?? {};
+          const next = { ...current };
+          let changed = false;
+          for (const id of ids) {
+            if (id in next) {
+              delete next[id];
+              changed = true;
+            }
+          }
+          if (changed) handle.set(pointer, next);
+        }
+        return;
+      }
+      const pointers = [...new Set(kindGroup.items.map((obj) => obj.field).filter(Boolean))];
+      for (const pointer of pointers) {
+        if (!canEditField(pointer)) continue;
+        const current = formValues.value[fieldNameOf(pointer)] ?? {};
+        const next = { ...current };
+        let changed = false;
+        for (const id of ids) {
+          if (id in next) {
+            delete next[id];
+            changed = true;
+          }
+        }
+        if (changed) handle.set(pointer, next);
+      }
+    }
+
     const tabOptions = computed(() => [
       { value: "entry", label: t("detail.tabEntries"), grantedCount: selectedEntrySet.value.size },
       { value: "object", label: t("detail.tabObjects"), grantedCount: grantedObjectCount.value },
@@ -1065,6 +1215,11 @@ await mountPanel({
       onlyGranted,
       objectCatalogStats,
       objectLayerGroups,
+      objectKindBulkLevels,
+      canSetObjectKind,
+      canClearObjectKind,
+      applyObjectKindTier,
+      clearObjectKind,
       isObjectKindExpanded,
       toggleObjectKindExpanded,
       inspectAddress,
