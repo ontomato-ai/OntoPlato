@@ -2226,24 +2226,19 @@ describe("governance-policy-detail panel component", () => {
       expect(dispatchedCalls.some((call) => call.operationId === "policyForm.save")).toBe(true);
     });
     const saveCall = dispatchedCalls.find((call) => call.operationId === "policyForm.save")!;
-    expect(saveCall.invocation).toMatchObject({
-      call: {
-        input: {
-          values: {
-            panelGrants: { "p-alpha": "use", "p-beta": "use", "p-builtin": "use" },
-            projectionGrants: { "proj-builtin": "use" },
-            actionGrants: [],
-            actionEditGrants: {},
-          },
-          submittedFields: expect.arrayContaining([
-            "/panelGrants",
-            "/projectionGrants",
-            "/actionGrants",
-            "/actionEditGrants",
-          ]),
-        },
-      },
-    });
+    const input = (saveCall.invocation as {
+      call: { input: { values: Record<string, unknown>; submittedFields?: string[] } };
+    }).call.input;
+    expect(input.values.panelGrants).toEqual({ "p-alpha": "use", "p-beta": "use", "p-builtin": "use" });
+    expect(input.values.projectionGrants).toEqual({ "proj-builtin": "use" });
+    expect(input.values.actionGrants).toEqual([]);
+    expect(input.values.actionEditGrants).toEqual({});
+    expect(input.submittedFields).toEqual(expect.arrayContaining([
+      "/panelGrants",
+      "/projectionGrants",
+      "/actionGrants",
+      "/actionEditGrants",
+    ]));
   }, 20_000);
 
   it("offers only the tiers a restricted policy allows for each object kind", async () => {
