@@ -4723,7 +4723,7 @@ test("package asset offsets cover the literal URL expression, including a static
   }
 });
 
-test("staged file reads accept a whole uploader output through the typed parameter", async () => {
+test("staged file reads accept a whole uploader output and allow optional file parameters to stay unbound", async () => {
   const { validatePanelStagedReads } = await import("./panel-projection");
   const { MARKET } = await import("./market");
   const { panelPortAccepts } = await import("./panel-manifest");
@@ -4734,6 +4734,7 @@ test("staged file reads accept a whole uploader output through the typed paramet
     upload: { target: { projectionId: "uploader" }, upload: stage },
     apply: { target: { projectionId: "submitter" } },
     form: { target: { projectionId: "prepare" }, inputs: { packages: { output: { member: "upload", name: "receipts" } } } },
+    preflight: { target: { projectionId: "preflight" } },
   };
   const empty = { componentId, inputs: {}, outputs: {}, config: {}, data: {} };
   const definitions = {
@@ -4746,6 +4747,18 @@ test("staged file reads accept a whole uploader output through the typed paramet
         read: "prepare", params: { packages: { input: "packages" } },
       } },
     },
+    preflight: {
+      ...empty,
+      data: { rows: {
+        source: { type: { kind: "PlatformObjectType" as const, id: MARKET } },
+        read: "platformUpgradePreflight",
+        params: {
+          targetRelease: { literal: "v5.1.0" },
+          targetVersion: { literal: "5.1.0" },
+          targetBuiltins: { literal: "{\"builtins\":[]}" },
+        },
+      } },
+    },
   };
   assert.doesNotThrow(() => validatePanelStagedReads(members, key => definitions[key as keyof typeof definitions]));
   assert.equal(panelPortAccepts({ kind: "json" }, receipt), false);
@@ -4754,5 +4767,9 @@ test("staged file reads accept a whole uploader output through the typed paramet
   }, key => definitions[key as keyof typeof definitions]), /invalid staged file connection/);
   assert.throws(() => validatePanelStagedReads({
     ...members, form: { ...members.form, inputs: { packages: { output: { member: "upload", name: "receipts", path: "/0" } } } },
+  }, key => definitions[key as keyof typeof definitions]), /invalid staged file connection/);
+  assert.throws(() => validatePanelStagedReads({
+    ...members,
+    preflight: { ...members.preflight, inputs: { packages: { output: { member: "upload", name: "receipts", path: "/0" } } } },
   }, key => definitions[key as keyof typeof definitions]), /invalid staged file connection/);
 });

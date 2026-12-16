@@ -635,6 +635,8 @@ export function validatePanelStagedReads(
       const names = declaration.parameterMode === "fixed" ? Object.keys(declaration.params) : Object.keys(data.params);
       for (const name of names) {
         const source = authoredReadParameterSource(data.params, name, member);
+        const required = declaration.parameterMode === "fixed" && declaration.requiredParams?.includes(name) === true;
+        if (!source && !required) continue;
         const binding = source && "input" in source ? member.inputs?.[source.input] : source;
         const initialType = binding && "output" in binding
           ? projectionOf(binding.output.member)?.outputs[binding.output.name] : undefined;
