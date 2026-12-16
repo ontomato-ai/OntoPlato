@@ -12,6 +12,4 @@ DataGov 作为平台应用提供治理工作台和数据同步入口。本文面
 
 1. 先按 [安装 OntoPlato](../deployment/install.md) 部署平台，再按 [融合部署说明](../../../deploy/fusion/README.md) 配置治理运行设施和同步引擎。
 2. 按融合部署说明补齐新域的应用条目和面板授权。用目标域的实际成员身份打开工作台，确认进入对应治理项目。
-3. 核对同步引擎健康状态和宿主模式，并确认发布 worker 可以处理批次。部署前遇到连接问题时，参阅 [网络检查清单](../../architecture/fusion/2026-12-09-deployment-network-checklist.md)。
-
-历史设计、联调记录和未实施的提案保存在 [融合架构记录](../../architecture/fusion/README.md)，不能替代当前部署步骤。
+3. 核对同步引擎健康状态和宿主模式，并确认发布 worker 可以处理批次。

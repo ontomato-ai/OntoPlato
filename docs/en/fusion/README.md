@@ -12,6 +12,4 @@ DataGov provides a governance workbench and a data synchronization entry as a pl
 
 1. Follow [Install OntoPlato](../deployment/install.md) to deploy the platform, then use the [fusion deployment guide](../../../deploy/fusion/README.md) to configure governance operations and the sync engine.
 2. Use the guide to provision application entries and panel grants for each new domain. Open the workbench as an actual member of the target domain and verify that it opens the corresponding governance project.
-3. Check the sync engine health and host mode, and confirm that the release worker processes batches. For connectivity problems before rollout, see the [network checklist](../../architecture/fusion/2026-12-09-deployment-network-checklist.md) (Chinese).
-
-Historical designs, integration notes, and unimplemented proposals are kept in the [fusion architecture records](../../architecture/fusion/README.md) (Chinese). Do not use them in place of the deployment procedure.
+3. Check the sync engine health and host mode, and confirm that the release worker processes batches.
