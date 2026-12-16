@@ -1,7 +1,10 @@
 package io.ontomato.dataengine.productstorage;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -9,7 +12,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.config.BaseControllerAdvice;
+import io.ontomato.dataengine.productstorage.MarketInstallationStore.Installation;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
@@ -18,14 +23,19 @@ import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.util.SystemUtils;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class MarketInstallationControllerTest {
     private static final String BASE = "/internal/product-storage/market-installations";
     private static final String SERVICE_TOKEN = "test-service";
+    private static final UUID INSTANCE_ID = UUID.fromString("fcb251bd-6f5f-4ae6-89cd-774090d11de9");
     private static final String DEPLOYMENT_INSTALLATION = """
             {
               "instanceId": "fcb251bd-6f5f-4ae6-89cd-774090d11de9",
@@ -60,7 +70,7 @@ class MarketInstallationControllerTest {
         when(user.getId()).thenReturn(SystemUtils.SUPER_ADMIN);
         when(user.isEnable()).thenReturn(true);
         when(identity.getCurrentUser()).thenReturn(user);
-        when(storage.create(any())).thenAnswer(call -> call.getArgument(0));
+        when(storage.createFromWorkbench(any())).thenAnswer(call -> call.getArgument(0));
 
         http.perform(post(BASE + "/create").header(WorkbenchServiceAuthentication.HEADER, SERVICE_TOKEN)
                         .contentType(MediaType.APPLICATION_JSON).content(DEPLOYMENT_INSTALLATION))
@@ -87,7 +97,8 @@ class MarketInstallationControllerTest {
         http.perform(post(BASE + "/list").header(WorkbenchServiceAuthentication.HEADER, SERVICE_TOKEN))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.domainId").value("domain-a"));
-        http.perform(post(BASE + "/change-scope").header(WorkbenchServiceAuthentication.HEADER, SERVICE_TOKEN))
+        http.perform(post(BASE + "/create").header(WorkbenchServiceAuthentication.HEADER, SERVICE_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON).content(DEPLOYMENT_INSTALLATION))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("MANAGEMENT_FORBIDDEN"));
         verify(storage).list("domain-a");
@@ -131,5 +142,80 @@ class MarketInstallationControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
         verifyNoInteractions(storage);
+    }
+
+    @Test
+    void genericWritesRejectExistingApplicationInstallationsAndSubmittedTransactionalProducts() throws Exception {
+        allowMarketChanges();
+        var db = mock(JdbcTemplate.class);
+        var json = new ObjectMapper();
+        var external = domainInstallation("provider");
+        var app = domainInstallation("APPLICATION");
+        var existing = json.readValue(app, Installation.class);
+        when(db.query(anyString(), ArgumentMatchers.<RowMapper<Installation>>any(), eq(INSTANCE_ID), eq("domain-a")))
+                .thenReturn(List.of(existing));
+        var requests = httpWithRealStore(db, json);
+
+        requests.perform(post(BASE + "/" + INSTANCE_ID + "/delete").header(WorkbenchServiceAuthentication.HEADER, SERVICE_TOKEN))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("MARKET_OWNER_TRANSACTION_REQUIRED"));
+        requests.perform(post(BASE + "/update").header(WorkbenchServiceAuthentication.HEADER, SERVICE_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON).content(external))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("MARKET_OWNER_TRANSACTION_REQUIRED"));
+        requests.perform(post(BASE + "/create").header(WorkbenchServiceAuthentication.HEADER, SERVICE_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON).content(domainInstallation("projection")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("MARKET_OWNER_TRANSACTION_REQUIRED"));
+        verify(db, never()).update(anyString(), any(Object[].class));
+    }
+
+    @Test
+    void nodeOwnedInstallationsCanBeCreatedUpdatedAndDeleted() throws Exception {
+        allowMarketChanges();
+        var db = mock(JdbcTemplate.class);
+        var json = new ObjectMapper();
+        var external = domainInstallation("provider");
+        var existing = json.readValue(external, Installation.class);
+        when(db.query(anyString(), ArgumentMatchers.<RowMapper<Installation>>any(), eq(INSTANCE_ID), eq("domain-a")))
+                .thenReturn(List.of(existing));
+        when(db.update(anyString(), any(Object[].class))).thenReturn(1);
+        var requests = httpWithRealStore(db, json);
+
+        requests.perform(post(BASE + "/create").header(WorkbenchServiceAuthentication.HEADER, SERVICE_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON).content(external))
+                .andExpect(status().isCreated());
+        requests.perform(post(BASE + "/update").header(WorkbenchServiceAuthentication.HEADER, SERVICE_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON).content(domainInstallation("PANEL")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("MARKET_OWNER_TRANSACTION_REQUIRED"));
+        requests.perform(post(BASE + "/update").header(WorkbenchServiceAuthentication.HEADER, SERVICE_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON).content(external))
+                .andExpect(status().isOk());
+        requests.perform(post(BASE + "/" + INSTANCE_ID + "/delete").header(WorkbenchServiceAuthentication.HEADER, SERVICE_TOKEN))
+                .andExpect(status().isNoContent());
+    }
+
+    private MockMvc httpWithRealStore(JdbcTemplate db, ObjectMapper json) {
+        return MockMvcBuilders.standaloneSetup(new MarketInstallationController(new WorkbenchServiceAuthentication(SERVICE_TOKEN),
+                        identity, management, new MarketInstallationStore(db, json)))
+                .setControllerAdvice(new BaseControllerAdvice())
+                .build();
+    }
+
+    private static String domainInstallation(String kind) {
+        return DEPLOYMENT_INSTALLATION.replace("\"domainId\": null", "\"domainId\": \"domain-a\"")
+                .replace("\"kind\":\"provider\"", "\"kind\":\"" + kind + "\"");
+    }
+
+    private void allowMarketChanges() {
+        when(user.getId()).thenReturn("installer");
+        when(user.getDomainId()).thenReturn("domain-a");
+        when(user.isEnable()).thenReturn(true);
+        when(identity.getCurrentUser()).thenReturn(user);
+        var subject = mock(AuthorizationService.SubjectContext.class);
+        when(authorization.resolveSubject(any())).thenReturn(subject);
+        when(authorization.decide(subject, new AuthorizationService.Management(MarketInstallationController.CHANGE)))
+                .thenReturn(new AuthorizationService.Decision(true, null, null));
     }
 }

@@ -42,7 +42,6 @@ export async function marketDependencyInventory(credentials: AssistantCredential
 }
 
 export interface MarketInstallationStore {
-  changeScope(credentials: AssistantCredentials): Promise<MarketScope>;
   list(credentials: AssistantCredentials): Promise<MarketInstallationsResponse>;
   get(credentials: AssistantCredentials, instanceId: string): Promise<MarketInstallation>;
   save(credentials: AssistantCredentials, installation: MarketInstallation, replacing: boolean): Promise<MarketInstallation>;
@@ -50,11 +49,6 @@ export interface MarketInstallationStore {
 }
 
 export const javaMarketInstallations: MarketInstallationStore = {
-  async changeScope(credentials) {
-    const answer = z.object({ domainId: javaDomain }).parse(
-      await postStorage("market-change-scope", `${PATH}/change-scope`, {}, credentials));
-    return scopeOf(answer.domainId);
-  },
   async list(credentials) {
     const answer = javaInventory.parse(await postStorage("market-list", `${PATH}/list`, {}, credentials));
     return { scope: scopeOf(answer.domainId), installations: answer.installations.map(fromJavaMarketInstallation) };

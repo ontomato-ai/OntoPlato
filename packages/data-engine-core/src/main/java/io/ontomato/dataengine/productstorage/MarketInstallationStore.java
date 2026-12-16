@@ -10,8 +10,10 @@ import org.springframework.context.i18n.LocaleContextHolder;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.context.annotation.DependsOn;
 import org.springframework.dao.DuplicateKeyException;
@@ -40,6 +42,33 @@ public class MarketInstallationStore {
 
     private static final String COLUMNS = "instance_id, domain_id, facts";
     private static final String SCOPE = "domain_id IS NOT DISTINCT FROM ?";
+    private static final Set<String> TRANSACTIONAL_PRODUCT_KINDS = Set.of("APPLICATION", "ENTRY", "PANEL", "PROJECTION");
+
+    @Transactional
+    public Installation createFromWorkbench(Installation installation) {
+        requireIndependentRecord(installation);
+        return create(installation);
+    }
+
+    @Transactional
+    public Installation updateFromWorkbench(Installation installation) {
+        requireIndependentRecord(installation);
+        requireIndependentRecord(get(installation.domainId(), installation.instanceId(), true));
+        return update(installation);
+    }
+
+    @Transactional
+    public void deleteFromWorkbench(String domainId, UUID instanceId) {
+        requireIndependentRecord(get(domainId, instanceId, true));
+        delete(domainId, instanceId);
+    }
+
+    private static void requireIndependentRecord(Installation installation) {
+        if (installation.facts().products().stream().anyMatch(product -> TRANSACTIONAL_PRODUCT_KINDS.contains(product.kind().toUpperCase(Locale.ROOT)))) {
+            throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_OWNER_TRANSACTION_REQUIRED",
+                    "This installation record must be changed in the product owner's transaction.");
+        }
+    }
 
     @Transactional
     public Installation create(Installation installation) {
@@ -70,8 +99,12 @@ public class MarketInstallationStore {
     }
 
     public Installation get(String domainId, UUID instanceId) {
-        var matches = db.query("SELECT " + COLUMNS + " FROM market_installation WHERE instance_id = ? AND " + SCOPE,
-                this::read, instanceId, domainId);
+        return get(domainId, instanceId, false);
+    }
+
+    private Installation get(String domainId, UUID instanceId, boolean lockRow) {
+        var matches = db.query("SELECT " + COLUMNS + " FROM market_installation WHERE instance_id = ? AND " + SCOPE
+                + (lockRow ? " FOR UPDATE" : ""), this::read, instanceId, domainId);
         requireMatch(matches.size());
         return matches.getFirst();
     }

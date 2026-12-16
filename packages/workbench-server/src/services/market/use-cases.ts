@@ -26,7 +26,9 @@ export async function readMarketInventory(credentials: AssistantCredentials) {
 }
 
 async function installerActor(caller: MarketCaller) {
-  return { ...caller, scope: await javaMarketInstallations.changeScope(caller.credentials) };
+  const { scope, canChange } = await readMarketAccess(caller.credentials);
+  if (!canChange) throw new HttpError(403, "Market changes require market.change", "MANAGEMENT_FORBIDDEN");
+  return { ...caller, scope };
 }
 
 function marketArchives(files: readonly Buffer[]) {

@@ -11,7 +11,6 @@ import io.ontomato.dataengine.service.agent.OntologyAgentAccess;
 import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
-import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -29,14 +28,12 @@ class MarketApplicationController {
     private final MarketApplicationService service;
     private final WorkbenchServiceAuthentication workbench;
     private final ManagementRequestAccess management;
-    private final SaTokenIdentityService identity;
 
     MarketApplicationController(MarketApplicationService service, WorkbenchServiceAuthentication workbench,
-            ManagementRequestAccess management, SaTokenIdentityService identity) {
+            ManagementRequestAccess management) {
         this.service = service;
         this.workbench = workbench;
         this.management = management;
-        this.identity = identity;
     }
 
     @ManagementEndpoint(value = MarketInstallationController.CHANGE, enforced = false)
@@ -73,16 +70,11 @@ class MarketApplicationController {
         service.uninstall(id, marketActor(request));
     }
 
+    @ManagementEndpoint(value = MarketInstallationController.CHANGE, enforced = false)
     @PostMapping("/local-maintenance")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void transfer(@PathVariable("id") String id, HttpServletRequest request) {
-        requireInteractiveWorkbench(request);
-        var user = identity.getCurrentUser();
-        if (user == null || !user.isEnable()) {
-            throw new PlatformRefusalException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "A current user credential is required");
-        }
-        identity.getCurrentCredentialExpiresAt();
-        service.transfer(id, user);
+        service.transfer(id, marketActor(request));
     }
 
     private User marketActor(HttpServletRequest request) {

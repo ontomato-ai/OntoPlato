@@ -3,21 +3,29 @@ package io.ontomato.dataengine.applications;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.alibaba.fastjson2.JSONObject;
+import io.ontomato.dataengine.config.BaseControllerAdvice;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.productstorage.GovernedEntryDependencies;
 import io.ontomato.dataengine.productstorage.GovernedProductStorageService;
+import io.ontomato.dataengine.productstorage.MarketInstallationController;
 import io.ontomato.dataengine.productstorage.MarketInstallationStore;
+import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
 import io.ontomato.dataengine.productstorage.ProductStorageTypes.BatchResult;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
+import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -60,5 +68,29 @@ class MarketApplicationServiceTest {
         writes.verify(records).create(any());
         writes.verify(txManager).rollback(tx);
         verify(txManager, never()).commit(any());
+    }
+
+    @Test
+    void localMaintenanceRequiresMarketChangeBeforeCallingTheApplicationOwner() throws Exception {
+        var service = mock(MarketApplicationService.class);
+        var management = mock(ManagementRequestAccess.class);
+        var user = mock(User.class);
+        when(management.require(MarketInstallationController.CHANGE))
+                .thenThrow(new ManagementRequestAccess.Denied(
+                        new AuthorizationService.Decision(false, "MANAGEMENT_FORBIDDEN", "Permission denied")))
+                .thenReturn(user);
+        var http = MockMvcBuilders.standaloneSetup(new MarketApplicationController(service,
+                        new WorkbenchServiceAuthentication("test-service"), management))
+                .setControllerAdvice(new BaseControllerAdvice())
+                .build();
+        var path = "/internal/platform/applications/app-test/market/local-maintenance";
+
+        http.perform(post(path).header(WorkbenchServiceAuthentication.HEADER, "test-service"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MANAGEMENT_FORBIDDEN"));
+        verifyNoInteractions(service);
+        http.perform(post(path).header(WorkbenchServiceAuthentication.HEADER, "test-service"))
+                .andExpect(status().isNoContent());
+        verify(service).transfer("app-test", user);
     }
 }

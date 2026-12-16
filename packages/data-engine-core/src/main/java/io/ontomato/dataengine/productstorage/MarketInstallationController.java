@@ -59,7 +59,6 @@ public class MarketInstallationController {
 
     public record Inventory(String domainId, List<MarketInstallationStore.Installation> installations) {}
 
-    public record Scope(String domainId) {}
     public record Access(String domainId, boolean canRead, boolean canChange,
                          List<MarketInstallationStore.Installation> installations) {}
 
@@ -71,12 +70,6 @@ public class MarketInstallationController {
         var canRead = decisions.operations().get(READ).allowed();
         return new Access(domainId, canRead, decisions.operations().get(CHANGE).allowed(),
                 canRead ? storage.list(domainId) : null);
-    }
-
-    @ManagementEndpoint(value = CHANGE, enforced = false)
-    @PostMapping("/change-scope")
-    public Scope changeScope(HttpServletRequest request) {
-        return new Scope(requireScope(request, CHANGE));
     }
 
     @ManagementEndpoint(value = CHANGE, enforced = false)
@@ -106,7 +99,7 @@ public class MarketInstallationController {
     public MarketInstallationStore.Installation create(HttpServletRequest request,
             @RequestBody MarketInstallationStore.Installation input) {
         requireWriteScope(request, input);
-        return storage.create(input);
+        return storage.createFromWorkbench(input);
     }
 
     @ManagementEndpoint(value = CHANGE, enforced = false)
@@ -114,14 +107,14 @@ public class MarketInstallationController {
     public MarketInstallationStore.Installation update(HttpServletRequest request,
             @RequestBody MarketInstallationStore.Installation input) {
         requireWriteScope(request, input);
-        return storage.update(input);
+        return storage.updateFromWorkbench(input);
     }
 
     @ManagementEndpoint(value = CHANGE, enforced = false)
     @PostMapping("/{instanceId}/delete")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(HttpServletRequest request, @PathVariable("instanceId") UUID instanceId) {
-        storage.delete(requireScope(request, CHANGE), instanceId);
+        storage.deleteFromWorkbench(requireScope(request, CHANGE), instanceId);
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
