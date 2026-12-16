@@ -14,7 +14,7 @@ import { buildMarketIndex, resolveMarketPlatformVersion, stageMarketSource } fro
 
 const sdk = { version: "1.1", executionContext: 1, hostTransport: 1, messageBridge: 1 };
 vi.mock("../../app-builder/sdk", () => ({
-  readCurrentAppSdkRelease: async () => ({ manifest: sdk }),
+  readCurrentAppSdkRelease: async () => ({ manifest: { ...sdk, entries: {} } }),
 }));
 
 const id = "example:skill:demo";
@@ -23,7 +23,6 @@ const publicIndex: MarketIndex = { source: "public", entries: [] };
 const privateIndex: MarketIndex = { source: "private", entries: [] };
 const maintainers = { name: "Example", contact: "https://example.com/contact" };
 const noChanges = { maintainers: [], archive: [] };
-const publishers = { own: ["example"], public: [] };
 
 const tempDirs: string[] = [];
 
@@ -40,9 +39,9 @@ afterEach(async () => {
   }
 });
 
-function publication(source: MarketSource, publishedVersion = version) {
+function publication(source: MarketSource, publishedVersion = version, packageId = id) {
   const bytes = createMarketPackage(new Map([["SKILL.md", Buffer.from("# Demo")]]), {
-    id, kind: "skill", version: publishedVersion, platformRange: "^5.0.0", title: "Demo", description: "Demo skill",
+    id: packageId, kind: "skill", version: publishedVersion, platformRange: "^5.0.0", title: "Demo", description: "Demo skill",
     provides: ["run"], inputs: [], maintainer: maintainers, sourceLevel: "private",
   }, source);
   return { bytes, package: readMarketPackage(bytes) };
@@ -80,6 +79,64 @@ function appPayloadZip(name: string, options: { externalPanelId?: string } = {})
     }],
   });
   return createApplicationPackage(name, files, sdk);
+}
+
+function exportedAppZip(manifest: Record<string, unknown>, payloadZip: Buffer, exportedSource: MarketSource = "private"): Buffer {
+  const payload = new Map<string, Uint8Array>(
+    new AdmZip(payloadZip).getEntries().filter(entry => !entry.isDirectory).map(entry => [entry.entryName, entry.getData()]),
+  );
+  return createMarketPackage(payload, manifest, exportedSource);
+}
+
+async function writeApplicationPackage(
+  root: string,
+  relDir: string,
+  manifest: Record<string, unknown>,
+  payloadZip: Buffer,
+  exportedSource: MarketSource = "private",
+) {
+  const dir = join(root, relDir);
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, "package.zip"), exportedAppZip(manifest, payloadZip, exportedSource));
+}
+
+function componentPackagePayloadZip(packageName = "@example/charts", releaseVersion = "1.0.0"): Buffer {
+  const zip = new AdmZip();
+  zip.addFile("package.json", Buffer.from(JSON.stringify({
+    name: packageName,
+    version: releaseVersion,
+    author: "Example",
+    ontomato: {
+      components: "components.json",
+      entries: { [packageName]: "entry.js" },
+    },
+  }, null, 2)));
+  zip.addFile("components.json", Buffer.from(JSON.stringify([{
+    componentId: `${packageName}:Chart`,
+    module: packageName,
+    exportName: "Chart",
+    role: "presentation",
+    meaning: "Chart",
+    data: {},
+    inputs: {},
+    ports: { props: [], events: [], slots: [] },
+  }], null, 2)));
+  zip.addFile("entry.js", Buffer.from("export const Chart = {};\n"));
+  return zip.toBuffer();
+}
+
+function componentPackageManifest(publisher = "example", releaseVersion = "1.0.0") {
+  return {
+    id: `${publisher}:component-package:charts`,
+    kind: "component-package",
+    version: releaseVersion,
+    platformRange: "^5.0.0",
+    title: "Charts Component Package",
+    description: "Reusable charts",
+    provides: ["@example/charts:Chart"],
+    inputs: [],
+    maintainer: maintainers,
+  };
 }
 
 async function writeSourcePackage(
@@ -192,28 +249,56 @@ describe("market index", () => {
 
 describe("market publication", () => {
   it("keeps published versions immutable after archiving and changing maintainer", () => {
-    const previous = buildMarketIndex(publicIndex, [publication("public")], publishers, noChanges);
+    const previous = buildMarketIndex(publicIndex, [publication("public")], noChanges);
     const maintainer = { name: "Next", contact: "https://example.com/next" };
-    const next = buildMarketIndex(previous, [], publishers, { archive: [{ id, version }], maintainers: [{ id, maintainer }] });
+    const next = buildMarketIndex(previous, [], { archive: [{ id, version }], maintainers: [{ id, maintainer }] });
     expect(next.entries[0]).toEqual({
       ...previous.entries[0], maintainer, versions: [{ ...previous.entries[0].versions[0], archived: true }],
     });
-    expect(() => buildMarketIndex(next, [publication("public")], publishers, noChanges)).toThrow(/already published/u);
-    expect(() => buildMarketIndex(privateIndex, [publication("private")], publishers, noChanges, next))
+    expect(() => buildMarketIndex(next, [publication("public")], noChanges)).toThrow(/already published/u);
+    expect(() => buildMarketIndex(privateIndex, [publication("private")], noChanges, next))
       .toThrow(/already published/u);
   });
 
-  it("requires authorization in this source and rejects a private publication from a public publisher", () => {
-    const absent = { own: [], public: [] };
-    expect(() => buildMarketIndex(publicIndex, [publication("public")], absent, noChanges))
-      .toThrow(/not registered in the public publisher list/u);
-    expect(() => buildMarketIndex(privateIndex, [publication("private")], absent, noChanges))
-      .toThrow(/not registered in the private publisher list/u);
-    expect(() => buildMarketIndex(privateIndex, [publication("private")], { ...publishers, public: ["example"] }, noChanges))
-      .toThrow(/registered in the public publisher list/u);
-    expect(() => buildMarketIndex(privateIndex, [], { own: ["example"], public: ["example"] }, noChanges))
-      .toThrow(/registered in the public publisher list/u);
-    expect(buildMarketIndex(privateIndex, [publication("private")], publishers, noChanges).entries[0].id).toBe(id);
+  it("allows the same publisher across sources and rejects only full-ID active conflicts or coordinate collisions", () => {
+    const publicPublished = buildMarketIndex(publicIndex, [publication("public", "1.0.0", "example:skill:public-only")], noChanges);
+    // Same publisher may publish a different package ID in the private source.
+    const privateOther = buildMarketIndex(
+      privateIndex,
+      [publication("private", "1.0.0", "example:skill:private-only")],
+      noChanges,
+      publicPublished,
+    );
+    expect(privateOther.entries[0].id).toBe("example:skill:private-only");
+
+    // Same full ID unarchived in public blocks publishing a new version in private.
+    expect(() => buildMarketIndex(
+      privateIndex,
+      [publication("private", "2.0.0", "example:skill:public-only")],
+      noChanges,
+      publicPublished,
+    )).toThrow(/Market package example:skill:public-only has unarchived versions in both market sources/u);
+
+    // Once all public versions of that ID are archived, private may publish a newer unused version.
+    const publicArchived = buildMarketIndex(
+      publicPublished,
+      [],
+      { maintainers: [], archive: [{ id: "example:skill:public-only", version: "1.0.0" }] },
+    );
+    expect(buildMarketIndex(
+      privateIndex,
+      [publication("private", "2.0.0", "example:skill:public-only")],
+      noChanges,
+      publicArchived,
+    ).entries[0].versions[0].version).toBe("2.0.0");
+
+    // Reusing the archived coordinate id@version is still rejected.
+    expect(() => buildMarketIndex(
+      privateIndex,
+      [publication("private", "1.0.0", "example:skill:public-only")],
+      noChanges,
+      publicArchived,
+    )).toThrow(/already published/u);
   });
 });
 
@@ -221,17 +306,16 @@ describe("market staging", () => {
   it.each([
     ["consumer before provider", "01-consumer", "02-provider"],
     ["provider before consumer", "02-consumer", "01-provider"],
-  ] as const)("stages two dependent packages in the same batch regardless of directory order (%s)", async (_label, consumerDir, providerDir) => {
+  ] as const)("stages exported application ZIPs directly in any directory order (%s)", async (_label, consumerDir, providerDir) => {
     const packagesDir = await makeTempDir();
     await writeFile(join(packagesDir, ".gitkeep"), "");
-    await writeSourcePackage(packagesDir, consumerDir, consumerManifest(), appPayloadZip("consumer", { externalPanelId: "provider-main" }), "zip");
-    await writeSourcePackage(packagesDir, providerDir, providerManifest(), appPayloadZip("provider"), "dir");
+    await writeApplicationPackage(packagesDir, consumerDir, consumerManifest(), appPayloadZip("consumer", { externalPanelId: "provider-main" }), "private");
+    await writeApplicationPackage(packagesDir, providerDir, providerManifest(), appPayloadZip("provider"), "private");
 
     const staged = await stageMarketSource({
       source: "public",
       packagesDir,
       previous: publicIndex,
-      publishers,
       changes: noChanges,
     });
 
@@ -246,20 +330,37 @@ describe("market staging", () => {
         .find(entry => entry.id === artifact.id)!
         .versions.find(item => item.version === artifact.version)!;
       expect(artifact.path).toBe(release.artifact.path);
+      // Exported with sourceLevel=private, stamped to sourceLevel=public by CI staging.
       expect(verifyMarketArtifact(artifact.bytes, "public", artifact.id, release).manifest.sourceLevel).toBe("public");
     }
   });
 
+  it("stages component-package via market.json + payload.zip or payload/", async () => {
+    const packagesDir = await makeTempDir();
+    await writeSourcePackage(packagesDir, "charts-zip", componentPackageManifest("example", "1.0.0"), componentPackagePayloadZip("@example/charts", "1.0.0"), "zip");
+    await writeSourcePackage(packagesDir, "charts-dir", componentPackageManifest("example", "1.1.0"), componentPackagePayloadZip("@example/charts", "1.1.0"), "dir");
+
+    const staged = await stageMarketSource({
+      source: "public",
+      packagesDir,
+      previous: publicIndex,
+      changes: noChanges,
+    });
+
+    expect(staged.hasChanges).toBe(true);
+    expect(staged.artifacts).toHaveLength(2);
+    expect(staged.index.entries[0].versions.map(item => item.version)).toEqual(["1.1.0", "1.0.0"]);
+  });
+
   it("skips coordinates already in the formal index and detects idempotent vs effective changes.json", async () => {
     const packagesDir = await makeTempDir();
-    await writeSourcePackage(packagesDir, "provider/1.0.0", providerManifest(), appPayloadZip("provider"), "zip");
-    await writeSourcePackage(packagesDir, "consumer/1.0.0", consumerManifest(), appPayloadZip("consumer", { externalPanelId: "provider-main" }), "zip");
+    await writeApplicationPackage(packagesDir, "provider/1.0.0", providerManifest(), appPayloadZip("provider"));
+    await writeApplicationPackage(packagesDir, "consumer/1.0.0", consumerManifest(), appPayloadZip("consumer", { externalPanelId: "provider-main" }));
 
     const first = await stageMarketSource({
       source: "public",
       packagesDir,
       previous: publicIndex,
-      publishers,
       changes: noChanges,
     });
     expect(first.artifacts).toHaveLength(2);
@@ -268,7 +369,6 @@ describe("market staging", () => {
       source: "public",
       packagesDir,
       previous: first.index,
-      publishers,
       changes: noChanges,
     });
     expect(repeat.hasChanges).toBe(false);
@@ -283,7 +383,6 @@ describe("market staging", () => {
       source: "public",
       packagesDir,
       previous: first.index,
-      publishers,
       changes,
     });
     expect(updated.hasChanges).toBe(true);
@@ -295,37 +394,33 @@ describe("market staging", () => {
       source: "public",
       packagesDir,
       previous: updated.index,
-      publishers,
       changes,
     });
     expect(alreadyApplied.hasChanges).toBe(false);
     expect(alreadyApplied.artifacts).toEqual([]);
   });
 
-  it("lets a private staged package depend on a public index entry", async () => {
+  it("lets a private staged package depend on a public index entry, including under the same publisher", async () => {
     const publicDir = await makeTempDir();
-    await writeSourcePackage(publicDir, "provider", providerManifest("public-org"), appPayloadZip("provider"), "zip");
+    await writeApplicationPackage(publicDir, "provider", providerManifest("shared-org"), appPayloadZip("provider"));
     const stagedPublic = await stageMarketSource({
       source: "public",
       packagesDir: publicDir,
       previous: publicIndex,
-      publishers: { own: ["public-org"], public: [] },
       changes: noChanges,
     });
 
     const privateDir = await makeTempDir();
-    await writeSourcePackage(
+    await writeApplicationPackage(
       privateDir,
       "consumer",
-      consumerManifest("private-org", "public-org"),
+      consumerManifest("shared-org", "shared-org"),
       appPayloadZip("consumer", { externalPanelId: "provider-main" }),
-      "zip",
     );
     const stagedPrivate = await stageMarketSource({
       source: "private",
       packagesDir: privateDir,
       previous: privateIndex,
-      publishers: { own: ["private-org"], public: ["public-org"] },
       changes: noChanges,
       publicIndex: stagedPublic.index,
     });
@@ -335,67 +430,93 @@ describe("market staging", () => {
     expect(stagedPrivate.artifacts[0].path).toMatch(/^market-[a-f0-9]{64}\/1\.0\.0\/package\.zip$/u);
   });
 
-  it("rejects invalid package directory layouts, invalid coordinates, and duplicate coordinates", async () => {
+  it("enforces one submission shape per kind and rejects invalid layouts, embedded manifests, and duplicate coordinates", async () => {
+    // Applications cannot use market.json + payload.zip.
+    const appWithMarketJson = await makeTempDir();
+    await writeSourcePackage(appWithMarketJson, "provider", providerManifest(), appPayloadZip("provider"), "zip");
+    await expect(stageMarketSource({
+      source: "public", packagesDir: appWithMarketJson, previous: publicIndex, changes: noChanges,
+    })).rejects.toThrow(/must be submitted as package\.zip without market\.json/u);
+
+    // Component packages cannot use package.zip directly.
+    const componentAsArchive = await makeTempDir();
+    const componentArchive = createMarketPackage(
+      new Map(new AdmZip(componentPackagePayloadZip()).getEntries().filter(entry => !entry.isDirectory).map(entry => [entry.entryName, entry.getData()])),
+      componentPackageManifest(),
+      "public",
+    );
+    await mkdir(join(componentAsArchive, "charts"), { recursive: true });
+    await writeFile(join(componentAsArchive, "charts", "package.zip"), componentArchive);
+    await expect(stageMarketSource({
+      source: "public", packagesDir: componentAsArchive, previous: publicIndex, changes: noChanges,
+    })).rejects.toThrow(/must use market\.json with payload\.zip or payload\//u);
+
+    // market.json payloads must not contain an embedded ontoplato-market.json.
+    const embeddedManifest = await makeTempDir();
+    await writeSourcePackage(embeddedManifest, "charts", componentPackageManifest(), componentArchive, "zip");
+    await expect(stageMarketSource({
+      source: "public", packagesDir: embeddedManifest, previous: publicIndex, changes: noChanges,
+    })).rejects.toThrow(/must not contain ontoplato-market\.json/u);
+
+    // package.zip directory cannot contain extra files.
+    const extraInAppDir = await makeTempDir();
+    await writeApplicationPackage(extraInAppDir, "extra", providerManifest(), appPayloadZip("provider"));
+    await writeFile(join(extraInAppDir, "extra", "README.md"), "extra");
+    await expect(stageMarketSource({
+      source: "public", packagesDir: extraInAppDir, previous: publicIndex, changes: noChanges,
+    })).rejects.toThrow(/must contain only package\.zip/u);
+
     const bothPayloads = await makeTempDir();
-    await writeSourcePackage(bothPayloads, "dup-payload", providerManifest(), appPayloadZip("provider"), "zip");
+    await writeSourcePackage(bothPayloads, "dup-payload", componentPackageManifest(), componentPackagePayloadZip(), "zip");
     await mkdir(join(bothPayloads, "dup-payload", "payload"));
     await expect(stageMarketSource({
-      source: "public", packagesDir: bothPayloads, previous: publicIndex, publishers, changes: noChanges,
-    })).rejects.toThrow(/only market\.json and either payload\.zip or payload\//u);
-
-    const extraFile = await makeTempDir();
-    await writeSourcePackage(extraFile, "extra", providerManifest(), appPayloadZip("provider"), "zip");
-    await writeFile(join(extraFile, "extra", "README.md"), "extra");
-    await expect(stageMarketSource({
-      source: "public", packagesDir: extraFile, previous: publicIndex, publishers, changes: noChanges,
+      source: "public", packagesDir: bothPayloads, previous: publicIndex, changes: noChanges,
     })).rejects.toThrow(/only market\.json and either payload\.zip or payload\//u);
 
     const strayFile = await makeTempDir();
     await writeFile(join(strayFile, "stray.txt"), "oops");
     await expect(stageMarketSource({
-      source: "public", packagesDir: strayFile, previous: publicIndex, publishers, changes: noChanges,
+      source: "public", packagesDir: strayFile, previous: publicIndex, changes: noChanges,
     })).rejects.toThrow(/Unexpected entry outside a market package directory/u);
 
     const invalidCoord = await makeTempDir();
-    await writeSourcePackage(invalidCoord, "bad-coord", { ...providerManifest(), id: "INVALID" }, appPayloadZip("provider"), "zip");
+    await writeSourcePackage(invalidCoord, "bad-coord", { ...componentPackageManifest(), id: "INVALID" }, componentPackagePayloadZip(), "zip");
     await expect(stageMarketSource({
-      source: "public", packagesDir: invalidCoord, previous: publicIndex, publishers, changes: noChanges,
+      source: "public", packagesDir: invalidCoord, previous: publicIndex, changes: noChanges,
     })).rejects.toThrow();
 
     const duplicateCoord = await makeTempDir();
-    await writeSourcePackage(duplicateCoord, "a", providerManifest(), appPayloadZip("provider"), "zip");
-    await writeSourcePackage(duplicateCoord, "b", providerManifest(), appPayloadZip("provider"), "zip");
+    await writeApplicationPackage(duplicateCoord, "a", providerManifest(), appPayloadZip("provider"));
+    await writeApplicationPackage(duplicateCoord, "b", providerManifest(), appPayloadZip("provider"));
     await expect(stageMarketSource({
-      source: "public", packagesDir: duplicateCoord, previous: publicIndex, publishers, changes: noChanges,
+      source: "public", packagesDir: duplicateCoord, previous: publicIndex, changes: noChanges,
     })).rejects.toThrow(/Duplicate market coordinate/u);
   });
 
   it("rejects mismatched application provides and dependency member declarations during staging", async () => {
     const unknownProvides = await makeTempDir();
-    await writeSourcePackage(
+    await writeApplicationPackage(
       unknownProvides,
       "provider",
       { ...providerManifest(), provides: ["nonexistent-panel"] },
       appPayloadZip("provider"),
-      "zip",
     );
     await expect(stageMarketSource({
-      source: "public", packagesDir: unknownProvides, previous: publicIndex, publishers, changes: noChanges,
+      source: "public", packagesDir: unknownProvides, previous: publicIndex, changes: noChanges,
     })).rejects.toThrow(/Provided application member does not exist in package: nonexistent-panel/u);
 
     const mismatchedUses = await makeTempDir();
-    await writeSourcePackage(mismatchedUses, "provider", providerManifest(), appPayloadZip("provider"), "zip");
+    await writeApplicationPackage(mismatchedUses, "provider", providerManifest(), appPayloadZip("provider"));
     const badConsumer = consumerManifest();
     badConsumer.inputs[0].uses = ["other-panel"];
-    await writeSourcePackage(
+    await writeApplicationPackage(
       mismatchedUses,
       "consumer",
       badConsumer,
       appPayloadZip("consumer", { externalPanelId: "provider-main" }),
-      "zip",
     );
     await expect(stageMarketSource({
-      source: "public", packagesDir: mismatchedUses, previous: publicIndex, publishers, changes: noChanges,
+      source: "public", packagesDir: mismatchedUses, previous: publicIndex, changes: noChanges,
     })).rejects.toThrow(/must declare member 'provider-main' in uses/u);
   });
 

@@ -5,7 +5,7 @@ import { marketScopeKindSchema } from "@ontomato/contracts/market";
 import { planMarketCatalog } from "./catalog-plan";
 import {
   marketCoordinateSchema, marketIndexChangesSchema, MarketPackageError,
-  marketPublishersSchema, marketSourceLevelSchema, parseMarketIndex, verifyMarketArtifact,
+  marketSourceLevelSchema, parseMarketIndex, verifyMarketArtifact,
 } from "./manifest";
 import { stageMarketSource } from "./publishing";
 
@@ -27,17 +27,11 @@ const printJson = (value: unknown) => process.stdout.write(JSON.stringify(value,
 async function stage(args: string[]) {
   const { values } = parseArgs({
     args,
-    options: options("source", "packages", "previous", "publishers", "public-publishers", "public-index", "changes", "out-dir"),
+    options: options("source", "packages", "previous", "public-index", "changes", "out-dir"),
   });
   const source = marketSourceLevelSchema.parse(values.source);
   const previous = parseMarketIndex(await readJson(required(values.previous, "previous")), source);
   const changes = marketIndexChangesSchema.parse(values.changes ? await readJson(values.changes) : {});
-  const publishers = {
-    own: marketPublishersSchema.parse(await readJson(required(values.publishers, "publishers"))),
-    public: source === "private"
-      ? marketPublishersSchema.parse(await readJson(required(values["public-publishers"], "public-publishers")))
-      : [],
-  };
   const publicIndex = source === "private"
     ? parseMarketIndex(await readJson(required(values["public-index"], "public-index")), "public")
     : undefined;
@@ -46,7 +40,6 @@ async function stage(args: string[]) {
     source,
     packagesDir: required(values.packages, "packages"),
     previous,
-    publishers,
     changes,
     publicIndex,
   });

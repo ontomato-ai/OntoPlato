@@ -387,10 +387,10 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
     // Missing explicit version fails directly instead of falling back to default version.
     await expect(prepareMarketCatalogPlanForm(readerCreds, {
       source: "public", id: "example:application:demo", version: "9.9.9",
-    }, {}, deps)).rejects.toMatchObject({ status: 404, code: "MARKET_ENTRY_NOT_FOUND" });
+    }, {}, deps)).rejects.toMatchObject({ status: 404, code: "MARKET_VERSION_NOT_FOUND" });
     await expect(prepareMarketSourceForm(caller, {
       source: "public", id: "example:application:demo", version: "9.9.9",
-    }, {}, deps)).rejects.toMatchObject({ status: 404, code: "MARKET_ENTRY_NOT_FOUND" });
+    }, {}, deps)).rejects.toMatchObject({ status: 404, code: "MARKET_VERSION_NOT_FOUND" });
 
     // Offline plan form omits showArchived, includeOptional, scope dropdown, pins, and duplicate visible version picker.
     const validPlanForm = panelFormDescriptionSchema.parse(
@@ -501,7 +501,7 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
 
     // Explicitly requesting a non-existent upgrade version fails with 404 instead of falling back.
     await expect(prepareMarketUpgradeForm(caller, instanceId, { version: "9.9.9" }, deps))
-      .rejects.toMatchObject({ status: 404, code: "MARKET_ENTRY_NOT_FOUND" });
+      .rejects.toMatchObject({ status: 404, code: "MARKET_VERSION_NOT_FOUND" });
 
     // When already at latest version, explains clearly while keeping file upgrade available.
     vi.spyOn(installationStore.javaMarketInstallations, "get").mockResolvedValue({ ...installation, version: "3.0.0" });

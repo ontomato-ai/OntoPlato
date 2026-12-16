@@ -397,7 +397,7 @@ export function describeMarketExport(preview: MarketExportPreview, incoming: Run
     { ...text("/description", word("description"), true), ...(collapseDescription && { advanced: true }) },
     select("/sourceLevel", word("sourceLevel"), [option("public", word("public")), option("private", word("private"))], {
       advanced: true,
-      help: word("sourceLevelExportHelp"),
+      help: word("sourceLevelHelp"),
     }),
   ];
   const sections = preview.slots.map(slot => {

@@ -126,7 +126,7 @@ function resolveRequestedRelease(
 ): MarketIndexVersion {
   if (requestedVersion === undefined) return recommendedRelease(entry, buildVersion);
   const found = entry.versions.find(item => item.version === requestedVersion);
-  if (!found) throw new HttpError(404, marketText(locale, "catalogVersionNotFound"), "MARKET_ENTRY_NOT_FOUND");
+  if (!found) throw new HttpError(404, marketText(locale, "catalogVersionNotFound"), "MARKET_VERSION_NOT_FOUND");
   return found;
 }
 
@@ -583,7 +583,7 @@ export async function prepareMarketCatalogPlanForm(
   let plan: MarketCatalogPlanResult | undefined;
   let problem: string | undefined;
   if (!platformVersion) {
-    problem = marketText(locale, "platformVersionRequired");
+    problem = marketText(locale, "targetPlatformVersionRequired");
   } else {
     try {
       plan = await runPlanOnIndexes({
@@ -708,7 +708,7 @@ export async function prepareMarketUpgradeForm(
   if (requestedVersion !== undefined) {
     selected = candidates.find(candidate => candidate.release.version === requestedVersion);
     if (!selected) {
-      throw new HttpError(404, marketText(locale, "catalogVersionNotFound"), "MARKET_ENTRY_NOT_FOUND");
+      throw new HttpError(404, marketText(locale, "catalogVersionNotFound"), "MARKET_VERSION_NOT_FOUND");
     }
   } else {
     selected = recommended;

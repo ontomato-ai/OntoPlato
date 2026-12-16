@@ -20,7 +20,7 @@ import { HttpError } from "../../utils/errors";
 import { inspectApplicationPayload } from "../app-builder/application-package";
 import { validateApplicationInputs } from "../app-builder/market-inputs";
 import { readCurrentAppSdkRelease } from "../app-builder/sdk";
-import { planMarketCatalog } from "./catalog-plan";
+import { conflictingMarketPackageIds, planMarketCatalog } from "./catalog-plan";
 import {
   readMarketUpgradeInventory,
   type MarketDeploymentDependencyFact,
@@ -164,18 +164,6 @@ function buildBuiltinHandoff(
   };
 }
 
-function conflictingPublishersOf(indexes: readonly MarketIndex[]): Set<string> {
-  const active = { public: new Set<string>(), private: new Set<string>() };
-  for (const { source, entries } of indexes) {
-    for (const { id, versions } of entries) {
-      if (versions.some(release => !release.archived)) {
-        active[source].add(id.split(":", 1)[0]);
-      }
-    }
-  }
-  return new Set([...active.public].filter(publisher => active.private.has(publisher)));
-}
-
 function visibleDependencyPool(
   installation: MarketInstallation,
   allInstallations: readonly MarketInstallation[],
@@ -284,7 +272,7 @@ function checkFileCandidateDependencies(
   indexes: readonly MarketIndex[],
   targetVersion: string,
   targetBuiltinMap: ReadonlyMap<string, MarketBuiltinEntry>,
-  conflictingPublishers: ReadonlySet<string>,
+  conflictingIds: ReadonlySet<string>,
 ): { issues: string[]; requiredDependencies: MarketCatalogCoordinate[] } {
   const issues: string[] = [];
   const requiredDependencies: MarketCatalogCoordinate[] = [];
@@ -306,9 +294,8 @@ function checkFileCandidateDependencies(
       && input.uses.every(member => candidate.manifest.provides.includes(member)),
     );
     if (suppliedMatch) continue;
-    const publisher = input.id.split(":", 1)[0];
-    if (conflictingPublishers.has(publisher)) {
-      issues.push(`${input.id}: publisher ${publisher} has conflicting unarchived versions across sources`);
+    if (conflictingIds.has(input.id)) {
+      issues.push(`Market package ${input.id} has unarchived versions in both market sources`);
       continue;
     }
     let matchedIndex: { source: MarketSource; release: MarketIndexVersion } | undefined;
@@ -375,7 +362,7 @@ async function evaluateCandidatesFor(
   depPool: readonly InstalledDependencyFact[],
   suppliedById: ReadonlyMap<string, readonly MarketPackage[]>,
   indexes: readonly MarketIndex[],
-  conflictingPublishers: ReadonlySet<string>,
+  conflictingIds: ReadonlySet<string>,
   targetVersion: string,
   targetBuiltinMap: ReadonlyMap<string, MarketBuiltinEntry>,
   sameCorePlatform: boolean,
@@ -410,7 +397,7 @@ async function evaluateCandidatesFor(
     }
 
     const depCheck = checkFileCandidateDependencies(
-      pack, depPool, suppliedById, indexes, targetVersion, targetBuiltinMap, conflictingPublishers,
+      pack, depPool, suppliedById, indexes, targetVersion, targetBuiltinMap, conflictingIds,
     );
     dependencyIssues.push(...depCheck.issues);
     const unmappedInputs = findUnmappedInputs(inputs, installation.inputs);
@@ -431,8 +418,7 @@ async function evaluateCandidatesFor(
   }
 
   // 2. Evaluate catalog index candidates respecting source isolation.
-  const publisher = installation.id.split(":", 1)[0];
-  if (!conflictingPublishers.has(publisher)) {
+  if (!conflictingIds.has(installation.id)) {
     const allowedSources: MarketSource[] = installation.sourceLevel === "public" ? ["public"] : ["private", "public"];
     for (const source of allowedSources) {
       const index = indexes.find(item => item.source === source);
@@ -540,7 +526,7 @@ export async function runPlatformUpgradePreflight(
     }
   }
 
-  const conflictingPublishers = conflictingPublishersOf(indexes);
+  const conflictingIds = conflictingMarketPackageIds(indexes);
   const targetBuiltinMap = new Map(request.targetBuiltins.builtins.map(entry => [entry.id, entry]));
 
   const suppliedOriginalByKey = new Map<string, MarketPackage>();
@@ -597,7 +583,7 @@ export async function runPlatformUpgradePreflight(
     // 2. Installed version's platformRange does not support the target platform version.
     if (!platformCompatible) {
       const candidates = await evaluateCandidatesFor(
-        installation, depPool, suppliedById, indexes, conflictingPublishers,
+        installation, depPool, suppliedById, indexes, conflictingIds,
         request.targetVersion, targetBuiltinMap, sameCorePlatform, checkApplicationPayload, locale,
       );
       const preparedCandidate = candidates.find(candidate => candidate.source === "file");
@@ -667,7 +653,7 @@ export async function runPlatformUpgradePreflight(
 
     if (recordedDeps.issues.length > 0) {
       const candidates = await evaluateCandidatesFor(
-        installation, depPool, suppliedById, indexes, conflictingPublishers,
+        installation, depPool, suppliedById, indexes, conflictingIds,
         request.targetVersion, targetBuiltinMap, sameCorePlatform, checkApplicationPayload, locale,
       );
       rows.push({
@@ -704,7 +690,7 @@ export async function runPlatformUpgradePreflight(
       );
       if (depIssues.length > 0) {
         const candidates = await evaluateCandidatesFor(
-          installation, depPool, suppliedById, indexes, conflictingPublishers,
+          installation, depPool, suppliedById, indexes, conflictingIds,
           request.targetVersion, targetBuiltinMap, sameCorePlatform, checkApplicationPayload, locale,
         );
         rows.push({
@@ -740,7 +726,7 @@ export async function runPlatformUpgradePreflight(
     );
     if (suppliedUpgrades.length > 0) {
       const candidates = await evaluateCandidatesFor(
-        installation, depPool, suppliedById, indexes, conflictingPublishers,
+        installation, depPool, suppliedById, indexes, conflictingIds,
         request.targetVersion, targetBuiltinMap, sameCorePlatform, checkApplicationPayload, locale,
       );
       const topPrepared = candidates.find(candidate => candidate.source === "file");

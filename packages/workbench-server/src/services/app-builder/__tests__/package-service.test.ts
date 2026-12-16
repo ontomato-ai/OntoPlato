@@ -126,10 +126,16 @@ it("lists the export defaults and the source owner's input title before exportin
   const preview = await previewMarketApplicationExport(owner, credentials, "app-old");
   expect(preview.defaults).toEqual({
     id: "example-research:application:portable-app", version: "1.0.0", title: "Portable app",
-    description: "", platformRange: "~5.1.0", sourceLevel: "private", maintainerName: "Ada",
+    description: "Portable app", platformRange: "~5.1.0", sourceLevel: "private", maintainerName: "Ada",
   });
   expect(preview.slots).toContainEqual(expect.objectContaining({ title: "Shared inspection panel", inputType: "PANEL" }));
   expect(mocks.request).toHaveBeenCalledTimes(2);
+
+  const described = files.map(file => file.path === "application.json"
+    ? { ...file, content: file.content.replace('"descriptions": {}', '"descriptions": {"en": "Maintained portable app"}') } : file);
+  mocks.request.mockResolvedValueOnce(workspace).mockResolvedValueOnce({ commit: workspace.headCommit, files: described });
+  const describedPreview = await previewMarketApplicationExport(owner, credentials, "app-old");
+  expect(describedPreview.defaults.description).toBe("Maintained portable app");
 });
 
 it("rewrites installed application dependency references back to source member IDs on export", async () => {

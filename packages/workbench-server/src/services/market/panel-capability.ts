@@ -242,6 +242,7 @@ async function mapCatalogReadError<T>(action: () => Promise<T>): Promise<T> {
         throw new RegisteredDataReadFailure({ status: "empty" });
       }
       if (error.code === "MARKET_SOURCE_UNAVAILABLE"
+        || error.code === "MARKET_VERSION_NOT_FOUND"
         || error.code === "MARKET_PACKAGE_INVALID"
         || error.code === "MARKET_PACKAGE_DUPLICATE") {
         throw new RegisteredDataReadFailure({
