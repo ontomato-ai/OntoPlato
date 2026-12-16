@@ -12,6 +12,7 @@ import type {
   MarketArtifact,
   MarketCatalogCoordinate,
   MarketInstallation,
+  MarketInstallReceipt,
   MarketIssue,
   MarketPackageInspection,
   MarketPackageSummary,
@@ -20,6 +21,7 @@ import type {
   MarketUpgradeCandidateSummary,
   MarketUpgradeCandidatesResponse,
 } from "@ontomato/contracts/market";
+import { PlatformHttpError } from "../api";
 import type {
   MarketDeploymentCatalogEntryResponse,
   MarketDeploymentCatalogItem,
@@ -28,12 +30,19 @@ import type {
 } from "../api";
 import { usePlatformAdminApi } from "../context";
 import CopyableId from "../components/CopyableId.vue";
+import MarketApplyFailureAlert from "../components/MarketApplyFailureAlert.vue";
 import MarketPreflightPanel from "../components/MarketPreflightPanel.vue";
 
 type DeploymentMarketKind = "component-package" | "identity-plugin" | "data-adapter" | "execution-engine-adapter";
 type MarketSource = "public" | "private";
 type FileDialogMode = "install" | "upgrade";
 type AdoptVerification = "source" | "file";
+
+interface MarketApplyFailureDetails {
+  completed: readonly MarketInstallReceipt[];
+  failed: MarketArtifact;
+  ownerApplied: boolean;
+}
 
 const deploymentKinds: DeploymentMarketKind[] = [
   "component-package",
@@ -78,6 +87,7 @@ const detail = reactive({
   installLoading: false,
   installApplying: false,
   installError: "",
+  installFailure: null as MarketApplyFailureDetails | null,
   installPreflight: null as MarketDeploymentSourcePreflightResponse | null,
   downloading: false,
 });
@@ -92,6 +102,7 @@ const fileInspection = ref<MarketPackageInspection | null>(null);
 const fileRootKey = ref("");
 const filePreflight = ref<MarketPreflightResponse | null>(null);
 const fileError = ref("");
+const fileApplyFailure = ref<MarketApplyFailureDetails | null>(null);
 const fileBusy = ref<"" | "inspect" | "preflight" | "apply">("");
 let fileFlowSerial = 0;
 
@@ -101,6 +112,7 @@ const upgradeCandidates = ref<MarketUpgradeCandidatesResponse | null>(null);
 const selectedUpgradeKey = ref("");
 const upgradePreflight = ref<MarketDeploymentSourcePreflightResponse | null>(null);
 const upgradeError = ref("");
+const upgradeApplyFailure = ref<MarketApplyFailureDetails | null>(null);
 const upgradeLoading = ref(false);
 const upgradePreflightLoading = ref(false);
 const upgradeApplying = ref(false);
@@ -112,6 +124,7 @@ const uninstallInstallation = ref<MarketInstallation | null>(null);
 const uninstallIssues = ref<readonly MarketIssue[]>([]);
 const uninstallImpacts = ref<readonly MarketIssue[]>([]);
 const uninstallError = ref("");
+const uninstallApplyFailure = ref<MarketApplyFailureDetails | null>(null);
 const uninstallLoading = ref(false);
 const uninstallApplying = ref(false);
 const uninstallReady = ref(false);
@@ -210,6 +223,9 @@ onMounted(() => {
 });
 
 function errorMessage(error: unknown): string {
+  if (error instanceof PlatformHttpError && error.serviceMessageMissing) {
+    return t("admin.requestFailedWithStatus", { status: error.status });
+  }
   return error instanceof Error && error.message ? error.message : t("admin.requestFailed");
 }
 
@@ -220,11 +236,13 @@ function showError(error: unknown): void {
 function invalidateDetailPreflight(): void {
   detailPreflightSerial += 1;
   detail.installPreflight = null;
+  detail.installFailure = null;
 }
 
 function invalidateFileFlow(): void {
   fileFlowSerial += 1;
   filePreflight.value = null;
+  fileApplyFailure.value = null;
 }
 
 function invalidateAdoptFlow(): void {
@@ -234,6 +252,46 @@ function invalidateAdoptFlow(): void {
 
 function planBlocked(steps: MarketPreflightResponse | null): boolean {
   return (steps ?? []).some(step => step.issues.length > 0);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function artifactDetails(value: unknown): MarketArtifact | null {
+  if (!isRecord(value) || typeof value.id !== "string" || typeof value.version !== "string") return null;
+  return { id: value.id, version: value.version };
+}
+
+function installReceiptDetails(value: unknown): value is MarketInstallReceipt {
+  return isRecord(value)
+    && isRecord(value.installation)
+    && typeof value.installation.instanceId === "string"
+    && typeof value.installation.id === "string"
+    && typeof value.installation.version === "string"
+    && typeof value.restartRequired === "boolean";
+}
+
+function applyFailureDetails(error: unknown): MarketApplyFailureDetails | null {
+  if (!(error instanceof PlatformHttpError) || !isRecord(error.details)) return null;
+  const failed = artifactDetails(error.details.failed);
+  const completed = error.details.completed;
+  if (!failed || !Array.isArray(completed) || !completed.every(installReceiptDetails) || typeof error.details.ownerApplied !== "boolean") {
+    return null;
+  }
+  return { completed, failed, ownerApplied: error.details.ownerApplied };
+}
+
+function captureApplyFailure(error: unknown): MarketApplyFailureDetails | null {
+  const failure = applyFailureDetails(error);
+  if (failure) void refreshAfterMutation();
+  return failure;
+}
+
+function uninstallRecheckDetails(error: unknown): { issues: readonly MarketIssue[]; impacts: readonly MarketIssue[] } | null {
+  if (!(error instanceof PlatformHttpError) || !isRecord(error.details)) return null;
+  if (!Array.isArray(error.details.issues) || !Array.isArray(error.details.impacts)) return null;
+  return { issues: error.details.issues as MarketIssue[], impacts: error.details.impacts as MarketIssue[] };
 }
 
 function kindLabel(kind: string): string {
@@ -417,6 +475,8 @@ async function confirmSourceInstall(): Promise<void> {
   const preflight = detail.installPreflight;
   if (!preflight || sourceInstallBlocked.value) return;
   detail.installApplying = true;
+  detail.installError = "";
+  detail.installFailure = null;
   try {
     const applied = await adminApi.applyMarketDeploymentSource({
       operation: "install",
@@ -430,7 +490,8 @@ async function confirmSourceInstall(): Promise<void> {
     invalidateDetailPreflight();
     await refreshAfterMutation();
   } catch (error) {
-    showError(error);
+    detail.installFailure = captureApplyFailure(error);
+    detail.installError = errorMessage(error);
   } finally {
     detail.installApplying = false;
   }
@@ -583,6 +644,8 @@ async function confirmFileApply(): Promise<void> {
   const request = currentFileRequest();
   if (!request || !filePreflight.value || fileApplyBlocked.value) return;
   fileBusy.value = "apply";
+  fileError.value = "";
+  fileApplyFailure.value = null;
   try {
     const applied = await adminApi.applyMarketDeploymentFiles(request, selectedFiles.value);
     const restart = applied.completed.some(receipt => receipt.restartRequired);
@@ -590,6 +653,7 @@ async function confirmFileApply(): Promise<void> {
     fileDialogVisible.value = false;
     await refreshAfterMutation();
   } catch (error) {
+    fileApplyFailure.value = captureApplyFailure(error);
     fileError.value = errorMessage(error);
   } finally {
     if (fileBusy.value === "apply") fileBusy.value = "";
@@ -609,6 +673,7 @@ async function openUpgradeDialog(installation: MarketInstallation): Promise<void
   upgradePreflight.value = null;
   upgradePreflightSerial += 1;
   upgradeError.value = "";
+  upgradeApplyFailure.value = null;
   upgradeLoading.value = true;
   try {
     const response = await adminApi.getMarketDeploymentUpgradeCandidates(installation.instanceId);
@@ -636,6 +701,7 @@ async function runUpgradePreflight(): Promise<void> {
   if (!installation || !candidate) return;
   upgradePreflightLoading.value = true;
   upgradeError.value = "";
+  upgradeApplyFailure.value = null;
   try {
     const preflight = await adminApi.preflightMarketDeploymentSource({
       operation: "upgrade",
@@ -658,6 +724,8 @@ async function confirmOnlineUpgrade(): Promise<void> {
   const preflight = upgradePreflight.value;
   if (!installation || !candidate || !preflight || upgradeApplyBlocked.value) return;
   upgradeApplying.value = true;
+  upgradeError.value = "";
+  upgradeApplyFailure.value = null;
   try {
     const applied = await adminApi.applyMarketDeploymentSource({
       operation: "upgrade",
@@ -671,6 +739,7 @@ async function confirmOnlineUpgrade(): Promise<void> {
     upgradeVisible.value = false;
     await refreshAfterMutation();
   } catch (error) {
+    upgradeApplyFailure.value = captureApplyFailure(error);
     upgradeError.value = errorMessage(error);
   } finally {
     upgradeApplying.value = false;
@@ -684,6 +753,7 @@ async function openUninstallDialog(installation: MarketInstallation): Promise<vo
   uninstallIssues.value = [];
   uninstallImpacts.value = [];
   uninstallError.value = "";
+  uninstallApplyFailure.value = null;
   uninstallReady.value = false;
   uninstallLoading.value = true;
   try {
@@ -703,12 +773,21 @@ async function confirmUninstall(): Promise<void> {
   const installation = uninstallInstallation.value;
   if (!installation || uninstallIssues.value.length) return;
   uninstallApplying.value = true;
+  uninstallError.value = "";
+  uninstallApplyFailure.value = null;
   try {
     const receipt = await adminApi.uninstallMarketDeploymentInstallation(installation.instanceId);
     ElMessage.success(t(receipt.restartRequired ? "superAdmin.market.uninstallSuccessRestart" : "superAdmin.market.uninstallSuccess"));
     uninstallVisible.value = false;
     await refreshAfterMutation();
   } catch (error) {
+    const recheck = uninstallRecheckDetails(error);
+    if (recheck) {
+      uninstallIssues.value = recheck.issues;
+      uninstallImpacts.value = recheck.impacts;
+      uninstallReady.value = true;
+    }
+    uninstallApplyFailure.value = captureApplyFailure(error);
     uninstallError.value = errorMessage(error);
   } finally {
     uninstallApplying.value = false;
@@ -1079,6 +1158,12 @@ function localeList(values: readonly string[]): string {
         <section v-if="detail.installOpen" class="market-action-panel" data-test="source-install-panel">
           <h4>{{ t("superAdmin.market.installPreflight") }}</h4>
           <el-alert v-if="detail.installError" type="error" show-icon :closable="false" :title="detail.installError" />
+          <MarketApplyFailureAlert
+            v-if="detail.installFailure"
+            :completed="detail.installFailure.completed"
+            :failed="detail.installFailure.failed"
+            :owner-applied="detail.installFailure.ownerApplied"
+          />
           <MarketPreflightPanel :steps="detail.installPreflight?.plan ?? null" :loading="detail.installLoading" />
           <div class="dialog-footer inline-footer">
             <el-button @click="detail.installOpen = false">{{ t("common.cancel") }}</el-button>
@@ -1111,6 +1196,13 @@ function localeList(values: readonly string[]): string {
       <el-tag v-for="file in selectedFiles" :key="`${file.name}:${file.size}`" size="small" effect="plain">{{ file.name }}</el-tag>
     </div>
     <el-alert v-if="fileError" class="market-dialog-alert" type="error" show-icon :closable="false" :title="fileError" />
+    <MarketApplyFailureAlert
+      v-if="fileApplyFailure"
+      class="market-dialog-alert"
+      :completed="fileApplyFailure.completed"
+      :failed="fileApplyFailure.failed"
+      :owner-applied="fileApplyFailure.ownerApplied"
+    />
 
     <template v-if="fileInspection">
       <el-form label-position="top" class="market-dialog-form">
@@ -1172,6 +1264,13 @@ function localeList(values: readonly string[]): string {
           :title="upgradeCandidates.sourceErrors.join(' · ')"
         />
         <el-alert v-if="upgradeError" class="market-dialog-alert" type="error" show-icon :closable="false" :title="upgradeError" />
+        <MarketApplyFailureAlert
+          v-if="upgradeApplyFailure"
+          class="market-dialog-alert"
+          :completed="upgradeApplyFailure.completed"
+          :failed="upgradeApplyFailure.failed"
+          :owner-applied="upgradeApplyFailure.ownerApplied"
+        />
         <el-empty v-if="upgradeCandidates && !upgradeCandidates.candidates.length" :description="t('superAdmin.market.noUpgradeCandidates')" />
         <el-form v-if="upgradeCandidates?.candidates.length" label-position="top" class="market-dialog-form">
           <el-form-item :label="t('superAdmin.market.targetVersion')">
@@ -1208,6 +1307,13 @@ function localeList(values: readonly string[]): string {
           :title="t('superAdmin.market.uninstallWarning', { name: installationTitle(uninstallInstallation), version: uninstallInstallation.version })"
         />
         <el-alert v-if="uninstallError" class="market-dialog-alert" type="error" show-icon :closable="false" :title="uninstallError" />
+        <MarketApplyFailureAlert
+          v-if="uninstallApplyFailure"
+          class="market-dialog-alert"
+          :completed="uninstallApplyFailure.completed"
+          :failed="uninstallApplyFailure.failed"
+          :owner-applied="uninstallApplyFailure.ownerApplied"
+        />
         <section v-if="uninstallIssues.length" class="uninstall-section">
           <h4>{{ t("superAdmin.market.blockingIssues") }}</h4>
           <el-alert

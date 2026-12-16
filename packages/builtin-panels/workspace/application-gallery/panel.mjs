@@ -12,7 +12,7 @@ import {
  * - Market: one merged installable catalog (`platform:Market.catalog`, `panelRecordQuery` with owner
  *   diagnostics) behind the "installable" switch, and the domain installation inventory behind "installed".
  * Everything is assembled from official SDK components (`InfoBanner`, `ObjectList`, `FileUploadControl`,
- * `ObjectForm`, `OperationButton`, `SectionGroup`, `PageHeader`); no business data is drawn in the template.
+ * `ObjectForm`, `OperationButton`, `SectionGroup`, `SegmentedControl`, `PageHeader`); no business data is drawn in the template.
  */
 
 const CATEGORIES = ["all", "business", "agents", "build", "admin"];
@@ -21,6 +21,10 @@ const MARKET_TABS = ["installable", "installed"];
 const CATALOG_KINDS = ["all", "application", "component-package", "skill", "identity-plugin", "data-adapter", "execution-engine-adapter"];
 const CATALOG_SOURCES = ["all", "public", "private"];
 const ADOPT_KINDS = ["all", "component-package", "skill", "application"];
+const ADOPT_VERIFICATION_OPTIONS = [
+  { value: "source", labelKey: "adopt.verify.source" },
+  { value: "file", labelKey: "adopt.verify.file" },
+];
 
 await mountPanel({
   setup() {
@@ -369,6 +373,13 @@ await mountPanel({
     });
     const adoptStagedReceipts = usePanelOutput("adoptPackages", "receipts");
     const hasAdoptStagedPackage = computed(() => Array.isArray(adoptStagedReceipts.value) && adoptStagedReceipts.value.length > 0);
+    const stagedAdoptReceiptsKey = computed(() => (
+      Array.isArray(adoptStagedReceipts.value)
+        ? JSON.stringify(adoptStagedReceipts.value.map(receipt => (
+          receipt && typeof receipt === "object" && typeof receipt.uploadId === "string" ? receipt.uploadId : receipt
+        )))
+        : ""
+    ));
 
     function adoptAssetParts(key) {
       if (typeof key !== "string") return null;
@@ -384,16 +395,21 @@ await mountPanel({
       return selected && typeof selected === "object" && typeof selected.primaryKey === "string" ? selected.primaryKey : null;
     });
     const adoptAssetSelected = computed(() => adoptAssetParts(adoptAssetKey.value) !== null);
+    const selectedAdoptableKey = computed(() => adoptAssetKey.value ?? "none");
 
     watch(adoptAssetKey, (key) => {
+      instance.forms.discard("adoptForm");
+      instance.forms.discard("adoptSourceForm");
       const parts = adoptAssetParts(key);
       instance.state.setState({
         adoptKind: parts?.kind ?? null,
         adoptAssetId: parts?.assetId ?? null,
       });
-      instance.forms.discard("adoptForm");
-      instance.forms.discard("adoptSourceForm");
-    }, { immediate: true });
+    }, { immediate: true, flush: "sync" });
+
+    watch(stagedAdoptReceiptsKey, (next, previous) => {
+      if (next !== previous) instance.forms.discard("adoptForm");
+    }, { flush: "sync" });
 
     const adoptKindFilterValue = computed({
       get: () => {
@@ -436,9 +452,9 @@ await mountPanel({
 
     function selectAdoptVerification(next) {
       if (adoptVerification.value === next) return;
-      adoptVerification.value = next;
       instance.forms.discard("adoptForm");
       instance.forms.discard("adoptSourceForm");
+      adoptVerification.value = next;
     }
 
     function onAdoptApplied() {
@@ -551,8 +567,11 @@ await mountPanel({
       adoptKinds: ADOPT_KINDS,
       adoptDialogOpen,
       adoptVerification,
+      adoptVerificationOptions: ADOPT_VERIFICATION_OPTIONS,
       adoptKindFilterValue,
       adoptAssetSelected,
+      selectedAdoptableKey,
+      stagedAdoptReceiptsKey,
       hasAdoptStagedPackage,
       openAdoptDialog,
       onAdoptDialogClosed,

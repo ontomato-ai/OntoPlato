@@ -1,8 +1,10 @@
 import { defineComponent, h } from "vue";
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ElMessage } from "element-plus";
 import { providePageActions } from "@ontomato/platform-shell";
 import SuperAdminMarket from "../SuperAdminMarket.vue";
+import { PlatformHttpError } from "../../api";
 import { platformAdminGlobal, platformAdminI18n } from "../../__tests__/harness";
 
 vi.mock("element-plus", async (original) => ({
@@ -102,6 +104,34 @@ const installation = {
   products: [{ kind: "COMPONENT_PACKAGE", id: "platform-package:example/charts", version: "1", ownership: "installed" }],
   grants: [],
 };
+
+const dependencyInstallation = {
+  ...installation,
+  instanceId: "00000000-4000-8000-8000-000000000002",
+  id: "example:component-package:dependencies",
+  title: "Chart dependencies",
+  version: "1.2.0",
+};
+
+function partialApplyError(ownerApplied = false): PlatformHttpError {
+  return new PlatformHttpError(
+    "Package recording failed",
+    409,
+    "MARKET_PACKAGE_OPERATION_FAILED",
+    {
+      completed: [{ installation: dependencyInstallation, restartRequired: false }],
+      failed: { id: packageId, version: "1.1.0" },
+      ownerApplied,
+    },
+  );
+}
+
+function expectPartialApplyDetailsVisible(ownerApplied = false): void {
+  expect(document.body.textContent).toContain(t("superAdmin.market.applyPartialFailureTitle"));
+  expect(document.body.textContent).toContain(packageId);
+  expect(document.body.textContent).toContain("Chart dependencies");
+  expect(document.body.textContent).toContain(t(ownerApplied ? "superAdmin.market.applyOwnerApplied" : "superAdmin.market.applyOwnerNotApplied"));
+}
 
 function planStep(version = "1.1.0", overrides: Record<string, unknown> = {}) {
   return {
@@ -421,6 +451,88 @@ describe("super admin deployment market", () => {
     expect(document.body.textContent).toContain("Remove the component from the panel first.");
     expect(elementByButtonText(t("superAdmin.market.confirmUninstall")).disabled).toBe(true);
     expect(adminApi.uninstallMarketDeploymentInstallation).not.toHaveBeenCalled();
+  });
+
+  it("shows partial apply details and refreshes installations when a file apply stops partway", async () => {
+    adminApi.applyMarketDeploymentFiles.mockRejectedValue(partialApplyError());
+    await mountPage();
+    document.querySelector<HTMLButtonElement>(".test-action-market-file-install")!.click();
+    await flushPromises();
+
+    const input = document.querySelector<HTMLInputElement>(".market-file-dialog input[type='file']");
+    const zip = new File([new Uint8Array([1, 2, 3])], "charts.zip", { type: "application/zip" });
+    setInputFiles(input!, [zip]);
+    await flushPromises();
+    await flushPromises();
+    await clickButton(t("superAdmin.market.confirmInstall"));
+
+    expectPartialApplyDetailsVisible();
+    await vi.waitFor(() => expect(adminApi.getMarketDeploymentInstallations).toHaveBeenCalledTimes(2));
+  });
+
+  it("shows partial apply details in the catalog install panel", async () => {
+    adminApi.applyMarketDeploymentSource.mockRejectedValue(partialApplyError());
+    await mountPage();
+    document.querySelector<HTMLElement>(".market-catalog-table .el-table__row")!.click();
+    await flushPromises();
+    await clickButton(t("superAdmin.market.install"));
+    await clickButton(t("superAdmin.market.confirmInstall"));
+
+    expectPartialApplyDetailsVisible();
+    expect(document.querySelector('[data-test="source-install-panel"] [data-test="apply-failure-details"]')).toBeTruthy();
+    await vi.waitFor(() => expect(adminApi.getMarketDeploymentInstallations).toHaveBeenCalledTimes(2));
+  });
+
+  it("shows partial apply details in the online upgrade dialog", async () => {
+    adminApi.applyMarketDeploymentSource.mockRejectedValue(partialApplyError(true));
+    await mountPage();
+    await clickInstalledTab();
+    await clickButton(t("superAdmin.market.upgradeOnline"));
+    await vi.waitFor(() => expect(adminApi.preflightMarketDeploymentSource).toHaveBeenCalled());
+    await clickButton(t("superAdmin.market.confirmUpgrade"));
+
+    expectPartialApplyDetailsVisible(true);
+    expect(document.querySelector(".market-upgrade-dialog [data-test='apply-failure-details']")).toBeTruthy();
+    await vi.waitFor(() => expect(adminApi.getMarketDeploymentInstallations).toHaveBeenCalledTimes(2));
+  });
+
+  it("keeps server-rechecked uninstall blockers visible after confirmation is refused", async () => {
+    adminApi.uninstallMarketDeploymentInstallation.mockRejectedValue(new PlatformHttpError(
+      "Uninstall blocked by current references",
+      409,
+      "MARKET_PREFLIGHT_BLOCKED",
+      {
+        installation,
+        issues: [{
+          code: "IN_USE",
+          message: "Newly added panel still uses this package",
+          reference: "Operations dashboard",
+          resolution: "Remove the component from the panel first.",
+        }],
+        impacts: [],
+      },
+    ));
+    await mountPage();
+    await clickInstalledTab();
+    await clickButton(t("superAdmin.market.uninstall"));
+    expect(elementByButtonText(t("superAdmin.market.confirmUninstall")).disabled).toBe(false);
+
+    await clickButton(t("superAdmin.market.confirmUninstall"));
+
+    expect(document.body.textContent).toContain("Newly added panel still uses this package");
+    expect(document.body.textContent).toContain("Operations dashboard");
+    expect(document.body.textContent).toContain("Remove the component from the panel first.");
+    expect(elementByButtonText(t("superAdmin.market.confirmUninstall")).disabled).toBe(true);
+  });
+
+  it("renders status-only HTTP failures through localized copy", async () => {
+    adminApi.getMarketDeploymentSources.mockRejectedValue(
+      new PlatformHttpError("", 502, null),
+    );
+
+    await mountPage();
+
+    expect(ElMessage.error).toHaveBeenCalledWith(t("admin.requestFailedWithStatus", { status: 502 }));
   });
 
   it("adopts a local component package after catalog-entry verification", async () => {

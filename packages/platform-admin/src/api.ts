@@ -65,15 +65,19 @@ export class PlatformBusinessError extends Error {
   }
 }
 
-/** The service answered a non-2xx status; `code` is the service's error code when the body carries one. */
+/** A non-2xx service answer, with owner-specific structured `details` when supplied; `serviceMessageMissing` means display layers must localize the status fallback. */
 export class PlatformHttpError extends Error {
+  readonly serviceMessageMissing: boolean;
+
   constructor(
     message: string,
     readonly status: number,
-    readonly code: string | null
+    readonly code: string | null,
+    readonly details?: unknown
   ) {
     super(message);
     this.name = "PlatformHttpError";
+    this.serviceMessageMissing = message === "";
   }
 }
 
@@ -108,6 +112,10 @@ function bodyErrorCode(body: any): string | null {
   return nested && typeof nested === "object" && typeof nested.code === "string" ? nested.code : null;
 }
 
+function bodyErrorDetails(body: any): unknown {
+  return body && typeof body === "object" && "details" in body ? body.details : undefined;
+}
+
 export type PlatformClient = ReturnType<typeof createPlatformClient>;
 
 type RequestOptions = NonNullable<Parameters<typeof fetch>[1]>;
@@ -138,10 +146,12 @@ export function createPlatformClient(context: PlatformRequestContext) {
     if (response.status === 401) context.onAuthFailure?.(response.status);
     if (!response.ok) {
       const body = await response.json().catch(() => null);
+      const serviceMessage = bodyErrorMessage(body, "");
       throw new PlatformHttpError(
-        bodyErrorMessage(body, `Request failed: HTTP ${response.status}`),
+        serviceMessage,
         response.status,
-        bodyErrorCode(body)
+        bodyErrorCode(body),
+        bodyErrorDetails(body)
       );
     }
     return response;

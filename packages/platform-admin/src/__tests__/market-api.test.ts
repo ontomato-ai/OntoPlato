@@ -85,6 +85,48 @@ describe("deployment market API client", () => {
     expect(download.blob.size).toBe(3);
   });
 
+  it("preserves structured error details and the service error code on HTTP failures", async () => {
+    const details = {
+      completed: [{
+        installation: {
+          instanceId: "00000000-4000-8000-8000-000000000002",
+          id: "example:component-package:dependencies",
+          version: "1.0.0",
+        },
+        restartRequired: false,
+      }],
+      failed: { id: "example:component-package:charts", version: "1.1.0" },
+      ownerApplied: false,
+    };
+    const fetchMock = vi.fn(async () => Response.json({
+      success: false,
+      error: { code: "MARKET_PACKAGE_OPERATION_FAILED", message: "Package recording failed" },
+      details,
+    }, { status: 409 }));
+    const api = harness(fetchMock);
+
+    await expect(api.getMarketDeploymentCatalog()).rejects.toMatchObject({
+      name: "PlatformHttpError",
+      status: 409,
+      code: "MARKET_PACKAGE_OPERATION_FAILED",
+      details,
+      serviceMessageMissing: false,
+    });
+  });
+
+  it("marks status-only HTTP failures so display layers can localize them", async () => {
+    const fetchMock = vi.fn(async () => new Response("Bad gateway", { status: 502 }));
+    const api = harness(fetchMock);
+
+    await expect(api.getMarketDeploymentCatalog()).rejects.toMatchObject({
+      name: "PlatformHttpError",
+      message: "",
+      status: 502,
+      code: null,
+      serviceMessageMissing: true,
+    });
+  });
+
   it("uses DELETE for uninstall and JSON for source preflight and catalog-coordinate adoption", async () => {
     const fetchMock = vi.fn(async () => jsonResponse({}));
     const api = harness(fetchMock);

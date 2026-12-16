@@ -249,6 +249,35 @@
         <!-- Reads market access outputs (canRead, canChange, source configuration); hidden when empty -->
         <projection slot="marketAccess"></projection>
 
+        <info-banner
+          v-if="skillGuidance.length"
+          tone="success"
+          :title="t('market.skillGuidanceTitle')"
+          compact
+        >
+          <div v-for="(guidance, guidanceIndex) in skillGuidance" :key="guidanceIndex" class="skill-guidance-item">
+            <p class="skill-guidance-message">{{ guidance.message }}</p>
+            <div v-if="guidance.targets.length" class="skill-guidance-targets">
+              <span class="skill-guidance-targets-label">{{ t("market.skillGuidanceAgents") }}</span>
+              <template v-for="target in guidance.targets" :key="`${target.className}:${target.primaryKey}`">
+                <entry-link
+                  v-if="target.editable !== false"
+                  :to="agentSettingsAddress(target)"
+                  appearance="link"
+                  inline-element="span"
+                >{{ target.label }}</entry-link>
+                <span v-else class="skill-guidance-agent">{{ target.label }}</span>
+              </template>
+              <span v-if="guidance.settingsPath" class="skill-guidance-path">{{ guidance.settingsPath }}</span>
+            </div>
+          </div>
+          <template #actions>
+            <sdk-button text data-action="dismiss-skill-guidance" @click="dismissSkillGuidance">
+              {{ t("common.close") }}
+            </sdk-button>
+          </template>
+        </info-banner>
+
         <div v-if="showViewSwitch" class="gallery-view-bar">
           <nav class="gallery-segments" :aria-label="t('view.navLabel')">
             <button
@@ -349,35 +378,6 @@
 
         <!-- Market view: installable catalog and installed inventory behind one switch -->
         <div v-if="view === 'market'" class="market-section" data-section="market">
-          <info-banner
-            v-if="skillGuidance.length"
-            tone="success"
-            :title="t('market.skillGuidanceTitle')"
-            compact
-          >
-            <div v-for="(guidance, guidanceIndex) in skillGuidance" :key="guidanceIndex" class="skill-guidance-item">
-              <p class="skill-guidance-message">{{ guidance.message }}</p>
-              <div v-if="guidance.targets.length" class="skill-guidance-targets">
-                <span class="skill-guidance-targets-label">{{ t("market.skillGuidanceAgents") }}</span>
-                <template v-for="target in guidance.targets" :key="`${target.className}:${target.primaryKey}`">
-                  <entry-link
-                    v-if="target.editable !== false"
-                    :to="agentSettingsAddress(target)"
-                    appearance="link"
-                    inline-element="span"
-                  >{{ target.label }}</entry-link>
-                  <span v-else class="skill-guidance-agent">{{ target.label }}</span>
-                </template>
-                <span v-if="guidance.settingsPath" class="skill-guidance-path">{{ guidance.settingsPath }}</span>
-              </div>
-            </div>
-            <template #actions>
-              <sdk-button text data-action="dismiss-skill-guidance" @click="dismissSkillGuidance">
-                {{ t("common.close") }}
-              </sdk-button>
-            </template>
-          </info-banner>
-
           <div class="gallery-toolbar">
             <nav class="gallery-segments" :aria-label="t('view.market')">
               <button
@@ -614,27 +614,23 @@
         ></projection>
 
         <template v-if="adoptAssetSelected">
-          <nav class="gallery-segments" :aria-label="t('adopt.verificationLabel')">
-            <button
-              v-for="mode in ['source', 'file']"
-              :key="mode"
-              type="button"
-              class="gallery-segment"
-              :class="{ 'is-active': adoptVerification === mode }"
-              :aria-pressed="adoptVerification === mode"
-              :data-adopt-verification="mode"
-              @click="selectAdoptVerification(mode)"
-            >
-              {{ t(`adopt.verify.${mode}`) }}
-            </button>
-          </nav>
+          <segmented-control
+            :model-value="adoptVerification"
+            :options="adoptVerificationOptions"
+            :aria-label="t('adopt.verificationLabel')"
+            @update:model-value="selectAdoptVerification"
+          ></segmented-control>
 
           <section-group
             v-if="adoptVerification === 'source'"
             :title="t('adopt.sourceSectionTitle')"
             :description="t('adopt.sourceSectionDescription')"
           >
-            <projection slot="adoptSourceForm" @saved="onAdoptApplied"></projection>
+            <projection
+              slot="adoptSourceForm"
+              :key="`adopt-source-${selectedAdoptableKey}`"
+              @saved="onAdoptApplied"
+            ></projection>
             <div class="market-action-row">
               <projection slot="marketAdoptSource"></projection>
             </div>
@@ -652,7 +648,11 @@
               :title="t('adopt.stepVerifyTitle')"
               :description="t('adopt.stepVerifyDescription')"
             >
-              <projection slot="adoptForm" @saved="onAdoptApplied"></projection>
+              <projection
+                slot="adoptForm"
+                :key="`adopt-file-${selectedAdoptableKey}-${stagedAdoptReceiptsKey}`"
+                @saved="onAdoptApplied"
+              ></projection>
               <div class="market-action-row">
                 <projection slot="marketAdopt"></projection>
               </div>
