@@ -83,7 +83,18 @@ test("platformErrorBodyFromText keeps gateway HTML and 5xx text out of the reade
     code: "BAD_REQUEST",
     message: "The title is required",
   });
-  assert.equal(defaultPlatformErrorCodeForStatus(504), "UPSTREAM_UNAVAILABLE");
+  assert.equal(defaultPlatformErrorCodeForStatus(504), "GATEWAY_TIMEOUT");
+  assert.deepEqual(
+    platformErrorBodyFromCaught(
+      { status: 504, problem: { code: "UPSTREAM_UNAVAILABLE", correlationId: "req-504", detail: "<html>504</html>" } },
+      "SEND_FAILED",
+    ),
+    { code: "GATEWAY_TIMEOUT", correlationId: "req-504", detail: "<html>504</html>" },
+  );
+  assert.deepEqual(
+    platformErrorBodyFromCaught(Object.assign(new Error("504 Gateway Timeout"), { status: 504 }), "SEND_FAILED"),
+    { code: "GATEWAY_TIMEOUT", detail: "504 Gateway Timeout" },
+  );
 });
 
 test("platformErrorBodyFromPayload applies one rule to canonical and legacy HTTP objects", () => {

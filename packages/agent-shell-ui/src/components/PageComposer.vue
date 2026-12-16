@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import type { AgentHostAgent } from "@ontomato/contracts/agent-host";
-import { platformErrorBodyFromCaught, type PlatformErrorBody } from "@ontomato/contracts/error-body";
 import type { PageSkillContext } from "@ontomato/contracts/page-context";
 import { ErrorDisplay } from "@ontomato/foundation-ui/data-state";
 import type { ShellLabels } from "../types";
@@ -12,6 +11,7 @@ import AgentPicker from "./AgentPicker.vue";
 import ShellComposer from "./ShellComposer.vue";
 import { createAttachmentTray } from "../composer-attachments";
 import { conversationSendErrorDisplayLabels } from "../conversation-send-error";
+import { usePageEntrySender } from "../page-entry-sender";
 
 /**
  * The composer at the foot of a page at its own address: the conversation's own composer, with the agent the counter
@@ -50,13 +50,23 @@ const candidatesState = ref<"loading" | "ready" | "error">("loading");
 const candidatesError = ref<string | null>(null);
 let waiting: PageComposerRequest | null = null;
 let load = 0;
-/**
- * The entry this composer is answering, with the send parameters it declared. They belong to its text and its
- * target alone: a send carries them only while the draft still holds that text and the same agent is aimed at —
- * a reader who replaces the draft or picks another agent sends an ordinary message, never one dragged into the
- * entry's execution context.
- */
-let entryParams: { text: string | null; agentId: string; newSession: boolean; preview: boolean; submit: boolean } | null = null;
+
+/** The agent the message goes to: the one chosen here, else the one selected when the page opened. */
+const agentId = computed(() => chosen.value ?? agents.value[0]?.id ?? null);
+const selectedAgent = computed(() => agents.value.find((agent) => agent.id === agentId.value) ?? null);
+/** The files the message carries, as that agent can use them; another agent starts without them. */
+const tray = createAttachmentTray(() => selectedAgent.value?.attachments ?? null);
+watch(agentId, () => tray.clear());
+const sender = usePageEntrySender({
+  counter: () => counter,
+  agentId,
+  page: () => props.page,
+  pageSkill: () => props.pageSkill,
+});
+const { asking, draft, sendError } = sender;
+const sendErrorLabels = computed(() => sendError.value
+  ? conversationSendErrorDisplayLabels(sendError.value, props.labels)
+  : props.labels.errorDetails ?? {});
 
 watch(
   () => (props.pageSkill ? JSON.stringify(props.pageSkill) : null),
@@ -68,7 +78,7 @@ watch(
     pageDefault.value = null;
     presets.value = undefined;
     waiting = null;
-    entryParams = null;
+    sender.reset();
     candidatesError.value = null;
     candidatesState.value = "loading";
     void readPageComposerCandidates(counter, skill)
@@ -100,23 +110,6 @@ watch(
   },
   { immediate: true },
 );
-/** The agent the message goes to: the one chosen here, else the one selected when the page opened. */
-const agentId = computed(() => chosen.value ?? agents.value[0]?.id ?? null);
-const selectedAgent = computed(() => agents.value.find((agent) => agent.id === agentId.value) ?? null);
-/** The files the message carries, as that agent can use them; another agent starts without them. */
-const tray = createAttachmentTray(() => selectedAgent.value?.attachments ?? null);
-watch(agentId, () => tray.clear());
-/** A message carrying files is on its way while they upload; the box holds the next one back. */
-const asking = ref(false);
-const draft = ref("");
-const sendError = ref<PlatformErrorBody | null>(null);
-const sendErrorLabels = computed(() => sendError.value
-  ? conversationSendErrorDisplayLabels(sendError.value, props.labels)
-  : props.labels.errorDetails ?? {});
-
-function sendFailure(reason: unknown): PlatformErrorBody {
-  return platformErrorBodyFromCaught(reason, "SEND_FAILED");
-}
 
 /**
  * Why the page offered no agent. A page whose mapping or registered default is gone is the page's configuration — the
@@ -129,46 +122,8 @@ function candidatesFailureReason(reason: unknown, own: string): string {
   return code === "PAGE_DEFAULT_AGENT_UNAVAILABLE" ? `${own} ${detail}` : detail;
 }
 
-async function submit(text: string, includeTray: boolean, entryAutoSubmit = false) {
-  if (!agentId.value) return;
-  if (!draft.value) draft.value = text;
-  const attachments = includeTray && tray.items.length ? tray : undefined;
-  sendError.value = null;
-  asking.value = true;
-  try {
-    // The entry's parameters apply to its own send and to a retry of the same text at the same target — nothing
-    // else. The auto-submit itself always binds: its text never sat in the box for the draft to prove it.
-    const entry = entryParams && entryParams.agentId === agentId.value
-      && (entryAutoSubmit || entryParams.text === null || draft.value.includes(entryParams.text))
-      ? entryParams
-      : null;
-    const entryOptions = entryAutoSubmit || entry?.submit || entry?.newSession || entry?.preview
-      ? {
-        submit: true as const,
-        newSession: entry?.newSession === true || entry?.preview === true,
-        pageSkill: props.pageSkill,
-        ...(entry?.preview ? { preview: true as const } : {}),
-      }
-      : undefined;
-    const accepted = attachments
-      ? await counter.ask(agentId.value, text, props.page, entryOptions, attachments)
-      : await counter.ask(agentId.value, text, props.page, entryOptions);
-    if (accepted !== false && draft.value === text) draft.value = "";
-    if (accepted !== false) entryParams = null;
-  } catch (reason) {
-    sendError.value = sendFailure(reason);
-    // An entry's own text never sat in the box: on failure it joins the draft as the draft stands now,
-    // so a handwritten draft stays and the failed text remains retryable from the same composer.
-    if (entryAutoSubmit && draft.value !== text && !draft.value.endsWith(`\n\n${text}`)) {
-      draft.value = draft.value ? `${draft.value}\n\n${text}` : text;
-    }
-  } finally {
-    asking.value = false;
-  }
-}
-
 async function ask(text: string) {
-  await submit(text, true);
+  await sender.submit(text, { tray });
 }
 
 /**
@@ -188,17 +143,11 @@ const expand: PageComposerExpand = async (request) => {
     return;
   }
   const named = resolved.agentId;
-  entryParams = {
-    text: request.prefill?.trim() || null,
-    agentId: named,
-    newSession: request.newSession === true,
-    preview: request.preview === true,
-    submit: request.submit === true,
-  };
   chosen.value = named;
+  sender.bindEntry(request, named);
   const text = request.prefill?.trim();
   if (request.submit && text) {
-    await submit(text, false, true);
+    await sender.submit(text, { entryAutoSubmit: true });
     return;
   }
   entry.value = { text: request.prefill ?? null, seq: (entry.value?.seq ?? 0) + 1 };

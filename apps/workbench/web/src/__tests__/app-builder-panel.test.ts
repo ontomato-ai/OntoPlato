@@ -393,7 +393,8 @@ function ownerOperation(handlerRef: string, target: Record<string, unknown>) {
 
 async function mountConcurrentBuilderPanel(activeRunCount: number, options: ConcurrentPanelOptions = {}) {
   const projectReads: Array<Record<string, unknown>> = [];
-  const gateway = { down: false, transport: null as null | "network" | "abort" };
+  const gateway = { down: false, failApp: null as string | null, transport: null as null | "network" | "abort" };
+  const appLabels: Record<string, string> = { "app-orders": "Orders Portal", "app-billing": "Billing Portal" };
   const badGateway = () => new Response(
     "<html><head><title>502 Bad Gateway</title></head><body><center><h1>502 Bad Gateway</h1></center><hr><center>nginx/1.27.5</center></body></html>",
     { status: 502, headers: { "Content-Type": "text/html", "X-Request-ID": "req-builder-502" } },
@@ -542,7 +543,7 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
           value: listedApps.map((id) => ({
             className: APPLICATION,
             primaryKey: id,
-            label: id === "app-orders" ? "Orders Portal" : id,
+            label: appLabels[id] ?? id,
             fields: { icon: "package", statusTag: "Draft", published: false },
           })),
         });
@@ -564,19 +565,21 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
       }
       if (member === "project") {
         projectReads.push(body.inputs);
-        if (gateway.down) return badGateway();
+        const requestedApp = (body.inputs.target as { primaryKey?: string } | undefined)?.primaryKey ?? "app-orders";
+        if (gateway.down || gateway.failApp === requestedApp) return badGateway();
         // The owner leaves the viewer's running session out; in this fixture SESSION_ID is the running one.
         const otherActiveRunCount = activeRunCount - Number(body.inputs.session === SESSION_ID);
+        const name = appLabels[requestedApp] ?? requestedApp;
         return Response.json({
           status: "ready",
           value: {
             className: APPLICATION,
-            primaryKey: "app-orders",
-            label: "Orders Portal",
+            primaryKey: requestedApp,
+            label: name,
             fields: { shortHeadCommit: "abc1234", busyLabel: "Busy" },
             outputs: {
-              appId: "app-orders",
-              name: "Orders Portal",
+              appId: requestedApp,
+              name,
               icon: "package",
               published: false,
               openPath: "",
@@ -780,6 +783,32 @@ describe("builtin-product-app-builder three-column panel", () => {
       "the recovered send is visible as its accepted user message",
     );
     expect(mounted.element.querySelector('[data-error-code="UPSTREAM_UNAVAILABLE"]')).toBeNull();
+  });
+
+  it("keeps a newly selected application's listed name instead of its internal ID when its first project read fails", async () => {
+    const { mounted, projectReads, gateway } = await mountConcurrentBuilderPanel(0, {
+      apps: ["app-orders", "app-billing"],
+    });
+    const billingButton = () => [
+      ...mounted.element.querySelectorAll<HTMLButtonElement>(".ab-rail-projects .sdk-object-list-item-btn"),
+    ].find((node) => node.textContent?.includes("Billing Portal"));
+    await waitFor(() => billingButton() !== undefined, "the rail lists the second named application");
+
+    gateway.failApp = "app-billing";
+    billingButton()!.click();
+
+    await waitFor(
+      () => projectReads.some((inputs) => (inputs.target as { primaryKey?: string } | undefined)?.primaryKey === "app-billing"),
+      "the first project read for the selected application ran and failed",
+    );
+    await waitFor(
+      () => mounted.element.querySelector(".empty .greeting")?.textContent?.includes("Billing Portal") === true,
+      "the greeting displays the selected application's listed name",
+    );
+    expect(mounted.element.querySelector(".empty .greeting")?.textContent).not.toContain("app-billing");
+    const nameInputs = [...mounted.element.querySelectorAll<HTMLInputElement>("input")]
+      .map((input) => input.value);
+    expect(nameInputs).not.toContain("app-billing");
   });
 
   it.each([

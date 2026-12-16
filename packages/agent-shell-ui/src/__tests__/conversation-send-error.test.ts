@@ -31,5 +31,6 @@ describe("conversation send error display", () => {
     expect(conversationSendErrorHeadline(owner, labels)).toBe(owner.message);
     expect(conversationSendErrorHeadline(createPlatformErrorBody({ code: "SEND_FAILED" }), labels)).toBe(labels.sendFailed);
     expect(conversationSendErrorHeadline(createPlatformErrorBody({ code: "ACTION_OUTCOME_UNKNOWN" }), labels)).toBe(labels.sendOutcomeUnknown);
+    expect(conversationSendErrorHeadline(createPlatformErrorBody({ code: "GATEWAY_TIMEOUT", detail: "<html>504</html>" }), labels)).toBe(labels.sendOutcomeUnknown);
   });
 });

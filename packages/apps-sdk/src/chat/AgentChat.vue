@@ -3,10 +3,10 @@ import { computed, inject, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import {
   AgentChat as ShellAgentChat,
+  mergeUnsentDraft,
   servePageComposerKey,
   usePanelChatHost,
   writtenText,
-  conversationSendErrorOwnedByCaller,
   type AgentArtifactTarget,
   type AgentHostAgent,
   type AgentRunComplete,
@@ -191,10 +191,7 @@ function takeDraft(message: string) {
 }
 /** Text a programmatic send never put in the box joins the draft as it stands now; what the reader typed meanwhile stays ahead of it. */
 function mergeUnsentIntoDraft(text: string) {
-  const current = draftText.value;
-  if (!current) return setDraft(text);
-  if (current === text || current.endsWith(`\n\n${text}`)) return;
-  setDraft(`${current}\n\n${text}`);
+  setDraft(mergeUnsentDraft(draftText.value, text));
 }
 const candidates = computed(() => {
   const answer = candidateData?.value;
@@ -262,6 +259,7 @@ const chat: ReturnType<typeof usePanelAgentConversation> | null = hasReads ? use
   loadFailed: () => t("assistant.loadFailed"),
   sendFailed: () => props.labels?.sendFailed ?? t("assistant.sendFailed"),
   sendOutcomeUnknown: () => props.labels?.sendOutcomeUnknown ?? t("assistant.sendOutcomeUnknown"),
+  cancelOutcomeUnknown: () => t("platform.operationUnknown", { message: "" }).trim(),
   error: message => emit("error", message),
   complete: payload => emit("runComplete", payload),
   sessionChanged(id) {
@@ -273,7 +271,12 @@ const chat: ReturnType<typeof usePanelAgentConversation> | null = hasReads ? use
   },
 }) : null;
 type ShellProps = InstanceType<typeof ShellAgentChat>["$props"];
-const model = computed<NonNullable<ShellProps["conversation"]> | null>(() => chat?.conversation.value ?? null);
+type ConversationModel = NonNullable<ShellProps["conversation"]>;
+const interceptingSend = ref(false);
+const model = computed((): ConversationModel | null => {
+  const base: ConversationModel | null = chat?.conversation.value ?? null;
+  return base && interceptingSend.value ? { ...base, sending: true } : base;
+});
 const currentSessionId = computed(() => chat?.sessionId.value ?? null);
 const currentSession = computed(() => model.value?.session ?? null);
 const entry = shallowRef<ComposerEntry | null>(null);
@@ -403,7 +406,16 @@ watch(status, value => {
 }, { immediate: true });
 
 const releaseComposerClaim = chat ? chatHost?.claimComposer?.() : undefined;
-onBeforeUnmount(() => releaseComposerClaim?.());
+const releaseSendErrorOwner = chat
+  ? chatHost?.registerSendErrorOwner?.({
+    clear: () => chat.clearSendError(),
+    fail: (reason, fallbackCode) => { chat.recordSendFailure(reason, fallbackCode); },
+  })
+  : undefined;
+onBeforeUnmount(() => {
+  releaseComposerClaim?.();
+  releaseSendErrorOwner?.();
+});
 
 function report(reason: unknown) {
   emit("error", reason instanceof Error ? reason.message : String(reason));
@@ -524,11 +536,19 @@ if (chat) useMemberOutput("contextSuffix", () => chat.accessDenied.value ? null 
 async function send(text: string, attachments?: AttachmentTray, programmatic = false) {
   entry.value = null;
   if (!text.trim()) return currentSessionId.value;
+  if (!attachments?.items.length && chatHost?.interceptSend) {
+    interceptingSend.value = true;
+    try {
+      if ((await chatHost.interceptSend(text)) === "handled") return currentSessionId.value;
+    } finally {
+      interceptingSend.value = false;
+    }
+  }
   const ownsDraft = !draftText.value || draftText.value === text;
   const restore = ownsDraft ? takeDraft(text) : undefined;
   const context = messageContext.value;
   const attach = attachments?.items.length
-    ? (sessionId: string) => attachments.upload((file, name) => artifactPort!.uploadInput(sessionId, file, name))
+    ? (sessionId: string) => attachments.upload((file, name) => artifactPort!.uploadInput(sessionId, file, name), sessionId)
     : undefined;
   const delivery = await chat?.deliver(context?.line ? `${text}\n\n${context.line}` : text, undefined, attach);
   if (!delivery) {
@@ -554,7 +574,7 @@ function successfulInvocation(value: unknown) {
   return result.data.response.outcome?.kind === "success" ? result.data.response.outcome.data : null;
 }
 
-function failedInvocation(value: unknown): Error | null {
+function failedInvocation(value: unknown, kind: "send" | "cancel" = "send"): Error | null {
   if (!value || typeof value !== "object" || !("decision" in value)) return null;
   const result = panelOperationConfirmationResultSchema.safeParse({
     decision: value.decision,
@@ -564,28 +584,27 @@ function failedInvocation(value: unknown): Error | null {
   if (result.data.response.kind === "not-dispatched") return panelOperationNotDispatchedError(result.data.response);
   const outcome = result.data.response.outcome;
   if (outcome?.kind === "success") return null;
-  return panelOperationOutcomeError(
-    outcome,
-    effectiveLabels.value.sendFailed ?? t("assistant.sendFailed"),
-    effectiveLabels.value.sendOutcomeUnknown ?? t("assistant.sendOutcomeUnknown"),
-  );
+  const fallback = kind === "cancel" ? t("assistant.loadFailed") : (effectiveLabels.value.sendFailed ?? t("assistant.sendFailed"));
+  const unknownMessage = kind === "cancel"
+    ? t("platform.operationUnknown", { message: "" }).trim()
+    : (effectiveLabels.value.sendOutcomeUnknown ?? t("assistant.sendOutcomeUnknown"));
+  return panelOperationOutcomeError(outcome, fallback, unknownMessage);
 }
 
 if (hasReads && panel && member && !member.scoped) {
   const instance = panel.instance;
-  const removeCreateObserver = observePanelInvocation(instance, instance.operationIdOf(member.key, "createSession"), input => {
+  const removeCreateObserver = observePanelInvocation(instance, instance.operationIdOf(member.key, "createSession"), () => {
     const scope = draftScopeRevision;
-    const callerOwnsError = conversationSendErrorOwnedByCaller(input);
-    if (!callerOwnsError) chat?.clearSendError();
+    chat?.clearSendError();
     return result => {
       if (scope !== draftScopeRevision || currentSessionId.value !== null) return;
       if (result.kind === "threw") {
-        if (!callerOwnsError) chat?.recordSendFailure(result.reason);
+        chat?.recordSendFailure(result.reason);
         return;
       }
       const failure = failedInvocation(result.value);
       if (failure) {
-        if (!callerOwnsError) chat?.recordSendFailure(failure);
+        chat?.recordSendFailure(failure);
         return;
       }
       const id = successfulInvocation(result.value)?.sessionId;
@@ -595,23 +614,19 @@ if (hasReads && panel && member && !member.scoped) {
   const removeSendObserver = observePanelInvocation(instance, instance.operationIdOf(member.key, "send"), input => {
     if (typeof input.message !== "string") return;
     const scope = draftScopeRevision;
-    const callerOwnsErrorAtStart = conversationSendErrorOwnedByCaller(input);
-    if (!callerOwnsErrorAtStart) chat?.clearSendError();
+    chat?.clearSendError();
     const sessionId = currentSessionId.value;
     const prompts = contextPrompts();
     const message = input.message;
-    const callerOwnsError = callerOwnsErrorAtStart;
     // A page can send its own instruction while the composer holds a different question.
     const text = draftText.value;
-    const restore = !callerOwnsError && text && (message === text || writtenText(message, prompts) === text) ? takeDraft(text) : undefined;
+    const restore = text && (message === text || writtenText(message, prompts) === text) ? takeDraft(text) : undefined;
     return result => {
       if (scope !== draftScopeRevision || sessionId !== currentSessionId.value) return;
-      if (!callerOwnsError) {
-        if (result.kind === "threw") chat?.recordSendFailure(result.reason);
-        else {
-          const failure = failedInvocation(result.value);
-          if (failure) chat?.recordSendFailure(failure);
-        }
+      if (result.kind === "threw") chat?.recordSendFailure(result.reason);
+      else {
+        const failure = failedInvocation(result.value);
+        if (failure) chat?.recordSendFailure(failure);
       }
       const accepted = result.kind === "returned" ? successfulInvocation(result.value) : null;
       if (!accepted) restore?.();
@@ -641,12 +656,26 @@ if (hasReads && panel && member && !member.scoped) {
       }
     };
   });
+  const removeCancelObserver = observePanelInvocation(instance, instance.operationIdOf(member.key, "cancel"), () => {
+    const scope = draftScopeRevision;
+    const sessionId = currentSessionId.value;
+    chat?.clearSendError();
+    return result => {
+      if (scope !== draftScopeRevision || !sessionId || sessionId !== currentSessionId.value) return;
+      if (result.kind === "threw") chat?.recordSendFailure(result.reason, "CANCEL_FAILED");
+      else {
+        const failure = failedInvocation(result.value, "cancel");
+        if (failure) chat?.recordSendFailure(failure, "CANCEL_FAILED");
+      }
+    };
+  });
   onBeforeUnmount(() => {
     draftScopeRevision++;
     draftRevision++;
     removeCreateObserver();
     removeSendObserver();
     removeAnswerObserver();
+    removeCancelObserver();
   });
 }
 
@@ -668,8 +697,11 @@ const actions: NonNullable<ShellProps["actions"]> | null = chat ? {
 async function requestArtifactAction(message: string) {
   const sessionId = currentSessionId.value;
   if (!chat || !sessionId || innerBusy.value) throw new Error(effectiveLabels.value.working);
-  const delivery = await chat.deliver(message, undefined, undefined, { errorOwner: "caller" });
-  if (delivery?.delivery !== "run") throw new Error(effectiveLabels.value.sendFailed ?? effectiveLabels.value.working);
+  const delivery = await chat.deliver(message);
+  if (delivery?.delivery !== "run") {
+    const failure = chat.conversation.value?.sendError;
+    throw new Error(failure?.message ?? effectiveLabels.value.sendFailed ?? effectiveLabels.value.working);
+  }
 }
 
 const expandEntry: PageComposerExpand = async request => {

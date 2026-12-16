@@ -42,6 +42,7 @@ const labels = {
   pageAgentUnavailable: "This page's agent is unavailable", collapseComposer: "Hide", expandComposer: "Ask about this page",
   sendFailed: "The message was not sent. Try sending it again.",
   sendNetworkUnreachable: "Could not connect to the service. Try again later.",
+  sendOutcomeUnknown: "The gateway timed out before confirming whether the message was received.",
   errorDetails: {
     genericMessage: "Request failed. Please try again.",
     codeLabel: "Error code",
@@ -51,7 +52,7 @@ const labels = {
     copyDetails: "Copy details",
     copied: "Copied",
   },
-} as Pick<ShellLabels, "placeholder" | "send" | "stop" | "agent" | "pageAgentUnavailable" | "collapseComposer" | "expandComposer" | "attachments" | "sendFailed" | "sendNetworkUnreachable" | "errorDetails">;
+} as Pick<ShellLabels, "placeholder" | "send" | "stop" | "agent" | "pageAgentUnavailable" | "collapseComposer" | "expandComposer" | "attachments" | "sendFailed" | "sendNetworkUnreachable" | "sendOutcomeUnknown" | "errorDetails">;
 
 const agent = (id: string, name: string): AgentHostAgent => ({ id, name, description: "", icon: null, enabled: true, applicationId: "agents", attachments: { files: true, images: true } });
 const pageContext = (applicationId: string, entryKey: string, pageKey: string, memberPath: PageSkillContext["memberPath"] = []): PageSkillContext => ({
@@ -593,4 +594,65 @@ it("keeps an edit made while a send is waiting when that send succeeds", async (
   release();
   await vi.waitFor(() => expect(drawn.root.querySelector<HTMLButtonElement>("button[type='submit']")!.disabled).toBe(false));
   expect(box(drawn.root)!.value).toBe(edited);
+});
+
+it("does not write an in-flight failed entry's error or draft into another agent's composer", async () => {
+  const drawn = draw({
+    pageAgents: async () => ({ agents: [agent("assistant", "Assistant"), agent("analyst", "Analyst")], defaultAgentId: "assistant" }),
+  });
+  await settle();
+
+  let rejectFirst!: (reason: unknown) => void;
+  drawn.ask.mockImplementationOnce(() => new Promise<boolean>((_resolve, reject) => { rejectFirst = reject; }));
+  const pending = drawn.served.at(-1)!({
+    target: { kind: "id", id: "assistant" }, prefill: "Assistant entry text", submit: true, newSession: true,
+  });
+  await settle();
+
+  drawn.root.querySelector<HTMLButtonElement>("[data-agent-pick='analyst']")!.click();
+  await settle();
+  expect(drawn.shown().agentId).toBe("analyst");
+
+  rejectFirst(new TypeError("Failed to fetch"));
+  await pending;
+  await settle();
+
+  expect(drawn.root.querySelector("[data-error-display]")).toBeNull();
+  expect(box(drawn.root)?.value).toBe("");
+
+  const textarea = box(drawn.root)!;
+  textarea.value = "Analyst question";
+  textarea.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  await settle();
+  drawn.ask.mockResolvedValueOnce(true);
+  drawn.root.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+  await settle();
+  expect(drawn.ask).toHaveBeenLastCalledWith("analyst", "Analyst question", "/dashboards?dashboardId=board-a", undefined);
+});
+
+it("shows the unknown-outcome headline rather than safe-to-resend copy on a direct 504 gateway timeout", async () => {
+  const drawn = draw({ pageAgents: async () => ({ agents: [agent("assistant", "Assistant")], defaultAgentId: "assistant" }) });
+  await settle();
+  const textarea = box(drawn.root)!;
+  textarea.value = "Create the monthly report";
+  textarea.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  await settle();
+
+  const timeout = Object.assign(new Error("Gateway timeout"), {
+    status: 504,
+    problem: {
+      code: "GATEWAY_TIMEOUT",
+      detail: "<html><body>504 Gateway Time-out</body></html>",
+      correlationId: "req-page-504",
+    },
+  });
+  drawn.ask.mockRejectedValueOnce(timeout);
+  drawn.root.querySelector<HTMLButtonElement>("button[type='submit']")!.click();
+
+  await vi.waitFor(() => expect(drawn.root.querySelector('[data-error-code="GATEWAY_TIMEOUT"]')).not.toBeNull());
+  expect(drawn.root.querySelector(".fui-error-display-headline")?.textContent).toBe(labels.sendOutcomeUnknown);
+  expect(drawn.root.querySelector(".fui-error-display-headline")?.textContent).not.toBe(labels.sendFailed);
+  expect(drawn.root.textContent).not.toContain("504 Gateway Time-out");
+  expect(drawn.root.textContent).not.toContain("req-page-504");
+  expect(box(drawn.root)!.value).toBe("Create the monthly report");
 });

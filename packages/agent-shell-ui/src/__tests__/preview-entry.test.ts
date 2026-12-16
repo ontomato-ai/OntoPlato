@@ -88,7 +88,83 @@ it("opens a preview's entry as a new conversation of the preview's own, even bes
   expect(ask).toHaveBeenCalledTimes(1);
   expect(sessionId.value).toBeNull();
   expect(send).toHaveBeenCalledTimes(1);
-  expect(send).toHaveBeenCalledWith("And on the live page?");
+  expect(send).toHaveBeenCalledWith("And on the live page?", undefined, { programmatic: true });
+});
+
+it("keeps a failed preview entry's text in the draft, reports a structured error, and retries through the preview counter", async () => {
+  const ask = vi.fn(async () => {});
+  const send = vi.fn();
+  const previewErrors: unknown[] = [];
+  const agent = { id: agentId, name: "Assistant", description: "", icon: null, enabled: true, applicationId: "agents", attachments: { files: true, images: true } };
+  const request = vi.fn(async (path: string) => {
+    if (path === "/agents") return Response.json({ agents: [agent] });
+    if (path.startsWith("/sessions?")) return Response.json({ sessions: [], nextCursor: null });
+    throw new Error(`Unexpected preview shell request: ${path}`);
+  });
+  const client = createAgentHostClient({ request });
+  const sessionId = ref<string | null>(openSessionId);
+  const shownAgent = ref<string | null>(agentId);
+  const draft = ref("Existing live note");
+  const shellRef = ref<InstanceType<typeof AgentShell> | null>(null);
+  const served: PageComposerExpand[] = [];
+  const display = testDisplay(workbench, {});
+  const Host = defineComponent({
+    setup() {
+      const nav = useAgentNav({
+        client: () => client, agentId: () => shownAgent.value, setAgentId: (id) => (shownAgent.value = id),
+        sessionId: () => sessionId.value, setSessionId: (id) => (sessionId.value = id),
+      });
+      void nav.loadAgents();
+      return () => h(AgentShell, {
+        ref: shellRef,
+        workbench, client, labels, nav, agentId: shownAgent.value, display,
+        "onUpdate:agentId": (id: string | null) => (shownAgent.value = id),
+        sessionId: sessionId.value, "onUpdate:sessionId": (id: string | null) => (sessionId.value = id),
+        draft: draft.value, "onUpdate:draft": (value: string | undefined) => (draft.value = value ?? ""),
+        onSend: send,
+        onPreviewSendError: (error: unknown) => previewErrors.push(error),
+      });
+    },
+  });
+  const root = document.createElement("div");
+  document.body.appendChild(root);
+  app = createApp(Host);
+  app.provide(pageCounterKey, {
+    ask, agents: async () => [agent], pageAgents: async () => ({ agents: [agent] }),
+    preferredAgentId: shownAgent,
+  });
+  app.provide(servePageComposerKey, (expand: PageComposerExpand) => {
+    served.push(expand);
+    return () => void served.splice(served.indexOf(expand), 1);
+  });
+  app.mount(root);
+  await settle();
+
+  ask.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await expect(served.at(-1)!({
+    target: { kind: "id", id: agentId }, prefill: "Which orders are late?", submit: true, preview: true,
+  })).resolves.toBeUndefined();
+  await settle();
+
+  expect(sessionId.value).toBe(openSessionId);
+  expect(send).not.toHaveBeenCalled();
+  expect(draft.value).toBe("Existing live note\n\nWhich orders are late?");
+  expect(previewErrors.at(-1)).toMatchObject({ code: "NETWORK_UNREACHABLE", detail: "Failed to fetch" });
+
+  // Retrying the preserved draft still routes through the preview counter instead of leaking into the live session.
+  ask.mockResolvedValueOnce(undefined);
+  await expect(shellRef.value!.retryPreviewSend(draft.value)).resolves.toBe("handled");
+  expect(ask).toHaveBeenCalledTimes(2);
+  expect(ask).toHaveBeenLastCalledWith(agentId, "Existing live note\n\nWhich orders are late?", undefined, {
+    submit: true, newSession: true, preview: true, pageSkill: undefined,
+  });
+  expect(draft.value).toBe("");
+  expect(previewErrors.at(-1)).toBeNull();
+  expect(send).not.toHaveBeenCalled();
+  expect(sessionId.value).toBe(openSessionId);
+
+  // After a successful retry (or editing away), plain sends pass through to the live session.
+  await expect(shellRef.value!.retryPreviewSend("Unrelated live question")).resolves.toBe("pass");
 });
 
 it("marks the request that opens a preview's conversation, and only that one", async () => {

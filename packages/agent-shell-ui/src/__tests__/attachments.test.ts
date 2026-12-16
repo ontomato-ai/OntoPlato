@@ -301,6 +301,26 @@ describe("what goes up with the message", () => {
     expect(put.mock.calls.map(([, name]) => name)).toEqual(["one.txt", "two.png", "two.png"]);
   });
 
+  it("reuses uploaded references within the same session scope and uploads afresh for a new session scope", async () => {
+    const tray = createAttachmentTray(() => ({ files: true, images: false }));
+    await tray.add([new File(["1"], "one.txt", { type: "text/plain" })]);
+    let seq = 0;
+    const put = vi.fn(async (_file: Blob, name: string): Promise<UserAttachment> => ({
+      path: `inputs/${++seq}-${name}`, name, size: 1, mediaType: "text/plain",
+    }));
+
+    const first = await tray.upload(put, "session-1");
+    expect(first[0]?.path).toBe("inputs/1-one.txt");
+    // Retry within the same session reuses the uploaded reference without uploading twice.
+    await expect(tray.upload(put, "session-1")).resolves.toEqual(first);
+    expect(put).toHaveBeenCalledTimes(1);
+
+    // Switching to another session (e.g. page counter retry creating a fresh session) uploads into the new workspace.
+    const second = await tray.upload(put, "session-2");
+    expect(second[0]?.path).toBe("inputs/2-one.txt");
+    expect(put).toHaveBeenCalledTimes(2);
+  });
+
   it("puts a file into the conversation's inputs as raw bytes, its name in a header", async () => {
     const attachment: UserAttachment = { path: "inputs/报表.xlsx", name: "报表.xlsx", size: 3, mediaType: "application/vnd.ms-excel" };
     const request = vi.fn(async () => new Response(JSON.stringify(attachment)));

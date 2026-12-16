@@ -156,7 +156,8 @@ function mountMember(initial: AgentSessionHistoryValue) {
     setup() {
       chat = usePanelAgentConversation({
         agentId: () => agentId, createInput: () => ({}), display: () => null, loadFailed: () => "Read failed",
-        sendFailed: () => "Send failed", sendOutcomeUnknown: () => "Send outcome unknown", error: errors,
+        sendFailed: () => "Send failed", sendOutcomeUnknown: () => "Send outcome unknown",
+        cancelOutcomeUnknown: () => "Operation status unknown", error: errors,
         complete() {}, sessionChanged() {}, sessionRevoked() {},
       });
       const actions: RegisteredConversationActions = {
@@ -333,6 +334,37 @@ it("keeps a structured failure body's missing message instead of filling it from
   expect(member.root.textContent).not.toContain("owner answer malformed");
 });
 
+it("preserves cancel 504 diagnostics and correlationId with non-send unknown-outcome copy", async () => {
+  const member = mountMember(page([input(firstInputId, "Run report", 1)], running, 1));
+  await vi.waitFor(() => expect(member.chat.conversation.value.session?.id).toBe(sessionId));
+  member.panel.instance.writeOperation = async (name) => {
+    expect(name).toBe("cancel");
+    return {
+      decision: "confirm",
+      named: [],
+      response: {
+        kind: "dispatched",
+        intentId: randomId(),
+        outcome: { kind: "unknown", message: "<html><body>504 Gateway Time-out</body></html>\ncorrelationId: req-cancel-504" },
+      },
+    };
+  };
+
+  await member.chat.cancel();
+
+  await vi.waitFor(() => expect(member.root.querySelector('[data-error-code="ACTION_OUTCOME_UNKNOWN"]')).not.toBeNull());
+  expect(member.chat.conversation.value.sendError).toEqual({
+    code: "ACTION_OUTCOME_UNKNOWN",
+    message: "Operation status unknown",
+    detail: "<html><body>504 Gateway Time-out</body></html>",
+    correlationId: "req-cancel-504",
+  });
+  expect(member.root.querySelector(".fui-error-display-headline")?.textContent).toBe("Operation status unknown");
+  expect(member.root.textContent).not.toContain("504 Gateway Time-out");
+  expect(member.root.textContent).not.toContain("req-cancel-504");
+  expect(member.errors).not.toHaveBeenCalled();
+});
+
 
 it("demotes an unstructured technical failure message to collapsed detail", async () => {
   const member = mountMember(page([]));
@@ -356,4 +388,35 @@ it("demotes an unstructured technical failure message to collapsed detail", asyn
   });
   expect(member.root.querySelector(".fui-error-display-headline")?.textContent).toBe(labels.sendFailed);
   expect(member.root.textContent).not.toContain("owner answer malformed");
+});
+
+it("preserves cancel 504 diagnostics and correlationId with non-send unknown-outcome copy", async () => {
+  const member = mountMember(page([input(firstInputId, "Run report", 1)], running, 1));
+  await vi.waitFor(() => expect(member.chat.conversation.value.session?.id).toBe(sessionId));
+  member.panel.instance.writeOperation = async (name) => {
+    expect(name).toBe("cancel");
+    return {
+      decision: "confirm",
+      named: [],
+      response: {
+        kind: "dispatched",
+        intentId: randomId(),
+        outcome: { kind: "unknown", message: "<html><body>504 Gateway Time-out</body></html>\ncorrelationId: req-cancel-504" },
+      },
+    };
+  };
+
+  await member.chat.cancel();
+
+  await vi.waitFor(() => expect(member.root.querySelector('[data-error-code="ACTION_OUTCOME_UNKNOWN"]')).not.toBeNull());
+  expect(member.chat.conversation.value.sendError).toEqual({
+    code: "ACTION_OUTCOME_UNKNOWN",
+    message: "Operation status unknown",
+    detail: "<html><body>504 Gateway Time-out</body></html>",
+    correlationId: "req-cancel-504",
+  });
+  expect(member.root.querySelector(".fui-error-display-headline")?.textContent).toBe("Operation status unknown");
+  expect(member.root.textContent).not.toContain("504 Gateway Time-out");
+  expect(member.root.textContent).not.toContain("req-cancel-504");
+  expect(member.errors).not.toHaveBeenCalled();
 });

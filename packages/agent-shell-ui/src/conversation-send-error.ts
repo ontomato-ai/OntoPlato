@@ -8,7 +8,9 @@ type ConversationSendErrorLabels = Pick<ShellLabels, "sendFailed" | "sendOutcome
 export function conversationSendErrorHeadline(error: PlatformErrorBody, labels: ConversationSendErrorLabels): string {
   if (error.message) return error.message;
   if (error.code === "NETWORK_UNREACHABLE" && labels.sendNetworkUnreachable) return labels.sendNetworkUnreachable;
-  if (error.code === "ACTION_OUTCOME_UNKNOWN" && labels.sendOutcomeUnknown) return labels.sendOutcomeUnknown;
+  if ((error.code === "ACTION_OUTCOME_UNKNOWN" || error.code === "GATEWAY_TIMEOUT") && labels.sendOutcomeUnknown) {
+    return labels.sendOutcomeUnknown;
+  }
   return labels.sendFailed ?? labels.errorDetails?.genericMessage ?? "Request failed. Please try again.";
 }
 
@@ -21,14 +23,4 @@ export function conversationSendErrorDisplayLabels(
     ...labels.errorDetails,
     genericMessage: conversationSendErrorHeadline(error, labels),
   };
-}
-
-const callerOwnedSendInputs = new WeakSet<object>();
-
-export function claimConversationSendError(input: Record<string, unknown>) {
-  callerOwnedSendInputs.add(input);
-}
-
-export function conversationSendErrorOwnedByCaller(input: Readonly<Record<string, unknown>>) {
-  return callerOwnedSendInputs.has(input);
 }

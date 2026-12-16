@@ -24,12 +24,19 @@ export { pageContextLine, pageLineAddress, pageMoved, samePageAddress, writtenTe
 export { pageCounterKey, usePageCounter, type PageCounter } from "./page-counter";
 export { createAttachmentTray, type AttachmentRefusalReason, type AttachmentTray, type PendingAttachment } from "./composer-attachments";
 export {
-  claimConversationSendError,
   conversationSendErrorDisplayLabels,
   conversationSendErrorHeadline,
-  conversationSendErrorOwnedByCaller,
 } from "./conversation-send-error";
-export { panelChatHostKey, usePanelChatHost, type PanelChatHost } from "./panel-chat";
+export {
+  bindEntryParams,
+  mergeUnsentDraft,
+  resolveEntryAskOptions,
+  usePageEntrySender,
+  type BoundEntryParams,
+  type PageCounterEntryOptions,
+  type UsePageEntrySenderOptions,
+} from "./page-entry-sender";
+export { panelChatHostKey, usePanelChatHost, type PanelChatHost, type PanelChatSendErrorOwner } from "./panel-chat";
 export { entryAgent, servePageComposerKey, type ComposerEntry, type EntryAgentResolution, type PageComposerExpand, type PageComposerRequest, type ServePageComposer } from "./page-composer-entry";
 export { composerCandidatesForbidden, composerInitialAgent, readPageComposerCandidates, type PageComposerCandidates } from "./page-composer-candidates";
 export {

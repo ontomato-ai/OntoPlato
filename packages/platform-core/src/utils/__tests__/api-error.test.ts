@@ -146,6 +146,30 @@ describe("web API errors", () => {
     expect(empty.message).not.toContain("HTTP 502");
   });
 
+  it("classifies HTTP 504 HTML and JSON timeout responses as GATEWAY_TIMEOUT with diagnostic details", async () => {
+    const html = "<html><head><title>504 Gateway Time-out</title></head><body>nginx</body></html>";
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(new Response(html, {
+        status: 504,
+        headers: { "Content-Type": "text/html", "X-Request-ID": "req-504-html" },
+      }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        error: { code: "UPSTREAM_UNAVAILABLE", message: "504 Gateway Timeout" },
+      }), {
+        status: 504,
+        headers: { "Content-Type": "application/json", "X-Request-ID": "req-504-json" },
+      })));
+
+    await expect(nodeApiPost("/assistant/sessions/s1/runs", {})).rejects.toMatchObject({
+      status: 504,
+      problem: { code: "GATEWAY_TIMEOUT", correlationId: "req-504-html", detail: html },
+    });
+    await expect(nodeApiPost("/assistant/sessions/s1/runs", {})).rejects.toMatchObject({
+      status: 504,
+      problem: { code: "GATEWAY_TIMEOUT", correlationId: "req-504-json", detail: "504 Gateway Timeout" },
+    });
+  });
+
   it("includes field-level validation details in the frontend error message", async () => {
     vi.stubGlobal(
       "fetch",

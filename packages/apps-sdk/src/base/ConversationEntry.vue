@@ -11,12 +11,13 @@ import {
   readPageComposerCandidates,
   servePageComposerKey,
   usePageCounter,
+  usePageEntrySender,
   conversationSendErrorDisplayLabels,
   type AgentHostAgent,
   type ComposerEntry,
   type PageComposerExpand,
+  type PageComposerRequest,
 } from "@ontomato/agent-shell-ui";
-import type { PanelConversationEntry } from "@ontomato/contracts/panel-conversation-entry";
 import { platformErrorBodyFromCaught, type PlatformErrorBody } from "@ontomato/contracts/error-body";
 import { ErrorDisplay } from "@ontomato/foundation-ui/data-state";
 import { usePanelContext, useProjectionSlot } from "@ontomato/panel-runtime/core/context";
@@ -91,7 +92,7 @@ const serve = inject(servePageComposerKey, null);
 
 const opening = ref(false);
 const failure = shallowRef<Error | null>(null);
-const sendError = shallowRef<PlatformErrorBody | null>(null);
+const failureBody = shallowRef<PlatformErrorBody | null>(null);
 
 const buttonLabel = computed(() => {
   if (props.labelKey) return panel.t(props.labelKey);
@@ -102,6 +103,7 @@ const buttonLabel = computed(() => {
 async function openComposer(event: MouseEvent) {
   if (props.disabled || opening.value) return;
   failure.value = null;
+  failureBody.value = null;
   const entry = slot.projection.conversationEntry;
   if (!entry) {
     const err = new Error(`The projection in slot '${slot.slot}' declares no conversationEntry`);
@@ -125,7 +127,12 @@ async function openComposer(event: MouseEvent) {
     emit("expanded");
   } catch (reason: unknown) {
     const err = reason instanceof Error ? reason : new Error(String(reason));
-    failure.value = err;
+    const body = platformErrorBodyFromCaught(reason, "SEND_FAILED");
+    if (body.message) {
+      failure.value = err;
+    } else {
+      failureBody.value = body;
+    }
     emit("error", err);
   } finally {
     opening.value = false;
@@ -140,42 +147,8 @@ const pageDefault = ref<string | null>(null);
 const presets = shallowRef<Readonly<Record<string, string>> | undefined>(undefined);
 const readingAgents = ref(false);
 const inlineEntry = shallowRef<ComposerEntry | null>(null);
-let pendingExpand: PanelConversationEntry | null = null;
+let pendingExpand: PageComposerRequest | null = null;
 let loadSeq = 0;
-/**
- * The entry this composer is answering, with the send parameters it declared. They belong to its text and its
- * target alone: a send carries them only while the draft still holds that text and the same agent is aimed at —
- * a reader who replaces the draft or picks another agent sends an ordinary message, never one dragged into the
- * entry's execution context.
- */
-let entryParams: { text: string | null; agentId: string; newSession: boolean; submit: boolean } | null = null;
-const sendingInline = ref(false);
-const inlineDraftText = ref("");
-let inlineDraftRevision = 0;
-function setInlineDraft(value: string) {
-  if (inlineDraftText.value === value) return;
-  inlineDraftText.value = value;
-  inlineDraftRevision++;
-}
-const inlineDraft = computed({ get: () => inlineDraftText.value, set: setInlineDraft });
-
-/** Text that never sat in the draft joins it as it stands now; what the reader wrote meanwhile is not replaced. */
-function mergeUnsentInline(text: string) {
-  const current = inlineDraftText.value;
-  if (!current) return setInlineDraft(text);
-  if (current === text || current.endsWith(`\n\n${text}`)) return;
-  setInlineDraft(`${current}\n\n${text}`);
-}
-
-/** Only the still-unchanged draft of this submission can be restored; a newer edit stays the reader's. */
-function takeInlineDraft(message: string) {
-  const previous = inlineDraftText.value || message;
-  setInlineDraft("");
-  const revision = inlineDraftRevision;
-  return () => {
-    if (revision === inlineDraftRevision) setInlineDraft(previous);
-  };
-}
 
 const inlinePlaceholder = computed(() => {
   if (props.placeholderKey) {
@@ -203,11 +176,22 @@ const inlineLabels = computed(() => ({
     copied: t("platform.errorDetailsCopied"),
   },
 }));
+
+const activeAgentId = computed(() => chosen.value ?? agents.value[0]?.id ?? null);
+const sender = usePageEntrySender({
+  counter: () => counter,
+  agentId: activeAgentId,
+  page: () => (props.attachPage ? panel.instance.pageContext.value.url : undefined),
+  pageSkill: () => panel.instance.pageSkill ?? undefined,
+  disabled: () => props.disabled,
+});
+const { asking: sendingInline, draft: inlineDraft, sendError } = sender;
 const sendErrorLabels = computed(() => sendError.value
   ? conversationSendErrorDisplayLabels(sendError.value, inlineLabels.value)
   : inlineLabels.value.errorDetails);
-
-const activeAgentId = computed(() => chosen.value ?? agents.value[0]?.id ?? null);
+const failureBodyLabels = computed(() => failureBody.value
+  ? conversationSendErrorDisplayLabels(failureBody.value, inlineLabels.value)
+  : inlineLabels.value.errorDetails);
 
 const expandInline: PageComposerExpand = async (request) => {
   if (readingAgents.value) {
@@ -222,15 +206,16 @@ const expandInline: PageComposerExpand = async (request) => {
     return;
   }
   failure.value = null;
+  failureBody.value = null;
   const named = resolved.agentId;
-  entryParams = { text: request.prefill?.trim() || null, agentId: named, newSession: request.newSession === true, submit: request.submit === true };
   chosen.value = named;
+  sender.bindEntry(request, named);
   const text = request.prefill?.trim();
   if (request.submit && text) {
     await sendInline(text, true);
     return;
   }
-  inlineEntry.value = { text: request.prefill ?? (entryParams.newSession ? "" : null), seq: (inlineEntry.value?.seq ?? 0) + 1 };
+  inlineEntry.value = { text: request.prefill ?? (request.newSession ? "" : null), seq: (inlineEntry.value?.seq ?? 0) + 1 };
 };
 
 watch(
@@ -242,7 +227,7 @@ watch(
     pageDefault.value = null;
     presets.value = undefined;
     pendingExpand = null;
-    entryParams = null;
+    sender.reset();
     readingAgents.value = false;
     if (mode !== "inline" || !counter) return;
     readingAgents.value = true;
@@ -287,37 +272,8 @@ watch(
 onBeforeUnmount(() => withdrawComposer?.());
 
 async function sendInline(text: string, entryAutoSubmit = false) {
-  if (props.disabled || !counter || !activeAgentId.value || sendingInline.value) return;
-  const pageAddress = props.attachPage ? panel.instance.pageContext.value.url : undefined;
-  const ownsDraft = !inlineDraftText.value || inlineDraftText.value === text;
-  const restore = ownsDraft ? takeInlineDraft(text) : undefined;
-  sendError.value = null;
-  sendingInline.value = true;
-  // The entry's parameters apply to its own send and to a retry of the same text at the same target — nothing
-  // else. The auto-submit itself always binds: its text never sat in the box for the draft to prove it.
-  const entry = entryParams && entryParams.agentId === activeAgentId.value
-    && (entryAutoSubmit || entryParams.text === null || inlineDraftText.value.includes(entryParams.text))
-    ? entryParams
-    : null;
-  try {
-    // A sent entry carries the page's placement like the foot composer's send: the session opens with this page beside it.
-    const accepted = entryAutoSubmit || entry?.submit || entry?.newSession
-      ? await counter.ask(activeAgentId.value, text, pageAddress, { submit: true, newSession: entry?.newSession === true, pageSkill: panel.instance.pageSkill ?? undefined })
-      : await counter.ask(activeAgentId.value, text, pageAddress);
-    if (accepted === false) {
-      restore?.();
-      if (entryAutoSubmit) mergeUnsentInline(text);
-      return;
-    }
-    entryParams = null;
-    emit("sent", text);
-  } catch (reason) {
-    sendError.value = platformErrorBodyFromCaught(reason, "SEND_FAILED");
-    restore?.();
-    if (entryAutoSubmit) mergeUnsentInline(text);
-  } finally {
-    sendingInline.value = false;
-  }
+  const sent = await sender.submit(text, { entryAutoSubmit });
+  if (sent) emit("sent", text);
 }
 </script>
 
@@ -380,7 +336,8 @@ async function sendInline(text: string, entryAutoSubmit = false) {
       </svg>
       <span>{{ buttonLabel }}</span>
     </ElButton>
-    <p v-if="failure" role="alert" class="sdk-conversation-entry-error">{{ failure.message }}</p>
+    <ErrorDisplay v-if="failureBody" class="sdk-conversation-entry-send-error" :error="failureBody" :labels="failureBodyLabels" />
+    <p v-else-if="failure" role="alert" class="sdk-conversation-entry-error">{{ failure.message }}</p>
   </div>
 </template>
 

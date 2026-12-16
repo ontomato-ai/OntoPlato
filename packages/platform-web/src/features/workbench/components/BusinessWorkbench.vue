@@ -7,13 +7,12 @@ import { isNavigationFailure, NavigationFailureType, useRoute, useRouter, type R
 import {
   AgentShell, useAgentNav, useConversationDisplay, useSessionRunFeed,
   type DisplayHistory, type DisplayPage, type DisplayPageController, type DisplayView, type PageContext, type PageSelection,
-  type AttachmentTray, type PanelChatHost, type ShellBottomEntry, type ShellFeatureDeclaration, type ShellWorkbenchDeclaration,
+  type AttachmentTray, type PanelChatHost, type PanelChatSendErrorOwner, type ShellBottomEntry, type ShellFeatureDeclaration, type ShellWorkbenchDeclaration,
+  mergeUnsentDraft,
   openArtifactForReference,
-  claimConversationSendError,
 } from "@ontomato/agent-shell-ui";
 import { useLeaveConfirmation, usePageAccess, usePageAdmission, usePilotPage, useUnsavedChanges } from "@ontomato/platform-shell";
 import { type PanelInstanceView } from "@ontomato/panel-runtime";
-import { errorBodyFromCaught } from "@ontomato/panel-runtime/core/member-data-state";
 import { panelOperationNotDispatchedError, panelOperationOutcomeError } from "@ontomato/panel-runtime/core/panel-operation-outcome";
 import "@ontomato/agent-shell-ui/style.css";
 import type { DisplayPageAddressInput } from "@ontomato/contracts/agent-presentation";
@@ -325,8 +324,26 @@ const cancelRunId = computed(() => {
     && sessionTarget.primaryKey === conversationId.value ? queryText(cancelRunId) : null;
 });
 const shell = ref<InstanceType<typeof AgentShell> | null>(null);
-const conversationServices: Pick<PanelChatHost, "feedback" | "panelOperations" | "pageLinks" | "artifactRenderers" | "artifactActions"> = {
-  feedback, panelOperations, pageLinks, artifactRenderers, artifactActions: WorkbenchArtifactActions,
+/** The mounted `AgentChat` is the single owner of this conversation's send error state. */
+let sendErrorOwner: PanelChatSendErrorOwner | null = null;
+const conversationServices: Pick<
+  PanelChatHost,
+  "feedback" | "panelOperations" | "pageLinks" | "artifactRenderers" | "artifactActions" | "registerSendErrorOwner" | "interceptSend"
+> = {
+  feedback,
+  panelOperations,
+  pageLinks,
+  artifactRenderers,
+  artifactActions: WorkbenchArtifactActions,
+  registerSendErrorOwner(owner) {
+    sendErrorOwner = owner;
+    return () => {
+      if (sendErrorOwner === owner) sendErrorOwner = null;
+    };
+  },
+  interceptSend(text) {
+    return shell.value?.retryPreviewSend(text) ?? Promise.resolve("pass");
+  },
 };
 
 function objectTarget(className: string, primaryKey: string | null) {
@@ -415,6 +432,9 @@ async function sendInConversation(text: string, continuation = false, attachment
   let session = conversationId.value;
   if (continuation && !session) return false;
   sendingFromPane.value = true;
+  // Clear any prior send/upload error at the single owner as soon as a new attempt starts, including before
+  // attachment uploads begin.
+  sendErrorOwner?.clear();
   // A programmatic send's text was never the reader's edit: a failure merges it into the draft as the draft
   // stands then, but only while the composer still shows the conversation the send targeted — the same agent
   // and session it started on. After the reader moves away the failure writes nothing anywhere.
@@ -446,13 +466,13 @@ async function sendInConversation(text: string, continuation = false, attachment
     let files: Awaited<ReturnType<AttachmentTray["upload"]>> | undefined;
     try {
       files = attachments?.items.length
-        ? await attachments.upload((file, name) => client.uploadInput(sessionId, file, name))
+        ? await attachments.upload((file, name) => client.uploadInput(sessionId, file, name), sessionId)
         : undefined;
     } catch (error) {
-      // The upload runs before the send operation starts, so no observer can report its failure: it joins the
-      // one shared send error state here, where the next send attempt's state reporting clears it again.
+      // Upload runs before the send operation starts, so report it directly through the conversation's single
+      // send-error owner; both full-page and side-pane composers then reflect the exact same failure state.
       if (!unmounted.value && request === paneSubmission && agentId.value === agent && conversationId.value === session) {
-        conversationPanelHost.value?.applyState({ sendError: errorBodyFromCaught(error, "SEND_FAILED") as RuntimeJsonValue });
+        sendErrorOwner?.fail(error);
       }
       preserveUnsent();
       return false;
@@ -464,7 +484,6 @@ async function sendInConversation(text: string, continuation = false, attachment
       ...(pageSkillContext ? { pageSkillContext } : {}),
       ...(binding ? { presentationBinding: { ...binding, ...(initialPage ? { initialPage } : {}) } } : {}),
     };
-    if (continuation) claimConversationSendError(sendInput);
     const receipt = await invokeChatOperation("send", sendInput);
     if (receipt !== null) {
       attachments?.clear();
@@ -473,8 +492,7 @@ async function sendInConversation(text: string, continuation = false, attachment
       await display.setView("side");
     }
     return receipt !== null;
-  } catch (error) {
-    if (continuation) throw error;
+  } catch {
     preserveUnsent();
     return false;
   } finally {
@@ -482,15 +500,29 @@ async function sendInConversation(text: string, continuation = false, attachment
   }
 }
 
+function handleShellSend(text: string, attachments?: AttachmentTray, options?: { programmatic?: boolean }) {
+  void sendInConversation(text, false, attachments, options?.programmatic === true);
+}
+
+function handlePreviewSendError(error: PlatformErrorBody | null) {
+  if (error) sendErrorOwner?.fail(error);
+  else sendErrorOwner?.clear();
+}
+
 async function continueInConversation(text: string) {
-  if (!await sendInConversation(text, true)) throw new Error(labels.value.working);
+  if (!agentId.value || !conversationReady.value || sendingFromPane.value || !conversationId.value) {
+    throw new Error(labels.value.working);
+  }
+  // Continuation sends (report PPT, dataset scope adjustment) use the conversation's single send-error owner
+  // and draft preservation so failures appear below the composer rather than in a second toolbar or dialog surface.
+  await sendInConversation(text, true, undefined, true);
 }
 
 async function cancelInConversation() {
   const runId = cancelRunId.value;
   if (!runId) return;
-  await invokeChatOperation("cancel", { runId }).catch(error =>
-    ElMessage.error(error instanceof Error ? error.message : String(error)));
+  // The conversation's `cancel` observer records the structured error (including 504 diagnostics) below the composer.
+  await invokeChatOperation("cancel", { runId }).catch(() => undefined);
 }
 
 let linkedSessionAdmission = 0;
@@ -748,9 +780,7 @@ let placingFrom: string | null = null;
  */
 function mergeUnsentIntoDraft(text: string) {
   const current = typeof conversationPanelState.value.draft === "string" ? conversationPanelState.value.draft : "";
-  if (!current) return writeConversationDraft(text);
-  if (current === text || current.endsWith(`\n\n${text}`)) return;
-  writeConversationDraft(`${current}\n\n${text}`);
+  writeConversationDraft(mergeUnsentDraft(current, text));
 }
 
 function giveBack(prompt: string | null) {
@@ -1008,7 +1038,8 @@ function appearanceSaved(value: WorkbenchAppearance) {
     :panel-operations="panelOperations"
     :artifact-renderers="artifactRenderers"
     @error="ElMessage.error($event)"
-    @send="(text: string, attachments?: AttachmentTray) => sendInConversation(text, false, attachments)"
+    @send="handleShellSend"
+    @preview-send-error="handlePreviewSendError"
     @new-conversation="resetPaneSubmission"
     @stop="cancelInConversation"
     @feature-action="emit('featureAction', $event)"

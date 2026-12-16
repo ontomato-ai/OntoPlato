@@ -298,4 +298,79 @@ describe("the inline conversation entry sharing the page's agent judgment", () =
     expect(wrapper.get(".shown-agent").text()).toBe(regular.id);
     wrapper.unmount();
   });
+
+  it("keeps entry parameters including preview when retrying exact restored text, and drops them if edited or retargeted", async () => {
+    const ask = askMock();
+    const served: PageComposerExpand[] = [];
+    const { wrapper } = mountEntry({ "agent-picker": picker }, { ask, served });
+    await flushPromises();
+
+    ask.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await served[0]!({
+      target: { kind: "page-default" }, prefill: "Preview this workspace", submit: true, newSession: true, preview: true,
+    });
+    await flushPromises();
+
+    expect(ask).toHaveBeenCalledWith(regular.id, "Preview this workspace", undefined, {
+      submit: true, newSession: true, preview: true, pageSkill: placement,
+    });
+    expect(wrapper.get("textarea").element.value).toBe("Preview this workspace");
+    expect(wrapper.find('[data-error-code="NETWORK_UNREACHABLE"]').exists()).toBe(true);
+
+    // Retrying the exact restored text keeps submit, newSession, preview, and pageSkill intact.
+    ask.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(ask).toHaveBeenLastCalledWith(regular.id, "Preview this workspace", undefined, {
+      submit: true, newSession: true, preview: true, pageSkill: placement,
+    });
+    expect(wrapper.get("textarea").element.value).toBe("Preview this workspace");
+
+    // Replacing the text drops the entry binding and performs a plain send.
+    await wrapper.get("textarea").setValue("My own question");
+    ask.mockResolvedValueOnce(true);
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(ask).toHaveBeenCalledTimes(3);
+    expect(ask).toHaveBeenLastCalledWith(regular.id, "My own question", undefined, undefined);
+    wrapper.unmount();
+  });
+
+  it("does not write an in-flight failed entry's error or draft into another agent's composer", async () => {
+    let rejectFirst!: (reason: unknown) => void;
+    const ask = askMock(() => new Promise<boolean>((_resolve, reject) => { rejectFirst = reject; }));
+    const served: PageComposerExpand[] = [];
+    const selectablePicker = `<template #agent-picker="{ agents, agentId, select }">
+      <span class="shown-agent">{{ agentId }}</span>
+      <button v-for="one in agents" :key="one.id" type="button" :data-pick="one.id" @click="select(one.id)">{{ one.id }}</button>
+    </template>`;
+    const { wrapper } = mountEntry({ "agent-picker": selectablePicker }, { ask, served });
+    await flushPromises();
+
+    const pending = served[0]!({
+      target: { kind: "id", id: regular.id }, prefill: "Draft for regular", submit: true, newSession: true,
+    });
+    await flushPromises();
+    expect(wrapper.get(".shown-agent").text()).toBe(regular.id);
+
+    // Switch to governor while regular's auto-submit is still pending, then let regular fail.
+    await wrapper.get(`[data-pick="${governor.id}"]`).trigger("click");
+    await flushPromises();
+    expect(wrapper.get(".shown-agent").text()).toBe(governor.id);
+
+    rejectFirst(new TypeError("Failed to fetch"));
+    await pending;
+    await flushPromises();
+
+    expect(wrapper.find("[data-error-display]").exists()).toBe(false);
+    expect(wrapper.get("textarea").element.value).toBe("");
+
+    ask.mockResolvedValueOnce(true);
+    await wrapper.get("textarea").setValue("Governor question");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(ask).toHaveBeenLastCalledWith(governor.id, "Governor question", undefined, undefined);
+    wrapper.unmount();
+  });
 });

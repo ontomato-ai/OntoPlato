@@ -18,6 +18,18 @@ describe("panel operation outcome errors", () => {
       detail: "SyntaxError: Unexpected token '<'",
     });
     expect(body.message).not.toContain("Unexpected token");
+
+    const timedOut = panelOperationOutcomeError(
+      { kind: "unknown", message: "<html>504 Gateway Time-out</html>\ncorrelationId: req-504" },
+      "The message was not sent.",
+      "Whether the message was sent is not known.",
+    );
+    expect(errorBodyFromCaught(timedOut, "SEND_FAILED")).toEqual({
+      code: "ACTION_OUTCOME_UNKNOWN",
+      message: "Whether the message was sent is not known.",
+      correlationId: "req-504",
+      detail: "<html>504 Gateway Time-out</html>",
+    });
   });
 
   it("does not copy a failure outcome's diagnostic summary into a structured owner error", () => {

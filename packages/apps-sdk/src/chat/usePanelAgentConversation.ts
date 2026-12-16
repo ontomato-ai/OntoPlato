@@ -20,7 +20,7 @@ import { useMember, useMemberParam, useMemberRead } from "@ontomato/panel-runtim
 import type { MemberDataAppendConsume, MemberDataObserveOptions } from "@ontomato/panel-runtime/core/direct";
 import { errorBodyFromCaught, type MemberDataState } from "@ontomato/panel-runtime/core/member-data-state";
 import { panelOperationNotDispatchedError, panelOperationOutcomeError } from "@ontomato/panel-runtime/core/panel-operation-outcome";
-import { createPlatformErrorBody, type PlatformErrorBody } from "@ontomato/contracts/error-body";
+import type { PlatformErrorBody } from "@ontomato/contracts/error-body";
 import { sameSubmissionValue } from "@ontomato/panel-runtime/core/operation-binding";
 import { agentSessionRunUsage, createAgentSessionReadState, orderAgentSessionProcess, type AgentSessionReplyValue } from "./session-read";
 import { agentSessionReaderControls, sessionReadDenied, useAgentSessionReader } from "./useAgentSessionReader";
@@ -38,6 +38,7 @@ interface ConversationOptions {
   loadFailed: () => string;
   sendFailed: () => string;
   sendOutcomeUnknown: () => string;
+  cancelOutcomeUnknown?: () => string;
   error: (message: string) => void;
   complete: (result: AgentRunComplete) => void;
   sessionChanged: (id: string | null) => void;
@@ -137,8 +138,8 @@ export function usePanelAgentConversation(options: ConversationOptions) {
     setSendError(null);
   }
 
-  function recordSendFailure(reason: unknown) {
-    const failure = errorBodyFromCaught(reason, "SEND_FAILED");
+  function recordSendFailure(reason: unknown, fallbackCode = "SEND_FAILED") {
+    const failure = errorBodyFromCaught(reason, fallbackCode);
     setSendError(failure);
     return failure;
   }
@@ -347,7 +348,10 @@ export function usePanelAgentConversation(options: ConversationOptions) {
     const outcome = response.outcome;
     if (outcome?.kind === "success") return { receipt, data: outcome.data };
     const fallback = name === "cancel" ? options.loadFailed() : options.sendFailed();
-    throw panelOperationOutcomeError(outcome, fallback, options.sendOutcomeUnknown());
+    const unknownMessage = name === "cancel"
+      ? (options.cancelOutcomeUnknown?.() ?? options.sendOutcomeUnknown())
+      : options.sendOutcomeUnknown();
+    throw panelOperationOutcomeError(outcome, fallback, unknownMessage);
   }
 
   async function deliver(
@@ -355,7 +359,6 @@ export function usePanelAgentConversation(options: ConversationOptions) {
     reply?: { replyTo: string; selectedOption?: number },
     /** Puts the files the message carries into the conversation once it exists; an answer carries none. */
     attach?: (sessionId: string) => Promise<UserAttachment[]>,
-    deliveryOptions?: { errorOwner?: "composer" | "caller" },
   ) {
     if (!text.trim() || sending.value || accessDenied.value) return null;
     const selectedAgent = options.agentId();
@@ -365,9 +368,8 @@ export function usePanelAgentConversation(options: ConversationOptions) {
     pendingCreationAgentId = id ? null : selectedAgent;
     let opened: Selection | null = null;
     let stillInContext = () => true;
-    const callerOwnsError = deliveryOptions?.errorOwner === "caller";
     sending.value = true;
-    if (!callerOwnsError) setSendError(null);
+    setSendError(null);
     pendingInput.value = text;
     try {
       const display = options.display();
@@ -433,9 +435,8 @@ export function usePanelAgentConversation(options: ConversationOptions) {
         if (reason instanceof Error && (reason as { code?: string }).code === "CONFIRMATION_ALREADY_SETTLED") {
           void reader.refreshTail();
         }
-        if (!callerOwnsError) recordSendFailure(reason);
+        recordSendFailure(reason);
       }
-      if (callerOwnsError) throw reason;
       return null;
     } finally {
       if (sequence === sendSequence) {
@@ -454,6 +455,7 @@ export function usePanelAgentConversation(options: ConversationOptions) {
     const selection = current.value;
     const runId = cancelRun.value;
     if (!selection || !runId) return;
+    setSendError(null);
     try {
       const cancelled = await write("cancel", AGENT_SESSION, selection.id, { runId });
       if (cancelled && selection === current.value) {
@@ -462,8 +464,8 @@ export function usePanelAgentConversation(options: ConversationOptions) {
       }
     } catch (reason) {
       if (selection === current.value) {
-        // The structured composer surface carries this failure; a toast on top of it would say the same thing twice.
-        setSendError(createPlatformErrorBody({ code: "CANCEL_FAILED", message: reason instanceof Error ? reason.message : String(reason) }));
+        // Preserve the structured error body (unknown outcome, upstream diagnostic, correlationId) in the composer.
+        recordSendFailure(reason, "CANCEL_FAILED");
       }
     }
   }

@@ -3,9 +3,11 @@ import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, s
 import { PanelLeft, PanelRightOpen, X } from "lucide-vue-next";
 import { ElDrawer } from "@ontomato/foundation-ui/overlay";
 import type { AgentHostAgent } from "@ontomato/contracts/agent-host";
-import type { PlatformErrorBody } from "@ontomato/contracts/error-body";
+import { platformErrorBodyFromCaught, type PlatformErrorBody } from "@ontomato/contracts/error-body";
+import type { PageSkillContext } from "@ontomato/contracts/page-context";
 import { displayPlacementKey, shellContextKey, shellQuestions, type ShellContext } from "../context";
 import { entryAgent, servePageComposerKey, type ComposerEntry, type PageComposerExpand, type PageComposerRequest } from "../page-composer-entry";
+import { mergeUnsentDraft } from "../page-entry-sender";
 import { displayLink, type ConversationDisplay, type DisplayPage } from "../conversation-display";
 import type { AgentHostClient } from "../host";
 import { usePageCounter } from "../page-counter";
@@ -105,7 +107,9 @@ const slots = useSlots();
 const emit = defineEmits<{
   error: [message: string];
   /** A panel entry's submitted text carries no files; the page composer's message may. */
-  send: [text: string, attachments?: AttachmentTray];
+  send: [text: string, attachments?: AttachmentTray, options?: { programmatic?: boolean }];
+  /** Reports a preview entry's send failure lifecycle to the host's single conversation send-error owner. */
+  previewSendError: [error: PlatformErrorBody | null];
   stop: [];
   newConversation: [];
   featureAction: [id: string];
@@ -283,6 +287,103 @@ function showEntry(text: string | null) {
 }
 /** An entry that arrived while the page's agents were being read; it waits for them, the latest one counting. */
 let waitingEntry: PageComposerRequest | null = null;
+/**
+ * A failed preview entry bound to the current composer scope so retrying its text still opens a preview
+ * conversation through `pageCounter` rather than leaking into the open live conversation.
+ */
+let pendingPreviewEntry: {
+  readonly text: string;
+  readonly targetAgentId: string;
+  readonly page: string | undefined;
+  readonly pageSkill: PageSkillContext | undefined;
+  readonly scopeAgentId: string | null;
+  readonly scopeSessionId: string | null;
+} | null = null;
+const previewSending = ref(false);
+const localPreviewSendError = shallowRef<PlatformErrorBody | null>(null);
+const effectivePageSendError = computed(() =>
+  props.pageSendError !== undefined ? props.pageSendError : localPreviewSendError.value,
+);
+let previewSeq = 0;
+
+watch([agentId, sessionId], ([nextAgent, nextSession], [prevAgent, prevSession]) => {
+  if (nextAgent === prevAgent && nextSession === prevSession) return;
+  previewSeq++;
+  previewSending.value = false;
+  pendingPreviewEntry = null;
+  localPreviewSendError.value = null;
+}, { flush: "sync" });
+
+async function submitPreviewEntry(
+  target: {
+    readonly text: string;
+    readonly targetAgentId: string;
+    readonly page: string | undefined;
+    readonly pageSkill: PageSkillContext | undefined;
+  },
+  submittedText: string,
+  entryAutoSubmit: boolean,
+): Promise<boolean> {
+  if (!pageCounter) return false;
+  const seq = ++previewSeq;
+  const scopeAgentId = agentId.value;
+  const scopeSessionId = sessionId.value;
+  const stillCurrent = () => seq === previewSeq && agentId.value === scopeAgentId && sessionId.value === scopeSessionId;
+  previewSending.value = true;
+  localPreviewSendError.value = null;
+  emit("previewSendError", null);
+  try {
+    const accepted = await pageCounter.ask(
+      target.targetAgentId,
+      submittedText,
+      target.page,
+      { submit: true, newSession: true, preview: true, pageSkill: target.pageSkill },
+    );
+    if (!stillCurrent()) return false;
+    if (accepted === false) {
+      pendingPreviewEntry = { ...target, scopeAgentId, scopeSessionId };
+      if (entryAutoSubmit) {
+        draft.value = mergeUnsentDraft(draft.value ?? "", submittedText);
+        showEntry(null);
+      }
+      return false;
+    }
+    pendingPreviewEntry = null;
+    if (!entryAutoSubmit && draft.value === submittedText) draft.value = "";
+    return true;
+  } catch (reason) {
+    if (stillCurrent()) {
+      const problem = platformErrorBodyFromCaught(reason, "SEND_FAILED");
+      localPreviewSendError.value = problem;
+      emit("previewSendError", problem);
+      pendingPreviewEntry = { ...target, scopeAgentId, scopeSessionId };
+      if (entryAutoSubmit) {
+        draft.value = mergeUnsentDraft(draft.value ?? "", submittedText);
+        showEntry(null);
+      }
+    }
+    return false;
+  } finally {
+    if (stillCurrent()) previewSending.value = false;
+  }
+}
+
+async function retryPreviewSend(text: string): Promise<"handled" | "pass"> {
+  const bound = pendingPreviewEntry;
+  if (
+    bound
+    && bound.scopeAgentId === agentId.value
+    && bound.scopeSessionId === sessionId.value
+    && text.includes(bound.text)
+  ) {
+    await submitPreviewEntry(bound, text, false);
+    return "handled";
+  }
+  pendingPreviewEntry = null;
+  localPreviewSendError.value = null;
+  return "pass";
+}
+
 const expandEntry: PageComposerExpand = async (request) => {
   if (nav.agentsState.value === "loading") {
     waitingEntry = request;
@@ -297,8 +398,11 @@ const expandEntry: PageComposerExpand = async (request) => {
   const text = request.prefill?.trim();
   if (request.preview) {
     if (request.submit && text && pageCounter) {
-      await pageCounter.ask(named, text, display.page.value?.address,
-        { submit: true, newSession: true, preview: true, pageSkill: pageSkill.value ?? undefined });
+      await submitPreviewEntry(
+        { text, targetAgentId: named, page: display.page.value?.address, pageSkill: pageSkill.value ?? undefined },
+        text,
+        true,
+      );
     }
     return;
   }
@@ -310,7 +414,7 @@ const expandEntry: PageComposerExpand = async (request) => {
   }
   if (request.submit && text) {
     await display.setView("side");
-    emit("send", text);
+    emit("send", text, undefined, { programmatic: true });
   } else {
     showEntry(request.prefill ?? (startsNew ? "" : null));
   }
@@ -335,11 +439,14 @@ const pageTray = createAttachmentTray(() => props.nav.agents.value.find((agent) 
 watch(agentId, () => pageTray.clear());
 watch(sessionId, (_, previous) => { if (previous !== null) pageTray.clear(); });
 
-function sendFromPage(text: string, attachments: AttachmentTray) {
+async function sendFromPage(text: string, attachments: AttachmentTray) {
+  if (!attachments.items.length && (await retryPreviewSend(text)) === "handled") return;
+  pendingPreviewEntry = null;
+  localPreviewSendError.value = null;
   emit("send", text, attachments);
 }
 
-defineExpose({ reloadAgents: () => nav.loadAgents().catch(report) });
+defineExpose({ reloadAgents: () => nav.loadAgents().catch(report), retryPreviewSend });
 
 onMounted(() => {
   // An address that names both a conversation and a paired page reopens them side by side.
@@ -439,8 +546,8 @@ onMounted(() => {
       :feature="currentFeature"
       :view="display.view.value"
       :busy="conversationBusy ?? false"
-      :sending="sending"
-      :send-error="pageSendError ?? null"
+      :sending="sending || previewSending"
+      :send-error="effectivePageSendError"
       :entry="entry"
       :disabled="!conversationReady"
       :tray="pageTray"

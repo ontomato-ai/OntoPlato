@@ -121,7 +121,8 @@ export function defaultPlatformErrorCodeForStatus(status: number): string {
   if (status === 409) return "CONFLICT";
   if (status === 422) return "VALIDATION_ERROR";
   if (status >= 400 && status < 500) return "BAD_REQUEST";
-  if (status === 502 || status === 503 || status === 504) return "UPSTREAM_UNAVAILABLE";
+  if (status === 502 || status === 503) return "UPSTREAM_UNAVAILABLE";
+  if (status === 504) return "GATEWAY_TIMEOUT";
   return "INTERNAL_ERROR";
 }
 
@@ -306,7 +307,12 @@ export function platformErrorBodyFromCaught(reason: unknown, fallbackCode = "REA
     name?: unknown;
   } : undefined;
   const attached = object ? parsePlatformErrorBody(object.problem) ?? parsePlatformErrorBody(object.payload?.error) : null;
-  if (attached) return attached;
+  if (attached) {
+    if (object?.status === 504 && !attached.message && attached.code !== "ACTION_OUTCOME_UNKNOWN" && attached.code !== "GATEWAY_TIMEOUT") {
+      return createPlatformErrorBody({ ...attached, code: "GATEWAY_TIMEOUT" });
+    }
+    return attached;
+  }
   const parsed = parsePlatformErrorBody(reason);
   if (parsed) return parsed;
   const exceptionName = typeof object?.name === "string" ? object.name : undefined;
@@ -315,13 +321,18 @@ export function platformErrorBodyFromCaught(reason: unknown, fallbackCode = "REA
     const detail = reason instanceof Error ? reason.message : String((reason as { message?: unknown })?.message ?? reason);
     return createPlatformErrorBody({ code: "NETWORK_UNREACHABLE", detail });
   }
-  const code = typeof object?.code === "string" && object.code.trim()
-    ? object.code.trim()
-    : object?.status === 409
-      ? "GRAPH_VERSION_CHANGED"
-      : fallbackCode;
+  const status = typeof object?.status === "number" ? object.status : undefined;
+  const code = status === 504
+    ? "GATEWAY_TIMEOUT"
+    : typeof object?.code === "string" && object.code.trim()
+      ? object.code.trim()
+      : status === 409
+        ? "GRAPH_VERSION_CHANGED"
+        : status !== undefined && status >= 500
+          ? defaultPlatformErrorCodeForStatus(status)
+          : fallbackCode;
   const text = reason instanceof Error ? reason.message : String(reason);
-  if (typeof object?.status === "number" && object.status >= 500) {
+  if (status !== undefined && status >= 500) {
     return createPlatformErrorBody({ code, detail: text });
   }
   return createPlatformErrorBody({ code, message: text });

@@ -852,7 +852,7 @@ describe("AgentChat registered member", () => {
       return exposed!;
     });
     await expect(api.requestArtifactAction(action)).rejects.toThrow("This artifact action is not allowed");
-    expect(selected.member().querySelector("[data-error-display]")).toBeNull();
+    expect(selected.member().querySelector('[data-error-code="SEND_REFUSED"]')).not.toBeNull();
     expect(display.target.value).toMatchObject({ kind: "artifact", open: { key: "report" } });
     await expect(api.requestArtifactAction(action)).rejects.toThrow();
     expect(selected.calls).toEqual(["send", "send"].map(name => ({ name,

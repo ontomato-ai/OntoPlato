@@ -33,7 +33,7 @@ export function providePlatformPageCounter(router: Router) {
         const sessionId = held && await client.listSessions(agentId, null).then(result => result.sessions.some(session => session.id === held))
           ? held
           : (await client.createSession(agentId)).id;
-        const files = attachments && await attachments.upload((file, name) => client.uploadInput(sessionId, file, name));
+        const files = attachments && await attachments.upload((file, name) => client.uploadInput(sessionId, file, name), sessionId);
         await client.send(sessionId, {
           message: text, ...(files && { attachments: files }), ...(entry.pageSkill ? { pageSkillContext: entry.pageSkill } : {}),
         });

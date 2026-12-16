@@ -17,7 +17,7 @@ import {
 import type { PlatformPreferences } from "@ontomato/platform-admin";
 import { workbenchAuth } from "@ontomato/platform-core/utils/auth";
 import { readRuntimeConfig } from "./config";
-import { fetchWorkbench, nodeApiRequest } from '@ontomato/platform-core';
+import { ApiRequestError, fetchWorkbench, nodeApiRequest } from '@ontomato/platform-core';
 import {invalidateProductData} from '@ontomato/contracts/product-invalidation';
 import {installAppBridge} from './app-bridge';
 import type {PanelObjectChange} from '@ontomato/panel-runtime';
@@ -114,12 +114,25 @@ export async function confirmPanelIntent(
   if(!options?.skipDialog&&confirmation.kind!=='none'&&!await askPerson(label,confirmation,choice,options?.appendTo))return {decision:'cancel'};
   options?.onConfirmed?.();
   if (options?.beforeDispatch) await options.beforeDispatch();
-  const sent=await nodeApiRequest(`/api/panel-operations/intents/${encodeURIComponent(intentId)}/dispatch`,{
-    method:'POST', headers, body:JSON.stringify({...(candidate&&{source:scope}),...(option&&{option:choice.option})}),
-  });
-  const answer=await sent.json();
-  if(!sent.ok)throw new Error(answer.error?.message??'Operation request failed');
-  const response=panelHumanOperationDispatchResponseSchema.parse(answer);
+  let response: PanelHumanOperationDispatchResponse;
+  try {
+    const sent=await nodeApiRequest(`/api/panel-operations/intents/${encodeURIComponent(intentId)}/dispatch`,{
+      method:'POST', headers, body:JSON.stringify({...(candidate&&{source:scope}),...(option&&{option:choice.option})}),
+    });
+    const answer=await sent.json();
+    if(!sent.ok)throw new Error(answer.error?.message??'Operation request failed');
+    response=panelHumanOperationDispatchResponseSchema.parse(answer);
+  } catch (error) {
+    // A gateway timeout on the dispatch POST leaves delivery unknowable: the server may already have accepted
+    // the write behind the proxy, so report the same `unknown` outcome contract instead of advising a retry.
+    if (error instanceof ApiRequestError && error.status === 504) {
+      const detail = error.problem?.detail ?? error.problem?.message ?? "504 Gateway Timeout";
+      const message = error.problem?.correlationId ? `${detail}\ncorrelationId: ${error.problem.correlationId}` : detail;
+      response = { kind: "dispatched", intentId, outcome: { kind: "unknown", message } };
+    } else {
+      throw error;
+    }
+  }
   // The page hears the answer while it still shows what the write ran on, before the changes below reach it.
   options?.onDispatched?.(response);
   // What the owner reports changed reaches the page the way a conversation's change does: every shown object is read again.

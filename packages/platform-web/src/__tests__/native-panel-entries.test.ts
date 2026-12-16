@@ -11,7 +11,7 @@ import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import { defineComponent, h, shallowRef, type Component, type PropType } from "vue";
 import { mount } from "@vue/test-utils";
 import { createI18n } from "vue-i18n";
-import { useConversationDisplay } from "@ontomato/agent-shell-ui";
+import { AgentShell, servePageComposerKey, useConversationDisplay, type PageComposerExpand } from "@ontomato/agent-shell-ui";
 import { pilotPageKey, platformPageAccessKey } from "@ontomato/platform-shell";
 import { PanelHost } from "@ontomato/panel-runtime";
 import { BusinessWorkbench } from "@ontomato/platform-web/features/workbench";
@@ -245,7 +245,15 @@ async function conversationFixture(wholeWorkbench = false) {
   const tasks = () => ({ sessionId: session.primaryKey, tasks: [],
     queuedRuns: queued ? [{ runId: queuedRunId, inputIds: [] }] : [], preparationFailures: [] });
   let publishTasks: (() => void) | undefined;
-  const send = { confirmation: false, refusal: false, badGateway: false, wait: Promise.resolve() };
+  const send = {
+    confirmation: false,
+    refusal: false,
+    badGateway: false,
+    cancelTimeout: false,
+    uploadBadGateway: false,
+    uploadWait: Promise.resolve(),
+    wait: Promise.resolve(),
+  };
   const descriptors = Object.fromEntries(Object.entries(chat.projection.operations as Record<string, {
     operation: { id: string }; target: { input: string };
   }>).map(([name, binding]) => [name, { kind: "action", effect: "write", batch: false,
@@ -316,9 +324,25 @@ async function conversationFixture(wholeWorkbench = false) {
       return Response.json(prepared);
     }
     if (request.path.startsWith("/api/panel-operation-intents/")) return Response.json(preparations.get(request.path.split("/").at(-1)!));
+    if (request.path === `/api/assistant/sessions/${session.primaryKey}/inputs`) {
+      await send.uploadWait;
+      if (send.uploadBadGateway) {
+        return new Response("<html><head><title>502 Bad Gateway</title></head><body><h1>502 Bad Gateway</h1></body></html>", {
+          status: 502,
+          headers: { "content-type": "text/html", "x-request-id": "req-upload-502" },
+        });
+      }
+      return Response.json({ path: "inputs/report.csv", name: "report.csv", size: 3, mediaType: "text/csv" });
+    }
     if (request.path.endsWith("/dispatch")) {
       const intentId = request.path.split("/").at(-2)!;
       const op = preparations.get(intentId)!.operationId;
+      if (op === "chat.cancel" && send.cancelTimeout) {
+        return new Response("<html><head><title>504 Gateway Time-out</title></head><body><h1>504 Gateway Time-out</h1></body></html>", {
+          status: 504,
+          headers: { "content-type": "text/html", "x-request-id": "req-cancel-504" },
+        });
+      }
       if (op === "chat.send" && send.badGateway) {
         return new Response("<html><head><title>502 Bad Gateway</title></head><body><center><h1>502 Bad Gateway</h1></center><hr><center>nginx/1.27.5</center></body></html>", {
           status: 502,
@@ -411,10 +435,22 @@ it("invokes the four published operations on the mounted chat and reports its no
   }
 });
 
-async function openConversationWorkbench() {
+async function openConversationWorkbench(options: { withPageSkill?: boolean } = {}) {
   const fixture = await conversationFixture(true);
   const { router, sent, preparations, prefill } = fixture;
-  const sidePage = defineComponent({ render: () => h("div", "Paired page") });
+  const served: PageComposerExpand[] = [];
+  const sidePage = defineComponent({
+    emits: ["display-skill"],
+    setup(_props, { emit }) {
+      if (options.withPageSkill) {
+        emit("display-skill", {
+          applicationId: "dashboards", entryKey: "dashboards-main", pageKey: "dashboard",
+          useId: "dashboards-main", panelId: "panel-dashboards", path: "/dashboards", memberPath: [],
+        });
+      }
+      return () => h("div", "Paired page");
+    },
+  });
   const app = mount(defineComponent({
     setup: () => () => h(RouterView, {}, { default: ({ Component: page }: { Component: Component }) =>
       page && h(page, { defaultLogo: "", defaultBrandName: "Agents" }) }),
@@ -422,6 +458,10 @@ async function openConversationWorkbench() {
     plugins: [router, workbenchI18n(), ElementPlus],
     provide: {
       [platformPageAccessKey as symbol]: () => true,
+      [servePageComposerKey as symbol]: (expand: PageComposerExpand) => {
+        served.push(expand);
+        return () => void served.splice(served.indexOf(expand), 1);
+      },
       [pilotPageKey as symbol]: () => (address: string) => address === "/dashboards"
         ? { id: "panel-application", instance: address, component: sidePage, props: {} } : null,
     },
@@ -436,7 +476,9 @@ async function openConversationWorkbench() {
     expect(box.element.value).toBe(prefill);
   });
   const mounted = app.getComponent(NativeConversationPanel);
-  expect(Object.keys(mounted.props("chat")).sort()).toEqual(["artifactActions", "artifactRenderers", "feedback", "pageLinks", "panelOperations"]);
+  expect(Object.keys(mounted.props("chat")).sort()).toEqual([
+    "artifactActions", "artifactRenderers", "feedback", "interceptSend", "pageLinks", "panelOperations", "registerSendErrorOwner",
+  ]);
   expect(prepared("chat.send")).toHaveLength(0);
   expect(router.currentRoute.value.fullPath).toBe(chatUse.path);
   const sendCentral = () => app.get(".native-conversation-panel .composer-button:not(.stop)").trigger("click");
@@ -446,7 +488,7 @@ async function openConversationWorkbench() {
     vi.restoreAllMocks();
     resetApplicationCatalog();
   };
-  return { ...fixture, app, mounted, prepared, dispatched, sendCentral, close };
+  return { ...fixture, app, mounted, prepared, dispatched, sendCentral, served, close };
 }
 
 it("retains the new session and restores the prefill to the visible composer if its first send is refused", async () => {
@@ -616,5 +658,118 @@ it("stops exactly the selected run from the full paired page and removes Stop wh
     expect(dispatched("chat.cancel")).toHaveLength(1);
   } finally {
     close();
+  }
+});
+
+it("keeps full-page upload failures on the single conversation owner across state updates, side view, and retry start", async () => {
+  const { app, sent, dispatched, publishQueued, sendCentral, send, close, router } = await openConversationWorkbench({ withPageSkill: true });
+  let releaseRetryUpload!: () => void;
+  try {
+    await sendCentral();
+    await vi.waitFor(() => expect(dispatched("chat.send")).toHaveLength(1));
+    await router.push({ path: chatUse.path, query: { page: "/dashboards" } });
+    const region = ".page-pane.paired.full .pane-dock";
+    const box = await vi.waitFor(() => app.get<HTMLTextAreaElement>(region + " textarea"));
+    await vi.waitFor(() => expect(app.element.querySelector(region + " .composer-attach:not(.off)")).not.toBeNull());
+    await box.setValue("Analyze the attached CSV");
+
+    const fileInput = app.get<HTMLInputElement>(region + ' input[type="file"]');
+    const file = new File(["a,b"], "report.csv", { type: "text/csv" });
+    Object.defineProperty(fileInput.element, "files", { value: [file], configurable: true });
+    await fileInput.trigger("change");
+    await vi.waitFor(() => expect(app.element.querySelector(region + " .attachment-card")?.textContent).toContain("report.csv"));
+
+    send.uploadBadGateway = true;
+    await app.get(region + " button[type=submit]").trigger("click");
+    await vi.waitFor(() => expect(app.element.querySelector(region + ' [data-error-code="UPSTREAM_UNAVAILABLE"]')).not.toBeNull());
+
+    // Subsequent conversation state updates (e.g. a prior run finishing) must NOT erase the upload failure.
+    publishQueued(true);
+    publishQueued(false);
+    await vi.waitFor(() => expect(app.element.querySelector(region + ' [data-error-code="UPSTREAM_UNAVAILABLE"]')).not.toBeNull());
+
+    // Starting a retry clears the old upload error immediately while the next upload is still pending.
+    send.uploadWait = new Promise<void>((resolve) => { releaseRetryUpload = resolve; });
+    await app.get(region + " button[type=submit]").trigger("click");
+    await vi.waitFor(() => expect(app.element.querySelector(region + " [data-error-display]")).toBeNull());
+
+    // Letting the retry fail again restores the failure on the single owner, which remains visible after switching to side view.
+    releaseRetryUpload();
+    await vi.waitFor(() => expect(app.element.querySelector(region + ' [data-error-code="UPSTREAM_UNAVAILABLE"]')).not.toBeNull());
+    await app.get(".page-pane.paired.full .pane-layout").trigger("click");
+    await vi.waitFor(() => app.get(".page-pane.paired.side .pane-layout"));
+    expect(app.getComponent(NativeConversationPanel).isVisible()).toBe(true);
+    expect(app.element.querySelector('.native-conversation-panel [data-error-code="UPSTREAM_UNAVAILABLE"]')).not.toBeNull();
+  } finally {
+    releaseRetryUpload?.();
+    close();
+  }
+});
+
+it("merges failed non-preview entry and continuation text into an existing draft and reports once below the composer", async () => {
+  const { app, agent, dispatched, sendCentral, send, served, close, router } = await openConversationWorkbench({ withPageSkill: true });
+  try {
+    await sendCentral();
+    await vi.waitFor(() => expect(dispatched("chat.send")).toHaveLength(1));
+    await router.push({ path: chatUse.path, query: { page: "/dashboards" } });
+    const fullRegion = ".page-pane.paired.full .pane-dock";
+    const fullBox = await vi.waitFor(() => app.get<HTMLTextAreaElement>(fullRegion + " textarea"));
+    await fullBox.setValue("Handwritten note");
+
+    send.badGateway = true;
+    await served.at(-1)!({ target: { kind: "id", id: agent.primaryKey }, prefill: "Entry action text", submit: true });
+    await vi.waitFor(() => expect(dispatched("chat.send")).toHaveLength(2));
+
+    const sideBox = app.get<HTMLTextAreaElement>(".native-conversation-panel textarea");
+    await vi.waitFor(() => expect(sideBox.element.value).toBe("Handwritten note\n\nEntry action text"));
+    await vi.waitFor(() => expect(app.element.querySelectorAll('.native-conversation-panel [data-error-code="UPSTREAM_UNAVAILABLE"]')).toHaveLength(1));
+
+    // Continuation sends (report PPT / dataset scope) also report once below the conversation composer and keep their draft.
+    const continueConversation = app.getComponent(AgentShell).props("continueConversation") as (text: string) => Promise<void>;
+    await continueConversation("Create slides from report.md");
+    await vi.waitFor(() => expect(dispatched("chat.send")).toHaveLength(3));
+    await vi.waitFor(() => expect(sideBox.element.value).toBe("Handwritten note\n\nEntry action text\n\nCreate slides from report.md"));
+    expect(app.element.querySelectorAll('.native-conversation-panel [data-error-code="UPSTREAM_UNAVAILABLE"]')).toHaveLength(1);
+    expect([...document.querySelectorAll<HTMLElement>(".el-message")]
+      .some((node) => /not sent|502|PPT|Create slides/i.test(node.textContent ?? ""))).toBe(false);
+  } finally {
+    close();
+    document.querySelectorAll(".el-message").forEach((node) => node.remove());
+  }
+});
+
+it("records a full-page Stop 504 timeout below the composer with unknown-outcome copy and collapsed correlationId instead of toasting", async () => {
+  const { app, dispatched, publishQueued, sendCentral, send, close, router } = await openConversationWorkbench();
+  try {
+    await sendCentral();
+    await vi.waitFor(() => expect(dispatched("chat.send")).toHaveLength(1));
+    await router.push({ path: chatUse.path, query: { page: "/dashboards" } });
+    const pane = await vi.waitFor(() => app.get(".page-pane.paired.full .pane-dock"));
+    publishQueued(true);
+    await vi.waitFor(() => expect(pane.get("button.stop").isVisible()).toBe(true));
+
+    send.cancelTimeout = true;
+    await pane.get("button.stop").trigger("click");
+    await vi.waitFor(() => expect(dispatched("chat.cancel")).toHaveLength(1));
+
+    const failure = await vi.waitFor(() => {
+      const node = (app.element as HTMLElement).querySelector<HTMLElement>('.page-pane.paired.full .pane-dock [data-error-code="ACTION_OUTCOME_UNKNOWN"]');
+      expect(node).not.toBeNull();
+      return node!;
+    });
+    expect(failure.querySelector(".fui-error-display-headline")?.textContent).not.toContain("The message was not sent");
+    expect(failure.textContent).not.toContain("504 Gateway Time-out");
+    expect(failure.textContent).not.toContain("req-cancel-504");
+    expect([...document.querySelectorAll<HTMLElement>(".el-message")]
+      .some((node) => /504|unknown|cancel|timeout|operation/i.test(node.textContent ?? ""))).toBe(false);
+
+    failure.querySelector<HTMLButtonElement>("[data-error-details-toggle]")!.click();
+    await vi.waitFor(() => {
+      expect(failure.textContent).toContain("504 Gateway Time-out");
+      expect(failure.textContent).toContain("req-cancel-504");
+    });
+  } finally {
+    close();
+    document.querySelectorAll(".el-message").forEach((node) => node.remove());
   }
 });

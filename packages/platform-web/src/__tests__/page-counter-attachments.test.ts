@@ -45,3 +45,35 @@ it("sends a message carrying files from the page in a new conversation even when
   expect(push).toHaveBeenCalledWith(expect.objectContaining({ query: { agentId: "agent-1", sessionId: "session-1", page: "/reports" } }));
   app.unmount();
 });
+
+it("re-uploads attachments to the new session when retrying after a failed page send", async () => {
+  client.createSession.mockReset();
+  client.uploadInput.mockReset();
+  client.send.mockReset();
+  const push = vi.fn(async () => undefined);
+  let counter: PageCounter | undefined;
+  const Child = defineComponent({ setup() { counter = inject(pageCounterKey); return () => null; } });
+  const app = createApp({ setup() { providePlatformPageCounter({ push } as unknown as Router); return () => h(Child); } });
+  app.mount(document.createElement("div"));
+
+  const tray = createAttachmentTray(() => ({ files: true, images: false }));
+  await tray.add([new File(["a,b"], "rows.csv", { type: "text/csv" })]);
+  const stored1: UserAttachment = { path: "inputs/s1-rows.csv", name: "rows.csv", size: 3, mediaType: "text/csv" };
+  const stored2: UserAttachment = { path: "inputs/s2-rows.csv", name: "rows.csv", size: 3, mediaType: "text/csv" };
+  client.createSession.mockResolvedValueOnce({ id: "session-1" }).mockResolvedValueOnce({ id: "session-2" });
+  client.uploadInput.mockImplementation(async (sessionId: string) => (sessionId === "session-1" ? stored1 : stored2));
+  client.send
+    .mockRejectedValueOnce(Object.assign(new Error("Bad gateway"), { status: 502 }))
+    .mockResolvedValueOnce({});
+
+  await expect(counter!.ask("agent-1", "How many rows?", "/reports", undefined, tray)).rejects.toThrow("Bad gateway");
+  expect(tray.items).toHaveLength(1);
+
+  await expect(counter!.ask("agent-1", "How many rows?", "/reports", undefined, tray)).resolves.toBe(true);
+  expect(client.uploadInput).toHaveBeenCalledTimes(2);
+  expect(client.uploadInput).toHaveBeenNthCalledWith(1, "session-1", expect.any(Blob), "rows.csv");
+  expect(client.uploadInput).toHaveBeenNthCalledWith(2, "session-2", expect.any(Blob), "rows.csv");
+  expect(client.send).toHaveBeenNthCalledWith(2, "session-2", { message: "How many rows?", attachments: [stored2] });
+  expect(tray.items).toEqual([]);
+  app.unmount();
+});

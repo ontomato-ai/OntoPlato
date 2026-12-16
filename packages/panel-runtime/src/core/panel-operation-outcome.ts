@@ -19,16 +19,30 @@ export function panelOperationNotDispatchedError(response: { code: string; messa
  * localized fallback rather than treating the outcome's diagnostic summary as reader copy. An unknown outcome
  * is never described as safely unsent; its diagnostic goes to collapsed detail.
  */
+function splitUnknownDiagnostic(message: string | undefined): { detail?: string; correlationId?: string } {
+  const trimmed = message?.trim();
+  if (!trimmed) return {};
+  const match = /\ncorrelationId:\s*(\S+)\s*$/.exec(trimmed);
+  if (!match) return { detail: trimmed };
+  const detail = trimmed.slice(0, match.index).trim();
+  return {
+    ...(detail ? { detail } : {}),
+    correlationId: match[1],
+  };
+}
+
 export function panelOperationOutcomeError(
   outcome: PanelOperationOutcome | null | undefined,
   fallbackMessage: string,
   unknownMessage: string,
 ): PanelOperationOutcomeError {
   if (!outcome || outcome.kind === "unknown") {
+    const diagnostic = outcome?.kind === "unknown" ? splitUnknownDiagnostic(outcome.message) : {};
     const problem = createPlatformErrorBody({
       code: "ACTION_OUTCOME_UNKNOWN",
       message: unknownMessage,
-      detail: outcome?.kind === "unknown" ? outcome.message : undefined,
+      correlationId: diagnostic.correlationId,
+      detail: diagnostic.detail,
     });
     return Object.assign(new Error(unknownMessage), { code: problem.code, problem });
   }

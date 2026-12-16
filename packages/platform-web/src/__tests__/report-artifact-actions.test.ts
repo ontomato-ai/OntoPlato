@@ -113,7 +113,7 @@ describe("ReportArtifactActions", () => {
     );
   });
 
-  it("presents a continuation network failure once at the report action with folded technical detail", async () => {
+  it("delegates continuation network failures to the conversation composer without toasting or rendering a duplicate toolbar error", async () => {
     const notify = vi.fn();
     const createPpt = vi.fn(async () => { throw new TypeError("Failed to fetch"); });
     const report = mount(ReportArtifactActions, {
@@ -125,15 +125,11 @@ describe("ReportArtifactActions", () => {
     });
 
     await report.findAll("button").at(-1)!.trigger("click");
+    await vi.waitFor(() => expect(createPpt).toHaveBeenCalledTimes(1));
 
-    await vi.waitFor(() => expect(report.find('[data-error-code="NETWORK_UNREACHABLE"]').exists()).toBe(true));
     expect(notify).not.toHaveBeenCalled();
-    expect(report.findAll("[data-error-display]")).toHaveLength(1);
-    expect(report.find(".fui-error-display-headline").text()).toBe(en.assistant.sendNetworkUnreachable);
+    expect(report.findAll("[data-error-display]")).toHaveLength(0);
     expect(report.text()).not.toContain("Failed to fetch");
-    expect(report.find("[data-error-detail-body]").exists()).toBe(false);
-    await report.find("[data-error-details-toggle]").trigger("click");
-    expect(report.find("[data-error-detail-body]").text()).toContain("Failed to fetch");
   });
 
 });

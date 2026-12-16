@@ -30,8 +30,10 @@ export interface PendingAttachment {
   /** The thumbnail's object URL, for an image. */
   preview: string | null;
   status: "ready" | "uploading" | "failed";
-  /** Where it was put in the conversation, once uploaded; a later send of the same message reuses it. */
+  /** Where it was put in the conversation, once uploaded; a retry in the same upload scope reuses it. */
   uploaded: UserAttachment | null;
+  /** Identifies the conversation (sessionId) that holds `uploaded`; a different scope uploads afresh. */
+  uploadedScope?: string;
 }
 
 type Picked = Pick<File, "name" | "size" | "type">;
@@ -107,10 +109,12 @@ export interface AttachmentTray {
   add(files: readonly File[]): Promise<void>;
   remove(id: string): void;
   /**
-   * Puts every attachment not yet uploaded into the conversation, showing each one's progress, and returns them all in
-   * order. A failed upload marks its card and rejects; the cards stay for the next send.
+   * Puts every attachment not yet uploaded into `scope` (the target sessionId when known), showing each one's
+   * progress, and returns them all in order. An item already uploaded to a different scope is uploaded again so
+   * a retry in a new session never references a file missing from its workspace. A failed upload marks its card
+   * and rejects; the cards stay for the next send.
    */
-  upload(put: (file: Blob, name: string) => Promise<UserAttachment>): Promise<UserAttachment[]>;
+  upload(put: (file: Blob, name: string) => Promise<UserAttachment>, scope?: string): Promise<UserAttachment[]>;
   /** The message went: the composer starts empty again. */
   clear(): void;
 }
@@ -171,17 +175,24 @@ export function createAttachmentTray(support: () => AgentAttachmentSupport | nul
       items.splice(index, 1);
       refusals.value = [];
     },
-    async upload(put) {
-      await Promise.all(items.filter((item) => !item.uploaded).map(async (item) => {
-        item.status = "uploading";
-        try {
-          item.uploaded = await put(item.file, item.name);
-          item.status = "ready";
-        } catch (error) {
-          item.status = "failed";
-          throw error;
-        }
-      }));
+    async upload(put, scope) {
+      await Promise.all(
+        items
+          .filter((item) => !item.uploaded || (scope !== undefined && item.uploadedScope !== scope))
+          .map(async (item) => {
+            item.uploaded = null;
+            item.uploadedScope = undefined;
+            item.status = "uploading";
+            try {
+              item.uploaded = await put(item.file, item.name);
+              item.uploadedScope = scope;
+              item.status = "ready";
+            } catch (error) {
+              item.status = "failed";
+              throw error;
+            }
+          }),
+      );
       return items.map((item) => item.uploaded!);
     },
     clear() {
