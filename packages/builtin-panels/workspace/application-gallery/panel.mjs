@@ -23,6 +23,7 @@ const CATEGORIES = ["all", "business", "agents", "build", "admin"];
 const VIEWS = ["gallery", "catalog", "market", "maintain"];
 const CATALOG_KINDS = ["all", "application", "component-package", "skill", "identity-plugin", "data-adapter", "execution-engine-adapter"];
 const APPLICATION_TYPE = "platform:Application";
+const DEFAULT_PLATFORM_UPGRADE_TARGET_BUILTINS = "{\"builtins\":[]}";
 
 await mountPanel({
   setup() {
@@ -32,6 +33,7 @@ await mountPanel({
     const applicationsRef = ref(null);
     const marketInventoryRef = ref(null);
     const maintainableRef = ref(null);
+    const platformUpgradePreflightRef = ref(null);
 
     // ---- Gallery filters (preserved) ----
     const category = computed(() => {
@@ -186,6 +188,7 @@ await mountPanel({
       marketInventoryRef.value?.refresh?.();
       applicationsRef.value?.refresh?.();
       maintainableRef.value?.refresh?.();
+      platformUpgradePreflightRef.value?.refresh?.();
     }
 
     function openInstallFlow() {
@@ -263,6 +266,36 @@ await mountPanel({
         instance.forms.discard("exportForm");
         clearExportFlow();
       }
+    }
+
+    const platformUpgradeTargetReleaseDraft = ref(
+      typeof values.value.platformUpgradeTargetRelease === "string" ? values.value.platformUpgradeTargetRelease : "",
+    );
+    const platformUpgradeTargetVersionDraft = ref(
+      typeof values.value.platformUpgradeTargetVersion === "string" ? values.value.platformUpgradeTargetVersion : "",
+    );
+    const platformUpgradeTargetBuiltinsDraft = ref(
+      typeof values.value.platformUpgradeTargetBuiltins === "string"
+        ? values.value.platformUpgradeTargetBuiltins
+        : DEFAULT_PLATFORM_UPGRADE_TARGET_BUILTINS,
+    );
+    const platformUpgradePreflightConfirmed = computed(() =>
+      typeof values.value.platformUpgradeTargetRelease === "string"
+      && typeof values.value.platformUpgradeTargetVersion === "string"
+      && typeof values.value.platformUpgradeTargetBuiltins === "string",
+    );
+
+    function runPlatformUpgradePreflight() {
+      const next = {
+        platformUpgradeTargetRelease: platformUpgradeTargetReleaseDraft.value,
+        platformUpgradeTargetVersion: platformUpgradeTargetVersionDraft.value,
+        platformUpgradeTargetBuiltins: platformUpgradeTargetBuiltinsDraft.value,
+      };
+      const unchanged = values.value.platformUpgradeTargetRelease === next.platformUpgradeTargetRelease
+        && values.value.platformUpgradeTargetVersion === next.platformUpgradeTargetVersion
+        && values.value.platformUpgradeTargetBuiltins === next.platformUpgradeTargetBuiltins;
+      instance.state.setState(next);
+      if (unchanged) platformUpgradePreflightRef.value?.refresh?.();
     }
 
     // ---- Catalog browsing state (public panel state, mirrored by toolbar controls) ----
@@ -380,6 +413,7 @@ await mountPanel({
       applicationsRef,
       marketInventoryRef,
       maintainableRef,
+      platformUpgradePreflightRef,
       categories: CATEGORIES,
       category,
       searchText,
@@ -409,6 +443,11 @@ await mountPanel({
       onUninstallDone,
       onMarketMutationDone,
       onExportDownloaded,
+      platformUpgradeTargetReleaseDraft,
+      platformUpgradeTargetVersionDraft,
+      platformUpgradeTargetBuiltinsDraft,
+      platformUpgradePreflightConfirmed,
+      runPlatformUpgradePreflight,
       publicSourceConfigured,
       privateSourceConfigured,
       catalogKinds: CATALOG_KINDS,

@@ -175,12 +175,31 @@
     font-size: var(--text-sm);
     line-height: 1.5;
   }
+  .platform-upgrade-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(220px, 1fr));
+    gap: var(--spacing-md);
+  }
+  .platform-upgrade-field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-xs);
+    min-width: 0;
+    color: var(--sdk-text-color-regular);
+    font-size: var(--text-sm);
+  }
+  .platform-upgrade-builtins {
+    grid-column: 1 / -1;
+  }
   @container gallery-page (max-width: 34rem) {
     .gallery-body {
       padding: var(--spacing-sm) var(--spacing-md) var(--spacing-lg);
     }
     .gallery-search {
       width: 100%;
+    }
+    .platform-upgrade-form {
+      grid-template-columns: 1fr;
     }
   }
 </style>
@@ -356,6 +375,56 @@
               class="gallery-list"
               @row-action="onInventoryRowAction"
               @operation-done="onMarketMutationDone"
+            ></projection>
+          </section-group>
+
+          <section-group
+            v-show="!marketFlow"
+            :title="t('platformUpgrade.title')"
+            :description="t('platformUpgrade.description')"
+          >
+            <div class="platform-upgrade-form">
+              <label class="platform-upgrade-field">
+                <span>{{ t("platformUpgrade.targetReleaseLabel") }}</span>
+                <sdk-input
+                  v-model="platformUpgradeTargetReleaseDraft"
+                  :placeholder="t('platformUpgrade.targetReleasePlaceholder')"
+                  :aria-label="t('platformUpgrade.targetReleaseLabel')"
+                ></sdk-input>
+              </label>
+              <label class="platform-upgrade-field">
+                <span>{{ t("platformUpgrade.targetVersionLabel") }}</span>
+                <sdk-input
+                  v-model="platformUpgradeTargetVersionDraft"
+                  :placeholder="t('platformUpgrade.targetVersionPlaceholder')"
+                  :aria-label="t('platformUpgrade.targetVersionLabel')"
+                ></sdk-input>
+              </label>
+              <label class="platform-upgrade-field platform-upgrade-builtins">
+                <span>{{ t("platformUpgrade.targetBuiltinsLabel") }}</span>
+                <sdk-input
+                  v-model="platformUpgradeTargetBuiltinsDraft"
+                  type="textarea"
+                  :rows="6"
+                  resize="vertical"
+                  :aria-label="t('platformUpgrade.targetBuiltinsLabel')"
+                ></sdk-input>
+              </label>
+            </div>
+            <div class="market-action-row">
+              <sdk-button
+                type="primary"
+                data-action="platform-upgrade-preflight"
+                @click="runPlatformUpgradePreflight"
+              >
+                {{ t("platformUpgrade.check") }}
+              </sdk-button>
+            </div>
+            <projection
+              v-if="platformUpgradePreflightConfirmed"
+              ref="platformUpgradePreflightRef"
+              slot="platformUpgradePreflight"
+              class="gallery-list"
             ></projection>
           </section-group>
         </div>
