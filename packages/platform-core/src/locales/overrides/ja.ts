@@ -162,6 +162,7 @@ export default {
     "uploadCancel": "キャンセル",
     "uploadInvalidType": "{accept} ファイルのみ対応しています",
     "uploadTooLarge": "ファイルは {size} 以下にしてください",
+    "uploadTooMany": "選択できるファイルは最大 {count} 件です",
     "uploadFile": "{name}（{size}）",
     "uploadUploading": "アップロード中…",
     "conversationEntryOpen": "会話を開く",

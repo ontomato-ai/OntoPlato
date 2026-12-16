@@ -162,6 +162,7 @@ export default {
     "uploadCancel": "إلغاء",
     "uploadInvalidType": "يُدعم فقط نوع الملفات {accept}",
     "uploadTooLarge": "يجب ألا يتجاوز حجم الملف {size}",
+    "uploadTooMany": "اختر {count} ملفات كحد أقصى",
     "uploadFile": "{name} ({size})",
     "uploadUploading": "جارٍ الرفع…",
     "conversationEntryOpen": "فتح المحادثة",

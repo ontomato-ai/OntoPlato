@@ -162,6 +162,7 @@ export default {
     "uploadCancel": "取消",
     "uploadInvalidType": "仅支持 {accept} 文件",
     "uploadTooLarge": "文件不能超过 {size}",
+    "uploadTooMany": "最多选择 {count} 个文件",
     "uploadFile": "{name}（{size}）",
     "uploadUploading": "上传中…",
     "conversationEntryOpen": "打开对话",

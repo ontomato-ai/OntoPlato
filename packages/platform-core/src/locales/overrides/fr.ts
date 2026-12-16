@@ -162,6 +162,7 @@ export default {
     "uploadCancel": "Annuler",
     "uploadInvalidType": "Seuls les fichiers {accept} sont pris en charge",
     "uploadTooLarge": "Le fichier ne doit pas dépasser {size}",
+    "uploadTooMany": "Sélectionnez au maximum {count} fichiers",
     "uploadFile": "{name} ({size})",
     "uploadUploading": "Envoi…",
     "conversationEntryOpen": "Ouvrir la conversation",

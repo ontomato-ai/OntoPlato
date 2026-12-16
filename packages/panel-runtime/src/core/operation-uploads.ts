@@ -9,6 +9,7 @@ import {
   writePanelUploadInput,
   type PanelUploadDeclaration,
   type PanelUploadReceipt,
+  type PanelUploadResponse,
 } from "@ontomato/contracts/panel-upload";
 
 export type UploadTranslator = (key: string, params?: Record<string, unknown>) => string;
@@ -19,7 +20,7 @@ export interface PanelUploadOptions {
 }
 
 export interface PanelUploadStager {
-  uploadFile(operationId: string, file: File, options?: PanelUploadOptions): Promise<PanelUploadReceipt>;
+  uploadFile(operationId: string, file: File | readonly File[], options?: PanelUploadOptions): Promise<PanelUploadResponse>;
 }
 
 /** True when `value` is a browser `File` object (safe across DOM and Node test runtimes). */
@@ -52,10 +53,35 @@ export function validatePickedFile(
   return null;
 }
 
+/** Validates one or more picked `File` objects against the owner's upload declaration before staging. */
+export function validatePickedFiles(
+  upload: PanelUploadDeclaration,
+  files: readonly File[],
+  locale: string | undefined,
+  t: UploadTranslator,
+): string | null {
+  const maxFiles = upload.maxFiles ?? 1;
+  if (files.length > maxFiles) {
+    return t("platform.uploadTooMany", { count: maxFiles });
+  }
+  let totalBytes = 0;
+  for (const file of files) {
+    if (!panelUploadAccepted(upload, file.name)) {
+      return t("platform.uploadInvalidType", { accept: panelUploadExtensions(upload).join(",") });
+    }
+    totalBytes += file.size;
+  }
+  if (totalBytes > upload.maxBytes) {
+    return t("platform.uploadTooLarge", { size: panelUploadSize(upload.maxBytes, locale) });
+  }
+  return null;
+}
+
 /**
  * Shared internal upload step used by `usePanelOperation`, `OperationButton`/`OperationInputDialog`, and
- * `FileUploadControl`. Validates every browser `File` present at a declared upload JSON Pointer, stages it via
- * `POST /api/panel-operations/uploads` with its pointer and target, and replaces the slot with `{ kind: "upload", uploadId }`.
+ * `FileUploadControl`. Validates every browser `File` (or file list for `maxFiles` declarations) present at a declared
+ * upload JSON Pointer, stages it via `POST /api/panel-operations/uploads` with its pointer and target, and replaces the
+ * slot with `{ kind: "upload", uploadId }` (or an ordered array of references when `maxFiles` is declared).
  */
 export async function stageOperationUploads(options: {
   readonly stager: PanelUploadStager;
@@ -74,13 +100,36 @@ export async function stageOperationUploads(options: {
   const receipts: PanelUploadReceipt[] = [];
   for (const declared of uploads) {
     const raw = readPanelUploadInput(nextInput, declared.input);
+    if (declared.maxFiles !== undefined) {
+      const picked = isBrowserFile(raw)
+        ? [raw]
+        : Array.isArray(raw) && raw.length > 0 && raw.every(isBrowserFile)
+          ? raw
+          : null;
+      if (!picked) continue;
+      const problem = validatePickedFiles(declared, picked, options.locale, options.t);
+      if (problem) throw new Error(problem);
+      const response = await options.stager.uploadFile(options.operationId, picked, {
+        input: declared.input,
+        target: options.target,
+      });
+      const staged = "files" in response ? response.files : [response];
+      nextInput = writePanelUploadInput(
+        nextInput,
+        declared.input,
+        staged.map(item => ({ kind: "upload", uploadId: item.uploadId })),
+      );
+      receipts.push(...staged);
+      continue;
+    }
     if (!isBrowserFile(raw)) continue;
     const problem = validatePickedFile(declared, raw, options.locale, options.t);
     if (problem) throw new Error(problem);
-    const receipt = await options.stager.uploadFile(options.operationId, raw, {
+    const response = await options.stager.uploadFile(options.operationId, raw, {
       input: declared.input,
       target: options.target,
     });
+    const receipt = "files" in response ? response.files[0]! : response;
     nextInput = writePanelUploadInput(nextInput, declared.input, { kind: "upload", uploadId: receipt.uploadId });
     receipts.push(receipt);
   }

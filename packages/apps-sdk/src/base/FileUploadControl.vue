@@ -4,14 +4,14 @@ import { useI18n } from "vue-i18n";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelHumanOperationDispatchResponse } from "@ontomato/contracts/panel-agent";
 import type { PanelOperationCall } from "@ontomato/contracts/panel-manifest";
-import type { PanelOwnerOperationDescriptor } from "@ontomato/contracts/panel-operations";
+import type { PanelOwnerOperationDescriptor, PanelReadOperationResult } from "@ontomato/contracts/panel-operations";
 import { panelUploadExtensions, panelUploadSize, writePanelUploadInput, type PanelUploadDeclaration, type PanelUploadReceipt } from "@ontomato/contracts/panel-upload";
 import { usePanelContext, useProjectionSlot } from "@ontomato/panel-runtime/core/context";
 import { useMember, useMemberOperations } from "@ontomato/panel-runtime/core/member";
 import { stageOperationUploads } from "@ontomato/panel-runtime/core/operation-uploads";
 import { formatOperationOutcome, isOperationReady, resolveBoundOperationParams, resolveOperationTarget } from "@ontomato/panel-runtime/core/operation-dispatch";
 import { isActionValuesEnvelope, wrapActionOperationInput } from "@ontomato/panel-runtime/core/operation-input-schema";
-import { createPlatformErrorBody, type PlatformErrorBody } from "@ontomato/contracts/error-body";
+import { createPlatformErrorBody, parsePlatformErrorBody, type PlatformErrorBody } from "@ontomato/contracts/error-body";
 import { ErrorDisplay } from "@ontomato/foundation-ui/data-state";
 import { useDataStateLabels } from "@ontomato/panel-runtime/core/data-state-labels";
 import { errorBodyFromCaught } from "@ontomato/panel-runtime/core/member-data-state";
@@ -63,11 +63,17 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
-  /** Emitted with the host's receipt after the owner accepted the file. */
-  uploaded: [response: PanelHumanOperationDispatchResponse, meta: { readonly file: PanelUploadReceipt }];
-  /** Emitted when the owner refuses the dispatched write, carrying the staged file receipt for optional panel follow-up. */
-  refused: [response: PanelHumanOperationDispatchResponse, meta: { readonly file: PanelUploadReceipt }];
-  /** Emitted when the file is refused before it is sent, or staging or the write fails. */
+  /** Emitted with the host's receipt after the owner accepted the file(s). */
+  uploaded: [
+    response: PanelHumanOperationDispatchResponse | PanelReadOperationResult,
+    meta: { readonly file: PanelUploadReceipt; readonly files: readonly PanelUploadReceipt[] },
+  ];
+  /** Emitted when the owner refuses the dispatched write, carrying the staged file receipt(s) for optional panel follow-up. */
+  refused: [
+    response: PanelHumanOperationDispatchResponse,
+    meta: { readonly file: PanelUploadReceipt; readonly files: readonly PanelUploadReceipt[] },
+  ];
+  /** Emitted when the file is refused before it is sent, or staging or execution fails. */
   error: [error: Error];
 }>();
 
@@ -81,8 +87,14 @@ const fileInput = ref<HTMLInputElement | null>(null);
 const rulesOpen = ref(false);
 const uploading = ref(false);
 const failure = shallowRef<Error | null>(null);
-/** What the owner said of the last file, with that file. */
-const receipt = shallowRef<{ message: string; ok: boolean; file: PanelUploadReceipt; code?: string; error?: PlatformErrorBody } | null>(null);
+/** What the owner said of the last selection, with its file receipt(s). */
+const receipt = shallowRef<{
+  message: string;
+  ok: boolean;
+  files: readonly PanelUploadReceipt[];
+  code?: string;
+  error?: PlatformErrorBody;
+} | null>(null);
 const failureErrorBody = computed<PlatformErrorBody | null>(() =>
   failure.value ? errorBodyFromCaught(failure.value, "UPLOAD_FAILED") : null,
 );
@@ -98,9 +110,10 @@ if (!Object.hasOwn(slot.projection.operations ?? {}, props.operation))
 /** The owner's description of the upload; nothing is sent until the owner admits it. */
 const published = computed<PanelOwnerOperationDescriptor | null>(() =>
   operations.value.status === "ready" ? operations.value.value[props.operation] ?? null : null);
+const unavailableReason = computed(() => published.value?.unavailable?.reason || undefined);
 const declared = computed<PanelUploadDeclaration | null>(() => {
   const descriptor = published.value;
-  if (!descriptor) return null;
+  if (!descriptor || descriptor.unavailable) return null;
   const uploads = descriptor.uploads;
   if (!uploads?.length) throw new Error(`Operation '${props.operation}' takes no file`);
   if (props.input) {
@@ -113,6 +126,7 @@ const declared = computed<PanelUploadDeclaration | null>(() => {
   }
   return uploads[0]!;
 });
+const allowMultiple = computed(() => (declared.value?.maxFiles ?? 1) > 1);
 const operationId = computed(() => panel.instance.operationIdOf(slot.slot, props.operation));
 
 const triggerLabel = computed(() => (props.label ? panel.t(props.label) : published.value?.label ?? ""));
@@ -122,7 +136,10 @@ const targetInfo = computed(() =>
   resolveOperationTarget(panel, slot, member, published.value, panel.instance.state.values.value));
 const isDisabled = computed(() => props.disabled || declared.value === null || targetInfo.value.batch ||
   !isOperationReady(published.value, targetInfo.value, uploading.value));
-const unavailableReason = computed(() => published.value?.unavailable?.reason || undefined);
+const receiptFileSummary = computed(() => {
+  const files = receipt.value?.files ?? [];
+  return files.map(item => t("platform.uploadFile", { name: item.name, size: panelUploadSize(item.size, locale.value) })).join(", ");
+});
 
 function openPicker() {
   if (fileInput.value) {
@@ -144,23 +161,52 @@ function fail(reason: unknown) {
   emit("error", error);
 }
 
-/** Writes once with the staged file. */
+/** Reads once with the staged file(s). */
+async function read(
+  input: Record<string, RuntimeJsonValue>,
+  files: readonly PanelUploadReceipt[],
+  target: PanelOperationCall["target"],
+): Promise<void> {
+  const response = await panel.instance.readOperation(operationId.value, { target, input });
+  if (
+    response.kind === "json"
+    && response.value !== null
+    && typeof response.value === "object"
+    && !Array.isArray(response.value)
+    && (response.value as { success?: unknown }).success === false
+  ) {
+    const problem = parsePlatformErrorBody((response.value as { error?: unknown }).error);
+    const message = problem?.message ?? problem?.code ?? t("platform.operationUnknown", { message: "" });
+    receipt.value = {
+      message,
+      ok: false,
+      files,
+      ...(problem ? { code: problem.code, error: problem } : {}),
+    };
+    emit("error", new Error(message));
+    return;
+  }
+  receipt.value = { message: t("platform.operationDone"), ok: true, files };
+  emit("uploaded", response, { file: files[0]!, files });
+}
+
+/** Writes once with the staged file(s). */
 async function write(
   input: Record<string, RuntimeJsonValue>,
-  file: PanelUploadReceipt,
+  files: readonly PanelUploadReceipt[],
   target: PanelOperationCall["target"],
 ): Promise<void> {
   const answer = await panel.instance.writeOperation(operationId.value, { call: { target, input } });
   if (answer.decision === "cancel") return;
   const response = answer.response;
   if (response.kind === "not-dispatched") {
-    receipt.value = { message: response.message, ok: false, file };
+    receipt.value = { message: response.message, ok: false, files };
     return;
   }
   const outcome = response.outcome;
   if (outcome?.kind === "success") {
-    receipt.value = { message: outcome.message ?? t("platform.operationDone"), ok: true, file };
-    emit("uploaded", response, { file });
+    receipt.value = { message: outcome.message ?? t("platform.operationDone"), ok: true, files };
+    emit("uploaded", response, { file: files[0]!, files });
     return;
   }
   const message = outcome === null || outcome.kind === "batch" ? t("platform.operationUnknown", { message: "" })
@@ -169,20 +215,20 @@ async function write(
   const error = outcome && (outcome.kind === "refusal" || outcome.kind === "failure") && outcome.error
     ? outcome.error
     : undefined;
-  receipt.value = { message, ok: false, file, ...(code ? { code } : {}), ...(error ? { error } : {}) };
+  receipt.value = { message, ok: false, files, ...(code ? { code } : {}), ...(error ? { error } : {}) };
   if (outcome?.kind === "refusal") {
-    emit("refused", response, { file });
+    emit("refused", response, { file: files[0]!, files });
   }
 }
 
 async function onFileChange(event: Event) {
   const inputEl = event.target as HTMLInputElement;
-  const file = inputEl.files?.[0];
+  const picked = Array.from(inputEl.files ?? []);
   inputEl.value = "";
   rulesOpen.value = false;
   const descriptor = published.value;
   const upload = declared.value;
-  if (!file || !descriptor || !upload || isDisabled.value) return;
+  if (!picked.length || !descriptor || !upload || isDisabled.value) return;
   const { target } = targetInfo.value;
   failure.value = null;
   receipt.value = null;
@@ -193,7 +239,7 @@ async function onFileChange(event: Event) {
     let rawInput: Record<string, unknown> = isActionValuesEnvelope(descriptor.inputSchema)
       ? wrapActionOperationInput(descriptor.inputSchema, boundInput, rawProvided)
       : { ...rawProvided, ...boundInput };
-    rawInput = writePanelUploadInput(rawInput, upload.input, file);
+    rawInput = writePanelUploadInput(rawInput, upload.input, upload.maxFiles !== undefined ? picked : picked[0]!);
     const { input, receipts } = await stageOperationUploads({
       stager: panel.instance,
       operationId: operationId.value,
@@ -203,7 +249,11 @@ async function onFileChange(event: Event) {
       locale: locale.value,
       t,
     });
-    await write(input, receipts[0]!, target);
+    if (descriptor.effect === "read") {
+      await read(input, receipts, target);
+    } else {
+      await write(input, receipts, target);
+    }
   } catch (reason) {
     fail(reason);
   } finally {
@@ -229,6 +279,7 @@ async function onFileChange(event: Event) {
       ref="fileInput"
       type="file"
       class="sdk-file-upload-input"
+      :multiple="allowMultiple"
       :accept="extensions"
       @change="onFileChange"
     />
@@ -237,11 +288,11 @@ async function onFileChange(event: Event) {
     </div>
     <p v-if="receipt && receipt.ok" role="status" class="sdk-file-upload-done">
       {{ receipt.message }}
-      <span class="sdk-file-upload-file">{{ t("platform.uploadFile", { name: receipt.file.name, size: panelUploadSize(receipt.file.size, locale) }) }}</span>
+      <span class="sdk-file-upload-file">{{ receiptFileSummary }}</span>
     </p>
     <div v-else-if="receipt && receiptErrorBody" class="sdk-file-upload-error">
       <ErrorDisplay :error="receiptErrorBody" :labels="dataStateLabels.error" />
-      <span class="sdk-file-upload-file">{{ t("platform.uploadFile", { name: receipt.file.name, size: panelUploadSize(receipt.file.size, locale) }) }}</span>
+      <span class="sdk-file-upload-file">{{ receiptFileSummary }}</span>
     </div>
 
     <div v-if="rulesOpen" class="sdk-file-upload-backdrop" @click.self="rulesOpen = false">
