@@ -23,7 +23,7 @@ import type { PlatformShownPage } from "./PlatformLayout.vue";
 import { appDeclarations } from "./partition";
 import { catalogPartition, type NativeLayout } from "./native-layouts";
 import type { PlatformBrand } from "@ontomato/platform-shell";
-import { isPanelApplication } from "@ontomato/contracts/platform-identity";
+import { agentOpenAddress, allowsStandalone, isPanelApplication } from "@ontomato/contracts/platform-identity";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import { builtinApplicationForPath, panelEntryApplication, resetApplicationCatalog, useApplicationCatalog } from "./catalog";
 import { ApiRequestError, nodeApiRequest } from "@ontomato/platform-core";
@@ -104,7 +104,18 @@ async function readAgents() {
   }
   try {
     const agents = await readConversationAgents(applicationId);
-    railAgents.value = agents.filter(agent => agent.enabled).map(agent => ({ id: agent.id, name: agent.name, icon: agent.icon }));
+    railAgents.value = agents.filter(agent => agent.enabled).map(agent => {
+      // Where the agent opens and whether it may open standalone follow its own application, as everywhere else.
+      const application = catalog.mergedApplications.value.find(app => app.id === agent.applicationId) ?? null;
+      return {
+        id: agent.id,
+        name: agent.name,
+        icon: agent.icon,
+        ...(application && allowsStandalone(application)
+          ? { standaloneAddress: agentOpenAddress({ id: agent.id, applicationId: agent.applicationId }, application) }
+          : {}),
+      };
+    });
     agentsReadError.value = null;
   } catch (error) {
     console.error(error);

@@ -59,7 +59,7 @@ class PermissionPolicyDataForm {
             values.put(DATA, new JSONObject());
             values.put("dataClassSummaries", new JSONArray());
             fields.add(PanelFormFields.field(DATA_PATH, copy.get("policy.field.dataRuleCount"),
-                    PanelFormFields.object(new JSONArray(), null), OBJECT_SCHEMA, true,
+                    PanelFormFields.hidden(), OBJECT_SCHEMA, true,
                     true, copy.get("policy.readonly.fullData"), null, false));
             return;
         }
@@ -129,8 +129,9 @@ class PermissionPolicyDataForm {
         }
         values.put(DATA, classValues);
         values.put("dataClassSummaries", summaries);
+        JSONObject dataControl = classes.isEmpty() ? PanelFormFields.hidden() : PanelFormFields.object(classes, null);
         fields.add(formField(DATA_PATH, copy.get("policy.field.dataRuleCount"),
-                PanelFormFields.object(classes, null), OBJECT_SCHEMA, true));
+                dataControl, OBJECT_SCHEMA, true));
     }
 
 

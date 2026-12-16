@@ -858,7 +858,7 @@ await mountPanel({
 
     const dataClasses = computed(() => {
       const field = dataPermissionsField.value;
-      if (!field) return [];
+      if (!field || field.control?.kind !== "object") return [];
       return field.control.fields.map((classField) => {
         const className = classField.help;
         const matrixField = classField.control.fields.find((sub) => sub.path === "/fieldPermissions");

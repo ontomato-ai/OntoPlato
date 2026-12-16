@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, provide, ref, shallowRef, watch } from "vue";
-import { clearExternalLinkTab, externalLinkTab, rememberExternalLinkTab } from "./external-link";
+import { clearExternalLinkTab, externalLinkOf, externalLinkTab, rememberExternalLinkTab } from "./external-link";
 import { allowsStandalone } from "@ontomato/contracts/platform-identity";
 import type { PanelCurrentUser } from "@ontomato/contracts/panel-host";
 import type { ApplicationOpenResponse } from "@ontomato/contracts/product-panels";
@@ -187,6 +187,7 @@ const railApps = computed(() =>
       icon: avatarIcon(agentAvatar(entry.agent.icon).key),
       rail: entry.section,
       personal: entry.personal,
+      ...(entry.agent.standaloneAddress ? { standaloneHref: externalLinkOf(entry.agent.standaloneAddress) } : {}),
       ...(entry.temporary ? { temporary: true } : {}),
     };
   }),

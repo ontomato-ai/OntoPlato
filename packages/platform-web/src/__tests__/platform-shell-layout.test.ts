@@ -336,6 +336,8 @@ describe("PlatformShellLayout home shortcuts refresh", () => {
       const temporary = wrapper.get(`li[data-app-id="agent:${agentId(3)}"] .rail-item`);
       expect(temporary.classes()).toContain("temporary");
       expect(temporary.classes()).toContain("active");
+      // Like an application's row, an agent's row opens on its own where the agent opens (its conversation).
+      expect(wrapper.get(`li[data-app-id="agent:${agentId(3)}"] .rail-standalone`).attributes("href")).toContain(`agentId=${agentId(3)}`);
 
       await router.push("/home");
       await flushPromises();
